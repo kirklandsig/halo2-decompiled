@@ -32,7 +32,7 @@ enum { TIMES = 300 };
 
 #ifdef RACES_TEST_LIBRARY
 
-/* Stands in front of the C library's sleep, as a test's stand-in does. "next" has to be the one behind this library:
+/* Stands in front of the C library's sleep, as a test's stand-in does. "next" has to be the one after this library:
    the
    answer 99 says that it is this function itself. */
 unsigned int sleep(unsigned int seconds)
@@ -206,7 +206,7 @@ static void race_read_file(const char *path)
 }
 static int race_look_at_file(void) { return from_file[3]; }
 
-/* a flag that one thread sets as volatile and the other reads as a plain value: the flag is named, not what lies behind it */
+/* a flag that one thread sets as volatile and the other reads as a plain value: the report must name the flag itself */
 static void race_announce(void)
 {
 	behind_announced = 7;

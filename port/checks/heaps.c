@@ -1,6 +1,6 @@
 /* port/checks/heaps.c: the game's heaps under the address checker (loop_allocator.cpp): blocks of any size cut from one
    piece, each with a header of the heap's own in front. Of the heaps that are marked, what lies between two blocks is closed,
-   and so is the rest behind the bytes a new block was asked for. Three of them (the menus' and the two of the voices) have
+   and so is the rest after the bytes a new block was asked for. Three of them (the menus' and the two of the voices) have
    their headers closed too; the objects' heap, in the game state, keeps them open, as one of the game's functions gives a
    block of it back in its own lines. So does one kind of the menus' blocks, an online message, for itself and its two
    neighbours. HALO2_PORT_CHECKS_HEAPS=0 leaves the heaps unmarked.
@@ -95,7 +95,7 @@ static const struct { const char *name; int headers; } port_checks_heap_names[] 
 };
 #define PORT_CHECKS_HEAP_NAMES ((int)(sizeof(port_checks_heap_names) / sizeof(port_checks_heap_names[0])))
 
-/* Whether a block's header must stay open: the block is a message's, or the one before or behind it in the list is.
+/* Whether a block's header must stay open: the block is a message's, or the one before or after it in the list is.
    The size
    alone tells a message's block, so any other block of that size counts as one too. */
 __attribute__((no_sanitize("address"))) static int port_checks_heap_header_open(
@@ -192,7 +192,7 @@ static void port_checks_heap_close(const struct port_checks_heap_noted *noted)
 		port_checks_heap_gaps(noted, 1);
 }
 
-/* Opens the bytes of a block, then closes those behind the size its owner asked for: the rest of its last 16. A size of -1
+/* Opens the bytes of a block, then closes those past the size its owner asked for: the rest of its last 16. A size of -1
    leaves the whole block open. So does a pass over the whole game state, for a heap that lies in it. */
 __attribute__((no_sanitize("address"))) static void port_checks_heap_end(const struct port_checks_heap_noted *noted,
 	uint8_t *bytes, int32_t size)

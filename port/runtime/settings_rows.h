@@ -1,13 +1,23 @@
-/* port/runtime/settings_rows.h: settings_table.h as an array, and the row of a setting by its name.
-   Used by settings.c and windows/settings_change.c. */
+/* port/runtime/settings_rows.h builds an array from settings_table.h and
+   looks up settings by name for settings.c and windows/settings_change.c. */
 
-enum { PORT_ROW_GROUP, PORT_ROW_VARIABLES, PORT_ROW_OUTSIDE, PORT_ROW_WORDS, PORT_ROW_SETTING };
+/* Each heading determines where the following settings may appear. */
+enum
+{
+	PORT_ROW_GROUP,     /* Settings allowed in the file. */
+	PORT_ROW_VARIABLES, /* Environment only, included in the report of differing settings in settings.c. */
+	PORT_ROW_OUTSIDE,   /* Environment only, omitted from that report. */
+	PORT_ROW_WORDS,     /* Description of the settings that follow. */
+	PORT_ROW_SETTING    /* One named setting. */
+};
 
 struct port_setting_row
 {
 	int kind;
 	const char *text; /* a group's title, a row's words, a setting's name */
-	const char *takes, *usual;
+	/* Both fields are NULL unless this is a PORT_ROW_SETTING. */
+	const char *takes; /* Allowed values or patterns separated by |. */
+	const char *usual; /* Default value, or "" if there is no single default. */
 };
 
 #define GROUP(title, folders) {PORT_ROW_GROUP, title, NULL, NULL},
@@ -27,9 +37,12 @@ static const struct port_setting_row port_setting_rows[] = {
 
 #define PORT_DRIVE_SETTING "HALO2_PORT_DRIVE_"
 
-/* a setting's row, and whether it may stand in the file; NULL for a name
-   nobody knows. The drives' letters are all one row, but for those that have
-   their own */
+/* Return the row for NAME, or NULL for an unknown setting. Set *in_file
+   to 1 if the file may contain this setting, or 0 for environment only.
+   The caller must supply a non-NULL in_file.
+   An exact match wins. Unlisted names from HALO2_PORT_DRIVE_A through
+   HALO2_PORT_DRIVE_Z use the last HALO2_PORT_DRIVE_ row with *in_file
+   set to 1. A NULL result also leaves *in_file set to 1. */
 static const struct port_setting_row *port_setting_row(const char *name, int *in_file)
 {
 	const struct port_setting_row *drive = NULL;

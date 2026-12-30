@@ -11,6 +11,10 @@ run as scripts, each in its own process. Give the command in the module's
 docstring if it needs arguments. Look under build/port/small for the logs.
 """
 
+# Start at main for test selection and the final counts. It uses discover
+# to find tests outside the other suites. For each test, run_one asks
+# commands for the build and run steps, checks host support and runs them.
+
 import argparse
 import ast
 from concurrent.futures import ThreadPoolExecutor

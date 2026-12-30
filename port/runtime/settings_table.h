@@ -16,14 +16,12 @@
    not, so where the player's files are, a window or the full screen, which
    card, sound device, gamepad and network, the mouse, the keys and the log. The
    port shows and plays the game as the console did, so what changes its picture,
-   its sound or its play is no setting of a player's; where a test needs it, it
-   is a variable of the environment, under GROUP_VARIABLES. Five are settings
-   all the same, each off until a player asks for it: the wide picture, which the
-   console had among its own settings, outside the game; full detail in split
-   screen, where the console draws walls more cheaply and leaves some machines
-   without their light; aiming with the mouse itself, as the console had no mouse;
-   aiming by tilting a phone, for those who play on its screen; and, as an
-   experiment, a campaign for three or four on one screen. How the finished
+   its sound or its play normally belongs under GROUP_VARIABLES for tests.
+   Six choices are open to players, each off until requested. The console
+   itself offered a wide picture. Players can keep full material detail
+   in split screen, use simpler models for one player or do both. They can
+   aim with the mouse or by tilting a phone. As an experiment, three or
+   four can play a campaign on one screen. How the finished
    picture lies in the window (HALO2_PORT_WINDOW_FIT) is a player's too: windows
    and displays have every shape, and it changes nothing in the game. So is
    which gamepad the game's pictures show (HALO2_PORT_GAMEPAD_KIND): nothing
@@ -58,7 +56,7 @@
                                names
    SETTING(name, takes, usual) one name; what values it takes; the one the
                                game uses by itself, which the file shows
-                               behind the name. "" where there is no one
+                               after the name. "" where there is no one
                                value to show: the game works it out, or does
                                without
 
@@ -84,7 +82,7 @@
    Under a heading that says "All on" or "On unless said", a ROW tells what
    its settings do when they are on. Unless the ROW says otherwise, on is
    unset or 1, and 0, where it is among the values, turns a setting off.
-   (`check`) behind the words for a setting means that it takes that value too.
+   (`check`) after the words for a setting means that it takes that value too.
 
    The value `check` runs the faster and the plain way side by side and compares
    them, where the ROW says nothing else. A shape, in the ROWs on drawing, is
@@ -118,6 +116,8 @@ ROW("how the picture lies in the window or on the whole screen, `any`: in its ow
 SETTING("HALO2_PORT_WINDOW_FIT", "any|whole|stretch", "any")
 ROW("`1`: in split screen walls and surfaces are drawn in full detail far away too, and vehicles and machines have their light in every window, as with one player; costs a little speed (with three players 2 in a hundred more work for the pictures of a canyon in the campaign, and 11 where a great machine stood in all three windows). `0`: as on the console, where walls get flat and paler from some way off, and a machine can be one flat shape in the second window")
 SETTING("HALO2_PORT_SPLIT_SCREEN_DETAIL", "0|1", "0")
+ROW("`full` keeps the original detail for each player count. With one view, `three` uses the models for two or three players sharing a screen and `four` uses those for four. Both skip shadows and some small scenery. Your arms and weapons keep their detail. With `HALO2_PORT_SPLIT_SCREEN_DETAIL=1`, both choices keep the simpler models and draw materials in full detail even for one player. On Android, Simpler models selects `four` and may make play smoother on a slow phone.")
+SETTING("HALO2_PORT_MODEL_DETAIL", "full|three|four", "full")
 ROW("what draws, `vulkan`: the graphics card, which the start files ask for; `software`: the processor, many times slower")
 SETTING("HALO2_PORT_GRAPHICS", "vulkan|software", "software")
 ROW("which graphics card, by a part of its name, where the PC has more than one")
@@ -290,6 +290,8 @@ SETTING("HALO2_PORT_SOUND_PULSE_LIBRARY", "*", "")
 SETTING("HALO2_PORT_SOUND_ALSA_LIBRARY", "*", "")
 SETTING("HALO2_PORT_SOUND_WINDOWS_LIBRARY", "*", "")
 SETTING("HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY", "*", "")
+ROW("Android only. The app sets this to `1` for System Link on local Wi-Fi or a hotspot. At `0` the game opens no sockets")
+SETTING("PORT_ONLINE_WIFI", "0|1", "0")
 ROW("the other copies' ports, for copies on one PC")
 SETTING("PORT_ONLINE_LINK_BASES", "*", "")
 ROW("for tests")

@@ -219,7 +219,7 @@ def settings(address=False, undefined=None, pools=True, game_opt=None, threads=F
      "run": {the checkers' own settings for the run, each with LOG where the
      reports go}, "tag": the folder's ending}. The ending has "t" for the race
      detector, "a" for the address checker, "p" for the game's pools marked,
-     "u" for the undefined-behavior checker, with its words behind it when they
+     "u" for the undefined-behavior checker, with its words after it when they
      are not the default set. With no checker the ending is "plain" and the
      rest is empty, but for a --game-opt that was asked for."""
     checks = (["address"] if address else []) + [UNDEFINED[w][0] for w in undefined or () if UNDEFINED[w][0]]
@@ -365,7 +365,7 @@ def main(argv=None):
     if args.threads and (args.address or undefined):
         ap.error("--threads goes by itself: it has not been made to work beside another checker")
     if args.command and not (rest and (args.address or args.threads or set(undefined or ()) - set(COMMAND_LEAVES_OUT))):
-        ap.error("--command needs a checker, and the command behind --; of --undefined's checks it leaves out " +
+        ap.error("--command needs a checker, and the command after --; of --undefined's checks it leaves out " +
                  ", ".join(COMMAND_LEAVES_OUT))
     found = settings(args.address, undefined, not args.no_pools, args.game_opt, args.threads)
     env = dict(os.environ)

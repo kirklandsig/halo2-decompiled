@@ -58,19 +58,19 @@ static char port_save_all_right[PORT_PATH_SIZE];
 
 /* Asks the system to flush the folder's entries to disk.
    Windows keeps its names in a journal and has no such call. */
+#ifndef _WIN32
 void port_save_folder_flush(const char *folder)
 {
-#ifndef _WIN32
 	const int file = open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 	if (file >= 0)
 	{
 		fsync(file);
 		close(file);
 	}
-#else
-	(void)folder;
-#endif
 }
+#else
+void port_save_folder_flush(const char *folder) { (void)folder; }
+#endif
 
 /* ---- a folder away ---- */
 

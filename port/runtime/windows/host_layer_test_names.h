@@ -1,7 +1,8 @@
-/* port/runtime/windows/host_layer_test_names.h: part of the host layer's test
-   (host_layer_test.c): names and tables in use: what a full table, a call that fails
-   half way and several threads at one name leave behind. test_streams also checks
-   what the modes of fopen do.
+/* This part of host_layer_test.c checks full file and stream tables,
+   fopen modes, renames and threads sharing a file name. test_streams
+   also checks replacing and deleting a file while a stream reads it.
+   test_renames checks renames over open or read-only files, failed
+   renames, errno at the end of readdir and unlink on a folder.
 
    Begin at test_files in host_layer_test.c, which calls test_full_tables,
    test_streams, test_renames and test_names_from_threads in this order. */

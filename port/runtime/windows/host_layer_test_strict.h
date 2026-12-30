@@ -407,18 +407,19 @@ static void test_synced_files(const char *root)
    The letter here is 94 5C. The stand-in says that the program is a.exe in the folder C:\(that letter). */
 static void test_letters_of_two_bytes(const char *root)
 {
-	static char folder[1100], marked[1100], path[1100];
+	static char folder[1100], with_backslash[1100], path[1100];
 	struct stat status;
 	int good;
 	port_strict_two_bytes = 1;
 	snprintf(folder, sizeof(folder), "%s/a" LETTER_OF_TWO_BYTES, root);
-	snprintf(marked, sizeof(marked), "%s\\", folder);
+	snprintf(with_backslash, sizeof(with_backslash), "%s\\", folder);
 	snprintf(path, sizeof(path), "%s/b" LETTER_OF_TWO_BYTES ".bin", folder);
 	good = mkdir(folder, 0777) == 0 && make_file(path, "abc");
-	good = good && stat(folder, &status) == 0 && S_ISDIR(status.st_mode) && stat(marked, &status) == 0 && S_ISDIR(status.st_mode);
+	good = good && stat(folder, &status) == 0 && S_ISDIR(status.st_mode) &&
+		stat(with_backslash, &status) == 0 && S_ISDIR(status.st_mode);
 	TEST_CHECK("stat", "finds a folder whose last letter ends in the backslash's number", good);
 	TEST_CHECK("opendir", "lists it, with such a letter in a file's name", is_listed(folder, "b" LETTER_OF_TWO_BYTES ".bin") &&
-		is_listed(marked, "b" LETTER_OF_TWO_BYTES ".bin"));
+		is_listed(with_backslash, "b" LETTER_OF_TWO_BYTES ".bin"));
 	TEST_CHECK("port_host_program_folder", "keeps such a letter at the end of the program's own folder",
 		port_host_program_folder(path, sizeof(path)) == 0 && strcmp(path, "C:\\" LETTER_OF_TWO_BYTES) == 0);
 	empty_folder(folder);
@@ -426,9 +427,11 @@ static void test_letters_of_two_bytes(const char *root)
 	port_strict_two_bytes = 0;
 }
 
-/* Check available space on a network share and identify file systems
-   that must write the added bytes when a file grows. FAT and FAT32
-   require this. NTFS and exFAT can record the new length without it. */
+/* Check free space on a network share and which file systems must write
+   the added bytes when a file grows. The stand-in requires a trailing
+   backslash on a plain share path and reports 1024 bytes available.
+   FAT and FAT32 require those writes. NTFS and exFAT can record the new
+   length without them. */
 static void test_disk_kinds(const char *root)
 {
 	struct statvfs disk;

@@ -1,10 +1,11 @@
 /* port: the boundary between the two sides of the port's networking and
    voice. The game's side (online_native.h) is built as a game file is and
-   answers the calls that the game makes of its console. The host's side
-   carries them out: the settings in online_host.c, the sockets in
-   online_host_posix.c or online_host_windows.c, the headset in
-   voice_headset.c. On the Mac, port/macos/host/voice_off.c supplies the
-   voice calls with no headset or voice playback. Without
+   answers the calls that the game makes of its console. On the host's
+   side, online_host.c reads the settings. Linux, the Mac and Android
+   share online_host_posix.c for sockets. Android adds online_host_android.c
+   and Windows uses online_host_windows.c. The headset is in voice_headset.c.
+   On the Mac, port/macos/host/voice_off.c supplies the voice calls
+   with no headset or voice playback. Without
    PORT_ONLINE_NATIVE the port stays offline and online_offline.cpp answers
    every call.
 
@@ -215,8 +216,10 @@ unsigned int PORT_NET_CALL port_net_milliseconds(void);
      or "off" for none. Without it, the address of an interface that is up
      and is not the loopback one, preferring those that can broadcast, then
      the one the system sends to far hosts from (port_net_interface_worth,
-     online_host_system.h); with no such interface there is no address. On Android,
-     where the app has no network play, it is "off" when it is not set.
+     online_host_system.h). With no such interface there is no address.
+     Android ignores PORT_ONLINE_ADDRESS and PORT_ONLINE_BROADCAST.
+     Only with the app's System Link switch on (PORT_ONLINE_WIFI=1)
+     does it choose an address on Wi-Fi or the phone's own hotspot.
    - PORT_ONLINE_PORT_BASE sets the port base (0 to PORT_NET_PORT_BASE_MOST).
      With a valid setting the copy uses that base without reserving it.
      With no setting or an invalid one, it chooses the first of the bases
@@ -326,23 +329,23 @@ int PORT_NET_CALL port_online_account(int index, char *name);
 /* Where a broadcast goes. The game broadcasts its system link query and
    the answer to it to 255.255.255.255 on its port 1001 (system_link_search_update
    0xb2ea0 and network_message_answer_search 0x93fa0). Two more settings:
-   - PORT_ONLINE_BROADCAST: the host addresses a broadcast is sent to, in
-     dotted form, a list of up to PORT_NET_NAMED_MAX separated by commas:
-     for a network that drops broadcasts, the other PCs' own. Without it:
-     for a host address on the loopback network (127.x.y.z), that network's
-     broadcast address, 127.255.255.255 (on the Mac, whose loopback network
-     has none, 127.0.0.1), so a broadcast stays on this
-     machine; with PORT_ONLINE_ADDRESS, the broadcast address of the card
-     that holds it; else that of every card that is up and can broadcast,
-     each network once. 255.255.255.255 when there is none.
+   - PORT_ONLINE_BROADCAST (desktops only) lists up to PORT_NET_NAMED_MAX
+     addresses in dotted form, separated by commas. On a network that
+     drops broadcasts, list the other PCs' addresses. If the list has
+     any valid addresses, port_net_broadcast uses only those.
+     Otherwise a desktop broadcasts once per network on each card that
+     is up and can broadcast. PORT_ONLINE_ADDRESS selects just the card
+     with that address. If no card qualifies, desktops use 255.255.255.255.
+     A loopback address (127.x.y.z) keeps broadcasts on this machine.
+     They go to 127.255.255.255, or to 127.0.0.1 on the Mac, whose
+     loopback network has no broadcast address.
+     Android ignores PORT_ONLINE_BROADCAST and uses only the broadcast
+     addresses of local Wi-Fi and hotspot networks. It has no fallback.
    - PORT_ONLINE_LINK_BASES: the port bases of other copies of the port a
      broadcast reaches as well, a list of numbers separated by commas.
    At each address a broadcast is for this copy's own base, since a console
    hears its own broadcasts, and, from a base the port chose, for the default
-   one. If PORT_ONLINE_BROADCAST supplies at least one valid address,
-   port_net_broadcast uses only the valid addresses in the list.
-   With no valid address the usual broadcast rules apply.
-   In either case port_everybody also lists recently heard copies,
+   one. port_everybody also lists recently heard copies,
    using their source addresses and the port bases they advertise.
    port_net_broadcast gives each address (4 bytes, network order) with
    each base, this copy's own first, at most room of them; it returns how

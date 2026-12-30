@@ -1,5 +1,4 @@
-"""Check that the mixer's shorter ways give the same samples as the plain ones (same_samples_test.c).
-"""
+"""Check the mixer's shorter ways against plain ones (same_samples_test.c and busy_test.c)."""
 
 
 def same_samples_part(bench, check):
@@ -21,3 +20,26 @@ def same_samples_part(bench, check):
         if wrong or len(quiet) != len(recordings[mode]):
             problems.append(f"{wrong} of {len(quiet.samples)} samples differ in the play that is {mode}")
     check("a play is the same, sample for sample, with calls that change nothing at each millisecond, and mixed at each", problems)
+
+    busy_scene(bench, check)
+
+
+def busy_scene(bench, check):
+    """Compare one second of 48 voices with the same play resampled one frame at a time.
+    Each audible loop in this scene reaches the four corners in one pass per device block."""
+    bench.program("busy_test", wrap=("sound_output_write", "sound_mix_span", "sound_filter_apply", "sound_sum_add_sides"))
+    busy, plain = (bench.record("busy_test", [mode]) for mode in ("count", "plain"))
+    problems = [run.said for run in (busy, plain) if run.said]
+    if len(busy) != 48000 or not any(busy.samples):
+        problems.append(f"{len(busy)} frames, expected one second of sound")
+    if busy.samples != plain.samples:
+        first = next((i for i, (a, b) in enumerate(zip(busy.samples, plain.samples)) if a != b), None)
+        problems.append(f"first difference at sample {first}" if first is not None else "different recording lengths")
+    check("48 voices with loops, packets, oscillators, filters and echo against one frame at a time", problems)
+    calls = {}
+    for line in busy.lines:
+        if line.startswith(("BLOCKS loops ", "BLOCKS corners ")):
+            _, name, blocks, *_ = line.split()
+            calls[name] = int(blocks)
+    once = calls.get("loops") and calls["loops"] == calls.get("corners")
+    check("one resampler call per audible loop block", [] if once else [f"block counts {calls}"])

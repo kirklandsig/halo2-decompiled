@@ -224,19 +224,22 @@ __attribute__((constructor(102))) static void port_addresses_count(void)
 /* Returns 1 if the process has an estimated MEGABYTES or more of free address space
    in total, or if the estimate is unavailable. Any thread may ask.
    Reserving space to test it could briefly deprive the driver of it. */
+#ifdef _WIN32
 int port_addresses_left(unsigned megabytes)
 {
-#ifdef _WIN32
 	struct port_system_memory memory;
 	memset(&memory, 0, sizeof(memory));
 	memory.length = sizeof(memory);
 	return !GlobalMemoryStatusEx(&memory) || memory.addresses_free >> 20 >= megabytes;
+}
 #else
+int port_addresses_left(unsigned megabytes)
+{
 	unsigned long pages = 0;
 	FILE *counts = sizeof(void *) == 4 ? fopen("/proc/self/statm", "r") : NULL;
 	int const read = counts && fscanf(counts, "%lu", &pages) == 1;
 	if (counts)
 		fclose(counts);
 	return !read || (pages >> 8) + megabytes <= port_addresses_all;   /* (256 pages of 4 KB are a megabyte) */
-#endif
 }
+#endif

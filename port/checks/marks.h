@@ -79,7 +79,7 @@ typedef char port_checks_pool_size[sizeof(struct port_checks_pool) == 0x4c ? 1 :
 
 /* which pools are marked: none, the game state's, or every one that can be followed */
 enum { PORT_CHECKS_NO_POOLS, PORT_CHECKS_STATE_POOLS, PORT_CHECKS_ALL_POOLS };
-/* what of a page cache is closed: nothing, the pages no block has, or the bytes behind an entry's last sector too */
+/* what of a page cache is closed: nothing, the pages no block has, or the bytes after an entry's last sector too */
 enum { PORT_CHECKS_NO_CACHES, PORT_CHECKS_FREE_PAGES, PORT_CHECKS_ENTRY_ENDS };
 extern int port_checks_pool_mode, port_checks_cache_mode; /* one of these each */
 extern int port_checks_heaps_on;   /* whether the game's heaps of blocks are marked */

@@ -187,15 +187,24 @@ static unsigned play_packets(LPDIRECTSOUNDSTREAM s, struct sound_pair *samples, 
     return count;
 }
 
-/* Plays the next FRAMES frames of the stream with its filter, envelope and
-   oscillators. Call sound_modulate first: it sets what the oscillators give
-   and says for how many frames that holds. The arguments are those of
-   play_packets. So is the answer, with one exception: where the last packet
-   ended, a filter is set and no flush waits, silence fills the rest of SAMPLES
-   and counts as played, so that the filter can ring out. */
-static unsigned play_step(LPDIRECTSOUNDSTREAM s, struct sound_pair *samples, unsigned frames, uint64_t at)
+/* Play one oscillator or envelope step. READY counts samples already
+   read for this and later steps. At a fixed pitch the resampler can
+   fill the rest of the block at once if the packet lasts that long.
+   Keep the original steps for filter settling and envelope rounding.
+   At a packet end, play just this step so the callback, a possible
+   pause and the start of a filter tail all keep their places. */
+static unsigned play_step(LPDIRECTSOUNDSTREAM s, struct sound_pair *samples, unsigned frames, uint64_t at,
+                          unsigned left, unsigned *ready)
 {
-    unsigned count = play_packets(s, samples, frames, at);
+    if (!*ready) {
+        unsigned read = frames;
+        if (samples && frames < left && !pitch_moves(s) && s->first &&
+            s->player.phase + left * s->player.step < s->first->samples.frames * frame_unit)
+            read = left;
+        *ready = play_packets(s, samples, read, at);
+    }
+    unsigned count = *ready < frames ? *ready : frames;
+    *ready -= count;
     /* a sound that ended here still rings in its filter */
     if (samples && !s->first && !s->pause && !s->flushing && count < frames && s->voice.filter.dwMode) {
         memset(samples + count, 0, (frames - count) * sizeof(*samples));
@@ -226,10 +235,10 @@ void sound_stream_mix(LPDIRECTSOUNDSTREAM s, struct sound_mix *mix, unsigned fra
        During the game's work call, pitch modulation can also shorten the whole device's block for a
        packet callback (sound_stream_interval). */
     struct sound_pair samples[sound_block_frames];
-    unsigned count = 0, step, played;
+    unsigned count = 0, ready = 0, step, played;
     do {
         step = sound_modulate(s, frames - count);
-        played = play_step(s, mix ? samples + count : NULL, step, sound_device.frame + count);
+        played = play_step(s, mix ? samples + count : NULL, step, sound_device.frame + count, frames - count, &ready);
         count += played;
     } while (played == step && count < frames && (s->first || s->source_tail));
     if (mix && count)

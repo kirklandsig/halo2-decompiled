@@ -9,7 +9,7 @@
 
    And there is one look at the memory that the port's own files take from the C library: host/states.cpp asks after each
    tick whether something was written past the end of a block. Under Wine with its heap's warnings on (WINEDEBUG=warn+heap)
-   each block has marked bytes behind it, and Wine's own line names the block.
+   each block has marked bytes after it, and Wine's own line names the block.
 
    In a program built without PORT_CHECKS_MINIMAL this file is empty. */
 

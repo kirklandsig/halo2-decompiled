@@ -689,8 +689,55 @@ static void a_windows_copy_gets_a_number()
 	empty_u();
 }
 
+/* Two numbered folders arrive with the same profile name. */
+static const s_namesake g_two_players[2] = {
+	{"u:\\00000001", L"Profile: Halo0001", L"Profile: Halo0001"},
+	{"u:\\00000002", L"Profile: Halo0001", L"Profile: Halo0001 2"}};
+
+/* Open by the name the player sees. Both files must still belong to that player. */
+static bool player_files(int player, DWORD setting, DWORD campaign)
+{
+	const s_namesake &save = g_two_players[player];
+	return open_save(OPEN_EXISTING, save.listed) && test_same(g_profile, own_file(save)) &&
+		file_agrees(save, setting, save.listed) && campaign_is(campaign);
+}
+
+/* Two players bring profiles with the same name and different campaigns.
+   Try deleting either one first, including the one that kept the old name. */
+static void separate_campaigns(int remove)
+{
+	for (int i = 0; i < 2; i++)
+	{
+		copied_save(g_two_players[i], i + 1);
+		test_copy(g_campaign, file_in(g_two_players[i], "auxilary.bin"));
+		TEST_CHECK("CreateFileA", "each copy starts with a campaign", save_campaign(10 + i));
+	}
+	port_saves_start();
+	TEST_CHECK("XFindFirstSaveGame", "the two names still open the right profiles and campaigns",
+		namesakes_listed(g_two_players, 2) && player_files(0, 1, 10) && player_files(1, 2, 11));
+	for (int i = 0; i < 2; i++)
+	{
+		const s_namesake &save = g_two_players[i];
+		TEST_CHECK("CreateFileA", "each player can change a setting and save a campaign",
+			changed_by_the_game(save, save.listed, 20 + i) && open_save(OPEN_EXISTING, save.listed) && save_campaign(30 + i));
+	}
+	port_saves_start();
+	TEST_CHECK("XCreateSaveGame", "each player's changes survive a restart",
+		player_files(0, 20, 30) && player_files(1, 21, 31));
+	const int keep = 1 - remove;
+	XDeleteSaveGame("u:\\", g_two_players[remove].listed);
+	port_saves_start();
+	TEST_CHECK("XDeleteSaveGame", remove ? "deleting the renamed profile leaves the original and its campaign" :
+		"deleting the original leaves the renamed profile and its campaign",
+		!is_there(g_two_players[remove].folder) && namesakes_listed(&g_two_players[keep], 1) &&
+		player_files(keep, 20 + keep, 30 + keep));
+	empty_u();
+}
+
 static void names()
 {
+	separate_campaigns(0);
+	separate_campaigns(1);
 	a_windows_copy_gets_a_number();
 	saves_of_two_players();
 	a_copy_that_comes_late(g_first, g_second);
@@ -711,11 +758,6 @@ static void names()
 }
 
 /* ---- the mode names ended: the start that gives a new name, ended at a call ---- */
-
-/* the same two saves in folders of the runtime's own names, whose calls the test counts */
-static const s_namesake g_two_players[2] = {
-	{"u:\\00000001", L"Profile: Halo0001", L"Profile: Halo0001"},
-	{"u:\\00000002", L"Profile: Halo0001", L"Profile: Halo0001 2"}};
 
 /* whether both are there with these names in both places */
 static bool both_named(const wchar_t *second)

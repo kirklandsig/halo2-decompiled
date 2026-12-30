@@ -133,7 +133,7 @@ files in it. These are test builds, so expect faults.
 | --- | --- | --- |
 | Windows | the newest Windows build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases). To build it yourself: [Ubuntu in WSL](port/README.md#on-windows-from-the-source) | The most tested. Two testers have played the campaign from its first level to its end. On testers' own PCs it runs at a steady 30 pictures a second, as many as the console draws, and split screen and system link between two PCs work |
 | Mac with Apple Silicon | [Scarlet-Noble's releases](https://github.com/Scarlet-Noble/halo2-decompiled/releases) | Very early. Scarlet-Noble made the [Mac port](port/macos/README.md) and publishes its builds. It has been played past the first level on one Mac, with sound and a gamepad, and system link between two copies on one Mac works |
-| Android | the newest Android build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases) | Early. Touch controls or a gamepad. No system link yet. On a Retroid Pocket 6 it runs at the console's speed, on a slower phone it runs slowly. We would love to hear from yours |
+| Android | the newest Android build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases) | Early. Touch controls or a gamepad. System link over Wi-Fi is new: [turn it on in the settings](port/android/docs/playing.md#system-link-in-your-wi-fi); no two phones have tried it yet. On a Retroid Pocket 6 it runs at the console's speed, on a slower phone it runs slowly. We would love to hear from yours |
 | Linux | build it yourself on a 64-bit x86 PC: [On Linux](port/README.md#on-linux) has the commands | What the port is developed on |
 
 Each release page says what the build needs and how to start it, and
@@ -259,7 +259,7 @@ Matching is done. What goes on is making it all easy to read, and the port:
 | --- | --- |
 | The game's source, easy to read | Review and corrections are complete for 3,751 of 3,762 files. The [marks table](docs/TRACKER.md#how-a-file-is-marked) covers 3,751 files. Of those, 3,374 (90%) earned full marks from the first reader. The average was 4.81 out of 5. |
 | The port's code, easy to read | 517 of 1,730 (30%) files have full marks from a first reader. The average is 4.04 of 5 |
-| The port, playable | Campaign, split screen and map packs on Windows, Linux, Android and the Mac. System link works on Windows and Linux. Testers tried two copies on one Mac. Android has no system link yet. [What works where](docs/TRACKER.md#the-port) |
+| The port, playable | Campaign, split screen and map packs on Windows, Linux, Android and the Mac. System link works on Windows and Linux. Testers tried two copies on one Mac. On Android it is new, off at the start, and untried between real phones. [What works where](docs/TRACKER.md#the-port) |
 
 **Full marks is a high bar:** a strict reader who has never seen the project
 would not change a single thing in the file. The percentage says how many files
@@ -457,7 +457,7 @@ who don't.
 | Matching | done: every function of the game and of the physics library, and the library code [in its own project](https://github.com/andrewnakas/halo2-xbox-libs) | nothing |
 | Readable source | [most files](docs/TRACKER.md#the-games-source) have full marks | the [open files](docs/tracker/open_files.tsv): names, comments, numbers without a meaning |
 | Readable port | [the longer road](docs/TRACKER.md#the-port): it began later | long functions, things written twice, numbers without a meaning |
-| The port itself | playable on four systems | network play on Android and the Mac, slow phones, untried hardware, a comparison with a real console |
+| The port itself | playable on four systems | network play tried on Android and the Mac, slow phones, untried hardware, a comparison with a real console |
 | The whole-game build | links and is measured | [5 functions and one starting value](docs/RECOMPILING.md#what-is-needed-now) |
 
 **Pick what fits you:**

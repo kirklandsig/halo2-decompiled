@@ -663,25 +663,15 @@ static int port_twin_place(uintptr_t base, size_t size)
 /* port_twin_place_open lets a place's reservation go for a view (Windows; on
    Linux the view replaces it in one step). port_twin_place_close takes it back
    when the view is gone or did not come. Both do nothing for place -1. */
+#ifdef _WIN32
 static void port_twin_place_open(int place)
 {
-#ifdef _WIN32
 	if (place >= 0)
 		port_pages_free(port_places[place].start, port_places[place].length);
-#else
-	(void)place;
-#endif
 }
 
-static void port_twin_place_close(int place)
+static void port_twin_reserve_again(int place)
 {
-	if (place < 0)
-		return;
-	port_place_in_use[place] = 0;
-#ifndef _WIN32
-	/* over the view, or what is left of the reservation, in one step */
-	port_places[place].held = port_pages_to_reservation(port_places[place].start, port_places[place].length);
-#else
 	port_places[place].held = port_pages_reserve(port_places[place].start, port_places[place].length);
 	if (!port_places[place].held && place == PORT_PLACE_FIRST_VIEW && port_tail)
 	{
@@ -692,7 +682,23 @@ static void port_twin_place_close(int place)
 		port_reserved_length = port_tail - port_reserved_start;
 		port_tail = 0;
 	}
+}
+#else
+static void port_twin_place_open(int place) { (void)place; }
+
+static void port_twin_reserve_again(int place)
+{
+	/* over the view, or what is left of the reservation, in one step */
+	port_places[place].held = port_pages_to_reservation(port_places[place].start, port_places[place].length);
+}
 #endif
+
+static void port_twin_place_close(int place)
+{
+	if (place < 0)
+		return;
+	port_place_in_use[place] = 0;
+	port_twin_reserve_again(place);
 }
 
 /* Reports what blocks a graphics view when mapping fails.

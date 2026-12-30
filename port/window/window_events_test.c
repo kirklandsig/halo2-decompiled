@@ -1,5 +1,5 @@
 /* Check answer counts and the one-microsecond tolerance in window_test_events.h without opening a window.
-   clang -std=c99 -O1 port/window/window_test_events.c -lm -o build/window_test_events && build/window_test_events */
+   clang -std=c99 -O1 port/window/window_events_test.c -lm -o build/window_events_test && build/window_events_test */
 #include <assert.h>
 #include <limits.h>
 

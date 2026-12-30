@@ -28,14 +28,11 @@ static pthread_mutex_t keeping = PTHREAD_MUTEX_INITIALIZER; /* held while the ro
    hand and one more. A short queue can run dry during the delay. */
 enum { long_wait_ms = 60 };
 
-static unsigned long this_thread(void)
-{
 #ifdef _WIN32
-    return port_host_thread_id();
+static unsigned long this_thread(void) { return port_host_thread_id(); }
 #else
-    return (unsigned long)pthread_self();
+static unsigned long this_thread(void) { return (unsigned long)pthread_self(); }
 #endif
-}
 
 static int on_game_thread(void)
 {

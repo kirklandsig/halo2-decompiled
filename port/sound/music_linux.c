@@ -69,23 +69,46 @@ static int usable(void *loaded)
     return library.find_decoder_by_name("wmav2") != NULL;
 }
 
+#ifdef __ANDROID__
+static const char *const library_names[] = {"libavcodec.so"};
+static const char *library_path(void) { return NULL; }
+static const char *load_error(int found)
+{
+    return found ? "no suitable decoder in libavcodec" : "no libavcodec in the app";
+}
+#else
+static const char *const library_names[] = {"libavcodec.so.63", "libavcodec.so.62", "libavcodec.so.61",
+                                            "libavcodec.so.60", "libavcodec.so.59", "libavcodec.so.58",
+                                            "libavcodec.so.58.134"};
+static const char *library_path(void) { return port_setting("HALO2_PORT_SOUND_MUSIC_LIBRARY"); }
+
+#ifdef __APPLE__
+static const char *load_error(int found)
+{
+    return found ? "the libavcodec here cannot play it. Install Homebrew's: brew install ffmpeg"
+                 : "libavcodec is not here. Install it with Homebrew: brew install ffmpeg";
+}
+#else
+static const char *load_error(int found)
+{
+    return found ? "the 32-bit libavcodec here cannot play it. On Fedora install libavcodec-freeworld.i686 "
+                   "from RPM Fusion, elsewhere your system's full libavcodec, the 32-bit one"
+                 : "the 32-bit libavcodec is not installed. Install libavcodec60:i386 on Ubuntu 24.04 and Mint 22 "
+                   "(another number on other releases and on Debian), libavcodec-free.i686 on Fedora, "
+                   "libavcodec62-32bit on openSUSE, lib32-ffmpeg from the AUR on Arch";
+}
+#endif
+#endif
+
 /* Loads the newest supported libavcodec with the required calls and WMA v2 decoder.
    Some distributions build libavcodec without that decoder, so the search continues after a successful load.
    Android uses the app's library. Elsewhere HALO2_PORT_SOUND_MUSIC_LIBRARY selects a single library,
    including the test stand-in. docs/music.md gives the package names. */
 static const char *load(void)
 {
-#ifdef __ANDROID__
-    static const char *const names[] = {"libavcodec.so"};
-    const char *path = NULL;
-#else
-    static const char *const names[] = {"libavcodec.so.63", "libavcodec.so.62", "libavcodec.so.61",
-                                        "libavcodec.so.60", "libavcodec.so.59", "libavcodec.so.58",
-                                        "libavcodec.so.58.134"};
-    const char *path = port_setting("HALO2_PORT_SOUND_MUSIC_LIBRARY");
-#endif
-    const char *const *name = path ? &path : names;
-    unsigned count = path ? 1 : sizeof(names) / sizeof(names[0]);
+    const char *path = library_path();
+    const char *const *name = path ? &path : library_names;
+    unsigned count = path ? 1 : sizeof(library_names) / sizeof(library_names[0]);
     int found = 0;
     for (unsigned i = 0; i < count; ++i) {
         void *loaded = dlopen(name[i], RTLD_NOW | RTLD_LOCAL);
@@ -96,18 +119,7 @@ static const char *load(void)
             return NULL;
         dlclose(loaded);
     }
-#ifdef __ANDROID__
-    return found ? "no suitable decoder in libavcodec" : "no libavcodec in the app";
-#elif defined(__APPLE__)
-    return found ? "the libavcodec here cannot play it. Install Homebrew's: brew install ffmpeg"
-                 : "libavcodec is not here. Install it with Homebrew: brew install ffmpeg";
-#else
-    return found ? "the 32-bit libavcodec here cannot play it. On Fedora install libavcodec-freeworld.i686 "
-                   "from RPM Fusion, elsewhere your system's full libavcodec, the 32-bit one"
-                 : "the 32-bit libavcodec is not installed. Install libavcodec60:i386 on Ubuntu 24.04 and Mint 22 "
-                   "(another number on other releases and on Debian), libavcodec-free.i686 on Fedora, "
-                   "libavcodec62-32bit on openSUSE, lib32-ffmpeg from the AUR on Arch";
-#endif
+    return load_error(found);
 }
 
 /* An open decoder. LEAD_IN counts the pairs still to leave out at the start. With HOLDS_FRAME the library keeps

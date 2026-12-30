@@ -142,14 +142,11 @@ static int port_time_asked(void)
 
 /* whether somebody reads what the thread worked and waited: the lines about
    slow frames, or the app's report */
-static int port_slow_wanted(void)
-{
 #ifdef PORT_ANDROID_APP
-	return 1;
+static int port_slow_wanted(void) { return 1; }
 #else
-	return port_slow_over() != 0;
+static int port_slow_wanted(void) { return port_slow_over() != 0; }
 #endif
-}
 
 #define PORT_TIME_UNTIMED (-1)           /* on the stack: a part entered and not timed */
 

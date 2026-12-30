@@ -25,7 +25,7 @@ static unsigned elapsed_us;
 static int stopped;
 static struct timespec began;
 
-void window_test_clock_start(void)
+void window_test_clock_freeze(void)
 {
 	__real_clock_gettime(CLOCK_MONOTONIC, &began);
 	__atomic_store_n(&stopped, 1, __ATOMIC_RELEASE);

@@ -17,11 +17,13 @@ import java.util.function.IntConsumer;
 import static io.github.kirklandsig.halo2port.Touch.Action;
 
 final class SettingsPage {
+    private static final String SYSTEM_LINK = "system-link";
     private static final String WIDE_PICTURE = "wide-picture";
     private static final String STRETCHED_PICTURE = "stretched-picture";
     private static final String LANGUAGE = "language";
     private static final String OLD_ENGLISH = "english";     // The old "Play in English" tick.
     private static final String SHADING = "shading";
+    private static final String SIMPLER_MODELS = "simpler-models";
     private static final String SECOND_CORE = "second-core";
     private static final String SLIM_CONTROLLER = "slim-controller";
     private static final String TOUCH_SPEED = "touch-speed";
@@ -47,6 +49,15 @@ final class SettingsPage {
         this.preferences = preferences;
     }
 
+    // Play needs the same choice for the Wi-Fi lock and the setting it gives Bridge.start.
+    boolean systemLink() {
+        return preferences.getBoolean(SYSTEM_LINK, false);
+    }
+
+    void keepSystemLink(boolean on) {
+        preferences.edit().putBoolean(SYSTEM_LINK, on).apply();
+    }
+
     // The settings for the game's start, names and values by turns. phone is the code of the phone's language, such as "de":
     // the game always gets a language. Any other choice that the player never saved is left out.
     // The way of shading and the second core need no check for that: they give no setting until the player wants one.
@@ -55,6 +66,8 @@ final class SettingsPage {
         if (preferences.contains(WIDE_PICTURE))
             Collections.addAll(settings, picture().settings());
         Collections.addAll(settings, shading().settings());
+        if (preferences.contains(SIMPLER_MODELS))
+            Collections.addAll(settings, modelDetail().settings());
         Collections.addAll(settings, secondCore().settings());
         if (preferences.contains(SLIM_CONTROLLER))
             Collections.addAll(settings, controller().settings());
@@ -67,10 +80,12 @@ final class SettingsPage {
     // out of the short log. Each other choice has a line only if it differs from the default.
     String forReport() {
         StringBuilder lines = new StringBuilder(tilt().words());
-        for (String words : new String[] {picture().words(), language().words(), shading().words(), secondCore().words(),
-                controller().words(), ButtonsPage.saved(preferences).words(), touch().words(), layout().words()})
+        for (String words : new String[] {picture().words(), language().words(), shading().words(), modelDetail().words(),
+                secondCore().words(), controller().words(), ButtonsPage.saved(preferences).words(), touch().words(), layout().words()})
             if (!words.isEmpty())
                 lines.append('\n').append(words);
+        if (systemLink())
+            lines.append("\nSystem Link in your Wi-Fi");
         return lines.toString();
     }
 
@@ -139,6 +154,16 @@ final class SettingsPage {
 
     void keep(ShadingChoice choice) {
         preferences.edit().putInt(SHADING, choice.way).apply();
+    }
+
+    private ModelDetailChoice modelDetail() {
+        ModelDetailChoice choice = new ModelDetailChoice();
+        choice.simpler = preferences.getBoolean(SIMPLER_MODELS, false);
+        return choice;
+    }
+
+    void keep(ModelDetailChoice choice) {
+        preferences.edit().putBoolean(SIMPLER_MODELS, choice.simpler).apply();
     }
 
     private SecondCoreChoice secondCore() {
@@ -223,9 +248,12 @@ final class SettingsPage {
     // buttons open over it and keep their own.
     void show() {
         View page = activity.getLayoutInflater().inflate(R.layout.settings, null);
+        CheckBox link = page.findViewById(R.id.system_link);
+        link.setChecked(systemLink());
         Runnable keepPicture = showPicture(page);
         Runnable keepLanguage = showLanguage(page);
         Runnable keepShading = showShading(page);
+        Runnable keepModelDetail = showModelDetail(page);
         Runnable keepSecondCore = showSecondCore(page);
         Runnable keepController = showController(page);
         Runnable keepTouch = showTouch(page);
@@ -233,9 +261,11 @@ final class SettingsPage {
         new AlertDialog.Builder(activity).setTitle(R.string.settings).setView(page)
                 .setOnDismissListener(dialog -> crouch = null)
                 .setNegativeButton(R.string.cancel, null).setPositiveButton(android.R.string.ok, (shown, which) -> {
+                    keepSystemLink(link.isChecked());
                     keepPicture.run();
                     keepLanguage.run();
                     keepShading.run();
+                    keepModelDetail.run();
                     keepSecondCore.run();
                     keepController.run();
                     keepTouch.run();
@@ -292,6 +322,16 @@ final class SettingsPage {
         checkPlace(ways, choice.way);
         return () -> {
             choice.way = checkedPlace(ways);
+            keep(choice);
+        };
+    }
+
+    private Runnable showModelDetail(View page) {
+        ModelDetailChoice choice = modelDetail();
+        CheckBox tick = page.findViewById(R.id.simpler_models);
+        tick.setChecked(choice.simpler);
+        return () -> {
+            choice.simpler = tick.isChecked();
             keep(choice);
         };
     }

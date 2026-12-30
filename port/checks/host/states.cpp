@@ -68,7 +68,7 @@
    so on the standard error.
 
    HALO2_PORT_CHECKS_STATES_DUMP=KEY writes the whole state once, after the
-   tick with that first column, to the file's name with .state behind it.
+   tick with that first column, to the file's name with .state appended.
    It holds what the game made of the player's data: states.py reads it,
    says which fields differ, and deletes it.
 
@@ -281,7 +281,7 @@ void states_input(void)
 {
 	if (states_wanted())
 	{
-		/* (behind a level come menus, where only the script presses) */
+		/* (after a level come menus, where only the script presses) */
 		if (states_pads_held && !states_in_level())
 			states_play(NONE);
 		states_reader = states_thread();
@@ -448,7 +448,7 @@ static dword states_sum(dword sum, const void *data, long size)
 	return sum;
 }
 
-/* Adds the object's bytes from *at up to a piece that is left out, and moves *at behind that piece. Returns the new sum. A
+/* Adds the object's bytes from *at up to a piece that is left out, and moves *at past that piece. Returns the new sum. A
    piece with no size is not there: the sum and *at stay as they are. The pieces must be given in the order they lie in. */
 static dword states_sum_to(dword sum, const byte *object, long *at, long offset, long size)
 {
@@ -599,7 +599,7 @@ static long states_new_key(void)
 		states_games += several;
 	}
 	last = tick;
-	/* (a level's ticks go on behind a checkpoint, so its map's number tells it from the next; a game of several players
+	/* (a level's ticks continue after a checkpoint, so its map's number tells it from the next; a game of several players
 	   has no checkpoints, and the next may be on the same map) */
 	bool goes_on = g_current_game->map_id == states_map && !(several && begins);
 	states_ticks = goes_on ? states_ticks + 1 : 1;

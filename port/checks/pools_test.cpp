@@ -485,7 +485,7 @@ static long cache_case(const char *name)
 		return 0;
 	}
 	if (strcmp(name, "cache-past") == 0 || strcmp(name, "cache-pages") == 0)
-		/* the byte behind the entry's last sector, in its last page: a
+		/* the byte after the entry's last sector, in its last page: a
 		   finding, unless a block's pages are opened whole */
 		return port_checks_test_read(entry + ENTRY_SECTOR);
 	if (strcmp(name, "cache-free") == 0 || strcmp(name, "cache-off") == 0)
@@ -564,7 +564,7 @@ static long record_case(const char *name)
 	}
 	if (strcmp(name, "past") == 0)
 	{
-		/* the last record in use, and the first of the free ones behind
+		/* the last record in use, and the first of the free ones after
 		   the three in use: a write past a record's end into a free one */
 		port_checks_test_fill(record_at(third), RECORD_SIZE + 16);
 		return 0;

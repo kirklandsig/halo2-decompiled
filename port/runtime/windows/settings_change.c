@@ -37,7 +37,7 @@ struct port_settings_file
 
 /* ---- the file ---- */
 
-/* the file's bytes for a text: its byte order mark and the letters */
+/* Append the byte order mark, if any, and TEXT encoded as LETTERS to BYTES. */
 static void port_file_put(struct port_text *bytes, const struct port_text *text, enum port_letters letters)
 {
 	static const char *const marks[] = {"", "\xef\xbb\xbf", "\xff\xfe", "\xfe\xff"};
@@ -76,7 +76,8 @@ void port_settings_close(struct port_settings_file *file)
 
 /* ---- the values ---- */
 
-/* whether TEXT is UTF-8 without a letter written longer than it has to be and without half a pair */
+/* Return 1 for valid UTF-8 and 0 otherwise. Reject overlong sequences
+   and UTF-16 surrogate code points (0xd800 to 0xdfff). */
 static int port_is_utf8(const char *text)
 {
 	const unsigned char *at = (const unsigned char *)text;
@@ -101,18 +102,22 @@ static int port_is_utf8(const char *text)
 	return 1;
 }
 
-/* whether the program can use the letters of VALUE: on Windows the process's code page has to have them, as for the
-   game */
+#ifdef _WIN32
+/* Return 1 if VALUE is valid UTF-8 and the game's Windows code page can represent it. */
 static int port_letters_usable(const char *value)
 {
-#ifdef _WIN32
-	char *letters = port_host_from_utf8(value);
+	char *letters;
+	if (!port_is_utf8(value))
+		return 0;
+	letters = port_host_from_utf8(value);
+	if (!letters)
+		return 0;
 	free(letters);
-	return letters != NULL;
-#else
-	return port_is_utf8(value);
-#endif
+	return 1;
 }
+#else
+static int port_letters_usable(const char *value) { return port_is_utf8(value); }
+#endif
 
 /* why a value is not taken */
 enum port_refused { PORT_TAKEN, PORT_NO_SETTING, PORT_NOT_ONE_LINE, PORT_LETTERS_UNREADABLE, PORT_VALUE_WRONG };
@@ -127,7 +132,7 @@ static enum port_refused port_value_refused(const char *name, const char *value)
 		return PORT_TAKEN;
 	if (value[strcspn(value, "\r\n")])
 		return PORT_NOT_ONE_LINE;
-	if (!port_is_utf8(value) || !port_letters_usable(value))
+	if (!port_letters_usable(value))
 		return PORT_LETTERS_UNREADABLE;
 	return port_takes(row->takes, value) ? PORT_TAKEN : PORT_VALUE_WRONG;
 }
@@ -162,36 +167,18 @@ static int port_line_sets(const struct port_line *line, const char *name)
 	return line->kind == PORT_LINE_SETTING && port_same_word(line->name, line->name_length, name);
 }
 
-/* a line's letters without the blanks around them and its end */
-struct port_span
-{
-	const char *from, *to;
-};
-
-static struct port_span port_line_span(const char *at, const char *end)
-{
-	struct port_span span = {at, at};
-	while (span.to < end && *span.to != '\n' && *span.to != '\r')
-		span.to++;
-	while (span.from < span.to && port_is_blank(*span.from))
-		span.from++;
-	while (span.to > span.from && port_is_blank(span.to[-1]))
-		span.to--;
-	return span;
-}
-
-/* where the text speaks of one setting; NULL where there is none */
+/* Record where to change an existing line or insert a new one. */
 struct port_places
 {
 	const char *set;     /* the last line that sets it: this one counts */
 	const char *written; /* the last #NAME = VALUE with the game's own value, as the game writes it */
-	const char *remark;  /* the last #NAME = with any value */
+	const char *insert;  /* after the last #NAME = with any value, or at the end */
 };
 
 static struct port_places port_places_find(const struct port_text *text, const char *name, const char *usual)
 {
 	const char *const end = text->data + text->length;
-	struct port_places places = {NULL, NULL, NULL};
+	struct port_places places = {NULL, NULL, end};
 	struct port_line line;
 	const char *at;
 	for (at = text->data; at; at = line.next)
@@ -201,13 +188,12 @@ static struct port_places port_places_find(const struct port_text *text, const c
 			places.set = at;
 		else if (line.kind == PORT_LINE_REMARK)
 		{
-			const struct port_span span = port_line_span(at, end);
 			struct port_line behind; /* the line without its # */
-			port_line_read(span.from + 1, span.to, &behind);
-			if (!port_line_sets(&behind, name) || behind.name != span.from + 1)
+			port_line_read(line.from + 1, line.to, &behind);
+			if (!port_line_sets(&behind, name) || behind.name != line.from + 1)
 				continue;
-			places.remark = at;
-			if (port_same_word(behind.value, behind.value_length, usual) && behind.value + behind.value_length == span.to)
+			places.insert = line.next ? line.next : end;
+			if (port_same_word(behind.value, behind.value_length, usual) && behind.value + behind.value_length == line.to)
 				places.written = at;
 		}
 	}
@@ -246,8 +232,9 @@ static void port_text_replace(struct port_text *text, const char *from, const ch
 	*text = changed;
 }
 
-/* the value for a line of the file. The reader takes the blanks around it off, and one pair of quotes: a value that has
-   those itself needs a pair more */
+/* Append nonempty VALUE to TEXT. Wrap it in double quotes if it has
+   leading or trailing blanks or a matching pair of surrounding quotes.
+   The reader strips outer blanks and one pair of quotes. */
 static void port_value_put(struct port_text *text, const char *value)
 {
 	const size_t length = strlen(value);
@@ -259,16 +246,18 @@ static void port_value_put(struct port_text *text, const char *value)
 	port_text_put(text, quotes ? "\"" : "");
 }
 
+#ifdef _WIN32
+static const char port_default_line_end[] = "\r\n";
+#else
+static const char port_default_line_end[] = "\n";
+#endif
+
 /* the end that the text's first line has, or this system's */
 static const char *port_line_end(const struct port_text *text)
 {
 	const char *at = text->data + strcspn(text->data, "\r\n");
 	if (!*at)
-#ifdef _WIN32
-		return "\r\n";
-#else
-		return "\n";
-#endif
+		return port_default_line_end;
 	return *at == '\n' ? "\n" : at[1] == '\n' ? "\r\n" : "\r";
 }
 
@@ -298,20 +287,14 @@ static void port_value_set(struct port_text *text, const char *name, const char 
 	}
 	if (places.written)
 	{
-		const struct port_span span = port_line_span(places.written, end);
-		from = span.from;
-		to = span.to;
+		struct port_line line;
+		port_line_bounds(places.written, end, &line);
+		from = line.from;
+		to = line.to;
 	}
 	else
 	{
-		/* a line of its own, below the remark or the last line */
-		from = end;
-		if (places.remark)
-		{
-			struct port_line line;
-			port_line_read(places.remark, end, &line);
-			from = line.next ? line.next : end;
-		}
+		from = places.insert;
 		if (from > text->data && from[-1] != '\n' && from[-1] != '\r')
 			port_text_put(&words, line_end);
 		to = from;
@@ -325,16 +308,18 @@ static void port_value_set(struct port_text *text, const char *name, const char 
 	free(words.data);
 }
 
-/* The last line that sets it becomes the game's own, so that a value set and taken back leaves the file as it was. The
-   earlier ones must not come back: they get a # in front. */
+/* Restore the game's standard comment on the last line that sets NAME.
+   A newly added line stays as a comment. Prefix earlier assignments
+   with # so their values cannot take effect again. */
 static void port_value_unset(struct port_text *text, const char *name, const char *usual)
 {
 	int last = 1;
 	const char *set;
 	while (!text->failed && (set = port_places_find(text, name, usual).set) != NULL)
 	{
-		struct port_span span = port_line_span(set, text->data + text->length);
+		struct port_line line;
 		struct port_text words = {NULL, 0, 0, 0};
+		port_line_bounds(set, text->data + text->length, &line);
 		port_text_put(&words, "#");
 		if (last)
 		{
@@ -343,14 +328,15 @@ static void port_value_unset(struct port_text *text, const char *name, const cha
 			port_text_put(&words, usual);
 		}
 		else
-			span.to = span.from;
-		port_text_replace(text, span.from, span.to, &words);
+			line.to = line.from;
+		port_text_replace(text, line.from, line.to, &words);
 		free(words.data);
 		last = 0;
 	}
 }
 
-/* 0, or errno's number */
+/* Validate CHANGE and set or clear the named setting in TEXT.
+   Return 0 on success, EINVAL for a refused change or ENOMEM if allocation fails. */
 static int port_line_change(struct port_text *text, const struct port_setting_change *change)
 {
 	const char *usual;
@@ -383,7 +369,26 @@ static int port_changes_hold(struct port_settings_file *file, const struct port_
 
 /* ---- the disk ---- */
 
-/* 0, or errno's number: then the file at PATH is as it was */
+#ifdef _WIN32
+static char *port_settings_target(const char *path) { return NULL; }
+static void port_copy_permissions(int file, const char *path) {}
+#else
+/* Resolve PATH so replacing the target leaves a symbolic link intact.
+   The caller frees the result or uses PATH as given on failure. */
+static char *port_settings_target(const char *path) { return realpath(path, NULL); }
+
+/* Keep the original permissions where the file system supports them. */
+static void port_copy_permissions(int file, const char *path)
+{
+	struct stat status;
+	if (stat(path, &status) == 0)
+		(void)!fchmod(file, status.st_mode & 0777);
+}
+#endif
+
+/* Write BYTES to PATH.part, flush and close it, then rename it over PATH.
+   On non-Windows systems, try to copy the permissions from PATH before writing.
+   Return 0 on success. On failure leave PATH unchanged and return the error number. */
 static int port_file_replace(const char *path, const struct port_text *bytes)
 {
 	const size_t room = strlen(path) + sizeof(".part");
@@ -397,11 +402,7 @@ static int port_file_replace(const char *path, const struct port_text *bytes)
 		e = errno;
 	else
 	{
-#ifndef _WIN32
-		struct stat status;
-		if (stat(path, &status) == 0)
-			(void)!fchmod(file, status.st_mode & 0777); /* (a disk without these marks has none to keep) */
-#endif
+		port_copy_permissions(file, path);
 		e = port_write_whole(file, bytes->data, bytes->length);
 		if (!e)
 			e = port_file_flush(file);
@@ -420,15 +421,11 @@ int port_settings_change(const char *path, const struct port_setting_change *cha
 {
 	struct port_settings_file *file;
 	struct port_text bytes = {NULL, 0, 0, 0};
-	char *whole = NULL;
+	char *whole = port_settings_target(path);
 	size_t i;
 	int e;
-#ifndef _WIN32
-	/* a link to a file elsewhere stays one */
-	whole = realpath(path, NULL);
 	if (whole)
 		path = whole;
-#endif
 	file = port_settings_open(path, &e);
 	if (!file)
 	{
@@ -441,7 +438,7 @@ int port_settings_change(const char *path, const struct port_setting_change *cha
 		e = ENOMEM;
 	else
 		e = bytes.length != file->length || memcmp(bytes.data, file->bytes, file->length) != 0 ? EINVAL : 0;
-	/* zeros that a power cut has left at the end would hide a line behind them (port_settings_drop_zeros) */
+	/* zeros that a power cut has left at the end would hide a line appended after them (port_settings_drop_zeros) */
 	while (file->text.length && !file->text.data[file->text.length - 1])
 		file->text.length--;
 	for (i = 0; i < count && !e; i++)

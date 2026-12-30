@@ -29,7 +29,7 @@ static __thread const uint32_t *races_parent_clock;
 static __thread void (*races_once_function)(void);
 static __thread pthread_once_t *races_once_at;
 static int races_log = 2;
-static char races_kept_line[512] = RACES_KEPT_AS;	/* and behind it the name that the program gets beside its log */
+static char races_kept_line[512] = RACES_KEPT_AS;	/* followed by the name that the program gets beside its log */
 static char *const races_kept = races_kept_line + sizeof(RACES_KEPT_AS) - 1;
 static size_t races_kept_size;	/* of the line, with its end; 0 without a log */
 

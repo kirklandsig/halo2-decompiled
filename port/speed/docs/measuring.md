@@ -105,7 +105,7 @@ much processor time again when other programs share the processors' caches and
 memory, so a number from this morning and one from tonight say nothing about
 each other. `compare_forms.py` compares forms under the same load and gives each
 difference its standard error. `--form NAME:VARIABLE=VALUE` names a form and the
-variable that makes it; a name with nothing behind the colon is the program as it is:
+variable that makes it; a name with nothing after the colon is the program as it is:
 
     python3 port/speed/compare_forms.py --image IMAGE --script campaign --scene 721 --turns 14 \
         --form every: --form rows:port_raster_half_value=1 --form both:port_raster_half_value=2

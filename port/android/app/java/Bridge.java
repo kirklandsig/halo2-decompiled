@@ -13,12 +13,12 @@ final class Bridge {
 
     // Asks the native library to start the game and returns zero if it accepts the request.
     // The player's settings are names and values by turns. Three pairs go before them: where the game's files are,
-    // the folder for the saves, and no network. With more than 16 pairs in all (MOST_SETTINGS, bridge.c) it returns -1.
+    // the save folder and the System Link switch. With more than 16 pairs in all (MOST_SETTINGS, bridge.c) it returns -1.
     // All go as null-terminated UTF-8 in one array because JNI strings use modified UTF-8.
-    static int start(String game, String saves, String... settings) {
+    static int start(String game, String saves, boolean systemLink, String... settings) {
         StringBuilder text = new StringBuilder();
         text.append("HALO2_PORT_DRIVE_D\0").append(game).append("\0HALO2_PORT_ROOT\0").append(saves)
-                .append("\0PORT_ONLINE_ADDRESS\0off\0");
+                .append("\0PORT_ONLINE_WIFI\0").append(systemLink ? '1' : '0').append('\0');
         for (String word : settings)
             text.append(word).append('\0');
         return launch(text.toString().getBytes(StandardCharsets.UTF_8));

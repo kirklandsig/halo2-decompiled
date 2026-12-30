@@ -1,7 +1,12 @@
-/* port/runtime/settings_text.h: used by settings.c and windows/settings_change.c: reads the settings file's bytes as
-   UTF-8 text, takes its lines apart, and makes bytes of a text again. The file may be UTF-8, with or without a byte
-   order mark, or UTF-16 with one. The code calls this the file's letters (enum port_letters).
-   struct port_text is a text that grows. It is for this and for what the game says and writes. */
+/* port/runtime/settings_text.h reads settings as UTF-8, splits the text
+   into lines and encodes it for writing. Both settings.c and
+   windows/settings_change.c use the growing buffer struct port_text.
+
+   Start with port_file_bytes and port_letters_read, then port_line_read
+   for each line. The file encoding (enum port_letters) is UTF-8 with or
+   without a byte order mark, or UTF-16 with one. To write the text back,
+   use port_letters_put for the original encoding and port_write_whole
+   in save_files.h to write the bytes to disk. */
 
 /* ---- a text that grows ---- */
 
@@ -58,6 +63,7 @@ enum port_line_kind { PORT_LINE_EMPTY, PORT_LINE_REMARK, PORT_LINE_SETTING, PORT
 struct port_line
 {
 	enum port_line_kind kind;
+	const char *from, *to; /* trimmed line, from the first byte to one past the last */
 	const char *next; /* the next one's start, or NULL after the last */
 	const char *name, *value;
 	size_t name_length, value_length; /* value excludes one pair of surrounding quotes */
@@ -68,25 +74,37 @@ static int port_is_name(char letter)
 	return (letter >= 'A' && letter <= 'Z') || (letter >= '0' && letter <= '9') || letter == '_';
 }
 
-/* Classifies the line at AT as blank, a comment, a setting or a bad line.
-   END points just past the text. For a setting, the name and value point
-   into that text. Use their lengths to read them. NEXT points to the
-   following line or is NULL after the last line. */
-static void port_line_read(const char *at, const char *end, struct port_line *line)
+/* Set FROM and TO around the line at AT, excluding outer blanks and the
+   line ending. Set NEXT just past LF, CR or CRLF, or to NULL if none follows. */
+static void port_line_bounds(const char *at, const char *end, struct port_line *line)
 {
-	const char *last = at, *equals;
+	const char *last = at;
 	while (last < end && *last != '\n' && *last != '\r')
 		last++;
 	if (last == end)
 		line->next = NULL;
 	else
 		line->next = last + (last + 1 < end && last[0] == '\r' && last[1] == '\n' ? 2 : 1);
-	line->name = line->value = NULL;
-	line->name_length = line->value_length = 0;
 	while (at < last && port_is_blank(*at))
 		at++;
 	while (last > at && port_is_blank(last[-1]))
 		last--;
+	line->from = at;
+	line->to = last;
+}
+
+/* Classifies the line at AT as blank, a comment, a setting or a bad line.
+   END points just past the text. For a setting, the name and value point
+   into that text. Use their lengths to read them. NEXT points to the
+   following line or is NULL after the last line. */
+static void port_line_read(const char *at, const char *end, struct port_line *line)
+{
+	const char *last, *equals;
+	port_line_bounds(at, end, line);
+	at = line->from;
+	last = line->to;
+	line->name = line->value = NULL;
+	line->name_length = line->value_length = 0;
 	line->kind = at == last ? PORT_LINE_EMPTY : *at == '#' ? PORT_LINE_REMARK : PORT_LINE_BAD;
 	if (line->kind != PORT_LINE_BAD || !(equals = (const char *)memchr(at, '=', (size_t)(last - at))))
 		return;
@@ -224,9 +242,10 @@ static void port_unit_add(struct port_text *text, unsigned long unit, enum port_
 	port_text_add(text, bytes, sizeof(bytes));
 }
 
-/* Appends UTF-8 text in the file's own encoding, without a byte order mark:
-   the way back from port_letters_read. In UTF-16 a byte that begins no whole
-   letter counts as a letter of its own. */
+/* Append UTF-8 text in the file's encoding without a byte order mark.
+   When converting to UTF-16, a first byte below 0xc0 or a lead byte
+   with too few bytes left becomes one code unit by itself. The decoder
+   does not check continuation bytes or reject lead bytes above 0xf7. */
 static void port_letters_put(struct port_text *text, const char *data, size_t length, enum port_letters letters)
 {
 	size_t i = 0;
@@ -254,22 +273,4 @@ static void port_letters_put(struct port_text *text, const char *data, size_t le
 			port_unit_add(text, 0xdc00 + ((letter - 0x10000) & 0x3ff), letters);
 		}
 	}
-}
-
-/* ---- the text to the disk ---- */
-
-/* the whole of LENGTH bytes to an open file; 0, or errno's number */
-static int port_write_whole(int file, const char *data, size_t length)
-{
-	while (length)
-	{
-		const ssize_t now = write(file, data, length);
-		if (now < 0 && errno == EINTR)
-			continue;
-		if (now <= 0)
-			return now < 0 ? errno : ENOSPC;
-		data += now;
-		length -= (size_t)now;
-	}
-	return 0;
 }

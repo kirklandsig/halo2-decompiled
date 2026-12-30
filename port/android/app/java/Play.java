@@ -11,10 +11,12 @@ import android.graphics.Insets;
 import android.hardware.SensorManager;
 import android.hardware.input.InputManager;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
 import android.os.*;
 import android.view.*;
 import android.widget.FrameLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
@@ -39,6 +41,13 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     private TextView message;          // a line over the picture: the game prepares something, or is ending
     private LastRun lastRun;
     private Sound audio;
+    // An interface lookup must never delay the release of the lock or a game control call.
+    private static final ExecutorService radio = Executors.newSingleThreadExecutor();
+    private SystemLink link;
+    private final ScheduledExecutorService wifi = Executors.newSingleThreadScheduledExecutor();
+    private ScheduledFuture<?> checking;
+    private int wifiRun;
+    private boolean warned;
     private AlertDialog interrupted;
     private Pads pads;
     private Tilt tilt;
@@ -85,6 +94,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         pads = new Pads(getSystemService(InputManager.class), overlay, ButtonChoice.read(getIntent().getStringExtra("buttons")));
         tilt = new Tilt(getSystemService(SensorManager.class), () -> getDisplay().getRotation());
         audio = new Sound(this);
+        link = new SystemLink(getIntent().getBooleanExtra("systemLink", false), radio);
         lastRun = new LastRun(getFilesDir(), pads::reportLine);
         try {
             Bridge.load();
@@ -161,12 +171,33 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         update();
     }
 
+    // Check on arrival and tell the player once per loss. Ignore a late answer after a pause.
+    private void startSystemLink() {
+        if (!link.enabled)
+            return;
+        int current = ++wifiRun;
+        link.start(() -> getApplicationContext().getSystemService(WifiManager.class));
+        checking = wifi.scheduleWithFixedDelay(() -> {
+            boolean available = SystemLink.available();
+            ui.post(() -> {
+                if (!runRequested || current != wifiRun)
+                    return;
+                if (!available && !warned)
+                    Toast.makeText(this, R.string.no_wifi, Toast.LENGTH_LONG).show();
+                warned = !available;
+            });
+        }, 0, 5, TimeUnit.SECONDS);
+    }
+
     // Hide the preparation message and stop polling and input before queuing a pause or stop.
     private void stopPollingAndInput() {
         message.setVisibility(View.GONE);
         ui.removeCallbacks(poll);
         pads.pause();
         tilt.pause();
+        if (checking != null)
+            checking.cancel(false);
+        link.pause();
     }
 
     // The UI requests a running game only when both sound and a surface
@@ -177,6 +208,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
             return;
         runRequested = run;
         if (run) {
+            startSystemLink();
             control.execute(this::start);
         } else {
             stopPollingAndInput();
@@ -205,7 +237,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
             }
             attempted = true;
             String[] settings = getIntent().getStringArrayExtra("settings");
-            started = Bridge.start(drive, getFilesDir().getPath(), settings) == 0;
+            started = Bridge.start(drive, getFilesDir().getPath(), link.enabled, settings) == 0;
             if (!started) {
                 ui.post(this::end);
                 return;
@@ -282,6 +314,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
 
     protected void onDestroy() {
         end();
+        wifi.shutdownNow();
         audio.destroy();
         if (interrupted != null)
             interrupted.dismiss();

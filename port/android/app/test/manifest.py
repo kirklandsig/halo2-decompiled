@@ -3,7 +3,11 @@
 from xml.etree import ElementTree
 
 android = "{http://schemas.android.com/apk/res/android}"
-activities = {a.get(android + "name"): a for a in ElementTree.parse("AndroidManifest.xml").iter("activity")}
+manifest = ElementTree.parse("AndroidManifest.xml")
+assert {p.get(android + "name") for p in manifest.iter("uses-permission")} == {
+    "android.permission.VIBRATE", "android.permission.INTERNET", "android.permission.CHANGE_WIFI_MULTICAST_STATE"}
+print("PASS only vibration, sockets and the Wi-Fi multicast lock")
+activities = {a.get(android + "name"): a for a in manifest.iter("activity")}
 assert activities[".Play"].get(android + "process") == ":game"
 print("PASS game process separate from file import")
 for activity in (".Play", ".Main", ".ArrangePage"):
@@ -38,6 +42,9 @@ assert "@+id/english" not in controls
 language = controls["@+id/language"]
 assert language.tag == "Button" and language.get(android + "textAllCaps") == "false"
 texts = ElementTree.parse("res/values/strings.xml")
+link = controls["@+id/system_link"]
+assert link.tag == "CheckBox" and link.get(android + "text") == "@string/system_link"
+assert texts.findtext("string[@name='system_link']") == "System Link in your Wi-Fi"
 names = [item.text.replace("\\'", "'") for item in texts.findall("string-array[@name='languages']/item")]
 assert names == ["The phone's language", "English", "日本語", "Deutsch", "Français", "Español", "Italiano", "한국어", "中文"], names
 print("PASS one language button, the phone first and each language in its own words")

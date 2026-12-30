@@ -41,9 +41,8 @@ static int chosen(int behind)
 	return state.depth_function == D3DCMP_EQUAL ? 0 : -1;
 }
 
-int main(void)
+static void test_when_measurement_runs(void)
 {
-	unsetenv("HALO2_PORT_LAYERS_NEARER");
 	port_pixel_layers_device(device_on, NULL);
 	test_check("a device without the check gets no offset", chosen(3) == 0 && !reads);
 	port_pixel_layers_device(device_on, misses);
@@ -53,6 +52,7 @@ int main(void)
 	counting = 1;
 	test_check("no draw during a visibility count", chosen(3) == 0 && !reads);
 	counting = 0;
+
 	static DWORD holes[32];
 	port_graphics.stipple = holes;
 	D3D__RenderState[D3DRS_STIPPLEENABLE] = 1;
@@ -60,8 +60,14 @@ int main(void)
 	memset(holes, 0xff, sizeof(holes));
 	test_check("a clean comparison keeps strict equality", chosen(0) == 0 && reads == 1);
 	test_check("only one check on that device", chosen(3) == 0 && reads == 1);
+}
+
+/* Use the replacement device's three-step offset for each draw below. */
+static void test_which_layers_move(void)
+{
 	port_pixel_layers_device(device_on, misses);
 	test_check("a replacement gets the smallest passing offset", chosen(3) == 3);
+
 	struct port_pixel_state state = { .depth = D3DZB_USEW, .depth_function = D3DCMP_LESSEQUAL, .writes_depth = 1 };
 	port_pixel_begin_layer(&state);
 	test_check("leave the depth writer in place", !state.depth_offset);
@@ -87,12 +93,20 @@ int main(void)
 	on = 0;
 	test_check("a lost card leaves software alone", chosen(3) == 0);
 	on = 1;
+}
+
+static void test_measurement_limits(void)
+{
 	port_pixel_layers_device(device_on, misses);
 	test_check("one step suffices", chosen(1) == 1);
 	port_pixel_layers_device(device_on, misses);
-	test_check("the upper limit itself can pass", chosen(200) == 200);
+	test_check("the upper limit itself can pass", chosen(PORT_LAYER_LIMIT) == PORT_LAYER_LIMIT);
 	port_pixel_layers_device(device_on, misses);
-	test_check("never extrapolate beyond the limit", chosen(201) == 0);
+	test_check("never extrapolate beyond the limit", chosen(PORT_LAYER_LIMIT + 1) == 0);
+}
+
+static void test_inconclusive_measurements(void)
+{
 	port_pixel_layers_device(device_on, misses);
 	missing_base = 1;
 	test_check("missing coverage is inconclusive", chosen(1) == 0);
@@ -101,18 +115,24 @@ int main(void)
 	discard = 1;
 	test_check("an unconditional discard gets no bias", chosen(1) == 0);
 	discard = 0;
-	port_pixel_layers_device(device_on, misses);
+
 	/* port_layer_measure tries zero, the control, zero again and the limit before searching. */
 	enum { READS_THROUGH_REPEAT = 3, FIRST_SEARCH_READ = 5 };
+	port_pixel_layers_device(device_on, misses);
 	bad_read = reads + FIRST_SEARCH_READ;
 	test_check("failed read during search keeps zero", chosen(3) == 0 && reads == bad_read);
+
 	port_pixel_layers_device(device_on, misses);
 	int const before_repeat = reads;
 	transient = 1;
 	test_check("a miss that does not repeat gets no offset",
 		chosen(3) == 0 && reads == before_repeat + READS_THROUGH_REPEAT);
 	transient = 0;
-	/* a card whose misses come and go */
+}
+
+/* Check the minimum offset for cards whose misses come and go. */
+static void test_minimum_offset(void)
+{
 	port_pixel_layers_device(device_on, misses);
 	port_pixel_layers_least(1);
 	port_pixel_ahead = 1;
@@ -131,9 +151,20 @@ int main(void)
 	on = 0;
 	test_check("a lost card leaves software alone with a least too", chosen(3) == 0);
 	on = 1;
+
 	port_pixel_layers_device(device_on, misses);
 	int const before_zero = reads;
 	port_pixel_layers_nearer_choose(0);
 	test_check("explicit zero disables the check and the least", chosen(3) == 0 && reads == before_zero);
+}
+
+int main(void)
+{
+	unsetenv("HALO2_PORT_LAYERS_NEARER");
+	test_when_measurement_runs();
+	test_which_layers_move();
+	test_measurement_limits();
+	test_inconclusive_measurements();
+	test_minimum_offset();
 	return test_done();
 }

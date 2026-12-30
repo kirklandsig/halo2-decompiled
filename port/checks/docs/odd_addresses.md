@@ -22,7 +22,7 @@ refuses such a read would stop while the title screen's map loads, at the first 
 
 Nearly all are 4-byte values 2 past a multiple of 4, and they have few roots:
 
-- the blocks an object carries behind its record. The game's function that adds such a block (`object_memory_append`)
+- the blocks an object carries after its record. The game's function that adds such a block (`object_memory_append`)
   places it by the alignment its caller asks for; the callers ask for none, but for the two blocks of node
   orientations, and a block of 10 bytes a region comes before the animation's and the unit's;
 - a script's stack, where a frame's values follow its header of 14 bytes;

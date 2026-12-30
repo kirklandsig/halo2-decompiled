@@ -278,18 +278,18 @@ static int port_sse_write(uint32_t address, const void *bytes, size_t length)
    the saved rounding mode and exception flags in MXCSR. Return 1 if
    the thread can resume after the instruction. Return 0 if the memory
    access fails. */
-static int port_sse_execute(const struct port_sse_move *move, unsigned char *xmm, void *mxcsr)
+static int port_sse_execute(const struct port_sse_instruction *instruction, unsigned char *xmm, void *mxcsr)
 {
 	unsigned char operand[16];
 	uint32_t word;
-	if (move->store)
-		return port_sse_write(move->address, xmm, 16);
-	if (!move->packed)
-		return port_sse_read(move->address, xmm, 16);
-	if (!port_sse_read(move->address, operand, 16))
+	if (instruction->store)
+		return port_sse_write(instruction->address, xmm, 16);
+	if (!instruction->packed)
+		return port_sse_read(instruction->address, xmm, 16);
+	if (!port_sse_read(instruction->address, operand, 16))
 		return 0;
 	memcpy(&word, mxcsr, sizeof(word));
-	port_sse_compute(move->packed, move->number, xmm, operand, &word);
+	port_sse_compute(instruction->packed, instruction->number, xmm, operand, &word);
 	memcpy(mxcsr, &word, sizeof(word));
 	return 1;
 }
@@ -385,17 +385,17 @@ static void port_fault_put_callers(struct port_fault_line *line, uint32_t stack,
 }
 
 /* Write the line of a new place. total is the count with this instruction. */
-static void port_sse_say_place(uint32_t at, const struct port_sse_move *move, uint32_t frame, unsigned long total)
+static void port_sse_say_place(uint32_t at, const struct port_sse_instruction *instruction, uint32_t frame, unsigned long total)
 {
 	struct port_fault_line line = {{0}, 0};
 	port_fault_put(&line, "port runtime: sse fix-up: ");
 	port_fault_put_hex(&line, at);
 	port_fault_put(&line, " ");
-	port_fault_put(&line, move->name);
-	port_fault_put(&line, move->store ? ", a store to " : ", a load from ");
-	port_fault_put_hex(&line, move->address);
+	port_fault_put(&line, instruction->name);
+	port_fault_put(&line, instruction->store ? ", a store to " : ", a load from ");
+	port_fault_put_hex(&line, instruction->address);
 	port_fault_put(&line, " (xmm");
-	port_fault_put_number(&line, move->xmm);
+	port_fault_put_number(&line, instruction->xmm);
 	port_fault_put(&line, "), made unaligned; move ");
 	port_fault_put_number(&line, total);
 	port_fault_put_callers(&line, 0, frame);
@@ -417,12 +417,12 @@ static void port_sse_say_count(unsigned long total)
 
 /* Count an instruction that was done. Report its place when it is new, with the
    callers from frame on, and the count at 1,000 and each power of ten after. */
-static void port_sse_made(uint32_t at, const struct port_sse_move *move, uint32_t frame)
+static void port_sse_made(uint32_t at, const struct port_sse_instruction *instruction, uint32_t frame)
 {
 	const unsigned long total = __sync_add_and_fetch(&port_sse_moves_made, 1);
 	unsigned long power = 1000;
 	if (port_sse_new_place(at))
-		port_sse_say_place(at, move, frame, total);
+		port_sse_say_place(at, instruction, frame, total);
 	while (power < total && power <= 0xffffffffUL / 10)
 		power *= 10;
 	if (power == total)
@@ -506,7 +506,7 @@ static long __stdcall port_sse_vectored(void *pointers)
 {
 	struct port_sse_record *record = ((struct port_sse_pointers *)pointers)->record;
 	struct port_sse_context *state = ((struct port_sse_pointers *)pointers)->context;
-	struct port_sse_move move;
+	struct port_sse_instruction instruction;
 	uint32_t registers[8];
 	if ((record->code != PORT_SSE_ACCESS_VIOLATION && record->code != PORT_SSE_PRIVILEGED) ||
 			(state->flags & PORT_SSE_CONTEXT_EXTENDED) != PORT_SSE_CONTEXT_EXTENDED ||
@@ -520,11 +520,12 @@ static long __stdcall port_sse_vectored(void *pointers)
 	registers[5] = state->ebp;
 	registers[6] = state->esi;
 	registers[7] = state->edi;
-	if (!port_sse_decode((const unsigned char *)(uintptr_t)state->eip, registers, &move) ||
-			!port_sse_execute(&move, state->extended + PORT_SSE_XMM + move.xmm * 16, state->extended + PORT_SSE_MXCSR))
+	if (!port_sse_decode((const unsigned char *)(uintptr_t)state->eip, registers, &instruction) ||
+			!port_sse_execute(&instruction, state->extended + PORT_SSE_XMM + instruction.xmm * 16,
+				state->extended + PORT_SSE_MXCSR))
 		return PORT_SSE_SEARCH;
-	port_sse_made(state->eip, &move, state->ebp);
-	state->eip += move.length;
+	port_sse_made(state->eip, &instruction, state->ebp);
+	state->eip += instruction.length;
 	return PORT_SSE_CONTINUE;
 }
 
@@ -569,7 +570,7 @@ static int port_sse_fix(ucontext_t *state)
 {
 	greg_t *r = state->uc_mcontext.gregs;
 	unsigned char *fp = (unsigned char *)state->uc_mcontext.fpregs;
-	struct port_sse_move move;
+	struct port_sse_instruction instruction;
 	uint32_t registers[8];
 	if (!fp || *(unsigned short *)(fp + PORT_SSE_FPSTATE_MAGIC) != 0)
 		return 0;
@@ -581,11 +582,11 @@ static int port_sse_fix(ucontext_t *state)
 	registers[5] = (uint32_t)r[REG_EBP];
 	registers[6] = (uint32_t)r[REG_ESI];
 	registers[7] = (uint32_t)r[REG_EDI];
-	if (!port_sse_decode((const unsigned char *)(uintptr_t)(uint32_t)r[REG_EIP], registers, &move) ||
-			!port_sse_execute(&move, fp + PORT_SSE_FPSTATE_XMM + move.xmm * 16, fp + PORT_SSE_FPSTATE_MXCSR))
+	if (!port_sse_decode((const unsigned char *)(uintptr_t)(uint32_t)r[REG_EIP], registers, &instruction) ||
+			!port_sse_execute(&instruction, fp + PORT_SSE_FPSTATE_XMM + instruction.xmm * 16, fp + PORT_SSE_FPSTATE_MXCSR))
 		return 0;
-	port_sse_made((uint32_t)r[REG_EIP], &move, (uint32_t)r[REG_EBP]);
-	r[REG_EIP] = (greg_t)((uint32_t)r[REG_EIP] + move.length);
+	port_sse_made((uint32_t)r[REG_EIP], &instruction, (uint32_t)r[REG_EBP]);
+	r[REG_EIP] = (greg_t)((uint32_t)r[REG_EIP] + instruction.length);
 	return 1;
 }
 

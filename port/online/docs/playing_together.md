@@ -6,6 +6,12 @@ No account or internet connection is needed. Use a [network you
 trust](strangers_and_failures.md#what-a-stranger-on-the-network-can-send).
 [How the PCs find each other](how_it_works.md#broadcasts) follows a search through the code.
 
+**Playing on a phone?** Everyone needs the same build. Follow
+[System Link in your Wi-Fi](../../android/docs/playing.md#system-link-in-your-wi-fi)
+for two phones or to try a phone and a PC together. Nobody has tried that
+mix yet. The app opens no sockets until you turn the switch on. It then
+uses only local Wi-Fi or a hotspot. No report goes out by itself.
+
 **1. Get the same build on every PC.** If you have matching player folders,
 go to step 2. To make them, install [the tools](../../docs/building.md#the-tools)
 on Linux, including `libwine:i386` for the Windows build.

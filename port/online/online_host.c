@@ -11,7 +11,8 @@
    destinations from the address, the cards and the settings.
 
    What differs between the hosts, their sockets above all, is in
-   online_host_posix.c and online_host_windows.c, behind online_host_system.h.
+   online_host_posix.c, online_host_android.c and online_host_windows.c.
+   See online_host_system.h for what each supplies.
    The list of the PC's network cards is kept by online_host_cards.c.
    The headset is in voice_headset.c, and what only tests ask for in
    online_host_lag.c and online_host_trace.c. This file needs C's library and
@@ -54,16 +55,8 @@ static unsigned char port_net_named[PORT_NET_NAMED_MAX][4];
 static unsigned int port_net_link_bases[PORT_NET_LINK_BASES_MAX];
 static int port_net_link_base_count;      /* the other copies' bases (PORT_ONLINE_LINK_BASES) */
 
-/* Two values that depend on the system.
-   port_net_usual_address stands in for PORT_ONLINE_ADDRESS when that is not set. NULL lets the port choose an address
-   itself. On a phone the network is off unless it is asked for.
-   port_net_loopback_broadcast is where a broadcast goes that is to stay on this computer. The Mac's loopback has no
+/* Where a broadcast goes that is to stay on this computer. The Mac's loopback has no
    broadcast address, and what is sent to 127.255.255.255 arrives nowhere there. */
-#ifdef __ANDROID__
-static const char *const port_net_usual_address = "off";
-#else
-static const char *const port_net_usual_address = NULL;
-#endif
 #ifdef __APPLE__
 static const unsigned char port_net_loopback_broadcast[4] = { 127, 0, 0, 1 };
 #else
@@ -204,7 +197,7 @@ void port_net_report_unread(int *said, const char *setting, int parts, const cha
 static void port_net_read_broadcast_settings(void)
 {
 	static int names_said, list_said;
-	const char *names = port_setting("PORT_ONLINE_BROADCAST");
+	const char *names = port_net_host_broadcast_setting();
 	const char *list = port_setting("PORT_ONLINE_LINK_BASES");
 	int unread = 0;
 	port_net_named_count = 0;
@@ -510,9 +503,7 @@ void port_net_know_settings(void)
 {
 	if (port_net_settings_read)
 		return;
-	const char *text = port_setting("PORT_ONLINE_ADDRESS");
-	if (!text)
-		text = port_net_usual_address;
+	const char *text = port_net_host_address_setting();
 	int reason = port_net_host_last_reason(), detail = port_net_host_last_detail();
 	/* a copy with the network turned off chooses no ports */
 	if (!text || strcmp(text, "off"))
@@ -787,7 +778,6 @@ static int port_net_add_ways(struct port_net_way *ways, int count, int room, con
 
 int PORT_NET_CALL port_net_broadcast(struct port_net_way *ways, int room)
 {
-	static const unsigned char everywhere[4] = { 255, 255, 255, 255 };
 	const struct port_net_card_list *list;
 	unsigned char host[4];
 	unsigned int bases[PORT_NET_LINK_BASES_MAX + 2], base;
@@ -819,7 +809,13 @@ int PORT_NET_CALL port_net_broadcast(struct port_net_way *ways, int room)
 		if (!port_net_is_zero(card->broadcast) && (!port_net_address_given || !memcmp(card->address, host, 4)))
 			count = port_net_add_ways(ways, count, room, card->broadcast, bases, base_count);
 	}
-	return count ? count : port_net_add_ways(ways, 0, room, everywhere, bases, base_count);
+	if (!count)
+	{
+		const unsigned char *fallback = port_net_host_broadcast_fallback();
+		if (fallback)
+			return port_net_add_ways(ways, 0, room, fallback, bases, base_count);
+	}
+	return count;
 }
 
 /* ---- the clock ---- */

@@ -20,9 +20,6 @@ extern int port_low_main(int, uint32_t *);
 extern const uint32_t __start_game_starts[], __stop_game_starts[];
 extern uint32_t game_text __asm__("?g_46fbf0~~3PADA");
 char *port_app_text;
-#ifdef __ANDROID__
-extern void port_vulkan_end(void);
-#endif
 extern void port_app_drain(void), port_app_drives_close(void), port_app_files_close(void);
 extern void port_window_on_close(void); /* port/window/window.c: the close of a PC's window */
 static void (*ends[256])(void);
@@ -30,6 +27,21 @@ static size_t end_count;
 static int in_main;
 FILE *port_app_stderr;
 char **port_app_environ;
+
+static void keep_tail(const char *text, size_t size)
+{
+	pthread_mutex_lock(&session->lock);
+	size_t room = sizeof(session->last) - 1, old = strlen(session->last);
+	size_t add = size < room ? size : room;
+	if (old + add > room)
+	{
+		memmove(session->last, session->last + old + add - room, room - add);
+		old = room - add;
+	}
+	memcpy(session->last + old, text + size - add, add);
+	session->last[old + add] = 0;
+	pthread_mutex_unlock(&session->lock);
+}
 
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -51,33 +63,48 @@ static void log_text(const char *text, int size)
 }
 
 static int note(void *unused, const char *text, int size)
-#else
-static ssize_t note(void *unused, const char *text, size_t size)
-#endif
 {
 	(void)unused;
-	pthread_mutex_lock(&session->lock);
-	size_t room = sizeof(session->last) - 1, old = strlen(session->last);
-	size_t add = size < room ? size : room;
-	if (old + add > room)
-	{
-		memmove(session->last, session->last + old + add - room, room - add);
-		old = room - add;
-	}
-	memcpy(session->last + old, text + size - add, add);
-	session->last[old + add] = 0;
-	pthread_mutex_unlock(&session->lock);
-#ifdef __ANDROID__
+	keep_tail(text, size);
 	log_text(text, size);
-#else
-	fwrite(text, 1, size, stderr);
-#endif
 	return size;
 }
 
-/* Whole lines that a player's report needs however long the game went on
-   behind them. They take the place of the ones kept before on the same
-   subject. */
+static FILE *open_log(void) { return funopen(NULL, NULL, note, NULL, NULL); }
+static void log_report(const char *text) { log_text(text, strlen(text)); }
+
+static void finish_graphics(void)
+{
+	extern void port_vulkan_end(void);
+	/* The app omits the desktop exit hook. Join the compiler and
+	   save its work before the other workers are told to leave. */
+	port_vulkan_end();
+}
+
+static void release_thread_key(void)
+{
+	/* The low executable has no crtend. Release compiler-rt's emulated
+	   TLS key after all its workers have gone, before unmapping it. */
+	extern void __emutls_unregister_key(void);
+	__emutls_unregister_key();
+}
+#else
+static ssize_t note(void *unused, const char *text, size_t size)
+{
+	(void)unused;
+	keep_tail(text, size);
+	fwrite(text, 1, size, stderr);
+	return size;
+}
+
+static FILE *open_log(void) { return fopencookie(NULL, "w", (cookie_io_functions_t){.write = note}); }
+static void log_report(const char *text) { fputs(text, stderr); }
+static void finish_graphics(void) {}
+static void release_thread_key(void) {}
+#endif
+
+/* Keep the latest full lines on each subject for the player's report,
+   even after they scroll out of the log. */
 void port_app_keep(enum port_app_kept about, const char *text)
 {
 	struct port_kept_lines *kept = &session->kept;
@@ -90,11 +117,7 @@ void port_app_keep(enum port_app_kept about, const char *text)
 		snprintf(kept->packs, sizeof(kept->packs), "%s", text);
 	pthread_mutex_unlock(&session->lock);
 	flockfile(port_app_stderr);
-#ifdef __ANDROID__
-	log_text(text, strlen(text));
-#else
-	fputs(text, stderr);
-#endif
+	log_report(text);
 	funlockfile(port_app_stderr);
 }
 
@@ -153,11 +176,7 @@ _Noreturn void port_app_exit(int status)
 		pthread_mutex_unlock(&session->lock);
 		port_leave();
 	}
-#ifdef __ANDROID__
-	/* The app omits the desktop exit hook. Join the compiler and
-	   save its work before the other workers are told to leave. */
-	port_vulkan_end();
-#endif
+	finish_graphics();
 	pthread_mutex_lock(&session->lock);
 	session->progress.state = PORT_STOPPING;
 	pthread_cond_broadcast(&session->changed);
@@ -404,11 +423,7 @@ int port_image_start(struct port_session *host, port_init *starts, size_t count)
 	session = host;
 	constructors = starts;
 	constructor_count = count;
-#ifdef __ANDROID__
-	port_app_stderr = funopen(NULL, NULL, note, NULL, NULL);
-#else
-	port_app_stderr = fopencookie(NULL, "w", (cookie_io_functions_t){.write = note});
-#endif
+	port_app_stderr = open_log();
 	if (!port_app_stderr)
 		return 125;
 	setvbuf(port_app_stderr, NULL, _IONBF, 0);
@@ -419,12 +434,7 @@ int port_image_start(struct port_session *host, port_init *starts, size_t count)
 			port_heap_bytes, port_stack_peak);
 		close_files();
 	}
-#ifdef __ANDROID__
-	/* The low executable has no crtend. Release compiler-rt's emulated
-	   TLS key after all its workers have gone, before unmapping it. */
-	extern void __emutls_unregister_key(void);
-	__emutls_unregister_key();
-#endif
+	release_thread_key();
 	if (!release_mappings())
 		result = 125;
 	fprintf(port_app_stderr, "port app: ended with status %d\n", result);

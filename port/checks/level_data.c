@@ -3,7 +3,7 @@
    into, one
    at a time, and its tags. A tag holds game data such as a weapon's definition. A structure, or structure
    BSP, is one part of the level's geometry. The room is closed but for the structure that
-   is loaded, and so is what lies behind the data, to the end of its last page. When the level is given up the whole piece is
+   is loaded, and so is what lies after the data, to the end of its last page. When the level is given up the whole piece is
    closed until it has a new owner. HALO2_PORT_CHECKS_LEVEL=0 leaves it unmarked. */
 
 #include "marks.h"
@@ -100,7 +100,7 @@ uint8_t PORT_CHECKS_CALL port_checks_level_load(const char *name)
 			if (page_end > end)
 				__asan_poison_memory_region((void *)end, page_end - end);
 			fprintf(stderr, "port checks: a level's own data is at %p, %lu bytes: the room of its structures, %lu "
-				"bytes, is closed but for the one that is loaded, and so is what lies behind the data\n", (void *)base,
+				"bytes, is closed but for the one that is loaded, and so is what lies after the data\n", (void *)base,
 				(unsigned long)(end - base), (unsigned long)(tags - room));
 		}
 	}

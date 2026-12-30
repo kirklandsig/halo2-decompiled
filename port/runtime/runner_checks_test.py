@@ -69,6 +69,26 @@ class WindowsReports(unittest.TestCase):
         self.assertEqual(startup.without_port_settings(env), {"PORT_TEST_PROGRAM": "program", "WINEDEBUG": "-all"})
         self.assertIn("HALO2_PORT_ROOT", env)
 
+    def test_settings_change_under_wine(self):
+        build = mock.Mock(out=test_tools.ROOT / "build", wine="wine", env={})
+        program = build.out / "settings_change_test.exe"
+        summary = "the changes to the settings file: 12 checks, 0 failed\n"
+        for output, code, failed in [(summary, 0, False), (summary, 1, True), ("", 0, True),
+                                     (summary.replace("12 checks", "0 checks"), 0, True),
+                                     ("FAIL edit\n" + summary.replace("0 failed", "1 failed"), 1, True)]:
+            with self.subTest(output=output, code=code), \
+                    mock.patch.object(test_tools, "run_under_wine", return_value=(output, code)) as run:
+                part = windows_tests.run_settings_change(build, program)
+                wine, exe, folder = run.call_args.args[0]
+                self.assertEqual((wine, exe), ("wine", str(program)))
+                self.assertIn(" ", pathlib.PureWindowsPath(folder).name)
+                self.assertEqual(part.failed, failed)
+                self.assertEqual((part.programs, part.runs), (1, 1))
+                if not failed:
+                    self.assertEqual((part.passed, part.checks), (12, 12))
+                if "FAIL edit" in output:
+                    self.assertIn("FAIL edit", "\n".join(part.lines))
+
     def test_wine_report(self):
         part, results = test_tools.Part(), test_tools.Results()
         results.read("PASS one first\nPASS two second\nFAIL two third\n")

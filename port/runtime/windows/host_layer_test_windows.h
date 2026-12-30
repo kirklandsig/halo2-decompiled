@@ -77,7 +77,7 @@ static void test_wide_names(void)
 		{"\\\\?\\C:\\aux\\x", "\\\\?\\C:\\aux\\x"}, {"\\\\?\\C:/games/drives/d/maps", "\\\\?\\C:\\games\\drives\\d\\maps"},
 		{"//?/C:/games/maps", "\\\\?\\C:\\games\\maps"}};
 	static const char ending[] = "\\here\\aux\\x";
-	static char path[1200], want[1200];
+	static char path[1200];
 	unsigned int (__stdcall *code_page)(void);
 	size_t i, right = 0;
 	for (i = 0; i < sizeof(forms) / sizeof(forms[0]); i++)
@@ -100,12 +100,11 @@ static void test_wide_names(void)
 	/* the same on another PC's share, as a folder dropped from it is named */
 	TEST_CHECK("port_host_wide_name", "a path of 239 characters on a share goes plain, one of 240 in the longer form",
 		turns_long_at_240("\\\\server\\share\\a&b\\", "\\\\?\\UNC\\", 2));
-	/* a relative path with a folder in it is made whole from the current
-	   one; one too long for the buffer is refused */
-	snprintf(want, sizeof(want), "%s", wide_form("here/aux/x"));
+	/* Check the full path before the next wide_form call reuses its buffer. */
+	const char *got = wide_form("here/aux/x");
 	TEST_CHECK("port_host_wide_name", "a relative path with a special name is made whole",
-		has_long_path_prefix(want) && want[5] == ':' && strlen(want) > strlen("\\\\?\\C:\\") + strlen(ending) &&
-		strcmp(want + strlen(want) - strlen(ending), ending) == 0);
+		has_long_path_prefix(got) && got[5] == ':' && strlen(got) > strlen("\\\\?\\C:\\") + strlen(ending) &&
+		strcmp(got + strlen(got) - strlen(ending), ending) == 0);
 	memset(path, 'p', sizeof(path));
 	path[sizeof(path) - 1] = 0;
 	errno = 0;
@@ -268,8 +267,9 @@ static struct
 } g_message;
 
 /* Count buttons and controls with the expected text ending, including
-   both non-ASCII characters. test_strict_message checks a different
-   message in full. */
+   both non-ASCII characters. This EnumChildWindows callback returns 1
+   so Windows keeps listing child controls. test_strict_message checks
+   a different message in full. */
 static int __stdcall message_part(void *part, intptr_t unused)
 {
 	static const unsigned short last[] = {' ', '(', 0xe9, ',', ' ', 0x65e5, ')', 0};

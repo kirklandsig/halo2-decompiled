@@ -124,7 +124,7 @@ static void test_time(void)
 {
 	struct timespec now, until, after;
 	time_t seconds = time(NULL);
-	long long difference, elapsed_ms;
+	long long difference;
 	clock_gettime(CLOCK_REALTIME, &now);
 	difference = (long long)seconds - (long long)now.tv_sec;
 	TEST_CHECK("time", "is the real-time clock's seconds", difference >= -2 && difference <= 2 && sizeof(time_t) == 8);
@@ -134,9 +134,7 @@ static void test_time(void)
 	clock_gettime(CLOCK_MONOTONIC, &now);
 	clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, NULL);
 	clock_gettime(CLOCK_MONOTONIC, &after);
-	/* Dividing the signed difference rounds a partial millisecond up when tv_nsec wraps. */
-	elapsed_ms = (after.tv_sec - now.tv_sec) * 1000LL + (after.tv_nsec - now.tv_nsec) / 1000000;
-	TEST_CHECK("clock_nanosleep", "returns at once for a time already past", elapsed_ms < 40);
+	TEST_CHECK("clock_nanosleep", "returns at once for a time already past", seconds_between(&now, &after) < 0.04);
 }
 
 /* C99's rule for a print into a buffer: the whole length back, the text cut to the buffer and ended */

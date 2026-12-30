@@ -87,7 +87,7 @@ These differ:
 
 - lights, effects, particles, trails and sounds, as they do between two runs of one PC program;
 - a few bytes in the records of actors and of the places they fire from, for the same reason: a place on a path has two
-  bytes behind its first number that the game never sets or reads. A vehicle has such a word too (`ground_bsp_key`): the
+  bytes after its first number that the game never sets or reads. A vehicle has such a word too (`ground_bsp_key`): the
   game sets and reads it only where the vehicle stands on an object. It shows in the sum of the objects;
 - antennas and the surfaces of liquids. Only a drawn picture moves them, and the emulator draws fewer.
 

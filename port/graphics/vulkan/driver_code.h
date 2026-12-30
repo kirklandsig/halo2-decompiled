@@ -196,6 +196,40 @@ static void port_vk_code_answered(void)
 	pthread_cond_broadcast(&port_vk_code_signal);
 }
 
+/* The writer holds port_vk_code_lock when it checks or answers a pause.
+   Shorten the first wait and any wait while the app prepares a picture.
+   Keep the fractional part of the configured delay. */
+static long port_vk_code_delay(void)
+{
+	if (!port_vk_code_counts[2] || port_android_preparing())
+		return 1000 + PORT_VK_CODE_REST % 1000;
+	return PORT_VK_CODE_REST;
+}
+
+static void port_vk_code_begin_write(void)
+{
+	port_vk_code_requested = 0;
+	port_vk_code_writing = 1;
+}
+
+static void port_vk_code_end_write(void)
+{
+	port_vk_code_writing = 0;
+	port_vk_code_answered();
+}
+
+static void port_vk_code_cancel_request(void)
+{
+	/* A pause may still be waiting for a write after device loss. */
+	port_vk_code_requested = 0;
+	port_vk_code_answered();
+}
+#else
+enum { port_vk_code_requested = 0 };
+static long port_vk_code_delay(void) { return PORT_VK_CODE_REST; }
+static void port_vk_code_begin_write(void) {}
+static void port_vk_code_end_write(void) {}
+static void port_vk_code_cancel_request(void) {}
 #endif
 
 /* Saves the pipeline cache in batches on a separate thread. After the first
@@ -210,46 +244,24 @@ static void *port_vk_code_main(void *unused)
 	for (;;)
 	{
 		struct timespec until;
-		long delay = PORT_VK_CODE_REST;
 		while (!port_vk_code_ends && port_vk_code_made == port_vk_code_taken)
 			pthread_cond_wait(&port_vk_code_signal, &port_vk_code_lock);
 		clock_gettime(CLOCK_MONOTONIC, &until);
-#ifdef PORT_ANDROID_APP
-		/* Until the first write, and while the app waits for a picture or
-		   pauses (port_android_preparing), shorten the wait to one second
-		   plus any fractional second in the configured delay. The first
-		   frame can hold up a pause. */
-		if (!port_vk_code_counts[2] || port_android_preparing())
-			delay = 1000 + PORT_VK_CODE_REST % 1000;
-#endif
-		port_vk_add_milliseconds(&until, delay);
-		while (!port_vk_code_ends &&
-#ifdef PORT_ANDROID_APP
-			!port_vk_code_requested &&
-#endif
+		port_vk_add_milliseconds(&until, port_vk_code_delay());
+		while (!port_vk_code_ends && !port_vk_code_requested &&
 			pthread_cond_clockwait(&port_vk_code_signal, &port_vk_code_lock, CLOCK_MONOTONIC, &until) == 0)
 		{
 		}
 		if (port_vk_code_ends == 2 || port_vk_code_made == port_vk_code_taken)
 			break;
 		port_vk_code_taken = port_vk_code_made;
-#ifdef PORT_ANDROID_APP
-		port_vk_code_requested = 0;
-		port_vk_code_writing = 1;
-#endif
+		port_vk_code_begin_write();
 		pthread_mutex_unlock(&port_vk_code_lock);
 		port_vk_code_write();
 		pthread_mutex_lock(&port_vk_code_lock);
-#ifdef PORT_ANDROID_APP
-		port_vk_code_writing = 0;
-		port_vk_code_answered();
-#endif
+		port_vk_code_end_write();
 	}
-#ifdef PORT_ANDROID_APP
-	/* (a pause may still wait for a write that does not come, as after the loss of the device) */
-	port_vk_code_requested = 0;
-	port_vk_code_answered();
-#endif
+	port_vk_code_cancel_request();
 	pthread_mutex_unlock(&port_vk_code_lock);
 	__atomic_store_n(&port_vk_code_alive, 0, __ATOMIC_RELEASE);
 	return NULL;
@@ -332,4 +344,6 @@ static int port_vk_mac_warm(void)
 	}
 	return wanted;
 }
+#else
+enum { port_vk_code_none = 0 };
 #endif

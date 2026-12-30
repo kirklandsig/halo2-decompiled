@@ -7,9 +7,10 @@
    using the old list while the request is pending. It takes the new list
    on the first call to port_net_newest_cards after the worker answers.
 
-   Only the first list is asked for on the game's own thread, because without
-   one there is no address to begin with. Where the thread does not start, each
-   of the others is too. */
+   The game's thread asks for the first list and, if the worker cannot
+   start, for each later list too. On a desktop that gives the game an
+   address to start with. On Android the game gets an empty list until
+   the worker answers. */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -91,14 +92,19 @@ static unsigned long long port_net_compute_hardware_sum(void)
 	return sum ? sum : 1;
 }
 
-void port_net_ask_for_cards(struct port_net_card_list *list)
+static void port_net_finish_card_list(struct port_net_card_list *list)
 {
-	list->count = port_net_host_cards(list->cards, PORT_NET_CARDS_MAX);
 	if (list->count <= 0 || port_net_host_way_out(list->way_out))
 		memset(list->way_out, 0, 4);
 	/* (the same system answers this, and can take as long) */
 	if (list->count > 0 && !port_net_hardware)
 		port_net_hardware = port_net_compute_hardware_sum();
+}
+
+void port_net_ask_for_cards(struct port_net_card_list *list)
+{
+	list->count = port_net_host_cards_on_game_thread(list->cards, PORT_NET_CARDS_MAX);
+	port_net_finish_card_list(list);
 }
 
 /* the sum that came with the first list with a card in it */
@@ -128,7 +134,8 @@ static void *port_net_cards_run(void *unused)
 		while (__atomic_load_n(&port_net_cards_turn, __ATOMIC_ACQUIRE) != PORT_NET_CARDS_ASKED)
 			pthread_cond_wait(&port_net_cards_wanted, &port_net_cards_lock);
 		pthread_mutex_unlock(&port_net_cards_lock);
-		port_net_ask_for_cards(&port_net_cards_coming);
+		port_net_cards_coming.count = port_net_host_cards(port_net_cards_coming.cards, PORT_NET_CARDS_MAX);
+		port_net_finish_card_list(&port_net_cards_coming);
 		__atomic_store_n(&port_net_cards_turn, PORT_NET_CARDS_ANSWERED, __ATOMIC_RELEASE);
 	}
 	return NULL;

@@ -215,7 +215,7 @@ class Packs:
             self.copies[own_map] = path
 
     def put(self, folder, number, order=0, flags=0, with_map=True, **faults):
-        """Makes a pack with one map: FIRST_ID + NUMBER, at the place ORDER before or behind the disc's maps. FLAGS and
+        """Makes a pack with one map: FIRST_ID + NUMBER, at the place ORDER before or after the disc's maps. FLAGS and
         FAULTS go to patch (made_packs.py). Without WITH_MAP the pack gets no map file."""
         write(os.path.join(folder, "patch.lvl"),
               patch(FIRST_ID + number, FILE_NAME, "Pack map %d" % number, order, flags, **faults))

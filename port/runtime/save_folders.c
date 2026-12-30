@@ -177,19 +177,28 @@ int port_save_directory(const char *root, const char *folder_name, char *path, s
 
 /* Move a copy only if the destination is free. Another program can
    claim even an empty folder between the lookup and the move. */
+#ifdef _WIN32
 static int port_save_move_copy(const char *from, const char *to)
 {
-#ifdef _WIN32
 	return port_host_move_folder(from, to);
+}
 #elif defined(__APPLE__)
+static int port_save_move_copy(const char *from, const char *to)
+{
 	return renamex_np(from, to, RENAME_EXCL);
+}
 #elif defined(__ANDROID__)
+static int port_save_move_copy(const char *from, const char *to)
+{
 	enum { no_replace = 1 }; /* RENAME_NOREPLACE */
 	return (int)syscall(SYS_renameat2, AT_FDCWD, from, AT_FDCWD, to, no_replace);
-#else
-	return renameat2(AT_FDCWD, from, AT_FDCWD, to, RENAME_NOREPLACE);
-#endif
 }
+#else
+static int port_save_move_copy(const char *from, const char *to)
+{
+	return renameat2(AT_FDCWD, from, AT_FDCWD, to, RENAME_NOREPLACE);
+}
+#endif
 
 /* Make a new folder or move COPY to the first free number. Neither
    operation may replace a name claimed by another program in the meantime. */

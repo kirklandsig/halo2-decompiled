@@ -192,7 +192,7 @@ static void presence(void)
 		"friend flags: online_friend_state_get_flags 0x8cf00 gives online and invited (0x81), not to this game (0x40)");
 	check_record("this game", (const void *)&XOnlineTitleIdIsSameTitle, 3);
 
-	/* the calls behind the sign-in test: none is made */
+	/* No call that requires sign-in should run. */
 	BYTE state_data[k_online_notification_state_size] = {0};
 	online_set_notification_state(NULL, 0, state_data, 1);
 	XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
@@ -202,7 +202,7 @@ static void presence(void)
 	s_notification_message message;
 	memset(&message, 0, sizeof(message));
 	check(!online_notification_receive(0, &message), "notifications: online_notification_receive 0x6d080 finds none");
-	check_record("presence (behind the sign-in test)");
+	check_record("presence (requires sign-in)");
 	check_offline("presence");
 }
 
@@ -236,7 +236,7 @@ static void services(void)
 	unsigned __int64 round = 0;
 	check(!online_round_create_id(&round), "arbitration: online_round_create_id 0x73ae0 makes no round");
 	check(online_result_query_start() == NONE, "server list: online_result_query_start 0xb37f0 starts no task");
-	check_record("services (behind the sign-in test)");
+	check_record("services (requires sign-in)");
 
 	/* storage: the server path comes before the sign-in test */
 	XUID owner;

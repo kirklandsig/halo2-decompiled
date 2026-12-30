@@ -21,6 +21,9 @@ s_render_view_storage g_render_view_storage;
 s_cutscene_globals *g_cutscene_globals;
 bool material_choose_detail_pass(long level, long tag, real screen_size, long *out);
 
+/* Keep the original model detail while testing the separate material setting. */
+extern "C" int __cdecl port_model_detail_views(int view_count) { return view_count; }
+
 static long setting, times_asked;
 extern "C" long __cdecl port_split_screen_full_detail(void)
 {

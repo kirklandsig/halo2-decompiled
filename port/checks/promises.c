@@ -7,7 +7,7 @@
    calls this file where the promise is broken.
 
    A place is reported once, in the form of the undefined-behaviour checker's reports and beside them: into the file
-   that the checkers' setting log_path names, with ".promises" and the process's number behind it, or on the standard
+   that the checkers' setting log_path names, with ".promises" and the process's number after it, or on the standard
    error without one. The functions' names come from the checker's library where the program has it; without it the
    report has the name the source gives. The program goes on with the statement after the promise, as the port always
    does. In any other program this file is empty. */
@@ -36,7 +36,7 @@ static int port_checks_lines[PORT_CHECKS_PLACES], port_checks_places;
 static volatile int port_checks_busy;
 
 /* Opens the report's file, named after log_path in the checkers' settings, and gives its descriptor: 2, the standard error,
-   when there is none. (The 40 bytes are room for what is put behind log_path's name) */
+   when there is none. (The 40 bytes are room for what is put after log_path's name) */
 static int port_checks_open(void)
 {
 	static const char *const settings[2] = {"UBSAN_OPTIONS", "ASAN_OPTIONS"};

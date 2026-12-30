@@ -816,9 +816,9 @@ DWORD WINAPI port_SetFilePointer(HANDLE handle, LONG distance, LONG *distance_hi
    reports how much space the copies may still need if it finds too little
    free space. */
 #define PORT_FILE_ROOM_AT_ONCE 0x800000
+#ifndef _WIN32
 static int port_file_reserve(struct port_file *file, off_t length)
 {
-#ifndef _WIN32
 	while (length > 0 && fallocate(file->descriptor, 0, 0, length) != 0)
 	{
 		const int e = errno;
@@ -826,12 +826,16 @@ static int port_file_reserve(struct port_file *file, off_t length)
 			continue;
 		return e == ENOSPC || e == EDQUOT || e == EIO ? -1 : 0;
 	}
-#else
-	(void)file;
-	(void)length;
-#endif
 	return 0;
 }
+#else
+static int port_file_reserve(struct port_file *file, off_t length)
+{
+	(void)file;
+	(void)length;
+	return 0;
+}
+#endif
 
 /* Gives the host's file this length, and a save or a file of PORT_FILE_ROOM_AT_ONCE bytes at most the room for it too,
    where the disk can do that. Returns 0, or -1 with errno set. */

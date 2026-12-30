@@ -77,6 +77,34 @@ took one of the two (`HALO2_PORT_VULKAN_LIGHT`), a second thread for the drawing
 The controller's buttons and the camera's speed by touch are no settings of the game's. The app itself works them in
 before `port_pad`.
 
+## System Link
+
+The launcher passes one saved choice to `Play`. [Bridge.start](../app/java/Bridge.java)
+always supplies `PORT_ONLINE_WIFI` as the third pair. Only `1` enables networking.
+At `0`, or without that pair, the game skips port reservations, interface
+queries and sockets. Desktop address settings cannot turn it on.
+
+With the switch on, [SystemLink](../app/java/SystemLink.java) takes the Wi-Fi
+multicast lock when the game can run. It releases the lock on pause, surface
+loss or exit. A worker checks the phone's interfaces for the player's hint.
+The game never waits for that check. The app uses no network scan, location
+or microphone permission. Reports still go only where the player sends them.
+
+[The native host](../../online/online_host_posix.c) reads local IPv4 addresses and
+masks with `getifaddrs`. The [card worker](../../online/online_host_cards.c) does
+the lookup even on the first connection. A Wi-Fi station and a hotspot can
+both have addresses. Each gets its own broadcast from its mask. The host
+checks each destination against the current subnets and sends with the
+matching source address. A mobile default route gives no extra destinations.
+The game's two loopback endpoints can still talk to each other on the phone.
+
+A pause stops the game's polls. Other devices keep their own time. On return
+the same [address checks as on PC](../../online/docs/strangers_and_failures.md#when-the-network-goes-away)
+run again. The game keeps its name through an address change. After all
+Wi-Fi addresses disappear it allows ten seconds in a session or three outside
+one, counted from the first missed check. A peer can time out sooner. The
+game's exit hook closes any remaining sockets before the next game starts.
+
 ## The calls in their order
 
 The calls are spread over the life of the activity. Look at each return value, which is left out here.
@@ -191,7 +219,7 @@ library's list out only when a fixed place was taken (result 2):
 ## The phone's turn
 
 Aiming by tilting goes the way of [the mouse that aims itself](../../window/docs/mouse_aim.md), not that of a stick. A
-stick says how fast the view turns, behind a dead zone, and the game speeds it up. A turn of the phone is an angle, and
+stick says how fast the view turns, once it passes the dead zone, and the game speeds it up. A turn of the phone is an angle, and
 the view turns by that angle at any frame rate.
 
 1. **`Tilt.java`** multiplies the gyroscope's rates by the time between two events. It takes them along the edges of the

@@ -248,21 +248,25 @@ static int say_progress(void *user, long long done, long long all)
 
 /* Turns a name that starts from the current folder into a whole one, since the
    player may start the game somewhere else next time. */
+#ifdef _WIN32
 static void make_whole(char *name, size_t size)
 {
 	char whole[NAME];
-#ifdef _WIN32
 	if (_fullpath(whole, name, sizeof(whole)) && strlen(whole) < size)
 		strcpy(name, whole);
+}
 #else
+static void make_whole(char *name, size_t size)
+{
+	char whole[NAME];
 	if (*name != '/' && getcwd(whole, sizeof(whole)) && strlen(whole) + strlen(name) + 2 < sizeof(whole) &&
 		strlen(whole) + strlen(name) + 2 < size)
 	{
 		strcat(strcat(whole, "/"), name);
 		strcpy(name, whole);
 	}
-#endif
 }
+#endif
 
 /* Use the chosen copy as drive D, making its name absolute when possible. The runtime looks for it in the environment. */
 static void set_drive_d(struct game_copy *chosen)
@@ -578,6 +582,25 @@ static void bring_saves(void) {}
 
 /* ---- the start ---- */
 
+#ifdef _WIN32
+static void end_without_copy(void) { exit(PORT_NO_COPY_STATUS); }
+
+static void set_disc_folder(void)
+{
+	/* The player may paste this name into the file manager. */
+	for (char *mark = root; (mark = strchr(mark, '/')) != NULL;)
+		*mark = '\\';
+	snprintf(disc_folder, sizeof(disc_folder), "%s\\d", root);
+}
+#else
+static void end_without_copy(void) { _exit(PORT_NO_COPY_STATUS); }
+
+static void set_disc_folder(void)
+{
+	snprintf(disc_folder, sizeof(disc_folder), "%s/d", root);
+}
+#endif
+
 static void no_copy(const char *text)
 {
 	if (text)
@@ -585,11 +608,7 @@ static void no_copy(const char *text)
 	else
 		port_host_player_note(SPEAKER, "no copy of the game was given, so the game has not started. Start it again to be asked again.");
 	fflush(NULL);
-#ifdef _WIN32
-	exit(PORT_NO_COPY_STATUS);
-#else
-	_exit(PORT_NO_COPY_STATUS);
-#endif
+	end_without_copy();
 }
 
 #define NEEDS "The game needs the files of your own copy of Halo 2 for the Xbox. They are not part of this program."
@@ -609,19 +628,9 @@ static char why[NAME + PORT_DISC_WHY], text[TEXT];
    supply the save path. Neither folder needs to exist yet. */
 static int find_places(void)
 {
-#ifdef _WIN32
-	char *mark;
-#endif
 	if (port_root_folder(root, sizeof(root)) != 0)
 		return -1;
-#ifdef _WIN32
-	/* the player reads this name, and may copy it into the file manager's address line */
-	for (mark = root; (mark = strchr(mark, '/')) != NULL;)
-		*mark = '\\';
-	snprintf(disc_folder, sizeof(disc_folder), "%s\\d", root);
-#else
-	snprintf(disc_folder, sizeof(disc_folder), "%s/d", root);
-#endif
+	set_disc_folder();
 	return 0;
 }
 

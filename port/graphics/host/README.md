@@ -4,7 +4,7 @@
 # The graphics tests on the host's side
 
 The tests in `port/graphics` are written as the game calls the device: C++ in the game's own calling
-conventions. The files here are plain C for the host. They call the port's own functions, or stand
+conventions. Most tests here are plain C for the host. They call the port's own functions, or stand
 between the port and the host's Vulkan loader. From the repository's root run
 `python3 port/graphics/test.py`. See [the graphics tests](../README.md#the-tests) for the tools,
 the report and which tests can be skipped when there is no Vulkan device.
@@ -28,6 +28,7 @@ Leave the `WATCH_` variables unset. From the repository's root run
 | File | What it holds |
 | --- | --- |
 | **Tests of one subject each** | |
+| `model_detail_test.cpp`, `model_detail_test.py` | The C++ test draws wheels and a shadow. The script compares the game's model limits, material scale, passes and pixels for one to four views, including simpler models with full material detail. |
 | `program_test.c` | random vertex programs: every faster way of the vertex stage gives the bits of the words' interpreter |
 | `stream_test.c` | a vertex stream's attributes read straight into the vertex stage's rows; a vertex program run in its two parts, where a vertex lies and the rest |
 | `limits_test.c` | the device at its limits: a vertex past the end of memory, a primitive longer than the room, no memory or thread to be had, a texture released while it is set, hundreds of resets and thousands of textures |

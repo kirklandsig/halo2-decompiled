@@ -554,7 +554,7 @@ void render_set_split_screen_detail(long view_count)
 {
 	bool enabled;
 	real object_screen_size_scale;
-	switch (view_count)
+	switch (PORT_OR_CONSOLE(port_model_detail_views(view_count), view_count))
 	{
 	case 2:
 		g_render_detail_scale = k_two_or_three_view_detail_scale;

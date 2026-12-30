@@ -59,14 +59,11 @@ static pthread_mutex_t drive_lock = PTHREAD_MUTEX_INITIALIZER;
 static char *drive_name;
 static struct disc *drive_disc;
 
-static int is_slash(char letter)
-{
 #ifdef _WIN32
-	return letter == '/' || letter == '\\';
+static int is_slash(char letter) { return letter == '/' || letter == '\\'; }
 #else
-	return letter == '/';
+static int is_slash(char letter) { return letter == '/'; }
 #endif
-}
 
 /* whether a path begins with these letters, either kind of slash for the other on Windows */
 static int begins_with(const char *path, const char *start, size_t length)

@@ -423,6 +423,7 @@ public final class Main extends Activity {
         if (playFrom != null)
             choices.addAll(Arrays.asList("HALO2_PORT_CONTENT", new File(game, GameFiles.content).getPath()));
         startActivityForResult(new Intent(this, Play.class).putExtra("game", game.getPath()).putExtra("image", playFrom)
+                .putExtra("systemLink", settings.systemLink())
                 .putExtra("settings", choices.toArray(new String[0])).putExtra("buttons", settings.buttons())
                 .putExtra("cameraSpeed", settings.cameraSpeed()).putExtra("touchLayout", settings.touchForPlay()), PLAY);
     }

@@ -242,7 +242,7 @@ static void port_checks_cache_mark(struct port_checks_cache *cache, struct port_
 	fprintf(stderr, "port checks: the %s is at %p, %ld pages of %ld bytes: the pages no block has are closed%s\n",
 		cache->name, (void *)base, (long)cache->pages, 1L << cache->shift,
 		port_checks_cache_mode != PORT_CHECKS_ENTRY_ENDS ? "" : cache->step == PORT_CHECKS_SECTOR ?
-		", and the bytes behind each new entry's last 512" : ", and the bytes behind each new entry");
+		", and the bytes after each new entry's last 512" : ", and the bytes after each new entry");
 }
 
 /* Returns the cache of a manager, or NULL when that cache is not marked now. With mark set, one that is not marked yet is
@@ -404,7 +404,7 @@ void port_checks_caches_handed(uintptr_t start, uintptr_t end)
 }
 
 /* Opens the whole cache in the game state for a pass over the state, which reads or fills it too.
-   port_checks_caches_state_close closes its free pages again, but not the bytes behind an entry's end. */
+   port_checks_caches_state_close closes its free pages again, but not the bytes after an entry's end. */
 void port_checks_caches_state_open(void)
 {
 	int i;

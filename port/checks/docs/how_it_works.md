@@ -21,7 +21,7 @@ so every compiler call and the link get them, and the link gets the checkers' li
 
 The promises are asked by the port itself. The game's source says `__assume(e)` where it promises Microsoft's compiler
 that e holds, most often `__assume(0)` in a switch's default. Where that is not so the console runs one of the cases all
-the same, and the port goes on behind the switch. With `promises` the macro in `port/compat/msvc.h` asks each one while
+the same, and the port continues after the switch. With `promises` the macro in `port/compat/msvc.h` asks each one while
 the game runs, and `promises.c` writes a report beside the checkers' own for each place where one is broken, once a
 place.
 
@@ -52,11 +52,11 @@ reads their names from those files). What is given back is closed, and a use of 
   bytes: the letters' pixels, and the decals' corners in the game state. The seventh and last such manager hands
   out places in the graphics chip's program store, which is no memory.
 - **The heaps.** The menus, the voices and the objects each cut blocks of any size from one piece of their own. What
-  lies between two blocks is closed, with the rest behind the bytes a new block was asked for, and the heap's own
+  lies between two blocks is closed, with the rest after the bytes a new block was asked for, and the heap's own
   header in front of each block, but for the objects' heap and one kind of the menus' blocks, whose headers the
   game reads in its own lines when it gives such a block back.
 - **A level's own data** is one piece: a table, a room its structures are read into one at a time, and the tags. The
-  room is closed but for the structure that is loaded, and so is what lies behind the data to the end of its last
+  room is closed but for the structure that is loaded, and so is what lies after the data to the end of its last
   page. After the level is given up the whole piece is closed until it has a new owner.
 
 ## Two threads at once
@@ -139,7 +139,7 @@ number's range is left out, since without its value it cannot be told from the m
 promises, which Linux asks of the same source. What it adds to a run on Linux is the port's own files for Windows.
 
 There is no address checker. In its place the program has the C library look through its heap after every tick, under
-Wine with marked bytes behind each block. A `heap` finding says that something was written past a block since the tick
+Wine with marked bytes after each block. A `heap` finding says that something was written past a block since the tick
 before; Wine's line in `run.log` names the block. The function is not known, and a read past a block is not found.
 
 ## The menus
@@ -147,7 +147,7 @@ before; Wine's line in `run.log` names the block. The function is not known, and
     python3 port/checks/menus.py --part menus --data DIR
 
 `port/menus/suite.py` plays a script for each way through the game's menus. `menus.py` is that command, with the same
-words behind it, on a game with both checkers and the software renderer. The exit status is 1 for a new finding and that
+arguments after it, on a game with both checkers and the software renderer. The exit status is 1 for a new finding and that
 of `suite.py` otherwise. `build/checks/menus/` has the reports, sorted after Ctrl+C too, and `--resume` goes on from there.
 `--windows` plays the Windows program with the small checker under Wine, on the renderer a player has, with its reports
 in `build/checks/menus-windows/`. The path that waits for a film (`idle-film`) needs the films' decoder there, which

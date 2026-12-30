@@ -155,22 +155,6 @@ char *port_save_read_whole(int from, off_t *size)
 	return bytes;
 }
 
-/* Writes the bytes to an open file from its position on. Returns 0 or errno's number. A write that takes nothing means a
-   full disk. */
-int port_save_write_whole(int to, const char *bytes, off_t size)
-{
-	off_t done = 0;
-	while (done < size)
-	{
-		const ssize_t n = write(to, bytes + done, (size_t)(size - done));
-		if (n > 0)
-			done += n;
-		else if (n == 0 || errno != EINTR)
-			return n == 0 ? ENOSPC : errno;
-	}
-	return 0;
-}
-
 /* ---- a save written in place ---- */
 
 /* Takes the bytes of a save that has to be written in place into memory, for the game to write over. */
@@ -200,7 +184,7 @@ int port_save_gathered_out(struct port_file *file)
 {
 	const off_t position = lseek(file->descriptor, 0, SEEK_CUR);
 	int e = position < 0 || lseek(file->descriptor, 0, SEEK_SET) != 0 ? errno :
-		port_save_write_whole(file->descriptor, file->gathered, file->gathered_size);
+		port_write_whole(file->descriptor, file->gathered, (size_t)file->gathered_size);
 	if (position >= 0 && lseek(file->descriptor, position, SEEK_SET) != position)
 		e = e ? e : errno;
 	file->kept = file->gathered;

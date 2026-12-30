@@ -34,7 +34,7 @@ what it leaves out, under the terms of the [LICENSE](../LICENSE).
 | Sound, music, films | stereo or six speakers. [Music](sound/docs/music.md) and films need decoders. The Windows and Android downloads include the film decoder |
 | Linux and Windows | both programs are built on Linux from the same source |
 | [Mac](macos/README.md) | Apple Silicon, built on a Mac. Early; system link tried on one Mac only |
-| [Android](android/README.md) | 64-bit ARM, touch or gamepads, and aiming by tilting the phone if you like. Early, no network play |
+| [Android](android/README.md) | 64-bit ARM, touch or gamepads, and aiming by tilting the phone if you like. Early. [System Link on local Wi-Fi](android/docs/playing.md#system-link-in-your-wi-fi) starts off |
 | The online service | not there: nobody signs in, no matchmaking, no friends |
 
 People play it on Windows 10 and 11 with cards of two makers, at a steady 30 pictures a second. The port's own tests run
@@ -357,7 +357,7 @@ Put `time` before a command to measure the whole run on your PC.
 | The port normally writes a new save before replacing the old one | a loss of power can interrupt a write. [On a full disk](runtime/docs/saves.md) the port may have to overwrite the old save and an interruption can damage it |
 | Closing the window once in a solo campaign level saves the last checkpoint first | on the console nobody closes a window ([how](window/docs/closing.md)) |
 | The port reports a place marked `__assume(0)` the first time the game reaches it | by default execution continues at the next statement. Where the game needs the case the console ran, the source gives it explicitly ([more](compat/docs/source_checks.md)) |
-| Five settings change the game itself, each off until you ask | the wide picture, which the console had among its own settings; full detail in split screen; aiming with the mouse itself; [aiming by tilting a phone](android/docs/playing.md#aim-by-tilting-the-phone); and, as an experiment, a campaign for three or four on one screen |
+| Five things you can change in the game, each off until you ask | the wide picture as on the console, [drawing detail](docs/settings.md#the-players-settings) (full detail in split screen or simpler models for one player), aiming with the mouse itself, [aiming by tilting a phone](android/docs/playing.md#aim-by-tilting-the-phone) and, as an experiment, a campaign for three or four on one screen |
 
 Optimized builds, for a PC and for ARM, have an extra step to [round floats as on the
 console](compat/docs/float_rounding.md).

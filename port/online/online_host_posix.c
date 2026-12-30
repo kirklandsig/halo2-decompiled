@@ -1,12 +1,11 @@
-/* port: implements the native network calls on a POSIX host.
-   Start with port_net_socket to see how the game gets a socket.
-   port_net_host_send_frame and port_net_host_read_frame handle datagrams.
-   port_net_host_wait checks which sockets are ready. The last two sections
-   list network interfaces and supply random bytes.
+/* port: the network calls Linux, the Mac and Android share. Start with
+   port_net_host_send_frame and port_net_host_read_frame for datagrams,
+   port_net_host_wait for socket readiness and port_net_posix_cards for
+   the list of interfaces.
 
-   online_host_system.h describes the host calls. online_host.c holds the
-   shared code and online_host_windows.c handles Windows. This is host code.
-   It builds only with PORT_ONLINE_NATIVE and is empty on Windows. */
+   The last section has the desktop answers, starting with port_net_socket.
+   online_host_android.c gives the phone's answers. online_host_system.h
+   describes what the shared code in online_host.c needs on each system. */
 
 #if defined(PORT_ONLINE_NATIVE) && !defined(_WIN32)
 
@@ -14,7 +13,6 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <ifaddrs.h>
 #include <net/if.h>
 #include <netinet/in.h>
 #ifdef __APPLE__
@@ -25,15 +23,13 @@
 #include <poll.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <sys/uio.h>
 #include <unistd.h>
 
-#include "online_host.h"
-#include "online_host_system.h"
+#include "online_host_posix.h"
 
 /* ---- the last failure, per thread ---- */
 
@@ -57,25 +53,14 @@ void port_net_host_error_text(int detail, char *text, int size)
 }
 
 /* records the reason for the host's error number and returns -1 */
-static int port_net_fail_with_errno(void)
+int port_net_fail_with_errno(void)
 {
 	int detail = errno;
-	switch (detail)
-	{
-	case EAGAIN:
-#if EWOULDBLOCK != EAGAIN
-	case EWOULDBLOCK:
-#endif
-	case EINPROGRESS:
-	case EALREADY:
-	case EINTR:
+	if (detail == EAGAIN || detail == EWOULDBLOCK || detail == EINPROGRESS || detail == EALREADY || detail == EINTR)
 		return port_net_record(PORT_NET_ERROR_WOULD_BLOCK, detail);
-	case EHOSTUNREACH:
-	case ENETUNREACH:
+	if (detail == EHOSTUNREACH || detail == ENETUNREACH || port_net_source_lost(detail))
 		return port_net_record(PORT_NET_ERROR_UNREACHABLE, detail);
-	default:
-		return port_net_record(PORT_NET_ERROR_OTHER, detail);
-	}
+	return port_net_record(PORT_NET_ERROR_OTHER, detail);
 }
 
 /* ---- addresses ---- */
@@ -138,31 +123,6 @@ static int port_net_from_host(const union port_net_host_address *host, struct po
 
 /* ---- sockets ---- */
 
-int PORT_NET_CALL port_net_socket(int family, int kind)
-{
-	int host_family, host_type;
-	int s;
-	if (family == PORT_NET_FAMILY_IPV4)
-		host_family = AF_INET;
-	else if (family == PORT_NET_FAMILY_IPV6)
-		host_family = AF_INET6;
-	else
-		return port_net_fail(PORT_NET_ERROR_OTHER);
-	if (kind == PORT_NET_DATAGRAM)
-		host_type = SOCK_DGRAM;
-	else if (kind == PORT_NET_STREAM)
-		host_type = SOCK_STREAM;
-	else
-		return port_net_fail(PORT_NET_ERROR_OTHER);
-	s = socket(host_family, host_type | SOCK_CLOEXEC, 0);
-	return s < 0 ? port_net_fail_with_errno() : s;
-}
-
-int port_net_host_close(int s)
-{
-	return close(s) ? port_net_fail_with_errno() : 0;
-}
-
 int port_net_host_bind(int s, const struct port_net_address *address, int choosing)
 {
 	union port_net_host_address host;
@@ -171,15 +131,6 @@ int port_net_host_bind(int s, const struct port_net_address *address, int choosi
 	if (!length)
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	return bind(s, &host.any, length) ? port_net_fail_with_errno() : 0;
-}
-
-int PORT_NET_CALL port_net_connect(int s, const struct port_net_address *address)
-{
-	union port_net_host_address host;
-	socklen_t length = port_net_to_host(address, &host);
-	if (!length)
-		return port_net_fail(PORT_NET_ERROR_OTHER);
-	return connect(s, &host.any, length) ? port_net_fail_with_errno() : 0;
 }
 
 int PORT_NET_CALL port_net_send(int s, const void *buffer, int length)
@@ -217,6 +168,14 @@ static void port_net_frame_message(struct msghdr *message, struct iovec parts[2]
 	message->msg_iovlen = 2;
 }
 
+int port_net_send_payload(int s, const struct msghdr *message, int flags)
+{
+	ssize_t sent = sendmsg(s, message, MSG_NOSIGNAL | flags);
+	if (sent < 0)
+		return port_net_fail_with_errno();
+	return sent < PORT_NET_FRAME_SIZE ? 0 : (int)(sent - PORT_NET_FRAME_SIZE);
+}
+
 int port_net_host_send_frame(int s, const struct port_net_frame *frame, const void *buffer,
 	int length, const struct port_net_address *to)
 {
@@ -224,15 +183,15 @@ int port_net_host_send_frame(int s, const struct port_net_frame *frame, const vo
 	socklen_t host_length = port_net_to_host(to, &host);
 	struct iovec parts[2];
 	struct msghdr message;
-	ssize_t sent;
 	if (!host_length)
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	port_net_frame_message(&message, parts, &host, host_length, frame, buffer, length);
-	sent = sendmsg(s, &message, MSG_NOSIGNAL);
-	if (sent < 0)
-		return port_net_fail_with_errno();
-	return sent < PORT_NET_FRAME_SIZE ? 0 : (int)(sent - PORT_NET_FRAME_SIZE);
+	return port_net_send_message(s, &message, to);
 }
+
+/* A flood from outside the phone's Wi-Fi must not hold the game thread.
+   Desktops accept every sender, so they still read just once. */
+enum { PORT_NET_REFUSALS_PER_READ = 64 };
 
 int port_net_host_read_frame(int s, struct port_net_frame *frame, void *buffer,
 	int length, struct port_net_address *from, int no_wait)
@@ -241,11 +200,19 @@ int port_net_host_read_frame(int s, struct port_net_frame *frame, void *buffer,
 	struct iovec parts[2];
 	struct msghdr message;
 	ssize_t read;
-	memset(&host, 0, sizeof(host));
-	port_net_frame_message(&message, parts, &host, sizeof(host), frame, buffer, length);
-	read = recvmsg(s, &message, no_wait ? MSG_DONTWAIT : 0);
-	if (read < 0)
-		return port_net_fail_with_errno();
+	int refused = 0;
+	for (;;)
+	{
+		memset(&host, 0, sizeof(host));
+		port_net_frame_message(&message, parts, &host, sizeof(host), frame, buffer, length);
+		read = recvmsg(s, &message, no_wait ? MSG_DONTWAIT : 0);
+		if (read < 0)
+			return port_net_fail_with_errno();
+		if (port_net_accept_sender(&host.any))
+			break;
+		if (++refused == PORT_NET_REFUSALS_PER_READ)
+			return port_net_record(PORT_NET_ERROR_WOULD_BLOCK, EAGAIN);
+	}
 	if (from && port_net_from_host(&host, from))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	if (read < PORT_NET_FRAME_SIZE)
@@ -371,7 +338,128 @@ int port_net_host_is_datagram(int s)
 	return getsockopt(s, SOL_SOCKET, SO_TYPE, &type, &length) == 0 && type == SOCK_DGRAM;
 }
 
+unsigned int port_net_host_process(void)
+{
+	return (unsigned int)getpid();
+}
+
+void port_net_host_pause(void)
+{
+	poll(NULL, 0, 1);
+}
+
 /* ---- the interfaces ---- */
+
+/* an interface's IPv4 address when it is up and running and is not the
+   loopback one, or NULL */
+static const unsigned char *port_net_usable_address(const struct ifaddrs *entry)
+{
+	const unsigned int wanted = IFF_UP | IFF_RUNNING;
+	if (!entry->ifa_addr || entry->ifa_addr->sa_family != AF_INET ||
+		(entry->ifa_flags & wanted) != wanted || (entry->ifa_flags & IFF_LOOPBACK))
+		return NULL;
+	return (const unsigned char *)&((const struct sockaddr_in *)entry->ifa_addr)->sin_addr;
+}
+
+/* Copy the four bytes of an interface mask, including any trailing zeros. */
+#ifdef __APPLE__
+static void port_net_copy_ipv4_mask(const struct sockaddr *mask, unsigned char *bytes)
+{
+	const struct sockaddr_in *ipv4 = (const struct sockaddr_in *)mask;
+	/* macOS cuts a mask off after its last byte that is not 0, and the length says where */
+	int mask_bytes = ipv4->sin_len - (int)offsetof(struct sockaddr_in, sin_addr);
+	memset(bytes, 0, 4);
+	if (mask_bytes > 0)
+		memcpy(bytes, &ipv4->sin_addr, mask_bytes < 4 ? (size_t)mask_bytes : 4);
+}
+#else
+static void port_net_copy_ipv4_mask(const struct sockaddr *mask, unsigned char *bytes)
+{
+	const struct sockaddr_in *ipv4 = (const struct sockaddr_in *)mask;
+	memcpy(bytes, &ipv4->sin_addr, 4);
+}
+#endif
+
+void port_net_copy_card(const struct ifaddrs *entry, const unsigned char *own, struct port_net_card *card)
+{
+	memset(card, 0, sizeof(*card));
+	memcpy(card->address, own, 4);
+	if (entry->ifa_netmask && entry->ifa_netmask->sa_family == AF_INET)
+		port_net_copy_ipv4_mask(entry->ifa_netmask, card->mask);
+	port_net_card_broadcast(card, (entry->ifa_flags & IFF_BROADCAST) != 0);
+}
+
+int port_net_posix_cards(struct port_net_card *cards, int room)
+{
+	struct ifaddrs *list, *entry;
+	int count = 0;
+	if (getifaddrs(&list))
+		return -1;
+	for (entry = list; entry && count < room; entry = entry->ifa_next)
+	{
+		const unsigned char *own = port_net_usable_address(entry);
+		if (own && port_net_take_interface(entry, own, &cards[count]))
+			count++;
+	}
+	freeifaddrs(list);
+	return count;
+}
+
+/* ---- Linux and the Mac ---- */
+
+#ifndef __ANDROID__
+
+int PORT_NET_CALL port_net_socket(int family, int kind)
+{
+	int host_family, host_type;
+	int s;
+	if (family == PORT_NET_FAMILY_IPV4)
+		host_family = AF_INET;
+	else if (family == PORT_NET_FAMILY_IPV6)
+		host_family = AF_INET6;
+	else
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	if (kind == PORT_NET_DATAGRAM)
+		host_type = SOCK_DGRAM;
+	else if (kind == PORT_NET_STREAM)
+		host_type = SOCK_STREAM;
+	else
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	s = socket(host_family, host_type | SOCK_CLOEXEC, 0);
+	return s < 0 ? port_net_fail_with_errno() : s;
+}
+
+int port_net_host_close(int s)
+{
+	return close(s) ? port_net_fail_with_errno() : 0;
+}
+
+int PORT_NET_CALL port_net_connect(int s, const struct port_net_address *address)
+{
+	union port_net_host_address host;
+	socklen_t length = port_net_to_host(address, &host);
+	if (!length)
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	return connect(s, &host.any, length) ? port_net_fail_with_errno() : 0;
+}
+
+int port_net_source_lost(int detail)
+{
+	(void)detail;
+	return 0;
+}
+
+int port_net_send_message(int s, struct msghdr *message, const struct port_net_address *to)
+{
+	(void)to;
+	return port_net_send_payload(s, message, 0);
+}
+
+int port_net_accept_sender(const struct sockaddr *sender)
+{
+	(void)sender;
+	return 1;
+}
 
 /* Finds the local IPv4 address the host uses to reach the address in to.
    Returns 0 with that address in from, or -1 on failure. Connecting a
@@ -398,68 +486,35 @@ int port_net_host_way_to(const unsigned char *to, unsigned char *from)
 	return result;
 }
 
-/* an interface's IPv4 address when it is up and running and is not the
-   loopback one, or NULL */
-static const unsigned char *port_net_usable_address(const struct ifaddrs *entry)
+int port_net_take_interface(const struct ifaddrs *entry, const unsigned char *own, struct port_net_card *card)
 {
-	const unsigned int wanted = IFF_UP | IFF_RUNNING;
-	if (!entry->ifa_addr || entry->ifa_addr->sa_family != AF_INET ||
-		(entry->ifa_flags & wanted) != wanted || (entry->ifa_flags & IFF_LOOPBACK))
-		return NULL;
-	return (const unsigned char *)&((const struct sockaddr_in *)entry->ifa_addr)->sin_addr;
-}
-
-/* Copies the IPv4 address in MASK, an interface's netmask, to BYTES. */
-static void port_net_copy_ipv4_mask(const struct sockaddr *mask, unsigned char *bytes)
-{
-	const struct sockaddr_in *ipv4 = (const struct sockaddr_in *)mask;
-#ifdef __APPLE__
-	/* macOS cuts a mask off after its last byte that is not 0, and the length says where */
-	int mask_bytes = ipv4->sin_len - (int)offsetof(struct sockaddr_in, sin_addr);
-	memset(bytes, 0, 4);
-	if (mask_bytes > 0)
-		memcpy(bytes, &ipv4->sin_addr, mask_bytes < 4 ? (size_t)mask_bytes : 4);
-#else
-	memcpy(bytes, &ipv4->sin_addr, 4);
-#endif
-}
-
-/* The six bytes of the hardware address in ENTRY, or NULL when it holds none. */
-static const unsigned char *port_net_hardware_address(const struct ifaddrs *entry)
-{
-#ifdef __APPLE__
-	const struct sockaddr_dl *hardware = (const struct sockaddr_dl *)entry->ifa_addr;
-	if (!hardware || hardware->sdl_family != AF_LINK || hardware->sdl_alen != 6)
-		return NULL;
-	return (const unsigned char *)LLADDR(hardware);
-#else
-	const struct sockaddr_ll *hardware = (const struct sockaddr_ll *)entry->ifa_addr;
-	if (!hardware || hardware->sll_family != AF_PACKET || hardware->sll_halen != 6)
-		return NULL;
-	return hardware->sll_addr;
-#endif
+	port_net_copy_card(entry, own, card);
+	return 1;
 }
 
 int port_net_host_cards(struct port_net_card *cards, int room)
 {
-	struct ifaddrs *list, *entry;
-	int count = 0;
-	if (getifaddrs(&list))
-		return -1;
-	for (entry = list; entry && count < room; entry = entry->ifa_next)
-	{
-		const unsigned char *own = port_net_usable_address(entry);
-		if (!own)
-			continue;
-		memset(&cards[count], 0, sizeof(cards[count]));
-		memcpy(cards[count].address, own, 4);
-		if (entry->ifa_netmask && entry->ifa_netmask->sa_family == AF_INET)
-			port_net_copy_ipv4_mask(entry->ifa_netmask, cards[count].mask);
-		port_net_card_broadcast(&cards[count++], (entry->ifa_flags & IFF_BROADCAST) != 0);
-	}
-	freeifaddrs(list);
-	return count;
+	return port_net_posix_cards(cards, room);
 }
+
+/* The six bytes of the hardware address in ENTRY, or NULL when it holds none. */
+#ifdef __APPLE__
+static const unsigned char *port_net_hardware_address(const struct ifaddrs *entry)
+{
+	const struct sockaddr_dl *hardware = (const struct sockaddr_dl *)entry->ifa_addr;
+	if (!hardware || hardware->sdl_family != AF_LINK || hardware->sdl_alen != 6)
+		return NULL;
+	return (const unsigned char *)LLADDR(hardware);
+}
+#else
+static const unsigned char *port_net_hardware_address(const struct ifaddrs *entry)
+{
+	const struct sockaddr_ll *hardware = (const struct sockaddr_ll *)entry->ifa_addr;
+	if (!hardware || hardware->sll_family != AF_PACKET || hardware->sll_halen != 6)
+		return NULL;
+	return hardware->sll_addr;
+}
+#endif
 
 int port_net_host_hardware(unsigned char *addresses, int room)
 {
@@ -485,25 +540,8 @@ int port_net_host_hardware(unsigned char *addresses, int room)
 	return count;
 }
 
-unsigned int port_net_host_process(void)
-{
-	return (unsigned int)getpid();
-}
-
-void port_net_host_pause(void)
-{
-	poll(NULL, 0, 1);
-}
-
 /* ---- random bytes ---- */
 
-#ifdef __ANDROID__
-int PORT_NET_CALL port_net_random(void *buffer, unsigned int count)
-{
-	arc4random_buf(buffer, count);
-	return 0;
-}
-#else
 int PORT_NET_CALL port_net_random(void *buffer, unsigned int count)
 {
 	unsigned char *bytes = (unsigned char *)buffer;
@@ -529,7 +567,8 @@ int PORT_NET_CALL port_net_random(void *buffer, unsigned int count)
 	close(source);
 	return 0;
 }
-#endif
+
+#endif /* Linux and the Mac */
 
 #else
 

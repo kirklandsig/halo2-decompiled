@@ -125,6 +125,17 @@ int port_home_path(char *folder, size_t size)
 	const int length = snprintf(folder, size, "%s", port_home_folder());
 	return length < 0 || (size_t)length >= size ? -1 : 0;
 }
+
+static int port_default_root(char *folder, size_t size)
+{
+	const char *data = getenv("XDG_DATA_HOME");
+	if (data && *data == '/')
+		return snprintf(folder, size, "%s/halo2-port", data);
+	return snprintf(folder, size, "%s/.local/share/halo2-port", port_home_folder());
+}
+
+static void port_folder_slashes(char *folder) { (void)folder; }
+static int port_root_slash(const char *folder, const char *slash) { return slash == folder; }
 #else
 /* the folder for the user's own files of a program, where the environment
    does not name it (a service, a task, a start with an environment of its
@@ -152,49 +163,33 @@ static const char *port_local_folder(void)
 	pthread_once(&port_local_once, port_local_ask);
 	return port_local;
 }
+
+static int port_default_root(char *folder, size_t size)
+{
+	return snprintf(folder, size, "%s/halo2-port", port_local_folder());
+}
+
+/* The drive and the settings file can both be given with backslashes. */
+static void port_folder_slashes(char *folder)
+{
+	for (; *folder; folder += port_host_letter_size(folder))
+		if (*folder == '\\')
+			*folder = '/';
+}
+
+/* Keep the slash after a drive letter and colon. E: alone means the
+   current folder on that drive. */
+static int port_root_slash(const char *folder, const char *slash)
+{
+	return slash == folder || (slash - folder == 2 && folder[1] == ':');
+}
 #endif
 
 int port_root_folder(char *folder, size_t size)
 {
 	const char *value = port_setting("HALO2_PORT_ROOT");
-	int length;
-	if (value)
-		length = snprintf(folder, size, "%s", value);
-#ifdef _WIN32
-	/* the user's local application data, as Windows programs keep theirs */
-	else
-		length = snprintf(folder, size, "%s/halo2-port", port_local_folder());
-#else
-	else if ((value = getenv("XDG_DATA_HOME")) != NULL && *value == '/')
-		length = snprintf(folder, size, "%s/halo2-port", value);
-	else
-		length = snprintf(folder, size, "%s/.local/share/halo2-port", port_home_folder());
-#endif
+	int length = value ? snprintf(folder, size, "%s", value) : port_default_root(folder, size);
 	return length < 0 || (size_t)length >= size ? -1 : 0;
-}
-
-/* Changes a folder's backslashes to slashes on Windows. Elsewhere it does
-   nothing. The drive and the settings file can both be given with
-   backslashes. */
-static void port_folder_slashes(char *folder)
-{
-#ifdef _WIN32
-	for (; *folder; folder += port_host_letter_size(folder))
-		if (*folder == '\\')
-			*folder = '/';
-#endif
-}
-
-/* Returns 1 if SLASH is the first character of FOLDER or the slash
-   after a Windows drive letter and colon. Keep that slash because
-   E: alone means the current folder on that drive. */
-static int port_root_slash(const char *folder, const char *slash)
-{
-#ifdef _WIN32
-	if (slash - folder == 2 && folder[1] == ':')
-		return 1;
-#endif
-	return slash == folder;
 }
 
 /* the host folder for a drive letter (lower case) */

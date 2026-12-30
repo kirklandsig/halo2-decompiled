@@ -636,7 +636,7 @@ static void present_noise(unsigned int width, unsigned int height, unsigned int 
    reach three seconds. Allow one extra frame for rounding. */
 static void mode_lost()
 {
-	window_test_clock_start();
+	window_test_clock_freeze();
 	struct port_window_status status;
 	int *lost, *failed;
 	unsigned int *without, *with;

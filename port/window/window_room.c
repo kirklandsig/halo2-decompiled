@@ -183,29 +183,33 @@ static struct
 	const char *words; /* for the title */
 } port_close;
 
+#ifdef _WIN32
 static void *port_room_take(unsigned megabytes)
 {
-#ifdef _WIN32
 	return VirtualAllocEx(GetCurrentProcess(), NULL, (size_t)megabytes * PORT_ROOM_MB,
 		0x2000 /* reserve */, 1 /* no access */);
-#else
-	void *piece = mmap(NULL, (size_t)megabytes * PORT_ROOM_MB, PROT_NONE,
-		MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-	return piece == MAP_FAILED ? NULL : piece;
-#endif
 }
 
 static void port_room_give(void *piece, unsigned megabytes)
 {
-	if (!piece)
-		return;
-#ifdef _WIN32
 	(void)megabytes;
-	VirtualFreeEx(GetCurrentProcess(), piece, 0, 0x8000 /* release */);
-#else
-	munmap(piece, (size_t)megabytes * PORT_ROOM_MB);
-#endif
+	if (piece)
+		VirtualFreeEx(GetCurrentProcess(), piece, 0, 0x8000 /* release */);
 }
+#else
+static void *port_room_take(unsigned megabytes)
+{
+	void *piece = mmap(NULL, (size_t)megabytes * PORT_ROOM_MB, PROT_NONE,
+		MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+	return piece == MAP_FAILED ? NULL : piece;
+}
+
+static void port_room_give(void *piece, unsigned megabytes)
+{
+	if (piece)
+		munmap(piece, (size_t)megabytes * PORT_ROOM_MB);
+}
+#endif
 
 /* Checks whether the system and the driver, if present, have room for a block of the requested size.
    The driver can free resources it can recreate, so a failed system reservation gets another try

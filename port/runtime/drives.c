@@ -417,6 +417,12 @@ int port_drive_answers(char drive)
 
 /* ---- the room on the disks ---- */
 
+#ifdef _WIN32
+static uint64_t port_allocated_bytes(const struct stat *status) { return (uint64_t)status->st_size; }
+#else
+static uint64_t port_allocated_bytes(const struct stat *status) { return (uint64_t)status->st_blocks * 512; }
+#endif
+
 /* Estimate how many more bytes a map copy may take on disk.
    The game sees the full length from the start. The runtime can keep
    that length in memory while the file on disk is shorter (map_copies.c).
@@ -431,11 +437,7 @@ static uint64_t port_copy_wants(const char *folder, const char *name, unsigned l
 	snprintf(path, sizeof(path), "%s/%s", folder, name);
 	if (stat(path, &status) != 0)
 		return size;
-#ifdef _WIN32
-	has = (uint64_t)status.st_size;
-#else
-	has = (uint64_t)status.st_blocks * 512;
-#endif
+	has = port_allocated_bytes(&status);
 	return has >= size ? 0 : size - has;
 }
 

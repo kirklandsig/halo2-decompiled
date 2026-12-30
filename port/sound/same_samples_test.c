@@ -4,7 +4,8 @@
      same_samples_test play quiet|asked|mixed
 
    "sums" runs the loops that add both sides of a frame at once (sums.c) and the same steps one number after the other on
-   random blocks, and compares every bit. It prints PASS or FAIL lines.
+   random blocks. It also compares the filters and resampler with one frame at a time, to the bit.
+   It prints PASS or FAIL lines.
 
    "play" records three streams that feed two placed voices on the test clock. Every 20 ms the test sets the places
    and levels and supplies as many packets as each stream can take while samples remain.
@@ -34,6 +35,7 @@ ENTRY(IDirectSoundStream_FlushEx, 16);
 ENTRY(IDirectSoundStream_Pause, 8);
 ENTRY(IDirectSoundStream_SetEG, 8);
 ENTRY(IDirectSoundStream_SetFilter, 8);
+ENTRY(IDirectSoundStream_SetLFO, 8);
 ENTRY(IDirectSoundStream_SetOutputBuffer, 8);
 ENTRY(IDirectSoundStream_SetPitch, 8);
 ENTRY(IDirectSoundStream_SetVolume, 8);
@@ -140,10 +142,133 @@ static void test_channels(void)
     tell("a gain for both sides, that take their own channel or the same one", !different);
 }
 
+/* Check both the output and the history carried to the next block.
+   The stereo filter has different coefficients on the two sides.
+   The mono filter has two stages. */
+static int same_filter(DSFILTERDESC desc, unsigned channels)
+{
+    struct sound_filter filter = {0};
+    struct sound_pair block[sound_block_frames], plain[sound_block_frames];
+    sound_filter_apply(&filter, &desc, channels, 0, block, 0);
+    struct sound_filter reference = filter;
+    for (unsigned frames = 1; frames <= sound_block_frames; ++frames) {
+        random_block(block, frames);
+        memcpy(plain, block, frames * sizeof(*block));
+        for (unsigned stage = 0; stage < reference.stages; ++stage) {
+            struct sound_biquad *left = &reference.section[0][stage], *right = &reference.section[1][stage];
+            for (unsigned i = 0; i < frames; ++i) {
+                plain[i].left = sound_biquad_step(left, plain[i].left);
+                plain[i].right = sound_biquad_step(right, plain[i].right);
+            }
+            sound_biquad_settle(left);
+            sound_biquad_settle(right);
+        }
+        sound_filter_apply(&filter, &desc, channels, 0, block, frames);
+        if (memcmp(block, plain, frames * sizeof(*block)) ||
+            memcmp(filter.section, reference.section, sizeof(filter.section)))
+            return 0;
+    }
+    return 1;
+}
+
+/* Read one frame and its neighbor from the original bytes every time.
+   At nearly four times the output rate, one block has to refill the
+   resampler's source chunk. A step can jump over a whole short loop. */
+static int same_loop(struct sound_format format, const BYTE *data, unsigned bytes)
+{
+    struct sound_span span = sound_span(&format, data, bytes);
+    struct sound_block cache = {0};
+    struct sound_pair block[sound_block_frames], plain[sound_block_frames];
+    uint64_t end = span.frames * frame_unit;
+    if (!end)
+        return 0;
+    struct sound_player player = {.phase = end - 1, .step = sound_rate(8191)};
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        uint64_t phase = player.phase;
+        for (unsigned i = 0; i < sound_block_frames; ++i) {
+            int16_t a[2], b[2];
+            uint64_t frame = phase / frame_unit;
+            sound_sample(&format, &span, frame, &cache, a);
+            sound_sample(&format, &span, (frame + 1) % span.frames, &cache, b);
+            double t = (double)(phase % frame_unit) / frame_unit;
+            plain[i].left = a[0] + (b[0] - a[0]) * t;
+            plain[i].right = a[1] + (b[1] - a[1]) * t;
+            phase = (phase + player.step) % end;
+        }
+        if (sound_mix_span(&format, &player, &span, &span, block, sound_block_frames) != sound_block_frames ||
+            memcmp(block, plain, sizeof(block)) || player.phase % end != phase)
+            return 0;
+        player.phase = phase;
+    }
+    return 1;
+}
+
+static void test_loops(void)
+{
+    struct sound_format stereo = {{WAVE_FORMAT_PCM, 2, 48000, 192000, 4, 16, 0}, 0};
+    int16_t turns[][2] = {{32767, -32768}, {-32768, 32767}, {0, 0}};
+    tell("one-frame loops and steps longer than the loop, with opposite extremes on the two sides",
+         same_loop(stereo, (const BYTE *)turns, sizeof(turns[0])) && same_loop(stereo, (const BYTE *)turns, sizeof(turns)));
+    struct sound_format packed = {{WAVE_FORMAT_XBOX_ADPCM, 1, 22050, 0, 36, 4, 2}, sound_packed_frames};
+    BYTE data[3 * adpcm_bytes_per_channel - 7];
+    for (unsigned i = 0; i < sizeof(data); ++i)
+        data[i] = (BYTE)next();
+    tell("a loop ending in a partial packed block, across a source refill", same_loop(packed, data, sizeof(data)));
+}
+
+/* Give two streams the same samples. One packet lets the resampler
+   read ahead. Packets shorter than an oscillator step force separate
+   reads. Restart the attack between steps so the end of its rise
+   also cuts a step in two. */
+static int same_steps(LPDIRECTSOUND device)
+{
+    WAVEFORMATEX wave = {WAVE_FORMAT_PCM, 1, 32000, 64000, 2, 16, 0};
+    DSSTREAMDESC desc = {.dwMaxAttachedPackets = 64, .lpwfxFormat = &wave};
+    LPDIRECTSOUNDSTREAM s[2];
+    static int16_t data[1024];
+    static struct sound_mix mix[2];
+    test_fill_level_samples(data, 1024);
+    for (unsigned i = 0; i < 2; ++i) {
+        if (IDirectSound_CreateSoundStream(device, &desc, &s[i], NULL) != S_OK)
+            return 0;
+        IDirectSoundStream_SetFilter(s[i], &(DSFILTERDESC){DSFILTER_MODE_DLS2, 0, {0xef00, 0x6500}});
+        IDirectSoundStream_SetLFO(s[i], &(DSLFODESC){.dwDelta = 401, .lAmplitudeModulation = 25, .lFilterCutOffRange = 8});
+        unsigned length = i ? 16 : 1024;
+        for (unsigned at = 0; at < 1024; at += length) {
+            XMEDIAPACKET packet = {data + at, length * sizeof(*data), NULL, NULL, NULL, NULL};
+            if (test_stream_calls(s[i])->submit(s[i], &packet, NULL) != S_OK)
+                return 0;
+        }
+        sound_stream_mix(s[i], &mix[i], 11);
+        IDirectSoundStream_SetEG(s[i], &(DSENVELOPEDESC){.dwEG = DSEG_AMPLITUDE, .dwMode = DSEG_MODE_ATTACK,
+                                                       .dwAttack = 1, .dwSustain = 213});
+    }
+    for (unsigned block = 0; block < 6; ++block) {
+        memset(mix, 0, sizeof(mix));
+        for (unsigned i = 0; i < 2; ++i)
+            sound_stream_mix(s[i], &mix[i], 213);
+        if (memcmp(mix[0].dry, mix[1].dry, sizeof(mix[0].dry)) || s[0]->age != s[1]->age ||
+            memcmp(s[0]->filter.section, s[1]->filter.section, sizeof(s[0]->filter.section)))
+            return 0;
+    }
+    return 1;
+}
+
 static int sums(void)
 {
     test_sides();
     test_channels();
+    test_loops();
+    DSFILTERDESC stereo = {DSFILTER_MODE_DLS2, 0, {0xf000, 0x8000, 0xe800, 0x4000}};
+    DSFILTERDESC both = {DSFILTER_MODE_MULTI, 2, {0xe000, 0x4000, 0xd000, 0x1000}};
+    tell("stereo filter samples and delays", same_filter(stereo, 2));
+    tell("both filter stages and their delays", same_filter(both, 1));
+    LPDIRECTSOUND device;
+    test_clock(0);
+    if (DirectSoundCreate(NULL, &device, NULL) != S_OK)
+        return 1;
+    tell("reading ahead across changes of cutoff, level and envelope", same_steps(device));
+    IDirectSound_Release(device);
     printf("DONE\n");
     return 0;
 }

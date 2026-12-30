@@ -119,7 +119,7 @@ MENUS = CHECKS / "host" / "menus.txt"
 DIFFICULTIES = ("easy", "normal", "heroic", "legendary")
 # --split-screen: for each of the seven types of game the row of the map it is played on, across the list
 MAPS = (1, 2, 4, 6, 8, 10, 11)
-SECONDS = 300       # how long a run may last, unless --seconds behind the -- says otherwise
+SECONDS = 300       # how long a run may last, unless --seconds after the -- says otherwise
 WHOLE = 5700        # the tick after which a run writes its whole state, unless --whole says otherwise
 RUNS = (("first", False), ("again", False), ("other", True))    # each run's name, and whether it is on the other build
 PLAYERS = "2"                       # the level of a player's program (port/link/player_folder.py)
@@ -222,7 +222,7 @@ def checked_windows_image(args):
 
 
 def windows_settings(args, name, rest, drives, whole=None):
-    """What the Windows program is told of one play: the same as port/play/run.py of a Linux one, whose words behind the --
+    """What the Windows program is told of one play: the same as port/play/run.py of a Linux one, whose words after the --
     can only be another script and its seconds. whole: the tick its whole state is written at."""
     asked = argparse.ArgumentParser(prog="states.py --windows: what follows --")
     asked.add_argument("--script", default=menus(args))
@@ -238,7 +238,7 @@ def windows_settings(args, name, rest, drives, whole=None):
         told[checks.RACES_SETTING] = states_windows.wine_path(checked_folder(args) / "log")
     elif args.checked:
         told["HALO2_PORT_CHECKS_REPORTS"] = states_windows.wine_path(checked_folder(args) / "log.windows")
-        told["WINEDEBUG"] = "warn+heap"     # marked bytes behind each block, which undefined.c has looked at
+        told["WINEDEBUG"] = "warn+heap"     # marked bytes after each block, which undefined.c has looked at
     return told
 
 
@@ -361,8 +361,9 @@ def command_line():
                     "game files (repeatable)")
     ap.add_argument("--data", default=os.environ.get("HALO2_PORT_DRIVE_D"), help="the player's game data")
     ap.add_argument("--xbe", default=os.environ.get("HALO2_PORT_XBE"), help="the player's own executable")
-    ap.add_argument("--tag", default="states", help="the usual build's folder under build/port (states; the other "
-                    "one's has -LEVEL behind it, and -flags, and with --rounded both have), and the runs' under build/checks")
+    ap.add_argument("--tag", default="states", help="folder name under build/port and build/checks (default states). "
+                    "The other build adds -LEVEL and, with --flag, -flags. With --rounded both builds add "
+                    "their level and end in -rounded")
     ap.add_argument("--jobs", type=int, default=6, help="files compiled at once (6)")
     return ap
 

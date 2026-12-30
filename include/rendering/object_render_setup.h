@@ -131,7 +131,8 @@ CHECK_OFFSET(s_object_render_request, distance_opacity, 0x1bc);
    With models to draw, detail_level gets 4 for first-person models, 5 for objects that never fade,
    otherwise a level from 0 (least detail, far away) upward based on the scaled camera distance. That level
    stops at 4 if the vertex lighting data is loaded, or else at g_render_object_detail_level_limit (4 for one
-   view, 3 for two or three, 2 for four). With no models, detail_level is untouched.
+   view, 3 for two or three, 2 for four). The port can select a split-screen limit for one view in
+   render_set_split_screen_detail. With no models, detail_level is untouched.
    query_mode selects the camera (0), a light (1) or a shadow (2). See e_visibility_query_mode.
    Light and shadow queries skip vertex lighting and all overlays except camouflage. */
 short __fastcall object_render_batch_setup(

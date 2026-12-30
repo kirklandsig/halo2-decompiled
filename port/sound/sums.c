@@ -8,22 +8,9 @@
    its sum as it is, for the sums start at positive zero and never come to a
    negative one. */
 #include "sums.h"
+#include "lanes.h"
 
 #define SUMS_INLINE static inline __attribute__((always_inline))
-
-/* a left and a right number in one register, and in memory, where a pair lies as doubles do and not always on 16 bytes */
-typedef double lanes __attribute__((vector_size(16)));
-typedef double lanes_in_memory __attribute__((vector_size(16), aligned(4), may_alias));
-
-SUMS_INLINE lanes lanes_from(const struct sound_pair *pair)
-{
-    return *(const lanes_in_memory *)pair;
-}
-
-SUMS_INLINE void lanes_to(struct sound_pair *pair, lanes value)
-{
-    *(lanes_in_memory *)pair = value;
-}
 
 /* Holds one pass's gain for both sides. TO_GO counts the frames until
    each side reaches its target. WAY is the target gain minus the

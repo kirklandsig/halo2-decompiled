@@ -6,6 +6,8 @@ cd "$(dirname "$0")/.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 python3 test/manifest.py
+"$JAVA_HOME/bin/javac" -d "$out/wifi" java/SystemLink.java test/wifi/*.java
+"$JAVA_HOME/bin/java" -ea -cp "$out/wifi" io.github.kirklandsig.halo2port.SystemLinkTest
 platform="${ANDROID_HOME:-}/platforms/android-35"
 sdk="$platform/android.jar"
 # The gamepads, their buttons and the touch controls with their layout, which most of the tests below need.
@@ -14,7 +16,7 @@ gamepads="java/Pad.java java/Slots.java java/Pushes.java java/PadList.java java/
 # What is drawn of the touch controls: in play, and on the page that arranges them.
 drawn="java/TouchPicture.java java/Overlay.java java/ArrangeView.java"
 # The player's choices on the settings page.
-choices="java/PictureChoice.java java/LanguageChoice.java java/ShadingChoice.java java/SecondCoreChoice.java
+choices="java/PictureChoice.java java/LanguageChoice.java java/ShadingChoice.java java/ModelDetailChoice.java java/SecondCoreChoice.java
     java/ControllerChoice.java java/TouchChoice.java java/TiltChoice.java"
 if test -f "$platform/data/api-versions.xml"; then
     python3 test/api.py "$out"
@@ -28,6 +30,15 @@ if test -f "$platform/data/api-versions.xml"; then
         test/Preferences.java test/buttons/*.java test/pads/*.java
     "$JAVA_HOME/bin/java" -ea -cp "$out/buttons:$sdk" io.github.kirklandsig.halo2port.ButtonsPageTest
 fi
+# Run the phone's network code natively. No system socket or interface lookup reaches the host.
+online=../../online
+clang -std=gnu11 -O2 -Wall -Wextra -Werror -D__ANDROID__ -DPORT_ONLINE_NATIVE -pthread \
+    -Wl,--wrap=socket,--wrap=bind,--wrap=close,--wrap=sendmsg,--wrap=recvmsg \
+    -Wl,--wrap=getifaddrs,--wrap=freeifaddrs,--wrap=clock_gettime,--wrap=atexit \
+    test/system_link_test.c "$online/online_host.c" \
+    "$online/online_host_posix.c" "$online/online_host_cards.c" "$online/online_host_lag.c" \
+    "$online/online_host_trace.c" -o "$out/system_link_test"
+"$out/system_link_test"
 heap_sources="heap_loan.c low_map.c"
 clang -std=gnu11 -O2 -Wall -Wextra -Werror -I../../compat/not_x86 test/heap_loan_test.c $heap_sources -o "$out/heap_loan_test"
 "$out/heap_loan_test"

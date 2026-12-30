@@ -163,11 +163,14 @@ double port_window_clock(void)
 	return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
 }
 
+#ifdef __APPLE__
 int port_window_devices_changed(const char *folder)
 {
-#ifdef __APPLE__
 	return 0; /* a Mac has no such folder, and names a file's time otherwise */
+}
 #else
+int port_window_devices_changed(const char *folder)
+{
 	static struct timespec seen;
 	struct stat now;
 	int changed;
@@ -176,8 +179,8 @@ int port_window_devices_changed(const char *folder)
 	changed = now.st_mtim.tv_sec != seen.tv_sec || now.st_mtim.tv_nsec != seen.tv_nsec;
 	seen = now.st_mtim;
 	return changed;
-#endif
 }
+#endif
 
 const struct port_window_backend *port_window_backend_used(void)
 {
@@ -317,6 +320,12 @@ void port_window_on_loop(int begins)
 
 /* ---- the close ---- */
 
+#ifdef _WIN32
+static const char port_window_closed_line[] = "port window: the window was closed; the program ends through exit, as at Ctrl+C\n";
+#else
+static const char port_window_closed_line[] = "port window: the window was closed; the program ends as at Ctrl+C (the interrupt signal)\n";
+#endif
+
 /* Closes the window and asks the runtime to end the run as Ctrl+C does through
    port_host_interrupt (host_faults.h). On Linux the handler in port/link/time_limit.c
    normally asks a separate thread to call exit. With the default signal action,
@@ -343,11 +352,7 @@ void port_window_end(void)
 	pthread_mutex_lock(&port_window_lock);
 	port_window.hidden_at_close = hidden;
 	pthread_mutex_unlock(&port_window_lock);
-#ifdef _WIN32
-	fputs("port window: the window was closed; the program ends through exit, as at Ctrl+C\n", stderr);
-#else
-	fputs("port window: the window was closed; the program ends as at Ctrl+C (the interrupt signal)\n", stderr);
-#endif
+	fputs(port_window_closed_line, stderr);
 	fflush(stderr);
 	port_host_interrupt();
 }
@@ -396,6 +401,12 @@ static void port_window_ask_scale(void)
 	}
 }
 
+#ifdef __ANDROID__ /* On unless turned off (README.md). */
+static int port_window_enabled(const char *value) { return !value || strcmp(value, "0") != 0; }
+#else
+static int port_window_enabled(const char *value) { return value && strcmp(value, "1") == 0; }
+#endif
+
 /* the settings, read once */
 static void port_window_ask(void)
 {
@@ -404,11 +415,7 @@ static void port_window_ask(void)
 		return;
 	wanted = port_window_setting("HALO2_PORT_WINDOW");
 	port_window.asked = 1;
-#ifdef __ANDROID__ /* on unless it is told off (README.md) */
-	port_window.wanted = !wanted || strcmp(wanted, "0") != 0;
-#else
-	port_window.wanted = wanted && strcmp(wanted, "1") == 0;
-#endif
+	port_window.wanted = port_window_enabled(wanted);
 	port_window_ask_scale();
 	fullscreen = port_window_setting("HALO2_PORT_WINDOW_FULLSCREEN");
 	port_window.fullscreen_at_start = fullscreen && strcmp(fullscreen, "1") == 0;
@@ -483,24 +490,40 @@ static void port_window_state_write(const char *kind, const char *text)
 			"on the standard error alone");
 }
 
-/* the system's backend opens the window; 0 with WHY it cannot */
-static int port_window_open_backend(char *why, size_t room)
-{
-	const char *library = port_window_setting("HALO2_PORT_WINDOW_LIBRARY");
-	const int system = library && strcmp(library, "system") == 0;
-	why[0] = 0;
+/* Choose Windows's own calls or the library SDL for the window. Return 0 with
+   WHY if this system does not have what the setting asks for. */
 #ifdef _WIN32
+static int port_window_choose_backend(const char *library, int system, char *why, size_t room)
+{
+	(void)why;
+	(void)room;
 	if (library && !system)
 		port_window_note("HALO2_PORT_WINDOW_LIBRARY is for Linux; here Windows's own calls open the window");
 	port_window.backend = &port_window_system_backend;
+	return 1;
+}
 #else
+static int port_window_choose_backend(const char *library, int system, char *why, size_t room)
+{
+	(void)library;
 	if (system)
 	{
 		snprintf(why, room, "HALO2_PORT_WINDOW_LIBRARY=system is for Windows alone");
 		return 0;
 	}
 	port_window.backend = &port_window_library_backend;
+	return 1;
+}
 #endif
+
+/* the system's backend opens the window; 0 with WHY it cannot */
+static int port_window_open_backend(char *why, size_t room)
+{
+	const char *library = port_window_setting("HALO2_PORT_WINDOW_LIBRARY");
+	const int system = library && strcmp(library, "system") == 0;
+	why[0] = 0;
+	if (!port_window_choose_backend(library, system, why, room))
+		return 0;
 	if (port_window.backend->open(why, room))
 		return 1;
 	if (!why[0])
@@ -518,11 +541,14 @@ static void port_window_no_window(const char *why)
 }
 
 /* the opening line: size and what draws it, with the map and port on desktops */
+#ifdef __ANDROID__
 static void port_window_opening_line(char *text, size_t size)
 {
-#ifdef __ANDROID__
 	snprintf(text, size, "%u x %u, %s", port_window.frame_width, port_window.frame_height, port_window.describe);
+}
 #else
+static void port_window_opening_line(char *text, size_t size)
+{
 	const struct port_window_picture *picture = &port_window.picture;
 	char room[120] = "", filter[32] = "", refresh[64] = "", player[240];
 	if (port_window.scale_auto && port_window.free_width && port_window.free_height)
@@ -541,8 +567,8 @@ static void port_window_opening_line(char *text, size_t size)
 	snprintf(text, size, "%u x %u (scale %u%s%s), %s%s%s%s; %s", picture->area_width, picture->area_height,
 		port_window.scale, room, port_window.fullscreen_at_start ? ", full screen next" : "", port_window.describe, filter,
 		refresh, port_window_title_has_rate() ? ", the game's frame rate in its title" : "", player);
-#endif
 }
+#endif
 
 /* Opens the backend for the first frame, sets up the picture and player controls,
    and reports the result. Returns 1 if the backend opens, even if its window is

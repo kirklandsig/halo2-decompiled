@@ -65,7 +65,7 @@ static void wait_for_interrupt()
    Later frames process no events and draw nothing. */
 static void mode_close_handler(bool quit)
 {
-	window_test_clock_start();
+	window_test_clock_freeze();
 	struct port_window_status status;
 	host_handler before = host_signal(HOST_SIGINT, count_interrupt);
 	start_input();

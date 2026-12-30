@@ -354,7 +354,7 @@ class DataCases:
         self.map("short", "a.map has an incomplete map header. Copy it again. (Read 1000 of 2048 bytes.)", cut=1000)
         self.map("its end empty", "a.map ends in empty data. The copy may have stopped early. Copy it again. "
                  "(Last 4096 bytes are zero.)", extra=20000, empty=15000)
-        self.map("empty behind its header", "a.map ends in empty data", extra=100, empty=100)
+        self.map("empty after its header", "a.map ends in empty data", extra=100, empty=100)
         cut = "has an incomplete map header. Copy it again. (Read 0 of 2048 bytes.)"
         self.folder("many", many, "MainMenu.map " + cut, *[cut] * 7, "and 33 more map files like these")
 

@@ -115,7 +115,7 @@ def float_differs(message):
 def stack_of(lines, start, address):
     """What follows a report's first line: the frames of its stack [(number, function)], the address
     checker's line on the access, and where the next report can begin. address: true for a report of the address checker.
-    (That checker writes a second stack behind the first: where the memory was made or freed.)"""
+    (That checker writes a second stack after the first: where the memory was made or freed.)"""
     frames, access, end = [], "", start
     while end < len(lines) and end < start + 399:
         line, f = lines[end], FRAME_LINE.match(lines[end])

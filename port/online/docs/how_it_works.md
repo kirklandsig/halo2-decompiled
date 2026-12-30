@@ -1,8 +1,15 @@
 # How the network works
 
 How the port answers the game's network and voice calls. The C++ files answer
-the game. The C files talk to the PC's system. [online_host.h](../online_host.h)
+the game. The C files talk to the host system. [online_host.h](../online_host.h)
 says what passes between them. To play, see [Playing together](playing_together.md).
+
+[online_host_system.h](../online_host_system.h) lists what the host supplies.
+Windows has [online_host_windows.c](../online_host_windows.c). Linux, the Mac
+and Android share [online_host_posix.c](../online_host_posix.c).
+[online_host_android.c](../online_host_android.c) has the phone's rules.
+Only with the app's [System Link switch](../../android/docs/playing.md#system-link-in-your-wi-fi)
+on can the game open sockets. It closes them all when the game ends.
 
 ## Machines and datagrams
 
@@ -37,9 +44,12 @@ The system can take seconds to say which cards the PC has, while another program
 makes or changes a network. The game must not stand still for that. So the port
 asks on a thread of its own, at most once a second while the game checks the
 network. The game uses the old list until its first check after the answer.
-Only the first request runs on the game's own thread. The first
-one with a card in it brings the cards' hardware addresses, which name the
-machine (`online_host_cards.c`).
+On a desktop the game's own thread asks for the first list and takes over
+if the worker cannot start. The first list with a card in it brings the
+cards' hardware addresses, which name the machine (`online_host_cards.c`).
+On Android only the worker asks for interfaces. Until it answers, the link
+stays down. The phone uses a random number for its name and keeps it for
+the game, even when it changes networks.
 
 **The ways to a machine.** For 3 seconds after a secure datagram arrives,
 the port sends to its sender at the address it came from. Before the first
@@ -84,11 +94,17 @@ datagrams could keep the game in that loop. After at least 8 ms and 64
 datagrams without an empty read, the port reports the socket empty until
 the game next polls the link or 40 ms pass, whichever comes first.
 
-**Sockets.** A socket is the host's number for it. UDP, the console's
+**Sockets.** A socket is the host's number for it. On desktops UDP, the console's
 voice-and-data datagrams (sent as plain UDP) and TCP streams work, over IPv4 and
 IPv6. Streams carry no header. A call that has nothing to do yet says "try
 again", a missing route "host unreachable", and anything else the host's own
 error number.
+
+The phone opens only unconnected IPv4 datagram sockets. For each packet
+it chooses a source on the destination's Wi-Fi or hotspot subnet and
+forbids a gateway. It never asks for the default route, which could use
+mobile data. It also checks the sender against the current subnets.
+The game's two local endpoints can still talk to each other over loopback.
 
 **The socket set.** Only `transport_endpoint_test_connection` calls `select`.
 It passes 0 as the first argument, which the console ignores. Each socket set
@@ -124,8 +140,10 @@ The host replies in [`network_message_answer_search`](../../../src/network/sessi
 
 [`port_send_broadcast`](../online_sockets.cpp) sends them. [`port_net_broadcast`](../online_host.c)
 chooses the addresses and port bases. By default the port sends both on every card that can
-broadcast. `PORT_ONLINE_ADDRESS` selects one card. `PORT_ONLINE_BROADCAST`
-gives a list of destinations in place of the broadcast addresses.
+broadcast. On desktops `PORT_ONLINE_ADDRESS` selects one card and
+`PORT_ONLINE_BROADCAST` gives a list of destinations in place of the
+broadcast addresses. Android ignores both settings. With no local
+broadcast address the phone sends no broadcast.
 
 In [online_machines.cpp](../online_machines.cpp), `port_heard` remembers other copies.
 `port_everybody` adds the addresses and ports of those heard in the last ten minutes.

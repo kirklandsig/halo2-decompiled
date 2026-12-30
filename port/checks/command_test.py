@@ -417,7 +417,7 @@ def test_other_command(log):
 def test_minimal(checks, reports, log):
     """The checker of a Windows program: undefined.c's lines, and run.py's reading of them by the program's map. (The same
     file in a Linux program, whose functions nm lists; the reader gets them in the form of a Windows map. No case divides
-    by zero or uses a null pointer: the processor ends the program right behind such a line.)"""
+    by zero or uses a null pointer: the processor ends the program right after such a line.)"""
     source, program, lines = OUT / "minimal_cases.c", OUT / "minimal_cases", OUT / "minimal.lines"
     source.write_text(MINIMAL_CASES)
     must(HOST_CC[:-1] + checks.minimal_words() + ["-fno-inline", "-no-pie", "-D" + checks.MINIMAL_DEFINE, "-o", program,
