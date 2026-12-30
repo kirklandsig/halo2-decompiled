@@ -48,9 +48,11 @@
    when that list changes does the game append missing settings. It leaves
    existing lines alone and never appends to an unmarked file.
 
-   Its parts, which no other file includes:
+   Its parts. windows/settings_change.c, which changes the file for a program
+   beside the game, includes all but the last, so both read it alike:
+     settings_rows.h     the table, and a setting's row in it
      settings_text.h     a text that grows (struct port_text), the file's
-                         bytes as text, and its lines
+                         bytes as text and back, and its lines
      settings_values.h   whether a value is one the table allows, and the
                          words that tell a player what it allows
      settings_written.h  the file the game makes, and what it adds to it */
@@ -74,31 +76,7 @@
 #include "save_files.h"
 #include "host_settings.h"
 
-/* ---- the table ---- */
-
-enum { PORT_ROW_GROUP, PORT_ROW_VARIABLES, PORT_ROW_OUTSIDE, PORT_ROW_WORDS, PORT_ROW_SETTING };
-
-struct port_setting_row
-{
-	int kind;
-	const char *text; /* a group's title, a row's words, a setting's name */
-	const char *takes, *usual;
-};
-
-#define GROUP(title, folders) {PORT_ROW_GROUP, title, NULL, NULL},
-#define GROUP_VARIABLES(title, folders) {PORT_ROW_VARIABLES, title, NULL, NULL},
-#define GROUP_OUTSIDE(title, folders) {PORT_ROW_OUTSIDE, title, NULL, NULL},
-#define ROW(words) {PORT_ROW_WORDS, words, NULL, NULL},
-#define SETTING(name, takes, usual) {PORT_ROW_SETTING, name, takes, usual},
-static const struct port_setting_row port_setting_rows[] = {
-#include "settings_table.h"
-};
-#undef GROUP
-#undef GROUP_VARIABLES
-#undef GROUP_OUTSIDE
-#undef ROW
-#undef SETTING
-#define PORT_SETTING_ROWS (sizeof(port_setting_rows) / sizeof(port_setting_rows[0]))
+#include "settings_rows.h"
 
 /* Returns true while a scan from row zero can continue through the settings
    allowed in the file. Stop at the first environment-only group or the end
@@ -107,36 +85,6 @@ static int port_row_of_file(size_t row)
 {
 	return row < PORT_SETTING_ROWS && port_setting_rows[row].kind != PORT_ROW_VARIABLES &&
 		port_setting_rows[row].kind != PORT_ROW_OUTSIDE;
-}
-
-#define PORT_DRIVE_SETTING "HALO2_PORT_DRIVE_"
-
-/* a setting's row, and whether it may stand in the file; NULL for a name
-   nobody knows. The drives' letters are all one row, but for those that have
-   their own */
-static const struct port_setting_row *port_setting_row(const char *name, int *in_file)
-{
-	const struct port_setting_row *drive = NULL;
-	const size_t begins = sizeof(PORT_DRIVE_SETTING) - 1;
-	size_t i;
-	*in_file = 1;
-	for (i = 0; i < PORT_SETTING_ROWS; i++)
-	{
-		const struct port_setting_row *row = &port_setting_rows[i];
-		if (row->kind == PORT_ROW_VARIABLES || row->kind == PORT_ROW_OUTSIDE)
-			*in_file = 0;
-		else if (row->kind == PORT_ROW_GROUP)
-			*in_file = 1;
-		if (row->kind != PORT_ROW_SETTING)
-			continue;
-		if (strcmp(row->text, name) == 0)
-			return row;
-		if (strncmp(row->text, PORT_DRIVE_SETTING, begins) == 0)
-			drive = row;
-	}
-	*in_file = 1;
-	return strncmp(name, PORT_DRIVE_SETTING, begins) == 0 && name[begins] >= 'A' && name[begins] <= 'Z' &&
-		!name[begins + 1] ? drive : NULL;
 }
 
 #define PORT_SETTINGS_NAME "settings.txt"

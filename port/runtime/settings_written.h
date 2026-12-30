@@ -129,22 +129,6 @@ static const char *const port_settings_head[] = {
 	"delete this one.",
 };
 
-/* the whole of LENGTH bytes to an open file; 0, or errno's number */
-static int port_write_whole(int file, const char *data, size_t length)
-{
-	while (length)
-	{
-		const ssize_t now = write(file, data, length);
-		if (now < 0 && errno == EINTR)
-			continue;
-		if (now <= 0)
-			return now < 0 ? errno : ENOSPC;
-		data += now;
-		length -= (size_t)now;
-	}
-	return 0;
-}
-
 /* Keep the first BEFORE bytes of the file, append TEXT, flush
    the file and closes it. Returns 0, or errno's number for the first error.
    port_file_flush ignores EINVAL and EBADF from fsync.
@@ -225,32 +209,6 @@ static unsigned port_mark_in(const char *text)
 		number = (unsigned)strtoul(at, NULL, 16);
 	}
 	return number;
-}
-
-/* Encodes the ASCII text to append in the file's original encoding.
-   The file already has its byte order mark, if any. */
-static void port_letters_put(struct port_text *text, const char *data, size_t length, enum port_letters letters)
-{
-	size_t i;
-	if (letters == PORT_LETTERS_PLAIN || letters == PORT_LETTERS_MARKED)
-	{
-		port_text_add(text, data, length);
-		return;
-	}
-	for (i = 0; i < length; i++)
-	{
-		if (letters == PORT_LETTERS_BIG)
-			port_text_add(text, "", 1);
-		port_text_add(text, data + i, 1);
-		if (letters == PORT_LETTERS_LITTLE)
-			port_text_add(text, "", 1);
-	}
-}
-
-/* how many bytes a code unit of the file has: 2 in UTF-16, else 1 */
-static size_t port_letter_size(enum port_letters letters)
-{
-	return letters == PORT_LETTERS_LITTLE || letters == PORT_LETTERS_BIG ? 2 : 1;
 }
 
 /* Cuts the zeros at the end of the file off TEXT and off *LENGTH, the file's length in bytes. Returns 1, also when there
