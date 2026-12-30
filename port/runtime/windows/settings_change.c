@@ -101,7 +101,8 @@ static int port_is_utf8(const char *text)
 	return 1;
 }
 
-/* whether the program can use the letters of VALUE: on Windows the process's code page has to have them, as for the game */
+/* whether the program can use the letters of VALUE: on Windows the process's code page has to have them, as for the
+   game */
 static int port_letters_usable(const char *value)
 {
 #ifdef _WIN32
@@ -113,28 +114,45 @@ static int port_letters_usable(const char *value)
 #endif
 }
 
-char *port_settings_refusal(const char *name, const char *value)
+/* why a value is not taken */
+enum port_refused { PORT_TAKEN, PORT_NO_SETTING, PORT_NOT_ONE_LINE, PORT_LETTERS_UNREADABLE, PORT_VALUE_WRONG };
+
+static enum port_refused port_value_refused(const char *name, const char *value)
 {
-	struct port_text words = {NULL, 0, 0, 0};
 	int in_file;
 	const struct port_setting_row *row = port_setting_row(name, &in_file);
 	if (!row || !in_file)
-		port_text_put(&words, "this is no setting that the settings file may have");
-	else if (!value || !*value)
+		return PORT_NO_SETTING;
+	if (!value || !*value)
+		return PORT_TAKEN;
+	if (value[strcspn(value, "\r\n")])
+		return PORT_NOT_ONE_LINE;
+	if (!port_is_utf8(value) || !port_letters_usable(value))
+		return PORT_LETTERS_UNREADABLE;
+	return port_takes(row->takes, value) ? PORT_TAKEN : PORT_VALUE_WRONG;
+}
+
+int port_settings_takes(const char *name, const char *value)
+{
+	return port_value_refused(name, value) == PORT_TAKEN;
+}
+
+char *port_settings_refusal(const char *name, const char *value)
+{
+	static const char *const reasons[] = {NULL, "this is no setting that the settings file may have",
+		"a value is one line", "it has letters that the game cannot read here", "it takes "};
+	const enum port_refused refused = port_value_refused(name, value);
+	struct port_text words = {NULL, 0, 0, 0};
+	int in_file;
+	if (refused == PORT_TAKEN)
 		return NULL;
-	else if (value[strcspn(value, "\r\n")])
-		port_text_put(&words, "a value is one line");
-	else if (!port_is_utf8(value) || !port_letters_usable(value))
-		port_text_put(&words, "it has letters that the game cannot read here");
-	else if (port_takes(row->takes, value))
-		return NULL;
-	else
-	{
-		port_text_put(&words, "it takes ");
-		port_takes_words(&words, row->takes);
-	}
-	/* (without memory there are no words, but it is refused all the same) */
-	return words.failed ? strdup("") : words.data;
+	port_text_put(&words, reasons[refused]);
+	if (refused == PORT_VALUE_WRONG)
+		port_takes_words(&words, port_setting_row(name, &in_file)->takes);
+	if (!words.failed)
+		return words.data;
+	free(words.data);
+	return NULL;
 }
 
 /* ---- the lines of one setting ---- */
@@ -196,26 +214,22 @@ static struct port_places port_places_find(const struct port_text *text, const c
 	return places;
 }
 
-enum port_settings_found port_settings_find(const struct port_settings_file *file, const char *name, const char **value)
+enum port_settings_found port_settings_find(struct port_settings_file *file, const char *name, const char **value)
 {
-	struct port_settings_file *own = (struct port_settings_file *)file;
 	const char *set = port_places_find(&file->text, name, "").set;
 	struct port_text words = {NULL, 0, 0, 0};
 	struct port_line line;
-	char *refusal;
 	*value = "";
 	if (!set)
 		return PORT_FOUND_NONE;
 	port_line_read(set, file->text.data + file->text.length, &line);
 	port_text_add(&words, line.value, line.value_length);
-	free(own->value);
-	own->value = words.data;
+	free(file->value);
+	file->value = words.data;
 	if (words.failed || !words.length)
 		return PORT_FOUND_NONE;
 	*value = words.data;
-	refusal = port_settings_refusal(name, words.data);
-	free(refusal);
-	return refusal ? PORT_FOUND_UNUSABLE : PORT_FOUND_VALUE;
+	return port_settings_takes(name, words.data) ? PORT_FOUND_VALUE : PORT_FOUND_UNUSABLE;
 }
 
 /* ---- a change ---- */
@@ -339,12 +353,11 @@ static void port_value_unset(struct port_text *text, const char *name, const cha
 /* 0, or errno's number */
 static int port_line_change(struct port_text *text, const struct port_setting_change *change)
 {
+	const char *usual;
 	int in_file;
-	char *refusal = port_settings_refusal(change->name, change->value);
-	free(refusal);
-	if (refusal)
+	if (!port_settings_takes(change->name, change->value))
 		return EINVAL;
-	const char *usual = port_setting_row(change->name, &in_file)->usual;
+	usual = port_setting_row(change->name, &in_file)->usual;
 	if (change->value && *change->value)
 		port_value_set(text, change->name, usual, change->value);
 	else
@@ -353,7 +366,7 @@ static int port_line_change(struct port_text *text, const struct port_setting_ch
 }
 
 /* whether the file now says what the changes ask for. The last change of a name counts */
-static int port_changes_hold(const struct port_settings_file *file, const struct port_setting_change *changes, size_t count)
+static int port_changes_hold(struct port_settings_file *file, const struct port_setting_change *changes, size_t count)
 {
 	size_t i, later;
 	for (i = 0; i < count; i++)
@@ -424,7 +437,10 @@ int port_settings_change(const char *path, const struct port_setting_change *cha
 	}
 	/* Can the file be kept? UTF-16 with half a letter at its end cannot, say. */
 	port_file_put(&bytes, &file->text, file->letters);
-	e = bytes.failed ? ENOMEM : bytes.length != file->length || memcmp(bytes.data, file->bytes, file->length) != 0 ? EINVAL : 0;
+	if (bytes.failed)
+		e = ENOMEM;
+	else
+		e = bytes.length != file->length || memcmp(bytes.data, file->bytes, file->length) != 0 ? EINVAL : 0;
 	/* zeros that a power cut has left at the end would hide a line behind them (port_settings_drop_zeros) */
 	while (file->text.length && !file->text.data[file->text.length - 1])
 		file->text.length--;

@@ -24,12 +24,16 @@ enum port_settings_found
 	PORT_FOUND_UNUSABLE /* the last line has *VALUE, which the game does not take: its own value counts */
 };
 
-/* What the file says of the setting NAME. *VALUE is the text as the file has it, without its quotes. It belongs to FILE,
-   and is "" with PORT_FOUND_NONE. */
-enum port_settings_found port_settings_find(const struct port_settings_file *file, const char *name, const char **value);
+/* What the file says of the setting NAME. *VALUE is the text as the file has it, without its quotes, and "" with
+   PORT_FOUND_NONE. It belongs to FILE and lasts until the next port_settings_find or port_settings_close with it. */
+enum port_settings_found port_settings_find(struct port_settings_file *file, const char *name, const char **value);
 
-/* Returns NULL for a value the game takes from the file, else words for the player that say why not, for the caller to
-   free. An empty value is none, and is taken. */
+/* Whether the game takes VALUE from the file for the setting NAME: 1 or 0. No value, NULL or "", is taken. 0 for a name
+   that the file may not have. */
+int port_settings_takes(const char *name, const char *value);
+
+/* For a value that port_settings_takes refuses, words for the player that say why, for the caller to free. NULL for one
+   it takes, and also without the memory for the words: they do not decide. */
 char *port_settings_refusal(const char *name, const char *value);
 
 struct port_setting_change
@@ -41,7 +45,7 @@ struct port_setting_change
 /* Makes the changes in the file at PATH. It reads the file anew, so what the player has changed there by hand in the
    meantime stays. The new file is written beside the old one, as PATH.part, and takes its place when it is whole and on
    the disk. Returns 0, also where nothing had to change; else errno's number, and the file is as it was. EINVAL: a
-   change that port_settings_refusal refuses, or a file that cannot be kept byte for byte or would become longer than
+   change that port_settings_takes refuses, or a file that cannot be kept byte for byte or would become longer than
    the game reads.
 
    Where a value goes: into the last line that sets the name, since that one counts. Else into the line that the game

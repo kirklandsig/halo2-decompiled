@@ -1,5 +1,5 @@
-/* port/runtime/settings_values.h: part of settings.c: tells whether a value is one that settings_table.h
-   allows for its setting, and says in words what it has to be. */
+/* port/runtime/settings_values.h: used by settings.c and windows/settings_change.c: tells whether a value is one
+   that settings_table.h allows for its setting, and says in words what it has to be. */
 
 #include "same_word.h"
 

@@ -6,6 +6,20 @@
        -Iport/platform port/runtime/windows/settings_change_test.c -o build/settings_change_test && build/settings_change_test
 */
 
+/* the memory runs out when a test says so */
+#ifdef _WIN32
+#include "../host_windows.h"
+#else
+#define _GNU_SOURCE
+#include <stdlib.h>
+#endif
+static int no_memory;
+static void *test_realloc(void *block, size_t size)
+{
+	return no_memory ? NULL : realloc(block, size);
+}
+#define realloc test_realloc
+
 #include "settings_change.c"
 
 static int checks, failed;
@@ -100,7 +114,8 @@ static const struct
 
 static void test_lines(void)
 {
-	static const enum port_letters all[] = {PORT_LETTERS_PLAIN, PORT_LETTERS_MARKED, PORT_LETTERS_LITTLE, PORT_LETTERS_BIG};
+	static const enum port_letters all[] = {PORT_LETTERS_PLAIN, PORT_LETTERS_MARKED, PORT_LETTERS_LITTLE,
+		PORT_LETTERS_BIG};
 	size_t i, k;
 	for (i = 0; i < CASES; i++)
 		for (k = 0; k < sizeof(all) / sizeof(all[0]); k++)
@@ -119,7 +134,8 @@ static void test_lines(void)
 				port_text_add(&before, "\0\0\0\0\0\0\0\0", 8);
 			text.length = 0;
 			/* (the file with no line yet gets this system's own end of a line) */
-			port_text_put(&text, cases[i].after ? cases[i].after : port_line_end(&text)[0] == '\r' ? FULL " = 1\r\n" : FULL " = 1\n");
+			port_text_put(&text, cases[i].after ? cases[i].after :
+				port_line_end(&text)[0] == '\r' ? FULL " = 1\r\n" : FULL " = 1\n");
 			port_file_put(&after, &text, all[k]);
 			file_put(before.data, before.length);
 			e = port_settings_change(path, &change, 1);
@@ -157,7 +173,8 @@ static void test_find(void)
 static int refused(const char *name, const char *value, const char *words)
 {
 	char *refusal = port_settings_refusal(name, value);
-	const int good = words ? refusal && strstr(refusal, words) != NULL : !refusal;
+	const int good = (words ? refusal && strstr(refusal, words) != NULL : !refusal) &&
+		port_settings_takes(name, value) == !words;
 	if (!good)
 		printf("  %s = %s: %s\n", name, value, refusal ? refusal : "(taken)");
 	free(refusal);
@@ -169,14 +186,18 @@ static void test_refusals(void)
 	check("what the game takes is taken", refused(FULL, "1", NULL) && refused(MOUSE, "1.5", NULL) &&
 		refused(ADDRESS, "off", NULL) && refused(ADDRESS, "192.0.2.7", NULL) && refused("HALO2_PORT_DRIVE_Q", "x", NULL) &&
 		refused(FULL, "", NULL) && refused(FULL, NULL, NULL));
-	check("what it does not take is refused, with words", refused(FULL, "2", "0 or 1") && refused(MOUSE, "101", "from 0 to 100") &&
-		refused(ADDRESS, "192.0.2", "four numbers"));
+	check("what it does not take is refused, with words", refused(FULL, "2", "0 or 1") &&
+		refused(MOUSE, "101", "from 0 to 100") && refused(ADDRESS, "192.0.2", "four numbers"));
 	check("two lines are no value", refused(CARD, "a\nb", "one line") && refused(CARD, "a\r", "one line"));
 	check("broken UTF-8 is no value", refused(CARD, "\xe9", "letters") && refused(CARD, "\xc0\x80", "letters") &&
 		refused(CARD, "\xed\xa0\x80", "letters") && refused(CARD, "\xe2\x82", "letters") &&
 		refused(CARD, "\xf5\x80\x80\x80", "letters"));
-	check("a variable for work on the port is no setting of the file", refused("HALO2_PORT_WINDOW_FILTER", "linear", "no setting") &&
-		refused("NO_SUCH", "1", "no setting"));
+	check("a variable for work on the port is no setting of the file",
+		refused("HALO2_PORT_WINDOW_FILTER", "linear", "no setting") && refused("NO_SUCH", "1", "no setting"));
+	no_memory = 1;
+	check("without memory for the words it is refused all the same", !port_settings_takes(FULL, "2") &&
+		!port_settings_takes("NO_SUCH", "1") && !port_settings_refusal(FULL, "2") && !port_settings_refusal("NO_SUCH", "1"));
+	no_memory = 0;
 }
 
 /* the change of a file that must stay as it is */
@@ -192,8 +213,8 @@ static int stays(const char *bytes, size_t length, const struct port_setting_cha
 
 static void test_failures(void)
 {
-	static const struct port_setting_change good = {FULL, "1"}, mixed[] = {{FULL, "1"}, {MOUSE, "fast"}},
-		both[] = {{FULL, "1"}, {MOUSE, "2"}, {FULL, NULL}};
+	static const struct port_setting_change good = {FULL, "1"}, none = {MOUSE, NULL},
+		mixed[] = {{FULL, "1"}, {MOUSE, "fast"}}, both[] = {{FULL, "1"}, {MOUSE, "2"}, {FULL, NULL}};
 	static const char text[] = "#" FULL " = 0\n#" MOUSE " = 1\n", changed[] = "#" FULL " = 0\n" MOUSE " = 2\n";
 	char *much = (char *)malloc(PORT_SETTINGS_MOST);
 	int e;
@@ -202,7 +223,6 @@ static void test_failures(void)
 	memset(much, '#', PORT_SETTINGS_MOST);
 	check("a file does not grow past what the game reads", stays(much, PORT_SETTINGS_MOST, &good, 1, EINVAL));
 	free(much);
-	check("no change, no new file", stays(text, sizeof(text) - 1, NULL, 0, 0));
 	file_put(text, sizeof(text) - 1);
 	check("several changes at once, the last of a name counts",
 		port_settings_change(path, both, 3) == 0 && file_is(changed, sizeof(changed) - 1));
@@ -213,6 +233,9 @@ static void test_failures(void)
 	file_put(text, sizeof(text) - 1);
 	check("where the new file cannot be written the old one stays",
 		port_settings_change(path, &good, 1) != 0 && file_is(text, sizeof(text) - 1));
+	/* (and so nothing may try to write it where there is nothing to change) */
+	check("no change, no new file", port_settings_change(path, NULL, 0) == 0 &&
+		port_settings_change(path, &none, 1) == 0 && file_is(text, sizeof(text) - 1));
 	rmdir(part);
 }
 

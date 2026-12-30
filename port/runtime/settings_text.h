@@ -1,6 +1,6 @@
-/* port/runtime/settings_text.h: part of settings.c: reads the settings file's bytes as UTF-8 text, takes its
-   lines apart, and makes bytes of a text again. The file may be UTF-8, with or without a byte order mark, or UTF-16 with one. The code calls this
-   the file's letters (enum port_letters).
+/* port/runtime/settings_text.h: used by settings.c and windows/settings_change.c: reads the settings file's bytes as
+   UTF-8 text, takes its lines apart, and makes bytes of a text again. The file may be UTF-8, with or without a byte
+   order mark, or UTF-16 with one. The code calls this the file's letters (enum port_letters).
    struct port_text is a text that grows. It is for this and for what the game says and writes. */
 
 /* ---- a text that grows ---- */

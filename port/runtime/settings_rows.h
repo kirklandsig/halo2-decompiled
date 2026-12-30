@@ -1,5 +1,5 @@
 /* port/runtime/settings_rows.h: settings_table.h as an array, and the row of a setting by its name.
-   settings.c includes it, and windows/settings_change.c, which changes the player's file for a program beside the game. */
+   Used by settings.c and windows/settings_change.c. */
 
 enum { PORT_ROW_GROUP, PORT_ROW_VARIABLES, PORT_ROW_OUTSIDE, PORT_ROW_WORDS, PORT_ROW_SETTING };
 
