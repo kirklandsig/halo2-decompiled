@@ -91,7 +91,7 @@ Each command has `--help`.
 | `ask_player.c` | what the first start asks the player, in windows or a terminal, and shows while files are copied |
 | [disc_copy.c](disc_copy.c) | checks map headers, lengths and endings in a new image, then checks map contents against their checksums when copying |
 | `map_file.c` | what the head of a map file says: its kind, its build and the sum of its contents |
-| `app_icon.py` | draws the program's icon: the images in the Windows program, and the Android app's drawables with `--write` |
+| `app_icon.py` | draws the program's icon, and a cog in it for the settings window: the images in the Windows programs, and the Android app's drawables with `--write` |
 | `version_resource.py` | makes the build and program details shown in the Windows file's properties |
 | `data_folder.c`, `data_fonts.c` | the look at the game's data at the start; the fonts' part of it |
 | [data_given_up.c](data_given_up.c) | `say_contents` reports a bad checksum when the game gives up on a map |

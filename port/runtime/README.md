@@ -91,6 +91,7 @@ ARM skips the x86 code test. Run the skipped [restart test](places_test.cpp) on 
 | `input.c`, `input_presses.h`, `stick_reach.h`, `gamepad_*.c`, `gamepad_script_*.h` | the four ports, which presses the game sees at each read, how far a stick reaches, the gamepads of each system and the scripted gamepad, including its file, screen waits and level count |
 | `console.c` | language, video standard, region, launch |
 | `settings_table.h`, `settings.c`, `settings_*.h`, `settings.py` | [every setting](../docs/settings.md) and [how to add one](#adding-a-player-setting) |
+| `settings_window.py`, `windows/settings_window*.[ch]`, `windows/settings_pages.[ch]`, `windows/settings_cards.[ch]`, `windows/settings_keys.[ch]` | `halo2-settings.exe`, a window for the player's `settings.txt` on Windows: its pages are made from `settings_table.h`, with plain words of their own in `settings_pages.c`. A second copy of the program lists the graphics cards (`settings_cards.c`), so that a bad driver cannot take the window with it. A key is set by a press of it (`settings_keys.c`), and has the name that [`window_map.c`](../window/window_map.c) reads |
 | `windows/settings_change.[ch]` | changes single lines of the player's `settings.txt` for a program beside the game, and leaves the rest of the file as it is |
 | `player.c`, `log_limit.c` | the log, the messages for a player |
 | `launch_windows.c`, `start_beside.c`, `linux/play.sh`, `windows/play.cmd` | the game started by a player |
@@ -136,6 +137,7 @@ The commands:
     python3 port/runtime/test.py --windows --wine --windows-library ucrtbase   # under Wine with ucrtbase
     python3 port/runtime/arm_test.py             # 32-bit ARM Linux in an emulator (see compat/not_x86)
     python3 port/runtime/settings_test.py        # the table, code, guide and Python and shell readers
+    python3 port/runtime/settings_window_test.py # the settings window, under Wine
     python3 port/runtime/unset_values_test.py    # a variable that is read before anything set it; a minute or two
     python3 port/runtime/linux/test.py           # play.sh, check-pc.sh and make-report.sh on made-up PCs
     python3 port/runtime/pc_check_test.py        # check-pc.exe and make-report.cmd with faults put in
@@ -169,6 +171,8 @@ For `pc_check_test.py` check for `0 not checked`.
 | `saves_test.cpp`, `saves_test.py` | a save, its first one and a new name for one: the program ended at each call of the host, the PC's power gone at each (what was not flushed is lost, on Linux also the names), the disk full from each call on, a name or a new file another program holds, each file and folder that cannot be read at one start, two saves of one name, a copy that comes file by file, a save that goes while the game uses it, a save whose two names differ, a copied save's folder, ends at any moment (`test.py --kills N`: how many). Its parts are the `saves_test_*.h` beside it |
 | `power_cut.py` | works out the possible states of the disk after a power cut at each call of a save, change, rename or delete. The files that were not flushed are all in the same state. `saves_test.py` tries both `journal` and `strict` on Linux. Under Wine it tries every fourth `journal` state, or every `journal` state with `--every-cut` |
 | `settings_file_test.cpp`, `settings_test.py` | the settings file as players and editors write it, for each program that reads it; the file the game writes and adds to |
+| `settings_window_test.py`, `windows/settings_window_test.c` | `halo2-settings.exe` under Wine, with a made-up player at its controls: what is shown and saved, a file changed in an editor meanwhile, values that the game does not take, closing with unsaved changes, a key pressed for a setting, the list of graphics cards with a driver that crashes or never answers. It needs no display |
+| `windows/settings_pages_test.c` | that every setting of the player's is on one page or left out on purpose, with a control that fits. `python3 port/small_tests.py` runs it |
 | `windows/settings_change_test.c` | a change of one setting in the player's file: which lines it touches, in every encoding and with every end of a line; what is refused; a file that cannot be written. `python3 port/small_tests.py` runs it on Linux and `python3 port/runtime/test.py --windows --wine --family settings_change` under Wine |
 | `log_test.cpp` | the log's length, two threads writing, a crash in the middle of a cut |
 | `player_test.cpp` | Linux: a start with no terminal, the log, the messages, the folder of the saves |

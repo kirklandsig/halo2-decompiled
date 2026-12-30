@@ -453,10 +453,34 @@ static void actions(void)
 	menu_setting = NULL;
 }
 
+/* every input's name, as the settings window writes it, is read as that input */
+static void input_names(void)
+{
+	static const unsigned short codes[][2] = {[PORT_WINDOW_KEY] = {0, PORT_WINDOW_KEYS}, [PORT_WINDOW_BUTTON] = {1, 6},
+		[PORT_WINDOW_WHEEL] = {PORT_WINDOW_WHEEL_UP, PORT_WINDOW_WHEEL_DOWN + 1}, [PORT_WINDOW_MOTION] = {0, 2}};
+	unsigned kind, code, wrong = 0;
+	int reversed;
+	char name[32];
+	for (kind = 0; kind <= PORT_WINDOW_MOTION; kind++)
+		for (code = codes[kind][0]; code < codes[kind][1]; code++)
+			for (reversed = 0; reversed <= (kind == PORT_WINDOW_MOTION); reversed++)
+			{
+				const struct port_window_input input = {(unsigned char)kind, (unsigned char)reversed, (unsigned short)code};
+				struct port_window_input read;
+				port_window_input_name(&input, name, sizeof(name));
+				wrong += !port_window_input_named(name, strlen(name), &read) || read.kind != kind || read.code != code ||
+					read.reversed != reversed;
+			}
+	check(!wrong, "every input has a name that is read as that input");
+	port_window_input_name(&(const struct port_window_input){PORT_WINDOW_KEY, 0, F11}, name, sizeof(name));
+	check(strcmp(name, "f11") == 0, "the name of F11 is f11");
+}
+
 int main(int argc, char **argv)
 {
 	const char *file = argc > 1 ? argv[1] : "window_test_map.txt";
 	names();
+	input_names();
 	changes();
 	no_key(file);
 	slips();

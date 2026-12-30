@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""port/link/app_icon.py: draws the port's icon, a ring under construction above a planet.
+"""port/link/app_icon.py: draws the port's icon, a ring under construction above a planet, and a cog in its place for the
+settings window.
 
-The icon exists only as the shapes below. Two things are made from them:
+The icon exists only as the shapes below. These are made from them:
 
-- the images inside halo2-port.exe, which the Windows link gets from windows_icon()
+- the images inside halo2-port.exe and halo2-settings.exe, which their builds get from start_words()
   (port/runtime/windows/start_image.h says where they go);
 - the Android app's drawables, written into its source with --write.
 
     python3 port/link/app_icon.py --write            # after a change of the shapes
     python3 port/link/app_icon.py --check            # whether the app's files are up to date
-    python3 port/link/app_icon.py --sheet icon.png   # all sizes side by side, to look at
+    python3 port/link/app_icon.py --sheet icon.png   # all sizes side by side, to look at, the cog's below
 
 The shapes lie in a square of 512 units with y going down. A polygon is a color and its corners.
 The icon is the project's own drawing. It takes nothing from the game's logo, lettering or artwork.
@@ -61,6 +62,19 @@ def ring():
     return ([(RING_INSIDE, ring_part(180, 288))] + blocks(288, 360) + blocks(0, 72) + [(RING_OUTSIDE, ring_part(72, 180))])
 
 
+def cog():
+    """The settings window's cog, with its hole: the outline goes on into the hole's, and back over the same line."""
+    teeth, outside, body, hole = 8, 190, 142, 62
+    outline = []
+    for tooth in range(teeth):
+        # A tooth is narrower at its end.
+        for degrees, radius in ((-14, body), (-9.5, outside), (9.5, outside), (14, body), (22.5, body)):
+            angle = math.radians(360 * tooth / teeth + degrees)
+            outline.append((SIDE / 2 + radius * math.cos(angle), SIDE / 2 + radius * math.sin(angle)))
+    inside = circle(SIDE / 2, SIDE / 2, hole)
+    return [(WHITE, outline + outline[:1] + inside + inside[:1])]
+
+
 def tile():
     """The rounded square of the Windows icon."""
     corners = []
@@ -98,14 +112,14 @@ def coverage(corners, size):
     return rows
 
 
-def image(size):
-    """The icon as rows of (red, green, blue, opacity), each from 0 to 255."""
+def image(size, front=ring):
+    """The icon, with the shapes of front before the planet, as rows of (red, green, blue, opacity), each from 0 to 255."""
     pixels = []
     for row in range(size):
         down = (row + 0.5) / size
         pixels.append([[a + (b - a) * down for a, b in zip(SKY_TOP, SKY_BOTTOM)] for _ in range(size)])
     shapes = [(WHITE, circle(*star)) for star in STARS] if size >= STARS_FROM else []
-    shapes += [(color, circle(x, y, radius)) for color, x, y, radius in PLANETS] + ring()
+    shapes += [(color, circle(x, y, radius)) for color, x, y, radius in PLANETS] + front()
     for color, corners in shapes:
         for row, shares in coverage(corners, size).items():
             for column, share in enumerate(shares):
@@ -152,16 +166,27 @@ def bitmap(rows):
     return header + pixels + mask
 
 
-def windows_icon():
+def windows_icon(front=ring):
     """The images for the program's resources and the list that names them: (list, [image, ...]).
     Image number 1 is the first. In the list a size of 256 is written as 0."""
-    images = [bitmap(image(size)) if size < 256 else png(image(size)) for size in SIZES]
+    images = [bitmap(image(size, front)) if size < 256 else png(image(size, front)) for size in SIZES]
     reserved, icon_type, palette_colors = 0, 1, 0
     header = struct.pack("<HHH", reserved, icon_type, len(images))
     listed = b"".join(struct.pack("<BBBBHHIH", size % 256, size % 256, palette_colors, reserved,
                                   COLOR_PLANES, BITS_PER_PIXEL, len(data), number)
                       for number, (size, data) in enumerate(zip(SIZES, images), 1))
     return header + listed, images
+
+
+def start_words(folder, front=ring):
+    """Write the icon's images and their list into a folder, and name them to a program's start-up (start_image.h)."""
+    listed, images = windows_icon(front)
+    files = {"list": listed, **{str(number): data for number, data in enumerate(images, 1)}}
+    for name, data in files.items():
+        (folder / ("icon-" + name)).write_bytes(data)
+    numbers = ", ".join(str(number) for number in range(1, len(images) + 1))
+    return ['-DPORT_ICON_FILES="%s"' % (folder / "icon-").as_posix(), '-DPORT_ICON_NUMBERS="%s"' % numbers,
+            '-DPORT_ICON_COUNT="%d"' % len(images)]
 
 
 # ---- the Android app's icon ----
@@ -208,16 +233,17 @@ def stale():
 
 
 def sheet():
-    """All sizes in a row on white, so that the corners show."""
-    pictures = [image(size) for size in SIZES]
+    """All sizes in a row for each icon, on white, so that the corners show."""
     rows = []
-    for y in range(max(SIZES)):
-        line = []
-        for size, picture in zip(SIZES, pictures):
-            for x in range(size + 8):
-                r, g, b, a = picture[y][x] if y < size and x < size else (0, 0, 0, 0)
-                line.append(tuple(round(255 + (c - 255) * a / 255) for c in (r, g, b)) + (255,))
-        rows.append(line)
+    for front in (ring, cog):
+        pictures = [image(size, front) for size in SIZES]
+        for y in range(max(SIZES) + 8):
+            line = []
+            for size, picture in zip(SIZES, pictures):
+                for x in range(size + 8):
+                    r, g, b, a = picture[y][x] if y < size and x < size else (0, 0, 0, 0)
+                    line.append(tuple(round(255 + (c - 255) * a / 255) for c in (r, g, b)) + (255,))
+            rows.append(line)
     return png(rows)
 
 
@@ -226,7 +252,7 @@ def main():
     what = parser.add_mutually_exclusive_group(required=True)
     what.add_argument("--write", action="store_true", help="write the Android app's drawables")
     what.add_argument("--check", action="store_true", help="say which of them are out of date")
-    what.add_argument("--sheet", metavar="FILE", help="write all sizes of the Windows icon into one PNG file")
+    what.add_argument("--sheet", metavar="FILE", help="write all sizes of the Windows icons into one PNG file")
     args = parser.parse_args()
     if args.sheet:
         Path(args.sheet).write_bytes(sheet())

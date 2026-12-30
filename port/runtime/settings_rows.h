@@ -1,5 +1,8 @@
 /* port/runtime/settings_rows.h builds an array from settings_table.h and
-   looks up settings by name for settings.c and windows/settings_change.c. */
+   looks up settings by name for settings.c, windows/settings_change.c and
+   windows/settings_pages.c. */
+#ifndef PORT_RUNTIME_SETTINGS_ROWS_H
+#define PORT_RUNTIME_SETTINGS_ROWS_H
 
 /* Each heading determines where the following settings may appear. */
 enum
@@ -43,7 +46,7 @@ static const struct port_setting_row port_setting_rows[] = {
    An exact match wins. Unlisted names from HALO2_PORT_DRIVE_A through
    HALO2_PORT_DRIVE_Z use the last HALO2_PORT_DRIVE_ row with *in_file
    set to 1. A NULL result also leaves *in_file set to 1. */
-static const struct port_setting_row *port_setting_row(const char *name, int *in_file)
+static __attribute__((unused)) const struct port_setting_row *port_setting_row(const char *name, int *in_file)
 {
 	const struct port_setting_row *drive = NULL;
 	const size_t begins = sizeof(PORT_DRIVE_SETTING) - 1;
@@ -67,3 +70,5 @@ static const struct port_setting_row *port_setting_row(const char *name, int *in
 	return strncmp(name, PORT_DRIVE_SETTING, begins) == 0 && name[begins] >= 'A' && name[begins] <= 'Z' &&
 		!name[begins + 1] ? drive : NULL;
 }
+
+#endif
