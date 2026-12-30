@@ -20,13 +20,18 @@ from .search import run, run_fast
 
 
 def unmatched_callees(va):
-    """The decompiled functions va calls (config/functions.csv) whose code does
-    not match retail yet. Under LTCG the registers a call passes its arguments
-    in follow the callee's code, so while such a callee's differ from retail's,
-    a caller can match retail's bytes and still pass it different arguments
-    (two of them swapped, say). Stubs and library code are not decompiled.
-    A recursive call to the function itself is not a blocker: once its own
-    bytes match, its self-calls are already retail's."""
+    """Return the addresses of decompiled functions called by va that still lack a retail match.
+
+    Read calls and match status from config/functions.csv. Consider only
+    functions marked @retail in the source, excluding stubs, unmarked
+    library code and calls to va itself. Once va matches, its recursive
+    calls already match too.
+
+    With link-time code generation (LTCG), the compiler chooses argument
+    registers based on the callee's code. An unmatched callee may read
+    different registers. Even a caller whose bytes match retail can then
+    pass two arguments in the wrong order.
+    """
     rows = read_rows(FUNCTIONS_CSV)
     decompiled = {m.retail for m in build.marked_sources(ROOT)}
     calls = [int(c, 16) for c in rows.get(va, {}).get('calls', '').split()]

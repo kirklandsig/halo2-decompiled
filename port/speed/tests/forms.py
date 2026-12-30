@@ -117,18 +117,18 @@ int main(int argc, char **argv)
         return
     process = subprocess.Popen([program], start_new_session=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
     game = compare_forms.Game(os.path.dirname(program), process, symbols.addresses_of(program, {"port_own"}))
-    got = [game.number("port_own")]
+    got = [game.read_number("port_own")]
     process.stdin.write(b"1")
     process.stdout.read(1)
-    got.append(game.number("port_own"))
+    got.append(game.read_number("port_own"))
     game.set({"port_own": 7})
-    got.append(game.number("port_own"))
+    got.append(game.read_number("port_own"))
     process.kill()
     process.wait()
     process.stdin.close()
     process.stdout.close()
     try:
-        game.number("port_own")
+        game.read_number("port_own")
         gone = False
     except compare_forms.GameEnded:
         gone = True

@@ -254,8 +254,10 @@ static void check_corner_numbers(uint32_t first, uint32_t count)
 		else
 		{
 			uint32_t const *numbers = (uint32_t const *)((unsigned char *)memory->mapping + v->bound_at + from);
+			/* The chip shader passes one output vector per stored vector. */
+			uint32_t const bytes = bound.pipeline->vertex_outputs * sizeof(float);
 			for (uint32_t i = 0; i < count; i++)
-				if ((numbers[i] & PORT_VK_CORNER_NUMBER) >= s->range / 128)
+				if (!bytes || (numbers[i] & PORT_VK_CORNER_NUMBER) >= s->range / bytes)
 				{
 					report("corner number past the range of binding 5");
 					break;

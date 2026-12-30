@@ -44,10 +44,21 @@ PRESS = re.compile(r"^port runtime: gamepad script: ([\d.]+) s \(line (\d+)(?:,[
 
 # ---- a run through the play harness
 
+def harness_name(args):
+    """The run's name for port/play/run.py, which keeps a run in build/play/NAME."""
+    return "speed-" + args.name
+
+
+def harness_tag(args):
+    """The tag of the run's build, which link.py keeps in build/port/TAG."""
+    return args.tag or harness_name(args)
+
+
 def play_command(args, preload, samples):
-    """port/play/run.py's command. The quiet card is the Vulkan path, its library among the settings (--env)."""
+    """The words of the command that has port/play/run.py build the port and play it. For the quiet card it asks for the
+    Vulkan path. The card's library is among the settings (--env), where new_run puts it, but not in a --dry-run."""
     env = ["%s=%s" % setting for setting in launch.sampler(preload, samples, args.interval_us).items()]
-    command = [sys.executable, folders.PLAY, "--name", "speed-" + args.name, "--tag", args.tag or "speed-" + args.name,
+    command = [sys.executable, folders.PLAY, "--name", harness_name(args), "--tag", harness_tag(args),
                "--seconds", "%g" % args.seconds, "--graphics", "software" if args.graphics == "software" else "vulkan",
                "--port-opt", args.port_opt, "--no-trace"]
     if args.no_data:
@@ -66,8 +77,8 @@ def play_command(args, preload, samples):
 
 def play(args, folder, samples):
     """Builds the port and plays it; the harness's exit status."""
-    built = os.path.join(folders.ROOT, "build", "port", args.tag or "speed-" + args.name)
-    played = os.path.join(folders.ROOT, "build", "play", "speed-" + args.name)
+    built = os.path.join(folders.ROOT, "build", "port", harness_tag(args))
+    played = os.path.join(folders.ROOT, "build", "play", harness_name(args))
     begun = time.time()
     with open(os.path.join(folder, "play.out"), "w") as log:
         status = subprocess.run(play_command(args, builds.build_sampler(folder), samples), cwd=folders.ROOT, stdout=log,
@@ -112,7 +123,8 @@ def play_kept(args, folder, samples):
     """Runs a kept program by itself, without a build, with the settings port/link.py gives a run. Its frames are
     counted from the device's notes, which it writes at most once a second beside the frame's picture. Two programs run
     side by side this way see the same load. Leaves the files the harness would; the program's exit status."""
-    program, notes = os.path.join(folder, folders.PROGRAM), os.path.join(folder, FRAME_FILE)
+    program, picture = os.path.join(folder, folders.PROGRAM), os.path.join(folder, FRAME_FILE)
+    notes = picture + ".txt"
     copy_program(args.image, program)
     folders.drop_drives(folder)
     for name in folders.DRIVES:
@@ -120,7 +132,7 @@ def play_kept(args, folder, samples):
     script = launch.script_path(args.script)
     env = launch.environment(os.path.join(folder, "root"), script, None if args.no_data else args.data,
                              os.environ.get("HALO2_PORT_XBE"), args.graphics)
-    env.update(launch.sampler(builds.build_sampler(folder), samples, args.interval_us), HALO2_PORT_FRAME_FILE=notes,
+    env.update(launch.sampler(builds.build_sampler(folder), samples, args.interval_us), HALO2_PORT_FRAME_FILE=picture,
                HALO2_SPEED_EXE=folders.PROGRAM, **launch.settings(args.env))
     rows = [(0.0, 0, 0, 0)]
     with open(os.path.join(folder, run_files.LOG), "w") as log:
@@ -129,8 +141,8 @@ def play_kept(args, folder, samples):
         try:
             while process.poll() is None and time.time() - begun < args.seconds:
                 time.sleep(POLL_SECONDS)
-                if os.path.exists(notes + ".txt"):
-                    with open(notes + ".txt", errors="replace") as f:
+                if os.path.exists(notes):
+                    with open(notes, errors="replace") as f:
                         counts = note_counts(f.read())
                     if counts and counts[0] != rows[-1][1]:
                         rows.append((time.time() - begun,) + counts)

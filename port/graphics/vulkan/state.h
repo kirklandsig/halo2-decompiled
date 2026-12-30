@@ -307,7 +307,7 @@ static float *port_vk_vertex_floats;
 static size_t port_vk_vertex_used;      /* bytes */
 static uint32_t port_vk_number_count;  /* corner numbers in use in the current part */
 static int port_vk_drawing;             /* 0 not tried yet, 1 ready, -1 failed */
-/* an exact triangle is 640 bytes there (in the lighter way 384 with three corners of its own, less where it
+/* an exact triangle is 640 bytes there (in the lighter way 48 to 384 with three corners of its own, less where it
    shares them), so 32 MB hold 52,000 exact triangles:
    most frames, but not the second level's opening
    film, which has 88,000 (corner_pieces.h). The descriptor range is capped at maxStorageBufferRange
@@ -327,7 +327,7 @@ static int port_vk_drawing;             /* 0 not tried yet, 1 ready, -1 failed *
 #define PORT_VULKAN_VERTEX_BYTES (32u << 20)
 #endif
 #define PORT_VULKAN_CORNER_FLOATS 8     /* a place (x, y, z, w) and a color */
-/* The lighter way names its corners by number (light_corners.h). After the corner data, each part reserves
-   room for eight 32-bit numbers per 128-byte corner. A strip uses at most six per corner.
-   port_vk_draw_find_room checks the room for both */
+/* Shared and chip draws write 32-bit numbers after the corner data.
+   With short corners a draw can fill the number ring first.
+   port_vk_draw_find_room checks both limits. */
 #define PORT_VULKAN_NUMBER_BYTES (PORT_VULKAN_VERTEX_BYTES / 4)

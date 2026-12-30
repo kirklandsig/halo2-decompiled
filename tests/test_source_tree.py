@@ -1,7 +1,10 @@
-"""Test source lookup, link order and include flags in tools/source_tree.py and tools/build.py.
+"""Test how tools/source_tree.py and tools/build.py find and order sources and headers.
 
-The first three tests use temporary trees. The rest check the repository's
-src/ and include/ trees, config/source_order.txt and folder README.md tables.
+The first three tests use temporary trees to check lookup, link order
+and compiler include paths. The rest check src/ and include/ for unique
+file names and quoted includes without folder names. They also check
+config/source_order.txt and the README tables and links that list the
+game's files and folders.
 """
 import os
 import posixpath
@@ -56,7 +59,7 @@ def test_the_compiler_looks_into_every_folder(tmp_path):
 
 
 def test_no_two_files_share_a_name():
-    # (on Windows, and for the object files, Actor.cpp and actor.cpp are one name)
+    # Actor.cpp and actor.cpp share a name on Windows and produce the same object name.
     paths = {}
     for top in ('src', 'include'):
         for folder, _, names in os.walk(os.path.join(ROOT, top)):
@@ -82,7 +85,10 @@ def test_the_source_order_lists_each_file_once():
 
 
 def folders_and_files():
-    """{folder of src/: the paths of its files and of those in the folder of include/ with its name}"""
+    """Group source and header paths by their corresponding src/ folder.
+
+    For example, files in src/ai and include/ai share the key src/ai.
+    """
     found = {}
     for path in source_tree.sources() + source_tree.headers():
         found.setdefault('src/' + posixpath.dirname(path).partition('/')[2], []).append(path)

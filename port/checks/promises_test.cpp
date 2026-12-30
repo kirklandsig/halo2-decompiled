@@ -37,7 +37,7 @@ struct s_promise_test
 };
 
 /* A stand-in for the function by which the port's runtime reports an __assume(0) that is reached
-   (port/compat/msvc_runtime.c). test.py counts its lines */
+   (port/compat/runtime/checks.h). test.py counts its lines */
 extern "C" void __cdecl port_assume_reached(const char *, int, const char *function) __asm__("port_assume_reached");
 extern "C" void __cdecl port_assume_reached(const char *, int, const char *function)
 {

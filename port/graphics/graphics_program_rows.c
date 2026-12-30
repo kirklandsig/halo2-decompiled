@@ -809,7 +809,7 @@ static void port_rows_results(port_row *rows, int g, struct port_vertex_out *con
 			break;
 		if (port_row_results[k].place == offsetof(struct port_vertex_out, back) && !port_two_sided())
 			break;
-		if (!port_row_takes(k))
+		if (!port_row_writes(port_row_results[k].output))
 		{
 			port_rows_place(lanes, port_row_results[k].place, none, none, none, none);
 			continue;
@@ -831,6 +831,23 @@ static void port_rows_results(port_row *rows, int g, struct port_vertex_out *con
 	}
 }
 
+/* Take the four destination pointers once. Otherwise every store
+   through a vertex pointer can make the compiler reload them. */
+static inline void port_rows_store(port_row *rows, enum port_program_part part,
+	struct port_vertex_out *const outs[], int groups)
+{
+	int g;
+	PORT_ROW_GROUPS
+	{
+		struct port_vertex_out *lanes[4];
+		memcpy(lanes, outs + 4 * g, sizeof(lanes));
+		if (part != PORT_PROGRAM_REST)
+			port_rows_positions((port_row const *)rows, g, lanes);
+		if (part != PORT_PROGRAM_PLACE)
+			port_rows_results(rows, g, lanes);
+	}
+}
+
 /* Return 1 if nobody has to call port_rows_begin first, since the program's machine code sets the rows' first values itself, as
    the ARM writer's does. With the check the loops run on the same rows and need these values too. */
 static inline int port_rows_code_begins(void)
@@ -846,7 +863,6 @@ int port_program_run_rows(enum port_program_part part, float const (*const input
 	void const *what, struct port_vertex_out *const outs[], int groups)
 {
 	port_row rows[PORT_ROWS];
-	int g;
 	port_rows_ready(part);
 	if (!port_rows_code_begins())
 		port_rows_begin(rows);
@@ -855,13 +871,7 @@ int port_program_run_rows(enum port_program_part part, float const (*const input
 	else
 		port_rows_inputs(rows, inputs, groups);
 	port_rows_steps(rows, groups);
-	PORT_ROW_GROUPS
-	{
-		if (part != PORT_PROGRAM_REST)
-			port_rows_positions((port_row const *)rows, g, outs + 4 * g);
-		if (part != PORT_PROGRAM_PLACE)
-			port_rows_results(rows, g, outs + 4 * g);
-	}
+	port_rows_store(rows, part, outs, groups);
 	return port_row_writes(PORT_OUTPUT_FOG);
 }
 

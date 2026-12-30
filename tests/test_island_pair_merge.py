@@ -202,7 +202,8 @@ class Run(WorldCall):
         return bytes(uc.mem_read(HEAP, 65536)), tuple(self.events), tuple(self.calls.items())
 
 
-# x87 control words for 24-, 53- and 64-bit significands.
+# Run each merge at x87 single, double and extended precision.
+# These control words select 24-, 53- and 64-bit significands, respectively.
 @pytest.mark.parametrize('precision', [0x7f, 0x27f, 0x37f])
 @pytest.mark.parametrize('mode', ['pairs', 'island'])
 @pytest.mark.parametrize('overflow,mutate', [(False, False), (True, False), (True, True)])

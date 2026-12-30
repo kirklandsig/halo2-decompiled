@@ -665,7 +665,7 @@ static void port_vk_pipeline_make(struct port_vulkan_pipeline *entry, struct por
 	before = port_vk_why_wanted() ? port_vk_nanoseconds() : 0;
 	port_slow_count(PORT_SLOW_SHADERS, 1);
 	module = port_vk_shader_module(&port_vk_shaders[key->shader]);
-	entry->made = module && port_vk_make_key_pipeline(module, record->shape.depth_read != 0, key, &entry->pipeline);
+	entry->made = module && port_vk_make_key_pipeline(module, &record->shape, key, &entry->pipeline);
 	if (port_vk_why_wanted())
 		port_vk_why_compiled(record, listed, state, port_vk_nanoseconds() - before);
 	port_vk_shapes_counts[4]++;

@@ -14,10 +14,11 @@ def _row(va, name='', status='todo'):
 
 
 def test_bound_check_keeps_a_following_label_out_of_the_table():
-    """cmp/ja is the bound. A third dword that looks like a label is code.
+    """Check that cmp and ja limit the jump table to two entries.
 
-    Dropping the straight-line block at the ja would miss the bound and
-    swallow that dword into the table.
+    The next four bytes are code but also spell out a valid case address.
+    If the decoder discards the preceding instructions at ja, it misses
+    the bound and counts that address as a third entry.
     """
     code = bytes.fromhex(
         '83f801'             # 1000 cmp eax, 1        bound = 2

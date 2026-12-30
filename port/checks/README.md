@@ -51,7 +51,7 @@ puts a function in front of each game function that hands such memory out or tak
 | `races.c`, `races_linux.h`, `races_windows.h`; `race_reports.py`, `races_left_out.txt` | the race detector, and what it has of each system; the reader of its reports, and the files it does not look at |
 | `promises.c`, `undefined.c` | the reports of broken promises, and of the checker in a Windows program |
 | `host/` | what is linked into some of these games only: the state writer (`states.cpp`), its gamepads and menu presses, the thread start |
-| `test.py`, `*_test.py`, `*_test*.c*`, `testing.py` | the tests, a file for each subject, and what they share |
+| `test.py`, `*_test.py`, `*_test*.c*`, `pools_test_level.h`, `testing.py` | the tests, a file for each subject, and what they share |
 
 ## The options
 

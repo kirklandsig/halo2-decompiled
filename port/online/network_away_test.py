@@ -59,9 +59,11 @@ SECOND = {"host": "203.0.113.21", "client": "203.0.113.22"}    # --second-card
 CARD = "%s/26 brd 203.0.113.63"
 START_SECONDS = 150                     # from the start to the map, at most
 END_SECONDS = 150                       # from the last frame in the map to the end
-# parts of the texts of the checks that compare the players' walks on the two copies (system_link_game_test_map.h)
-WALKS = ("player walk with that client's stick", "player walks on the client's ground", "has the players where the host has them",
-         "has the walk the")
+# Parts of the texts of the checks on the players' walks that can fail for no other reason than the network: those that
+# compare the walks on two copies, and the client's own walk, which the host can set back (system_link_game_test_map.h).
+# online_tools_test.py checks that each of them is still a part of such a text.
+WALKS = ("sees each client's player walk", "client's player walks more than 1 across on the ground here",
+         "has the players where the host has them", "has the walk the")
 
 
 def play(args, program, work):
@@ -87,84 +89,106 @@ def play(args, program, work):
         private_network.end(holders.values())
 
 
-def play_on(args, program, work, holders):
-    """Starts both copies, waits until they have the map loaded, takes their
-    networks away in turn, then waits for their ends and judges what they
-    wrote. HOLDERS: each copy's network, by its name. Returns what play returns."""
-    exchange = os.path.join(work, "exchange")
-    os.makedirs(exchange)
-    copies = []
-    for name in ("host", "client"):
-        folder = os.path.join(work, name)
-        os.makedirs(folder)
-        env = whole_game.copy_environment(folder, "HALO2_PORT_XBE")
-        env.update(HALO2_PORT_DRIVE_D=os.path.abspath(args.drive_d), PORT_ONLINE_TRACE="1",
-                   PORT_TEST_MAP_SECONDS=str(args.map_seconds), PORT_TEST_MEMBERS="2", PORT_TEST_SECOND_GAME="0",
-                   PORT_TEST_TIME_LIMIT="0",    # none: the variant's own would end an hour's game after 8 minutes
-                   PORT_TEST_CLIENT="0" if name == "host" else "1")
-        words = ["host", exchange, "0", args.map] if name == "host" else ["client", exchange]
-        copies.append((name, folder, whole_game.start_copy(private_network.enter(holders[name]) + [program] + words, folder, env)))
+class Copies:
+    """The two copies of the game, each on the network of its own that HOLDERS has by its name."""
 
-    def running():
-        return all(p.poll() is None for _, _, p in copies)
+    def __init__(self, args, program, work, holders):
+        self.args, self.work, self.holders = args, work, holders
+        self.exchange = os.path.join(work, "exchange")
+        os.makedirs(self.exchange)
+        self.folders, self.processes = {}, {}
+        for number, name in enumerate(ADDRESSES):
+            self.folders[name], self.processes[name] = whole_game.start_in_network(
+                args, program, work, number, len(ADDRESSES), holders[name])
 
-    began = time.monotonic()
-    while running() and time.monotonic() - began < START_SECONDS and \
-            not all(os.path.exists(os.path.join(exchange, name + "-loaded")) for name in ADDRESSES):
-        time.sleep(0.2)
-    in_map = time.monotonic()
-    away = []
-    # each turn: whose network, and which way it goes
-    turns = [(name, how) for how in args.how.split(",") for name in ADDRESSES]
-    process = {name: copy for name, _, copy in copies}
-    while running() and all(os.path.exists(os.path.join(exchange, name + "-loaded")) for name in ADDRESSES):
-        due = args.every * (len(away) + 1)
-        # no loss that would end less than 5 s before the end of the play
-        if due + args.away + 5 > args.map_seconds:
-            break
-        if time.monotonic() - in_map < due:
+    def running(self):
+        return all(process.poll() is None for process in self.processes.values())
+
+    def loaded(self):
+        """Whether both copies have the map loaded."""
+        return all(os.path.exists(os.path.join(self.exchange, name + "-loaded")) for name in ADDRESSES)
+
+    def wait_until_loaded(self):
+        """Waits until both copies have the map loaded, START_SECONDS at the most, or until one has ended."""
+        until = time.monotonic() + START_SECONDS
+        while self.running() and not self.loaded() and time.monotonic() < until:
             time.sleep(0.2)
-            continue
-        name, how = turns[len(away) % len(turns)]
-        gone = time.monotonic()
+
+    def lose_network(self, name, how):
+        """Takes a copy's network away for --away seconds, the way HOW says, and gives it back."""
         if how == "sleep":
-            process[name].send_signal(signal.SIGSTOP)      # the program itself (private_network.enter)
+            self.processes[name].send_signal(signal.SIGSTOP)      # the program itself (private_network.enter)
         if how == "cable":
             private_network.sh("ip link set %s-end down" % name)
         else:
-            private_network.sh("ip link set card0 down; ip addr flush dev card0", holders[name])
-        time.sleep(args.away)
+            private_network.sh("ip link set card0 down; ip addr flush dev card0", self.holders[name])
+        time.sleep(self.args.away)
         if how == "cable":
             private_network.sh("ip link set %s-end up" % name)
         else:
-            private_network.sh("ip addr add %s dev card0; ip link set card0 up" % (CARD % ADDRESSES[name]), holders[name])
+            private_network.sh("ip addr add %s dev card0; ip link set card0 up" % (CARD % ADDRESSES[name]), self.holders[name])
         if how == "sleep":
-            process[name].send_signal(signal.SIGCONT)
-        away.append("%.1f s in the map: the %s's %s, away for %.2f s" % (gone - in_map, name, how, time.monotonic() - gone))
-        with open(os.path.join(work, "away.txt"), "a") as f:
-            f.write(away[-1] + "\n")
-    limit = in_map + args.map_seconds + END_SECONDS
-    good, thrown_out = bool(away), False
-    for name, folder, copy in copies:
-        code = whole_game.end_of(copy, limit - time.monotonic())
-        text = whole_game.output_of(folder)
-        # the transport's starts and stops (PORT_ONLINE_TRACE's lines)
-        starts, stops = (text.count("port online: call %s " % call) for call in ("XOnlineStartup", "XOnlineCleanup"))
-        checks = [l for l in text.splitlines() if l.endswith("checks pass")]
-        print("%s: exit %s; %s; the transport started %d time(s) and stopped %d" % (
-            name, code, checks[-1] if checks else "no end: " + text.strip()[-600:], starts, stops))
-        failed = [l for l in text.splitlines() if l.startswith("FAIL")]
-        for line in failed:
-            print("  " + line)
-        whole = code == 0
-        if args.expect == "still-in" and code == 1 and checks:
-            whole = all(any(w in l for w in WALKS) for l in failed)
-        good = good and whole and starts == 1 and stops == 0
-        thrown_out = thrown_out or starts > 1 or stops > 0
-        if not args.keep_drives:
-            shutil.rmtree(os.path.join(folder, "root"), ignore_errors=True)
-    print("the network went %d times, for %g s each: %s" % (len(away), args.away, "; ".join(away[:4]) + (" ..." if len(away) > 4 else "")))
-    return 0 if good else 1 if away and thrown_out else 2
+            self.processes[name].send_signal(signal.SIGCONT)
+
+    def take_networks_away(self, in_map):
+        """Takes the copies' networks away in turn, each time --every seconds after the last. IN_MAP: when both had the map.
+        Ends 5 s and the length of a loss before the play does, or with a copy. Returns the losses, a line of text each,
+        and writes them to away.txt."""
+        losses = []
+        # each turn: whose network, and which way it goes
+        turns = [(name, how) for how in self.args.how.split(",") for name in ADDRESSES]
+        while self.running() and self.loaded():
+            due = self.args.every * (len(losses) + 1)
+            # no loss that would end less than 5 s before the end of the play
+            if due + self.args.away + 5 > self.args.map_seconds:
+                break
+            if time.monotonic() - in_map < due:
+                time.sleep(0.2)
+                continue
+            name, how = turns[len(losses) % len(turns)]
+            gone = time.monotonic()
+            self.lose_network(name, how)
+            losses.append("%.1f s in the map: the %s's %s, away for %.2f s" % (gone - in_map, name, how, time.monotonic() - gone))
+            with open(os.path.join(self.work, "away.txt"), "a") as f:
+                f.write(losses[-1] + "\n")
+        return losses
+
+    def judge(self, limit):
+        """Waits for the copies' ends until LIMIT (time.monotonic) and tells how each ended. Returns whether both came to
+        their end as --expect asks with their transport never stopped, and whether a transport was started again or
+        stopped."""
+        good, thrown_out = True, False
+        for name, process in self.processes.items():
+            code = whole_game.end_of(process, limit - time.monotonic())
+            text = whole_game.output_of(self.folders[name])
+            checks, failed, starts, stops = whole_game.ending_of(text)
+            print("%s: exit %s; %s; the transport started %d time(s) and stopped %d" % (
+                name, code, checks or "no end: " + text.strip()[-600:], starts, stops))
+            for line in failed:
+                print("  " + line)
+            whole = code == 0
+            if self.args.expect == "still-in" and code == 1 and checks:
+                whole = all(any(words in line for words in WALKS) for line in failed)
+            good = good and whole and starts == 1 and stops == 0
+            thrown_out = thrown_out or starts > 1 or stops > 0
+            if not self.args.keep_drives:
+                shutil.rmtree(os.path.join(self.folders[name], "root"), ignore_errors=True)
+        return good, thrown_out
+
+
+def play_on(args, program, work, holders):
+    """Plays the game on the networks that HOLDERS has by the copies' names, takes them away in turn and judges the copies.
+    Returns what play returns."""
+    copies = Copies(args, program, work, holders)
+    copies.wait_until_loaded()
+    in_map = time.monotonic()
+    losses = copies.take_networks_away(in_map)
+    good, thrown_out = copies.judge(in_map + args.map_seconds + END_SECONDS)
+    print("the network went %d times, for %g s each: %s" % (
+        len(losses), args.away, "; ".join(losses[:4]) + (" ..." if len(losses) > 4 else "")))
+    if not losses:
+        return 2
+    return 0 if good else 1 if thrown_out else 2
 
 
 def main():

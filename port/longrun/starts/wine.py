@@ -82,7 +82,7 @@ class UnderWine(Run):
 
     def __init__(self, *args):
         super().__init__(*args)
-        self.game = None                # (pid, where the image is)
+        self.game_process = None        # the number of the process in which the game has begun
         self.prefix = self.args.out / self.case / "prefix"
 
     def seen_as(self, path):
@@ -129,12 +129,12 @@ class UnderWine(Run):
         self.ask("sign-out\n")
 
     def game_pid(self):
-        return self.game[0]
+        return self.game_process
 
     def attach(self):
-        """Return the memory of the process in which the game has begun, or None. The process goes into self.game.
-        (The port's start-up may start the program a second time, for the addresses it
-        needs, and the first one then only waits for it.)"""
+        """Return the memory of the process in which the game has begun, or None. Its number goes into self.game_process.
+        (The port's start-up may start the program a second time, for the addresses it needs, and the first one then only
+        waits for it.)"""
         mark = b"WINEPREFIX=" + os.fsencode(str(self.prefix))
         for pid in below(os.getpid()):
             at = image_at(pid, self.args.image)
@@ -147,36 +147,37 @@ class UnderWine(Run):
                 continue
             memory = Memory(pid, self.args.symbols, at - IMAGE_BASE, SOUND_WINDOWS)
             if memory.pointed(TIME, TIME_TICK) is not None:
-                self.game = pid, at
+                self.game_process = pid
                 return memory
         return None
+
+    def written_status(self):
+        """The program's status as the batch file wrote it, or None while there is none."""
+        try:
+            return int((self.folder / "status.txt").read_text().split()[0])
+        except (OSError, ValueError, IndexError):
+            return None
 
     def status(self):
         """Return the program's status from the batch file, or None while there is none yet. Return "no status" if the
         program is gone and the batch file has written nothing ten seconds later.
         The game's own process is looked at and not the wine command, since what Wine started for the program may stay a
         while."""
-        try:
-            word = (self.folder / "status.txt").read_text().split()
-        except OSError:
-            word = []
-        if word:
-            return int(word[0])
-        if self.game and image_at(self.game[0], self.args.image) is None:
+        written = self.written_status()
+        if written is None and self.game_process and image_at(self.game_process, self.args.image) is None:
             for _ in range(40):         # (its end comes before the batch file's next line, on a busy machine by some seconds)
                 time.sleep(0.25)
-                try:
-                    return int((self.folder / "status.txt").read_text().split()[0])
-                except (OSError, ValueError, IndexError):
-                    pass
+                written = self.written_status()
+                if written is not None:
+                    return written
             return "no status"
-        return None
+        return written
 
     def end(self):
-        """The window closed twice, which ends the game at once; else its own time limit does."""
+        """Have the window closed twice, which ends the game at once, and wait for the end. A game that goes on ends at its own
+        time limit."""
         for _ in range(2):
-            with open(self.folder / "keys.txt", "a") as f:
-                f.write("+0 close\n")
+            self.write_close()
             time.sleep(2)
         until = self.began + self.seconds + 90      # (later than the game's own limit, SECONDS + 30: environment())
         while self.status() is None and time.monotonic() < until:

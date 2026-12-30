@@ -180,7 +180,7 @@ def games_account():
         "only the copy that leads sets the options"
     events = [(1, Menus.SESSION_PRE_GAME), (5, Menus.SESSION_IN_GAME), (9, Menus.SESSION_POST_GAME),
               (12, Menus.SESSION_PRE_GAME), (20, Menus.SESSION_IN_GAME), (30, Menus.SESSION_POST_GAME)]
-    assert g.games_seen(events) == [[5, 9, 12], [20, 30, None]]
+    assert g.games_seen(Menus, events) == [[5, 9, 12], [20, 30, None]]
 
     class Plan:
         stopped, index, steps = None, 4, [0] * 4
@@ -188,15 +188,16 @@ def games_account():
     class Copy:
         name, windows, status, fighter, planner = "split", ("i", "m"), 5, None, Plan
         lines, state_log = [], events + [(33, Menus.SESSION_PRE_GAME)]
-    lines, whole = g.verdict(["pause", "pause"], [Copy])
+    lines, whole = g.verdict(Menus, ["pause", "pause"], [Copy])
     assert whole and "results at 9 s, the lobby again at 12 s" in lines[1], lines
-    lines, whole = g.verdict(["pause", "pause", "pause"], [Copy])
+    lines, whole = g.verdict(Menus, ["pause", "pause", "pause"], [Copy])
     assert not whole and "NOT BEGUN" in lines[3], lines
-    Copy.lines = [(40, "port windows: crash: exception 0xc0000005")]
-    lines, whole = g.verdict(["pause", "pause"], [Copy])
-    assert not whole and "crash" in lines[-1], lines
+    for stop in ("port windows: crash: exception 0xc0000005", "port link: missing platform: void example_call(void) [_example]"):
+        Copy.lines = [(39, "a word before it"), (40, stop)]
+        lines, whole = g.verdict(Menus, ["pause", "pause"], [Copy])
+        assert not whole and lines[-1] == "  " + stop, lines
     Copy.lines, Copy.state_log = [], [(5, Menus.SESSION_IN_GAME), (9, Menus.SESSION_POST_GAME)]
-    assert not g.verdict(["pause"], [Copy])[1], "a game whose lobby never came back counts as whole"
+    assert not g.verdict(Menus, ["pause"], [Copy])[1], "a game whose lobby never came back counts as whole"
     return "three ends, two programs or one; four accounts"
 
 

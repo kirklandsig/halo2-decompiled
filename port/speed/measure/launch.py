@@ -54,11 +54,12 @@ def quiet_card(folder, env):
     """Build the quiet card in FOLDER (host/quiet_card.c, a Vulkan device that takes every call and draws nothing).
     Return the LD_LIBRARY_PATH setting that puts it before the library path of the run's environment ENV."""
     return {"LD_LIBRARY_PATH": os.pathsep.join(
-        [builds.build_quiet_card(folder)] + [path for path in (env.get("LD_LIBRARY_PATH"),) if path])}
+        filter(None, [builds.build_quiet_card(folder), env.get("LD_LIBRARY_PATH")]))}
 
 
 def sampler(preload, samples, interval_us=INTERVAL_US):
-    """The settings that have the sampler write the file SAMPLES."""
+    """The settings that load the sampler (host/sampler.c) into a run and have it write the file SAMPLES.
+    PRELOAD: the LD_PRELOAD that builds.build_sampler returns."""
     return {"LD_PRELOAD": preload, "HALO2_SPEED_SAMPLES": samples, "HALO2_SPEED_INTERVAL_US": "%d" % interval_us}
 
 

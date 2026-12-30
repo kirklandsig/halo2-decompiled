@@ -13,11 +13,12 @@ The one command to run after a change to the port or the game's source:
 Paths that play one game together are a group and run at once (GROUPS). Groups
 run side by side too, with at most three copies of the game running at a time.
 Every group is played by port/menus/run.py with --draw-frames 1s, --ready 90,
---pace and --preferences frozen. The paths that start a game share one filled
-map cache, which keeps the game's own copies of its maps: the first path fills
-it, and it is copied for the other two places. A path
-that did not go as written is played once more at the end, with its group: on
-a busy machine a run can go wrong through no fault of the port's.
+--pace and --preferences frozen. Each of the three copies has a map cache of its
+own, which keeps the game's own copies of its maps. One path (FILLER) fills the
+first cache before any other path starts a game, and the filled cache is then
+copied for the other two. A path that did not go as written is played once more
+at the end, with its group: on a busy machine a run can go wrong through no
+fault of the port's.
 
 At the end comes one table: each path, its result, the seconds its run took
 and the first step that went wrong. The status is 0 when every path went as
@@ -33,6 +34,7 @@ next_group picks what is played next, and State keeps what came of it.
 """
 
 import argparse
+import collections
 import fnmatch
 import json
 import os
@@ -48,6 +50,7 @@ if HERE not in sys.path:
 from runner import MENUS_OUT, PLAY_OUT, ROOT  # noqa: E402
 from runner.loading import load_play_run  # noqa: E402
 from runner.presses import black_presses  # noqa: E402
+from runner.processes import environment_without_display  # noqa: E402
 from runner.saves_folders import saves_folder  # noqa: E402
 from runner.screens import row_words  # noqa: E402
 from runner.scripts import script_paths, script_settings  # noqa: E402
@@ -123,6 +126,9 @@ NO_TABLES = 3
 LOOK_EVERY = 0.2    # seconds between two looks at which runs are over
 PARTS = ("menus", "lobbies", "games", "campaign", "link-games")
 GOOD, WRONG, NOT_RUN = "good", "WRONG", "not played"
+# A path's row in the set's table: whether it went as written (good), and the
+# texts of its columns. step is the first step that went wrong, or "".
+Row = collections.namedtuple("Row", "good name result seconds step")
 
 
 def part_of(own):
@@ -154,10 +160,10 @@ def all_groups():
 
 
 def chosen(groups, names, parts):
-    """The groups that hold a path of NAMES (patterns) or of PARTS, or all of
-    GROUPS when both are empty. A path is played with its partners, and with the
-    path that makes the saves it needs. Raises SystemExit for a name that fits
-    none."""
+    """Those of `groups` (from all_groups) that hold a path of `names`
+    (patterns) or of `parts`, or all of them when both are empty. A path is
+    played with its partners, and with the path that makes the saves it needs.
+    Raises SystemExit for a name that fits none."""
     if not names and not parts:
         return groups
     for n in names:
@@ -316,16 +322,17 @@ def table_text(groups, state, windows):
             result = NOT_RUN if last is None else last["result"] + (
                 ", run %d" % (runs.index(last) + 1) if good and runs.index(last) else "")
             why = "" if good and not runs.index(good) else next((r["step"] for r in reversed(runs) if r["step"]), "")
-            row = (bool(good), name, result, "" if last is None else "%.0f" % last["seconds"],
-                   ("run 1: " if good and why else "") + why)
-            # (a path in several groups is as good as in its worst one)
-            if name not in found or (row[0], not row[4]) < (found[name][0], not found[name][4]):
+            row = Row(bool(good), name, result, "" if last is None else "%.0f" % last["seconds"],
+                      ("run 1: " if good and why else "") + why)
+            # (a path in several groups gets the row of its worst one: a path that did not go as written before one that
+            # did, and one with a wrong step before one without)
+            if name not in found or (row.good, not row.step) < (found[name].good, not found[name].step):
                 found[name] = row
-    rows = sorted(found.values(), key=lambda r: r[:2])
-    wide = max([4] + [len(r[1]) for r in rows])
+    rows = sorted(found.values(), key=lambda r: (r.good, r.name))
+    wide = max([4] + [len(r.name) for r in rows])
     lines = ["%-*s  %-11s  %7s  %s" % (wide, "path", "result", "seconds", "the first step that went wrong")]
-    lines += [("%-*s  %-11s  %7s  %s" % (wide, r[1], r[2], r[3], r[4])).rstrip() for r in rows]
-    good = sum(r[0] for r in rows)
+    lines += [("%-*s  %-11s  %7s  %s" % (wide, r.name, r.result, r.seconds, r.step)).rstrip() for r in rows]
+    good = sum(r.good for r in rows)
     lines.append("%d of %d paths went as written on the %s program, in %.0f minutes%s" % (
         good, len(rows), "Windows" if windows else "Linux", state.seconds / 60.0,
         "" if not state.loads else " (the machine's load %.0f to %.0f)" % (min(state.loads), max(state.loads))))
@@ -338,8 +345,9 @@ def cache_folder(place, root=None):
 
 def spread_cache(place, places, root=None):
     """Saves the preferences the filling path left in PLACE's cache for
-    every later run, and copies the cache to the other PLACES. A copy has
-    its name only once it is whole: one cut short is not taken for a cache."""
+    every later run, and copies the cache to the others of `places`, the
+    numbers of the places in use. A copy has its name only once it is whole:
+    one cut short is not taken for a cache."""
     play = load_play_run()
     play.freeze_preferences(cache_folder(place, root))
     for p in places:
@@ -385,12 +393,19 @@ def environment():
     """The runs' environment: no display, no window, no sound, and the
     software renderer's threads held to a few, since three copies share the
     machine."""
-    env = dict(os.environ)
-    for name in ("DISPLAY", "WAYLAND_DISPLAY", "HALO2_PORT_WINDOW", "HALO2_PORT_SOUND_OUTPUT",
-                 "HALO2_PORT_SOUND_WAV"):
-        env.pop(name, None)
+    env = environment_without_display("HALO2_PORT_SOUND_OUTPUT", "HALO2_PORT_SOUND_WAV")
     env.setdefault("LP_NUM_THREADS", "4")
     return env
+
+
+def tables_folder(args):
+    """The folder where run.py leaves the paths' tables for the program that is played."""
+    return args.menus_out or os.path.join(MENUS_OUT, "windows" if args.windows else "")
+
+
+def wrong_folder(args):
+    """The folder where the set keeps the tables of the runs that went wrong."""
+    return os.path.join(args.state, "wrong", "windows" if args.windows else "linux")
 
 
 def say(text):
@@ -404,9 +419,7 @@ class SetRun:
 
     def __init__(self, args, groups, state):
         self.args, self.state = args, state
-        self.logs = os.path.join(args.state, "logs")
-        self.wrongs = os.path.join(args.state, "wrong", "windows" if args.windows else "linux")
-        self.tables = args.menus_out or (os.path.join(MENUS_OUT, "windows") if args.windows else MENUS_OUT)
+        self.logs, self.wrongs, self.tables = os.path.join(args.state, "logs"), wrong_folder(args), tables_folder(args)
         self.environment = environment()
         left = [dict(g, again=any(state.runs_of(n, g) for n in g["names"])) for g in groups if state.left(g)]
         self.waiting, self.live, self.free = sorted(left, key=lambda g: g["again"]), [], list(range(args.copies))
@@ -472,7 +485,7 @@ class SetRun:
         self.empty += 1
         words = []
         for name in group["names"]:
-            step = self.step_that_went_wrong(name, job)
+            step = self.take_table(name, job)
             if not group.get("only"):
                 self.state.add({"path": name, "group": " ".join(group["names"]), "result": WRONG if step else GOOD,
                                 "step": step, "seconds": round(took, 1), "load": round(os.getloadavg()[0], 1)})
@@ -494,14 +507,15 @@ class SetRun:
             self.waiting.append(dict(group, again=True))
             self.total += len(group["names"])
 
-    def step_that_went_wrong(self, name, job):
-        """The first step that went wrong by the path's table, or why JOB left no table; "" for a good path. A table
-        sets the count of runs without one back to 0, and a table with a wrong step is copied to the folder of those."""
+    def take_table(self, name, job):
+        """Reads the table that JOB left of the path and returns the first step that went wrong, "" for a good path. Without
+        a table it returns the last line of the job's log. A table sets the count of runs without one back to 0
+        (self.empty), and a table with a wrong step is copied to the folder of those."""
         path = os.path.join(self.tables, name)
         if not os.path.exists(path + ".json") or os.path.getmtime(path + ".json") < job["began"]:
             with open(job["log"], errors="replace") as f:
                 last = [line for line in f.read().splitlines() if line.strip()][-1:] or ["no word in its log"]
-            return ("it left no table: %s" % last[0][:200])[:240]
+            return "it left no table: %s" % last[0][:200]
         self.empty = 0
         step = first_wrong(kept_table(path + ".json"))
         if step:
@@ -580,7 +594,7 @@ def list_text(groups):
 
 def drop_saves(args, groups):
     """Deletes the saves that this set's paths made for one another."""
-    out = args.menus_out or os.path.join(MENUS_OUT, "windows" if args.windows else "")
+    out = tables_folder(args)
     for name in set(g["makes"] for g in groups if g["makes"]):
         for harm in [{}] + [{"--saves-harm": [kind]} for kind in sorted(HARMS)]:
             shutil.rmtree(saves_folder(dict(harm, **{"--saves": [name]}), "-windows" if args.windows else "", out),
@@ -593,7 +607,7 @@ def play(args, asked, groups, state):
     try:
         if not args.resume:
             state.begin(asked)
-            shutil.rmtree(os.path.join(args.state, "wrong", "windows" if args.windows else "linux"), ignore_errors=True)
+            shutil.rmtree(wrong_folder(args), ignore_errors=True)
         for s in (signal.SIGINT, signal.SIGTERM):
             signal.signal(s, stop)
         whole = SetRun(args, groups, state).play()

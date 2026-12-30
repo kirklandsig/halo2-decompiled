@@ -18,7 +18,7 @@ static void answer(int right, const char *what)
 int main(void)
 {
 	enum { TICKS = 24000 };
-	int same = 1, lists = 1, let_go = 1, apart = 0, pressed[10] = {0}, walked = 0, stood = 0, i;	/* pressed: the eight of states_held.analog, then crouch and zoom */
+	int same = 1, no_lists = 1, let_go = 1, apart = 0, pressed[10] = {0}, walked = 0, stood = 0, i;	/* pressed: the eight of states_held.analog, then crouch and zoom */
 	unsigned tick, port;
 	for (port = 0; port < 4; port++)
 		for (tick = 0; tick < TICKS; tick++)
@@ -26,7 +26,7 @@ int main(void)
 			struct states_held held = states_hold(tick, port), again = states_hold(tick, port), other = states_hold(tick, (port + 1) % 4);
 			same &= !memcmp(&held, &again, sizeof(held));
 			apart += memcmp(&held, &other, sizeof(held)) != 0;
-			lists &= !(held.buttons & ~(STATES_CROUCH | STATES_ZOOM));
+			no_lists &= !(held.buttons & ~(STATES_CROUCH | STATES_ZOOM));
 			for (i = 0; i < 8; i++)
 			{
 				pressed[i] += held.analog[i] != 0;
@@ -39,7 +39,7 @@ int main(void)
 			stood += !held.left_x && !held.left_y;
 		}
 	answer(same, "a tick has the same buttons whenever it is asked");
-	answer(lists, "neither start nor back is pressed");
+	answer(no_lists, "neither start nor back is pressed");
 	answer(let_go, "every button is let go before its piece ends");
 	answer(apart > 4 * TICKS / 2, "two gamepads play differently");
 	/* (black, the fifth, has no use in play but the light's, which white has) */

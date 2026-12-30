@@ -19,11 +19,14 @@ also compares color and depth at each present. Some runs change one setting
 that should leave the result unchanged.
 
 Run `python3 port/graphics/host/corners_test.py` on 64-bit Linux with llvmpipe
-and the validation layer. It captures all eight vectors from the lighter vertex
-shader and compares each bit with the processor's result. It changes one w flag
-to check the comparison. It also compares all 11 pixel test pictures byte for
-byte in the three modes, tests both depth formats in all nine orders of two passes
-and draws through a nearly full buffer with the watch limiting storage to 8 KiB.
+and the validation layer. In each mode it captures the lighter vertex shader's
+outputs for all 128 subsets of the two colors, four sets of coordinates and
+fog. It checks the bits at each location and the space used by three corners.
+It plants a wrong value, a wrong shader offset and a wrong size separately.
+It also checks cuts and a flipped w flag, compares all 11 pictures byte for
+byte in the three modes, tests depth equality across two different strides
+in both formats and all nine orders of modes, and draws through a nearly
+full buffer with the watch limiting storage to 8 KiB.
 `test.py` runs it too. Without the validation layer it reports NOT RUN.
 
 The **watch** is a stand-in for the Vulkan loader. It checks calls as they pass

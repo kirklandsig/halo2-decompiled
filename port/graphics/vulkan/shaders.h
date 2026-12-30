@@ -2,7 +2,7 @@
    Start at port_vk_key_of for the draw's state and port_vk_fixed_of for each texture stage.
    port_vk_shader_of finds or creates the table entry for a key. port_vk_shader_module makes
    its fragment shader only when a draw needs to build its own pipeline.
-   On first use, port_vk_pixel_start makes the shared vertex shader and the layouts for the pixel stage.
+   On first use, port_vk_pixel_start makes the exact vertex shader and the layouts for the pixel stage.
    Part of graphics_vulkan.c. */
 
 #include "../graphics_shader_internal.h"  /* PORT_LOD_ fields shared with the fragment shader */
@@ -11,8 +11,8 @@
 
    Each shape of pixel stage the game draws with (struct port_shader_key)
    has an entry that its pipelines share. It holds a fragment shader once a
-   draw has made a pipeline itself. All shapes share the vertex shader that
-   passes a corner's numbers on, and a layout of the textures (bindings 0 to
+   draw has made a pipeline itself. Exact shapes share one vertex shader.
+   Lighter ones get theirs with the pipeline. All share a layout of the textures (bindings 0 to
    3), the uniform buffer (binding 4) and the corners' buffer (binding 5).
    A draw of the pixel stage is made with these (port_vulkan_pixel_draw). */
 
@@ -98,7 +98,7 @@ static VkDescriptorSetLayout port_vk_pixel_set_layout;
 static VkPipelineLayout port_vk_pixel_layout;
 static int port_vk_pixel_ready;          /* 0 not tried yet, 1 ready, -1 failed */
 
-/* Makes the table of shapes, the shared vertex shader and the layouts at the first call.
+/* Makes the table of shapes, the exact vertex shader and the layouts at the first call.
    Returns 1 when they are ready. A failure is kept: every later call returns 0 at once */
 static int port_vk_pixel_start(void)
 {
@@ -113,9 +113,14 @@ static int port_vk_pixel_start(void)
 		return port_vk_pixel_ready > 0;
 	port_vk_pixel_ready = -1;
 	port_vk_shaders = calloc(PORT_VULKAN_SHADERS, sizeof(*port_vk_shaders));
-	words = port_vk_light ? port_shader_light_vertex(&count, port_vk_corner_mode == PORT_VK_CHIP) : port_shader_vertex(&count);
-	if (!port_vk_shader(words, count, &port_vk_pixel_vertex) || !port_vk_shaders)
+	if (!port_vk_shaders)
 		return 0;
+	if (!port_vk_light)
+	{
+		words = port_shader_vertex(&count);
+		if (!port_vk_shader(words, count, &port_vk_pixel_vertex))
+			return 0;
+	}
 	memset(bindings, 0, sizeof(bindings));
 	/* the four textures, the uniform buffer, the corners' buffer, the
 	   target's color image as an input attachment (binding 6, read by the
@@ -190,7 +195,7 @@ static void port_vk_key_of(struct port_pixel_state const *state, int color_pass,
 	   shader conversion when the draw and the buffer use different kinds of depth. */
 	if (port_vk_light)
 	{
-		key->light = 1;
+		key->light = PORT_LIGHT_VERSION;
 		key->depth = 0;
 		return;
 	}

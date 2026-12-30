@@ -27,8 +27,10 @@ WINDOWS_WAITS = re.compile(r"\b(\w+SRWLock(?:Exclusive|Shared)|SleepConditionVar
 # pthread_join waits with this for a thread's very end, after it has taken the thread's result behind a lock. That lock is
 # followed, and it keeps the order
 WINDOWS_NOT_FOLLOWED = {"NtWaitForSingleObject"}
-# port/library's header of the C library for the game, and what only a Mac has
-NOT_CALLED = {"pthread_cond_timedwait_relative_np"}
+# The start of what races_test.c prints: counted (300 times by each thread, with a lock), handed and behind_atomic (as often,
+# each thread in its turn), the answer that was waited for, given[made] (added to by the second thread once), and 1 when the
+# C library's block lay over the other thread's. The number after these depends on the reads in no order.
+PRINTED = "600 600 600 42 1 1 "
 
 
 def build_command(program):
@@ -42,17 +44,22 @@ def shell_words(command):
     return " ".join(str(word) for word in command)
 
 
+def run_races(checks, reports, words, log):
+    """Runs the program that test_races builds with these words. Returns the finished run and what the detector found in it."""
+    checks.clear_reports(OUT, "races_log*")
+    p = run([OUT / "races"] + words, log, env={checks.RACES_SETTING: str(OUT / "races_log")}, timeout=60)
+    return p, reports.race_findings(reports.read_logs(OUT.glob("races_log.*"))[0], reports.plain_function)
+
+
 def test_races(checks, reports, log):
+    """The program finds nothing in what is in order, and each pair in no order, with the threads by the functions they began in."""
     program = OUT / "races"
     driver, link, _ = checked_words(checks.settings(threads=True))
     must(build_command(program) + driver + link + [checks.RACES, "-ldl"], log)
     for words, wanted in (([], {}), (["racing"], RACES)):
-        for old in OUT.glob("races_log.*"):
-            old.unlink()
-        p = run([program] + words, log, env={checks.RACES_SETTING: str(OUT / "races_log")}, timeout=60)
-        found = reports.race_findings(reports.read_logs(OUT.glob("races_log.*"))[0], reports.plain_function)
+        p, found = run_races(checks, reports, words, log)
         got = {f["function"]: f["where"] for f in found}
-        check(p.returncode == 0 and p.stdout.startswith("600 600 600 42 1 1 ") and got == wanted,
+        check(p.returncode == 0 and p.stdout.startswith(PRINTED) and got == wanted,
               "races: %s" % ("each pair of functions in no order is found, and the variable" if wanted else
                              "nothing is found where a lock, a flag or the end of a thread keeps the order"),
               "exit %d, %s %s" % (p.returncode, p.stdout.strip(), got))
@@ -64,10 +71,7 @@ def test_races(checks, reports, log):
 def test_at_once(checks, reports, log):
     """Each of 32 values that two threads come to at the same moment is found, though neither thread finds the other's mark
     there when it looks first. Needs the program that test_races builds."""
-    for old in OUT.glob("races_log.*"):
-        old.unlink()
-    run([OUT / "races", "at-once"], log, env={checks.RACES_SETTING: str(OUT / "races_log")}, timeout=60)
-    found = reports.race_findings(reports.read_logs(OUT.glob("races_log.*"))[0], reports.plain_function)
+    _, found = run_races(checks, reports, ["at-once"], log)
     told = [f["function"] for f in found if f["function"].startswith("touch_")]
     check(len(told) == 32, "races: each of 32 values that two threads come to at the same moment is found", "%d found" % len(told))
 
@@ -75,10 +79,7 @@ def test_at_once(checks, reports, log):
 def test_ending(checks, reports, log):
     """A thread that begins while another ends is not taken for that one: nothing is found. (A thread may still run something
     after its own function has returned, while the next one has begun.) Needs the program that test_races builds."""
-    for old in OUT.glob("races_log.*"):
-        old.unlink()
-    p = run([OUT / "races", "ending"], log, env={checks.RACES_SETTING: str(OUT / "races_log")}, timeout=60)
-    found = reports.race_findings(reports.read_logs(OUT.glob("races_log.*"))[0], reports.plain_function)
+    p, found = run_races(checks, reports, ["ending"], log)
     check(p.returncode == 0 and not found, "races: a thread that begins while another ends is not taken for that one",
           "exit %d, %s" % (p.returncode, [f["function"] for f in found]))
 
@@ -133,16 +134,16 @@ def test_waits_followed(checks):
     """Each call by which a thread of the port's waits for another is one that races_linux.h follows. A wait that it does not
     know would look like no order at all. A wait that ends at a given time has a second name in the C library, for a program
     with times of 64 bits, so it has to stand in RACES_OVER_BOTH."""
-    source = checks.RACES_SYSTEMS["linux"].read_text()
-    known = set(re.findall(r"^RACES_OVER_BOTH\((pthread_\w+),", source, re.M))
-    known |= {name for name in re.findall(r"^RACES_OVER\((pthread_\w+),", source, re.M) if not re.search("time|clock", name)}
+    header = checks.RACES_SYSTEMS["linux"].read_text()
+    known = set(re.findall(r"^RACES_OVER_BOTH\((pthread_\w+),", header, re.M))
+    known |= {name for name in re.findall(r"^RACES_OVER\((pthread_\w+),", header, re.M) if not re.search("time|clock", name)}
     called = {}
     for folder in ("compat", "graphics", "library", "link", "online", "runtime", "sound", "window"):
         for source in (ROOT / "port" / folder).rglob("*"):
             if source.suffix in (".c", ".cpp", ".h") and "windows" not in source.name and "not_x86" not in source.parts:
                 for name in WAITS.findall(source.read_text(errors="replace")):
                     called.setdefault(name, source.relative_to(ROOT))
-    lacking = ["%s (%s)" % row for row in sorted(called.items()) if row[0] not in known | NOT_CALLED]
+    lacking = ["%s (%s)" % row for row in sorted(called.items()) if row[0] not in known]
     check(len(called) > 5 and not lacking, "races: each call by which the port's threads wait for each other is followed",
           ", ".join(lacking))
 
@@ -158,7 +159,8 @@ def test_windows_waits_followed(checks):
 
 
 def test_left_out(checks):
-    """races_left_out.txt names files and functions. One that has got another name would be looked at again, without a word."""
+    """Each file and function that races_left_out.txt names is still there under that name. One that has got another name would
+    be looked at again, without a word."""
     text = "\n".join(path.read_text(errors="replace") for path in (ROOT / "port").glob("*/*.[ch]"))
     gone = []
     for line in checks.RACES_LEFT_OUT.read_text().splitlines():
@@ -219,5 +221,5 @@ def test_races_windows(checks, reports, library, log):
         got = {f["function"]: f["where"] for f in found}
         what = "the same are found" if wanted else \
             "nothing is found in what is in order, nor in the port's own threads and waits"
-        check(p.returncode == 0 and p.stdout.startswith("600 600 600 42 1 1 ") and got == wanted,
+        check(p.returncode == 0 and p.stdout.startswith(PRINTED) and got == wanted,
               "races, on Windows with %s: %s" % (library, what), "exit %d, %s %s" % (p.returncode, p.stdout.strip(), got))

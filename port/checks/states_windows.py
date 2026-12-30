@@ -20,6 +20,7 @@ from winplay.paths import wine_path  # noqa: E402
 
 LIBRARY = "ucrtbase"        # the C library DLL of today's Windows
 START = "port/link/start.cpp"
+OBJECTS_PER_CALL = 300      # of llvm-nm: the game has almost two thousand, and a command line has room for so many bytes only
 
 
 # --------------------------------------------------------------- the program
@@ -33,7 +34,8 @@ def llvm(name):
     return found
 
 
-def said(cmd, **options):
+def run_tool(cmd, **options):
+    """Runs a command from the repository's root and returns what it wrote. Raises ValueError with that when it fails."""
     done = subprocess.run([str(w) for w in cmd], capture_output=True, text=True, cwd=ROOT, **options)
     if done.returncode:
         raise ValueError("%s ends with %d: %s" % (Path(str(cmd[0])).name, done.returncode, (done.stdout + done.stderr)[-800:]))
@@ -43,11 +45,12 @@ def said(cmd, **options):
 def in_front(objects, before, folder, names):
     """Puts our functions in front of the game's, as --wrap does for a Linux link: every call of a game's function in names
     from another object reaches the one that the object before has as __wrap_NAME, which knows the game's as __real_NAME.
-    Returns {object: its changed copy in folder}. The object file that the parameter before names is changed in place. Raises ValueError for a name that no
-    object has."""
+    Returns {object: its changed copy in folder}. The object file that the parameter before names is changed in place. Raises
+    ValueError for a name that no object has."""
     where = collections.defaultdict(list)
-    for i in range(0, len(objects), 300):
-        for line in said([llvm("llvm-nm"), "-A", "--defined-only"] + objects[i:i + 300]).splitlines():
+    for i in range(0, len(objects), OBJECTS_PER_CALL):
+        some = objects[i:i + OBJECTS_PER_CALL]
+        for line in run_tool([llvm("llvm-nm"), "-A", "--defined-only"] + some).splitlines():
             m = re.match(r"(.*?): ?\S+ [Tt] (\S+)$", line)
             if m and m.group(2) in names:
                 where[m.group(1)].append(m.group(2))
@@ -57,8 +60,8 @@ def in_front(objects, before, folder, names):
     swap = {}
     for obj, found in where.items():
         swap[obj] = str(folder / Path(obj).name)
-        said([llvm("llvm-objcopy")] + ["--redefine-sym=%s=__real_%s" % (n, n) for n in found] + [obj, swap[obj]])
-    said([llvm("llvm-objcopy")] + ["--redefine-sym=__wrap_%s=%s" % (n, n) for n in names] + [before])
+        run_tool([llvm("llvm-objcopy")] + ["--redefine-sym=%s=__real_%s" % (n, n) for n in found] + [obj, swap[obj]])
+    run_tool([llvm("llvm-objcopy")] + ["--redefine-sym=__wrap_%s=%s" % (n, n) for n in names] + [before])
     return swap
 
 
@@ -68,8 +71,8 @@ def program(tag, source, names, options, env=None, link_words=()):
     the game's functions in names. The second link uses the first one's objects and the commands in its log. options are
     port/link.py's own; link_words go to the linker of the second link besides."""
     folder = ROOT / "build" / "port" / tag / "windows"
-    said([sys.executable, ROOT / "port" / "link.py", "--compiler", "clang", "--tag", tag, "--reuse", "--port-opt", "3",
-          *options, "--windows", "--windows-library", LIBRARY], env=env)
+    run_tool([sys.executable, ROOT / "port" / "link.py", "--compiler", "clang", "--tag", tag, "--reuse", "--port-opt", "3",
+              *options, "--windows", "--windows-library", LIBRARY], env=env)
     out, image = folder / "states", folder / ("image-%s.exe" % LIBRARY)
     out.mkdir(exist_ok=True)
     # the start-up's compile once more, by its command in the log, with our source and into our object
@@ -77,7 +80,7 @@ def program(tag, source, names, options, env=None, link_words=()):
     compiled = shlex.split(next(c for c in commands if " -c %s " % START in c))
     ours, at = str(out / "states.obj"), compiled.index("-o") + 1
     theirs, compiled[at], compiled[compiled.index(START)] = compiled[at], ours, source
-    said(compiled, env=env)
+    run_tool(compiled, env=env)
     # the link's list of objects, with ours in the place of the start-up's and the changed copies of the game's
     objects = [line.strip().strip('"') for line in open(image.with_suffix(".rsp")) if line.strip()]
     swap = dict(in_front(objects, ours, out, names), **{theirs: ours})
@@ -85,7 +88,7 @@ def program(tag, source, names, options, env=None, link_words=()):
     # the link once more, by its command in the log, with that list and with a map and a program of its own
     changed = {"/MAP:": out / "image.map", "/OUT:": out / "image.exe", "@": out / "image.rsp"}
     linked = shlex.split(next(c for c in commands if "/OUT:%s" % image in c))
-    said([next((k + str(v) for k, v in changed.items() if w.startswith(k)), w) for w in linked] + list(link_words))
+    run_tool([next((k + str(v) for k, v in changed.items() if w.startswith(k)), w) for w in linked] + list(link_words))
     return out / "image.exe"
 
 

@@ -27,6 +27,9 @@ sys.path.append(str(ROOT / "port"))
 from linker.link_copies import LINK_NAME_CHARS  # noqa: E402
 
 
+# What the undefined-behavior checker writes, with made-up files and functions: an index past an array, two bools and two
+# floats. The first float fits 32 bits and the second does not. The game's names have ~ where the compiler writes @, as
+# the link gives them to the linker.
 UNDEFINED_REPORT = """src/unknown_000000.cpp:12:9: runtime error: index 9 out of bounds for type 'long[8]'
     #0 0x813f966 in ?function_1000~~YIJJ~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
     #1 0x8140071 in ?update~c_thing~~UAEXXZ (/somewhere/image-run.elf+0x8140071) (BuildId: 00)
@@ -91,6 +94,15 @@ SUMMARY: AddressSanitizer: use-after-poison (/somewhere/image-run.elf+0x80f8a42)
 """
 
 
+def refuses(call, *words):
+    """Whether the call raises ValueError when it is given these words."""
+    try:
+        call(*words)
+    except ValueError:
+        return True
+    return False
+
+
 def test_checkers(checks):
     """What run.py gives the compiler, the link and the run for each choice of checkers."""
     none = checks.settings()
@@ -120,12 +132,7 @@ def test_checkers(checks):
     check(all(word in command["CCC_OVERRIDE_OPTIONS"] for word in ("+-fsanitize=address,array-bounds ",
                                                                "+-asan-mapping-offset=")) and "--wrap=" not in command["CCC_OVERRIDE_OPTIONS"] and "log_path=%s/log" % OUT in command["ASAN_OPTIONS"],
           "command: --command gives another command the checkers, without the pools and the kinds the runtime answers itself")
-    try:
-        checks.undefined_words("everything")
-        refused = False
-    except ValueError:
-        refused = True
-    check(refused, "command: a word --undefined does not know is refused")
+    check(refuses(checks.undefined_words, "everything"), "command: a word --undefined does not know is refused")
     said = io.StringIO()
     with contextlib.redirect_stderr(said):
         try:
@@ -228,12 +235,7 @@ def test_known(reports):
     for bad, why in (("undefined\tbounds\tsrc/a.cpp\tf\tconsole\n", "a row without its reason"),
                      ("undefined\tbounds\tsrc/a.cpp\tf\tfine\tbecause\n", "a class that is none of the four")):
         known_file.write_text(bad)
-        try:
-            reports.read_known(known_file)
-            refused = False
-        except ValueError:
-            refused = True
-        check(refused, "list: %s is refused" % why)
+        check(refuses(reports.read_known, known_file), "list: %s is refused" % why)
     rows = reports.read_known(reports.KNOWN)
     stale = []
     for row in rows:
@@ -416,8 +418,9 @@ def test_other_command(log):
 
 def test_minimal(checks, reports, log):
     """The checker of a Windows program: undefined.c's lines, and run.py's reading of them by the program's map. (The same
-    file in a Linux program, whose functions nm lists; the reader gets them in the form of a Windows map. No case divides
-    by zero or uses a null pointer: the processor ends the program right after such a line.)"""
+    file in a Linux program, whose functions nm lists; the reader gets them in the form of a Windows map. That
+    map says that main is from this folder's undefined.c and every other function from the game's damage.cpp. No case
+    divides by zero or uses a null pointer: the processor ends the program right after such a line.)"""
     source, program, lines = OUT / "minimal_cases.c", OUT / "minimal_cases", OUT / "minimal.lines"
     source.write_text(MINIMAL_CASES)
     must(HOST_CC[:-1] + checks.minimal_words() + ["-fno-inline", "-no-pie", "-D" + checks.MINIMAL_DEFINE, "-o", program,

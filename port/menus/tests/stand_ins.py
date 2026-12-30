@@ -10,6 +10,7 @@ import os
 import shutil
 import textwrap
 
+from runner.gamepads import INPUT_STATES, READ_BUTTONS
 from tests.common import Skip, compile_stand_in, raise_build_failure
 
 # The options that STAND_IN, GUARD_PLAY and TAP_PLAY take, so that these name them in the same order in help and errors.
@@ -428,8 +429,10 @@ HELD_SCRIPT = textwrap.dedent("""\
     1     tap dpad-up             # main menu [0x6]: focus up
 """)
 # The scripted games give each screen a list of rows and a focused item that the runner can read.
-# Their START, A, B and UP are not defined here. The check gives them to build_game as DEFINES.
+# Their START, A, B and UP are not defined here. The check gives BUTTON_DEFINES to build_game for them.
 # Each is the place of that button's count in g_input_globals.
+BUTTON_DEFINES = [(name, INPUT_STATES + READ_BUTTONS[button]) for name, button in (
+    ("START", "start-button"), ("A", "a-button"), ("B", "b-button"), ("UP", "dpad-up"))]
 MENU_C = CLOCK_C + WINDOW_MANAGER_C + textwrap.dedent("""\
     #include <string.h>
     enum { LIST_OF_WIDGETS = 1, WIDGET_ITEM = 2 };

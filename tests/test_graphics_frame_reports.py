@@ -51,7 +51,10 @@ def test_count_checks_follow_report_order_even_when_a_field_is_missing(reports):
     assert all("FAILS" in line for line in report[:5])
 
 
-# FrameTest.rings records -1 when the note is missing. None means rings never ran.
+# Each pair gives (presents without a wait, times a ring part filled up).
+# None omits a count from the totals. Zero is a measured count.
+# FrameTest.rings records -1 if the required count is missing from the notes.
+# A ring count of None means the check never ran.
 MISSING_RING_COUNT = -1
 
 

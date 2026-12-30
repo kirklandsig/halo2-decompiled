@@ -30,6 +30,7 @@ Leave the `WATCH_` variables unset. From the repository's root run
 | **Tests of one subject each** | |
 | `model_detail_test.cpp`, `model_detail_test.py` | The C++ test draws wheels and a shadow. The script compares the game's model limits, material scale, passes and pixels for one to four views, including simpler models with full material detail. |
 | `program_test.c` | random vertex programs: every faster way of the vertex stage gives the bits of the words' interpreter |
+| [`vertices_test.c`](vertices_test.c) | Compare index reuse, vertex outputs, rounding and triangle order with the scalar rules. [`alone_tests.py`](../alone_tests.py) runs it. |
 | `stream_test.c` | a vertex stream's attributes read straight into the vertex stage's rows; a vertex program run in its two parts, where a vertex lies and the rest |
 | `limits_test.c` | the device at its limits: a vertex past the end of memory, a primitive longer than the room, no memory or thread to be had, a texture released while it is set, hundreds of resets and thousands of textures |
 | `boundaries_test.c` | when a push vertex ends, which texture levels fit in memory and when a queued draw must copy its inputs |

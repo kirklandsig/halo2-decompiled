@@ -28,7 +28,7 @@ struct port_vk_draw
 	   image is then that of the stencil bytes (stencil_bytes.h) */
 	int stencils;
 	struct port_pixel_state const *pixel;
-	struct port_pixel_state reduced;
+	struct port_vk_light_writer writer;
 	unsigned long serial;                        /* the visibility test it counts for (0: none) */
 	struct port_shader_key shape;
 	DWORD stipple[32];
@@ -57,15 +57,16 @@ PORT_VK_INLINE void port_vk_depth_target(struct port_pixel_state const *pixel, s
 /* Draw preparation returns PORT_VKP_DRAWN (0) on success or a PORT_VKP_ reason for drawing in software. */
 
 /* the draw's shape, and the textures its shader reads */
-static int port_vk_draw_shape(struct port_vk_draw *draw)
+static int port_vk_draw_shape(struct port_vk_draw *draw, struct port_pixel_state *reduced)
 {
 	struct port_shader_key *shape = &draw->shape;
 	struct port_pixel_state const *pixel;
 	int stage;
 	if (draw->depth_only)
 	{
-		port_vk_reduce(draw->pixel, &draw->reduced);
-		draw->pixel = &draw->reduced;
+		*reduced = *draw->pixel;
+		port_vk_reduce(reduced);
+		draw->pixel = reduced;
 	}
 	pixel = draw->pixel;
 	port_vk_key_of(pixel, !draw->depth_only, shape);
@@ -302,15 +303,16 @@ struct port_vk_draw_room
    Corners start on a whole step from the part's start (a clear's, 8 floats each, may lie before them), so that the vertex
    shader finds a corner from its number alone. A step is a triangle's record in the exact way, whose first corner's number
    is three times the triangle's, and one corner in the lighter way. */
-static int port_vk_draw_find_room(struct port_vk_draw_room *room)
+static int port_vk_draw_find_room(struct port_vk_draw_room *room, struct port_vk_light_writer const *writer)
 {
 	size_t step = PORT_VULKAN_TRIANGLE_FLOATS * sizeof(float), number;
 	unsigned most = 1;            /* the steps that one triangle may take */
 	if (port_vk_light)
 	{
-		step = PORT_PIXEL_CORNER_FLOATS * sizeof(float);
+		step = writer->step * sizeof(float);
 		most = PORT_VK_LIGHT_MOST;
-		if (port_vk_number_count + PORT_VK_LIGHT_MOST > PORT_VULKAN_NUMBER_BYTES / sizeof(uint32_t))
+		if (port_vk_corner_mode != PORT_VK_OWN &&
+			port_vk_number_count + PORT_VK_LIGHT_MOST > PORT_VULKAN_NUMBER_BYTES / sizeof(uint32_t))
 			return 0;
 	}
 	number = (port_vk_vertex_used + step - 1) / step;
@@ -329,15 +331,16 @@ static unsigned port_vk_draw_light(struct port_vk_draw const *draw, unsigned fir
 	unsigned char *const buffer = (unsigned char *)port_vk_vertex_floats;
 	unsigned char *const part = buffer + port_vk_corners_at(PORT_VK_PART);
 	uint32_t *const numbers = (uint32_t *)(void *)(buffer + port_vk_numbers_at(PORT_VK_PART));
-	size_t const corner_bytes = PORT_PIXEL_CORNER_FLOATS * sizeof(float);
+	size_t const corner_bytes = draw->writer.step * sizeof(float);
 	uint32_t const before = port_vk_number_count;
 	struct port_vk_light_out out = { (float *)(void *)(part + room->at), (uint32_t)(room->at / corner_bytes),
-		(uint32_t)(room->limit / corner_bytes), numbers + before, numbers + PORT_VULKAN_NUMBER_BYTES / sizeof(*numbers) };
+		(uint32_t)(room->limit / corner_bytes), numbers + before, numbers + PORT_VULKAN_NUMBER_BYTES / sizeof(*numbers),
+		&draw->writer };
 	unsigned const some = port_vk_record_lights(draw->pixel, draw->triangles ? draw->triangles + first : NULL, draw->vertices,
 		draw->used, draw->places ? draw->places + first : NULL, draw->count - first, &out);
 	port_vk_vertex_used = out.next * corner_bytes;
 	port_vk_number_count = (uint32_t)(out.numbers - numbers);
-	room->corners = port_vk_number_count - before;
+	room->corners = port_vk_corner_mode == PORT_VK_OWN ? out.next - room->first : port_vk_number_count - before;
 	return some;
 }
 
@@ -402,19 +405,20 @@ static int port_vk_draw_some(struct port_vk_draw const *draw, struct port_vk_rec
 	unsigned some;
 	VkRect2D const scissor = { { (int32_t)draw->x0, (int32_t)draw->y0 }, { draw->x1 - draw->x0, draw->y1 - draw->y0 } };
 	VkDescriptorSet set;
+	size_t const uniform_bytes = port_vk_uniform_size(draw->shape.stipple);
 	int merged;
 	if (draw->serial && port_vk_queries_full())
 		return port_vk_flush(PORT_DRAIN_QUERIES) && port_vk_begin() ? 0 : -1;
-	if (!port_vk_draw_find_room(&room) || port_vk_uniform_used >= PORT_VULKAN_UNIFORM_SLOTS)
+	if (!port_vk_draw_find_room(&room, &draw->writer) || port_vk_uniform_used >= PORT_VULKAN_UNIFORM_SLOTS)
 		return port_vk_ring_turn() && port_vk_begin() ? 0 : -1;
 	/* the layouts first: a change of one closes the pass and gives the
 	   command held back */
 	port_vk_draw_layouts(draw);
 	port_vk_draw_uniforms(draw);
 	merged = !draw->serial && port_vk_held_takes(draw->pipeline, &scissor, draw->blend_color, draw->stencil, draw->image,
-		draw->depth, draw->textures, draw->samplers, room.first);
+		draw->depth, draw->textures, draw->samplers, room.first, uniform_bytes);
 	if (!merged && !port_vk_pixel_set(draw->textures, draw->samplers, draw->image ? draw->image->view : VK_NULL_HANDLE,
-		draw->image && draw->depth ? draw->depth->depth_view : VK_NULL_HANDLE, &set))
+		draw->image && draw->depth ? draw->depth->depth_view : VK_NULL_HANDLE, uniform_bytes, &set))
 	{
 		/* (the held command's constants stay the ones to compare) */
 		port_vk_uniforms_now ^= 1;
@@ -456,6 +460,8 @@ static int port_vk_draw_record(struct port_vk_draw *draw)
 	/* Only the exact writer uses the texture planes and counts triangles past level zero. */
 	if (!port_vk_light)
 		port_vk_recording_begin(&recording, draw->pixel, draw->shape.depth, 1);
+	else
+		draw->writer = port_vk_light_writer(&draw->shape);
 	if (draw->x0 < draw->x1 && draw->y0 < draw->y1)
 	{
 		while (first < draw->count && port_vulkan_state > 0)
@@ -478,6 +484,9 @@ static int port_vk_draw_record(struct port_vk_draw *draw)
    memory */
 static int port_vk_draw_done(struct port_vk_draw *draw, DWORD mask)
 {
+	/* Keep this scratch copy outside the zero-initialized draw. Only a
+	   depth-only pass needs a copy and it overwrites the whole state. */
+	struct port_pixel_state reduced;
 	int reason = PORT_VKP_OTHER, done = 0;
 	draw->write = port_vk_color_writes(mask);
 	draw->depth_only = draw->write == 0 && (draw->pixel->depth || draw->pixel->stencil);
@@ -490,7 +499,7 @@ static int port_vk_draw_done(struct port_vk_draw *draw, DWORD mask)
 		port_vk_fixed_state_read();
 	if (port_vulkan_state > 0 && draw->target->width <= PORT_HOST_VIEWPORT_HALF &&
 		draw->target->height <= PORT_HOST_VIEWPORT_HALF && port_vk_pixel_draw_ready() &&
-		(!draw->serial || port_vk_queries_ready()) && (reason = port_vk_draw_shape(draw)) == 0 &&
+		(!draw->serial || port_vk_queries_ready()) && (reason = port_vk_draw_shape(draw, &reduced)) == 0 &&
 		(reason = port_vk_draw_targets(draw)) == 0)
 	{
 		reason = PORT_VKP_OTHER;

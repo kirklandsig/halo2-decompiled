@@ -104,8 +104,9 @@ def test_ballast_source_is_unreferenced_code_only():
 
 
 def fake_lib_tool(monkeypatch, members):
-    """Replace build.run_tool and return a list that records the first argument passed to the tool on each call.
+    """Simulate the SDK's Lib.Exe and record the first argument of each call.
 
+    Replace build.run_tool and return the list of recorded arguments.
     /LIST returns the supplied member names. /EXTRACT writes a COFF object
     followed by the member name so the test can identify what was extracted.
     """
@@ -721,8 +722,11 @@ def test_unsupported_flock_refuses_the_build_before_sdk_launch(tmp_path, monkeyp
 
 
 def test_parse_cache_round_trip(tmp_path, monkeypatch):
-    """What one process derived from a file is taken by the next while the
-    file is unchanged, and dropped when it changes."""
+    """Check that a saved parse result is reused until the source changes.
+
+    Clear the in-memory cache before loading the saved copy to simulate
+    a new process.
+    """
     source = tmp_path / 'a.cpp'
     source.write_text('// @retail 0x1000\nvoid f(void)\n{\n}\n')
     calls = []

@@ -25,13 +25,13 @@ Libraries are not decompiled: the C runtime, Direct3D, DirectSound, Xbox Live,
 Bink and the rest of the SDK. A console build links the SDK's own libraries,
 and the native port replaces them (see [Native port](#native-port)).
 
-## Latest whole-game build (2026-12-29)
+## Latest whole-game build (2026-12-30)
 
 Run `python tools/game_build.py --stubs --data` with the SDK and retail XBE.
 Run `python tools/game_build.py` without options for unresolved symbols.
 Reachability is measured separately.
 
-- **Named globals.** Of 2762 globals, 2662 match, 92 match apart from an
+- **Named globals.** Of 2767 globals, 2667 match, 92 match apart from an
   unverified pointer and 8 differ. No verified pointer is wrong.
 - **Objects.** The [build](../tools/game_build.py) counts 1924 game sources,
   4 stub files and a generated entry point, 1929 objects in all. It keeps

@@ -18,15 +18,18 @@ PATH_SWITCHES = ('/Fo', '/Fe', '/Fd', '/Fa', '/OUT:', '/MAP:')
 
 
 def wine_path(path):
-    """An absolute host path as Wine's Z: drive sees it."""
+    """Express an absolute host path on Wine's Z: drive."""
     return 'Z:' + path.replace('/', '\\')
 
 
 def tool_arg(arg):
-    """Convert host paths to Wine's Z: drive so cl and link can distinguish
-    them from switches. Recognize a path by its existing parent directory
-    or by an absolute path after a switch in PATH_SWITCHES. Pass arguments
-    through unchanged on Windows, including MSYS2 and Cygwin."""
+    """Convert host paths to Wine's Z: drive so cl and link can distinguish them from switches.
+
+    Convert a standalone argument if it has an existing parent directory
+    other than the root. Leave bare filenames unchanged. Convert absolute
+    paths attached to a switch in PATH_SWITCHES even if the parent is missing.
+    On Windows, including MSYS2 and Cygwin, pass all arguments through unchanged.
+    """
     if sys.platform in ('win32', 'cygwin', 'msys'):
         return arg
     if os.path.dirname(arg) not in ('', '/') and os.path.isdir(os.path.dirname(arg)):
@@ -38,7 +41,7 @@ def tool_arg(arg):
 
 
 def sdk_tool_command(tool, args, xdk):
-    """Builds the command and environment for a tool in the Xbox SDK."""
+    """Return the command and environment for an Xbox SDK tool."""
     include, lib = (tool_arg(os.path.join(xdk, d)) for d in ('include', 'lib'))
     env = dict(os.environ, INCLUDE=include, LIB=lib)
     command = [os.path.join(xdk, 'bin', 'vc71', tool), '/nologo', *(tool_arg(a) for a in args)]

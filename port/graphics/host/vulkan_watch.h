@@ -178,6 +178,7 @@ struct object
 	uint32_t bindings;
 	uint64_t shader_hash;   /* hash of the original module bytes, before WATCH_HALF */
 	int depth_or_stencil_test, corner_numbers;
+	uint32_t vertex_outputs;    /* floats, including position */
 	VkFlags writes;                         /* a pipeline: the color and the depth, where it writes them; not the stencil */
 	struct slot slots[TRACKED_BINDINGS];
 	uint64_t pool;

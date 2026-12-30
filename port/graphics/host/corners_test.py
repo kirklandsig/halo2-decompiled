@@ -1,4 +1,6 @@
-"""Compare lighter corners on 64-bit Linux with llvmpipe and the Vulkan validation layer.
+"""Compare the own, shared and chip methods of supplying triangle corners for lighter shading.
+Check vertex results, depth, buffer limits and all 11 finished pictures, byte for byte, on 64-bit Linux
+with llvmpipe and the Vulkan validation layer.
 
     python3 port/graphics/host/corners_test.py
 """
@@ -37,13 +39,21 @@ def build():
     return programs["pixel_test.cpp"]
 
 
+def corner_environment(**settings):
+    # Keep allocations below 4 GB so the game's 32-bit addresses still fit.
+    return test_settings.fresh(MALLOC_ARENA_MAX="1", MALLOC_MMAP_MAX_="0", HALO2_PORT_RASTER_THREADS="2", **settings)
+
+
 def run(program, mode, *args, watch=None, **settings):
-    env = test_settings.fresh(MALLOC_ARENA_MAX="1", MALLOC_MMAP_MAX_="0", LP_NUM_THREADS="2",
-                              HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_RASTER_THREADS="2",
-                              HALO2_PORT_VULKAN_DEVICE=card_tests.SOFTWARE_VULKAN_DEVICE,
-                              HALO2_PORT_VERTEX_CODE="0", HALO2_PORT_PIXEL_CODE="0", HALO2_PORT_DRIVER_CODE="0",
-                              HALO2_PORT_VULKAN_LIGHT="1", HALO2_PORT_VULKAN_CORNERS=mode,
-                              HALO2_PORT_VULKAN_RING_PARTS="0", **settings)
+    """Run the program in this corner mode with command-line arguments args. End the script on failure.
+    watch names a simulated card whose loader checks the calls. Otherwise the validation layer checks them.
+    With PORT_LAYER_WRONG, check only that the layer reports a deliberately invalid call.
+    """
+    env = corner_environment(HALO2_PORT_GRAPHICS="vulkan", LP_NUM_THREADS="2",
+                             HALO2_PORT_VULKAN_DEVICE=card_tests.SOFTWARE_VULKAN_DEVICE,
+                             HALO2_PORT_VERTEX_CODE="0", HALO2_PORT_PIXEL_CODE="0", HALO2_PORT_DRIVER_CODE="0",
+                             HALO2_PORT_VULKAN_LIGHT="1", HALO2_PORT_VULKAN_CORNERS=mode, HALO2_PORT_SHAPES="0",
+                             HALO2_PORT_VULKAN_RING_PARTS="0", **settings)
     if watch:
         path = card_tests.fresh_watch_log(OUT, program.name, watch)
         env.update(HALO2_PORT_VULKAN_DEVICE="watch", HALO2_PORT_VULKAN_RING_PARTS="1", WATCH_CARD=watch,
@@ -73,7 +83,7 @@ def run(program, mode, *args, watch=None, **settings):
 
 def missing_picture_path(pixels):
     for tag, value in (("path-missing", None), ("path-empty", "")):
-        env = test_settings.fresh(MALLOC_ARENA_MAX="1", MALLOC_MMAP_MAX_="0", HALO2_PORT_RASTER_THREADS="2")
+        env = corner_environment()
         env.pop("PIXEL_TEST_PICTURES", None)
         if value is not None:
             env["PIXEL_TEST_PICTURES"] = value
@@ -90,7 +100,8 @@ def main():
     missing_picture_path(pixels)
     corners = OUT / "corners_test"
     run(corners, "chip", PORT_LAYER_WRONG="1")
-    run(corners, "chip")
+    for mode in MODES:
+        run(corners, mode)
     for depth in ("d32", "d24"):
         for first in MODES:
             for index, second in enumerate(MODES):

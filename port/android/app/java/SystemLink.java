@@ -1,6 +1,7 @@
-// Play owns the Wi-Fi lock. online_host_android.c filters Wi-Fi and hotspot interfaces
-// and checks each datagram's subnet. online_host.c chooses the game's addresses.
-// This check is only for the hint to the player. Never make start, pause or stop wait for it.
+// SystemLink holds the Wi-Fi multicast lock between start and pause when the player enables System Link.
+// Play calls available separately to decide whether to show a hint about Wi-Fi or a hotspot.
+// Never delay start, pause or stop for that check.
+// online_host_android.c checks each datagram's subnet. online_host.c chooses the game's addresses.
 package io.github.kirklandsig.halo2port;
 
 import android.net.wifi.WifiManager;
@@ -35,8 +36,9 @@ final class SystemLink {
         radio.execute(this::release);
     }
 
-    // Some radios filter group traffic, including the game's broadcast searches.
-    // A missing Wi-Fi service or a refused lock need not prevent unicast play.
+    // Try to take the lock unless the game has paused since start requested it.
+    // Without the lock some radios filter out the game's broadcast searches.
+    // Direct messages between players can still work without the lock.
     private void acquire(Supplier<WifiManager> service) {
         if (!playing || lock != null)
             return;
@@ -65,9 +67,11 @@ final class SystemLink {
         }
     }
 
-    // Android 12 deprecated getConnectionInfo. A station's connection or DHCP lease
-    // would miss the phone's own hotspot anyway. Check the assigned addresses of both,
-    // including a bridged hotspot. Keep the names in step with port_net_wifi_interface.
+    // Return true for a Wi-Fi or hotspot IPv4 address usable for System Link searches.
+    // Prefixes of 31 or 32 bits leave no broadcast address. Exclude first bytes of 0,
+    // 127 (loopback) and 224 or higher (multicast groups and reserved addresses).
+    // Checking only the phone's Wi-Fi connection would miss its own hotspot.
+    // Keep the interface names in step with port_net_wifi_interface.
     static boolean usable(String name, InetAddress address, short prefix) {
         if (!(address instanceof Inet4Address) || prefix < 1 || prefix > 30)
             return false;
@@ -76,6 +80,8 @@ final class SystemLink {
                 && name.matches("(wlan|swlan|wifi|ap|softap|br_ap)[0-9]*");
     }
 
+    // Return true if an interface to a network, one that is up, has a usable address: not the phone's own loopback and no
+    // connection to a single other end. A failed lookup returns false.
     static boolean available() {
         try {
             Enumeration<NetworkInterface> all = NetworkInterface.getNetworkInterfaces();

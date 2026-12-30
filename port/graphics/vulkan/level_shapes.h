@@ -50,7 +50,7 @@ static int port_vk_level_limit;          /* the most now: port_vk_level_most, or
    0 where the software path has it */
 static int port_vk_pass_record(struct port_level_pass const *pass, struct port_vk_shape_record *out)
 {
-	struct port_pixel_state pixel, reduced;
+	struct port_pixel_state pixel;
 	struct port_vk_shape_record record;
 	DWORD mask = D3D__RenderState[D3DRS_COLORWRITEENABLE];
 	/* The render state selects channels by the low bit of each byte. Draws supply whole byte masks. */
@@ -62,11 +62,7 @@ static int port_vk_pass_record(struct port_level_pass const *pass, struct port_v
 	/* (blue alone is only ever written into the depth buffer) */
 	stencils = port_vk_writes_stencils(&pixel, write);
 	if (depth_only)
-	{
-		port_vk_reduce(&pixel, &reduced);
-		pixel = reduced;
-	}
-	memset(&record, 0, sizeof(record));
+		port_vk_reduce(&pixel);
 	port_vk_key_of(&pixel, !depth_only, &record.shape);
 	/* In the lighter way 1 means that the shader converts the depth. A draw with its depth on w needs that where the
 	   depth buffer has no floats, as such a buffer never holds the depth on w (as port_vk_draw_depth finds it) */
@@ -104,9 +100,12 @@ static int port_vk_pass_record(struct port_level_pass const *pass, struct port_v
    standing in; one that is there counts as used from here on */
 static int port_vk_pass_there(struct port_vk_shape_record const *record)
 {
+	uint32_t const hash = port_vk_key_hash(&record->shape, sizeof(record->shape));
 	int i;
 	for (i = 0; i < port_vk_pipeline_count; i++)
-		if (!memcmp(&port_vk_shaders[port_vk_pipeline_table[i].key.shader].key, &record->shape, sizeof(record->shape)))
+	{
+		int const shader = port_vk_pipeline_table[i].key.shader;
+		if (port_vk_shader_hashes[shader] == hash && !memcmp(&port_vk_shaders[shader].key, &record->shape, sizeof(record->shape)))
 		{
 			struct port_vulkan_pipeline_key key = port_vk_pipeline_table[i].key;
 			key.shader = 0;
@@ -119,6 +118,7 @@ static int port_vk_pass_there(struct port_vk_shape_record const *record)
 				return 1;
 			}
 		}
+	}
 	return 0;
 }
 

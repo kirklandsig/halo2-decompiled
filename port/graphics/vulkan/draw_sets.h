@@ -81,7 +81,9 @@ static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct 
 	static float const bytes[4] = { 255.0f, 255.0f, 255.0f, 255.0f };
 	DWORD matrices[PORT_TEXTURE_STAGES][4];
 	int have_matrices = 0, k;
-	memset(uniforms, 0, PORT_VULKAN_UNIFORM_SLOT);
+	/* Only unused bump matrices need clearing. Every other field in
+	   the base block is assigned below. */
+	memset(uniforms + 4 * PORT_U_PUSH, 0, PORT_TEXTURE_STAGES * 4 * sizeof(float));
 	for (k = 0; k < 8; k++)
 	{
 		port_vk_word_color(pixel->definition.PSConstant0[k], uniforms + 4 * (PORT_U_C0 + k));
@@ -165,6 +167,13 @@ static int port_vk_nothing_ready(void)
 static float port_vk_uniforms[2][PORT_VULKAN_UNIFORM_SLOT / sizeof(float)] __attribute__((aligned(64)));
 static int port_vk_uniforms_now;
 
+/* Only stippled shapes declare the extra rows. The rest of a slot is
+   alignment padding. Joined draws always have the same shader. */
+static size_t port_vk_uniform_size(int stipple)
+{
+	return 16 * (PORT_U_VECTORS + (stipple ? PORT_U_STIPPLE_VECTORS : 0));
+}
+
 /* Fills one request to update a descriptor binding. The caller submits the
    request with vkUpdateDescriptorSets. */
 static void port_vk_set_writes(VkWriteDescriptorSet *write, VkDescriptorSet set, uint32_t binding, VkFlags type,
@@ -190,7 +199,7 @@ static void port_vk_set_writes(VkWriteDescriptorSet *write, VkDescriptorSet set,
    slot, the corners' buffer, the target's color and the depth.
    Returns 1, or 0 where the driver gave no set. The slot is then not taken. */
 static int port_vk_pixel_set(struct port_vulkan_texture *const textures[], VkSampler const samplers[], VkImageView target,
-	VkImageView depth, VkDescriptorSet *set)
+	VkImageView depth, size_t bytes, VkDescriptorSet *set)
 {
 	uint32_t const slot = PORT_VK_PART * PORT_VULKAN_UNIFORM_SLOTS + port_vk_uniform_used;
 	VkDescriptorSet *kept = &port_vk_slot_sets[PORT_VK_PART][port_vk_uniform_used];
@@ -225,8 +234,7 @@ static int port_vk_pixel_set(struct port_vulkan_texture *const textures[], VkSam
 			&buffers[1]);
 	}
 	*set = *kept;
-	memcpy(port_vk_uniform_bytes + (size_t)slot * PORT_VULKAN_UNIFORM_SLOT, port_vk_uniforms[port_vk_uniforms_now],
-		PORT_VULKAN_UNIFORM_SLOT);
+	memcpy(port_vk_uniform_bytes + (size_t)slot * PORT_VULKAN_UNIFORM_SLOT, port_vk_uniforms[port_vk_uniforms_now], bytes);
 	/* Shader blending reads color and the early depth test reads depth.
 	   Both use the pass's general layout. A depth-only pass supplies neither input. */
 	memset(attachments, 0, sizeof(attachments));

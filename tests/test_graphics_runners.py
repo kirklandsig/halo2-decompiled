@@ -1,8 +1,9 @@
-"""Check what the graphics tests make of small logs, without a Vulkan driver: their reports, the checks of shape lists and
-pipeline counts, and their runs of cards and caches.
+"""Check how the graphics test runners interpret small logs without a Vulkan driver.
 
-The checks of shapes and pipelines call the module shapes (port/graphics/shape_tests.py). The ones of cards and caches start
-at the fixture runners, which gives the modules of the card tests and of the code tests with nothing to compile."""
+The shape and pipeline checks use port/graphics/shape_tests.py (shapes).
+The runners fixture lets the card and cache tests check reports without
+compiling the test programs.
+"""
 
 import importlib.util
 import subprocess
@@ -118,18 +119,18 @@ def test_failures_keep_run_order():
 
 
 def level_row(**counts):
-    """A level's row of numbers as the test program's log has it: COUNTS by their names in LevelCounts, 0 for all others."""
+    """Return a log row in LevelCounts order, filling unspecified counts with zero."""
     return list(shapes.LevelCounts(**dict(dict.fromkeys(shapes.LevelCounts._fields, 0), **counts)))
 
 
-# What a level's row has when all went well: at the level's first visit, and when it is come back to.
+# Expected counts on the first visit to a level and on the return visit.
 FIRST_VISIT = dict(loaded=1, passes=62, listed=62, made_ahead=62, ready=62, taken=28, wait_ms=10, temporary=49,
                    before_wait=1)
 RETURN = dict(loaded=8, passes=62, listed=111, made_ahead=111, ready=111, taken=49, wait_ms=12)
 
 
 def test_return_to_first_level():
-    """Each count except loaded, wait_ms and before_wait has to be the expected one."""
+    """Check that only loaded, wait_ms and before_wait may vary on a return visit."""
     row = level_row(**RETURN)
     assert shapes.level_return_ready(row)
     assert not shapes.level_return_ready(row[:10])
@@ -163,6 +164,13 @@ def test_level_counts_and_exact_lists():
 
 
 def test_memory_ignores_revisit_and_requires_samples():
+    """Check memory growth in MB since the third level.
+
+    With pipeline releases, use the peak on later levels (140 - 100).
+    With all pipelines kept, use the last new level (350 - 100).
+    Both runs need a sample for the return visit, but its value (999)
+    does not enter either calculation.
+    """
     wrong, check = shapes.check_runs({})
     got = {"ahead": {"memory": [0, 0, 100, 110, 140, 103, 98, 999]},
            "off": {"memory": [0, 0, 100, 200, 500, 300, 350, 999]}}

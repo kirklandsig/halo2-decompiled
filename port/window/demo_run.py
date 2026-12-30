@@ -84,6 +84,12 @@ def windows_run_asked(link):
     return seconds
 
 
+def windows_desktop_asked(words):
+    """Return whether these words of a link ask for the Windows program on a desktop of Wine's own (--windows-desktop,
+    alone or with =SIZE)."""
+    return any(word == WINDOWS_DESKTOP_OPTION or word.startswith(WINDOWS_DESKTOP_OPTION + "=") for word in words)
+
+
 def windows_game(out):
     """Find the PID of a process mapping an .exe from out/windows, or None.
     A game on Wine's desktop may run outside the link's process tree."""
@@ -147,8 +153,7 @@ class LinkRun:
     def __init__(self, command, tree, env, out, state, window, images):
         self.out, self.state, self.window, self.images = out, state, window, images
         self.waiting = list(images)     # the programs whose windows have said nothing yet
-        self.desktop = any(word == WINDOWS_DESKTOP_OPTION or word.startswith(WINDOWS_DESKTOP_OPTION + "=")
-                           for word in command)
+        self.desktop = windows_desktop_asked(command)
         self.began = time.time()
         self.link = subprocess.Popen(command, cwd=tree, env=env, start_new_session=True)
         self.handled = 0                # the interrupts so far

@@ -3,8 +3,9 @@
 
    states.py gives this file to port/link.py in the place of the port's
    start-up, which it includes as it is; nothing here is in the port's own
-   program, and with HALO2_PORT_CHECKS_STATES unset nothing here does
-   anything. The linker puts functions of this file in front of the game's.
+   program. HALO2_PORT_CHECKS_STATES is the path of the file that the lines
+   go to, and with it unset nothing here does anything. The linker puts
+   functions of this file in front of the game's.
    states.py reads their names out of this file (the __wrap_ names and those
    given to STATES_OWN_SEED), and states_windows.py does the linker's part
    for a Windows program. They are, by their names in this file:
@@ -352,11 +353,11 @@ void states_voice_curves(long object_index, long tag_index, s_sound_animation_cu
 		states_real_voice_curves(object_index, tag_index, curves, time);
 }
 
-/* Gives the second seed a value of its own for as long as this object lives, and then puts the old one back.
-   STATES_OWN_SEED
-   makes a function in front of one of the game's that holds such an object for the length of the call. Its symbol is
-   the
-   game's function by its name for the linker, and its part is the number for states_seed. */
+/* Gives the second seed a value of its own for as long as this object lives, and then puts the old one back. STATES_OWN_SEED
+   makes a function in front of one of the game's that holds such an object for the length of the call. Its symbol is the
+   game's function by its name for the linker, and its part is the number for states_seed: that of the animation, the unit,
+   the player or the sound that the call is about, else 1 for the effects, 2 to 4 for the particles and 5 for the marks on
+   the ground. */
 struct states_own_seed
 {
 	dword before;
@@ -406,23 +407,24 @@ STATES_OWN_SEED(long, effect_from_impact, "?effect_new_from_impact@@YIJPBTpoint3
 	(point3f const *point, vector3f const *direction, vector3f const *normal, long tag, long mode, long deterministic),
 	(point, direction, normal, tag, mode, deterministic), 1)
 STATES_OWN_SEED(long, effect_at_position, "?effect_start_at_object_position@@YIJJPBUs_effect_owner@@JMMPBTpoint3f@@PBTvector3f@@@Z",
-	(long tag, struct s_effect_owner const *owner, long object, real a, real b, point3f const *origin, vector3f const *direction),
-	(tag, owner, object, a, b, origin, direction), 1)
+	(long tag, struct s_effect_owner const *owner, long object, real scale_a, real scale_b,
+		point3f const *tint_color, vector3f const *direction), (tag, owner, object, scale_a, scale_b, tint_color, direction), 1)
 STATES_OWN_SEED(long, effect_attachment, "?effect_new_as_object_attachment@@YIJJJJJF@Z",
 	(long object, long tag, long scale_a, long scale_b, short color), (object, tag, scale_a, scale_b, color), 1)
 STATES_OWN_SEED(void, effect_at_marker, "?effect_start_at_named_marker@@YIXPBUs_effect_owner@@JJMJFMPBTpoint3f@@PBTvector3f@@@Z",
-	(struct s_effect_owner const *owner, long object, long marker, real a, long tag, short node, real b, point3f const *origin,
-		vector3f const *direction), (owner, object, marker, a, tag, node, b, origin, direction), 1)
+	(struct s_effect_owner const *owner, long object, long marker_name, real scale_a, long tag, short node, real scale_b,
+		point3f const *tint_color, vector3f const *direction),
+	(owner, object, marker_name, scale_a, tag, node, scale_b, tint_color, direction), 1)
 STATES_OWN_SEED(void, effect_on_node,
 	"?effect_new_on_object_node@@YIXPBUs_effect_owner@@MJJFFPAUs_effect_marker@@MPBTpoint3f@@PBTvector3f@@_N@Z",
-	(struct s_effect_owner const *owner, real a, long tag, long object, short node, short count, struct s_effect_marker *markers,
-		real b, point3f const *origin, vector3f const *direction, bool follows),
-	(owner, a, tag, object, node, count, markers, b, origin, direction, follows), 1)
+	(struct s_effect_owner const *owner, real scale_a, long tag, long object, short node, short count,
+		struct s_effect_marker *markers, real scale_b, point3f const *tint_color, vector3f const *direction, bool follows),
+	(owner, scale_a, tag, object, node, count, markers, scale_b, tint_color, direction, follows), 1)
 STATES_OWN_SEED(void, effect_moving,
 	"?effect_new_at_markers_with_velocity@@YIXPBUs_effect_owner@@PBTvector3f@@JPAUs_effect_marker@@JJMMPBTpoint3f@@1J@Z",
 	(struct s_effect_owner const *owner, vector3f const *velocity, long count, struct s_effect_marker *markers, long tag,
-		long object, real a, real b, point3f const *origin, vector3f const *direction, long mode),
-	(owner, velocity, count, markers, tag, object, a, b, origin, direction, mode), 1)
+		long marker_name, real scale_a, real scale_b, point3f const *tint_color, vector3f const *direction, long mode),
+	(owner, velocity, count, markers, tag, marker_name, scale_a, scale_b, tint_color, direction, mode), 1)
 STATES_OWN_SEED(void, effect_at_markers, "?effect_new_at_markers@@YIXPBUs_effect_owner@@JPAUs_effect_marker@@JJ@Z",
 	(struct s_effect_owner const *owner, long count, struct s_effect_marker *markers, long mode, long tag),
 	(owner, count, markers, mode, tag), 1)
@@ -433,12 +435,13 @@ STATES_OWN_SEED(long, particles_new, "?particle_system_create@@YIJPAUs_effect_pa
 	(definition, effect, tag, index, event), 2)
 STATES_OWN_SEED(void, particles_emitted,
 	"?particle_system_emit_at_transform@@YIXPAUs_particle_system_datum@@PAUs_particle_system_spawn@@PBUtransform4x3f@@_N@Z",
-	(struct s_particle_system_datum *system, struct s_particle_system_spawn *spawn, transform4x3f const *place, bool flag),
-	(system, spawn, place, flag), 3)
+	(struct s_particle_system_datum *system, struct s_particle_system_spawn *spawn, transform4x3f const *place,
+		bool for_first_person), (system, spawn, place, for_first_person), 3)
 STATES_OWN_SEED(void __stdcall, particles_tick, "?particle_systems_advance_roots@@YGXM@Z", (real dt), (dt), 4)
 STATES_OWN_SEED(void, decal, "?decal_place_at_point@@YIXPBTpoint3f@@PAUs_effect_source@@JPBTvector3f@@M_NJJ@Z",
-	(point3f const *point, struct s_effect_source *source, long tag, vector3f const *direction, real radius, bool deterministic,
-		long a, long b), (point, source, tag, direction, radius, deterministic, a, b), 5)
+	(point3f const *point, struct s_effect_source *source, long tag, vector3f const *trace_vector, real radius_scale,
+		bool deterministic, long sequence_index, long quad_points),
+	(point, source, tag, trace_vector, radius_scale, deterministic, sequence_index, quad_points), 5)
 
 static dword states_sum(dword sum, const void *data, long size)
 {
@@ -514,7 +517,7 @@ __attribute__((no_sanitize("address"))) static void states_find_pools(void)
 	for (long at = 0; at + (long)sizeof(s_record_pool) <= states_size() && states_pool_count < STATES_POOLS; at += 4)
 	{
 		s_record_pool *pool = (s_record_pool *)(states_memory() + at);
-		if (pool->signature != 0x64407440 || !pool->data || pool->size <= 0 || pool->size > 0x10000 ||
+		if (pool->signature != DATA_ARRAY_SIGNATURE || !pool->data || pool->size <= 0 || pool->size > 0x10000 ||
 			pool->maximum_count > 0x2000)
 			continue;
 		states_pools[states_pool_count++] = pool;
@@ -548,7 +551,8 @@ static long states_number_of(const char *name)
 	return text ? states_number(text) : 0;
 }
 
-/* the gamepads that play: what each holds in the tick after this one, or nothing (key NONE) */
+/* Gives each gamepad that plays what it holds in the tick after this one. The key is the first column of this tick's line,
+   from which states_hold works it out. With the key NONE each of them lets everything go. */
 static void states_play(long key)
 {
 	static long pads = -1;
@@ -627,7 +631,7 @@ static void states_put_objects(void)
 	static bool aimed[4];
 	for (long i = 0; i < 4; i++)
 	{
-		bool aims = camera_get_view_type(i) <= 1;
+		bool aims = camera_get_view_type(i) <= _camera_view_following;
 		if (aims && aimed[i])
 			cameras = states_sum(cameras, &g_camera_observer_cameras[i].view.position, sizeof(point3f));
 		aimed[i] = aims;

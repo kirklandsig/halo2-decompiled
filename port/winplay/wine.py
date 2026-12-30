@@ -21,9 +21,10 @@ FILE_CHANNEL = "+file"          # Wine's debug channel for the file trace; nothi
 NEW_THREADS_SETTING = "HALO2_PORT_WINDOWS_NEW_THREADS"      # the start-up writes a line for each thread that begins or ends
 LOADER_SETTING = "HALO2_PORT_XBE"       # the player's own executable, for port/library's loader
 ADDR_NO_RANDOMIZE = 0x0040000
-# the game's network ports; port/online adds a base to each. A base below the ports a Linux host gives out by itself
+# The game's network ports; port/online adds a base to each. The harness has PORT_BASE_COUNT bases to choose from, the first
+# PORT_BASE_FIRST and each PORT_BASE_STEP after the one before. All their ports are below those a Linux host gives out by itself
 PORT_BASE_SETTING, PORT_NUMBERS = "PORT_ONLINE_PORT_BASE", range(1000, 1007)
-PORT_BASE_FIRST, PORT_BASE_STEP, PORT_BASES = 21000, 10, 900
+PORT_BASE_FIRST, PORT_BASE_STEP, PORT_BASE_COUNT = 21000, 10, 900
 
 
 # ---- the prefix
@@ -101,8 +102,9 @@ def server_running(prefix):
 
 
 def delete_prefix(prefix, wait=60):
-    """The harness's prefix deleted: (True, its megabytes) or (False, why not). Wine's server ends by itself a few seconds
-    after its last program; that is waited for, and no server is ever stopped from here."""
+    """Delete the harness's prefix and the folders Wine's server had for it. Return (True, its megabytes) or (False, why not).
+    The megabytes are 0.0 when there was no prefix, or only an empty folder. Wine's server ends by itself a few seconds after
+    its last program; that is waited for, WAIT seconds at most, and no server is ever stopped from here."""
     real = os.path.realpath(prefix)
     if not os.path.isdir(real):
         return True, 0.0
@@ -176,7 +178,7 @@ def wine_environment(prefix, debug="-all"):
 
 
 def wine_channels(args):
-    """The debug channels asked for, and the file trace's."""
+    """Wine's debug channels for a run: those of --wine-debug, and with --trace-files the file channel too."""
     if args.trace and FILE_CHANNEL not in args.wine_debug.split(","):
         return args.wine_debug + "," + FILE_CHANNEL
     return args.wine_debug
@@ -186,8 +188,8 @@ def port_base():
     """Return a base for the game's network ports whose ports are all free on this computer at the moment, or
     PORT_BASE_FIRST if no base is free. A second copy of the port with the same base can neither host nor see a game.
     Where the search begins goes by the process, since two runs started together find the same ports free."""
-    for k in range(PORT_BASES):
-        base, held = PORT_BASE_FIRST + PORT_BASE_STEP * ((os.getpid() + k) % PORT_BASES), []
+    for k in range(PORT_BASE_COUNT):
+        base, held = PORT_BASE_FIRST + PORT_BASE_STEP * ((os.getpid() + k) % PORT_BASE_COUNT), []
         try:
             for port in PORT_NUMBERS:
                 held.append(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
@@ -202,16 +204,17 @@ def port_base():
 
 
 def run_environment(args, prefix, root, script, frame_file, side=None):
-    """The program's environment: Wine's, and the port's settings with every host path spelled for Wine's drive Z:. ROOT: the
-    folder of the run's writable drives; SIDE (--xbe-beside): the run's drive d:, where the loader has to find the executable
-    by itself, so that its setting is left out."""
+    """The program's environment: Wine's, and the port's settings with every host path spelled for Wine's drive Z:. The
+    settings of --env win over the harness's own. A base for the network ports is chosen only when neither --env nor the
+    caller's environment gives one. ROOT: the folder of the run's writable drives; SIDE (--xbe-beside): the run's drive d:,
+    where the loader has to find the executable by itself, so that its setting is left out."""
     env = wine_environment(prefix, wine_channels(args))
     env.update({"HALO2_PORT_ROOT": wine_path(root), "HALO2_PORT_WINDOWS_SECONDS": "%d" % max(1, int(round(args.seconds)))})
     if args.data:
         env["HALO2_PORT_DRIVE_D"] = wine_path(side or args.data)
     if args.xbe and not side:
         env[LOADER_SETTING] = wine_path(args.xbe)
-    if getattr(args, "new_threads", False):
+    if args.new_threads:
         env[NEW_THREADS_SETTING] = "1"
     if args.graphics == "vulkan":
         env["HALO2_PORT_GRAPHICS"] = "vulkan"
@@ -228,8 +231,9 @@ def run_environment(args, prefix, root, script, frame_file, side=None):
 
 
 def no_randomisation():
-    """In the program's process, before Wine starts: the host's address randomization off, so that two runs have their memory
-    at the same addresses. personality(0xffffffff) only asks for the present flags and changes nothing."""
+    """Turn the host's address randomization off for this process, so that two runs have their memory at the same addresses.
+    Give it to Popen as preexec_fn: it then runs in the program's process, before Wine starts. If the host refuses, nothing
+    changes and nothing is said. personality(0xffffffff) only asks for the present flags and changes nothing."""
     try:
         libc = ctypes.CDLL(None, use_errno=True)
         persona = libc.personality(0xffffffff)

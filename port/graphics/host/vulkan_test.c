@@ -453,7 +453,12 @@ static void test_draws(void)
 	float uniforms[PORT_VULKAN_UNIFORM_SLOT / sizeof(float)];
 	DWORD words[PORT_TEXTURE_STAGES][4];
 	int i;
+	float other[PORT_VULKAN_UNIFORM_SLOT / sizeof(float)];
+	memset(uniforms, 0x55, sizeof(uniforms));
+	memset(other, 0xaa, sizeof(other));
 	port_vk_pixel_uniforms(&pixel, NULL, uniforms);
+	port_vk_pixel_uniforms(&pixel, NULL, other);
+	test_check("no prior draw changes the constants compared for joining", !memcmp(uniforms, other, port_vk_uniform_size(0)));
 	test_check("no bump stages need no matrix", !pushes);
 	pixel.texture_modes[1] = pixel.texture_modes[3] = PORT_MODE_BUMP;
 	port_vk_pixel_uniforms(&pixel, NULL, uniforms);
@@ -534,6 +539,9 @@ static void test_level_depth(void)
 	made &= port_vk_pass_record(&pass, &on_z);
 	test_check("a level's shapes with the depth on w convert it where the buffer has no floats",
 		made && on_w[0].shape.depth == 1 && on_w[1].shape.depth == 0 && on_z.shape.depth == 0);
+	test_check("current lighter shapes can be made ahead", port_vk_shapes_fits(&on_z.shape));
+	on_z.shape.light = 1;
+	test_check("old eight-vector shapes are skipped", !port_vk_shapes_fits(&on_z.shape));
 	port_vk_light = 0;
 	port_graphics.depth_target = NULL;
 	D3D__RenderState[D3DRS_COLORWRITEENABLE] = D3D__RenderState[D3DRS_ZENABLE] = 0;
@@ -567,10 +575,46 @@ static void test_draw_depth(void)
 	port_vk_depth_format = 0;
 }
 
+/* Check how the pixel program selects fields, independently of the
+   writer and the vertex shader checked together by corners_test. */
+static void test_light_inputs(void)
+{
+	struct port_shader_key key = { 0 };
+	struct port_light_layout layout = port_light_layout(&key);
+	test_check("without a program only the vertex color follows position",
+		layout.vectors == 2 && layout.input[0] == PORT_LIGHT_COLOR);
+	key.program = key.fog = 1;
+	key.final_abcd = PORT_REG_FOG;
+	key.final_efg = 5;   /* flags, not a specular input */
+	test_check("fog RGB is a constant", port_light_layout(&key).vectors == 1);
+	key.final_abcd = PORT_REG_V1R0;
+	key.final_efg = (16 | PORT_REG_FOG) << 8;
+	layout = port_light_layout(&key);
+	test_check("the final sum needs specular and G takes fog alpha", layout.vectors == 3 &&
+		layout.input[0] == PORT_LIGHT_SPECULAR && layout.input[1] == PORT_LIGHT_FOG);
+	key.fog = 0;
+	test_check("disabled fog has no corner field", port_light_layout(&key).vectors == 2);
+	key.final_abcd = key.final_efg = 0;
+	key.combiners = 1;
+	key.stage_rgb_in[0] = PORT_REG_V0;
+	key.stage_alpha_in[0] = PORT_REG_V1 | 16;
+	key.modes[0] = PORT_MODE_FLAT;
+	key.modes[1] = PORT_MODE_DOT;
+	key.modes[2] = PORT_MODE_COORDINATES;
+	layout = port_light_layout(&key);
+	test_check("both halves and unsampled coordinates and dot products", layout.vectors == 5 &&
+		layout.input[0] == PORT_LIGHT_COLOR && layout.input[1] == PORT_LIGHT_SPECULAR &&
+		layout.input[2] == PORT_LIGHT_TEXTURE + 1 && layout.input[3] == PORT_LIGHT_TEXTURE + 2);
+	key.reads = 1;
+	test_check("a flat stage needs coordinates when sampled", port_light_layout(&key).vectors == 6);
+}
+
 /* Compare all three corners with the old rule, rounding the assembled coordinates a second time.
    Include half steps, the origin, and both sides of the backend's rounding limit. */
 static void test_light_places(void)
 {
+	struct port_shader_key const key = { 0 };
+	struct port_vk_light_writer const writer = port_vk_light_writer(&key);
 	struct port_pixel_state pixel = { .depth = D3DZB_USEW, .depth_far = 100 };
 	struct port_triangle triangle = { .w = { 2, 3, 7 } };
 	struct port_vk_corners from;
@@ -593,9 +637,9 @@ static void test_light_places(void)
 			b[k] = port_vk_on_step(b[k]) / PORT_HOST_VIEWPORT_HALF;
 		}
 		port_vk_corners_of_triangle(&triangle, &from);
-		port_vk_record_light(&pixel, &from, made);
-		port_vk_light_store(&from, _mm_loadu_ps(a), _mm_loadu_ps(b), port_vk_light_depths(&pixel, &from), from.w, twice);
-		same &= !memcmp(made, twice, sizeof(made));
+		port_vk_record_light(&pixel, &from, &writer, made, made);
+		port_vk_light_store(&from, _mm_loadu_ps(a), _mm_loadu_ps(b), port_vk_light_depths(&pixel, &from), from.w, &writer, twice);
+		same &= !memcmp(made, twice, 3 * writer.step * sizeof(float));
 	}
 	test_check("light corners keep the same words without a second rounding", same);
 }
@@ -604,18 +648,20 @@ static void test_light_places(void)
    slots, and only the six corners made by the cut are already finished. */
 static void test_chip_numbers(void)
 {
+	struct port_shader_key const key = { 0 };
+	struct port_vk_light_writer const writer = port_vk_light_writer(&key);
 	struct port_pixel_state const pixel = { .depth = PORT_VK_DEPTH_W, .depth_far = 10 };
 	struct port_vertex_out const v[] = { { .w = 3 }, { .w = 3 }, { .w = 3 }, { .w = 7 }, { .w = 12 } };
 	unsigned const places[][3] = { {0,1,2}, {0,1,3}, {1,3,4} };
 	float data[11 * PORT_PIXEL_CORNER_FLOATS];
 	uint32_t numbers[12];
-	struct port_vk_light_out out = { data, 2, 13, numbers, numbers + 12 };
+	struct port_vk_light_out out = { data, 2, 13, numbers, numbers + 12, &writer };
 	port_vk_corner_mode = PORT_VK_CHIP;
 	unsigned done = port_vk_record_lights(&pixel, NULL, v, 5, places, 3, &out);
 	test_check("one raw vertex serves both equal and unequal w at a nonzero base",
 		done == 3 && out.next == 13 && out.numbers == numbers + 12 && numbers[0] == 2 &&
 		numbers[3] == (2 | PORT_VK_CORNER_USE_W) && numbers[5] == (5 | PORT_VK_CORNER_USE_W) &&
-		data[PORT_PIXEL_CORNER_OVER_W] == 1.0f / 3.0f);
+		data[2] == 1.0f / 3.0f);
 	int cut = done == 3;
 	for (unsigned i = 0; i < 6 && cut; i++)
 		cut = numbers[6 + i] == ((7 + i) | PORT_VK_CORNER_FINISHED);
@@ -626,14 +672,14 @@ static void test_chip_numbers(void)
 	unsigned const sparse[][3] = { {0,1,2}, {1,3,4}, {0,1,3} };
 	float small[15 * PORT_PIXEL_CORNER_FLOATS];
 	uint32_t scattered[15];
-	out = (struct port_vk_light_out){ small, 0, 15, scattered, scattered + 15 };
+	out = (struct port_vk_light_out){ small, 0, 15, scattered, scattered + 15, &writer };
 	struct port_vertex_out many[16] = { 0 };
 	memcpy(many, v, sizeof(v));
 	done = port_vk_record_lights(&pixel, NULL, many, 16, sparse, 3, &out);
 	test_check("a group of four depths can straddle six finished corners",
 		done == 3 && out.next == 10 && scattered[9] == PORT_VK_CORNER_USE_W &&
 		scattered[11] == (9 | PORT_VK_CORNER_USE_W) &&
-		small[9 * PORT_PIXEL_CORNER_FLOATS + PORT_PIXEL_CORNER_OVER_W] == 1.0f / 7.0f);
+		small[9 * writer.step + 2] == 1.0f / 7.0f);
 	port_vk_corner_mode = PORT_VK_OWN;
 }
 
@@ -668,6 +714,8 @@ static void test_light_z(void)
    With depth on w only the exact writer keeps the original w in the recorded corners. */
 static void test_equal_w(void)
 {
+	struct port_shader_key const key = { 0 };
+	struct port_vk_light_writer const writer = port_vk_light_writer(&key);
 	struct port_triangle triangle = { .x = { 0, 1, 0 }, .y = { 0, 0, 1 }, .w = { 2, 2, 2 } };
 	struct port_pixel_state pixel = { .depth = D3DZB_USEW, .depth_far = 10 };
 	float exact[PORT_PIXEL_TRIANGLE_FLOATS] = { 0 }, light[PORT_VULKAN_LIGHT_FLOATS];
@@ -682,7 +730,7 @@ static void test_equal_w(void)
 		exact[PORT_PIXEL_RECORD + PORT_PIXEL_RECORD_THROUGH_W] == 0);
 	port_vk_corners_of_triangle(&triangle, &from);
 	test_check("only the exact writer keeps equal w for depth on w",
-		port_vk_record_light(&pixel, &from, light) == PORT_VK_WITHIN &&
+		port_vk_record_light(&pixel, &from, &writer, light, light) == PORT_VK_WITHIN &&
 		exact[PORT_PIXEL_CORNER_W] == 2 && light[PORT_PIXEL_CORNER_W] == 1);
 
 	/* Depth on z leaves the decision to divide entirely to the three w values. */
@@ -1143,6 +1191,9 @@ static void test_worker_pipeline(void)
 	vkDestroyShaderModule = destroy_module;
 	test_check("a refused pipeline releases its module", !port_vk_shapes_make(&record) && modules_destroyed == 1);
 	test_check("a successful pipeline releases its module", port_vk_shapes_make(&record) == 2 && modules_destroyed == 2);
+	record.shape.light = PORT_LIGHT_VERSION;
+	test_check("a lighter pipeline made ahead releases both modules",
+		port_vk_shapes_make(&record) == 2 && modules_destroyed == 4);
 }
 
 /* Check when a shader's slot is freed and used again. A refusal is a table entry whose pipeline the driver did not
@@ -1609,6 +1660,7 @@ int main(void)
 	test_sampling();
 	test_level_depth();
 	test_draw_depth();
+	test_light_inputs();
 	test_light_places();
 	test_chip_numbers();
 	test_light_z();

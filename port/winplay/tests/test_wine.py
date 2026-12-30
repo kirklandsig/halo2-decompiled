@@ -1,4 +1,5 @@
-"""port/winplay/tests/test_wine.py: the Wine prefix, the network port and the player's own files."""
+"""port/winplay/tests/test_wine.py: checks of the harness's own Wine prefix (which folder may be one, where it is, how it is
+deleted), of the base for the game's network ports, and of the player's executable given with --xbe or --xbe-beside."""
 
 import json
 import os
@@ -109,10 +110,11 @@ def prefix_deleted():
 
 @check
 def port_base_of_its_own():
-    """Each run has a base for the game's network ports that no other program holds; one given by --env is left as it is."""
+    """The base chosen for the game's network ports is one of the harness's own, and a base is passed over while another
+    program holds one of its ports."""
     import socket
     base = wine.port_base()
-    assert wine.PORT_BASE_FIRST <= base < wine.PORT_BASE_FIRST + wine.PORT_BASE_STEP * wine.PORT_BASES, base
+    assert wine.PORT_BASE_FIRST <= base < wine.PORT_BASE_FIRST + wine.PORT_BASE_STEP * wine.PORT_BASE_COUNT, base
     held = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         held.bind(("", base + wine.PORT_NUMBERS[3]))
@@ -122,23 +124,29 @@ def port_base_of_its_own():
     return "a base with one of its ports held is passed over"
 
 
+def players_executable(stage):
+    """Write a made-up executable of the player's, whose name no report may have, and return its path."""
+    path = os.path.join(stage.dir, "players-own-program.bin")
+    with open(path, "wb") as f:
+        f.write(b"not an executable: a file of port/winplay/test.py's own\n")
+    return path
+
+
 @check
 def player_executable():
     """--xbe (or HALO2_PORT_XBE): the player's own executable reaches the run spelled for Wine's Z: drive, is found unchanged
     after it, and is never named in a report; the loader's line when it found no start-up values is read.
     The stand-in for Wine writes that line in its mode "no-values"."""
     path = os.path.join(ROOT, "port", "library", "startup.c")
-    lines = 0
+    loader_compared = False
     if os.path.isfile(path):
         with open(path) as f:
             text = f.read()
         assert run_summary.LOADER_MISSING_TEXT in text and 'getenv("%s")' % wine.LOADER_SETTING in text, \
             "port/library/startup.c no longer writes the line or reads the setting the harness knows"
-        lines = 1
+        loader_compared = True
     with Stage() as stage:
-        xbe = os.path.join(stage.dir, "players-own-program.bin")
-        with open(xbe, "wb") as f:
-            f.write(b"not an executable: a file of port/winplay/test.py's own\n")
+        xbe = players_executable(stage)
         status, out, err = capture(stage.argv("--dry-run", "--no-data", "--xbe", xbe), stage.env())
         assert status == 0, err
         assert "%s=(the player's executable)" % wine.LOADER_SETTING in out and "players-own-program" not in out, out
@@ -174,9 +182,9 @@ def player_executable():
         assert status == 0 and stage.report("plain")["summary"]["start-up values"] == "not asked for"
         assert "start-up values" not in stage.text("plain")
         status, out, err = capture(stage.argv("--no-data", "--xbe", os.path.join(stage.dir, "none")), stage.env())
-        assert status != 0 and "--xbe names no file" in err and "none" not in err.replace("names no", ""), err
-    return "4 runs, 1 dry run%s" % (", the loader's own line" if lines else " (port/library has no loader here: "
-                                                                     "its line not compared)")
+        assert status != 0 and "--xbe names no file" in err and "none" not in err, err
+    return "4 runs, 1 dry run%s" % (
+        ", the loader's own line" if loader_compared else " (port/library has no loader here: its line not compared)")
 
 
 @check
@@ -185,9 +193,7 @@ def executable_beside_the_data():
     loader's setting is not passed; the folder is gone after the run, the data and the executable are as they were, and no
     report names the executable."""
     with Stage() as stage:
-        xbe = os.path.join(stage.dir, "players-own-program.bin")
-        with open(xbe, "wb") as f:
-            f.write(b"not an executable: a file of port/winplay/test.py's own\n")
+        xbe = players_executable(stage)
         status, out, err = capture(stage.argv("--no-data", "--xbe", xbe, "--xbe-beside"), stage.env())
         assert status != 0 and "--xbe-beside needs the data" in err, err
         status, out, err = capture(stage.argv("--data", stage.data, "--xbe-beside"), stage.env())

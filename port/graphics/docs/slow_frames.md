@@ -50,28 +50,52 @@ lost time in the [Vulkan backend](vulkan.md#passes-commands-and-waits).
 
 ## Finishing corners
 
-The [lighter shaders](shaders.md#the-lighter-way) can finish the corners on
-the card. In a frame with 430 draws and 33,000 triangles, here is the cost
-of preparing the corner and number buffers on the processor.
+In the [lighter way](shaders.md#the-lighter-way) the processor runs the
+vertex programs, puts the triangles together and writes their corners for
+the card. This is what the game's thread did for one picture, the average of
+300 seconds of the campaign on a 32-bit PC, with a card that answers at once.
+A level's picture has about 35,000 triangles in a few hundred draws.
 
-| Choice | Vertices | Instructions per draw | Per triangle | Per vertex | Instructions per frame | Bytes written per frame |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `own` before the try-out | either count | 73 | 302 | 0 | 9,997,390 | 13,068,000 |
-| `chip` | 33,000 | 156 | 70 | 19 | 3,004,080 | 4,620,000 |
-| `chip` | 15,000 | 156 | 70 | 19 | 2,662,080 | 2,316,000 |
+| Work | `own`, ms | `chip`, ms |
+| --- | ---: | ---: |
+| The vertex programs' machine code | 1.7 | 1.7 |
+| Triangles put together (`port_assemble_named`) | 1.6 | 1.6 |
+| Corners written (`port_vk_light_batch`; the `port_vk_chip_` functions) | 1.2 | 1.2 |
+| Vertices read from the game's buffers (`port_stream_rows_fill`) | 1.0 | 1.1 |
+| The C library's copies and comparisons | 0.8 | 0.8 |
+| Everything, with the game itself | 13.2 | 13.4 |
 
-These are counts from Clang 18.1.3 for ARM64, with the port's vector
-headers and `--target=aarch64-linux-gnu -O3 -S -ffp-contract=off`. Follow
-the common path of `port_vk_draw_record` through `port_vk_light_alone`
-and `port_vk_record_light` for the old count, or `port_vk_chip_triangles`
-for the trial. Count the loop back edges too. Four vertices take 76
-instructions. Each draw here has whole groups of four, a list that fits in
-the current part and triangles with unequal positive w in range, no offset
-and depth clamping available. There are no cuts or merged draws.
+The same code takes 5% more or less from one run to the next, so compare two
+versions side by side, at the same moment, and look at a part that did not
+change: it shows how much is chance.
 
-Both write three four-byte numbers per triangle, even though `own` leaves
-them unread. Each 128-byte slot goes to one corner in `own` and one vertex
-in `chip`. A cut adds finished corners. A split draw can repeat some vertices.
-These figures exclude the game's vertex program, triangle assembly, the
-driver and the card's work. Only timing on the phone can tell how much
-of the frame time this saves.
+**Count bytes, not only instructions.** Most of the time for a corner goes
+into memory. A third fewer instructions with the same bytes changed almost
+nothing in the game. On a phone it matters twice, because the card reads the
+corners again from the same memory. That is why a corner holds only
+[what its draw reads](shaders.md#the-lighter-way): 32 bytes for most draws,
+of 128 for all inputs.
+
+Few draws need more. These are the 724 draws of the 11 test pictures with
+float depth:
+
+| Vectors in a corner | Bytes | Inputs after the place | Draws |
+| ---: | ---: | --- | ---: |
+| 1 | 16 | None | 1% |
+| 2 | 32 | The color, or one texture | 86% |
+| 3 | 48 | Color and texture or fog, or two textures | 11% |
+| 4 | 64 | Three | 1% |
+| 5 | 80 | Four | 1% |
+
+The time to write a picture's corners, measured alone: 35,000 triangles with
+33,000 vertices in 430 draws, into memory that is not in the cache, on a
+64-bit PC.
+
+| Way | One texture | Two | Four |
+| --- | ---: | ---: | ---: |
+| `own` | 3.4 MB, 0.7 ms | 5.0 MB, 1.0 ms | 8.4 MB, 1.3 ms |
+| `shared` | 1.5 MB, 0.6 ms | 2.0 MB, 0.6 ms | 3.1 MB, 0.7 ms |
+| `chip` | 1.5 MB, 0.5 ms | 2.0 MB, 0.5 ms | 3.1 MB, 0.7 ms |
+
+For draws of only two or three triangles the choice of the inputs, once a
+draw, costs more than the corners do.

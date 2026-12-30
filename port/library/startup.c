@@ -104,7 +104,9 @@ static int read_at(const struct port_disc_file *file, uint32_t offset, void *out
 
 /* Reads the executable's section table into *table, which has to be empty before.
    Returns 1, or 0 if the file is not one this loader can read: it has another length or signature, or a place in it
-   does not fit the headers, the file or the loaded program. The caller frees table->rows in both cases. */
+   does not fit the headers, the file or the loaded program. The caller frees table->rows in both cases.
+   The numbers added to header and row are offsets in bytes. image_header is held against the least size that an image
+   header has. */
 static int read_table(const struct port_disc_file *file, struct section_table *table)
 {
     unsigned char header[0x124];

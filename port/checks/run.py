@@ -245,7 +245,7 @@ def settings(address=False, undefined=None, pools=True, game_opt=None, threads=F
         if "promises" in undefined:
             link_args += ["--define", PROMISES_DEFINE]
         found["run"]["UBSAN_OPTIONS"] = UNDEFINED_RUN + ":log_path=LOG"
-    # "#" first: the driver does not say each word again at every call
+    # "+" adds the word behind it to each of the driver's calls. "#" first: the driver does not say each word again at every call
     found["override"] = "# " + " ".join("+" + w for w in words) if words else None
     found["link_args"] = link_args
     found["tag"] = ("t" if threads else "") + ("a" if address else "") + ("p" if address and pools else "") + \
@@ -266,16 +266,20 @@ def run_settings(found, folder):
     return ["%s=%s" % (name, value.replace("LOG", str(folder / "log"))) for name, value in sorted(found["run"].items())]
 
 
+def build_tag(args, found):
+    """The name of the build's folder under build/port: --tag, else checks- and the checkers' letters."""
+    return args.tag or "checks-" + found["tag"]
+
+
 def play_command(args, found, folder, rest):
-    """port/play/run.py's command for this run, and the run's name."""
-    tag = args.tag or "checks-" + found["tag"]
-    name = args.name or tag
-    cmd = [sys.executable, str(PLAY), "--tag", tag, "--name", name, "--jobs", str(args.jobs)]
+    """port/play/run.py's command for this run."""
+    tag = build_tag(args, found)
+    cmd = [sys.executable, str(PLAY), "--tag", tag, "--name", args.name or tag, "--jobs", str(args.jobs)]
     for a in found["link_args"]:
         cmd.append("--link-arg=" + a)
     for setting in run_settings(found, folder):
         cmd += ["--env", setting]
-    return cmd + list(rest), name
+    return cmd + list(rest)
 
 
 def command_environment(address, undefined, folder, threads=False):
@@ -320,10 +324,8 @@ def races_for_command(folder):
 
 
 def link_command(args, found):
-    tag = args.tag or "checks-" + found["tag"]
-    cmd = [sys.executable, str(LINK), "--compiler", "clang", "--tag", tag, "--jobs", str(args.jobs), "--reuse",
-           "--port-opt", "3"] + found["link_args"]
-    return cmd, tag
+    return [sys.executable, str(LINK), "--compiler", "clang", "--tag", build_tag(args, found), "--jobs", str(args.jobs),
+            "--reuse", "--port-opt", "3"] + found["link_args"]
 
 
 def command_line():
@@ -374,12 +376,9 @@ def main(argv=None):
     if args.command:
         folder, cmd = OUT / (args.name or "command"), rest
         env = command_environment(args.address, undefined, folder, args.threads)
-    elif args.build_only:
-        cmd, name = link_command(args, found)
-        folder = OUT / (args.name or name)
     else:
-        folder = OUT / (args.name or args.tag or "checks-" + found["tag"])
-        cmd, name = play_command(args, found, folder, rest)
+        folder = OUT / (args.name or build_tag(args, found))
+        cmd = link_command(args, found) if args.build_only else play_command(args, found, folder, rest)
     if args.dry_run:
         print("%s=%s" % (OVERRIDE_SETTING, env.get(OVERRIDE_SETTING, "(unset)")))
         print(" ".join(shlex.quote(c) for c in cmd))

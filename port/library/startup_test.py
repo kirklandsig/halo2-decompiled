@@ -23,6 +23,12 @@ POINTER = 0x46fbf0
 MESSAGE = b"Physics library start-up values were not found. Set HALO2_PORT_XBE.\n"
 # what port_startup_values_missing() answers: no such file; it does not open; not one the loader can read
 MISSING, CLOSED, UNREADABLE = "1", "2", "3"
+# where the header of the file has what read_table in startup.c reads, by its names there
+HEADERS, IMAGE, IMAGE_HEADER, COUNT, ADDRESS = 0x108, 0x10c, 0x110, 0x11c, 0x120
+BASE_PLACE = 0x104
+# where a row of the file's section table has what a row of SECTIONS lists: the columns of section_field
+VA, MEMORY, RAW, STORED = 4, 8, 12, 16
+ROW_BYTES = 56
 # A row for each section: its address, its size in memory, its place in the file and its size there.
 # They hold the pointer to the text, the text, the value at 0x445470 and the five values from 0x415440 on.
 # Virtual and file order deliberately differ. The text ends at the stored boundary.
@@ -32,24 +38,27 @@ SECTIONS = (
     (0x44546d, 20, 0x950, 20),
     (0x415438, 0x100, 0x1200, 0x100),
 )
+# where the file has the pointer to the text, and the text
+POINTER_PLACE = SECTIONS[0][2] + 4
+TEXT_PLACE = SECTIONS[1][2] + 5
 
 
 def section_field(row, column):
-    return TABLE + row * 56 + column
+    return TABLE + row * ROW_BYTES + column
 
 
 def make_fixture(path, *, words=(), size=FILE_SIZE, magic=b"XBEH", terminate=True):
     data = bytearray(0x1400)
     data[:4] = magic
-    for offset, value in ((0x104, BASE), (0x108, 0x400), (0x10c, 0x490000),
-                          (0x110, 0x178), (0x11c, len(SECTIONS)), (0x120, BASE + TABLE)):
+    for offset, value in ((BASE_PLACE, BASE), (HEADERS, 0x400), (IMAGE, 0x490000),
+                          (IMAGE_HEADER, 0x178), (COUNT, len(SECTIONS)), (ADDRESS, BASE + TABLE)):
         struct.pack_into("<I", data, offset, value)
     for index, (address, memory, offset, stored) in enumerate(SECTIONS):
         struct.pack_into("<5I", data, section_field(index, 0), 0, address, memory, offset, stored)
         data[offset:offset + stored] = bytes(1 + (address + i) % 233 for i in range(stored))
-    struct.pack_into("<I", data, 0x804, TEXT)
+    struct.pack_into("<I", data, POINTER_PLACE, TEXT)
     if terminate:
-        data[0xa80 + TEXT_LENGTH + 5] = 0
+        data[TEXT_PLACE + TEXT_LENGTH] = 0
     for offset, value in words:
         struct.pack_into("<I", data, offset, value)
     with path.open("wb") as stream:
@@ -115,30 +124,29 @@ def measure(binary, out):
             ("short header", dict(size=0x108)),
             ("short file past the last section", dict(size=FILE_SIZE - 1)),
             ("long file", dict(size=FILE_SIZE + 1)),
-            ("undersized headers", dict(words=[(0x108, 0x100)])),
-            ("undersized image header", dict(words=[(0x110, 0x124)])),
-            ("table inside image header", dict(words=[(0x120, BASE + 0x160)])),
-            ("table before image base", dict(words=[(0x120, BASE - 4)])),
-            ("table crossing header end", dict(words=[(0x108, TABLE + 4 * 56 - 1)])),
-            ("empty section table", dict(words=[(0x11c, 0)])),
-            ("section count overflow", dict(words=[(0x11c, 0xffffffff)])),
-            ("virtual image overflow", dict(words=[(0x10c, 0xffffffff)])),
-            ("virtual section outside image", dict(words=[(section_field(1, 4), 0xffffff00)])),
-            ("raw data in header", dict(words=[(section_field(1, 12), 0x100)])),
-            ("raw data outside file", dict(words=[(section_field(2, 12), FILE_SIZE - 19)])),
-            ("late fixed field crosses raw end", dict(words=[(section_field(2, 16), 6)])),
-            ("late fixed field crosses virtual end", dict(words=[(section_field(2, 8), 6)])),
-            ("fixed field outside sections", dict(words=[(section_field(3, 4), 0x416000)])),
-            ("pointer crosses section end", dict(words=[(section_field(0, 16), 7)])),
-            ("text address in a gap", dict(words=[(0x804, TEXT - 6)])),
-            ("text address at virtual end", dict(words=[(0x804, TEXT + TEXT_LENGTH + 1)])),
-            ("ambiguous text address", dict(words=[(0x11c, 5), (section_field(4, 4), TEXT),
-                                                   (section_field(4, 8), 1)])),
-            ("overlap inside text span", dict(words=[(0x11c, 5), (section_field(4, 4), TEXT + 16),
-                                                     (section_field(4, 8), 1)])),
+            ("undersized headers", dict(words=[(HEADERS, 0x100)])),
+            ("undersized image header", dict(words=[(IMAGE_HEADER, 0x124)])),
+            ("table inside image header", dict(words=[(ADDRESS, BASE + 0x160)])),
+            ("table before image base", dict(words=[(ADDRESS, BASE - 4)])),
+            ("table crossing header end", dict(words=[(HEADERS, TABLE + len(SECTIONS) * ROW_BYTES - 1)])),
+            ("empty section table", dict(words=[(COUNT, 0)])),
+            ("section count overflow", dict(words=[(COUNT, 0xffffffff)])),
+            ("virtual image overflow", dict(words=[(IMAGE, 0xffffffff)])),
+            ("virtual section outside image", dict(words=[(section_field(1, VA), 0xffffff00)])),
+            ("raw data in header", dict(words=[(section_field(1, RAW), 0x100)])),
+            ("raw data outside file", dict(words=[(section_field(2, RAW), FILE_SIZE - 19)])),
+            ("late fixed field crosses raw end", dict(words=[(section_field(2, STORED), 6)])),
+            ("late fixed field crosses virtual end", dict(words=[(section_field(2, MEMORY), 6)])),
+            ("fixed field outside sections", dict(words=[(section_field(3, VA), 0x416000)])),
+            ("pointer crosses section end", dict(words=[(section_field(0, STORED), 7)])),
+            ("text address in a gap", dict(words=[(POINTER_PLACE, TEXT - 6)])),
+            ("text address at virtual end", dict(words=[(POINTER_PLACE, TEXT + TEXT_LENGTH + 1)])),
+            ("ambiguous text address", dict(words=[(COUNT, 5), (section_field(4, VA), TEXT), (section_field(4, MEMORY), 1)])),
+            ("overlap inside text span", dict(words=[(COUNT, 5), (section_field(4, VA), TEXT + 16),
+                                                     (section_field(4, MEMORY), 1)])),
             ("unterminated text", dict(terminate=False)),
-            ("terminator outside stored data", dict(words=[(section_field(1, 16), TEXT_LENGTH + 5)])),
-            ("terminator outside virtual data", dict(words=[(section_field(1, 8), TEXT_LENGTH + 5)])),
+            ("terminator outside stored data", dict(words=[(section_field(1, STORED), TEXT_LENGTH + 5)])),
+            ("terminator outside virtual data", dict(words=[(section_field(1, MEMORY), TEXT_LENGTH + 5)])),
         )
         for label, changes in cases:
             make_fixture(selected, **changes)

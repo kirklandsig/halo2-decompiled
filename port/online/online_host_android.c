@@ -42,9 +42,10 @@ const unsigned char *port_net_host_broadcast_fallback(void)
 
 /* ---- the game's sockets ---- */
 
-/* The app can run another game in this process. Its atexit runs at the
-   end of each game. Give back even the reservation on port 1003 and any
-   endpoints still open when the player closed the game in a match. */
+/* Track up to PORT_NET_WAIT_MAX open sockets, as many as one wait can take.
+   The app's own atexit (port_app_atexit) runs the cleanup after each game.
+   Release the socket that reserves the port set (base plus 1003) and
+   any sockets left open in a match so the next game can use them. */
 static int port_net_open[PORT_NET_WAIT_MAX];
 static int port_net_open_count;
 
@@ -98,7 +99,9 @@ int PORT_NET_CALL port_net_connect(int s, const struct port_net_address *address
 	return port_net_fail(PORT_NET_ERROR_UNREACHABLE);
 }
 
-/* A send can lose its Wi-Fi source between the worker's checks.
+/* Return 1 if the send error means the source address or its interface
+   is unavailable. Wi-Fi can disappear between checks by the worker,
+   the thread in online_host_cards.c that lists network interfaces.
    Let port_send_to_peer treat that datagram as lost. */
 int port_net_source_lost(int detail)
 {
@@ -107,14 +110,15 @@ int port_net_source_lost(int detail)
 
 /* ---- datagrams ---- */
 
-/* A peer remembered from another network can outlive the route to it.
-   Check the current subnet even for replies and those remembered peers.
-   During a match the title address can still be the old one. */
+/* Return the phone's address on the destination's subnet, loopback for
+   127.0.0.1, or NULL if neither applies. Check even replies against
+   the current cards. A remembered peer and the game's title address
+   can still belong to the previous network. */
 static const unsigned char *port_net_local_source(const unsigned char *destination)
 {
 	static const unsigned char loopback[] = { 127, 0, 0, 1 };
 	const struct port_net_card_list *list;
-	int i, k;
+	int i;
 	/* The game's two loopback endpoints talk to each other on this
 	   phone. Never advertise loopback as a way for other players. */
 	if (!memcmp(destination, loopback, 4))
@@ -123,10 +127,7 @@ static const unsigned char *port_net_local_source(const unsigned char *destinati
 	for (i = 0; i < list->count; i++)
 	{
 		const struct port_net_card *card = &list->cards[i];
-		for (k = 0; k < 4; k++)
-			if ((destination[k] ^ card->address[k]) & card->mask[k])
-				break;
-		if (k == 4)
+		if (port_net_same_subnet(destination, card->address, card->mask))
 			return card->address;
 	}
 	return NULL;
@@ -172,10 +173,9 @@ int port_net_host_way_to(const unsigned char *to, unsigned char *from)
 	return -1;
 }
 
-/* Neither a Wi-Fi scan nor the default route tells us which networks
-   this phone serves. Include station, soft AP and bridged AP interfaces
-   with assigned addresses. Unknown devices stay out, in particular mobile
-   data and VPNs. See also SystemLink.usable in the app. */
+/* Return 1 for a Wi-Fi or hotspot name in the list below, alone or
+   followed only by digits. Include bridged hotspots as in SystemLink.usable.
+   port_net_take_interface checks the assigned address. */
 static int port_net_wifi_interface(const char *name)
 {
 	static const char *const names[] = { "wlan", "swlan", "wifi", "ap", "softap", "br_ap" };
@@ -196,8 +196,9 @@ static int port_net_wifi_interface(const char *name)
 
 int port_net_take_interface(const struct ifaddrs *entry, const unsigned char *own, struct port_net_card *card)
 {
+	enum { loopback_network = 127, first_multicast_byte = 224 };
 	if (!port_net_wifi_interface(entry->ifa_name) || (entry->ifa_flags & IFF_POINTOPOINT) ||
-		!own[0] || own[0] == 127 || own[0] >= 224)
+		!own[0] || own[0] == loopback_network || own[0] >= first_multicast_byte)
 		return 0;
 	port_net_copy_card(entry, own, card);
 	return !port_net_is_zero(card->broadcast);

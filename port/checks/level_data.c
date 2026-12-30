@@ -57,7 +57,8 @@ extern struct port_checks_level_globals port_checks_level_record
 
 static struct
 {
-	uintptr_t base, room, tags, end, page_end; /* where the table, the room and the tags start, the data's end, and the end of its last page. base is 0 while no level is marked */
+	uintptr_t base, room, tags; /* where the table, the room and the tags start; base is 0 while no level is marked */
+	uintptr_t page_end;         /* the end of the data's last page */
 } port_checks_level;
 
 static uintptr_t port_checks_sector(uintptr_t size)
@@ -88,13 +89,12 @@ uint8_t PORT_CHECKS_CALL port_checks_level_load(const char *name)
 	{
 		uintptr_t base = (uintptr_t)level->base, end = base + (uintptr_t)level->whole_size;
 		uintptr_t room = base + port_checks_sector(level->table_size), tags = end - level->tags_size;
-		uintptr_t page_end = (end + PORT_CHECKS_PAGE - 1) & ~(uintptr_t)(PORT_CHECKS_PAGE - 1);
+		uintptr_t page_end = port_checks_page_end(end);
 		if (room <= tags && tags < end && base >= PORT_CHECKS_CONSOLE_START && page_end <= PORT_CHECKS_CONSOLE_END)
 		{
 			port_checks_level.base = base;
 			port_checks_level.room = room;
 			port_checks_level.tags = tags;
-			port_checks_level.end = end;
 			port_checks_level.page_end = page_end;
 			port_checks_level_room(tags, tags);
 			if (page_end > end)

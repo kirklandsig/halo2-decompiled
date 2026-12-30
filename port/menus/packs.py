@@ -42,6 +42,7 @@ OUT = os.path.join(ROOT, "build", "menus", "packs")
 FILE_NAME = "made_up_map"               # every made map's file
 FIRST_ID = 70001                        # made-up maps' numbers, which no map of the disc has
 NO_NUMBER = 0xffffffff
+CUT = 100000                            # the bytes that several_faults takes off a file's end, in the middle of its last record
 LISTED, FREE = 11, 38                   # the disc's maps that a new player's list shows, and the free places after them
 PORT_BASES = 52100, 52200               # the two copies of a system link game (port/play/harness/network.py)
 PICTURE_COLOR = 0x30, 0x60, 0xc0        # the one color of a made pack's picture
@@ -51,8 +52,9 @@ STEP_RE = re.compile(r"^port runtime: gamepad script: [\d.]+ s \(line (\d+)\b(?!
 LEVEL_RE = re.compile(r"^port runtime: gamepad script: [\d.]+ s: level \d+ began ")
 # what no run may say, whatever its packs are
 CRASHES = ("port runtime: the game crashed", "port windows: crash", "port link: missing")
-# the copy of the last multiplayer map on n:, and the place in its header of the path it came from (map_copies.c)
-COPY, COPY_PATH, COPY_PATH_BYTES = os.path.join("n", "cache003.map"), 0x20, 0x100
+# where the game keeps its copy of the multiplayer map it loaded last, on n:, and the place in the copy's header of the path
+# that the map came from (map_copies.c)
+CACHED_MAP, CACHED_PATH_AT, CACHED_PATH_BYTES = os.path.join("n", "cache003.map"), 0x20, 0x100
 
 # ---------------------------------------------------------------------------------------------------------------------
 # The scripts. Each step waits for its own screen (port/runtime/docs/gamepad_script.md; the screens' numbers
@@ -189,7 +191,8 @@ class Packs:
     def __init__(self, folder, maps, xbe):
         self.folder, self.data = folder, os.path.join(folder, "data")
         self.maps = multiplayer_maps(maps)
-        self.map, self.copies = self.maps[0], {}
+        self.map = self.maps[0]
+        self.map_files = {}             # {a map of the player's: its copy in the first pack that got it}
         os.makedirs(self.data)
         os.symlink(os.path.realpath(maps), os.path.join(self.data, "maps"))
         if xbe:
@@ -207,16 +210,16 @@ class Packs:
         file of its own)."""
         path, own_map = os.path.join(folder, name + ".map"), own_map or self.map
         os.makedirs(folder, exist_ok=True)
-        if own_map in self.copies:
-            os.link(self.copies[own_map], path)
+        if own_map in self.map_files:
+            os.link(self.map_files[own_map], path)
         else:
-            shutil.copyfile(own_map, path)
-            os.chmod(path, 0o600)
-            self.copies[own_map] = path
+            own_file(own_map, path)
+            self.map_files[own_map] = path
 
     def put(self, folder, number, order=0, flags=0, with_map=True, **faults):
-        """Makes a pack with one map: FIRST_ID + NUMBER, at the place ORDER before or after the disc's maps. FLAGS and
-        FAULTS go to patch (made_packs.py). Without WITH_MAP the pack gets no map file."""
+        """Makes a pack with one map: FIRST_ID + NUMBER. ORDER is its place in the menu's list, in which a number below 0
+        comes before the disc's maps. FLAGS and FAULTS go to patch (made_packs.py). Without WITH_MAP the pack gets no map
+        file."""
         write(os.path.join(folder, "patch.lvl"),
               patch(FIRST_ID + number, FILE_NAME, "Pack map %d" % number, order, flags, **faults))
         if with_map:
@@ -241,8 +244,7 @@ class Packs:
     def put_renumbered(self, folder, number, map_id):
         """The map NUMBER of a pack with several, in a file of its own that calls the map MAP_ID."""
         path = os.path.join(folder, several_name(number) + ".map")
-        shutil.copyfile(self.own_map(number), path)
-        os.chmod(path, 0o600)
+        own_file(self.own_map(number), path)
         made_packs.renumber(path, map_id, number - 100)
 
     def put_reported(self, folder, numbers):
@@ -256,10 +258,15 @@ class Packs:
     def changed_map(self, folder, change):
         """A map of its own for a pack, with CHANGE made to its file's handle."""
         path = os.path.join(folder, FILE_NAME + ".map")
-        shutil.copyfile(self.map, path)
-        os.chmod(path, 0o600)
+        own_file(self.map, path)
         with open(path, "r+b") as f:
             change(f)
+
+
+def own_file(player_map, path):
+    """Copies a map of the player's to PATH as a file that can be changed there, also where the player's own cannot."""
+    shutil.copyfile(player_map, path)
+    os.chmod(path, 0o600)
 
 
 def several_name(number):
@@ -313,7 +320,8 @@ class Copy:
         self.root, self.log = os.path.join(packs.folder, name), os.path.join(packs.folder, name + ".log")
         self.maps_played = []           # the path and the identity of each map the game has copied, as they come
         self.lines = [line for line in script.splitlines() if line.strip()]
-        self.picture_line = next((n for n, line in enumerate(self.lines, 1) if line.endswith(picture_at or "\0")), 0)
+        self.picture_line = None if picture_at is None else next(
+            n for n, line in enumerate(self.lines, 1) if line.endswith(picture_at))
         os.makedirs(self.root, exist_ok=True)
         path = os.path.join(packs.folder, name + ".txt")
         write(path, ("\n".join(self.lines) + "\n").encode("ascii"))
@@ -377,14 +385,15 @@ class Copy:
     def copied(self):
         """The header of the multiplayer map that the game copied last, or nothing."""
         try:
-            with open(os.path.join(self.root, COPY), "rb") as f:
+            with open(os.path.join(self.root, CACHED_MAP), "rb") as f:
                 return f.read(made_packs.HEADER_BYTES)
         except OSError:
             return b""
 
     def played_from(self):
         """The path on the game's drives that the multiplayer map copied last came from, or "" when there is no copy."""
-        return self.copied()[COPY_PATH:COPY_PATH + COPY_PATH_BYTES].split(b"\0")[0].decode("ascii", "replace")
+        path = self.copied()[CACHED_PATH_AT:CACHED_PATH_AT + CACHED_PATH_BYTES]
+        return path.split(b"\0")[0].decode("ascii", "replace")
 
 
 def play(args, copies):
@@ -438,7 +447,7 @@ def wrong_unless(good, words):
     return [] if good else [words]
 
 
-def played(copy, matches, path, given_up=0):
+def match_faults(copy, matches, path, given_up=0):
     """Returns the faults of COPY, an empty list when MATCHES matches began and the last one was played from the map at
     PATH. GIVEN_UP: how many did not begin, for want of a map the game can load. The menu is a level too: first of all,
     after each match and after each of those."""
@@ -450,18 +459,19 @@ def played(copy, matches, path, given_up=0):
                 copy.name, "another place" if copy.played_from() else "no copy")))
 
 
-def played_several(copy, packs, *numbers):
+def several_match_faults(copy, packs, *numbers):
     """Returns the faults of COPY, an empty list when it played a match on each of the maps NUMBERS of a pack with several,
     one after the other, each from the map's own file."""
     wanted = []
     for number in numbers:
         with open(packs.own_map(number), "rb") as f:
             wanted.append((pack_path(number, several_name(number)), made_packs.identity(f.read(made_packs.HEADER_BYTES))))
-    return played(copy, len(numbers), wanted[-1][0]) + wrong_unless(
+    return match_faults(copy, len(numbers), wanted[-1][0]) + wrong_unless(
         [one for one in copy.maps_played if one in wanted] == wanted, "%s: not each match was on its own map" % copy.name)
 
 
-def says(copy, *words):
+def missing_from_log(copy, *words):
+    """Returns a fault for each of WORDS that COPY's log does not have."""
     log = "\n".join(copy.said())
     return ["%s: the log does not say: %s" % (copy.name, one) for one in words if one not in log]
 
@@ -471,7 +481,7 @@ def look(args, packs):
     packs.put(packs.beside_maps("pack"), 0)
     copy = Copy(args, packs, "look", "", {"HALO2_PORT_DATA_CHECK": "1"})
     status = copy.process.wait(60)
-    return wrong_unless(status == 0, "look: the program ended with status %d" % status) + says(
+    return wrong_unless(status == 0, "look: the program ended with status %d" % status) + missing_from_log(
         copy, "1 found with 1 map, 1 of them good.")
 
 
@@ -481,8 +491,8 @@ def whole(args, packs):
     copy = Copy(args, packs, "whole", MENU + SPLIT_SCREEN_TWO + LOOK_AT_LIST.format(row=1) + CHOOSE.format(row=1) +
                 START + PLAY.format(ticks=1800, last=4) + START + PLAY.format(ticks=300, last=4) + LEAVE_TWO + LAST,
                 picture_at="the list's picture")
-    found = play(args, [copy]) + played(copy, 2, pack_path(0))
-    found += says(copy, "1 found with 1 map, 1 of them good.", ROWS % (LISTED + 1))
+    found = play(args, [copy]) + match_faults(copy, 2, pack_path(0))
+    found += missing_from_log(copy, "1 found with 1 map, 1 of them good.", ROWS % (LISTED + 1))
     return found + wrong_unless(shows(copy.picture, PICTURE_COLOR), "whole: the list lacks the pack's own picture")
 
 
@@ -494,8 +504,8 @@ def several(args, packs):
     copy = Copy(args, packs, "several", MENU + SPLIT_SCREEN + CHOOSE.format(row=2) + START + PLAY.format(ticks=300, last=4) +
                 LEAVE + SPLIT_SCREEN + LOOK_AT_LIST.format(row=5) + CHOOSE.format(row=5) + START +
                 PLAY.format(ticks=300, last=4) + LEAVE + LAST, picture_at="the list's picture")
-    found = play(args, [copy]) + played_several(copy, packs, 1, 4)
-    found += says(copy, "2 found with 7 maps, 7 of them good.", "(space for 5 records and 0 extra bytes)",
+    found = play(args, [copy]) + several_match_faults(copy, packs, 1, 4)
+    found += missing_from_log(copy, "2 found with 7 maps, 7 of them good.", "(space for 5 records and 0 extra bytes)",
                   "(space for 2 records and 0 extra bytes)", ROWS % (LISTED + 7))
     color = several_color(4)
     return found + wrong_unless(shows(copy.picture, (color >> 16, color >> 8 & 255, color & 255)),
@@ -508,9 +518,10 @@ def several_reported(args, packs):
     packs.put_reported(packs.beside_maps("4d53006400000003"), range(5))
     copy = Copy(args, packs, "several-reported", MENU + SPLIT_SCREEN + CHOOSE.format(row=2) + START +
                 PLAY.format(ticks=300, last=4) + CHOOSE.format(row=5) + START + PLAY.format(ticks=300, last=4) + LEAVE + LAST)
-    return play(args, [copy]) + played_several(copy, packs, 1, 4) + says(
-        copy, "1 found with 5 maps, 5 of them good.", "patch_v3.lvl has 926728 bytes", "No matching checksum (type 3, kind 3)",
-        ROWS % (LISTED + 5),
+    file_bytes = made_packs.REPORTED_HEAD + 5 * made_packs.REPORTED_ENTRY
+    return play(args, [copy]) + several_match_faults(copy, packs, 1, 4) + missing_from_log(
+        copy, "1 found with 5 maps, 5 of them good.", "patch_v3.lvl has %d bytes" % file_bytes,
+        "No matching checksum (type 3, kind 3)", ROWS % (LISTED + 5),
         *("Used the map file for the menu entry (map %d). Compared menu data" % (FIRST_ID + number) for number in range(1, 5)))
 
 
@@ -518,15 +529,18 @@ def several_faults(args, packs):
     """packs with several maps: bytes in front of the first record, a bad record between two good ones, a file cut in the
     middle of a record. The two maps without a good record do not say their number themselves. The menu says so once, and
     the maps whose records are good are played"""
+    whole_patch, left = made_packs.PATCH_BYTES, made_packs.PATCH_BYTES - CUT
     packs.put_several(packs.beside_maps("bytes in front"), (0, 1), front=b"\x02\0\0\0" + b"\x11" * 18)
     packs.put_several(packs.beside_maps("one bad record"), (2, 3, 4), bad=(3,), silent=(3,))
-    packs.put_several(packs.beside_maps("the file cut"), (5, 6), silent=(6,), cut=100000)
+    packs.put_several(packs.beside_maps("the file cut"), (5, 6), silent=(6,), cut=CUT)
     copy = Copy(args, packs, "several-faults", MENU + DIALOG + SPLIT_SCREEN + CHOOSE.format(row=2) + START +
                 PLAY.format(ticks=60, last=4) + CHOOSE.format(row=4) + START + PLAY.format(ticks=60, last=4))
-    return play(args, [copy]) + played_several(copy, packs, 1, 4) + says(
+    return play(args, [copy]) + several_match_faults(copy, packs, 1, 4) + missing_from_log(
         copy, "3 found with 5 maps, 5 of them good. Something is wrong with 2 of the packs", ROWS % (LISTED + 5),
-        "byte 0, 22 bytes). Too short for a record (type 2,", "byte 185340, 185340 bytes). No matching checksum (type 2, kind 1)",
-        "byte 185340, 85340 bytes). Too short for a record (type 2, kind 1)", "the map number is missing or invalid. Left out")
+        "byte 0, 22 bytes). Too short for a record (type 2,",
+        "byte %d, %d bytes). No matching checksum (type 2, kind 1)" % (whole_patch, whole_patch),
+        "byte %d, %d bytes). Too short for a record (type 2, kind 1)" % (whole_patch, left),
+        "the map number is missing or invalid. Left out")
 
 
 def replaced(args, packs):
@@ -536,10 +550,10 @@ def replaced(args, packs):
     faults, made = [], []
     for number, own_map in enumerate(packs.maps[:2]):
         shutil.rmtree(folder, ignore_errors=True)
-        packs.map, packs.copies = own_map, {}
+        packs.map, packs.map_files = own_map, {}
         packs.put(folder, 0, order=-10)
         copy = Copy(args, packs, "replaced", script)
-        faults += play(args, [copy]) + played(copy, 1, pack_path(0))
+        faults += play(args, [copy]) + match_faults(copy, 1, pack_path(0))
         with open(own_map, "rb") as f:
             made.append(made_packs.identity(f.read(made_packs.HEADER_BYTES)))
         faults += wrong_unless(made_packs.identity(copy.copied()) == made[number],
@@ -572,11 +586,11 @@ def faulty(args, packs):
         script += CHOOSE.format(row=row) + REFUSED
     script += CHOOSE.format(row=6) + GIVEN_UP + CHOOSE.format(row=7) + START + PLAY.format(ticks=300, last=4)
     copy = Copy(args, packs, "faults", script)
-    return play(args, [copy]) + played(copy, 1, pack_path(8), given_up=1) + says(
+    return play(args, [copy]) + match_faults(copy, 1, pack_path(8), given_up=1) + missing_from_log(
         copy, "10 found with 8 maps, 3 of them good. The menu hides 1 until", ROWS % (LISTED + 7),
         "Something is wrong with 2 of the packs", "(incomplete, expected", "The listed map file is missing from this folder.",
         "no patch.lvl or patch_v3.lvl found", "Made for a different build of the game", " than your copy.",
-        "Map version 9 (expected 8)", "185340 bytes). No matching checksum (type 2, kind 1)",
+        "Map version 9 (expected 8)", "%d bytes). No matching checksum (type 2, kind 1)" % made_packs.PATCH_BYTES,
         "the map of a map pack is missing", "the map of a map pack is cut short",
         "the map of a map pack has an invalid map header", "the map of a map pack is damaged",
         "the map of a map pack was made for other shared map files")
@@ -588,7 +602,7 @@ def sixty(args, packs):
         packs.put(packs.beside_maps("pack %02d" % number), number, order=number - 100)
     copy = Copy(args, packs, "sixty", MENU + DIALOG + SPLIT_SCREEN + CHOOSE.format(row=FREE) + START +
                 PLAY.format(ticks=300, last=4))
-    return play(args, [copy]) + played(copy, 1, pack_path(FREE - 1)) + says(
+    return play(args, [copy]) + match_faults(copy, 1, pack_path(FREE - 1)) + missing_from_log(
         copy, "60 found with 60 maps, 60 of them good. The menu has %d places for them, and none for %d." % (FREE, 60 - FREE),
         ROWS % (LISTED + FREE))
 
@@ -608,7 +622,7 @@ def link(args, packs):
     packs.put(packs.on_drive_t("guest", "unpacked", "42"), 0, order=-10)
     copies = link_copies(args, packs, CHOOSE.format(row=1) + COPIED + START + PLAY.format(ticks=900, last=5),
                          GUEST_PLAYS)
-    return play(args, copies) + [fault for copy in copies for fault in played(copy, 1, pack_path(0))]
+    return play(args, copies) + [fault for copy in copies for fault in match_faults(copy, 1, pack_path(0))]
 
 
 def link_several(args, packs):
@@ -618,7 +632,7 @@ def link_several(args, packs):
     packs.put_several(packs.on_drive_t("guest", "unpacked", "42"), range(5))
     copies = link_copies(args, packs, "".join(CHOOSE.format(row=row) + COPIED + START + PLAY.format(ticks=300, last=5)
                                               for row in (2, 5)), GUEST_PLAYS * 2)
-    return play(args, copies) + [fault for copy in copies for fault in played_several(copy, packs, 1, 4)]
+    return play(args, copies) + [fault for copy in copies for fault in several_match_faults(copy, packs, 1, 4)]
 
 
 def link_lacking(args, packs):
@@ -626,7 +640,7 @@ def link_lacking(args, packs):
     packs.put(packs.on_drive_t("host", "pack"), 0, order=-10)
     copies = link_copies(args, packs, CHOOSE.format(row=1) + REFUSED + CHOOSE.format(row=2) + COPIED + START +
                          PLAY.format(ticks=900, last=5), GUEST_PLAYS)
-    return play(args, copies) + [fault for copy in copies for fault in played(copy, 1, "d:\\maps\\")] + says(
+    return play(args, copies) + [fault for copy in copies for fault in match_faults(copy, 1, "d:\\maps\\")] + missing_from_log(
         copies[1], "the map of a map pack is missing", "Everybody in a system link match needs the same pack")
 
 

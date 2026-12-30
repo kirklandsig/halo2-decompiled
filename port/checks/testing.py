@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(ROOT / "tools"))
 import source_tree  # noqa: E402  (tools/source_tree.py; command_test.py and pools_test.py take it from here)
+from run import link_name  # noqa: E402  (port/checks/run.py)
 CHECKS = ROOT / "port" / "checks"
 OUT = ROOT / "build" / "checks" / "test"
 
@@ -66,19 +67,16 @@ def checked_words(found):
     """Turns what run.py's settings() gives into the words for a small test program. Returns three lists: the driver's for
     every compiler call, the driver's that the link alone reads, and the game files' own. A --source is left out."""
     words = [w[1:] for w in (found["override"] or "#").split()[1:]]
-    game, args, i = [], found["link_args"], 0
-    while i < len(args):
-        if args[i] == "--game-opt":
-            game.append("-O" + args[i + 1])
-            i += 1
-        elif args[i].startswith("--flag="):
-            game.append(args[i][len("--flag="):])
-        elif args[i] == "--define":
-            game.append("-D" + args[i + 1])
-            i += 1
-        elif args[i] == "--source":
-            i += 1
-        i += 1
+    game, args = [], iter(found["link_args"])
+    for arg in args:
+        if arg == "--game-opt":
+            game.append("-O" + next(args))
+        elif arg.startswith("--flag="):
+            game.append(arg[len("--flag="):])
+        elif arg == "--define":
+            game.append("-D" + next(args))
+        elif arg == "--source":
+            next(args)
     return [w for w in words if not w.startswith("-Wl,")], [w for w in words if w.startswith("-Wl,")], game
 
 
@@ -87,7 +85,7 @@ def link_copy(obj, log):
     (the linker keeps the at sign for versions of a name)."""
     names = {line.split()[-1] for line in must(["nm", obj], log).splitlines() if line.split()}
     table = obj.with_suffix(".names")
-    table.write_text("".join("%s %s\n" % (n, n.replace("@", "~")) for n in sorted(names) if "@" in n))
+    table.write_text("".join("%s %s\n" % (n, link_name(n)) for n in sorted(names) if "@" in n))
     copy = obj.with_name("link_" + obj.name)
     must(["objcopy", "--redefine-syms=" + str(table), obj, copy], log)
     return copy

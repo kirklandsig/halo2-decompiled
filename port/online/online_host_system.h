@@ -146,6 +146,16 @@ static __inline int port_net_is_zero(const unsigned char *address)
 	return !(address[0] | address[1] | address[2] | address[3]);
 }
 
+/* Compare only the bits selected by the mask. A zero mask matches every address. */
+static __inline int port_net_same_subnet(const unsigned char *a, const unsigned char *b, const unsigned char *mask)
+{
+	int i;
+	for (i = 0; i < 4; i++)
+		if ((a[i] ^ b[i]) & mask[i])
+			return 0;
+	return 1;
+}
+
 /* online_host_cards.c's: fills in a card's broadcast address from its other two
    and whether it can broadcast */
 void port_net_card_broadcast(struct port_net_card *card, int broadcasts);

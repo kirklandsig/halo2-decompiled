@@ -258,7 +258,7 @@ Matching is done. What goes on is making it all easy to read, and the port:
 | | Where it stands |
 | --- | --- |
 | The game's source, easy to read | Review and corrections are complete for 3,751 of 3,762 files. The [marks table](docs/TRACKER.md#how-a-file-is-marked) covers 3,751 files. Of those, 3,374 (90%) earned full marks from the first reader. The average was 4.81 out of 5. |
-| The port's code, easy to read | 517 of 1,730 (30%) files have full marks from a first reader. The average is 4.04 of 5 |
+| The port's code, easy to read | Review and corrections are complete for 2,083 of 2,093 files. Six of the other ten are new, and four wait for the contributor who looks after that part. The [marks table](docs/TRACKER.md#how-a-file-is-marked) shows what a first reader gave 1,730 of them before the corrections: full marks for 517 (30%), 4.04 out of 5 on average. |
 | The port, playable | Campaign, split screen and map packs on Windows, Linux, Android and the Mac. System link works on Windows and Linux. Testers tried two copies on one Mac. On Android it is new, off at the start, and untried between real phones. [What works where](docs/TRACKER.md#the-port) |
 
 **Full marks is a high bar:** a strict reader who has never seen the project
@@ -294,6 +294,7 @@ values with the retail XBE. Reachability is measured separately.
 | 2026-12-26, after the pull requests up to #2488 and the mend of two calls into the port | all 1877 | yes | 18 | 5 (counted on 2026-12-25) | 8 of 2769 |
 | 2026-12-27, after the pull requests up to #2499 | all 1929 | yes | 18 | 5 (counted on 2026-12-25) | 8 of 2767 |
 | 2026-12-29, after the pull requests up to #2546 and the mend of a stand-in and a starting value | all 1929 | yes | 19 | 5 (counted on 2026-12-25) | 8 of 2762 |
+| 2026-12-30, after the pull requests up to #2576 | all 1929 | yes | 19 | 5 (counted on 2026-12-25) | 8 of 2767 |
 
 The goal is 0 in the last three columns, apart from library code: the 19 symbols
 still unresolved are all library code, which the console build takes from the

@@ -1,4 +1,5 @@
 """A running game read from outside: its process, its threads' times, its memory, and the count of its frames there."""
+import collections
 import glob
 import os
 import re
@@ -11,6 +12,7 @@ from measure.folders import OUT, ROOT, write
 
 NAME_MOST = 15                  # characters of a process's name that the host keeps
 DEVICE = "port_graphics"        # the graphics device's structure in the program (graphics_core.h)
+ThreadTimes = collections.namedtuple("ThreadTimes", "name ran waited")      # seconds at work, and ready without a processor
 SWAPS_C = """#include <stddef.h>
 #include "graphics.h"
 char const swaps_at[offsetof(__typeof__(port_graphics), swaps) + 1] = { 0 };
@@ -38,18 +40,18 @@ def children(pid):
 
 
 def thread_times(pid):
-    """{thread: (name, seconds run, seconds ready without a processor)}; empty when the process is gone."""
+    """{thread: its ThreadTimes}; empty when the process is gone."""
     out = {}
     for path in glob.glob("/proc/%d/task/*/schedstat" % pid):
         times, name = (read_file(path) or "").split(), read_file(os.path.join(os.path.dirname(path), "comm"))
         if len(times) >= 2 and name is not None:
-            out[int(path.split("/")[-2])] = (name.strip(), int(times[0]) / 1e9, int(times[1]) / 1e9)
+            out[int(path.split("/")[-2])] = ThreadTimes(name.strip(), int(times[0]) / 1e9, int(times[1]) / 1e9)
     return out
 
 
 def processor_seconds(pid, main=False):
     """The processor time so far of a process's surviving threads, or of its main one alone."""
-    return sum(ran for thread, (_, ran, _) in thread_times(pid).items() if thread == pid or not main)
+    return sum(times.ran for thread, times in thread_times(pid).items() if thread == pid or not main)
 
 
 def game_process(pid, program):

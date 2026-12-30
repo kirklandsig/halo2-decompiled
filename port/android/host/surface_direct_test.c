@@ -1,5 +1,8 @@
-/* Window half of direct_test.py. Use the same headless surface and
-   readback as the ordinary upload test. */
+/* Compare direct pictures with uploads to the same headless Android
+   window. Start at main for the window changes and driver failures
+   that direct_test.py simulates. This window half shares the headless
+   surface and readback helpers with the upload test in surface_test.c.
+   direct_test.c supplies the renderer. */
 #define main upload_test
 #include "surface_test.c"
 #undef main
@@ -21,30 +24,12 @@ static void *detach(void *unused)
 }
 
 static int capturing;
-static VkDeviceMemory capture_memory;
-
-static void begin_capture(void)
-{
-	VkBufferCreateInfo buffer = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-		.size = 4 * view.extent.width * view.extent.height, .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT};
-	VkMemoryRequirements need;
-	assert(!vkCreateBuffer(view.device, &buffer, NULL, &readback));
-	vkGetBufferMemoryRequirements(view.device, readback, &need);
-	assert(allocate(need, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-		&capture_memory, NULL));
-	assert(!vkBindBufferMemory(view.device, readback, capture_memory, 0));
-}
 
 static void take_capture(unsigned *out)
 {
-	void *mapped;
 	assert(!vkDeviceWaitIdle(view.device));
-	assert(!vkMapMemory(view.device, capture_memory, 0, VK_WHOLE_SIZE, 0, &mapped));
-	memcpy(out, mapped, 4 * view.extent.width * view.extent.height);
-	vkUnmapMemory(view.device, capture_memory);
-	vkDestroyBuffer(view.device, readback, NULL);
-	readback = VK_NULL_HANDLE;
-	vkFreeMemory(view.device, capture_memory, NULL);
+	memcpy(out, map_capture(), capture_bytes());
+	end_capture();
 }
 
 void direct_capture(VkCommandBuffer commands)
@@ -59,20 +44,22 @@ void direct_capture(VkCommandBuffer commands)
 
 void direct_signals(uint64_t semaphore, uint64_t ready)
 {
-	assert(step == 2 && semaphore == (uint64_t)acquired_signal);
+	assert(step == AFTER_ACQUIRE && semaphore == (uint64_t)acquired_signal);
 	ready_signal = (VkSemaphore)ready;
-	clock_ns += 5;
-	step++;
+	clock_ns += SUBMIT_NS;
+	step = AFTER_SUBMIT;
 }
 
 enum { width = 320, height = 240 };
 static unsigned pattern[width * height];
 static unsigned char blue[256], green[256], red[256];
 
-static int draw(int bent)
+/* Present the pattern, applying the brightness curve if apply_gamma is set.
+   Return 1 for a direct picture, upload or skip, and -1 after device loss. */
+static int draw(int apply_gamma)
 {
-	step = 1; /* port_vk_begin already reclaimed this slot */
-	return direct_picture(bent ? blue : NULL, green, red);
+	step = AFTER_FENCE; /* port_vk_begin already reclaimed this slot */
+	return direct_picture(apply_gamma ? blue : NULL, green, red);
 }
 
 static void upload_picture(void)
@@ -91,7 +78,7 @@ static void check_refusal(ANativeWindow *window, ANativeWindow *other)
 	refuse_format = !!getenv("TEST_FORMAT");
 	/* The window has room for one surface. So the first try costs the
 	   upload device once, and this very picture opens it anew. */
-	assert(draw(1) == 1 && step == 4 && view.chain && !view.borrowed && window->hints == ++hints);
+	assert(draw(1) == 1 && step == AFTER_PRESENT && view.chain && !view.borrowed && window->hints == ++hints);
 	VkDevice device = view.device;
 	VkSwapchainKHR chain = view.chain;
 	for (int i = 0; i < 3; i++)
@@ -106,9 +93,11 @@ static void check_refusal(ANativeWindow *window, ANativeWindow *other)
 	puts("PASS a refusal ends direct pictures until the window changes, and uploads go on with one device");
 }
 
+/* Check that a failed direct picture arrives as an upload of the same
+   frame with the brightness curve applied. */
 static void check_retry(void)
 {
-	assert(draw(1) == 1 && step == 4 && view.chain && !view.borrowed);
+	assert(draw(1) == 1 && step == AFTER_PRESENT && view.chain && !view.borrowed);
 	const unsigned *pixels = view.slots[0].upload.pixels;
 	for (unsigned i = 0; i < width * height; i++)
 	{
@@ -118,9 +107,78 @@ static void check_retry(void)
 	}
 }
 
+/* A failure still sends this picture back for upload. While the driver
+   is late the screen must turn that upload away too. */
+static int retries;
+static int check_failed_picture(const struct port_frame *frame)
+{
+	assert(!port_android_show(frame));
+	if (frame->pixels)
+		retries++;
+	else
+		assert(!((const struct port_device_frame *)frame)->job->skipped);
+	return 0;
+}
+
+static void fail_picture(void)
+{
+	retries = 0;
+	host.show = check_failed_picture;
+	assert(draw(1) == 1 && retries == 1);
+	host.show = port_android_show;
+}
+
+static void check_late_picture(ANativeWindow *window, int at_present)
+{
+	int hints = window->hints;
+	VkSwapchainKHR chain = view.chain;
+	assert(chain && view.borrowed);
+	if (at_present)
+	{
+		keep_presented_frame = 1;
+		present_error = VK_ERROR_OUT_OF_DATE_KHR;
+	}
+	else
+	{
+		late_fence = (VkFence)direct_other_work();
+		acquire_error = VK_ERROR_SURFACE_LOST_KHR;
+	}
+	fail_picture();
+	assert(step == (at_present ? AFTER_PRESENT : AFTER_ACQUIRE));
+	acquire_error = VK_SUCCESS;
+	assert(draw(0) == 1 && step == AFTER_FENCE);
+	assert(view.chain == chain && window->refs == 1 && window->surfaces == 1);
+	/* Even a skipped picture submits the game's work. Finish it before
+	   the screen polls the fences with a zero timeout. */
+	assert(!vkDeviceWaitIdle(view.device));
+	late_fence = VK_NULL_HANDLE;
+	keeps_frames = keep_presented_frame = 0;
+	assert(draw(0) == 1 && step == AFTER_PRESENT && view.borrowed && window->hints == hints + 1);
+}
+
+static void check_late_attachment(ANativeWindow *window)
+{
+	port_window(window);
+	assert(!view.device);
+	late_fence = (VkFence)direct_other_work();
+	queue_error = VK_ERROR_SURFACE_LOST_KHR;
+	fail_picture();
+	assert(view.borrowed && !view.chain && window->surfaces == 1);
+	queue_error = VK_SUCCESS;
+	assert(!vkDeviceWaitIdle(view.device));
+	late_fence = VK_NULL_HANDLE;
+	/* Even a partial attachment needs the renderer lock to close. */
+	direct_busy(detach);
+	assert(window->refs == 1 && window->surfaces == 1);
+	assert(draw(0) == 1 && !window->refs && !window->surfaces);
+	port_window(window);
+	assert(draw(0) == 1 && view.borrowed && step == AFTER_PRESENT);
+	puts("PASS a failed attachment waits for the renderer's other work before closing");
+}
+
 static void compare_window(ANativeWindow *window)
 {
-	unsigned bytes = 4 * window->width * window->height;
+	unsigned bytes = FRAME_PIXEL_BYTES * window->width * window->height;
 	unsigned *expected = malloc(bytes), *actual = malloc(bytes);
 	struct port_window_picture picture;
 	struct port_curve curve = {blue, green, red};
@@ -129,7 +187,7 @@ static void compare_window(ANativeWindow *window)
 	for (int wide = 0; wide <= 1; wide++)
 		for (int stretch = 0; stretch <= 1; stretch++)
 			for (int filter = PORT_WINDOW_NEAREST; filter <= PORT_WINDOW_SHARP; filter++)
-				for (int bent = 0; bent <= 1; bent++)
+				for (int apply_gamma = 0; apply_gamma <= 1; apply_gamma++)
 				{
 					port_window_view.wide = wide;
 					port_window_view.stretched = stretch;
@@ -139,11 +197,11 @@ static void compare_window(ANativeWindow *window)
 						if (i)
 							begin_capture();
 						assert(port_android_window_show((const unsigned char *)pattern,
-							width, height, width * 4, &picture, bent ? &curve : NULL));
+							width, height, width * 4, &picture, apply_gamma ? &curve : NULL));
 					}
 					take_capture(expected);
 					capturing = 1;
-					assert(draw(bent) == 1 && step == 4);
+					assert(draw(apply_gamma) == 1 && step == AFTER_PRESENT);
 					capturing = 0;
 					take_capture(actual);
 					assert(!memcmp(actual, expected, bytes));
@@ -161,14 +219,18 @@ static void check_pictures(ANativeWindow *wide, ANativeWindow *turned)
 	preferred = VK_FORMAT_R8G8B8A8_UNORM;
 	compare_window(turned);
 	assert(!wide->refs && turned->refs == 1);
+	/* A direct picture adds no fence wait. The test clock advances 3 ns
+	   on acquire, 5 ns on submission and 7 ns on presentation. */
 	struct port_surface_times before = port_surface_times();
-	for (int i = 0; i < 12; i++)
-		assert(draw(i & 1) == 1 && step == 4);
+	enum { pictures = 12 };
+	for (int i = 0; i < pictures; i++)
+		assert(draw(i & 1) == 1 && step == AFTER_PRESENT);
 	struct port_surface_times after = port_surface_times();
-	assert(before.fence == after.fence && after.acquire - before.acquire == 12 * 3 &&
-		after.submit - before.submit == 12 * 5 && after.present - before.present == 12 * 7);
+	assert(before.fence == after.fence && after.acquire - before.acquire == pictures * ACQUIRE_NS &&
+		after.submit - before.submit == pictures * SUBMIT_NS &&
+		after.present - before.present == pictures * PRESENT_NS);
 	acquire_error = VK_TIMEOUT;
-	assert(draw(0) == 1 && step == 2 && view.borrowed);
+	assert(draw(0) == 1 && step == AFTER_ACQUIRE && view.borrowed);
 	acquire_error = VK_SUCCESS;
 	port_android_screen_driver(0);
 	port_window(NULL);
@@ -176,7 +238,7 @@ static void check_pictures(ANativeWindow *wide, ANativeWindow *turned)
 	port_android_screen_driver(1);
 	direct_busy(detach);
 	assert(turned->refs == 1 && view.borrowed);
-	assert(draw(1) == 1 && step == 1);
+	assert(draw(1) == 1 && step == AFTER_FENCE);
 	assert(!turned->refs && !view.device);
 	port_window(wide);
 	assert(draw(0) == 1);
@@ -189,6 +251,9 @@ static void check_pictures(ANativeWindow *wide, ANativeWindow *turned)
 	check_retry();
 	assert(draw(1) == 1 && view.borrowed);
 	puts("PASS failed acquire and present upload this same frame, then resume direct drawing");
+	check_late_picture(wide, 0);
+	check_late_picture(wide, 1);
+	puts("PASS a failed acquire or present keeps the surface until the renderer finishes, then reopens it");
 	if (getenv("TEST_LOSS"))
 	{
 		acquire_error = VK_ERROR_DEVICE_LOST;
@@ -272,6 +337,7 @@ int main(void)
 		queue_error = VK_SUCCESS;
 		assert(draw(0) == 1 && view.borrowed);
 		puts("PASS a temporary queue error allows direct drawing on the same window");
+		check_late_attachment(&turned);
 	}
 	else if (getenv("TEST_SETUP"))
 		check_retry();

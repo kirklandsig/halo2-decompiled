@@ -1,6 +1,9 @@
-/* Run with sh port/android/app/test/run.sh on Linux. Exercise the Android
-   paths in the real host and card worker. The linker replaces the socket
-   calls, the system's interfaces, the exit hook and the clock. */
+/* Test Android System Link's socket restrictions, packet delivery and
+   response to a change or loss of Wi-Fi. Start at main.
+   The card worker in online_host_cards.c is the thread that asks Android
+   for network interfaces. Run sh port/android/app/test/run.sh on Linux
+   to test the host and worker with stand-ins for sockets, interfaces,
+   the exit hook and the clock. */
 #define _GNU_SOURCE
 #include <assert.h>
 #include <errno.h>
@@ -60,6 +63,9 @@ static const unsigned char loopback[] = {127, 0, 0, 1};
 static const unsigned char station[] = {192, 0, 2, 68}, hotspot[] = {198, 51, 100, 1};
 static const unsigned char station_all[] = {192, 0, 2, 127}, hotspot_all[] = {198, 51, 100, 255};
 
+/* Check the source of each successful send in order, first the Wi-Fi
+   station, then loopback, then the hotspot. With lost_source set, report
+   that the address disappeared and expect the same source on retry. */
 ssize_t __wrap_sendmsg(int s, const struct msghdr *message, int flags)
 {
 	const struct cmsghdr *header = CMSG_FIRSTHDR(message);
@@ -104,6 +110,8 @@ ssize_t __wrap_recvmsg(int s, struct msghdr *message, int flags)
 	return PORT_NET_FRAME_SIZE + 1;
 }
 
+/* Check that one read skips up to 63 datagrams from outside this Wi-Fi.
+   After 64 refusals it must leave the next datagram for a later read. */
 static void check_receive(int socket)
 {
 	struct port_net_address from;
@@ -136,7 +144,7 @@ static struct ifaddrs entries[16];
 static struct sockaddr_in addresses[16], masks[16];
 static int used;
 
-static void add(char *name, const unsigned char *ip, unsigned prefix, unsigned flags)
+static void add_interface(char *name, const unsigned char *ip, unsigned prefix, unsigned flags)
 {
 	int i = used++;
 	assert(i < 16);
@@ -169,18 +177,21 @@ void __wrap_freeifaddrs(struct ifaddrs *list)
    answer: the old list counts as a new look while the worker is busy. */
 static void advance(int elapsed, int cards)
 {
+	enum { poll_us = 1000, wait_limit_us = 2 * 1000000 };
 	const int before = __atomic_load_n(&lists_read, __ATOMIC_ACQUIRE);
 	seconds += elapsed;
-	for (int tries = 0; tries < 2000; tries++)
+	for (int tries = 0; tries < wait_limit_us / poll_us; tries++)
 	{
 		const int count = port_net_newest_cards()->count;
 		if (count == cards && __atomic_load_n(&lists_read, __ATOMIC_ACQUIRE) != before)
 			return;
-		usleep(1000);
+		usleep(poll_us);
 	}
 	assert(0 && "card worker did not answer");
 }
 
+/* Check that this value of PORT_ONLINE_WIFI allows no socket opens
+   or interface lookups. NULL leaves the setting unset. */
 static void offline(const char *setting)
 {
 	unsigned char own[4];
@@ -219,11 +230,8 @@ static void check_card_requests(void)
 	puts("PASS only the worker asks Android for interfaces, even when it asks first");
 }
 
-int main(void)
+static int check_socket_restrictions(void)
 {
-	const unsigned up = IFF_UP | IFF_RUNNING | IFF_BROADCAST;
-	struct port_net_way ways[4];
-	unsigned char own[4], name[PORT_NET_NAME], again[PORT_NET_NAME], others[PORT_NET_OTHERS * 4];
 	setenv("PORT_ONLINE_ADDRESS", "203.0.113.7", 1);
 	setenv("PORT_ONLINE_BROADCAST", "203.0.113.8", 1);
 	unsetenv("PORT_ONLINE_PORT_BASE");
@@ -236,20 +244,30 @@ int main(void)
 	setenv("PORT_ONLINE_WIFI", "1", 1);
 	check_card_requests();
 	port_net_reload();
+	/* The remaining socket reserves the game's ports by holding the base plus 1003. */
 	assert(port_net_link() < 0 && !lookups && opened == closed + 1);
 	int socket = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
 	assert(socket >= 0 && port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_STREAM) < 0);
 	assert(port_net_socket(PORT_NET_FAMILY_IPV6, PORT_NET_DATAGRAM) < 0);
 	assert(port_net_connect(socket, NULL) < 0 && port_net_last_reason() == PORT_NET_ERROR_UNREACHABLE);
-	add("wlan0", station, 26, up);
-	add("rmnet_data0", hotspot, 24, up);
-	add("tun0", hotspot, 24, up);
-	add("apn0", hotspot, 24, up);
-	add("wlan1", hotspot, 24, IFF_BROADCAST);
-	add("wlan2", hotspot, 24, up | IFF_LOOPBACK);
-	add("wlan3", hotspot, 24, up | IFF_POINTOPOINT);
-	add("ap0", hotspot, 31, up);
-	add("swlan0", hotspot, 32, up);
+	return socket;
+}
+
+static const unsigned up = IFF_UP | IFF_RUNNING | IFF_BROADCAST;
+
+static void check_wifi(int socket, unsigned char name[PORT_NET_NAME])
+{
+	struct port_net_way ways[4];
+	unsigned char own[4], others[PORT_NET_OTHERS * 4];
+	add_interface("wlan0", station, 26, up);
+	add_interface("rmnet_data0", hotspot, 24, up);
+	add_interface("tun0", hotspot, 24, up);
+	add_interface("apn0", hotspot, 24, up);
+	add_interface("wlan1", hotspot, 24, IFF_BROADCAST);
+	add_interface("wlan2", hotspot, 24, up | IFF_LOOPBACK);
+	add_interface("wlan3", hotspot, 24, up | IFF_POINTOPOINT);
+	add_interface("ap0", hotspot, 31, up);
+	add_interface("swlan0", hotspot, 32, up);
 	advance(1, 1);
 	assert(!port_net_title(own, NULL) && !memcmp(own, station, 4));
 	assert(!port_net_own(name, others) && port_net_is_zero(others));
@@ -261,19 +279,24 @@ int main(void)
 	lost_source = 0;
 	assert(send_one(socket, station_all) == 1 && send_one(socket, hotspot) < 0 && sent == 1);
 	puts("PASS only Wi-Fi, with the system's /26 broadcast and no distant peers");
+}
 
+static void check_hotspot_switch(int socket, const unsigned char name[PORT_NET_NAME])
+{
+	struct port_net_way ways[4];
+	unsigned char own[4], again[PORT_NET_NAME], others[PORT_NET_OTHERS * 4];
 	port_net_keep(1);
 	interfaces = NULL;
 	advance(1, 0);
 	assert(!port_net_link() && !port_net_broadcast(ways, 4));
 	assert(send_one(socket, station_all) < 0);
 	assert(send_one(socket, loopback) == 1);
-	add("br_ap0", hotspot, 24, up);
+	add_interface("br_ap0", hotspot, 24, up);
 	advance(3, 1);
 	assert(!port_net_title(own, NULL) && !memcmp(own, station, 4));
 	assert(port_net_broadcast(ways, 4) == 1 && !memcmp(ways[0].address, hotspot_all, 4));
 	assert(send_one(socket, station_all) < 0 && send_one(socket, hotspot_all) == 1 && sent == 3);
-	assert(!port_net_own(again, others) && !memcmp(name, again, sizeof(name)));
+	assert(!port_net_own(again, others) && !memcmp(name, again, sizeof(again)));
 	port_net_keep(0);
 	advance(1, 1);
 	assert(!port_net_link());
@@ -282,7 +305,10 @@ int main(void)
 	port_net_reload();
 	assert(!port_net_title(own, NULL) && !memcmp(own, hotspot, 4));
 	puts("PASS the match keeps its name across a short loss and the menu takes the hotspot address");
+}
 
+static void check_long_loss_and_shutdown(void)
+{
 	port_net_keep(1);
 	interfaces = NULL;
 	advance(1, 0);
@@ -293,5 +319,14 @@ int main(void)
 	finish();
 	assert(opened == closed);
 	puts("PASS a long loss drops the link and game exit releases all ports");
+}
+
+int main(void)
+{
+	unsigned char name[PORT_NET_NAME];
+	int socket = check_socket_restrictions();
+	check_wifi(socket, name);
+	check_hotspot_switch(socket, name);
+	check_long_loss_and_shutdown();
 	return 0;
 }

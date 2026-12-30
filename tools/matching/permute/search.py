@@ -130,7 +130,7 @@ class Anneal:
     Before proposing a body, restart if at least stall scores have arrived
     since the last new best or restart. Alternate between the best and the
     original. Also restart between unsuccessful rounds of proposals.
-    Give up after rounds unsuccessful rounds.
+    Stop when all rounds fail to produce an unseen body.
 
     Start with one mutation. Each additional mutation has probability more,
     up to four in the first round. Each retry round adds one to that count.
@@ -223,7 +223,7 @@ class FastSearch:
                 self.log(f'warning: a worker scored the original {score}, not {self.fast_baseline}')
 
     def restart(self, why):
-        """Moves the walk back to the best or, every other time, the original."""
+        """Restart the walk, alternating between the best body and the original."""
         self.restarts += 1
         to_best = self.restarts % 2 == 1
         self.walk, self.walk_score = (self.best, self.best_fast) if to_best else (self.original, self.fast_baseline)
@@ -305,7 +305,7 @@ class FastSearch:
             self.codes.setdefault(key, (score, note, try_number))
 
     def known(self, key):
-        """--batch: the first (score, note, try) recorded for the code key, or None."""
+        """Return the first (score, note, try) cached for this batch code key, or None."""
         with self.lock:
             return self.codes.get(key)
 
@@ -321,7 +321,7 @@ class FastSearch:
                          'the reduced image: a hidden change')
 
     def sieve_count(self, what):
-        """--batch: counts one more variant in SieveStats field what."""
+        """Count one more variant in the named field of SieveStats."""
         with self.lock:
             setattr(self.sieve, what, getattr(self.sieve, what) + 1)
 
@@ -444,9 +444,10 @@ def context_units(context, rows, marked, depth=None):
 
 
 def _prepare_scorers(va, scratch, images, jobs, depth, context):
-    """Return one full scorer and one reduced scorer per worker.
-    Each has its own tree under scratch and writes its image under images.
-    Add the sources for the --context addresses to every reduced build.
+    """Return one shared full scorer and a separate reduced scorer for each worker.
+
+    Each scorer has its own tree under scratch and writes its image under
+    images. Add the sources for the --context addresses to every reduced build.
     """
     names = ['full', *(f'fast{k}' for k in range(jobs))]
     roots = [os.path.join(scratch, name) for name in names]

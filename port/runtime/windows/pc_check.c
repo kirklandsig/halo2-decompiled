@@ -123,17 +123,23 @@ static void build_part_command(port_wide *line, const port_wide *program, size_t
 	line[length] = 0;
 }
 
-/* Let the child inherit the output pipe and send errors to NUL because they may name folders. */
-static void prepare_handles(struct port_start_up *start, int output, int errors)
+/* Returns the system's handle of an open file, which a new process may now inherit, or NULL for -1. */
+static void *inheritable_handle(int file)
+{
+	void *handle = file >= 0 ? (void *)_get_osfhandle(file) : NULL;
+	if (handle)
+		SetHandleInformation(handle, HANDLE_INHERITABLE, HANDLE_INHERITABLE);
+	return handle;
+}
+
+void prepare_handles(struct port_start_up *start, int input, int output, int errors)
 {
 	memset(start, 0, sizeof(*start));
 	start->size = sizeof(*start);
 	start->flags = START_USES_HANDLES;
-	start->output = (void *)_get_osfhandle(output);
-	start->errors = errors >= 0 ? (void *)_get_osfhandle(errors) : NULL;
-	SetHandleInformation(start->output, HANDLE_INHERITABLE, HANDLE_INHERITABLE);
-	if (start->errors)
-		SetHandleInformation(start->errors, HANDLE_INHERITABLE, HANDLE_INHERITABLE);
+	start->input = inheritable_handle(input);
+	start->output = inheritable_handle(output);
+	start->errors = inheritable_handle(errors);
 }
 
 struct part_output
@@ -194,7 +200,6 @@ static void remove_carriage_returns(char *text, size_t used)
    The lock check reads text while its helper is still running. */
 int run_part(const char *name, char *text, size_t size, unsigned long *status, int seconds)
 {
-	enum { PORT_O_BINARY = 0x8000 };
 	port_wide program[PROGRAM_ROOM], line[1200];
 	struct port_start_up start;
 	struct port_process process;
@@ -208,7 +213,7 @@ int run_part(const char *name, char *text, size_t size, unsigned long *status, i
 		return -1;
 	errors = open("NUL", O_WRONLY);
 	build_part_command(line, program, length, name);
-	prepare_handles(&start, ends[1], errors);
+	prepare_handles(&start, -1, ends[1], errors); /* (the errors go nowhere: they may name folders) */
 	if (CreateProcessW(program, line, NULL, NULL, 1, strcmp(name, "break-self") ? 0 : NO_WINDOW, NULL, NULL, &start, &process))
 	{
 		answer = collect_output(process.process, ends[0], &out, status, seconds);

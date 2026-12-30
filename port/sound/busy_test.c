@@ -1,9 +1,12 @@
-/* One second on the test clock for "the same samples" (test_same_samples.py).
-   "count" prints a histogram at each call below. In the other run the
-   resampler takes one frame at a time and even silent loops go through
-   an open filter. Compare the two recordings. Only this test links the
-   counters, using --wrap. */
+/* Play 32 loops and 16 streams for one second on the test clock.
+   test_same_samples.py checks that the mixer's shortcuts leave every
+   sample unchanged by comparing the recordings from these two runs.
+
+   busy_test count   Mix as in the game and print block sizes by caller and kind of work.
+   busy_test plain   Resample one frame at a time and send even silent loops
+                     through an open filter so the mixer cannot skip them. */
 #include "placed_voice_test.h"
+#include "sample_filters_test.h"
 #include <stdio.h>
 
 ENTRY(DirectSoundCreate, 12);
@@ -57,9 +60,11 @@ void __wrap_sound_output_write(const int16_t *samples, unsigned frames)
     __real_sound_output_write(samples, frames);
 }
 
-/* Each loop or packet read sets up the fractional position and saves
-   the new phase. Only the looping buffers have themselves as NEXT. */
 __typeof__(sound_mix_span) __real_sound_mix_span;
+/* Resample a loop or packet one frame at a time in plain mode.
+   In count mode, read the whole block in one call and tally its size.
+   Return the number of output frames. Only loops have next == span,
+   so only loops wrap the phase at the end of the span. */
 unsigned __wrap_sound_mix_span(const struct sound_format *format, struct sound_player *player,
                                const struct sound_span *span, const struct sound_span *next,
                                struct sound_pair *samples, unsigned frames)
@@ -101,14 +106,13 @@ void __wrap_sound_sum_add_sides(struct sound_pair *sum, const struct sound_pair 
 enum { buffers = 32, streams = 16, packet_frames = 2048, level = -2200 };
 static int16_t sound[packet_frames];
 static LPDIRECTSOUNDBUFFER loop[buffers];
-static const DSFILTERDESC wall = {DSFILTER_MODE_DLS2, 0, {0xf000, 0x8000}};
-static const DSFILTERDESC open_filter = {DSFILTER_MODE_DLS2, 0, {0, 0x8000}};
 
 static int start_loop(unsigned i, WAVEFORMATEX *wave)
 {
     loop[i] = test_create_placed_voice(wave, FLT_MAX);
     if (!loop[i])
         return 0;
+    /* The first eight loops fit several times in a 256-frame block. The others exceed a block. */
     unsigned length = i < 8 ? 17 + 2 * i : 257 + 13 * i;
     IDirectSoundBuffer_SetBufferData(loop[i], sound + i, length * sizeof(*sound));
     IDirectSoundBuffer_SetPosition(loop[i], (int)(i % 7) - 3, 1, 2, DS3D_IMMEDIATE);
@@ -172,9 +176,12 @@ int main(int argc, char **argv)
             return 1;
     }
 
-    /* Three clock ticks and a burst of game calls per picture at 30 Hz. */
-    for (unsigned frame = 0; frame < 30; ++frame) {
-        unsigned end = (frame + 1) * 1600;
+    /* Mix 1600 sound frames per picture at 30 Hz. After three 10 ms ticks,
+       call DirectSoundDoWork 57 frames before the end of the picture,
+       change the volume 15 frames before it and commit at the end. */
+    enum { pictures_per_second = 30, frames_per_picture = sound_output_rate / pictures_per_second };
+    for (unsigned picture = 0; picture < pictures_per_second; ++picture) {
+        unsigned end = (picture + 1) * frames_per_picture;
         caller = clock_tick;
         for (unsigned tick = 0; tick < 3; ++tick) {
             test_advance(10);
@@ -186,7 +193,7 @@ int main(int argc, char **argv)
         DirectSoundDoWork();
         caller = volume;
         test_at_frame(end - 15);
-        IDirectSoundBuffer_SetVolume(loop[frame % 2], frame % 4 < 2 ? level : sound_silent);
+        IDirectSoundBuffer_SetVolume(loop[picture % 2], picture % 4 < 2 ? level : sound_silent);
         caller = commit;
         test_at_frame(end);
         IDirectSound_CommitDeferredSettings(device);

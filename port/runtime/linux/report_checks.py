@@ -25,6 +25,11 @@ port runtime: settings: HALO2_PORT_WINDOW = 1, from the start file
 END
 exit %d
 """
+# one that the system cannot start
+NO_PROGRAM = """# GLIBC_2.4 GLIBC_2.17
+echo "$0: error while loading shared libraries: libm.so.6: cannot open shared object file: No such file" >&2
+exit 127
+"""
 SETTINGS_FILE = "HALO2_PORT_DRIVE_D = %s\r\n# HALO2_PORT_WINDOW = 0\r\nHALO2_PORT_LOG_MB = 20\r\nHALO2_PORT_GRAPHICS=vulkan\r\n" \
                 "HALO2_PORT_SOUND_ALSA_DEVICE = desk of zyxolina\r\nPORT_ONLINE_ADDRESS = 192.0.2.7\r\n" \
                 "HALO2_PORT_COPY_IMAGE = 1\r\n"
@@ -37,7 +42,8 @@ VERSION = "Halo 2 (native port)\nSource: 0123456789 of 2026-01-02\n"
 # - a build with no name: neither the program nor play.sh names one
 # - another awk: an awk other than the system's usual one
 # - read only: the port's folder takes no file, so the report goes to the saves
-# - no start: the program ends with status 127
+# - no start: the system cannot start the program, which says nothing
+# - ends soon: the program says its settings and ends with status 6, as it cannot play from the player's copy
 # - a double click: no terminal, so a message window shows the report
 # - a long log: a log and a version.txt that the report has to cut
 # - no copy yet: the player has not chosen a copy of the game
@@ -45,7 +51,7 @@ VERSION = "Halo 2 (native port)\nSource: 0123456789 of 2026-01-02\n"
 # In "no copy yet", starting the program without a data folder runs play.sh,
 # whose stand-in records the question. Making a report must never prompt.
 RUNS = ("as it is", "another build", "a build with no name", "another awk",
-        "read only", "no start", "a double click", "a long log",
+        "read only", "no start", "ends soon", "a double click", "a long log",
         "no copy yet", "saves beside it")
 
 
@@ -109,7 +115,7 @@ class ReportRun:
         for name in ("check-pc.sh", "make-report.sh"):
             shutil.copy(SCRIPTS / name, self.own)
         (self.own / "version.txt").write_text(report_cases.long_version(VERSION) if how == "a long log" else VERSION)
-        program = PROGRAM % (127 if how == "no start" else 0)
+        program = NO_PROGRAM if how == "no start" else PROGRAM % (6 if how == "ends soon" else 0)
         if how == "a build with no name":
             script(self.own / "halo2-port", program)
             (self.own / "play.sh").write_text("#!/bin/sh\nbuild=\n")
@@ -172,8 +178,8 @@ class ReportRun:
                   "a build with no name": "The build's name: none\n"}
         # The report must show the player's HALO2_PORT_COPY_IMAGE value of 1
         # from settings.txt. The stand-in prints the value of 0 that check-pc.sh
-        # supplies. It prints settings even when it exits with status 127.
-        # In that case the report must read settings.txt and omit private values.
+        # supplies. If the program did not start, the report must read
+        # settings.txt and omit private values.
         settings = "HALO2_PORT_LOG_MB = 20 (settings.txt)\nHALO2_PORT_WINDOW = 1 (a start file)\n" \
             "HALO2_PORT_COPY_IMAGE = 1 (settings.txt)\n" \
             if self.how != "no start" else \

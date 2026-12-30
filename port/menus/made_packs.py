@@ -36,9 +36,9 @@ TAG_BYTES, TAG_ADDRESS_AT = 0x10, 0x8
 # from the scenario to the map's entry for the menu, each by a list of one: its length and its address
 SCENARIO_MENU_AT, MENU_MAPS_AT, ENTRY_ORDER_AT = 0x398, 0x10, 0xc4c
 
-# a patch_v3.lvl as players have it: the number in its first and its third place, and the length of an entry, which has four
-# bytes more than a record. In front of the first entry stand 8 bytes
-LATER_KIND, REPORTED_ENTRY = 3, 185344
+# a patch_v3.lvl as players have it: the number in its first and its third place, the bytes in front of the first entry, and
+# the length of an entry, which has four bytes more than a record
+LATER_KIND, REPORTED_HEAD, REPORTED_ENTRY = 3, 8, PATCH_BYTES + 4
 MADE_UP_SUM = 0x84332211
 
 

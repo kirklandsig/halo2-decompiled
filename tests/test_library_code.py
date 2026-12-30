@@ -53,14 +53,21 @@ LONG_CODE = b'\x40' * 40  # inc eax, at the start of the two long functions
 
 
 def entry(base, data, at, body):
-    """mov ecx, [client]; jmp body: an entry of the library, 11 bytes with three to compare."""
+    """Return an 11-byte library entry that loads the client into ECX and jumps to body.
+
+    The client address and jump displacement take four bytes each,
+    leaving three instruction bytes to compare.
+    """
     jump = call(base + at + 6, base + body)
     return b'\x8b\x0d' + data.to_bytes(4, 'little') + b'\xe9' + jump[1:]
 
 
 def library(base, data, close=b'\x33', connect=b'\x31'):
-    """The made-up library, linked at base with its variables at data. close and connect are one byte of
-    CNet::Close's and of CNet::Connect's own code."""
+    """Return the sample library linked at base with its variables at data.
+
+    close and connect set the first opcode in CNet::Close and CNet::Connect
+    respectively. Each function repeats that instruction ten times.
+    """
     return {
         base + CONNECT: entry(base, data, CONNECT, CONNECT_BODY),
         base + CLOSE: entry(base, data, CLOSE, CLOSE_BODY),
@@ -79,7 +86,7 @@ JUMPS = [CONNECT + 7, CLOSE + 7, LONG_CONNECT + len(LONG_CODE) + 1, LONG_CLOSE +
 
 
 def our_image(caller=b'', absolute=(), relative=(), text=MAP):
-    """Our image with the library and the caller's code at its start."""
+    """Build the linked image with the caller first and the sample library after it."""
     fixups, last = 'FIXUPS:', 0
     for at in sorted(JUMPS + list(relative)):
         fixups += f' {OUR_BASE + at - 0x400000 - last:x}'
@@ -100,14 +107,18 @@ def compared(ours=None, disc=None, rows=None, markers=(CALLER,), versions=None):
 
 
 def learned(code, *functions):
-    """code after the game's calls to these functions, each (offset in our library, offset in the disc's) or one for both."""
+    """Record the game's call targets in code and return the same comparison object.
+
+    Give each target as a pair of library offsets, ours first and the disc's
+    second. A single offset applies to both libraries.
+    """
     pairs = [f if isinstance(f, tuple) else (f, f) for f in functions]
     code.learn([(OUR_BASE + ours, DISC_BASE + disc) for ours, disc in pairs])
     return code
 
 
 def verdict(code, ours, disc):
-    """The verdict on a call to our function at ours and to the disc's at disc, both offsets into the library."""
+    """Return the verdict for a call given its target offset in each library."""
     return code.verdict(code.ours.linkmap.symbol_at(OUR_BASE + ours), DISC_BASE + disc)
 
 
@@ -117,7 +128,7 @@ def test_the_same_library_function_is_verified_by_its_code(function):
 
 
 def test_entries_that_only_jump_on_are_told_apart_by_where_they_jump():
-    # as when a source connects where the disc closes the connection: the two entries have the same 3 bytes
+    # Both entries have the same three fixed bytes. Only the jump distinguishes connect from close.
     assert verdict(compared(), CONNECT, CLOSE) == ('differs', None, 'NetConnect > CNet::Connect at 0x1090')
 
 
@@ -218,8 +229,8 @@ def test_one_name_stands_for_one_address():
     (b'\x33\xd2', 0xd2),              # fall through to it
 ])
 def test_a_label_in_assembly_is_compared_with_the_code_behind_it(first, label):
-    # the map names the label as a function of its own, and the assembler knew the distance to it, so the jump and
-    # the call have no field for the linker
+    # The map lists the label as a separate function. The assembler knew the
+    # distance to it, so neither the jump nor the call needs a linker fixup.
     text = MAP.replace('_Nothing@0 ', '__CIpow    ').replace(
         ' 0001:000000e0', f' 0001:{label:08x}       __powhlp                   {OUR_BASE + label:08x} f   net:net.obj\n'
         ' 0001:000000e0', 1)
@@ -253,7 +264,7 @@ def test_marked_functions_are_left_to_their_markers():
 
 
 def checked(caller_code, disc_code, absolute=(), relative=(), globals_table=None, versions=None, **library_changes):
-    """The report entry of the marked caller, settled with the library's code."""
+    """Return the marked caller's report entry after checking its library references."""
     ours, disc = our_image(caller_code, absolute, relative), disc_image(disc_code, **library_changes)
     code = compared(ours, disc, versions=versions)
     code.learn([(OUR_BASE + at, DISC_BASE + at) for at in (CONNECT, CLOSE)])

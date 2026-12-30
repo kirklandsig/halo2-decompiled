@@ -23,6 +23,7 @@ CRASH_RE = re.compile(r"port windows: crash: exception 0x([0-9a-f]+) at 0x([0-9a
 # a stand-in of the link's own (an image built with stand-ins)
 MISSING_RE = re.compile(r"port link: missing ([\w-]+): (.*) \[(.*)\]\nport link: called from "
                         r"0x([0-9a-f]{8}) \(image base 0x([0-9a-f]{8})\)")
+STOP_WORDS = ("port windows: crash: exception ", "port link: missing ")     # how the two begin
 EXCEPTIONS = {"c0000005": "an access violation", "c000001d": "an illegal instruction",
               "c0000094": "an integer division by zero", "c00000fd": "a stack overflow",
               "c0000096": "a privileged instruction", "80000003": "a breakpoint",
@@ -65,6 +66,11 @@ class ErrorReader:
             if self.started is None and STARTED_TEXT in text:
                 self.started = now
             self.lines.append((now, text))
+
+
+def stop_lines(texts):
+    """Those lines of a program that say that it crashed or stopped at a missing function."""
+    return [text for text in texts if any(words in text for words in STOP_WORDS)]
 
 
 def plain_names(names, tool="llvm-undname"):

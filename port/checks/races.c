@@ -121,7 +121,7 @@ static RACES_OWN void *races_get_memory(size_t size);
 static RACES_OWN void races_free_memory(void *memory, size_t size);
 /* lets another thread run */
 static RACES_OWN void races_yield(void);
-/* the calling thread's stack; 0 where the system does not say */
+/* puts the lowest address of the calling thread's stack into *low and returns its size, 0 where the system does not say */
 static RACES_OWN size_t races_stack(uintptr_t *low);
 /* opens the log that RACES_LOG names, with the number of the process after the name (unset: the standard error), and writes
    the program's path */
@@ -239,7 +239,8 @@ static RACES_OWN void races_leave(void)
 	races_unlock();
 }
 
-/* what a thread that is about to start knows: all that the one which starts it did before */
+/* Puts into clock what a thread that is about to start knows: all that self, which starts it, did before. Then the next
+   step of self begins. */
 static RACES_OWN void races_give_start(struct races_thread *self, uint32_t *clock)
 {
 	int i;
@@ -395,6 +396,11 @@ static RACES_OWN int races_new_pair(uint32_t pc, uint32_t place)
 	return 0;
 }
 
+/* Reports a race between the access that is looked at now and an earlier one, whose mark is before. Each pair of places gets
+   one line (races_new_pair):
+   "race: ADDRESS KIND HOW thread NUMBER FIRST... at PLACE CALLER... after KIND HOW thread NUMBER FIRST... at PLACE".
+   ADDRESS is the first byte of the access in the four that were looked at. The part before "after" is the access now. It
+   has up to RACES_SAID_CALLERS callers, and none when the thread is deeper than RACES_CALLERS. */
 static RACES_ENTRY __attribute__((noinline)) void races_report(uintptr_t at, struct races_thread *self, uint32_t pc, int kind,
 	struct races_access before, int before_kind)
 {
@@ -468,8 +474,8 @@ RACES_INLINE void races_expect(struct races_thread *self, uintptr_t at, uint32_t
 	self->flag_from = pc;
 }
 
-/* Looks at one access of a thread. For each four bytes it reports a race with a mark that the thread has not heard of, and
-   leaves the access's own mark. kind: RACES_WRITES, RACES_ATOMIC, both, or 0 for a plain read. pc: the access's place in the
+/* Looks at one access of a thread. For each four bytes, a word, it reports a race with a mark that the thread has not heard
+   of, and leaves the access's own mark. kind: RACES_WRITES, RACES_ATOMIC, both, or 0 for a plain read. pc: the access's place in the
    program. A plain read of what another wrote as a flag, volatile or atomic, is told of and is a meeting all the
    same, since the processor keeps the order of the reads: else all that the flag announces would be told of too. */
 RACES_INLINE void races_look(struct races_thread *self, uintptr_t at, uint32_t size, int kind, uintptr_t pc)
@@ -484,7 +490,8 @@ RACES_INLINE void races_look(struct races_thread *self, uintptr_t at, uint32_t s
 	uintptr_t word = at & ~(uintptr_t)3;
 	for (; word < end; word += 4)
 	{
-		uint32_t bytes = RACES_BYTES;
+		const uintptr_t first = word < at ? at : word;	/* the first byte of this word that the access reaches */
+		uint32_t bytes = RACES_BYTES;	/* and all that it reaches, a bit for each */
 		struct races_word *words = races_memory[word >> RACES_PAGE_BITS], *it;
 		struct races_access now = {when, where}, written, written_before, read;
 		if (word < at)
@@ -499,18 +506,20 @@ RACES_INLINE void races_look(struct races_thread *self, uintptr_t at, uint32_t s
 		read = it->read;
 		now.where |= bytes;
 		if (races_unheard(self, written, bytes, kind))
-			races_report(word < at ? at : word, self, pc, kind, written, RACES_WRITES);
+			races_report(first, self, pc, kind, written, RACES_WRITES);
 		if (races_unheard(self, written_before, bytes, kind))
-			races_report(word < at ? at : word, self, pc, kind, written_before, RACES_WRITES);
+			races_report(first, self, pc, kind, written_before, RACES_WRITES);
+		/* A read: it leaves its mark, looks at the last write once more, and then sees whether what it read is a flag. */
 		if (!(kind & RACES_WRITES))
 		{
 			struct races_access flag;
+			/* (the thread has read here in this same step: it is not new to the value and needs no second look) */
 			if (read.when == when)
 				it->read = now;
 			else
 			{
 				races_swap(&it->read, now);
-				written = races_look_again(self, word < at ? at : word, pc, kind, written, it->written, bytes, RACES_WRITES);
+				written = races_look_again(self, first, pc, kind, written, it->written, bytes, RACES_WRITES);
 			}
 			flag = written.where & bytes ? written : written_before;
 			if (flag.where & RACES_WAS_ATOMIC && flag.where & bytes)
@@ -522,17 +531,19 @@ RACES_INLINE void races_look(struct races_thread *self, uintptr_t at, uint32_t s
 			}
 			continue;
 		}
+		/* A write: it is held against the last read too, and its mark takes the place of the last write's. */
 		if (races_unheard(self, read, bytes, kind))
-			races_report(word < at ? at : word, self, pc, kind, read, 0);
+			races_report(first, self, pc, kind, read, 0);
 		if (written.where & RACES_BYTES & ~bytes)
 			it->written_before = written;
+		/* (as with a read: the thread wrote here in this same step, so its earlier look holds) */
 		if (written.when == when)
 		{
 			it->written = now;
 			continue;
 		}
-		races_look_again(self, word < at ? at : word, pc, kind, written, races_swap(&it->written, now), bytes, RACES_WRITES);
-		races_look_again(self, word < at ? at : word, pc, kind, read, it->read, bytes, 0);
+		races_look_again(self, first, pc, kind, written, races_swap(&it->written, now), bytes, RACES_WRITES);
+		races_look_again(self, first, pc, kind, read, it->read, bytes, 0);
 	}
 }
 
@@ -643,7 +654,7 @@ RACES_OWN void *__tsan_memset(void *to, int value, size_t size)
 		RACES_GIVE(at); \
 		return expression; \
 	}
-#define RACES_EXCHANGE(bits, type, name) \
+#define RACES_COMPARE_EXCHANGE(bits, type, name) \
 	RACES_ENTRY int __tsan_atomic##bits##_##name(volatile type *at, type *wanted, type value, int order, int otherwise) \
 	{ \
 		RACES_TAKE(at); \
@@ -672,8 +683,8 @@ RACES_OWN void *__tsan_memset(void *to, int value, size_t size)
 	RACES_CHANGE(bits, type, fetch_and, __atomic_fetch_and(at, value, __ATOMIC_SEQ_CST)) \
 	RACES_CHANGE(bits, type, fetch_or, __atomic_fetch_or(at, value, __ATOMIC_SEQ_CST)) \
 	RACES_CHANGE(bits, type, fetch_xor, __atomic_fetch_xor(at, value, __ATOMIC_SEQ_CST)) \
-	RACES_EXCHANGE(bits, type, compare_exchange_strong) \
-	RACES_EXCHANGE(bits, type, compare_exchange_weak) \
+	RACES_COMPARE_EXCHANGE(bits, type, compare_exchange_strong) \
+	RACES_COMPARE_EXCHANGE(bits, type, compare_exchange_weak) \
 	RACES_ENTRY type __tsan_atomic##bits##_compare_exchange_val(volatile type *at, type wanted, type value, int order, \
 		int otherwise) \
 	{ \

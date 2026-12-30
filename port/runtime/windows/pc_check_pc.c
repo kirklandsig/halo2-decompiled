@@ -237,9 +237,10 @@ static uint64_t bytes_of_copies(const char *root)
 	return bytes;
 }
 
-/* the room the game's copies of its maps want, and the files of a disc's
-   image when the player has them copied, in MB */
-#define COPIES_MB 1600
+/* The room, in MB, that the game's copies of its maps want, 1500 at the most
+   and 200 to spare, and the room for the files of a disc's image when the
+   player has them copied. linux/check-pc.sh has the same numbers. */
+#define COPIES_MB 1700
 #define IMAGE_MB 5000
 
 /* Reports the drive type, file system, precision of file times and available

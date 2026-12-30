@@ -45,7 +45,13 @@ as system_link_test.py; --reuse takes an earlier one). With --windows one copy
 of a match is a Windows program, under Wine, from a link with port/link.py
 --windows. A match also needs HALO2_PORT_XBE, the player's executable.
 Output: build/port/TAG/stranger/ or stranger-match/ (--name). Exit status 0
-when every part passes."""
+when every part passes.
+
+Start at main. It builds the program and starts this file again in a private
+network. There play runs the parts, each by one of three functions: match for
+a part of a match, and for the lobby searches or pair. pair and match start the
+copies and a Stranger beside them, whose act sends what the part says, and
+judge tells how the copies ended."""
 import argparse
 import functools
 import os
@@ -67,16 +73,21 @@ import home_network_test  # noqa: E402
 import private_network  # noqa: E402
 import test_settings  # noqa: E402  (port/test_settings.py)
 import whole_game  # noqa: E402
+from code_addresses import symbolize  # noqa: E402
 from network_away_test import WALKS  # noqa: E402
-from system_link_game_test import symbolize  # noqa: E402
 # each part, with words of the checks that a copy may fail in it (ANY: every one)
 ANY = ("",)
 LOBBY_PARTS = {"searches": (), "noise": (), "names": (), "damage": ANY, "member": ANY}
 MATCH_PARTS = {"searches": (), "noise": (), "names": (), "damage": (), "silent": WALKS, "member": ANY, "turn": ANY}
-HEADER = 60                             # PORT_NET_FRAME_SIZE (online_host.h)
-MAGIC = b"por2"                         # what it begins with: PORT_NET_MAGIC
-PLAIN, SECURE = 1, 2                    # its kinds
-SENDER = slice(16, 52)                  # where it has the sender's machine address
+# The port's header in front of each datagram (struct port_net_frame, online_host.h): its size, what it begins with
+# (PORT_NET_MAGIC), and the places in it. FOR_WHOM is the mark of the machine it is for, and SENDER the sender's machine
+# address, which begins with the IPv4 address and has further on the machine's name, of which SENDER_NAME are four bytes of
+# six.
+HEADER = 60
+MAGIC = b"por2"
+KIND, NUMBER, FOR_WHOM, SENDER = 4, slice(8, 12), slice(12, 16), slice(16, 52)
+SENDER_ADDRESS, SENDER_NAME = slice(16, 20), slice(26, 30)
+PLAIN, SECURE = 1, 2                    # two kinds of datagrams
 # the game's message types: a search, a host's answer, a request to join, a proposal of a new host
 QUERY, ANSWER, JOIN, ELECTION = 2, 3, 8, 22
 # the other types of messages about a session that the game takes by their sender's address (network_message_types.h), with
@@ -133,7 +144,7 @@ def searches_of(search, count=None):
 
 def once_more(datagram):
     """The same datagram as one the receiver has not had: a new number in its header (online_sockets.cpp drops a repeat)."""
-    return datagram[:8] + random.randbytes(4) + datagram[12:]
+    return datagram[:NUMBER.start] + random.randbytes(4) + datagram[NUMBER.stop:]
 
 
 def start(args, work, name, words, others, **settings):
@@ -158,16 +169,13 @@ def output_of(work, role):
 
 
 def end(copy, seconds, on_windows=False):
-    """Wait for the copy to finish and return its exit status. On timeout,
-    terminate it and return 'none in time'. A Windows copy ends itself."""
+    """Wait for the copy to finish and return its exit status, or
+    'none in time' for one that whole_game.end_of had to stop. A Windows copy
+    ends itself."""
     if on_windows:
         return whole_game.wait_windows(copy, seconds + whole_game.WINDOWS_GRACE_SECONDS)
-    try:
-        return copy.wait(timeout=max(0.1, seconds))
-    except subprocess.TimeoutExpired:
-        copy.terminate()
-        copy.wait()
-        return "none in time"
+    code = whole_game.end_of(copy, seconds)
+    return code if isinstance(code, int) else "none in time"
 
 
 class Searcher:
@@ -271,12 +279,14 @@ def searches(args, work):
 
 def damaged(datagram, inside):
     """Return a copy of the datagram with randomly chosen damage, possibly
-    none. With inside, the sender's address and name stay the member's.
-    Without it, the stranger's address or a made-up one takes the place of
-    both. Either case can change the header."""
+    none. It is cut short, made longer, has some bytes changed behind the
+    header (anywhere, or among the first twelve), has a byte of the header
+    changed, or has made-up bytes in place of all behind the header.
+    With inside, the sender's address and name stay the member's. Without it,
+    the stranger's address or a made-up one takes the place of both."""
     d = bytearray(once_more(datagram) if random.random() < 0.8 else datagram)
     if not inside:                       # its own address, or a made-up one
-        d[16:20] = d[26:30] = STRANGER if random.random() < 0.7 else random.randbytes(4)
+        d[SENDER_ADDRESS] = d[SENDER_NAME] = STRANGER if random.random() < 0.7 else random.randbytes(4)
     how = random.randrange(8)
     if how == 0:
         d = d[:random.randrange(len(d))]
@@ -320,13 +330,13 @@ def from_the_stranger(header, name):
     """A member's header, for whichever copy reads it. NAME: as it is ('whole'), or with the stranger's address as its sender's,
     under the member's name ('kept'), under the stranger's own ('own'), or as one that belongs to no session ('plain')."""
     d = bytearray(once_more(header))
-    d[12:16] = bytes(4)
+    d[FOR_WHOM] = bytes(4)
     if name != "whole":
-        d[16:20] = STRANGER
+        d[SENDER_ADDRESS] = STRANGER
     if name == "own":
-        d[26:30] = STRANGER
+        d[SENDER_NAME] = STRANGER
     elif name == "plain":
-        d[4] = PLAIN
+        d[KIND] = PLAIN
     return bytes(d)
 
 
@@ -389,9 +399,9 @@ class Stranger:
             if port not in self.places:
                 continue
             self.seen += 1
-            kind = (port, datagram[4], len(datagram) // 64)
+            kind = (port, datagram[KIND], len(datagram) // 64)
             self.kept[kind] = (self.kept.get(kind, []) + [datagram])[-20:]
-            if datagram[4] == SECURE:
+            if datagram[KIND] == SECURE:
                 self.headers[self.places[source]] = datagram[:HEADER]
                 if port == HOST + MESSAGE_PORT and message_type(datagram) == JOIN:
                     self.request = datagram
@@ -466,7 +476,7 @@ def match(args, work, part):
                     PORT_TEST_MAP_SECONDS=str(args.map_seconds), PORT_TEST_SECOND_GAME="0")
     copies = {}
     for number, name in enumerate(BASES):
-        copies[name] = start(args, work, name, [exchange] + (["0", args.map] if name == "host" else []),
+        copies[name] = start(args, work, name, [exchange] + ([whole_game.MAP_ID, args.map] if name == "host" else []),
                              [base for other, base in BASES.items() if other != name] + [OWN],
                              PORT_TEST_CLIENT=str(number), **settings)
     stranger, in_the_map = Stranger(part, args.rate, list(copies)), None    # when every copy had the map
@@ -572,7 +582,8 @@ def main():
 
 
 def play(args, parts, out):
-    """The parts, inside the private network."""
+    """Runs PARTS one after another inside the private network, each in a folder of its own under OUT, and tells which pass.
+    Returns the exit status: 0 when all do, else 1."""
     private_network.sh("ip link set lo up")
     failed = []
     for part in parts:

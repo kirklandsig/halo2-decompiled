@@ -1,4 +1,5 @@
-// Only lighter shading uses this choice. Leave the phone's usual method alone when the box is clear.
+// The player chooses whether the graphics chip finishes the corners of triangles with lighter shading.
+// A clear box leaves the phone's usual method in place.
 package io.github.kirklandsig.halo2port;
 
 final class ChipCornersChoice {

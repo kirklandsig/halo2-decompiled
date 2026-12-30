@@ -427,6 +427,8 @@ EXPORT VkResult vkCreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo 
 	o = object_make(MODULE, *m);
 	o->shader_hash = bytes_hash(HASH_INITIAL, i->pCode, i->codeSize);
 	o->bindings = read.bindings;
+	if (read.stage == STAGE_VERTEX)
+		o->vertex_outputs = read.parts;
 	pthread_mutex_unlock(&watch_lock);
 	free(read.no_contraction_bits);
 	return r;
@@ -669,7 +671,11 @@ EXPORT VkResult vkCreateGraphicsPipelines(VkDevice d, VkPipelineCache c, uint32_
 	}
 	for (k = 0; k < i->stageCount; k++)
 		if ((m = object_find(MODULE, i->pStages[k].module)))
+		{
 			o->bindings |= m->bindings;
+			if (m->vertex_outputs)
+				o->vertex_outputs = m->vertex_outputs;
+		}
 	depth = i->pDepthStencilState;
 	if (depth)
 		o->depth_or_stencil_test = depth->depthTestEnable || depth->stencilTestEnable;

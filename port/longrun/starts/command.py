@@ -19,9 +19,10 @@ PR_SET_CHILD_SUBREAPER = 36             # sys/prctl.h
 
 
 def arguments(doc, cases, add_options):
-    """Read the command line: the options that these scripts share, and those that ADD_OPTIONS, if there is one, gives a parser for one
-    of them. The script ends with a message if something that a start needs is missing. args.windows tells whether the
-    image is a Windows program. With --list nothing is checked and args.windows is not set."""
+    """Read the command line of one of these scripts and return its options.
+    All of them share the options below. ADD_OPTIONS is a function that gets the parser and adds the script's own, or None.
+    The script ends with a message if something that a start needs is missing. args.windows tells whether the image is a
+    Windows program. With --list nothing is checked and args.windows is not set."""
     parser = argparse.ArgumentParser(description=doc.split("\n\n")[0])
     parser.add_argument("--list", action="store_true", help="the cases and their places; run nothing")
     parser.add_argument("--image", type=pathlib.Path, help="the linked game (image-run.elf of a port/link.py tag, or its "
@@ -92,7 +93,8 @@ class Case:
         self.drives, self.faults = self.top / "drives", 0
 
     def run(self):
-        """The case from its first start to its last: how many faults it has."""
+        """Play all the starts of the case and return how many faults it has.
+        The drives that an earlier run left are deleted first, and the case's own at the end unless --keep is given."""
         self.empty()
         if self.args.windows:
             own_prefix(self.args.wine_prefix, self.top / "prefix")
@@ -101,20 +103,23 @@ class Case:
             self.empty()
         return self.faults
 
-    def kind(self):
+    def run_class(self):
+        """The class whose object starts the game once: Run or UnderWine."""
         return UnderWine if self.args.windows else Run
 
     def start(self, person, steps, seconds, folder="run"):
         """Start the game once, play it to its end and return the run, a Run or an UnderWine.
         PERSON, STEPS and SECONDS are as Run takes them. FOLDER: where it writes, in the case's own folder.
         The run gets left_after, the seconds from the window's close to the end, and ended_with, the status (Run.go)."""
-        run = self.kind()(self.args, self.name, person, steps, self.top / folder.replace(" ", "-"), self.drives, seconds)
+        run = self.run_class()(self.args, self.name, person, steps, self.top / folder.replace(" ", "-"), self.drives, seconds)
         run.left_after, run.ended_with = run.go()
         return run
 
     @staticmethod
     def judge_end(run, place):
         """Add to run.faults what was wrong with the end of a start whose window was to be closed at PLACE.
+        At a place of LEVEL (rules/places.py) the program must leave the campaign level before it ends. At any other, and
+        with "", it must end without leaving one.
         A window that was never closed is a fault too. So are the crashes that the program's lines tell of."""
         if run.closed_at:
             run.faults += judge_close(place, run.left_after, run.ended_with, run.lines(), run.usual_end)

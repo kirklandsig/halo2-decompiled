@@ -11,6 +11,8 @@
    tick whether something was written past the end of a block. Under Wine with its heap's warnings on (WINEDEBUG=warn+heap)
    each block has marked bytes after it, and Wine's own line names the block.
 
+   test_minimal in command_test.py builds this file into a Linux program. The branch without _WIN32 is for that.
+
    In a program built without PORT_CHECKS_MINIMAL this file is empty. */
 
 #ifndef PORT_CHECKS_MINIMAL
@@ -46,7 +48,8 @@ static uintptr_t port_checks_seen[PORT_CHECKS_MOST];
 static int port_checks_count;
 static volatile int port_checks_held;
 
-/* whether this place is a new one; a full table takes no more */
+/* Notes a place and returns 1 the first time it comes, and 0 after that. A full table takes no more: a new place then
+   gives 0 too, and is not reported. */
 UNCHECKED static int port_checks_new_place(uintptr_t place)
 {
 	int i, is_new;

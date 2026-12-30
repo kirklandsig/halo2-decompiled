@@ -11,7 +11,7 @@ import shutil
 import struct
 from pathlib import Path
 
-from testing import CHECKS, HOST_CC, OUT, ROOT, check, game_command, load, must, run
+from testing import CHECKS, OUT, ROOT, check, game_command, load, must, run
 
 
 WINDOWS_GAME = """
@@ -65,7 +65,7 @@ def test_windows(states, windows, log):
 
     # (nm's letters: T for a function that the object has, U for one that it takes from another object)
     def names(obj):
-        return {l.split()[-1]: l.split()[-2] for l in windows.said([windows.llvm("llvm-nm"), obj]).splitlines() if l.strip()}
+        return {l.split()[-1]: l.split()[-2] for l in windows.run_tool([windows.llvm("llvm-nm"), obj]).splitlines() if l.strip()}
     game, before, caller = (names(o) for o in (swap[objects[0]], folder / "before.obj", objects[1]))
     check(list(swap) == objects[:1] and game.get("__real_" + name) == "T" and name not in game and before.get(name) == "T" and
           before.get("__real_" + name) == "U" and caller.get(name) == "U",
@@ -96,9 +96,10 @@ def test_windows(states, windows, log):
 
 
 def test_play(log):
-    """The gamepads that play by the tick in states.py's runs."""
+    """Builds and runs states_play_test.cpp, and checks its answers: on the gamepads that play by the tick in states.py's
+    runs, and on the second random seed."""
     program = OUT / "states_play_test"
-    must(HOST_CC[:1] + ["-O1", "-Wall", "-Werror", "-o", program, CHECKS / "states_play_test.cpp"], log)
+    must(["clang", "-O1", "-Wall", "-Werror", "-o", program, CHECKS / "states_play_test.cpp"], log)
     p = run([program], log, timeout=60)
     seed = [l for l in p.stdout.splitlines() if "second seed" in l]
     lines = [l for l in p.stdout.splitlines() if l not in seed]
@@ -201,9 +202,10 @@ def test_wrapped(states):
     _, env = states.run_command(states_options(), "first", False, [])
     source = (CHECKS / "host" / "states.cpp").read_text()
     # (one STATES_OWN_SEED( less: the macro's own definition. One name more: _GetTickCount@0, which has no "?")
-    check(len(states.NAMES) > 15 and all(n.startswith("?") or n == "_GetTickCount@0" for n in states.NAMES) and
+    link_name = states.checks.link_name
+    check(link_name("?a@b@@Z") == "?a~b~~Z" and len(states.NAMES) > 15 and all(n.startswith("?") or n == "_GetTickCount@0" for n in states.NAMES) and
           source.count("STATES_OWN_SEED(") - 1 + source.count('"__wrap_?') + 1 == len(states.NAMES) and
-          all("--wrap=" + n.replace("@", "~") in env["CCC_OVERRIDE_OPTIONS"] for n in states.NAMES),
+          all("--wrap=" + link_name(n) in env["CCC_OVERRIDE_OPTIONS"] for n in states.NAMES),
           "states: the command has the linker put states.cpp's functions before the game's", " ".join(states.NAMES))
     linked = sorted(f.name for f in CHECKS.iterdir() if f.suffix in (".c", ".cpp") and "_test" not in f.name)
     check(linked == sorted([path.name for path in states.checks.MARKS] + ["promises.c", "races.c", "undefined.c"]) and
@@ -222,7 +224,7 @@ def test_wrapped(states):
     threads = states_options(play=2, levels=900, checked=True, threads=True)
     cmd, detector = states.checked_command(threads, [])
     check("-fsanitize=thread" in detector["CCC_OVERRIDE_OPTIONS"] and "-fsanitize=address" not in detector["CCC_OVERRIDE_OPTIONS"] and
-          all("--wrap=" + n.replace("@", "~") in detector["CCC_OVERRIDE_OPTIONS"] for n in states.NAMES) and
+          all("--wrap=" + link_name(n) in detector["CCC_OVERRIDE_OPTIONS"] for n in states.NAMES) and
           "RACES_LOG=%s/log" % states.checked_folder(threads) in cmd and
           states.checked_folder(threads) != states.checked_folder(several),
           "states: --threads puts the race detector in their place, and its reports into a folder of their own")

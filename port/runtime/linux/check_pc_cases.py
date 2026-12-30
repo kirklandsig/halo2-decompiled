@@ -94,7 +94,9 @@ ORDER = {
     "home": "set",            # "listed": the list of users alone has it; "none": nothing does
 }
 
-# what the game's program says of a wrong copy (port/link/data_folder.c), a folder's name in it
+# What the game's program says of a wrong copy (port/link/data_folder.c), a folder's name in it. answer() in check_pc_checks.py
+# puts "port link: game data: " before each text. WRONG_COPY ends with the same words, the beginning of a second line:
+# NO_EXECUTABLE follows it there (PROGRAMS in check_pc_checks.py).
 WRONG_COPY = "there is no maps folder in /made/up folder. Start the game with play.sh\nport link: game data: "
 NO_EXECUTABLE = "the game's executable, default.xbe, is not beside the maps folder. The menus work"
 BAD_EXECUTABLE = "the game's executable, default.xbe, is not one this program can read"
@@ -105,6 +107,8 @@ PACK_FOLDER = "The folder: /made/up/content/a pack"
 PACKS = "x\nport runtime: map packs: 2 found with 4 maps, 3 of them good.\n" \
     "port runtime: map packs: fault: pack 2: the file of one of its maps is missing. Copy the pack again. " + PACK_FOLDER + "\n" \
     "port runtime: map packs: pack 1: patch.lvl has 185340 bytes; 1 map file. The folder: /made/up/content/one"
+# What check-pc.sh itself says: FIXED at the end of the report on a system that mounts its own part read-only, and the NO_ texts
+# as the beginning of a line.
 FIXED = "\nThis system keeps its own part read-only, so it may refuse that, and its next update may take\n" \
     "the packages away again. Its own guide says how it takes packages."
 NO_MUSIC = "The game's music will be silent: its decoder, libavcodec, is not here in its 32-bit form"
@@ -113,6 +117,7 @@ NO_FILMS = "Your copy has the game's films, and the 32-bit libavcodec here was b
 # what is in every libavcodec, the names of all codecs, and the words of the two decoders themselves
 CODEC_NAMES = b"\0wmav2\0binkvideo\0Bink video\0binkaudio_rdft\0"
 DECODER_WORDS = {"music": b"prev_block_len_bits %d out of range\n\0", "films": b"Too many block type values\n\0"}
+# the label and the beginning of its line where it cannot name a package
 NO_PACKAGE = ("to know", "This check does not know the decoder's package on this release")
 
 # The last game's logs. GAME_LOG is the beginning of each one below. SHORT_LOG has one line on the pictures, GOOD_LOG is that of a
@@ -243,7 +248,10 @@ CASES = [
      [], None),
     ("a music decoder that is too old", {"music": "libavcodec.so.57"}, [("DID NOT PASS", NO_MUSIC)], DEBIAN + "libavcodec60:i386"),
 ] + [
-    ("no music decoder, " + system, dict({"system": system, "lacks": ("libavcodec.so.60",)}, **more), [("DID NOT PASS", NO_MUSIC)] + told, command)
+    # (what a row changes besides the system is in the case's name too)
+    (", ".join(["no music decoder", system] + [
+        {"packages": "newer packages", "ostree": "one image", "fixed": "read-only"}[key] for key in more]),
+     dict({"system": system, "lacks": ("libavcodec.so.60",)}, **more), [("DID NOT PASS", NO_MUSIC)] + told, command)
     for system, more, told, command in (
         ("ubuntu", {}, [], DEBIAN + "libavcodec60:i386"), ("ubuntu 22", {}, [], DEBIAN + "libavcodec58:i386"),
         ("ubuntu 26", {}, [], DEBIAN + "libavcodec62:i386"), ("mint", {}, [], DEBIAN + "libavcodec60:i386"),
@@ -394,7 +402,7 @@ CASES = [
         ("to know", "There is a settings.txt beside the game's program, and the game does not read it.")], None),
     ("one such line", {"program": "one setting"}, [("to know", "The settings file, settings.txt, has lines that the game cannot use (1 of them)")], None),
     ("no fixed memory", {"program": "memory"}, [("DID NOT PASS", "The game's program starts and cannot have the memory")], None),
-    ("a double click", {"window": True, "pads": ()}, [("to know", "No gamepad is plugged in.")], None),
+    ("a double click, in a message window", {"window": True, "pads": ()}, [("to know", "No gamepad is plugged in.")], None),
     ("a double click on an older desktop", {"window": "file", "pads": ()}, [("to know", "No gamepad is plugged in.")], None),
     ("a double click on KDE", {"window": "KDE", "pads": ()}, [("to know", "No gamepad is plugged in.")], None),
     ("the wrong folder of files, in a window on KDE", {"window": "KDE", "program": "data", "copy": ()}, [
@@ -419,7 +427,6 @@ INSTEAD = [
     # (with no libavcodec that loads, nothing is said of the films. The exception is one beside the program: that case has its own line)
     ("The game's music will be silent: its decoder", ["Your copy has the game's films"]),
     ("The sound card's library", ["The sound library"]), ("No sound library", ["The sound library"]),
-    ("The library that plays the game's music (libavcodec)", ["The library that plays the game's music is here"]),
     ("This folder is on a disk", ["The game's program starts here", "The folder of your copy"]),
     ("No gamepad", ["Gamepads that"]), ("1 of 2 gamepads", ["Gamepads that"]), ("1 of 1 gamepads", ["Gamepads that"]), ("2 of 2 gamepads", ["Gamepads that"]), ("Gamepads that number", ["Gamepads that can"]),
     ("Gamepads that a program", ["Gamepads that can"]),

@@ -59,16 +59,19 @@ def _line_directive(line, name):
 
 
 def batch_copy(text, va, marked, body, j, static=False, origin=None):
-    """(the definition of copy j of the function marked va in text, with body
-    as its body, and its Marked, for build.tu_source). A function is renamed
-    <name>__batch<j>. A method is defined on a struct permute_batch_<j>
-    derived from its class. The copy cannot access private members of the
-    base class. static says the method is a static member.
-    The copy keeps the original's address
-    escape (see build.tu_source), so it keeps its calling convention. origin,
-    if given, is the file name of a #line before the copy that gives its
-    declarator the line the function's has in text, so __LINE__ in the copy
-    is the function's own."""
+    """Return the definition and Marked record for copy j of the function marked va in text.
+
+    Use body as the replacement body. Rename a free function to <name>__batch<j>.
+    Define a method on a struct permute_batch_<j> derived from its class.
+    The method cannot access private members of the base class. Set static
+    for a static member.
+
+    If build.tu_source stores the original's address in a global, the copy's
+    Marked record requests the same treatment to preserve the calling convention.
+
+    If supplied, origin names the file in a #line directive. This puts the
+    declarator on its original line so __LINE__ starts at the same value.
+    """
     s, e = _declarator(text, va)
     line = text.count('\n', 0, s) + 1
     # Keep newlines when removing inline so __LINE__ in the body stays aligned.
@@ -272,14 +275,14 @@ class BatchSieve:
         marked = self.own + [copies[j] for j in sorted(copies)]
         tu = build.tu_source(os.path.abspath(source_path), marked, self.stem, classes, polymorphic, outside,
                              keep_results='/GL-' in flags)
-        # one function the link is told to keep (/INCLUDE), which keeps every copy's stand-in
+        # /INCLUDE keeps this function and, through its calls, every copy's stand-in.
         first = len(self.own)
         calls = ' '.join(f'standin_{self.stem}_{first + n}();' for n in range(len(copies)))
         tu += f'extern "C" void __cdecl permute_batch_{self.stem}(void) {{ {calls} }}\n'
         with open(tu_path, 'w', encoding='utf-8', newline='') as f:
             f.write(tu)
         obj = os.path.join(self.folder, f'{self.stem}_batch.obj')
-        # the last batch's object must not pass for this one's (a compiler that exits 0 without writing)
+        # Remove the old object in case the compiler exits successfully without writing a new one.
         build.remove_if_present(obj)
         try:
             build.run_tool('CL.Exe', ['/c', *build.compile_flags(build.source_flags(flags)),
@@ -293,7 +296,7 @@ class BatchSieve:
         return None
 
     def _link(self, copies, lease):
-        """Links the batch in place of the source's object; {copy: its code key}."""
+        """Link the batch in place of the original object and return code keys by copy index."""
         out = os.path.join(self.root, 'build')
         with open(os.path.join(out, f'link_{build.REDUCED_NAME}.rsp'), encoding='utf-8') as f:
             lines = f.read().splitlines()
@@ -326,7 +329,7 @@ class BatchSieve:
 
 
 def _first_error(output):
-    """The first error in a compiler's output, or its end."""
+    """Return the first compiler error or the last 300 characters of output if none matches."""
     m = ANY_ERROR.search(output)
     return m.group(2).strip() if m else output[-300:]
 
@@ -355,9 +358,12 @@ def check_mutations(va, per=8, seed=0, k=DEFAULT_CHECK_BATCH, scratch=None, log=
     Draw up to per distinct variants for each mutation and compile them
     in groups of k. Each variant applies one mutation to the original body.
 
-    Map each mutation that produced variants to (made, failed, example).
-    The example is None or the first failure's error and up to four
-    changed lines from its diff."""
+    Return (made, failed, example) keyed by mutation name for mutations
+    that produced variants. Count each distinct variant in made and only
+    confirmed compile failures in failed. Unknown results count in made alone.
+    The example is None or the first failure's error and up to four changed
+    lines from its diff.
+    """
     owns_scratch = scratch is None
     scratch = scratch or new_scratch()
     try:

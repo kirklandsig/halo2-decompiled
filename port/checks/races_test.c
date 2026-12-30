@@ -12,7 +12,8 @@
    and take a mutex, as some of the port's tests do.
 
    Begin with main and beside, the two threads: each goes through the parts that are in order, and with "racing" through those
-   in no order too. main prints what was counted, and races_test.py compares it. */
+   in no order too. main prints what was counted, and races_test.py compares it, but for the last number: that is what the
+   reads in no order gave. */
 
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -157,16 +158,18 @@ static void use_own_block(void)
 }
 
 /* What the C library takes for itself does not come to the detector, and it may take what another thread has just given back.
-   (How the two take turns is hidden from the detector, or that would put them in an order: hidden_turn(1) says that
-   the block
-   is given back, and hidden_turn(0) waits for that.) */
+   (How the one thread tells the other that the block is given back is hidden from the detector, or that would put them in an
+   order.) */
 static char *given_back, long_text[40000];
 static int is_given_back;
 
-__attribute__((disable_sanitizer_instrumentation)) static void hidden_turn(int mine)
+__attribute__((disable_sanitizer_instrumentation)) static void hidden_tell(void)
 {
-	if (mine)
-		__atomic_store_n(&is_given_back, 1, __ATOMIC_SEQ_CST);
+	__atomic_store_n(&is_given_back, 1, __ATOMIC_SEQ_CST);
+}
+
+__attribute__((disable_sanitizer_instrumentation)) static void hidden_wait(void)
+{
 	while (!__atomic_load_n(&is_given_back, __ATOMIC_SEQ_CST))
 		sched_yield();
 }
@@ -175,7 +178,7 @@ static void give_block_back(void)
 {
 	memset(given_back, 'b', sizeof(long_text));
 	free(given_back);
-	hidden_turn(1);
+	hidden_tell();
 }
 
 /* 1 if the library's block lies over the place of the other thread's */
@@ -183,7 +186,7 @@ static int use_library_block(void)
 {
 	char *copy;
 	int over_it;
-	hidden_turn(0);
+	hidden_wait();
 	copy = strdup(long_text);
 	over_it = copy < given_back + sizeof(long_text) && given_back < copy + sizeof(long_text);
 	memset(copy, 'c', sizeof(long_text));
@@ -236,7 +239,8 @@ EVERY_TOUCH(TOUCH)
 static void (*const touches[])(void) = {EVERY_TOUCH(TOUCH_NAME)};
 static int arrived[2];
 
-/* (the detector may not see the two meet) */
+/* Returns when both threads have come to the value of this number. mine: which of the two is calling, 0 or 1. The function
+   is hidden from the detector, which may not see the two meet. */
 __attribute__((disable_sanitizer_instrumentation)) static void arrive_together(int mine, int number)
 {
 	__atomic_store_n(&arrived[mine], number, __ATOMIC_SEQ_CST);
@@ -260,7 +264,8 @@ static void *touch_all(void *mine)
 static pthread_key_t kept;
 static int ended, last_steps;
 
-/* The C library calls this for the value that a thread has kept, after the thread's own function has returned. */
+/* Keeps a thread going for a while after its own function has returned, so that the next one begins before this one is over.
+   The C library calls it for the value that the thread has kept. */
 static void let_go(void *value)
 {
 	(void)value;
@@ -295,9 +300,11 @@ static void begin_as_others_end(void)
 }
 #endif
 
-static void *beside(void *argument)
+/* The second thread, beside main. file_to_race: NULL for the parts in order alone. Otherwise the parts in no order follow,
+   and it is the path of a file for race_read_file. */
+static void *beside(void *file_to_race)
 {
-	int racing = argument != NULL;
+	int racing = file_to_race != NULL;
 	give_block_back();
 	pthread_once(&once, make);
 	given[made]++;
@@ -313,7 +320,7 @@ static void *beside(void *argument)
 	{
 		race_count_beside();
 		race_clear_block();
-		race_read_file(argument);
+		race_read_file(file_to_race);
 		race_announce();
 		write_beside_flag();
 	}

@@ -1,5 +1,7 @@
-/* Renderer half of direct_test.py. Use the real backend with a headless
-   surface and intercept the calls that the driver can refuse. */
+/* Test direct presentation from the renderer's Vulkan device to the
+   Android window without copying the picture through the processor.
+   Start at main in surface_direct_test.c, the window half of this test.
+   direct_test.py lists the TEST_ settings for both halves. */
 #define _GNU_SOURCE
 #define PORT_ANDROID_APP 1
 #include "app_calls.h"
@@ -25,6 +27,8 @@ static struct port_resource back;
 void direct_capture(VkCommandBuffer commands);
 void direct_signals(uint64_t acquired, uint64_t ready);
 
+/* Replace vkCreateInstance and swap the requested Android surface extension
+   for a headless one. TEST_ORDINARY must request no extensions. */
 static VkResult headless(const VkInstanceCreateInfo *info, const void *allocator, VkInstance *instance)
 {
 	if (getenv("TEST_ORDINARY"))
@@ -40,6 +44,8 @@ static VkResult headless(const VkInstanceCreateInfo *info, const void *allocator
 	return create(&copy, allocator, instance);
 }
 
+/* Replace vkCreateDevice and check when the renderer requests a swapchain.
+   With TEST_REFUSE, reject the first such request and expect a retry without it. */
 static VkResult check_device(VkPhysicalDevice gpu, const VkDeviceCreateInfo *info, const void *allocator,
 	VkDevice *device)
 {
@@ -70,6 +76,9 @@ static VkResult finish_frame(VkCommandBuffer commands)
 	return end(commands);
 }
 
+/* Replace vkQueueSubmit and reject work tied to refuse_fence. For direct
+   pictures, check the game thread, queue, fence and transfer stage, then
+   pass the two semaphores to the window test. */
 static VkResult check_submit(VkQueue queue, uint32_t count, const VkSubmitInfo *info, VkFence fence)
 {
 	if (refuse_fence && fence == refuse_fence)
@@ -109,7 +118,8 @@ void direct_hang(int hangs)
 	port_vk_hung = hangs;
 }
 
-/* Reuse the first direct slot for work that does not go to the window. */
+/* Fail the next submission, or its fence reset with TEST_RESET.
+   Return the fence the window must avoid waiting on. */
 uint64_t direct_fail_submission(void)
 {
 	refuse_fence = port_vk_fences[port_vk_current];
@@ -126,6 +136,7 @@ void direct_check_disabled(void)
 	assert(!port_vk_recording);
 }
 
+/* Open the renderer with the driver stand-ins above and fill its back buffer with pixels. */
 void direct_start(unsigned width, unsigned height, unsigned const *pixels)
 {
 	game = pthread_self();
@@ -176,6 +187,9 @@ static void deliver(void const *unused)
 	port_graphics.swaps++;
 }
 
+/* Present the back buffer using the three brightness tables, or none if
+   blue is NULL. Return 1 for a direct picture, an upload or a skipped
+   frame, and -1 if device loss has held back a frame. */
 int direct_picture(const unsigned char *blue, const unsigned char *green, const unsigned char *red)
 {
 	port_graphics.gamma_set = blue != NULL;
@@ -201,7 +215,8 @@ int direct_picture(const unsigned char *blue, const unsigned char *green, const 
 	return 1;
 }
 
-/* The app must not block on the renderer under the window lock. */
+/* Run detach on another thread while this one holds the renderer's lock.
+   The app must be able to return from detach without waiting for that lock. */
 void direct_busy(void *(*detach)(void *))
 {
 	pthread_t app;

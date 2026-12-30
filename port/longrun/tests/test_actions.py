@@ -484,8 +484,10 @@ class Readings(unittest.TestCase):
         self.assertEqual(child.wait.call_args_list, [call(20), call()])
 
     def test_pace_result(self):
-        """Use the last diagnostic if present and the status otherwise, even for a silent failure."""
+        """Use the last diagnostic if present and the status otherwise, even for a silent failure. The line about the edge is none."""
+        past = counters.PAST % "blanks"
         for status, lines, expected in ((0, ["ok"], None), (1, ["first", "last"], "last"), (2, [], "exit 2"),
+                                        (1, ["60 frames, longest hand-over 5 blanks", past], "60 frames, longest hand-over 5 blanks"),
                                         (1, [""], ""), (None, [], "the run never ended")):
             self.assertEqual(counters.fault_at(counters.PACE, status, lines, None), expected)
 

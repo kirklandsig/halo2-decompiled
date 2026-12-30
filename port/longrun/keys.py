@@ -137,10 +137,10 @@ CASES = {"keys-campaign": KeyCases.campaign_keys, "keys-shared": KeyCases.shared
          "keys-switch": KeyCases.switch_keys, "keys-own": KeyCases.own_keys}
 
 
-def with_keys(kind):
-    """Return a subclass of KIND, a class of starts/ that starts the game. For keys-own it writes the player's own settings and
+def with_keys(run_class):
+    """Return a subclass of RUN_CLASS, a class of starts/ that starts the game. For keys-own it writes the player's own settings and
     key file to the drives and plugs in a gamepad. The other cases get no gamepad."""
-    class Start(kind):
+    class Start(run_class):
         def environment(self):
             env = super().environment()
             if self.case == "keys-own":
@@ -152,9 +152,9 @@ def with_keys(kind):
 
 
 class Keys(command.Case):
-    def kind(self):
+    def run_class(self):
         """Returns the game's start class set up for keyboard and mouse tests."""
-        return with_keys(super().kind())
+        return with_keys(super().run_class())
 
     def play(self):
         """The case's one start, and how many presses came out right."""

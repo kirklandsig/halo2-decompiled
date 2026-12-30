@@ -5,15 +5,16 @@ A form is one way to do the drawing: a name with settings of the program, or wit
 of a run, a few seconds long, that one form draws.
 
 Two runs side by side, or one after the other, meet another load on the host, and the processor time of the same work
-can then differ by half. This tool keeps one kept program going and changes the drawing's settings in it every few
-seconds, so that the host's other programs weigh on each form alike. (The settings are numbers in the program's memory,
-whose places its symbols give; the tool started the run, so the host lets it write there.) Each round of turns has every
-form once, every other round in the opposite order, and each form is compared with the first form's turns of the same
-round alone.
+can then differ by half. This tool keeps one program going: a kept program, which was built before and is run again
+without a build. It changes the drawing's settings in it every few seconds, so that the host's other programs weigh on
+each form alike. (The settings are numbers in the program's memory, whose places its symbols give; the tool started the
+run, so the host lets it write there.) Each round of turns has every form once, every other round in the opposite order,
+and each form is compared with the first form's turns of the same round alone.
 
     python3 port/speed/compare_forms.py --image IMAGE --script FILE --from 45 --turns 14 \\
         --form every: --form rows:port_raster_half_value=1 --form both:port_raster_half_value=2
     python3 port/speed/compare_forms.py --image IMAGE --script campaign --scene 697 --turns 14 ...
+                                # the turns begin in the scene of about 697 draws a frame
     python3 port/speed/compare_forms.py ... --form start@OTHER_IMAGE: --form end:
                                 # forms of two programs: the one whose turn it is runs, the other stands still
     python3 port/speed/compare_forms.py ... --beside    # a run a form, all at once, over the same seconds
@@ -52,8 +53,9 @@ FRAME_LIMIT = 20.0              # seconds that a frame may take before it is giv
 FRAME_POLL = 0.001              # between two looks at the count of frames
 SCENE_FRAMES, SCENE_LOOKS = 3, 3        # frames between two looks for the scene, and how many in a row must find it
 # the frames after a change that belong to the turn before: the one under way, and one whose draws may still wait in the
-# queue; two more where the program stood still
-SETTLE, SETTLE_STOOD = 2, 4
+# queue; two more where the program stood still; and one more with --beside, where it costs nothing, as each run gets its
+# form once, before its first turn
+SETTLE, SETTLE_STOOD, SETTLE_BESIDE = 2, 4, 3
 DRAWS = "port_stream_draws"     # the program's count of draws
 FrameEnd = collections.namedtuple("FrameEnd", "second frames draws work")
 Form = collections.namedtuple("Form", "name image values")
@@ -88,53 +90,64 @@ class Game:
         self.process, self.addresses, self.log, self.main = process, addresses, log, main
         self.memory = None
 
-    def ended(self):
+    def end_error(self):
+        """The GameEnded to raise when the run is found to have ended."""
         return GameEnded("%s: the run ended (%s)" % (self.name, self.process.poll()))
 
-    def number(self, name, value=None):
-        """A number of the run's memory; VALUE is written to it when given. The port may start itself again soon after
-        its start, for a better layout of its addresses: the open file is then still the first start's memory, which is
-        gone and gives nothing, so it is opened again."""
+    def at_number(self, name, act):
+        """Return what ACT makes of the run's memory at the address of NAME. ACT gets the open memory and returns None when
+        that gives or takes nothing. Then the memory is opened again and ACT called once more: the port may start itself
+        again soon after its start, for a better layout of its addresses, and the open file is then still the first
+        start's memory, which is gone. Raise GameEnded when ACT has no answer the second time either."""
         for _ in range(2):
             if self.memory is None:
                 self.memory = open("/proc/%d/mem" % self.process.pid, "r+b", buffering=0)
             self.memory.seek(self.addresses[name])
-            if value is None:
-                got = self.memory.read(4)
-                if len(got) == 4:
-                    return struct.unpack("<I", got)[0]
-            elif self.memory.write(struct.pack("<i", value)) == 4:
-                return value
+            answer = act(self.memory)
+            if answer is not None:
+                return answer
             self.memory.close()
             self.memory = None
             if self.process.poll() is not None:
                 break
-        raise self.ended()
+        raise self.end_error()
+
+    def read_number(self, name):
+        """Return the number at the address of NAME in the run's memory. Raise GameEnded when there is none any more."""
+        def read(memory):
+            got = memory.read(4)
+            return struct.unpack("<I", got)[0] if len(got) == 4 else None
+        return self.at_number(name, read)
+
+    def write_number(self, name, value):
+        """Write VALUE to the address of NAME in the run's memory. Raise GameEnded when that takes nothing any more."""
+        self.at_number(name, lambda memory: memory.write(struct.pack("<i", value)) == 4 or None)
 
     def set(self, values):
         for name, value in values.items():
-            self.number(name, value)
+            self.write_number(name, value)
 
     def frame_end(self):
         """Waits for the next frame's end and returns a FrameEnd: the time, the program's counts of frames and draws, and
         the processor seconds of the run so far. After FRAME_LIMIT seconds without a new frame it returns the numbers as
         they stand. Raises GameEnded when the run has ended."""
-        frames, begun = self.number("frames"), time.time()
-        while self.number("frames") == frames and time.time() - begun < FRAME_LIMIT:
+        frames, begun = self.read_number("frames"), time.time()
+        while self.read_number("frames") == frames and time.time() - begun < FRAME_LIMIT:
             if self.process.poll() is not None:
-                raise self.ended()
+                raise self.end_error()
             time.sleep(FRAME_POLL)
-        end = FrameEnd(time.time(), self.number("frames"), self.number(DRAWS),
+        end = FrameEnd(time.time(), self.read_number("frames"), self.read_number(DRAWS),
                        processes.processor_seconds(self.process.pid, self.main))
         if not end.work:
-            raise self.ended()
+            raise self.end_error()
         return end
 
     def settle(self, frames):
         for _ in range(frames):
             self.frame_end()
 
-    def stop(self):
+    def pause(self):
+        """Let the game stand still until go_on()."""
         os.killpg(self.process.pid, signal.SIGSTOP)
 
     def go_on(self):
@@ -168,7 +181,7 @@ class SceneFinder:
         self.game, self.draws, self.last, self.found = game, draws, None, 0
 
     def there(self):
-        now = (self.game.number("frames"), self.game.number(DRAWS))
+        now = (self.game.read_number("frames"), self.game.read_number(DRAWS))
         if self.last and now[0] < self.last[0] + SCENE_FRAMES:
             return False
         if self.last:
@@ -188,7 +201,7 @@ def wait_for_start(games, args, begun):
             raise SystemExit("speed: the scene did not come in %g s" % args.limit)
         for i, game in enumerate(games):
             if game.process.poll() is not None:
-                raise SystemExit("speed: %s" % game.ended())
+                raise SystemExit("speed: %s" % game.end_error())
             there[i] = there[i] or (time.time() - begun >= args.at if args.scene is None else finders[i].there())
 
 
@@ -196,7 +209,7 @@ def turns_beside(games, forms, args):
     """Turns of games that go on at once, a form each, over the same seconds."""
     for game, form in zip(games, forms):
         game.set(form.values)
-        game.settle(SETTLE + 1)
+        game.settle(SETTLE_BESIDE)
     before = [game.frame_end() for game in games]
     for number in range(args.turns):
         time.sleep(max(0.0, args.turn + before[0].second - time.time()))
@@ -211,13 +224,13 @@ def turns_in_turn(games, game_of, forms, args):
     turn it is runs, and the others stand still."""
     if len(games) > 1:
         for game in games:
-            game.stop()
+            game.pause()
     last = None
     for turn, i in enumerate(turn_tables.order_of(len(forms), args.turns)):
         game = game_of[i]
         if len(games) > 1 and game is not last:
             if last:
-                last.stop()
+                last.pause()
             game.go_on()
         last = game
         game.set(forms[i].values)

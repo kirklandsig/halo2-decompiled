@@ -78,6 +78,7 @@ void port_surface_close(void)
 	closes++;
 }
 
+pthread_mutex_t *port_surface_renderer(void) { return NULL; }
 int port_surface_idle(unsigned milliseconds) { return driver_works; }
 
 int port_surface_present(struct ANativeWindow *window, const struct port_frame *frame)

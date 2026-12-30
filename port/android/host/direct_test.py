@@ -51,6 +51,24 @@ def main():
         driver.update(TSAN_OPTIONS="ignore_noninstrumented_modules=1", HALO2_PORT_VERTEX_CODE="0",
                       HALO2_PORT_PIXEL_CODE="0", HALO2_PORT_DRIVER_CODE="0")
     program = build(args.ndk / "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include", args.tsan)
+
+    # The first value sets HALO2_PORT_SECOND_THREAD (0 draws on the game thread, 1 adds a drawing thread).
+    # The TEST_ settings select cases in direct_test.c and surface_direct_test.c.
+    # SUBMIT rejects a submission that reuses a window fence for other work.
+    # RESET rejects the reset of that fence before submission.
+    # SLOW delays the renderer's other work while the app removes the window.
+    # HANG marks the device as unresponsive during window removal.
+    # QUEUE finds no graphics queue that can present when the renderer opens.
+    # FAMILY rejects the renderer's queue at the first direct picture.
+    # FORMAT rejects its image format at the first direct picture.
+    # DETACH removes the window while the renderer is busy, then ends the game.
+    # TEMPORARY lets the queue check fail, then succeed on the same window.
+    # With no setting, compare direct pictures with uploads byte for byte and test recovery.
+    # LOSS adds a lost device at the end of that comparison.
+    # WATCH runs the comparison with a Vulkan loader that checks the renderer's calls.
+    # ORDINARY leaves HALO2_PORT_WINDOW_DIRECT unset or sets it to 0.
+    # REFUSE rejects the swapchain extension when the renderer opens its device.
+    # SETUP fails to create the framebuffer for a direct picture.
     cases = [("0", {"TEST_" + name: "1"}) for name in ("SUBMIT", "RESET", "SLOW", "HANG", "QUEUE", "FAMILY", "FORMAT", "DETACH")]
     cases.extend([("1", {"TEST_TEMPORARY": "1"}), ("0", {}), ("1", {"TEST_LOSS": "1"})])
     if not args.tsan:

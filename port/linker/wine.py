@@ -25,7 +25,6 @@ WINDOWS_PATH_SETTINGS = ("HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_FRAME_FILE", "
                          "HALO2_PORT_WINDOW_LIBRARY")
 WINDOWS_DRIVE_PREFIX = "HALO2_PORT_DRIVE_"
 WINDOWS_FIND_EVERY = 0.5           # seconds between two searches for the Windows run's process
-WINDOWS_MAP_SECTION_RE = re.compile(r"^[0-9a-f]{4}:[0-9a-f]{8}$")   # a map row's section:offset
 
 # prctl's option that makes a process the parent of its orphaned descendants. On a desktop of its own the program is one, and
 # a system may let a process read only its descendants' memory.
@@ -64,7 +63,7 @@ def windows_image_process(image, marker):
 
 
 def child_subreaper(on):
-    """Makes this process the parent of its orphaned descendants, or stops that; whether the system took it."""
+    """Make this process the parent of its orphaned descendants if on is true, or end that. Return whether the system did so."""
     try:
         import ctypes
         prctl = ctypes.CDLL(None, use_errno=True).prctl
@@ -78,18 +77,18 @@ def windows_host_path(path):
     return "Z:" + str(path).replace("/", "\\")
 
 
-def windows_desktop_start(wine, image, rdir, size, name):
+def windows_desktop_start(wine, image, run_folder, size, name):
     """(the command, the batch file, its text) that start the program on a desktop of Wine's own with no display driver. A
     program started so has no output its starter can read, so the batch file sends it to stdout.txt and stderr.txt of the
     run's folder, and the status to status.txt. A percent sign in a path is doubled, as the batch file is read."""
     def quoted(path):
         return '"%s"' % windows_host_path(path).replace("%", "%%")
-    batch = rdir / "start.bat"
+    batch = run_folder / "start.bat"
     text = "\r\n".join([
         "@echo off",
-        "cd /d " + quoted(rdir),
-        "%s > %s 2> %s" % (quoted(image), quoted(rdir / "stdout.txt"), quoted(rdir / "stderr.txt")),
-        "echo status %%errorlevel%% > %s" % quoted(rdir / "status.txt"),
+        "cd /d " + quoted(run_folder),
+        "%s > %s 2> %s" % (quoted(image), quoted(run_folder / "stdout.txt"), quoted(run_folder / "stderr.txt")),
+        "echo status %%errorlevel%% > %s" % quoted(run_folder / "status.txt"),
     ]) + "\r\n"
     cmd = [wine, "explorer", "/desktop=%s,%s,null" % (name, size), "cmd", "/c", windows_host_path(batch)]
     return cmd, batch, text

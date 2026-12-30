@@ -22,7 +22,7 @@ and the console did not, and for the few choices that settings_table.h names.
 PLAYERS has the names that may stand in it, a second time, so that nothing gets
 into the player's file by a line put into the wrong group.
 
-**The settings file.** CASES are files as players and editors write them, with
+**The settings file.** cases() has files as players and editors write them, with
 what each has to give. The Python reader (settings.py) and the one in play.sh
 and check-pc.sh are held against them here; port/runtime/test.py has the game's
 own (settings.c) read the same files, on Linux and as a Windows program, and
@@ -123,10 +123,10 @@ def read_names(files):
     return names
 
 
-def readme_part(readme, heading):
+def page_part(page, heading):
     """(where the first table under a heading begins, where it ends); (0, 0) with none before the next heading"""
     at, start, under = 0, None, False
-    for line in readme.splitlines(True):
+    for line in page.splitlines(True):
         if start is not None and not line.startswith("|"):
             return start, at
         if line.startswith("#"):
@@ -137,7 +137,7 @@ def readme_part(readme, heading):
     return (0, 0) if start is None else (start, at)
 
 
-def readme_table(groups, players):
+def page_table(groups, players):
     """a table of the page, from settings_table.h's: the player's settings, or all the others"""
     lines = ["| %s | Values, and what they do | By itself |" % ("Setting" if players else "Variable"), "| --- | --- | --- |"]
     for title, folders, in_file, rows in groups:
@@ -178,7 +178,7 @@ def list_mark(groups):
 def put_settings(groups, has=()):
     """the lines of every setting that HAS lacks, with its group and its words"""
     lines = []
-    for title, _, in_file, rows in groups if groups else ():
+    for title, _, in_file, rows in groups:
         named = False
         for words, row in rows if in_file else ():
             row = [setting for setting in row if setting.name not in has]
@@ -234,8 +234,8 @@ def faults(files, groups, players=PLAYERS):
     if kinds != sorted(kinds, reverse=True):
         found.append("the groups of the player's file do not come first in settings_table.h")
     for heading, own in TABLES:
-        start, end = readme_part(page, heading)
-        if page[start:end] != readme_table(groups, own):
+        start, end = page_part(page, heading)
+        if page[start:end] != page_table(groups, own):
             found.append("the table under \"%s\" in port/%s is not settings_table.h's: settings_test.py --write makes it anew" % (
                 heading.strip("# "), PAGE))
     return found
@@ -261,7 +261,11 @@ def own_check():
     """tries faults() on small made-up trees, one in order and the others with
     a fault put in, to see that the check still looks. Gives the names of the
     trees on which it answers wrong; [] when it finds each fault, by its line,
-    and nothing else"""
+    and nothing else. The names wanted below stand in the order in which
+    faults() looks: what the code reads and nobody explains, what the page adds
+    and no folder of its group reads, what the table has and nothing reads, then
+    the values, the player's file and the page's tables. One name can have a
+    line from several of these"""
     path = pathlib.PurePath
     code = '/* "HALO2_PORT_COMMENT" */ a = port_setting("HALO2_PORT_A"); b = "HALO2_PORT_DRIVE_%%c"; c = getenv("HALO2_PORT_%s"); // "HALO2_PORT_C"'
     more = [(path("x/y_test.c"), 'getenv("HALO2_PORT_OF_A_TEST")'), (path("x/z.c"), 'getenv("HALO2_PORT_TEST_MODE")'),
@@ -272,34 +276,39 @@ def own_check():
         return settings.table(first + 'GROUP("g", "x")\nROW("words")\nSETTING("HALO2_PORT_A", "*", "")\nSETTING("HALO2_PORT_DRIVE_U", "folder", "")\n'
                               '%s("h", "x")\nROW("words")\nSETTING("HALO2_PORT_%s", "%s", "%s")\n' % (kind, row, takes, usual))
 
-    def of(row, name, readme="", other=None, **more_of):
+    def faults_of_tree(row, name, more_of_page="", other=None, **more_of):
         """the first five words of each line that faults() gives for a made-up tree. ROW: the name in its table; NAME: the
-        one its code reads, both without HALO2_PORT_; README: what the page has after its two tables; OTHER: the groups
-        the page's tables are made from, where they are not the tree's own; MORE_OF goes to groups_of"""
+        one its code reads, both without HALO2_PORT_; MORE_OF_PAGE: what the page has after its two tables; OTHER: the
+        groups the page's tables are made from, where they are not the tree's own; MORE_OF goes to groups_of"""
         groups = groups_of(row, **more_of)
-        text = "".join("%s\nwords\n\n%s\nmore\n" % (heading, readme_table(other or groups, own)) for heading, own in TABLES) + "## Next\n"
-        return [" ".join(line.split()[:5]) for line in faults([(PAGE, text + readme), (path("x/a.c"), code % name),
+        text = "".join("%s\nwords\n\n%s\nmore\n" % (heading, page_table(other or groups, own)) for heading, own in TABLES) + "## Next\n"
+        return [" ".join(line.split()[:5]) for line in faults([(PAGE, text + more_of_page), (path("x/a.c"), code % name),
                                                                (path("x/README.md"), "`HALO2_PORT_%s`" % name)] + more, groups, players)]
 
     names = lambda found: [line.split()[0] for line in found]
     return [what for what, good in (
-        ("a tree in order", of("B", "B") == []),
+        ("a tree in order", faults_of_tree("B", "B") == []),
         ("a name read only in a test folder", not read_names([
             (path("android/app/test/game.c"), '"HALO2_PORT_ONLY_HERE"'),
             (path("x/tests/helpers/run.py"), 'env.get("HALO2_PORT_ONLY_THERE")'),
             (path("x/folder_tests/run.sh"), '$HALO2_PORT_ONLY_IN_SHELL')])),
-        ("a name in the page, under its folder", names(of("A2", "B", "| **t (`y/`, `x/`)** | |\n| `HALO2_PORT_B` | |\n")) == ["HALO2_PORT_A2"]),
-        ("a name in the page, under another folder", names(of("A2", "B", "| **t (`y/`)** | |\n| `HALO2_PORT_B` | |\n")) ==
+        ("a name in the page, under its folder",
+         names(faults_of_tree("A2", "B", "| **t (`y/`, `x/`)** | |\n| `HALO2_PORT_B` | |\n")) == ["HALO2_PORT_A2"]),
+        ("a name in the page, under another folder", names(faults_of_tree("A2", "B", "| **t (`y/`)** | |\n| `HALO2_PORT_B` | |\n")) ==
          ["HALO2_PORT_B", "HALO2_PORT_B", "HALO2_PORT_A2"]),
-        ("a name in the page that nothing reads", names(of("B", "B", "| **t (`x/`)** | |\n| `HALO2_PORT_GONE` | |\n")) == ["HALO2_PORT_GONE"]),
-        ("a name nobody explains", names(of("B", "D")) == ["HALO2_PORT_D", "HALO2_PORT_B"]),
-        ("a value by itself that the setting does not take", names(of("B", "B", usual="2")) == ["HALO2_PORT_B"]),
+        ("a name in the page that nothing reads",
+         names(faults_of_tree("B", "B", "| **t (`x/`)** | |\n| `HALO2_PORT_GONE` | |\n")) == ["HALO2_PORT_GONE"]),
+        ("a name nobody explains", names(faults_of_tree("B", "D")) == ["HALO2_PORT_D", "HALO2_PORT_B"]),
+        ("a value by itself that the setting does not take", names(faults_of_tree("B", "B", usual="2")) == ["HALO2_PORT_B"]),
         ("a player's setting whose values the game's reader does not know",
-         names(of("DRIVE_Z", "DRIVE_Z", takes="1..", kind="GROUP")) == ["HALO2_PORT_DRIVE_Z"] * 2),
-        ("a variable in the player's file", names(of("B", "B", kind="GROUP")) == ["HALO2_PORT_B"]),
-        ("a player's group after the others", of("B", "B", first='GROUP_VARIABLES("f", "x")\n') == ["the groups of the player's"]),
-        ("a page with other tables", of("B", "B", other=groups_of("B", usual="0")) == ["the table under \"Variables for"] and
-         of("B", "B", other=settings.table('GROUP("g", "x")\nGROUP_VARIABLES("h", "x")\nROW("words")\nSETTING("HALO2_PORT_B", "0|1", "1")\n')) ==
+         names(faults_of_tree("DRIVE_Z", "DRIVE_Z", takes="1..", kind="GROUP")) == ["HALO2_PORT_DRIVE_Z"] * 2),
+        ("a variable in the player's file", names(faults_of_tree("B", "B", kind="GROUP")) == ["HALO2_PORT_B"]),
+        ("a player's group after the others",
+         faults_of_tree("B", "B", first='GROUP_VARIABLES("f", "x")\n') == ["the groups of the player's"]),
+        ("a page with other tables",
+         faults_of_tree("B", "B", other=groups_of("B", usual="0")) == ["the table under \"Variables for"] and
+         faults_of_tree("B", "B", other=settings.table(
+             'GROUP("g", "x")\nGROUP_VARIABLES("h", "x")\nROW("words")\nSETTING("HALO2_PORT_B", "0|1", "1")\n')) ==
          ["the table under \"The player's"])) if not good]
 
 
@@ -490,7 +499,7 @@ def cases():
         Case("another file, in a folder with letters of other languages", PATHS.encode(), PATHS_WANT, named=LETTERS + "/my settings.txt"),
         Case("a line that moves the saves, and not the file with them", b"HALO2_PORT_ROOT = @ROOT@/.\n",
              given={"HALO2_PORT_FILE_FIRST": "HALO2_PORT_ROOT", "HALO2_PORT_ROOT": "ROOT"}),
-        Case("no file at all", mode="none"),
+        Case("no file at all"),
         Case("no file wanted", b"HALO2_PORT_LOG_MB = 3\n", given={"HALO2_PORT_SETTINGS_FILE": "0"}, mode="start", after="same"),
         Case("the first start writes the file", mode="start", after=first),
         Case("and where a setting names it", named="a new folder/another/mine.txt", mode="start", after=first),
@@ -664,9 +673,9 @@ def shell_faults():
             with tempfile.TemporaryDirectory(prefix="settings-") as root:
                 path = make_file(case, root)
                 want = {name: value for name, value in wanted(case, root).items() if name not in case.given}
-                # the scripts ask place for folders and files alone, and it makes whole paths of them. in_file gives any
-                # other value as the file has it
-                for ask, names in (("place", [n for n in want if settings.lookup(n, known).takes in ("file", "folder")]),
+                # the scripts ask setting_path for folders and files alone, and it makes whole paths of them. in_file gives
+                # any other value as the file has it
+                for ask, names in (("setting_path", [n for n in want if settings.lookup(n, known).takes in ("file", "folder")]),
                                    ("in_file", [n for n in want if settings.lookup(n, known).takes not in ("file", "folder")])):
                     # (a folder for the saves in the environment would go before the one in the file)
                     env = dict(PATH=os.environ["PATH"], HOME=root, NAMES=" ".join(names),
@@ -679,7 +688,7 @@ def shell_faults():
                             case.what, ask, shell, got, {name: want[name] for name in names}, p.stderr[-200:]))
         with tempfile.TemporaryDirectory(prefix="settings-") as root:
             pathlib.Path(root, settings.FILE_NAME).write_text("HALO2_PORT_DRIVE_D = ~/my copy\nHALO2_PORT_XBE=~\n")
-            p = subprocess.run([shell, "-c", script % (next(iter(parts)), "place")], capture_output=True, text=True,
+            p = subprocess.run([shell, "-c", script % (next(iter(parts)), "setting_path")], capture_output=True, text=True,
                                env=dict(PATH=os.environ["PATH"], HOME=root, HALO2_PORT_ROOT=root, NAMES="HALO2_PORT_DRIVE_D HALO2_PORT_XBE"))
             read = settings.read({"HALO2_PORT_ROOT": root, "HOME": root})
             if p.stdout != "HALO2_PORT_DRIVE_D=%s/my copy\nHALO2_PORT_XBE=%s\n" % (root, root) or read != {
@@ -742,9 +751,12 @@ def run_checks(extra, root, prefix, output, errors):
     if after is None:
         checks.append((there == (None if case.data is None else file_data(case, where)), "leaves the file as it was", repr(there)[:200]))
     else:
-        # (PREFIX is set for a Windows program: a file it writes anew has Windows's line ends. One it adds to keeps its own)
-        if isinstance(after, str):
-            after = file_data(case, where) if after == "same" else after.encode() if (case.data or b"").strip(b"\0") or not prefix else crlf(after).encode()
+        if after == "same":
+            after = file_data(case, where)
+        elif isinstance(after, str):
+            # (PREFIX is set for a Windows program: a file it writes anew has Windows's line ends. One it adds to keeps its own)
+            written_anew = not (case.data or b"").strip(b"\0")
+            after = (crlf(after) if prefix and written_anew else after).encode()
         checks.append((there == after, "the file is as it must be: " + case.what, "" if there is None else first_difference(there, after)))
     return [("PASS" if good else "FAIL", "port_settings_load", "%s%s" % (what, "" if good else " (%s): %s" % (case.what, more[-6000:])))
             for good, what, more in checks]
@@ -776,11 +788,11 @@ def write_page():
     path = PORT / PAGE
     text = path.read_text(encoding="utf-8")
     for heading, own in TABLES:
-        start, end = readme_part(text, heading)
+        start, end = page_part(text, heading)
         if not end:
             print("port/%s has no table under \"%s\"" % (PAGE, heading.strip("# ")))
             return 1
-        text = text[:start] + readme_table(settings.table(), own) + text[end:]
+        text = text[:start] + page_table(settings.table(), own) + text[end:]
     path.write_text(text, encoding="utf-8")
     return 0
 

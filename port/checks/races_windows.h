@@ -334,14 +334,16 @@ RACES_SYSTEM(int, InitOnceExecuteOnce, 16, (void **once, int (__stdcall *routine
 
 /* ---- the C library's memory, and its reads of files ---- */
 
-/* Memory that the library hands out has no story yet, and what it takes back has none any more: a library that the program
-   loads, such as the films' decoder, may get it next and hand it to the program. */
+/* Clears the marks on a block that is about to go back to the C library (races_forget). A library that the program loads,
+   such as the films' decoder, may get it next and hand it to the program. */
 static RACES_OWN void races_over_and_done(void *block)
 {
 	if (block)
 		races_forget((uintptr_t)block, _msize(block));
 }
 
+/* Makes the function that stands in the place of the C library's call "name". It returns the memory that the library hands
+   out, with the marks on it cleared. size: how many bytes that is. */
 #define RACES_FRESH(name, parameters, arguments, size) \
 	RACES_OWN void *__cdecl name parameters \
 	{ \

@@ -90,8 +90,7 @@ TRIVIAL = re.compile(r'[A-Za-z_]\w*|-?\d[\w.]*|".*"|\'.*\'')
 
 
 def mut_hoist_argument(body, rng, context=None):
-    """Computes a call's argument into a new local just before the statement,
-    so that it is evaluated before the call's other arguments."""
+    """Evaluate one argument in a new local before the call's other arguments."""
     lines = body.split('\n')
     types = declared_types(body, context)
     cands = []
@@ -161,7 +160,7 @@ def mut_inline_local(body, rng, context=None):
 
 
 def _chain_reads(line):
-    """The member chains (p->a.b) a line reads: (squashed text, start, end)."""
+    """Return (text without whitespace, start, end) for each member chain read on the line."""
     out = []
     for m in MEMBER_CHAIN.finditer(line):
         before, after = line[:m.start()], line[m.end():]
@@ -194,7 +193,8 @@ def mut_cache_field(body, rng, context=None):
         d = DECLARATION.match(line)
         initializer = _squash(line[d.end():]).lstrip('=').rstrip(';') if d and _is_declaration(d) else None
         for key, _, _ in _chain_reads(line):
-            if key not in found and key != initializer:  # a local already holds the whole expression
+            # If the chain is the whole initializer, a local already holds this read.
+            if key not in found and key != initializer:
                 found[key] = i, expr_type(key, types, context)
     # If _insert_before adds braces, only the statement on line i can use the new local.
     braced = {i: _needs_braces(lines, i) for i, _ in found.values()}
@@ -258,9 +258,11 @@ def _boolean(expr):
 
 
 def _bool_operands(text, s, e, out):
-    """Collects (start, end, kind) of the operands of a condition text[s:e]
-    that are tested for truth: kind 'value' (x), 'not' (!x) or 'compare'
-    (x == 0, x != 0)."""
+    """Collect the operands tested for truth in text[s:e].
+
+    Append (start, end, kind) to out for each operand. Use 'value' for x,
+    'not' for !x and 'compare' for x == 0 or x != 0.
+    """
     while s < e and text[s].isspace():
         s += 1
     while e > s and text[e - 1].isspace():
@@ -309,8 +311,11 @@ def _zero_test(part, kind):
 
 
 def mut_zero_compare(body, rng, context=None):
-    """x <-> x != 0 and !x <-> x == 0 where a condition tests x for truth, and
-    b = x <-> b = x != 0 when b is a bool (a local, a field, or the return value)."""
+    """Add or remove an explicit comparison with zero.
+
+    In conditions, pair x with x != 0 and !x with x == 0. For bool locals,
+    fields and return values, switch between x and x != 0.
+    """
     types = declared_types(body, context)
     cands = []
     for m in re.finditer(r'\b(?:if|while)\s*\(', body):
@@ -498,9 +503,11 @@ def _neighbors(t):
 
 
 def mut_retype_wide(body, rng, context=None):
-    """Changes a local's integer type to one of another width or signedness
-    (short <-> word, char <-> short, byte <-> bool, ...), the changes
-    mut_retype does not make."""
+    """Change a local's integer width or signedness in ways mut_retype skips.
+
+    Examples include switching between short and word, char and short,
+    or byte and bool.
+    """
     lines = body.split('\n')
     cands = []
     for i, line in enumerate(lines):
@@ -520,8 +527,7 @@ def mut_retype_wide(body, rng, context=None):
 
 
 def mut_recast(body, rng, context=None):
-    """Changes the integer type of a cast, (short)x or *(short *)p, to one of
-    another width or signedness."""
+    """Change the integer width or signedness in a cast such as (short)x or *(short *)p."""
     cands = list(CAST.finditer(body))
     if not cands:
         return None
@@ -532,8 +538,7 @@ def mut_recast(body, rng, context=None):
 
 
 def mut_redundant_cast(body, rng, context=None):
-    """Casts a variable where it is read to the type it already has, or takes
-    away such a cast."""
+    """Add or remove a cast to a variable's own type where the variable is read."""
     types = declared_types(body, context)
     cands = []
     for m in re.finditer(r'\((?P<type>' + TYPE + r')(?P<ptr>' + POINTERS + r')\)\s*(?P<name>[A-Za-z_]\w*)\b'
@@ -560,7 +565,10 @@ def mut_redundant_cast(body, rng, context=None):
 
 
 def mut_do_while(body, rng, context=None):
-    """while (c) { b } <-> if (c) { do { b } while (c); }"""
+    """Convert a while loop to a guarded do-while loop or back.
+
+    Use the same condition in the guarding if and the loop.
+    """
     unit = _indent_unit(body)
     cands = []
     for m in re.finditer(r'(?m)^(?P<ind>[ \t]*)(?P<kw>while|if)\s*\(', body):
@@ -643,7 +651,7 @@ def _writes_memory(line):
 
 
 def _lvalue_names(lv):
-    """The variable names an lvalue reads (its root and the names in its indices), not its members."""
+    """Return the root and index variable names in an lvalue, excluding member names."""
     return set(re.findall(r'(?<![\w.>])[A-Za-z_]\w*', lv)) - KEYWORDS
 
 
@@ -659,9 +667,12 @@ def _lvalue_pointers(lv):
 
 
 def _reads_memory(lv, types):
-    """Whether the address an lvalue names depends on memory a call could change: a pointer loaded
-    from a field or an element (a->b->c, a[i]->c), a global it indexes or goes through (g->x, g[i]),
-    or an index that reads memory or a global (a[*p], a[b->n], a[g])."""
+    """Check whether a call might change the address computed by an lvalue.
+
+    Look for pointers loaded from fields or elements (a->b->c, a[i]->c),
+    access through globals (g->x, g[i]) and indices that read memory or
+    globals (a[*p], a[b->n], a[g]).
+    """
     flat = _squash(lv)
     if _lvalue_pointers(lv):
         return True
@@ -684,7 +695,7 @@ def _line_offsets(lines):
 
 
 def _scope_end(body, pos, pairs):
-    """The end of the block a declaration at pos lives in (its '}', or the body's end)."""
+    """Return the closing brace offset for the declaration at pos, or the body's length."""
     o = _enclosing(body, pos, pairs)
     return pairs[o] if o is not None else len(body)
 
@@ -917,13 +928,15 @@ PARSE_ERRORS = (ValueError, IndexError)  # errors mutate treats as a failed type
 
 
 def mutate(body, rng, count=None, mutations=None, context=None):
-    """Try count rounds of rewriting. If count is zero or None, choose one
-    round twice as often as two. Each round draws from mutations (default MUTATIONS) by
-    WEIGHTS, without replacement, until a rewrite changes the body.
+    """Return the rewritten body, or None if no round changed it.
+
+    Try count rounds. For zero or None, choose one round twice as often
+    as two. Each round draws from mutations (default MUTATIONS) according
+    to WEIGHTS, without replacement, until a rewrite changes the body.
 
     Only TYPED_MUTATIONS receive context. If one raises a PARSE_ERRORS
-    exception, try the next mutation. Return the resulting body, or None
-    if no round changed it."""
+    exception, try the next mutation.
+    """
     count = count or rng.choice([1, 1, 2])
     mutations = MUTATIONS if mutations is None else mutations
     changed = False

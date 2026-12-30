@@ -1,8 +1,10 @@
-"""Test the functions that the game's source and the port call of each other.
+"""Check inline fallbacks for calls into the port and calling conventions for PC functions.
 
-Run pytest tests/test_port_calls.py. A few places in src/ ask the port something. The header that declares
-such a function also has to answer in a program without the port, such as the one tools/game_build.py makes.
-And what a header declares for the PC version alone says how it is called.
+Run pytest tests/test_port_calls.py. For each port_ function called by
+game code in src/, search headers in include/ and src/ for an inline
+fallback. Both scans skip src/stubs/. The fallback lets tools/game_build.py
+build the game without the port. Also check that function declarations
+in #if GAME_BUILD branches name their calling convention.
 """
 import os
 import re
@@ -29,11 +31,11 @@ def test_every_call_into_the_port_has_an_answer_without_it():
 
 
 def port_only_declarations(text):
-    """Return function declarations inside the header's #if GAME_BUILD block.
-    A function can also have an inline definition in another branch.
+    """Return function declarations in the first branch of each #if GAME_BUILD.
 
-    A line that begins with a tab continues the line before it. A name that begins with g_ is no function:
-    it is a variable with constructor arguments, which looks the same.
+    Another branch may define the function inline. Join lines that start
+    with a tab to the preceding line. Skip names starting with g_ because
+    a variable with constructor arguments can look like a function declaration.
     """
     text = re.sub(r'//[^\n]*|/\*.*?\*/', '', text, flags=re.S)
     found, open_blocks = [], []  # Each flag marks the first branch of an #if GAME_BUILD.

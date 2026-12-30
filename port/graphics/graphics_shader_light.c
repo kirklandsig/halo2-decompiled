@@ -1,6 +1,6 @@
 /* port/graphics/graphics_shader_light.c builds the lighter Vulkan shaders for small graphics chips
    (docs/shaders.md, "The lighter way").
-   Start at port_shader_light_vertex for the shared vertex shader or port_light_fragment for the
+   Start at port_shader_light_vertex for the vertex shader or port_light_fragment for the
    fragment shader built for each draw's shape.
 
    The card interpolates colors and coordinates, blends pixels and usually handles filtering and early
@@ -10,15 +10,68 @@
 #define _GNU_SOURCE
 #include <string.h>
 
+#include "graphics_plan.h"   /* PORT_REG_* */
 #include "graphics_shader_internal.h"
 #include "vulkan/light_numbers.h"
 
-/* The vertex shader writes seven outputs besides position for each corner.
-   They are the color, the specular color, four sets of texture coordinates
-   and the fog factor, in that order. The fragment shader skips the texture
-   coordinates of stages whose mode is zero. */
-#define PORT_LIGHT_PARTS 7
-#define PORT_LIGHT_FOG 6
+/* The combiners name registers in the low four bits of each input byte.
+   Bit 4 selects alpha. Only fog's alpha can come from a corner. The final
+   RGB inputs can also name the sum of specular and R0. */
+static unsigned port_light_colors(DWORD word, int final_rgb)
+{
+	unsigned inputs = 0;
+	for (; word; word >>= 8)
+	{
+		unsigned const reg = word & 15;
+		if (reg == PORT_REG_V0)
+			inputs |= 1u << PORT_LIGHT_COLOR;
+		if (reg == PORT_REG_V1 || (final_rgb && reg == PORT_REG_V1R0 && !(word & 16)))
+			inputs |= 1u << PORT_LIGHT_SPECULAR;
+		if (reg == PORT_REG_FOG && (word & 16))
+			inputs |= 1u << PORT_LIGHT_FOG;
+	}
+	return inputs;
+}
+
+/* Follow port_fragment_stage. Coordinates and dot products can be inputs
+   even with no sampler. A dot cube reads stage 3 early and a reflection
+   reads q from stages 1 through 3. A stage that is absent (mode zero) has
+   no input: port_light_loads gives zero for it, also to another stage. */
+static unsigned port_light_inputs(struct port_shader_key const *key)
+{
+	unsigned inputs, i;
+	if (!key->program)
+		return 1u << PORT_LIGHT_COLOR;
+	inputs = port_light_colors(key->final_abcd, 1) | port_light_colors(key->final_efg & 0xffffff00u, 0);
+	for (i = 0; i < port_shader_stage_count(key); i++)
+		inputs |= port_light_colors(key->stage_rgb_in[i], 0) | port_light_colors(key->stage_alpha_in[i], 0);
+	if (!key->fog)
+		inputs &= ~(1u << PORT_LIGHT_FOG);
+	for (i = 0; i < PORT_TEXTURE_STAGES; i++)
+	{
+		DWORD const mode = key->modes[i];
+		if ((key->reads & (1u << i)) && (mode == PORT_MODE_DOT_CUBE || mode == PORT_MODE_REFLECTION))
+			for (unsigned j = mode == PORT_MODE_DOT_CUBE ? 3 : 1; j <= 3; j++)
+				if (key->modes[j])
+					inputs |= 1u << (PORT_LIGHT_TEXTURE + j);
+		if (mode == PORT_MODE_COORDINATES || mode == PORT_MODE_DOT || mode == PORT_MODE_DOT_FLAT ||
+			mode == PORT_MODE_DOT_CUBE || mode == PORT_MODE_REFLECTION ||
+			((key->reads & (1u << i)) && (mode == PORT_MODE_FLAT || mode == PORT_MODE_VOLUME ||
+				mode == PORT_MODE_CUBE || (mode == PORT_MODE_BUMP && i))))
+			inputs |= 1u << (PORT_LIGHT_TEXTURE + i);
+	}
+	return inputs;
+}
+
+struct port_light_layout port_light_layout(struct port_shader_key const *key)
+{
+	struct port_light_layout layout = { .vectors = 1 };
+	unsigned const inputs = port_light_inputs(key);
+	for (unsigned i = 0; i < PORT_LIGHT_PARTS; i++)
+		if (inputs & (1u << i))
+			layout.input[layout.vectors++ - 1] = i;
+	return layout;
+}
 
 /* Marks a result so that the card may work it out in half precision (RelaxedPrecision).
    Only colors may be marked, never coordinates. */
@@ -46,9 +99,9 @@ static uint32_t port_light_flag(struct port_spirv *s, uint32_t number, int flag)
 }
 
 /* Match port_vk_record_light, including the order of the two products.
-   The processor supplies the rounded reciprocal beside fog. Finished
+   The processor supplies the rounded depth in z. Finished
    corners, including intersections at the far plane, pass through as is. */
-static uint32_t port_light_position(struct port_spirv *s, uint32_t number, uint32_t place, uint32_t fog)
+static uint32_t port_light_position(struct port_spirv *s, uint32_t number, uint32_t place)
 {
 	uint32_t const scale = port_const_f(s, 1.0f / PORT_HOST_VIEWPORT_HALF);
 	uint32_t const done = port_light_flag(s, number, PORT_VK_CORNER_FINISHED);
@@ -58,7 +111,7 @@ static uint32_t port_light_position(struct port_spirv *s, uint32_t number, uint3
 		port_const_f(s, -4.0f), port_mul(s, port_extract(s, place, 0), scale));
 	uint32_t const y = port_mul(s, port_extract(s, place, 1), scale);
 	uint32_t const z = port_select(s, port_light_flag(s, number, PORT_VK_CORNER_FARTHEST),
-		port_const_f(s, 0.0f), port_extract(s, fog, 1));
+		port_const_f(s, 0.0f), port_extract(s, place, 2));
 	uint32_t const result = port_new_id(s);
 	PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec4, result,
 		port_select(s, done, port_extract(s, place, 0), port_mul(s, x, w)),
@@ -69,19 +122,20 @@ static uint32_t port_light_position(struct port_spirv *s, uint32_t number, uint3
 }
 
 /* Invariant position and separate products keep later lighting passes at
-   the same depth. The other six vectors and the fog factor never change. */
-uint32_t *port_shader_light_vertex(size_t *count, int chip)
+   the same depth. Pass the selected inputs through unchanged. */
+uint32_t *port_shader_light_vertex(struct port_shader_key const *key, size_t *count, int chip)
 {
 	struct port_spirv s;
-	uint32_t outputs[PORT_LIGHT_PARTS + 1], values[PORT_LIGHT_PARTS + 1], interface[PORT_LIGHT_PARTS + 2];
+	struct port_light_layout const layout = port_light_layout(key);
+	uint32_t outputs[PORT_LIGHT_PARTS + 1], interface[PORT_LIGHT_PARTS + 2];
 	uint32_t p_vector, corners, vertex, function, n = 0, number, index, first;
-	int i;
+	unsigned i;
 	port_spirv_start(&s);
-	for (i = 0; i <= PORT_LIGHT_PARTS; i++)
+	for (i = 0; i < layout.vectors; i++)
 	{
 		outputs[i] = interface[n++] = port_declare(&s, s.p_out_vec4, STORAGE_OUTPUT);
 		if (i)
-			PORT_OP(&s, &s.notes, OP_DECORATE, outputs[i], DECORATION_LOCATION, (uint32_t)i - 1);
+			PORT_OP(&s, &s.notes, OP_DECORATE, outputs[i], DECORATION_LOCATION, layout.input[i - 1]);
 	}
 	port_shader_position(&s, outputs[0]);
 	vertex = interface[n++] = chip ? port_light_number(&s) : port_vertex_index(&s);
@@ -91,23 +145,17 @@ uint32_t *port_shader_light_vertex(size_t *count, int chip)
 	port_shader_begin(&s, function);
 	number = port_load(&s, s.t_int, vertex);
 	index = chip ? port_binary_int(&s, OP_BITWISE_AND, number, port_const_int(&s, PORT_VK_CORNER_NUMBER)) : number;
-	first = port_binary_int(&s, OP_IMUL, index, port_const_int(&s, PORT_PIXEL_CORNER_FLOATS / 4));
-	for (i = 0; i <= PORT_LIGHT_PARTS; i++)
+	first = port_binary_int(&s, OP_IMUL, index, port_const_int(&s, layout.vectors));
+	for (i = 0; i < layout.vectors; i++)
 	{
 		uint32_t pointer = port_new_id(&s);
 		PORT_OP(&s, &s.code, OP_ACCESS, p_vector, pointer, corners, port_const_int(&s, 0),
 			port_binary_int(&s, OP_IADD, first, port_const_int(&s, i)));
-		values[i] = port_load(&s, s.t_vec4, pointer);
+		uint32_t value = port_load(&s, s.t_vec4, pointer);
+		if (!i && chip)
+			value = port_light_position(&s, number, value);
+		PORT_OP(&s, &s.code, OP_STORE, outputs[i], value);
 	}
-	if (chip)
-	{
-		uint32_t const fog = values[PORT_LIGHT_FOG + 1], zero = port_const_f(&s, 0.0f);
-		values[0] = port_light_position(&s, number, values[0], fog);
-		values[PORT_LIGHT_FOG + 1] = port_new_id(&s);
-		PORT_OP(&s, &s.code, OP_CONSTRUCT, s.t_vec4, values[PORT_LIGHT_FOG + 1], port_extract(&s, fog, 0), zero, zero, zero);
-	}
-	for (i = 0; i <= PORT_LIGHT_PARTS; i++)
-		PORT_OP(&s, &s.code, OP_STORE, outputs[i], values[i]);
 	return port_shader_end(&s, count);
 }
 
@@ -267,17 +315,16 @@ void port_light_shadow(struct port_fragment *f, DWORD stage, uint32_t u, uint32_
 /* ---- the fragment shader ---- */
 
 /* Declare the fragment shader's inputs and outputs and return the number of IDs in interface.
-   Skip the texture coordinates of stages whose mode is zero. Append the color output,
+   Keep the original locations even where an input is absent. Append the color output,
    pixel position and optional depth output after the inputs. */
 static int port_light_interface(struct port_fragment *f, uint32_t interface[PORT_LIGHT_PARTS + 3])
 {
 	struct port_spirv *s = &f->s;
-	int n = 0, i;
-	for (i = 0; i < PORT_LIGHT_PARTS; i++)
+	struct port_light_layout const layout = port_light_layout(f->key);
+	int n = 0;
+	for (unsigned slot = 1; slot < layout.vectors; slot++)
 	{
-		f->inputs[i] = 0;
-		if (i >= 2 && i < PORT_LIGHT_FOG && !f->key->modes[i - 2])
-			continue;
+		unsigned const i = layout.input[slot - 1];
 		f->inputs[i] = interface[n++] = port_declare(s, s->p_in_vec4, STORAGE_INPUT);
 		PORT_OP(s, &s->notes, OP_DECORATE, f->inputs[i], DECORATION_LOCATION, (uint32_t)i);
 		if (i < 2 && f->colors_relaxed)

@@ -1,6 +1,7 @@
-"""port/checks/states_compare.py: what two plays of states.py have to say of each other. The lines that
-host/states.cpp writes after every tick are held against each other, and so are two whole states, whose words are named by
-the table, the record and the place in it. It plays nothing.
+"""port/checks/states_compare.py: compares two plays of states.py and says where they differ. It plays nothing.
+
+Begin with compare, which takes the lines that host/states.cpp writes after every tick. fields compares two whole states
+and names each word that differs by its table, its record and its place in the record.
 """
 
 import collections
@@ -32,9 +33,6 @@ def part(a, b):
         if differ:
             found[name] = (differ[0], len(differ))
     return ticks, found
-
-
-BEGINNING = 100000          # the first column: a level's beginnings, or its returns to a checkpoint, and the tick
 
 
 def by_level(a, b):

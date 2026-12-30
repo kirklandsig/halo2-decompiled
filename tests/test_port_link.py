@@ -1,9 +1,10 @@
-"""Check the link's file readers and decisions, the player's folder and the first start on small inputs, without a game.
+"""Check the port's linker, player folder and first start with small synthetic inputs.
 
-For the link start at program_of, which makes the graph of references of one made-up object, and at
-test_walk_resolves_entry_points_and_references: the link follows the references from the entry points and tells which
-names it misses. For the player's folder start at test_prepared_player_scripts, and for the check of a first start at
-test_random_start_keeps_failure_evidence.
+For symbol resolution, start with program_of, which builds a reference
+graph for one object. See test_walk_resolves_entry_points_and_references
+for how the linker follows references and reports missing names.
+For the player folder see test_prepared_player_scripts. For first start
+see test_random_start_keeps_failure_evidence.
 
 For reach.py, start at test_private_global_through_another_files_pointer.
 For loops.py, test_loop_findings checks how results from several paths combine.
@@ -33,10 +34,12 @@ def link_path(monkeypatch):
 
 
 def test_section_stride_in_player_folder():
-    """The player's folder steps through a program's section headers by the stride in the ELF header.
+    """Check that the folder maker uses the section header stride from the ELF header.
 
-    With padding after each header, two programs that differ only in build ID and debug checksum still settle to the
-    same bytes, and the needed libraries are still found."""
+    Even with padding after each header, it must find the required libraries
+    and normalize two programs that differ only in build ID and debug checksum
+    to the same bytes.
+    """
     from folder_tests import common as folders
     import whole
 
@@ -634,7 +637,10 @@ def test_object_report(capsys):
 
 
 def test_order_of_object_differences():
-    """Compare repeated names in order and omit a changed function's own switch table."""
+    """Compare repeated names in order and record changes to switch tables.
+
+    If the function also changes, omit its table from the printed report.
+    """
     import same_objects_test as same
 
     before = [("lost", 1), ("f", 1), ("f", 2), (".table.f", 0)]
