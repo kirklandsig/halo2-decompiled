@@ -1,10 +1,16 @@
 """Build the checker image with python tools/build.py and print its map path.
 
-tools/check.py calls build() to compile the sources with generated stand-in
-callers and link build/halo2.exe and build/halo2.map. Its --fast mode and
-the permuter can pass selected source paths in units to build a reduced
-image with unresolved references allowed.
+Start with build() and BuildPlan. tools/check.py builds the sources with
+generated stand-in callers and links build/halo2.exe and build/halo2.map.
+Its --fast mode and the permuter pass selected paths in units to build a
+reduced image that allows unresolved references.
+
+object_file_ok validates compiled objects and d3d_objects extracts D3D8
+members from the SDK. For source and marker scans see source_objects,
+marked_sources, stub_sources and file_flags. load_parse_cache and
+save_parse_cache let successive builds reuse the parsed source metadata.
 """
+import argparse
 import contextlib
 import json
 import os
@@ -17,13 +23,14 @@ import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 import build_lock
+import linkmap
 import source_tree
 import standins
 from inventory import read_rows
 from sdk_tools import TOOL_TIMEOUT, run_tool, tool_arg
+from source_tree import ROOT, xdk_dir
 from standins import (outside_callees, scan, standard_constructors, standard_object,
                       standard_source, tu_source, vtable_classes)
-from xbe import ROOT, xdk_dir
 
 FLAGS = re.compile(r'^\s*//\s*@flags\s+(.+?)\s*$')
 FLAGS_LINES = 30
@@ -222,8 +229,12 @@ def stale(target, sources, newest_header):
 
 
 def _needs_compile(obj, sources, newest_header):
-    """Recompile a stale or incomplete object, or one whose .building
-    marker shows that the build did not confirm a successful compile."""
+    """Return True if obj needs compilation.
+
+    Rebuild a missing object, one older than a source or newest_header,
+    or one that fails object_file_ok. A .building marker also forces a
+    rebuild because the previous build never confirmed success.
+    """
     return os.path.exists(obj + '.building') or stale(obj, sources, newest_header) or not object_file_ok(obj)
 
 
@@ -293,10 +304,13 @@ def _read(path, what=None, derive=None):
 
 
 def _parse_version():
-    """Return the modification times and sizes of build.py and standins.py
-    so load_parse_cache can reject results from a different version."""
+    """Return the timestamps and sizes of the modules that parse source metadata.
+
+    standins uses linkmap to name compiler-generated thunks. A change in
+    either module can invalidate cached marker names.
+    """
     return tuple((stat.st_mtime_ns, stat.st_size)
-                 for stat in map(os.stat, (__file__, standins.__file__)))
+                 for stat in map(os.stat, (__file__, standins.__file__, linkmap.__file__)))
 
 
 def load_parse_cache(path):
@@ -485,7 +499,11 @@ def newest_header(headers):
 
 
 def write_response(path, objects, include=()):
-    """Keep the link order even when the paths exceed the command line limit."""
+    """Write quoted object paths and /INCLUDE: options to path.
+
+    A response file preserves link order even when the paths exceed the
+    command line limit.
+    """
     with open(path, 'w', encoding='utf-8') as f:
         f.writelines(f'"{tool_arg(obj)}"\n' for obj in objects)
         f.writelines(f'/INCLUDE:{symbol}\n' for symbol in include)
@@ -536,25 +554,24 @@ class BuildPlan:
         started = time.perf_counter()
         if self.jobs > 1:
             parallel_compile(self.pending, self.jobs, self.compile_one)
-        else:
-            for obj, args in self.pending:
+        # Only the parent confirms each success, after joining any workers.
+        for obj, args in self.pending:
+            if self.jobs <= 1:
                 self.compile_one(obj, args)
-        # Only the live parent acknowledges success after joining the workers.
-        for obj, _ in self.pending:
             remove_if_present(obj + '.building')
         self.timings['compile'] += time.perf_counter() - started
         self.timings['compiled'] += len(self.pending)
         self.pending.clear()
 
     def add(self, name, depends, args, *, headers=True):
-        """Add an object to the link and compile it if any dependency is newer
-        or the object is incomplete. With headers=True, a newer .h file
-        under include/ or src/ also triggers compilation, except in src/stubs/."""
+        """Add an object to the link and queue it if _needs_compile says to rebuild.
+
+        With headers=True, a newer .h file under include/ or src/ also
+        triggers compilation. The header scan skips src/stubs/.
+        """
         obj = os.path.join(self.obj_dir, name)
         if _needs_compile(obj, depends, self.newest if headers else 0):
             self.pending.append((obj, args))
-            if self.jobs == 1:
-                self.compile_pending()
         self.objects.append(obj)
 
     def sources(self, units):
@@ -659,4 +676,6 @@ def current_image(exe, stamp, inputs):
 
 
 if __name__ == '__main__':
+    ap = argparse.ArgumentParser(description='Build the checker image with Xbox SDK 5849 and print the linker map path.')
+    ap.parse_args()
     print(build())

@@ -1,9 +1,9 @@
 # The tests
 
 Run these tests from the checkout's root with the [Linux build tools](building.md#the-tools).
-Run each script separately with `python3`. Where only a file name is given, use the folder of the
-preceding script in that row. Each folder's README lists further tests and what they need.
-None in the table opens a window on the display. Only `same_levels.py` needs your copy of the game.
+Run each script with `python3` unless shown otherwise. A file name alone uses the preceding script's folder.
+Each folder's README lists further tests and what they need. For a report, [try one step without game files](#testing-a-report-without-game-files).
+The tests in the table run without a visible window. Only `same_levels.py` needs your copy of the game.
 
 - `TAG` is the name of a build under `build/port`, such as `work` from
   [First steps for work](../README.md#first-steps-for-work). `COMMIT` is the Git revision to compare with.
@@ -17,7 +17,8 @@ None in the table opens a window on the display. Only `same_levels.py` needs you
 | `python3 -m pytest -q` | the tools and the source as text, in `tests/`: among them that every link in the guides leads somewhere (`tests/test_links.py`). `pip install -r requirements-dev.txt` brings pytest. Tests that need the console's program or its SDK are skipped without them |
 | `python3 port/probe.py` | which game files GCC reads. For the port's Linux compiler use `--compiler clang --target msvc-elf`. Read the count of files that compile in `build/port/probe/summary.txt` |
 | `python3 port/compat/msvc_runtime_test.py` | the compiler layer's runtime: the C library as the game meets it, `new` and `delete`, the reports, 40,000 random numbers printed; `--target msvc --wine` as Windows programs |
-| `python3 port/runtime/settings_test.py` | that each setting the code reads is in [Settings](settings.md) and each one there is read, that the player's file has no other than a PC needs, and that the scripts and the Python programs read it alike |
+| `python3 port/runtime/settings_test.py` | checks names, [the guide](settings.md) and the Python and shell readers. When [adding a player setting](../runtime/README.md#adding-a-player-setting), also [test the C reader and writer](../runtime/docs/tests.md#testing-a-setting) |
+| `sh port/android/app/test/run.sh` | the Android app with a stand-in game. [Check the prerequisites](../android/README.md#checks-without-a-phone) to include the [Settings page](../android/README.md#adding-a-setting) |
 | `python3 port/compat/float_unit_test.py` | the console's roundings in small functions with and without SSE, 20,000 inputs each, the cases the compiler step must leave alone, and its list of functions; `--arm`: on both kinds of ARM too, in an emulator |
 | `python3 port/compat/start_order_test.py --tag TAG` | whether the order of the files' start-up code can matter: a linked Linux program is started with its own order, the other way round and mixed, stopped where `main` begins, and its variables are compared |
 | `python3 port/runtime/test.py` | the runtime on Linux, and the settings; with `--windows --wine` as Windows programs, and `--windows-library ucrtbase` with Windows's other C library |
@@ -48,13 +49,33 @@ None in the table opens a window on the display. Only `same_levels.py` needs you
 | `port/longrun/test.py`, `port/longrun/evening_test.py` | the first: counters that come round. The second, with no game: the made-up player and its scripts, which play an evening, close the window, pull gamepads out and press every key |
 | `python3 port/checks/test.py` (`--windows`: the race detector in a Windows program too, under Wine) | the checkers' marks on the game's pools, page caches, heaps and level data, the race detector, their reports, the table of values at odd addresses and the list of known places, the comparison of two builds, and each fault mended |
 
-**To play the menus on your own copy**, run `python3 port/menus/run.py --data copy` with your disc image
-or the folder that holds `maps` in place of `copy`. The last line says how many paths went as written.
-Status 1 means a path differed from its script or the runner could not complete the check.
-Look in `build/menus/NAME.txt` for the screen and menu entry at each press, with the script's name in place of `NAME`.
+**To play one menu path on Linux**, unset `DISPLAY` and `WAYLAND_DISPLAY` in your terminal.
+Run `python3 port/menus/run.py settings --ready 90 --data "copy"` with your disc image or game folder in place of `copy`.
+Check the screen and row at each press in `build/menus/settings.txt`. The last line in the terminal counts successful paths.
+Status 1 means a path differed or the check failed. See [how to run the whole set](../menus/README.md#running-it).
 
 **Values that nobody has set.** A variable or a block of memory that was never written often holds 0, and a mistake
 stays hidden until it holds something else. [Garbage in all of them](../compat/README.md#the-tests) finds such places.
+
+## Testing a report without game files
+
+**For a game function**, [find the code](../README.md#from-a-testers-report-to-the-code) and follow [`sound_marker.cpp`](../compat/console_results/sound_marker.cpp).
+It checks that the same location gives identical markers even when the buffers start with different bytes.
+On Linux with 32-bit libraries, run `python3 port/compat/console_results_test.py sound_marker`. Look for `2 of 2 runs pass`.
+
+Put a new case beside it. Include the game's `.cpp` file and [`check.h`](../compat/console_results/check.h).
+In `port_test`, set up the records, call the function and check the result with `port_check`.
+See [a test with one actor](../compat/console_results/cover_without_tracking.cpp). Replace `sound_marker` with your file name
+without `.cpp`. Check that the case fails before the fix and passes after.
+
+**For a port function**, extend the test that supplies its input. The window resize test needs 32-bit SDL 2.
+
+| Command | What it checks |
+| --- | --- |
+| `python3 port/window/test.py --only made-up-map,resize-wide` | [Menu keys](../window/window_test_map.c) and [a wide frame after resizing](../window/window_test_size.h) |
+| `python3 port/runtime/test.py --family gamepad_range` | [Stick readings and movement](../runtime/gamepad_range_test.cpp) from a simulated Linux device through the game's input code |
+| `python3 port/sound/test.py --only echo` | [The mixer's response](../sound/test_numbers.py) to a click and to noise |
+| `python3 port/menus/test.py -k ready_presses_wait_for_their_screen_and_row` | When the [runner](../menus/tests/ready_steps.py) sends a press. To check where focus goes, test [the game's list](../../src/menus_and_screens/list_widget_navigation.cpp) separately. |
 
 ## A check on a busy PC
 

@@ -211,8 +211,8 @@ static void port_line_first(const struct port_packs *found, struct port_line *li
 	{
 		LINE_ADD(line, "none found.");
 		if (!found->faults.length)
-			LINE_ADD(line, " Each needs a folder of its own in the folder content, with all its files in it: " PORT_PATCH_NAME ", "
-				PORT_PATCHES_NAME " where it has one, and its maps.");
+			LINE_ADD(line, " Put each pack in its own folder under content. Include the map files and at least one list ("
+				PORT_PATCH_NAME " or " PORT_PATCHES_NAME ").");
 		return;
 	}
 	LINE_ADD(line, "%d found with %d map%s, %d of them good.", found->packs, found->maps, port_plural(found->maps), found->good);

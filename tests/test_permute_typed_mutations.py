@@ -3,6 +3,10 @@
 Run with pytest tests/test_permute_typed_mutations.py. Only the final syntax
 check needs the Xbox SDK. The first two tests exercise the default mutation
 selection, which uses the untyped mutations.
+
+Start at CASES and test_typed_mutation_gives_the_intended_rewrites for
+expected rewrites. See test_typed_mutations_leave_alone_what_they_must
+for cases the mutations must decline.
 """
 import random
 
@@ -14,7 +18,10 @@ from permute_samples import HEADER, PARAMS, body, outputs, parses, rng, sample_c
 
 
 def test_mutate_favors_the_edits_that_worked_before():
-    """Argument swaps have weight 6. Require them in over a quarter of 300 single-edit trials."""
+    """Check that mutate frequently picks the heavily weighted argument swap.
+
+    The swap has weight 6. Require it in over a quarter of 300 single-edit trials.
+    """
     body = '\n\tlong a = 1;\n\tlong b = 2;\n\tx = a + b;\n\tf(a, b);\n'
     firsts = [typed_mutations.mutate(body, random.Random(s), count=1) for s in range(300)]
     swapped = sum(1 for out in firsts if out is not None and 'f(b, a);' in out)
@@ -238,6 +245,28 @@ def test_typed_mutations_leave_alone_what_they_must():
     assert typed_mutations.mut_remove_alias('\n\tlong const &value = thing->count;\n\treturn value;\n', rng(), ctx) is None
     assert typed_mutations.mut_remove_alias('\n\t{\n\t\tlong *v = &index;\n\t\tstore(*v, 1);\n\t}\n\tlong *v = &thing->value;\n'
                                     '\treturn *v;\n', rng(), ctx) is None
+
+
+def test_removing_an_alias_preserves_the_address_it_captured():
+    ctx = sample_context()
+    remove_alias = typed_mutations.mut_remove_alias
+    # The loop changes thing before the next iteration.
+    loop = ('\n\tlong *value = &thing->value;\n\twhile (count--)\n\t{\n'
+            '\t\tstore(*value, true);\n\t\tthing = g_thing;\n\t}\n\treturn 0;\n')
+    assert remove_alias(loop, rng(), ctx) is None
+
+    # The earlier pointer can go, but writing through it changes the index used to capture value.
+    taken = '\n\tlong *at = &index;\n\tlong *value = &thing->point[index].x;\n\t*at = 0;\n\treturn *value;\n'
+    variants = outputs(remove_alias, taken)
+    assert variants and all('long *value' in out for out in variants)
+
+    for index in ('index++', 'helper(index, 0)'):
+        body = f'\n\tlong *value = &thing->point[{index}].x;\n\tstore(*value, true);\n\treturn *value;\n'
+        assert remove_alias(body, rng(), ctx) is None
+    unbraced = '\n\tif (index)\n\t\tlong *value = &thing->value;\n\treturn *value;\n'
+    commented = '\n\tlong *value = &thing->value;\n\t// value: the count\n\treturn *value;\n'
+    assert remove_alias(unbraced, rng(), ctx) is None
+    assert remove_alias(commented, rng(), ctx) is None
 
 
 def test_a_declaration_in_a_switch_gets_braces():

@@ -17,6 +17,7 @@ import sys
 import time
 import types
 
+import app_icon
 import source_tree
 import version_resource
 
@@ -58,6 +59,37 @@ def check_version_resource(link):
     print("%s version details: a Windows build's name, read back from the resource%s" %
           ("FAIL" if fails else "ok  ", ": " + "; ".join(fails) if fails else ""))
     return 1 if fails else 0
+
+
+def resources(program):
+    """The resources of a Windows program, {(type, name): data}. A resource in several languages gives its last one."""
+    header, = struct.unpack_from("<I", program, 0x3C)
+    sections, = struct.unpack_from("<H", program, header + 6)
+    optional, = struct.unpack_from("<H", program, header + 20)
+    rows = [struct.unpack_from("<8s4I", program, header + 24 + optional + 40 * k) for k in range(sections)]
+    start, base = [(offset, address) for name, _, address, _, offset in rows if name == b".rsrc\0\0\0"][0]
+    found = {}
+
+    def walk(at, path):
+        named, numbered = struct.unpack_from("<HH", program, start + at + 12)
+        for k in range(named + numbered):
+            key, to = struct.unpack_from("<II", program, start + at + 16 + 8 * k)
+            if to >> 31:
+                walk(to & 0x7FFFFFFF, path + (key,))
+            else:
+                address, size = struct.unpack_from("<II", program, start + to)
+                found[path[:2]] = program[start + address - base:][:size]
+
+    walk(0, ())
+    return found
+
+
+def icon_faults(image):
+    """What is wrong with the icon in a linked image. Windows finds the list (type 14) and, by its numbers, the images (type 3)."""
+    found, (listed, images) = resources(image.read_bytes()), app_icon.windows_icon()
+    wanted = {(14, 1): listed, **{(3, number): data for number, data in enumerate(images, 1)}}
+    return ["%s: resource %d of type %d is not the icon's (port/link/app_icon.py)" % (image.name, name, kind)
+            for (kind, name), data in wanted.items() if found.get((kind, name)) != data]
 
 
 def game_defines(text, name, demangled):
@@ -112,7 +144,7 @@ class PortFilesForWindows:
 def check_windows_names(link, probe, out, jobs):
     """Check that the Windows images of the port's own files lack only names that the game's source defines.
     There is one image for each C library, the older msvcrt and ucrtbase. This finds a name that a C library lacks
-    without a build of the whole game.
+    without a build of the whole game. Each image must also hold the program's icon.
 
     A second link takes a port file in which the compiler makes a call of cbrt. msvcrt lacks cbrt and no port file gives
     it, so the link must name it, for msvcrt alone. That link keeps every other object. Its log must still hold the
@@ -124,6 +156,8 @@ def check_windows_names(link, probe, out, jobs):
     folder.mkdir(parents=True, exist_ok=True)
     made = PortFilesForWindows(link, probe, options, folder)
     faults = ["%s, which %s refers to, is in no object, not the game's, and not in %s" % row for _, row in sorted(made.lacked().items())]
+    for name in probe.WINDOWS_C_LIBRARIES:
+        faults += icon_faults(made.folder / ("image-%s.exe" % name))
     if faults:
         return verdict("winnames", faults, "")
     file, planted = "port/link/disc_copy.c", folder / "disc-copy-cbrt.c"
@@ -137,7 +171,7 @@ def check_windows_names(link, probe, out, jobs):
         faults.append("the second link kept no object")
     planted.unlink()
     return verdict("winnames", faults, "the Windows images of the port's own files alone, for msvcrt.dll and for ucrtbase.dll, lack "
-                   "no name but the game's own; a compiler's call of cbrt put into one file is named, for msvcrt.dll alone; the "
+                   "no name but the game's own and hold the icon; a compiler's call of cbrt put into one file is named, for msvcrt.dll alone; the "
                    "log of a link that keeps the objects still has the command that built each")
 
 

@@ -3,10 +3,16 @@
 A looping sound has tracks that repeat and detail sounds that play from time to time.
 A controller can start several sounds together and give them the same Doppler shift.
 
-A level script can start music with `hs_looping_sound_start` or switch to an alternate
-with `hs_looping_sound_set_alternate` in [hs_game_evaluators.cpp](../../src/scripts/hs_game_evaluators.cpp).
+A level script starts music with [`hs_looping_sound_start`](../../src/scripts/hs_game_evaluators.cpp).
+It calls [`looping_sound_start_by_tag`](../../src/sound/object_looping_sound_playback.cpp).
+If any track's normal loop [belongs to a music class](../../src/sound/sound_playback_lookup.cpp),
+the whole loop plays detached from the object. `hs_looping_sound_set_alternate` requests a track change.
 [`looping_sound_start_or_continue`](../../src/sound/looping_sounds.cpp) chooses the next phase.
-If the track calls for a crossfade, the two sounds overlap.
+A crossfade can overlap two sounds or fade to silence.
+
+To follow a change in volume, see [`sound_classes_fade_by_name`](../../src/sound/sound_driver_voices_and_fades.cpp).
+It looks for a substring. The name `music` matches both `music` and `cinematic_music`.
+See [where the game applies those levels](../../port/sound/docs/music.md#music-volume).
 
 The game has room for 128 loops and 64 pooled controllers. For loops attached to an
 object, definition flag `0x10` or `0x20` makes the object the controller owner. With

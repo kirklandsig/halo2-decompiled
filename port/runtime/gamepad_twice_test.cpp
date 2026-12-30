@@ -299,7 +299,7 @@ static int run_taken(const char *root)
 		printf("NOTE unreadable: not tried, the host has no device that this user may not read\n");
 	XInitDevices(0, NULL);
 	TEST_CHECK(g_call, "a program's pad plays beside the real one that it has closed", told(1, 0, 6000));
-	Sleep(5000); /* (the log names a closed pad after three seconds, where it does) */
+	Sleep(5000); /* No warning should appear even after the three-second grace period. */
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
 }

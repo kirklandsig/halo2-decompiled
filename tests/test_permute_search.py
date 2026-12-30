@@ -1,15 +1,18 @@
-"""Check how the permuter searches for a lower score. Zero means a provisional retail match.
-The full checker can still find differences in address targets.
+"""Check how the permuter searches for a lower score with greedy and annealing strategies.
 
-Run with pytest tests/test_permute_search.py. Only the game_state_malloc_aligned
-test needs the Xbox SDK and retail XBE. The other tests simulate builds or
-exercise the search rules directly.
+Start at test_fast_improvement_is_confirmed_by_a_full_build for greedy search.
+The walk is the body used to generate the next variant. Reduced-image scores
+guide the walk, but only a full build can confirm a new best. A score of zero
+is provisional because the full checker can still find different address targets.
 
-The walk is the body from which the next variant is generated. A fast search
-moves the walk using reduced-image scores and records a new best only after
-a full build confirms the improvement.
+Start at test_anneal_accepts_worse_with_falling_probability for simulated
+annealing, uphill moves and restarts.
+
+Run pytest tests/test_permute_search.py. Only the game_state_malloc_aligned
+test needs the Xbox SDK and retail XBE.
 """
 import random
+from types import SimpleNamespace
 
 import pytest
 
@@ -27,9 +30,25 @@ def test_permute_runs_on_game_state_malloc_aligned(retail_xbe, xdk_dir):
     assert 0 <= result.best <= result.baseline
 
 
+def test_baselines_report_scores_and_explain_zero(tmp_path, monkeypatch):
+    path = tmp_path / 'sample.cpp'
+    path.write_text(SOURCE)
+    full = SimpleNamespace(marked=SimpleNamespace(path=str(path)), image=str(tmp_path / 'full.img'),
+                           score_text=lambda text: (3, 'one flagged line (+2 for length)'))
+    fast = SimpleNamespace(units=set(), score_text=full.score_text)
+    monkeypatch.setattr(search, 'prepare_scratch', lambda scratch: None)
+    monkeypatch.setattr(search, 'Scorer', lambda va, scratch: full)
+    lines = []
+    search.run(0x1234, tries=0, scratch=tmp_path, log=lines.append)
+    search._baselines(0x1234, full, [fast], SOURCE, False, lines.append)
+    assert 'baseline score 3' in lines[0] and '0 means a match' in lines[0]
+    assert 'baseline score 3 in the full image' in lines[1] and '0 means a match' in lines[1]
+    assert 'baseline score 3 on the reduced image' in lines[2]
+
+
 def test_fast_rejects_a_reduced_baseline_that_disagrees():
     """By default, --fast stops if the original scores differently in the two images."""
-    with pytest.raises(SystemExit, match='without --fast'):
+    with pytest.raises(SystemExit, match='scores.*reduced image scored 5.*full image scored 2.*without --fast'):
         search._fast_baseline_check(0x1234, 5, 2)
     search._fast_baseline_check(0x1234, 2, 2)  # agrees: no exit
 
@@ -70,6 +89,7 @@ def test_fast_improvement_the_full_build_rejects_moves_nothing():
 def test_fast_search_warns_when_the_baselines_disagree():
     lines = []
     make_search({}, lines.append)  # full baseline 4, reduced 5
+    assert 'baseline score 5 on the reduced image' in lines[0] and '0 means a match' in lines[0]
     assert any(l.startswith('warning: the reduced image scores the original 5, the full image 4') for l in lines)
 
 
@@ -90,8 +110,10 @@ def test_fast_search_stops_at_a_full_match():
 
 
 def test_fast_search_best_always_has_a_full_build_score():
-    """A fast scorer that claims every variant improves: each is confirmed,
-    and the best is always a variant whose full score is the lowest seen."""
+    """Check that FastSearch confirms each claimed improvement and keeps the lowest full score.
+
+    The fake scorer lowers its reduced-image score on every call, so each variant needs a full build.
+    """
     class Fast:
         n = 100
 
@@ -112,7 +134,6 @@ def test_fast_search_best_always_has_a_full_build_score():
     search._work(s, Fast(), random.Random(3), 8, None)
     assert s.tries == 8 and s.confirmations == 8
     assert s.best_score == min(full.values()) and full[s.text(s.best)] == s.best_score
-    assert s.text(s.best) in full
 
 
 class Draws:
@@ -151,26 +172,9 @@ def test_anneal_probability_does_not_depend_on_the_score_scale():
     assert abs(small.probability(2, 0.3) - large.probability(20, 0.3)) < 1e-12
 
 
-def anneal_search(full, strategy=None, log=None):
-    """Return a FastSearch and the list of source texts sent for confirmation.
-
-    Body 'B' starts at 4 in the full image and 5 in the reduced image.
-    full maps complete source texts such as '<C>' to full-build scores.
-    The default strategy is Anneal. log receives the search messages.
-    """
-    confirmed = []
-
-    def confirm(text):
-        confirmed.append(text)
-        return full[text], 'full'
-
-    s = search.FastSearch('<', 'B', '>', confirm, 4, log or (lambda *_: None), strategy or search.Anneal())
-    s.start(5, 'fast baseline')
-    return s, confirmed
-
-
 def test_anneal_walk_takes_a_worse_variant_without_a_full_build():
-    s, confirmed = anneal_search({})
+    s, confirmed = make_search({})
+    s.strategy = search.Anneal()
     s.offer('C', 6, 'worse', 1, Draws(0.0))
     assert (s.walk, s.walk_score, s.uphill, s.best, s.best_fast, confirmed) == ('C', 6, 1, 'B', 5, [])
     s.offer('D', 7, 'worse', 2, Draws(0.99))
@@ -183,7 +187,8 @@ def test_anneal_confirms_only_what_beats_the_best_not_the_walk():
     A variant earns a full build when its reduced score beats the reduced
     score of the best confirmed body.
     """
-    s, confirmed = anneal_search({'<E>': 3})
+    s, confirmed = make_search({'<E>': 3})
+    s.strategy = search.Anneal()
     s.offer('C', 7, 'worse', 1, Draws(0.0))
     s.offer('D', 6, 'better than the walk', 2, Draws())
     assert (s.walk, s.walk_score, confirmed) == ('D', 6, [])
@@ -212,10 +217,10 @@ def test_anneal_restarts_from_the_best_then_the_original_when_it_stalls():
 
 
 def test_anneal_restarts_when_the_position_runs_dry_then_ends():
-    """Swapping the operands gives just one new body.
+    """Check that annealing restarts when a position runs dry and stops after all rounds.
 
-    Each unsuccessful round adds a mutation per attempt in the next round.
-    The search stops when it exhausts the configured rounds.
+    Swapping the operands gives just one new body. Each unsuccessful round adds
+    a mutation per attempt in the next round.
     """
     lines = []
     s = search.FastSearch('<', '\n\tx = a + b;\n', '>', lambda t: (9, 'full'), 9, lines.append, search.Anneal(),
@@ -255,9 +260,13 @@ def test_anneal_stub_search_keeps_the_best_confirmed():
     s = search.FastSearch(SOURCE[:start], SOURCE[start:end], SOURCE[end:], confirm, 40, lambda *_: None,
                            search.Anneal(), mutations.MUTATIONS + typed_mutations.TYPED_MUTATIONS, sample_context())
     proposals, propose = [], s.propose
-    # Record each proposed body, including the final None. append returns None,
-    # so the expression after or supplies the body and its sequence number to the worker.
-    s.propose = lambda *a: proposals.append(propose(*a)[0]) or (proposals[-1], len(proposals))
+
+    def record(*args):
+        candidate, try_number = propose(*args)
+        proposals.append(candidate)
+        return candidate, try_number
+
+    s.propose = record
     search._work(s, Fast(), random.Random(3), 60, None)
     assert s.tries == 60 and s.uphill > 0
     assert len(set(proposals[:60])) == 60 and SOURCE[start:end] not in proposals  # no variant scored twice

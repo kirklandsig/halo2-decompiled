@@ -20,11 +20,11 @@ def near_rows(rows):
     return sorted(found, key=lambda r: (int(r['size']), r['va']))
 
 
-def inventory(rows):
-    """(near rows, [(source file, bytes, rows)]).
+def near_by_source(rows):
+    """Return near rows and a list of (source file, byte count, rows) groups.
 
-    The source file is '' when the row has none. Largest total size first;
-    a tie goes to a named file, then the name. Each group keeps the near
+    Sort by decreasing byte count, breaking ties by file name. Put an
+    unnamed file ('') last among ties. Each group keeps the near
     rows' smallest-first order."""
     found = near_rows(rows)
     groups = {}
@@ -36,16 +36,16 @@ def inventory(rows):
     return found, ordered
 
 
-def _n(n, word):
-    return f'{n} {word}' + ('' if n == 1 else 's')
+def _plural(count, word):
+    return f'{count} {word}' + ('' if count == 1 else 's')
 
 
 def format_report(found, groups, list_functions=False):
     """The text tools/matching/near.py prints. Ends with a newline."""
     nbytes = sum(int(r['size']) for r in found)
-    lines = [f'near {_n(len(found), "function")}, {nbytes} bytes, {_n(len(groups), "source file")}']
+    lines = [f'near {_plural(len(found), "function")}, {nbytes} bytes, {_plural(len(groups), "source file")}']
     for source, size, group in groups:
-        lines.append(f'{source or "-"} ({_n(len(group), "function")}, {size} bytes)')
+        lines.append(f'{source or "-"} ({_plural(len(group), "function")}, {size} bytes)')
         if list_functions:
             lines += [f'  {r["va"]} {r["size"]}' for r in group]
     return '\n'.join(lines) + '\n'
@@ -60,7 +60,7 @@ def main(argv=None):
     if not rows:
         print(f'no rows in {args.csv}', file=sys.stderr)
         return 1
-    sys.stdout.write(format_report(*inventory(rows), list_functions=args.list))
+    sys.stdout.write(format_report(*near_by_source(rows), list_functions=args.list))
     return 0
 
 

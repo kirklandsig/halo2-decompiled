@@ -46,8 +46,7 @@ FAMILIES = {
     "link": ["start"],
 }
 MISSING_MAPS = ("mainmenu", "shared", "single_player_shared")      # the maps the game asks for on an empty drive
-# The number of the frame whose picture of the error screen --app takes from the fixed link. The game's first frame is still
-# another picture, and from the second on all are the same. The library's picture has to be of this frame or a later one.
+# Compare the same numbered frame from the fixed link and both library runs.
 PICTURE_FRAME = 30
 # how long a program may take, in seconds, before it is held to stand still; and the status of one that was stopped
 GIVE_UP, STOPPED = 1200, 124
@@ -243,7 +242,7 @@ class FamilyTests:
         # Use the same inline definitions and float constants as sound/test_build.py.
         sound = load("sound", "port/sound/test_build.py")
         sound.OUT = self.out
-        sound.compile_one = lambda command, source, prefix, log: self.build(str(source.relative_to(ROOT)), command)
+        sound.compile_one = lambda command, source, prefix, log: self.build(source.relative_to(ROOT).as_posix(), command)
         names = ["sound_driver_initialization", "sound_driver_voices_and_fades", "sound_effects_image",
                  "sound_stream_flush", *sound.GAME_SUPPORT, "sound_stream_codecs"]
         names += ["sound_driver_channels"] if test == "game" else \
@@ -323,7 +322,8 @@ class FamilyTests:
     def play(self, test, use_app_driver, root, frame):
         """starts the game on an empty drive below root: (what it printed, its exit status)"""
         settings = dict(self.env, HOME=str(root), HALO2_PORT_ROOT=str(root), HALO2_PORT_DRIVE_D=str(root / "d"),
-                        HALO2_PORT_INPUT_DIR=str(root / "input"), HALO2_PORT_FRAME_FILE=str(frame))
+                        HALO2_PORT_INPUT_DIR=str(root / "input"), HALO2_PORT_FRAME_FILE=str(frame),
+                        HALO2_PORT_FRAME_NUMBER=str(PICTURE_FRAME))
         command = self.start.copy()
         if self.args.loader or self.args.app:
             # Keep all runs on the same small set of drawing threads.
@@ -332,15 +332,14 @@ class FamilyTests:
             settings["HALO2_PORT_TEST_OCCUPY"] = "1"
             command += LARGE_PAGE_ARGS
         if use_app_driver:
-            # The game writes a new picture every 0.15 s, so that the driver can check that a pause stops the writing.
-            # TEST_PICTURE makes the driver wait for the picture that is compared.
-            settings.update(HALO2_PORT_FRAME_FILE_SECONDS="0.15", TEST_PICTURE=str(PICTURE_FRAME),
+            # The second start writes periodically to a separate file for the pause check.
+            settings.update(TEST_PICTURE=str(PICTURE_FRAME), TEST_PAUSE_FRAME=str(root / "pause.bmp"),
+                            HALO2_PORT_FRAME_FILE_SECONDS="0.15",
                             HALO2_PORT_SOUND_WAV=str(root / "silence.wav"))
             command += [self.app_driver(), *self.app_arguments(settings)]
             settings = dict(PATH=os.environ["PATH"], LC_ALL="C")
         else:
             # The game keeps drawing the error screen until stopped, which is when it has shown and said all that is asked.
-            settings["HALO2_PORT_FRAME_NUMBER"] = str(PICTURE_FRAME)
             program = self.base.parent / "arm64/game-arm.elf" if self.args.app else \
                 self.base / ("game-pie.elf" if self.args.loader else "game-arm.elf")
             return self.play_until(command + [program], root, settings,
@@ -393,11 +392,11 @@ class FamilyTests:
                 slide = re.search(r"port loader: .* slide (0x[0-9a-f]+|0),", text)
                 if not slide or (test == "moved" and int(slide[1], 0) == 0):
                     raise RuntimeError(text + "missing loader handoff or relocation")
+            number = re.search(r"^frame\t(\d+)$", notes.read_text(), re.M)
+            if not number or int(number[1]) != PICTURE_FRAME:
+                raise RuntimeError(text + "the picture is of frame %s, expected frame %d" % (
+                    number and number[1], PICTURE_FRAME))
             if use_app_driver:
-                number = re.search(r"^frame\t(\d+)$", notes.read_text(), re.M)
-                if not number or int(number[1]) < PICTURE_FRAME:
-                    raise RuntimeError(text + "the picture is of frame %s, before frame %d" % (
-                        number and number[1], PICTURE_FRAME))
                 if frame.read_bytes() != (self.out / "link-plain.bmp").read_bytes():
                     raise RuntimeError(text + "different from the fixed link's picture")
                 text += "PASS same BMP sha256 " + hashlib.sha256(frame.read_bytes()).hexdigest() + "\n"

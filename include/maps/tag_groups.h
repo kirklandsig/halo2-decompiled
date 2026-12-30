@@ -3,8 +3,9 @@
 #ifndef TAG_GROUPS_H
 #define TAG_GROUPS_H
 
-/* Codes read from the high byte to the low byte. cache_tag_get_in_group accepts the tag's own group
-   or either of its two parent groups. */
+/* Read a code from the high byte to the low byte. In the little-endian file 'weap' appears as "paew".
+   This list covers shared names. Some files define their own, such as 'lifi' in scenario_light_fixtures.cpp.
+   cache_tag_get_in_group accepts the tag's own group or either of its two parent groups. */
 enum e_tag_code
 {
 	_tag_code_object = 'obje',

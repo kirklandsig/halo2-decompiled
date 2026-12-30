@@ -25,13 +25,20 @@ bears weight and resists sliding. Both sit at *markers*, named places on the mod
    and gives the body its new velocities. The [physics world](../physics/README.md) then moves it like any other body.
 7. After the drive, the vehicle updates its ground effects, the animation of its suspension and its time in the air.
 
-**Flipping.** [`vehicle_is_overturned`](vehicle_overturn_test.cpp) tests the angle of the vehicle's up axis.
-[`player_evaluate_vehicle_interaction`](../players/player_interaction.cpp) checks whether a nearby player can
-take a seat or try to turn the vehicle upright. [`unit_action_vehicle_flip`](../characters/unit_actions.cpp) picks the axis and direction.
-[`vehicle_update_flip_recovery`](vehicles.cpp) then spins the vehicle until it is nearly upright, for two seconds at most.
-
 **Tricks.** A flying vehicle can roll or loop. [`vehicle_start_trick`](vehicle_trick_start.cpp) starts it, for a player, a
 character steered by the game or a message from the network.
+
+### When is a vehicle overturned?
+
+[`vehicle_is_overturned`](vehicle_overturn_test.cpp) compares `up.k`, the vertical part of the vehicle's up axis,
+with `cos(1.5707964f - minimum_up_angle)`. The vehicle counts as overturned only **below** that value.
+The [player control settings](../../include/players/player_control_gamepad_input.h) give the minimum angle
+above horizontal in radians. The test needs no ground contact.
+
+[`player_evaluate_vehicle_interaction`](../players/player_interaction.cpp) can offer a nearby player a flip
+if the vehicle still has body vitality, has no driver and is not already flipping.
+[`unit_action_vehicle_flip`](../characters/unit_actions.cpp) picks the axis and direction.
+[`vehicle_update_flip_recovery`](vehicles.cpp) stops the spin request when `up.k` exceeds 0.9 or two seconds pass.
 
 ## Where to start
 

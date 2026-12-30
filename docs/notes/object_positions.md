@@ -1,5 +1,14 @@
 # Object positions and parents
 
+## Placement in a map
+
+The [scenario](../../include/main/globals.h) lists placements by type. Scenery takes `0x5c` bytes
+per entry and [a weapon](weapons.md#a-weapon-in-the-map) takes `0x54`.
+Both use [`s_scenario_object_placement`](../../include/maps/scenario_object_placement.h)
+for position at `0x08`, rotation at `0x14` and scale at `0x20`.
+
+## Position in play
+
 `object_compute_world_transform` builds a matrix from the object's position and axes.
 For an attached object it combines that matrix with the matrix of the parent node.
 It omits the object's own scale and mirroring.
@@ -42,6 +51,15 @@ object's scale.
 The game renews cluster membership if the chosen center
 moves more than 0.1 units from its last recorded position or the radius changes. Objects
 outside the clusters update without joining.
+
+## The mesh
+
+Follow a weapon's `model_index` to [`s_model_tag_view`](../../include/objects/model_tag.h).
+Its `render_model_index` selects the [render model](../../include/rendering/render_model_tag.h).
+Each [`s_model_section_record`](../../include/maps/structure_geometry.h) locates a
+[cache block](../../include/rendering/geometry_cache.h). [`fixup_group_apply`](../../src/rendering/geometry_fixups.cpp)
+fills in the pointers in [`s_draw_geometry`](../../include/rendering/render_geometry.h),
+the `0x40`-byte mesh header used for models and level sections.
 
 ## Regions and appearance
 

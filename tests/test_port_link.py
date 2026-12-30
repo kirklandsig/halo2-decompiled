@@ -5,16 +5,23 @@ test_walk_resolves_entry_points_and_references: the link follows the references 
 names it misses. For the player's folder start at test_prepared_player_scripts, and for the check of a first start at
 test_random_start_keeps_failure_evidence.
 
-The tools beside the link are here too. For reach.py, which finds accesses outside a variable, start at
-test_private_global_through_another_files_pointer. For loops.py, which finds loops that can run forever, start at
-test_loop_findings. For the comparison of two builds' objects start at test_order_of_object_differences. The Windows
-version block has test_version_padding_between_children."""
+For reach.py, start at test_private_global_through_another_files_pointer.
+For loops.py, test_loop_findings checks how results from several paths combine.
+To check how the tool classifies loops in compiled code, also run
+python3 port/link/loops_test.py from the repository root.
+
+For the object comparison start at test_order_of_object_differences.
+For Linux crash reports from name_report.py start at test_linux_crash_addresses.
+For the Windows version block see test_version_padding_between_children.
+"""
 
 import struct
 import sys
 from pathlib import Path
 
 import pytest
+
+from image_samples import call
 
 
 @pytest.fixture(autouse=True)
@@ -33,8 +40,10 @@ def test_section_stride_in_player_folder():
     from folder_tests import common as folders
     import whole
 
+    glibc_minor = 34
+
     def padded_image(turn):
-        image = bytearray(folders.linux_program(turn))
+        image = bytearray(folders.linux_program(turn, version=glibc_minor))
         table, = struct.unpack_from("<I", image, whole.ELF_SECTION_TABLE_OFFSET)
         size, count = struct.unpack_from("<HH", image, whole.ELF_SECTION_STRIDE_OFFSET)
         padding = b"xxxx"
@@ -43,7 +52,7 @@ def test_section_stride_in_player_folder():
 
     first = folders.maker.settled(padded_image(1))
     assert first == folders.maker.settled(padded_image(2))
-    assert folders.maker.linux_needs(first) == ({"libc.so.6", "libm.so.6"}, 34)
+    assert folders.maker.linux_needs(first) == ({"libc.so.6", "libm.so.6"}, glibc_minor)
 
 
 def test_comparisons_require_a_symbol_table(tmp_path):
@@ -226,11 +235,15 @@ def test_walk_resolves_entry_points_and_references():
     assert came == {program.definition("main"): None}
 
 
-@pytest.mark.parametrize("code, exact, offset, both", [
+@pytest.mark.parametrize("code, exact, offset, reaches_last", [
     (False, False, 0, True), (False, False, -4, True), (False, True, 0, False), (True, False, 0, False)
 ])
-def test_walk_follows_uncertain_data_references(code, exact, offset, both):
-    """Even an offset at the first symbol can reach the rest of a table."""
+def test_walk_follows_uncertain_data_references(code, exact, offset, reaches_last):
+    """Check that only an uncertain data reference reaches the rest of the section.
+
+    An offset at or before the first symbol can reach the last table entry.
+    An exact reference or a reference into code reaches only the target piece.
+    """
     import whole
 
     pieces = whole.Pieces()
@@ -241,7 +254,7 @@ def test_walk_follows_uncertain_data_references(code, exact, offset, both):
     pieces.refs = [(1, 0, None, 2, offset, exact), (2, 4, "last", None, 0, True)]
     program = program_of(pieces)
     missing, _ = program.walk(["main"])
-    assert ("last" in missing) == both
+    assert ("last" in missing) == reaches_last
 
 
 def test_field_retries_are_counted_per_name():
@@ -320,11 +333,19 @@ def test_relative_branch_boundaries():
 
     pieces = whole.Pieces()
     pieces.add_section(1, ".text", True)
-    pieces.cut(1, 1)
-    pieces.near_calls(1, b"\x90\xeb\xfe\xe8\xf8\xff\xff\xff\xe9", set())
-    assert pieces.refs == [(1, 4, None, 1, 0, True), (1, 1, None, 1, 1, True)]
+    nop, jump_to_self = b"\x90", b"\xeb\xfe"
+    truncated_jump, truncated_short_jump = b"\xe9", b"\xeb"
+    jump_at = len(nop)
+    call_at = jump_at + len(jump_to_self)
+    call_to_start = call(call_at, 0)
+    pieces.cut(1, jump_at)
+    pieces.near_calls(1, nop + jump_to_self + call_to_start + truncated_jump, set())
+    # A call records the displacement after the opcode. A short jump records the opcode itself.
+    assert pieces.refs == [(1, call_at + 1, None, 1, 0, True), (1, jump_at, None, 1, jump_at, True)]
+
     pieces.refs.clear()
-    pieces.near_calls(1, b"\xe8\xfb\xff\xff\xff\xeb", {1})
+    covered_call = call(0, 0)
+    pieces.near_calls(1, covered_call + truncated_short_jump, {1})  # The relocation covers the displacement.
     assert not pieces.refs
 
 
@@ -345,7 +366,10 @@ def test_implicit_register_writes(instruction, operands, implicit):
 
 
 def test_multiply_without_operands():
-    """The walk models the implicit writes even when the search for constants lacks an operand."""
+    """Check that the walk records eax and edx for mull without operands.
+
+    Given the same empty operand list, the constant search reports no writes.
+    """
     import loops
 
     state = loops.State()
@@ -355,7 +379,11 @@ def test_multiply_without_operands():
 
 
 def test_reach_declarations_and_definitions():
-    """Definitions take precedence over earlier declarations. Private and empty globals stay local to the analysis."""
+    """Check that disagreement reports prefer definitions to earlier declarations.
+
+    Without a definition, the first declaration supplies the reference signature.
+    File keeps private and empty globals. shared_names omits both.
+    """
     import reach
 
     text = """@hidden = private constant i8 1
@@ -658,7 +686,7 @@ def test_prepared_player_scripts(monkeypatch, tmp_path):
     monkeypatch.setattr(maker, "windows_start", lambda build: calls.append(("windows", build)) or windows)
     monkeypatch.setattr(maker, "linux_start", lambda options, build: calls.append(("linux", options, build)) or linux)
     monkeypatch.setattr(maker, "link_programs", build)
-    monkeypatch.setattr(maker, "pc_check", lambda folder: (folders.windows_program(2), b"list"))
+    monkeypatch.setattr(maker, "pc_check", lambda folder, jobs: (folders.windows_program(2), b"list"))
     monkeypatch.setattr(maker, "make_folder", collect)
     assert maker.main() == 0
     assert calls == [("windows", "trial"), ("linux", dict(maker.LINUX_SETTINGS, **settings), "trial"), "build"]

@@ -11,6 +11,7 @@ run as scripts, each in its own process. Give the command in the module's
 docstring if it needs arguments. Look under build/port/small for the logs.
 """
 
+import argparse
 import ast
 from concurrent.futures import ThreadPoolExecutor
 import os
@@ -232,9 +233,12 @@ def run_one(name):
     return "PASS", ""
 
 
-def main():
+def main(arguments=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("words", nargs="*", metavar="WORD", help="run only the tests whose path has one of these words")
+    words = parser.parse_args(arguments).words
     test_settings.own(OUT / "root")
-    tests = list(discover(PORT))
+    tests = [name for name in discover(PORT) if not words or any(word in f"port/{name}" for word in words)]
     counts = {"PASS": 0, "FAIL": 0, "not run": 0}
     with ThreadPoolExecutor(max_workers=4) as pool:
         for name, (status, reason) in zip(tests, pool.map(run_one, tests)):

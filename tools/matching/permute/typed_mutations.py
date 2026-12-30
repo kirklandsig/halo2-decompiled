@@ -1,7 +1,8 @@
 """Generate type-aware rewrites and select mutations for the search.
 
-search.py calls mutate with the C++ text between a function's braces and a
-random generator. The annealing search adds TYPED_MUTATIONS to the default
+Start with TYPED_MUTATIONS and mutate at the end of the file. search.py
+calls mutate with the C++ text between a function's braces and a random
+generator. The annealing search adds TYPED_MUTATIONS to the default
 mutations and passes the function's Context from context.py. batch.py tries
 each mutation separately to check that its results compile.
 
@@ -13,16 +14,19 @@ import re
 from reduced import match_brace
 
 from .context import (ASSIGNMENTS, CAST, COMPARISONS, DECLARATION, INT_DECL, KEYWORDS, LVALUE,
-                      MEMBER_CHAIN, POINTERS, TYPE, WIDTHS, WIDTH_NAMES, _address_taken, _arg_spans,
+                      MEMBER_CHAIN, POINTERS, TYPE, WIDTHS, WIDTH_NAMES, _address_taken,
                       _block_kind, _block_lines, _brace_map, _controlled, _decl, _deref, _enclosing,
-                      _in_literal, _indent, _indent_unit, _indented, _insert_before, _is_declaration,
+                      _indent, _indent_unit, _indented, _insert_before, _is_declaration,
                       _keyword_before, _line_start, _needs_braces, _normal, _opens_statement, _operators,
                       _outdented, _parens, _parenthesized, _reorderable, _scalar, _skip_space, _squash,
                       _statement_line, _unconst, _var_type, _zero_compared, declared_types, expr_type)
 from .helpers import _postfix, _pure, mut_existing_helper, mut_inline_helper
-from .mutations import (CHAR_TYPES, DECL, FIELD, INT_TYPES, MUTATIONS, TEMP_DECL, WEIGHTS, _fresh_temp,
-                        _has_call, _if_head, _is_simple_statement, _literal_spans, _names, _split_top,
-                        _starts_statement)
+from .mutations import (CHAR_TYPES, DECL, FIELD, INT_TYPES, MUTATIONS, TEMP_DECL, WEIGHTS, _after_paren,
+                        _arg_spans, _fresh_temp, _has_call, _if_head, _in_literal, _is_simple_statement,
+                        _literal_spans, _names, _starts_statement)
+
+UPDATE_OP = r'(?:(?:<<|>>|[-+*/%&|^])?=(?!=)|\+\+|--)'
+ELSE = re.compile(r'else\b')
 
 
 def mut_reorder_fields(body, rng, context=None):
@@ -34,7 +38,7 @@ def mut_reorder_fields(body, rng, context=None):
         a, b = lines[i], lines[i + 1]
         if not (_is_simple_statement(a) and _is_simple_statement(b)) or _indent(a) != _indent(b):
             continue
-        if not (_names(a) & _names(b)) and not (_has_call(a) and _has_call(b)):
+        if not (_names(a) & _names(b)):
             continue  # mut_reorder already considers this pair
         if _reorderable(a, b) and not _controlled(body, _line_start(lines, i)):
             pairs.append(i)
@@ -76,7 +80,7 @@ def _call_spans(text):
     for m in re.finditer(r'([A-Za-z_]\w*)\s*\(', text):
         if m.group(1) in KEYWORDS:
             continue
-        end = _split_top(text, m.end() - 1)
+        end = _after_paren(text, m.end() - 1)
         if end is not None:
             out.append((m.end() - 1, end - 1))
     return out
@@ -115,10 +119,10 @@ def mut_hoist_argument(body, rng, context=None):
 
 
 def _writes_name(line, name):
-    """Look for assignments, increments, decrements or address-taking by name.
+    """Return True if line may assign, increment, decrement or take the address of name.
     This also matches members with that name. _writes_variable excludes them."""
-    return re.search(r'\b%s\b\s*(?:(?:<<|>>|[-+*/%%&|^])?=(?!=)|\+\+|--)|(?:\+\+|--)\s*%s\b|(?<!&)&\s*%s\b'
-                     % (name, name, name), line) is not None
+    name = re.escape(name)
+    return re.search(rf'\b{name}\b\s*{UPDATE_OP}|(?:\+\+|--)\s*{name}\b|(?<!&)&\s*{name}\b', line) is not None
 
 
 def mut_inline_local(body, rng, context=None):
@@ -161,7 +165,7 @@ def _chain_reads(line):
     out = []
     for m in MEMBER_CHAIN.finditer(line):
         before, after = line[:m.start()], line[m.end():]
-        if re.search(r'(?:&|\+\+|--)\s*$', before) or re.match(r'\s*(?:(?:<<|>>|[-+*/%&|^])?=(?!=)|\+\+|--)', after):
+        if re.search(r'(?:&|\+\+|--)\s*$', before) or re.match(r'\s*' + UPDATE_OP, after):
             continue
         out.append((_squash(m.group('chain')), m.start(), m.end()))
     return out
@@ -172,7 +176,7 @@ def _writes_chain(line, key):
     root = re.match(r'[A-Za-z_]\w*', key).group(0)
     flat = _squash(line)
     k = re.escape(key)
-    return (re.search(k + r'(?:(?:<<|>>|[-+*/%&|^])?=(?!=)|\+\+|--)', flat) is not None
+    return (re.search(k + UPDATE_OP, flat) is not None
             or re.search(r'(?:&|\+\+|--)' + k + r'(?![\w\[])', flat) is not None or _writes_name(line, root))
 
 
@@ -310,7 +314,7 @@ def mut_zero_compare(body, rng, context=None):
     types = declared_types(body, context)
     cands = []
     for m in re.finditer(r'\b(?:if|while)\s*\(', body):
-        end = _split_top(body, m.end() - 1)
+        end = _after_paren(body, m.end() - 1)
         if end is not None:
             found = []
             _bool_operands(body, m.end(), end - 1, found)
@@ -351,9 +355,8 @@ def _reaches_return(body, i, name, pairs):
             i += 1
             if kind == 'if':
                 j = _skip_space(body, i)
-                # Include the character after 'else' so the word boundary can be checked.
-                if re.match(r'else\b', body[j:j + 5]):
-                    j = _skip_space(body, j + 4)
+                if branch := ELSE.match(body, j):
+                    j = _skip_space(body, branch.end())
                     if j >= len(body) or body[j] != '{':
                         return False
                     i = pairs[j] + 1
@@ -402,7 +405,7 @@ def mut_early_return(body, rng, context=None):
             cands.append((m.start(), g.end() if g else m.end(), f'{m.group("ind")}return {m.group("x").strip()};'))
     for r in re.finditer(r'\breturn\s+(?P<x>[^;]+);', body):
         if r.start() < last.start():
-            found = _single_exit(body, r, name, declared[name], last.start(), pairs, _indent_unit(body))
+            found = _fold_early_return(body, r, name, declared[name], last.start(), pairs, _indent_unit(body))
             if found is not None:
                 cands.append(found)
     if not cands:
@@ -411,7 +414,7 @@ def mut_early_return(body, rng, context=None):
     return body[:s] + new + body[e:]
 
 
-def _single_exit(body, r, name, declared_at, last, pairs, unit):
+def _fold_early_return(body, r, name, declared_at, last, pairs, unit):
     """Build the assignment and else branch for mut_early_return.
 
     r matches the early return. declared_at and last are the offsets of
@@ -428,7 +431,7 @@ def _single_exit(body, r, name, declared_at, last, pairs, unit):
     if keyword != 'if' or if_start < declared_at or re.search(r'\belse\s*$', body[:if_start]):
         return None
     k = _skip_space(body, then_end)
-    if re.match(r'else\b', body[k:k + 5]):
+    if ELSE.match(body, k):
         return None
     outer = _enclosing(body, if_start, pairs)
     if outer is not None and _block_kind(body, outer) not in ('if', 'else', 'block'):
@@ -455,7 +458,7 @@ def _single_exit(body, r, name, declared_at, last, pairs, unit):
 
 def mut_volatile_local(body, rng, context=None):
     """Toggle volatile on a local, as in 'volatile long x' or 's *volatile p'.
-    mut_volatile_pointer qualifies the pointed-to type. mut_volatile_read
+    mut_volatile_pointer qualifies the pointed-to type. mut_volatile_access
     qualifies a single access."""
     lines = body.split('\n')
     cands = []
@@ -544,8 +547,8 @@ def mut_redundant_cast(body, rng, context=None):
         if _statement_line(line) or re.match(r'(?:if|while)\s*\(', s):
             d = DECLARATION.match(line)
             skip = d.end('name') if d and _is_declaration(d) else 0
-            for m in re.finditer(r'(?<![\w.>&])(?<!\+\+)(?<!--)(?<!::)\b(?P<name>[A-Za-z_]\w*)\b(?!\s*(?:\(|\[|\.|->|\+\+|--|'
-                                 r'(?:<<|>>|[-+*/%&|^])?=(?!=)))', line):
+            for m in re.finditer(r'(?<![\w.>&])(?<!\+\+)(?<!--)(?<!::)\b(?P<name>[A-Za-z_]\w*)\b'
+                                 r'(?!\s*(?:\(|\[|\.|->|' + UPDATE_OP + r'))', line):
                 t = types.get(m.group('name'))
                 if m.start() >= skip and _scalar(t) and not re.search(r'\)\s*$', line[:m.start()]):
                     cands.append((offset + m.start(), offset + m.end(), f'({t}){m.group("name")}'))
@@ -561,7 +564,7 @@ def mut_do_while(body, rng, context=None):
     unit = _indent_unit(body)
     cands = []
     for m in re.finditer(r'(?m)^(?P<ind>[ \t]*)(?P<kw>while|if)\s*\(', body):
-        close = _split_top(body, m.end() - 1)
+        close = _after_paren(body, m.end() - 1)
         if close is None:
             continue
         k = _skip_space(body, close)
@@ -580,7 +583,7 @@ def mut_do_while(body, rng, context=None):
         dend = match_brace(body, d.end() - 1)
         w = re.compile(r'\s*while\s*\((?P<c>.*)\)\s*;\s*$', re.S).match(body, dend + 1, end)
         j = _skip_space(body, end + 1)
-        if w and _squash(w.group('c')) == _squash(cond) and not re.match(r'else\b', body[j:j + 5]):
+        if w and _squash(w.group('c')) == _squash(cond) and not ELSE.match(body, j):
             inner = _outdented(_block_lines(body[d.end():dend]), unit)
             cands.append((m.start(), end + 1, f'{ind}while ({cond})\n{ind}{{\n' + '\n'.join(inner) + f'\n{ind}}}'))
     if not cands:
@@ -611,7 +614,7 @@ def mut_single_exit(body, rng, context=None):
         n += 1
         name = f'result{n}'
     unit = _indent_unit(body)
-    decl = f'{returns}{name};' if returns.endswith('*') else f'{returns} {name};'
+    decl = f'{_decl(returns, name)};'
     ind = last.group('ind')
     tail = f'{ind}{name} = {last.group("x").strip()};\n{ind}return {name};'
     head = body[:last.start()] + tail + body[last.end():]
@@ -625,12 +628,12 @@ ALIAS_DECL = re.compile(r'^(?P<indent>[ \t]*)(?P<type>' + TYPE + r')(?P<ptr>' + 
 def _writes_variable(line, name):
     """Whether a line assigns, increments, decrements or takes the address of the variable name (not a member so named)."""
     n = r'(?<![\w.>])%s\b' % re.escape(name)
-    return re.search(n + r'\s*(?:(?:<<|>>|[-+*/%&|^])?=(?!=)|\+\+|--)|(?:\+\+|--)\s*' + n
+    return re.search(n + r'\s*' + UPDATE_OP + r'|(?:\+\+|--)\s*' + n
                      + r'|(?<!&)&\s*' + n + r'(?!\s*(?:->|\.|\[))', line) is not None
 
 
 def _writes_memory(line):
-    """Look for a possible store through a pointer, array element or field.
+    """Return True if line may store through a pointer, array element or field.
     For increments and decrements the test examines the whole line."""
     flat = _squash(line)
     m = re.search(r'([^=;{}]*?)(?<![=!<>])(?:=(?!=)|\+=|-=|\*=|/=|%=|&=|\|=|\^=|<<=|>>=)', flat)
@@ -692,7 +695,7 @@ def _stable_alias(lines, i, span, name, lv, amp, types):
     Line i declares the alias. span runs from the next line to the end of
     its scope. amp is the '&' in a pointer initializer, or None for a
     reference. Check the rest of the body too for addresses that escape."""
-    if amp and any(re.search(r'(?<!&)&\s*%s\b' % name, l) for l in span):
+    if amp and any(_address_taken(line, name) for line in span):
         return False                                            # the pointer's address (a reference's is lv's)
     if amp and any(_writes_variable(re.sub(r'\*\s*%s\b' % name, '', l), name) for l in span):
         return False                                            # the pointer itself moves
@@ -809,9 +812,6 @@ def mut_test_field_bit(body, rng, context=None):
                 and re.match(r'\s*(?:\)|&&|\|\|)', body[m.end():]):  # same condition boundaries as TESTED_FIELD
             cands.append((m.start(), m.end(), m.group('f')))
     for m in TESTED_FIELD.finditer(body):
-        # 'TEST_FIELD_BIT(' is 15 characters long.
-        if body[max(0, m.start() - 15):m.start()].endswith('TEST_FIELD_BIT('):
-            continue
         cands.append((m.start(), m.end(), f'TEST_FIELD_BIT({m.group("f")})'))
     if not cands:
         return None

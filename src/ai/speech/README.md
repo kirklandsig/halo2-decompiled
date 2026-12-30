@@ -26,7 +26,9 @@ own, its voice, which lists the sounds for the lines. The player's side has a qu
    line, under the same tests. It also tells actors nearby what the line reports and makes the one spoken to look at the
    speaker.
 
-A script names its line itself and skips the rules ([`ai_dialogue_play_actor_line`](ai_dialogue_playback.cpp)).
+A script names its line itself ([`hs_command_speak`](../../scripts/hs_game_evaluators.cpp)) and skips the rules.
+[`ai_dialogue_play_actor_line`](ai_dialogue_playback.cpp) then takes the line in the unit's voice.
+[Follow the line to the speakers](../../../port/sound/README.md#how-it-works).
 
 ## Where to start
 

@@ -9,6 +9,7 @@ holds the resulting virtual addresses, including the image base.
 """
 import bisect
 import re
+from collections import OrderedDict
 from dataclasses import dataclass
 
 # the compiler's literal-pool constants: a string literal, narrow (_0) or wide
@@ -58,7 +59,7 @@ def plain_name(decorated):
             # member code 'U' so plain_name can decode the underlying member.
             return plain_name(decorated[:-len(rest)] + 'U' + rest[m.end(1):]) + adjustor_suffix(decode_number(m.group(1)))
     if m := VCALL.match(decorated):
-        return f"`vcall'{{{decode_number(m.group(1)):#x}}}"
+        return vcall_name(decode_number(m.group(1)))
     if decorated[:4] in ('??_G', '??_E'):  # scalar or vector deleting destructor
         parts = decorated[4:].split('@@', 1)[0].split('@')
         return '::'.join(reversed(parts)) + "::`deleting destructor'"
@@ -70,6 +71,11 @@ def plain_name(decorated):
         return '::'.join(reversed(parts))
     name = decorated.lstrip('_@')
     return name.split('@', 1)[0]
+
+
+def vcall_name(offset):
+    """Return the plain name of the thunk that calls through the vtable slot at offset."""
+    return f"`vcall'{{{offset:#x}}}"
 
 
 def adjustor_suffix(offset):
@@ -105,6 +111,7 @@ class LinkMap:
                 lengths[section] = max(lengths.get(section, 0), start + length)
                 continue
             m = SYMBOL.match(line)
+            # Section 0 holds absolute symbols without an image section.
             if m and int(m.group(1), 16) != 0:
                 section, offset, va = int(m.group(1), 16), int(m.group(2), 16), int(m.group(4), 16)
                 words = line.split()
@@ -163,6 +170,10 @@ class LinkMap:
     def find(self, plain):
         """The symbols with this plain name, one per address (the compiler
         aliases ??_G and ??_E, for instance)."""
-        # Reverse insertion lets the first symbol in map order win each address.
-        # Reverse the values again to undo the backwards traversal.
-        return list({s.va: s for s in reversed(self._by_plain.get(plain, ()))}.values())[::-1]
+        # Keep each address's first symbol, in order of its last appearance.
+        # Aliases can recur after other addresses in the static symbols list.
+        seen = OrderedDict()
+        for symbol in self._by_plain.get(plain, ()):
+            seen.setdefault(symbol.va, symbol)
+            seen.move_to_end(symbol.va)
+        return list(seen.values())

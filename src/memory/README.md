@@ -1,31 +1,44 @@
 # Memory: stages, heaps and pools
 
-The game divides up the console's memory itself. The largest part is one range of about 49 MB. A stage is a set of allocations in
-this range that the game gives back all at once. Within a stage, a subsystem can have a pool or heap of its own that hands out
-smaller blocks. This folder has the stages and the allocators. What fills the memory is in the folder of each subsystem.
+The game divides up the console's memory itself. The largest part is one range of about 49 MiB.
+A *physical memory stage* is a set of allocations in this range that the game gives back all at once.
+Within a stage, a subsystem can have a pool or heap of its own that hands out smaller blocks.
 
 ## How it works
 
 1. **One range.** [`program_run`](../main/program_lifecycle.cpp) calls
-   [`physical_memory_reserve_game_range`](physical_memory_stages.cpp). `g_physical_memory_stages` keeps the lowest and the highest
-   free address for up to five stages, one inside the other.
+   [`physical_memory_reserve_game_range`](physical_memory_stages.cpp). `g_physical_memory_stages` tracks the free range for up to
+   [five nested stages](../../include/memory/physical_memory_bounds.h).
    [`physical_memory_begin_nested_heap`](../../include/memory/physical_memory_stages.h) starts a stage within the free space of the
    current one. Lowering `heap_depth` ends it and frees everything it took.
-   [`physical_memory_malloc_fixed`](../../include/memory/physical_memory_stages.h) takes whole pages from the top. The tags of a map,
-   its data records, come from the bottom.
+   [`physical_memory_malloc_fixed`](../../include/memory/physical_memory_stages.h) takes whole pages from the top.
+   [`physical_memory_malloc_low`](../maps/map_tags_and_load_progress.cpp) takes pages for a map's tags, its data records, from the bottom.
 2. **Until shutdown.** The game state, all that a checkpoint has to bring back, gets its block at startup in
    [`game_state_allocate_storage`](../saves/game_state_memory.cpp). A small separate block, mainly for sound, gives out record pools
    through [`record_pool_new_in_static_memory`](static_memory_pool.cpp).
-3. **For a kind of game.** The code also calls a division of memory among subsystems a stage.
+3. **For a kind of game.** A *game memory stage* sets a budget for each subsystem.
    [`game_memory_select_stage`](../maps/main_map_resources.cpp) chooses the shared stage for menus, multiplayer and distributed
    campaigns, where the host decides and the other machines predict. For other campaigns it chooses among four stages by whether
    play is solo or cooperative and whether the online service is connected.
    Maps with the same stage keep the same allocations. When the stage changes, [`game_memory_switch_stage`](../maps/main_map_resources.cpp)
    calls the release functions of eight subsystems in [`g_game_memory_stage_callback_table`](game_memory_stage_callbacks.cpp),
    replaces their heap and calls their setup functions. For example, [`user_interface_memory_pool_create`](ui_heap_setup.cpp)
-   gives the interface 1 MB in the shared stage, 384 KB in the online campaign stages and 96 KB in the offline campaign stages.
-4. **For one map.** [`main_map_enter_loading_state`](../maps/main_map_resources.cpp) starts one more stage for the tags and caches
-   of the map. It ends when the map is unloaded.
+   gives the interface 1 MiB in the shared stage, 384 KiB in the online campaign stages and 96 KiB in the offline campaign stages.
+4. **For one map.** [`main_map_enter_loading_state`](../maps/main_map_resources.cpp) starts one more physical memory stage
+   for the map's tags and caches. A cache keeps recently used data, such as textures, in memory to save reads from disk.
+   Unloading the map releases this stage even when the next map uses the same budget.
+
+### Where an object fits
+
+At startup [`objects_system_create`](../objects/object_lifecycle.cpp) reserves two pools in the
+[game state](../../docs/notes/saving_and_checkpoints.md#what-a-checkpoint-keeps). One holds up to
+[2,048 headers](../../include/objects/object_lifecycle.h). The other has 1 MiB for blocks of different sizes.
+
+    object index  ->  fixed header slot  ->  movable block with position, velocity and other fields
+
+[`object_allocate`](../objects/object_memory_and_update.cpp) needs room in both pools.
+When [an object goes away](../objects/README.md#one-projectile-from-creation-to-removal), the pools can reuse its
+slot and block. The space still belongs to the game state.
 
 ### The allocators
 

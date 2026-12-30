@@ -1,4 +1,7 @@
-"""Sources with retail and stub markers for the scanner and builder."""
+"""Provide marked C++ samples and create temporary repositories for source tests."""
+import subprocess
+
+
 SOURCE = '''#include "base_definitions.h"
 #include "crc.h"
 
@@ -31,3 +34,20 @@ real physlib_vector4_length(real const *v)
 	return 0;
 }
 '''
+
+
+def git(repo, *args):
+    """Run Git in the test repository with a temporary author identity."""
+    subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', *args], cwd=repo, check=True,
+                   capture_output=True)
+
+
+def init_source_repo(repo, text):
+    """Create a temporary Git repository and return the path of its one source file."""
+    source = repo / 'src' / 'x.cpp'
+    source.parent.mkdir(parents=True)
+    source.write_text(text)
+    git(repo, 'init', '-q', '-b', 'main')
+    git(repo, 'add', 'src/x.cpp')
+    git(repo, 'commit', '-q', '-m', 'start')
+    return source

@@ -202,6 +202,7 @@ static void mode_title(void)
 	int last = -1, updates = 0, minimized = 0, i;
 	int forms = 1, same = 1, counted = 1;
 	char read[128], text[400];
+	test_clock_stop();
 	for (i = 0; i < FRAMES; i++)
 	{
 		if (i == MINIMIZE_AT && test_window)
@@ -310,6 +311,7 @@ static void events_title(void)
 	do
 	{
 		port_window_answer();
+		settle(); /* The window's own thread sets the title, and the test's clock gives it no time. */
 		test_sleep(20);
 		port_window_read_status(&after);
 		if (!said && strstr(after.title, "): loading, please wait") != NULL)
@@ -384,7 +386,7 @@ static void events_in_rhythm(void)
 	{
 		present_test_frame();
 		read_pad();
-		test_sleep(15);
+		test_advance(15); /* Leave the host clock running to measure the work itself. */
 	}
 	port_window_read_status(&after);
 	events_parts(&before, &after, PORT_WINDOW_AT_FRAME, frame_parts);
@@ -515,5 +517,6 @@ static void mode_events(void)
 	events_at_a_read();
 	events_at_a_frame();
 	events_after_a_frame();
+	test_clock_stop();
 	events_title();
 }

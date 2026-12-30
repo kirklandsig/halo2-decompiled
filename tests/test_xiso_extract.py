@@ -1,4 +1,8 @@
-"""Hardening tests for tools/xiso_extract.py."""
+"""Test XISO listing and extraction from synthetic partitions and Redump full-disc images.
+
+The tests also check unsafe paths, truncation, directory cycles and the
+command-line errors for missing, invalid or incomplete XDVDFS headers.
+"""
 from __future__ import annotations
 
 import hashlib
@@ -10,40 +14,45 @@ from pathlib import Path
 import pytest
 
 import xiso_extract as xiso
+from image_samples import XDVDFS_HEADER_OFFSET, xiso_with_root
 
 SECTOR = xiso.SECTOR
 MAGIC = xiso.MAGIC
+DIR_ATTR = 0x10
+REDUMP_OFFSET = 0x18300000
 
 
-def _entry(left: int, right: int, start: int, fsize: int, attr: int, name: str) -> bytes:
+def _entry(start: int, fsize: int, attr: int, name: str) -> bytes:
+    """Encode a directory entry with no left or right child."""
     name_b = name.encode('latin-1')
-    return struct.pack('<HHIIBB', left, right, start, fsize, attr, len(name_b)) + name_b
+    return struct.pack('<HHIIBB', 0, 0, start, fsize, attr, len(name_b)) + name_b
 
 
-def _pad_sector(data: bytes) -> bytes:
-    if len(data) > SECTOR:
-        return data
-    return data + b'\x00' * (SECTOR - len(data))
+@pytest.mark.parametrize('extract', [False, True])
+def test_missing_image_names_the_first_argument(tmp_path, xiso_error, extract, capsys):
+    image = tmp_path / 'missing image.iso'
+    assert xiso_error(image, extract) == 2
+    output = capsys.readouterr()
+    assert not output.out and len(output.err.splitlines()) == 1
+    assert str(image) in output.err and 'first argument' in output.err
 
 
-def _image_with_root(root_sector: int, root_bytes: bytes, extra_sectors: dict[int, bytes]) -> bytes:
-    last = max([root_sector, *extra_sectors.keys()], default=root_sector)
-    size = max(0x10000 + 28, (last + 1) * SECTOR)
-    img = bytearray(size)
-    img[0x10000:0x10000 + len(MAGIC)] = MAGIC
-    struct.pack_into('<II', img, 0x10000 + len(MAGIC), root_sector, len(root_bytes))
-    root = _pad_sector(root_bytes) if len(root_bytes) <= SECTOR else root_bytes
-    img[root_sector * SECTOR:root_sector * SECTOR + len(root)] = root
-    for sector, data in extra_sectors.items():
-        chunk = _pad_sector(data) if len(data) <= SECTOR else data
-        img[sector * SECTOR:sector * SECTOR + len(chunk)] = chunk
-    return bytes(img)
+def test_missing_output_is_not_reported_as_a_missing_image(tmp_path, monkeypatch):
+    def fail_copy(*args):
+        raise FileNotFoundError(2, 'missing output', 'file.part')
+
+    image = tmp_path / 'test.iso'
+    image.write_bytes(xiso_with_root(1, _entry(2, 4, 0, 'file'), {2: b'data'}))
+    monkeypatch.setattr(xiso, '_copy_file', fail_copy)
+    monkeypatch.setattr(sys, 'argv', ['xiso_extract.py', str(image), str(tmp_path / 'out')])
+    with pytest.raises(FileNotFoundError, match='file.part'):
+        xiso.main()
 
 
 def test_rejects_dotdot_filename(tmp_path: Path) -> None:
     """A crafted \"..\" directory entry must not write outside out_dir."""
-    root = _entry(0, 0, 2, 4, 0, '..')
-    img = _image_with_root(1, root, {2: b'EVIL'})
+    root = _entry(2, 4, 0, '..')
+    img = xiso_with_root(1, root, {2: b'EVIL'})
     iso = tmp_path / 'evil.iso'
     iso.write_bytes(img)
     out = tmp_path / 'out'
@@ -57,8 +66,8 @@ def test_rejects_dotdot_filename(tmp_path: Path) -> None:
 
 def test_truncated_image_does_not_hang(tmp_path: Path) -> None:
     """A file size larger than remaining image bytes must not loop forever."""
-    root = _entry(0, 0, 2, 1_000_000, 0, 'big.bin')
-    img = _image_with_root(1, root, {2: b'short!!!'})
+    root = _entry(2, 1_000_000, 0, 'big.bin')
+    img = xiso_with_root(1, root, {2: b'short!!!'})
     iso = tmp_path / 'trunc.iso'
     iso.write_bytes(img)
     out = tmp_path / 'out'
@@ -72,13 +81,10 @@ def test_truncated_image_does_not_hang(tmp_path: Path) -> None:
 
 def test_directory_cycle_does_not_recurse_forever(tmp_path: Path) -> None:
     """A directory whose child points back at a parent must stop."""
-    ent_a = _entry(0, 0, 2, SECTOR, 0x10, 'a')
-    ent_b = _entry(0, 0, 1, SECTOR, 0x10, 'b')
-    img = bytearray(max(0x10000 + 28, 3 * SECTOR))
-    img[0x10000:0x10000 + len(MAGIC)] = MAGIC
-    struct.pack_into('<II', img, 0x10000 + len(MAGIC), 1, SECTOR)
-    img[1 * SECTOR:2 * SECTOR] = _pad_sector(ent_a)
-    img[2 * SECTOR:3 * SECTOR] = _pad_sector(ent_b)
+    ent_a = _entry(2, SECTOR, DIR_ATTR, 'a')
+    ent_b = _entry(1, SECTOR, DIR_ATTR, 'b')
+    # The root spans a full sector, as declared by the link back from b.
+    img = xiso_with_root(1, ent_a.ljust(SECTOR, b'\0'), {2: ent_b})
     iso = tmp_path / 'cycle.iso'
     iso.write_bytes(img)
 
@@ -94,7 +100,7 @@ def test_directory_cycle_does_not_recurse_forever(tmp_path: Path) -> None:
     'tab\tname', 'trailing.', 'trailing ',                                   # control, altered
 ])
 def test_rejects_names_windows_reads_as_something_else(tmp_path: Path, name: str) -> None:
-    img = _image_with_root(1, _entry(0, 0, 2, 4, 0, name), {2: b'EVIL'})
+    img = xiso_with_root(1, _entry(2, 4, 0, name), {2: b'EVIL'})
     iso = tmp_path / 'win.iso'
     iso.write_bytes(img)
     out = tmp_path / 'out'
@@ -106,7 +112,7 @@ def test_rejects_names_windows_reads_as_something_else(tmp_path: Path, name: str
 
 @pytest.mark.parametrize('name', ['console.txt', 'CONFIG', 'nul_file', 'com10', 'default.xbe', 'a.b.c'])
 def test_ordinary_names_still_extract(tmp_path: Path, name: str) -> None:
-    img = _image_with_root(1, _entry(0, 0, 2, 4, 0, name), {2: b'DATA'})
+    img = xiso_with_root(1, _entry(2, 4, 0, name), {2: b'DATA'})
     iso = tmp_path / 'ok.iso'
     iso.write_bytes(img)
     out = tmp_path / 'out'
@@ -117,21 +123,20 @@ def test_ordinary_names_still_extract(tmp_path: Path, name: str) -> None:
 
 def test_redump_partition_lists_and_extracts(tmp_path: Path, capsys) -> None:
     """A full-disc partition uses relative sectors without filling the gap."""
-    base = 0x18300000
     payload = b'Synthetic XISO payload\x00\xff\n'
-    root = _entry(0, 0, 34, len(payload), 0, 'sample.bin')
+    root = _entry(34, len(payload), 0, 'sample.bin')
     iso = tmp_path / 'redump.iso'
     with iso.open('wb') as f:
-        f.seek(base)
-        f.write(_image_with_root(33, root, {34: payload}))
+        f.seek(REDUMP_OFFSET)
+        f.write(xiso_with_root(33, root, {34: payload}))
 
-    assert iso.stat().st_size > base
+    assert iso.stat().st_size > REDUMP_OFFSET
     # st_blocks counts allocated 512-byte blocks, not the sparse logical size.
     stat = iso.stat()
     if hasattr(stat, 'st_blocks'):
         assert stat.st_blocks * 512 < 1 << 20
     with iso.open('rb') as f:
-        assert xiso.find_partition(f) == (base, 33, len(root))
+        assert xiso.find_partition(f) == (REDUMP_OFFSET, 33, len(root))
     assert xiso.list_entries(str(iso)) == [('sample.bin', len(payload), 34)]
 
     out = tmp_path / 'out'
@@ -144,43 +149,31 @@ def test_redump_partition_lists_and_extracts(tmp_path: Path, capsys) -> None:
     assert list(out.iterdir()) == [extracted]
 
 
-@pytest.mark.parametrize('base', [0, 0x18300000])
+@pytest.mark.parametrize('base', [0, REDUMP_OFFSET])
 @pytest.mark.parametrize('header', [b'', b'\x00' * len(MAGIC), MAGIC[:-1], b'X' + MAGIC[1:]])
 @pytest.mark.parametrize('extract', [False, True], ids=['list', 'extract'])
 def test_missing_or_invalid_header_exits_cleanly(
-    tmp_path: Path, monkeypatch, base: int, header: bytes, extract: bool,
+    tmp_path: Path, xiso_error, base: int, header: bytes, extract: bool,
 ) -> None:
     iso = tmp_path / 'invalid.iso'
     with iso.open('wb') as f:
         if header:
-            f.seek(base + 0x10000)
+            f.seek(base + XDVDFS_HEADER_OFFSET)
             f.write(header)
-    out = tmp_path / 'out'
-    argv = ['xiso_extract.py', str(iso)] + ([str(out)] if extract else [])
-    monkeypatch.setattr(sys, 'argv', argv)
-    with pytest.raises(SystemExit) as exc:
-        xiso.main()
-    assert exc.value.code == 'not an Xbox disc image (no XDVDFS header found)'
-    assert not out.exists()
+    assert xiso_error(iso, extract) == 'not an Xbox disc image (no XDVDFS header found)'
 
 
-@pytest.mark.parametrize('base', [0, 0x18300000])
+@pytest.mark.parametrize('base', [0, REDUMP_OFFSET])
 @pytest.mark.parametrize('metadata_size', [0, 4, 7])
 @pytest.mark.parametrize('extract', [False, True], ids=['list', 'extract'])
 def test_truncated_header_exits_cleanly(
-    tmp_path: Path, monkeypatch, base: int, metadata_size: int, extract: bool,
+    tmp_path: Path, xiso_error, base: int, metadata_size: int, extract: bool,
 ) -> None:
     iso = tmp_path / 'truncated-header.iso'
     with iso.open('wb') as f:
-        f.seek(base + 0x10000)
+        f.seek(base + XDVDFS_HEADER_OFFSET)
         f.write(MAGIC + struct.pack('<II', 33, SECTOR)[:metadata_size])
-    out = tmp_path / 'out'
-    argv = ['xiso_extract.py', str(iso)] + ([str(out)] if extract else [])
-    monkeypatch.setattr(sys, 'argv', argv)
-    with pytest.raises(SystemExit) as exc:
-        xiso.main()
-    assert exc.value.code == (
-        f'error: truncated XISO header at offset {base + 0x10000}: '
+    assert xiso_error(iso, extract) == (
+        f'error: truncated XISO header at offset {base + XDVDFS_HEADER_OFFSET}: '
         f'wanted 8 bytes of root directory metadata, got {metadata_size}'
     )
-    assert not out.exists()

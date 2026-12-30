@@ -3,12 +3,14 @@
 This folder connects the machines of a network game. A session holds up to 16 machines and 16 players. Each machine is one member
 and can bring up to four players. The host keeps the roster of machines and players and the settings such as map and rules.
 The other machines are its peers. The leader, who chooses what to play, can be the host or a peer.
-A party is a session whose players stay together between games. A match is a session that matchmaking fills with parties.
+A party stays together between games. A System Link game runs in the party session.
+The separate match session is for matchmaking.
 
 Two folders inside this one go further:
 
 - [online](online/README.md) deals with the online service: sign-in, friends, messages, matchmaking, ratings and results.
-- [simulation](simulation/README.md) keeps machines in step. Follow [a player's jump to the host and corrections back](simulation/README.md#in-a-distributed-game).
+- [simulation](simulation/README.md) keeps machines in step. Follow [a jump and a moving object](simulation/README.md#in-a-distributed-game)
+  or [a shot from the client](simulation/README.md#who-decides-whether-a-shot-hits).
 
 ## How it works
 
@@ -28,13 +30,27 @@ Two folders inside this one go further:
    [`session_owner_update`](session_state_machine.cpp) to run the current state of the session manager.
    Follow the states from the lobby to play, the results and back in [session_states.cpp](session_states.cpp).
    The matchmaking state runs in [session_state_matchmaking.cpp](online/session_state_matchmaking.cpp).
-   [`network_session_start_game`](network_session_start_game.cpp) checks the map, the rules and the roster, then loads the map.
+   [`network_session_start_game`](network_session_start_game.cpp) copies the map choice, [game rules](../game_rules/README.md#from-the-menu-to-the-match)
+   and roster into the options for loading the map.
 5. **Sending.** After the ticks, the steps of the game's clock, [`network_send_frame_updates`](network_frame.cpp) calls
    [`network_session_run_state`](network_session_host_and_peers.cpp) for each session.
    [`network_observer_update`](session_channel_observer.cpp) decides how much may go to each machine. The host of a
    [distributed game](simulation/README.md#in-a-distributed-game) collects changes to send to the other machines.
    [`network_link_update_connections`](link_endpoints_and_routes.cpp) lets the connections send. The game then sends the pending
    messages outside connections.
+
+### Do both machines have the same map?
+
+The lobby can tell that a copy failed. Two different files can both pass these checks.
+
+1. [`message_parameters_update_encode`](network_messages_parameters.cpp) sends the campaign ID, map ID and scenario path.
+   Each machine checks its own copy against its own header in [`cache_copy_advance`](../maps/cache_copy_state_machine.cpp).
+2. [`network_session_interface_update_map_status`](network_session_map_status.cpp) reports local progress.
+   [`message_peer_properties_encode`](network_messages_membership.cpp) sends the host the load status and percentage.
+   Neither message carries a map checksum. The host shares the reports in [`message_membership_update_encode`](network_messages_membership.cpp).
+3. [`network_session_interface_get_members_status`](session_local_users.cpp) combines the reports.
+   [`session_lobby_get_status`](../menus_and_screens/session_lobby.cpp) distinguishes a failure here from one on another machine.
+   Even a late arrival waits for its own map in [`c_session_state_pre_game::update`](session_states.cpp).
 
 ### Joining, and a new host
 
@@ -43,11 +59,10 @@ Sessions and the simulation share a channel when they talk to the same machine. 
 request until the first roster and settings arrive or time runs out. When a party moves, its host first asks for
 places for all its players in [`session_state_joining_reserve_for_party`](network_session_client.cpp). The other machines follow in
 [`session_state_joining_transfer_party`](network_session_client.cpp). The host of a session sends a peer the whole roster or, if the peer
-has the last version, only what has changed.
+has the last version, only what has changed. For the objects and scores, follow
+[a machine joining during play](simulation/README.md#joining-during-play).
 
-A departing host can disband the session or look for a successor in [`network_session_update_host_handoff`](network_session_host_and_peers.cpp).
-If the host disappears, the peers try to elect a new one in [`network_session_update_election`](network_session_host_and_peers.cpp).
-If the election times out, the session closes.
+If the host leaves or the connection breaks, see [who takes over and how play resumes](../../docs/notes/joining_games.md#host-election).
 
 ## Where to start
 

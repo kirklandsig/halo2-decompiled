@@ -1,7 +1,7 @@
-"""Test which functions are ready to decompile and which addresses contributors claim.
+"""Test how the matching tools find unfinished functions in a fork.
 
-Run pytest tests/test_ready.py. The tests use sample inventory rows and
-Markdown tables in the format of issue #9.
+Run pytest tests/test_ready.py. The sample claims use the old issue #9
+format. Contributors now name files in a draft pull request.
 """
 from matching.ready import components, covers, line, parse_claims, ready, without_claims
 
@@ -55,8 +55,12 @@ def test_ready_for_physlib_lists_physlib_and_ignores_game_callees():
 
 
 def test_ready_treats_recursion_as_one_unit():
-    rows = {0x10: row(0x10, calls=[0x20]), 0x20: row(0x20, calls=[0x10])}
+    # Neither an unknown address nor an unfinished function of another owner blocks the group.
+    rows = {0x10: row(0x10, calls=[0x20, 0x30]), 0x20: row(0x20, calls=[0x10, 0x40]),
+            0x30: row(0x30, owner='third:physics_library')}
     assert {r['va'] for r in ready(rows)} == {'00000010', '00000020'}
+    rows[0x40] = row(0x40)
+    assert [r['va'] for r in ready(rows)] == ['00000040']
 
 
 def test_ready_leaves_out_disabled_drafts():

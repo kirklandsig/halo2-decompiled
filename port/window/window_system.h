@@ -133,6 +133,7 @@ struct port_system_calls
 	void *(PORT_SYSTEM_CALL *module)(const char *name);
 	uint16_t (PORT_SYSTEM_CALL *register_class)(const struct port_system_class *window_class);
 	void *(PORT_SYSTEM_CALL *load_cursor)(void *instance, const char *name);
+	void *(PORT_SYSTEM_CALL *load_icon)(void *instance, const char *name);
 	void *(PORT_SYSTEM_CALL *create)(uint32_t extended, const char *class_name, const char *title, uint32_t style,
 		int x, int y, int width, int height, void *parent, void *menu, void *instance, void *parameter);
 	int (PORT_SYSTEM_CALL *show_window)(void *window, int how);

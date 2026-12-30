@@ -95,11 +95,14 @@ static void port_say_first_numbers(struct port_packs *found, const struct port_p
 {
 	struct port_line line = {"", 0};
 	long i;
-	LINE_ADD(&line, "pack %d, " PORT_PATCHES_NAME ": its first numbers are", found->packs);
+	if (list->length < 4)
+		return;
+	LINE_ADD(&line, "pack %d, " PORT_PATCHES_NAME ": first numbers: ", found->packs);
 	for (i = 0; i < FIRST_NUMBERS && (i + 1) * 4 <= list->length; i++)
 	{
 		const unsigned char *four = list->bytes + i * 4;
-		LINE_ADD(&line, i ? ", " : " ");
+		if (i)
+			LINE_ADD(&line, ", ");
 		if (port_is_printable(four[0]) && port_is_printable(four[1]) && port_is_printable(four[2]) && port_is_printable(four[3]))
 			LINE_ADD(&line, "letters");
 		else
@@ -118,17 +121,27 @@ int port_entries_find(struct port_packs *found, const struct port_pack_list *lis
 		struct port_line line = {"", 0};
 		port_entry_find(list, &maps[i]);
 		is_cut |= maps[i].number_offset == NUMBER_PLACE && list->length - maps[i].place < FROM_PATH;
-		LINE_ADD(&line, "pack %d, map file %d: ", found->packs, i + 1);
+		LINE_ADD(&line, "pack %d, map file %d, " PORT_PATCHES_NAME ": ", found->packs, i + 1);
 		if (maps[i].place < 0)
-			LINE_ADD(&line, "no path in " PORT_PATCHES_NAME " leads to it");
+			LINE_ADD(&line, "no matching file name");
+		else if (!maps[i].number)
+			LINE_ADD(&line, "found the file name");
+		else if (!maps[i].number_offset)
+			LINE_ADD(&line, "no matching map number near the path");
+		else if (maps[i].number_offset != NUMBER_PLACE)
+			LINE_ADD(&line, "map number in an unexpected position");
 		else
-			LINE_ADD(&line, "its path begins at byte %ld of " PORT_PATCHES_NAME, maps[i].place);
+			LINE_ADD(&line, "file name and map number match");
 		if (!maps[i].number)
-			LINE_ADD(&line, ", and its own file does not say its number");
-		else if (maps[i].number_offset)
-			LINE_ADD(&line, ", its number stands %ld bytes behind that", maps[i].number_offset);
-		else if (maps[i].place >= 0)
-			LINE_ADD(&line, ", its number is not near it");
+			LINE_ADD(&line, ". Cannot read a map number from the map file");
+		if (maps[i].place >= 0)
+		{
+			LINE_ADD(&line, " (path at byte %ld", maps[i].place);
+			if (maps[i].number_offset)
+				LINE_ADD(&line, ", map number at byte %ld, offset %ld", maps[i].place + maps[i].number_offset,
+					maps[i].number_offset);
+			LINE_ADD(&line, ")");
+		}
 		LINE_ADD(&line, ".");
 		port_line_end(&found->facts, &line);
 	}
@@ -181,16 +194,18 @@ const char *port_record_of_entry(const struct port_pack_list *list, const struct
 	const char *wrong;
 	long length;
 	if (place < 0)
-		return "no path there leads to the map's file";
+		return "no entry matches the file name";
 	if (!maps[map_index].number)
-		return "the map's file does not say its number";
+		return "no map number to verify the entry";
 	if (maps[map_index].number_offset != NUMBER_PLACE)
-		return "the map number does not immediately follow the path field";
+		return "the map number is missing or in the wrong place";
 	length = port_entry_length(list, maps, count, map_index);
 	if (length < FROM_PATH || length > FROM_PATH + MORE_BYTES)
-		return "its paths do not stand as far apart as records are long";
-	if (list->length - place < FROM_PATH || list->length % length > MORE_BYTES)
-		return "it is not made of whole entries of one length";
+		return "the map entries have an unexpected size or spacing";
+	if (list->length - place < FROM_PATH)
+		return "the list ends partway through this map's entry";
+	if (list->length % length > MORE_BYTES)
+		return "the list does not divide into complete entries";
 	memset(record, 0, PATCH_MAP_PATH);
 	memcpy(record + PATCH_MAP_PATH, list->bytes + place, FROM_PATH);
 	wrong = port_record_wrong(record);

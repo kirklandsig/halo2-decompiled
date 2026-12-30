@@ -4,6 +4,11 @@ typed_mutations.mutate calls mut_inline_helper and mut_existing_helper with
 a function body, a random generator and a Context containing the source and
 its headers. Each returns a body with one randomly chosen change, or None
 if no change applies.
+
+Start with mut_inline_helper for static and PRIVATE expression helpers in
+the same file. At the end of the file, mut_existing_helper matches and
+expands helpers and macros from the source and its headers.
+typed_mutations.py also uses _pure and _postfix to check expressions.
 """
 import re
 from collections import Counter
@@ -12,10 +17,10 @@ from functools import cached_property
 
 from reduced import match_brace
 
-from .context import (ASSIGNMENTS, COMPARISONS, KEYWORDS, POINTERS, TYPE, VARIABLE, WIDTHS, _controlled,
-                      _in_literal, _normal, _operators, _parenthesized, _squash, _unconst,
-                      declared_types, expr_type)
-from .mutations import CALLEE, NOT_NAMES, _call_args, _literal_spans, _split_top
+from .context import (ASSIGNMENTS, COMPARISONS, KEYWORDS, POINTERS, TYPE, VARIABLE, WIDTHS, _address_taken,
+                      _controlled, _normal, _operators, _parenthesized, _squash, _unconst, declared_types,
+                      expr_type)
+from .mutations import CALLEE, NOT_NAMES, _after_paren, _call_args, _in_literal, _literal_spans
 
 STATIC_HELPER = re.compile(r'^[ \t]*(?:static|PRIVATE)[ \t]+(?:(?:__forceinline|inline)[ \t]+)?(?P<ret>(?:const[ \t]+)?[A-Za-z_]\w*'
                            r'(?:[ \t]*\*)*)[ \t]*\b(?P<name>[A-Za-z_]\w*)[ \t]*\((?P<params>[^()]*)\)\s*\{\s*'
@@ -54,6 +59,11 @@ def _volatile_names(body, context):
     return found
 
 
+def _is_macro(name, context):
+    """Return True if the source or a header defines name as a macro."""
+    return bool(context and re.search(r'^[ \t]*#[ \t]*define[ \t]+%s\b' % re.escape(name), context.text, re.M))
+
+
 def _plain_arg(a, volatile, context):
     """Whether a is a numeric literal or a name we allow expansion to repeat or omit.
 
@@ -63,9 +73,7 @@ def _plain_arg(a, volatile, context):
     if not SIMPLE_ARG.match(a):
         return False
     a = a.strip()
-    if a in volatile:
-        return False
-    return not (context and re.search(r'^[ \t]*#[ \t]*define[ \t]+%s\b' % re.escape(a), context.text, re.M))
+    return a not in volatile and not _is_macro(a, context)
 
 
 def _declared_more_than_once(name, text):
@@ -103,6 +111,18 @@ def _local_helpers(own, body, context):
     return helpers
 
 
+def _helper_call(body, open_index, params):
+    """Return (arguments, end) for a closed call with the expected arity, or None."""
+    call = _call_args(body, open_index)
+    if call is None:
+        return None
+    spans, end = call
+    args = [body[start:stop].strip() for start, stop in spans]
+    if not params and args == ['']:
+        args = []
+    return (args, end) if len(args) == len(params) else None
+
+
 def mut_inline_helper(body, rng, context=None):
     """Replace one call to a static or PRIVATE helper in the same source file
     with its single return expression.
@@ -127,25 +147,17 @@ def mut_inline_helper(body, rng, context=None):
         if _in_literal(literals, m.start()):
             continue
         ret, params, expr = helpers[m.group('name')]
-        got = _call_args(body, m.end() - 1)
-        if got is None:
+        call = _helper_call(body, m.end() - 1, params)
+        if call is None:
             continue
-        spans, end = got
-        args = [body[s:e].strip() for s, e in spans]
-        if args == [''] and not params:
-            args = []
-        if len(args) != len(params):
-            continue
+        args, end = call
         conditional = re.search(r'\?|&&|\|\|', expr) is not None
         if any((conditional or len(re.findall(_param_name(p), expr)) != 1) and not _plain_arg(a, volatile, context)
                for (_, p), a in zip(params, args)):
             continue
-        # substitute every parameter at once, so an argument naming another parameter stays put
         lookup = {p: f'(({ty}){a})' if _plain_arg(a, volatile, context) else f'(({ty})({a}))'
                   for (ty, p), a in zip(params, args)}
-        new = expr
-        if params:
-            new = re.sub('|'.join(_param_name(p) for _, p in params), lambda x: lookup[x.group(0)], expr)
+        new = _substitute(expr, lookup, {})
         cands.append((m.start(), end, f'(({ret})({new}))'))
     if not cands:
         return None
@@ -248,13 +260,14 @@ def _arith_type(expr, types, context):
         return 'double' if 'double' in operand_types else 'real'
     if any(_unconst(t) in ('dword', 'unsigned long', 'unsigned int', 'unsigned') for t in operand_types):
         return 'dword'
-    return 'long' if all(t in WIDTHS or t == 'int' for t in operand_types) else None
+    return 'long' if all(t in WIDTHS for t in operand_types) else None
 
 
 def _same_type(a, b):
-    """Compare known types ignoring const and treating long and int as equivalent."""
+    """Return True if both types are nonempty and match after normalization.
+    Ignore const and treat long and int as equivalent."""
     a, b = _unconst(a), _unconst(b)
-    return a is not None and a != '' and (a == b or {a, b} <= {'long', 'int'})
+    return a != '' and (a == b or {a, b} <= {'long', 'int'})
 
 
 def _macros(text, own_end, start):
@@ -266,7 +279,7 @@ def _macros(text, own_end, start):
     out = []
     for m in MACRO_DEF.finditer(text):
         body, names = m.group('body').strip(), [p.strip() for p in m.group('params').split(',') if p.strip()]
-        if any(c in body for c in '#;{}\\') or body.startswith('//') or not names or len(set(names)) != len(names):
+        if any(c in body for c in '#;{}\\') or not names or len(set(names)) != len(names):
             continue
         if any(re.search(r'(?:\.|->)\s*%s\b' % re.escape(p), body) for p in names) or '//' in body or '/*' in body:
             continue
@@ -334,10 +347,10 @@ def _helpers(context):
 def _template(part, helper, defined):
     """Build regexes that match one expression or store from helper in the caller.
 
-    Return (pattern, captured names) pairs. Each pattern allows different
-    spacing. For a parenthesized parameter that is not followed by '->',
-    try separate patterns with and without the parentheses. Pass the captured
-    names from earlier stores as defined so repeated uses match the same text.
+    Return the patterns and the set of names captured by all of them.
+    Allow different spacing and try parenthesized parameters with and
+    without their parentheses unless followed by '->'. Pass the names from
+    earlier stores as defined so repeated uses match the same text.
 
     A parameter p normally uses capture group h_p. For p->field, capture
     the object in h_p_o for x.field or the pointer in h_p_p for x->field.
@@ -346,7 +359,8 @@ def _template(part, helper, defined):
     params = {n: t for t, n in helper.params}
     uses = Counter(re.findall(r'(?<![\w.>])[A-Za-z_]\w*', ' '.join(helper.parts)))
     toks = re.findall(r'[A-Za-z_]\w*|\d[\w.]*|->|<<=|>>=|<<|>>|&&|\|\||[-+*/%&|^=!<>]=|\S', part)
-    variants = [('', set(defined))]
+    variants = ['']
+    seen = set(defined)  # All spellings capture the same names. The '>' suffix marks p->.
     k, prev_word = 0, False
     while k < len(toks):
         tok = toks[k]
@@ -354,48 +368,42 @@ def _template(part, helper, defined):
             and not (k + 3 < len(toks) and toks[k + 3] == '->')
         name = toks[k + 1] if wrapped else tok
         member = k > 0 and toks[k - 1] in ('.', '->')
-        if name in params and not member:
+        parameter = name in params and not member
+        word = re.match(r'\w', tok) is not None
+        sep = r'\s*' if k else ''
+        if prev_word and (parameter or word):
+            sep = r'\s+'
+        if parameter:
             ptype = params[name]
             g = 'h_' + name
             arrow = not wrapped and k + 1 < len(toks) and toks[k + 1] == '->' and ptype and ptype.endswith('*')
-            if (arrow and g in _seen(variants)) or (not arrow and g + '>' in _seen(variants)):
-                return []                                       # read both as p-> and as p: left alone
-            out = []
-            for pat, seen in variants:
-                sep = r'\s*' if not prev_word else r'\s+'
-                if arrow:
-                    if g + '>' in seen:
-                        x = r'(?:(?P=%s_o)\s*\.|(?P=%s_p)\s*->)' % (g, g)
-                    else:
-                        x = r'(?:(?P<%s_o>[A-Za-z_]\w*(?:\s*(?:\.|->)\s*[A-Za-z_]\w*)*)\s*\.|(?P<%s_p>[A-Za-z_]\w*' \
-                            r'(?:\s*(?:\.|->)\s*[A-Za-z_]\w*)*)\s*->)' % (g, g)
-                    out.append((pat + sep + x, seen | {g + '>'}))
-                    continue
-                x = '(?P=%s)' % g if g in seen else '(?P<%s>%s)' % (g, CAPTURE if uses[name] == 1 else SIMPLE_CAPTURE)
-                if wrapped:
-                    out.append((pat + sep + r'\(\s*' + x + r'\s*\)', seen | {g}))
-                out.append((pat + sep + x, seen | {g}))
+            if (arrow and g in seen) or (not arrow and g + '>' in seen):
+                return [], seen  # The parameter occurs both as p and as p->.
+            if arrow:
+                if g + '>' in seen:
+                    capture = r'(?:(?P=%s_o)\s*\.|(?P=%s_p)\s*->)' % (g, g)
+                else:
+                    target = r'[A-Za-z_]\w*(?:\s*(?:\.|->)\s*[A-Za-z_]\w*)*'
+                    capture = rf'(?:(?P<{g}_o>{target})\s*\.|(?P<{g}_p>{target})\s*->)'
+                seen.add(g + '>')
+            else:
+                value = CAPTURE if uses[name] == 1 else SIMPLE_CAPTURE
+                capture = f'(?P={g})' if g in seen else f'(?P<{g}>{value})'
+                seen.add(g)
+            choices = [rf'\(\s*{capture}\s*\)', capture] if wrapped else [capture]
             # Each optional pair of parentheses can double the number of patterns. Keep at most 16.
-            variants = out[:16]
+            variants = [pat + sep + choice for pat in variants for choice in choices][:16]
             k += 3 if wrapped else (2 if arrow else 1)
             prev_word = False
             continue
-        word = re.match(r'\w', tok) is not None
-        sep = r'\s+' if word and prev_word else r'\s*'
-        variants = [(pat + sep + re.escape(tok), seen) for pat, seen in variants]
+        variants = [pat + sep + re.escape(tok) for pat in variants]
         prev_word = word
         k += 1
-    # Drop the three characters of the leading \s* so the match starts at the first token.
-    return [(pat[3:] if pat.startswith(r'\s*') else pat, seen) for pat, seen in variants]
-
-
-def _seen(variants):
-    """Return the capture keys shared by all variants. 'h_p>' marks a use of p->."""
-    return variants[0][1] if variants else set()
+    return variants, seen
 
 
 def _pure(text):
-    """Check for apparent calls, assignments, increments and decrements.
+    """Return True if text has no apparent calls, assignments, increments or decrements.
     Ignore parenthesized text that looks like a type cast."""
     return CALLEE.search(re.sub(r'\(\s*[A-Za-z_][\w \t]*\**\s*\)', ' ', text)) is None \
         and not re.search(r'(?:\+\+|--|<<=|>>=|(?<![=!<>])=(?!=))', text)
@@ -408,7 +416,7 @@ def _postfix(text):
     if not e or _operators(e) or e[0] in '*&-+!~' or re.match(r'(?:sizeof|new|delete)\b', e):
         return False
     if e.startswith('('):
-        close = _split_top(e, 0)
+        close = _after_paren(e, 0)
         if re.fullmatch(r'\s*' + TYPE + POINTERS + r'\s*', e[1:close - 1]) and close < len(e):
             return False                                         # a cast
     return True
@@ -443,17 +451,19 @@ def _collapse_patterns(h, context):
         part = h.parts[0]
         inner = part[1:-1] if _parenthesized(part) else part
         t = _arith_type(part, dict((n, t) for t, n in h.params), context) if h.kind == 'expr' else ''
-        if h.kind == 'macro' or (t is not None and (_same_type(t, h.ret) or t == h.ret == 'bool')):
-            pats = _template(inner, h, set()) + (_template(part, h, set()) if inner != part else [])
-            got = (_postfix(part), [re.compile(p) for p, _ in pats])
+        if h.kind == 'macro' or _same_type(t, h.ret):
+            pats, _ = _template(inner, h, set())
+            if inner != part:
+                wrapped, _ = _template(part, h, set())
+                pats.extend(wrapped)
+            got = (_postfix(part), [re.compile(p) for p in pats])
     else:
         defined, pieces = set(), []
         for s in h.parts:
-            variants = _template(s, h, defined)
+            variants, defined = _template(s, h, defined)
             if len(variants) != 1:
                 break
-            pat, defined = variants[0]
-            pieces.append(pat)
+            pieces.append(variants[0])
         else:
             got = (False, [re.compile(r'(?m)^(?P<indent>[ \t]*)' + r'\s*;[ \t]*\n[ \t]*'.join(pieces) + r'\s*;[ \t]*$')])
     context._cache[key] = got
@@ -475,19 +485,19 @@ def _collapse(body, h, context, types):
             if h.kind == 'stmts':
                 if _controlled(body, m.start() + len(m.group('indent'))):
                     continue                                    # the first store is an unbraced if's or loop's body
-                args = _helper_args(m, h, types, context, stmts=True)
+                args = _helper_args(m, h, types, context)
                 if args is not None and not re.search(r'^[ \t]*(?:case\b|default\b|\w+\s*:(?!:))', m.group(0), re.M):
                     out.append((m.start(), m.end(), f'{m.group("indent")}{h.name}({", ".join(args)});'))
                 continue
             if not _whole_operand(body, m.start(), m.end(), atomic and _postfix(m.group(0))):
                 continue
-            args = _helper_args(m, h, types, context, stmts=False)
+            args = _helper_args(m, h, types, context)
             if args is not None:
                 out.append((m.start(), m.end(), f'{h.name}({", ".join(args)})'))
     return out
 
 
-def _helper_args(m, h, types, context, stmts):
+def _helper_args(m, h, types, context):
     """Recover arguments in parameter order from template match m, or return None.
 
     Reject matches containing volatile locals or parameters, and arguments
@@ -499,13 +509,14 @@ def _helper_args(m, h, types, context, stmts):
     whose address the body does not take. A store could otherwise change
     a value before a later statement reads it.
     """
+    stmts = h.kind == 'stmts'
     body = m.string
     volatile = _volatile_names(body, context)
     if volatile & set(re.findall(r'[A-Za-z_]\w*', m.group(0))):
         return None                                             # a call could change the number of volatile reads
-    if context and any(re.search(r'^[ \t]*#[ \t]*define[ \t]+%s\b' % re.escape(w), context.text, re.M)
-                       for g, v in m.groupdict().items() if g.startswith('h_') and v
-                       for w in set(re.findall(r'[A-Za-z_]\w*', v))):
+    if any(_is_macro(word, context)
+           for group, value in m.groupdict().items() if group.startswith('h_') and value
+           for word in set(re.findall(r'[A-Za-z_]\w*', value))):
         return None                                             # a macro in an argument can stand for anything
     args = []
     for t, n in h.params:
@@ -517,18 +528,16 @@ def _helper_args(m, h, types, context, stmts):
             root = re.match(r'\w+', a.lstrip('&')).group(0)
             if stmts and (not re.fullmatch(r'&?[A-Za-z_]\w*', a) or root not in types):
                 return None
-            if h.kind != 'macro' and not _same_type(_arith_type(a, types, context), t):
-                return None
         elif gd.get(g) is not None:
             a = gd[g].strip()
             if not _pure(a):
                 return None
-            if stmts and not (re.fullmatch(r'-?\d[\w.]*', a) or (a in types and not re.search(r'(?<!&)&\s*%s\b' % a, body))):
-                return None
-            if h.kind != 'macro' and not _same_type(_arith_type(a, types, context), t):
+            if stmts and not (re.fullmatch(r'-?\d[\w.]*', a) or (a in types and not _address_taken(body, a))):
                 return None
         else:
             return None                                         # a parameter the code does not read
+        if h.kind != 'macro' and not _same_type(_arith_type(a, types, context), t):
+            return None
         args.append(a)
     if stmts:
         addressed = {a[1:] for a in args if a.startswith('&')}
@@ -602,28 +611,25 @@ def _expand_statements(body, m, end, h, args, types, volatile, context):
     if _controlled(body, m.start()):
         return None                                     # the unbraced body of an if or a loop: one statement
     semi = body.index(';', end) + 1
-    ok, lookup, arrows = True, {}, {}
+    lookup, arrows = {}, {}
     for (t, p), a in zip(h.params, args):
         if t.endswith('*'):
             if not _same_type(_arith_type(a, types, context), t):
-                ok = False
-                break
+                return None
             if re.fullmatch(r'&\s*[A-Za-z_]\w*', a):
                 arrows[p] = a.lstrip('&').strip() + '.'
             elif re.fullmatch(r'[A-Za-z_]\w*', a) and a not in volatile:
                 arrows[p] = a + '->'
             else:
-                ok = False
-                break
+                return None
             lookup[p] = a
         else:
             if not (_number_type(a.lstrip('-')) or (a in types and a not in volatile
-                                                     and not re.search(r'(?<!&)&\s*%s\b' % a, body))):
-                ok = False
-                break
+                                                     and not _address_taken(body, a))):
+                return None
             lookup[p] = a if _same_type(_arith_type(a, types, context), t) else f'(({t}){a})'
     # Reject a call that passes both &x and x. An earlier store through &x could change a later read of x.
-    if not ok or {v[:-1] for v in arrows.values() if v.endswith('.')} & set(lookup.values()):
+    if {v[:-1] for v in arrows.values() if v.endswith('.')} & set(lookup.values()):
         return None
     indent = body[line_start:m.start()]
     lines = []
@@ -642,15 +648,10 @@ def _expand(body, h, context, types):
     for m in re.finditer(r'(?<![\w.])(?<!->)%s\s*\(' % re.escape(h.name), body):
         if _in_literal(spans, m.start()):
             continue
-        got = _call_args(body, m.end() - 1)
-        if got is None:
+        call = _helper_call(body, m.end() - 1, h.params)
+        if call is None:
             continue
-        arg_spans, end = got
-        args = [body[s:e].strip() for s, e in arg_spans]
-        if args == [''] and not h.params:
-            args = []
-        if len(args) != len(h.params):
-            continue
+        args, end = call
         # Expansion may repeat or skip an argument if its parameter occurs more or less
         # than once or the body contains a conditional operator. Require a plain argument
         # in those cases. Helpers also allow &name when name is outside the volatile set.

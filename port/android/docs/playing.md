@@ -2,8 +2,7 @@
 
 You need Android 11 or later on a 64-bit ARM device, a Vulkan driver and your own copy of the game.
 Install the APK from [Play it](../../../README.md#play-it). Then give it your copy of the game: the image of your
-disc, or the disc's files. After that come [map packs](#add-map-packs), [playing](#play), the app's settings from
-[the wide picture](#the-wide-picture) to [aiming by tilting the phone](#aim-by-tilting-the-phone), and
+disc, or the disc's files. After that come [map packs](#add-map-packs), [playing](#play), [settings](#settings) and
 [the report](#share-a-report) that you can send when something goes wrong.
 
 ## Play from a disc image
@@ -155,7 +154,10 @@ the scores.
 If another app takes over the sound or you unplug headphones, check the
 volume and tap **Resume** when asked.
 
-On the app's first page, tap **Settings** for the choices below. Tap **OK** to keep your changes.
+## Settings
+
+On the app's first page, tap **Settings**. This is where you choose a wide picture and other options
+that use [`settings.txt` on a PC](../../docs/settings.md#the-players-file). Tap **OK** to keep your changes.
 **Controller buttons** and **Arrange the touch buttons** save their own changes. All changes take effect
 the next time you start the game. A controller here means a gamepad.
 
@@ -211,12 +213,15 @@ After a change the first start takes longer again, because the phone prepares th
 
 ### A second processor core for the drawing
 
-This is a try-out for slow phones. Usually one thread runs the game and prepares each picture for the graphics chip.
-Tick **Second processor core for drawing (a try-out)** and tap **OK** to let a second thread prepare the picture
-while the game goes on. The picture stays the same.
+Usually one processor core runs the game and prepares each picture for the graphics chip.
+Tick **Second processor core for drawing (a try-out)** and tap **OK** to let the game
+start its next step while another core finishes the picture. The game waits if it needs
+the picture before it's ready. The setting starts off.
 
-To see whether it helps, play the same part of a level once with the setting on and once with it off.
-[Share a report](#share-a-report) after each run, before changing the setting or starting the game again.
+To see whether it helps on your phone, play the same part of a level once with the setting
+on and once with it off. [Share a report](#share-a-report) after each run, before changing
+the setting or starting the game again. Compare the mean time per picture in levels.
+A shorter time means the phone can draw more pictures in a second, up to the game's limit.
 
 ### The controller's buttons
 
@@ -249,9 +254,11 @@ play. Behind them you see the shape of your picture, with its black bars if it h
 
 1. Drag a button or the stick to another place. The one you touched last has a white ring.
 2. Tap **−** or **+** in the first row to make the marked button or stick smaller or larger.
-   The second row changes the size of all the controls together.
+   For example, select **LT Grenade** and go to **200%** to double its width. Drag it clear of
+   the other buttons. The second row changes the size of all the controls together.
 3. To leave a button out of play, tap it and then **Hide button**. It stays faint on this page.
-   Tap the faint button and then **Show button** to bring it back. The stick and **Start** always stay on.
+   For the flashlight, select **Light**. Tap the faint button and then **Show button** to bring it back.
+   The stick and **Start** always stay on.
 4. To keep a button down, tap it and turn on **Tap to hold**. In play, tap once to hold and again to let go.
    The button stays lit. Try **LT Grenade** to keep firing the left weapon while you steer. You can still drag
    from either trigger to aim. **Start**, **Back** and the arrows have no such choice.
@@ -361,10 +368,11 @@ the last complete snapshot says the run was cut off. The report includes
 
 * total pictures and the mean time per picture in menus and levels.
   Loading and films are outside those two averages.
-* time on the drawing thread for the game, vertex programs, other drawing,
+* time spent on the game, vertex programs, other drawing,
   making programs ("driver" in the report), waiting for the chip, showing
   pictures and pacing, which is the wait until the next picture is due.
-  Work done in parallel appears only where this thread waits for it.
+  With a second core the game and drawing can run at the same time, so
+  the parts can add up to more than the time the pictures took.
 * what the game waited for, as part of its time: its checkpoint, a level's
   data, a map's copy on its way to storage, saves and other files. "Memory"
   counts every wait without file work, also one for another thread.

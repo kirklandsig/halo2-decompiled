@@ -1,37 +1,57 @@
 # Artificial intelligence: what characters notice, decide and do
 
-An actor controls a unit or leads a swarm. Nearby actors on one team form a clump and share knowledge.
+An *actor* makes decisions. It controls a *unit* (a character's body or a vehicle) or leads a swarm of creatures.
+Nearby actors on one team form a clump and share knowledge.
 A prop is the clump's record of an object or swarm. Each actor's reference to the prop records
 how much that actor has noticed.
 
 ## How it works
 
-1. **The tick.** [`game_loop_tick_update`](../main/game_loop.cpp) calls [`ai_run_tick`](ai_tick.cpp) in each tick, one
-   step of game time. When the AI is active and enabled, it updates squads, clumps, actors, lines of speech and flocks
+1. **The tick.** [`game_loop_tick_update`](../main/game_loop.cpp) calls [`ai_run_tick`](ai_tick.cpp) in each running tick,
+   one step of game time. When the AI is active and enabled, it updates squads, clumps, actors, lines of speech and flocks
    in this order. In multiplayer the AI stays off. A distributed client gets the actors' controls from the host.
 2. **An actor's life.** [`actor_create_from_placement`](actor_lifecycle.cpp) creates a unit with its weapons, or a
    swarm, at a starting location of a squad. [`actor_create`](ai.cpp) makes the actor and starts its root behavior. When
    the unit dies, [`unit_on_death`](../characters/unit_object_type.cpp) handles the weapons it carries.
    [`actor_remove_and_adjust_drops`](actor_lifecycle.cpp) can change ammunition, grenades and the delay before
    the weapons drop. It then frees the actor.
-3. **One turn.** [`actor_update_all`](actor_lifecycle.cpp) first notes where the active actors are and how they move.
-   Then [`actor_run_behavior_tick`](actor_lifecycle.cpp) gives each one its turn: sense, judge, decide, act.
-4. **Senses and memory.** [`actor_refresh_sight_and_memory`](prop_tracking_and_hazards.cpp) goes through the actor's
-   references to props. At most five actors in a tick get a full test of sight and hearing, each for one prop
-   (`prop_ref_update_awareness`). Each reference begins in the unnoticed state. Sight and sound add up until
-   [`actor_notice_prop`](actor_props.cpp) marks the prop as perceived. A report from the clump can skip the wait.
-   When the actor loses sight of a prop, its state can pass from just lost to remembered. Shots,
+3. **One turn.** [`actor_update_all`](actor_lifecycle.cpp) records the positions and motion of all actors due to act
+   before any of them decides. Follow [`actor_run_behavior_tick`](actor_lifecycle.cpp) for one actor's turn.
+4. **Senses and memory.** [`actor_update_all`](actor_lifecycle.cpp) gives up to five actors per tick a chance to
+   [check sight and hearing](#how-does-an-enemy-spot-you), each for one prop. A report from the clump can skip
+   the wait for first notice. After losing sight, the actor can still [remember the prop](../../docs/notes/actor_memory.md). Shots,
    explosions and messages come through [`ai_event_dispatch`](ai_event_dispatch.cpp).
 5. **Threats.** [`actor_assess_combat_situation`](actor_threat_assessment.cpp) finds the greatest threat. It chooses the
    target by a separate score, so the two can differ.
    [`actor_update_threat_and_friendly_fire`](actor_threat_assessment.cpp) turns the threat into a pressure,
    `smoothed_threat`, which rises fast and falls slowly. Triggers for cover and retreat read it.
-6. **The decision.** [`actor_behavior_run_decision_step`](behaviors/actor_behavior_choice.cpp) chooses a behavior. The
-   behavior sets a movement goal and can ask the unit to aim and fire. For a swarm,
-   [`swarm_update`](swarms/swarm_update.cpp) steers the creatures. The next step is for units.
+6. **The decision.** [`actor_behavior_run_decision_step`](behaviors/actor_behavior_choice.cpp) walks a
+   [tree of behaviors](behaviors/README.md#how-it-works). Each group keeps a child or chooses another until
+   the actor reaches an action. For example, high pressure, low health and low shields can lead a fighter to
+   [take cover](behaviors/README.md#how-an-enemy-decides-to-take-cover).
+   [`actor_behavior_current_tick`](behaviors/actor_behavior.cpp) runs the action if it has a tick function.
+   `actor_behavior_current_update_controls` lets the action ask the unit to aim or fire.
+   For a swarm, [`swarm_update`](swarms/swarm_update.cpp) steers the creatures. The next step is for units.
 7. **Aim and fire.** After the steering, [`actor_update_looking`](actor_aim_and_gaze.cpp) turns these wishes into
    directions for body, weapon and eyes. [`actor_update_weapon_fire`](actor_firing_update.cpp) checks `allow_fire` for a burst
    and gives a planned grenade priority. [`actor_apply_unit_controls`](actor_lifecycle.cpp) hands the result to the unit.
+
+### How does an enemy spot you?
+
+1. [`prop_ref_update_awareness`](prop_tracking_and_hazards.cpp) calls [`ai_rate_line_of_sight`](ai_visibility_probes.cpp).
+   For a hostile player, a blocked center line rules out sight. If it is clear, the game checks from either
+   side of you and below you. One blocked line makes the view partial.
+2. [`prop_rate_visibility`](actor_props.cpp) gives a blind actor no sight. It also hides an enemy player whose
+   `camouflage_strength` exceeds 0.05. [`actor_rate_visual_detection`](actor_threat_assessment.cpp) checks range
+   and usually the direction the actor looks. `actor_interpolate_sight_ranges` gives two ranges at that
+   angle. Inside the longer range the actor can catch a glimpse. A partial view can give no more than that.
+   With a clear line inside the shorter range, detection is clear, or high at less than six units.
+3. The strongest of sight, sound and recent events sets `detection_level`. For an unnoticed enemy on foot,
+   [`actor_get_prop_notice_increment`](actor_threat_assessment.cpp) uses that level and the actor's alertness
+   to set the gain per tick. A faint glimpse alone adds nothing at the lowest alert tier.
+   With no detection, [`actor_refresh_sight_and_memory`](prop_tracking_and_hazards.cpp)
+   resets `notice_progress`. When progress reaches 1, it calls [`actor_notice_prop`](actor_props.cpp).
+   Sound alone can leave the actor with a remembered position.
 
 ### The subfolders
 
@@ -46,9 +66,7 @@ how much that actor has noticed.
 
 - [actor_lifecycle.cpp](actor_lifecycle.cpp) shows an actor from its first weapon to its death. Begin with
   `actor_run_behavior_tick`.
-- To see how an actor spots you, start with the line of sight in [`prop_ref_update_awareness`](prop_tracking_and_hazards.cpp).
-  [`prop_rate_visibility`](actor_props.cpp) checks blindness and camouflage, then
-  [`actor_rate_visual_detection`](actor_threat_assessment.cpp) tests range and direction.
+- [How an enemy spots you](#how-does-an-enemy-spot-you) follows the sight test through first notice.
 - For hearing start at [`prop_rate_audibility`](actor_props.cpp). [`actor_score_target`](actor_threat_assessment.cpp)
   gives the points for choosing a target. See also [What an actor remembers](../../docs/notes/actor_memory.md).
 - [actor_firing_update.cpp](actor_firing_update.cpp) shows when an actor fires. See also the notes on

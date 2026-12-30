@@ -1,5 +1,10 @@
 """Test how the checker resolves symbols and compares address fields with retail.
 
+Start with test_resolve_symbol and test_extract_strips_fill_after_retail_length.
+The call and overload tests at run_call use Identity and StandinCalls. Start
+at targets for absolute addresses and at checked_caller for function_targets,
+settle_targets, settle_statuses and targets_summary.
+
 Run pytest tests/test_check_targets.py from the repository root. The maps and
 code are synthetic. By default, Targets reads config/globals.csv.
 """
@@ -8,7 +13,7 @@ import pytest
 from check import check_function
 from check_targets import (Identity, StandinCalls, Targets, extract, function_targets, index_scale,
                            literal_size, resolve, settle_statuses, settle_targets, targets_summary)
-from image_samples import HI, LO, JUMP_TABLE_FIELDS, _jump_table_function
+from image_samples import HI, LO, FakeImage, JUMP_TABLE_FIELDS, call, jump_table_function
 from linkmap import LinkMap
 from standins import Marked
 
@@ -65,21 +70,17 @@ CALL_START = 0x401000
 CALLEE = Marked('src/a.cpp', 0x2100, 'crc32_add_bytes', 'void', ['unsigned long *'])
 
 
-def call_to(base, target):
-    """Return the bytes of a call to target followed by a return.
-    The displacement is relative to the end of the five-byte call at base.
-    """
-    return bytes.fromhex('e8') + ((target - (base + 5)) & 0xFFFFFFFF).to_bytes(4, 'little') + bytes.fromhex('c3')
+def run_call(retail_target, markers=(CALLEE,), rows=None, our_target=0x401100, identity=None):
+    """Compare a call and return in each image using the given symbol identities.
 
-
-def run_call(retail_target, markers=(CALLEE,), rows=None, our_target=0x401100):
-    """Compare calls to our_target and retail_target using the supplied markers
-    and retail function rows. Return check_function's result. A wrong target
-    gives a first difference of 1, the offset of the call's displacement.
+    By default the markers and retail rows identify symbols in IDENT_MAP.
+    A wrong target differs at offset 1, where the displacement starts.
     """
-    identity = Identity(LinkMap(IDENT_MAP), rows or {}, list(markers))
-    return check_function(call_to(CALL_START, our_target), CALL_START, call_to(0x1000, retail_target), 0x1000,
-                          set(), {CALL_START + 1}, LO, HI, identity)
+    if identity is None:
+        identity = Identity(LinkMap(IDENT_MAP), rows or {}, list(markers))
+    ours = call(CALL_START, our_target) + b'\xc3'
+    theirs = call(0x1000, retail_target) + b'\xc3'
+    return check_function(ours, CALL_START, theirs, 0x1000, set(), {CALL_START + 1}, LO, HI, identity)
 
 
 def test_call_to_a_marked_callee_matches_when_retail_targets_its_address():
@@ -105,22 +106,14 @@ def test_call_to_a_library_function_with_another_name_differs():
     assert run_call(0x2200, markers=(), rows=rows, our_target=0x401200)[1] == 1
 
 
-def test_call_to_an_aliased_library_function_matches():
-    # The checker strips leading underscores and treats chkstk and alloca_probe as aliases.
-    alias_map = IDENT_MAP.replace('_strncmp                  ', '__chkstk                  ')
-    identity = Identity(LinkMap(alias_map), {0x2200: {'name': '__alloca_probe'}}, [])
-    result = check_function(call_to(CALL_START, 0x401200), CALL_START, call_to(0x1000, 0x2200), 0x1000,
-                            set(), {CALL_START + 1}, LO, HI, identity)
-    assert result[:2] == ('matched', None)
-
-
-def test_call_to_memmove_matches_retail_memcpy():
-    # libcmt's memcpy.obj and memmove.obj hold the same code; retail's copy is named _memcpy
-    alias_map = IDENT_MAP.replace('_strncmp                  ', '_memmove                  ')
-    identity = Identity(LinkMap(alias_map), {0x2200: {'name': '_memcpy'}}, [])
-    result = check_function(call_to(CALL_START, 0x401200), CALL_START, call_to(0x1000, 0x2200), 0x1000,
-                            set(), {CALL_START + 1}, LO, HI, identity)
-    assert result[:2] == ('matched', None)
+@pytest.mark.parametrize('ours, retail', [
+    ('__chkstk', '__alloca_probe'),  # The checker strips leading underscores.
+    ('_memmove', '_memcpy'),        # Both libcmt objects contain the same code.
+])
+def test_call_to_an_aliased_library_function_matches(ours, retail):
+    alias_map = IDENT_MAP.replace('_strncmp', ours)
+    identity = Identity(LinkMap(alias_map), {0x2200: {'name': retail}}, [])
+    assert run_call(0x2200, our_target=0x401200, identity=identity)[:2] == ('matched', None)
 
 
 @pytest.mark.parametrize('twin_first', [False, True])
@@ -132,17 +125,13 @@ def test_call_to_a_folded_function_matches_through_any_of_its_names(twin_first):
     markers = [CALLEE, Marked('src/b.cpp', 0x2300, 'twin', 'void', ['unsigned long *'])]
     identity = Identity(LinkMap(''.join(lines)), {}, markers)
 
-    def result(retail_target):
-        return check_function(call_to(CALL_START, 0x401100), CALL_START, call_to(0x1000, retail_target), 0x1000,
-                              set(), {CALL_START + 1}, LO, HI, identity)[:2]
-    assert result(0x2100) == ('matched', None)
-    assert result(0x2300) == ('matched', None)
-    assert result(0x2200)[1] == 1
+    assert run_call(0x2100, identity=identity)[:2] == ('matched', None)
+    assert run_call(0x2300, identity=identity)[:2] == ('matched', None)
+    assert run_call(0x2200, identity=identity)[1] == 1
 
 
 def test_call_between_unnamed_functions_is_accepted():
     assert run_call(0x2200, markers=(), rows={0x2200: {'name': ''}}, our_target=0x401200)[:2] == ('matched', None)
-
 
 
 CTOR_MAP = """ Preferred load address is 00400000
@@ -190,11 +179,8 @@ def test_overloaded_constructor_with_a_pointer_parameter_stays_ambiguous():
 def test_call_to_a_marked_constructor_ignores_its_implicit_copy_constructor():
     identity = Identity(LinkMap(CTOR_MAP), {}, [FOO])
 
-    def result(our_target):
-        return check_function(call_to(CALL_START, our_target), CALL_START, call_to(0x1000, 0x2100), 0x1000,
-                              set(), {CALL_START + 1}, LO, HI, identity)[:2]
-    assert result(0x401100) == ('matched', None)
-    assert result(0x401200)[1] == 1  # the copy constructor is not the marked one
+    assert run_call(0x2100, our_target=0x401100, identity=identity)[:2] == ('matched', None)
+    assert run_call(0x2100, our_target=0x401200, identity=identity)[1] == 1  # implicit copy constructor
 
 
 VECTOR_CONSTRUCTOR = '??_H@YGXPAXIHP6EPAX0@Z@Z'
@@ -205,8 +191,7 @@ ITERATOR = Marked('src/b.cpp', 0x2200, 'vector_constructor_iterator', 'void', []
 def call_helper(marker=ITERATOR):
     """Ours calls the compiler's ??_H; retail calls 0x2200, which src/ claims with marker."""
     identity = Identity(LinkMap(HELPER_MAP), {0x2200: {'name': ''}}, [marker])
-    return check_function(call_to(CALL_START, 0x401200), CALL_START, call_to(0x1000, 0x2200), 0x1000,
-                          set(), {CALL_START + 1}, LO, HI, identity)
+    return run_call(0x2200, our_target=0x401200, identity=identity)
 
 
 def test_call_to_the_compilers_helper_matches_the_marker_with_its_plain_name():
@@ -232,25 +217,15 @@ STANDIN_MAP = """ Preferred load address is 00400000
 """
 WIDE = Marked('src/ui.cpp', 0x2bac52, 'c_text::c_text', '', ['const wchar_t *'], cls='c_text', kind='constructor')
 NARROW = Marked('src/ui.cpp', 0x2bac6a, 'c_text::c_text', '', ['const char *'], cls='c_text', kind='constructor')
-CALLER = Marked('src/ui.cpp', 0x2baeb1, 'make_texts', 'void', [])
-
-
-class FakeImage:
-    """Read code by its starting address and pad short or missing bodies with 0xcc."""
-
-    def __init__(self, code):
-        self.code = code
-
-    def read(self, va, size):
-        return self.code.get(va, b'').ljust(size, b'\xcc')[:size]
 
 
 def standin_calls():
     """Return the calls that distinguish the two constructors. Stand-in 0
     calls the wide overload and stand-in 1 calls the narrow one, in marker order.
     """
-    image = FakeImage({0x401200: call_to(0x401200, 0x401140), 0x401220: call_to(0x401220, 0x401100)})
-    return StandinCalls(LinkMap(STANDIN_MAP), image, [WIDE, NARROW, CALLER])
+    image = FakeImage({0x401200: call(0x401200, 0x401140) + b'\xc3',
+                       0x401220: call(0x401220, 0x401100) + b'\xc3'})
+    return StandinCalls(LinkMap(STANDIN_MAP), image, [WIDE, NARROW])
 
 
 def test_overloads_are_told_apart_by_what_their_stand_ins_call():
@@ -269,11 +244,8 @@ def test_calls_to_overloads_reach_the_marked_one():
     # retail's caller calls the wide constructor (0x2bac52); ours must call that overload, not the narrow one
     identity = Identity(LinkMap(STANDIN_MAP), {}, [WIDE, NARROW], standin_calls())
 
-    def result(our_target):
-        return check_function(call_to(CALL_START, our_target), CALL_START, call_to(0x1000, 0x2bac52), 0x1000,
-                              set(), {CALL_START + 1}, LO, HI, identity)[:2]
-    assert result(0x401140) == ('matched', None)
-    assert result(0x401100)[1] == 1
+    assert run_call(WIDE.retail, our_target=0x401140, identity=identity)[:2] == ('matched', None)
+    assert run_call(WIDE.retail, our_target=0x401100, identity=identity)[1] == 1
 
 
 # Where address fields lead (Targets): a marked function, a global named for
@@ -442,27 +414,8 @@ def caller(base, address, string, helper, callee):
     and callee, then returns. The absolute fields start at offsets 1 and 6.
     The call displacements start at 11 and 16 and span four bytes each.
     """
-    def rel(at, target):
-        return ((target - (base + at + 4)) & 0xFFFFFFFF).to_bytes(4, 'little')
     return (b'\xa1' + address.to_bytes(4, 'little') + b'\x68' + string.to_bytes(4, 'little')
-            + b'\xe8' + rel(11, helper) + b'\xe8' + rel(16, callee) + b'\xc3')
-
-
-def test_targets_count_each_field_that_leaves_the_function():
-    # retail reads 4 bytes into g_4e0300 where ours reads its start; the call to the unmarked helper reaches
-    # an unnamed retail function, which Identity lets pass unverified
-    ours = caller(0x401000, 0x402000, 0x402010, 0x401200, 0x401100)
-    theirs = caller(0x1000, 0x4e0304, 0x450000, 0x3000, 0x2100)
-    absolute, relative = {0x401001, 0x401006}, {0x40100b, 0x401010}
-    entry = dict(targets=function_targets(ours, 0x401000, theirs, 0x1000, absolute, relative, targets()))
-    settle_targets([entry])
-    assert entry['targets'] == dict(verified=2, differs=1, unverified=1, categories={'call': 1},
-                                    differing=[dict(offset=1, ours='g_4e0300', expected='0x4e0300', retail='0x4e0304')])
-    # check_function masks the relocated global address. settle_statuses
-    # counts the differing target when it assigns the final status.
-    identity = Identity(LinkMap(TARGET_MAP), {}, [CALLEE])
-    assert check_function(ours, 0x401000, theirs, 0x1000, absolute, relative, LO, HI, identity)[:2] == (
-        'matched', None)
+            + call(base + 10, helper) + call(base + 15, callee) + b'\xc3')
 
 
 def checked_caller(address, retail_address):
@@ -476,6 +429,17 @@ def checked_caller(address, retail_address):
     status, first, _, length = check_function(ours, 0x401000, theirs, 0x1000, absolute, relative, LO, HI, identity)
     return dict(name='caller', status=status, size=len(theirs), ours=length, first_difference=first,
                 targets=function_targets(ours, 0x401000, theirs, 0x1000, absolute, relative, targets()))
+
+
+def test_targets_count_each_field_that_leaves_the_function():
+    # retail reads 4 bytes into g_4e0300 where ours reads its start; the call to the unmarked helper reaches
+    # an unnamed retail function, which Identity lets pass unverified
+    entry = checked_caller(0x402000, 0x4e0304)
+    settle_targets([entry])
+    assert entry['targets'] == dict(verified=2, differs=1, unverified=1, categories={'call': 1},
+                                    differing=[dict(offset=1, ours='g_4e0300', expected='0x4e0300', retail='0x4e0304')])
+    # check_function masks the global address before settle_statuses counts the differing target.
+    assert (entry['status'], entry['first_difference']) == ('matched', None)
 
 
 def test_a_function_whose_bytes_match_but_whose_field_differs_does_not_match(capsys):
@@ -513,7 +477,7 @@ def test_unverified_fields_do_not_count_against_a_match(capsys):
 
 
 def test_function_targets_leave_out_jump_table_entries():
-    ours, theirs = _jump_table_function(0x401000, (7, 8, 9)), _jump_table_function(0x1000, (7, 8, 9))
+    ours, theirs = jump_table_function(0x401000, (7, 8, 9)), jump_table_function(0x1000, (7, 8, 9))
     assert function_targets(ours, 0x401000, theirs, 0x1000, JUMP_TABLE_FIELDS, set(), None) == []
 
 

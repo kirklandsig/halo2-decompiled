@@ -108,5 +108,6 @@ def test_fullscreen_exit_before_hold_skips_second_desktop(runner, tmp_path, monk
     (tmp_path / (mode + ".status")).write_text("status 0\n")
     (tmp_path / (mode + ".out")).write_text("done 0\n")
     modes.beside_another(mode, (mode, mode, [], Mock()))
-    assert delays == [0.2]
+    assert runner.STATUS_SETTLE_SECONDS == 0.2
+    assert delays == [runner.STATUS_SETTLE_SECONDS]
     assert [state for state, _, _ in modes.checks] == ["PASS", "FAIL"]

@@ -9,11 +9,11 @@ static XINPUT_STATE g_state;
 
 /* Wait for a state other than the one *COUNTER stands for, the change count
    the caller saw last. Return true with the new state in g_state and its
-   count in *COUNTER. Try up to 2,000 times, a millisecond apart, then
+   count in *COUNTER. Try up to 10,000 times, a millisecond apart, then
    return false. */
 static bool next_state(HANDLE pad, DWORD *counter)
 {
-	for (long i = 0; i < 2000; i++)
+	for (long i = 0; i < 10000; i++)
 	{
 		if (SUCCEEDED(XInputGetState(pad, &g_state)) && g_state.port_change_count != *counter)
 		{

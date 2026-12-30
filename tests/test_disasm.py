@@ -1,4 +1,7 @@
-"""disasm listing. No retail XBE and no SDK, except the one retail check."""
+"""Test how disasm prints function listings, switch tables, inventory call notes and the command-line header.
+
+Only the final switch test needs the retail XBE. The others use synthetic bytes.
+"""
 import sys
 
 import pytest
@@ -33,8 +36,21 @@ def test_bound_check_keeps_a_following_label_out_of_the_table():
     assert '  00001020  dd 0x100c   ; jump table' in text
     assert '  00001024  dd 0x1012' in text
     assert '  00001028  dd ' not in text
+    assert '  00001028  or al, 0x10' in text
     assert any(line.startswith('  0000100c  mov') for line in lines)
-    assert not any('adc' in line or 'push es' in line for line in lines)
+    assert not any('adc' in line for line in lines)
+
+
+def test_undecodable_byte_ends_the_block_before_a_switch():
+    code = bytes.fromhex(
+        '83f800 770a'     # cmp eax, 0 and ja would limit the table to one label
+        'ff'              # ff ff cannot start an instruction
+        'ff248510100000'  # jmp [eax*4 + 0x1010]
+        'c3 c3 cc'        # two labels and padding
+        '0d100000 0e100000')
+    lines = listing(code, 0x1000, {})
+    assert '  00001005  .byte 0xff' in lines
+    assert lines[-2:] == ['  00001010  dd 0x100d   ; jump table', '  00001014  dd 0x100e']
 
 
 def _label_decoded_as_code(lines):
@@ -53,8 +69,9 @@ def test_two_level_switch_prints_both_tables_as_data():
         '000101000201'             # 6e22c index table
         + 'cc' * 14 +
         'c3')
-    # Decode just the first instruction to make sure the check sees "adc ah, dl" on its own.
+    # Decode the two instructions separately to check that either one trips the test.
     assert _label_decoded_as_code(listing(code[0x20:0x22], 0x6e220, {}))
+    assert _label_decoded_as_code(listing(code[0x22:0x23], 0x6e222, {}))
     lines = listing(code, 0x6e200, {})
     assert not _label_decoded_as_code(lines)
     text = '\n'.join(lines)
@@ -80,6 +97,19 @@ def test_direct_call_is_named_from_the_inventory():
 def test_function_without_a_switch_has_no_data_lines():
     code = bytes.fromhex('33c0c3')
     assert listing(code, 0x1000, {}) == ['  00001000  xor eax, eax', '  00001002  ret ']
+
+
+def test_missing_retail_xbe_names_the_setting(tmp_path, monkeypatch, capsys):
+    path = tmp_path / 'missing.xbe'
+    monkeypatch.setenv('RETAIL_XBE', str(path))
+    monkeypatch.setattr('disasm.read_rows', lambda path: {0x1000: {}})
+    monkeypatch.setattr(sys, 'argv', ['disasm.py', '1000'])
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
+    out = capsys.readouterr()
+    assert not out.out and len(out.err.splitlines()) == 1
+    assert str(path) in out.err and 'RETAIL_XBE' in out.err
 
 
 def test_main_prints_the_inventory_row_and_the_listing(monkeypatch, capsys):
@@ -117,5 +147,5 @@ def test_retail_switch_at_0x6e1e0_prints_its_tables(retail_xbe):
     assert '  0006e2f8  dd 0x0' in text
     assert '  0006e2fc  db 0x00   ; jump table' in text
     assert '  0006e30e  db 0x05' in text
-    # the label table used to disassemble as "adc ah, dl" / "push es"
+    # As instructions, the first label's bytes decode to "adc ah, dl" and "push es".
     assert not _label_decoded_as_code(lines)

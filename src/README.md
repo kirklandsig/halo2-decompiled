@@ -7,13 +7,26 @@ For `physlib_`, see [the game's calls](physics/README.md) and [the library](phys
 
 | Question | Where to read |
 | --- | --- |
+| one tick fits into a frame | [From input to the picture](main/README.md) in a solo campaign |
+| the game makes, moves and removes an object | [Follow a projectile](objects/README.md#one-projectile-from-creation-to-removal) |
+| the game shares out memory | [What stays in memory and what goes with the map](memory/README.md) |
+| a level loads as you walk | [Reading ahead and changing sections](maps/README.md#loading-as-you-walk) |
+| a character decides what to do | [From senses to controls](ai/README.md) and [how the actor chooses](ai/behaviors/README.md) |
 | a player's jump works | [characters](characters/README.md#how-does-a-players-jump-work), above all [bipeds.cpp](characters/bipeds.cpp) |
 | a bullet hits | [weapons](weapons/README.md#how-does-a-bullet-hit): [projectiles.cpp](weapons/projectiles.cpp), then [damage.cpp](weapons/damage.cpp) |
+| a grenade sticks | [The surface, the attachment and the fuse](weapons/README.md#how-does-a-grenade-stick) |
+| a shield starts to recharge | [What resets the wait](../docs/notes/damage_and_shields.md#how-a-shield-fills-up-again) |
+| a melee hit from behind kills | [The attacker's aim and the victim's gaze](../docs/notes/damage_and_shields.md#a-melee-hit-from-behind) |
+| two shooters share credit | [Who gets the kill and the assist](../docs/notes/damage_and_shields.md#who-gets-the-kill) |
 | a match counts points and decides who wins | [Scoring and round limits](game_rules/README.md#how-a-match-counts-its-score) |
+| a checkpoint keeps the state of play | [What the game copies](../docs/notes/saving_and_checkpoints.md#what-a-checkpoint-keeps) |
 | a saved campaign is loaded | [saves](saves/README.md#how-a-saved-campaign-is-loaded): [game_state_memory.cpp](saves/game_state_memory.cpp) |
+| an enemy spots you | [From a clear view to first notice](ai/README.md#how-does-an-enemy-spot-you) |
 | an enemy takes cover | [Deciding to hide and when to leave](ai/behaviors/README.md#how-an-enemy-decides-to-take-cover) and [scoring hiding places](ai/fighting_places/README.md#what-makes-a-good-hiding-place) |
 | the physics finds a contact | [physics_library/overlaps](physics_library/overlaps/README.md#how-does-the-physics-find-a-contact), then [physics_library/contacts](physics_library/contacts/README.md) |
 | a vehicle drives or flies | [From controls to motion](vehicles/README.md#how-it-works) |
+| the game detects an overturned vehicle | [The angle test](vehicles/README.md#when-is-a-vehicle-overturned) |
+| a level script starts a scene | [Cutscenes and AI scenes](scripts/README.md#how-does-a-script-start-a-scene) |
 | time passes in the game | [main](main/README.md): [game_loop.cpp](main/game_loop.cpp) runs the ticks, [game_options_defaults.cpp](main/game_options_defaults.cpp) says how long one lasts |
 | a dead player comes back | [players](players/README.md#how-it-works) for the new body, [game_rules](game_rules/README.md#before-and-between-points) for the wait in a match, [saves](saves/README.md#how-a-revert-works) for the way back to a checkpoint |
 | machines in one game stay in step | [network/simulation](network/simulation/README.md) |

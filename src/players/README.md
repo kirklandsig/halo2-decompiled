@@ -24,7 +24,8 @@ this machine. Each can have a player, a view and a gamepad. A *tick* is one step
    something, a melee attack or a grenade. [`player_apply_unit_controls`](player_interaction.cpp) hands the rest to the unit.
 5. **Falling out of the level.** [`players_late_update`](player_lifecycle.cpp) checks [`object_root_is_outside_world`](../characters/unit_object_type.cpp).
    After more than half a second outside, it wakes the unit for [`object_advance_timers`](../weapons/damage.cpp) to handle the death request. Distributed clients skip this check.
-6. **Regrouping.** [`players_late_update`](player_lifecycle.cpp) can request a section switch at a trigger volume.
+6. **Regrouping.** [`players_late_update`](player_lifecycle.cpp) can request a [section switch](../maps/README.md#loading-as-you-walk)
+   when the player enters a region marked in the level.
    [`players_relocate_after_bsp_load`](player_creation.cpp) can then [move partners](player_relocation.cpp) to a flag or near the player who entered it.
 7. **Picking up.** The same late update calls
    [`player_touch_nearby_items`](player_interaction.cpp). A unit unattached to any other object can collect ammunition, grenades,
@@ -39,7 +40,9 @@ this machine. Each can have a player, a view and a gamepad. A *tick* is one step
 2. While it is down, [`player_control_read_gamepad`](player_control_gamepad_input.cpp) sets `_input_jump_bit`.
    If the button is down during a cutscene, the player must release it and press it again to jump.
 3. [`player_control_build_action`](player_control_action_builder.cpp) puts the bit into the action, and
-   [`player_control_submit_local_actions`](player_control_action_submission.cpp) passes it to the [simulation](../network/simulation/README.md#in-a-distributed-game).
+   [`player_control_submit_local_actions`](player_control_action_submission.cpp) passes it to the simulation.
+   Follow the action [in solo play](../network/simulation/README.md#from-a-frame-to-a-tick-in-solo-play)
+   or [in a distributed game](../network/simulation/README.md#in-a-distributed-game).
 4. In the tick, [`players_update_spawns_and_actions`](player_lifecycle.cpp) passes it through
    [`player_apply_unit_controls`](player_interaction.cpp) to
    [`unit_apply_control_state`](../characters/unit_object_type.cpp), which copies it to the unit's `input_buttons`.

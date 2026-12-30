@@ -1,134 +1,114 @@
 # Start here
 
-This guide is for a first contribution. To work on the port, start with
-[First steps for work](../port/README.md#first-steps-for-work). You can build
-and check the port on Linux without the Xbox development kit (SDK) or game files.
+You can send a correction, fix a fault in the [native port](../port/README.md)
+or make the game's source easier to read. You can do all three without the
+original compiler. If you'd like to play a build and report what happened,
+see [Play it](../README.md#play-it).
 
-For comments alone, see [what to write](DECOMPILING.md#naming-and-readability) and [what to run](../CONTRIBUTING.md#working).
-The steps below cover changes to the game's code. It must still compile to
-the same bytes as the original Xbox executable (retail).
+Do you want something else?
 
-You can improve the source while keeping its compiled bytes the same,
-work on the [whole-game build](RECOMPILING.md#what-is-needed-now) or
-the [native port](../port/README.md), or
-[play a test build](../README.md#play-it). Playing needs your own game
-files but no matching tools. The [post-mortem](POSTMORTEM.md) explains
-how the last functions came to match.
-
-No decompilation experience is needed. Some C helps.
-
-This is a community project. Many contributors use AI agents. The maintainer
-also runs Claude and Codex agents in parallel, each on a separate task.
-These agents are called lanes. A draft pull request tells everyone which
-files you are working on. Everyone whose work is merged gets credit in the
-README's [community list](../README.md#the-community).
+- To follow a moment of play in the code, [pick a question](../src/README.md#you-want-to-know-how-)
+  or [look up a word](README.md#where-do-i-find-).
+- To change how the game plays, [make a mod in a fork](MODDING.md).
+- To write a tool for maps or to copy code, see [using the source in your own project](USING_THE_SOURCE.md).
+- To bring the port to another system, see [what it needs](../port/README.md#another-system).
 
 ## 1. Set up (once)
 
-Read [What you need](../CONTRIBUTING.md#what-you-need) and the
-[contribution rules](../CONTRIBUTING.md#contribution-provenance).
-Then follow [Build and check](../README.md#build-and-check) from the repository root.
-Check the counts against [Status](../README.md#status). One library mismatch
-makes the full check exit 1. [Working](../CONTRIBUTING.md#working) explains how
-to tell that the check finished and which report to keep.
+Read the [contribution rules](../CONTRIBUTING.md#contribution-provenance),
+[LEGAL.md](../LEGAL.md) and [PROVENANCE.md](../PROVENANCE.md).
+Check [what you need](../CONTRIBUTING.md#what-you-need).
+[Make a branch in your fork](../CONTRIBUTING.md#say-what-you-are-working-on)
+and follow [Working](../CONTRIBUTING.md#working) to set up Python.
+Run commands from the repository root.
 
-`orig/`, `sdk/` and `build/` are git-ignored. Never commit anything from them.
+| Your change | Where to start |
+| --- | --- |
+| A wrong comment | Read the code and its callers. Say what the code does. For a game function, keep the [comment above its marker](DECOMPILING.md#naming-and-readability). |
+| A fault in the port | [Trace a tester's report to the code](../port/README.md#from-a-testers-report-to-the-code). Read [the port rules](../port/README.md#how-to-help) and the folder's README. [Build once](../port/README.md#first-steps-for-work) before editing. Keep the summary for comparison. |
+| Game code without the original compiler | Read [how to find a function](READING_THE_SOURCE.md#where-to-start) and use the [local checks](../CONTRIBUTING.md#working). Tell the maintainers you need the original comparison. |
+| Game code with the original compiler | Follow [Build and check](../README.md#build-and-check) and [save the first report](../CONTRIBUTING.md#checking-against-the-original) before editing. |
 
 ## 2. Choose something and say so
 
-The source is in folders by subject. [The map of the folders](../src/README.md) says
-where to look, and [Reading the source](READING_THE_SOURCE.md) how to find a file or a function.
+Check [open pull requests](https://github.com/kirklandsig/halo2-decompiled/pulls)
+before starting. Look for a [reader's note](tracker/open_files.tsv) or use
+[the map of the source](../src/README.md) to pick a file you know something
+about. Check that the problem is still there. For work on the whole-game
+build, see [what remains](RECOMPILING.md#what-is-needed-now).
 
-1. Look through the [open pull
-   requests](https://github.com/kirklandsig/halo2-decompiled/pulls), so that
-   you don't start on a file someone is changing.
-2. Open a **draft pull request** that says which files you are taking and what
-   you want to do, for example "see whether `sound_play_nonspatial` in
-   `src/sound/sound_play_requests.cpp` still matches without the `volatile`
-   read of `tag_index`". The maintainer's automated lanes
-   leave those files alone. A draft with no new work for five days is
-   closed. Its work and credit stay.
+As soon as you have a small change from step 3, push it and
+[open a draft](../CONTRIBUTING.md#pull-requests).
+Name the files and your plan so the project's automated agents leave them
+alone. For example, a draft about the port's loop report might say
 
-**Cleaner source.** Some functions match only through a workaround: inline
-assembly where C would do, a compiler barrier, a `volatile` or a pragma that
-the original Xbox executable does not call for. Others read fields by their raw
-offsets. Remove a workaround or name a field if the full check keeps every
-match. First read the comments around the function for any changes others
-have tried and how they affected the compiled code.
+> In `port/link/loops.py`, fix how the report counts a loop that reads a
+> flag on every pass. Correct the comment that describes that case too.
 
-**The whole-game build.** Retail's tables, starting values and shared objects
-are open work too.
-[RECOMPILING.md](RECOMPILING.md#what-is-needed-now) lists what is open and the
-rules for that work.
+<a id="3-improve-a-function"></a>
+## 3. Make and check the change
 
-Do you want to rewrite something that another person matched lately? Ask on
-their pull request first. If there is no answer within 48 hours, go ahead.
-Their credit stays.
+**For comments, pages or tools**, read the diff and run the
+[Python tests](../CONTRIBUTING.md#working). The table there gives the command
+for links and an example for a tool. Then go to [step 4](#4-finish-the-pull-request).
 
-## 3. Improve a function
+**For a port fix**, reproduce the fault. You can [test one step without game files](../port/docs/tests.md#testing-a-report-without-game-files).
+Run [a test for the change](../port/README.md#which-port-test-to-run-first)
+before and after the fix. For the example above,
+[the link tests](../port/link/README.md#the-tests) include
+`python3 port/link/loops_test.py`. It checks loops made for the test.
+Look for `all checks passed`. The [pytest cases](../tests/test_port_link.py)
+can pass even if this test fails. Finish the build, tests and object comparison
+in [First steps for work](../port/README.md#first-steps-for-work).
 
-For work by hand, follow [DECOMPILING.md](DECOMPILING.md). For an AI agent,
-paste this prompt in your clone. Replace "none yet" with the task from
-your draft pull request. If you have not chosen a task, leave "none yet"
-in place and let the agent help you with step 2 first.
+**For a game function**, read the comments around it. They may explain
+why a workaround is there. A [rename](DECOMPILING.md#naming-and-readability)
+can be a good first change. Update the definition, declarations, calls and
+[rename table](RENAMES.tsv). Leave the `@retail` marker in place.
+Follow [Working](../CONTRIBUTING.md#working) for the checks after each edit.
+You can also [test one function on made-up inputs](../tests/README.md#test-a-game-function-without-game-files).
+Every match must survive, including those in other files.
+
+### If you use a coding agent
+
+Replace "none yet" with your task or let the agent suggest one.
+Review the diff yourself before you push. A byte comparison cannot tell
+you whether a name is accurate or a comment helps the reader.
 
 ```text
-You are helping with a matching decompilation of Halo 2 for the original Xbox. A function counts as done when `python tools/check.py` records `matched` in `config/functions.csv`. It compares the linked code with the retail executable. It checks relocated addresses by their targets. A differing target costs a match. An unverified target does not.
+Help me make one small contribution to this matching decompilation.
+My task is none yet.
 
-My task: none yet.
+Read docs/START_HERE.md, CONTRIBUTING.md, LEGAL.md and PROVENANCE.md.
+Read the README for the folder involved. Follow the rules on sources.
+Never look up game symbol names online. Use names the code supports.
+If I have no task, check open pull requests or ask me which files are free.
+In that case suggest three small changes and wait for me to choose one.
 
-First read docs/START_HERE.md, README.md (Build and check), CONTRIBUTING.md, PROVENANCE.md and docs/DECOMPILING.md, and follow them.
+Stay within the agreed task. Point out any necessary edits elsewhere.
+Follow CONTRIBUTING.md under Working for this kind of change.
+Run the checks that need a baseline before editing. Make one change at
+a time. For a port fault, reproduce it and check it again after the fix.
 
-Setup check. Stop and tell me if any step fails:
-1. Check the file named by `RETAIL_XBE`, or `orig/default.xbe` if the variable is unset. Its SHA-256 must be 03215919bb7163259257d361f4c7bf802a7ab12aa85e2689436369b5c427935d.
-2. Check that `bin/vc71/CL.Exe` exists under the Xbox SDK's `xbox` folder. Use `XDK_DIR` if set and nonempty, otherwise `sdk/xbox`.
-3. Follow CONTRIBUTING.md (Working) for the baseline check. Move any existing `build/report.json` to an unused backup name first. Record the matched counts and copy `config/functions.csv` to `build/baseline.csv`.
+For game code, read docs/DECOMPILING.md, especially Naming and readability,
+What not to do and, if applicable, The physics library. Keep the flags and
+@retail markers. Never change arguments or use globals to force a match.
+Check the functions you changed, their callers and the functions they call.
+If the original comparison is available, use it and undo edits that lose
+a match. Otherwise run the local checks and say what still needs checking.
 
-Finding work, if my task above is "none yet":
-1. List the open pull requests with `gh pr list -R kirklandsig/halo2-decompiled`, or ask me to look at them on GitHub, and leave the files they name alone.
-2. Look through `src/` for inline assembly or a `volatile` that a source note calls a workaround, a pragma around one function, or many raw offsets such as `*(long *)(reference + 0x14)`. Show me the three best options, small ones first, and say briefly why each is a good start.
-3. When I pick one, give me one line that says which files we take and what we do. I'll open a draft pull request with that line, or you open it with `gh pr create --draft` if I ask you to. Wait until the draft is open before editing.
-
-
-Work loop:
-1. List the `@retail` functions in my files. Start with the smallest that fits the task.
-2. Read the comments around the function. Run `python tools/disasm.py <va>` with the hexadecimal address from its `// @retail` line. Make one small change and keep that line.
-3. Follow CONTRIBUTING.md (Working) after each edit. For exploratory checks see docs/DECOMPILING.md (The fast check).
-4. Undo any change that loses a match.
-
-Rules:
-- Never use or copy names, strings, comments or code from leaked source code, PDBs, linker maps, internal or debug builds, or datasets derived from them. Don't look up Halo 2 symbol names online. Name things by what they do. For an unknown purpose, use `function_<va>` for a function or `g_<va>` for a global, with the retail address in hex. Use `field_1c` or `unknown_1c` for an unknown member at byte offset 0x1c.
-- For code of the physics library (`owner` is `third:physics_library` in `config/functions.csv`), follow the section "The physics library" of docs/DECOMPILING.md. Start new files with `// @flags /O2 /GL-`. Keep existing files' flags. Write `__cdecl` explicitly on free functions. Never use headers, docs, samples or source from the library's SDK.
-- Stay inside my task. Outside it, change only declarations, or the arguments at a call site when a fix needs it, and list every such change.
-- No false matches: never swap the arguments at a call to a function that doesn't match yet, unless you also change that function's definition and every other call site the same way. The bytes can match while the code passes the wrong values.
-- Don't add attributes the original code wouldn't have had.
-- Don't steer code generation through globals. Don't take a global's address or read it through a `volatile` cast as a trick. Don't offset one global's address to reach its neighbors or use `volatile` function pointers as anchors. Prefer a plain-source fix. Use `volatile` only on a local, a parameter or data reached through a pointer, with a comment saying why.
-- Never commit anything from `orig/`, `sdk/` or `build/`, or any game or SDK file. Commit with my GitHub no-reply email address.
-
-Finish:
-1. Follow CONTRIBUTING.md (Working) for the final checks. Move any existing `build/report.json` to an unused backup name before the full check.
-2. Compare `config/functions.csv` with `build/baseline.csv`. List every lost match (there must be none) and every new match.
-3. Write a summary for my pull request: what matches, what is near, and every change outside my task.
+Show me the diff, the checks and their results. Draft the pull request
+text, including any outside sources, other files touched and missing checks.
+Leave commits, pushes and the pull request to me.
 ```
-
-Read what the agent did before you push. The checker compares the compiled
-code. You need to check that the source makes sense and follows the rules
-on where contributions come from.
-
-For the checks after an edit and before pushing, follow [Working](../CONTRIBUTING.md#working).
-For a rename, follow [Naming and readability](DECOMPILING.md#naming-and-readability).
 
 ## 4. Finish the pull request
 
-- Commit with your GitHub no-reply email address
-  (`<id>+<username>@users.noreply.github.com`).
-- Push your branch.
-- Fill in the template's provenance checklist. Say what matched, what is
-  near and what you changed outside the files named in your draft.
-- Mark the draft pull request ready.
-- You don't need to commit `config/functions.csv`. The maintainers update
-  its match statuses when they merge your pull request.
+Follow [Pull requests](../CONTRIBUTING.md#pull-requests). Update the
+[description](../.github/pull_request_template.md) and complete the provenance
+checklist. For the loop example, give the result before and after
+the fix. For a source change, say whether anyone has checked the original
+bytes yet. Mark the draft ready for review when your work is done.
 
-We check every pull request against the current `main` and merge it with a
-merge commit, so your authorship stays in the history. Questions are welcome
-as issues.
+The maintainers check the change against current `main` before merging.
+Contributors get credit in the [community list](../README.md#the-community).

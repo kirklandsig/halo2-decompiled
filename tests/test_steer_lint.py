@@ -1,13 +1,17 @@
 """Test how tools/matching/steer_lint.py classifies edits to marked C++ functions.
 
+Start at test_each_class for individual edits, test_verdicts for verdict
+ranking and test_report_and_exit_status for command-line output.
+
 Run pytest tests/test_steer_lint.py. Most tests compare source strings.
-The --base test creates a temporary Git repository.
+The --base and moved-source tests each create a temporary Git repository.
 """
-import subprocess
+from collections import Counter
 
 import pytest
 
 from matching import steer_lint
+from source_samples import git, init_source_repo
 
 BEFORE = '''#include "a.h"
 
@@ -33,8 +37,9 @@ long g(void)
 '''
 
 
-def classes(before, after, address=0x1000):
-    """Return each changed hunk's class and reason for the function at address."""
+def classes(before, after):
+    """Return each changed hunk's class and reason for the sample function f."""
+    address = 0x1000
     return [(c, why) for c, why, *_ in steer_lint.lint_text(before, after, addresses={address})[address]]
 
 
@@ -61,7 +66,7 @@ def edit(old, new, text=BEFORE):
     ('thing->size = thing->size + 1;', 'invented_call(thing);', 'other'),
 ])
 def test_each_class(old, new, expected):
-    text = edit(old, new) if old != '\tif (!thing->flags || thing->size < 4)\n' else edit(old, new)
+    text = edit(old, new)
     # Declare thing_grow in both versions so the linter recognizes an
     # existing helper. invented_call has no declaration.
     found = classes(BEFORE.replace('#include "a.h"', '#include "a.h"\nvoid thing_grow(s_thing *thing);'),
@@ -93,12 +98,13 @@ def test_a_removed_alias_is_an_inlined_local():
     assert {c for c, _ in classes(BEFORE, after)} == {'inlined local'}
 
 
-def test_a_control_restructure_spread_over_hunks_is_control():
+def test_a_control_restructure_spread_over_hunks_counts_as_content():
     after = edit('\tif (!thing->flags || thing->size < 4)\n\t\treturn 0;\n\tthing->size = thing->size + 1;\n'
                  '\treturn total + thing->size;\n',
                  '\tif (thing->flags && thing->size >= 4)\n\t{\n\t\tthing->size = thing->size + 1;\n'
                  '\t\treturn total + thing->size;\n\t}\n\treturn 0;\n')
-    assert classes(BEFORE, after) and all(c in steer_lint.CONTENT or c == 'control' for c, _ in classes(BEFORE, after))
+    found = classes(BEFORE, after)
+    assert found and all(c in steer_lint.CONTENT for c, _ in found)
 
 
 def test_unchanged_functions_and_comments_are_left_out():
@@ -111,6 +117,16 @@ def test_an_added_include_is_content_and_other_outside_changes_are_read():
     assert [c for c, *_ in found[None]] == ['include']
     found = steer_lint.lint_text(BEFORE, edit('#include "a.h"\n', '#include "a.h"\nlong g_extra;\n'))
     assert [c for c, *_ in found[None]] == ['other']
+
+
+def test_summary_counts_outside_changes_once_per_file():
+    counts = Counter()
+    found = steer_lint.lint_text(BEFORE, 'long x;\n' + BEFORE + 'long y;\n')
+    assert len(found[None]) == 2
+    for path in ('a.cpp', 'b.cpp'):
+        steer_lint.report(path, found, counts=counts)
+    assert counts == {'match only': 2}
+    assert 'one per file for changes outside marked functions' in steer_lint.summary(counts)
 
 
 def test_verdicts():
@@ -135,15 +151,10 @@ def test_banned_forms(old, new, why):
     assert steer_lint.verdict(found) == 'banned'
 
 
-def test_report_and_exit_status(tmp_path, monkeypatch, capsys):
-    old, new = tmp_path / 'old.cpp', tmp_path / 'new.cpp'
-    old.write_text(BEFORE)
-    new.write_text(edit('total + thing->size', 'thing->size + total'))
-    monkeypatch.setattr(steer_lint.sys, 'argv', ['tools/matching/steer_lint.py', '--old', str(old), '--new', str(new)])
-    with pytest.raises(SystemExit) as exit_:
-        steer_lint.main()
-    assert exit_.value.code == 1
-    out = capsys.readouterr().out
+def test_report_and_exit_status(lint_edit):
+    after = edit('total + thing->size', 'thing->size + total')
+    status, out = lint_edit(BEFORE, after)
+    assert status == 1
     assert '0x1000: match only (1 hunk)' in out and 'match only: order' in out and '+ return thing->size + total;' in out
 
 
@@ -200,24 +211,13 @@ def test_guard_ranks_between_content_and_match_only():
     assert steer_lint.verdict([('guard', '', [], []), ('banned', '', [], [])]) == 'banned'
 
 
-def test_a_guard_fails_the_exit_status_and_is_counted(tmp_path, monkeypatch, capsys):
-    old, new = tmp_path / 'old.cpp', tmp_path / 'new.cpp'
-    old.write_text(BEFORE)
-    new.write_text(edit('\tfor (i = 0;', '\tif (count == 0)\n\t\treturn 0;\n\tfor (i = 0;'))
-    monkeypatch.setattr(steer_lint.sys, 'argv', ['tools/matching/steer_lint.py', '--old', str(old), '--new', str(new)])
-    with pytest.raises(SystemExit) as exit_:
-        steer_lint.main()
-    assert exit_.value.code == 1
-    out = capsys.readouterr().out
+def test_a_guard_fails_the_exit_status_and_is_counted(lint_edit):
+    after = edit('\tfor (i = 0;', '\tif (count == 0)\n\t\treturn 0;\n\tfor (i = 0;')
+    status, out = lint_edit(BEFORE, after)
+    assert status == 1
     assert '0x1000: control: check the listing (1 hunk)' in out
     assert '  control: check the listing: guard: a new if with no new call (an early return)' in out
     assert '0 content, 1 control: check the listing, 0 match only, 0 banned' in out
-
-
-def _git(repo, *args):
-    """Run Git in the test repository with a temporary author identity."""
-    subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', *args], cwd=repo, check=True,
-                   capture_output=True)
 
 
 def test_base_is_compared_from_where_the_branch_left_it(tmp_path, monkeypatch, capsys):
@@ -225,17 +225,12 @@ def test_base_is_compared_from_where_the_branch_left_it(tmp_path, monkeypatch, c
     edit to f and excludes main's later edit to g.
     """
     repo = tmp_path / 'repo'
-    (repo / 'src').mkdir(parents=True)
-    source = repo / 'src' / 'x.cpp'
-    source.write_text(BEFORE)
-    _git(repo, 'init', '-q', '-b', 'main')
-    _git(repo, 'add', '.')
-    _git(repo, 'commit', '-q', '-m', 'start')
-    _git(repo, 'checkout', '-q', '-b', 'branch')
-    _git(repo, 'checkout', '-q', 'main')
+    source = init_source_repo(repo, BEFORE)
+    git(repo, 'checkout', '-q', '-b', 'branch')
+    git(repo, 'checkout', '-q', 'main')
     source.write_text(edit('\treturn 0;\n}\n', '\tlong zero = 0;\n\treturn zero;\n}\n'))
-    _git(repo, 'commit', '-q', '-am', 'main moves on')
-    _git(repo, 'checkout', '-q', 'branch')
+    git(repo, 'commit', '-q', '-am', 'main moves on')
+    git(repo, 'checkout', '-q', 'branch')
     source.write_text(edit('total + thing->size', 'thing->size + total'))
     monkeypatch.setattr(steer_lint, 'ROOT', str(repo))
     monkeypatch.chdir(tmp_path)
@@ -249,13 +244,9 @@ def test_base_is_compared_from_where_the_branch_left_it(tmp_path, monkeypatch, c
 
 
 def test_a_moved_source_is_compared_with_its_text_in_the_other_folder(tmp_path, monkeypatch, capsys):
-    (tmp_path / 'src').mkdir()
-    (tmp_path / 'src' / 'x.cpp').write_text(BEFORE)
-    _git(tmp_path, 'init', '-q', '-b', 'main')
-    _git(tmp_path, 'add', '.')
-    _git(tmp_path, 'commit', '-q', '-m', 'start')
+    init_source_repo(tmp_path, BEFORE)
     (tmp_path / 'src' / 'ai').mkdir()
-    _git(tmp_path, 'mv', 'src/x.cpp', 'src/ai/x.cpp')
+    git(tmp_path, 'mv', 'src/x.cpp', 'src/ai/x.cpp')
     (tmp_path / 'src' / 'ai' / 'x.cpp').write_text(edit('total + thing->size', 'thing->size + total'))
     monkeypatch.setattr(steer_lint, 'ROOT', str(tmp_path))
     monkeypatch.setattr(steer_lint.sys, 'argv', ['tools/matching/steer_lint.py'])

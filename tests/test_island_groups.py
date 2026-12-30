@@ -4,6 +4,9 @@ Run pytest tests/test_island_groups.py with Unicorn, the retail XBE and
 the full checker's build/halo2.exe, build/halo2.map and build/report.json.
 Each machine runs the same inputs. A separate graph traversal checks
 which bodies belong to each exported group.
+
+Start at test_group_constructor, test_forest_updates and test_component_pipeline
+near the bottom of the file, or at Machine for the Unicorn harness.
 """
 import json
 import random
@@ -15,6 +18,8 @@ import pytest
 unicorn = pytest.importorskip("unicorn", reason="optional x86 differential checks")
 from unicorn import x86_const as reg
 
+from test_constraint_families import put, words
+from test_solver_rows import HEAP, STACK, STOP
 from linkmap import LinkMap
 from pe import Pe
 from xbe import Xbe, retail_xbe_path
@@ -22,7 +27,7 @@ from xbe import Xbe, retail_xbe_path
 ROOT = Path(__file__).resolve().parents[1]
 # Both machines use the same virtual addresses. STOP is the return address
 # for each test call. MOCK holds the allocator's return instructions.
-HEAP, STACK, STOP, MOCK = 0x10000000, 0x20000000, 0x30000000, 0x30001000
+MOCK = STOP + 0x1000
 
 # The union-find object and four array headers. Each header holds a data
 # pointer, size and capacity. Bit 31 of capacity marks storage owned elsewhere.
@@ -31,16 +36,16 @@ OBJECT, PARENTS, SCRATCH, PAIRS, GROUPS = [HEAP + x for x in (0x100, 0x200, 0x22
 P_DATA, S_DATA, E_DATA, G_DATA = [HEAP + x for x in (0x3000, 0x4000, 0x5000, 0x6000)]
 ALLOCATOR, TABLE, ARENA = HEAP + 0xf00, HEAP + 0xf40, HEAP + 0x10000
 
-# Retail addresses in order: constructor, join, compress_paths, group linked bodies,
-# destroy the group list, export groups.
-TARGETS = [0x3720a0, 0x3720c0, 0x372180, 0x372200, 0x372300, 0x372390]
+MOCK_SLOTS = {MOCK: 0, MOCK + 0x10: 1, MOCK + 0x20: 4, MOCK + 0x30: 5}
+CONSTRUCTOR = 0x3720a0
+JOIN = 0x3720c0
+COMPRESS_PATHS = 0x372180
+GROUP_BODIES = 0x372200
+DESTROY_GROUPS = 0x372300
+EXPORT_GROUPS = 0x372390
+TARGETS = [CONSTRUCTOR, JOIN, COMPRESS_PATHS, GROUP_BODIES, DESTROY_GROUPS, EXPORT_GROUPS]
 PRESERVED = {reg.UC_X86_REG_EBX: 0x12345678, reg.UC_X86_REG_ESI: 0x23456789,
              reg.UC_X86_REG_EDI: 0x3456789a, reg.UC_X86_REG_EBP: 0x456789ab}
-
-
-def put(memory, address, fmt, *values):
-    """Pack little-endian values into a heap snapshot at a virtual address."""
-    struct.pack_into("<" + fmt, memory, address - HEAP, *values)
 
 
 def read(memory, address, count, signed=False):
@@ -55,7 +60,9 @@ def fresh():
     put(memory, ALLOCATOR, "I", TABLE)
     # Allocator slots 0 and 1 allocate and release group indices.
     # Slots 4 and 5 allocate and release array storage. Slots 2 and 3 are unused.
-    put(memory, TABLE, "6I", MOCK, MOCK + 0x10, 0, 0, MOCK + 0x20, MOCK + 0x30)
+    put(memory, TABLE, "6I", 0, 0, 0, 0, 0, 0)
+    for callback, slot in MOCK_SLOTS.items():
+        put(memory, TABLE + 4 * slot, "I", callback)
     return memory
 
 
@@ -75,14 +82,11 @@ class Machine:
         self.uc.mem_write(allocator, struct.pack("<I", ALLOCATOR))
         # The callback supplies each allocator result. Its ret instruction
         # removes the argument bytes for that method from the stack.
-        for offset, cleanup in [(0, 8), (0x10, 4), (0x20, 8), (0x30, 12)]:
-            self.uc.mem_write(MOCK + offset, b"\xc2" + struct.pack("<H", cleanup))
+        argument_bytes = {0: 8, 1: 4, 4: 8, 5: 12}
+        for address, slot in MOCK_SLOTS.items():
+            self.uc.mem_write(address, b"\xc2" + struct.pack("<H", argument_bytes[slot]))
         self.uc.hook_add(unicorn.UC_HOOK_CODE, self.callback)
         self.uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, self.write)
-
-    def words(self, address, count):
-        """Read unsigned 32-bit words directly from the running machine."""
-        return struct.unpack("<" + "I" * count, self.uc.mem_read(address, count * 4))
 
     def callback(self, machine, address, size, unused):
         """Handle calls to the mock allocator and record their arguments and results.
@@ -90,22 +94,22 @@ class Machine:
         Allocations advance through the arena in 16-byte units. Releases
         are recorded without reusing storage.
         """
-        if address not in (MOCK, MOCK + 0x10, MOCK + 0x20, MOCK + 0x30):
+        slot = MOCK_SLOTS.get(address)
+        if slot is None:
             return
         assert machine.reg_read(reg.UC_X86_REG_ECX) == ALLOCATOR
         sp = machine.reg_read(reg.UC_X86_REG_ESP)
         result = 0xbad0cafe
-        slot = {MOCK: 0, MOCK + 0x10: 1, MOCK + 0x20: 4, MOCK + 0x30: 5}[address]
         if slot in (0, 4):
-            length, tag = self.words(sp + 4, 2)
+            length, tag = words(self.uc, sp + 4, 2)
             result = self.cursor
             self.cursor += (max(length, 1) + 15) & ~15
             assert self.cursor <= HEAP + 0x40000
             self.events.append(("allocate", slot, length, tag, result))
         elif slot == 1:
-            self.events.append(("release", slot, *self.words(sp + 4, 1)))
+            self.events.append(("release", slot, *words(self.uc, sp + 4, 1)))
         else:
-            self.events.append(("release", slot, *self.words(sp + 4, 3)))
+            self.events.append(("release", slot, *words(self.uc, sp + 4, 3)))
         machine.reg_write(reg.UC_X86_REG_EAX, result)
         machine.reg_write(reg.UC_X86_REG_ECX, 0xfeed1234)
         machine.reg_write(reg.UC_X86_REG_EDX, 0xface5678)
@@ -148,7 +152,7 @@ class Machine:
         self.uc.emu_start(self.entries[va], STOP, count=1000000)
         assert self.uc.reg_read(reg.UC_X86_REG_EIP) == STOP
         assert self.uc.reg_read(reg.UC_X86_REG_ESP) == sp + 4 + cleanup
-        assert self.words(0, 1)[0] == 0xffffffff
+        assert words(self.uc, 0, 1)[0] == 0xffffffff
         for register, value in PRESERVED.items():
             assert self.uc.reg_read(register) == value
         return (bytes(self.uc.mem_read(HEAP, 0x40000)), tuple(self.events), tuple(self.writes),
@@ -237,19 +241,19 @@ def test_group_constructor(machines):
         put(memory, OBJECT, "3I", 0xcdcdcdcd, 0xcdcdcdcd, seed * 12345)
         for machine in machines:
             machine.reset(memory)
-        output, events, result = compare_step(machines, 0x3720a0, (PARENTS, SCRATCH), cleanup=8,
+        output, events, result = compare_step(machines, CONSTRUCTOR, (PARENTS, SCRATCH), cleanup=8,
                                               seed=seed, returned=True)
         assert read(output, OBJECT, 3) == (PARENTS, SCRATCH, seed * 12345)
         assert not events and result == OBJECT
 
 
-@pytest.mark.parametrize("va", [0x3720c0, 0x372180])
+@pytest.mark.parametrize("va", [JOIN, COMPRESS_PATHS])
 def test_forest_updates(machines, va):
     for seed in range(512):
         rng, memory, count = forest(seed)
         for machine in machines:
             machine.reset(memory)
-        args = (rng.randrange(count), rng.randrange(count)) if va == 0x3720c0 else ()
+        args = (rng.randrange(count), rng.randrange(count)) if va == JOIN else ()
         # Compare the order of writes to both arrays as well as their final contents.
         trace = [(P_DATA, P_DATA + count * 4),
                  (S_DATA, S_DATA + read(memory, SCRATCH, 3)[1] * 4)]
@@ -324,7 +328,7 @@ def test_component_pipeline(machines):
         memory, count, edges, existing = graph(seed)
         for machine in machines:
             machine.reset(memory)
-        setup, _, _ = compare_step(machines, 0x372200, (PAIRS, count), cleanup=8, seed=seed)
+        setup, _, _ = compare_step(machines, GROUP_BODIES, (PAIRS, count), cleanup=8, seed=seed)
         expected = components(count, edges)
         parent_header, scratch_header = read(setup, PARENTS, 3), read(setup, SCRATCH, 3)
         table = read(setup, parent_header[0], count, signed=True) if count else ()
@@ -332,7 +336,7 @@ def test_component_pipeline(machines):
             root = min(group)
             assert table[root] == -len(group)
             assert all(node == root or table[node] == root for node in group)
-        exported, _, _ = compare_step(machines, 0x372390, (GROUPS,), cleanup=4, seed=seed)
+        exported, _, _ = compare_step(machines, EXPORT_GROUPS, (GROUPS,), cleanup=4, seed=seed)
         data, size, flags = read(exported, GROUPS, 3)
         assert size == existing + len(expected)
         for i, group in enumerate(expected, existing):
@@ -342,7 +346,7 @@ def test_component_pipeline(machines):
         for address, before in [(PARENTS, parent_header), (SCRATCH, scratch_header)]:
             assert read(exported, address, 3) == (before[0], 0, before[2])
         assert read(exported, OBJECT + 8, 1)[0] == 0
-        _, releases, _ = compare_step(machines, 0x372300, this=GROUPS, seed=seed)
+        _, releases, _ = compare_step(machines, DESTROY_GROUPS, this=GROUPS, seed=seed)
         # Slot 1 releases each group's index list, including the pre-existing groups.
         # Slot 5 may also release the array that holds the group headers.
         assert len([event for event in releases if event[:2] == ("release", 1)]) == size

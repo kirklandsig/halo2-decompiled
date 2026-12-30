@@ -24,10 +24,13 @@ from reduced import Image, fields_within, find_body, rel_target
 from xbe import FUNCTIONS_CSV, ROOT, xdk_dir
 
 from .context import function_context
-from .mutations import MUTATIONS
+from .mutations import MUTATIONS, mut_logical_if, mut_volatile_access
 from .scoring import FastScorer, new_scratch, prepare_scratch
 from .typed_mutations import TYPED_MUTATIONS, mutate
 
+# Keep the names printed by --check-mutations stable for readers of its reports.
+REPORT_NAMES = {mut_logical_if: 'mut_or_split', mut_volatile_access: 'mut_volatile_read'}
+DEFAULT_CHECK_BATCH = 64
 BATCH_ROUNDS = 8  # rounds of compiling the survivors, excluding diagnostic compiles
 COPY_FILE = 'permute_batch_copy_'  # the #line name of a copy, when the copies are named apart
 END_FILE = 'permute_batch_end'  # the #line name of what follows the last copy (end-of-file errors)
@@ -96,8 +99,8 @@ def batch_copy(text, va, marked, body, j, static=False, origin=None):
 
 
 def _static_method(marked, context):
-    """Look for a static declaration with the same member name anywhere
-    in the source and headers in context. The search ignores class scope."""
+    """Return True if a static declaration matches the member name.
+    Search the source and its headers without checking class scope."""
     member = marked.name.rpartition('::')[2]
     return bool(context and re.search(r'\bstatic\b[^;{}()]*\b%s\s*\(' % re.escape(member), context.text))
 
@@ -156,7 +159,6 @@ class BatchSieve:
         self.image = os.path.join(os.path.dirname(scorer.image), 'batch.img')
         self.inputs = None  # build.tu_inputs, read once
         self.errors = {}  # a copy that did not compile -> its first error
-        self.batches = self.compiles = self.links = 0
         self.seconds = 0.0
 
     def keys(self, text, bodies, link=True):
@@ -164,9 +166,11 @@ class BatchSieve:
         Return one result per body, in input order.
 
         A successful copy gets its code key, or True if link is False.
-        None means the copy failed to compile. self.errors records errors
-        by copy index. False means no key was available, for example
-        because the linker omitted the copy or the retry limit was reached.
+        None means the copy failed to compile. self.errors keeps the first
+        error per copy index across calls. Clear it between batches if you
+        need diagnostics for the current batch.
+        False means no key was available, for example because the linker
+        omitted the copy or the retry limit was reached.
 
         Raise BatchFailed if the batch as a whole cannot be built."""
         started = time.time()
@@ -197,7 +201,6 @@ class BatchSieve:
                 alive = [j for j in alive if j not in bad]
         for j in alive:
             keys[j] = False
-        self.batches += 1
         self.seconds += time.time() - started
         return keys
 
@@ -276,7 +279,6 @@ class BatchSieve:
         with open(tu_path, 'w', encoding='utf-8', newline='') as f:
             f.write(tu)
         obj = os.path.join(self.folder, f'{self.stem}_batch.obj')
-        self.compiles += 1
         # the last batch's object must not pass for this one's (a compiler that exits 0 without writing)
         build.remove_if_present(obj)
         try:
@@ -306,7 +308,6 @@ class BatchSieve:
             f.write(''.join(line + '\n' for line in lines))
         os.makedirs(os.path.dirname(self.image), exist_ok=True)
         d3d = build.d3d_objects(self.root, self.xdk, lease=lease)
-        self.links += 1
         try:
             # /OPT:NOICF: identical copies stay apart, each under its own name, where the linker would fold
             # them into one body and drop the others' names from the map
@@ -348,7 +349,7 @@ class SieveStats:
     seconds: float = 0.0
 
 
-def check_mutations(va, per=8, seed=0, k=64, scratch=None, log=print):
+def check_mutations(va, per=8, seed=0, k=DEFAULT_CHECK_BATCH, scratch=None, log=print):
     """Test each mutation on the function at va without linking.
 
     Draw up to per distinct variants for each mutation and compile them
@@ -381,7 +382,8 @@ def check_mutations(va, per=8, seed=0, k=64, scratch=None, log=print):
                     found.add(out)
                 if len(found) >= per:
                     break
-            drawn += [(mut.__name__, v) for v in sorted(found)]
+            name = REPORT_NAMES.get(mut, mut.__name__)
+            drawn += [(name, v) for v in sorted(found)]
         log(f'{len(drawn)} single-mutation variants of {va:#x}, compiled {k} at a time')
         results = {}
         for at in range(0, len(drawn), k):

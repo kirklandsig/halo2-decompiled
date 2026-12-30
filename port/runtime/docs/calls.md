@@ -75,7 +75,7 @@ The `host_*.h` headers below use plain C types so both host code and game object
 | | `port_host_interrupt()`; `port_host_end_limit(status)` | ends the run as Ctrl+C does; x86 Linux: an end by `exit` that is about to begin gets its 15 seconds |
 | | `port_fault_thread_place(context)`; `port_windows_threads_places()` | [A game that shows no new picture](crashes.md#a-game-that-shows-no-new-picture): the calling thread's place, from a signal handler on Linux; every thread's on Windows |
 | | `port_fault_last_words()` | x86 Linux: a crash's last line, for a handler that has written a long report of its own |
-| `host_settings.h` | `port_setting(name)`, `port_setting_off(name)`, `port_setting_on(name)`, `port_setting_number(name, usual)` | the value after `settings.c` has read the settings file, or null for an empty or missing value. `_off` tests for `0`, `_on` for `1`. `_number` reads a whole number or returns `usual` |
+| [`host_settings.h`](../host_settings.h) | `port_setting(name)`, `port_setting_off(name)`, `port_setting_on(name)`, `port_setting_number(name, usual)` | the environment value or null if empty or missing. [`settings.c`](../settings.c) copies values from the file at startup. For a switch that [starts off](../README.md#adding-a-player-setting), use `_on` to test for `1`. For one that starts on, `_off` tests for `0`. `_number` reads a whole number or returns `usual` |
 | `host_wave.h` | `port_host_wave_calls(library)` | Windows: the system's calls for sound in and out, loaded once for the sound output and the voice headset |
 
 On Windows the compiler layer's `fopen` calls `port_host_fopen` in `host_windows_files.c`.

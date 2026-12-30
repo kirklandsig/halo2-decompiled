@@ -24,8 +24,8 @@ is one past the last byte accessed.
 The check misses offsets computed at run time, most pointers read back from memory, calls through
 pointers and inline assembly. An empty list is no proof.
 
-`reach_known.tsv` explains eight findings. Some are on paths the caller never takes. Four read a
-short parameter as a whole word and use only the low part. The summary names new variables,
+`reach_known.tsv` explains the findings that are no faults. Some are on paths the caller never takes.
+Others read a short parameter as a whole word and use only the low part. The summary names new variables,
 accesses that go further than listed and entries no longer found. The default `link_test.py`
 checks the game's files alone and fails on a new or further access. Review a missing entry
 before deleting its row.

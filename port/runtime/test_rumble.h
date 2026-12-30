@@ -86,7 +86,7 @@ extern "C" int __cdecl HOST_IOCTL_ANSWER(int fd, unsigned long request, void *ar
 		host_ff_effect *effect = (host_ff_effect *)argument;
 		if (g_device.refusing)
 		{
-			g_device.rejected_uploads++;
+			__atomic_add_fetch(&g_device.rejected_uploads, 1, __ATOMIC_RELEASE);
 			return -1;
 		}
 		if (effect->id >= 0 && g_device.forgotten)
@@ -109,10 +109,10 @@ extern "C" int __cdecl HOST_IOCTL_ANSWER(int fd, unsigned long request, void *ar
    For a complete event, store its code and value even if the type differs.
    For EV_FF the code identifies the effect and the value is 1 for play
    or 0 for stop. Return false if the event is incomplete.
-   With wait false, try once. Otherwise retry for about two seconds. */
+   With wait false, try once. Otherwise retry for about ten seconds. */
 static bool device_event(bool wait, unsigned short *code, long *value)
 {
-	enum { MAX_EVENT_READS = 2000 };
+	enum { MAX_EVENT_READS = 10000 };
 	host_input_event event;
 	unsigned long have = 0;
 	for (long i = 0; i < (wait ? MAX_EVENT_READS : 1) && have < sizeof(event); i++)

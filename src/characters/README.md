@@ -51,6 +51,8 @@ Until then it can still jump.
 
 - [bipeds.cpp](bipeds.cpp) follows a biped from steering to jumps, landings and death.
 - [unit_object_type.cpp](unit_object_type.cpp) shows what bipeds and vehicles share. Its first comment lists the functions by subject.
+  For [a melee hit from behind](../../docs/notes/damage_and_shields.md#a-melee-hit-from-behind), follow
+  `unit_strike_melee` to `unit_apply_melee_damage`.
 - [unit_request_dispatch.cpp](unit_request_dispatch.cpp) lists every action with its handlers.
 - [unit_animation_control.cpp](unit_animation_control.cpp) shows how aim, weapons and hits change the pose.
 - [creature_object_type.cpp](creature_object_type.cpp) shows a small creature's tick. [ai/swarms](../ai/swarms/README.md) steers it.

@@ -1,7 +1,28 @@
 # How a sound is mixed
 
-What is known of the console's sound hardware and what is the port's own choice, then a sound's way from its samples to
-the speakers.
+## One packet
+
+Follow [a shot or a scripted line](../README.md#how-it-works) in ADPCM, the game's packed sample format.
+
+1. [`c_adpcm_codec::get_packet`](../../../src/sound/sound_stream_codecs.cpp) points into a chunk in the
+   game's sound cache. [`submit`](../stream.c) queues that packet. The samples stay in the cache.
+2. [`render`](../mixer.c) asks each stream for its part of the next block. In [stream.c](../stream.c),
+   follow `sound_stream_mix` through `play_step` to `play_packets`. It calls `sound_mix_span` in
+   [mixer.c](../mixer.c) to read [the samples](../samples.c) at the voice's pitch.
+   Back in `play_step`, the filter and envelope shape the sound.
+3. [`sound_stream_route`](../routing.c) sends the result to the speakers, rooms or input buffers.
+   [`sound_bus_mix`](../bus.c) mixes the inputs, then the [rooms](#rooms), then their returns.
+4. Back in `render`, `quantize` rounds each speaker's sum to a signed 16-bit integer and clips
+   it at either limit. [`sound_output_write`](../output.c) takes the [finished frames](output.md).
+
+For example, send a sample of 16,000 to the front left alone at -6 dB. With no other change
+to its level, [`sound_level`](../routing.c) gives a gain of `10^(-600 / 2000)`.
+After rounding, the stereo frame is `(8019, 0)`.
+
+**To try mono in a fork**, average the speaker sums in `render` just after `sound_bus_mix`.
+Give each speaker that average before `quantize`. For two speakers use the left and right
+values in `mix->dry`. For six include `center_low` and `rear` too. This keeps the output format.
+A stereo pair of 12,000 and -2,000 becomes 5,000 on both sides.
 
 ## What the port knows and what it chose
 
@@ -34,7 +55,7 @@ check each of them.
   tones, so the port **keeps what lies under 10 Hz**. Two sounds of nature in the
   game's data have most of their level under 20 Hz.
 
-It is not known what the console's analogue output did with the lowest tones, nor
+It is not known what the console's analog output did with the lowest tones, nor
 whether it cut a bin before the bins were added up. The port cuts once, at the end.
 
 **The port's own choices,** where neither the game nor a public description says
@@ -75,6 +96,10 @@ what the hardware did:
   while several of them play. The port plays both as they are.
 
 ## Levels and the way to the speakers
+
+[`sound_driver_channel_update`](../../../src/sound/sound_driver_channel_properties.cpp) sets
+the stream's volume, pitch and routes. The [music level](music.md#music-volume) already
+contributes to the gain of a music track by then.
 
 The game writes a level in hundredths of a decibel, `2000 * log10(gain)`
 ([conversion](../../../src/sound/sound_driver_voices_and_fades.cpp)). At -6400 and below it is silence, at
@@ -196,10 +221,10 @@ click of the mixer.
 
 ## Rooms
 
-The game programs two rooms, for the two places nearest to the player, and fades each in and out
-([its writer](../../../src/sound/sound_driver_channels.cpp)). A sound reaches them through bin 10, a placed one whole,
-whichever way the listener looks. Each room comes back through four returns, two in front and two behind, whose levels
-the game sets.
+[`sound_listener_update_environments`](../../../src/sound/sound_looping_paths.cpp) finds up to two rooms
+near the first player's camera. [The driver](../../../src/sound/sound_driver_channels.cpp) sets their levels
+as they fade in and out. A placed sound feeds bin 10 at the same level whichever way the listener looks.
+Each room has four returns, two in front and two behind.
 
 **What stands between.** The game gives each placed voice two losses
 (`environment.c`). *Obstruction* reduces the highs on the direct path to
@@ -219,9 +244,9 @@ fall by 60 dB. For the high frequencies it also sets a reference frequency and
 a ratio to multiply the decay time by. The four returns have different echoes.
 A room at -64 dB or less is emptied at once. Reloading the effects empties both.
 
-The console ran the game's sound processor program to make the echo.
-The port makes its own echo in `reverb.c`. It keeps the effect settings
-that the game reads and writes in a table (`effects.c`).
+**To hear just the direct sound in a fork**, skip the call to [`sound_room_mix`](../reverb.c)
+in [`sound_bus_mix`](../bus.c). Leave both calls to `render_buses` in place. That removes
+the two rooms' echo while keeping the inputs that play placed sounds and radio speech.
 
 ## What the mix costs
 

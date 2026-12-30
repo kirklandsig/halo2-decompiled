@@ -8,6 +8,8 @@
    mode_title checks the frame rate in the title, even while the window is hidden.
    mode_summary supplies pictures whose lit pixels and checksums test.py checks. */
 
+#include "window_test_clock.h"
+
 #include "gamepad_buttons.h"
 
 /* ---- the wait for the display's refresh (HALO2_PORT_WINDOW_VSYNC,
@@ -264,7 +266,9 @@ static void events_in_rhythm()
 	{
 		present_test_frame();
 		read_pad(g_pad);
-		host_usleep(15000);
+		/* Measure actual time spent handling events. Stop the clock
+		   only after the last of the cost measurements. */
+		window_test_advance(15000);
 	}
 	port_window_read_status(&after);
 	events_parts(&before, &after, PORT_WINDOW_AT_FRAME, frame_parts);
@@ -342,6 +346,7 @@ static void events_at_a_frame()
 {
 	struct port_window_status before, after;
 	port_window_read_status(&before);
+	window_test_clock_start();
 	push_key(KEY_W, false);
 	push_key(KEY_D, false);
 	push_button(1, false);
@@ -350,7 +355,7 @@ static void events_at_a_frame()
 	TEST_CHECK("events", "a frame takes the waiting events: 3 input",
 		count_messages_of_kind(&before, &after, PORT_WINDOW_AT_FRAME, PORT_WINDOW_MESSAGE_INPUT) == 3 &&
 		count_messages_of_kind(&before, &after, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_INPUT) == 0);
-	host_usleep(20000);
+	window_test_advance(20000);
 	read_pad(g_pad);
 	TEST_CHECK("events", "the next read: nothing held", analog_is(0, 0, 0, 0, 0, 0, 0, 0) &&
 		g_state.Gamepad.wButtons == 0 && g_state.Gamepad.sThumbLX == 0 && g_state.Gamepad.sThumbLY == 0);
@@ -368,9 +373,8 @@ static const char *library_title(unsigned int window_id)
    left alone until frames come */
 static void events_in_a_pause()
 {
-	/* The window counts two seconds from the last frame. Our clock starts later,
-	   after the gamepad read, so allow a shorter wait for the loading title. */
-	const double minimum_wait = 1.4, pause_limit = 9.0, watch_after_loading = 1.5; /* seconds */
+	/* The gamepad read came 20 ms after the last frame. */
+	const double minimum_wait = 1.97, pause_limit = 4.0, watch_after_loading = 1.5; /* seconds */
 	struct port_window_status before, after;
 	port_window_read_status(&before);
 	double began = host_seconds(HOST_CLOCK_STEADY), loading_at = 0;
@@ -378,7 +382,7 @@ static void events_in_a_pause()
 	do
 	{
 		port_window_answer();
-		host_usleep(20000);
+		window_test_advance(20000);
 		port_window_read_status(&after);
 		if (!loading_at && events_ends_with(after.title, "): loading, please wait"))
 		{
@@ -422,6 +426,7 @@ static void mode_events()
    interval starts after the first frame and includes one fewer pause. */
 static void mode_rate()
 {
+	window_test_clock_start();
 	enum { FRAMES = 90, EVERY = 30, PAUSE_US = 10000 };
 	start_input();
 	make_frame(640, 480, 640 * 4, 3);
@@ -440,7 +445,7 @@ static void mode_rate()
 				i + 2 - EVERY, i + 1, (unsigned long)((now - mark) * 1e6), (int)PAUSE_US);
 			mark = now;
 		}
-		host_usleep(PAUSE_US);
+		window_test_advance(PAUSE_US);
 	}
 	struct port_window_status status;
 	port_window_read_status(&status);
@@ -458,7 +463,7 @@ struct title_run
 	bool rates_formatted = true, library_agrees = true, frames_match = true;
 	bool spaced = true, bounded = true, rates_agree = true, waited = true;
 	bool hidden = false;
-	double longest = 0, first_frame = 0;
+	double longest = 0;
 	unsigned long updates_seen = 0;
 };
 
@@ -490,16 +495,17 @@ static void record_title_update(title_run &run, const port_window_status &status
 		rate - window_rate < 0.051 && window_rate - rate < 0.051;
 	run.library_agrees = run.library_agrees && read && test_same(read, status.title);
 	run.frames_match = run.frames_match && status.title_frames == expected;
+	/* The status rounds elapsed seconds to whole microseconds. */
+	run.rates_agree = run.rates_agree && window_rate >= own - 0.001 && window_rate <= own + 0.001;
 	if (run.last_update_frame < 0)
-		run.waited = run.waited && since + run.first_frame >= 0.9;
+		run.waited = since >= 1.0;
 	else
 	{
-		run.spaced = run.spaced && since >= 0.9;
+		run.spaced = run.spaced && since >= 1.0;
 		/* each frame since the last rate is followed by a pause of
 		   the test's, so no rate after the first can be above one
 		   frame a pause */
 		run.bounded = run.bounded && window_rate <= 1e6 / TITLE_PAUSE_US + 0.001;
-		run.rates_agree = run.rates_agree && window_rate >= own * 0.75 && window_rate <= own * 1.25;
 	}
 	if (since > run.longest)
 		run.longest = since;
@@ -526,14 +532,9 @@ static void measure_title_updates(title_run &run)
 		run.shown += port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 		frame_times[frame] = host_seconds(HOST_CLOCK_STEADY);
 		port_window_read_status(&status);
-		/* the window's first rate counts from its opening, which comes
-		   before the first frame's showing and events: their time, by the
-		   window's own count, is added to the test's clock for the first */
-		if (frame == 0)
-			run.first_frame = (status.show_microseconds + status.events_microseconds) / 1e6;
 		if (status.title_updates != run.updates_seen)
 			record_title_update(run, status, frame, frame_times);
-		host_usleep(TITLE_PAUSE_US);
+		window_test_advance(TITLE_PAUSE_US);
 	}
 	if (run.hidden && g_show)
 		g_show(test_window());
@@ -574,14 +575,13 @@ static void title_updates_within_two_seconds(const title_run &run)
 /* Check the delay from opening to the first rate, including the first frame. */
 static void first_rate_waits_for_a_second(const title_run &run)
 {
-	TEST_CHECK("title", "the first rate not before about a second after the window opened (0.9 s by the test's "
-		"clock and the first frame's own time)", run.updates > 0 && run.waited);
+	TEST_CHECK("title", "the first rate waits a second after the window opens", run.updates > 0 && run.waited);
 }
 
 /* Check that later rates also wait about a second. */
 static void rates_are_at_least_a_second_apart(const title_run &run)
 {
-	TEST_CHECK("title", "no two rates within about a second (0.9 s by the test's clock)", run.spaced);
+	TEST_CHECK("title", "rates are at least one second apart", run.spaced);
 }
 
 /* Check the title format and rounding of every rate the window reported. */
@@ -605,11 +605,11 @@ static void rates_count_hidden_frames_too(const title_run &run)
 		(!run.hidden || run.hidden_updates >= 1));
 }
 
-/* Check later rates against the pause limit and the rate measured by the test. */
+/* Check all rates against the clock and later rates against the pause limit. */
 static void rates_match_the_test_clock(const title_run &run)
 {
-	TEST_CHECK("title", "no rate after the first above one frame a pause (100 a second), and each within a quarter "
-		"of the test's own count over its clock", run.bounded && run.rates_agree);
+	TEST_CHECK("title", "each rate agrees with the test clock to 0.001 frames a second, with at most "
+		"100 frames a second after the first rate", run.bounded && run.rates_agree);
 }
 
 /* With HALO2_PORT_WINDOW_TITLE_RATE=1, check each title's format and
@@ -619,6 +619,7 @@ static void rates_match_the_test_clock(const title_run &run)
    hidden. With any other setting or none, the title stays unchanged. */
 static void mode_title()
 {
+	window_test_clock_start();
 	const char *setting = host_getenv("HALO2_PORT_WINDOW_TITLE_RATE");
 	bool on = setting && test_same(setting, "1");
 	start_input();
@@ -679,6 +680,7 @@ static void summary_frame(unsigned int width, unsigned int height, unsigned int 
 
 static void mode_summary()
 {
+	window_test_clock_start();
 	static const struct
 	{
 		unsigned int width, height, row_padding_bytes;
@@ -703,7 +705,7 @@ static void mode_summary()
 		shown += port_window_present(g_frame, frames[i].width, frames[i].height, pitch, frames[i].format);
 		printf("NOTE summary: frame %d rule %d size %u x %u pause %d us\n", i + 1, frames[i].rule, frames[i].width,
 			frames[i].height, (int)PAUSE_US);
-		host_usleep(PAUSE_US);
+		window_test_advance(PAUSE_US);
 	}
 	struct port_window_status status;
 	port_window_read_status(&status);

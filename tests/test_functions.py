@@ -1,5 +1,8 @@
 """Test how functions.discover finds function boundaries in x86 code.
 
+Start at FakeImage and test_call_and_padding for synthetic code or
+test_retail_known_functions for the full XBE check.
+
 Run pytest tests/test_functions.py. Most tests use synthetic instructions.
 The retail check uses RETAIL_XBE or orig/default.xbe and skips if absent.
 
@@ -231,8 +234,8 @@ def test_discover_takes_a_section_object_for_same_named_sections():
 
     image = TwoBink(bytes.fromhex('33c0c3') + bytes.fromhex('33dbc3'), entry=0x1000)
     first, second = image.sections
-    assert list(discover(image, text=first)) == [0x1000]
-    assert list(discover(image, seeds=[0x2000], text=second)) == [0x2000]
+    assert list(discover(image, section=first)) == [0x1000]
+    assert list(discover(image, seeds=[0x2000], section=second)) == [0x2000]
 
 
 def test_jump_back_after_an_instruction_ending_in_0xcc_stays_inside():

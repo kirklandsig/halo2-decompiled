@@ -3,7 +3,7 @@ Windows one."""
 import os
 import sys
 
-from runner import PLAYERS_GAME, PLAY_OUT
+from runner import PLAYERS_GAME, PLAY_OUT, run_name
 from runner.pictures_drawn import draw_frames_env
 from runner.saves_folders import saves_env, saves_folder
 from runner.scripts import DEFAULTS, GAME_START, PREFERENCES
@@ -46,15 +46,16 @@ def run_command(args, play, path, name, own, follow):
 def linux_command(args, play, path, name, own, follow, common):
     """port/play/run.py's command, and the table's settings. Takes the same arguments as windows_command, since run_command
     calls either; PLAY is not needed here."""
-    cmd = [sys.executable, args.play, "--script", path, "--name", "menus-" + name, "--tag", common["tag"],
+    cmd = [sys.executable, args.play, "--script", path, "--name", run_name(name), "--tag", common["tag"],
            "--seconds", "%g" % common["seconds"], "--no-trace", "--every", str(common["every"])]
     if args.look:
         cmd.append("--png")
     for option in ("--online-loopback", "--cache"):
         if option in own:
             cmd += [option, own[option][-1]]
-    if PREFERENCES_OPTIONS.get(preferences_mode(args, own)):
-        cmd.append(PREFERENCES_OPTIONS[preferences_mode(args, own)])
+    preference = PREFERENCES_OPTIONS.get(preferences_mode(args, own))
+    if preference:
+        cmd.append(preference)
     cmd += ["--link-arg=" + word for word in PLAYERS_GAME]
     saves = saves_folder(own, out=args.menus_out)
     env = own.get("--env", []) + (saves_env(saves) if saves else [])

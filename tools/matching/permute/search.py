@@ -27,6 +27,8 @@ from .mutations import MUTATIONS
 from .scoring import DEFAULT_TRIES, FastScorer, Scorer, WORST, new_scratch, prepare_scratch
 from .typed_mutations import TYPED_MUTATIONS, mutate
 
+SCORE_NOTE = '0 means a match before the separate check of address targets.'
+
 
 @dataclass
 class Result:
@@ -40,7 +42,6 @@ class Result:
     original: str
     tries: int
     seconds: float
-    note: str = ''
     # --fast: baseline and best are still full-build scores; these are the reduced image's
     fast_baseline: int = None
     fast_best: int = None
@@ -73,8 +74,8 @@ def run(va, tries=DEFAULT_TRIES, seed=0, time_limit=None, scratch=None, log=prin
         t0 = time.time()
         best_score, note = scorer.score_text(original)
         baseline, best_body = best_score, body
-        log(f'baseline: {best_score} differing instructions ({note})')
-        seen = {body: best_score}
+        log(f'baseline score {best_score} ({note}). {SCORE_NOTE}')
+        seen = {body}
         done = 0
         while (done < tries and best_score > 0
                and (time_limit is None or time.time() - t0 < time_limit)):
@@ -90,13 +91,13 @@ def run(va, tries=DEFAULT_TRIES, seed=0, time_limit=None, scratch=None, log=prin
                 break
             done += 1
             score, note = scorer.score_text(prefix + candidate + suffix)
-            seen[candidate] = score
+            seen.add(candidate)
             if score <= best_score:
                 if score < best_score:
                     log(f'try {done}: {score} ({note})')
                 best_score, best_body = score, candidate
         seconds = time.time() - t0
-        return Result(baseline, best_score, prefix + best_body + suffix, original, done, seconds, note)
+        return Result(baseline, best_score, prefix + best_body + suffix, original, done, seconds)
     finally:
         if own:
             shutil.rmtree(scratch, ignore_errors=True)
@@ -214,7 +215,7 @@ class FastSearch:
         with self.lock:
             if self.fast_baseline is None:
                 self.fast_baseline = self.walk_score = self.best_fast = score
-                self.log(f'baseline: {score} differing instructions on the reduced image ({note})')
+                self.log(f'baseline score {score} on the reduced image ({note}). {SCORE_NOTE}')
                 if score != self.baseline:
                     self.log(f'warning: the reduced image scores the original {score}, the full image '
                              f'{self.baseline}; reduced-image scores may not follow full ones for this function')
@@ -273,7 +274,7 @@ class FastSearch:
             self.scores[score] += 1
             if not confirm and score < self.best_fast:
                 return
-            if score >= self.best_fast or not confirm:
+            if score >= self.best_fast:
                 delta = score - self.walk_score
                 if self.strategy.accepts(delta, self.progress(), rng):
                     self.uphill += delta > 0
@@ -424,8 +425,8 @@ def _fast_baseline_check(va, fast_baseline, baseline, allow_mismatch=False, log=
     if fast_baseline != baseline:
         if not allow_mismatch:
             raise SystemExit(
-                f'the reduced image scores the original {fast_baseline} differing instructions, the full image '
-                f'{baseline}: --fast cannot search this function. Run without --fast: python tools/matching/permute.py {va:#x}')
+                f'--fast stopped because the baseline scores differ. The reduced image scored {fast_baseline} '
+                f'and the full image scored {baseline}. Run without --fast using python3 tools/matching/permute.py {va:#x}')
         log(f'warning: the reduced image scores the original {fast_baseline}, the full image {baseline}; '
             'searching the reduced score anyway (--allow-mismatch), each improvement confirmed by a full build')
 
@@ -472,7 +473,7 @@ def _baselines(va, full, scorers, original, allow_mismatch, log):
     """
     t0 = time.time()
     baseline, note = full.score_text(original)
-    log(f'baseline: {baseline} differing instructions in the full image ({note}; {time.time() - t0:.0f}s)')
+    log(f'baseline score {baseline} in the full image ({note}, {time.time() - t0:.0f}s). {SCORE_NOTE}')
     map_path = os.path.splitext(full.image)[0] + '.map'
     if baseline < WORST and os.path.exists(map_path):
         linkmap, image = LinkMap.read(map_path), Pe(full.image)
@@ -485,7 +486,7 @@ def _baselines(va, full, scorers, original, allow_mismatch, log):
             scorer.units |= pinning
     fast_baseline, fast_note = scorers[0].score_text(original)
     _fast_baseline_check(va, fast_baseline, baseline, allow_mismatch, log)
-    log(f'baseline: {fast_baseline} differing instructions on the reduced image ({fast_note})')
+    log(f'baseline score {fast_baseline} on the reduced image ({fast_note})')
     log(f'reduced image: {len(scorers[0].units)} sources: ' + ', '.join(sorted(scorers[0].units)))
     return baseline, fast_baseline
 
@@ -523,7 +524,9 @@ def run_fast(va, tries=None, seed=0, time_limit=None, scratch=None, log=print, j
         elif tries != float('inf'):
             search.progress = lambda: search.tries / tries
         if batch:
-            typed = function_context(original, start, full.root) if full.marked.kind == 'method' else None
+            typed = search.context
+            if typed is None and full.marked.kind == 'method':
+                typed = function_context(original, start, full.root)
             sieves = [BatchSieve(s, batch, typed) for s in scorers]
             work_items = [(_work_batch, (search, s, sieve, random.Random(seed + k), tries, deadline, audit))
                           for k, (s, sieve) in enumerate(zip(scorers, sieves))]

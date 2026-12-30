@@ -10,6 +10,8 @@
    A, B, X, Y, black, white, left trigger, right trigger. push_button takes
    1 for the left mouse button, 2 for the middle one and 3 for the right one. */
 
+#include "window_test_clock.h"
+
 #include "gamepad_buttons.h"
 #include "window_test_screen.h"
 
@@ -130,7 +132,7 @@ static void input_taps()
 	/* the game reading less often than it presents: after half a second
 	   with no read, a frame's events hand the state over themselves; a tap
 	   they show must still be there for the read that follows */
-	host_usleep(600000);
+	window_test_advance(600000);
 	push_key_tap(KEY_Q);
 	present_test_frame();
 	TEST_CHECK("keyboard", "a tap a frame's events handed over while the reads had paused is still held at the next "
@@ -211,7 +213,7 @@ static void input_film()
 	for (int i = 0; i < 12; i++)
 	{
 		present_test_frame();
-		host_usleep(100000);
+		window_test_advance(100000);
 	}
 	TEST_CHECK("film", "a click made while a film hid a loading, in which the game read nothing, is none",
 		read_pad(g_pad) && nothing_held() && read_pad(g_pad) && nothing_held());
@@ -229,7 +231,7 @@ static void input_mouse()
 	push_button(3, false);
 	push_button(2, false);
 	present_test_frame();
-	host_usleep(30000);
+	window_test_advance(30000);
 	push_motion(30, 15);
 	present_test_frame();
 	TEST_CHECK("mouse", "motion right and down: the right stick right and down, past the game's dead zone (9000)",
@@ -238,15 +240,15 @@ static void input_mouse()
 	short faster_x = g_state.Gamepad.sThumbRX;
 	TEST_CHECK("mouse", "the same state at a second read before the next frame", read_pad(g_pad) &&
 		g_state.Gamepad.sThumbRX == faster_x);
-	host_usleep(30000);
+	window_test_advance(30000);
 	present_test_frame();
 	TEST_CHECK("mouse", "no motion since: the stick back in the middle", read_pad(g_pad) && sticks_are(0, 0, 0, 0));
-	host_usleep(30000);
+	window_test_advance(30000);
 	push_motion(-3, 0);
 	present_test_frame();
 	TEST_CHECK("mouse", "a slow motion left: left, still past the dead zone, less than the fast one",
 		read_pad(g_pad) && g_state.Gamepad.sThumbRX < -STICK_DEAD_ZONE && -g_state.Gamepad.sThumbRX < faster_x);
-	host_usleep(30000);
+	window_test_advance(30000);
 	present_test_frame();
 	read_pad(g_pad);
 
@@ -297,6 +299,7 @@ static void input_focus()
    the wheel and focus, in that order in one run. */
 static void mode_input()
 {
+	window_test_clock_start();
 	struct port_window_status status;
 	start_input();
 	if (!open_window_and_pad(0))
@@ -374,6 +377,7 @@ static void mode_late_input()
    starts before the first frame. Otherwise the window opens first. */
 static void mode_script(bool input_first)
 {
+	window_test_clock_start();
 	struct port_window_status status;
 	DWORD insertions = 0, removals = 0;
 	const char *part = input_first ? "script-first" : "script";
@@ -406,7 +410,7 @@ static void mode_script(bool input_first)
 			up_after++;
 		if (!read_pad(g_pad) || !nothing_held())
 			window_quiet = 0;
-		host_usleep(10000);
+		window_test_advance(10000);
 	}
 	TEST_CHECK(part, "the script's start press reaches the game in port 0 after the window's frames", down >= 10);
 	TEST_CHECK(part, "and its release after it", up_after >= 10);
@@ -600,7 +604,7 @@ static void keys_with_twins(HANDLE script_pad, unsigned long mirrored, int &read
 		quiet = signature == 0 && keys_signature(pad) == 0 ? quiet + 1 : 0;
 		if (status.key_script_made >= mirrored && quiet >= 3)
 			break;
-		host_usleep(10000);
+		window_test_advance(10000);
 	}
 	printf("NOTE keys: %d reads of each port while the mirrored steps ran, %d of them with something held\n", reads,
 		held_reads);
@@ -699,7 +703,7 @@ static void keys_without_twins(int &reads)
 		all_steps_made = status.key_script_made == (unsigned long)status.key_script_steps;
 		if (all_steps_made && quiet >= 40)
 			break;
-		host_usleep(10000);
+		window_test_advance(10000);
 	}
 	check_key_runs(all_steps_made);
 }
@@ -711,6 +715,7 @@ static void keys_without_twins(int &reads)
    under the default map. mirrored_text gives the number of these steps. */
 static void mode_keys(const char *mirrored_text)
 {
+	window_test_clock_start();
 	struct port_window_status status;
 	DWORD insertions = 0, removals = 0;
 	enum { EXPECTED_REFUSED_LINES = 9 }; /* KEYS_REFUSED in test_tools.py */
@@ -881,6 +886,7 @@ static void mode_script_missing()
    earlier one and the default map. */
 static void mode_map()
 {
+	window_test_clock_start();
 	start_input();
 	if (!open_window_and_pad(0))
 		return;
@@ -907,7 +913,7 @@ static void mode_map()
 		analog_is(0, 0, 0, 0, 0, 0, 0, 255));
 	push_button(5, false);
 	present_test_frame();
-	host_usleep(30000);
+	window_test_advance(30000);
 	push_motion(0, 20);
 	present_test_frame();
 	TEST_CHECK("map", "mousey~: the mouse's y turned round (down is up)", read_pad(g_pad) &&
@@ -1016,12 +1022,12 @@ static void beside_passing()
 		taken += port_evdev_attach(fds[i][0]) == (i + 2) % 4;
 	}
 	host_close(fds[2][1]);
-	/* Other ports may change too. Wait for port 0 and allow one last millisecond
-	   before trying the key that brings it back. */
+	/* Other ports may change too. Wait for port 0. */
 	for (int i = 0; i < 2000 && !(removals & 1); i++)
 	{
 		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
-		Sleep(1);
+		if (!(removals & 1))
+			Sleep(1);
 	}
 	TEST_CHECK("beside", "a fourth gamepad comes into the keyboard's port and goes", taken == 3 && (removals & 1) != 0);
 	push_key(KEY_Q, true);
@@ -1039,7 +1045,6 @@ static void beside_passing()
 static void mode_beside()
 {
 	start_input();
-	Sleep(50);
 	if (!open_window_and_pad(0))
 		return;
 	/* the first press is the keyboard's, so it stays the first gamepad (port/runtime/input.c) */
@@ -1080,7 +1085,6 @@ static void mode_beside_four()
 {
 	int fds[4][2], taken = 0;
 	start_input();
-	Sleep(50);
 	for (int i = 0; i < 4; i++)
 	{
 		host_pipe(fds[i]);
@@ -1106,8 +1110,8 @@ static void mode_beside_four()
    A key reconnects the port. Moving the mouse alone leaves it empty. */
 static void mode_beside_first()
 {
+	window_test_clock_start();
 	start_input();
-	Sleep(50);
 	if (!open_window_and_pad(0))
 		return;
 	int fds[2];
@@ -1129,7 +1133,11 @@ static void mode_beside_first()
 		notch[i] = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[_gamepad_button_y] == 255;
 		send_pad_event(fds[1], EVDEV_KEY, EVDEV_B, 1 - i % 2); /* its B down, up */
 		send_pad_event(fds[1], EVDEV_SYNC, EVDEV_REPORT, 0);
-		Sleep(60);
+		/* Another game read would spend a wheel step. Wait for the
+		   backend to publish an unread state instead. */
+		for (int poll = 0; poll < 10000 && port_gamepad_state_read(0); poll++)
+			Sleep(1);
+		TEST_CHECK("beside-first", "the gamepad changed between reads", !port_gamepad_state_read(0));
 	}
 	TEST_CHECK("beside-first", "a notch of the wheel is Y for two reads, whatever the gamepad does between them",
 		notch[0] && notch[1] && !notch[2] && !notch[3]);
@@ -1146,13 +1154,13 @@ static void mode_beside_first()
 	TEST_CHECK("beside-first", "the gamepad pulled out empties the port, so the game asks for it",
 		removals == 1 && !read_pad(g_pad));
 	/* a desk that was bumped is no answer to the game's question */
-	host_usleep(30000);
+	window_test_advance(30000);
 	push_motion(-3, 0);
 	present_test_frame();
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
 	TEST_CHECK("beside-first", "the mouse moved without a button leaves the port empty",
 		insertions == 0 && !read_pad(g_pad));
-	host_usleep(30000);              /* (its speed is over at the next sample) */
+	window_test_advance(30000);              /* (its speed is over at the next sample) */
 	present_test_frame();
 	XInputClose(g_pad);
 	push_key(KEY_Q, true);

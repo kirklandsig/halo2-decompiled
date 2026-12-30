@@ -1,10 +1,11 @@
 # Light and color at a surface
 
+For the path from a visible model to the display, see [how a frame is drawn](../../port/graphics/README.md#how-a-frame-is-drawn).
+
 `object_lighting_sample_environment` samples the light at the center of the object's
 bounds. It needs a loaded section and baked lighting data with a bitmap tag and a matching
-section checksum. The function returns 1 for success and 0 for failure. If any of
-these checks fails, it leaves the sample untouched and returns 1 anyway.
-The rays it calls use a separate set of return values.
+section checksum. If any check fails, the function returns 1 without writing a sample.
+Otherwise 1 means success and 0 means failure. Each ray has its own status code.
 
 Either the object or its definition can ask for several rays. `surface_lighting_trace_rays`
 normally traces 10 units down. Mask 1 selects five rays in order, 10 units along negative X,

@@ -72,28 +72,31 @@ static int check_map(const struct port_disc_image *image, const struct port_disc
 {
 	unsigned char header[PORT_MAP_HEADER], end[PORT_MAP_END];
 	char build[PORT_MAP_BUILD];
-	unsigned long length = 0, wanted = file->size < sizeof(end) ? file->size : sizeof(end), i = 0;
-	enum port_map_kind kind = PORT_MAP_NONE;
-	int read = read_image(image, file, 0, header, sizeof(header)) == (long)sizeof(header);
-	if (read && file->size >= sizeof(header))
-		kind = port_map_file_kind(header, &length, build);
-	if (kind == PORT_MAP_OF_OTHER_BUILD)
-	{
-		snprintf(why, size, "it is the disc of another build of the game (%s), whose maps this program cannot load.", build);
-		return -1;
-	}
-	if (kind == PORT_MAP_LOADS)
-	{
-		read = read_image(image, file, file->size - wanted, end, wanted) == (long)wanted;
-		while (read && i < wanted && end[i] == 0)
-			i++;
-	}
-	if (!read)
-		snprintf(why, size, "it cannot be read (%s in it): %s. " PORT_DISC_MAKE_AGAIN, file->name, strerror(errno));
-	else if (kind != PORT_MAP_LOADS || length != file->size || i == wanted)
-		snprintf(why, size, "it is damaged: %s in it is not whole. " PORT_DISC_MAKE_AGAIN, file->name);
+	unsigned long length = 0, wanted = file->size < sizeof(end) ? file->size : sizeof(end), i;
+	enum port_map_kind kind;
+	if (file->size < sizeof(header))
+		snprintf(why, size, "%s has an incomplete map header. " PORT_DISC_MAKE_AGAIN " (File size %lu bytes, header %d.)",
+			file->name, (unsigned long)file->size, PORT_MAP_HEADER);
+	else if (read_image(image, file, 0, header, sizeof(header)) != (long)sizeof(header))
+		snprintf(why, size, "the header of %s cannot be read. " PORT_DISC_MAKE_AGAIN, file->name);
+	else if ((kind = port_map_file_kind(header, &length, build)) == PORT_MAP_OF_OTHER_BUILD)
+		snprintf(why, size, "%s needs another build of the game. Choose a compatible Xbox disc image "
+			"(map build %s, supported build %s).", file->name, build, port_map_game_build);
+	else if (kind != PORT_MAP_LOADS)
+		snprintf(why, size, "%s has an invalid map header. " PORT_DISC_MAKE_AGAIN, file->name);
+	/* The copy and its checksum cover the full directory entry, while data_maps.c only checks through the declared end. */
+	else if (length != file->size)
+		snprintf(why, size, "the size of %s disagrees with its map header. " PORT_DISC_MAKE_AGAIN
+			" (Directory %lu bytes, header %lu.)", file->name, (unsigned long)file->size, length);
+	else if (read_image(image, file, file->size - wanted, end, wanted) != (long)wanted)
+		snprintf(why, size, "the end of %s cannot be read. " PORT_DISC_MAKE_AGAIN, file->name);
 	else
-		return 0;
+	{
+		for (i = 0; i < wanted; i++)
+			if (end[i])
+				return 0;
+		snprintf(why, size, "%s ends in empty data. " PORT_DISC_MAKE_AGAIN " (Last %lu bytes are zero.)", file->name, wanted);
+	}
 	return -1;
 }
 
@@ -113,18 +116,18 @@ int port_disc_image_check(const struct port_disc_image *image, char *why, size_t
 	for (i = 0; i < sizeof(needed) / sizeof(needed[0]); i++)
 		if (!port_disc_image_find(image, needed[i]))
 		{
-			snprintf(why, size, "it is not the disc of Halo 2 for the Xbox: %s is not in it.", needed[i]);
+			snprintf(why, size, "the image is missing %s. Choose a complete Halo 2 Xbox disc image.", needed[i]);
 			return -1;
 		}
 	if (maps <= PORT_DATA_NEEDED)
 	{
-		snprintf(why, size, "it has no level in it: only the maps of the menu and of what the levels share.");
+		snprintf(why, size, "the image has no level maps. Choose a complete Halo 2 Xbox disc image.");
 		return -1;
 	}
 	if (reach > image->length)
 	{
-		snprintf(why, size, "it is cut short: it has %.1f GB, and the game's files reach to %.1f GB. " PORT_DISC_MAKE_AGAIN,
-			GB(image->length), GB(reach));
+		snprintf(why, size, "it is cut short. " PORT_DISC_MAKE_AGAIN " (Image size %lld bytes, need at least %lld.)",
+			image->length, reach);
 		return -1;
 	}
 	for (i = 0; i < image->count; i++)
@@ -261,7 +264,7 @@ static int copy_bytes(struct copy *copy, const struct port_disc_image_file *file
 			most = file->size - at;
 		if (read_image(copy->image, file, at, copy->block, most) != (long)most)
 		{
-			snprintf(copy->why, copy->why_size, "The disc image cannot be read (%s in it). " PORT_DISC_MAKE_AGAIN, file->name);
+			snprintf(copy->why, copy->why_size, "Cannot read %s from the disc image. " PORT_DISC_MAKE_AGAIN, file->name);
 			return COPY_FAILED;
 		}
 		if (map && at == 0)
@@ -277,8 +280,8 @@ static int copy_bytes(struct copy *copy, const struct port_disc_image_file *file
 	}
 	if (sum == wanted)
 		return COPY_GOES_ON;
-	snprintf(copy->why, copy->why_size, "The disc image is damaged: what is in %s does not agree with that file's own checksum. "
-		PORT_DISC_MAKE_AGAIN, file->name);
+	snprintf(copy->why, copy->why_size, "%s does not match its checksum. The disc image may be damaged. " PORT_DISC_MAKE_AGAIN,
+		file->name);
 	return COPY_FAILED;
 }
 

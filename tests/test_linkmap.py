@@ -33,7 +33,8 @@ def test_symbols_and_static():
     names = {s.name: (s.va, s.section, s.static) for s in m.symbols}
     assert names['?checksum@@YIXPAKPBXJ@Z'] == (0x401000, 1, False)
     assert names['?build_table@@YIXPAK@Z'] == (0x401060, 1, True)
-    assert '___safe_se_handler_table' not in names  # section 0 is absolute, not code
+    assert names['?g_buffer@@3PAEA'] == (0x402008, 2, False)
+    assert '___safe_se_handler_table' not in names  # Section 0 denotes an absolute symbol outside the image sections.
 
 
 def test_fixups_each_line_starts_absolute_then_deltas():

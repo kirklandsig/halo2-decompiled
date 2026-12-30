@@ -1,10 +1,30 @@
 # The sound device
 
-[The game](../../src/sound/README.md#how-it-works) chooses recordings and reads their chunks.
-[`sound_stream_update`](../../src/sound/sound_stream_codecs.cpp) calls `Process` to send a packet to [`submit`](stream.c).
-The port mixes 48,000 frames per second, each with one 16-bit sample per speaker for two or six speakers.
+The game chooses recordings. The [port's mixer](#the-files) takes the place of the console's sound chip.
+It mixes 48,000 frames per second, each with one signed 16-bit sample per speaker for two or six speakers.
 
 ## How it works
+
+**A shot.** In [weapons.cpp](../../src/weapons/weapons.cpp), follow `weapon_barrel_take_shot` for a
+held weapon that does not cycle through muzzle markers (`cycles_markers` is clear).
+If the `_firing_effect_shot` entry names a sound, `weapon_play_effect` calls
+[`sound_play_on_node`](../../src/sound/sound_play_requests.cpp) on the unit holding the weapon.
+If it names an effect, [`effect_create_part`](../../src/effects/effect_instances.cpp) can play a sound.
+
+**A scripted line.** [`hs_command_speak`](../../src/scripts/hs_game_evaluators.cpp) gives the line's name
+to [`ai_dialogue_play_actor_line`](../../src/ai/speech/ai_dialogue_playback.cpp). It looks for the sound
+that matches the actor's voice. [`ai_play_sound_and_wait`](../../src/scripts/ai_script_commands.cpp) asks
+[`sound_impulse_slot_play_permutation`](../../src/sound/sound_impulse_playback.cpp) to play it at the unit's
+head and uses the duration to set the script's wait. A placement angle puts the sound around the listener instead.
+
+**Both sounds** reach `sound_play_from_object` and then [`sound_play_request`](../../src/sound/sound_play_requests.cpp).
+[`sound_play_with_effect`](../../src/sound/sound_effect_playback.cpp) calls `sound_playback_start`.
+Follow [the game's choice of recording, listener and voice](../../src/sound/README.md#how-it-works).
+For either sound, [`sound_voice_update_one_shot`](../../src/sound/sound_playback.cpp) prepares
+the channel and queues the first chunk of samples.
+[`sound_driver_end_frame`](../../src/sound/sound_driver_channels.cpp) calls
+[`sound_stream_update`](../../src/sound/sound_stream_codecs.cpp). The stream's `Process` hands a packet
+to [`submit`](stream.c). [Follow that packet to the speaker samples](docs/mixing.md#one-packet).
 
 **The mix.** One counter of output frames follows the PC's clock. With sound going to the speakers, a thread
 wakes every 10 ms by default, takes the device's lock and renders the frames due. The mixer calls each playing
@@ -21,11 +41,16 @@ system's sound library in pieces of up to 10 ms. By default the card plays about
 [From the mixer to the sound card](docs/output.md) explains how the queue covers short delays and what
 happens when it fills or runs dry.
 
-**When a packet ends.** The mixer records its completion. The game's next call to `DirectSoundDoWork` normally
-delivers the callback. [The device's clock](docs/output.md#the-devices-clock) explains who makes that call
-while the game waits for the graphics driver.
+**When a packet ends.** The game's next call to `DirectSoundDoWork` normally delivers the callback.
+[`sound_driver_stream_callback`](../../src/sound/sound_driver_channels.cpp) returns the chunk to the codec
+and can feed the stream again. See [who makes that call during a graphics wait](docs/output.md#the-devices-clock).
 
 ## The files
+
+The [game's driver](../../src/sound/sound_driver_initialization.cpp) calls `DirectSoundCreate`.
+[sound_device.h](../platform/sound_device.h) declares the calls. [device.c](device.c) opens the mixer.
+[effects.c](effects.c) keeps the settings the game reads and writes. The port does the sound processor's
+work in [reverb.c](reverb.c) for rooms and [distortion.c](distortion.c) for radio speech.
 
 | Subject | Files |
 | --- | --- |
@@ -56,11 +81,15 @@ but the tests'. `waits_game.cpp` is built like the game's own code so it can cal
 
 ## Build and test
 
-From the repository's root on Linux:
+From the repository's root on Linux, check the test scripts, count the game's calls or run the full
+sound tests. Only the last command runs 32-bit programs.
 
+    python3 port/sound/sound_checks_test.py
+    python3 port/sound/test.py --baseline
     python3 port/sound/test.py
 
-The Linux tests need `clang` for `i686-linux-gnu`, `clang++` for `i686-pc-windows-msvc-elf`, `llvm-nm`,
+The first command needs only Python. The baseline needs `clang` for `i686-linux-gnu`,
+`clang++` for `i686-pc-windows-msvc-elf` and `llvm-nm`. The full Linux tests also need
 GNU `objcopy` and the 32-bit C library. For the Windows tests install the Windows build's
 [tools](../docs/building.md) and [set up Wine](../link/docs/running.md#running-under-wine).
 With the tools but no usable Wine, the Windows tests build and say `not run`.
@@ -68,11 +97,11 @@ No sound card is needed. Stand-ins for the Linux and Windows libraries can play 
 On a full run check that all calls pass on the `calls:` line. Look for `0 failed` on the `Total` line and
 check which parts say `not run`. `build/port/sound/` holds `test.log`, `summary.txt` and the wave files.
 
-`--only WORD...` selects parts whose names contain any of the words, with capitals as shown. For example, `--only music`
-tests the music and `--only Windows` the Windows parts. `--only` skips the individual call checks in the
-first row below. Check that the parts you asked for appear in the summary. A word that matches nothing
-gives `0 checks passed, 0 failed`. Selecting `host outputs` also runs `mixer` to make the wave files the
-outputs use. `--baseline` counts the game's calls without building the device.
+`--only WORD...` selects parts whose names contain any of the words, with capitals as shown.
+For example, `--only music` tests the music. Selecting `host outputs`, even through `--only Windows`,
+also runs the Linux `mixer` to make wave files. `--only` skips the individual call checks in the first row.
+Check that the parts you asked for appear in the summary. A word that matches nothing gives
+`0 checks passed, 0 failed`. `--baseline` counts the game's calls without building the device.
 
 Five parts depend on the PC's clock. They are `host outputs`, `device clock`, `device order`, `six speakers`
 and `host speakers`. If one fails and a thread woke up at least 30 ms late, the test repeats that part alone,
@@ -103,7 +132,7 @@ music's decoder.
 | --- | --- |
 | [From the mixer to the sound card](docs/output.md) | [The device's clock](docs/output.md#the-devices-clock), [Six speakers](docs/output.md#six-speakers), [What the game may rely on](docs/output.md#what-the-game-may-rely-on) |
 | [How a sound is mixed](docs/mixing.md) | [What the port knows and what it chose](docs/mixing.md#what-the-port-knows-and-what-it-chose), [Samples and pitch](docs/mixing.md#samples-and-pitch), [Levels and the way to the speakers](docs/mixing.md#levels-and-the-way-to-the-speakers), [Placed sounds](docs/mixing.md#placed-sounds), [Filters, oscillators and envelopes](docs/mixing.md#filters-oscillators-and-envelopes), [Speech by radio](docs/mixing.md#speech-by-radio), [Rooms](docs/mixing.md#rooms), [What the mix costs](docs/mixing.md#what-the-mix-costs) |
-| [The game's music](docs/music.md) | the decoder on each system, the packages of each Linux release, why music may stop for a moment |
+| [The game's music](docs/music.md) | [music volume](docs/music.md#music-volume), the decoder on each system, Linux packages, why music may stop for a moment |
 | [Voices of other players](docs/voices.md) | the five calls the voice engine makes, how a talk is kept whole |
 
 The device's settings begin with `HALO2_PORT_SOUND_` and are in [Settings](../docs/settings.md).

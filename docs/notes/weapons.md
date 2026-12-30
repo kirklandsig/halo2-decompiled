@@ -15,6 +15,18 @@ The unit draws a weapon with `weapon_begin_draw(weapon_index, silent, immediate)
 always get the same value. They are set only when a silent switch puts the old weapon away
 at once.
 
+## A weapon in the map
+
+In [`s_loaded_scenario`](../../include/main/globals.h) the weapon placement count and address
+are at `0x90` and `0x94`. The palette has the same pair at `0x98` and `0x9c`.
+Each [`s_scenario_weapon_view`](../../src/weapons/weapons.cpp) takes `0x54` bytes.
+Its first two bytes select a [palette entry](../../include/maps/scenario_object_placement.h)
+of `0x28` bytes. Check that the index is nonnegative and below the palette count.
+
+Use the entry's `tag_index` at `0x04` to [look up the tag](../../src/maps/cache_tag_instances.cpp).
+The `weap` tag holds the [shared definition](../../include/weapons/weapon_definition.h).
+The placement supplies the starting rounds. See the [C example](../USING_THE_SOURCE.md).
+
 ## Paying for the shot
 
 `weapon_barrel_take_shot` starts with `rounds_per_shot` for one shot. Each whole extra

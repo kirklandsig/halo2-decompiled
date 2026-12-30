@@ -1,4 +1,4 @@
-/* The allocator of the game state (0x123d40 and 0x123d80).
+/* Allocate game state memory and update the allocation size checksum (0x123d40 and 0x123d80).
 
    In the original, functions compiled for speed have game_state_reserve_block inline, and functions compiled for size
    call it. The two files of callers rebuild both kinds:
@@ -20,8 +20,11 @@
      the original does not have.
    - The size is added to the checksum from a local. With the argument's own address it would stay on the stack, where
      the original passes it in a register.
-   - game_state_malloc_aligned is one instruction away from the original here: it adds two registers in the other order.
-     src/saves/game_state_memory.cpp has the form that matches. */
+   - Both functions ignore name and type. They remain in the decorated names, but link-time code generation
+     drops them from the calls.
+   - game_state_malloc_aligned repeats game_state_reserve_block inline to show a one-instruction difference.
+     It adds two registers in the opposite order. Calling game_state_reserve_block as in src/saves/game_state_memory.cpp
+     gives the original bytes. */
 
 #include "game_state_memory.h"
 

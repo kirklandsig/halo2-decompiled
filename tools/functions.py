@@ -1,13 +1,14 @@
 """Discover function boundaries, calls and jump tables in XBE code.
 
-inventory.py calls discover for each code section. disasm.py uses the switch
-table decoder and d3d_call_audit.py uses body_calls to check direct calls.
+Start with discover() near the bottom. inventory.py calls it for each code
+section. disasm.py uses CodeSlice, is_switch_jump() and switch_tables()
+to list switch tables. d3d_call_audit.py uses body_calls() for direct calls.
 Run python tools/functions.py FILE to count functions, bytes and jump tables
 in the XBE's .text section.
 """
+import argparse
 import bisect
 import struct
-import sys
 from dataclasses import dataclass, field
 
 from capstone import CS_ARCH_X86, CS_MODE_32, Cs
@@ -52,12 +53,13 @@ def is_filler(ins):
     return False
 
 
-class _Code:
-    def __init__(self, section, data):
-        self.section = section
+class CodeSlice:
+    """Read and decode a function or section by virtual address."""
+
+    def __init__(self, data, va):
         self.bytes = data
-        self.lo = self.section.va
-        self.hi = self.section.va + len(self.bytes)
+        self.lo = va
+        self.hi = va + len(data)
         self.md = Cs(CS_ARCH_X86, CS_MODE_32)
         self.md.detail = True
         self.never = set()  # functions found never to return (see _never_return)
@@ -117,13 +119,13 @@ def _bound_check(code, block):
     return (bound if 0 < bound <= MAX_TABLE else None), index
 
 
-def _entries(code, table, valid, limit=MAX_TABLE):
-    """Count up to limit consecutive four-byte case addresses at table.
+def _entries(code, table, valid):
+    """Count up to MAX_TABLE consecutive four-byte case addresses at table.
     Stop at an invalid address or a pointer into the table read so far.
     Retail switches without a bound check can have null entries for unused
     index values, so those entries count too."""
     n = 0
-    while n < limit:
+    while n < MAX_TABLE:
         t = code.dword(table + 4 * n)
         if t is None or (t != 0 and (not valid(t) or table <= t < table + 4 * (n + 1))):
             break
@@ -171,7 +173,7 @@ def switch_tables(code, block, jump, valid):
                 index_count = _index_table(code, table + 4 * label_count, label_count, index_bound)
                 if index_count and index < table + 4 * label_count + index_count:
                     return [(table, 4, label_count), (table + 4 * label_count, 1, index_count)]
-    elif bound and _entries(code, table, valid, bound) == bound:
+    elif bound and labels >= bound:
         return [(table, 4, bound)]
     # Fall back to the label scan. An all-null table gives no evidence of a switch.
     if any(code.dword(table + 4 * k) for k in range(labels)):
@@ -191,8 +193,12 @@ def _trace(code, start, starts):
         return code.inside(va) and 0 <= va - start <= MAX_BODY
 
     def tail(target):
-        """Whether a jmp to target leaves the function: 'padded' when only the
-        byte before target (0xCC) says so."""
+        """Identify a direct tail call to another function in starts or this section.
+
+        Return 'padded' if only a preceding int3 (0xCC) suggests a tail
+        call. An unknown target outside the section returns False so
+        _follow_jump records an untraceable exit.
+        """
         if target == start:
             return False
         if target in starts:
@@ -224,8 +230,7 @@ def body_calls(data, va):
     """Trace one function whose data begins at va. Return a set of
     (offset in data, absolute target address) for reachable five-byte
     calls encoded as E8 followed by a four-byte relative displacement."""
-    section = Section('', va, len(data), 0, len(data), 0)
-    fn = _trace(_Code(section, data), va, set())
+    fn = _trace(CodeSlice(data, va), va, set())
     return {(site - va, target) for site, target, kind in fn.sites
             if kind == 'call' and fn.code[site] == 5 and data[site - va] == 0xe8}
 
@@ -239,7 +244,7 @@ def is_switch_jump(code, op):
 def _follow_jump(code, fn, work, near, tail, padded, block):
     """Classify the jmp ending block. Queue local targets in work and record
     tail calls, switch tables or an untraceable exit in fn. near tests case
-    labels and tail identifies direct jumps that leave the function."""
+    labels and tail identifies direct tail calls in starts or this section."""
     ins = block[-1]
     va, op = ins.address, ins.operands[0]
     if op.type == x86.X86_OP_IMM:
@@ -329,12 +334,12 @@ def _merge_tables(fn):
     fn.tables = sorted(tables)
 
 
-def _pointer_starts(image, code):
+def _pointer_starts(image, section, code):
     """Return possible function starts referenced by four-byte words in
     every section except the one being traced."""
     found = set()
     for s in image.sections:
-        if s is code.section:
+        if s is section:
             continue
         data = image.section_bytes(s)
         for o in range(0, len(data) - 3, 4):
@@ -358,7 +363,7 @@ def _sweep_starts(code):
                 calls.add(v)
         elif mnemonic in ('push', 'mov') and op_str.split(', ')[-1].startswith('0x'):
             v = int(op_str.split(', ')[-1], 16)
-            if code.inside(v) and code.boundary(v) and v % 16 == 0:
+            if code.inside(v) and v % 16 == 0:
                 immediates.add(v)
             if mnemonic == 'push' and code.inside(v):
                 pushes[va] = v
@@ -559,7 +564,7 @@ def _trace_guesses(code, weak, pushes, starts, functions, rejected):
 
     def fill_gaps():
         while pending := _gaps(code, functions, gap_memo) - functions.keys() - rejected:
-            for start in sorted(pending - functions.keys()):
+            for start in sorted(pending):
                 guess(start)
     fill_gaps()
     slots = {}
@@ -582,18 +587,19 @@ def _trace_guesses(code, weak, pushes, starts, functions, rejected):
         found = _argument_starts(code, pushes, slots, functions) - functions.keys() - rejected
         if not bogus and not found:
             break
-        for start in sorted(found - functions.keys()):
+        for start in sorted(found):
             guess(start)
         fill_gaps()
     return gap_memo
 
 
-def discover(image, seeds=(), text='.text', not_starts=frozenset()):
+def discover(image, seeds=(), section='.text', not_starts=frozenset()):
     """Return {start: Function} for one code section, selected by name or Section.
     seeds supplies known starts. not_starts excludes addresses from the initial
     traces and guesses. The final gap search does not consult that exclusion."""
-    section = text if isinstance(text, Section) else image.section(text)
-    code = _Code(section, image.section_bytes(section))
+    if not isinstance(section, Section):
+        section = image.section(section)
+    code = CodeSlice(image.section_bytes(section), section.va)
     # Trace the entry, seeds and direct call targets first (strong starts).
     # Pointers from other sections and push/mov immediates give weak starts.
     # Ignore a weak start already covered by an accepted trace.
@@ -601,7 +607,7 @@ def discover(image, seeds=(), text='.text', not_starts=frozenset()):
     rejected = set(not_starts)  # _trace_guesses adds guesses that split instructions
     # Filter filler from call targets and pointer candidates. Trust the entry and seeds.
     strong = ({s for s in {image.entry} | set(seeds) if code.inside(s)} | _real(code, calls)) - rejected
-    weak = _real(code, immediates | _pointer_starts(image, code)) - rejected
+    weak = _real(code, immediates | _pointer_starts(image, section, code)) - rejected
     starts, functions = set(), {}
     _trace_all(code, set(strong), starts, functions, rejected)
     gap_memo = _trace_guesses(code, weak, pushes, starts, functions, rejected)
@@ -618,9 +624,10 @@ def discover(image, seeds=(), text='.text', not_starts=frozenset()):
 
 
 def main():
-    if len(sys.argv) != 2:
-        sys.exit('usage: python tools/functions.py <default.xbe>')
-    found = discover(load(sys.argv[1]))
+    ap = argparse.ArgumentParser(description="Count functions, bytes and jump tables in an XBE's .text section.")
+    ap.add_argument('xbe', help='path to the Xbox executable')
+    args = ap.parse_args()
+    found = discover(load(args.xbe))
     total = sum(f.end - f.start for f in found.values())
     tables = sum(len(f.tables) for f in found.values())
     print(f'{len(found)} functions, {total} bytes, {tables} jump tables')

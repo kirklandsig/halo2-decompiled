@@ -33,6 +33,7 @@ def constraint_with_references(seed):
     put(data, B + 6, 'H', 1 + (seed >> 2 & 1))
     put(data, ENTITY_TABLE, 'I', DELETE)
     put(data, ALLOCATOR, 'I', MEMORY_TABLE)
+    # Allocator vtable slot 5 (+0x14) is release_block.
     put(data, MEMORY_TABLE + 0x14, 'I', RELEASE)
     return data, first, second
 
@@ -101,10 +102,11 @@ def test_constraint_reference_teardown(solver_images, derived):
             uc.mem_write(0x480118 if original else address(symbols, 'g_physlib_memory_allocator'), struct.pack('<I', ALLOCATOR))
             uc.mem_write(0x48011c if original else address(symbols, 'g_physlib_object_name_registry'), struct.pack('<I', REGISTRY))
             heap = bytearray(execute(uc, 0x31c000 if original else constructor, data, [], OBJECT))
+            # Store body_a and body_b at +0xc in the constraint.
             put(heap, OBJECT + 0xc, 'II', first, second)
             if derived:
                 # For IDs, points and properties, a set capacity sign bit prevents release.
-                for i, (offset, width) in enumerate([(0x20, 1), (0x34, 32), (0x90, 28)]):
+                for i, offset in enumerate((0x20, 0x34, 0x90)):
                     put(heap, OBJECT + offset, 'III', HEAP + 0x6000 + i * 0x1000, 0,
                         (seed + 1) | (0x80000000 if seed & (1 << i) else 0))
             calls = []

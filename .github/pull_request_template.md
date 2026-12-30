@@ -1,8 +1,14 @@
 ## What this changes
 
-<!-- The functions or files involved, what matches and what is near, and any
-change outside your own files (shared headers, stubs, other files' flags).
-In a draft, name the files you are taking. -->
+<!-- In a draft, name the files you are taking and your goal. Later, how to see
+the fault, the result after your change, and any change outside your own files
+(shared headers, stubs, other files' flags). -->
+
+## Checks
+
+<!-- The commands you ran, their results, and what you could not run. For port
+code name the system and the folder's tests. For game code give the match
+results, or ask for a byte comparison if you could not run it. -->
 
 ## Provenance
 

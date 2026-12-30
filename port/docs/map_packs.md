@@ -40,28 +40,30 @@ On Android follow [Add map packs](../android/docs/playing.md#add-map-packs). On 
 3. Start the game and open the map list of a custom game. Look for each map in the pack.
    If one is missing, see below.
 
-- **In a system link match everybody needs the same pack** and a build that reads map packs.
-  The folders' names may differ. While one PC lacks the pack, no match on its maps starts, and that PC's lobby
-  says "You failed to load the map".
-- **No map of your packs is in the list, and the menu says nothing:** the folder `content` is probably in a
-  place where the game does not look. After the game the text window on Windows and a message on Linux
-  name the right place if you put it beside the program, inside `maps`, or beside `d` in the folder of
-  your saves. The PC check does so before the game.
-- **The menu says that downloaded content is damaged** when one of the folders gives no map at all, when a damaged
-  list (`patch.lvl` or `patch_v3.lvl`) costs it one, or when `patch_v3.lvl` names a map whose file is missing. The
-  other maps can still be played. After the game the text window on Windows and a message on Linux
-  say which pack it is, what is wrong with it and what to do. [The PC check](trouble.md) says the
-  same before the first game.
-- **You read that one of a pack's maps is not in the menu:** the port could not read the map's
-  menu entry from any file in the pack. Copying the pack again will hardly help. The pack's other maps can be played. Please send
-  [a report](trouble.md): it has the numbers that can help the port to learn the form.
-- **A map is missing from the list** though the log calls it good. Check whether the log says
-  the menu has no place left or hides the map until one of the players signed in has finished
-  the campaign's last level. A second copy of the same map is also left out.
-- **The match does not begin, or ends at once:** the map may be made for another version of the game. This is the
-  disc's version, and it loads only maps made for it. The lines after a game and the PC check say so too. Please tell [the testers'
-  issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316) how it went, with
-  [`report.txt`](trouble.md). The report leaves out the names of your packs and maps.
+## If a map is missing or a match will not start
+
+Look for **`map packs: fault:`** in the log. On Windows the text window shows the
+fault after the game. Linux and Android also show it after play. On a PC you can
+run [the PC check](trouble.md) before starting the game.
+
+Each fault gives a pack number and one thing to try. Find that number in the
+details to see which list or map failed. The local log gives the folder after
+`The folder:`. A [report](trouble.md) leaves out the folder. For example,
+`pack 7, patch.lvl` means the list in the seventh pack. `Map file 1` means the
+first `.map` file in that folder in name order, ignoring case and skipping names
+that start with a dot. `map 70014` is the number the game uses for that map.
+
+| What happened | What to do |
+| --- | --- |
+| No maps appear and the menu says nothing | Check the location of `content` above. If the log says the pack is too deep, move the folder that holds the list directly into `content`. Unpack archives first. |
+| The menu says downloaded content is damaged | Find the fault for each pack. Other maps may still work. Copy missing or damaged files from the same pack, keeping the original names. Either list can work on its own. |
+| The game does not recognize the list or cannot read a menu entry | Send a [report](trouble.md) so testers can check the format. If only one entry failed, try another map. To set the pack aside, move its folder out of `content`. |
+| A good map is missing | Check the details for a duplicate map number, a full menu or a hidden map. Keep one copy, move unused packs out of `content` or sign in a player who has finished the last campaign level, as appropriate. |
+| A listed map will not start | Check the details for a missing file, a different game version or a shared file such as `shared.map`. Restore missing shared files from your disc. If the pack requires another version, choose another map. |
+| A system link lobby says “You failed to load the map” | Check that everyone has the same pack and a build that reads packs. The folder names can differ. |
+
+Please tell [the testers](https://github.com/kirklandsig/halo2-decompiled/issues/2316)
+how it went. Attach `report.txt` and keep the local log private.
 
 ## How the port reads them
 
@@ -107,20 +109,18 @@ The search downloads nothing and leaves the packs untouched.
   Linux and both PC checks show these lines. The checks have them from the program's look at the
   player's files (`HALO2_PORT_DATA_CHECK`). Last come the details, a line for each pack, for each
   record and for whatever else is in the pack's file. The next searches write all this again only when
-  something has changed:
+  something has changed. This report shows why a listed map cannot start.
 
-      port runtime: map packs: 1 found with 2 maps, 1 of them good.
-      port runtime: map packs: fault: pack 1: one of its maps goes with other shared map files than the ones in your maps folder, and no match on it can begin. Take the pack out, or play its other maps. The folder: ...
-      port runtime: map packs: pack 1: patch_v3.lvl has 370680 bytes (2 records and 0 bytes), patch.lvl has 185340; 2 map files. The folder: ...
-      port runtime: map packs: pack 1, byte 0: type 2, kind 1, sum right, map 70001. Its file has 52428800 bytes, version 8, this game's build, goes with the shared files here. The menu lists it.
-      port runtime: map packs: pack 1, byte 185340: type 2, kind 1, sum right, map 70002. Its file has 44040192 bytes, version 8, this game's build, needs a shared.map 204 days newer than the one here. The menu lists it. No match on it can begin.
+  ```text
+  port runtime: map packs: fault: pack 7: a map needs shared files that are missing, unreadable or from a different disc. Choose another map or restore the shared files from your disc.
+  port runtime: map packs: pack 7: patch.lvl has 185340 bytes (space for 1 record and 0 extra bytes), there is no patch_v3.lvl; 1 map file.
+  port runtime: map packs: pack 7, patch.lvl: valid record (byte 0, type 2, kind 1, map 70014). Map file 1. File size 4096 bytes. Map version 8. Game build matches. The required shared.map is 2 days newer than your copy. The menu lists it. You cannot start a match on this map.
+  ```
 
-  A file that holds something else says so: `byte 0: 371320 bytes are no record: type 2, kind 1, sum right for 185660
-  bytes` would be one with longer records. The menu lists a map with a fault of its own all the same, as on the console, if a
-  record of the pack names it. Its lobby then says that the map could not be loaded, or the match ends as it begins.
-  The search checks the map's header and file size. It does not check the whole map's
-  checksum, so a map called good can still be damaged. Such a map [has its own line in the
-  log](../link/docs/first_start.md#what-the-program-says-of-the-games-data) once the game has given it up.
+  A valid record lets the menu list a map even when the map itself cannot load.
+  The search checks the map's header and size. Damage elsewhere can still stop a
+  match. If the game gives up reading the map, look for a
+  [game data line](../link/docs/first_start.md#what-the-program-says-of-the-games-data).
 
   The `fault` lines and the details have 16,384 bytes of log space each. The first line says how many lines
   were left out. The Android app keeps the pack lines apart from its short log (`port_app_keep`).
@@ -151,7 +151,7 @@ It tries the map's own file first.
    220 by 207 points of four bytes. The picture may stand in one of the shared map files, if the map goes with it.
 2. **The map's part of `patch_v3.lvl`** (`port_record_of_entry`). The runtime tries this only if the
    first scan of `patch_v3.lvl` found no records and reported an unknown format. It looks for the map's
-   file name and checks that the map's number lies 256 bytes after the start of its path.
+   file name in a 256-byte path field. The next field must contain the map number.
    The distance to the nearest other path gives the entry length. With only one path the runtime
    measures to the end of the file. The length must be 185,328 to 185,392 bytes. All other paths
    found must lie a whole number of entries away. The file may have up to 64 bytes left over.
@@ -161,23 +161,32 @@ The game gets the record in the place of `patch.lvl`'s bytes (`port_map_pack_mad
 that it wants. Nothing is written to the disk. A map that no match can begin on, or for which neither way
 holds, is left out, and the log says which check failed.
 
-The log also has the numbers that can settle the form of `patch_v3.lvl`:
+Here the game can use both maps. The first gets its menu entry from `patch.lvl`
+and the second from the map file. A failed checksum in the first scan of
+`patch_v3.lvl` alone does not mean the pack failed.
 
-    port runtime: map packs: pack 1, byte 0: 370696 bytes are no record: type 3, kind 3, sum wrong.
-    port runtime: map packs: pack 1: patch_v3.lvl gives no map that can be used: patch.lvl has 185340 bytes (1 records and 0 bytes).
-    port runtime: map packs: pack 1, patch.lvl, byte 0: type 2, kind 1, sum right, map 70001. Its file has ...
-    port runtime: map packs: pack 1, patch_v3.lvl: its first numbers are 3, 2217943569, 3, letters.
-    port runtime: map packs: pack 1, map file 1: its path begins at byte 12 of patch_v3.lvl, its number stands 256 bytes behind that.
-    port runtime: map packs: pack 1, map file 2: its path begins at byte 185356 of patch_v3.lvl, its number stands 256 bytes behind that.
-    port runtime: map packs: pack 1, map file 2: no record names it. Its file has ... What it says of itself makes the record of map 70002. From its name on, 185064 of 185064 bytes are the same in patch_v3.lvl. The menu lists it.
+```text
+port runtime: map packs: pack 1, patch_v3.lvl: skipped data outside standard records (byte 0, 370696 bytes). No matching checksum (type 3, kind 3).
+port runtime: map packs: pack 1: no usable map record in patch_v3.lvl. Checking the other list. patch.lvl has 185340 bytes (space for 1 record and 0 extra bytes).
+port runtime: map packs: pack 1, patch.lvl: valid record (byte 0, type 2, kind 1, map 72000). Map file 1. File size 192640 bytes. Map version 8. Game build matches. Shared files match. The menu lists it.
+port runtime: map packs: pack 1, patch_v3.lvl: first numbers: 3, 2217943569, 3, 3.
+port runtime: map packs: pack 1, map file 1, patch_v3.lvl: file name and map number match (path at byte 24, map number at byte 280, offset 256).
+port runtime: map packs: pack 1, map file 2, patch_v3.lvl: file name and map number match (path at byte 185368, map number at byte 185624, offset 256).
+port runtime: map packs: pack 1, map file 2: no standard record lists this file. File size 192640 bytes. Map version 8. Game build matches. Shared files match. Used the map file for the menu entry (map 72001). Compared menu data with patch_v3.lvl (0 of 185064 bytes match from the start). The menu lists it.
+```
 
-- `sum right for N bytes` gives the first length for which the checksum agrees. If none agrees
-  from the start of the block, the runtime tries again after the first 8 bytes and reports
-  a match as `for N bytes behind the first 8`.
-- The map files have numbers in the order of their names. Four bytes that are letters are called so, and neither a
-  word of the file nor a map's name is in the log.
-- The last line tells up to which byte the map's part of `patch_v3.lvl` is what the map says of itself. The number is less than 185064
-  where a later file has something else in between, or where its words or its picture are others.
+- Byte positions start at zero in the named list. In the second entry above the
+  path starts at byte 185368 and the map number at byte 185624. The offset is
+  their difference. The log replaces four printable characters with `letters`.
+- `space for` gives the number of standard records that could fit in the file.
+  Count the `valid record` lines to see how many the search actually found.
+- For an unrecognized block the log gives the first length whose checksum
+  matches. If none matches from the start of the block, the port tries the data
+  without the eight-byte header. For example, `Checksum matches without the header
+  (type 3, kind 3, start byte 8, length 926720 bytes).`
+- The last line counts consecutive matching bytes starting with the first name.
+  The comparison stops at the first difference. A zero here means even the
+  first byte differs. The menu entry still came from the map file.
 
 `python3 port/menus/packs.py` plays packs made from the player's own maps, good and bad ones, from the menu to a match
 and back ([its cases](../menus/docs/paths.md#map-packs)).

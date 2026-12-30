@@ -19,7 +19,9 @@ import pytest
 pytest.importorskip('unicorn')
 from unicorn import UC_HOOK_CODE, UcError
 from unicorn import x86_const as r
-from test_solver_rows import HEAP, STACK, STOP, symbol, solver_images  # noqa: F401
+from test_overlap_updates import WorldCall
+from test_constraint_families import put, put_scratch_stack
+from test_solver_rows import HEAP, STOP, symbol, solver_images  # noqa: F401
 
 SEARCH, WORLD, STATE, INPUT = [HEAP + x for x in (0, 0x100, 0x400, 0x500)]
 PAIRS, MEMBERS, BODIES, MOTIONS = [HEAP + x for x in (0x600, 0x1000, 0x2000, 0x3000)]
@@ -27,53 +29,56 @@ COLLECTORS, HANDLERS, TABLES, MEMORY = [HEAP + x for x in (0x4000, 0x4400, 0x480
 BLOCK, TIMERS = HEAP + 0x6000, HEAP + 0xa000
 COLLECT, HANDLE, MOVE, ALLOCATE, RELEASE = [STOP + x for x in (0x10, 0x20, 0x30, 0x40, 0x50)]
 
+REJECTION_STATE = STATE + 12
+THRESHOLD = STATE + 16
+REJECTED = 0
+NOT_REJECTED = 7  # A nonzero test value distinct from the normal reset state of 2.
 
-def initial(seed, overflow, mutate, difficult):
-    """Return the seeded heap and signed pair count.
+
+def initial(seed, overflow, difficult):
+    """Return a seeded heap with a signed pair count.
 
     overflow leaves no free allocator stack space. difficult substitutes
-    extreme separation tolerances. The allocation hook handles mutate.
+    extreme separation tolerances.
     """
     data = bytearray(b'\xcd' * 65536)
-    def put(at, fmt, *values):
-        struct.pack_into('<' + fmt, data, at - HEAP, *values)
-    put(SEARCH + 0x20, 'I', WORLD)
+    put(data, SEARCH + 0x20, 'I', WORLD)
     count = [-1, 0, 1, 2, 4, 6][seed % 6]
-    put(SEARCH + 0x68, 'Ii', PAIRS, count)
+    put(data, SEARCH + 0x68, 'Ii', PAIRS, count)
     # Base separation tolerance, increment per search step and minimum time step.
-    put(WORLD + 0x244, '3f', [-0.25, 0, 0.125, 0.5][seed % 4],
+    put(data, WORLD + 0x244, '3f', [-0.25, 0, 0.125, 0.5][seed % 4],
         [0, 0.125, 0.25, -0.125][seed // 4 % 4], [0.03125, 0.125, 1][seed % 3])
-    put(WORLD + 0x254, 'I', STATE)
+    put(data, WORLD + 0x254, 'I', STATE)
     if difficult:
-        put(WORLD + 0x244, 'f', [math.nan, math.inf, -math.inf, -0.0, 1e-30, 1e30][seed % 6])
-    put(STATE + 12, 'If', 7, 123.5)
-    put(INPUT + 16, 'I', 0x12340000 + seed)
-    put(TABLES + 16, 'I', COLLECT)
-    put(TABLES + 0x40 + 12, 'I', HANDLE)
-    put(TABLES + 0x80 + 29 * 4, 'I', MOVE)
-    put(TABLES + 0x100 + 9 * 4, '2I', ALLOCATE, RELEASE)
-    put(MEMORY, '6I', TABLES + 0x100, 0, BLOCK, 0 if overflow else 8192,
-        0, BLOCK if overflow else BLOCK + 8192)
+        put(data, WORLD + 0x244, 'f', [math.nan, math.inf, -math.inf, -0.0, 1e-30, 1e30][seed % 6])
+    put(data, REJECTION_STATE, 'I', NOT_REJECTED)
+    put(data, THRESHOLD, 'f', 123.5)
+    put(data, INPUT + 16, 'I', 0x12340000 + seed)
+    put(data, TABLES + 16, 'I', COLLECT)
+    put(data, TABLES + 0x40 + 12, 'I', HANDLE)
+    put(data, TABLES + 0x80 + 29 * 4, 'I', MOVE)
+    put(data, TABLES + 0x100 + 9 * 4, '2I', ALLOCATE, RELEASE)
+    put_scratch_stack(data, MEMORY, TABLES + 0x100, BLOCK, 8192, overflow)
     for index in range(6):
         member_a, member_b = MEMBERS + index * 0x80 + 0x10, MEMBERS + index * 0x80 + 0x50
         collector = COLLECTORS + index * 32
         # A null collector skips the pair. Negative search steps bypass bisection.
         # Of those, only -2 can restart the search after a zero-tolerance test.
-        put(PAIRS + index * 16, '3Ii', member_a, member_b,
+        put(data, PAIRS + index * 16, '3Ii', member_a, member_b,
             0 if (seed + index) % 7 == 0 else collector, [-3, -2, -1, 0, 1, 3][(seed + index) % 6])
-        put(collector, '3I', TABLES, index, HANDLERS + index * 16)
-        put(HANDLERS + index * 16, 'I', TABLES + 0x40)
+        put(data, collector, '3I', TABLES, index, HANDLERS + index * 16)
+        put(data, HANDLERS + index * 16, 'I', TABLES + 0x40)
         for side, member in enumerate((member_a, member_b)):
             body = BODIES + (index * 2 + side) * 0x80
             motion = MOTIONS + (index * 2 + side) * 0x100
-            put(member + 16, 'I', body)
-            put(body + 0x3c, 'I', motion)
-            put(motion, 'I', TABLES + 0x80)
-            put(motion + 0x7c, 'f', [0, 0.25, 0.5, 1.0][(seed + side * (1 + seed % 3)) % 4])
-    return bytes(data), count
+            put(data, member + 16, 'I', body)
+            put(data, body + 0x3c, 'I', motion)
+            put(data, motion, 'I', TABLES + 0x80)
+            put(data, motion + 0x7c, 'f', [0, 0.25, 0.5, 1.0][(seed + side * (1 + seed % 3)) % 4])
+    return bytes(data)
 
 
-class Run:
+class Run(WorldCall):
     """One image's search with seeded callbacks and a log of helper calls and timer marks."""
     def __init__(self, machine, entry, globals_, helpers, seed, precision, overflow, mutate, difficult):
         self.uc, self.entry, self.globals = machine, entry, globals_
@@ -82,7 +87,7 @@ class Run:
         self.helper_calls = {name: 0 for name in helpers.values()}
         self.events, self.timers, self.calls = [], [], [0] * 6
         self.moves = 0
-        data, self.count = initial(seed, overflow, mutate, difficult)
+        data = initial(seed, overflow, difficult)
         machine.mem_write(HEAP, data)
         try:
             machine.mem_map(0, 4096)
@@ -94,20 +99,6 @@ class Run:
         for at, value in zip(globals_, (MEMORY, TIMERS, TIMERS + [0, 1, 12, 13, 24, 48][seed % 6])):
             machine.mem_write(at, struct.pack('<I', value))
         self.hook_id = machine.hook_add(UC_HOOK_CODE, self.hook)
-
-    def words(self, at, count=1):
-        return struct.unpack('<' + 'I' * count, self.uc.mem_read(at, count * 4))
-
-    def put(self, at, fmt, *values):
-        self.uc.mem_write(at, struct.pack('<' + fmt, *values))
-
-    def done(self, sp, cleanup, value=0xabcdef01):
-        """Return from a hooked call with EAX set to value. cleanup counts argument bytes."""
-        for register, val in [(r.UC_X86_REG_EAX, value), (r.UC_X86_REG_ECX, 0xdead1234),
-                              (r.UC_X86_REG_EDX, 0xbeef5678)]:
-            self.uc.reg_write(register, val)
-        self.uc.reg_write(r.UC_X86_REG_EIP, self.words(sp)[0])
-        self.uc.reg_write(r.UC_X86_REG_ESP, sp + 4 + cleanup)
 
     def record_timer(self, uc, pc):
         mark = self.words(self.globals[1])[0]
@@ -131,7 +122,7 @@ class Run:
         assert block == BLOCK
         if pc == COLLECT:
             assert count == 0
-            tolerance_bits = self.words(STATE + 16)[0]
+            tolerance_bits = self.words(THRESHOLD)[0]
             tolerance = struct.unpack('<f', struct.pack('<I', tolerance_bits))[0]
             iteration = self.calls[index]
             self.calls[index] += 1
@@ -144,7 +135,7 @@ class Run:
                 uc.mem_write(block + n * 48, payload)
                 self.put(block + n * 48 + 12, 'f', distance)
             if self.seed % 13 == 0:
-                self.put(STATE + 12, 'I', 0)
+                self.put(REJECTION_STATE, 'I', REJECTED)
             # Clearing the count during collection must leave the current loop bound intact.
             if self.seed % 11 == 0:
                 self.put(SEARCH + 0x6c, 'I', 0)
@@ -178,8 +169,7 @@ class Run:
             self.events.append(('allocate', 3072))
             # The search reads the pair count after allocating the contact array.
             if self.mutate:
-                self.count = (self.seed + 3) % 7
-                self.put(SEARCH + 0x6c, 'i', self.count)
+                self.put(SEARCH + 0x6c, 'i', (self.seed + 3) % 7)
             self.done(sp, 4, BLOCK)
         elif pc == RELEASE:
             assert self.overflow and this == MEMORY
@@ -198,26 +188,14 @@ class Run:
             self.process_pair(uc, pc, sp, this)
 
     def run(self):
-        """Check the calling convention and allocator state after the search.
+        """Run the contact time search and check the calling convention and allocator state.
 
         Return the heap, callback log, timer marks, final timer cursor,
         motion count and helper call counts for comparison with the other image.
         """
         uc = self.uc
-        sp = STACK + 0x8000 + (self.seed % 4) * 4
-        uc.mem_write(STACK, b'\xcc' * 65536)
         self.put(0, 'I', 0xffffffff)
-        self.put(sp, '2I', STOP, INPUT)
-        preserved = {r.UC_X86_REG_EBX: 0x11223344, r.UC_X86_REG_ESI: 0x22334455,
-                     r.UC_X86_REG_EDI: 0x33445566, r.UC_X86_REG_EBP: 0x44556677}
-        for register, value in preserved.items():
-            uc.reg_write(register, value)
-        for register, value in [(r.UC_X86_REG_ESP, sp), (r.UC_X86_REG_ECX, SEARCH),
-                                (r.UC_X86_REG_EAX, 0), (r.UC_X86_REG_EDX, 0),
-                                (r.UC_X86_REG_EFLAGS, 2), (r.UC_X86_REG_FPCW, self.precision),
-                                (r.UC_X86_REG_FPTAG, 0xffff), (r.UC_X86_REG_FPSW, 0),
-                                (r.UC_X86_REG_MXCSR, 0x1f80)]:
-            uc.reg_write(register, value)
+        sp, preserved = self.prepare_call(SEARCH, INPUT)
         try:
             uc.emu_start(self.entry, STOP, count=200000)
             assert uc.reg_read(r.UC_X86_REG_EIP) == STOP

@@ -43,6 +43,7 @@ choose `msvc-elf`. The target named `linux` tries the host's own layout for comp
     python3 port/probe.py --compiler clang                  # the port's compiler, for Windows
     python3 port/probe.py --compiler clang --target linux   # the host's own layout
     python3 port/probe.py --compiler clang --target arm     # 32-bit ARM ("Another processor")
+    python3 port/probe.py --compiler clang --target arm64-32 --objects --tag probe-arm64
     python3 port/probe.py --compiler clang --target msvc-elf --objects  # the port's compiler, for Linux, to objects
 
 The probe prints how many files compile and groups the failures by their first error. Look in
@@ -70,7 +71,8 @@ To check both PC targets all the way to objects and keep both reports, run:
 
 With the host's layout, expect size checks to fail. GCC also rejects Microsoft's assembly
 and some explicit constructor calls. On [ARM](arm.md), use `--as-written` to see which files
-need the assembly replacements.
+need the assembly replacements. For [64-bit ARM Linux](arm.md#64-bit-arm-linux) use
+`arm64-32`. The `arm64` target measures which records break with eight-byte pointers.
 
 ## What each compiler does with Microsoft's rules
 

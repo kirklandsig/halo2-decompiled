@@ -12,6 +12,8 @@ from global_names import global_address
 from linkmap import SCALAR, SCALAR_SIZES, STRING_LITERAL, decode_number, plain_name
 
 ADDRESSED_FUNCTION = re.compile(r'function_([0-9a-fA-F]{5,8})')
+# MSVC encodes a reference variable with storage class 0-4, reference
+# type A and qualifier A-D.
 REFERENCE = re.compile(r'@@[0-4]A[A-D]')
 DATA_LIMIT = 0x4000  # maximum extent to attribute to one name when the map omits local objects
 

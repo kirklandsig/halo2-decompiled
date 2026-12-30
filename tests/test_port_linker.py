@@ -238,17 +238,29 @@ def test_compiler_record(tmp_path):
     data = linux_names.Candidate("item", "item", "item", "data")
     source = tmp_path / "check.cpp"
     bridge.write_check(source, "trial.cpp", [data])
-    assert source.read_text().endswith("port_link_abi_check_0[4] = { 5, (int)sizeof(::item), 0, 1 };\n")
+    words = linux_names.ABI_CHECK_WORDS
+    kind = linux_names.CC_DATA
+    final = linux_names.ABI_CHECK_FINAL_WORD
+    assert (words, kind, final) == (4, 5, 1)
+    # Data records leave the third word unused.
+    declaration = f"port_link_abi_check_0[{words}] = {{ {kind}, (int)sizeof(::item), 0, {final} }};\n"
+    assert source.read_text().endswith(declaration)
     listing = tmp_path / "check.s"
-    record = "port_link_abi_check_0:\n.long 5\n.long 8\n.long 0\n"
+    size = 8
+    record = f"port_link_abi_check_0:\n.long {kind}\n.long {size}\n.long 0\n"
     listing.write_text(record)
     assert bridge.read_check(listing, "trial.cpp", [data])[data][1] == "not classified"
-    listing.write_text(record + ".long 1\n")
-    assert bridge.read_check(listing, "trial.cpp", [data])[data][1] == [5, 8, 0, 1]
+    listing.write_text(record + f".long {final}\n")
+    assert bridge.read_check(listing, "trial.cpp", [data])[data][1] == [kind, size, 0, final]
 
 
 def test_fastcall_qualifiers():
-    """Only the four-byte type check ignores volatile."""
+    """Check how callee_pops counts const and volatile arguments under __fastcall.
+
+    A const float or double uses four or eight stack bytes respectively. A pointer goes in a register.
+    Only the four-byte type check ignores volatile, so volatile float counts as zero stack bytes
+    and volatile double gives an unknown count (None).
+    """
     for argument, expected in (("const float", 4), ("volatile float", 0), ("double const", 8),
                                ("volatile double", None), ("const double *", 0)):
         assert missing_code.callee_pops("?f", "void __fastcall f(%s)" % argument, True, False) == (expected, False)

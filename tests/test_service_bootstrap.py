@@ -1,27 +1,36 @@
-"""Check the order in which physlib_start_up replaces the memory, output and error
-services and whether it skips a second start.
+"""Compare retail and compiled physlib_start_up in Unicorn.
+
+Check the order in which startup replaces the memory allocator, stream factory,
+output streams and error handler, whether it skips a second start, and whether
+the installed factory and error handler vtable slots dispatch to the expected
+methods.
 """
 import random
 import struct
 
 import pytest
 pytest.importorskip('unicorn')
-from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EIP, UC_X86_REG_ESP
-from test_constraint_families import words, return_from_hook
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_ESP
+from test_constraint_families import put, words, return_from_hook
 from test_contact_lifecycle import clobber
-from test_solver_rows import HEAP, STOP, code_hooks, run_call, symbol as address, solver_images  # noqa: F401
+from test_solver_rows import HEAP, STOP, run_call, symbol as address, solver_images  # noqa: F401
 
 ALLOCATOR, OLD_ALLOCATOR, OLD_SERVICE, TABLE, FINAL = [HEAP + n for n in (0x1000, 0x1200, 0x1400, 0x2000, 0x3000)]
 ALLOCATE, DELETE, FINISH = STOP + 0x100, STOP + 0x110, STOP + 0x120
 
+MEMORY_ALLOCATOR = 0x480118
+STARTUP_SERVICE = 0x480148
+ERROR_HANDLER = 0x480178
+OUTPUT_STREAMS = 0x48017c
+STREAM_FACTORY = 0x480180
 STARTED = 0x48014c
 GLOBAL_NAMES = {
-    0x480118: 'g_physlib_memory_allocator',
-    0x480148: 'g_physlib_startup_service',
+    MEMORY_ALLOCATOR: 'g_physlib_memory_allocator',
+    STARTUP_SERVICE: 'g_physlib_startup_service',
     STARTED: 'g_physlib_started',
-    0x480178: 'g_physlib_error_handler',
-    0x48017c: 'g_physlib_output_streams',
-    0x480180: 'g_physlib_stream_factory',
+    ERROR_HANDLER: 'g_physlib_error_handler',
+    OUTPUT_STREAMS: 'g_physlib_output_streams',
+    STREAM_FACTORY: 'g_physlib_stream_factory',
 }
 
 
@@ -29,28 +38,29 @@ def service_case(seed):
     rng = random.Random(seed)
     data = bytearray(rng.randbytes(65536))
 
-    def put(va, fmt, *values):
-        struct.pack_into('<' + fmt, data, va - HEAP, *values)
-
-    put(ALLOCATOR, 'I', TABLE)
-    put(OLD_ALLOCATOR, 'II', TABLE, 1 + seed % 2)
-    put(TABLE, 'I', DELETE)
-    put(TABLE + 0x10, 'I', ALLOCATE)
-    put(TABLE + 0x20, 'I', DELETE)
-    put(FINAL, 'I', TABLE + 0x100)
-    put(TABLE + 0x104, 'I', FINISH)
+    # Allocators hold a vtable and 32-bit reference count. In TABLE, slot 0 is the
+    # service deleting destructor, slot 4 (+0x10) is allocate_block and slot 8 (+0x20)
+    # is the allocator deleting destructor. FINAL uses TABLE + 0x100 with initialize at slot 1 (+0x104).
+    put(data, ALLOCATOR, 'I', TABLE)
+    put(data, OLD_ALLOCATOR, 'II', TABLE, 1 + seed % 2)
+    put(data, TABLE, 'I', DELETE)
+    put(data, TABLE + 0x10, 'I', ALLOCATE)
+    put(data, TABLE + 0x20, 'I', DELETE)
+    put(data, FINAL, 'I', TABLE + 0x100)
+    put(data, TABLE + 0x104, 'I', FINISH)
+    # Each old service has a vtable, an 8-byte block size and a 16-bit reference count.
     for i in range(3):
-        put(OLD_SERVICE + 0x100 * i, 'IHH', TABLE, 8, 1 + (seed >> i & 1))
+        put(data, OLD_SERVICE + 0x100 * i, 'IHH', TABLE, 8, 1 + (seed >> i & 1))
     guard = [0, 0, 0, 1, 2, 255][seed % 6]
     return data, guard
 
 
 def install_old_services(uc, globals_, data, seed, guard):
     uc.mem_write(HEAP, bytes(data))
-    for va, value in [(0x480118, OLD_ALLOCATOR if seed & 4 else 0), (0x480148, FINAL),
-                      (0x480178, OLD_SERVICE if seed & 8 else 0),
-                      (0x48017c, OLD_SERVICE + 0x100 if seed & 16 else 0),
-                      (0x480180, OLD_SERVICE + 0x200 if seed & 32 else 0)]:
+    for va, value in [(MEMORY_ALLOCATOR, OLD_ALLOCATOR if seed & 4 else 0), (STARTUP_SERVICE, FINAL),
+                      (ERROR_HANDLER, OLD_SERVICE if seed & 8 else 0),
+                      (OUTPUT_STREAMS, OLD_SERVICE + 0x100 if seed & 16 else 0),
+                      (STREAM_FACTORY, OLD_SERVICE + 0x200 if seed & 32 else 0)]:
         uc.mem_write(globals_[va], struct.pack('<I', value))
     uc.mem_write(globals_[STARTED], bytes([guard]))
 
@@ -82,17 +92,19 @@ def service_hooks(symbols, original, globals_, seed, real_streams, calls, alloca
         return_from_hook(machine)
 
     def registry(machine, va, size, user):
-        calls.append(('registry', *(words(machine, globals_[v])[0] for v in (0x480180, 0x48017c, 0x480178))))
+        calls.append(('registry', *(words(machine, globals_[v])[0] for v in (STREAM_FACTORY, OUTPUT_STREAMS, ERROR_HANDLER))))
         return_from_hook(machine)
 
     def finish(machine, va, size, user):
         calls.append(('finish', machine.reg_read(UC_X86_REG_ECX), bytes(machine.mem_read(globals_[STARTED], 1))))
+        # Use a marker distinct from the 1 that startup should write afterward.
         machine.mem_write(globals_[STARTED], b'\x80')
         return_from_hook(machine)
 
     def stream_pair(machine, va, size, user):
         block = machine.reg_read(UC_X86_REG_ECX)
         calls.append(('stream_pair', block))
+        # Fill the two 12-byte text streams after the 8-byte reference header.
         machine.mem_write(block + 8, b'\x5a' * 24)
         machine.reg_write(UC_X86_REG_EAX, block)
         return_from_hook(machine)
@@ -108,14 +120,13 @@ def service_hooks(symbols, original, globals_, seed, real_streams, calls, alloca
 
 def start_physics(uc, original, symbols, hooks):
     entry = 0x2d8780 if original else address(symbols, 'physlib_start_up')
-    sp, saved = run_call(uc, entry, hooks=hooks)
+    run_call(uc, entry, hooks=hooks)
     assert uc.reg_read(UC_X86_REG_EAX) == 0
-    return sp, saved
 
 
-def check_service_methods(uc, symbols, original, globals_, seed, calls, sp, saved):
-    factory, = words(uc, globals_[0x480180])
-    handler, = words(uc, globals_[0x480178])
+def check_service_methods(uc, symbols, original, globals_, seed, calls):
+    factory, = words(uc, globals_[STREAM_FACTORY])
+    handler, = words(uc, globals_[ERROR_HANDLER])
     dispatches = [
         (factory, 1, 0x2d76f0, 'c_physlib_file_stream_factory::open', [2]),
         (factory, 2, 0x2d7750, 'c_physlib_file_stream_factory::open_reader', [HEAP + 0x8000]),
@@ -136,15 +147,8 @@ def check_service_methods(uc, symbols, original, globals_, seed, calls, sp, save
         target = retail_target if original else address(symbols, name)
         table, = words(uc, receiver)
         entry, = words(uc, table + 4 * slot)
-        uc.mem_write(sp, struct.pack('<' + 'I' * (1 + len(args)), STOP, *args))
-        uc.reg_write(UC_X86_REG_ESP, sp)
-        uc.reg_write(UC_X86_REG_ECX, receiver)
-        with code_hooks(uc, [(target, operation)]):
-            uc.emu_start(entry, STOP, count=1000)
-        assert uc.reg_read(UC_X86_REG_EIP) == STOP
-        assert uc.reg_read(UC_X86_REG_ESP) == sp + 4 * (1 + len(args))
+        run_call(uc, entry, args, this=receiver, hooks=[(target, operation)], instruction_budget=1000)
         assert uc.reg_read(UC_X86_REG_EAX) == HEAP + 0x8000
-        assert all(uc.reg_read(reg) == 0x12345678 for reg in saved)
 
 
 def service_snapshot(uc, symbols, original, globals_):
@@ -173,9 +177,9 @@ def test_service_bootstrap(solver_images, real_streams):
             install_old_services(uc, globals_, data, seed, guard)
             calls, allocations = [], []
             hooks = service_hooks(symbols, original, globals_, seed, real_streams, calls, allocations)
-            sp, saved = start_physics(uc, original, symbols, hooks)
+            start_physics(uc, original, symbols, hooks)
             if guard == 0:
-                check_service_methods(uc, symbols, original, globals_, seed, calls, sp, saved)
+                check_service_methods(uc, symbols, original, globals_, seed, calls)
             result, state = service_snapshot(uc, symbols, original, globals_)
             results.append((result, calls, allocations, state))
         assert results[0] == results[1], (real_streams, seed)

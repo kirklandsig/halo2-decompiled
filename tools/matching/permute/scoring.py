@@ -18,8 +18,22 @@ from xbe import FUNCTIONS_CSV, ROOT, Xbe, retail_xbe_path
 
 WORST = 10 ** 6  # failure score for a variant that cannot be built or compared
 DEFAULT_TRIES = 200
+BUILD_ERRORS = (SystemExit, StopIteration, ValueError, OSError, KeyError)
 # Compilers per scratch build, separate from --jobs search workers. The default caps parallelism at 16.
 BUILD_JOBS = max(1, int(os.environ.get('HALO2_BUILD_JOBS') or min(16, os.cpu_count() or 1)))
+
+
+def _score_difference(first, lines, length, retail_length):
+    """Count flagged lines plus one point per four whole bytes of length difference.
+    If the listing flags no line, return one point regardless of length."""
+    wrong = [line for line in lines if line.startswith('  !!')]
+    if not wrong:
+        return 1, f'difference at +{first:#x} with no flagged line (1 point)'
+    penalty = abs(length - retail_length) // 4
+    note = wrong[0].strip()
+    if penalty:
+        note += f' (+{penalty} for length)'
+    return len(wrong) + penalty, note
 
 
 class Scorer:
@@ -56,7 +70,7 @@ class Scorer:
             f.write(text)
         try:
             return self.score_image(*self.build())
-        except (SystemExit, StopIteration, ValueError, OSError, KeyError):
+        except BUILD_ERRORS:
             return WORST, 'build failed'
 
     def score_image(self, map_path, exe_path):
@@ -82,20 +96,14 @@ class Scorer:
             absolute, relative = sorted(image.fixups), sorted(linkmap.rel_fixups)
             # A four-byte fixup can start three bytes before the function and still overlap it.
             window = (start - 3, end)
-            status, first, lines, length = check.check_function(
+            _, first, lines, length = check.check_function(
                 image.read(start, end - start), start, theirs, self.va,
                 fields_within(absolute, *window), fields_within(relative, *window), self.retail.base, self.hi, identity)
-        except (SystemExit, StopIteration, ValueError, OSError, KeyError):
+        except BUILD_ERRORS:
             return WORST, 'build failed'
         if first is None:
             return 0, 'MATCH'
-        # Count differing listing lines and add one point per four whole bytes of length difference.
-        # A difference with no flagged line scores 1, so only a match scores 0.
-        wrong = [l for l in lines if l.startswith('  !!')]
-        score = max(len(wrong), 1)
-        if len(wrong) > 0 and length != len(theirs):
-            score += abs(length - len(theirs)) // 4
-        return score, wrong[0].strip() if wrong else f'difference at +{first:#x}'
+        return _score_difference(first, lines, length, len(theirs))
 
 
 class FastScorer(Scorer):

@@ -12,28 +12,31 @@ unit the difficulty changes that strength (`object_shield_capacity`, `object_bod
 
 ## How a shield fills up again
 
-[`object_advance_timers`](../../src/weapons/damage.cpp) does it, once a tick for each object that is awake.
+The wait is `shield_stun_time` seconds. It comes from the model's
+[`s_damage_info`](../../include/objects/model_tag.h). An AI actor's
+[`s_character_vitality_settings`](../../include/ai/character_tag_accessors.h) can override it.
+The map supplies both values. There is no single wait in the source.
 
-1. A hit starts a wait. `damage_apply_to_shield` puts the ticks into `shield_stun_ticks`. The time is
-   the model's `shield_stun_time` unless the actor has vitality settings of its own.
-2. Not every hit does so. It has to take more than `shield_stun_damage_threshold` points from the
-   shield, or reach the body through an empty shield, or be a draining blast close by (inside
-   `shield_bypass_radius`). The next such hit starts the full time again. The times do not add up.
-3. Each tick takes one off the wait. On the first tick that starts with the count at zero,
-   the game starts `shield_recharge_effect` and begins to fill the shield.
+1. [`damage_apply_to_shield`](../../src/weapons/damage.cpp) multiplies the time by `ticks_per_second`
+   and rounds to whole ticks. Each qualifying hit resets `shield_stun_ticks` to that full count
+   unless the delay is permanent. The delays do not add up.
+2. Any of these three conditions qualifies a hit.
+   - Shield damage after the material multiplier exceeds `shield_stun_damage_threshold`.
+     The test includes any overflow.
+   - The shield ends empty with more than `k_real_epsilon` damage left for the body.
+   - A shield drain hits inside `shield_bypass_radius`.
+3. For ordinary recharge below the limit, [`object_advance_timers`](../../src/weapons/damage.cpp)
+   takes one tick off a temporary delay. Recharge begins on the first tick that **starts** at zero.
+   In network play the host counts down and [tells clients when to start](#what-goes-over-the-network).
 4. Each tick then adds `shield_recharge_rate` times the length of a tick. The rate is the part of a
    full shield that comes back in a second. For a unit the difficulty has a factor here too.
 5. Recharge normally stops at 1. In multiplayer the player's limit is 0, 1 or 3 before the
    handicap applies. The juggernaut needs a separate option for triple shields
    ([`game_engine_get_maximum_shield`](../../src/game_rules/game_engine_shared_rules.cpp)).
 
-The times and rates are part of each level's data. The source has their names, in `s_damage_info`
-([model_tag.h](../../include/objects/model_tag.h)) and `s_character_vitality_settings`
-([character_tag_accessors.h](../../include/ai/character_tag_accessors.h)).
+### Other ways the wait can change
 
-Three things change this:
-
-- An overshield (`object_start_shield_overcharge`) adds one full shield per second until there are
+- An overshield (`object_start_shield_overcharge`) clears the wait and adds one full shield per second until there are
   three. While it charges, `damage_apply_to_shield` protects both shield and body. Blasts and
   collisions can still damage regions through markers. In multiplayer the excess drains at two
   full shields in 90 seconds (`k_overcharge_drain_seconds`). The drain measures the excess
@@ -41,6 +44,8 @@ Three things change this:
   above 1, the shield drops to the player's limit.
 - A script can hold a shield back for a time or for good (`object_delay_shield_recharge` and
   `hs_object_suspend_shield_recharge` in [hs_game_evaluators.cpp](../../src/scripts/hs_game_evaluators.cpp)).
+- Lowering a player's handicap adds a one-tick wait if the count was zero
+  ([`game_engine_on_player_handicap_changed`](../../src/game_rules/game_engine_shared_rules.cpp)).
 - The campaign modifier `_campaign_modifier_shields_by_melee` stops automatic shield recharge
   for players. An armed player gains a full shield for each ordinary melee kill, up to three.
 
@@ -96,8 +101,8 @@ against shields and poor against bodies: the two factors differ.
 1. A direct hit on a rider first visits what carries the rider, from the outside in. A vehicle that
    covers its riders takes its part, and the rest goes on. A blast or a blow does not take this way. It
    hits each object by itself.
-2. Some hits kill at once: those that are marked so, and a blow from behind at an enemy on foot if the
-   definition has that side effect (`_damage_side_effect_kill_from_behind`).
+2. A hit marked to kill outright or [a melee hit from behind](#a-melee-hit-from-behind) can kill before
+   the shield absorbs damage.
 3. The shield takes the hit, times the factor for its material. If it runs empty, the part that it
    could not hold is counted back to what it was before that factor and goes on to the body.
 4. A hit on the vehicle itself can also hurt riders whose seats have matching entries in the
@@ -109,6 +114,22 @@ The event can skip the shield (`k_damage_skip_shield`), as can the definition
 (`k_hit_rule_skip_shield`). An unshielded region also skips it except inside
 `shield_bypass_radius`. Inside that radius the shield can still take damage, but the body
 keeps the full hit plus any overflow from the shield.
+
+### A melee hit from behind
+
+In [unit_object_type.cpp](../../src/characters/unit_object_type.cpp), `unit_strike_melee` finds the target
+and damage definition. `unit_apply_melee_damage` puts the attacker's aim in `damage.direction`.
+For `_damage_side_effect_kill_from_behind`, [`damage_apply_to_object`](../../src/weapons/damage.cpp)
+checks the direct target. It must be a hostile biped with no parent. Damage passed to a rider cannot qualify.
+
+`unit_is_facing_along_direction` in [unit_object_type.cpp](../../src/characters/unit_object_type.cpp)
+compares the victim's look with that aim. Only the horizontal components count. Their dot product
+must be positive, so a right angle fails. The unit definition can block the test and the animation
+mode `_unit_mode_ignores_facing` can waive the angle check.
+
+If the victim is vulnerable and allowed to die, the hit zeros both shield and body.
+The damage code carries `k_damage_from_behind_or_attachment`. For a credited melee kill,
+[`game_engine_player_death`](../../src/game_rules/game_engine_shared_rules.cpp) awards the stealth medal.
 
 ## Headshots and parts of the body
 
@@ -146,22 +167,30 @@ vehicle for death on a later tick. If a living rider leaves and no biped remains
 `damage_on_vehicle_exit` cancels the deferral and restores at least a quarter of the vehicle's
 body vitality. It cannot cancel a death already requested.
 
-The outcome goes into a `s_damage_report`. The unit picks a flinch or a death from it, and
-`damage_apply_aftermath` does the rest: the push, the score and `unit_on_damaged`. For a dead unit
+The outcome goes into a `s_damage_report`. The unit picks a flinch or a death from it.
+`damage_apply_aftermath` applies the push, [scores the kill](#who-gets-the-kill) and calls `unit_on_damaged`. For a dead unit
 `unit_on_death` lets go of the player or the actor, drops the weapons and scatters the grenades.
 For the body left behind, see [Dead bodies and cleanup](object_memory.md#dead-bodies-and-cleanup).
 A creature has [a countdown of its own](creature_death.md).
 
-`game_engine_score_unit_death` gives priority to the player behind the last hit if that player's
-team was hostile to the victim. Otherwise it compares the victim's enemies and the player behind
-the last hit. Only attackers who hit within the last six seconds qualify, but their damage totals
-include earlier hits. If nobody qualifies, the game falls back to the player in the report.
-A kill counts only against a player hostile to the killer's current team.
+### Who gets the kill?
 
-For assists the game checks all four attacker records regardless of age. If the killer has a
-positive damage total, another enemy of the victim needs more than 40 percent of that total
-or the last hit. The killer's driver can also earn an assist without doing damage if the driver
-is an enemy of the victim. See [the first six seconds of a game](original_faults.md#multiplayer).
+Suppose two players shoot an enemy. If the fatal hit names the second shooter and a hostile team,
+[`game_engine_score_unit_death`](../../src/game_rules/multiplayer_score_tracking.cpp) picks that shooter
+even if the first did more damage. Credit requires a valid player whose current team is hostile to the victim.
+
+**The assist calculation leaves out the fatal hit.** [`damage_apply_aftermath`](../../src/weapons/damage.cpp)
+scores the death before [`unit_on_damaged`](../../src/characters/unit_object_type.cpp) calls
+`unit_remember_attacker`. The latter adds shield and body damage to matching player or object records.
+
+- **Assist.** The killer needs a positive recorded total. The other enemy needs **more than 40%**
+  of that total, or must be the player named in the report. All four records count regardless of age.
+  If the killer's only hit was the fatal shot, the first shooter gets no damage assist.
+  A driver hostile to the victim can still earn an assist for driving the killer.
+- **No hostile player in the report.** The game compares records for the reported player and the
+  victim's current enemies. It takes the largest total whose last hit was **less than six seconds**
+  ago. Earlier hits still count toward that total. The first record wins a tie. If none qualifies,
+  the game falls back to the reported player. See [the first six seconds](original_faults.md#multiplayer).
 
 ## What goes over the network
 

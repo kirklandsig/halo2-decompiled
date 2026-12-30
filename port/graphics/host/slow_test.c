@@ -237,6 +237,50 @@ static int test_row_counts(char const *text, char const *row, char const *counts
 	return at && !strncmp(at, counts, strlen(counts));
 }
 
+/* Simulate a draw that finishes during the next tick. The second wait
+   and the draw belong to the first row. The later blank and its time
+   belong to the second, even though neither row has yet been written. */
+static void test_two_ticks(void)
+{
+	setenv("HALO2_PORT_GRAPHICS_TIMES", "/dev/stderr", 1);
+	port_time_queue_swap();
+	port_time_paced();
+	test_sleep(10);
+	port_time_blank_wait();
+	port_time_enter(PORT_TIME_PACE);
+	test_sleep(12);
+	port_time_leave();
+	port_target_counts.backend_draws++;
+	port_time_enter(PORT_TIME_SECOND);
+	test_sleep(15);
+	port_time_leave();
+	port_time_frame();
+	port_target_counts.software_draws += 2;
+	port_time_frame();
+}
+
+static long test_part_us(char const *text, char const *row, int part)
+{
+	char const *at = strstr(text, row);
+	for (int i = 0; at && i < 2 + part; i++)
+		at = strchr(at + 1, '\t');
+	return at ? strtol(at + 1, NULL, 10) : -1;
+}
+
+static void test_queued_times(void)
+{
+	char const *text = test_said(test_two_ticks);
+	test_check("the first picture owns its draw and only its final wait",
+		test_row_counts(text, "\n1\t", COUNT_COLUMNS(0, 1, 0, 0, 0, 0, 0)) &&
+		test_part_us(text, "\n1\t", PORT_TIME_SECOND) >= 15000 &&
+		test_part_us(text, "\n1\t", PORT_TIME_PACE) == 0);
+	test_check("the next tick keeps its own pace and draws",
+		test_row_counts(text, "\n2\t", COUNT_COLUMNS(0, 2, 0, 0, 0, 0, 0)) &&
+		test_part_us(text, "\n2\t", PORT_TIME_GAME) >= 10000 &&
+		test_part_us(text, "\n2\t", PORT_TIME_SECOND) == 0 &&
+		test_part_us(text, "\n2\t", PORT_TIME_PACE) >= 12000);
+}
+
 /* Nest untimed parts beyond the timing stack, then print how many waits the texture part and the game own.
    Each must own one. */
 static void test_nested_waits(void)
@@ -717,6 +761,7 @@ int main(void)
 	test_zero_disables_slow_frames();
 	test_custom_limit_selects_only_the_longer_frame();
 	test_drawing_times();
+	test_queued_times();
 	printf("slow frames' lines checked\n");
 	return test_done();
 }

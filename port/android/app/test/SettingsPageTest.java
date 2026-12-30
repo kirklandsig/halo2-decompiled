@@ -1,5 +1,6 @@
 // Test the settings page's saved choices on a host with the Android SDK.
-// Start at main. The tests share a map of saved choices and reopen the page to check what the game and the report get.
+// Start at main. reopened() reads a map of saved choices without opening the dialog.
+// Check touch controls through touchForPlay() and the report. Only the game's settings belong in forGame().
 // shadingOnThePage checks the order of the buttons in the layout. codes checks the controller buttons against Android's key codes.
 package io.github.kirklandsig.halo2port;
 

@@ -76,18 +76,21 @@ static void switch_pad_out(int pad)
 }
 
 /* Set the three button bytes and wait for the reader.
-   Full reports arrive continuously, so allow three reads. Short reports
-   arrive only on a change, so allow one read and time to process it. */
+   A new ReadFile call means the preceding report has been handled.
+   A full report may already be in flight. Short reports come only
+   when something changes. */
 static void switch_keys(int pad, unsigned keys)
 {
-	const long from = g_switch_pads[pad].reads;
+	fake_switch_pad &one = g_switch_pads[pad];
+	const long from = one.reads;
 	for (int i = 0; i < 3; i++)
-		g_switch_pads[pad].keys[i] = (unsigned char)(keys >> 8 * i);
-	DWORD start = GetTickCount();
-	while (g_switch_pads[pad].reads < from + (g_switch_pads[pad].full ? 3 : 1) && GetTickCount() - start < TEST_STANDS_STILL)
+		one.keys[i] = (unsigned char)(keys >> 8 * i);
+	const long wanted = one.full ? one.reads + 2 : from + 1;
+	for (DWORD start = GetTickCount(); __atomic_load_n(&one.processed, __ATOMIC_ACQUIRE) < wanted &&
+		GetTickCount() - start < TEST_STANDS_STILL;)
 		Sleep(1);
-	if (!g_switch_pads[pad].full)
-		Sleep(5);
+	if (__atomic_load_n(&one.processed, __ATOMIC_ACQUIRE) < wanted)
+		TEST_CHECK("ReadFile", "the reader finishes the changed Switch report", false);
 }
 
 /* Expected motor steps for the game's 16-bit speeds, on whole pads and halves.
@@ -276,7 +279,7 @@ static void check_switch_motors(HANDLE pad)
 {
 	static XINPUT_FEEDBACK feedback;
 	fake_switch_pad &one = g_switch_pads[0];
-	Sleep(300);
+	Sleep(300); /* No motor report should arrive. */
 	TEST_CHECK("XInputSetState", "it is sent nothing for its motors before the game asks for a rumble", one.motor_reports == 0 && one.asked == 4);
 	rumble(pad, 0xffff, 0x4000, &feedback);
 	TEST_CHECK("XInputSetState", "a rumble: the left motor at the left speed and the right one at the right",
@@ -350,7 +353,8 @@ static void check_switch_wireless()
 	two.left_step = two.right_step = 0;
 	switch_pad_in(1);
 	const bool in = changes_are(2, 0);
-	Sleep(300);
+	switch_count_reaches(two.asked, 4);
+	Sleep(300); /* The motors must stay off. */
 	TEST_CHECK("XGetDeviceChanges", "back it is asked anew and has its port, and its motors stand still", in && two.asked == 4 &&
 		two.full && two.motors_on && two.wrong == 0 && two.motor_reports == 0);
 	TEST_CHECK("WriteFile", "and its lamps are lit again", switch_lamps_reach(1, 3));
@@ -467,7 +471,7 @@ static void check_lamp_commands_stop_after_three_attempts()
 {
 	fake_switch_pad &two = g_switch_pads[1];
 	switch_count_reaches(two.lamp_orders, 3);
-	Sleep(1200);
+	Sleep(1200); /* Watch for a fourth lamp command. */
 	TEST_CHECK("WriteFile", "its lamps are asked for three times too, and no more", two.lamp_orders == 3 && two.wrong == 0);
 }
 
@@ -524,9 +528,15 @@ static void check_reporting_pad_skips_greeting()
 	one.full = 1;
 	one.greeted = one.line = one.stays = one.asked = one.turn = 0;
 	const long wrong = one.wrong;
+	const long before = one.reads;
 	switch_pad_in(0);
-	TEST_CHECK("WriteFile", "one that reports already is not greeted", changes_are(1, 0) && one.greeted + one.line + one.stays == 0 &&
-		one.asked == 4 && one.wrong == wrong);
+	const bool in = changes_are(1, 0);
+	/* The first full report can give the pad a port before setup ends. */
+	switch_count_reaches(one.asked, 4);
+	switch_count_reaches(one.processed, before + 1);
+	TEST_CHECK("WriteFile", "one that reports already is not greeted", in &&
+		__atomic_load_n(&one.processed, __ATOMIC_ACQUIRE) > before &&
+		one.greeted + one.line + one.stays == 0 && one.asked == 4 && one.wrong == wrong);
 	switch_pad_out(0);
 	changes_are(0, 1);
 }
@@ -552,7 +562,7 @@ static void check_read_only_pad_gets_no_rumble(HANDLE pad)
 	fake_switch_pad &one = g_switch_pads[0];
 	if (pad)
 		rumble(pad, 0x4000, 0x4000, &feedback);
-	Sleep(100);
+	Sleep(100); /* No motor report to a read-only pad. */
 	TEST_CHECK("XInputSetState", "without its motors", one.writes == 0);
 }
 
@@ -582,13 +592,12 @@ static void check_unmeasured_pad_uses_common_measures(HANDLE pad)
 	TEST_CHECK("XInputGetState", "and so does one that was never measured", in && pad && switch_sticks(pad, 0, switch_common));
 }
 
-/* How many threads more the test's clock waits for: the reader of each Pro Controller and Joy-Con, from its pad's opening
-   to its closing. While a pad is being closed the search may wait for that and not for the clock, so it is one less then. */
+/* Count each reader until its input handle closes, even after unplugging. */
 static int switch_readers()
 {
 	int readers = 0;
 	for (int i = 0; i < FAKE_SWITCH_PADS; i++)
-		readers += (int)(g_switch_pads[i].opened - g_switch_pads[i].closed - g_switch_pads[i].closing);
+		readers += (int)(g_switch_pads[i].opened - g_switch_pads[i].closed);
 	return readers;
 }
 
@@ -675,7 +684,6 @@ static void __cdecl switch_heard(int pad)
 
 static void __cdecl switch_exit_function(void)
 {
-	Sleep(200);
 	switch_end_checks();
 }
 

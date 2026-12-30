@@ -124,7 +124,8 @@ static int port_vk_draw_depth(struct port_vk_draw *draw)
 	if (port_vk_light && pixel->depth)
 	{
 		port_vk_depth_kind(draw->depth, pixel->depth == PORT_VK_DEPTH_W);
-		draw->shape.depth = draw->depth->over_w != (pixel->depth == PORT_VK_DEPTH_W);
+		int const stored = draw->depth->over_w ? PORT_VK_DEPTH_W : PORT_VK_DEPTH_Z;
+		draw->shape.depth = stored == pixel->depth ? 0 : stored;
 	}
 	return 0;
 }

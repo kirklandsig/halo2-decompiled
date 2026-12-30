@@ -9,18 +9,19 @@ import struct
 
 import pytest
 pytest.importorskip('unicorn')
-from unicorn.x86_const import (
-    UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX,
-    UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP,
-    UC_X86_REG_EIP, UC_X86_REG_EFLAGS,
-)
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_ESP
 from test_constraint_families import words, return_from_hook
-from test_contact_lifecycle import clobber
-from test_solver_rows import HEAP, STACK, STOP, code_hooks, symbol as address, solver_images  # noqa: F401
+from test_contact_lifecycle import clobber, normalize_table
+from test_solver_rows import HEAP, STOP, run_call, symbol as address, solver_images  # noqa: F401
 from test_constraint_initialization import CASES, OBJECT, symbol_address, execute as construct
 
 REGISTRY, ALLOCATOR, TABLE, BUFFER, NAME = [HEAP + n for n in (0x3000, 0x3100, 0x3200, 0x3300, 0x3400)]
 RELEASE = STOP + 0x100
+RELEASE_BLOCK_SLOT = 5
+# The deactivator inherits slots 0 through 4 from its named reference base.
+DESTRUCTOR, COPY_NAME, SET_NAME, GET_TYPE_DESCRIPTOR, ADD_REFERENCED_OBJECT = range(5)
+KIND = 7
+MOTION_DEACTIVATOR_KIND = 2
 
 
 def registry_and_allocator_hooks(symbols, original, calls):
@@ -66,7 +67,7 @@ def run_motion_calls(uc, symbols, original, kind, seed, retail_ctor, prefix):
     uc.mem_write(0x480118 if original else address(symbols, 'g_physlib_memory_allocator'), struct.pack('<I', ALLOCATOR))
     uc.mem_write(0x48011c if original else address(symbols, 'g_physlib_object_name_registry'), struct.pack('<I', REGISTRY))
     uc.mem_write(ALLOCATOR, struct.pack('<I', TABLE))
-    uc.mem_write(TABLE + 0x14, struct.pack('<I', RELEASE))
+    uc.mem_write(TABLE + 4 * RELEASE_BLOCK_SLOT, struct.pack('<I', RELEASE))
     uc.mem_write(NAME, b'motion-test\0')
     calls, snapshots = [], []
     hooks = registry_and_allocator_hooks(symbols, original, calls)
@@ -77,47 +78,35 @@ def run_motion_calls(uc, symbols, original, kind, seed, retail_ctor, prefix):
         Record the heap after every call. Include EAX in the comparison
         only when result is true.
         """
-        sp = STACK + 32768
-        uc.mem_write(sp, struct.pack('<' + 'I' * (1 + len(args)), STOP, *args))
-        saved = [UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP]
-        for reg in saved + [UC_X86_REG_EAX, UC_X86_REG_EDX]:
-            uc.reg_write(reg, 0x12345678)
-        uc.reg_write(UC_X86_REG_ECX, OBJECT)
-        uc.reg_write(UC_X86_REG_ESP, sp)
-        uc.reg_write(UC_X86_REG_EFLAGS, 2)
         table, = words(uc, OBJECT)
         entry, = words(uc, table + slot * 4)
-        with code_hooks(uc, hooks):
-            uc.emu_start(entry, STOP, count=10000)
-        assert uc.reg_read(UC_X86_REG_EIP) == STOP
-        assert uc.reg_read(UC_X86_REG_ESP) == sp + 4 * (1 + len(args))
-        assert all(uc.reg_read(reg) == 0x12345678 for reg in saved)
+        run_call(uc, entry, args, this=OBJECT, hooks=hooks, instruction_budget=10000)
         heap = bytearray(uc.mem_read(HEAP, 65536))
         # Destruction leaves the sized reference's vtable in the object.
-        # Check each image's pointer before putting the retail address in the snapshot.
-        expected = 0x452c30 if slot == 0 else 0x414abc
-        if original:
-            assert words(uc, OBJECT)[0] == expected
+        if slot == DESTRUCTOR:
+            name, expected = 'c_sized_reference', 0x452c30
         else:
-            name = 'c_sized_reference' if slot == 0 else 'c_physlib_motion_deactivator'
+            name, expected = 'c_physlib_motion_deactivator', 0x414abc
+        if not original:
+            # Require the unique primary table even if other base tables exist.
             assert words(uc, OBJECT)[0] == symbol_address(symbols, '??_7' + name + '@@6B@')
-        struct.pack_into('<I', heap, OBJECT - HEAP, expected)
+        normalize_table(heap, OBJECT - HEAP, original, symbols, name, expected)
         value = uc.reg_read(UC_X86_REG_EAX)
         snapshots.append((heap, value if result else None))
         return value
 
     length = [0, 1, 5, 32][seed % 4]
-    assert call(1, [BUFFER, length], True) == (11 if seed & 1 else 0)
+    assert call(COPY_NAME, [BUFFER, length], True) == (11 if seed & 1 else 0)
     name = NAME if seed % 3 else 0
-    call(2, [name])
-    assert call(1, [BUFFER, length], True) == (11 if name else 0)
-    type_descriptor = call(3, [])
+    call(SET_NAME, [name])
+    assert call(COPY_NAME, [BUFFER, length], True) == (11 if name else 0)
+    type_descriptor = call(GET_TYPE_DESCRIPTOR, [])
     assert type_descriptor == (0x4806f8 if original else address(symbols, 'g_physlib_motion_deactivator_type'))
-    call(4, [seed])
-    assert call(7, [], True) == 2
+    call(ADD_REFERENCED_OBJECT, [seed])
+    assert call(KIND, [], True) == MOTION_DEACTIVATOR_KIND
     # Slot 0 destroys the object. Bit 0 requests release of its storage too.
     flags = [0, 1, 2, 3, 0x80000001, 0xffffffff][seed % 6]
-    assert call(0, [flags], True) == OBJECT
+    assert call(DESTRUCTOR, [flags], True) == OBJECT
     assert len([c for c in calls if c[0] == 'release']) == bool(flags & 1)
     if name:
         assert ('set', OBJECT, 0, 0x60) in calls

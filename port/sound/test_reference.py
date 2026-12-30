@@ -19,7 +19,7 @@ STEP_FRAMES = 32        # the oscillators' step, sound_step_frames in state.h
 
 # what the player can do, at the end of the lines for a missing device or Linux sound library
 PLUG_IN = ". Plug in or switch on speakers or headphones: the sound comes by itself"
-INSTALL = ". Set HALO2_PORT_SOUND_OUTPUT to auto, and install its 32-bit library: check-pc.sh names the package"
+INSTALL = ". Set HALO2_PORT_SOUND_OUTPUT to auto or install the version of %s that matches this build of the game."
 
 
 def single(value):
@@ -439,7 +439,7 @@ def mixer_part(bench, check):
         server = dict(HALO2_PORT_SOUND_OUTPUT="pulse", HALO2_PORT_SOUND_PULSE_LIBRARY=None,
                       PULSE_COOKIE=str(folder / "cookie"), XDG_CONFIG_HOME=str(folder / "config"),
                       PULSE_CLIENTCONFIG=str(config))
-        silence = "sound: PulseAudio unavailable, using silence" + INSTALL
+        silence = "sound: PulseAudio unavailable, using silence" + INSTALL % "libpulse.so.0"
         lines, said = captured("mixer_test", ["host"], SOUND_TEST_HIDE_PULSE="1", **server)
         check("without the server's library: silence, said once",
               [] if said == [silence] and "HOST 1 0" in lines else [str(said)])

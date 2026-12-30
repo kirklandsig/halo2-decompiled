@@ -358,5 +358,6 @@ with one, and the first two tables of this page. To add one:
    puts it into the environment;
 3. `python3 port/runtime/settings_test.py --write` puts it into this page.
 
-`python3 port/runtime/settings_test.py` then holds the table, the code, this page and the three readers against each
-other.
+Run `python3 port/runtime/settings_test.py` to check the names, this guide and the Python and shell readers.
+Then test the C reader and writer as described in [Testing a setting](../runtime/docs/tests.md#testing-a-setting).
+For Android settings, follow the app tests in [Adding a setting](../android/README.md#adding-a-setting).

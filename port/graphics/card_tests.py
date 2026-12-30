@@ -103,6 +103,7 @@ LIGHT_RUNS = {"asked": {}, "power": {"WATCH_CARD": "power"}, "adreno": {"WATCH_C
               "mali": {"WATCH_CARD": "mali"}, "mali-small": {"WATCH_CARD": "mali-small"},
               "own": {"HALO2_PORT_VULKAN_SHARED_CORNERS": "0"},
               "mali-old": {"WATCH_CARD": "mali-old", "HALO2_PORT_VULKAN_SHARED_CORNERS": "0"}}
+LIGHT_DEPTH_TEST = "depth_test.cpp"
 HALF_TEST = "pixel_test.cpp"
 HALF_RUNS = {"half": {"WATCH_HALF": "1"}, "half texels": {"WATCH_HALF": "texels"}}
 PHONE_BUILD = ["-DPORT_VK_PHONE=1"]
@@ -505,7 +506,7 @@ def build_layer_tests(log, tests=tuple(sorted({test for _, test, _, _ in LAYER_R
 
     def one(src):
         obj = objdir / ("%s_%s.o" % (src.parent.name, src.stem))
-        p = run(LAYER_CC + [*more, "-I" + str(platform), "-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
+        p = run(LAYER_CC + [*more, "-I" + str(platform), "-c", src.relative_to(ROOT).as_posix(), "-o", str(obj)], log)
         return obj if p.returncode == 0 else None
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         objs = list(pool.map(one, sources))
@@ -612,7 +613,11 @@ def run_with_light(exe, test, name, settings, folder, log):
                HALO2_PORT_VULKAN_WAIT="120", WATCH_LOG=str(kept), WATCH_JOINS="1",
                HALO2_PORT_VULKAN_DEVICE=MADE_DEVICE if "WATCH_CARD" in settings else SOFTWARE_VULKAN_DEVICE,
                LD_LIBRARY_PATH=watch_library_path(folder, env))
-    result = run_built(exe, log, env, "light-" + name)
+    # Only the equality checks apply to both paths. The offset checks require exact per-pixel arithmetic.
+    if test == LIGHT_DEPTH_TEST:
+        result = run_built(exe, log, env, "light-" + name, words=("equal",))
+    else:
+        result = run_built(exe, log, env, "light-" + name)
     faults = watch_reports(kept)
     if "WATCH_HALF" in settings and not any(re.match(r"HALF rounded [1-9]", line) for line in watch_lines(kept)):
         faults.append("nothing was rounded to half precision")
@@ -633,7 +638,7 @@ def build_phone_test(test, objs, log):
 
 def run_light_test(objs, log, report):
     """Test lighter shading and the backend's choice of shading with and without the player's setting.
-    Run LIGHT_TESTS on each card in LIGHT_RUNS and HALF_TEST on each in HALF_RUNS.
+    Run LIGHT_TESTS on each card in LIGHT_RUNS, HALF_TEST on each in HALF_RUNS and LIGHT_DEPTH_TEST once.
     These runs must use lighter shading, pass their checks and produce no watch reports.
     For LIGHT_CHOICES, check only the shading message and the exit status. For SHARE_CHOICES, check the line on
     shared corners, the exit status and the watch reports.
@@ -641,7 +646,7 @@ def run_light_test(objs, log, report):
     title = "the lighter way of shading"
     folder = build_watch("light", log, report)
     lacking = build_watch("light-lacking", log, report, LIGHT_LACKS)
-    built = {test: build_test(test, objs, log) for test in LIGHT_TESTS}
+    built = {test: build_test(test, objs, log) for test in (*LIGHT_TESTS, LIGHT_DEPTH_TEST)}
     built["a phone's build"] = build_phone_test(LIGHT_CHOICE_TEST, objs, log)
     if None in (folder, lacking) or None in built.values():
         report.append("%s: did not build: %s" % (title, ", ".join(t for t, exe in built.items() if exe is None)))
@@ -649,6 +654,7 @@ def run_light_test(objs, log, report):
     runs = [(test, name, dict(settings, HALO2_PORT_VULKAN_LIGHT="1")) for test in LIGHT_TESTS
             for name, settings in LIGHT_RUNS.items()]
     runs += [(HALF_TEST, name, dict(settings, HALO2_PORT_VULKAN_LIGHT="1")) for name, settings in HALF_RUNS.items()]
+    runs.append((LIGHT_DEPTH_TEST, "equal", {"HALO2_PORT_VULKAN_LIGHT": "1"}))
     jobs = [(built[test], test, name, settings, folder) for test, name, settings in runs]
     jobs += [(built["a phone's build" if phone else LIGHT_CHOICE_TEST], LIGHT_CHOICE_TEST, name,
               {key: value for key, value in settings.items() if key != "lacks"}, lacking if "lacks" in settings else folder)
@@ -664,6 +670,8 @@ def run_light_test(objs, log, report):
     for (test, name, _), result in zip(runs, got):
         missing = "" if result["way"] == LIGHT_CHOSEN else ", not in the lighter way"
         passed, failures = check_results(result, result["faults"], missing)
+        if test == LIGHT_DEPTH_TEST and passed != 4:
+            failures.append("expected four equality checks on z, w, partial clears and memory writes")
         good += passed
         wrong.extend("%s, %s: %s" % (test, name, failure) for failure in failures)
     for (what, _, _, wanted), result in zip(LIGHT_CHOICES, got[len(runs):]):
@@ -747,7 +755,7 @@ def run_rules_test(_objs, log, report):
     if folder is None:
         return 1
     obj = OUT / (src.stem + ".o")
-    p = run(RUNTIME_CC + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
+    p = run(RUNTIME_CC + ["-c", src.relative_to(ROOT).as_posix(), "-o", str(obj)], log)
     if p.returncode == 0 and not p.stderr.strip():
         p = run(LINK + [str(obj), "-ldl", "-lpthread", "-o", str(exe)], log)
     if p.returncode != 0 or p.stderr.strip():

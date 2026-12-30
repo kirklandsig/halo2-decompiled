@@ -1,19 +1,26 @@
 """Choose the sources and library objects for a reduced checker image.
 
-check.py --fast and the permuter use reduced_units and pinning_units to
-keep callees and the callers that determine their calling conventions.
+Start with reduced_units() and pinning_units() for the callees and callers
+that check.py --fast and the permuter keep to preserve calling conventions.
+library_symbols() selects library objects. named_bodies() and named_units()
+find dependencies by name in C++ function bodies.
+
+Image and FullBuild pair a linked image with its symbol map. The source
+scanners skip_comment_or_literal(), match_brace() and find_body() locate
+C++ bodies without counting braces in comments or literals.
 """
 import bisect
 import os
 import re
 
 import build
+import source_tree
 from linkmap import LinkMap, plain_name
 from pe import Pe
 
 
-def _skip_literal(text, i):
-    """If a comment, string or character literal starts at i, the index after it, else i."""
+def skip_comment_or_literal(text, i):
+    """Return the index past a comment or quoted literal at i, or i if neither starts there."""
     if text.startswith('//', i):
         j = text.find('\n', i)
         return len(text) if j < 0 else j
@@ -32,7 +39,7 @@ def match_brace(text, open_index):
     """The index of the '}' matching the '{' at open_index."""
     depth, i = 0, open_index
     while i < len(text):
-        j = _skip_literal(text, i)
+        j = skip_comment_or_literal(text, i)
         if j != i:
             i = j
             continue
@@ -54,7 +61,7 @@ def find_body(text, va):
             continue
         i = m.end()
         while i < len(text):
-            j = _skip_literal(text, i)
+            j = skip_comment_or_literal(text, i)
             if j != i:
                 i = j
             elif text[i] == '{':
@@ -118,6 +125,16 @@ def rel_target(image, field):
 def fields_within(fields, start, end):
     """The part of sorted fields in [start, end)."""
     return fields[bisect.bisect_left(fields, start):bisect.bisect_left(fields, end)]
+
+
+def overlapping_fields(image, start, end):
+    """Return absolute and relative fixups overlapping [start, end).
+
+    A four-byte field can start up to three bytes before start and still
+    overlap the function.
+    """
+    return (fields_within(image.absolute, start - 3, end),
+            fields_within(image.relative, start - 3, end))
 
 
 def callees(linkmap, image, relative, symbol):
@@ -193,8 +210,8 @@ class Image:
         Offsets are relative to the symbol's start. A four-byte address field
         can overlap the code even if it starts up to three bytes earlier."""
         start, end = self.linkmap.extent(symbol)
-        masked = {field - start + i for fields in (self.absolute, self.relative)
-                  for field in fields_within(fields, start - 3, end) for i in range(4)}
+        masked = {field - start + i for fields in overlapping_fields(self, start, end)
+                  for field in fields for i in range(4)}
         return self.image.read(start, end - start).rstrip(b'\xcc'), masked
 
 
@@ -238,20 +255,6 @@ SPECIAL = ('??0', '??1', '??_G', '??_E')  # constructors and destructors, which 
 DATA = re.compile(r'^\?[^@?]+@(?:[^@]+@)*@[23]')  # a global variable or a static member
 
 
-def bodies(marked, root):
-    """The source text of each marked function's body (find_body). A marker
-    with no body of its own ("deleting", "vcall") has none."""
-    out = []
-    for m in marked:
-        text = build._read(os.path.join(root, *m.path.split('/')))
-        try:
-            start, end = find_body(text, m.retail)
-        except ValueError:
-            continue
-        out.append(text[start:end])
-    return out
-
-
 DEFINITION = re.compile(r'^[^\n;{}()#]*?\b([A-Za-z_]\w*)\s*\([^;{}]*\)\s*(?:const\s*)?\{', re.M)
 STATEMENTS = {'if', 'while', 'for', 'switch', 'catch', 'return', 'sizeof', 'do', 'else'}
 
@@ -288,7 +291,7 @@ def named_bodies(targets, markers, rows, root):
     texts, defined, out = {}, {}, []
     for m in chosen.values():
         if m.path not in texts:
-            texts[m.path] = build._read(os.path.join(root, *m.path.split('/')))
+            texts[m.path] = build._read(build.in_tree(root, m.path))
             defined[m.path] = defined_bodies(texts[m.path])
         try:
             start, end = find_body(texts[m.path], m.retail)
@@ -320,7 +323,7 @@ def named_units(bodies, linkmap, sources):
     functions, others = {}, {}
     for s in linkmap.symbols:
         source = sources.get(s.object, '')
-        if s.static or not source.startswith('src/') or source.startswith('src/stubs/'):
+        if s.static or not source_tree.is_source(source):
             continue
         scope, _, last = plain_name(s.name).rpartition('::')
         if s.function:

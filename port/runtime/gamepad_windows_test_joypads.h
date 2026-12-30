@@ -242,6 +242,7 @@ static int run_with_joypads(const char *, void *library)
 {
 	if (!joypads_there(library))
 		return 1;
+	test_clock_take(2);
 	const long *anew = (const long *)GetProcAddress(library, "port_fake_anew");
 	joypad_in(3, 0x054c, 0x0ce6, FAKE_HAS_ALL);
 	joypad_in(9, 0x1234, 0x0003, FAKE_HAS_ALL);

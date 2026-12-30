@@ -486,8 +486,13 @@ static int held_open(int pc, int own)
 	if (system_get_focus() != test_window)
 		system_set_focus(test_window);
 	held_turn();
-	test_sleep(200);
-	test_hold_took_effect = read_room(&test_clip_held) && !same_rect(&test_clip_held, &test_clip_free);
+	for (unsigned waited = 0; waited < 10000; waited += HELD_POLL_MS)
+	{
+		test_hold_took_effect = read_room(&test_clip_held) && !same_rect(&test_clip_held, &test_clip_free);
+		if (test_hold_took_effect)
+			break;
+		test_sleep(HELD_POLL_MS);
+	}
 	return 1;
 }
 

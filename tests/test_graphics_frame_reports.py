@@ -1,4 +1,8 @@
-"""Check frame report wording, comparison order and totals without a graphics device."""
+"""Check frame reports and window setup in port/graphics/frame_tests.py without a graphics device.
+
+The tests cover report wording, comparison order, totals, note parsing,
+saved-frame matching and environment variables for window runs.
+"""
 
 from pathlib import Path
 
@@ -47,10 +51,14 @@ def test_count_checks_follow_report_order_even_when_a_field_is_missing(reports):
     assert all("FAILS" in line for line in report[:5])
 
 
+# FrameTest.rings records -1 when the note is missing. None means rings never ran.
+MISSING_RING_COUNT = -1
+
+
 @pytest.mark.parametrize("counts, status, endings", [
     ([(None, None)] * 3, 0, []),
     ([(None, 0), (0, None), (None, None)], 1, ["0 in all FAILS", "0 times in all FAILS"]),
-    ([(1, -1), (None, 3), (2, None)], 1, ["3 in all", "3 times in all FAILS"]),
+    ([(1, MISSING_RING_COUNT), (None, 3), (2, None)], 1, ["3 in all", "3 times in all FAILS"]),
     ([(0, None), (None, 2), (1, 0)], 0, ["1 in all", "2 times in all"]),
 ])
 def test_totals_omit_missing_counts_but_keep_zero_and_errors(reports, monkeypatch, counts, status, endings):
@@ -121,6 +129,8 @@ def test_first_matching_note_controls_the_queue_counts(reports):
 def test_window_reports_actual_lag(reports, shown, wording):
     run = reports.Run("frame_test", "vulkan-window")
     run.times_file.write_text("header\n" + "time\n" * 4)
+    # The window is open (1) at scale 1 with the library loaded (1).
+    # The draws made four window calls and left out none.
     output = ("backend vulkan\nwindow 1 %d 640 480 1 1\nwindow answers 4 0\n"
               "stderr: port window 640 x 480 video driver %s\n" % (shown, reports.WINDOW_DRIVER))
     run.look(dict(output=output, status=0, done=True))
@@ -137,6 +147,8 @@ def test_writer_reports_what_matched_when_notes_lag(reports):
     run = reports.Run(test.stem, reports.EVERY_CHECK_MODE)
     pixels = b"\x10\x20\x30\x40"
     output = "frame 1 1 1 00000000\nframe 2 1 1 %08x\nthread stacks 1\n" % reports.checksum(pixels)
+    # The queue counts swizzled copies, frames, copies compared, copies that differed,
+    # frames compared and frames that differed, in that order.
     run.notes_file.write_text("frame\t2\nsize\t1 x 1\nframe files written\t2\n"
                               "copies of a swizzled target into rows made in the software\t0, 2, 0, 0, 2, 0\n")
     run.look(dict(output=output, done=True, status=0))

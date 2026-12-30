@@ -175,11 +175,20 @@ def test_memory_ignores_revisit_and_requires_samples():
 
 
 def test_again_and_still_use_the_same_level_pass_count():
-    got = {name: {"lines": ["again 0 0 0 0 0"]} for name in ("seed", "check", "later")}
-    got["first"] = {"lines": ["again 34 0 196 5 0", "still 5"]}
-    every = shapes.OWN_PASSES  # This test assumes fourteen passes are for menus only.
-    got["every"] = {"lines": ["again %d 0 %d 14 0" % (every - 14, every), "still 14"]}
-    got["late"] = {"lines": ["again %d 1 %d 14 0" % (every - 14, every)]}
+    empty = shapes.AgainCounts(level_passes=0, unused_released=0, used_released=0, second_draw=0, third_draw=0)
+
+    def again(**counts):
+        """Format the five pipeline counts in the order used by the log."""
+        row = empty._replace(**counts)
+        return "again " + " ".join(map(str, row))
+
+    got = {name: {"lines": [again()]} for name in ("seed", "check", "later")}
+    first = again(level_passes=34, used_released=196, second_draw=5)
+    got["first"] = {"lines": [first, "still 5"]}
+    menu_passes = 14
+    every = dict(level_passes=shapes.OWN_PASSES - menu_passes, used_released=shapes.OWN_PASSES, second_draw=menu_passes)
+    got["every"] = {"lines": [again(**every), f"still {menu_passes}"]}
+    got["late"] = {"lines": [again(**every, unused_released=1)]}
     wrong, check = shapes.check_runs({})
     shapes.check_own_again(got, check)
     assert not wrong
@@ -187,9 +196,9 @@ def test_again_and_still_use_the_same_level_pass_count():
     shapes.check_own_again(got, check)
     assert wrong == ["seed: a pipeline made at a draw after a level came: ['again 1 2 3 0', 'again 1 2 3 0 0 0']"]
     wrong.clear()
-    got["seed"]["lines"].append("again 1 2 3 0 0")
+    got["seed"]["lines"].append(again(level_passes=1, unused_released=2, used_released=3))
     got["first"]["lines"].pop(0)
-    got["every"]["lines"][1] = "still 15"
+    got["every"]["lines"][1] = f"still {menu_passes + 1}"
     shapes.check_own_again(got, check)
     assert [line.split(":")[0] for line in wrong] == ["first", "first", "every"]
     assert "missing or incomplete again record" in wrong[0]
@@ -209,7 +218,7 @@ def test_missing_kept_and_reference_picture_are_reported():
     names = ("ahead", "off", "young", "open", "short", "settled", "listed", "halved", "past_startup_limit",
              "known", "unknown", "kept", "stayed", "filed")
     got = {name: {"level": [], "kept": [], "hash": [], "lines": []} for name in names}
-    got["off"]["level"] = [[0] * 12]
+    got["off"]["level"] = [level_row()]
     shapes.check_levels_made(got, check)
     shapes.check_levels_listed(got, [], check)
     assert "off: something made ahead or given back" in wrong
@@ -218,10 +227,10 @@ def test_missing_kept_and_reference_picture_are_reported():
 
 @pytest.fixture
 def runners(monkeypatch, tmp_path):
-    """Run the Python checks with a private log folder and no compiler."""
-    port = Path(__file__).resolve().parents[1] / "port"
-    monkeypatch.syspath_prepend(str(port))
-    monkeypatch.syspath_prepend(str(port / "graphics"))
+    """Return card_tests and code_tests with stubbed builders and tmp_path as the watch folder.
+
+    Start each run with an empty environment so host settings cannot affect the checks.
+    """
     import card_tests
     import code_tests
 
@@ -283,7 +292,10 @@ def test_cache_folder_prepared_once(runners, tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("change", ["none", "paths", "picture"])
 def test_cache_folder_compares_paths_and_picture(runners, tmp_path, monkeypatch, change):
-    """A second file can take the first one's place without changing the file count."""
+    """Check that CodeRuns.store accepts an unchanged cache and flags new paths or a changed picture hash.
+
+    Renaming a file changes its path while keeping the file count the same.
+    """
     _, code = runners
     runs = code.CodeRuns(tmp_path, {})
 

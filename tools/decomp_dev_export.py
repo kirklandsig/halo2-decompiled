@@ -3,6 +3,9 @@
 Run python tools/decomp_dev_export.py -o FILE to export JSON without the XBE
 or SDK. The ByteMatch workflow uses this command. Pass --check-report
 build/report.json to use the results of a full check without rebuilding.
+
+Start with main() for command-line handling and build_report() to see how
+inventory rows become units, categories and totals.
 """
 import argparse
 import json
@@ -12,7 +15,7 @@ import sys
 from collections import Counter, defaultdict
 
 from inventory import in_scope_owner, read_rows
-from xbe import FUNCTIONS_CSV
+from source_tree import FUNCTIONS_CSV
 
 # objdiff objdiff_core::bindings::report::REPORT_VERSION
 REPORT_VERSION = 2
@@ -45,12 +48,7 @@ def in_scope(row, scope):
 
 def owner_bucket(owner):
     """A progress category id for an inventory owner."""
-    owner = owner or 'unknown'
-    if owner in ('game', 'eh'):
-        return owner
-    if ':' in owner:
-        return owner.split(':', 1)[0]
-    return owner
+    return (owner or 'unknown').split(':', 1)[0]
 
 
 def unit_base(row):
@@ -129,13 +127,22 @@ def _measures(functions, complete):
     matched_code = sum(fn['size'] for fn in functions if fn['status'] == 'matched')
     total_functions = len(functions)
     matched_functions = sum(1 for fn in functions if fn['status'] == 'matched')
-    # No per-function match length is stored for near/todo, so fuzzy == matched.
-    complete_code = total_code if complete else 0
+    return _measures_from_counts(total_code=total_code, matched_code=matched_code,
+                                 complete_code=total_code if complete else 0,
+                                 total_functions=total_functions, matched_functions=matched_functions,
+                                 total_units=1, complete_units=int(complete))
+
+
+def _measures_from_counts(*, total_code=0, matched_code=0, complete_code=0, total_functions=0,
+                          matched_functions=0, total_units=0, complete_units=0):
+    """Format integer counts as objdiff measures, encoding byte counts as strings."""
+    # Near and todo functions have no recorded match length, so fuzzy and matched agree.
+    code_percent = _pct(matched_code, total_code)
     return {
-        'fuzzy_match_percent': _pct(matched_code, total_code),
+        'fuzzy_match_percent': code_percent,
         'total_code': str(total_code),
         'matched_code': str(matched_code),
-        'matched_code_percent': _pct(matched_code, total_code),
+        'matched_code_percent': code_percent,
         'total_data': '0',
         'matched_data': '0',
         'matched_data_percent': _pct(0, 0),
@@ -146,8 +153,8 @@ def _measures(functions, complete):
         'complete_code_percent': _pct(complete_code, total_code),
         'complete_data': '0',
         'complete_data_percent': _pct(0, 0),
-        'total_units': 1,
-        'complete_units': 1 if complete else 0,
+        'total_units': total_units,
+        'complete_units': complete_units,
     }
 
 
@@ -164,32 +171,19 @@ def _function_item(row):
 
 
 def _add_measures(total, part):
-    """Sum already-finished Measures. Fuzzy is re-derived from matched bytes."""
-    def sum_bytes(field):
+    """Add part's counts to total in place and recompute percentages from the sums."""
+    def combined(field):
         return int(total[field]) + int(part[field])
 
-    total_code, matched_code = sum_bytes('total_code'), sum_bytes('matched_code')
-    total_functions = total['total_functions'] + part['total_functions']
-    matched_functions = total['matched_functions'] + part['matched_functions']
-    complete_code = sum_bytes('complete_code')
-    total['fuzzy_match_percent'] = _pct(matched_code, total_code)
-    total['total_code'] = str(total_code)
-    total['matched_code'] = str(matched_code)
-    total['matched_code_percent'] = _pct(matched_code, total_code)
-    total['total_functions'] = total_functions
-    total['matched_functions'] = matched_functions
-    total['matched_functions_percent'] = _pct(matched_functions, total_functions)
-    total['complete_code'] = str(complete_code)
-    total['complete_code_percent'] = _pct(complete_code, total_code)
-    total['total_units'] += part['total_units']
-    total['complete_units'] += part['complete_units']
-
-
-def _empty_measures():
-    """Start a report or category total at zero units. _measures counts one unit even when empty."""
-    made = _measures([], complete=False)
-    made['total_units'] = 0
-    return made
+    total.update(_measures_from_counts(
+        total_code=combined('total_code'),
+        matched_code=combined('matched_code'),
+        complete_code=combined('complete_code'),
+        total_functions=combined('total_functions'),
+        matched_functions=combined('matched_functions'),
+        total_units=combined('total_units'),
+        complete_units=combined('complete_units'),
+    ))
 
 
 def _unit(base, bucket, fns, base_counts, scope):
@@ -242,9 +236,8 @@ def build_report(rows, scope='game', check_report=None):
 
     units = []
     categories = {}
-    total = _empty_measures()
-    for (base, bucket), fns in sorted(
-            groups.items(), key=lambda item: (item[0][0], item[0][1])):
+    total = _measures_from_counts()
+    for (base, bucket), fns in sorted(groups.items()):
         unit = _unit(base, bucket, fns, base_counts, scope)
         units.append(unit)
         measures = unit['measures']
@@ -255,7 +248,7 @@ def build_report(rows, scope='game', check_report=None):
                 slot = {
                     'id': category_id,
                     'name': CATEGORY_NAMES.get(category_id, category_id),
-                    'measures': _empty_measures(),
+                    'measures': _measures_from_counts(),
                 }
                 categories[category_id] = slot
             _add_measures(slot['measures'], measures)

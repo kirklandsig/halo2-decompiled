@@ -12,8 +12,9 @@ In [paths.c](../runtime/paths.c), `port_root_folder` chooses the root and `port_
 | [Mac app](../macos/README.md) | `~/Library/Application Support/Halo 2 Port/saves` |
 | `port/window/demo.py` | `build/port/window-drives` in the checkout |
 
-`HALO2_PORT_ROOT` names another folder for the drives. If you set it in `settings.txt`, the settings
-file itself stays where it was. With `demo.py` use `--root DIR` to choose another folder.
+On Linux and Windows, look for `settings.txt` in the root above, beside `u`. To change the root,
+set `HALO2_PORT_ROOT` in the environment or, with `demo.py`, use `--root DIR`. If you set
+`HALO2_PORT_ROOT` inside `settings.txt`, the drives move but the settings file stays where it was.
 `HALO2_PORT_DRIVE_U` can put the saves alone elsewhere. Here is what to look for in the drives' folder.
 
 | Folder | What it holds |
@@ -23,7 +24,7 @@ file itself stays where it was. With `demo.py` use `--root DIR` to choose anothe
 | `d` | the game's files copied from a disc image, if you chose the copy. A folder `content` in it is for [map packs](map_packs.md) when you play from an image |
 | `t` and other letters | what the game works with. A folder `content` in `t` is looked through for [map packs](map_packs.md) too |
 | `log.txt`, `log-before.txt` | on Linux, what the last game said and the one before it |
-| `settings.txt` | what the game has to be told about your PC, for you to change ([Settings](../README.md#settings)) |
+| `settings.txt` | [player settings on Linux and Windows](settings.md#the-players-file). On Android use [Settings](../android/docs/playing.md#settings). The [Mac app](../macos/README.md) uses `options.txt` one folder above `saves` |
 | `data-folder.txt` | the folder or image you chose. Delete it to forget that choice. The game still looks for `HALO2_PORT_DRIVE_D` and for `maps` beside the program before it asks |
 | `shapes.bin` | what the graphics card was asked to draw, so that the next start is ready for it |
 
@@ -35,7 +36,7 @@ file itself stays where it was. With `demo.py` use `--root DIR` to choose anothe
   place already you can move into it while no game runs.
 - **To add a save from another PC**, close the game and copy the save's folder, such as `00000001`, into `u`. If that
   number is taken, give the copy one that is free and higher than your own: eight digits, from 0 to 9 and A to F in
-  capitals. The game sees no folder whose name is longer than 15 characters. If two of your profiles or game types then
+  capitals. The game skips [folder names longer than 15 bytes](../runtime/docs/saves.md#saved-games). If two of your profiles or game types then
   have the same name, the game appends a number to one name the next time it starts. In menus and in play, the
   number identifies the copy in the higher-numbered folder. Each profile keeps its own settings and its own campaign.
 - **The same saves on two PCs.** Have your sync program keep the two `u` folders the same. Before you start

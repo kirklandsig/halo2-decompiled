@@ -1,3 +1,9 @@
+"""Test how matching.drafts finds disabled functions in a source tree.
+
+Cover nested #if 0 and #elif 0 branches, retail markers and disabled
+implementation comments. For unmarked function_<va> names, only definitions
+count as drafts.
+"""
 from matching.drafts import disabled_addresses
 
 

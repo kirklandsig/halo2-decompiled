@@ -3,6 +3,7 @@
 Run python tools/matching/ltcg_probe.py FILE to count direct call targets
 that read nonstandard argument registers on entry.
 """
+import argparse
 import collections
 import sys
 from pathlib import Path
@@ -49,9 +50,13 @@ def entry_register_args(md, code, va):
 
 
 def main():
-    if len(sys.argv) != 2:
-        sys.exit('usage: python tools/matching/ltcg_probe.py <default.xbe>')
-    xbe = load(sys.argv[1])
+    ap = argparse.ArgumentParser(
+        description='Count direct call targets that read unusual argument registers on entry, '
+                    'a sign of link-time code generation. This needs the Xbox executable (XBE) but no SDK.',
+        epilog='For example, run python3 tools/matching/ltcg_probe.py orig/default.xbe')
+    ap.add_argument('xbe', help='path to the Xbox executable')
+    args = ap.parse_args()
+    xbe = load(args.xbe)
     text = xbe.section('.text')
     code = xbe.section_bytes(text)
     md = Cs(CS_ARCH_X86, CS_MODE_32)

@@ -6,9 +6,10 @@
 #include "layout_checks.h"
 #include "tag_links.h"
 
-/* The entry of one tag gives its group, full index and data address. group_tag is the four-character
-   code for the kind of data (e_tag_code in tag_groups.h). In globals.h, s_tag_instance gives the
-   same address a type for each reader. */
+/* s_cache_tags_header::instances points to this table. Each entry gives the group, full index and
+   data address of one tag. See s_cache_header in map_tags_and_load_progress.h to turn an address
+   into a file offset. In globals.h, s_tag_instance gives the same address a type for each reader.
+   For example, 'weap' in tag_groups.h selects s_weapon_definition in weapon_definition.h. */
 struct s_cache_tag_instance
 {
 	long group_tag;

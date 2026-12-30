@@ -69,7 +69,11 @@ __asm__(".globl __tls_array\n.set __tls_array, 0x2c\n");
    The program's own manifest has resource type 24 and name 1. A build
    with a name (port/link.py) puts its version details first, as resource
    type 16. They come from PORT_VERSION_FILE (port/link/version_resource.py).
-   The linker takes resources from only one object, so both go here.
+   Before both stands the icon (port/link/app_icon.py): each image as type 3
+   under its number, and the list of them as type 14 with name 1.
+   PORT_ICON_FILES is the start of their files' names, PORT_ICON_NUMBERS
+   the images' numbers and PORT_ICON_COUNT how many there are.
+   The linker takes resources from only one object, so all go here.
 
    Follow the resource tree by type, name and language (1033). Each
    directory has a 16-byte header. Its last .short counts the numbered
@@ -86,13 +90,46 @@ __asm__(
 	".p2align 2\n"
 	"Lresource_tree:\n"
 	".long 0, 0, 0\n"
+	".set Lresource_types, 1\n"
 #ifdef PORT_VERSION_FILE
-	".short 0, 2\n"
+	".set Lresource_types, Lresource_types + 1\n"
+#endif
+#ifdef PORT_ICON_FILES
+	".set Lresource_types, Lresource_types + 2\n"
+#endif
+	".short 0, Lresource_types\n"
+#ifdef PORT_ICON_FILES
+	".long 3, 0x80000000 + Licon_names - Lresource_tree\n"
+	".long 14, 0x80000000 + Licon_list_names - Lresource_tree\n"
+#endif
+#ifdef PORT_VERSION_FILE
 	".long 16, 0x80000000 + Lversion_names - Lresource_tree\n"
-#else
-	".short 0, 1\n"
 #endif
 	".long 24, 0x80000000 + Lmanifest_names - Lresource_tree\n"
+#ifdef PORT_ICON_FILES
+	"Licon_names:\n"
+	".long 0, 0, 0\n.short 0, " PORT_ICON_COUNT "\n"
+	".irp image, " PORT_ICON_NUMBERS "\n"
+	".long \\image, 0x80000000 + Licon_languages_\\image - Lresource_tree\n"
+	".endr\n"
+	".irp image, " PORT_ICON_NUMBERS "\n"
+	"Licon_languages_\\image:\n"
+	".long 0, 0, 0\n.short 0, 1\n"
+	".long 1033, Licon_data_\\image - Lresource_tree\n"
+	"Licon_data_\\image:\n"
+	".rva port_icon_\\image\n"
+	".long port_icon_end_\\image - port_icon_\\image, 0, 0\n"
+	".endr\n"
+	"Licon_list_names:\n"
+	".long 0, 0, 0\n.short 0, 1\n"
+	".long 1, 0x80000000 + Licon_list_languages - Lresource_tree\n"
+	"Licon_list_languages:\n"
+	".long 0, 0, 0\n.short 0, 1\n"
+	".long 1033, Licon_list_data - Lresource_tree\n"
+	"Licon_list_data:\n"
+	".rva port_icon_list\n"
+	".long port_icon_list_end - port_icon_list, 0, 0\n"
+#endif
 #ifdef PORT_VERSION_FILE
 	"Lversion_names:\n"
 	".long 0, 0, 0\n.short 0, 1\n"
@@ -115,6 +152,18 @@ __asm__(
 	".long port_manifest_end - port_manifest_text, 0, 0\n"
 	".section .rsrc$02,\"dr\"\n"
 	".p2align 2\n"
+#ifdef PORT_ICON_FILES
+	".irp image, " PORT_ICON_NUMBERS "\n"
+	"port_icon_\\image:\n"
+	".incbin \"" PORT_ICON_FILES "\\image\"\n"
+	"port_icon_end_\\image:\n"
+	".p2align 2\n"
+	".endr\n"
+	"port_icon_list:\n"
+	".incbin \"" PORT_ICON_FILES "list\"\n"
+	"port_icon_list_end:\n"
+	".p2align 2\n"
+#endif
 #ifdef PORT_VERSION_FILE
 	"port_version_details:\n"
 	".incbin \"" PORT_VERSION_FILE "\"\n"
