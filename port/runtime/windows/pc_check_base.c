@@ -1,6 +1,6 @@
 /* port/runtime/windows/pc_check_base.c supplies the functions that the parts of check-pc.exe share.
    Start with result to see how a part sends its findings. The next sections cover names safe to
-   print in the report, the game's folders and read-only access to the Windows registry.
+   print in the report, the game's folders (where the saves are says saves_folder.c) and read-only access to the Windows registry.
    pc_check.h declares the shared functions. */
 
 #include "pc_check.h"
@@ -164,77 +164,11 @@ const char *outside_words(char *to, size_t size, const char *from)
 
 /* ---- folders ---- */
 
-/* Writes the folder containing this program in the character encoding the game uses.
-   The startup manifest selects UTF-8 on Windows 10 version 1903 and later.
-   Returns 0 on success or -1 if the path cannot be read, does not fit or contains
-   a character the encoding cannot represent. */
-int own_folder(char *folder, size_t size)
-{
-	port_wide wide[1024];
-	unsigned long length = GetModuleFileNameW(NULL, wide, 1024);
-	char *end;
-	int lost = 0;
-	if (!length || length >= 1024 ||
-		!WideCharToMultiByte(0, 0, wide, -1, folder, (int)size, NULL, GetACP() == UTF_8 ? NULL : &lost) || lost)
-		return -1;
-	for (end = folder + strlen(folder); end > folder && *end != '\\' && *end != '/'; end--)
-		;
-	*end = 0;
-	return 0;
-}
-
-/* Returns the path to settings.txt in the saves folder the game uses when a player starts it.
-   Returns NULL if HALO2_PORT_ROOT is set or the path cannot be built. The runtime then
-   chooses the path itself. It reads the file before main. The individual checks report
-   their findings, including problems with the file. */
-const char *__cdecl port_settings_place(void)
-{
-	static char path[PATH_ROOM + 32];
-	char folder[PATH_ROOM];
-	return !port_setting("HALO2_PORT_ROOT") && saves_folder(folder, sizeof(folder)) >= 0 &&
-		snprintf(path, sizeof(path), "%s\\settings.txt", folder) < (int)sizeof(path) ? path : NULL;
-}
-
-/* Whether a path names a folder; is_file below: whether it names a file.
-   Both ask port_disc_look, which also knows paths inside the image of a disc,
-   since the player's copy can be one (port/runtime/disc_files.h). */
-int is_folder(const char *path)
-{
-	struct port_disc_status status;
-	return port_disc_look(path, &status) == 0 && status.is_folder;
-}
-
+/* whether a path names a file, inside the image of a disc too, as is_folder (saves_folder.c) */
 int is_file(const char *path)
 {
 	struct port_disc_status status;
 	return port_disc_look(path, &status) == 0 && status.is_file;
-}
-
-int port_root_folder(char *folder, size_t size); /* port/runtime/paths.c */
-
-/* Writes the saves folder path and returns the source of that path.
-   SAVES_NAMED means HALO2_PORT_ROOT, SAVES_BESIDE means drives beside the program
-   and SAVES_USERS means the user's application data folder. If Windows cannot
-   supply it, the runtime falls back to the program's folder or the current folder.
-   Returns -1 if the path cannot be obtained, is too long or contains a character
-   the process cannot represent. */
-int saves_folder(char *folder, size_t size)
-{
-	const char *set = port_setting("HALO2_PORT_ROOT");
-	char own[PATH_ROOM];
-	int i;
-	if (set && *set)
-		return snprintf(folder, size, "%s", set) < (int)size ? SAVES_NAMED : -1;
-	if (own_folder(own, sizeof(own)) != 0 || snprintf(folder, size, "%s\\drives", own) >= (int)size)
-		return -1;
-	if (is_folder(folder))
-		return SAVES_BESIDE;
-	if (port_root_folder(folder, size) != 0)
-		return -1;
-	for (i = 0; folder[i]; i++)
-		if (folder[i] == '/')
-			folder[i] = '\\';
-	return SAVES_USERS;
 }
 
 /* Describes the saves folder without naming the player, in words that fit after "in". */

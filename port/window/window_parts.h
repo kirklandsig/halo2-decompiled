@@ -128,6 +128,8 @@ void port_window_map_actions(struct port_window_map *map, const struct port_wind
    name in a map. Returns 1, or 0 when it is no such name. A trailing ~ sets
    reversed for mousex and mousey. It makes any other name invalid. */
 int port_window_input_named(const char *text, size_t length, struct port_window_input *input);
+/* the other way: the name that port_window_input_named reads as INPUT */
+void port_window_input_name(const struct port_window_input *input, char *name, size_t size);
 
 /* whether a text in small or capital letters is NAME, given in small letters */
 int port_window_named(const char *text, size_t length, const char *name);

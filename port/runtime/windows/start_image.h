@@ -66,6 +66,10 @@ __asm__(".globl __tls_array\n.set __tls_array, 0x2c\n");
    privileges, use UTF-8 and allow long paths. It requests no special
    access to the user interface.
 
+   With PORT_START_CONTROLS, for a program with buttons and lists
+   (settings_window.py), it also asks for the present look of Windows's
+   controls and says that the program minds the display's scale itself.
+
    The program's own manifest has resource type 24 and name 1. A build
    with a name (port/link.py) puts its version details first, as resource
    type 16. They come from PORT_VERSION_FILE (port/link/version_resource.py).
@@ -179,7 +183,14 @@ __asm__(
 	".ascii \"<application xmlns='urn:schemas-microsoft-com:asm.v3'><windowsSettings>\"\n"
 	".ascii \"<activeCodePage xmlns='http://schemas.microsoft.com/SMI/2019/WindowsSettings'>UTF-8</activeCodePage>\"\n"
 	".ascii \"<longPathAware xmlns='http://schemas.microsoft.com/SMI/2016/WindowsSettings'>true</longPathAware>\"\n"
+#ifdef PORT_START_CONTROLS
+	".ascii \"<dpiAware xmlns='http://schemas.microsoft.com/SMI/2005/WindowsSettings'>true</dpiAware>\"\n"
+	".ascii \"</windowsSettings></application>\\n<dependency><dependentAssembly><assemblyIdentity type='win32' \"\n"
+	".ascii \"name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='x86' \"\n"
+	".ascii \"publicKeyToken='6595b64144ccf1df' language='*'/></dependentAssembly></dependency>\\n</assembly>\\n\"\n"
+#else
 	".ascii \"</windowsSettings></application>\\n</assembly>\\n\"\n"
+#endif
 	"port_manifest_end:\n"
 	".p2align 2\n"
 	".text\n");

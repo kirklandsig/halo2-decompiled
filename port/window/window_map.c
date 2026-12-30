@@ -170,6 +170,28 @@ int port_window_input_named(const char *text, size_t length, struct port_window_
 	return 0;
 }
 
+void port_window_input_name(const struct port_window_input *input, char *name, size_t size)
+{
+	const unsigned code = input->code;
+	size_t i;
+	for (i = 0; i < PORT_WINDOW_INPUTS; i++)
+		if (port_window_inputs[i].kind == input->kind && port_window_inputs[i].code == code)
+		{
+			snprintf(name, size, "%s%s", port_window_inputs[i].name, input->reversed ? "~" : "");
+			return;
+		}
+	if (code >= 4 && code < 30)
+		snprintf(name, size, "%c", (char)('a' + code - 4));
+	else if (code >= 30 && code < 40)
+		snprintf(name, size, "%u", (code - 29) % 10);
+	else if (code >= 58 && code < 70)
+		snprintf(name, size, "f%u", code - 57);
+	else if (code >= 89 && code < 99)
+		snprintf(name, size, "kp%u", (code - 88) % 10);
+	else
+		snprintf(name, size, "key%u", code);
+}
+
 /* ---- the lines ---- */
 
 /* a piece of a line, which ends by its length */

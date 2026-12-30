@@ -274,10 +274,11 @@ __declspec(allocate(".CRT$XLC")) __attribute__((used)) void (__stdcall *const st
 
 /* the test's graphics loader: PORT_PC_CHECK_CARD is "crash" or "hang" (in
    the first call), "software" (the processor alone), or a graphics card's
-   name to give. pc_check_test.py gives the functions Vulkan's names:
+   name to give; or several of these two with | between them. pc_check_test.py gives the functions Vulkan's names:
    stand_in_create is vkCreateInstance, stand_in_list
    vkEnumeratePhysicalDevices and stand_in_properties
-   vkGetPhysicalDeviceProperties. The handles they give, 8 and 16, are made up */
+   vkGetPhysicalDeviceProperties. The handles they give, 8 and 16 with
+   those after it, are made up */
 PORT_VKAPI VkResult stand_in_create(const VkInstanceCreateInfo *info, const void *unused, VkInstance *instance)
 {
 	const char *card = port_setting("PORT_PC_CHECK_CARD");
@@ -293,10 +294,14 @@ PORT_VKAPI VkResult stand_in_create(const VkInstanceCreateInfo *info, const void
 
 PORT_VKAPI VkResult stand_in_list(VkInstance instance, uint32_t *count, VkPhysicalDevice *devices)
 {
+	const char *card = port_setting("PORT_PC_CHECK_CARD");
+	uint32_t cards = 1, i;
 	(void)instance;
-	if (devices)
-		devices[0] = (VkPhysicalDevice)16;
-	*count = 1;
+	for (; card && *card; card++)
+		cards += *card == '|';
+	for (i = 0; devices && i < cards && i < *count; i++)
+		devices[i] = (VkPhysicalDevice)(uintptr_t)(16 + i);
+	*count = devices ? i : cards;
 	return VK_SUCCESS;
 }
 
@@ -304,9 +309,11 @@ PORT_VKAPI void stand_in_properties(VkPhysicalDevice device, port_vk_physical_de
 {
 	const char *card = port_setting("PORT_PC_CHECK_CARD");
 	size_t i;
-	(void)device;
-	properties->deviceType = card && !strcmp(card, "software") ? VK_PHYSICAL_DEVICE_TYPE_CPU : VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
-	for (i = 0; card && card[i] && i + 1 < sizeof(properties->deviceName); i++)
+	uintptr_t before = (uintptr_t)device - 16;
+	for (; card && *card && before; card++)
+		before -= *card == '|';
+	properties->deviceType = card && !strncmp(card, "software", 8) ? VK_PHYSICAL_DEVICE_TYPE_CPU : VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
+	for (i = 0; card && card[i] && card[i] != '|' && i + 1 < sizeof(properties->deviceName); i++)
 		properties->deviceName[i] = card[i];
 	properties->deviceName[i] = 0;
 }
