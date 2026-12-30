@@ -6,6 +6,7 @@
 
 #include "../host_windows.h"
 #include "../host_settings.h"
+#include "saves_folder.h"
 
 #define PORT_IMPORT __declspec(dllimport)
 
@@ -117,32 +118,19 @@ int holds(const char *text, const char *name);
 /* a name as the text file may hold it, or the words for one left out */
 const char *outside_words(char *to, size_t size, const char *from);
 
-/* ---- folders (pc_check_base.c) ---- */
+/* ---- folders (pc_check_base.c; saves_folder.h has the others) ---- */
 
-#define PATH_ROOM 1200
-
-int own_folder(char *folder, size_t size);
 /* Finds the game's program beside this one. Returns 1 and puts its path in
    image on success. Returns 0 if there is no such program or -1 if the
    program's folder cannot be found or opened. Both leave image empty. */
 int find_image(char *image, size_t size);
-int is_folder(const char *path);
 int is_file(const char *path);
 /* a file's attributes as Windows gives them, or NOT_THERE; and whether such
    attributes say that Windows may have to fetch the file from the net */
 unsigned long attributes(const char *path);
 int on_the_net(unsigned long marks);
 
-/* saves_folder writes the path for saves, settings and map copies.
-   It follows the launcher's rule and then the runtime's (port/runtime/paths.c).
-   It returns SAVES_NAMED for HALO2_PORT_ROOT, SAVES_BESIDE for the drives
-   folder beside the program or SAVES_USERS for the runtime's default folder,
-   in that order of preference. The default is halo2-port under the user's local
-   application data folder or, if that is unavailable, under the program folder
-   or the current folder. It returns -1 if it cannot get the
-   path, fit it in the buffer or represent its characters. */
-enum { SAVES_NAMED, SAVES_BESIDE, SAVES_USERS };
-int saves_folder(char *folder, size_t size);
+/* saves_folder's answer in words */
 const char *saves_words(int kind);
 /* the copy of the game's files written down beside the saves: 1, or 0 when there is none */
 int remembered_copy(char *folder, size_t size);

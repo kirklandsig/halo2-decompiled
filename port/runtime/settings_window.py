@@ -9,8 +9,9 @@ the list of graphics cards (settings_cards.c) and the changes to the file
 (settings_change.c), and puts the program into FOLDER. The keys that a player
 presses (settings_keys.c) get their names from the game's window_map.c. It
 takes from the port's runtime what it calls alone: how the file is read,
-checked and found is the game's own code (settings.c, paths.c), and none of the
-game's memory is reserved.
+checked and found is the game's own code (settings.c, paths.c, and
+saves_folder.c for a folder "drives" beside the program), and none of the game's
+memory is reserved.
 
 settings_window_test.py is its test. The build needs what pc_check.py needs.
 Output: build/port/settings-window/.
@@ -31,7 +32,8 @@ import pc_check
 ROOT = pc_check.ROOT
 OUT = ROOT / "build" / "port" / "settings-window"
 PROGRAM = "halo2-settings.exe"
-SOURCES = ["port/runtime/windows/settings_%s.c" % part for part in ("window", "pages", "cards", "change")]
+SOURCES = ["port/runtime/windows/settings_%s.c" % part for part in ("window", "pages", "cards", "change")] + \
+    ["port/runtime/windows/saves_folder.c"]
 # the player's keys, and the game's names for them, whose files include the C library's headers by name
 KEY_SOURCES, KEY_FLAGS = ["port/runtime/windows/settings_keys.c", "port/window/window_map.c"], ["-Iport/runtime/windows"]
 # the libraries of Windows's own windows, controls and questions, beside those of every program of the port's

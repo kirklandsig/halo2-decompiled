@@ -38,6 +38,7 @@ struct field
 	size_t page;
 	int list; /* the control is a list that opens */
 	char *file_value;
+	char *last; /* a value of the file's own that the list of choices has at its end */
 	char *key; /* a key's name, which its button shows in Windows's words */
 };
 
@@ -200,6 +201,8 @@ static void field_show(struct field *field, const char *value)
 		if (chosen < 0)
 		{
 			choice_add(field->control, value);
+			free(field->last);
+			field->last = copied(value);
 			chosen = (int)i;
 		}
 		SendMessageW(field->control, CB_SETCURSEL, (uintptr_t)chosen, 0);
@@ -216,26 +219,33 @@ static void field_show(struct field *field, const char *value)
 static char *field_value(const struct field *field)
 {
 	const struct port_page_setting *setting = field->setting;
-	wide words[VALUE_ROOM];
-	char word[64];
+	intptr_t length;
+	wide *words;
+	char word[64], *value;
 	if (setting->control == PORT_CONTROL_CHECK)
 	{
-		const char *value = SendMessageW(field->control, BM_GETCHECK, 0, 0) == 1 ? "1" : "0";
-		return copied(strcmp(value, setting->usual) == 0 ? "" : value);
+		const char *checked = SendMessageW(field->control, BM_GETCHECK, 0, 0) == 1 ? "1" : "0";
+		return copied(strcmp(checked, setting->usual) == 0 ? "" : checked);
 	}
 	if (setting->control == PORT_CONTROL_CHOICE)
 	{
 		const intptr_t chosen = SendMessageW(field->control, CB_GETCURSEL, 0, 0);
-		if (chosen < 0 || !port_page_choice(setting, (size_t)chosen, word, sizeof(word)))
+		if (chosen < 0)
 			return copied(field->file_value);
+		if (!port_page_choice(setting, (size_t)chosen, word, sizeof(word)))
+			return copied(field->last);
 		return copied(strcmp(word, setting->usual) == 0 ? "" : word);
 	}
 	if (setting->control == PORT_CONTROL_KEY)
 		return copied(strcmp(field->key, setting->usual) == 0 ? "" : field->key);
 	if (field->list)
 		return card_line(field, SendMessageW(field->control, CB_GETCURSEL, 0, 0));
-	GetWindowTextW(field->control, words, VALUE_ROOM);
-	return narrowed(words);
+	length = SendMessageW(field->control, WM_GETTEXTLENGTH, 0, 0);
+	words = (wide *)room(((size_t)length + 1) * sizeof(*words));
+	GetWindowTextW(field->control, words, (int)length + 1);
+	value = narrowed(words);
+	free(words);
+	return value;
 }
 
 static int field_changed(const struct field *field)
@@ -937,17 +947,19 @@ int main(int argc, char **argv)
 	save_button = make(L"BUTTON", "&Save", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, main_window, ID_SAVE);
 	close_button = make(L"BUTTON", "Close", WS_TABSTOP, 0, main_window, ID_CLOSE);
 	e = file_show("");
+	if (e)
+	{
+		/* before the window shows: there are no values that it could be closed or saved with */
+		char words[2048];
+		snprintf(words, sizeof(words), "%s\n\nThis file cannot be read: %s.", port_settings_file(), strerror(e));
+		main_window = NULL; /* (a message of a window that does not show would have no place on the taskbar) */
+		say(words, MB_ICONERROR);
+		return 1;
+	}
 	window_arrange();
 	ShowWindow(pages[0].window, SW_SHOW);
 	ShowWindow(main_window, SW_SHOWNORMAL);
 	SetFocus(page_list);
-	if (e)
-	{
-		char words[2048];
-		snprintf(words, sizeof(words), "%s\n\nThis file cannot be read: %s.", port_settings_file(), strerror(e));
-		say(words, MB_ICONERROR);
-		return 1;
-	}
 	port_cards_ask();
 	SetTimer(main_window, CARDS_TIMER, 50, NULL);
 	while (GetMessageW(&message, NULL, 0, 0) > 0)

@@ -125,7 +125,7 @@ static void *child(void *parent, int id)
 	return search.found;
 }
 
-static void program_start(void)
+static void program_launch(void)
 {
 	struct start start;
 	memset(&start, 0, sizeof(start));
@@ -135,6 +135,11 @@ static void program_start(void)
 		printf("FAIL the program does not start\n");
 		exit(2);
 	}
+}
+
+static void program_start(void)
+{
+	program_launch();
 	window = top_window(L"Halo2PortSettings");
 	if (!window)
 	{
@@ -398,11 +403,24 @@ static int comes_to_say(const char *name, const wide *text)
 	return 0;
 }
 
+/* whether the button comes to say something else than TEXT */
+static int goes_from(const char *name, const wide *text)
+{
+	int waited;
+	for (waited = 0; waited < 5000; waited += 20)
+	{
+		if (!says(name, text))
+			return 1;
+		port_writing_pause(20);
+	}
+	return 0;
+}
+
 static void test_key(void)
 {
 	static const wide waits[] = L"Press a key (Esc to cancel)";
 	enum { EXTENDED = 1 << 24, HELD = 1 << 30 };
-	int none;
+	int none, went;
 	static const char before[] = "#" KEY " = f11\r\n";
 	void *page;
 	file_put(before);
@@ -426,9 +444,10 @@ static void test_key(void)
 	check("and saved with the game's name", file_is(KEY " = f10\r\n"));
 	SendMessageW(control(KEY), CLICK, 0, 0);
 	key(0x22, 0x51, EXTENDED);
-	port_writing_pause(300);
+	/* (the keys are posted, and save would overtake them. The button's words for this one are Windows's own) */
+	went = goes_from(KEY, waits);
 	save();
-	check("so is one with a place of its own", file_is(KEY " = pagedown\r\n"));
+	check("so is one with a place of its own", went && file_is(KEY " = pagedown\r\n"));
 	SendMessageW(child(page, none), CLICK, 0, 0);
 	check("there can be none", says(KEY, L"No key"));
 	save();
@@ -464,6 +483,10 @@ static void test_headset(void)
 	save();
 	check("chosen, all three are saved as the game reads them", says(HEADSET, L"Player 2") &&
 		file_is(HEADSET " = 1\r\n" MICROPHONE " = host\r\n" EARPIECE " = host\r\n"));
+	SendMessageW(control(MICROPHONE), CB_SETCURSEL, 2, 0);
+	save();
+	check("the file of sound can be had back after that", says(MICROPHONE, L"C:\\talk.wav") &&
+		file_is(HEADSET " = 1\r\n" MICROPHONE " = C:\\talk.wav\r\n" EARPIECE " = host\r\n"));
 	press(window, ID_CLOSE);
 	program_ended();
 }
@@ -519,6 +542,72 @@ static void test_cards(void)
 	check("the window can close while a driver does not answer", program_ended());
 }
 
+/* a text longer than any that a player would type */
+static void test_long(void)
+{
+	enum { LETTERS = 10000 };
+	static char before[LETTERS + 64];
+	int length = snprintf(before, sizeof(before), SAVES " = D:\\");
+	memset(before + length, 'a', LETTERS);
+	memcpy(before + length + LETTERS, "\r\n", 3);
+	file_put(before);
+	program_start();
+	save();
+	check("a long text is no change", file_is(before));
+	press(window, ID_CLOSE);
+	check("and closing asks nothing", program_ended() && file_is(before));
+}
+
+/* a folder where the file should be */
+static void test_unreadable(void)
+{
+	struct search search = {0, L"Halo2PortSettings", NULL};
+	unsigned long status = 0;
+	unlink(file_path);
+	if (mkdir(file_path, 0777) != 0)
+		exit(2);
+	program_launch();
+	check("a file that cannot be read brings a message", top_window(L"#32770") != NULL);
+	EnumWindows(look_at_top, (intptr_t)&search);
+	check("and no window behind it", !search.found);
+	answer(IDOK);
+	program_ended();
+	check("then the program ends", GetExitCodeProcess(program.process, &status) && status == 1);
+	rmdir(file_path);
+}
+
+/* A folder "drives" beside the program has the game's saves and settings. This one is the test's own: where there is one
+   already it may be a player's, and stays as it is. */
+static void test_beside(const char *program_name)
+{
+	static char folder[1200], beside[1240];
+	const char *usual = file_path;
+	size_t end = strlen(program_name);
+	while (end && program_name[end - 1] != '\\' && program_name[end - 1] != '/')
+		end--;
+	snprintf(folder, sizeof(folder), "%.*sdrives", (int)end, program_name);
+	snprintf(beside, sizeof(beside), "%s\\settings.txt", folder);
+	if (mkdir(folder, 0777) != 0)
+	{
+		check("the test can make a folder \"drives\" beside the program", 0);
+		return;
+	}
+	unsetenv("HALO2_PORT_SETTINGS_FILE");
+	unsetenv("HALO2_PORT_ROOT");
+	file_path = beside;
+	file_put("#" MOUSE " = 1\r\n");
+	program_start();
+	type(MOUSE, L"7");
+	save();
+	check("with a folder \"drives\" beside the program its settings are the ones", file_is(MOUSE " = 7\r\n"));
+	press(window, ID_CLOSE);
+	program_ended();
+	unlink(beside);
+	rmdir(folder);
+	file_path = usual;
+	setenv("HALO2_PORT_SETTINGS_FILE", file_path, 1);
+}
+
 int main(int argc, char **argv)
 {
 	if (argc != 3 || MultiByteToWideChar(0, 0, argv[1], -1, program_path, 1024) <= 0)
@@ -534,6 +623,9 @@ int main(int argc, char **argv)
 	test_key();
 	test_headset();
 	test_cards();
+	test_long();
+	test_unreadable();
+	test_beside(argv[1]);
 	unlink(file_path);
 	printf("the settings window: %d checks, %d failed\n", checks, failed);
 	return failed != 0;

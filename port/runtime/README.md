@@ -92,6 +92,7 @@ ARM skips the x86 code test. Run the skipped [restart test](places_test.cpp) on 
 | `console.c` | language, video standard, region, launch |
 | `settings_table.h`, `settings.c`, `settings_*.h`, `settings.py` | [every setting](../docs/settings.md) and [how to add one](#adding-a-player-setting) |
 | `settings_window.py`, `windows/settings_window*.[ch]`, `windows/settings_pages.[ch]`, `windows/settings_cards.[ch]`, `windows/settings_keys.[ch]` | `halo2-settings.exe`, a window for the player's `settings.txt` on Windows: its pages are made from `settings_table.h`, with plain words of their own in `settings_pages.c`. A second copy of the program lists the graphics cards (`settings_cards.c`), so that a bad driver cannot take the window with it. A key is set by a press of it (`settings_keys.c`), and has the name that [`window_map.c`](../window/window_map.c) reads |
+| `windows/saves_folder.[ch]` | where the game's saves and settings are when a player starts it, a folder `drives` beside the program among the places: for `check-pc.exe` and `halo2-settings.exe` |
 | `windows/settings_change.[ch]` | changes single lines of the player's `settings.txt` for a program beside the game, and leaves the rest of the file as it is |
 | `player.c`, `log_limit.c` | the log, the messages for a player |
 | `launch_windows.c`, `start_beside.c`, `linux/play.sh`, `windows/play.cmd` | the game started by a player |
