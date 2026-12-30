@@ -122,6 +122,7 @@ static void test_choices(void)
 	check("where the game works out the usual value, that is the first choice", "",
 		strcmp(port_page_choice(find("HALO2_PORT_VULKAN_LIGHT", &times), 0, word, sizeof(word)), "Automatic") == 0 && !*word);
 	check("the graphics card is chosen from the PC's", "", find("HALO2_PORT_VULKAN_DEVICE", &times)->control == PORT_CONTROL_CARD);
+	check("a list of keys has a page", "", find("HALO2_PORT_WINDOW_MAP", &times)->control == PORT_CONTROL_KEYS);
 	check("the key for full screen is pressed", "", find("HALO2_PORT_WINDOW_FULLSCREEN_KEY", &times)->control == PORT_CONTROL_KEY);
 	for (i = 0; i < sizeof(offered) / sizeof(offered[0]); i++)
 		check("what the window offers is for a setting on a page, as a list", offered[i].name,

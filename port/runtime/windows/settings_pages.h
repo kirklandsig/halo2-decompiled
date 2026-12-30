@@ -18,6 +18,7 @@ enum port_page_control
 	PORT_CONTROL_CHOICE, /* one word of a list */
 	PORT_CONTROL_CARD,   /* one of the PC's graphics cards, by its name */
 	PORT_CONTROL_KEY,    /* the key that the player presses */
+	PORT_CONTROL_KEYS,   /* a list of keys, on a page of its own (settings_key_page.c) */
 	PORT_CONTROL_FILE,   /* text, with a button that chooses a file */
 	PORT_CONTROL_FOLDER, /* text, with a button that chooses a folder */
 	PORT_CONTROL_COPY,   /* the player's copy of the game: text, with a button for a disc image and one for a folder */
@@ -40,8 +41,9 @@ struct port_page
 	size_t count;
 };
 
-/* Returns the pages in the table's order and puts their number into *COUNT. Each call returns the same ones, and the caller
-   frees nothing. Returns NULL, with 0 in *COUNT, without the memory for them. */
+/* Returns the pages in the table's order, a list of keys behind the page of its group, and puts their number into *COUNT.
+   Each call returns the same ones, and the caller frees nothing. Returns NULL, with 0 in *COUNT, without the memory for
+   them. */
 const struct port_page *port_settings_pages(size_t *count);
 
 /* Returns the words for the player of choice INDEX, counted from 0, of a setting with PORT_CONTROL_CHOICE, or NULL behind

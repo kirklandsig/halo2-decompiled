@@ -130,6 +130,8 @@ void port_window_map_actions(struct port_window_map *map, const struct port_wind
 int port_window_input_named(const char *text, size_t length, struct port_window_input *input);
 /* the other way: the name that port_window_input_named reads as INPUT */
 void port_window_input_name(const struct port_window_input *input, char *name, size_t size);
+/* the name of a part of the gamepad or a play action in a list of changes */
+const char *port_window_element_name(int element);
 
 /* whether a text in small or capital letters is NAME, given in small letters */
 int port_window_named(const char *text, size_t length, const char *name);

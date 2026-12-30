@@ -80,33 +80,47 @@ struct folder_question /* BROWSEINFOW */
 	intptr_t data;
 	int image;
 };
+struct drawn_control /* DRAWITEMSTRUCT */
+{
+	unsigned type, id, item, action, state;
+	void *window, *context;
+	struct box box;
+	uintptr_t data;
+};
+struct mouse_leaves /* TRACKMOUSEEVENT */ { unsigned long size, flags; void *window; unsigned long time; };
 struct control_classes /* INITCOMMONCONTROLSEX */ { unsigned long size, which; };
 
 enum
 {
 	UTF_8 = 65001,
-	WM_DESTROY = 0x2, WM_SIZE = 0x5, WM_ACTIVATE = 0x6, WM_GETTEXTLENGTH = 0xe, WM_CLOSE = 0x10, WM_GETMINMAXINFO = 0x24,
-	WM_SETFONT = 0x30, WM_COMMAND = 0x111, WM_TIMER = 0x113, WM_VSCROLL = 0x115, WM_CTLCOLORSTATIC = 0x138,
-	WM_MOUSEWHEEL = 0x20a, WM_USER = 0x400,
+	WM_DESTROY = 0x2, WM_SIZE = 0x5, WM_ACTIVATE = 0x6, WM_SETREDRAW = 0xb, WM_GETTEXTLENGTH = 0xe,
+	WM_CLOSE = 0x10, WM_GETMINMAXINFO = 0x24, WM_DRAWITEM = 0x2b, WM_SETFONT = 0x30,
+	WM_COMMAND = 0x111, WM_TIMER = 0x113, WM_VSCROLL = 0x115, WM_CTLCOLORSTATIC = 0x138, WM_USER = 0x400,
+	WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONDBLCLK = 0x203, WM_RBUTTONDOWN = 0x204, WM_MBUTTONDOWN = 0x207,
+	WM_MOUSEWHEEL = 0x20a, WM_XBUTTONDOWN = 0x20b, WM_MOUSELEAVE = 0x2a3, TME_LEAVE = 2,
 
 	WS_CHILD = 0x40000000, WS_VISIBLE = 0x10000000, WS_CLIPCHILDREN = 0x2000000, WS_VSCROLL = 0x200000,
 	WS_TABSTOP = 0x10000, WS_OVERLAPPEDWINDOW = 0xcf0000,
 	WS_EX_CONTROLPARENT = 0x10000, WS_EX_CLIENTEDGE = 0x200,
 
 	ES_AUTOHSCROLL = 0x80, EN_SETFOCUS = 0x100, EM_SETCUEBANNER = 0x1501,
-	BS_DEFPUSHBUTTON = 1, BS_AUTOCHECKBOX = 3, BS_NOTIFY = 0x4000, BM_GETCHECK = 0xf0, BM_SETCHECK = 0xf1,
+	BS_DEFPUSHBUTTON = 1, BS_AUTOCHECKBOX = 3, BS_OWNERDRAW = 0xb, BS_NOTIFY = 0x4000, ODS_FOCUS = 0x10,
+	BM_GETCHECK = 0xf0, BM_SETCHECK = 0xf1,
 	BN_CLICKED = 0, BN_SETFOCUS = 6, BN_KILLFOCUS = 7,
 	CBS_DROPDOWNLIST = 3, CB_GETCOUNT = 0x146, CB_GETCURSEL = 0x147, CB_ADDSTRING = 0x143, CB_SETCURSEL = 0x14e, CB_RESETCONTENT = 0x14b,
 	CB_GETLBTEXT = 0x148, CB_GETLBTEXTLEN = 0x149, CB_GETDROPPEDSTATE = 0x157, CBN_SETFOCUS = 3,
 	LBS_NOTIFY = 1, LBS_NOINTEGRALHEIGHT = 0x100, LB_ADDSTRING = 0x180, LB_SETCURSEL = 0x186, LB_GETCURSEL = 0x188, LBN_SELCHANGE = 1,
 	SS_NOPREFIX = 0x80, SS_ENDELLIPSIS = 0x4000,
 
-	SW_HIDE = 0, SW_SHOWNORMAL = 1, SW_SHOW = 5,
-	SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOZORDER = 4, SWP_NOACTIVATE = 0x10,
+	SW_HIDE = 0, SW_SHOWNORMAL = 1, SW_SHOW_NOT_ACTIVE = 8, SW_SHOW = 5,
+	SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOZORDER = 4, SWP_NOACTIVATE = 0x10, SWP_NOCOPYBITS = 0x100,
+	REDRAW_ALL = 0x85 /* the window and its children, their ground too */,
 	SIF_RANGE = 1, SIF_PAGE = 2, SIF_POS = 4, SIF_TRACKPOS = 0x10, SB_VERT = 1,
 	SW_SCROLLCHILDREN = 1, SW_INVALIDATE = 2, SW_ERASE = 4,
-	COLOR_WINDOW = 5, COLOR_WINDOWTEXT = 8, COLOR_BTNFACE = 15,
-	DT_WORDBREAK = 0x10, DT_CALCRECT = 0x400, DT_NOPREFIX = 0x800, DT_EDITCONTROL = 0x2000,
+	COLOR_WINDOW = 5, COLOR_WINDOWTEXT = 8, COLOR_HIGHLIGHT = 13, COLOR_BTNFACE = 15,
+	HALFTONE = 4, SOURCE_COPY = 0xcc0020, TRANSPARENT_GROUND = 1,
+	DT_CENTER = 1, DT_VCENTER = 4, DT_SINGLELINE = 0x20, DT_WORDBREAK = 0x10, DT_CALCRECT = 0x400, DT_NOPREFIX = 0x800,
+	DT_EDITCONTROL = 0x2000,
 	MB_YESNOCANCEL = 3, MB_ICONERROR = 0x10, MB_ICONQUESTION = 0x20, IDOK = 1, IDCANCEL = 2, IDYES = 6, IDNO = 7,
 	OFN_HIDEREADONLY = 4, OFN_NOCHANGEDIR = 8, OFN_PATHMUSTEXIST = 0x800, OFN_FILEMUSTEXIST = 0x1000,
 	BIF_RETURNONLYFSDIRS = 1, BIF_NEWDIALOGSTYLE = 0x40, BFFM_INITIALIZED = 1, BFFM_SETSELECTIONW = WM_USER + 103,
@@ -123,11 +137,13 @@ CALL(void *) CreateWindowExW(unsigned long more_style, const wide *class_name, c
 CALL(intptr_t) DefWindowProcW(void *window, unsigned message, uintptr_t wparam, intptr_t lparam);
 CALL(int) DestroyWindow(void *window);
 CALL(int) ShowWindow(void *window, int how);
+CALL(int) IsWindowVisible(void *window);
 CALL(int) SetWindowPos(void *window, void *after, int x, int y, int width, int height, unsigned flags);
 CALL(int) GetClientRect(void *window, struct box *box);
 CALL(int) GetWindowRect(void *window, struct box *box);
 CALL(int) MapWindowPoints(void *from, void *to, struct place *places, unsigned count);
 CALL(int) InvalidateRect(void *window, const struct box *box, int erase);
+CALL(int) RedrawWindow(void *window, const struct box *box, void *region, unsigned flags);
 CALL(int) ScrollWindowEx(void *window, int x, int y, const struct box *part, const struct box *clip, void *region, struct box *changed,
 	unsigned flags);
 CALL(int) SetScrollInfo(void *window, int bar, const struct scroll *scroll, int paint);
@@ -155,7 +171,24 @@ CALL(int) SystemParametersInfoW(unsigned what, unsigned size, void *data, unsign
 CALL(void *) GetDC(void *window);
 CALL(int) ReleaseDC(void *window, void *context);
 CALL(int) DrawTextW(void *context, const wide *text, int length, struct box *box, unsigned flags);
+CALL(int) FillRect(void *context, const struct box *box, void *brush);
+CALL(short) GetKeyState(int key);
+CALL(int) TrackMouseEvent(struct mouse_leaves *leaves);
 /* gdi32.dll */
+CALL(void *) CreateCompatibleDC(void *context);
+CALL(void *) CreateCompatibleBitmap(void *context, int width, int height);
+CALL(void *) CreateSolidBrush(unsigned long color);
+CALL(void *) CreatePen(int style, int width, unsigned long color);
+CALL(int) DeleteObject(void *object);
+CALL(int) DeleteDC(void *context);
+CALL(int) RoundRect(void *context, int left, int top, int right, int bottom, int round_wide, int round_high);
+CALL(int) MoveToEx(void *context, int x, int y, struct place *before);
+CALL(int) LineTo(void *context, int x, int y);
+CALL(int) SetBkMode(void *context, int mode);
+CALL(int) SetStretchBltMode(void *context, int mode);
+CALL(int) SetBrushOrgEx(void *context, int x, int y, struct place *before);
+CALL(int) StretchBlt(void *context, int x, int y, int width, int height, void *from, int from_x, int from_y, int from_width,
+	int from_height, unsigned long how);
 CALL(int) GetDeviceCaps(void *context, int what);
 CALL(void *) CreateFontIndirectW(const struct font_words *font);
 CALL(void *) SelectObject(void *context, void *object);
