@@ -1,5 +1,5 @@
-/* port/runtime/settings_written.h: part of settings.c: writes the settings file where there is none, and
-   adds to it what a newer version of the game has.
+/* port/runtime/settings_written.h: part of settings.c: writes the settings file where there is none,
+   adds to it what a newer version of the game has and leaves a guide beside it on PCs.
 
    Start with port_settings_start, the last function here. It has port_settings_new make the file, or
    port_settings_add put the missing settings at the end of one that is there. Both end what they write with
@@ -275,6 +275,114 @@ static void port_settings_add(const char *bytes, size_t length)
 	free(ready.data);
 }
 
+/* ---- the guide beside the settings file ---- */
+
+#if defined(PORT_APP) || defined(__ANDROID__) || defined(__APPLE__)
+static void port_write_guide(void) {}
+#else
+#define PORT_GUIDE_NAME "what is in here.txt"
+
+/* Raise the edition when changing the text. An older build must leave a newer guide alone. */
+enum { PORT_GUIDE_EDITION = 1 };
+static const char port_guide[] =
+	"Each folder stands for a drive on the console." PORT_LINE_END
+	"u   Your profiles and saved games. Close the game and back up this folder." PORT_LINE_END
+	"z   Game settings and two map copies (cache000.map and cache001.map)." PORT_LINE_END
+	"n   Checkpoints and four map copies (cache002.map through cache005.map)." PORT_LINE_END
+	"d   Files copied from your disc image, if you chose to copy them." PORT_LINE_END
+	"t   Working files. The game also looks in t/content for map packs." PORT_LINE_END
+	"Need room? Close the game and delete just those six map copies in z and n" PORT_LINE_END
+	"to free up to 1.5 GB. The game makes them again." PORT_LINE_END
+	PORT_LINE_END
+	"settings.txt      Your settings for this PC." PORT_LINE_END
+	"log.txt           Messages from the last game (beside the program on Windows)." PORT_LINE_END
+	"data-folder.txt   The game folder or disc image you chose." PORT_LINE_END
+	"shapes.bin        What the graphics card drew, to prepare for next time." PORT_LINE_END
+	"driver-code.bin   Code the graphics driver can reuse next time." PORT_LINE_END
+	PORT_LINE_END
+	"You can choose a different name or place for each of the five folders in" PORT_LINE_END
+	"settings.txt. For example, to use saved instead of u, add this line." PORT_LINE_END
+	"HALO2_PORT_DRIVE_U = saved" PORT_LINE_END
+	"If one of the folders is not here, such a line may say where it is." PORT_LINE_END;
+
+#define PORT_GUIDE_MARK "Halo 2 folder guide "
+
+/* Include all the text in the mark. A player may edit a line and keep the mark.
+   Use the text's own line ends in case the guide came from another PC. */
+static void port_guide_mark(char *line, size_t size, unsigned edition, const char *text, size_t length)
+{
+	unsigned number = 2166136261u ^ edition;
+	const char *end = length >= 2 && text[length - 2] == '\r' ? "\r\n" : "\n";
+	size_t i;
+	for (i = 0; i < length; i++)
+		number = (number ^ (unsigned char)text[i]) * 16777619u;
+	snprintf(line, size, PORT_GUIDE_MARK "%u (%08x)%s", edition, number, end);
+}
+
+static int port_guide_older(const char *bytes, size_t length)
+{
+	const char *mark = strstr(bytes, PORT_GUIDE_MARK);
+	unsigned long edition;
+	char line[64];
+	if (!mark || mark == bytes || mark[-1] != '\n')
+		return 0;
+	edition = strtoul(mark + sizeof(PORT_GUIDE_MARK) - 1, NULL, 10);
+	if (edition >= PORT_GUIDE_EDITION)
+		return 0;
+	port_guide_mark(line, sizeof(line), (unsigned)edition, bytes, (size_t)(mark - bytes));
+	return (size_t)(mark - bytes) + strlen(line) == length && strcmp(mark, line) == 0;
+}
+
+/* Only a missing file or an intact earlier edition may be replaced. */
+static int port_guide_needed(const char *path)
+{
+	struct stat status;
+	size_t length;
+	int e, needed;
+	char *bytes;
+	if (lstat(path, &status) != 0)
+		return errno == ENOENT;
+	if (!S_ISREG(status.st_mode))
+		return 0;
+	bytes = port_file_bytes(path, &length, &e);
+	needed = bytes && length == (size_t)status.st_size && port_guide_older(bytes, length);
+	free(bytes);
+	return needed;
+}
+
+/* As for settings.txt, a partial write would look like a player's edit.
+   Check again after the flush in case the player saved a file meanwhile. */
+static void port_write_guide(void)
+{
+	const char *slash = port_last_separator(port_settings_path);
+	const size_t prefix = slash ? (size_t)(slash + 1 - port_settings_path) : 0;
+	char path[sizeof(port_settings_path) + sizeof(PORT_GUIDE_NAME)], part[sizeof(path) + 8], line[64];
+	struct port_text text = {NULL, 0, 0, 0};
+	int file, attempt;
+	memcpy(path, port_settings_path, prefix);
+	strcpy(path + prefix, PORT_GUIDE_NAME);
+	if (!port_guide_needed(path))
+		return;
+	port_guide_mark(line, sizeof(line), PORT_GUIDE_EDITION, port_guide, sizeof(port_guide) - 1);
+	port_text_put(&text, port_guide);
+	port_text_put(&text, line);
+	if (text.failed)
+		return;
+	/* A start cut short may have left the first name in use. */
+	for (attempt = 0; attempt < 10; attempt++)
+	{
+		snprintf(part, sizeof(part), "%s.part%d", path, attempt);
+		file = open(part, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+		if (file < 0 && errno == EEXIST)
+			continue;
+		if (file >= 0 && (port_settings_write(file, &text, 0) || !port_guide_needed(path) || rename(part, path) != 0))
+			unlink(part);
+		break;
+	}
+	free(text.data);
+}
+#endif
+
 void port_settings_start(void)
 {
 	size_t length, zeros = 0;
@@ -292,5 +400,8 @@ void port_settings_start(void)
 	else if (bytes || e == ENOENT || e == ENOTDIR)
 		port_settings_new();
 	free(bytes);
+	/* The Windows helpers supply port_settings_place. Only a game start writes the guide. */
+	if (!port_settings_place && !port_setting("HALO2_PORT_DATA_CHECK"))
+		port_write_guide();
 	errno = saved;
 }

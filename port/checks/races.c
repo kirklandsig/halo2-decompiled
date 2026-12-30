@@ -17,8 +17,9 @@
    whose clock has not come to that step yet is a race, whether or not anything went wrong this time.
 
    What it does not see: an access in assembly or in a library of the host's (but for the reads of files below); a race with
-   any but the last thread that read the same bytes; the drawing (races_left_out.txt); a plain access that the compiler
-   itself moved to the other side of a volatile one, which C++ lets it do.
+   an access to the same four bytes that came before the last two writes or before the last read, whichever of the bytes
+   those were at; the drawing (races_left_out.txt); a plain access that the compiler itself moved to the other side of a
+   volatile one, which C++ lets it do.
 
    A report is one line (race_reports.py reads it), and each pair of places has one. A line that begins with "race: " and has
    no address says that the file had no room for something, and what the reports are worth from there on.
@@ -27,8 +28,7 @@
    races_linux.h and races_windows.h. */
 
 #if defined(__has_feature)
-/* PORT_CHECKS_RACES_GIVEN leaves this file empty: run.py --command makes its object once and brings it to each link
-   of the
+/* PORT_CHECKS_RACES_GIVEN leaves this file empty: run.py --command makes its object once and brings it to each link of the
    command, those of the whole game too. */
 #if __has_feature(thread_sanitizer) && !defined(PORT_CHECKS_RACES_GIVEN)
 
@@ -47,9 +47,9 @@ void *__cdecl memset(void *to, int value, size_t size);
 #endif
 
 /* Nothing here is looked at itself. Some of the game's assembly blocks count on registers that no block names, and the
-   compiler puts a call between two of them: so an entry of this file gives every register back, and none of its code uses
-   the vector and floating-point ones. (An entry may not end in a jump to another function: clang gives the registers back
-   before such a jump, and that function's arguments are lost.) */
+   compiler puts a call between two of them: so an entry of this file gives every register back, and the compiler uses none
+   of the vector and floating-point ones for it (races_read_mark borrows one by hand). An entry may not end in a jump to another
+   function: clang gives the registers back before such a jump, and that function's arguments are lost. */
 #define RACES_OWN __attribute__((disable_sanitizer_instrumentation, target("general-regs-only")))
 #define RACES_ENTRY RACES_OWN __attribute__((no_caller_saved_registers, disable_tail_calls))
 #define RACES_INLINE static inline RACES_OWN __attribute__((always_inline))
@@ -81,11 +81,10 @@ enum
 /* with the alignment that the processor's own instruction for eight bytes is used at; the platform's is four */
 typedef uint64_t races_eight __attribute__((aligned(8), may_alias));
 
-/* The mark that an access to four bytes leaves: which thread did it, at which of its steps and in which place. A word
-   has three
-   marks for its four bytes: the last write's, the last read's, and in written_before that of an earlier write. The
-   earlier one
-   is kept when it reached a byte that the next write did not, since flags of one byte lie side by side. */
+/* The mark that an access to four bytes leaves: which thread did it, at which of its steps and in which place, which of the
+   bytes it reached and whether it was atomic. A word has three marks for its four bytes: the last write's, the last read's,
+   and in written_before that of an earlier write. The earlier one is kept when it reached a byte that the next write did not,
+   since flags of one byte lie side by side. */
 struct races_access { uint32_t when, where; };
 struct races_word { struct races_access written, written_before, read; };
 
@@ -97,7 +96,7 @@ struct races_thread
 	uint32_t callers[RACES_CALLERS];
 	uint32_t first[RACES_FIRST];	/* a place in each of the functions that it is in, from the outermost one */
 	uint32_t flag_at, flag_size, flag_from;	/* a flag that it is about to read, and the place that does (races_settle) */
-	int runs, meets;	/* whether its number is taken; whether it is inside races_take or races_give */
+	int runs, gives;	/* whether its number is taken; whether it is inside races_give */
 };
 
 /* a mutex, or a value that threads meet at, with what those who gave it away knew */
@@ -265,20 +264,20 @@ RACES_INLINE struct races_thread *races_me(void)
 
 /* ---- where threads meet ---- */
 
-/* The meeting at an address. The caller holds the lock. make: a new one is made where there is none. NULL when there
-   is none,
-   or no room for a new one: the search ends after 64 places. The factor spreads the addresses over the table. */
+/* The meeting at an address. make: a new one is made where there is none, and the caller holds the lock. NULL when there is
+   none, or no room for a new one: the search ends after 64 places. The factor spreads the addresses over the table. */
 RACES_INLINE struct races_meeting *races_meeting_at(uintptr_t at, int make)
 {
 	uint32_t i = (uint32_t)(at >> 2) * 2654435761u >> (32 - RACES_MEETING_BITS), tries;
 	for (tries = 0; tries < 64; tries++, i = (i + 1) % RACES_MEETINGS)
 	{
-		if (races_meetings[i].at == at)
+		const uintptr_t there = __atomic_load_n(&races_meetings[i].at, __ATOMIC_RELAXED);
+		if (there == at)
 			return &races_meetings[i];
-		if (!races_meetings[i].at)
+		if (!there)
 		{
 			if (make)
-				races_meetings[i].at = at;
+				__atomic_store_n(&races_meetings[i].at, at, __ATOMIC_RELAXED);
 			return make ? &races_meetings[i] : NULL;
 		}
 	}
@@ -288,44 +287,40 @@ RACES_INLINE struct races_meeting *races_meeting_at(uintptr_t at, int make)
 	return NULL;
 }
 
-/* races_take: the thread learns what those who gave this away knew. races_give: it adds what it knows to the meeting
-   at this
-   address, and its next step begins. Both do nothing while the thread is inside one of them already: a signal can
-   stop it
-   there, and what the runtime then does would wait for a lock that its own thread holds. */
+/* The thread learns what those who gave this away knew. It needs no lock: the numbers of a meeting only grow, and whoever gave
+   has put all of its own there before the calling thread could find the mutex free, or the value changed. */
 static RACES_OWN void races_take(struct races_thread *self, uintptr_t at)
 {
-	struct races_meeting *meeting;
+	const struct races_meeting *meeting = races_meeting_at(at, 0);
 	int i;
-	if (self->meets)
-		return;
-	self->meets = 1;
-	races_lock();
-	meeting = races_meeting_at(at, 0);
 	for (i = 0; meeting && i < RACES_THREADS; i++)
-		if (meeting->clock[i] > self->clock[i])
-			self->clock[i] = meeting->clock[i];
-	races_unlock();
-	self->meets = 0;
+	{
+		const uint32_t step = __atomic_load_n(&meeting->clock[i], __ATOMIC_RELAXED);
+		if (step > self->clock[i])
+			self->clock[i] = step;
+	}
 }
 
+/* Adds what the thread knows to the meeting at this address, and its next step begins. Does nothing while the thread is inside
+   this function already: a signal can stop it there, and what the runtime then does would wait for a lock that its own thread
+   holds. */
 static RACES_OWN void races_give(struct races_thread *self, uintptr_t at)
 {
 	struct races_meeting *meeting;
 	int i;
-	if (self->meets)
+	if (self->gives)
 		return;
-	self->meets = 1;
+	self->gives = 1;
 	races_lock();
 	meeting = races_meeting_at(at, 1);
 	for (i = 0; meeting && i < RACES_THREADS; i++)
 		if (self->clock[i] > meeting->clock[i])
-			meeting->clock[i] = self->clock[i];
+			__atomic_store_n(&meeting->clock[i], self->clock[i], __ATOMIC_RELAXED);
 	if (self->clock[self->number]++ == RACES_STEPS)
 		RACES_SAY_FULL("race: a thread has met others more often than races.c can count: nothing that it does from here on is in "
 			"a report");
 	races_unlock();
-	self->meets = 0;
+	self->gives = 0;
 }
 
 /* ---- the reports ---- */
@@ -377,8 +372,7 @@ static RACES_OWN char *races_put_access(char *out, int kind, uint32_t thread)
 	return out;
 }
 
-/* Whether a pair of places is to be reported now. The call keeps the pair, so the answer is 1 only once for each. It
-   is 0 as
+/* Whether a pair of places is to be reported now. The call keeps the pair, so the answer is 1 only once for each. It is 0 as
    well when there is no room to keep it. */
 static RACES_OWN int races_new_pair(uint32_t pc, uint32_t place)
 {
@@ -427,32 +421,100 @@ static RACES_ENTRY __attribute__((noinline)) void races_report(uintptr_t at, str
 
 /* ---- the accesses ---- */
 
-/* whether an earlier access is one that this thread has not heard of; two atomic ones are never a race */
+/* Whether an earlier access is one that this thread has not heard of; two atomic ones are never a race. (Most marks are the
+   thread's own: so that is asked first.) */
 RACES_INLINE int races_unheard(const struct races_thread *self, struct races_access before, uint32_t bytes, int kind)
 {
 	uint32_t thread = races_thread_of(before);
-	return races_step_of(before) > self->clock[thread] && thread != self->number && before.where & bytes &&
+	return thread != self->number && before.where & bytes && races_step_of(before) > self->clock[thread] &&
 		!(kind & RACES_ATOMIC && before.where & RACES_WAS_ATOMIC);
 }
 
-/* Puts a mark in the place of another and gives that one back, in one step. Two threads may come to a value at the same
-   moment, and each would look before the other has left its mark. So one that is new to the value leaves its own first and then
-   looks once more (races_look_again). A write gets the last write's mark back in the same step. A read's mark lies beside the
-   write's: there the strict order of the exchange keeps the two steps in their order. */
+/* Reads a mark in one step, as it is put into its place (races_swap): one half of each of two marks would tell of an access that
+   nobody made. The general registers alone cannot do that but by an exchange, which is slow. So this borrows a vector register
+   and gives it back at once: the program may have a value in it. */
+RACES_INLINE struct races_access races_read_mark(const struct races_access *place)
+{
+	struct races_access mark;
+	char borrowed[16];
+	__asm__ __volatile__(
+		"movups %%xmm0, %1\n\t"
+		"movq %2, %%xmm0\n\t"
+		"movq %%xmm0, %0\n\t"
+		"movups %1, %%xmm0"
+		: "=m"(mark), "=m"(borrowed) : "m"(*place) : "memory");
+	return mark;
+}
+
+/* Whether a mark that the thread left earlier in this same step tells others all that the new one would. It has to have each
+   of the new one's bytes, and to be a plain one unless both are atomic: a plain access is in a race with more than an atomic
+   one is. Then it stays, with any other bytes that it has, and with its place: of such accesses a report names the first. (when
+   has the low bits of the step alone, so where is asked for the high ones.) */
+RACES_INLINE int races_covers(struct races_access earlier, struct races_access now, uint32_t bytes)
+{
+	return earlier.when == now.when && !((earlier.where ^ now.where) & (RACES_HIGH_STEP | bytes)) &&
+		!(earlier.where & ~now.where & RACES_WAS_ATOMIC);
+}
+
+/* The new mark with the bytes of an earlier one that differs from it in nothing else. A loop over bytes so has one mark for all
+   of a word that it was at. */
+RACES_INLINE struct races_access races_joined(struct races_access now, struct races_access earlier)
+{
+	if (earlier.when == now.when && !((earlier.where ^ now.where) & ~RACES_BYTES))
+		now.where |= earlier.where;
+	return now;
+}
+
+/* Puts a mark in the place of another and gives that one back, in one step. The strict order of the exchange also keeps the
+   look at the other marks behind it (races_look). */
 RACES_INLINE struct races_access races_swap(struct races_access *place, struct races_access now)
 {
 	const uint64_t before = __atomic_exchange_n((races_eight *)place, (uint64_t)now.where << 32 | now.when, __ATOMIC_SEQ_CST);
 	return (struct races_access){(uint32_t)before, (uint32_t)(before >> 32)};
 }
 
-/* The second look: reports a race with the mark that is there now, if it is another than the one seen at first and the thread
-   has not heard of it. The answer is the mark that is there now. */
-RACES_INLINE struct races_access races_look_again(struct races_thread *self, uintptr_t at, uint32_t pc, int kind,
-	struct races_access seen, struct races_access there, uint32_t bytes, int there_kind)
+/* The same, but only while the mark there is still the one that was read. Returns whether it was. */
+RACES_INLINE int races_swap_if(struct races_access *place, struct races_access there, struct races_access now)
 {
-	if (there.when != seen.when && races_unheard(self, there, bytes, kind))
-		races_report(at, self, pc, kind, there, there_kind);
-	return there;
+	races_eight expected = (uint64_t)there.where << 32 | there.when;
+	return __atomic_compare_exchange_n((races_eight *)place, &expected, (uint64_t)now.where << 32 | now.when, 0, __ATOMIC_SEQ_CST,
+		__ATOMIC_SEQ_CST);
+}
+
+/* Holds an access against the mark of an earlier one, and reports a race with one that the thread has not heard of. */
+RACES_INLINE void races_check(struct races_thread *self, uintptr_t at, uint32_t pc, int kind, uint32_t bytes,
+	struct races_access before, int before_kind)
+{
+	if (races_unheard(self, before, bytes, kind))
+		races_report(at, self, pc, kind, before, before_kind);
+}
+
+/* Puts the mark of a write in the place of the last write's. Where the last write reached a byte that this one does not, its mark
+   goes into written_before first, so that there is no moment in which another thread finds it in neither place. Each of the two
+   is changed only while it is as it was read: else another thread has written in between, and both are read again.
+   written_before is read before written, or an older mark could take the place of a newer one there. The access is held here
+   against each mark that it takes out. (A thread that goes to and fro between two bytes may bring the very same mark back in
+   between, which passes for one that never left. Then a mark can be lost, but no wrong one is made.) */
+RACES_INLINE void races_leave_write(struct races_thread *self, uintptr_t at, uint32_t pc, int kind, uint32_t bytes,
+	struct races_word *it, struct races_access now)
+{
+	for (;;)
+	{
+		const struct races_access before = races_read_mark(&it->written_before);
+		const struct races_access last = races_read_mark(&it->written);
+		const struct races_access joined = races_joined(now, last);
+		if (last.where & RACES_BYTES & ~joined.where)
+		{
+			if (!races_swap_if(&it->written_before, before, last))
+				continue;
+			races_check(self, at, pc, kind, bytes, before, RACES_WRITES);
+		}
+		if (races_swap_if(&it->written, last, joined))
+		{
+			races_check(self, at, pc, kind, bytes, last, RACES_WRITES);
+			return;
+		}
+	}
 }
 
 /* What a flag tells by itself to the thread that reads it: how far the one that wrote it had come. A meeting tells what that
@@ -474,10 +536,12 @@ RACES_INLINE void races_expect(struct races_thread *self, uintptr_t at, uint32_t
 	self->flag_from = pc;
 }
 
-/* Looks at one access of a thread. For each four bytes, a word, it reports a race with a mark that the thread has not heard
-   of, and leaves the access's own mark. kind: RACES_WRITES, RACES_ATOMIC, both, or 0 for a plain read. pc: the access's place in the
-   program. A plain read of what another wrote as a flag, volatile or atomic, is told of and is a meeting all the
-   same, since the processor keeps the order of the reads: else all that the flag announces would be told of too. */
+/* Looks at one access of a thread. For each four bytes, a word, it leaves the access's own mark, unless there is one that tells
+   as much, and then reports a race with each mark there that the thread has not heard of. In this order: of two threads that
+   come to a value at the same moment one finds the other's mark, whichever is first. kind: RACES_WRITES, RACES_ATOMIC, both, or
+   0 for a plain read. pc: the access's place in the program. A plain read of what another wrote as a flag, volatile or atomic,
+   is told of and is a meeting all the same, since the processor keeps the order of the reads: else all that the flag announces
+   would be told of too. */
 RACES_INLINE void races_look(struct races_thread *self, uintptr_t at, uint32_t size, int kind, uintptr_t pc)
 {
 	const uint32_t step = self->clock[self->number];
@@ -488,12 +552,14 @@ RACES_INLINE void races_look(struct races_thread *self, uintptr_t at, uint32_t s
 		(kind & RACES_ATOMIC ? RACES_WAS_ATOMIC : 0);
 	const uintptr_t end = at + size;
 	uintptr_t word = at & ~(uintptr_t)3;
+	if (!size)	/* (a copy of nothing reaches no byte, and may leave no mark in the word that its address lies in) */
+		return;
 	for (; word < end; word += 4)
 	{
 		const uintptr_t first = word < at ? at : word;	/* the first byte of this word that the access reaches */
 		uint32_t bytes = RACES_BYTES;	/* and all that it reaches, a bit for each */
 		struct races_word *words = races_memory[word >> RACES_PAGE_BITS], *it;
-		struct races_access now = {when, where}, written, written_before, read;
+		struct races_access now = {when, where}, written, written_before;
 		if (word < at)
 			bytes &= RACES_BYTES << (at - word);
 		if (end - word < 4)
@@ -501,27 +567,29 @@ RACES_INLINE void races_look(struct races_thread *self, uintptr_t at, uint32_t s
 		if (!words && !(words = races_new_page(word >> RACES_PAGE_BITS)))
 			return;
 		it = &words[(word & ((1u << RACES_PAGE_BITS) - 1)) / 4];
-		written = it->written;
-		written_before = it->written_before;
-		read = it->read;
 		now.where |= bytes;
-		if (races_unheard(self, written, bytes, kind))
-			races_report(first, self, pc, kind, written, RACES_WRITES);
-		if (races_unheard(self, written_before, bytes, kind))
-			races_report(first, self, pc, kind, written_before, RACES_WRITES);
-		/* A read: it leaves its mark, looks at the last write once more, and then sees whether what it read is a flag. */
+		if (kind & RACES_WRITES)
+		{
+			/* An atomic write always leaves its mark: by that a reader knows a flag. The thread's own mark in written_before does
+			   not stand for a write made now: another thread's next one would take it out as the older of the two. */
+			if (kind & RACES_ATOMIC || !races_covers(races_read_mark(&it->written), now, bytes))
+				races_leave_write(self, first, pc, kind, bytes, it, now);
+			races_check(self, first, pc, kind, bytes, races_read_mark(&it->read), 0);
+		}
+		else
+		{
+			const struct races_access read = races_read_mark(&it->read);
+			if (!races_covers(read, now, bytes))
+				races_swap(&it->read, races_joined(now, read));
+			written = races_read_mark(&it->written);
+			races_check(self, first, pc, kind, bytes, written, RACES_WRITES);
+		}
+		written_before = races_read_mark(&it->written_before);
+		races_check(self, first, pc, kind, bytes, written_before, RACES_WRITES);
+		/* what is read may be a flag */
 		if (!(kind & RACES_WRITES))
 		{
-			struct races_access flag;
-			/* (the thread has read here in this same step: it is not new to the value and needs no second look) */
-			if (read.when == when)
-				it->read = now;
-			else
-			{
-				races_swap(&it->read, now);
-				written = races_look_again(self, first, pc, kind, written, it->written, bytes, RACES_WRITES);
-			}
-			flag = written.where & bytes ? written : written_before;
+			const struct races_access flag = written.where & bytes ? written : written_before;
 			if (flag.where & RACES_WAS_ATOMIC && flag.where & bytes)
 			{
 				if (kind & RACES_ATOMIC)
@@ -529,21 +597,7 @@ RACES_INLINE void races_look(struct races_thread *self, uintptr_t at, uint32_t s
 				else
 					races_expect(self, at, size, pc);
 			}
-			continue;
 		}
-		/* A write: it is held against the last read too, and its mark takes the place of the last write's. */
-		if (races_unheard(self, read, bytes, kind))
-			races_report(first, self, pc, kind, read, 0);
-		if (written.where & RACES_BYTES & ~bytes)
-			it->written_before = written;
-		/* (as with a read: the thread wrote here in this same step, so its earlier look holds) */
-		if (written.when == when)
-		{
-			it->written = now;
-			continue;
-		}
-		races_look_again(self, first, pc, kind, written, races_swap(&it->written, now), bytes, RACES_WRITES);
-		races_look_again(self, first, pc, kind, read, it->read, bytes, 0);
 	}
 }
 
@@ -586,8 +640,7 @@ RACES_ENTRY void __tsan_func_exit(void)
 		self->depth--;
 }
 
-/* Looks at an access to a volatile value that the compiler did not make an atomic one. It counts as atomic and is a
-   meeting:
+/* Looks at an access to a volatile value that the compiler did not make an atomic one. It counts as atomic and is a meeting:
    a write at once, a read at the thread's next call here (races_expect). */
 RACES_INLINE void races_look_volatile(uintptr_t at, uint32_t size, int kind, uintptr_t pc)
 {
@@ -646,21 +699,29 @@ RACES_OWN void *__tsan_memset(void *to, int value, size_t size)
 
 /* ---- the atomic calls: done in the strictest order, and each but the two fences is a meeting ---- */
 
+/* (a change takes once more after it is made: what it finds may have been given and stored since the first time, as when another
+   thread lets go of a lock) */
 #define RACES_CHANGE(bits, type, name, expression) \
 	RACES_ENTRY type __tsan_atomic##bits##_##name(volatile type *at, type value, int order) \
 	{ \
+		type found; \
 		RACES_TAKE(at); \
 		RACES_LOOK(at, sizeof(type), RACES_WRITES | RACES_ATOMIC); \
 		RACES_GIVE(at); \
-		return expression; \
+		found = expression; \
+		RACES_TAKE(at); \
+		return found; \
 	}
 #define RACES_COMPARE_EXCHANGE(bits, type, name) \
 	RACES_ENTRY int __tsan_atomic##bits##_##name(volatile type *at, type *wanted, type value, int order, int otherwise) \
 	{ \
+		int changed; \
 		RACES_TAKE(at); \
 		RACES_LOOK(at, sizeof(type), RACES_WRITES | RACES_ATOMIC); \
 		RACES_GIVE(at); \
-		return __atomic_compare_exchange_n(at, wanted, value, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); \
+		changed = __atomic_compare_exchange_n(at, wanted, value, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); \
+		RACES_TAKE(at); \
+		return changed; \
 	}
 /* (what a load finds was given before it was stored, so a load looks for it afterwards) */
 #define RACES_ATOMICS(bits, type) \

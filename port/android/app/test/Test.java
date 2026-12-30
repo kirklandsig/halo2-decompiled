@@ -486,7 +486,7 @@ public class Test {
         models.simpler = true;
         SecondCoreChoice secondCore = new SecondCoreChoice();
         assert secondCore.settings().length == 0 && secondCore.words().isEmpty();
-        secondCore.on = true;
+        secondCore.on = secondCore.fast = true;
         ChipCornersChoice chip = new ChipCornersChoice();
         assert chip.settings().length == 0 && chip.words().isEmpty();
         chip.on = true;
@@ -689,9 +689,14 @@ public class Test {
         assert Report.tail(showing + " extra", 0).isEmpty();
         assert saved.contains("Waiting in ms, checkpoint 3, level data 9, map copy 4, saves 1, files 2, memory 8, processor 11, pictures held 14");
         assert saved.contains("First picture pending, programs 5");
+        String cores = "Fast cores 6-7, game 12 of 17 pictures (71%), second thread 3 of 8 pictures (38%)";
+        assert saved.contains(cores) && Report.tail(cores + " extra", 0).isEmpty();
+        for (String line : new String[] {"Fast cores all alike", "Fast cores pace unknown",
+                "Fast cores 2,4-5, game 1 of 2 pictures (50%)"})
+            assert Report.tail(line, 0).equals(line + "\n");
         assert Bridge.stop() == 0;
         String end = run.finish(LastRun.Ending.PLAYER, Bridge.result());
-        assert end.contains(showing);
+        assert end.contains(showing) && end.contains(cores);
         assert end.startsWith("Run ended by the player") && end.contains("First picture 3500 ms, programs 5");
         // The run finds no room in memory. The final report leaves out the gamepad line even though it records a player.
         assert Bridge.result() == ADDRESS_IN_USE && !end.contains("gamepads");

@@ -739,6 +739,15 @@ def run_checks(extra, root, prefix, output, errors):
         checks.append((numbers == ([] if case.said else case.wrong) and len(lines) == len(numbers), "one line for each line it cannot use", repr(lines)))
         checks.append(("192.0" not in "".join(lines), "and none says the player's address", repr(lines)))
     path, there = file_path(case, root), None
+    if case.mode in ("start", "start-again") and not case.shut and not case.room:
+        guide = path.with_name("what is in here.txt")
+        if case.given.get(settings.FILE_SETTING) == "0":
+            checks.append((not guide.exists(), "disabling the settings file also leaves out the folder guide", guide.name))
+        else:
+            data = guide.read_bytes() if guide.is_file() else b""
+            end = b"\r\n" if prefix else b"\n"
+            checks.append((b"HALO2_PORT_DRIVE_U = saved" + end in data and data == end.join(data.splitlines()) + end,
+                           "the guide beside the settings file has the system's line ends", repr(data[-120:])))
     if case.moves:
         checks.append((same(values.get("HALO2_PORT_ROOT", "")) == where + "/" + case.moves and
                        not (pathlib.Path(root) / case.moves / settings.FILE_NAME).exists(),

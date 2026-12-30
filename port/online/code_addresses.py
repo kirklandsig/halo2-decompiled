@@ -1,7 +1,7 @@
 """Name the code addresses that a copy of the game or a test program reports.
 
-Start with symbolize, which names those of a fault report (system_link_test_host.c). symbolize_fixups names those of the
-runtime's fix-up of aligned SSE moves. namer finds the names: by nm for a Linux program, by the link's map for a Windows
+Start with symbolize, which names those of a fault report (system_link_test_host.c). symbolize_fixups names the places where
+the runtime did an SSE instruction itself. namer finds the names: by nm for a Linux program, by the link's map for a Windows
 one."""
 import bisect
 import os
@@ -11,23 +11,25 @@ import subprocess
 # the address a Windows image asks to be loaded at (lld-link's map gives
 # every name's address there)
 WINDOWS_PREFERRED_BASE = 0x400000
+# the beginning of the runtime's lines on SSE instructions that it did itself
+FIXUP_LINE_START = "port runtime: sse fix-up: "
 
 
 def windows_symbols(exe):
-    """[(address, name)] of a Windows program's code, from lld-link's map
-    beside it (exe with .map): the public names of the first section, at
-    the preferred load address, Microsoft's C++ names made readable by
-    llvm-undname when it is there."""
+    """Return [(address, name)] of a Windows program's code, in the order of the addresses.
+    They come from lld-link's map beside it (exe with .map) and go by the preferred load address. The list is empty when
+    the map cannot be read. llvm-undname makes Microsoft's C++ names readable when it is there."""
     symbols = []
     try:
         with open(os.path.splitext(exe)[0] + ".map", errors="replace") as f:
             for line in f:
                 parts = line.split()
+                # "0001:00005830  NAME  0000000000406830  OBJECT": 0001 is the first section, the code
                 if len(parts) >= 4 and parts[0].startswith("0001:") and len(parts[0]) == 13:
                     try:
                         symbols.append((int(parts[2], 16), parts[1]))
                     except ValueError:
-                        pass
+                        pass        # a row of the section itself, with its name in the address's place
     except OSError:
         return []
     mangled = sorted(set(n for a, n in symbols if n.startswith("?")))
@@ -38,20 +40,17 @@ def windows_symbols(exe):
                            env=dict(os.environ, LC_ALL="C"))
         lines = [l for l in p.stdout.splitlines() if l.strip()]
         # llvm-undname echoes each name, then gives its readable form
-        for i in range(0, len(lines) - 1, 2):
-            if lines[i] in readable or not lines[i].startswith("?"):
-                continue
-            readable[lines[i]] = lines[i + 1]
+        readable = {name: form for name, form in zip(lines[::2], lines[1::2]) if name.startswith("?")}
     symbols = [(a, readable.get(n, n)) for a, n in symbols]
     symbols.sort()
     return symbols
 
 
 def namer(exe, base=None):
-    """A function that names a code address of the program: the function it
-    is in (by nm, or for a Windows program by its link map, with the
-    address moved from base, where the copy had the image, to the map's
-    preferred base) and the offset into it."""
+    """Return a function that names a code address of the program. It gives the address, the function it is in and the
+    offset into it.
+    The names come from nm, or for a Windows program from its link's map (windows_symbols). base is where the copy had the
+    Windows image, or None for the preferred base. The search moves the address from there to the preferred base."""
     if exe.endswith(".exe"):
         symbols = windows_symbols(exe)
         shift = WINDOWS_PREFERRED_BASE - (base if base is not None else WINDOWS_PREFERRED_BASE)
@@ -61,6 +60,7 @@ def namer(exe, base=None):
         symbols = []
         for line in nm.splitlines():
             parts = line.split(" ", 2)
+            # nm uses t and T for local and global code symbols, and w and W for weak symbols.
             if len(parts) == 3 and parts[0] and parts[1] in "tTwW":
                 symbols.append((int(parts[0], 16), parts[2]))
         shift = 0
@@ -86,13 +86,15 @@ def image_base(text):
 
 
 def symbolize(exe, text):
-    """The code addresses of a copy's fault report (system_link_test_host.c),
-    each with the function it is in (by nm, or the Windows link's map),
-    innermost first."""
+    """Name the code addresses of a copy's fault report (system_link_test_host.c), one a line, each with its function.
+    The place of the fault comes first. The addresses found on the stack follow, innermost first. Those are possible return
+    addresses, so not each one is a caller. Return "" when the text has no fault report."""
     addresses = []
     for line in text.splitlines():
         if line.startswith("fault: stack ") or line.startswith("fault: signal ") or \
                 line.startswith("fault: exception "):
+            # "fault: stack +0x00010 0x08051234", "fault: signal 11 at 0x08051234, address ..." or
+            # "fault: exception 0xc0000005 at 0x00401234, address ..."
             word = line.split()[3 if line.startswith("fault: stack ") else 4].rstrip(",")
             addresses.append(int(word, 16))
     if not addresses:
@@ -102,17 +104,16 @@ def symbolize(exe, text):
 
 
 def symbolize_fixups(exe, text):
-    """The places where the runtime's fix-up of aligned SSE moves
-    (port/runtime/sse_fixup.c) made a move unaligned in a copy, each with its
-    callers, named by nm or the Windows link's map, and the copy's count; ""
-    when there were none."""
+    """Name the places in a copy's code where the runtime did an SSE instruction itself, each with its callers.
+    Such an instruction faults when its memory operand is not on a 16-byte boundary, and the runtime then does it
+    (port/runtime/sse_fixup.c). The reports call this a move made unaligned.
+    Return the places and the copy's count as lines, or "" when there were none."""
     out = []
     name = None
-    runtime = "port runtime: sse fix-up: 0x"
     for line in text.splitlines():
-        if line.startswith(runtime) and "; callers" in line:
+        if line.startswith(FIXUP_LINE_START + "0x") and "; callers" in line:
             name = name or namer(exe, image_base(text))
-            head, callers = line[len("port runtime: sse fix-up: "):].split("; callers", 1)
+            head, callers = line[len(FIXUP_LINE_START):].split("; callers", 1)
             at, what = head.split(" ", 1)
             out.append("place %s (%s)" % (name(int(at, 16)), what))
             out += ["    called from %s" % name(int(c, 16)) for c in callers.split() if c.startswith("0x")]

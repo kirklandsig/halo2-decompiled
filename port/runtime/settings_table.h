@@ -333,6 +333,8 @@ SETTING("HALO2_PORT_GRAPHICS_CHECK", "0|1", "0")
 GROUP_VARIABLES("A trial", "graphics")
 ROW("`1`: the vertices and the drawing for the card run on a second thread beside the game. Two tests of it: `late`, none of it before the game's thread waits for it; `check`, whether the game writes over what a waiting draw needs")
 SETTING("HALO2_PORT_SECOND_THREAD", "0|1|late|check", "0")
+ROW("On Linux and Android, `1` asks the game and its optional drawing thread to use only the fast cores if at least two are fast and some are slower. Nobody has tried this on a phone yet.")
+SETTING("HALO2_PORT_FAST_CORES", "0|1", "0")
 ROW("On Android, `1` lets the graphics chip show the finished picture without copying it through the processor.")
 SETTING("HALO2_PORT_WINDOW_DIRECT", "0|1", "0")
 

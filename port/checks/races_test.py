@@ -1,11 +1,10 @@
 """port/checks/races_test.py: the tests of the race detector (races.c) and of its reports (race_reports.py).
 
-A small program whose threads
-share values in each way that the port and the game have (races_test.c): no report while all of them are in order, and one
-for each pair of functions that is not. run.py --command does the same to a program that another command builds. The
-calls by which the port's threads wait for each other are all followed: the detector has a function of its own in front of
-each (races_linux.h, races_windows.h). Two more tests look at the detector's compiled entries and at the names in
-races_left_out.txt. test.py runs all of this, and with --windows the program as a Windows one too."""
+A small program whose threads share values in each way that the port and the game have (races_test.c): no report while all of
+them are in order, and one for each pair of functions that is not. run.py --command does the same to a program that another
+command builds. The calls by which the port's threads wait for each other are all followed: the detector has a function of its
+own in front of each (races_linux.h, races_windows.h). Two more tests look at the detector's compiled entries and at the names
+in races_left_out.txt. test.py runs all of this, and with --windows the program as a Windows one too."""
 
 import argparse
 import re
@@ -16,7 +15,20 @@ from testing import CHECKS, HOST_CC, OUT, ROOT, check, checked_words, load, must
 
 # the pairs that races_test.c has in no order, and the variable of each
 RACES = {"race_count and race_count_beside": "bare", "race_clear_block and race_last_byte": "block +0x3f",
-         "race_look_at_file and race_read_file": "from_file +0x3", "race_announce and race_read_flag": "announced"}
+         "race_look_at_file and race_read_file": "from_file +0x3", "race_announce and race_read_flag": "announced",
+         # (from here on the one thread comes to the four bytes more than once before the other does)
+         "race_read_all_four and race_write_last_of_four": "read_whole +0x3",
+         "race_read_each_of_four and race_write_first_of_four": "read_by_bytes",
+         "race_read_plain_first and race_store_after_atomic": "plain_then_atomic",
+         "race_read_plain_last and race_store_after_plain": "atomic_then_plain",
+         "race_read_then_empty_copy and race_write_after_copy": "read_alone +0x2",
+         "race_read_after_copy and race_write_then_empty_copy": "written_alone",
+         "race_read_written_again and race_write_first_again": "written_again"}
+# the cases of "between" in races_test.c
+BETWEEN = ("back_to_write", "back_to_read", "own_write", "own_read", "two_for_read", "two_for_write",
+           "two_and_moved")
+# what "each-instruction" there has in no order
+EACH_INSTRUCTION = {"race_look_at_flag and race_set_flag", "race_write_after_flag and race_write_beside_flag"}
 # and what is found in the library that the program loads
 RACES_IN_LIBRARY = "a library"
 # the C library's calls that hold a thread until another has done something
@@ -28,9 +40,10 @@ WINDOWS_WAITS = re.compile(r"\b(\w+SRWLock(?:Exclusive|Shared)|SleepConditionVar
 # followed, and it keeps the order
 WINDOWS_NOT_FOLLOWED = {"NtWaitForSingleObject"}
 # The start of what races_test.c prints: counted (300 times by each thread, with a lock), handed and behind_atomic (as often,
-# each thread in its turn), the answer that was waited for, given[made] (added to by the second thread once), and 1 when the
-# C library's block lay over the other thread's. The number after these depends on the reads in no order.
-PRINTED = "600 600 600 42 1 1 "
+# each thread in its turn), behind_taken (as often, with a lock taken by an exchange), the answer that was waited for,
+# given[made] (added to by the second thread once), and 1 when the C library's block lay over the other thread's. The number
+# after these depends on the reads in no order.
+PRINTED = "600 600 600 600 42 1 1 "
 
 
 def build_command(program):
@@ -69,11 +82,39 @@ def test_races(checks, reports, log):
 
 
 def test_at_once(checks, reports, log):
-    """Each of 32 values that two threads come to at the same moment is found, though neither thread finds the other's mark
-    there when it looks first. Needs the program that test_races builds."""
-    _, found = run_races(checks, reports, ["at-once"], log)
+    """Each of 32 values that two threads come to at the same moment is found, whether both write it or one of them reads. Bytes
+    side by side in the same four, one for each thread, are none, however fast the two are at them. Needs the program that
+    test_races builds."""
+    p, found = run_races(checks, reports, ["at-once"], log)
     told = [f["function"] for f in found if f["function"].startswith("touch_")]
     check(len(told) == 32, "races: each of 32 values that two threads come to at the same moment is found", "%d found" % len(told))
+    others = [f["function"] for f in found if f["function"] not in told]
+    check(p.returncode == 0 and not others, "races: two threads at bytes side by side, each at its own, are not taken for a race",
+          "exit %d, %s" % (p.returncode, ", ".join(others)))
+
+
+def test_between(checks, reports, log):
+    """A thread comes back to the same four bytes in the same step of its own, at another byte, while the detector is in the
+    middle of its look at the other thread's access there. Each such pair is found. So is the pair that the detector was
+    writing a report of: without that report nobody was held in the middle. Needs the program that test_races builds."""
+    p, found = run_races(checks, reports, ["between"], log)
+    told = {f["function"] for f in found}
+    wanted = {pair % (name, name) for name in BETWEEN
+              for pair in ("race_before_%s and race_held_%s", "race_held_%s and race_meanwhile_%s")}
+    check(p.returncode == 0 and told == wanted, "races: a thread that comes to another byte of the same four, while the "
+          "detector looks at the other thread's access there, is found",
+          "exit %d, not found: %s, too much: %s" % (p.returncode, sorted(wanted - told), sorted(told - wanted)))
+
+
+def test_each_instruction(checks, reports, log):
+    """A thread is held after each instruction of its access in turn, while another comes to the same four bytes twice. Only what
+    is in no order is found: no mark is read half, and none that is newer is lost for an older one. Needs the program that
+    test_races builds."""
+    p, found = run_races(checks, reports, ["each-instruction"], log)
+    told = {f["function"] for f in found}
+    check(p.returncode == 0 and told == EACH_INSTRUCTION, "races: after whichever instruction of its look the detector is held, "
+          "only what is in no order is found", "exit %d, not found: %s, too much: %s" % (
+              p.returncode, sorted(EACH_INSTRUCTION - told), sorted(told - EACH_INSTRUCTION)))
 
 
 def test_ending(checks, reports, log):

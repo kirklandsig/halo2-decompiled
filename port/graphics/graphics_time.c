@@ -52,6 +52,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "graphics_cores.h"
 #include "graphics_target.h"
 #include "graphics_thread_id.h"
 #include "graphics_time.h"
@@ -346,6 +347,7 @@ void port_time_queue_swap(void)
 static void port_time_sample_game(void)
 {
 	static struct port_game_waits waits_at_frame;
+	port_cores_picture(0);
 	port_time_sample.cpu = port_time_worked();
 	if (port_slow_wanted())
 	{
@@ -477,7 +479,12 @@ void port_time_frame(void)
 {
 	uint64_t now, game = 0, pace = 0;
 	struct port_frame_time frame;
-	if (!port_time_asked() || !port_time_on_game_thread())
+	if (!port_time_asked())
+	{
+		port_cores_picture(0);
+		return;
+	}
+	if (!port_time_on_game_thread())
 		return;
 	now = port_time_look(&port_time_game);
 	if (port_time_swap.queued)

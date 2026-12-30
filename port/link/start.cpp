@@ -37,6 +37,8 @@ struct s_cache_file
 extern __typeof__(g_cache_file_table) g_cache_file_table __attribute__((weak));
 extern "C" int __cdecl port_link_map_given_up(char const *path, int ends) __attribute__((weak));
 extern "C" void __cdecl port_link_maps_watch(void (__cdecl *look)(void)) __attribute__((weak));
+/* the graphics device's: has call called on the game's thread before each picture */
+extern "C" void __cdecl port_graphics_before_picture(void (__cdecl *call)(void)) __attribute__((weak));
 
 /* standstill.c: is told once a second how many pictures the game has finished */
 #include "shader_pass_parameters.h"
@@ -44,6 +46,9 @@ extern __typeof__(g_render_frame_count) g_render_frame_count __attribute__((weak
 extern "C" void __cdecl port_link_pictures(unsigned long drawn) __attribute__((weak));
 
 #include "program_lifecycle.h"
+
+/* the runtime's: the number of the calling thread */
+extern "C" unsigned long __stdcall GetCurrentThreadId(void) __attribute__((weak));
 
 /* the name the start-up code calls, as each object format spells it */
 #ifdef __ELF__
@@ -130,24 +135,107 @@ static void port_link_finish() { fflush(0); }
 static int port_link_return() { return 0; }
 #endif
 
-/* Report each map the game gave up copying. The game plays from its own
-   copy and stops retrying at the limit in map_location_get without naming
-   the file. Pass ends through so the report can distinguish shutdown.
-   Where the answer is that the game should try again, clear its count.
-   The game checks which map to request every frame. The game
-   itself no longer writes to a record at the limit unless it needs the place
-   for another map, whose count may then be one too low. */
-static void look_at_maps(int ends)
+/* The maps that the game gave up. The game's own thread writes this list once a picture (hand_over_maps), and the
+   thread that reports them (look_at_maps) reads the list and none of the game's records, which may be half written then.
+   Neither thread ever waits for the other. A map gets its place when it is given up for the first time and keeps it. Its
+   path is written before given_up_count has the place and never again. From then on only the state changes, and only the
+   thread named beside a state may end it. */
+enum e_given_up_state
 {
-	if (!&g_cache_file_table || !port_link_map_given_up)
+	_given_up_not_now = 0, /* the game's: the map is not given up, or not any more */
+	_given_up_now,         /* the report's: it may ask for another try */
+	_given_up_try_again    /* the game's: it has to clear the map's count of failed copies */
+};
+
+struct s_given_up_map
+{
+	char path[sizeof(s_map_file_path)];
+	long state; /* e_given_up_state */
+};
+
+/* Far more than a run gives up: the report itself keeps 8 in mind (data_given_up.c). A map without a place is not reported. */
+enum { k_given_up_map_count = 64 };
+static s_given_up_map given_up_maps[k_given_up_map_count];
+static long given_up_count;
+
+/* The count and the states are read and written with these two alone: what the other thread wrote before is there too.
+   No __atomic_load_n: the game's flags promise no alignment behind a pointer, and for ARM clang makes a call of it that
+   the program lacks. */
+static long read_shared(long *value)
+{
+	return __sync_fetch_and_add(value, 0);
+}
+
+/* (only one thread may write it at a time, see e_given_up_state) */
+static void write_shared(long *value, long now)
+{
+	__sync_bool_compare_and_swap(value, read_shared(value), now);
+}
+
+static bool is_same_map(char const *path, char const *other)
+{
+	while (*path && *path == *other)
+		path++, other++;
+	return *path == *other;
+}
+
+/* The place of a map in the list, a new one if it has none, or NULL when all are taken. For the game's thread alone. */
+static s_given_up_map *given_up_place(char const *path)
+{
+	long const count = read_shared(&given_up_count);
+	for (long i = 0; i < count; i++)
+		if (is_same_map(given_up_maps[i].path, path))
+			return &given_up_maps[i];
+	if (count == k_given_up_map_count)
+		return NULL;
+	s_given_up_map *map = &given_up_maps[count];
+	for (size_t i = 0; i < sizeof(map->path) - 1; i++)
+		map->path[i] = path[i];
+	write_shared(&given_up_count, count + 1);
+	return map;
+}
+
+/* The graphics device calls this on the game's thread before each picture (port_graphics_before_picture).
+   First it does what the report asked for: it clears the count of a map that the game is to try again. The game checks
+   which map to request every frame, so it tries that one then. If another map has the record by now, the game does so with
+   nothing to clear. Then it puts the maps that are given up into the list. The game itself stops retrying at the limit in
+   map_location_get and names no file. While no map is given up this only reads the eight records. */
+static void __cdecl hand_over_maps(void)
+{
+	if (!&g_cache_file_table)
 		return;
+	long const count = read_shared(&given_up_count);
+	for (long i = 0; i < count; i++)
+	{
+		if (read_shared(&given_up_maps[i].state) != _given_up_try_again)
+			continue;
+		for (int k = 0; k < k_cache_copy_failure_record_count; k++)
+			if (is_same_map(given_up_maps[i].path, g_cache_file_table.failures[k].path))
+				g_cache_file_table.failures[k].failure_count = 0;
+		write_shared(&given_up_maps[i].state, _given_up_not_now);
+	}
 	for (int i = 0; i < k_cache_copy_failure_record_count; i++)
 	{
-		s_cache_copy_failure *failure = &g_cache_file_table.failures[i];
+		s_cache_copy_failure const *failure = &g_cache_file_table.failures[i];
 		bool const given_up = failure->path[0] && failure->failure_count >= k_maximum_map_copy_failures;
-		if (given_up && port_link_map_given_up(failure->path, ends))
-			failure->failure_count = 0;
+		s_given_up_map *map = given_up ? given_up_place(failure->path) : NULL;
+		if (map && read_shared(&map->state) == _given_up_not_now)
+			write_shared(&map->state, _given_up_now);
 	}
+}
+
+/* Report each map the game gave up copying, by the list of its last picture. Pass ends through so the report can
+   distinguish shutdown. The report reads the file and can take seconds. Where its answer is that the game should try
+   again, the game's thread hears of it with its next picture, and the map is not reported again before that. */
+static void look_at_maps(int ends)
+{
+	if (!port_link_map_given_up)
+		return;
+	long const count = read_shared(&given_up_count);
+	for (long i = 0; i < count; i++)
+		if (read_shared(&given_up_maps[i].state) == _given_up_now &&
+			port_link_map_given_up(given_up_maps[i].path, ends))
+			write_shared(&given_up_maps[i].state, _given_up_try_again);
 }
 
 /* Check for maps the game gives up copying and pass the renderer's frame counter
@@ -160,13 +248,18 @@ static void __cdecl look_while_it_runs(void)
 		port_link_pictures((unsigned long)g_render_frame_count);
 }
 
+static unsigned long game_thread; /* the thread that runs main, which is the game's own */
+
 /* Ends the process with STATUS, or on Linux by the signal that asked for the end. It runs after what the port
    registered and before the game's destructors, which never run (the head of this file). First it reports the maps
-   that the game gave up. On ELF builds it also reports the SSE fix-up's counts if available.
-   It flushes the streams and does not return. */
+   that the game gave up: if the game's own thread ends the run, all of them, else those of its last picture, since the
+   game may still be running then. On ELF builds it also reports the SSE fix-up's counts if available. It flushes the
+   streams and does not return. */
 static void __cdecl port_link_end(int status, void *data)
 {
 	(void)data;
+	if (GetCurrentThreadId && GetCurrentThreadId() == game_thread)
+		hand_over_maps();
 	look_at_maps(1);
 	port_link_finish();
 	_exit(status);
@@ -176,8 +269,12 @@ extern "C" int __cdecl port_link_main(int argc, char **argv)
 {
 	(void)argc;
 	(void)argv;
+	if (GetCurrentThreadId)
+		game_thread = GetCurrentThreadId();
 	on_exit(port_link_end, 0);
 	port_link_begin();
+	if (&g_cache_file_table && port_graphics_before_picture)
+		port_graphics_before_picture(hand_over_maps);
 	if (&g_cache_file_table && port_link_maps_watch)
 		port_link_maps_watch(look_while_it_runs);
 	program_run();

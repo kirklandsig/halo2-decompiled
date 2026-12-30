@@ -624,7 +624,8 @@ static void port_rc_step(struct port_row_writer *c)
 static void port_rc_look(struct port_row_writer *c)
 {
 	/* Follow port_row_results in graphics_program_rows.c. Only fog and point size use a single part. */
-	static unsigned char const results[] = { 0, 3, 4, 9, 10, 11, 12, 7, 8, PORT_OUTPUT_FOG, PORT_OUTPUT_POINT_SIZE };
+	static unsigned char const results[] = { 0, 3, 4, 9, 10, 11, 12, PORT_OUTPUT_BACK_COLOR, PORT_OUTPUT_BACK_SPECULAR,
+		PORT_OUTPUT_FOG, PORT_OUTPUT_POINT_SIZE };
 	enum { RESULTS = sizeof(results) / sizeof(results[0]), WHOLE = RESULTS - 2 };
 	/* PORT_PROGRAM_PLACE has one result, the position (results[0]). PORT_PROGRAM_REST has all the others. */
 	int const first = port_row_shape.part == PORT_PROGRAM_REST ? 1 : 0;

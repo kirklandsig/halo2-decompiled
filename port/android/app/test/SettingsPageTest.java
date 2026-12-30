@@ -182,23 +182,29 @@ public class SettingsPageTest {
         System.out.println("PASS Simpler models starts off, selects four-player detail and restores full detail");
     }
 
-    // The game gets the setting for a second core only while the player has ticked it: none at first, and none after the tick is
-    // gone. The report says when it is on, and the other choices stay as they are.
+    // Try each switch alone and the two together, then clear both.
     private static void secondCore(Map<String, Object> values) {
         List<String> others = Arrays.asList(forGame(values));
         String words = reopened(values).forReport();
-        assert !others.contains("HALO2_PORT_SECOND_THREAD");
-        for (boolean on : new boolean[] {true, false}) {
-            SecondCoreChoice choice = new SecondCoreChoice();
-            assert !choice.on;
-            choice.on = on;
-            reopened(values).keep(choice);
-            assert values.get("second-core").equals(on);
-            List<String> settings = new ArrayList<>(Arrays.asList(forGame(values)));
-            assert Objects.equals(takeOut(settings, "HALO2_PORT_SECOND_THREAD"), on ? "1" : null);
-            assert settings.equals(others);
-            assert reopened(values).forReport().equals(words + (on ? "\nchosen: a second processor core for the drawing" : ""));
+        assert !others.contains("HALO2_PORT_SECOND_THREAD") && !others.contains("HALO2_PORT_FAST_CORES");
+        for (boolean second : new boolean[] {true, false}) {
+            for (boolean fast : new boolean[] {true, false}) {
+                SecondCoreChoice choice = new SecondCoreChoice();
+                assert !choice.on && !choice.fast;
+                choice.on = second;
+                choice.fast = fast;
+                reopened(values).keep(choice);
+                assert values.get("second-core").equals(second) && values.get("fast-cores").equals(fast);
+                List<String> settings = new ArrayList<>(Arrays.asList(forGame(values)));
+                assert Objects.equals(takeOut(settings, "HALO2_PORT_SECOND_THREAD"), second ? "1" : null);
+                assert Objects.equals(takeOut(settings, "HALO2_PORT_FAST_CORES"), fast ? "1" : null);
+                assert settings.equals(others);
+                assert reopened(values).forReport().equals(words +
+                        (second ? "\nchosen: a second processor core for the drawing" : "") +
+                        (fast ? "\nchosen: keep the game on the fast processor cores" : ""));
+            }
         }
+        System.out.println("PASS a second processor core for the drawing and the fast cores, each and both: off at first, kept, for the game and in the report");
     }
 
     private static void directWindow(Map<String, Object> values) {
@@ -438,7 +444,6 @@ public class SettingsPageTest {
         System.out.println("PASS the old English tick, Spanish, the phone again and broken choices, for the game and in the report");
         System.out.println("PASS the slim controller's pictures: off at first, kept, for the game and in the report");
         System.out.println("PASS the way of drawing: the game's own choice at first, faster or exact kept, for the game and in the report");
-        System.out.println("PASS a second processor core for the drawing: off at first, kept, for the game and in the report");
         System.out.println("PASS the camera's speed by touch: as usual at first, kept, for the touch controls and in the report");
         System.out.println("PASS the touch buttons' layout: the usual one at first and for a broken text, a changed one kept, for play and in the report");
     }

@@ -35,6 +35,10 @@ ahead of time from three sources.
    The backend asks for one fewer thread than there are processors, with
    at least one and at most eight. Work left when the wait ends continues
    alongside the game on fewer threads.
+   After a film the menus do not wait. The film's last picture would stand
+   still meanwhile, and the title that follows is
+   [black for three seconds](../../menus/docs/films.md) in any case. The
+   threads make the shapes during those seconds.
 
 A draw that takes a pipeline made ahead writes no shader. The thread that made
 the pipeline wrote one and let it go, since a finished pipeline does not need it.

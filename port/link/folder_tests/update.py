@@ -15,7 +15,7 @@ from first_start_tests.windows import windows_path
 from linker.common import load_file
 from test_discs import make_folder
 
-from .common import COMMIT, ROOT, first, maker, marks, windows_program
+from .common import COMMIT, ROOT, first, maker, marks, windows_programs
 
 PAGE = maker.SOURCE + "/releases"
 API = "https://api.github.com/repos/kirklandsig/halo2-decompiled/releases"
@@ -38,7 +38,7 @@ PLAYERS = {"drives/u/00000001/profile": b"mine", "drives/settings.txt": b"HALO2_
 
 def build_files(name):
     """The files of a made-up build, each with its name in it, as the folder maker makes them."""
-    files = maker.windows_files(windows_program(1), windows_program(2), b"list\r\n", COMMIT, "a command")
+    files = maker.windows_files(windows_programs(), b"list\r\n", COMMIT, "a command")
     return {file: data + b"rem %s\r\n" % name.encode() for file, (data, _) in files.items()}
 
 
@@ -248,6 +248,8 @@ def check_held(player, check):
     server = player.server("held", releases(player.zip), {"new.zip": player.zip})
     for name, words, command, more, mode, windows in (
             ("a game that runs", "halo2-port.exe still runs", ["halo2-port.exe"], {"halo2-port.exe": player.tool}, 0o755, None),
+            ("a settings window that is open", "halo2-settings.exe still runs", ["halo2-settings.exe"], {"halo2-settings.exe": player.tool},
+             0o755, None),
             ("a file that another program holds", "A file could not be replaced", [player.tool_path, "play.cmd"], {}, 0o755, None),
             ("another update in the folder", "another update runs in it", [player.tool_path, WORK + "/new.zip"],
              {WORK + "/new.zip": b"half"}, 0o755, None),

@@ -8,6 +8,7 @@
 
 #include <pthread.h>
 #include <stdint.h>
+#include "../../graphics/graphics_cores.h"
 
 struct ANativeWindow;
 struct port_window_picture;
@@ -17,8 +18,10 @@ struct port_window_picture;
 struct port_surface_times
 {
 	uint64_t fence, acquire, submit, present;
+	struct port_core_report cores; /* The latest completed picture of this run. */
 };
 __attribute__((visibility("default"))) struct port_surface_times port_surface_times(void);
+struct port_core_report port_android_core_report(void);
 
 /* Borrowed from the delivered frame until show returns. Each table maps
    all 256 values of one channel, before the window scales the picture. */
@@ -50,6 +53,8 @@ struct port_frame
 	struct port_window_picture *picture;
 	int (*fit)(const struct port_frame *, unsigned width, unsigned height, unsigned *across, unsigned *down);
 	const struct port_curve *curve; /* NULL for pixels ready to show */
+	/* After both threads finish, the game sends just their counts. */
+	const struct port_core_report *cores;
 };
 
 /* Shows a frame in the app's window. Returns 1 if the frame goes to the window,

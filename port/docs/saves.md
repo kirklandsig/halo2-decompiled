@@ -23,10 +23,12 @@ set `HALO2_PORT_ROOT` in the environment or, with `demo.py`, use `--root DIR`. I
 | `z`, `n` | the game's settings in `z` and checkpoints in `n`. To free up to about 1.5 GB, close the game and delete only `cache000.map` and `cache001.map` in `z` and `cache002.map` through `cache005.map` in `n`. The game makes these map copies again |
 | `d` | the game's files copied from a disc image, if you chose the copy. A folder `content` in it is for [map packs](map_packs.md) when you play from an image |
 | `t` and other letters | what the game works with. A folder `content` in `t` is looked through for [map packs](map_packs.md) too |
+| `what is in here.txt` | a guide to the folders, what to back up and what you can delete. On Linux and Windows the game puts it beside `settings.txt` and leaves your edits alone |
 | `log.txt`, `log-before.txt` | on Linux, what the last game said and the one before it |
 | `settings.txt` | [player settings on Linux and Windows](settings.md#the-players-file). On Android use [Settings](../android/docs/playing.md#settings). The [Mac app](../macos/README.md) uses `options.txt` one folder above `saves` |
 | `data-folder.txt` | the folder or image you chose. Delete it to forget that choice. The game still looks for `HALO2_PORT_DRIVE_D` and for `maps` beside the program before it asks |
 | `shapes.bin` | what the graphics card was asked to draw, so that the next start is ready for it |
+| `driver-code.bin`, `driver-code` | [work the graphics driver can reuse](../graphics/docs/shapes.md#the-drivers-finished-code-kept-from-start-to-start). You can delete both to make room |
 
 - **To keep your saves**, close the game and copy `u` somewhere else. To have them back, close the game and copy
   what is in that copy into `u`. **To start from nothing**, close the game and delete

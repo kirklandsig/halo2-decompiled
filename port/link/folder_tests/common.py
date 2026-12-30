@@ -18,8 +18,8 @@ from first_start_tests import common as first
 ROOT = Path(__file__).resolve().parents[3]
 NT_GNU_BUILD_ID = 3
 COMMIT = types.SimpleNamespace(name="0123456789" * 4, time=1800000000, changes=[])
-WINDOWS_FILES = {"halo2-port.exe", "play.cmd", "check-pc.exe", "by-hand.txt", "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt",
-                 "recomplauncher.json", "make-report.cmd", "update.cmd", "version.txt"}
+WINDOWS_FILES = {"halo2-port.exe", "play.cmd", "check-pc.exe", "halo2-settings.exe", "by-hand.txt", "READ ME FIRST.txt", "LICENSE.txt",
+                 "built-from.txt", "recomplauncher.json", "make-report.cmd", "update.cmd", "version.txt"}
 LINUX_FILES = {"halo2-port", "play.sh", "check-pc.sh", "by-hand.txt", "make-report.sh", "version.txt", "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt"}
 GIVEN_NONE = "The game needs your copy of its files, so it did not start."
 AWKWARD_NAME = "a \"b\" $c `d` 100% \\e '\u0418'"                       # a folder's name that a careless script trips over
@@ -47,6 +47,12 @@ def windows_program(stamp):
     # The first three COFF fields give the processor, section count and link time.
     coff = struct.pack("<HHI", whole.COFF_I386, 3, stamp)
     return dos.ljust(header, b"\0") + whole.PE_SIGNATURE + coff + bytes(200)
+
+
+def windows_programs(turn=1):
+    """The programs of a Windows folder, each with a time of its own that turn changes."""
+    names = (maker.WINDOWS_PROGRAM, maker.WINDOWS_CHECK, maker.WINDOWS_SETTINGS_WINDOW)
+    return {name: windows_program(turn + 5 * i) for i, name in enumerate(names)}
 
 
 def linux_program(turn=1, libraries=("libc.so.6", "libm.so.6"), version=34, code=b"code"):

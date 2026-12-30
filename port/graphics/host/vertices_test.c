@@ -1,6 +1,10 @@
-/* Compare the named vertex loops with the scalar rules.
-   port/graphics/alone_tests.py builds and runs it for 32-bit x86, like
-   the game. By hand, from the root on Linux, for this PC's 64 bits:
+/* Compare four loops with the scalar rules in all four floating-point rounding modes.
+   port_stream_name numbers vertices, port_rows_store writes their outputs,
+   port_corner_look marks and rounds positions, and port_corner_inside_list
+   culls triangles without changing the order of those kept.
+
+   port/graphics/alone_tests.py runs this test on 32-bit x86 like the game.
+   To run it on 64-bit Linux from the repository root, use
 
    clang -O3 -ffp-contract=off -fsigned-char -ffunction-sections -fdata-sections -Wl,--gc-sections \
        -Iport/platform -Wno-ignored-attributes port/graphics/host/vertices_test.c -lm \
@@ -21,8 +25,9 @@ DWORD D3D__RenderState[PORT_RENDER_STATE_COUNT];
 
 enum { ROUNDS = 16384, VERTICES = 80, INDICES = PORT_STREAM_INDICES + 8 };
 
-/* Include both sides of the guard, ties at the raster step and both
-   signs of zero. Arbitrary words include NaNs with nonzero payloads. */
+/* Pick a random float from arbitrary 32-bit words, edge cases or multiples
+   of 1/512. These cover NaNs with nonzero payloads, both signs of zero,
+   both sides of the guard and ties halfway between raster steps. */
 static float value(void)
 {
 	static float const special[] = { 0, -0.0f, INFINITY, -INFINITY, NAN, -NAN, FLT_MIN, -FLT_MAX,
@@ -40,11 +45,16 @@ static float value(void)
 	return ((int)(bits >> 13) - 65536) / 512.0f;
 }
 
-/* A separate generation table lets us compare both maps across a
-   stamp wrap without clearing either reference array between draws. */
+/* Return 1 if the distinct count and both maps from port_stream_name match
+   the reference. For each input position, order gives the vertex number
+   assigned on first use of that index. For each number, different gives
+   the index plus the base. The reference keeps its own generation in seen
+   so it needs no reset when the draw stamp wraps. */
 static int names(unsigned round, int plant)
 {
 	static WORD input[INDICES];
+	/* Later rounds repeat indices: they take them from a pool that is spread over all 65,536. */
+	enum { POOL = 192, POOL_STEP = 65535 / POOL };
 	static UINT order[INDICES], different[INDICES], seen[PORT_STREAM_INDICES], number[PORT_STREAM_INDICES];
 	static unsigned generation;
 	unsigned const count = round ? 3 * VERTICES + round % 8 : INDICES;
@@ -52,12 +62,13 @@ static int names(unsigned round, int plant)
 	port_stream_order = order;
 	port_stream_different = different;
 	port_graphics.index_base = test_next() & 65535;
+	/* Round 0 uses every index, then repeats the first eight. Round 1 wraps the stamp. */
 	if (!round)
-		port_stream_named_draw = 65534;
+		port_stream_named_draw = PORT_STREAM_INDICES - 2;
 	generation++;
 	for (unsigned i = 0; i < count; i++)
 	{
-		WORD const index = round ? (WORD)(test_next() % 192 * 341) : (WORD)i;
+		WORD const index = round ? (WORD)(test_next() % POOL * POOL_STEP) : (WORD)i;
 		input[i] = index;
 		if (seen[index] != generation)
 		{
@@ -75,12 +86,13 @@ static int names(unsigned round, int plant)
 	return 1;
 }
 
-/* Read the result table one lane at a time. Check the untouched
-   bytes too, including the back colors and the other program part. */
+/* Return 1 if port_rows_store matches a 16-vertex block built one lane
+   at a time. Compare every byte, including fields left for the other
+   program part and the back colors when two-sided lighting is off. */
 static int stores(int plant)
 {
 	port_row rows[PORT_ROWS];
-	struct port_vertex_out got[16], expected[16], *out[16];
+	struct port_vertex_out got[PORT_PROGRAM_BLOCK], expected[PORT_PROGRAM_BLOCK], *out[PORT_PROGRAM_BLOCK];
 	enum port_program_part part = test_next() % PORT_PROGRAM_PARTS;
 	port_row_shape.part = part;
 	port_row_shape.outputs = test_next() & 65535;
@@ -88,17 +100,18 @@ static int stores(int plant)
 	memset(got, 0xa5, sizeof(got));
 	memcpy(expected, got, sizeof(got));
 	for (int r = PORT_ROW_OUTPUT; r < PORT_ROW_INPUT; r++)
-		for (int g = 0; g < 4; g++)
+		for (int g = 0; g < PORT_PROGRAM_GROUPS; g++)
 			for (int l = 0; l < 4; l++)
 				rows[r][g][l] = value();
-	for (int i = 0; i < 16; i++)
+	for (int i = 0; i < PORT_PROGRAM_BLOCK; i++)
 	{
-		int const at = (i * 7) % 16;
+		int const at = (i * 7) % PORT_PROGRAM_BLOCK;
 		out[i] = got + at;
 		for (int k = 0; k < PORT_ROW_RESULTS; k++)
 		{
 			int const output = port_row_results[k].output;
-			if (!port_row_in_part(k, part) || ((output == 7 || output == 8) && !port_two_sided()))
+			int const back = output == PORT_OUTPUT_BACK_COLOR || output == PORT_OUTPUT_BACK_SPECULAR;
+			if (!port_row_in_part(k, part) || (back && !port_two_sided()))
 				continue;
 			for (int j = 0; j < port_row_results[k].parts; j++)
 			{
@@ -112,7 +125,7 @@ static int stores(int plant)
 			}
 		}
 	}
-	port_rows_store(rows, part, out, 4);
+	port_rows_store(rows, part, out, PORT_PROGRAM_GROUPS);
 	if (plant)
 		((unsigned char *)&got[0].point_size)[0] ^= 1;
 	return !memcmp(got, expected, sizeof(got));
@@ -128,7 +141,7 @@ static int inspect(unsigned n, int plant)
 	float original[VERTICES][2];
 	unsigned any = 0;
 	__m128 sum = _mm_setzero_ps();
-	pixel.depth = test_next() % 3;
+	pixel.depth = (int[]){ PORT_DEPTH_DISABLED, PORT_DEPTH_WINDOW_Z, D3DZB_USEW }[test_next() % 3];
 	pixel.depth_near = test_next() & 1 ? 1 : PORT_EYE_NEAR;
 	for (int j = 0; j < 4; j++)
 		pixel.samplers[j].on = test_next() & 1;
@@ -207,13 +220,15 @@ int main(void)
 {
 	if (!port_corner_room_for(VERTICES + 3, 0, VERTICES))
 		return 1;
+	/* Set plant to spoil one result in each test and check that the comparison catches it. */
 	test_check("detect a wrong number", !names(1, 1));
 	test_check("detect a wrong point size", !stores(1));
 	test_check("detect a wrong rectangle mark", !inspect(7, 1));
 	test_check("detect a wrong cull count", !facing(7, 1));
 	for (unsigned i = 0; i < ROUNDS; i++)
 	{
-		unsigned const n = 65 + i % 16;
+		/* every remainder that a block of vertices can leave, with VERTICES as the largest number */
+		unsigned const n = VERTICES - PORT_PROGRAM_BLOCK + 1 + i % PORT_PROGRAM_BLOCK;
 		if (i % (ROUNDS / 4) == 0)
 		{
 			static int const rounding[] = { FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO };

@@ -9,6 +9,7 @@
    port/graphics/alone_tests.py builds and runs it. */
 
 #include "../graphics_threads.c"
+#include "../graphics_cores.c"
 #include "../graphics_meets.c"
 
 #define TEST_NAME "threads"

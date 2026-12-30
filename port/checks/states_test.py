@@ -3,16 +3,26 @@ what it gives the two builds and each play; what it does to the objects of a Win
 the second random seed, both by the tick (states_play_test.cpp).
 
 Each test_ function has a subject of its own, and test.py calls them. Start at test_compared for the comparison, at
-test_builds and test_play_told for the commands, and at test_windows for the Windows program."""
+test_builds and test_play_told for the commands, at test_windows for the Windows program, and at test_ended_early for the exit
+status of a checked play."""
 
 import argparse
 import re
 import shutil
 import struct
+import sys
 from pathlib import Path
 
-from testing import CHECKS, OUT, ROOT, check, game_command, load, must, run
+from testing import A_LOG, CHECKS, OUT, ROOT, check, game_command, lines_without_room, load, must, play_nothing, run
 
+# states.py with a stand-in for the play: the shell runs the words after the -- in its place
+STATES_ON_PLAY = """import sys
+sys.path.insert(0, %r)
+import states
+states.checked_command = lambda args, rest: (["sh", "-c"] + rest, None)
+states.checks.play = lambda cmd, env, ends_itself: (states.subprocess.run(cmd).returncode, "", None)
+sys.exit(states.main(sys.argv[1:]))
+"""
 
 WINDOWS_GAME = """
 extern "C" int printed(int);
@@ -228,6 +238,60 @@ def test_wrapped(states):
           "RACES_LOG=%s/log" % states.checked_folder(threads) in cmd and
           states.checked_folder(threads) != states.checked_folder(several),
           "states: --threads puts the race detector in their place, and its reports into a folder of their own")
+
+
+def test_nobody_checked(states, log):
+    """The exit status of a play whose program did not have the race detector in it. That program writes no log, and a play in
+    which nothing was looked at is no clean one. The other checkers write none either when they find nothing."""
+    tag, status, said = "test/states-played", {}, {}
+    a_log = states.checked_folder(states_options(tag=tag, threads=True)) / "log.1"
+    for name, option, play in (("no log", "--threads", "true"), ("no log, and it failed", "--threads", "exit 7"),
+                               ("a log", "--threads", "echo races of a-program > %s" % a_log), ("no findings", "--checked", "true")):
+        p = run([sys.executable, "-c", STATES_ON_PLAY % str(CHECKS), option, "--tag", tag, "--", play], log, timeout=60)
+        status[name], said[name] = p.returncode, "nothing was looked at" in p.stdout
+    check(status == {"no log": 1, "no log, and it failed": 7, "a log": 0, "no findings": 0} and
+          [name for name in said if said[name]] == ["no log", "no log, and it failed"],
+          "states: a play with --threads whose program has no race detector in it does not pass for a clean one",
+          "%s %s" % (status, said))
+
+
+# states.py --windows with a stand-in for the program under Wine, which writes the words after the first argument into its log
+STATES_ON_WINE = """import sys
+sys.path.insert(0, %r)
+import states
+def play(args, name, rest, image, log):
+    (states.checked_folder(args) / "log.1").write_text(sys.argv[2])
+    return int(sys.argv[1])
+states.checked_windows_image = lambda args: states.Path("a-program.exe")
+states.windows_play = play
+sys.exit(states.main(sys.argv[3:]))
+"""
+
+
+def test_ended_early(states, log):
+    """A checked play is no clean one when its game ended before its seconds were over, or when the race detector had no room for
+    something, on either system. After the last of --levels the game ends itself, and that is the play's end."""
+    room, tag = A_LOG + lines_without_room(states.checks)[0], ["--tag", "states"]
+    levels, got, told = ["--play", "2", "--levels", "900"], {}, {}
+    for name, words, ends, says in (
+            ("the detector ends it", ["--threads", *levels], "15.2 3", room),
+            ("it crashes", ["--checked", *levels], "15.2 -11", ""),
+            ("it is quit", ["--threads"], "15.2 0", A_LOG), ("after the last level", ["--threads", *levels], "15.2 0", A_LOG),
+            ("at its limit", ["--threads"], "300 limit", A_LOG)):
+        p = play_nothing("states", words + tag, 300, ends, says, log)
+        got[name] = p.returncode
+        told[name] = "no clean run: the game was played for 15.2 of the 300 seconds it was asked for" in p.stdout
+    check(got == {"the detector ends it": 1, "it crashes": 1, "it is quit": 1, "after the last level": 0, "at its limit": 0} and
+          all(told[name] == bool(got[name]) for name in got),
+          "states: a checked play that ended before its time does not pass for a clean one", "%s %s" % (got, told))
+    got, tag = [], ["--tag", "test/states-wine"]
+    for status, says, words in (("3", room, levels), ("0", room, levels), ("0", A_LOG, []), ("0", A_LOG, levels),
+                                ("5", A_LOG, levels)):
+        p = run([sys.executable, "-c", STATES_ON_WINE % str(CHECKS), status, says, "--threads", "--windows", *words, *tag, "--",
+                 "--seconds", "300"], log, timeout=60)
+        got.append((p.returncode, p.stdout.count(" of the 300 seconds it was asked for")))
+    check(got == [(3, 1), (1, 1), (1, 1), (0, 0), (5, 0)], "states: nor does one of the Windows program, whose own status says "
+          "that the detector ended it", str(got))
 
 
 def test_menus(states):

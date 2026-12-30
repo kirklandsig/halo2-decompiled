@@ -1,7 +1,11 @@
-/* port/checks/pools_test_level.h: where the parts of a made-up level lie, for the cases "level" of pools_test.cpp and for
-   the stand-ins in pools_test_state.cpp that fill them. The table comes first, then the room of the one structure that is
-   loaded, then the tags. Each part is filled to the end of its last 512 bytes, since the game reads a file in whole sectors.
-   So the room begins there and not where the table ends. */
+/* port/checks/pools_test_level.h: where the parts of a made-up level lie, for the cases "level" and "level-..." of
+   pools_test.cpp and for the stand-ins in pools_test_state.cpp that fill them. The parts are those of a real level
+   (level_data.c). The table comes first: it is the index of the tags. Then comes the room of the one structure that is
+   loaded, which is a part of the level's geometry. The tags come last: they hold game data such as a weapon's definition.
+
+   Each part is filled to the end of its last sector of 512 bytes, since the game reads a file in whole sectors. So the room
+   begins where the table's last sector ends. LEVEL_ROOM and LEVEL_TAGS are offsets from the level's first byte. The other
+   LEVEL_ values are sizes in bytes. */
 
 #ifndef PORT_CHECKS_POOLS_TEST_LEVEL_H
 #define PORT_CHECKS_POOLS_TEST_LEVEL_H

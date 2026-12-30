@@ -33,6 +33,7 @@
 #include <xmmintrin.h>
 
 #include "graphics_calls_internal.h"
+#include "graphics_cores.h"
 #include "graphics_shapes.h"
 #include "graphics_target.h"
 #include "graphics_thread_id.h"
@@ -273,27 +274,19 @@ void port_calls_finish(void)
 		port_swap_finish(1);
 }
 
-/* The poll immediately after bink_render_movie_quad can return the loan
-   before Swap. Keep the whole film picture on the game's thread.
-   Tests that omit the runtime have no film player. */
-extern int port_gamepad_film_shown(void) __attribute__((weak));
-
-static int port_calls_film(void)
-{
-	return port_gamepad_film_shown && port_gamepad_film_shown();
-}
-
 /* Records the game's drawing thread and decides whether it can queue calls
    after a clear on that thread. The first clear stays on the game's thread
    because it owns the window and prepares a new level's shapes.
    Only Vulkan uses the second thread. Software drawing has its own threads.
    Recording also keeps calls on the game's thread because the recorder
-   needs to identify the game functions that write the push words. */
+   needs to identify the game functions that write the push words. A film's
+   whole picture stays there too: the poll immediately after
+   bink_render_movie_quad can return the loan before Swap. */
 static void port_calls_begin(void)
 {
 	port_calls_thread = port_this_thread();
 	port_calls_open = port_second_mode() != PORT_SECOND_OFF && port_vulkan_on() &&
-		!port_record_active() && !port_calls_film() && port_second_ready();
+		!port_record_active() && !port_film_on_screen() && port_second_ready();
 }
 
 /* Prepares to queue a call and returns 1 if queuing is open, or 0 otherwise.
@@ -315,12 +308,13 @@ PORT_GFX_CALL(D3DDevice_Swap);
 static void port_run_swap(void const *at)
 {
 	port_D3DDevice_Swap(*(DWORD const *)at);
+	port_cores_picture(1);
 }
 
 int port_calls_swap(DWORD flags)
 {
 	DWORD *call;
-	if (!port_calls_open || port_calls_film())
+	if (!port_calls_open || port_film_on_screen())
 		return 0;
 	/* Include even the words the game wrote directly after its last draw.
 	   Nothing from the next picture may follow this entry before the flip. */

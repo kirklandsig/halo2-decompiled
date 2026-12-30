@@ -39,7 +39,7 @@ int port_android_queue(struct VkInstance_T *instance, struct VkPhysicalDevice_T 
 int port_android_window_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture, const struct port_curve *curve)
 {
-	struct port_frame frame = {pixels, width, height, pitch, picture, fit, curve};
+	struct port_frame frame = {pixels, width, height, pitch, picture, fit, curve, NULL};
 	return session->show(&frame);
 }
 

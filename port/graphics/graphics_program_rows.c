@@ -67,7 +67,8 @@ static struct { int output, parts, clamp_color; size_t place; } const port_row_r
 	{ 3, 4, 1, offsetof(struct port_vertex_out, color) }, { 4, 4, 1, offsetof(struct port_vertex_out, specular) },
 	{ 9, 4, 0, offsetof(struct port_vertex_out, texture[0]) }, { 10, 4, 0, offsetof(struct port_vertex_out, texture[1]) },
 	{ 11, 4, 0, offsetof(struct port_vertex_out, texture[2]) }, { 12, 4, 0, offsetof(struct port_vertex_out, texture[3]) },
-	{ 7, 4, 1, offsetof(struct port_vertex_out, back[0]) }, { 8, 4, 1, offsetof(struct port_vertex_out, back[1]) },
+	{ PORT_OUTPUT_BACK_COLOR, 4, 1, offsetof(struct port_vertex_out, back[0]) },
+	{ PORT_OUTPUT_BACK_SPECULAR, 4, 1, offsetof(struct port_vertex_out, back[1]) },
 	{ PORT_OUTPUT_FOG, 1, 0, offsetof(struct port_vertex_out, fog) },
 	{ PORT_OUTPUT_POINT_SIZE, 1, 0, offsetof(struct port_vertex_out, point_size) }
 };

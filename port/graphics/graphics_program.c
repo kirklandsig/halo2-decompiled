@@ -471,7 +471,7 @@ static void port_registers_result(struct port_program_registers const *r, struct
 	out->point_size = r->size_written ? outputs[PORT_OUTPUT_POINT_SIZE][0] : 1.0f;
 	if (port_two_sided())
 		for (i = 0; i < 8; i++)
-			out->back[i / 4][i % 4] = port_vertex_channel(outputs[7 + i / 4][i % 4]);
+			out->back[i / 4][i % 4] = port_vertex_channel(outputs[PORT_OUTPUT_BACK_COLOR + i / 4][i % 4]);
 }
 
 /* an operand: its kind's register (a temporary, the instruction's input

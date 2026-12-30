@@ -6,6 +6,9 @@
    the file let sleeping workers check for shutdown. */
 #define _GNU_SOURCE
 #include "app_internal.h"
+#include "../../graphics/graphics_cores.h"
+#pragma weak port_cores_before_create /* a test of these files alone draws nothing */
+#pragma weak port_cores_after_create
 #include <errno.h>
 #include <fenv.h>
 #include <setjmp.h>
@@ -107,6 +110,9 @@ int port_app_pthread_create(pthread_t *thread, const pthread_attr_t *attr, void 
 	worker->data = data;
 	worker->detached = state == PTHREAD_CREATE_DETACHED;
 
+	/* A new thread gets the cores of the one that starts it, and only two threads of the game may be held to the fast ones.
+	   This stands outside the session's lock: it can write to the log, which takes that lock. */
+	int const restore = port_cores_before_create && port_cores_before_create();
 	/* Hold the lock until the new worker is on the list. */
 	pthread_mutex_lock(&session->lock);
 	if (!finishing && (worker->stack = stack_take(worker->size)) != NULL)
@@ -127,6 +133,8 @@ int port_app_pthread_create(pthread_t *thread, const pthread_attr_t *attr, void 
 		}
 	}
 	pthread_mutex_unlock(&session->lock);
+	if (restore)
+		port_cores_after_create(restore);
 	if (error)
 	{
 		if (!worker->stack && !port_app_finishing())

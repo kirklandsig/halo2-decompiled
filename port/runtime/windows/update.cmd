@@ -203,9 +203,9 @@ exit /b 0
 
 
 :game_is_closed
-rem Looks whether both programs are closed: Windows opens none for writing while it runs.
+rem Looks whether the programs are closed: Windows opens none for writing while it runs.
 rem (call ) writes nothing
-for %%p in (halo2-port.exe check-pc.exe) do if exist %%p (
+for %%p in (halo2-port.exe check-pc.exe halo2-settings.exe) do if exist %%p (
     2>nul (>>%%p (call )) || (
         echo %%p still runs, or Windows does not let it be replaced. Close it and start
         echo update.cmd again.

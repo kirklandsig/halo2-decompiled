@@ -254,15 +254,16 @@ After a change the first start takes longer again, because the phone prepares th
 Play the same short stretch of a level alone for each test. After **every** run, tap
 [Share report](#share-a-report) before changing settings or starting the game again.
 
-1. Choose **Faster** under **How the game draws**. Play once with all four boxes below clear.
+1. Choose **Faster** under **How the game draws**. Play once with all five boxes below clear.
 2. Tick **Second processor core for drawing** first. Try just one box per run.
 3. Clear that box and try **Simpler models**. Look for changes in scenery and shadows.
 4. Clear **Simpler models** and try **Let the graphics chip finish the triangles**.
    Check the ends of text and the edges of menu panels too.
 5. Clear that box and try **Let the graphics chip show the picture**.
-6. Tick all the boxes that helped and play once more.
-7. Compare the `levels` mean on the `Pictures` line with the first run. A lower time per picture is better.
-8. Send the setting you tried and the `Pictures`, `Time in ms`, `Of showing in ms` and
+6. Clear that box and try **Keep the game on the fast processor cores**, then try it with **Second processor core for drawing**.
+7. Tick all the boxes that helped and play once more.
+8. Compare the `levels` mean on the `Pictures` line with the first run. A lower time per picture is better.
+9. Send the setting you tried and the `Pictures`, `Fast cores`, `Time in ms`, `Of showing in ms` and
    `Waiting in ms` lines for each run. Include `graphics: corners:` and `window: showing pictures` if present and say what looked different.
 
 ### Simpler models
@@ -278,6 +279,9 @@ Usually one processor core runs the game and prepares each picture for the graph
 Tick **Second processor core for drawing (a try-out)** and tap **OK** to let the game
 start its next step while another core finishes the picture. The game waits if it needs
 the picture before it's ready. The setting starts off.
+
+**Keep the game on the fast processor cores (a try-out)** starts off and asks Android to use only
+the fast cores for the game and any second drawing thread. Nobody has tried this on a phone yet.
 
 ### Finishing triangles on the graphics chip
 
@@ -448,6 +452,7 @@ the last complete snapshot says the run was cut off. The report includes
 
 * total pictures and the mean time per picture in menus and levels.
   Loading and films are outside those two averages.
+* which cores count as fast and how often each thread finished its part of a picture on one.
 * time spent on the game, vertex programs, other drawing,
   making programs ("driver" in the report), waiting for the chip, showing
   pictures and pacing, which is the wait until the next picture is due.

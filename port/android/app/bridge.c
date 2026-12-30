@@ -136,6 +136,21 @@ static uint64_t mean(struct port_picture_times group)
 	return group.count ? ms(group.ns / group.count) : 0;
 }
 
+static void core_share(FILE *out, const char *thread, struct port_core_count count)
+{
+	if (count.total)
+		fprintf(out, ", %s %" PRIu64 " of %" PRIu64 " pictures (%" PRIu64 "%%)", thread,
+			count.fast, count.total, (100 * count.fast + count.total / 2) / count.total);
+}
+
+static void report_cores(FILE *out, struct port_core_report const *cores)
+{
+	fprintf(out, "Fast cores %s", cores->names[0] ? cores->names : "pace unknown");
+	core_share(out, "game", cores->game);
+	core_share(out, "second thread", cores->second);
+	fputc('\n', out);
+}
+
 /* The report's words on the last run. A program that a player sends them with may cut them, so what lay on the game's
    fixed places comes first and the long list of all ranges last. */
 METHOD(jbyteArray, last)(CLASS)
@@ -165,15 +180,18 @@ METHOD(jbyteArray, last)(CLASS)
 		"Of showing in ms, window fence %" PRIu64 ", acquire %" PRIu64 ", submit %" PRIu64 ", present %" PRIu64 "\n"
 		"Waiting in ms, checkpoint %" PRIu64 ", level data %" PRIu64 ", map copy %" PRIu64 ", saves %" PRIu64
 		", files %" PRIu64 ", memory %" PRIu64 ", processor %" PRIu64 ", pictures held %" PRIu64 "\n"
-		"First picture %s, programs %" PRIu64 "\n%s",
+		"First picture %s, programs %" PRIu64 "\n",
 		low_memory.places ? low_memory.places : "", log,
 		status.frames, p.menus.count, mean(p.menus), p.levels.count, mean(p.levels),
 		ms(p.game), ms(p.vertex), ms(p.draw), ms(p.driver), ms(p.wait), ms(p.show), ms(p.pace),
 		ms(window.fence - at_launch.fence), ms(window.acquire - at_launch.acquire),
 		ms(window.submit - at_launch.submit), ms(window.present - at_launch.present),
 		ms(p.files[PORT_WORK_CHECKPOINT]), ms(p.files[PORT_WORK_LEVEL]), ms(p.files[PORT_WORK_COPY]), ms(p.files[PORT_WORK_SAVE]),
-		ms(p.files[PORT_WORK_FILE]), ms(p.files[PORT_WORK_NONE]), ms(p.still), p.held, first, p.programs,
-		low_memory.ranges ? low_memory.ranges : "");
+		ms(p.files[PORT_WORK_FILE]), ms(p.files[PORT_WORK_NONE]), ms(p.still), p.held, first, p.programs);
+	if (status.frames)
+		report_cores(out, &window.cores);
+	if (low_memory.ranges)
+		fputs(low_memory.ranges, out);
 	fclose(out);
 	jbyteArray bytes = utf8(env, text ? text : log);
 	free(text);

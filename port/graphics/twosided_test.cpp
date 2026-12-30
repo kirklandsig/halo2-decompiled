@@ -14,12 +14,12 @@
    The last case is for the run with HALO2_PORT_PLACES=check (places_compared). */
 
 #include "test_drawing.h"
+#include "graphics_program_internal.h"
 
 enum { WIDTH = 640, HEIGHT = 480 };
 static DWORD const FRONT = 0xff20c040, BACK = 0xffc04020, CLEARED = 0xff101010;
 
-/* v10 passed on as the back's color (output 7) */
-static own_move const sides_program[1] = { { 10, 7 } };
+static own_move const sides_program[1] = { { 10, PORT_OUTPUT_BACK_COLOR } };
 
 /* Set the front and back color inputs for both immediate and indexed draws. */
 static inline __attribute__((always_inline)) void set_side_colors(void)

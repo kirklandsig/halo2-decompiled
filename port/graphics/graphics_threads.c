@@ -30,6 +30,7 @@
 #include <unistd.h>
 
 #include "graphics_queue.h"
+#include "graphics_cores.h"
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
 #include "../runtime/monotonic.h"
 
@@ -47,18 +48,30 @@ unsigned long long port_thread_ns(void)
 
 /* ---- how many ---- */
 
-/* the processors the host lets this thread run on, or 0 where it does not say */
+#ifdef __linux__
+__thread const cpu_set_t *port_worker_cores;
+
+static int port_worker_allowance(cpu_set_t *allowed)
+{
+	if (!port_worker_cores)
+		return sched_getaffinity(0, sizeof(*allowed), allowed) == 0;
+	*allowed = *port_worker_cores;
+	return 1;
+}
+#endif
+
+/* The processors available to new workers, or 0 where the host does not say. */
 static long port_allowed_processors(void)
 {
-#ifdef CPU_COUNT
+#ifdef __linux__
 	cpu_set_t allowed;
-	if (sched_getaffinity(0, sizeof(allowed), &allowed) == 0)
+	if (port_worker_allowance(&allowed))
 		return CPU_COUNT(&allowed);
 #endif
 	return 0;
 }
 
-/* the processors this thread may run on (a run held to 8 of 32 has 8),
+/* the processors the workers may run on (a run held to 8 of 32 has 8),
    or the host's online processors where its allowance is unknown */
 long port_raster_processors(void)
 {
@@ -66,44 +79,87 @@ long port_raster_processors(void)
 	return allowed > 0 ? allowed : sysconf(_SC_NPROCESSORS_ONLN);
 }
 
-/* how many of the processors have at least half the pace of the fastest */
+/* Round half up. A core just below half the fastest pace is slow. */
+static long port_fast_cutoff(long const *pace, long count)
+{
+	long most = 0;
+	for (long i = 0; i < count; i++)
+		if (pace[i] > most)
+			most = pace[i];
+	return most / 2 + most % 2;
+}
+
 long port_raster_fast_ones(long const *pace, long count)
 {
-	long most = 0, fast = 0, i;
-	for (i = 0; i < count; i++)
-		most = pace[i] > most ? pace[i] : most;
-	for (i = 0; i < count; i++)
-		fast += 2 * pace[i] >= most;
+	long const cutoff = port_fast_cutoff(pace, count);
+	long fast = 0;
+	for (long i = 0; i < count; i++)
+		fast += pace[i] >= cutoff;
 	return fast;
 }
 
-/* Estimates how many drawing threads are worth starting. Among up to 256 allowed processors with capacity
-   readings, it counts those with at least half the capacity of the fastest. It uses the processor count
-   if it cannot get the allowed set, open a capacity file or read any capacities. A frame waits for its
-   slowest band, so a slow phone core can hold the last band longer than it saves on earlier bands. */
+#ifdef __linux__
+/* Keep the CPU numbers even when the allowed list has holes. Do not
+   compare capacities with frequencies or count missing readings as slow. */
+static int port_read_paces(const char *folder, const cpu_set_t *allowed, const char *what, long *pace)
+{
+	for (int i = 0; i < CPU_SETSIZE; i++)
+	{
+		if (!CPU_ISSET(i, allowed))
+			continue;
+		char name[512];
+		int length = snprintf(name, sizeof(name), "%s/cpu%d/%s", folder, i, what);
+		if (length < 0 || (size_t)length >= sizeof(name))
+			return 0;
+		FILE *file = fopen(name, "r");
+		if (!file)
+			return 0;
+		int read = fscanf(file, "%ld", &pace[i]);
+		fclose(file);
+		if (read != 1 || pace[i] <= 0)
+			return 0;
+	}
+	return 1;
+}
+
+int port_fast_cores(const char *folder, const cpu_set_t *allowed, cpu_set_t *fast, int *alike)
+{
+	long pace[CPU_SETSIZE] = {0};
+	CPU_ZERO(fast);
+	if (!port_read_paces(folder, allowed, "cpu_capacity", pace) &&
+		(!alike || !port_read_paces(folder, allowed, "cpufreq/cpuinfo_max_freq", pace)))
+		return 0;
+	long cutoff = port_fast_cutoff(pace, CPU_SETSIZE);
+	long first = 0;
+	if (alike)
+		*alike = 1;
+	for (int i = 0; i < CPU_SETSIZE; i++)
+	{
+		if (!CPU_ISSET(i, allowed))
+			continue;
+		if (!first)
+			first = pace[i];
+		if (alike && pace[i] != first)
+			*alike = 0;
+		if (pace[i] >= cutoff)
+			CPU_SET(i, fast);
+	}
+	return CPU_COUNT(fast);
+}
+#endif
+
+/* A frame waits for its slowest band. Keep the worker count based on
+   capacity where available, otherwise use the number of processors. */
 static long port_raster_threads_worth(void)
 {
-#ifdef CPU_COUNT
-	cpu_set_t allowed;
-	long pace[256], count = 0;
-	int i;
-	if (sched_getaffinity(0, sizeof(allowed), &allowed) != 0)
-		return port_raster_processors();
-	for (i = 0; i < CPU_SETSIZE && count < 256; i++)
+#ifdef __linux__
+	cpu_set_t allowed, fast;
+	if (port_worker_allowance(&allowed))
 	{
-		char name[64];
-		FILE *file;
-		if (!CPU_ISSET(i, &allowed))
-			continue;
-		snprintf(name, sizeof(name), "/sys/devices/system/cpu/cpu%d/cpu_capacity", i);
-		file = fopen(name, "r");
-		if (!file)
-			return port_raster_processors();
-		count += fscanf(file, "%ld", &pace[count]) == 1;
-		fclose(file);
+		int count = port_fast_cores("/sys/devices/system/cpu", &allowed, &fast, NULL);
+		if (count)
+			return count;
 	}
-	if (count)
-		return port_raster_fast_ones(pace, count);
 #endif
 	return port_raster_processors();
 }

@@ -562,7 +562,7 @@ struct port_surface_times port_surface_times(void)
 		atomic_load_explicit(&fence_ns, memory_order_relaxed),
 		atomic_load_explicit(&acquire_time_ns, memory_order_relaxed),
 		atomic_load_explicit(&submit_ns, memory_order_relaxed),
-		atomic_load_explicit(&present_ns, memory_order_relaxed)};
+		atomic_load_explicit(&present_ns, memory_order_relaxed), port_android_core_report()};
 }
 
 static void elapsed(_Atomic uint64_t *total, uint64_t start)

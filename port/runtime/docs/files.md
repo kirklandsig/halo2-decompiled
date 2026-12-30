@@ -23,6 +23,9 @@ The two [checkpoints](../../../docs/notes/saving_and_checkpoints.md#the-two-chec
 
 - On Linux and Windows the player's start file uses a folder named `drives` beside the program as the default root
   if that folder exists. See [Where the saves are](../../docs/saves.md).
+- [`port_settings_start`](../settings_written.h) puts `what is in here.txt` beside the settings file on Linux and
+  Windows, even if a line in that file moves the drives. When changing the guide, raise `PORT_GUIDE_EDITION`.
+  Its last line gives the edition and a checksum of the text so that an update can leave a player's edits alone.
 - [`port_host_path`](../paths.c) translates the paths above. If you change how `port_root_folder` chooses the root,
   change the same rule in `linux/play.sh` and `linux/check-pc.sh`.
 - A folder that cannot be listed (no right to read it, no room for another open file) fails with that error, and not

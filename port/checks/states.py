@@ -67,7 +67,10 @@ With --checked nothing is compared: the same is played once, on a build with
 both checkers of run.py, and their reports are sorted as run.py does. With
 --windows that is the Windows program, with the undefined-behaviour checker
 in its smallest form (undefined.c). --threads does it with the race detector,
-on either system's program.
+on either system's program. As with run.py the exit status is not 0 when
+something was not looked at: no program wrote that it has the detector in it,
+the detector had no room for something, or the game ended before its seconds
+were over and not after the last of --levels.
 
 Each run also writes its whole state once, after the tick --whole names, and
 the words in which the two builds' states differ, and the two runs of one
@@ -92,6 +95,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 CHECKS = Path(__file__).resolve().parent
@@ -222,13 +226,18 @@ def checked_windows_image(args):
                                   ["/FORCE:MULTIPLE"])
 
 
-def windows_settings(args, name, rest, drives, whole=None):
-    """What the Windows program is told of one play: the same as port/play/run.py of a Linux one, whose words after the --
-    can only be another script and its seconds. whole: the tick its whole state is written at."""
+def windows_asked(args, rest):
+    """The words after the -- for a Windows program, which can only be another script and its seconds."""
     asked = argparse.ArgumentParser(prog="states.py --windows: what follows --")
     asked.add_argument("--script", default=menus(args))
     asked.add_argument("--seconds", type=int, default=SECONDS)
-    asked = asked.parse_args(rest)
+    return asked.parse_args(rest)
+
+
+def windows_settings(args, name, rest, drives, whole=None):
+    """What the Windows program is told of one play: the same as port/play/run.py of a Linux one. whole: the tick its whole
+    state is written at."""
+    asked = windows_asked(args, rest)
     script = asked.script if os.path.isfile(asked.script) else checks.PLAY.parent / "scripts" / (asked.script + ".txt")
     told = states_windows.settings(script, asked.seconds, drives, args.data, args.xbe)
     told.update(play_settings(args), HALO2_PORT_DRAW_FRAMES="1s")
@@ -260,7 +269,7 @@ def checked_command(args, rest):
 
 def checked(args, rest):
     """Plays once under the checkers and has their reports sorted. Returns the play's own status when that is not 0, else 1
-    when a finding is new and 0 when none is."""
+    when a finding is new or something was not looked at, and 0 otherwise."""
     folder, program_map = checked_folder(args), None
     folder.mkdir(parents=True, exist_ok=True)
     checks.clear_reports(folder)
@@ -268,12 +277,21 @@ def checked(args, rest):
         image = checked_windows_image(args)
         program_map = None if args.threads else image.with_suffix(".map")    # (races.c's log names its program)
         with open(folder / "run.log", "w") as log:
+            began = time.monotonic()
             status = windows_play(args, "checked-windows", rest, image, log)
+        came, ended = states_windows.how_it_ended(status, time.monotonic() - began, windows_asked(args, rest).seconds,
+                                                  bool(args.levels))
     else:
         cmd, env = checked_command(args, rest)
-        status = subprocess.run(cmd, cwd=checks.ROOT, env=env).returncode
-    new = checks.reports.report(folder, sorted(folder.glob("log.*")), program_map=program_map)
-    return status or min(1, new)
+        status, came, ended = checks.play(cmd, env, bool(args.levels))
+    logs = sorted(folder.glob("log.*"))
+    new = checks.reports.report(folder, logs, program_map=program_map)
+    # (races.c begins a log in each program that it is in; the other checkers write one only where they find something)
+    if args.threads and not logs:
+        print(checks.NOT_LOOKED_AT)
+        return status or 1
+    not_clean = checks.say_not_clean(logs, came, ended)
+    return status or (1 if new or not_clean else 0)
 
 
 def play(args, name, other, rest, whole):

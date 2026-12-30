@@ -1,4 +1,8 @@
-/* port/runtime/windows/settings_pages.c: settings_table.h as pages (settings_pages.h). */
+/* port/runtime/windows/settings_pages.c: makes the pages of a settings window from settings_table.h (settings_pages.h).
+
+   Begin at port_settings_pages, at the end. It goes through the table once, and setting_fill makes each setting. The
+   tables before them are the window's own words. A setting gets its words by a line in known, and by one in choices for
+   each value that needs a name. settings_pages_test.c checks these lines against the table. */
 
 #ifdef _WIN32
 #include "../host_windows.h" /* the same calls on Windows */
@@ -81,8 +85,9 @@ static const struct
 	{"HALO2_PORT_LOG_MB", "Largest log file, in MB", "Up to 2000, or 0 for no limit.", NULL},
 };
 
-/* What a window offers of a setting that takes more. A file of sound in the place of the headset is for tests, and a list
-   of players for a script: whoever has one in the file keeps it, as every value that a list lacks. */
+/* The values that a window offers of a setting that takes more. It leaves out a file of sound in the place of the headset,
+   which is for tests, and a list of several players, which is for a script. Whoever has one in the file keeps it, as with
+   every value that a list lacks. */
 static const struct
 {
 	const char *name, *takes;
@@ -92,8 +97,9 @@ static const struct
 	{"PORT_ONLINE_HEADSET_EARPIECE", "host"},
 };
 
-/* A choice's words. Without a name it is for every setting that has no words of its own for the value. "" is the game's
-   own choice, where that is no value of the table's. */
+/* The words for a choice's value. A line without a name is for every setting that has no words of its own for the value. The
+   first line that fits counts, so those without a name stand last. "" is the game's own choice, where that is no value of
+   the table's. */
 static const struct
 {
 	const char *name, *value, *words;
@@ -204,27 +210,32 @@ static enum port_page_control control_of(const struct port_setting_row *row)
 	return folder ? PORT_CONTROL_FOLDER : file ? PORT_CONTROL_FILE : text ? PORT_CONTROL_TEXT : PORT_CONTROL_CHOICE;
 }
 
+static int is_of_another_system(const char *takes)
+{
+	size_t i;
+	for (i = 0; i < sizeof(other_systems) / sizeof(other_systems[0]); i++)
+		if (is_form(takes, other_systems[i]))
+			return 1;
+	return 0;
+}
+
 const char *port_page_choice(const struct port_page_setting *setting, size_t index, char *value, size_t size)
 {
-	const char *at = setting->takes;
+	const int own_choice_first = !*setting->usual; /* the game's own, with the value "" */
 	size_t i;
 	*value = 0;
-	if (*setting->usual || index--) /* (else it is the game's own choice) */
-		for (;; at++)
+	if (!own_choice_first || index > 0)
+	{
+		const char *at = setting->takes;
+		size_t before = own_choice_first ? index - 1 : index; /* how many of the table's values come before it */
+		while (is_of_another_system(at) || before-- > 0)
 		{
-			const size_t length = strcspn(at, "|");
-			int other = 0;
-			for (i = 0; i < sizeof(other_systems) / sizeof(other_systems[0]); i++)
-				other |= is_form(at, other_systems[i]);
-			if (!other && !index--)
-			{
-				snprintf(value, size, "%.*s", (int)length, at);
-				break;
-			}
-			at += length;
-			if (!*at)
+			at += strcspn(at, "|");
+			if (!*at++)
 				return NULL;
 		}
+		snprintf(value, size, "%.*s", (int)strcspn(at, "|"), at);
+	}
 	for (i = 0; i < sizeof(choices) / sizeof(choices[0]); i++)
 		if (strcmp(choices[i].value, value) == 0 && (!choices[i].name || strcmp(choices[i].name, setting->name) == 0))
 			return choices[i].words;

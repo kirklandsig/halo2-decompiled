@@ -7,11 +7,10 @@ player's settings.txt on Windows.
 builds port/runtime/windows/settings_window.c with the pages (settings_pages.c),
 the list of graphics cards (settings_cards.c) and the changes to the file
 (settings_change.c), and puts the program into FOLDER. The keys that a player
-presses (settings_keys.c) get their names from the game's window_map.c. It
-takes from the port's runtime what it calls alone: how the file is read,
-checked and found is the game's own code (settings.c, paths.c, and
-saves_folder.c for a folder "drives" beside the program), and none of the game's
-memory is reserved.
+presses (settings_keys.c) get their names from the game's window_map.c. The
+linker pulls in only the runtime files the program needs. The game's own code
+finds, reads and checks the file (paths.c and settings.c), with saves_folder.c
+for a "drives" folder beside the program. No game memory is reserved.
 
 settings_window_test.py is its test. The build needs what pc_check.py needs.
 Output: build/port/settings-window/.
@@ -34,7 +33,7 @@ OUT = ROOT / "build" / "port" / "settings-window"
 PROGRAM = "halo2-settings.exe"
 SOURCES = ["port/runtime/windows/settings_%s.c" % part for part in ("window", "pages", "cards", "change")] + \
     ["port/runtime/windows/saves_folder.c"]
-# the player's keys, and the game's names for them, whose files include the C library's headers by name
+# The include path gives window_map.c the port's Windows versions of <stdio.h>, <stdlib.h> and <string.h>.
 KEY_SOURCES, KEY_FLAGS = ["port/runtime/windows/settings_keys.c", "port/window/window_map.c"], ["-Iport/runtime/windows"]
 # the libraries of Windows's own windows, controls and questions, beside those of every program of the port's
 LIBRARIES = ("user32", "gdi32", "comctl32", "comdlg32", "shell32", "ole32")
@@ -42,7 +41,9 @@ LIBRARIES = ("user32", "gdi32", "comctl32", "comdlg32", "shell32", "ole32")
 
 class Builder(pc_check.Builder):
     def import_libraries(self, objects):
-        """Those of every program, and LIBRARIES"""
+        """Build and return the import libraries needed to link objects.
+        Include the C and system libraries from pc_check.Builder, then every DLL in LIBRARIES.
+        Raise RuntimeError if an import library cannot be built."""
         bytes_of = self.runtime_tests.call_sizes(objects, False, "__imp__", require_letter=False)
         libraries = super().import_libraries(objects)
         for name in LIBRARIES:
@@ -53,28 +54,32 @@ class Builder(pc_check.Builder):
         return libraries
 
     def program(self):
-        """halo2-settings.exe. The runtime goes in as an archive, of which the linker takes the files that something calls"""
+        """Compile and link halo2-settings.exe and return its path.
+        Pack the runtime objects into runtime.lib so the linker takes only the files that something calls.
+        Save the startup objects and runtime archive on self for later link_with_runtime calls."""
         start, library_start = self.runtime_tests.WINDOWS_START, self.runtime_tests.WINDOWS_START_LIBRARY[self.library]
         runtime = ["port/runtime/" + name for name in self.runtime_tests.WINDOWS_RUNTIME]
         with concurrent.futures.ThreadPoolExecutor(self.jobs) as pool:
             own = list(pool.map(self.compile, SOURCES)) + [self.compile(source, KEY_FLAGS) for source in KEY_SOURCES]
             others = list(pool.map(self.compile, runtime))
         if self.library == "ucrtbase":
-            # a call of the host layer's print that this DLL lacks (pc_check.py)
+            # The host layer needs _vsnprintf, which ucrtbase lacks. The compiler runtime supplies it.
             print_object = self.out / "compat_msvc_runtime.obj"
             self.quiet(self.probe.windows_runtime_command(self.probe.settings(), print_object), warnings=False)
             others.append(print_object)
-        # what every program begins with; here with a cog in the port's icon
+        # Add a cog to the icon. PORT_START_CONTROLS requests modern controls and tells Windows
+        # the program handles display scaling itself (windows/start_image.h).
         self.start = [self.compile("port/runtime/" + start, ["-DPORT_START_CONTROLS", *app_icon.start_words(self.out, app_icon.cog)]),
                       self.compile("port/runtime/" + library_start)]
         self.archive = self.out / "runtime.lib"
         self.archive.unlink(missing_ok=True)
         self.quiet([self.tools["lld"], "/LIB", "/NOLOGO", "/OUT:" + str(self.archive)] + others)
         self.archived = others
-        return self.whole(PROGRAM, own, "WINDOWS")
+        return self.link_with_runtime(PROGRAM, own, "WINDOWS")
 
-    def whole(self, name, objects, subsystem="CONSOLE"):
-        """a program of these objects, the start and what they call of the runtime"""
+    def link_with_runtime(self, name, objects, subsystem="CONSOLE"):
+        """Link the objects with startup code and the runtime calls they need. Return the path to NAME.
+        Call program() first to build the startup objects and runtime archive."""
         objects = objects + self.start
         self.libraries = [self.archive] + self.import_libraries(objects + self.archived)
         return self.link(name, objects, subsystem)

@@ -83,8 +83,28 @@ void port_window(struct ANativeWindow *window)
 	pthread_mutex_unlock(&lock);
 }
 
+/* Keep the final counts after the game image is unloaded. The report
+   must remain readable even when the driver holds the window lock. */
+static pthread_mutex_t report_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct port_core_report cores;
+
+struct port_core_report port_android_core_report(void)
+{
+	pthread_mutex_lock(&report_lock);
+	struct port_core_report result = cores;
+	pthread_mutex_unlock(&report_lock);
+	return result;
+}
+
 int port_android_show(const struct port_frame *frame)
 {
+	if (frame->cores)
+	{
+		pthread_mutex_lock(&report_lock);
+		cores = *frame->cores;
+		pthread_mutex_unlock(&report_lock);
+		return 1;
+	}
 	int shown = 0;
 	pthread_mutex_lock(&lock);
 	struct port_window_device *job = frame->pixels ? NULL : ((const struct port_device_frame *)frame)->job;

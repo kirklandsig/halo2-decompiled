@@ -1,6 +1,6 @@
 /* port/window/window_system_keys.h: the keys of Windows's messages as USB key numbers (HID usages), which the map of keys
    has (window_map.c). For the window (window_system_input.c) and for the settings window, where a player presses the key
-   that he wants (port/runtime/windows/settings_keys.c). */
+   that they want (port/runtime/windows/settings_keys.c). */
 #ifndef PORT_WINDOW_SYSTEM_KEYS_H
 #define PORT_WINDOW_SYSTEM_KEYS_H
 
@@ -19,7 +19,8 @@ static const unsigned char port_system_keys[0x5a] = {
 	/* 0x50: keypad 2, 3, 0, period, alt+print screen, unused, key by a short left shift, f11, f12, keypad = */
 	90, 91, 98, 99, 70, 0, 100, 68, 69, 103};
 
-/* the same for a code with the extended bit */
+/* The extended bit in a Windows message distinguishes keys with the same scan code,
+   such as right Control (extended) and left Control (plain). */
 static unsigned port_system_extended_key(unsigned code)
 {
 	switch (code)
@@ -51,7 +52,8 @@ static unsigned port_system_extended_key(unsigned code)
 
 /* the keys past the table: F13 to F24, and the extra keys of Japanese and
    Brazilian keyboards, numbered as the window library numbers them (the USB
-   keyboard usages), so a map means the same key by both */
+   keyboard usages), so a map selects the same key through the window
+   library and through Windows's own calls */
 static unsigned port_system_far_key(unsigned code)
 {
 	if (code >= 0x64 && code <= 0x6e)

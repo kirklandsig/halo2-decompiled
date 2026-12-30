@@ -58,7 +58,8 @@ static void test_table(void)
 	{
 		find(known[i].name, &times);
 		check("the words are for a setting on a page", known[i].name, times == 1);
-		check("and few", known[i].name, strlen(known[i].help) <= 120 && strlen(known[i].label) <= 30);
+		check("the label has at most 30 letters and the help at most 120", known[i].name,
+			strlen(known[i].help) <= 120 && strlen(known[i].label) <= 30);
 	}
 	for (i = 0; i < sizeof(titles) / sizeof(titles[0]); i++)
 	{
@@ -102,7 +103,7 @@ static void test_controls(void)
 		setting_fill(&setting, &row, "some `words`");
 		check("the control fits", cases[i].takes, setting.control == cases[i].control);
 		check("a new setting has a name", cases[i].takes, strcmp(setting.label, "New one") == 0);
-		check("and the table's words", cases[i].takes, strcmp(setting.help, "Some words") == 0);
+		check("a new setting has the table's words as its help", cases[i].takes, strcmp(setting.help, "Some words") == 0);
 	}
 }
 

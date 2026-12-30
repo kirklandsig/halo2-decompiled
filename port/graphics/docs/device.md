@@ -137,6 +137,11 @@ Usually the game's thread prepares the draws for Vulkan. With
 the picture. This is off by default. It needs Vulkan, at least two processors
 and push recording (`HALO2_PORT_PUSH_RECORD`) off.
 
+`HALO2_PORT_FAST_CORES=1` asks Linux or Android to keep just these two threads on cores
+with at least half the fastest core's capacity (or maximum frequency if capacity is missing).
+The phone report samples each thread at the end of its part of a picture even with the switch off.
+Nobody has tried this on a phone yet.
+
 The game's thread clears the new picture and can start preparing a level's
 shapes there. It then puts calls in a queue. Each draw lets the second
 thread run the calls so far, in order. Swap puts the last push words and
