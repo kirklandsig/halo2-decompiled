@@ -80,7 +80,7 @@ struct folder_question /* BROWSEINFOW */
 	intptr_t data;
 	int image;
 };
-struct draw_item /* DRAWITEMSTRUCT */
+struct drawn_control /* DRAWITEMSTRUCT */
 {
 	unsigned type, id, item, action, state;
 	void *window, *context;

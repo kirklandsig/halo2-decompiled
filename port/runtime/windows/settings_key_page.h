@@ -34,7 +34,7 @@ void port_key_page_reset(enum port_key_list list);
 
 /* messages: a page's WM_COMMAND and WM_DRAWITEM, and every message before the window has it. 1 where it is done with */
 int port_key_page_command(unsigned id, unsigned what, void *control);
-int port_key_page_draw(const struct draw_item *item);
+int port_key_page_draw(const struct drawn_control *item);
 int port_key_page_message(const struct window_message *message);
 
 /* The window's side (settings_window.c): words on what a change did, and that rows need their places anew */

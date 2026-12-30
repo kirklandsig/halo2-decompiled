@@ -702,7 +702,7 @@ static intptr_t __stdcall page_procedure(void *window, unsigned message, uintptr
 			GetSysColor(COLOR_WINDOWTEXT));
 		return (intptr_t)GetSysColorBrush(COLOR_WINDOW);
 	case WM_DRAWITEM:
-		return port_key_page_draw((const struct draw_item *)lparam);
+		return port_key_page_draw((const struct drawn_control *)lparam);
 	case WM_COMMAND:
 		if (!page || !lparam || port_key_page_command(id, what, (void *)lparam))
 			return 0;

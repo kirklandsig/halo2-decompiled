@@ -326,7 +326,7 @@ static int place_of(unsigned id, enum port_key_list *list, struct row **row, int
 	return (*row)->is != NULL;
 }
 
-int port_key_page_draw(const struct draw_item *item)
+int port_key_page_draw(const struct drawn_control *item)
 {
 	enum port_key_list list;
 	struct row *row;
