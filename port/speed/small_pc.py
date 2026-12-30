@@ -4,6 +4,7 @@
     python3 port/speed/small_pc.py --image IMAGE --processors 4 --script campaign --seconds 300 --name four
     python3 port/speed/small_pc.py --image IMAGE.exe --processors 2 --graphics quiet --script campaign --name two
     python3 port/speed/small_pc.py --analyze four --window opening:100-150 --window steady:697
+                                # a line for the seconds 100 to 150, and one for the frames of about 697 draws
     python3 port/speed/small_pc.py --analyze four --by 10
     python3 port/speed/small_pc.py --image IMAGE.exe --plain --processors 2 --graphics quiet --name bare --by 10
 
@@ -115,18 +116,20 @@ class Watch:
         if not self.pid:
             return
         self.threads.update(processes.thread_times(self.pid))
-        ran, waited = (sum(t[k] for t in self.threads.values()) for k in (1, 2))
+        ran = sum(thread.ran for thread in self.threads.values())
+        waited = sum(thread.waited for thread in self.threads.values())
+        main_ran = self.threads[self.pid].ran if self.pid in self.threads else 0
         times = processors.processor_times()
         memory, addresses = processes.memory_of(self.pid) or (0, 0)
         self.file.write("%.3f\t%d\t%.3f\t%.3f\t%.3f\t%.3f\t%.1f\t%.1f\t%s\n" % (
             seconds, max(0, self.frames), ran, waited, sum(times[c][0] for c in self.held if c in times),
-            self.threads.get(self.pid, ("", 0, 0))[1], memory, addresses, processors.load()))
+            main_ran, memory, addresses, processors.load()))
         self.file.flush()
 
     def end(self, folder):
         """Closes looks.tsv, and writes what each thread took to threads.tsv."""
         self.file.close()
-        rows = sorted(self.threads.items(), key=lambda item: -item[1][1])
+        rows = sorted(self.threads.items(), key=lambda item: -item[1].ran)
         folders.write(os.path.join(folder, "threads.tsv"), "thread\tname\tran\twaited\n" + "".join(
             "%d\t%s\t%.3f\t%.3f\n" % ((thread,) + times) for thread, times in rows))
 
@@ -147,10 +150,10 @@ def play(args, folder):
     """One run; how it ended. Leaves times.tsv (the device's), looks.tsv and threads.tsv."""
     windows = is_windows(args.image)
     counter = processes.frame_counter(args.image, args.map) if args.plain else None
-    allowed, files = processors.allowed(), {}
+    allowed, locks = processors.allowed(), {}       # locks: the open files that keep the held processors for this run
     held = allowed
     if args.processors:
-        held, files = processors.hold_quietest(args.processors, LOOK_SECONDS)
+        held, locks = processors.hold_quietest(args.processors, LOOK_SECONDS)
     folders.fresh(folder, *folders.DRIVES)
     program = os.path.join(folder, WINDOWS_PROGRAM if windows else folders.PROGRAM)
     copy_program(args.image, program)
@@ -182,8 +185,8 @@ def play(args, folder):
         for path in (program, program + ".debug"):
             if os.path.exists(path):
                 os.unlink(path)
-    for f in files.values():
-        f.close()
+    for lock in locks.values():
+        lock.close()
     return "was ended at its time" if stopped else "ended by itself with %s" % process.returncode
 
 
@@ -212,8 +215,8 @@ def arguments(argv):
     ap.add_argument("--window", action="append", default=[], type=scenes.parse_window, help="a line for these seconds of "
                     "the run, NAME:FROM-TO, or for the frames of a scene, NAME:DRAWS (repeatable)")
     ap.add_argument("--by", type=float, help="a line for every so many seconds")
-    ap.add_argument("--quiet", type=float, metavar="MOST", help="only the frames of the seconds in which other programs "
-                    "had at most so many of the run's processors (0.2)")
+    ap.add_argument("--quiet", dest="others_at_most", type=float, metavar="MOST", help="only the frames of the seconds in "
+                    "which other programs had at most so many of the run's processors (such as 0.2; default: all frames)")
     args = ap.parse_args(argv)
     if not re.match(r"^[\w.-]+$", args.analyze or args.name):
         raise SystemExit("speed: a run's name is letters, digits, '.', '_' and '-'")
@@ -229,7 +232,7 @@ def main(argv=None):
     folder = os.path.join(folders.OUT, args.analyze or args.name)
     if not args.analyze:
         print("speed: the program %s" % play(args, folder))
-    text = frame_table(folder, args.window, args.by, args.quiet)
+    text = frame_table(folder, args.window, args.by, args.others_at_most)
     folders.write(os.path.join(folder, "frames.md"), text)
     print(text, end="")
     return 0

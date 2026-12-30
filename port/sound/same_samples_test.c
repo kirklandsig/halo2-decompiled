@@ -18,6 +18,7 @@
    Both print DONE at the end. Start at test_sides for the loops and at play for the recordings.
    It builds for Linux. */
 #include "placed_voice_test.h"
+#include "sample_filters_test.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -292,9 +293,6 @@ static struct {
 enum { pitch_of_22050 = -4597 };
 /* no rise, and a fall of two steps, 21 ms, after a flush */
 static const DSENVELOPEDESC falling = {.dwEG = DSEG_AMPLITUDE, .dwMode = DSEG_MODE_ATTACK, .dwRelease = 2, .dwSustain = 255};
-/* Low-pass filters: cutoff word 0 (open) or 0xf000 (-4096, step halved) and damping word 0x8000 (1.0; filter.c). */
-static const DSFILTERDESC open_filter = {DSFILTER_MODE_DLS2, 0, {0, 0x8000}};
-static const DSFILTERDESC wall = {DSFILTER_MODE_DLS2, 0, {0xf000, 0x8000}};
 static const DSI3DL2BUFFER blocked = {.lDirect = -300, .lDirectHF = -900, .lRoom = -500, .lRoomHF = -200};
 
 static DWORD status_of(LPDIRECTSOUNDSTREAM s)

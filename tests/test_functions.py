@@ -199,8 +199,9 @@ def test_weak_start_at_padding_is_not_a_function():
 
 
 def test_weak_start_inside_an_earlier_weak_function_is_dropped():
-    # Both pointers in .data suggest function starts. The first points to
-    # 31 inc instructions and a ret at 0x1010. The second points inside that run.
+    # Both pointers in .data suggest function starts. At 0x1010 the first
+    # points to a run of 31 inc instructions followed by ret. The second
+    # points inside that run.
     code = pad(bytes.fromhex('c3'), 0x10) + bytes.fromhex('40' * 0x1f + 'c3')
     data = (0x1010).to_bytes(4, 'little') + (0x1020).to_bytes(4, 'little')
     found = discover(FakeImage(code, data=data))
@@ -341,7 +342,9 @@ def test_call_that_never_returns_ends_the_caller_after_its_pops():
 
 
 def test_a_function_that_only_calls_one_that_never_returns_never_returns():
-    # Retail 0x236917 calls 0x2238f4 and nothing else. Here the direct caller also ends at the call.
+    # Retail 0x236917 calls only 0x2238f4, which never returns.
+    # Here 0x1010 calls the endless loop at 0x1020 and ends after its pop.
+    # Its caller at 0x1000 ends immediately after the call to 0x1010.
     code = pad(bytes.fromhex(
         'e80b000000'        # 1000 call 1010
         'b801000000c3'), 0x10) + pad(bytes.fromhex(  # 1005 mov eax, 1 ; ret

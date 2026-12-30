@@ -80,16 +80,16 @@ class Names:
 
 def add_race(found, names, race):
     """One report, put to the finding of its pair of functions."""
-    at, act, how, thread, places, act_before, how_before, thread_before, place_before = race
+    address, kind, how, thread, places, kind_before, how_before, thread_before, place_before = race
     stack = [names.function(place) for place in places.split()]
-    now, before, where = stack[0], names.function(place_before), names.memory(at)
+    now, before, where = stack[0], names.function(place_before), names.memory(address)
     pair = " and ".join(sorted({now, before}))
     row = found.setdefault(pair, {
         "checker": "threads", "kind": "race", "file": "", "function": pair, "where": where, "count": 0, "details": [],
         "callers": stack[1:4], "acts": collections.Counter(), "types": {}})
     row["count"] += 1
     row["details"].append("%s: %s %s in %s by %s after %s %s in %s by %s" % (
-        where, how, act, now, names.thread(thread), how_before, act_before, before, names.thread(thread_before)))
+        where, how, kind, now, names.thread(thread), how_before, kind_before, before, names.thread(thread_before)))
 
 
 def race_findings(text, plain):

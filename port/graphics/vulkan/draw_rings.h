@@ -51,8 +51,9 @@
    one over its area, the planes of each coordinate over w, the window z's plane):
    PORT_PIXEL_TRIANGLE_FLOATS */
 #define PORT_VULKAN_TRIANGLE_FLOATS PORT_PIXEL_TRIANGLE_FLOATS
-/* and one of the lighter way: its corners alone */
-#define PORT_VULKAN_LIGHT_FLOATS (3 * PORT_PIXEL_CORNER_FLOATS)
+/* Local room for one triangle before a cut. Only the vectors in
+   port_light_layout go into the ring. */
+#define PORT_VULKAN_LIGHT_FLOATS (3 * 4 * (1 + PORT_LIGHT_PARTS))
 #if PORT_PIXEL_CORNER_FLOATS % 4 || PORT_PIXEL_RECORD_FLOATS % 4 || \
 	PORT_PIXEL_RECORD_Z_PLANE + 4 > PORT_PIXEL_RECORD_FLOATS
 #error "a pixel stage triangle's floats are not graphics_shader.h's"

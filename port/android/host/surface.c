@@ -49,7 +49,8 @@ struct frame_slot
 
 static struct surface
 {
-	int borrowed;
+	pthread_mutex_t *borrowed; /* The renderer's lock, even if attachment failed partway. */
+	int failed; /* Close before the next picture, once the driver answers. */
 	const uint64_t *fences; /* These two are the renderer's, if the device is borrowed. */
 	const int *hung;
 	VkInstance instance;
@@ -326,15 +327,15 @@ static int queue_supported(const struct port_window_device *job)
    renderer's queue or formats, which only shows here. */
 static int attach(ANativeWindow *window, const struct port_window_device *job)
 {
-	if (job)
-		view = (struct surface){.borrowed = 1, .fences = job->fences, .hung = job->hung,
-			.instance = job->instance, .device = job->device, .gpu = job->gpu, .queue = job->queue};
-	else if (!open_instance())
+	if (!job && !open_instance())
 		return 0;
 	VkAndroidSurfaceCreateInfoKHR android = {.sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR,
 		.window = window};
 	VkSurfaceKHR surface;
-	TRY(vkCreateAndroidSurfaceKHR(view.instance, &android, NULL, &surface));
+	TRY(vkCreateAndroidSurfaceKHR(job ? job->instance : view.instance, &android, NULL, &surface));
+	if (job)
+		view = (struct surface){.borrowed = job->lock, .fences = job->fences, .hung = job->hung,
+			.instance = job->instance, .device = job->device, .gpu = job->gpu, .queue = job->queue};
 	view.surface = surface;
 	if (!(job ? queue_supported(job) : device_for_window()) || !open_swapchain(window) || !open_frames())
 		return 0;
@@ -598,7 +599,7 @@ static int prepare_upload(struct frame_slot *slot, const struct port_frame *fram
    holds an earlier frame after the wait. Return 0 to discard the surface. */
 static int present(ANativeWindow *window, const struct port_frame *frame, struct port_window_device *job)
 {
-	if (!view.chain || view.borrowed != !!job)
+	if (!view.chain || view.failed || view.borrowed != (job ? job->lock : NULL))
 	{
 		if (!port_surface_idle(PORT_APP_PAUSE_MS))
 			return DRIVER_LATE;
@@ -657,7 +658,12 @@ static int present(ANativeWindow *window, const struct port_frame *frame, struct
 		VkResult submitted = vkQueueSubmit(view.queue, 1, &submit, slot->done);
 		elapsed(&submit_ns, start);
 		if (submitted != VK_SUCCESS)
+		{
+			/* No submission will signal the fence we just reset. */
+			vkDestroyFence(view.device, slot->done, NULL);
+			slot->done = VK_NULL_HANDLE;
 			return log_failed_call("vkQueueSubmit", submitted);
+		}
 		view.next = (view.next + 1) % FRAME_SLOT_COUNT;
 	}
 	VkPresentInfoKHR show = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
@@ -693,11 +699,25 @@ int port_surface_present(ANativeWindow *window, const struct port_frame *frame)
 	direct_job = job;
 	int result = present(window, frame, job);
 	direct_job = NULL;
+	/* The renderer submits skipped work without an upload, retries a failed
+	   direct picture by upload and counts only pictures the window accepts. */
 	if (job && result < 0)
 		job->skipped = 1;
 	if (!result)
+	{
+		if (!port_surface_idle(PORT_APP_PAUSE_MS))
+		{
+			view.failed = 1;
+			return -1;
+		}
 		port_surface_close();
+	}
 	return result == DRIVER_LATE ? -1 : result == PRESENTED;
+}
+
+pthread_mutex_t *port_surface_renderer(void)
+{
+	return view.borrowed;
 }
 
 int port_surface_idle(unsigned milliseconds)

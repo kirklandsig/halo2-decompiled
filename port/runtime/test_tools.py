@@ -20,7 +20,10 @@ sys.path.append(str(ROOT / "tools"))
 import source_tree  # noqa: E402
 RUNTIME = ROOT / "port" / "runtime"
 OUT = ROOT / "build" / "port" / "runtime"
-# what test.py was started with
+# What test.py was started with, for the test of saves that are cut off
+# (saves_test.py): how many times it ends the program at a random moment, None
+# for that file's own number (KILLS); and whether it tries every simulated disk
+# under Wine too, not every fourth
 SAVE_KILLS = None   # --kills
 EVERY_CUT = False   # --every-cut
 
@@ -331,6 +334,20 @@ def windows_path(path):
     return "Z:" + str(path).replace("/", "\\")
 
 
+def wine_error_path(out_path):
+    """The file of a Wine run's standard error, beside that of its output."""
+    return pathlib.Path(str(out_path) + ".err")
+
+
+def take_wine_output(out_path, log, start):
+    """Take the carriage returns out of a finished Wine run's output file, and return the output. The log gets START, the
+    line on how the program was started, the output and the standard error."""
+    output = out_path.read_text(errors="replace").replace("\r", "")
+    log.append(start + output + wine_error_path(out_path).read_text(errors="replace"))
+    out_path.write_text(output)
+    return output
+
+
 def run_under_wine(cmd, log, out_path, **kw):
     """Runs a Windows program with its output in files (out_path and
     out_path.err), not pipes, and waits for the program alone. Wine may
@@ -339,17 +356,13 @@ def run_under_wine(cmd, log, out_path, **kw):
     output and outlive it; a pipe would then stay open after the program
     has ended. Returns the output without carriage returns and the exit
     status ("timeout" when it did not end in time)."""
-    err_path = pathlib.Path(str(out_path) + ".err")
-    with open(out_path, "wb") as stdout_file, open(err_path, "wb") as err_file:
+    with open(out_path, "wb") as stdout_file, open(wine_error_path(out_path), "wb") as err_file:
         try:
             code = subprocess.run(cmd, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=stdout_file, stderr=err_file,
                                   **kw).returncode
         except subprocess.TimeoutExpired:
             code = "timeout"
-    output = out_path.read_text(errors="replace").replace("\r", "")
-    log.append("$ " + " ".join(str(c) for c in cmd) + "\n" + output + err_path.read_text(errors="replace"))
-    out_path.write_text(output)
-    return output, code
+    return take_wine_output(out_path, log, "$ %s\n" % " ".join(str(c) for c in cmd)), code
 
 
 def run_under_wine_terminal(cmd, log, out_path, wait_line, presses, timeout=120, delay=0.3, before_start=None,
@@ -372,7 +385,7 @@ def run_under_wine_terminal(cmd, log, out_path, wait_line, presses, timeout=120,
     import fcntl
     import pty
     import termios
-    err_path = pathlib.Path(str(out_path) + ".err")
+    err_path = wine_error_path(out_path)
     master, slave = pty.openpty()
 
     def own_terminal():
@@ -407,11 +420,8 @@ def run_under_wine_terminal(cmd, log, out_path, wait_line, presses, timeout=120,
             p.wait()
             code = "timeout"
     os.close(master)
-    output = out_path.read_text(errors="replace").replace("\r", "")
-    log.append("$ " + " ".join(str(c) for c in cmd) + " (a terminal of its own; %s typed %d times)\n" % (
-        "Ctrl+C" if key == b"\x03" else "a key", typed) +
-               output + err_path.read_text(errors="replace"))
-    out_path.write_text(output)
+    output = take_wine_output(out_path, log, "$ %s (a terminal of its own; %s typed %d times)\n" % (
+        " ".join(str(c) for c in cmd), "Ctrl+C" if key == b"\x03" else "a key", typed))
     return output, code, typed
 
 

@@ -48,8 +48,11 @@ def test_thread_settings(runner, mode, own, thread):
 
 
 def test_fullscreen_modes_keep_separate_output(runner, tmp_path, monkeypatch):
-    """The full-screen run and its companion each write to files of their own, which are not there yet when each starts:
-    those that the full-screen run left behind last time are removed."""
+    """Check that the full-screen run and its companion use separate output files.
+
+    Each run must start with its files absent, even when a previous
+    full-screen run left stale output behind.
+    """
     modes = runner.WineModes("wine", tmp_path / "test.exe", tmp_path, {}, [], None)
     given = "fullscreen-display+own"
     for suffix in (".out", ".err", ".status"):
@@ -75,6 +78,8 @@ def test_fullscreen_modes_keep_separate_output(runner, tmp_path, monkeypatch):
     assert [state for state, _, _ in modes.checks] == ["PASS", "PASS"]
 
 
+# The held mode adds a picture resize to the four common holds.
+# Counts appear every 50 frames, so the last line can miss the fifth hold.
 @pytest.mark.parametrize("loops, expected", [(3, "FAIL"), (4, "PASS"), (5, "PASS"), (6, "FAIL")])
 def test_last_count_can_miss_only_the_final_hold(runner, loops, expected):
     said = ("port window: 50 frames shown (30.0 a second over the last 50)\n"

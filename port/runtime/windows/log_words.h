@@ -28,7 +28,13 @@
    details of each pack, up to the folder's name. The log leaves out lines that do not fit.) */
 #define LOG_PACKS "port runtime: map packs: "
 #define LOG_PACK_FAULT LOG_PACKS "fault: "
+#define LOG_PACK_DETAILS LOG_PACKS "pack "
 #define LOG_PACK_FOLDER " The folder: "
+/* (what a look at the player's files says of default.xbe: LOG_DATA, LOG_EXECUTABLE, and one of the two after it where the
+   file is another program's or may not be opened) */
+#define LOG_EXECUTABLE "the game's executable, " "default.xbe" ", "
+#define LOG_EXECUTABLE_OTHER "is not one "
+#define LOG_EXECUTABLE_SHUT "cannot be opened"
 #define LOG_COPY "port link: disc image: "
 #define LOG_COPY_WHOLE LOG_COPY "all files are copied"
 #define LOG_DRIVES "port runtime: drives: "

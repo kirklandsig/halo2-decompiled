@@ -39,6 +39,7 @@ static const unsigned text_length = 40;
 static const unsigned char sentinel = 0xa5;
 
 /* Fills the values with a sentinel, so that the test can tell whether the loader set them.
+   It does so only if PORT_SYNTHETIC_STARTUP is set, as startup_test.py sets it for its made-up executables.
    This has to run before the loader in startup.c: priority 101 comes before the loader's 200. */
 static void __attribute__((constructor(101))) seed_fixture()
 {
@@ -83,7 +84,8 @@ int main(int argc, char **argv)
 {
     if (argc != 2)
         return 1;
-    /* v: the values are there; digits: they are not, for one of these reasons */
+    /* The argument's first letter tells the modes apart. v: the values are the made-up ones. r: they are the player's own.
+       Digits: they are not there, for one of these reasons. */
     int why = port_startup_values_missing();
     if (argv[1][0] == 'v')
         return fixture_matches(true) && !why ? 0 : 1;
@@ -97,7 +99,8 @@ int main(int argc, char **argv)
         return 1;
 
     /* Run the solver once with no operations and no bodies. It checks the start-up values first and returns 0 if it
-       does not accept them, else 1. */
+       does not accept them, else 1. The zeros in end are an operation that
+       ends the stream (_physlib_rows_end). */
     s_physlib_solver_step step = {};
     s_physlib_solver_velocity_accumulator last_body = {};
     s_physlib_solver_velocity_accumulator pair[2] = {};
@@ -107,7 +110,7 @@ int main(int argc, char **argv)
         unsigned char end[4];
     } batch = {};
     step.iteration_count = 1;
-    last_body.kind = 3;
+    last_body.kind = k_physlib_solver_body_end_kind;
     batch.header.terms = terms;
     batch.header.bodies.a = &pair[0];
     batch.header.bodies.b = &pair[1];

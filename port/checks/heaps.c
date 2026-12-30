@@ -14,7 +14,7 @@
 
 #define NAME_HEAP_NEW "?loop_allocate@@YI_NPAUs_loop_allocator@@PAPAXJPBDJ@Z"
 #define NAME_HEAP_FREE "?loop_free@@YIXPAUs_loop_allocator@@PAPAX@Z"
-#define NAME_HEAP_LONGER "?loop_reallocate@@YI_NPAUs_loop_allocator@@PAPAXJPBDJ@Z"
+#define NAME_HEAP_RESIZE "?loop_reallocate@@YI_NPAUs_loop_allocator@@PAPAXJPBDJ@Z"
 #define NAME_HEAP_COMPACT "?loop_compact@@YIXPAUs_loop_allocator@@@Z"
 #define NAME_HEAP_GONE "?loop_allocator_destroy@@YIXPAUs_loop_allocator@@@Z"
 #define NAME_MESSAGE_FREE "?online_message_block_free@@YIXPAUs_online_message_block@@@Z"
@@ -24,8 +24,8 @@ uint8_t PORT_CHECKS_CALL port_checks_real_heap_new(struct port_checks_heap *heap
 	const char *file, int32_t line) PORT_CHECKS_REAL(NAME_HEAP_NEW);
 void PORT_CHECKS_CALL port_checks_real_heap_free(struct port_checks_heap *heap, uint8_t **pointer)
 	PORT_CHECKS_REAL(NAME_HEAP_FREE);
-uint8_t PORT_CHECKS_CALL port_checks_real_heap_longer(struct port_checks_heap *heap, uint8_t **pointer, int32_t size,
-	const char *file, int32_t line) PORT_CHECKS_REAL(NAME_HEAP_LONGER);
+uint8_t PORT_CHECKS_CALL port_checks_real_heap_resize(struct port_checks_heap *heap, uint8_t **pointer, int32_t size,
+	const char *file, int32_t line) PORT_CHECKS_REAL(NAME_HEAP_RESIZE);
 void PORT_CHECKS_CALL port_checks_real_heap_compact(struct port_checks_heap *heap) PORT_CHECKS_REAL(NAME_HEAP_COMPACT);
 void PORT_CHECKS_CALL port_checks_real_heap_gone(struct port_checks_heap *heap) PORT_CHECKS_REAL(NAME_HEAP_GONE);
 void PORT_CHECKS_CALL port_checks_real_message_free(void *message) PORT_CHECKS_REAL(NAME_MESSAGE_FREE);
@@ -34,8 +34,8 @@ uint8_t PORT_CHECKS_CALL port_checks_heap_new(struct port_checks_heap *heap, uin
 	const char *file, int32_t line) PORT_CHECKS_WRAP(NAME_HEAP_NEW);
 void PORT_CHECKS_CALL port_checks_heap_free(struct port_checks_heap *heap, uint8_t **pointer)
 	PORT_CHECKS_WRAP(NAME_HEAP_FREE);
-uint8_t PORT_CHECKS_CALL port_checks_heap_longer(struct port_checks_heap *heap, uint8_t **pointer, int32_t size,
-	const char *file, int32_t line) PORT_CHECKS_WRAP(NAME_HEAP_LONGER);
+uint8_t PORT_CHECKS_CALL port_checks_heap_resize(struct port_checks_heap *heap, uint8_t **pointer, int32_t size,
+	const char *file, int32_t line) PORT_CHECKS_WRAP(NAME_HEAP_RESIZE);
 void PORT_CHECKS_CALL port_checks_heap_compact(struct port_checks_heap *heap) PORT_CHECKS_WRAP(NAME_HEAP_COMPACT);
 void PORT_CHECKS_CALL port_checks_heap_gone(struct port_checks_heap *heap) PORT_CHECKS_WRAP(NAME_HEAP_GONE);
 void PORT_CHECKS_CALL port_checks_message_free(void *message) PORT_CHECKS_WRAP(NAME_MESSAGE_FREE);
@@ -50,7 +50,7 @@ static struct port_checks_heap_noted
 	int headers, in_state; /* whether its headers are closed too; whether it lies in the game state */
 } port_checks_heaps[PORT_CHECKS_HEAPS];
 static int port_checks_heap_count;
-volatile unsigned long port_checks_heap_blocks;
+static volatile unsigned long port_checks_heap_blocks;
 
 /* the game's heap of blocks (include/memory/loop_allocator.h, s_loop_allocator:
    0x40 bytes; its room follows) and what stands in front of each block
@@ -106,10 +106,11 @@ __attribute__((no_sanitize("address"))) static int port_checks_heap_header_open(
 		(block->previous && block->previous->size == message);
 }
 
-/* the gaps between a heap's blocks, and the headers where they may be,
-   opened or closed. Nothing of a block in use is touched, so another
-   thread that reads one is never told of it. The headers are closed for
-   this file too: it reads them unchecked */
+/* Closes what lies between a heap's blocks and behind the last one when close is 1, and opens it when close is 0. Opening
+   takes in the blocks' headers. Closing takes them in only where the heap's note says so (headers), and leaves out those
+   that port_checks_heap_header_open names. The bytes behind the header of a block in use are not touched, so a read of
+   them by another thread is never reported. The walk ends at a block that does not fit the list, or after 0x10000 blocks,
+   more than any heap here has. The headers are closed for this file too: it reads them unchecked. */
 __attribute__((no_sanitize("address"))) static void port_checks_heap_gaps(const struct port_checks_heap_noted *noted,
 	int close)
 {
@@ -181,14 +182,14 @@ static struct port_checks_heap_noted *port_checks_heap_of(struct port_checks_hea
 
 /* Opens every byte of the heap, the closed ends of its blocks too. port_checks_heap_close closes the gaps again, but not
    those ends. */
-static void port_checks_heap_whole(const struct port_checks_heap_noted *noted)
+static void port_checks_heap_open(const struct port_checks_heap_noted *noted)
 {
 	__asan_unpoison_memory_region(noted->base, noted->size);
 }
 
 static void port_checks_heap_close(const struct port_checks_heap_noted *noted)
 {
-	if (!noted->in_state || !port_checks_whole)
+	if (!noted->in_state || !port_checks_passes_running)
 		port_checks_heap_gaps(noted, 1);
 }
 
@@ -200,7 +201,7 @@ __attribute__((no_sanitize("address"))) static void port_checks_heap_end(const s
 	const struct port_checks_heap_block *block = (const struct port_checks_heap_block *)bytes - 1;
 	int32_t room = block->size - (int32_t)sizeof(*block);
 	__asan_unpoison_memory_region(bytes, (size_t)room);
-	if (size >= 0 && size < room && (!noted->in_state || !port_checks_whole))
+	if (size >= 0 && size < room && (!noted->in_state || !port_checks_passes_running))
 		__asan_poison_memory_region(bytes + size, (size_t)(room - size));
 }
 
@@ -233,9 +234,10 @@ void PORT_CHECKS_CALL port_checks_heap_free(struct port_checks_heap *heap, uint8
 		port_checks_heap_close(noted);
 }
 
-/* a block is made longer or shorter, in its place or in another: the game
-   copies the old one whole, its last bytes too */
-uint8_t PORT_CHECKS_CALL port_checks_heap_longer(struct port_checks_heap *heap, uint8_t **pointer, int32_t size,
+/* Makes a block longer or shorter, in its place or in another, and returns what the game's function gave: 0 when there is
+   no room. The block is opened whole before the call, since the game copies the old one whole, its last bytes too. After
+   it the bytes behind the new size are closed. A block that the game could not change stays open to its end. */
+uint8_t PORT_CHECKS_CALL port_checks_heap_resize(struct port_checks_heap *heap, uint8_t **pointer, int32_t size,
 	const char *file, int32_t line)
 {
 	struct port_checks_heap_noted *noted = port_checks_heap_of(heap);
@@ -245,7 +247,7 @@ uint8_t PORT_CHECKS_CALL port_checks_heap_longer(struct port_checks_heap *heap, 
 		port_checks_heap_gaps(noted, 0);
 		port_checks_heap_end(noted, *pointer, -1);
 	}
-	made = port_checks_real_heap_longer(heap, pointer, size, file, line);
+	made = port_checks_real_heap_resize(heap, pointer, size, file, line);
 	if (noted)
 	{
 		if (made)
@@ -259,7 +261,7 @@ void PORT_CHECKS_CALL port_checks_heap_compact(struct port_checks_heap *heap)
 {
 	struct port_checks_heap_noted *noted = port_checks_heap_of(heap);
 	if (noted)
-		port_checks_heap_whole(noted); /* the blocks move, their last bytes with them */
+		port_checks_heap_open(noted); /* the blocks move, their last bytes with them */
 	port_checks_real_heap_compact(heap);
 	if (noted)
 		port_checks_heap_close(noted);
@@ -270,7 +272,7 @@ void PORT_CHECKS_CALL port_checks_heap_gone(struct port_checks_heap *heap)
 	struct port_checks_heap_noted *noted = port_checks_heap_of(heap);
 	if (noted)
 	{
-		port_checks_heap_whole(noted);
+		port_checks_heap_open(noted);
 		*noted = port_checks_heaps[--port_checks_heap_count];
 	}
 	port_checks_real_heap_gone(heap);
@@ -302,7 +304,8 @@ void port_checks_heap_released(const struct port_checks_pool *pool)
 			port_checks_heap_close(&port_checks_heaps[i]);
 }
 
-/* the game takes its state's memory anew: no heap is known in it yet */
+/* Forgets the heaps in the game state, since the game takes the state's memory anew. It opens nothing: its caller,
+   port_checks_state_memory in checks.c, opens the whole new block. */
 void port_checks_heaps_new_state(void)
 {
 	int i;
@@ -313,7 +316,8 @@ void port_checks_heaps_new_state(void)
 	port_checks_give();
 }
 
-/* [start, end) gets a new owner, who opens it: a heap in it, but for one in the game state, is forgotten */
+/* Forgets each heap that [start, end) touches, but for one in the game state, since these bytes get a new owner. It opens
+   nothing: its caller, port_checks_handed in checks.c, opens the bytes. */
 void port_checks_heaps_handed(uintptr_t start, uintptr_t end)
 {
 	int i;
@@ -325,13 +329,14 @@ void port_checks_heaps_handed(uintptr_t start, uintptr_t end)
 	}
 }
 
-/* a pass over the whole game state reads or fills the objects' heap too: open for as long */
+/* Opens the heaps in the game state for a pass over the whole state, which reads or fills the objects' heap too.
+   port_checks_heaps_state_close closes what lies between the blocks again, but not the ends of the blocks. */
 void port_checks_heaps_state_open(void)
 {
 	int i;
 	for (i = 0; i < port_checks_heap_count; i++)
 		if (port_checks_heaps[i].in_state)
-			port_checks_heap_whole(&port_checks_heaps[i]);
+			port_checks_heap_open(&port_checks_heaps[i]);
 }
 
 void port_checks_heaps_state_close(void)

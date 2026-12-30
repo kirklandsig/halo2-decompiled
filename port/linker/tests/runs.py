@@ -4,9 +4,8 @@ Start with check_settings for the environment, check_files for the file trace, c
 counters and check_output for run.log. check_cleanup covers the files a run leaves. check_run_addresses,
 check_thread_readings and check_census_limits cover the names and threads in the report.
 
-The file also checks parts of the link: check_tools for the tools it needs, check_own_libraries and
-check_split_debug for the program file, check_work_call and check_call_plans for redirected calls, and
-check_host_types and check_port_paths for the host's names and the port's source files.
+check_work_call and check_call_plans cover the calls that the link redirects for the report. link_needs.py
+has the checks of the link itself.
 
 port/link/link_test.py runs every check_ function. Case in case.py passes the arguments by the names of the parameters.
 link finds a name in any module of port/linker, and out is the test's folder. compile_cmd builds an object as a game
@@ -17,18 +16,15 @@ import io
 import itertools
 import json
 import os
-import re
 import shutil
 import signal
 import struct
 import subprocess
 import sys
-import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import mock_open, patch
 
-import source_tree
 import test_settings
 
 from .case import ROOT, built_files, default_interrupt, failed, fresh, passed, rel, small_link, verdict
@@ -171,7 +167,9 @@ int main(int argc, char **argv)
 
 def check_files(link, out, cc):
     """port/link.py's file trace: a traced run of FILES_SOURCE in a fresh drive root lists, by drive, the file on d: (two
-    opens), the missing one (a failed open) and the one written on z:. Skipped without strace."""
+    opens), the missing one (a failed open) and the one written on z:. Skipped without strace.
+    A row has the drive, the path on it, how often the file was opened, how many of these failed and how many were for
+    writing, the first error, the file's size now (-1 for none) and its kind (traced_files)."""
     if not (link.find_tool("strace") or shutil.which("strace")):
         print("skip files: strace is not installed")
         return 0
@@ -181,9 +179,7 @@ def check_files(link, out, cc):
     q = link.run(cc + ["-o", rel(image), rel(src)])
     if q.returncode != 0:
         return failed("files: the test program does not build: %s" % q.stderr[-500:])
-    root = out / "files-root"
-    if root.exists():
-        shutil.rmtree(root)
+    root = fresh(out / "files-root")
     (root / "d" / "maps").mkdir(parents=True)
     (root / "z").mkdir()
     (root / "d" / "maps" / "test.map").write_bytes(bytes(100))
@@ -193,8 +189,8 @@ def check_files(link, out, cc):
     status = link.Run(image, out, 20, [str(root / "d" / "maps" / "test.map"), str(root / "d" / "maps" / "missing.map"),
                                        str(root / "z" / "out.bin")], env={"HALO2_PORT_ROOT": str(root)}, trace=trace).go().status
     rows, other = link.traced_files(trace, root)
-    want = [("d", "maps/test.map", 2, 0, 0, "", 100, "file"), ("d", "maps/missing.map", 1, 1, 0, "ENOENT", -1,
-                                                                    "missing"),
+    want = [("d", "maps/test.map", 2, 0, 0, "", 100, "file"),
+            ("d", "maps/missing.map", 1, 1, 0, "ENOENT", -1, "missing"),
             ("z", "out.bin", 1, 0, 1, "", 1, "file")]
     if status != 0 or rows != want:
         return failed("files: exit %s, traced %s, expected %s" % (status, rows, want))
@@ -250,20 +246,20 @@ def check_progress(link, out):
     mix = [("mixer frame", 0, "<Q")]
     moved = link.progress_summary(mix, [(0.0, [0]), (0.1, [20]), (0.5, [20]), (0.6, [5000])])[1][0][1]
     never = link.progress_summary(mix, [(0.0, [0]), (0.1, [20])])[1][0][1]
-    # with the game's sound work calls counted, the game's sound update is their first, and the mixer's first move (here the
-    # device's own clock, before any work call) is only the mixer's
+    # Where the game's sound work calls are counted, the first of them is the game's first sound update. The mixer's first
+    # move has a time of its own: the device's clock can move the mixer before any work call, as it does in these rows.
     work = mix + [(link.WORK_LABEL, 0, "<I")]
-    wline, wfirsts = link.progress_summary(work, [(0.0, [0, 0]), (0.1, [20, 0]), (0.3, [900, 0]),
-                                                  (0.8, [5000, 1]), (1.2, [9000, 3])])
-    wok = wfirsts == [("mixer frame", 0.3, 9000), (link.WORK_LABEL, 0.8, 3)] and \
-        "the game's sound update (its work call) first at 0.80 s, 3 calls by the end" in wline and \
-        "the mixer first moved at 0.30 s, 9000 frames by the end" in wline and \
+    work_line, work_firsts = link.progress_summary(work, [(0.0, [0, 0]), (0.1, [20, 0]), (0.3, [900, 0]),
+                                                          (0.8, [5000, 1]), (1.2, [9000, 3])])
+    work_ok = work_firsts == [("mixer frame", 0.3, 9000), (link.WORK_LABEL, 0.8, 3)] and \
+        "the game's sound update (its work call) first at 0.80 s, 3 calls by the end" in work_line and \
+        "the mixer first moved at 0.30 s, 9000 frames by the end" in work_line and \
         "never called" in link.progress_summary(work, [(0.0, [0, 0]), (0.3, [900, 0])])[0]
-    if not ok or moved != 0.6 or never is not None or not wok:
+    if not ok or moved != 0.6 or never is not None or not work_ok:
         return failed("progress: exit %s, %s (%s); mixer moved %s, never %s; with the work calls: %s %s" % (
-            run.status, line, note, moved, never, wline, wfirsts))
+            run.status, line, note, moved, never, work_line, work_firsts))
     return passed("progress: %s (%s); the mixer line: first move at %.1f s, or none; with the game's sound work "
-                  "calls counted: %s" % (line, note, moved, wline))
+                  "calls counted: %s" % (line, note, moved, work_line))
 
 
 # The sources of check_work_call. The sound work call is the game's call for a sound update, which port/sound answers
@@ -377,10 +373,8 @@ def check_cleanup(link, out):
     """Check that remove_run_files deletes the drive folders a run made and the frame file with its counts file.
     It keeps a folder that was there before the run, and the folder of a drive that HALO2_PORT_DRIVE_<LETTER> maps
     elsewhere. Also check the numbers that frame_numbers reads from a made-up frame of 4 x 2 pixels."""
-    root = out / "cleanup-root"
-    if root.exists():
-        shutil.rmtree(root)
-    (root / "u").mkdir(parents=True)
+    root = fresh(out / "cleanup-root")
+    (root / "u").mkdir()
     (root / "u" / "kept.bin").write_bytes(b"x")
     before = set(os.listdir(root))
     for d in ("z", "n", "q"):
@@ -459,254 +453,6 @@ def check_output(link, out):
                   "own bytes as they were, no character cut in two" % note)
 
 
-def loaded_bytes(image):
-    """List what the loader takes from an ELF file, from its program headers.
-    A loaded segment gives (address, flags, size in memory, its bytes in the file). The header for the program's stack
-    gives ("stack", flags). Flags of 6 mean read and write, but not execute."""
-    data = image.read_bytes()
-    at, size, count = struct.unpack_from("<I", data, 28)[0], *struct.unpack_from("<HH", data, 42)
-    rows = []
-    for k in range(count):
-        kind, off, addr, _, length, whole, flags, _ = struct.unpack_from("<8I", data, at + k * size)
-        if kind == 1:
-            # the file's own header, whose section table moved, is not the program's
-            start = 52 if off == 0 else 0
-            rows.append((addr, flags, whole, data[off + start:off + length]))
-        elif kind == 0x6474e551:
-            rows.append(("stack", flags))
-    return rows
-
-
-SPLIT_SOURCE = """extern int puts(const char *);
-int port_test_split_value = 7;
-int port_test_split(int a) { return a * port_test_split_value; }
-int main(void) { puts("split"); return port_test_split(6); }
-"""
-
-
-def check_split_debug(link, out, asm):
-    """The run image's file: split_debug moves the debug information of an image linked with the stand-ins to a file beside
-    it. The image loads the same bytes, keeps its symbols and its build ID, names the file, and runs with the same end; the
-    file holds the debug information. An image built without -g stays as it is, and so does one objcopy cannot split, or with
-    no objcopy at all. And the program asks for no executable stack, which a stand-ins' object without the note would bring."""
-    fails = []
-    d = fresh(out / "split")
-    rel = lambda f: os.path.relpath(f, ROOT)
-    (d / "split.c").write_text(SPLIT_SOURCE)
-    (d / "stand-ins.s").write_text(link.standins_text([]))
-    for cmd in (asm + ["-c", "-o", rel(d / "stand-ins.o"), rel(d / "stand-ins.s")],
-                asm + ["-g", "-c", "-o", rel(d / "with.o"), rel(d / "split.c")],
-                asm + ["-c", "-o", rel(d / "without.o"), rel(d / "split.c")],
-                asm + ["-no-pie", "-Wl,--build-id", "-o", rel(d / "with.elf"), rel(d / "stand-ins.o"), rel(d / "with.o")],
-                asm + ["-no-pie", "-o", rel(d / "without.elf"), rel(d / "stand-ins.o"), rel(d / "without.o")]):
-        p = link.run(cmd)
-        if p.returncode != 0:
-            return failed("splitdebug: %s: %s" % (" ".join(cmd[-3:]), p.stderr[-300:]))
-    image, aside = d / "with.elf", d / ("with.elf" + link.DEBUG_FILE_SUFFIX)
-    symbols = lambda f: link.run(["nm", rel(f)]).stdout
-    notes = lambda f: link.run(["readelf", "-nW", rel(f)]).stdout.split("Build ID:")[-1].strip()
-    linked, names, build_id, size = loaded_bytes(image), symbols(image), notes(image), image.stat().st_size
-    shutil.copy(image, d / "whole.elf")
-    note = link.split_debug(image)
-    if not aside.exists() or not link.debug_bytes(aside):
-        fails.append("no debug information beside the image: %s" % note)
-    if link.debug_bytes(image) or image.stat().st_size >= size:
-        fails.append("the image still has %d bytes of it, %d bytes in all of %d" % (
-            link.debug_bytes(image), image.stat().st_size, size))
-    if loaded_bytes(image) != linked:
-        fails.append("the image does not load the same bytes")
-    if symbols(image) != names or notes(image) != build_id:
-        fails.append("the image's symbols or build ID changed")
-    if b".gnu_debuglink" not in image.read_bytes() or aside.name.encode() not in image.read_bytes():
-        fails.append("the image does not name %s" % aside.name)
-    if ("stack", 6) not in linked:
-        fails.append("the program's stack: %s, expected read and write alone" % [r for r in linked if r[0] == "stack"])
-    r = subprocess.run([str(image)], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
-    if r.returncode != 42 or r.stdout != b"split\n":
-        fails.append("the image ended with status %s, output %r" % (r.returncode, r.stdout[:80]))
-    # with no objcopy, or one that fails, the image stays as it was linked
-    for how, tool in (("not installed", None), ("exit 1", "false")):
-        again = d / "again.elf"
-        shutil.copy(d / "whole.elf", again)
-        whole, find = again.read_bytes(), link.find_tool
-        with link.replaced(find_tool=lambda name: tool if name == "objcopy" else find(name)):
-            note = link.split_debug(again)
-        if again.read_bytes() != whole or how not in note or len(list(d.glob("again.elf*"))) != 1:
-            fails.append("with objcopy %s: %r, files %s" % (how, note, sorted(f.name for f in d.glob("again.elf*"))))
-    plain = d / "without.elf"
-    whole = plain.read_bytes()
-    if link.split_debug(plain) != "no debug information" or plain.read_bytes() != whole or \
-            (d / ("without.elf" + link.DEBUG_FILE_SUFFIX)).exists():
-        fails.append("an image without debug information was changed")
-    if fails:
-        return failed("splitdebug: " + "; ".join(fails))
-    return passed("splitdebug: %d bytes of %d moved beside the image, which loads the same bytes, runs the same and "
-                  "names the file; its stack is not executable" % (size - image.stat().st_size, size))
-
-
-OWN_LIBRARIES_SOURCE = """\
-/* generated by port/link/link_test.py: names from the C++ library and from the compiler's support library */
-#include <new>
-#include <cstdio>
-#include <stdexcept>
-int main(int argc, char **argv)
-{
-	unsigned long long big = 1000000007ull * (unsigned)argc;
-	char *block = new (std::nothrow) char[16];
-	int caught = 0;
-	(void)argv;
-	try { throw std::runtime_error("own"); } catch (const std::exception &) { caught = 1; }
-	delete[] block;
-	std::printf("%llu %d\\n", big / (unsigned long long)(argc + 6), caught);
-	return 0;
-}
-"""
-
-
-def check_own_libraries(link, out, drv):
-    """Check the linker flags for the host's C++ library and the compiler's support library (own_library_flags).
-    A program that uses both libraries and is linked with the flags asks the system for neither, and it runs. This part is
-    checked only if the flags ask for both static libraries. Without the flags the program asks for both.
-    With no static C++ library on the host, a program that uses nothing of it asks for neither."""
-    fails = []
-    d = fresh(out / "ownlibs")
-    rel = lambda f: os.path.relpath(f, ROOT)
-    (d / "uses.cpp").write_text(OWN_LIBRARIES_SOURCE)
-    (d / "none.cpp").write_text("extern \"C\" int puts(const char *);\nint main(int argc, char **) { "
-                                "puts(\"none\"); return (int)(1000000007ull * argc / (argc + 6ull)) & 0; }\n")
-    both = ("libstdc++.so.6", "libgcc_s.so.1")
-    find = link.host_file
-
-    def build(name, flags):
-        image = d / ("%s-%d.elf" % (name, len(list(d.glob("*.elf")))))
-        q = link.run(drv + ["-no-pie", "-pthread", "-o", rel(image), rel(d / (name + ".cpp"))] + flags)
-        if q.returncode != 0:
-            fails.append("%s does not link with %s: %s" % (name, " ".join(flags), q.stderr[-300:]))
-            return [], ""
-        r = subprocess.run([str(image)], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
-        return link.asked_libraries(image), r.stdout.decode("latin-1") if r.returncode == 0 else "exit %d" % r.returncode
-    flags = link.own_library_flags()
-    asks, said = build("uses", [])
-    if not all(b in asks for b in both):
-        fails.append("without the words the program asks for %s" % asks)
-    if "-static-libstdc++" in flags and "-static-libgcc" in flags:
-        asks, said = build("uses", flags)
-        if any(b in asks for b in both) or said != "142857143 1\n":
-            fails.append("with %s it asks for %s and says %r" % (" ".join(flags), asks, said))
-    with link.replaced(host_file=lambda name: None if name == "libstdc++.a" else find(name)):
-        shared = link.own_library_flags()
-    asks, said = build("none", shared)
-    if "-static-libstdc++" in shared or any(b in asks for b in both) or said != "none\n":
-        fails.append("with no static C++ library (%s) a program that names nothing in it asks for %s and says %r" % (
-            " ".join(shared), asks, said))
-    if fails:
-        return failed("ownlibs: " + "; ".join(fails))
-    shutil.rmtree(d, ignore_errors=True)
-    return passed("ownlibs: with %s a program that names something in each asks for neither %s nor %s, and runs; with no "
-                  "static C++ library on the host, one that names nothing in it asks for neither" % ((" ".join(flags),) + both))
-
-
-def path_without(out, names):
-    """A folder of links to every program on the PATH but the names given and their versioned forms (name-18 and so on): a
-    PATH that lacks them. The folder's path."""
-    folder = fresh(out / "tools-path")
-    for d in os.environ.get("PATH", "").split(os.pathsep):
-        if not os.path.isdir(d):
-            continue
-        for n in sorted(os.listdir(d)):
-            if n in names or any(re.fullmatch(re.escape(x) + r"-\d+", n) for x in names):
-                continue
-            p = os.path.join(d, n)
-            if not os.path.lexists(folder / n) and os.path.isfile(p) and os.access(p, os.X_OK):
-                os.symlink(p, folder / n)
-    return folder
-
-
-def check_loop_tools(link, probe):
-    """A missing objdump stops only builds that request the loop list."""
-    which = shutil.which
-    with patch("shutil.which", lambda name: None if name == "objdump" else which(name)):
-        for options, required in ((["--game-opt", "2", "--no-loops"], False), (["--game-opt", "2"], True),
-                                  (["--loops"], True), ([], False)):
-            _, missing = link.tool_report(link.read_options(options), probe)
-            if any("objdump:" in line for line in missing) != required:
-                return failed("loop tools: %s gave %s" % (options, missing))
-    return passed("loop tools: objdump required only for the loop list")
-
-
-def check_library_report(link, probe):
-    """Distinguish an omitted library check from one that found all the files."""
-    faults = []
-    for options, compiler in ((["--no-host-link"], True), ([], False), ([], True)):
-        with patch("shutil.which", lambda name: None if name == "g++" and not compiler else name), \
-                link.replaced(host_file=lambda name: name):
-            lines, missing = link.tool_report(link.read_options(options), probe)
-        checked = compiler and not options
-        if ("found:" if checked else "not checked") not in lines[-1] or bool(missing) != (not compiler):
-            faults.append("%s with g++ %s gave %s" % (options, compiler, lines[-1]))
-    return verdict("library report", faults, "skipped checks and missing g++ distinguished from files found")
-
-
-def check_two_programs_compiler(out):
-    """With clang alone the comparison has no C++ compiler and must exit with status 2."""
-    folder = path_without(out, ["clang++"])
-    command = [sys.executable, "port/link/two_programs_test.py", "--plant-only"]
-    q = subprocess.run(command, cwd=ROOT, env=dict(os.environ, PATH=str(folder)), capture_output=True, text=True)
-    shutil.rmtree(folder)
-    if q.returncode != 2 or "clang++" not in q.stderr:
-        return failed("two programs without clang++: exit %d, %s" % (q.returncode, q.stderr[-300:]))
-    return passed("two programs: missing clang++ reported before compilation")
-
-
-def check_tools(link, probe, out, args):
-    """The tools a link needs (link_tools, tool_report): on this host the link's options find every needed tool and
-    --check-tools says so with status 0; port/link.py run with a PATH that lacks the game files' compiler (and, with Microsoft
-    names, one that lacks llvm-undname) stops at once, before it makes its folder, with a few plain lines naming that tool and
-    its package and no traceback (status 1); --check-tools then names it MISSING (status 1)."""
-    opts = ["--compiler", args.compiler] + (["--target", args.target] if args.compiler == "clang" else [])
-    lines, missing = link.tool_report(link.read_options(opts), probe)
-    if missing:
-        return failed("tools: this host lacks what the link needs: %s" % "; ".join(m.strip() for m in missing))
-    script = str(ROOT / "port" / "link.py")
-    p = subprocess.run([sys.executable, script, "--check-tools"] + opts, capture_output=True, text=True,
-                       cwd=str(ROOT), timeout=120)
-    if p.returncode != 0 or "MISSING" in "".join(l for l in p.stdout.splitlines(True) if "(optional)" not in l):
-        return failed("tools: --check-tools %s: exit %d: %s" % (" ".join(opts), p.returncode, p.stdout[-500:]))
-    game = "clang++" if args.compiler == "clang" else "g++"
-    # The game files' compiler. With Microsoft names also llvm-undname, whose absence would leave the keep units out: the
-    # files the link generates to make the compiler emit inline functions that other files call (inline_units.py).
-    gone = [game] + (["llvm-undname"] if args.compiler == "clang" and "msvc" in args.target else [])
-    tag = "link-test-tools"
-    tdir = ROOT / "build" / "port" / tag
-    said_ok = []
-    for tool in gone:
-        if tdir.exists():
-            shutil.rmtree(tdir)
-        env = dict(os.environ, PATH=str(path_without(out, [tool])))
-        t0 = time.monotonic()
-        q = subprocess.run([sys.executable, script, "--tag", tag, "--files", source_tree.path_of("actors.cpp")] + opts,
-                           capture_output=True, text=True, cwd=str(ROOT), env=env, timeout=300)
-        took = time.monotonic() - t0
-        said = (q.stdout + q.stderr).strip().splitlines()
-        c = subprocess.run([sys.executable, script, "--check-tools"] + opts, capture_output=True, text=True,
-                           cwd=str(ROOT), env=env, timeout=120)
-        shutil.rmtree(out / "tools-path")
-        named = [l for l in said if l.strip().startswith(tool + ":")]
-        if q.returncode != 1 or "Traceback" in q.stderr or not named or "package" not in named[0] \
-                or len(said) > 8 or tdir.exists() or took > 60 \
-                or c.returncode != 1 or not re.search(r"^\s*%s\s+MISSING" % re.escape(tool), c.stdout, re.M):
-            print("FAIL tools: without %s: exit %d in %.1f s, %d lines, folder made %s: %s; --check-tools exit %d: %s"
-                  % (tool, q.returncode, took, len(said), tdir.exists(), "\n".join(said[-10:]), c.returncode,
-                     c.stdout[-400:]))
-            if tdir.exists():
-                shutil.rmtree(tdir)
-            return 1
-        said_ok.append("without %s it stops in %.1f s with %d lines" % (tool, took, len(said)))
-    return passed("tools: %d tools found for %s (--check-tools exit 0); %s, each naming the tool and its package, "
-                  "before making its folder, and --check-tools names it missing" % (
-                      len(lines) - 1, " ".join(opts), "; ".join(said_ok)))
-
-
 def check_progress_summary(link):
     """Check progress_summary's line for the report and its list of each field's first time and last count.
     A pair of thread counters shares one phrase in the line, but each keeps its own entry in the list.
@@ -727,30 +473,6 @@ def check_progress_summary(link):
         if firsts[0][1] is not None or "never moved (no sound update)" not in words or "alternate stack" in words:
             return failed("progress summary: absent counters: %s" % words)
     return passed("progress summary: zero counts, missing counters, mixer changes and both thread pairs")
-
-
-def check_debug_cleanup(link, out):
-    """Check that split_debug deletes old debug files, and its own partial ones when the second objcopy command fails.
-    The image then stays as it was. A dangling link is left alone."""
-    folder = fresh(out / "debug-cleanup")
-    image, aside, slim = (folder / ("image" + suffix) for suffix in ("", ".debug", ".slim"))
-    image.write_text("original")
-    aside.symlink_to("absent")
-    slim.touch()
-    with link.replaced(debug_bytes=lambda path: 0):
-        if link.split_debug(image) != "no debug information" or slim.exists() or not aside.is_symlink():
-            return failed("debug cleanup: a stale file stayed or a dangling link was removed")
-    aside.unlink()
-
-    def copy(command):
-        (ROOT / command[-1]).touch()
-        return SimpleNamespace(returncode=int("--strip-debug" in command), stderr="refused")
-
-    with link.replaced(debug_bytes=lambda path: 20, find_tool=lambda name: name, run=copy):
-        note = link.split_debug(image)
-        if "objcopy: refused" not in note or aside.exists() or slim.exists() or image.read_text() != "original":
-            return failed("debug cleanup: a failed split changed the image or left partial output")
-    return passed("debug cleanup: stale files removed, original retained on a partial failure")
 
 
 def check_image_bytes(link, out):
@@ -778,25 +500,6 @@ def check_image_bytes(link, out):
     if kept != 1 or rows[0][-2:] != ["entry", "the port's (p.c)"]:
         return failed("image bytes: %s" % rows)
     return passed("image bytes: code, data, word lookup and a replacement table")
-
-
-def check_host_types(link):
-    """Read host code and global definitions from sample nm output for shared and static libraries."""
-    letters = "TDBRWVGSCiutdwvU"
-
-    def nm(command, **kwargs):
-        prefix = "shared" if "-D" in command else "static"
-        version = "@@version" if "-D" in command else ""
-        return SimpleNamespace(stdout="".join("0 %s %s_%s%s\n" % (letter, prefix, letter, version) for letter in letters))
-
-    with link.replaced(host_file=lambda name: name, subprocess=SimpleNamespace(run=nm)):
-        host = link.Host()
-    if host.runtime.get("shared_T") != host.SHARED[0] or host.helper.get("static_T") != host.STATIC[0]:
-        return failed("host types: did not keep the first definition under its plain name")
-    if set(host.helper) != {"static_" + letter for letter in "TDBRWVGSCiu"} or \
-            host.code != {prefix + letter for prefix in ("static_", "shared_") for letter in "TWi"}:
-        return failed("host types: wrong code or definition letters")
-    return passed("host types: code and global definitions in both kinds of library")
 
 
 def check_tracer_child(link):
@@ -973,22 +676,6 @@ def check_script_settings(link):
         if "HALO2_PORT_GAMEPADS" in default or scripted.get("HALO2_PORT_GAMEPADS") != ("0" if value is None else value):
             return failed("script settings: %r" % scripted)
     return passed("script settings: defaults, empty value and explicit gamepads")
-
-
-def check_port_paths(link, out):
-    """C sources precede C++ sources, with tests excluded and directory names kept in object names."""
-    root = fresh(out / "port-paths")
-    if link.port_link_files(root):
-        return failed("port paths: sources in an empty tree")
-    paths = ["port/b/a.b.c", "port/c/a.c", "port/a/b.cpp"]
-    for name in paths + ["port/b/c_test.c", "port/a/a_test_helper.cpp"]:
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.touch()
-    stems = [link.port_object_stem(file) for file in link.port_link_files(root)]
-    if link.port_link_files(root) != paths or stems != ["port__b__a.b", "port__c__a", "port__a__b"]:
-        return failed("port paths: %s" % stems)
-    return passed("port paths: source order, test exclusion and object names")
 
 
 def check_failed_start(link, out):

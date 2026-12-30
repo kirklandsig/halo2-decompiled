@@ -1,4 +1,5 @@
-// The phone offers the largest of the original game's reductions in detail.
+// The player can choose the game's simpler four-player models for solo play.
+// A clear box restores "full" detail. SettingsPage sends a value only after the player saves the choice.
 package io.github.kirklandsig.halo2port;
 
 final class ModelDetailChoice {

@@ -36,7 +36,7 @@
 #define NAME_DECAL "?decal_vertex_cache_get_vertices@@YIPAXJ@Z"
 
 struct port_checks_manager;
-int32_t PORT_CHECKS_STD port_checks_real_block_new(struct port_checks_manager *manager, int32_t size, int32_t type)
+int32_t PORT_CHECKS_STD port_checks_real_block_new(struct port_checks_manager *manager, int32_t size, int32_t minimum_age)
 	PORT_CHECKS_REAL(NAME_BLOCK_NEW);
 void PORT_CHECKS_THIS port_checks_real_block_delete(struct port_checks_manager *manager, int32_t handle)
 	PORT_CHECKS_REAL(NAME_BLOCK_DELETE);
@@ -46,7 +46,7 @@ void PORT_CHECKS_THIS port_checks_real_cache_pages(struct port_checks_manager *m
 	PORT_CHECKS_REAL(NAME_CACHE_PAGES);
 void *PORT_CHECKS_CALL port_checks_real_decal(int32_t handle) PORT_CHECKS_REAL(NAME_DECAL);
 
-int32_t PORT_CHECKS_STD port_checks_block_new(struct port_checks_manager *manager, int32_t size, int32_t type)
+int32_t PORT_CHECKS_STD port_checks_block_new(struct port_checks_manager *manager, int32_t size, int32_t minimum_age)
 	PORT_CHECKS_WRAP(NAME_BLOCK_NEW);
 void PORT_CHECKS_THIS port_checks_block_delete(struct port_checks_manager *manager, int32_t handle)
 	PORT_CHECKS_WRAP(NAME_BLOCK_DELETE);
@@ -64,7 +64,7 @@ struct port_checks_manager
 {
 	char name[0x20];
 	void *delete_proc, *busy_proc, *state_proc; /* +0x20 */
-	int32_t state;                              /* +0x2c */
+	int32_t choice;                             /* +0x2c: which block is thrown out first */
 	int32_t page_count;                         /* +0x30 */
 	int32_t page_shift;                         /* +0x34 */
 	int32_t time, first, last;                  /* +0x38 */
@@ -106,7 +106,7 @@ struct port_checks_cache
 	const char *name;      /* the manager's own name */
 	uint32_t *base_place;  /* where its owner keeps the piece's address */
 	uint32_t step;         /* a new entry is open to the end of its last so many bytes */
-	int said;              /* how often it was marked: the log has the first 16 times, then each power of two */
+	int times_marked;      /* the log has the first 16 times, then each power of two */
 	struct port_checks_manager *seen;    /* the manager of this name, marked or not */
 	struct port_checks_manager *manager; /* NULL: not marked now */
 	uintptr_t base;
@@ -129,14 +129,14 @@ static uintptr_t port_checks_cache_place(const struct port_checks_cache *cache)
 	return cache->base_place ? *cache->base_place : 0;
 }
 
-static int port_checks_cache_in_state(const struct port_checks_cache *cache)
-{
-	return port_checks_in_state(cache->base, cache->base + ((uintptr_t)cache->pages << cache->shift));
-}
-
 static uintptr_t port_checks_cache_bytes(const struct port_checks_cache *cache, int32_t pages)
 {
 	return (uintptr_t)pages << cache->shift;
+}
+
+static int port_checks_cache_in_state(const struct port_checks_cache *cache)
+{
+	return port_checks_in_state(cache->base, cache->base + port_checks_cache_bytes(cache, cache->pages));
 }
 
 /* Reads one block of the manager's as it is now. Returns 1 and writes its salt, its first page and its number of pages.
@@ -150,8 +150,8 @@ static int port_checks_block_now(const struct port_checks_manager *manager, int3
 	memcpy(salt, record, sizeof(*salt));
 	if (!*salt)
 		return 0;
-	memcpy(pages, record + 4, sizeof(*pages));
-	memcpy(offset, record + 8, sizeof(*offset));
+	memcpy(pages, record + offsetof(struct port_checks_block, pages), sizeof(*pages));
+	memcpy(offset, record + offsetof(struct port_checks_block, offset), sizeof(*offset));
 	return 1;
 }
 
@@ -237,7 +237,7 @@ static void port_checks_cache_mark(struct port_checks_cache *cache, struct port_
 	port_checks_cache_close_free(cache);
 	cache->manager = manager;
 	port_checks_caches_marked++;
-	if (cache->said++ >= 16 && !port_checks_doubled(cache->said))
+	if (cache->times_marked++ >= 16 && !port_checks_doubled(cache->times_marked))
 		return;
 	fprintf(stderr, "port checks: the %s is at %p, %ld pages of %ld bytes: the pages no block has are closed%s\n",
 		cache->name, (void *)base, (long)cache->pages, 1L << cache->shift,
@@ -271,7 +271,8 @@ static struct port_checks_cache *port_checks_cache_of(struct port_checks_manager
 	return NULL;
 }
 
-/* after a call of the manager's: the blocks that are gone are closed */
+/* Closes the pages of each noted block that the manager no longer has or has changed, and drops its note. It is called
+   after each call of the manager's. */
 static void port_checks_cache_close_gone(struct port_checks_cache *cache)
 {
 	struct port_checks_manager *manager = cache->manager;
@@ -301,6 +302,7 @@ static void port_checks_cache_open_new(struct port_checks_cache *cache, int32_t 
 {
 	struct port_checks_manager *manager = cache->manager;
 	int32_t count = port_checks_block_count(manager), index;
+	const uintptr_t asked = ((uintptr_t)size + cache->step - 1) & ~(uintptr_t)(cache->step - 1);
 	for (index = 0; index < count; index++)
 	{
 		int16_t salt;
@@ -312,8 +314,8 @@ static void port_checks_cache_open_new(struct port_checks_cache *cache, int32_t 
 			continue;
 		bytes = port_checks_cache_bytes(cache, pages);
 		if (port_checks_cache_mode == PORT_CHECKS_ENTRY_ENDS && handle != -1 && index == (handle & 0xffff) && size > 0 &&
-			(((uintptr_t)size + cache->step - 1) & ~(uintptr_t)(cache->step - 1)) < bytes)
-			bytes = ((uintptr_t)size + cache->step - 1) & ~(uintptr_t)(cache->step - 1);
+			asked < bytes)
+			bytes = asked;
 		__asan_unpoison_memory_region((void *)(cache->base + port_checks_cache_bytes(cache, offset)), bytes);
 		cache->mine[index].salt = salt;
 		cache->mine[index].offset = offset;
@@ -329,10 +331,10 @@ static void port_checks_cache_follow(struct port_checks_cache *cache, int32_t ha
 	port_checks_cache_open_new(cache, handle, size);
 }
 
-int32_t PORT_CHECKS_STD port_checks_block_new(struct port_checks_manager *manager, int32_t size, int32_t type)
+int32_t PORT_CHECKS_STD port_checks_block_new(struct port_checks_manager *manager, int32_t size, int32_t minimum_age)
 {
 	struct port_checks_cache *cache = port_checks_cache_of(manager, 1);
-	int32_t handle = port_checks_real_block_new(manager, size, type);
+	int32_t handle = port_checks_real_block_new(manager, size, minimum_age);
 	if (cache && cache->manager == manager)
 		port_checks_cache_follow(cache, handle, size);
 	return handle;
@@ -354,8 +356,9 @@ void PORT_CHECKS_CALL port_checks_blocks_flush(struct port_checks_manager *manag
 		port_checks_cache_follow(cache, -1, 0);
 }
 
-/* the cache gets its piece of memory (its owner has put the address in
-   its global just before) or gives it up (0 pages) */
+/* Opens the piece that the cache had, has the game's function set the number of pages, and marks the cache anew. With 0
+   pages the cache gives its piece up and is not marked. With more it gets a piece, and its owner has put the address in
+   its global just before. */
 void PORT_CHECKS_THIS port_checks_cache_pages(struct port_checks_manager *manager, int32_t pages)
 {
 	struct port_checks_cache *cache = port_checks_cache_of(manager, 0);

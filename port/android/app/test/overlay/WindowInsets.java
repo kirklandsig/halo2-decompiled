@@ -1,4 +1,5 @@
-// Stand in for the independent insets Android reports even with the bars hidden.
+// Let tests set Android's insets separately for the system bars, gesture areas and camera cutout.
+// Each inset measures how much space a feature takes from a window edge, even with the bars hidden.
 package android.view;
 
 import android.graphics.Insets;

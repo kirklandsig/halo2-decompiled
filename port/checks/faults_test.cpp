@@ -25,11 +25,11 @@ extern "C" int __cdecl main(void)
 	static s_sound_globals globals;
 	static s_sound_pitch_range ranges[1];
 
-	definition.format = 1;
+	definition.format = _sound_format_packed; /* (the function refuses a sound of another format that is not WMA) */
 	((byte *)&definition)[0xa] = 2; /* the count, whatever the field's type */
 	ranges[0].permutation_count = 1;
 	globals.pitch_ranges = ranges;
-	*(byte **)((byte *)&tags[0] + 8) = (byte *)&definition;
+	tags[0].bytes = (byte *)&definition;
 	g_tag_instances = tags;
 	g_sound_globals_definition = &globals;
 	return sound_definition_can_play(0) == 1 ? 0 : 3;

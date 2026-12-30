@@ -8,6 +8,7 @@ It stops at compilation.
 HomeNetwork checks shared PCs and the relay in home_network_test.py. MenuPlans checks
 which steps to take and PlannerSteps checks how the runner takes them.
 CopyFiles, ScreenReaders, MenuReport and Fighting check the other menu tools.
+WalkChecks holds the walks that some tests leave out against the texts of the game test's checks.
 These tests use made-up screens, memory and packets. HostChecks tests
 how online_host_test.py restarts in a private network and checks warnings.
 
@@ -15,6 +16,7 @@ Run python3 port/online/online_tools_test.py without a game or network.
 """
 import contextlib
 import io
+import re
 import shutil
 import struct
 import subprocess
@@ -34,6 +36,7 @@ import menu_plans
 import menu_report
 import menu_run
 import menu_screens
+import network_away_test
 import online_host_test
 from menu_copies import PROFILE_FILE_ACCOUNT, PROFILE_FILE_NAME, Copy, png_of_bmp, profile_accounts
 from menu_end_steps import END_STEP_TAPS
@@ -160,6 +163,16 @@ class HomeNetwork(WithFolder):
         packet_room = 65536
         self.assertEqual(read.call_args_list, [call(client, packet_room), call(host, packet_room)])
         self.assertEqual(write.call_args_list, [call(host, b"join"), call(client, b"answer")])
+
+
+class WalkChecks(unittest.TestCase):
+    def test_each_text_is_a_check_of_the_game_test(self):
+        """Each of network_away_test.WALKS is in the text of a check. One that no check prints any more leaves nothing out,
+        and the test then fails for a walk that only the network set apart."""
+        source = Path(network_away_test.HERE, "system_link_game_test_map.h").read_text()
+        for words in network_away_test.WALKS:
+            with self.subTest(words):
+                self.assertTrue(re.search(r"\bcheck\([^;]*\"[^\"\n]*%s" % re.escape(words), source), "no check has this text")
 
 
 class WithCopy(WithFolder):

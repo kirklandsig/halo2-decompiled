@@ -45,6 +45,8 @@ PORT_IMPORT long __stdcall NtClose(void *handle);
 PORT_IMPORT unsigned long __stdcall RtlGetLastWin32Error(void);
 
 intptr_t __cdecl _get_osfhandle(int file);
+/* PORT_O_BINARY in _pipe's mode: the bytes go through as they are */
+#define PORT_O_BINARY 0x8000
 int __cdecl _pipe(int *ends, unsigned int size, int mode);
 int __cdecl _putenv(const char *setting);
 struct port_file_times
@@ -101,6 +103,11 @@ void pause_ms(long milliseconds);
    the part's own timer ends it. Returns 1 if the parent still has no exit
    status after seconds plus 10 more seconds, or -1 if it cannot start the part. */
 int run_part(const char *name, char *text, size_t size, unsigned long *status, int seconds);
+
+/* Fills START for a new process (CreateProcessW) with three files of this one as its standard input, output and errors,
+   and lets it inherit them (pc_check.c). -1 stands for a file that the process does not get. */
+struct port_start_up;
+void prepare_handles(struct port_start_up *start, int input, int output, int errors);
 
 /* ---- names from outside (pc_check_base.c) ---- */
 

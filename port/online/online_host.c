@@ -653,7 +653,7 @@ static int port_net_has_own_way(const struct port_net_card_list *list, const uns
 int PORT_NET_CALL port_net_place(const unsigned char *address)
 {
 	const struct port_net_card_list *list = port_net_newest_cards();
-	int i, k;
+	int i;
 	if (port_net_card_of(list, address) || (port_net_address_found && !memcmp(address, port_net_address_bytes, 4) && port_net_address_given))
 		return PORT_NET_PLACE_OWN;
 	for (i = 0; i < list->count; i++)
@@ -661,9 +661,7 @@ int PORT_NET_CALL port_net_place(const unsigned char *address)
 		const struct port_net_card *card = &list->cards[i];
 		if (!memcmp(address, card->broadcast, 4))
 			return PORT_NET_PLACE_NOBODY;
-		for (k = 0; k < 4 && !((address[k] ^ card->address[k]) & card->mask[k]); k++)
-			;
-		if (k == 4 && !port_net_is_zero(card->mask))
+		if (!port_net_is_zero(card->mask) && port_net_same_subnet(address, card->address, card->mask))
 			return PORT_NET_PLACE_NEAR;
 	}
 	for (i = 0; i < port_net_named_count; i++)

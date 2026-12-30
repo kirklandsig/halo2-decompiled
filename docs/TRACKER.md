@@ -15,7 +15,8 @@ the code is to read, [what you can play](#the-port) on each system and
 | Source files with full marks from the first reader | 3,374 of 3,751 (90%) | [reading them](#how-a-file-is-marked) |
 | Source files with full marks from both readers | 1,332 of 3,751 (36%) | the same |
 | Source files that are [finished](#when-a-file-is-finished): two different readers, every reason that holds mended | 3,751 of 3,762 (99.7%) | the same, and each reason checked against the code |
-| Port files with full marks from the first reader | 517 of 1,730 (30%) | the same |
+| Port files with full marks from the first reader, before the corrections | 517 of 1,730 (30%) | the same |
+| Port files that are [finished](#when-a-file-is-finished) | 2,083 of 2,093 (99.5%) | the same |
 | The port | the campaign, split screen and system link are playable | [testers](#the-port) |
 
 ## What the percentage means, and what it does not
@@ -29,8 +30,8 @@ counts files whose review and corrections are complete.
   its first level to its end; [the table below](#the-port) has the systems.
 - **A file can be clear without full marks.** A 4 means clear, with one
   obstacle. No file in the table below scored less than 3. The table shows
-  the first reader's marks; in the game's source, the obstacles behind the
-  marks below 5 are already mended, and those marks were given before that.
+  the first reader's marks. The obstacles behind the marks below 5 are mended
+  by now, and nobody gave new marks after that.
 
 | Mark | The game's source | The port |
 | --- | ---: | ---: |
@@ -60,13 +61,20 @@ there and what should stand there. The next batch works on those reasons.
 The readers are AI models, not people, and each starts without any memory of
 the work: the first is OpenAI's, the second Google's or Anthropic's. A file that
 is changed later can lose its mark, so a number here can also go down. Some
-files of the port are not in the counts yet.
+files of the port came after the first reading and are not in the table.
 
 **Eleven files of the source stand apart.** Four hold stand-ins for library
 functions, and seven belong to the start of the physics solver. Only Anthropic's
 models have read them, and three of the seven stay word for word as they are, on
 purpose. These eleven count toward the 3,762 source files, but the tables
 of marks cover the other 3,751.
+
+**Ninety-two files of the port had readers of one maker only.** They deal with
+the player's own executable or check the others, and only Anthropic's models
+have read them, three times and each time without any memory of the time
+before. Of the ten that are not finished, six are new and wait for their
+readers. The remarks on the other four, two for the Mac and two for ARM, wait
+for Scarlet-Noble, who looks after that part.
 
 ### When a file is finished
 

@@ -20,14 +20,16 @@ ALONE_CC = ["clang", "-std=gnu99", "-O2", "-ffunction-sections", "-fdata-section
 ALONE_LIBRARIES = ["-lm", "-ldl", "-lpthread"]
 # each test, the files it links and the words its build adds. A shape is the set of states that determines a draw's
 # shaders and pipeline (docs/words.md). In 64 bits its record has gaps, which its own check refuses, so
-# texture_cache_test.c is a 32-bit program like the game
+# texture_cache_test.c is a 32-bit program like the game. vertices_test.c is one too, built as the game's link builds its loops
+GAME_BITS = ["--target=i686-linux-gnu", "-msse2", "-mfpmath=sse"]
 ALONE_TESTS = {
     "tests/bands_test.c": ([GRAPHICS / "graphics_planes.c"], []),
     "host/threads_test.c": ([], []),
     "host/storage_test.c": ([GRAPHICS / ("graphics_%s.c" % name) for name in (
         "draw", "files", "formats", "frame_file", "frames", "log", "present")], []),
     "host/pixel_checks_test.c": ([], []),
-    "host/texture_cache_test.c": ([], ["--target=i686-linux-gnu", "-msse2", "-mfpmath=sse"]),
+    "host/texture_cache_test.c": ([], GAME_BITS),
+    "host/vertices_test.c": ([], [*GAME_BITS, "-O3", "-ffp-contract=off", "-fsigned-char"]),
     "host/watch_limits_test.c": (sorted(HOST.glob("vulkan_watch_*.c")), []),
 }
 BACKEND_TEST = "host/vulkan_test.py"     # builds and runs vulkan_test.c, which links the rest of the device

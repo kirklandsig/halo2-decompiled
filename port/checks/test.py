@@ -67,10 +67,11 @@ def test_promises(checks, probe, log):
     """The promises of the game's source: port/compat/msvc.h's form of __assume in a checked program, and the reports of
     promises.c, with a checker's library in the program and without one."""
     broken = [("promises", "promise_pointer"), ("promises", "promise_case"), ("promises", "s_promise_test::promise_member")]
-    for words, what in ((["null", "promises"], "with the undefined-behaviour checker"), (["promises"], "alone")):
+    for form, words, what in (("with_checker", ["null", "promises"], "with the undefined-behaviour checker"),
+                              ("alone", ["promises"], "alone")):
         found = checks.settings(undefined=words)
         driver, _, game_words = checked_words(found)
-        stem = OUT / ("promises_%d" % len(words))
+        stem = OUT / ("promises_" + form)
         obj, own = stem.with_suffix(".o"), stem.with_name(stem.name + "_own.o")
         must(game_command(probe) + driver + game_words + ["-c", "-o", obj, CHECKS / "promises_test.cpp"], log)
         must(HOST_CC + driver + ["-DPORT_CHECKS_PROMISES", "-c", "-o", own, CHECKS / "promises.c"], log)
@@ -82,7 +83,7 @@ def test_promises(checks, probe, log):
         got = checks.reports.findings(text)
         names = [(f["kind"], f["function"]) for f in got]
         # (without the checker's library a report has the name that the source gives, which has no class: promises.c)
-        want = broken if len(words) > 1 else [(k, n.split("::")[-1]) for k, n in broken]
+        want = broken if form == "with_checker" else [(k, n.split("::")[-1]) for k, n in broken]
         check(p.returncode == 0 and names == want and all(f["count"] == 1 for f in got),
               "promises, %s: each broken promise of the source is one report, and the program goes on" % what,
               "exit %d, %s" % (p.returncode, names))
@@ -90,7 +91,7 @@ def test_promises(checks, probe, log):
               p.stdout.count("reached in") == 3,
               "promises, %s: a promise that is kept says nothing, and the runtime still hears of an __assume(0)" % what,
               p.stdout[-300:])
-    p = run([OUT / "promises_1"], log, env={"UBSAN_OPTIONS": "", "ASAN_OPTIONS": ""}, timeout=60)
+    p = run([OUT / "promises_alone"], log, env={"UBSAN_OPTIONS": "", "ASAN_OPTIONS": ""}, timeout=60)
     check(p.returncode == 0 and len(checks.reports.findings(p.stderr)) == 3,
           "promises: with no file named for them the reports go to the standard error", p.stderr[-300:])
 
@@ -98,20 +99,20 @@ def test_promises(checks, probe, log):
 def test_thread(log):
     """A program that starts a thread, with the port's own thread start and with this folder's form of it."""
     results = {}
-    for form, source in (("the port's own", ROOT / "port" / "link" / "thread_start.c"),
-                         ("this folder's", CHECKS / "host" / "thread_start.c")):
-        stem = OUT / ("thread_" + form.split()[1].strip("'s"))
+    for owner, source in (("port", ROOT / "port" / "link" / "thread_start.c"),
+                          ("folder", CHECKS / "host" / "thread_start.c")):
+        stem = OUT / ("thread_" + owner)
         must(HOST_CC + ["-fsanitize=address", "-c", "-o", str(stem) + "_start.o", source], log)
         must(HOST_CC + ["-fsanitize=address", "-c", "-o", str(stem) + "_main.o", CHECKS / "thread_test.c"], log)
         must(HOST_LINK + ["-fsanitize=address", "-Wl,--wrap=pthread_create",
                           "-Wl,--export-dynamic-symbol=pthread_create", "-o", stem, str(stem) + "_start.o",
                           str(stem) + "_main.o"], log)
         p = run([stem], log, env={"ASAN_OPTIONS": "detect_leaks=0"}, timeout=60)
-        results[form] = (p.returncode, p.stdout + p.stderr)
-    code, text = results["the port's own"]
+        results[owner] = (p.returncode, p.stdout + p.stderr)
+    code, text = results["port"]
     check(code != 0 and "already joined thread" in text, "thread start: the port's own file under the address checker "
           "ends the program at its first thread", "exit %d: %s" % (code, text[-200:]))
-    code, text = results["this folder's"]
+    code, text = results["folder"]
     check(code == 0 and "thread: 42" in text, "thread start: with this folder's form the thread runs and is joined",
           "exit %d: %s" % (code, text[-200:]))
 

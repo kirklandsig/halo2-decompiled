@@ -479,7 +479,7 @@ def log_words_faults():
         # (a pattern in its plain parts; the sources write a line's first words, whose they are, apart from the rest)
         words[script] = [word for pattern in patterns
                          for word in re.split(r"\.\*|\[0-9\]\*|\\+\||\$\w+|(?<=settings: )|(?<=drives: )|(?<=packs: )|(?<=window: )", pattern) if word]
-    readers = ("launch_windows.c", "pc_check.c", "report.c")
+    readers = ("launch_windows.c", "pc_check.c", "pc_check_game.c", "pc_check_stand_ins.c", "report.c")
     # Search the Windows startup headers and the Linux headers too.
     # A source file may split a long log message across several lines.
     parts = [*(folder / "windows").glob("start_*.h"), *folder.glob("*_linux.h")]

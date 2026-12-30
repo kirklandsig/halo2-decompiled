@@ -116,7 +116,7 @@ set.
 | `PORT_ONLINE_PORT_BASE` | added to the game's ports; two copies on one PC need two | `30000` |
 | **What the console's own menus would have set (`runtime/`)** | | |
 | `HALO2_PORT_LANGUAGE` | the game's language: 1 English, 2 Japanese, 3 German, 4 French, 5 Spanish, 6 Italian, 7 Korean, 8 Chinese, 9 Portuguese; unset: the PC's own |  |
-| `HALO2_PORT_VIDEO_STANDARD`, `HALO2_PORT_VIDEO_FLAGS`, `HALO2_PORT_GAME_REGION`, `HALO2_PORT_LAUNCH_DATA`, `HALO2_PORT_AUTO_LOGON` | the television standard (3: 50 Hz), the video flags as bits (8 progressive, 0x40 60 Hz on the 50 Hz standard), the region, the text a title is launched with, `1` to sign in at the start | `1`, `0`, `1`, -, `0` |
+| `HALO2_PORT_VIDEO_STANDARD`, `HALO2_PORT_VIDEO_FLAGS`, `HALO2_PORT_GAME_REGION`, `HALO2_PORT_LAUNCH_DATA`, `HALO2_PORT_AUTO_LOGON` | the television standard (3: 50 Hz), the video flags as bits (8 progressive, 0x40 60 Hz on the 50 Hz standard), the region (1 North America, 2 Japan, 4 the rest of the world, 0x80000000 manufacturing), the text a title is launched with, `1` to sign in at the start | `1`, `0`, `1`, -, `0` |
 | **The window and the program (`window/`, `runtime/`)** | | |
 | `HALO2_PORT_WINDOW_CLOSE` | `now`: the closed window ends the game at once. Unset: a campaign level played alone, or a game with other PCs, is left first, so that the level is saved at its last checkpoint and the others are told; closed once more, it ends at once |  |
 | `HALO2_PORT_WINDOW` | `1`: a window, which the start files ask for; without it nothing is shown and only a gamepad plays | `0` |
@@ -139,7 +139,7 @@ set.
 | `HALO2_PORT_SOUND_MUSIC_LIBRARY`, `HALO2_PORT_SOUND_PULSE_LIBRARY`, `HALO2_PORT_SOUND_ALSA_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY` | another file for the music's decoder, or for the system's sound library |  |
 | `PORT_ONLINE_WIFI` | Android only. The app sets this to `1` for System Link on local Wi-Fi or a hotspot. At `0` the game opens no sockets | `0` |
 | `PORT_ONLINE_LINK_BASES` | the other copies' ports, for copies on one PC |  |
-| `PORT_ONLINE_HEADSET_LIBRARY`, `PORT_ONLINE_HEADSET_TALK`, `PORT_ONLINE_ACCOUNTS`, `PORT_ONLINE_LAG`, `PORT_ONLINE_TRACE`, `PORT_ONLINE_TRACE_PACKETS`, `PORT_ONLINE_MENU_PAD` | for tests | -, -, -, -, `0`, `0`, - |
+| `PORT_ONLINE_HEADSET_LIBRARY`, `PORT_ONLINE_HEADSET_TALK`, `PORT_ONLINE_ACCOUNTS`, `PORT_ONLINE_LAG`, `PORT_ONLINE_TRACE`, `PORT_ONLINE_TRACE_PACKETS`, `PORT_ONLINE_MENU_PAD` | for tests: the library that the headset's sound goes through, in the place of the system's; `on`: the headset talks all the time; the names of the accounts on this PC, with commas; `DELAY,JITTER,LOSS` of a worse link; `1`: lines on the calls to the online service; `1`: a line for each datagram; a file of presses for the menus | -, -, -, -, `0`, `0`, - |
 | **Long runs and pictures (`graphics/`)** | | |
 | `HALO2_PORT_DRAW_FRAMES` | `N`: one frame in N is drawn; `10s`: one every ten seconds. The game itself runs on, so a run nobody watches gets further |  |
 | `HALO2_PORT_VISIBILITY_WAIT` | whether a visibility test's answer is waited for: `0` never, `1` always; unset: only where every frame is drawn |  |
@@ -180,13 +180,13 @@ set.
 | `HALO2_PORT_PIXEL_LEVELS`, `HALO2_PORT_PIXEL_KEPT` | a texture's levels worked out once (`check`); levels kept unpacked, up to 128 MB (`check`) | `1` |
 | `HALO2_PORT_PIXEL_EVEN`, `HALO2_PORT_PIXEL_ALIKE`, `HALO2_PORT_PIXEL_DECODE` | shorter ways for passes that step a texel a pixel, textures of one color, compressed blocks | `1` |
 | **Finding a fault: the Vulkan drawing. On unless said; none changes a pixel (`graphics/`)** | | |
-| `HALO2_PORT_VULKAN_TEXTURE_FOURS`, `HALO2_PORT_VULKAN_FIXED_STATE`, `HALO2_PORT_VULKAN_TEXTURE_BYTES` | a texel kept with its three neighbors; a draw's texture states written into its shader; `1`: textures kept as bytes (off) | `1`, `1`, `0` |
+| `HALO2_PORT_VULKAN_TEXTURE_FOURS`, `HALO2_PORT_VULKAN_FIXED_STATE`, `HALO2_PORT_VULKAN_TEXTURE_BYTES` | a texel kept with its three neighbors; a draw's texture states written into its shader; textures kept as bytes (unset: `1` on a card, `0` where the processor draws) | `1`, `1`, - |
 | `HALO2_PORT_VULKAN_FIRST_LANE` | the shaders' steps: a triangle's numbers read once for a group of pixels | `1` |
 | `HALO2_PORT_VULKAN_DEPTH_READ` | hidden pixels are left out before their shader runs | `1` |
 | `HALO2_PORT_VULKAN_HOST_BLEND` | `1`: the card blends by its own rules (the picture may differ) |  |
-| `HALO2_PORT_VULKAN_RING_PARTS`, `HALO2_PORT_VULKAN_RING_ROOM` | the tests' own: the parts and the size of the rings |  |
+| `HALO2_PORT_VULKAN_RING_PARTS`, `HALO2_PORT_VULKAN_RING_ROOM` | the tests' own: the buffers that draws are written into in turn, `1`: a part for each command buffer, `0`: one part for both (unset: `1` on a card, `0` where the processor draws); the most bytes in a part of the corners' buffer |  |
 | **Finding a fault: the depth of a surface's layers (`graphics/`)** | | |
-| `HALO2_PORT_LAYERS_NEARER` | the steps of the depth buffer that a surface's later layers are laid nearer than it, say `200`: for a card that leaves parts of them out, as it does not find equal depths equal. A layer may then show through what lies that close before it | `0` |
+| `HALO2_PORT_LAYERS_NEARER` | the steps of the depth buffer that a surface's later layers are laid nearer than it, say `200`: for a card that leaves parts of them out, as it does not find equal depths equal. A layer may then show through what lies that close before it. Unset: the port tries the card, where it may need them, and chooses the steps; `0`: never |  |
 | **The program's own notes, and the tools (`runtime/`, `compat/`, `winplay/`)** | | |
 | `HALO2_PORT_SETTINGS_FILE` | another settings file; `0`: none is read or written. The program names its own here for a program that it starts, where the file moves the saves |  |
 | `HALO2_PORT_FILE_FIRST` | the names of settings that a player's start chose, and not the player, so that the settings file goes before them |  |

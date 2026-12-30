@@ -37,7 +37,6 @@ and every check of every copy passes.
 """
 import argparse
 import os
-import shutil
 import sys
 import time
 
@@ -77,26 +76,6 @@ def options():
     return ap.parse_args()
 
 
-def build(args, work, step):
-    """Builds the test programs this run needs and returns their paths.
-    The dictionary uses True for Windows and False for Linux. It contains
-    only the requested programs. Returns None if any requested build fails.
-    The build replaces the old work folder even with --reuse."""
-    programs = {}
-    if args.mixed and os.path.exists(work):
-        shutil.rmtree(work)
-    if args.windows or args.mixed:
-        # first: with --mixed its link.py build is the Linux one's too
-        programs[True] = whole_game.build_windows_program(
-            args.tag, args.jobs, args.reuse, SOURCE, os.path.join(work, "windows-build") if args.mixed else work, step,
-            args.windows_library, args.link_arg)
-    if not args.windows and None not in programs.values():
-        programs[False] = whole_game.build_program(
-            args.tag, args.jobs, args.reuse or args.mixed, SOURCE,
-            os.path.join(work, "posix-build") if args.mixed else work, step, args.link_arg)
-    return None if None in programs.values() else programs
-
-
 class Copy:
     """A copy of the game: its name, what it does, and the base of the one its
     broadcasts go to besides itself, if any."""
@@ -108,7 +87,7 @@ class Copy:
         self.on_windows = args.windows or (args.mixed and name not in ("client", "join-host"))
 
     def start(self, programs, wine):
-        """Starts the copy in a new folder of its own. PROGRAMS: what build returns. WINE: Wine's command and what the
+        """Starts the copy in a new folder of its own. PROGRAMS: what whole_game.build_for_systems returns. WINE: Wine's command and what the
         child does first (whole_game.wine_command), or None when no copy runs under Wine."""
         os.makedirs(self.folder)
         env = whole_game.copy_environment(self.folder, JOIN_FRAME)
@@ -159,7 +138,7 @@ def the_copies(args, work):
 
 def run(args, work, step):
     """Builds the programs and runs the copies: whether every check of every one passes."""
-    programs, wine = build(args, work, step), None
+    programs, wine = whole_game.build_for_systems(args, SOURCE, work, step), None
     if programs is None:
         return False
     if True in programs:

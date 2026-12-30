@@ -12,7 +12,7 @@
 
 struct states_held
 {
-	unsigned short buttons;
+	unsigned short buttons;	/* STATES_CROUCH: the left stick pressed in; STATES_ZOOM: the right one */
 	unsigned char analog[8];	/* A, B, X, Y, black, white, the left and the right trigger */
 	short left_x, left_y, right_x, right_y;
 };
@@ -29,10 +29,9 @@ static unsigned states_second_seed(unsigned tick, unsigned part)
 }
 
 /* What the gamepad in a port (from 0) holds on a tick. The tick is the first column of states.cpp's lines, which has
-   100,000
-   more for each beginning of a level. presses has places in analog, the right trigger four times so that it
-   comes most often, and -1 for a button that is no analog one: STATES_CROUCH or STATES_ZOOM. The right stick, which turns
-   the view, has one of eight positions across and one of eight up or down. */
+   100,000 more for each beginning of a level. presses has places in analog, the right trigger four times so that it comes
+   most often, and -1 for a button that is no analog one but a bit of buttons: STATES_CROUCH or STATES_ZOOM. The right
+   stick, which turns the view, has one of eight positions across and one of eight up or down. */
 static struct states_held states_hold(unsigned tick, unsigned port)
 {
 	static const short walks[10][2] = {{0, 32767}, {0, 32767}, {0, 32767}, {23000, 23000}, {-23000, 23000}, {32767, 0},

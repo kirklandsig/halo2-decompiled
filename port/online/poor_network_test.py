@@ -70,9 +70,10 @@ import private_network                             # noqa: E402
 import whole_game                                  # noqa: E402
 from network_away_test import WALKS                # noqa: E402
 
-NAMES = ("host", "client") + tuple("client%d" % k for k in range(2, 16))
-ADDRESS = "203.0.113.%d"                          # 11 and up
-HOME = "198.51.100.%d"                            # in_homes: 11 and up, a home's own network, the same in each
+NAMES = tuple(whole_game.copy_name(number) for number in range(16))
+ADDRESS = "203.0.113.%d"
+FIRST_PLACE = 11                                  # the last number of the first PC's address; the others follow it
+HOME = "198.51.100.%d"                            # in_homes: the same last numbers in a home's own network, which is the same in each
 VPN_MOST = 1280                                   # and the longest datagram their VPN carries
 START_SECONDS = 150                               # from the start to the map, at most
 END_SECONDS = 150                                 # from the last frame in the map to the end
@@ -90,6 +91,12 @@ SO_TIMESTAMPNS = 35                               # when the system had the fram
 PACKET_OUTGOING = 4                               # our own
 IPV4, ARP = b"\x08\x00", b"\x08\x06"
 UDP = 17
+# the places in a frame: whom it is for (the lowest bit of its first byte: everybody), who sent it, and what it carries
+FOR_WHOM, FROM_WHOM, CARRIES = slice(0, 6), slice(6, 12), slice(12, 14)
+# in a frame with an IP packet: its header, whose first byte has in the low half its length in words of four bytes, the two
+# bytes that have a piece's place in the whole (PIECE_PLACE, 0 in the first), and what the packet carries
+IP_HEADER, PIECE, PIECE_PLACE, IP_CARRIES = 14, slice(20, 22), 0x1fff, 23
+UDP_SIZE, UDP_SUM, UDP_HEADER = 4, 6, 8           # in the UDP header, of 8 bytes: its size and its check sum, two bytes each
 
 
 class Relay:
@@ -103,7 +110,7 @@ class Relay:
         self.ends = {name: s for s, name in self.cards.items()}
         self.far = args.far.split(",") if args.far else names
         self.dice = random.Random(args.seed)
-        self.homes = {}                           # a card's hardware address: whose it is
+        self.owners = {}                          # {a card's hardware address: whose it is}
         # a way is a pair of names: the copy that a frame comes from and the one it goes to
         self.waiting = []                         # (when it is due, its number, its way, the frame, whether it is a datagram)
         self.last = {}                            # for each way: when its last frame is due, which no later one overtakes
@@ -111,7 +118,7 @@ class Relay:
         self.newest = {}                          # for each way: the number of the newest frame handed on
         self.late = []
         self.done = {"came": 0, "handed on": 0, "lost": 0, "held back": 0, "overtaken": 0}
-        self.seconds = {name: {} for name in names}     # for each card and second: datagrams, their bytes, broadcasts, the longest of those
+        self.seconds = {name: {} for name in names}     # for each card and second: how many datagrams, and their bytes
 
     @staticmethod
     def open_card(name):
@@ -159,27 +166,24 @@ class Relay:
                 if level == socket.SOL_SOCKET and kind == SO_TIMESTAMPNS:
                     whole, part = struct.unpack("ll", data[:struct.calcsize("ll")])
                     came = whole + part / 1e9
-            if frame[12:14] in (IPV4, ARP):       # and not the system's own talk of other kinds
+            if frame[CARRIES] in (IPV4, ARP):     # and not the system's own talk of other kinds
                 self.take(self.cards[s], came, frame)
 
     def take(self, source, came, frame):
-        """A frame that came from a card: counted, and on its way to whom it is for."""
-        self.homes[frame[6:12]] = source
-        everybody = frame[0] & 1
-        datagram = frame[12:14] == IPV4 and frame[23] == UDP
+        """Counts a frame that came from the card of SOURCE and sends it on its way to whom it is for."""
+        self.owners[frame[FROM_WHOM]] = source
+        everybody = frame[FOR_WHOM][0] & 1
+        datagram = frame[CARRIES] == IPV4 and frame[IP_CARRIES] == UDP
         # (of one that is sent in pieces the first has the header, and the others are data from there on)
-        if datagram and not struct.unpack("!H", frame[20:22])[0] & 0x1fff:
-            at = 14 + (frame[14] & 15) * 4
-            size = struct.unpack("!H", frame[at + 4:at + 6])[0] - 8
+        if datagram and not struct.unpack("!H", frame[PIECE])[0] & PIECE_PLACE:
+            udp = IP_HEADER + (frame[IP_HEADER] & 15) * 4
+            size, = struct.unpack_from("!H", frame, udp + UDP_SIZE)
             # no check sum: the system leaves it to the card, and there is none
-            frame = frame[:at + 6] + b"\0\0" + frame[at + 8:]
-            row = self.seconds[source].setdefault(int(came), [0, 0, 0, 0])
+            frame = frame[:udp + UDP_SUM] + b"\0\0" + frame[udp + UDP_SUM + 2:]
+            row = self.seconds[source].setdefault(int(came), [0, 0])
             row[0] += 1
-            row[1] += size
-            if everybody:
-                row[2] += 1
-                row[3] = max(row[3], size)
-        for name in self.names if everybody else [self.homes.get(frame[0:6])]:
+            row[1] += size - UDP_HEADER
+        for name in self.names if everybody else [self.owners.get(frame[FOR_WHOM])]:
             if name is not None and name != source:
                 self.send((source, name), came, frame, datagram)
 
@@ -268,7 +272,9 @@ def apart(mine, theirs, shift=0):
 
 def behind(mine, theirs):
     """By how many ms one copy's picture of a player follows the other's (less
-    than 0: is ahead of it), and what is left between the two then."""
+    than 0: is ahead of it), and how far apart the two are then, at 95 of 100
+    samples. It is the shift with the smallest mean distance, of every 50 ms
+    from 600 ahead to 600 behind and then of every 10 ms round the best."""
     def left(shift):
         d = apart(mine, theirs, shift)
         return sum(d) / len(d) if d else 1e9
@@ -286,15 +292,18 @@ def in_homes(number, count):
     each other PC's, and no broadcast. The homes' own networks look alike."""
     return "; ".join(["ip link add home0 type dummy; ip addr add %s/24 brd + dev home0; ip link set home0 up; "
                       "ip route add default dev home0; ip addr add %s/32 dev card0; ip link set card0 mtu %d up" % (
-                          HOME % (11 + number), ADDRESS % (11 + number), VPN_MOST)] +
-                     ["ip route add %s/32 dev card0" % (ADDRESS % (11 + other)) for other in range(count) if other != number])
+                          HOME % (FIRST_PLACE + number), ADDRESS % (FIRST_PLACE + number), VPN_MOST)] +
+                     ["ip route add %s/32 dev card0" % (ADDRESS % (FIRST_PLACE + other)) for other in range(count) if other != number])
 
 
 def network(args, names, work, run, vpn=False):
-    """A network for each of the names, the relay between them (args.delay,
-    spread, loss, swap and seed), and run() with each one's holder and the
-    relay's process; the relay's account in work/relay.json. With vpn each
-    name is at a home of its own (in_homes)."""
+    """Makes a network for each of the names, starts the relay between them
+    (args.delay, spread, loss, swap, seed and far), calls run(holders, between)
+    and returns what it returns, the exit status. HOLDERS: {name: the process
+    that holds its network} (private_network.start); BETWEEN: the relay's
+    process, which writes its account to work/relay.json at its end. With vpn
+    each name is at a home of its own (in_homes). The networks end with run,
+    and so does the relay if it still goes."""
     private_network.sh("ip link set lo up")
     holders, between = {}, None
     try:
@@ -304,7 +313,7 @@ def network(args, names, work, run, vpn=False):
                     % (name, name, name, name, holders[name].pid))
             private_network.sh("ip link set %s-card name card0; " % name + (
                 in_homes(number, len(names)) if vpn else
-                "ip addr add %s/26 brd 203.0.113.63 dev card0; ip link set card0 up" % (ADDRESS % (11 + number))), holders[name])
+                "ip addr add %s/26 brd 203.0.113.63 dev card0; ip link set card0 up" % (ADDRESS % (FIRST_PLACE + number))), holders[name])
         between = subprocess.Popen(
             [sys.executable, os.path.abspath(__file__), "--relay", os.path.join(work, "relay.json"), "--copies", str(len(names)),
              "--delay", str(args.delay), "--spread", str(args.spread), "--loss", str(args.loss), "--swap", str(args.swap)] +
@@ -353,14 +362,9 @@ def play(args, program, work, names, holders, between):
     os.makedirs(exchange)
     copies = []
     for number, name in enumerate(names):
-        folder = os.path.join(work, name)
-        os.makedirs(folder)
-        env = whole_game.copy_environment(folder, "HALO2_PORT_XBE", "PORT_ONLINE_TRACE_PACKETS")
-        env.update(HALO2_PORT_DRIVE_D=os.path.abspath(args.drive_d), PORT_ONLINE_TRACE="1",
-                   PORT_TEST_MAP_SECONDS=str(args.map_seconds), PORT_TEST_MEMBERS=str(len(names)), PORT_TEST_SECOND_GAME="0",
-                   PORT_TEST_TIME_LIMIT="0", PORT_TEST_KEEP_SAMPLES="1", PORT_TEST_CLIENT=str(number))
-        words = ["host", exchange, "0", args.map] if name == "host" else ["client", exchange]
-        copies.append((name, folder, whole_game.start_copy(private_network.enter(holders[name]) + [program] + words, folder, env)))
+        folder, copy = whole_game.start_in_network(args, program, work, number, len(names), holders[name],
+                                                   "PORT_ONLINE_TRACE_PACKETS", PORT_TEST_KEEP_SAMPLES="1")
+        copies.append((name, folder, copy))
 
     def running():
         return all(p.poll() is None for _, _, p in copies)
@@ -380,13 +384,11 @@ def play(args, program, work, names, holders, between):
     for name, folder, copy in copies:
         code = whole_game.end_of(copy, limit - time.monotonic())
         text = texts[name] = whole_game.output_of(folder)
-        starts, stops = (text.count("port online: call %s " % call) for call in ("XOnlineStartup", "XOnlineCleanup"))
-        checks = [l for l in text.splitlines() if l.endswith("checks pass")]
-        failed = [l for l in text.splitlines() if l.startswith("FAIL")]
+        checks, failed, starts, stops = whole_game.ending_of(text)
         judged = [l for l in failed if not any(w in l for w in WALKS)]
         whole = bool(checks) and code in (0, 1) and not judged and starts == 1 and stops == 0
         good = good and whole
-        print("  %s: %s%s%s" % (name, checks[-1].split(") ", 1)[-1] if checks else "no end, exit %s: %s" % (code, text.strip()[-400:]),
+        print("  %s: %s%s%s" % (name, checks.split(") ", 1)[-1] if checks else "no end, exit %s: %s" % (code, text.strip()[-400:]),
                                 "" if starts == 1 and stops == 0 else "; the transport started %d time(s) and stopped %d" % (starts, stops),
                                 "; the walks differ in %d" % (len(failed) - len(judged)) if len(failed) > len(judged) else ""))
         for line in judged:

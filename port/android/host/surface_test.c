@@ -37,13 +37,15 @@ int ANativeWindow_setFrameRate(ANativeWindow *window, float rate, int8_t compati
 	return 0;
 }
 
-static int late_driver_lines;
+static int late_driver_lines, reject_submit;
 int __android_log_print(int priority, const char *tag, const char *format, ...)
 {
 	(void)priority;
 	(void)tag;
 	if (strstr(format, "has not finished a frame"))
 		return ++late_driver_lines;
+	if (reject_submit)
+		return 0;
 	va_list args;
 	va_start(args, format);
 	int size = vfprintf(stderr, format, args);
@@ -53,6 +55,11 @@ int __android_log_print(int priority, const char *tag, const char *format, ...)
 
 void port_surface_error(const char *what, int code)
 {
+	if (reject_submit && !strcmp(what, "vkQueueSubmit") && code == VK_ERROR_OUT_OF_DEVICE_MEMORY)
+	{
+		reject_submit = 0;
+		return;
+	}
 	fprintf(stderr, "surface error %s (%d)\n", what, code);
 	abort();
 }
@@ -60,23 +67,36 @@ void port_surface_error(const char *what, int code)
 /* Advance a test clock by distinct amounts inside the four driver calls.
    A timed-out frame must end the sequence before submission. */
 static uint64_t clock_ns;
-static unsigned step;
+static enum { BEFORE_FRAME, AFTER_FENCE, AFTER_ACQUIRE, AFTER_SUBMIT, AFTER_PRESENT } step;
+enum { FENCE_NS = 2, ACQUIRE_NS = 3, SUBMIT_NS = 5, PRESENT_NS = 7 };
 static VkSemaphore acquired_signal, ready_signal;
-static VkFence upload_fence;
+static VkFence upload_fence, unsubmitted;
 static VkResult submit_frame(VkQueue queue, uint32_t count, const VkSubmitInfo *info, VkFence done)
 {
-	assert(step == 2 && count == 1 && info->commandBufferCount == 1 && done == upload_fence);
+	assert(step == AFTER_ACQUIRE && count == 1 && info->commandBufferCount == 1 && done == upload_fence);
 	assert(info->waitSemaphoreCount == 1 && *info->pWaitSemaphores == acquired_signal);
 	assert(*info->pWaitDstStageMask == VK_PIPELINE_STAGE_TRANSFER_BIT && info->signalSemaphoreCount == 1);
 	ready_signal = *info->pSignalSemaphores;
-	clock_ns += 5;
-	step++;
+	clock_ns += SUBMIT_NS;
+	step = AFTER_SUBMIT;
+	if (reject_submit)
+	{
+		unsubmitted = done;
+		return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+	}
 	return vkQueueSubmit(queue, count, info, done);
 }
 
 /* A driver that keeps the frames it was given. */
-static int keeps_frames;
-static VkFence unsubmitted, late_fence;
+static int keeps_frames, keep_presented_frame;
+static VkFence late_fence;
+
+static VkResult wait_idle(VkDevice device)
+{
+	assert(!keeps_frames && !late_fence); /* This wait would never return. */
+	return vkDeviceWaitIdle(device);
+}
+
 /* Checks the fence wait against the app's pause limit and simulates a timeout when the driver keeps frames. */
 static VkResult wait_for_frames(VkDevice device, uint32_t count, const VkFence *fences, VkBool32 all, uint64_t timeout)
 {
@@ -90,8 +110,8 @@ static VkResult wait_for_frames(VkDevice device, uint32_t count, const VkFence *
 	if (count == 1)
 	{
 		upload_fence = *fences;
-		step = 1;
-		clock_ns += 2;
+		step = AFTER_FENCE;
+		clock_ns += FENCE_NS;
 	}
 	return keeps_frames ? VK_TIMEOUT : vkWaitForFences(device, count, fences, all, timeout);
 }
@@ -203,9 +223,9 @@ static int fail_once;
 static VkResult acquire(VkDevice device, VkSwapchainKHR chain, uint64_t timeout, VkSemaphore semaphore,
 	VkFence fence, uint32_t *index)
 {
-	assert(step == 1 && timeout == 50000000 && !fence);
-	step++;
-	clock_ns += 3;
+	assert(step == AFTER_FENCE && timeout == 50000000 && !fence);
+	step = AFTER_ACQUIRE;
+	clock_ns += ACQUIRE_NS;
 	acquired_signal = semaphore;
 	if (acquire_error != VK_SUCCESS)
 	{
@@ -222,13 +242,14 @@ static VkResult acquire(VkDevice device, VkSwapchainKHR chain, uint64_t timeout,
 
 static VkResult show_frame(VkQueue queue, const VkPresentInfoKHR *info)
 {
-	assert(step == 3 && info->swapchainCount == 1 && *info->pImageIndices == acquired);
+	assert(step == AFTER_SUBMIT && info->swapchainCount == 1 && *info->pImageIndices == acquired);
 	assert(info->waitSemaphoreCount == 1 && *info->pWaitSemaphores == ready_signal);
-	step++;
-	clock_ns += 7;
+	step = AFTER_PRESENT;
+	clock_ns += PRESENT_NS;
 	VkResult result = vkQueuePresentKHR(queue, info);
 	if (present_error)
 	{
+		keeps_frames = keep_presented_frame;
 		result = present_error;
 		present_error = VK_SUCCESS;
 	}
@@ -245,6 +266,7 @@ static VkResult finish(VkCommandBuffer commands);
 #define vkAcquireNextImageKHR acquire
 #define vkEndCommandBuffer finish
 #define vkWaitForFences wait_for_frames
+#define vkDeviceWaitIdle wait_idle
 #define port_monotonic_ns() clock_ns
 #define vkQueueSubmit submit_frame
 #define vkQueuePresentKHR show_frame
@@ -253,6 +275,7 @@ static VkResult finish(VkCommandBuffer commands);
 #undef vkQueueSubmit
 #undef port_monotonic_ns
 #undef vkWaitForFences
+#undef vkDeviceWaitIdle
 #undef vkGetPhysicalDeviceSurfaceFormatsKHR
 #undef vkGetPhysicalDeviceSurfaceSupportKHR
 #undef vkCreateSwapchainKHR
@@ -261,6 +284,40 @@ static VkResult finish(VkCommandBuffer commands);
 #undef vkEndCommandBuffer
 
 static VkBuffer readback;
+static VkDeviceMemory capture_memory;
+
+static unsigned capture_bytes(void)
+{
+	return FRAME_PIXEL_BYTES * view.extent.width * view.extent.height;
+}
+
+static void begin_capture(void)
+{
+	VkBufferCreateInfo buffer = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+		.size = capture_bytes(), .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT};
+	VkMemoryRequirements need;
+	assert(!vkCreateBuffer(view.device, &buffer, NULL, &readback));
+	vkGetBufferMemoryRequirements(view.device, readback, &need);
+	assert(allocate(need, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+		&capture_memory, NULL));
+	assert(!vkBindBufferMemory(view.device, readback, capture_memory, 0));
+}
+
+static void *map_capture(void)
+{
+	void *mapped;
+	assert(!vkMapMemory(view.device, capture_memory, 0, VK_WHOLE_SIZE, 0, &mapped));
+	return mapped;
+}
+
+static void end_capture(void)
+{
+	vkUnmapMemory(view.device, capture_memory);
+	vkDestroyBuffer(view.device, readback, NULL);
+	readback = VK_NULL_HANDLE;
+	vkFreeMemory(view.device, capture_memory, NULL);
+}
+
 static void copy_swapchain(VkCommandBuffer commands)
 {
 	if (readback)
@@ -316,8 +373,7 @@ static void picture(unsigned width, unsigned height, int filter, int corrected)
 	/* Pad each source row so a copy that ignores pitch changes the picture. */
 	unsigned pitch = FRAME_PIXEL_BYTES * width + 7;
 	unsigned surface_pitch = FRAME_PIXEL_BYTES * surface_width;
-	unsigned surface_bytes = surface_pitch * surface_height;
-	unsigned char *pixels = malloc(pitch * height), *reference = malloc(surface_bytes);
+	unsigned char *pixels = malloc(pitch * height), *reference = malloc(capture_bytes());
 	assert(pixels && reference);
 	uint32_t seed = 1234567 + filter;
 	for (unsigned i = 0; i < pitch * height; i++)
@@ -326,16 +382,7 @@ static void picture(unsigned width, unsigned height, int filter, int corrected)
 		pixels[i] = seed >> 24;
 	}
 
-	VkBufferCreateInfo buffer = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-		.size = surface_bytes, .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT};
-	VkMemoryRequirements need;
-	VkDeviceMemory memory;
-	assert(!vkCreateBuffer(view.device, &buffer, NULL, &readback));
-	vkGetBufferMemoryRequirements(view.device, readback, &need);
-	assert(allocate(need, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-		&memory, NULL));
-	assert(!vkBindBufferMemory(view.device, readback, memory, 0));
-
+	begin_capture();
 	struct port_window_picture p, expected;
 	port_window_view.filter = filter;
 	const char *name = port_window_filter_name();
@@ -353,8 +400,9 @@ static void picture(unsigned width, unsigned height, int filter, int corrected)
 	window_state.backend = &port_window_library_backend;
 	assert(port_window_show_frame(&frame, &p));
 	struct port_surface_times after = port_surface_times();
-	assert(step == 4 && after.fence - before.fence == 2 && after.acquire - before.acquire == 3 &&
-		after.submit - before.submit == 5 && after.present - before.present == 7);
+	assert(step == AFTER_PRESENT && after.fence - before.fence == FENCE_NS &&
+		after.acquire - before.acquire == ACQUIRE_NS &&
+		after.submit - before.submit == SUBMIT_NS && after.present - before.present == PRESENT_NS);
 	/* Reference order before fusion. Correct a padded copy before making
 	   pixels opaque and fitting them to the window. */
 	if (corrected)
@@ -375,18 +423,13 @@ static void picture(unsigned width, unsigned height, int filter, int corrected)
 	assert(!memcmp(&p, &expected, sizeof(p)));
 	port_window_draw(reference, surface_pitch, pixels, width, height, pitch, &expected);
 
-	void *mapped;
-	assert(!vkMapMemory(view.device, memory, 0, VK_WHOLE_SIZE, 0, &mapped));
-	int worst = compare(mapped, reference, &expected);
+	int worst = compare(map_capture(), reference, &expected);
 	int limit = filter == PORT_WINDOW_NEAREST ? 0 : 2;
 	printf("%s %s %s %ux%u in %ux%u at %u,%u %ux%u max error %d\n", worst <= limit ? "PASS" : "FAIL",
 		format == VK_FORMAT_R8G8B8A8_UNORM ? "RGBA" : "BGRA", name, width, height, surface_width, surface_height,
 		p.x, p.y, p.width, p.height, worst);
 	assert(worst <= limit);
-	vkUnmapMemory(view.device, memory);
-	vkDestroyBuffer(view.device, readback, NULL);
-	readback = VK_NULL_HANDLE;
-	vkFreeMemory(view.device, memory, NULL);
+	end_capture();
 	free(reference);
 	free(pixels);
 }
@@ -397,6 +440,40 @@ enum { small_width = 5, small_height = 3, small_pitch = FRAME_PIXEL_BYTES * smal
 static int show_small_frame(const unsigned char *pixels, struct port_window_picture *picture)
 {
 	return port_window_library_backend.show(pixels, small_width, small_height, small_pitch, picture);
+}
+
+/* Fail acquire while the previous upload is late, or fail present
+   while the driver still has the upload it just accepted. */
+static void check_late_upload(int at_present)
+{
+	ANativeWindow window = {96, 72};
+	unsigned char pixels[small_pitch * small_height] = {0};
+	struct port_window_picture p;
+	port_window(&window);
+	assert(show_small_frame(pixels, &p));
+	VkSwapchainKHR chain = view.chain;
+	if (at_present)
+	{
+		keep_presented_frame = 1;
+		present_error = VK_ERROR_SURFACE_LOST_KHR;
+	}
+	else
+	{
+		late_fence = upload_fence;
+		acquire_error = VK_ERROR_OUT_OF_DATE_KHR;
+	}
+	assert(!show_small_frame(pixels, &p));
+	assert(step == (at_present ? AFTER_PRESENT : AFTER_ACQUIRE));
+	acquire_error = VK_SUCCESS;
+	step = BEFORE_FRAME;
+	assert(!show_small_frame(pixels, &p) && step == BEFORE_FRAME);
+	assert(view.chain == chain && window.refs == 1 && window.surfaces == 1);
+	assert(!vkDeviceWaitIdle(view.device));
+	late_fence = VK_NULL_HANDLE;
+	keeps_frames = keep_presented_frame = 0;
+	assert(show_small_frame(pixels, &p) && window.hints == 2);
+	port_window(NULL);
+	assert(!window.refs && !window.surfaces);
 }
 
 static void check(int window_width, int window_height, unsigned width, unsigned height)
@@ -411,7 +488,8 @@ static void check(int window_width, int window_height, unsigned width, unsigned 
 	struct port_surface_times before = port_surface_times();
 	assert(!show_small_frame(small, &p));
 	struct port_surface_times after = port_surface_times();
-	assert(step == 2 && after.fence - before.fence == 2 && after.acquire - before.acquire == 3 &&
+	assert(step == AFTER_ACQUIRE && after.fence - before.fence == FENCE_NS &&
+		after.acquire - before.acquire == ACQUIRE_NS &&
 		after.submit == before.submit && after.present == before.present && view.next == 0);
 	acquire_error = VK_SUCCESS;
 	assert(window.hints == hints_after_open);
@@ -520,9 +598,9 @@ int main(void)
 	preferred = VK_FORMAT_B8G8R8A8_UNORM;
 	ANativeWindow gone = {-1, 72};
 	port_window(&gone);
-	unsigned char pixels[FRAME_PIXEL_BYTES] = {0};
+	unsigned char pixels[small_pitch * small_height] = {0};
 	struct port_window_picture place;
-	assert(!port_window_library_backend.show(pixels, 1, 1, sizeof(pixels), &place));
+	assert(!show_small_frame(pixels, &place));
 	assert(!view.device && gone.refs == 1);
 	port_window(NULL);
 	puts("PASS negative window width during detach");
@@ -535,6 +613,16 @@ int main(void)
 	assert(!view.device && !rotated.refs);
 	reject_chain = 0;
 	puts("PASS failed swapchain creation leaves no handle to destroy");
+	port_window(&rotated);
+	reject_submit = 1;
+	assert(!show_small_frame(pixels, &place));
+	assert(!reject_submit && unsubmitted && !view.device);
+	unsubmitted = VK_NULL_HANDLE;
+	port_window(NULL);
+	puts("PASS no wait on an upload fence after the queue refuses the submission");
+	check_late_upload(0);
+	check_late_upload(1);
+	puts("PASS a failed acquire or present keeps the surface until the upload finishes, then reopens it");
 	check(96, 72, 32, 24);
 	check(101, 159, 37, 23);
 	preferred = VK_FORMAT_R8G8B8A8_UNORM;

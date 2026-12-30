@@ -1,7 +1,8 @@
-/* model_detail_test.py supplies the game's detail switch in its two builds.
-   Keep the same camera for every picture so that only the choice of detail changes.
-   A wheel has 4, 8 or 16 sides. Its shadow uses the same mesh. The foreground
-   wheel stands for a first-person model and always has 16 sides. */
+/* Print the game's drawing rules for the view count in argv[1] and draw
+   one scene with those rules. model_detail_test.py supplies the game's
+   detail switch in model_detail_rules.h for both builds, with and without
+   the port's changes. With the camera fixed, the wheel and its shadow
+   share a mesh of 4, 8 or 16 sides. The foreground wheel always has 16. */
 #include "test_drawing.h"
 #include "base_definitions.h"
 #include "port_differences.h"

@@ -1,6 +1,12 @@
 /* Run the embedded game without changing the host process. link_arm.py
-   redirects the game's libc calls here. Its environment, streams and
-   mappings belong to one run and are released before the image goes. */
+   redirects the game's libc calls here. Those on threads are in
+   app_threads.c. Its environment, streams and mappings belong to one run
+   and are released before the image goes.
+   This file also keeps the end of the game's log for the host (note) and
+   the lines that are to stay (port_app_keep). Two headers are parts of it:
+   app_clock.h has the clocks and the pause, app_mappings.h the mappings.
+   Begin with port_image_start, the last function. It has the function game
+   run on a stack below 4 GB and then releases what the run leaves. */
 #define _GNU_SOURCE
 #include "app_internal.h"
 #include "app_calls.h"
@@ -45,8 +51,9 @@ static void keep_tail(const char *text, size_t size)
 
 #ifdef __ANDROID__
 #include <android/log.h>
-/* Bionic can deliver even one fprintf a field at a time. Keep the
-   unbuffered tail for readers, but give logcat a line per record. */
+/* Send text to logcat, a line per record. Bionic can deliver even one
+   fprintf a field at a time, so collect a line until it ends or fills the
+   buffer. The tail for readers stays unbuffered. */
 static void log_text(const char *text, int size)
 {
 	static char line[3800];
@@ -104,7 +111,8 @@ static void release_thread_key(void) {}
 #endif
 
 /* Keep the latest full lines on each subject for the player's report,
-   even after they scroll out of the log. */
+   even after they scroll out of the log. They also go to the host's log,
+   but not to the tail that keep_tail holds. */
 void port_app_keep(enum port_app_kept about, const char *text)
 {
 	struct port_kept_lines *kept = &session->kept;
@@ -135,8 +143,11 @@ void port_request_end(int status)
 int port_host_fault_stack(void) { return 0; }
 void port_host_interrupt(void) { port_request_end(0); }
 
-/* start.cpp registers the boundary after the static destructors.
-   Neither those destructors nor its process terminator should run. */
+/* Takes the place of on_exit. It registers nothing, returns 0 and notes
+   that main has begun: port_app_atexit keeps only the functions that come
+   after that. port/link/start.cpp makes this call first in main, when the
+   static destructors are registered, and passes the function that ends the
+   process. Neither those destructors nor that function should run. */
 int port_app_on_exit(void (*function)(int, void *), void *object)
 {
 	(void)function;
@@ -193,10 +204,12 @@ _Noreturn void port_app_exit(int status)
 	port_leave();
 }
 
+enum { PORT_APP_ABORTED = 134 };	/* the status of a process that abort ends */
+
 _Noreturn void port_app_abort(void)
 {
 	fprintf(port_app_stderr, "port app: abort in the game\n");
-	port_app_exit(134);
+	port_app_exit(PORT_APP_ABORTED);
 }
 
 unsigned port_app_word(uintptr_t address, const char *place)
@@ -204,7 +217,7 @@ unsigned port_app_word(uintptr_t address, const char *place)
 	if (address > UINT32_MAX)
 	{
 		fprintf(port_app_stderr, "port app: %s: address %#lx does not fit in four bytes\n", place, address);
-		port_app_exit(125);
+		port_app_exit(PORT_APP_FAILURE);
 	}
 	return address;
 }
@@ -261,7 +274,9 @@ int port_app_setenv(const char *name, const char *value, int replace)
 	return 0;
 }
 
-/* The directory list is the one libc allocation that port code frees
+/* Does what scandir64 does and puts the list and its entries into the
+   game's heap. Returns -1 with ENOMEM if they do not fit.
+   The directory list is the one libc allocation that port code frees
    element by element. Keep both halves of that contract in one heap. */
 int port_app_scandir64(const char *path, struct dirent64 ***out, int (*filter)(const struct dirent64 *),
 	int (*compare)(const struct dirent64 **, const struct dirent64 **))
@@ -294,8 +309,9 @@ int port_app_scandir64(const char *path, struct dirent64 ***out, int (*filter)(c
 	return count;
 }
 
-/* A FILE is opaque to the game. Its low record holds the native stream
-   at full width, including for the two formatted input calls. */
+/* What the game gets for a FILE, which is opaque to it. This low record
+   holds the native stream at full width. file must stay the first field:
+   port_values_fscanf (../runtime/print.h) reads it there. */
 struct stream
 {
 	FILE *file;
@@ -360,7 +376,9 @@ static void *game(void *unused)
 	uint32_t words[] = {PORT_APP_WORD(name), 0};
 	for (size_t i = 0; i < constructor_count; i++)
 		constructors[i](1, args, port_app_environ);
-	/* A native pointer store here would also clear the following
+	/* port/library/startup.c sets one text of the physics library.
+	   link_arm.py has it write to port_app_text and not to game_text.
+	   A native pointer store here would also clear the following
 	   game word. Transfer only the address, after the native initializers. */
 	if (port_app_text)
 		game_text = port_app_word((uintptr_t)port_app_text, "g_46fbf0");
@@ -381,7 +399,8 @@ void port_app_no_room(const char *what)
 	fprintf(port_app_stderr, "port app: no room for %s%s\n", what, map);
 }
 
-/* The settings below 4 GB, where the game can read them. */
+/* Copy the settings below 4 GB, where the game can read them. Return 0 if
+   there is no room for them. */
 static int copy_environment(char **settings)
 {
 	size_t n = 0;
@@ -405,7 +424,8 @@ static void close_files(void)
 	port_app_drives_close();
 }
 
-/* Whether the system has every mapping back. */
+/* Give every mapping back to the system. Return 0 at the first one that
+   cannot be released, and leave the rest. */
 static int release_mappings(void)
 {
 	while (maps)
@@ -419,13 +439,13 @@ static int release_mappings(void)
 
 int port_image_start(struct port_session *host, port_init *starts, size_t count)
 {
-	int result = 125;
+	int result = PORT_APP_FAILURE;
 	session = host;
 	constructors = starts;
 	constructor_count = count;
 	port_app_stderr = open_log();
 	if (!port_app_stderr)
-		return 125;
+		return PORT_APP_FAILURE;
 	setvbuf(port_app_stderr, NULL, _IONBF, 0);
 	if (copy_environment(host->settings))
 	{
@@ -436,7 +456,7 @@ int port_image_start(struct port_session *host, port_init *starts, size_t count)
 	}
 	release_thread_key();
 	if (!release_mappings())
-		result = 125;
+		result = PORT_APP_FAILURE;
 	fprintf(port_app_stderr, "port app: ended with status %d\n", result);
 	fclose(port_app_stderr);
 	pthread_mutex_lock(&host->lock);

@@ -16,7 +16,7 @@ upload. Filtering before the lookup would change the result at an edge.
 ## From the console's programs to Vulkan
 
 1. [graphics_program.c](../graphics_program.c) runs the game's vertex program on the host processor.
-   Vulkan uses a separate vertex shader shared by draws on the same shading path.
+   Vulkan's vertex shader takes the results from a buffer.
 2. [graphics_state.c](../graphics_state.c) saves the pixel program. [`port_pixel_begin`](../graphics_pixel.c)
    gathers the state for a draw.
 3. [`port_vk_key_of`](../vulkan/shaders.h) calls [`port_shader_key_of`](../graphics_shader_fragment.c)
@@ -40,8 +40,9 @@ The states that determine the shader and pipeline make up the draw's **shape**: 
 texture modes and kinds, the combiner words, the alpha test, the blend, the
 depth and stencil tests, the write mask. `graphics_shader_*.c` write the Vulkan
 shaders as SPIR-V instructions. There are two ways of shading, the exact one and
-[the lighter one](#the-lighter-way). Each has one vertex shader for all
-shapes. Draws of one shape share a pixel shader and a pipeline. What differs
+[the lighter one](#the-lighter-way). The exact way shares one vertex shader across
+all shapes. The lighter way builds both shaders from the same shape, whether
+a draw or a worker makes the pipeline. What differs
 from draw to draw (constants, fog color, texture sizes, clip planes) lies in
 a uniform slot of 1,024 bytes.
 
@@ -129,7 +130,34 @@ default to `own`. Indexed draws lost text and parts of panels on a Mali-G52.
 The cause is still unknown. The [app's try-out](../../android/docs/playing.md#finishing-triangles-on-the-graphics-chip)
 selects `chip`. Turning it off restores the device's choice.
 
-In `chip`, the low 27 bits name a 128-byte slot in the [current part](vulkan.md#passes-commands-and-waits).
+**What goes in a corner.** [`port_light_layout`](../graphics_shader_light.c)
+starts with position and lists the inputs that the compiled pixel program
+reads, in the order below. Skip an absent field entirely. Each row kept
+for a corner takes one vector of four floats, with a separate vector for
+each texture stage kept. The first vector is at byte zero of the record.
+
+| Field in order | When present | Four numbers |
+| --- | --- | --- |
+| Position | Always | Finished x, y, depth and w, or grid x, y, rounded depth and original w for `chip` to finish |
+| Color | No pixel program, or the program reads V0 | Red, green, blue, alpha |
+| Specular | The program reads V1 or the final V1 + R0 sum | Red, green, blue, alpha |
+| Texture 0 through 3 | A stage uses these coordinates for a sample, a register or a dot product | The four coordinates in their original order |
+| Fog | The program reads fog alpha and fog is enabled | Factor, zero, zero, zero |
+
+Fog RGB comes from a uniform. A flat texture uses u, v and q, including
+the **fourth** coordinate. A cube needs the first three. Keeping the whole
+vector lets both sides copy either kind in one operation. No other field
+occupies the spare lanes. For example, position and texture 2 alone take
+32 bytes. Texture 2 starts at byte 16 and still goes to shader location 4.
+
+The writer and the ring use 16 times the vector count as their step.
+The vertex shader reads binding 5 at the corner number times that count,
+in vectors. When the step changes, the next draw starts at a multiple
+of its own step from the start of the part. The pixel key already fixes
+the list, so matching draws can still join. The key's `light` field holds
+the layout's version, and a saved shape with another version is skipped.
+
+In `chip`, the low 27 bits name a corner in the [current part](vulkan.md#passes-commands-and-waits).
 The processor compares the triangle's three w values once. Bits 27 through 30
 say to use the vertex's own w, put the triangle outside the window, use the
 farthest depth, or take an already finished corner (`vulkan/light_numbers.h`).
@@ -137,16 +165,16 @@ The sign bit stays clear. Equal w values or any w that fails the positive
 test give all three corners a w of 1.
 
 For depth on w the processor divides 1 by the depth word four vertices at
-a time and stores the result just after fog. A shader division may round
+a time and stores the result in z. A shader division may round
 differently. The vertex shader scales x and y, then multiplies x, y and
 depth by the chosen w. The products have `NoContraction` and position has
 `Invariant` so a later pass can test depth for equality. Colors, texture
-coordinates and fog pass through. The three lanes after fog go back to zero.
+coordinates and fog pass through.
 
 A far cut can give one or two triangles. `port_vk_light_alone` writes
 their finished corners in the same buffer. It also handles depth on z,
 which needs the triangle's plane, and triangles already written out in full.
-See [the work per triangle and per vertex](slow_frames.md#finishing-corners).
+See [what the corners cost in a picture](slow_frames.md#finishing-corners).
 
 To round a color halfway between two steps down, the shader subtracts
 1/1,024 of a step from its result (`PORT_RASTER_NUDGE`), as in the exact way.

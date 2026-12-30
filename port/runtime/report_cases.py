@@ -291,10 +291,10 @@ def unproved():
         for kind in NEVER:
             pairs = kind.lines + (kind.windows if windows else kind.linux)
             for word in kind.secrets:
-                everywhere = any(word.lower() in line.lower() for other in NEVER for line, _ in other.lines + other.windows + other.linux)
+                in_a_line = any(word.lower() in line.lower() for other in NEVER for line, _ in other.lines + other.windows + other.linux)
                 if any(word.lower() in want.lower() for _, want in cases(windows)):
                     wrong.append("%s: an answer has %r" % (kind.what, word))
-                if not everywhere and word.lower() not in repr(GAME_BYTES).lower():
+                if not in_a_line and word.lower() not in repr(GAME_BYTES).lower():
                     wrong.append("%s: no line has %r" % (kind.what, word))
             if not any(word.lower() in line.lower() for word in kind.secrets for line, _ in pairs):
                 wrong.append("%s: no line for %s" % (kind.what, "Windows" if windows else "Linux"))
@@ -365,17 +365,17 @@ def section(text, title):
     return m.group(1) if m else None
 
 
-def problems(text, windows, places, more_secrets=(), log="The last game"):
+def problems(text, windows, places, more_secrets=()):
     """Return what is wrong with a report, as texts: an empty list when nothing
-    is. The log it was made from had lines(windows, places). The part whose
-    title begins with log must have their answers in the same order. Without
-    that part nothing else is looked at. No part may hold a secret of NEVER or
-    one of more_secrets, and the five parts named below must be there. What
-    unproved() finds is in the list too."""
+    is. The log it was made from had lines(windows, places). The part "The last
+    game" must have their answers in the same order. Without that part nothing
+    else is looked at. No part may hold a secret of NEVER or one of
+    more_secrets, and the five parts named below must be there. What unproved()
+    finds is in the list too."""
     wrong = unproved()
-    part = section(text, log)
+    part = section(text, "The last game")
     if part is None:
-        return ["the report has no part \"%s\"" % log]
+        return ["the report has no part \"The last game\""]
     got = part.splitlines()
     at = 0
     for line, want in lines(windows, places):
@@ -404,7 +404,7 @@ def same_texts(header, script):
     wrong = []
     c_text = lambda name: "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', re.search(r"#define %s \\\n((?:\t.*\n)+)" % name, header).group(1)))
     head = c_text("REPORT_HEAD").replace("\\n", "\n")
-    if 'put_file "' + head not in script:
+    if 'print_line "' + head not in script:
         wrong.append("the head of the file is not the same on both systems")
     words = re.search(r'^plain_words="((?:[^"\\]|\\\n)*)"', script, re.M)
     if not words or words.group(1).replace("\\\n", "").split() != c_text("REPORT_PLAIN_WORDS").split():

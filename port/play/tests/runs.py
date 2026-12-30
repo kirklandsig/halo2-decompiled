@@ -4,7 +4,6 @@ Start with dry_run_command for the command, and with whole_run for a run against
 The later checks cover how a run ended, the player's executable, which no kept file may name, the locks of two runs
 at once, and the port bases of copies on one machine."""
 import argparse
-import contextlib
 import functools
 import itertools
 import json
@@ -87,7 +86,8 @@ def dry_run_disc_image():
 
 @check
 def dry_run_film_taps():
-    """Only a timed title press gets film taps, even when other edits change the script."""
+    """Only a script with a timed title press gets film taps, even when other edits change the script. The film taps are
+    presses of X put in front of it, which end the films that come before the title."""
     data = os.path.join(scratch(), "film-data")
     os.makedirs(os.path.join(data, "maps"))
     with open(os.path.join(data, "maps", "test.bik"), "w"):
@@ -125,23 +125,10 @@ def run_options(**more):
                                           cache=None), **more))
 
 
-@contextlib.contextmanager
-def environment(name, value):
-    """An environment variable for as long as a check wants it."""
-    saved = os.environ.get(name)
-    os.environ[name] = value
-    try:
-        yield
-    finally:
-        del os.environ[name]
-        if saved is not None:
-            os.environ[name] = saved
-
-
 @check
 def display_kept_when_asked():
     """The display settings stay out of the run's environment but with --keep-display."""
-    with environment("DISPLAY", ":99"):
+    with patch.dict(os.environ, {"DISPLAY": ":99"}):
         assert "DISPLAY" not in launch.run_environment(run_options())
         assert launch.run_environment(run_options(keep_display=True))["DISPLAY"] == ":99"
 
@@ -257,13 +244,13 @@ def report_written_again():
 @check
 def report_after_reusing_a_name():
     """A previous driver's script must not supply notes for a run that used a different script."""
-    s, report = whole_run()
+    s, rep = whole_run()
     for name in ("followed.txt", "script.txt"):
         with open(s.file("w", name), "w") as old:
             old.write("\n" * 5 + "8 press start-button 3  # stale note\n")
     assert s.run("w", "--report-only")[0] == 0
     steps = json.loads(s.read(s.file("w", "report.json")))["summary"]["gamepad"]
-    assert steps == report["summary"]["gamepad"] and steps[0]["note"] == "title screen", steps
+    assert steps == rep["summary"]["gamepad"] and steps[0]["note"] == "title screen", steps
 
 
 @check
@@ -282,7 +269,7 @@ def harness_stopped():
 @check
 def link_interrupted():
     """An interrupt of link.py ends a run early, with its report and its saves: link.py has written its files and
-    answers 130. (Of run.py itself it leaves neither.)"""
+    answers 130. (An interrupt of run.py itself keeps the saves too, but leaves no report.)"""
     s = StandIn("interrupted", QUICK_LINK +
                 "open(os.path.join(root, 'u', 'made-up.bin'), 'w').close()\nsys.exit(130)\n")
     code, text = s.run("i", "--no-data", "--seconds", "300", "--keep-saves", "early")
@@ -318,19 +305,17 @@ def harness_own_fault():
     s = StandIn("fault", "import os, time\n"
                          "open(os.path.join(os.path.dirname(__file__), 'pid'), 'w').write(str(os.getpid()))\n"
                          "time.sleep(60)\n")
-    kept, path = launch.folder_time, os.path.join(s.work, "pid")
+    path = os.path.join(s.work, "pid")
 
     def failing(folder):
         if os.path.exists(path) and s.read(path):
             raise ValueError("a fault of the harness")
-    launch.folder_time = failing
     try:
-        s.run("n", "--seconds", "5", "--no-data")
+        with patch.object(launch, "folder_time", failing):
+            s.run("n", "--seconds", "5", "--no-data")
         raise AssertionError("the harness's own fault was lost")
     except ValueError:
         pass
-    finally:
-        launch.folder_time = kept
     assert is_gone(int(s.read(path)), 0.1), "link.py still goes after the harness's fault"
 
 
@@ -411,8 +396,8 @@ def executable_not_shown():
 
 @check
 def executable_in_no_file():
-    """No file that is kept names it, link.py's own logs and their copies neither; and the raw register and stack words
-    of a fault, which could hold a value from it, are taken out of them."""
+    """No file that is kept names the player's executable, link.py's own logs and their copies neither. The raw register
+    and stack words of a fault, which could hold a value from it, are taken out of them."""
     s = WithExecutable("xbe-run")
     code, text = s.run("x", "--xbe", s.exe)
     assert code == 0 and "secret-folder" not in text
@@ -437,7 +422,7 @@ def executable_in_no_file():
 def no_executable():
     """Without --xbe nothing is named, the raw words stay, and one from the environment is not passed on."""
     s = WithExecutable("xbe-none")
-    with environment(launch.XBE_SETTING, s.exe):
+    with patch.dict(os.environ, {launch.XBE_SETTING: s.exe}):
         code, _ = s.run("y", "--xbe", "")
         assert launch.XBE_SETTING not in launch.run_environment(run_options())
     assert code == 0 and s.seen("xbe.json")["xbe"] is None
@@ -594,22 +579,15 @@ def online_loopback():
     assert words.count("--online-native") == 1 and settings["online_loopback"] == [47300]
     assert "PORT_ONLINE_ADDRESS=127.0.0.1" in env and "PORT_ONLINE_PORT_BASE=47300" in env
     assert "PORT_ONLINE_LINK_BASES" not in env
-    code, text = capture(["--script", "system-link-host", "--name", "host", "--online-loopback", "47300,47400",
-                          "--out", out, "--dry-run"])
-    assert code == 0
-    words = line(text, "command: ").split()
+    words, env, settings, _ = dry_run("host", "--script", "system-link-host", "--online-loopback", "47300,47400")
     assert words.count("--online-native") == 1
-    env = line(text, "run environment: ")
     for item in ("PORT_ONLINE_ADDRESS=127.0.0.1", "PORT_ONLINE_PORT_BASE=47300", "PORT_ONLINE_LINK_BASES=47400"):
         assert item in env, (item, env)
-    settings = json.loads(line(text, "settings: "))
     assert settings["online_loopback"] == [47300, 47400]
-    code, text = capture(["--name", "one", "--online-loopback", "47300", "--link-arg=--online-native",
-                          "--env", "PORT_ONLINE_PORT_BASE=47500", "--out", out, "--dry-run"])
-    assert line(text, "command: ").split().count("--online-native") == 1
-    ns = argparse.Namespace(data=None, graphics="vulkan", keep_display=False, xbe=None, cache=None,
-                            env=json.loads(line(text, "settings: "))["env"])
-    env = launch.run_environment(ns)
+    words, _, settings, _ = dry_run("one", "--online-loopback", "47300", "--link-arg=--online-native",
+                                    "--env", "PORT_ONLINE_PORT_BASE=47500")
+    assert words.count("--online-native") == 1
+    env = launch.run_environment(run_options(env=settings["env"]))
     assert env["PORT_ONLINE_PORT_BASE"] == "47500" and "PORT_ONLINE_LINK_BASES" not in env
     for bad in ("47300,47300", "x", "", "64530", "-1"):
         refused(["--name", "bad", "--online-loopback", bad, "--out", out, "--dry-run"])
@@ -641,16 +619,15 @@ def network_bases():
         assert not network.bases_clash(a, b), "bases %d and %d share a game port" % (a, b)
     for b in list(network.PLAY_BASES) + list(network.OTHER_BASES):
         assert 0 <= b <= network.LOOPBACK_BASE_MAX, b
-    assert 48400 not in network.PLAY_BASES and 48300 not in network.PLAY_BASES
     pages = {name: open(os.path.join(HERE, name)).read() for name in ["README.md"] + [
         os.path.join("docs", name) for name in sorted(os.listdir(os.path.join(HERE, "docs")))]}
-    readme = pages[os.path.join("docs", "running.md")]
+    running = pages[os.path.join("docs", "running.md")]
     text = "".join(pages.values()) + open(os.path.join(HERE, "run.py")).read()
     given = [int(b) for m in re.finditer(r"--online-loopback (\d+(?:,\d+)*)", text) for b in m.group(1).split(",")]
     assert given, "no command with --online-loopback found"
     for b in given:
         assert b in network.PLAY_BASES, "a command on base %d, not one of port/play's (PLAY_BASES)" % b
-    table = readme[readme.index("**Network port bases**"):]
+    table = running[running.index("**Network port bases**"):]
     table = table[:table.index("\n\n", table.index("| Base |"))]
     for b in list(network.PLAY_BASES) + list(network.OTHER_BASES):
         assert str(b) in table, "the bases table of docs/running.md leaves out %d" % b

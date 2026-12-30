@@ -107,7 +107,7 @@ struct port_shader_key
 	   ripples), four bits each: the shader takes those parts as signed numbers. A texture's own image has them so
 	   already */
 	DWORD signs;
-	/* 1 selects the lighter shader (graphics_shader_light.c).
+	/* PORT_LIGHT_VERSION selects the lighter shader (graphics_shader_light.c).
 	   When the draw and the buffer use different encodings, depth names the one to write:
 	   1 converts reciprocal w to a fraction, 2 converts a fraction to reciprocal w (port_vulkan_depth_over).
 	   Otherwise depth is 0 and the card tests the interpolated value directly.
@@ -231,14 +231,29 @@ enum
    of the whole block. The parts go to the stage's places in PORT_U_OVER and PORT_U_OVER_REST. */
 void port_shader_store_reciprocals(int stage, float const divisors[4], float *u);
 
+/* The key's light for a lighter shape, also in the saved shapes: raise it when the layout of a corner changes. */
+#define PORT_LIGHT_VERSION 2
+
+/* The exact path has one vertex shader. For a lighter shape, port_light_layout
+   lists the fragment input at each successive vector after position. The
+   locations also name the source fields in port_vertex_out, in order.
+   See docs/shaders.md for the record and the two forms of position. */
+enum { PORT_LIGHT_COLOR, PORT_LIGHT_SPECULAR, PORT_LIGHT_TEXTURE,
+	PORT_LIGHT_FOG = PORT_LIGHT_TEXTURE + PORT_TEXTURE_STAGES, PORT_LIGHT_PARTS };
+struct port_light_layout
+{
+	unsigned vectors;                    /* including position */
+	unsigned input[PORT_LIGHT_PARTS];     /* vectors - 1 entries */
+};
+struct port_light_layout port_light_layout(struct port_shader_key const *key);
+
 /* ---- the shaders ----
 
    Each function returns a newly allocated array of SPIR-V words and writes its length in words
    to *count. The caller frees the array. Allocation failure returns NULL. */
 
-/* Each path shares one vertex shader across all shapes. key->light selects the fragment shader's path. */
 uint32_t *port_shader_vertex(size_t *count);
-uint32_t *port_shader_light_vertex(size_t *count, int chip);
+uint32_t *port_shader_light_vertex(struct port_shader_key const *key, size_t *count, int chip);
 uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count);
 /* Fixed shaders (graphics_shader_fixed.c). First the single-color fill. */
 uint32_t *port_shader_fill_vertex(size_t *count);

@@ -56,6 +56,7 @@ UB_KINDS = (
 # processor that refuses a value at an odd address would stop in it
 SAME_ON_X86 = ("alignment", "shift-base")
 GAME_FOLDERS = ("src/", "include/")
+MOST_REPORT_LINES = 400     # of one report, its first line among them: a stack without an end is not read further
 ALIGNMENT_LINE = re.compile(r"^(load of|store to|reference binding to|member access within|member call on|"
                             r"constructor call on|downcast of|upcast of|cast to virtual base of|_Nonnull binding to|"
                             r"dynamic operation on) misaligned address (0x[0-9a-f]+) for type '(.*?)'"
@@ -117,7 +118,7 @@ def stack_of(lines, start, address):
     checker's line on the access, and where the next report can begin. address: true for a report of the address checker.
     (That checker writes a second stack after the first: where the memory was made or freed.)"""
     frames, access, end = [], "", start
-    while end < len(lines) and end < start + 399:
+    while end < len(lines) and end < start + MOST_REPORT_LINES - 1:
         line, f = lines[end], FRAME_LINE.match(lines[end])
         if f:
             if not frames or int(f.group(1)) > frames[-1][0]:
@@ -202,7 +203,9 @@ def map_functions(path):
 
 
 def minimal_findings(text, functions):
-    """The lines of undefined.c as findings. A kind in a function is one finding, which names each of its places there."""
+    """The lines of undefined.c as findings. It reports for the smallest form of the undefined-behavior checker, which a Windows
+    program has: a kind and an address, nothing else. functions: what map_functions gives for that program. A kind in a
+    function is one finding, which names each of its places there."""
     places = collections.OrderedDict()
     addresses = [row[0] for row in functions]
     for line in text.splitlines():
@@ -238,13 +241,10 @@ def read_known(path=KNOWN):
     return rows
 
 
-# what a finding can be. "open" is a place where the port answers differently
-# from the console and nothing was mended yet (the reason says what and why):
-# it is known, so a run does not fail for it, and every summary names it.
+# What a finding can be. "console": the console does the same. "harmless": harmless on a PC. "port": the port's own code,
+# for its folder to mend. "open": the port answers differently from the console and nothing was mended yet (the reason
+# says what and why). It is known, so a run does not fail for it, and every summary names it.
 CLASSES = ("console", "harmless", "port", "open")
-CLASS_WORDS = {"console": "the console does the same", "harmless": "harmless on a PC",
-               "port": "the port's own code, for its folder",
-               "open": "the port answers differently from the console, not mended"}
 
 
 def known_row(finding, known):
@@ -366,7 +366,8 @@ def table_lines(rows):
 
 
 def summary_lines(found, known, logs):
-    new, listed, same, unused = sort_findings(found, known)
+    """Returns the lines of the summary and the list of the new findings. logs: how many logs were read."""
+    new, listed, same, _ = sort_findings(found, known)
     in_table = len(found) - len(new) - len(listed) - len(same)
     still_open = [(f, row) for f, row in listed if row["class"] == "open"]
     lines = ["checks: %d findings in %d reports of %d logs: %d new, %d in the list%s, %d the same on the console by "

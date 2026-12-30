@@ -11,12 +11,16 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 WINDOW = ROOT / "port" / "window"
 OUT = ROOT / "build" / "port" / "window"
 # the library's video drivers that put nothing on a display
 SAFE_DRIVERS = ("offscreen", "dummy")
+# what the physics library's loader writes when it has no start-up values (port/library/startup.c), as demo.py's tests put it
+# into their made-up logs
+LOADER_LINE = "Physics library start-up values were not found. Set HALO2_PORT_XBE."
 # a library file that is not there
 ABSENT_LIBRARY = "libport-window-absent.so.0"
 # what the runtime's gamepad backend reads its maps and pads from, and the
@@ -229,10 +233,38 @@ def asked_for(name, whole=False):
     return bool(used) or any(need == name for only, need in ONLY_NEEDS.items() if only in ONLY)
 
 
-def run(cmd, log, **kw):
-    p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, errors="replace", **kw)
-    log.append("$ " + " ".join(str(c) for c in cmd) + "\n" + p.stdout + p.stderr)
+def run(cmd, log, cwd=ROOT, **kw):
+    """Run a command in the folder CWD and return the finished process. LOG gets the command, its folder where that is not
+    this tree's, and all it printed. The rest goes to subprocess.run."""
+    p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, errors="replace", **kw)
+    log.append("$ " + ("" if cwd == ROOT else "(in %s) " % cwd) + " ".join(str(c) for c in cmd) + "\n" + p.stdout + p.stderr)
     return p
+
+
+def demo_check(what, good):
+    """One of demo.py's checks as demo_test.py's lists have them: (PASS or FAIL, "demo", what was checked)."""
+    return "PASS" if good else "FAIL", "demo", what
+
+
+def new_files_alone(find, name):
+    """Whether FIND(folder, began) gives just those files NAME of a run that were written since BEGAN. The run has one for
+    the Linux program and one for the Windows one, in windows/. Tried with both new, with the first an old one, and with
+    the second gone too."""
+    out = OUT / "demo-new-files"
+    shutil.rmtree(out, ignore_errors=True)
+    (out / "windows").mkdir(parents=True)
+    own, windows = out / name, out / "windows" / name
+    began = time.time()
+    for file in (own, windows):
+        file.write_text("port window: opened\n")
+        os.utime(file, (began + 1, began + 1))
+    both = find(out, began)
+    os.utime(own, (began - 100, began - 100))
+    windows_only = find(out, began)
+    windows.unlink()
+    neither = find(out, began)
+    shutil.rmtree(out)
+    return both == [own, windows] and windows_only == [windows] and neither == []
 
 
 def literal(path, name):

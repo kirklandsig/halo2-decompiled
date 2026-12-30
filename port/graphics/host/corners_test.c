@@ -1,6 +1,14 @@
-/* Run with python3 port/graphics/host/corners_test.py on the software Vulkan driver.
-   Each run opens a fresh device. Capture adds stores to the real vertex shader.
-   Equality changes the input method between two passes on the same depth image. */
+/* Check that own, shared and chip supply the same triangle corners for
+   lighter shading. Run python3 port/graphics/host/corners_test.py on the
+   software Vulkan driver. Start at main. HALO2_PORT_VULKAN_CORNERS selects
+   the initial mode on a fresh device for each run.
+
+   With no arguments, capture the shader outputs for all input layouts.
+   In chip mode also compare the finished corners with the processor's.
+   With a second mode (0 own, 1 shared, 2 chip) and d32 or d24, draw twice
+   and check for equal depth in the chosen format.
+   With "ring", wrap the corner number buffer in one draw that spans
+   several storage ranges. */
 #include "../graphics_vulkan.c"
 #include "../graphics_shader_internal.h"
 #define TEST_NAME "corners"
@@ -33,11 +41,11 @@ static VkResult PORT_VKAPI open_capture(VkPhysicalDevice physical, VkDeviceCreat
 	return open_device(physical, &copy, allocator, out);
 }
 
-/* While generating the one vertex module, allow writes into the unused
-   second half of binding 5. Add VertexIndex and copy the eight actual
-   output vectors there before returning. All other shaders are untouched. */
+/* In the test vertex modules allow writes into the unused second half
+   of binding 5. Use VertexIndex to capture each declared output vector.
+   All other shaders are untouched. */
 enum { VECTORS = PORT_PIXEL_CORNER_FLOATS / 4, CAPTURE_BYTE = PORT_VULKAN_VERTEX_BYTES / 2 };
-static int capturing;
+static int capturing, wrong_reader;
 static uint32_t storage, pointer_type, invocation, outputs[VECTORS];
 
 uint32_t __real_port_declare_corners(struct port_spirv *, uint32_t, uint32_t, uint32_t *);
@@ -67,13 +75,27 @@ void __real_port_spirv_head(struct port_spirv *, uint32_t, uint32_t, uint32_t co
 void __wrap_port_spirv_head(struct port_spirv *s, uint32_t model, uint32_t function, uint32_t const *ids, int n)
 {
 	uint32_t extended[VECTORS + 2];
-	if (capturing)
+	if (capturing && model == SHADER_VERTEX)
 	{
-		if (model != SHADER_VERTEX || n != VECTORS + 1)
-			abort();
-		memcpy(outputs, ids, sizeof(outputs));
+		/* Put each output at its declared location, leaving holes for
+		   the ones omitted. The last interface ID is the number input. */
+		memset(outputs, 0, sizeof(outputs));
+		outputs[0] = ids[0];
+		for (size_t at = 0; at < s->notes.count; at += s->notes.words[at] >> 16)
+		{
+			uint32_t const *op = s->notes.words + at;
+			if ((op[0] & 65535) == OP_DECORATE && op[2] == DECORATION_LOCATION && op[1] != ids[n - 1])
+			{
+				if (op[3] >= VECTORS - 1)
+					abort();
+				outputs[1 + op[3]] = op[1];
+			}
+		}
 		memcpy(extended, ids, n * sizeof(*ids));
-		extended[n++] = invocation = port_vertex_index(s);
+		if (port_vk_corner_mode == PORT_VK_CHIP)
+			extended[n++] = invocation = port_vertex_index(s);
+		else
+			invocation = ids[n - 1];
 		ids = extended;
 	}
 	__real_port_spirv_head(s, model, function, ids, n);
@@ -82,16 +104,27 @@ void __wrap_port_spirv_head(struct port_spirv *s, uint32_t model, uint32_t funct
 uint32_t *__real_port_shader_end(struct port_spirv *, size_t *);
 uint32_t *__wrap_port_shader_end(struct port_spirv *s, size_t *count)
 {
-	if (capturing)
+	if (invocation)
 	{
+		/* Plant a read of position instead of the first payload vector. */
+		if (wrong_reader)
+			for (size_t at = 0; at < s->code.count; at += s->code.words[at] >> 16)
+			{
+				uint32_t *op = s->code.words + at;
+				if ((op[0] & 65535) == OP_IADD && op[4] == port_const_int(s, 1))
+					op[4] = port_const_int(s, 0);
+			}
 		uint32_t first = port_binary_int(s, OP_IMUL, port_load(s, s->t_int, invocation), port_const_int(s, VECTORS));
 		for (int i = 0; i < VECTORS; i++)
 		{
+			if (!outputs[i])
+				continue;
 			uint32_t at = port_new_id(s);
 			PORT_OP(s, &s->code, OP_ACCESS, pointer_type, at, storage, port_const_int(s, 0),
 				port_binary_int(s, OP_IADD, first, port_const_int(s, CAPTURE_BYTE / 16 + i)));
 			PORT_OP(s, &s->code, OP_STORE, at, port_load(s, s->t_vec4, outputs[i]));
 		}
+		invocation = 0;
 	}
 	return __real_port_shader_end(s, count);
 }
@@ -131,14 +164,20 @@ static float fraction(void)
 
 static void make_triangles(void)
 {
+	/* Nonpositive w forces a multiplier of 1. Small positive values test
+	   the near limit of 1, and three equal values also force a multiplier
+	   of 1. The last groups straddle the largest depth word (16777215)
+	   and go far beyond it to test clipping and the farthest depth.
+	   The first 15 triangles each start one vertex farther along this list. */
 	static float const awkward[] = { -1, -0.0f, 0, 1.0f / 65536, 0.75f, 1, 2, 2, 2,
 		16777214, 16777215, 16777216, 2e8f, 1e12f, 2e12f };
+	enum { AWKWARD_COUNT = sizeof(awkward) / sizeof(*awkward) };
 	for (unsigned i = 0; i < VERTICES; i++)
 	{
 		struct port_vertex_out *v = &vertices[i];
 		v->x = fraction() * 256 - 128;
 		v->y = fraction() * 256 - 128;
-		v->w = i < sizeof(awkward) / sizeof(*awkward) ? awkward[i] : 1 + fraction() * 15000000;
+		v->w = i < AWKWARD_COUNT ? awkward[i] : 1 + fraction() * 15000000;
 		v->z = fraction() * PORT_DEPTH_MAX;
 		for (int k = 0; k < 4; k++)
 		{
@@ -151,14 +190,119 @@ static void make_triangles(void)
 	}
 	for (unsigned i = 0; i < TRIANGLES; i++)
 		for (unsigned j = 0; j < 3; j++)
-			places[i][j] = i < 15 ? i + j : test_next() % VERTICES;
+			places[i][j] = i < AWKWARD_COUNT ? i + j : test_next() % VERTICES;
 }
 
-/* Compare even the spare lanes beside fog. The reference never reads
-   the chip path's numbers or packed vertices. */
-static int capture(struct port_pixel_state *pixel, int plant)
+/* Name each optional input independently, keeping the stage numbers even
+   when there are holes. No images are needed for the coordinates mode. */
+static void select_inputs(struct port_pixel_state *p, unsigned mask)
+{
+	p->program = 1;
+	p->fog = 1;
+	p->definition.PSFinalCombinerInputsABCD = (mask & 1 ? 4 : 0) | (mask & 2 ? 5 << 8 : 0);
+	p->definition.PSFinalCombinerInputsEFG = mask & 64 ? 0x1300 : 0;
+	for (unsigned i = 0; i < 4; i++)
+		p->texture_modes[i] = mask & (4u << i) ? PORT_MODE_COORDINATES : 0;
+}
+
+static int read_outputs(void)
 {
 	enum { VERTEX_STAGE = 8 };
+	port_vk_close_pass();
+	port_vk_memory_barrier(VERTEX_STAGE, VK_ACCESS_SHADER_WRITE_BIT, VK_PIPELINE_STAGE_HOST_BIT, VK_ACCESS_HOST_READ_BIT);
+	return port_vk_flush(PORT_DRAIN_SYNC);
+}
+
+enum { GOOD, WRITER, READER, SIZE, PLACE };
+
+/* Read three distinct vertices back in the original eight locations.
+   Return the fault found, or -1 for a failure to draw or read back. */
+static int check_layout(unsigned mask, int plant)
+{
+	static unsigned const order[][3] = { { 0, 1, 2 } };
+	struct port_pixel_state p = { .on = 1 };
+	float *got = port_vk_vertex_floats + CAPTURE_BYTE / sizeof(float);
+	unsigned vectors = 1;
+	select_inputs(&p, mask);
+	for (int i = 0; i < 7; i++)
+		vectors += (mask >> i) & 1;
+	if (!clear_surface())
+		return -1;
+	memset(got, 0, 3 * VECTORS * 16);
+	wrong_reader = plant == READER;
+	/* A different key forces compilation for the planted reader. */
+	p.alpha_test = wrong_reader;
+	p.alpha_function = D3DCMP_GREATER;
+	if (!port_vulkan_pixel_draw_places(&color, vertices, 3, order, 1, 0, 0, SIDE, SIDE, 0xffffff, &p))
+		return -1;
+	wrong_reader = 0;
+	if (plant == WRITER)
+		port_vk_vertex_floats[4] = -1;
+	if (plant == PLACE)
+		port_vk_vertex_floats[0] += 1;
+	if (plant == SIZE)
+		port_vk_vertex_used += 16;
+	size_t const bytes = port_vk_vertex_used;
+	if (!read_outputs())
+		return -1;
+	if (bytes != 3 * vectors * 16)
+		return SIZE;
+	/* the finished places, as the processor alone makes them */
+	struct port_shader_key key;
+	struct port_vk_corners from;
+	float finished[PORT_VULKAN_LIGHT_FLOATS];
+	port_shader_key_of(&p, &key);
+	struct port_vk_light_writer const writer = port_vk_light_writer(&key);
+	port_vk_corners_of_places(vertices, order[0], &from);
+	port_vk_record_light(&p, &from, &writer, finished, finished);
+	for (int i = 0; i < 3; i++)
+	{
+		if (memcmp(got + 4 * i * VECTORS, finished + i * writer.step, 16))
+			return PLACE;
+		struct port_vertex_out const *v = &vertices[i];
+		float const fog[4] = { v->fog };
+		float const *fields[] = { v->color, v->specular, v->texture[0], v->texture[1], v->texture[2], v->texture[3], fog };
+		float const zero[4] = { 0 };
+		for (int k = 0; k < 7; k++)
+		{
+			float const *value = got + 4 * (i * VECTORS + k + 1);
+			if (memcmp(value, mask & (1u << k) ? fields[k] : zero, 16))
+				return value[0] == -1 ? WRITER : READER;
+		}
+	}
+	return GOOD;
+}
+
+static void layouts(void)
+{
+	int good = 1;
+	for (int i = 0; i < 3; i++)
+		vertices[i].w = 2 + i;
+	for (unsigned mask = 0; mask < 128; mask++)
+		if (check_layout(mask, GOOD) != GOOD)
+		{
+			printf("wrong corner layout for mask %u\n", mask);
+			good = 0;
+			break;
+		}
+	test_check("all 128 input sets reach their shader locations and use exactly their room", good);
+	test_check("a wrong value in the writer is detected", check_layout(1, WRITER) == WRITER);
+	test_check("a wrong place in the writer is detected", check_layout(0, PLACE) == PLACE);
+	test_check("a wrong offset in the shader is detected", check_layout(1, READER) == READER);
+	test_check("an extra vector reserved in the ring is detected", check_layout(1, SIZE) == SIZE);
+}
+
+/* Draw the triangles and compare the shader's corners with the processor's
+   bit for bit, including the spare values beside fog. Return 1 if all agree.
+   With plant set, flip one w flag and return 1 only if the first difference
+   is at that corner. */
+static int capture(struct port_pixel_state *pixel, int plant)
+{
+	enum { PLANTED_CORNER = 3 * 4 };
+	struct port_shader_key key;
+	select_inputs(pixel, 127);
+	port_shader_key_of(pixel, &key);
+	struct port_vk_light_writer const writer = port_vk_light_writer(&key);
 	unsigned made = 0;
 	float *got = port_vk_vertex_floats + CAPTURE_BYTE / sizeof(float);
 	for (unsigned t = 0; t < TRIANGLES; t++)
@@ -166,8 +310,8 @@ static int capture(struct port_pixel_state *pixel, int plant)
 		struct port_vk_corners from;
 		float plain[PORT_VULKAN_LIGHT_FLOATS], *at = expected + made * PORT_VULKAN_LIGHT_FLOATS;
 		port_vk_corners_of_places(vertices, places[t], &from);
-		if (port_vk_record_light(pixel, &from, plain) == PORT_VK_CROSSES)
-			made += port_vk_light_cut(plain, pixel->depth_far, at);
+		if (port_vk_record_light(pixel, &from, &writer, plain, plain) == PORT_VK_CROSSES)
+			made += port_vk_light_cut(plain, pixel->depth_far, writer.step, at);
 		else
 		{
 			memcpy(at, plain, sizeof(plain));
@@ -179,20 +323,17 @@ static int capture(struct port_pixel_state *pixel, int plant)
 		return 0;
 	if (plant)
 	{
-		/* Change the first corner of triangle four to linear interpolation. */
 		uint32_t *numbers = (uint32_t *)((BYTE *)port_vk_vertex_floats + port_vk_numbers_at(0));
-		numbers[3 * 4] ^= PORT_VK_CORNER_USE_W;
+		numbers[PLANTED_CORNER] ^= PORT_VK_CORNER_USE_W;
 	}
-	port_vk_close_pass();
-	port_vk_memory_barrier(VERTEX_STAGE, VK_ACCESS_SHADER_WRITE_BIT, VK_PIPELINE_STAGE_HOST_BIT, VK_ACCESS_HOST_READ_BIT);
-	if (!port_vk_flush(PORT_DRAIN_SYNC))
+	if (!read_outputs())
 		return 0;
 	for (unsigned i = 0; i < made * PORT_VULKAN_LIGHT_FLOATS; i++)
 		if (memcmp(got + i, expected + i, sizeof(float)))
 		{
 			printf("corner %u word %u: %a expected %a\n", i / PORT_PIXEL_CORNER_FLOATS, i % PORT_PIXEL_CORNER_FLOATS,
 				got[i], expected[i]);
-			return plant && i / PORT_PIXEL_CORNER_FLOATS == 12;
+			return plant && i / PORT_PIXEL_CORNER_FLOATS == PLANTED_CORNER;
 		}
 	printf("%u corners, %u words identical\n", 3 * made, made * PORT_VULKAN_LIGHT_FLOATS);
 	return !plant;
@@ -201,7 +342,6 @@ static int capture(struct port_pixel_state *pixel, int plant)
 static void captures(void)
 {
 	struct port_pixel_state p = surface();
-	make_triangles();
 	test_check("a planted wrong w flag is found at its corner", capture(&p, 1));
 	test_check("w and far cuts", capture(&p, 0));
 	p.depth_offset = 1;
@@ -216,31 +356,29 @@ static void captures(void)
 	test_check("without a depth test", capture(&p, 0));
 }
 
-/* Keep the pass open. Only the test switches modes on a live device.
-   The two pixel programs have distinct pipeline keys. */
+/* Draw a red square in the first mode, then draw it in green in the
+   second mode with an equal depth test. Return 1 if every sample has
+   both colors. Only this test switches modes within a render pass.
+   The programs have distinct pipeline keys. */
 static int equal_pass(int second)
 {
+	enum { A_SPECULAR = 5 << 24, D_VERTEX_COLOR = 4, G_VERTEX_ALPHA = 0x1400 };
 	static struct port_vertex_out const v[] = {
 		{ .w = 13000000, .color = {1,1,1,1} }, { .x = SIDE, .w = 4200000, .color = {1,1,1,1} },
 		{ .x = SIDE, .y = SIDE, .w = 120000, .color = {1,1,1,1} }, { .y = SIDE, .w = 7000000, .color = {1,1,1,1} }
 	};
 	static unsigned const order[][3] = { {0,1,2}, {0,2,3} };
 	struct port_pixel_state p = surface();
-	size_t count;
-	uint32_t *words;
 	if (!clear_surface() || !port_vulkan_pixel_draw_places(&color, v, 4, order, 2, 0, 0, SIDE, SIDE, 0xff0000, &p))
 		return 0;
 	port_vk_held_give();
 	port_vk_state_forget();
 	port_vk_corner_mode = second;
-	words = port_shader_light_vertex(&count, second == PORT_VK_CHIP);
-	vkDestroyShaderModule(port_vk_device, port_vk_pixel_vertex, NULL);
-	if (!port_vk_shader(words, count, &port_vk_pixel_vertex))
-		return 0;
 	p.writes_depth = 0;
 	p.program = p.alpha_test = 1;
-	p.definition.PSFinalCombinerInputsABCD = 4;
-	p.definition.PSFinalCombinerInputsEFG = 0x1400;
+	/* Change the stride as well as the shader. B and C are both zero. */
+	p.definition.PSFinalCombinerInputsABCD = A_SPECULAR | D_VERTEX_COLOR;
+	p.definition.PSFinalCombinerInputsEFG = G_VERTEX_ALPHA;
 	p.alpha_function = D3DCMP_GREATER;
 	p.alpha_reference = 16;
 	p.depth_function = D3DCMP_EQUAL;
@@ -253,9 +391,10 @@ static int equal_pass(int second)
 	return 1;
 }
 
-/* The stand-in offers just 64 corners per storage descriptor. Start six
-   numbers from the end, then draw 256 squares in one call. Alternating
-   colors expose a stale binding or a bad base after a turn. */
+/* Check that one draw can wrap the corner number buffer and span several
+   storage ranges. Return 1 for at least four submissions and the expected
+   color at every pixel. With only 256 corners per descriptor, alternating
+   colors expose a stale binding or a wrong starting index after a wrap. */
 static int ring(void)
 {
 	struct port_pixel_state p = { .on = 1 };
@@ -282,7 +421,7 @@ static int ring(void)
 	}
 	port_vk_number_count = PORT_VULKAN_NUMBER_BYTES / sizeof(uint32_t) - 6;
 	if (!port_vulkan_pixel_draw_places(&color, vertices, 1024, places, 512, 0, 0, SIDE, SIDE, 0xffffff, &p) ||
-		port_vk_submitted - before < 16 || !port_vulkan_read(&color, color.bits))
+		port_vk_submitted - before < 4 || !port_vulkan_read(&color, color.bits))
 		return 0;
 	for (int i = 0; i < SAMPLES; i++)
 		if ((((DWORD *)color.bits)[i] & 0xffffff) != ((i / 4) % 2 ? 0xff00 : 0xff0000))
@@ -325,9 +464,13 @@ int main(int argc, char **argv)
 	capturing = record;
 	if (!port_vk_pixel_start())
 		return 1;
-	capturing = 0;
 	if (record)
-		captures();
+	{
+		make_triangles();
+		if (first == PORT_VK_CHIP)
+			captures();
+		layouts();
+	}
 	else if (turn)
 		test_check("full number ring and a draw larger than the storage range", ring());
 	else

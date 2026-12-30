@@ -58,7 +58,7 @@ talker's place.
 | `online_host.h`, `online_bytes.h` | The boundary: plain C calls, structures with the same layout on both sides, the notes on the traces; and numbers as bytes, for both sides. |
 | `online_host.c`, `online_host_lag.c`, `online_host_trace.c` | What is the same on every host: the settings, the choice of card and ports; for tests, a worse link; the two traces. |
 | `online_host_cards.c` | The worker that asks for network cards and the list the game uses while it waits for an answer. |
-| `online_host_system.h` | What each system supplies and which address settings the desktops share. |
+| `online_host_system.h` | What each system supplies, how to compare IPv4 addresses under a subnet mask and which address settings the desktops share. |
 | `online_host_windows.c` | Windows sockets, network cards and random bytes. |
 | `online_host_posix.c`, `online_host_posix.h` | The socket calls and interface list Linux, the Mac and Android share. The desktop calls are at the end of the C file. |
 | [online_host_android.c](online_host_android.c) | The app's System Link switch, Wi-Fi and hotspot addresses, the checks on each datagram and the sockets to close when the game ends. |
@@ -88,7 +88,7 @@ talker's place.
 
 | Tests of the whole game | |
 | --- | --- |
-| `whole_game.py`, `private_network.py` | What they share: a test in the place of the game's start-up, starting copies; networks of a test's own. |
+| `whole_game.py`, `private_network.py`, `code_addresses.py` | What they share: a test in the place of the game's start-up, starting copies; networks of a test's own; the names of the code addresses in a report. |
 | `system_link_test_host.h`, `.c` | The host side of every whole-game program: a clock, files, a fault's report (`fault_report_test.c` tries that). |
 | `system_link_test_network.h`, `_streams.h` | The game's network part without a map; a look at the message streams. |
 | `system_link_test.py`, `.cpp` | Copies find each other and join. |

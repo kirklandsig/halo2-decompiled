@@ -5,9 +5,12 @@ and a full check's build/halo2.exe, build/halo2.map and build/report.json.
 
 Unicorn runs each image's code with the same inputs. Mock allocator, filter
 and listener calls record their arguments so the tests can compare the calls
-as well as the resulting memory and return values. Start at Machine.run and
-compare for the emulation harness, then read test_physics_math,
-test_pair_processing, test_storage_and_tables and test_embedded_handler_contract.
+as well as the resulting memory and return values.
+
+Start with compare to see what must agree. Machine.run sets up each call
+and uses run_call to check the stack pointer and callee-saved registers.
+For inputs, see test_physics_math, test_pair_processing, test_storage_and_tables
+and test_embedded_handler_contract. The last test calls Machine.run directly.
 """
 import json
 import math

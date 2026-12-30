@@ -2,9 +2,9 @@
    where threads meet. What each function that races.c asks for has to do is said in races.c, under "what the system's own file
    has for this one".
 
-   Begin with races_thread_create, by which the program's threads start, and with RACES_OVER, which makes the other
-   calls where
-   threads meet.
+   Begin with races_thread_create, by which the program's threads start, and with RACES_OVER, which makes the other calls
+   where threads meet. The calls that hand out memory, take it back or read a file are caught in another way, by the
+   linker: see RACES_HOST.
 
    A library that a program loads, such as a test's stand-in for one of the host's, may have the race detector in it as well.
    It uses the program's: run.py has the linker offer these functions to libraries, and the system takes the first of a
@@ -131,10 +131,10 @@ static RACES_OWN __attribute__((noinline)) void races_keep_program(void)
 
 /* ---- the C library's calls where threads meet ---- */
 
-/* These have the library's own names, and the system finds the program's before the library's. So a thread is followed too in
-   a library that the program loads, and behind a function of a test's own that the linker puts in front of such a
-   call. A
-   thread that has run nothing of the program's is let pass: the graphics driver has a thread for each processor. */
+/* pthread_create and the functions that RACES_OVER makes have the library's own names, and the system finds the program's
+   before the library's. So a thread is followed too in a library that the program loads, and behind a function of a test's
+   own that the linker puts in front of such a call. A thread that has run nothing of the program's is let pass: the
+   graphics driver has a thread for each processor. */
 
 /* Begins the function that the linker puts in front of the host's call "name" (its option --wrap). The function is
    __wrap_NAME, and the host's own is __real_NAME. run.py reads the names from the lines that begin with this macro. */
@@ -269,6 +269,9 @@ RACES_OVER_BOTH(pthread_cond_timedwait, (pthread_cond_t *condition, pthread_mute
 RACES_OVER_BOTH(pthread_cond_clockwait, (pthread_cond_t *condition, pthread_mutex_t *mutex, clockid_t clock,
 	const struct timespec *until), (condition, mutex, clock, until), RACES_WAITED((condition, mutex, clock, until), mutex))
 
+/* Stands in for the function that the program gives to pthread_once: calls it, and then gives what the thread knows to
+   those that find it done. pthread_once hands nothing on to its function, so this one finds the program's function and the
+   place of the pthread_once_t in two variables of the thread, races_once_function and races_once_at. */
 static RACES_OWN void races_once(void)
 {
 	pthread_once_t *at = races_once_at;

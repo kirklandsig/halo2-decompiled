@@ -13,12 +13,13 @@ from person.reading import Game, Memory
 
 CLOCK_NIGHT = 8 * 3600
 CACHE = ("z", "n")                      # the drives of the cache, which no case closes
-WITH_PADS = ("gamepads", "keys-")       # the cases in which the port finds the gamepads, if any, by itself
+WITH_PADS = ("gamepads", "keys-")       # so begin the names of the cases in which the port finds the gamepads, if any, by itself
 
 
 class Run:
     """One start of the Linux program. go() does all of it, from begin() to the program's end.
-    ARGS are the options (starts/command.py) and CASE is the case's name. PERSON(game, run) makes the player, and
+    ARGS are the options (starts/command.py). CASE is the case's name, by which the methods below choose what they do to the
+    program. docs/trouble.md, docs/keys.md and docs/evening.md explain the cases. PERSON(game, run) makes the player, and
     STEPS(player) gives the steps it plays. DRIVES is the folder of the game's drives. FOLDER is deleted first and then
     keeps what the run writes. SECONDS is the longest that the run may take."""
     usual_end = -signal.SIGINT          # the program's status when it ends as at Ctrl+C
@@ -71,7 +72,12 @@ class Run:
             return []
 
     def close(self):
+        """Have the window closed, and note when."""
         self.closed_at = time.monotonic()
+        self.write_close()
+
+    def write_close(self):
+        """Add the line to the window's key script that closes the window."""
         with open(self.folder / "keys.txt", "a") as f:
             f.write("+0 close\n")
 
@@ -91,7 +97,7 @@ class Run:
             (self.folder / "clock.new").write_text("%d\n" % ahead)
             os.replace(self.folder / "clock.new", self.folder / "clock.txt")
             time.sleep(0.3)             # (the stand-in clock reads its file at most 20 times a second)
-        player.look(time.monotonic() - self.began)
+        player.look(self.seconds_since_start())
 
     def inside(self, path):
         """The path by which this script reaches PATH as the program has it.
@@ -162,7 +168,7 @@ class Run:
         return self.process.poll()
 
     def end(self):
-        """A start that has to be ended from here."""
+        """End the program from here: ask it to end, and kill it if it has not ended 30 seconds later."""
         self.process.terminate()
         try:
             self.process.wait(30)
@@ -191,21 +197,21 @@ class Run:
             self.process = subprocess.Popen(command, cwd=str(f), env=self.environment(), stdin=subprocess.DEVNULL, stdout=out, stderr=err)
         self.began = time.monotonic()
 
-    def second(self):
+    def seconds_since_start(self):
         return time.monotonic() - self.began
 
     def over(self):
         """Whether the program is gone or its time is up: SECONDS since its start, or 80 seconds since the window's close."""
-        return self.status() is not None or self.second() > self.seconds or (
+        return self.status() is not None or self.seconds_since_start() > self.seconds or (
             self.closed_at is not None and time.monotonic() - self.closed_at > 80)
 
     def meet(self):
         """The player, once the game's memory can be read, or None when the program is over before that."""
         while not self.over():
-            memory = self.attach() if self.second() > 2 else None
+            memory = self.attach() if self.seconds_since_start() > 2 else None
             if memory:
                 player = self.person(Game(memory), self)
-                player.look(self.second())
+                player.look(self.seconds_since_start())
                 return player
             time.sleep(0.5)
         return None
@@ -214,7 +220,7 @@ class Run:
         """The player's steps, each after a look at the game, to the last one or the program's end."""
         steps = self.steps(player)
         while not self.over():
-            player.look(self.second())
+            player.look(self.seconds_since_start())
             try:
                 next(steps)
             except StopIteration:
@@ -229,7 +235,7 @@ class Run:
         """Start the program, play the steps, and end the program if it still runs after them.
         Return (seconds from the window's close to the end, the status). The seconds are 0 if the window was not closed.
         The status is None if the program had to be ended from here. Steps that close the window must wait for the
-        program's end themselves, as Careful.close_the_window does."""
+        program's end themselves, as Player.close_the_window does (person/player.py)."""
         self.begin()
         try:
             self.player = player = self.meet()

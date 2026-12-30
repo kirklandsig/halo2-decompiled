@@ -64,13 +64,16 @@ def main():
     originals = {views: picture(console, views) for views in range(1, 5)}
     if len({pixels for _, pixels, _, _ in originals.values()}) != 3:
         sys.exit("The scene must distinguish all three levels of detail")
+    # Each wheel or shadow takes one draw with one triangle per side. One view draws
+    # 16 + 16 + 16 triangles. Without the shadow, two or three views draw 8 + 16 and four draw 4 + 16.
     for views, counts in enumerate([(48, 3), (24, 2), (24, 2), (20, 2)], start=1):
         if originals[views][2:] != counts:
             sys.exit(f"Unexpected triangle and draw counts for {views} views: {originals[views][2:]}")
+    # Match a single view to the original rules for this many views. Two and three share a model limit.
     simpler = [("three", 2), ("four", 4)]
-    for detail, solo in [(None, 1), ("", 1), ("full", 1), ("fourth", 1), *simpler]:
+    for detail, reference_views_for_solo in [(None, 1), ("", 1), ("full", 1), ("fourth", 1), *simpler]:
         for views in originals:
-            expected = originals[solo if views == 1 else views]
+            expected = originals[reference_views_for_solo if views == 1 else views]
             actual = picture(port, views, detail)
             if actual != expected:
                 sys.exit(f"Mismatch for {detail!r} with {views} views, got {actual[0]}, expected {expected[0]}")
@@ -80,9 +83,9 @@ def main():
 
     # Full materials change only the scale. The wheels and shadows still follow the model rules.
     single_view = originals[1][0]
-    for detail, solo in simpler:
+    for detail, reference_views_for_solo in simpler:
         for views in originals:
-            state, pixels, triangles, draws = originals[solo if views == 1 else views]
+            state, pixels, triangles, draws = originals[reference_views_for_solo if views == 1 else views]
             expected = state._replace(material_scale=single_view.material_scale)
             actual = picture(port, views, detail, full_materials=True)
             if actual != (expected, pixels, triangles, draws):

@@ -1,4 +1,5 @@
 """link.py's command and the run's environment, the wait for its end, and what is taken out of its logs."""
+import itertools
 import os
 import re
 import shlex
@@ -24,8 +25,10 @@ RAW_WORDS_RE = re.compile(r"^port link: (?:registers|stack) ")
 
 
 def link_command(args, tag, script, port_root, use_frame_file, drive=None):
-    """link.py's command. With drive, {"file", "script", "log", "held", "opts"}, the driver goes beside the run
-    as its --sample-module."""
+    """link.py's command. With drive, the driver goes beside the run as its --sample-module. drive is a dictionary of
+    paths and options: "file" the driver's program, "script" the run's script, to which the driver adds its steps, "log"
+    the driver's own log, "held" the file with the steps of the kept script that the driver adds once it has done its part,
+    and "opts" the driver's options, NAME=VALUE each."""
     cmd = [sys.executable, args.link, "--compiler", "clang", "--tag", tag, "--jobs", str(args.jobs), "--reuse",
            "--port-opt", args.port_opt, "--run", "%g" % args.seconds if args.seconds else str(NO_LIMIT_SECONDS),
            "--port-root", port_root, "--stack-words", "256"]
@@ -111,8 +114,10 @@ def stop_group(proc):
 def watch(cmd, env, log, seconds, run_folder, keeper):
     """Starts link.py and waits for its end, while the keeper copies frames: (link.py's status, or None where the
     harness was stopped from outside, the seconds since the game's start). The game has started when link.py has made
-    its folder anew. A fault of the harness's own, or a stop from outside, stops the game's run too. link.py that was
-    itself interrupted has a status and has written its files: that run has a report."""
+    its folder anew. Where it never started, the seconds count from link.py's launch.
+    SECONDS is the game's time limit, 0 for none. link.py is stopped when it still goes SECONDS and LINK_MOST after its
+    launch. A fault of the harness's own, or a stop from outside, stops the game's run too. An interrupt of link.py alone
+    does not: link.py then ends the run, writes its files and gives a status, so that run has a report."""
     launched, started = time.time(), None
     limit = launched + seconds + LINK_MOST if seconds else None
     proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
@@ -144,23 +149,22 @@ def watch(cmd, env, log, seconds, run_folder, keeper):
 
 def hide_executable(path, xbe):
     """Rewrites a log in place: the executable's path becomes XBE_SHOWN, and each stretch of link.py's raw register and
-    stack words, which can hold values taken from it, a line that counts them. How many lines went."""
+    stack words, which can hold values taken from it, a line that counts them. Returns how many such lines were taken out,
+    0 where no executable is named or the log is not there."""
     if not xbe or not os.path.exists(path):
         return 0
     with open(path, errors="surrogateescape") as f:        # (every other byte stays as it was)
         lines = f.read().split("\n")
-    out, taken, stretch = [], 0, 0
-    for line in lines + [None]:
-        if line is not None and RAW_WORDS_RE.match(line):
-            stretch += 1
-            continue
-        if stretch:
+    out, taken = [], 0
+    for raw, stretch in itertools.groupby(lines, key=lambda line: bool(RAW_WORDS_RE.match(line))):
+        stretch = list(stretch)
+        if raw:
             out.append(
                 "port play: %d lines of raw register and stack words taken out (the player's executable was named)" %
-                stretch)
-            taken, stretch = taken + stretch, 0
-        if line is not None:
-            out.append(line.replace(xbe, XBE_SHOWN))
+                len(stretch))
+            taken += len(stretch)
+        else:
+            out += [line.replace(xbe, XBE_SHOWN) for line in stretch]
     with open(path, "w", errors="surrogateescape") as f:
         f.write("\n".join(out))
     return taken

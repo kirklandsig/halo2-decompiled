@@ -1,4 +1,9 @@
-/* The host owns the process. One game at a time, with a fresh image on
+/* The calls by which an app runs the game as a library, libgame.so. Seven
+   are for every system. Android has five more, for the window, the
+   gamepads, their motors, a tap during a film and the phone's turn.
+   Begin with port_start. docs/app_library.md has more on the seven.
+
+   The host owns the process. One game at a time, with a fresh image on
    each start. Serialize start, pause, resume and stop. Always stop before
    closing the library, even when the game ended on its own. */
 #ifndef PORT_APP_H
@@ -24,13 +29,19 @@ struct port_picture_times { uint64_t count, ns; };
 struct port_pictures
 {
 	struct port_picture_times menus, levels;
+	/* The run's nanoseconds by part: the game, the vertices, the drawing,
+	   the driver's pipelines, the wait for the graphics chip, the showing
+	   and the pacing. */
 	uint64_t game, vertex, draw, driver, wait, show, pace;
 	/* Of the game's time, what it waited for another thread, by what the
 	   file thread had in hand (enum port_file_work in host_waits.h). Then
 	   what the game, vertex and drawing parts had no processor for, and
 	   the pictures the game made and held back. */
 	uint64_t files[6], still, held;
-	/* Active time since launch. Zero means no picture yet or no wait. */
+	/* first_ns is when the first picture was shown, and waiting_since is
+	   when the wait for a picture began. Both are active nanoseconds since
+	   launch, and zero means no picture yet or no wait. programs counts the
+	   graphics pipelines made before the first picture. */
 	uint64_t first_ns, programs, waiting_since;
 };
 #endif
@@ -55,7 +66,12 @@ struct port_progress
 extern "C" {
 #endif
 #pragma GCC visibility push(default)
-/* Settings are copied before return. On Android give absolute UTF-8
+/* port_start starts the game and port_status says how it goes. port_pause
+   halts it and port_resume lets it go on. port_close asks it to end as the
+   close of a window does, and port_stop ends it. port_last gives the lines
+   that are kept of its log.
+
+   Settings are copied before return. On Android give absolute UTF-8
    paths HALO2_PORT_DRIVE_D (readable folder containing maps, or a disc
    image) and HALO2_PORT_ROOT (private writable folder for saves, cache
    and settings). For an image that is open already, a document of
@@ -65,7 +81,9 @@ extern "C" {
    chdir.
    Start returns 0 when accepted, -1 on immediate failure. Poll status
    until PORT_ENDED for the final result (zero for a normal stop,
-   2 for a fixed address in use, 125 for a loader or address failure).
+   2 for a fixed address in use, 125 for a loader or address failure,
+   126 on Android when the picture can no longer be shown, 134 when the
+   game aborted).
    Pause, resume and stop return 0 on success, -1 on failure.
    Pause, resume and stop can wait for a frame or join. Run these on a
    control thread. Stop wakes a paused game. Stop before restarting.
@@ -119,7 +137,9 @@ struct port_pad_state
 	uint8_t touch;
 };
 struct port_motors { uint16_t left, right; };
-/* Any thread between start and stop. State is copied. Invalid slots
+/* port_pad gives the game what the gamepad in a slot holds. port_rumble
+   returns how strongly that gamepad's two motors should run.
+   Any thread between start and stop. State is copied. Invalid slots
    are ignored. Poll motors (0..65535, zero when absent or paused).
    Cancel vibration on disconnect, pause and stop. */
 void port_pad(unsigned slot, const struct port_pad_state *state);

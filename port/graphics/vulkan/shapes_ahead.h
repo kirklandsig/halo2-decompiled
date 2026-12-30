@@ -105,7 +105,8 @@ static int port_vk_shapes_fits(struct port_shader_key const *shape)
 		if ((shape->fixed[stage] & PORT_FIXED_SET) && !(shape->fixed[stage] & PORT_FIXED_LEVELS_OPEN))
 			return 0;
 	/* (the lighter way's shaders never read from the first lane, and its keys say 0) */
-	return shape->light == port_vk_light && (shape->light || shape->first_lane == (DWORD)port_vk_first_lane) &&
+	return shape->light == (port_vk_light ? PORT_LIGHT_VERSION : 0) &&
+		(shape->light || shape->first_lane == (DWORD)port_vk_first_lane) &&
 		(!shape->blend || port_vk_blend_reads) &&
 		(!shape->depth_read || port_vk_depth_reads);
 }
@@ -169,7 +170,7 @@ static VkPipeline port_vk_make_shape_pipeline(struct port_vk_shape_record const 
 	VkPipeline pipeline = VK_NULL_HANDLE;
 	if (vkCreateShaderModule(port_vk_device, info, NULL, &module) != VK_SUCCESS)
 		return VK_NULL_HANDLE;
-	if (!port_vk_make_key_pipeline(module, record->shape.depth_read != 0, &record->pipeline, &pipeline))
+	if (!port_vk_make_key_pipeline(module, &record->shape, &record->pipeline, &pipeline))
 		pipeline = VK_NULL_HANDLE;
 	vkDestroyShaderModule(port_vk_device, module, NULL);
 	return pipeline;

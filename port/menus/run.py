@@ -48,7 +48,7 @@ from runner.windows_program import build_windows_image, lay_film_decoder  # noqa
 # names that port/winplay/games.py takes from this file to read a lobby's game options (tests/readings.py checks that they
 # are the ones it uses)
 from runner.facts import SESSION_VARIANT, TAGS, read_option_rows  # noqa: E402, F401
-from runner.memory import read_word  # noqa: E402, F401
+from runner.memory import read_word, signed  # noqa: E402, F401
 from runner.screens import MANAGER, SCREEN_DETAILS, WINDOWS, read_focus  # noqa: E402, F401
 
 

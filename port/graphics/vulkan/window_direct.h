@@ -1,7 +1,11 @@
-/* Borrow the renderer's queue for one picture. The window owns the
-   swapchain and records its blits at the end of commands. Only the
-   renderer submits them. The two sides use different Vulkan headers,
-   so exchange non-dispatchable handles as 64-bit words. */
+/* Show a picture in the Android window on the renderer's Vulkan device
+   without copying it back to the processor. The first part defines the
+   shared request, port_window_device. Start at port_vk_show_direct in
+   the renderer's half, included by window_frames.h.
+
+   The window owns the swapchain and appends the blits. Only the renderer
+   submits the commands. The two sides use different Vulkan headers,
+   so pass non-dispatchable handles as 64-bit words. */
 #include <pthread.h>
 #include <stdint.h>
 
@@ -26,12 +30,29 @@ struct port_window_device
 	struct VkCommandBuffer_T *commands;
 	unsigned slot;
 	uint64_t image;
-	const uint64_t *fences; /* One for each slot: that of its last submission, zero without one. */
+	/* The renderer clears a slot's fence before reset and restores it
+	   after each successful submission, even one without a picture. */
+	const uint64_t *fences;
 	const int *hung; /* nonzero once the device has stopped answering */
 	int (*submit)(uint64_t acquired, uint64_t ready);
 	int lost, skipped, unsupported;
 };
 
+/* Send one request to the Android window. Only PORT_WINDOW_DRAW needs
+   the picture's width and height.
+
+   PORT_WINDOW_QUEUE returns 1 if a graphics queue can present or the
+   check must wait, and 0 if none can. It may change family and computes,
+   which says whether that queue also runs compute shaders.
+   PORT_WINDOW_DRAW returns 1 for a presented picture or 0 otherwise.
+   On a 0, lost signals device loss, skipped means the window could not
+   take a picture now, and unsupported rules out this queue or format.
+   PORT_WINDOW_RETRY returns 0 if the current window has refused the
+   renderer's device and 1 otherwise.
+   PORT_WINDOW_RELEASE closes the surface borrowing the renderer's device
+   before teardown and returns 0.
+   PORT_WINDOW_ABANDON forgets that surface without calling a hung Vulkan
+   driver and returns 0. */
 int port_window_on_device(struct port_window_device *job, unsigned width, unsigned height);
 
 #ifndef PORT_VK_WINDOW_RENDERER
@@ -46,10 +67,11 @@ struct port_device_frame
 
 _Static_assert(PORT_VULKAN_SUBMITS == PORT_WINDOW_SLOTS, "the window waits for every submission");
 
-/* Part of graphics_vulkan.c. The triangle writes an opaque BGRA image
-   of the original size. Let the very same blits scale both paths.
-   The descriptor, curve and result belong to a command slot. port_vk_begin
-   has already reclaimed that slot before we change any of them. */
+/* Keep the resources for one command slot until port_vk_begin reclaims it.
+   The buffer holds the 256 brightness words followed by the three corners
+   of a triangle that fills corrected. The descriptor set gives the shader
+   the source image and the curve. The window scales the resulting opaque
+   BGRA image from its original size with the same blits as an upload. */
 struct port_vk_picture
 {
 	struct port_vulkan_image corrected;
@@ -70,7 +92,7 @@ static struct
 	struct port_vk_picture pictures[PORT_VULKAN_SUBMITS];
 } port_vk_window;
 
-static void port_vk_picture_free(struct port_vk_picture *picture)
+static void port_vk_corrected_image_free(struct port_vk_picture *picture)
 {
 	struct port_vulkan_image *image = &picture->corrected;
 	PORT_VK_DESTROY_AND_CLEAR(vkDestroyFramebuffer, image->framebuffer);
@@ -90,7 +112,7 @@ static void port_vk_free_window_resources(void)
 	for (int i = 0; i < PORT_VULKAN_SUBMITS; i++)
 	{
 		struct port_vk_picture *picture = &port_vk_window.pictures[i];
-		port_vk_picture_free(picture);
+		port_vk_corrected_image_free(picture);
 		PORT_VK_DESTROY_AND_CLEAR(vkDestroyBuffer, picture->buffer);
 		PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, picture->memory);
 		picture->mapped = NULL;
@@ -132,7 +154,9 @@ static int port_vk_window_pipeline(void)
 	words = port_shader_window_fragment(&count);
 	if (port_vk_shader(words, count, &fragment))
 	{
-		port_vk_make_pipeline(vertex, fragment, made_layout, 1, 15, &port_vk_window.pipeline);
+		enum { VECTORS_PER_VERTEX = 1, WRITE_RGBA = 15 };
+		port_vk_make_pipeline(vertex, fragment, made_layout, VECTORS_PER_VERTEX, WRITE_RGBA,
+			&port_vk_window.pipeline);
 		vkDestroyShaderModule(port_vk_device, fragment, NULL);
 	}
 	vkDestroyShaderModule(port_vk_device, vertex, NULL);
@@ -156,15 +180,16 @@ static int port_vk_picture_make(struct port_vk_picture *picture)
 	return vkAllocateDescriptorSets(port_vk_device, &set, &picture->set) == VK_SUCCESS;
 }
 
-/* Create the corrected image with just the uses of this pass. A failed
-   creation need not leave the output handle intact. Publish each handle
-   only after the driver has accepted it. */
+/* Reuse the corrected image if its size matches or replace it.
+   Return 1 when it is ready for drawing or 0 on failure.
+   A failed creation can overwrite its output, so keep each handle only
+   after the driver accepts it. */
 static int port_vk_picture_size(struct port_vk_picture *picture, unsigned width, unsigned height)
 {
 	struct port_vulkan_image *image = &picture->corrected;
 	if (image->width == width && image->height == height)
 		return 1;
-	port_vk_picture_free(picture);
+	port_vk_corrected_image_free(picture);
 	VkFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 	if (port_vk_blend_reads)
 		usage |= VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;
@@ -230,8 +255,11 @@ static void port_vk_window_triangle(struct port_vk_picture *picture, struct port
 	port_vk_layout(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 }
 
-/* A failed setup leaves ordinary submission and readback available. A
-   rejected presentation can also read back the original, unchanged image. */
+/* Apply the brightness curve and ask the window to show the corrected image.
+   A NULL curve leaves the colors unchanged.
+   Return 1 for a presentation, 2 if the window skips the picture but the
+   renderer submits the work, or 0 on failure. The original image stays
+   intact for readback if setup or presentation fails. */
 static int port_vk_show_direct(struct port_vulkan_image *source, D3DGAMMARAMP const *curve)
 {
 	if (!port_vk_begin())

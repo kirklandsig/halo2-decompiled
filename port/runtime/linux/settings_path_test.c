@@ -46,6 +46,26 @@ static int test_setting_sources(void)
 		port_settings_differing(&at, &value, &from) != NULL;
 }
 
+/* Check that port_settings_differing lists 0 for the settings whose value the port works out by itself where they are unset:
+   there 0 turns that choice off. Return zero if it lists each. */
+static int test_own_choice_turned_off(void)
+{
+	static const char *const names[] = {"HALO2_PORT_VULKAN_TEXTURE_BYTES", "HALO2_PORT_LAYERS_NEARER"};
+	size_t i;
+	for (i = 0; i < sizeof(names) / sizeof(names[0]); i++)
+	{
+		const char *name, *value;
+		enum port_setting_from from;
+		int at = 0;
+		if (clearenv() || setenv(names[i], "0", 1))
+			return 1;
+		name = port_settings_differing(&at, &value, &from);
+		if (!name || strcmp(name, names[i]) || strcmp(value, "0"))
+			return 1;
+	}
+	return 0;
+}
+
 int main(void)
 {
 	static const struct { const char *file, *expected_path; } cases[] = {
@@ -61,5 +81,5 @@ int main(void)
 			return 1;
 		free(text.data);
 	}
-	return test_alternatives() || test_setting_sources();
+	return test_alternatives() || test_own_choice_turned_off() || test_setting_sources();
 }

@@ -35,12 +35,17 @@ renderer submits once and the window presents in FIFO order. Two command
 slots each have a curve, a corrected image and an acquire semaphore. Each
 swapchain image has its own semaphore for presentation.
 
-Before the window closes its surface on the renderer's device, it waits for the
-last submission of each slot, also for one without a picture. A driver that
-never finishes would hold the app for good otherwise. On a device that the
-renderer has found hanging, it leaves the surface alone. The renderer takes a fence
-back before resetting it. If the next submission fails, the window can
-close without waiting for a signal that will never come.
+When a picture fails, the window gives the driver up to three seconds to
+finish the uploads or, on the renderer's device, each slot's last submission.
+Even a failed attachment can find that device busy with other work.
+If the driver is late, the window keeps the surface and checks again without
+waiting. Once the work finishes, it closes the failed surface before opening
+another. If the renderer reports a hang, the window leaves the device alone.
+
+The renderer takes a fence back before resetting it. If the queue refuses
+the submission, the window can close without waiting for a signal that will
+never come. The fences cover commands only. Closing still calls
+`vkDeviceWaitIdle` for presentation, and that call has no time limit.
 
 Android allows a window one surface at a time. So the renderer can ask for a
 queue that suits the window only while no upload is open, and the window closes
@@ -146,9 +151,9 @@ header can therefore be called from another included later. Follow the
   with 4,096 uniform slots and 32 MB for texels. The corners take 32 MB on
   Linux and Windows, 8 MB on Android and 256 MB on a Mac. In [the lighter
   way](shaders.md#the-lighter-way) a quarter as much again holds the numbers.
-  Only `shared` binds them as indices. In `chip` a plain draw reads them as
-  one `VK_FORMAT_R32_SINT` attribute at location 0 with a four-byte stride.
-  This costs [12 bytes per triangle](slow_frames.md#finishing-corners).
+  `own` writes no numbers. `shared` binds them as indices. In `chip` a plain
+  draw reads them as one `VK_FORMAT_R32_SINT` attribute at location 0 with
+  a four-byte stride. Both lists cost 12 bytes per triangle.
 - The vertex shader reads the corners through one storage buffer at binding 5.
   Vulkan 1.0 guarantees four storage buffers in that stage. Reading needs no
   optional feature. Part offsets are multiples of a MiB, enough even for

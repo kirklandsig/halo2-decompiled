@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import sys
+from types import SimpleNamespace
 from unittest import mock
 
 from winplay import driven as d
@@ -53,7 +54,7 @@ def driven_pieces():
                 return ()
 
         view = d.View(Sampler(), ["--script", followed, "--log", log, "--held", held] + [
-            w for o in opts for w in ("--opt", o)], folder)
+            w for o in opts for w in ("--opt", o)])
         d.with_our_rules(driver)
         driver.begin(view)
         made = driver.BESIDE[0].get()
@@ -74,7 +75,7 @@ def driven_pieces():
         for i in range(50):
             view.take(None, i / 10.0, 7, ["a line"] if i == 49 else [])
         assert view.reads == {"a": 4.9, "b": None} and view.scripts == (147, []) and view.pid == 7, view.reads
-        assert view.errors == ["a line"] and view.number == 50 and len(view.sampler.samples) == 2, view.number
+        assert view.errors == ["a line"] and view.tick == 147 and len(view.sampler.samples) == 2, view.tick
     return "%d watches, %d lines held" % (len(driver.WATCHES), len(lines))
 
 
@@ -119,6 +120,21 @@ def driven_harm():
         for tick, flags, scene in looks:
             harm.look({"unit->" + d.DAMAGE_FLAGS: flags, "scene": scene}, tick)
         assert words in harm.words(), (looks, harm.words())
+
+
+@check
+def driven_stops():
+    """Check that a run's account names a crash and a stop at a missing function, and that the command's status goes by it."""
+    for stop in ("port windows: crash: exception 0xc0000005 at 0x00401263 (image base 0x00400000)",
+                 "port link: missing platform: void example_call(void) [?example_call@@YAXXZ]", None):
+        run = SimpleNamespace(
+            args=SimpleNamespace(name="n", library="msvcrt", tag="t"), took=[], second=3.0, opts=[], ended=None,
+            view=SimpleNamespace(tick=None), harm=d.Harm(SimpleNamespace(UNIT="unit->", SCENE="scene")),
+            record=SimpleNamespace(rows=[]),
+            reader=SimpleNamespace(lines=[(0, "port link: a word of the start")] + ([(1, stop)] if stop else [])))
+        lines, crashed = d.Sitting.account(run, 3)
+        assert crashed == bool(stop) and [text for text in lines if text.startswith("crash: ")] == (
+            ["crash: " + stop] if stop else []), lines
 
 
 @check

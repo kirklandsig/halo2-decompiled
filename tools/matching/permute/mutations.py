@@ -32,8 +32,10 @@ GUARD_BEFORE = re.compile(r'(?:^|[(=,;{\n]|\breturn)[ \t]*$')
 
 
 def binary_spans(text):
-    """Matches of a lone 'A op B' with simple operands, delimited so that the
-    whole text between the delimiters is the expression."""
+    """Return matches for a complete 'A op B' expression with simple operands.
+
+    Check the delimiters on both sides to avoid matching part of a longer expression.
+    """
     spans = []
     for m in BINARY.finditer(text):
         if GUARD_BEFORE.search(text[:m.start('a')]):
@@ -357,7 +359,7 @@ DECL_ONLY = re.compile(r'^(?P<indent>[ \t]*)(?P<type>unsigned long|long|int|shor
 
 
 def mut_split_decl(body, rng):
-    """'T x = e;' <-> 'T x;' followed by 'x = e;'."""
+    """Split an initialized declaration into a declaration and assignment, or combine the two."""
     lines = body.split('\n')
     cands = []
     for i, l in enumerate(lines):
@@ -434,7 +436,7 @@ def _split_logical(cond, op):
 
 
 def _wrap(text, op):
-    """text as an operand of op, in parentheses when it holds a looser operator."""
+    """Parenthesize text if a top-level operator in it binds more loosely than op."""
     return f'({text})' if any(o in LOOSER[op] for o, _ in _top_level(text)) else text
 
 
@@ -471,8 +473,12 @@ PLAIN = re.compile(r'^(?P<indent>[ \t]*)(?P<a>[A-Za-z_][\w.\->\[\]]*)\s*=\s*(?P<
 
 
 def mut_chain_assign(body, rng):
-    """'a = b = 0;' <-> 'b = 0; a = 0;': the chain stores to b first, the pair in either order.
-    Only 0, 1, true and false, so that a bool or narrow b cannot change what a receives."""
+    """Split a chained assignment into two stores or combine two stores into a chain.
+
+    The chain 'a = b = 0' stores to b first. Separate stores can go in either
+    order. Use only 0, 1, true and false so conversion through a bool or
+    narrow integer leaves the value unchanged.
+    """
     lines = body.split('\n')
     cands = []
     for i, line in enumerate(lines):
@@ -509,8 +515,11 @@ def _if_head(line):
 
 
 def mut_bool_flag(body, rng):
-    """'if (a && b) S' <-> 'bool flag0 = false; if (a) flag0 = b; if (flag0) S'.
-    The first if keeps b from being evaluated when a is false."""
+    """Introduce or inline a bool flag for an if condition containing &&.
+
+    For 'a && b', start the flag at false and assign b only if a is true.
+    Test the flag in place of the original condition.
+    """
     lines = body.split('\n')
     cands = []
     for i, line in enumerate(lines):
@@ -680,7 +689,7 @@ def _if_else_stores(body):
 
 
 def mut_ternary(body, rng):
-    """'x = c ? 1 : 0;' <-> 'if (c) x = 1; else x = 0;' (literal arms only)."""
+    """Switch between a ternary assignment and an if/else with literal values in both branches."""
     lines = body.split('\n')
     cands = []
     for i, line in enumerate(lines):
@@ -708,7 +717,7 @@ TERNARY_ANY = re.compile(r'^(?P<head>[ \t]*(?:return|[A-Za-z_][\w.\->\[\]]*\s*=(
 
 
 def mut_swap_ternary(body, rng):
-    """'c ? a : b' -> '!c ? b : a' (the condition negated the way mut_swap_if_else negates one)."""
+    """Swap the arms of a ternary expression and negate its condition as in mut_swap_if_else."""
     lines = body.split('\n')
     idx = []
     for i, line in enumerate(lines):
@@ -749,7 +758,11 @@ def _arg_spans(text, start, end):
 
 def _call_args(text, open_index):
     """Return (argument spans, index after the call) for the '(' at open_index, or None if unclosed.
-    Each text[start:end] includes the whitespace around the argument. Only top-level commas split it."""
+
+    Only top-level commas separate arguments. Each text[start:end] keeps
+    the surrounding whitespace. An empty argument list still gives one
+    span for the text between the parentheses, even when that text is empty.
+    """
     end = _after_paren(text, open_index)
     if end is None:
         return None
@@ -809,7 +822,7 @@ def _arg_orders(texts):
 
 
 def _rearranged(body, spans, texts, order):
-    """body with the arguments at spans replaced by texts[k] for k in order (spacing around each kept)."""
+    """Return the body with arguments reordered, keeping the whitespace at each position."""
     out = body
     for (a, b), k in reversed(list(zip(spans, order))):   # right to left, so earlier spans keep their place
         lead = len(out[a:b]) - len(out[a:b].lstrip())
@@ -819,7 +832,10 @@ def _rearranged(body, spans, texts, order):
 
 
 def _calls(body):
-    """[(spans, texts)] for each call in body with two or more arguments, outside comments and strings."""
+    """Return (spans, stripped arguments) for each call with at least two arguments.
+
+    Skip apparent calls in comments and quoted text.
+    """
     calls, literals = [], _literal_spans(body)
     for m in CALLEE.finditer(body):
         if _in_literal(literals, m.start()):
@@ -888,7 +904,10 @@ POINTER_LOCAL = re.compile(r'^(?P<indent>[ \t]*)(?P<type>(?:const )?[A-Za-z_]\w*
 
 
 def mut_volatile_pointer(body, rng):
-    """'T *p = e;' <-> 'T volatile *p = e;': every read through p goes to memory."""
+    """Toggle volatile on the type a local pointer points to.
+
+    With 'T volatile *p', each read through p accesses memory.
+    """
     lines = body.split('\n')
     cands = []
     for i, l in enumerate(lines):
@@ -912,8 +931,7 @@ LITERAL = re.compile(r'(?<![A-Za-z0-9_.])(?:NONE|true|false|0x[0-9A-Fa-f]+|'
 
 
 def _code_only(text):
-    """text with comments and string/character literals blanked out, its length
-    and newlines kept, so a literal found in it is code at the same offset."""
+    """Blank out comments and quoted literals while preserving offsets and newlines."""
     out = list(text)
     for i, j in _literal_spans(text):
         for k in range(i, j):
@@ -975,7 +993,7 @@ def mut_shared_constant(body, rng):
     depth = code[:first_line_start].count('{') - code[:first_line_start].count('}')
 
     def stays_in_scope(start):
-        """Does the block open at the start of the first use's line stay open up to the use at start?"""
+        """Check whether the first use's block stays open through the use at start."""
         d = depth
         for ch in code[first_line_start:start]:
             if ch == '{':

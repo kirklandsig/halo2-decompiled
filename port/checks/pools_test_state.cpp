@@ -29,6 +29,8 @@
 #include "loop_allocator.h"
 #include "physical_memory.h"
 #include "map_tags_and_load_progress.h"
+#include "object_regions.h"
+#include "pools_test_level.h"
 #include <string.h>
 
 extern "C" char *__cdecl port_checks_test_state(long *size);
@@ -106,19 +108,21 @@ void online_message_block_free(s_online_message_block *block)
 	block_taken_out(port_checks_test_heap, block);
 }
 
-/* a record in the table of objects has 12 bytes, and the last 4 are the address of the object's block
-   (include/objects/object_regions.h, s_object_header) */
 void __stdcall object_free(long object_index)
 {
-	block_taken_out(port_checks_test_heap, ((void **)(g_object_headers->data + (object_index & 0xffff) * 12))[2]);
+	block_taken_out(port_checks_test_heap, ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object);
 	record_pool_release(g_object_headers, object_index);
 }
 
-/* The level: a table of 0x300 bytes, structures of up to 0x1800, tags of 0x900. Each part is filled to the end of its last
-   512 bytes, since the game reads a file in whole sectors: so the structures begin at 0x400, and the tags fill 0xa00. The
-   table is filled with 1, the tags with 2 and a structure with 3. level_data.c reads the sizes from cache_file_globals */
+/* The level of pools_test_level.h. Each part is filled to the end of its last 512 bytes, as the game's read of a file does.
+   level_data.c reads the sizes from cache_file_globals. */
 s_cache_file_globals cache_file_globals;
 extern "C" char *__cdecl port_checks_test_console(long *size);
+
+static long to_sector_end(long size)
+{
+	return (size + LEVEL_SECTOR - 1) & ~(LEVEL_SECTOR - 1);
+}
 
 bool cache_files_load_map(char const *map_name)
 {
@@ -126,11 +130,11 @@ bool cache_files_load_map(char const *map_name)
 
 	(void)map_name;
 	cache_file_globals.tag_memory = base;
-	cache_file_globals.header.tag_data_size = 0x300;
-	cache_file_globals.header.trailing_tag_size = 0x900;
-	cache_file_globals.header.tag_memory_size = 0x400 + 0x1800 + 0x900;
-	memset(base, 1, 0x400);
-	memset(base + 0x400 + 0x1800, 2, 0xa00);
+	cache_file_globals.header.tag_data_size = LEVEL_TABLE_SIZE;
+	cache_file_globals.header.trailing_tag_size = LEVEL_TAGS_SIZE;
+	cache_file_globals.header.tag_memory_size = LEVEL_SIZE;
+	memset(base, TABLE_BYTE, to_sector_end(LEVEL_TABLE_SIZE));
+	memset(base + LEVEL_TAGS, TAGS_BYTE, to_sector_end(LEVEL_TAGS_SIZE));
 	cache_file_globals.loaded = true;
 	return true;
 }
@@ -143,7 +147,7 @@ void cache_files_dispose_map(void)
 
 bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp)
 {
-	memset(bsp->address, 3, (bsp->size + 0x1ff) & ~0x1ff);
+	memset(bsp->address, STRUCTURE_BYTE, to_sector_end(bsp->size));
 	return true;
 }
 

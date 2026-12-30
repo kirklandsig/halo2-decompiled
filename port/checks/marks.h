@@ -48,6 +48,11 @@ void __asan_unpoison_memory_region(void const volatile *address, size_t size);
 
 #define PORT_CHECKS_OPEN 8u /* the checker keeps one mark for so many bytes, and a free record's first ones stay open */
 #define PORT_CHECKS_PAGE 0x1000u
+/* rounds an address up to the start of a page */
+static inline uintptr_t port_checks_page_end(uintptr_t address)
+{
+	return (address + PORT_CHECKS_PAGE - 1) & ~(uintptr_t)(PORT_CHECKS_PAGE - 1);
+}
 #define PORT_CHECKS_SECTOR 512u /* the game reads a file in whole ones */
 /* the console's memory as the game addresses it: taken whole at the start
    (src/memory/physical_memory_stages.cpp) and handed out piece by piece from there */
@@ -91,28 +96,29 @@ int port_checks_in_state(uintptr_t start, uintptr_t end);
 int port_checks_followed(uintptr_t start, uintptr_t end);
 void port_checks_handed(uintptr_t start, size_t size);
 
-void port_checks_take(void); /* the lock on the notes of checks.c and pools.c; of the other files only port_checks_heaps_new_state takes it. The thread
+/* the lock on the notes of checks.c and pools.c; of the other files only port_checks_heaps_new_state takes it. The thread
    that has it must not take it again */
+void port_checks_take(void);
 void port_checks_give(void);
 int port_checks_doubled(unsigned long count); /* whether a count is a power of two, from 16 on: time to say it again */
 void port_checks_say(const char *what);
 
 /* ---- what each kind of memory does when some of it gets a new owner, or the game state is taken, read or written ---- */
 
-extern int port_checks_whole; /* how many passes are going on: reads or writes of the whole game state, one of which can begin inside another */
+/* how many passes are going on: reads or writes of the whole game state, one of which can begin inside another */
+extern int port_checks_passes_running;
 extern volatile unsigned long port_checks_pools_marked, port_checks_records_closed, port_checks_records_opened;
 extern volatile unsigned long port_checks_passes, port_checks_pools_outside, port_checks_pools_forgotten;
 void port_checks_pools_handed(uintptr_t start, uintptr_t end);
 void port_checks_pools_new_state(void);
-void port_checks_pools_open(void);       /* a pass begins: all that is marked in the game state is opened */
-void port_checks_pools_by_content(void); /* a pass ends: after the outermost one, what is free in the state is closed again */
+void port_checks_pass_begin(void); /* opens all that is marked in the game state: pools, heaps and caches */
+void port_checks_pass_end(void);   /* after the outermost pass, closes what is free in the state again */
 
 extern volatile unsigned long port_checks_blocks_opened, port_checks_blocks_closed, port_checks_caches_marked;
 void port_checks_caches_handed(uintptr_t start, uintptr_t end);
 void port_checks_caches_state_open(void);
 void port_checks_caches_state_close(void);
 
-extern volatile unsigned long port_checks_heap_blocks;
 void port_checks_heaps_handed(uintptr_t start, uintptr_t end);
 void port_checks_heaps_new_state(void);
 void port_checks_heaps_state_open(void);

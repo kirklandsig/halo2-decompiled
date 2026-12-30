@@ -149,48 +149,82 @@ static inline __attribute__((always_inline)) unsigned port_corner_sides(struct p
 	return (unsigned)_mm_movemask_ps(_mm_or_ps(_mm_cmplt_ps(at, draw->low), _mm_cmpgt_ps(at, draw->high)));
 }
 
-/* 1 when the depth range's cut leaves a corner as it is */
-static inline __attribute__((always_inline)) int port_corner_in_range(float z, float w)
+/* Keep the original bits on lanes that need clipping. Only positions
+   inside the guard lines go through the integer conversion. */
+static inline port_vec port_corner_round(port_vec value, port_ivec inside)
 {
-	return port_depth_bound_distance(z, w, 1, 0.0f) >= 0.0f &&
-		port_depth_bound_distance(z, w, 0, (float)PORT_DEPTH_MAX) >= 0.0f;
+	__m128 mask = (__m128)inside;
+	return _mm_or_ps(_mm_andnot_ps(mask, value), _mm_and_ps(mask, port_corner_stepped(_mm_and_ps(mask, value))));
 }
 
-/* Marks each vertex and returns the bitwise OR of all the marks.
-   Saves the original x and y in port_corner_from for culling and clipping.
-   Where no cut is needed, rounds x and y in place to the raster grid
-   and marks the sides of the rectangle the rounded position lies past.
-   Also checks the texture coordinates the draw reads, of vertices that have them. */
-static unsigned port_corner_look(struct port_corner_draw *draw)
+/* One vertex per lane. Save the original pairs for culling and clipping
+   before replacing x and y. The depth bounds use the same products and
+   subtraction as port_depth_bound_distance, even when a product overflows. */
+static inline unsigned port_corner_places(struct port_corner_draw const *draw, unsigned i,
+	struct port_vertex_out *a, struct port_vertex_out *b, struct port_vertex_out *c, struct port_vertex_out *d)
 {
-	int const whole = !port_vertices_unfinished();
-	/* Two compares of four hold x, y, z and w against their bounds.
-	   NaN fails both */
-	float const w_least = draw->depth == D3DZB_USEW && draw->near > PORT_EYE_NEAR ? draw->near : PORT_EYE_NEAR;
-	__m128 const from = _mm_setr_ps(-PORT_GUARD, -PORT_GUARD, -FLT_MAX, w_least);
-	__m128 const to = _mm_setr_ps(PORT_GUARD, PORT_GUARD, FLT_MAX, FLT_MAX);
-	__m128 sum = _mm_setzero_ps();
-	unsigned i, any = 0;
-	for (i = 0; i < draw->used; i++)
+	port_vec x = port_vload(&a->x), y = port_vload(&b->x), z = port_vload(&c->x), w = port_vload(&d->x);
+	float const least = draw->depth == D3DZB_USEW && draw->near > PORT_EYE_NEAR ? draw->near : PORT_EYE_NEAR;
+	port_ivec inside, sides, cut, marks;
+	typedef unsigned char four_bytes __attribute__((vector_size(4)));
+	four_bytes bytes;
+	unsigned word;
+
+	_mm_storeu_ps(port_corner_from[i], _mm_movelh_ps(x, y));
+	_mm_storeu_ps(port_corner_from[i + 2], _mm_movelh_ps(z, w));
+	_MM_TRANSPOSE4_PS(x, y, z, w);
+	inside = (x >= -PORT_GUARD) & (x <= PORT_GUARD) & (y >= -PORT_GUARD) & (y <= PORT_GUARD) &
+		(z >= -FLT_MAX) & (z <= FLT_MAX) & (w >= least) & (w <= FLT_MAX);
+	if (draw->z_range)
 	{
-		struct port_vertex_out *v = &draw->vertices[i];
-		__m128 const at = _mm_loadu_ps(&v->x);
-		int in = _mm_movemask_ps(_mm_and_ps(_mm_cmpge_ps(at, from), _mm_cmple_ps(at, to))) == 15;
-		_mm_storel_pi((__m64 *)(void *)port_corner_from[i], at);
-		if (draw->z_range && in)
-			in = port_corner_in_range(v->z, v->w);
-		if (__builtin_expect(in, 1))
+		port_vec const zw = z * w;
+		inside &= (zw >= 0.0f) & ((float)PORT_DEPTH_MAX * w - zw >= 0.0f);
+	}
+	x = port_corner_round(x, inside);
+	y = port_corner_round(y, inside);
+	__m128 const ab = _mm_unpacklo_ps(x, y), cd = _mm_unpackhi_ps(x, y);
+	_mm_storel_pi((__m64 *)(void *)&a->x, ab);
+	_mm_storel_pi((__m64 *)(void *)&b->x, _mm_movehl_ps(ab, ab));
+	_mm_storel_pi((__m64 *)(void *)&c->x, cd);
+	_mm_storel_pi((__m64 *)(void *)&d->x, _mm_movehl_ps(cd, cd));
+
+	sides = ((x < draw->low[0]) & 1) | ((y < draw->low[1]) & 2) |
+		((x > draw->high[2]) & 4) | ((y > draw->high[3]) & 8);
+	cut = (port_ivec){ PORT_CORNER_CUT, PORT_CORNER_CUT, PORT_CORNER_CUT, PORT_CORNER_CUT };
+	if (draw->depth == D3DZB_USEW)
+		cut |= (w < draw->near) & (int)PORT_CORNER_BEFORE;
+	marks = (inside & sides) | (~inside & cut);
+	bytes = __builtin_convertvector(marks, four_bytes);
+	memcpy(port_corner_marks + i, &bytes, sizeof(bytes));
+	memcpy(&word, &bytes, sizeof(word));
+	return word;
+}
+
+/* The spare lanes repeat the first vertex of the final group. Only the
+   scratch arrays receive extra entries. Check texture coordinates here
+   only for whole vertices, in stage order for each group. */
+static unsigned port_corner_look(struct port_corner_draw *restrict draw)
+{
+	unsigned const stages = port_vertices_unfinished() ? 0 : draw->stage_count;
+	__m128 sum = _mm_setzero_ps();
+	unsigned any = 0;
+	for (unsigned i = 0; i < draw->used; i += 4)
+	{
+		struct port_vertex_out *a = draw->vertices + i;
+		struct port_vertex_out *b = i + 1 < draw->used ? a + 1 : a;
+		struct port_vertex_out *c = i + 2 < draw->used ? a + 2 : a;
+		struct port_vertex_out *d = i + 3 < draw->used ? a + 3 : a;
+		any |= port_corner_places(draw, i, a, b, c, d);
+		for (unsigned s = 0; s < stages; s++)
 		{
-			__m128 const on = port_corner_stepped(at);
-			_mm_storel_pi((__m64 *)(void *)&v->x, on);
-			port_corner_marks[i] = (unsigned char)port_corner_sides(draw, on);
+			unsigned const stage = draw->stages[s];
+			__m128 const u = port_vload(a->texture[stage]), v = port_vload(b->texture[stage]);
+			__m128 const p = port_vload(c->texture[stage]), q = port_vload(d->texture[stage]);
+			sum += u - u;
+			sum += v - v;
+			sum += p - p;
+			sum += q - q;
 		}
-		else
-			port_corner_marks[i] = draw->depth == D3DZB_USEW && v->w < draw->near ? PORT_CORNER_CUT | PORT_CORNER_BEFORE :
-				PORT_CORNER_CUT;
-		any |= port_corner_marks[i];
-		if (whole)
-			port_corner_sum(&sum, v, draw);
 	}
 	draw->sum = sum;
 	return any;
@@ -577,23 +611,52 @@ static inline __attribute__((always_inline)) void port_corner_list(struct port_c
 		port_corner_one(draw, i, i + 1, i + 2);
 }
 
+/* Gather the same corner of four successive triangles. Fetch x and y
+   together before separating them into the rows port_corner_four uses. */
+static inline void port_corner_gather(unsigned const *order, __m128 *x, __m128 *y)
+{
+	__m128 ab = _mm_loadl_pi(_mm_setzero_ps(), (__m64 const *)(void *)port_corner_from[order[0]]);
+	__m128 cd = _mm_loadl_pi(_mm_setzero_ps(), (__m64 const *)(void *)port_corner_from[order[6]]);
+	ab = _mm_loadh_pi(ab, (__m64 const *)(void *)port_corner_from[order[3]]);
+	cd = _mm_loadh_pi(cd, (__m64 const *)(void *)port_corner_from[order[9]]);
+	*x = _mm_shuffle_ps(ab, cd, _MM_SHUFFLE(2, 0, 2, 0));
+	*y = _mm_shuffle_ps(ab, cd, _MM_SHUFFLE(3, 1, 3, 1));
+}
+
 /* Culls a triangle list and keeps what survives. Call it only for a draw that has an order and
    no marked vertex: nothing to cut and nothing past a side. It reads each place by the vertex's
    number, so port_corner_in_order need not run first. */
 static void port_corner_inside_list(struct port_corner_draw *draw)
 {
 	unsigned const *order = draw->order;
-	unsigned i, kept = 0, culled = 0;
-	for (i = 0; i + 2 < draw->count; i += 3)
+	unsigned i, kept = 0;
+	for (i = 0; i + 11 < draw->count; i += 12)
+	{
+		__m128 xa, ya, xb, yb, xc, yc;
+		unsigned keep;
+		port_corner_gather(order + i, &xa, &ya);
+		port_corner_gather(order + i + 1, &xb, &yb);
+		port_corner_gather(order + i + 2, &xc, &yc);
+		keep = port_corner_four(draw, xa, ya, xb, yb, xc, yc, draw->mode);
+		if (keep == 15)
+		{
+			memcpy(port_corner_left + kept, order + i, 4 * sizeof(*port_corner_left));
+			kept += 4;
+		}
+		else
+			for (unsigned k = 0; keep; k += 3, keep >>= 1)
+				if (keep & 1)
+					memcpy(port_corner_left[kept++], order + i + k, sizeof(*port_corner_left));
+	}
+	for (; i + 2 < draw->count; i += 3)
 	{
 		float const *a = port_corner_from[order[i]], *b = port_corner_from[order[i + 1]];
 		float const *c = port_corner_from[order[i + 2]];
 		if (draw->culls && port_cull_drops(a[0], a[1], b[0], b[1], c[0], c[1], draw->mode))
-			culled++;
+			draw->culled++;
 		else if (!port_cull_coincident_corners(a[0], a[1], b[0], b[1], c[0], c[1]))
 			memcpy(port_corner_left[kept++], order + i, sizeof(*port_corner_left));
 	}
-	draw->culled = culled;
 	draw->kept = draw->left = kept;
 }
 
@@ -683,7 +746,7 @@ int port_assemble_named(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vert
 	int const quads = (int)primitive == D3DPT_QUADLIST || (int)primitive == PORT_PRIMITIVE_QUADSTRIP;
 	unsigned any;
 	if (!port_primitive_culled(primitive) || count < (quads ? 4u : 3u) || !used ||
-		!port_corner_room_for(used, count + 8, count + 8))
+		!port_corner_room_for(used + 3, count + 8, count + 8))
 		return 0;
 	draw.vertices = vertices;
 	draw.order = order;

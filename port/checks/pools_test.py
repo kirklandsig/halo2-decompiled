@@ -19,76 +19,77 @@ CACHE_SETTING = "HALO2_PORT_CHECKS_CACHES"
 HEAP_SETTING = "HALO2_PORT_CHECKS_HEAPS"
 LEVEL_SETTING = "HALO2_PORT_CHECKS_LEVEL"
 
+# the finding that most cases end with: port_checks_test_read reads a byte that is closed
+CLOSED_READ = ("use-after-poison", "port_checks_test_read")
 # a case of pools_test.cpp: its name, the finding that is due (its kind and the
 # function it is in) or None, what the case shows, and the settings it is run
 # with where it has any
 POOL_CASES = (
     ("none", None, "a pool made and three records taken"),
-    ("free", ("use-after-poison", "port_checks_test_read"), "a read of a record that was given back"),
+    ("free", CLOSED_READ, "a read of a record that was given back"),
     ("salt", None, "a free record's first bytes, which every walk of a pool reads"),
     ("again", None, "a record given back, handed out again and filled whole"),
     ("past", ("use-after-poison", "port_checks_test_fill"), "a write past a record's end into a free one"),
     ("save", None, "the game's save of its whole state, free records too"),
-    ("saved", ("use-after-poison", "port_checks_test_read"), "a free record read after a save"),
+    ("saved", CLOSED_READ, "a free record read after a save"),
     ("written", None, "the game's other two writes of its whole state, to a saved game and for a player who joins"),
     ("keep", ("use-after-poison", "port_checks_test_keep"), "the same copy of the whole state past the game's save"),
-    ("nested", ("use-after-poison", "port_checks_test_read"), "a save with a load inside it: nothing until its end, "
+    ("nested", CLOSED_READ, "a save with a load inside it: nothing until its end, "
      "then a free record read"),
     ("load", None, "a record that the state loaded holds in use"),
-    ("loaded", ("use-after-poison", "port_checks_test_read"), "a record that the state loaded holds free"),
-    ("all", ("use-after-poison", "port_checks_test_read"), "a record read after the pool was emptied"),
-    ("off", None, "a free record read with the pools left unmarked (%s=0)" % POOL_SETTING),
+    ("loaded", CLOSED_READ, "a record that the state loaded holds free"),
+    ("all", CLOSED_READ, "a record read after the pool was emptied"),
+    ("off", None, "a free record read with the pools left unmarked (%s=0)" % POOL_SETTING, {POOL_SETTING: "0"}),
     ("other", None, "a free record of a pool outside the game's state"),
     ("unnamed", None, "a free record when the game has not taken the state's memory"),
-    ("pages", ("use-after-poison", "port_checks_test_read"), "a free record of a pool in a block of the game's page "
+    ("pages", CLOSED_READ, "a free record of a pool in a block of the game's page "
      "allocator"),
     ("pages-state", None, "the same with the game state's pools alone marked (%s=state)" % POOL_SETTING,
      {POOL_SETTING: "state"}),
     ("pages-disposed", None, "a pool given up by the game's own call, and its block taken again and filled"),
     ("pages-freed", None, "a pool whose block is given back with no word of the pool, taken again and filled"),
-    ("console", ("use-after-poison", "port_checks_test_read"), "a free record of a pool over the console's memory"),
+    ("console", CLOSED_READ, "a free record of a pool over the console's memory"),
     ("console-handed", None, "the same memory filled by its next owner"),
     ("cache", None, "an entry of a page cache, filled in the bytes its owner asked for"),
     ("cache-sector", None, "the same filled to the end of its last 512 bytes, as the game reads an entry from a file"),
-    ("cache-past", ("use-after-poison", "port_checks_test_read"),
-     "a read of the byte after a cache entry's last 512 bytes"),
+    ("cache-past", CLOSED_READ, "a read of the byte after a cache entry's last 512 bytes"),
     ("cache-pages", None, "the same with a block's pages opened whole (%s=pages)" % CACHE_SETTING,
      {CACHE_SETTING: "pages"}),
-    ("cache-free", ("use-after-poison", "port_checks_test_read"), "a read of a cache's page that no block has"),
+    ("cache-free", CLOSED_READ, "a read of a cache's page that no block has"),
     ("cache-off", None, "the same with the caches left unmarked (%s=0)" % CACHE_SETTING, {CACHE_SETTING: "0"}),
-    ("cache-deleted", ("use-after-poison", "port_checks_test_read"), "a read of a cache entry that was thrown out"),
-    ("cache-flushed", ("use-after-poison", "port_checks_test_read"), "a read of an entry after the cache was emptied"),
+    ("cache-deleted", CLOSED_READ, "a read of a cache entry that was thrown out"),
+    ("cache-flushed", CLOSED_READ, "a read of an entry after the cache was emptied"),
     ("cache-again", None, "an entry thrown out and its pages taken by a longer one, filled whole"),
     ("cache-given-up", None, "a cache's memory given up and filled by its next owner"),
     ("cache-handed", None, "a cache's memory handed to a new owner with no word from the cache"),
     ("font", None, "an entry of the font's pixels, filled"),
-    ("font-past", ("use-after-poison", "port_checks_test_read"), "a read past it, in its last page of 16 bytes"),
-    ("font-deleted", ("use-after-poison", "port_checks_test_read"), "a read of it after it was thrown out"),
+    ("font-past", CLOSED_READ, "a read past it, in its last page of 16 bytes"),
+    ("font-deleted", CLOSED_READ, "a read of it after it was thrown out"),
     ("decal", None, "an entry of the decals' vertices, in the game state, filled"),
-    ("decal-past", ("use-after-poison", "port_checks_test_read"), "a read past it, in its last page of 64 bytes"),
-    ("decal-saved", ("use-after-poison", "port_checks_test_read"), "a save of the whole state, then a page of the "
+    ("decal-past", CLOSED_READ, "a read past it, in its last page of 64 bytes"),
+    ("decal-saved", CLOSED_READ, "a save of the whole state, then a page of the "
      "decals' that no entry has read"),
-    ("decal-deleted", ("use-after-poison", "port_checks_test_read"), "a read of a decal's entry after it was thrown out"),
-    ("heap-past", ("use-after-poison", "port_checks_test_read"), "a read past a block of the interface's heap"),
-    ("heap-next", ("use-after-poison", "port_checks_test_read"), "the same for a block that ends where its neighbour's "
+    ("decal-deleted", CLOSED_READ, "a read of a decal's entry after it was thrown out"),
+    ("heap-past", CLOSED_READ, "a read past a block of the interface's heap"),
+    ("heap-next", CLOSED_READ, "the same for a block that ends where its neighbour's "
      "header begins"),
     ("heap-off", None, "the same with the heaps left unmarked (%s=0)" % HEAP_SETTING, {HEAP_SETTING: "0"}),
-    ("heap-freed", ("use-after-poison", "port_checks_test_read"), "a read of a block of the heap that was given back"),
+    ("heap-freed", CLOSED_READ, "a read of a block of the heap that was given back"),
     ("heap-again", None, "a block given back, its place taken by another, and one made longer in its place"),
-    ("heap-moved", ("use-after-poison", "port_checks_test_read"), "a block made longer moves, and its old place is read"),
+    ("heap-moved", CLOSED_READ, "a block made longer moves, and its old place is read"),
     ("heap-message", None, "a message's block, given back by the message's own file"),
-    ("heap-message-freed", ("use-after-poison", "port_checks_test_read"), "the same block read afterwards"),
+    ("heap-message-freed", CLOSED_READ, "the same block read afterwards"),
     ("heap-handed", None, "a heap's memory handed to a new owner with no word from the heap"),
     ("object", None, "an object given back, the others' blocks moved together, the whole state saved"),
-    ("object-freed", ("use-after-poison", "port_checks_test_read"), "an object read after it was given back"),
-    ("object-saved", ("use-after-poison", "port_checks_test_read"), "the same after a save of the whole state"),
+    ("object-freed", CLOSED_READ, "an object read after it was given back"),
+    ("object-saved", CLOSED_READ, "the same after a save of the whole state"),
     ("level", None, "a level's three parts read, a structure changed for a smaller one, the next owner's fill"),
-    ("level-behind", ("use-after-poison", "port_checks_test_read"), "a read past the structure that is loaded"),
-    ("level-end", ("use-after-poison", "port_checks_test_read"), "a read past a level's own data"),
-    ("level-left", ("use-after-poison", "port_checks_test_read"), "what a smaller structure leaves of the one before it"),
+    ("level-behind", CLOSED_READ, "a read past the structure that is loaded"),
+    ("level-end", CLOSED_READ, "a read past a level's own data"),
+    ("level-left", CLOSED_READ, "what a smaller structure leaves of the one before it"),
     ("level-off", None, "the same with the level's data left unmarked (%s=0)" % LEVEL_SETTING, {LEVEL_SETTING: "0"}),
-    ("level-structure", ("use-after-poison", "port_checks_test_read"), "a structure read after it was given up"),
-    ("level-gone", ("use-after-poison", "port_checks_test_read"), "a level's data read after the level was given up"),
+    ("level-structure", CLOSED_READ, "a structure read after it was given up"),
+    ("level-gone", CLOSED_READ, "a level's data read after the level was given up"),
     ("heap", ("heap-buffer-overflow", "port_checks_test_read"), "a read past a block of the host's allocator"),
     ("freed", ("heap-use-after-free", "port_checks_test_read"), "a read of a block that was freed"),
     ("returned", ("stack-use-after-return", "port_checks_test_read"), "a read of a variable of a function that returned"),
@@ -105,9 +106,9 @@ POOL_CASES = (
 NO_RESULT = ("divide",)
 
 
-def pools_program(marks, found, probe, log, side_by_side):
+def pools_program(marks, checker_settings, probe, log, side_by_side):
     """The program of the cases: the game's own files with those that mark its memory (marks) in front of their functions."""
-    driver, link_words, game_words = checked_words(found)
+    driver, link_words, game_words = checked_words(checker_settings)
     game, host = game_command(probe) + driver + game_words, HOST_CC + driver
     of_the_game = ("record_pool", "record_pool_dispose", "physical_memory", "physical_memory_candidates",
                    "game_state_modules", "loop_allocator")
@@ -127,7 +128,8 @@ def pools_program(marks, found, probe, log, side_by_side):
 
 
 def check_pool_case(checks, case, p):
-    """What a run of the program said of one case, against what is due."""
+    """Checks one case by its finished run, p. Where a finding is due, the run must have it, and the program must go on after
+    it, but for the cases of NO_RESULT. Where none is due, the run must have none and end with status 0."""
     name, due, what = case[:3]
     got = [(f["kind"], f["function"]) for f in checks.reports.findings(p.stdout + "\n" + p.stderr)]
     went_on = ("case %s:" % name) in p.stdout
@@ -144,17 +146,17 @@ def test_pools(checks, probe, log):
     """Plays every case and checks what the checkers said of it. It also checks that the link puts this folder's functions
     in front of the game's, and that the files of MARKS define no name when they are built with no checker. checks is run.py
     and probe is port/probe.py, each loaded as a module by test.py. log is the open file that gets each command and what it
-    said. found, here and in pools_program, is what run.py's settings() gives."""
-    found = checks.settings(address=True, undefined=[w for w in checks.UNDEFINED_DEFAULT if w != "promises"])
-    wraps = [w for w in checked_words(found)[1] if w.startswith("-Wl,--wrap=")]
+    said."""
+    checker_settings = checks.settings(address=True, undefined=[w for w in checks.UNDEFINED_DEFAULT if w != "promises"])
+    wraps = [w for w in checked_words(checker_settings)[1] if w.startswith("-Wl,--wrap=")]
     # (the files of MARKS name 32 functions: with fewer, marked_names has missed some)
     check(len(wraps) == len(checks.marked_names()) >= 32,
           "the link puts this folder's functions in front of %d of the game's functions" % len(wraps))
     with concurrent.futures.ThreadPoolExecutor(SIDE_BY_SIDE) as side_by_side:
-        program = pools_program(checks.MARKS, found, probe, log, side_by_side)
+        program = pools_program(checks.MARKS, checker_settings, probe, log, side_by_side)
 
         def play(case):
-            setting = case[3] if len(case) > 3 else {POOL_SETTING: "0"} if case[0] == "off" else None
+            setting = case[3] if len(case) > 3 else None
             return run([program, case[0]], log, env=setting, timeout=120)
         for case, p in zip(POOL_CASES, side_by_side.map(play, POOL_CASES)):
             check_pool_case(checks, case, p)

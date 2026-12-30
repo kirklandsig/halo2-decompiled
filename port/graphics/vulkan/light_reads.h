@@ -94,7 +94,7 @@ static void port_vk_sampler_state_of(struct port_sampler const *s, DWORD mode, s
 
 /* the stage's sampler, made the first time; the plain one where the table is full
    or the driver makes none. The last sampler the stage found in the table is
-   checked first. Creating a sampler does not update that choice. */
+   checked first and skipped in the subsequent search. */
 static VkSampler port_vk_light_sampler(struct port_sampler const *s, DWORD stage, DWORD mode)
 {
 	static int last[PORT_TEXTURE_STAGES];
@@ -105,7 +105,7 @@ static VkSampler port_vk_light_sampler(struct port_sampler const *s, DWORD stage
 	if (last[stage] < port_vk_sampler_count && !memcmp(&port_vk_samplers[last[stage]].state, &state, sizeof(state)))
 		return port_vk_samplers[last[stage]].sampler;
 	for (i = 0; i < port_vk_sampler_count; i++)
-		if (!memcmp(&port_vk_samplers[i].state, &state, sizeof(state)))
+		if (i != last[stage] && !memcmp(&port_vk_samplers[i].state, &state, sizeof(state)))
 		{
 			last[stage] = i;
 			return port_vk_samplers[i].sampler;
@@ -128,6 +128,7 @@ static VkSampler port_vk_light_sampler(struct port_sampler const *s, DWORD stage
 	info.borderColor = state.border;
 	if (vkCreateSampler(port_vk_device, &info, NULL, &port_vk_samplers[i].sampler) != VK_SUCCESS)
 		return port_vk_the_sampler;
+	last[stage] = i;
 	port_vk_samplers[i].state = state;
 	port_vk_sampler_count++;
 	return port_vk_samplers[i].sampler;

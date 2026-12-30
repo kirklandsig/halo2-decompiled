@@ -23,7 +23,6 @@ c_physlib_timing_buffer_owner *__cdecl physlib_timing_buffer_owner_create() { re
 c_physlib_processor_clock *__cdecl physlib_processor_clock_create() { return (c_physlib_processor_clock *)port_make(4); }
 c_physlib_array_service *__cdecl physlib_array_service_make() { return (c_physlib_array_service *)port_make(5); }
 c_sized_reference_base *__cdecl physlib_solver_workspace_create() { return (c_sized_reference_base *)port_make(6); }
-class c_physlib_pointer_array_service;
 c_physlib_pointer_array_service *__cdecl physlib_pointer_array_service_create() { return (c_physlib_pointer_array_service *)port_make(7); }
 c_physlib_text_record_service *__cdecl physlib_text_record_service_create() { return (c_physlib_text_record_service *)port_make(8); }
 c_reference_name_registry *g_physlib_object_name_registry;

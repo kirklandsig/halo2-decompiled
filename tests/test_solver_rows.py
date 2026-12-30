@@ -1,14 +1,17 @@
 """Check how the physics solver's joint and contact builders translate limits,
 friction and collisions into instructions for changing motion.
 
+Start with test_solver_outputs_agree_with_retail at the end for the
+comparison loop. The case function builds the two bodies and supplies
+the arguments for each routine.
+
 Other physics tests use solver_images for the two images, symbol for
 address lookup and run_call to check the calling convention in Unicorn.
-Start at test_solver_outputs_agree_with_retail at the end for the test loop,
-or at run_call and solver_images for the shared Unicorn helpers.
 
-Requires Unicorn and a full checker build. HALO2_SOLVER_TEST_IMAGE can select
-an alternate PE image with a matching .map file. No executable bytes are kept
-in the tests. Inputs are deterministic synthetic body/contact configurations.
+Requires Unicorn, the retail XBE and a full checker build.
+Use HALO2_SOLVER_TEST_IMAGE to select another PE image with a matching
+.map file. The tests keep no executable bytes. They generate the same
+synthetic bodies and contacts for each seed.
 On Windows, use pytest -p no:faulthandler for Unicorn's native JIT mapping.
 """
 import itertools
@@ -74,7 +77,7 @@ WORLD_REGISTERS = {**SAVED_VALUES, UC_X86_REG_EAX: 0, UC_X86_REG_ECX: 0, UC_X86_
 
 
 def prepare_call(uc, this, args, precision, *, stack_offset=0, return_address=STOP, registers=None):
-    """Set the stack and registers and return the initial ESP and callee-saved registers."""
+    """Set up the call and return the initial ESP and the IDs of the callee-saved registers."""
     sp = STACK + 32768 + stack_offset
     uc.mem_write(sp, struct.pack('<' + 'I' * (len(args) + 1), return_address, *args))
     initial = dict.fromkeys(GENERAL_REGISTERS, 0x12345678)
@@ -96,8 +99,9 @@ def prepare_call(uc, this, args, precision, *, stack_offset=0, return_address=ST
 def run_call(uc, entry, args=(), this=None, hooks=(), precision=0x37f,
              instruction_budget=100000, expect_return=True, *, stack_offset=0,
              return_address=STOP, registers=None, cleanup=None, exception_chain=0xffffffff):
-    """Run a call on the current heap and return the initial ESP and callee-saved registers.
+    """Run a call on the current heap and check the calling convention.
 
+    Return the initial ESP and the IDs of the callee-saved registers.
     Member functions receive this in ECX and pop their arguments. Specify
     cleanup in bytes when checking another convention. Use stack_offset to
     vary alignment and return_address to route a float result through a stub.

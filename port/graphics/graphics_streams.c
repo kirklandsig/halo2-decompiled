@@ -759,20 +759,23 @@ static UINT port_stream_name(WORD const *indices, UINT count)
 {
 	UINT i, used = 0;
 	DWORD stamp;
+	UINT const base = port_graphics.index_base;
 	if (++port_stream_named_draw >= PORT_STREAM_INDICES)
 	{
 		memset(port_stream_named, 0, sizeof(port_stream_named));
 		port_stream_named_draw = 1;
 	}
 	stamp = port_stream_named_draw << 16;
+	/* Keep the lookups in order. The very next index can be a repeat. */
+#pragma clang loop unroll_count(8)
 	for (i = 0; i < count; i++)
 	{
 		DWORD const index = indices[i], known = port_stream_named[index];
 		/* Older stamps are smaller until the table is cleared. */
-		if (known < stamp)
+		if (__builtin_expect(known < stamp, 0))
 		{
 			port_stream_named[index] = stamp | used;
-			port_stream_different[used] = index + port_graphics.index_base;
+			port_stream_different[used] = index + base;
 			port_stream_order[i] = used++;
 		}
 		else

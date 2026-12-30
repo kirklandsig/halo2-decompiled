@@ -194,7 +194,7 @@ def the_opening_follows_a_program_that_starts_itself_again():
 
         def open(self, process):
             self.opened += 1
-            return process.pid, FakeMemory(4), {"gone": self.opened == 1}
+            return opening.Opened(process.pid, FakeMemory(4), {"gone": self.opened == 1})
     shown = a_start((0.1, 0.6), 0.7, end=6.0)
     program, script, before = Program(), iter(shown), (opening.look, opening.EVERY)
     opening.look, opening.EVERY = lambda mem, at: None if at["gone"] else next(script, shown[-1])[1], 0.001

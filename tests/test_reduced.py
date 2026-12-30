@@ -14,8 +14,11 @@ from standins import Marked
 
 
 def test_d3d_members_linked_as_objects_count_as_library_code():
-    """The map normally lists library members as 'library:object.obj'.
-    The build extracts some D3D members and links them by filename alone."""
+    """Check that extracted D3D objects still count as library code.
+
+    The map normally lists members as 'library:object.obj'. The build
+    extracts some D3D members and links them by filename alone.
+    """
     assert reduced.library_object('libcmt:memcpy.obj') and reduced.library_object('pusher.obj')
     assert not reduced.library_object('b.obj')
 
@@ -162,7 +165,11 @@ def test_reduced_units_follow_retail_callees_to_the_given_depth():
 
 
 def test_reduced_units_stop_at_stubs_and_leave_out_callers():
-    """In permute_samples, the stub calls e.cpp and f.cpp calls the target."""
+    """Check that the reduced build follows calls only forward and stops at stubs.
+
+    In permute_samples the stub calls a function in e.cpp, and a function
+    in f.cpp calls the target. Neither file belongs in this build.
+    """
     units = reduced.reduced_units(0x100, GRAPH_ROWS, MARKERS)
     assert 'src/e.cpp' not in units and 'src/f.cpp' not in units
 

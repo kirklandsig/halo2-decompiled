@@ -1,6 +1,9 @@
-# Tests port/library: links its C files with the game files that call them and runs the test programs.
-# measure takes the families movie, compression and pages, measure_startup the start-up values.
-# measure_films plays made-up films last. The results go to build/port/library/summary.txt.
+"""Tests port/library: links its C files with the game files that call them and runs the test programs.
+measure takes the families movie, compression and pages, measure_startup the start-up values.
+measure_films plays made-up films last. The results go to build/port/library/summary.txt.
+
+base, in the functions here, is the folder port/ that gives probe.py, compat/, platform/ and runtime/. --port-base names
+another copy of it. The files of port/library itself are always this copy's."""
 import argparse
 import importlib.util
 import os
@@ -19,6 +22,7 @@ OUT = ROOT / "build" / "port" / "library"
 # port/linker/commands.py reads it without running this file.
 RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1",
               "-mstackrealign", "-fms-extensions", "-msse2", "-mfpmath=sse"]
+STRICT_CC = RUNTIME_CC + ["-Wall", "-Wextra", "-Werror"]
 SECTIONS = ["-ffunction-sections", "-fdata-sections"]
 # the runtime's reader of the player's copy, a folder or the image of the disc: the films and the start-up values come through it
 DISC = ("disc_files", "disc_image")
@@ -27,6 +31,7 @@ SOURCES = {"movie": ("movie",), "compression": ("encode", "blocks", "checksum"),
 CALLERS = {"movie": ("bink_initialization", "movie_player", "game_state_module_callbacks"),
            "compression": ("zlib_block_compress", "zlib_inflate_streams", "zlib_inflate_loop"),
            "pages": ("network_memory_initialize", "replication_event_channel", "page_heap")}
+# how many of this folder's functions the files in CALLERS ask for
 IMPORT_COUNTS = {"movie": 11, "compression": 3, "pages": 3}
 MICROSOFT_SCALAR_DELETE = "??3@YAXPAX@Z"
 # The one setting of the caller's that reaches the test programs: a player's executable named
@@ -121,12 +126,11 @@ def page_delete_checks(base, pages, holder, log):
 
 
 def disc_objects(base, log):
-    return [compile_one(RUNTIME_CC + ["-Wall", "-Wextra", "-Werror"], base / "runtime" / (name + ".c"), log) for name in DISC]
+    return [compile_one(STRICT_CC, base / "runtime" / (name + ".c"), log) for name in DISC]
 
 
 def measure(family, game, base, log):
-    native = [compile_one(RUNTIME_CC + ["-Wall", "-Wextra", "-Werror"], LIBRARY / (n + ".c"), log)
-              for n in SOURCES[family]]
+    native = [compile_one(STRICT_CC, LIBRARY / (n + ".c"), log) for n in SOURCES[family]]
     callers = [compile_one(game, game_file(n), log) for n in CALLERS[family]]
     exports = set.union(*(names(o, "--defined-only", log) for o in native))
     imports = set.union(*(names(o, "--undefined-only", log) for o in callers))
@@ -167,7 +171,7 @@ def measure(family, game, base, log):
 
 
 def measure_startup(game, base, log):
-    native = compile_one(RUNTIME_CC + ["-Wall", "-Wextra", "-Werror"], LIBRARY / "startup.c", log)
+    native = compile_one(STRICT_CC, LIBRARY / "startup.c", log)
     units = ("physlib_solver_operation_writers", "physlib_solver_startup_values", "physlib_solver_startup", "physlib_iterative_constraint_solver", "physlib_system_time")
     callers = [compile_one(game, game_file(name), log) for name in units]
     runtime = compile_one(RUNTIME_CC + ["-I" + str(base / "platform")], base / "compat/msvc_runtime.c", log)
@@ -181,19 +185,17 @@ def measure_films(drive, base, log):
     """The film player against made-up films (movie_test.py): the player and its fixture as a host
     program with a made-up sound device and a clock of its own, and a stand-in for the system's loader
     call in front of it."""
-    strict = RUNTIME_CC + ["-Wall", "-Wextra", "-Werror"]
-    native = compile_one(strict, LIBRARY / "movie.c", log)
-    fixture = compile_one(strict, LIBRARY / "movie_film_test.c", log)
-    clock = compile_one(strict, LIBRARY / "movie_clock_test.c", log)
+    native = compile_one(STRICT_CC, LIBRARY / "movie.c", log)
+    fixture = compile_one(STRICT_CC, LIBRARY / "movie_film_test.c", log)
+    clock = compile_one(STRICT_CC, LIBRARY / "movie_clock_test.c", log)
     wrapped = ("clock_gettime", "nanosleep", "pthread_create", "pthread_join", "port_disc_open", "port_disc_read")
     disc = disc_objects(base, log)
     binary = link("movie_film", [fixture, clock, native, *disc], log, wrapped=wrapped)
     # the player with the Mac's parts in it, for what it tells a player there
-    mac = compile_one(strict + ["-D__APPLE__"], LIBRARY / "movie.c", log, "-mac")
+    mac = compile_one(STRICT_CC + ["-D__APPLE__"], LIBRARY / "movie.c", log, "-mac")
     mac = link("movie_film_mac", [fixture, clock, mac, *disc], log, wrapped=wrapped)
     shim = OUT / "movie_loader_test.so"
-    run(RUNTIME_CC + ["-Wall", "-Wextra", "-Werror", "-shared", "-fPIC", LIBRARY / "movie_loader_test.c", "-o", shim],
-        log)
+    run(STRICT_CC + ["-shared", "-fPIC", LIBRARY / "movie_loader_test.c", "-o", shim], log)
     cases = runpy.run_path(str(LIBRARY / "movie_test.py"))
     result = cases["measure"](binary, mac, shim, OUT, drive, log)
     # Check the test's own frame index reader even when no game films are available.
@@ -202,9 +204,11 @@ def measure_films(drive, base, log):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port-base", type=Path, default=ROOT / "port")
-    parser.add_argument("--through", choices=FAMILIES, default=FAMILIES[-1])
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--port-base", type=Path, default=ROOT / "port", help="the copy of port/ that gives probe.py, compat/, "
+                        "platform/ and runtime/ (this one)")
+    parser.add_argument("--through", choices=FAMILIES, default=FAMILIES[-1], help="the last family to run, in this order; "
+                        "the made-up films are played only after the last of them (%s)" % FAMILIES[-1])
     args = parser.parse_args()
     base = args.port_base.resolve()
     OUT.mkdir(parents=True, exist_ok=True)

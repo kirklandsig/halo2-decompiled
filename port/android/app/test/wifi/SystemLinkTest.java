@@ -1,4 +1,5 @@
-// The radio and addresses are made up. No network or Android runtime is needed.
+// Test when System Link holds the Wi-Fi lock and which addresses it accepts.
+// A stand-in radio and made-up addresses let the test run without Android or a network.
 package io.github.kirklandsig.halo2port;
 
 import android.net.wifi.WifiManager;

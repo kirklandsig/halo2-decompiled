@@ -127,7 +127,7 @@ in_file()
 }
 
 # a folder or a file: the name in the environment, else the settings file's
-place()
+setting_path()
 {
 	eval "named=\${$1:-}"
 	[ "$named" ] && { printf '%s\n' "$named"; return; }
@@ -154,7 +154,7 @@ find_settings
 # The folder of the saves and of log.txt: HALO2_PORT_ROOT from the environment
 # or the settings file, else the default. The step that keeps a log, which
 # port/link/player_folder.py puts in, uses it too.
-saves=$(place HALO2_PORT_ROOT)
+saves=$(setting_path HALO2_PORT_ROOT)
 [ "$saves" ] || saves=$drives
 
 entry=$shares/applications/halo2-port.desktop

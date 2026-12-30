@@ -25,8 +25,8 @@ FILE *port_windows_c_library_stdout(void) { return stdout; }
    Supply them one at a time so a full buffer still has to drain the pipe. */
 static const char *pending;
 static int polls, elapsed_ms, stuck;
-enum { OUTPUT_HANDLE = 1, ERROR_HANDLE = 2 };
-static int inherited[3];
+enum { OUTPUT_HANDLE = 1, ERROR_HANDLE = 2, INPUT_HANDLE = 3 };
+static int inherited[4];
 
 intptr_t _get_osfhandle(int file) { return file; }
 
@@ -84,12 +84,13 @@ static int test_part_output(void)
 	struct part_output out = {text, sizeof(text), 0};
 	build_part_command(line, program, sizeof(program) / sizeof(program[0]) - 1, "memory");
 	CHECK(!memcmp(line, expected, sizeof(expected)));
-	prepare_handles(&start, OUTPUT_HANDLE, ERROR_HANDLE);
-	CHECK(start.output == (void *)OUTPUT_HANDLE && start.errors == (void *)ERROR_HANDLE);
-	CHECK(inherited[OUTPUT_HANDLE] && inherited[ERROR_HANDLE]);
+	prepare_handles(&start, INPUT_HANDLE, OUTPUT_HANDLE, ERROR_HANDLE);
+	CHECK(start.input == (void *)INPUT_HANDLE && start.output == (void *)OUTPUT_HANDLE && start.errors == (void *)ERROR_HANDLE);
+	CHECK(inherited[INPUT_HANDLE] && inherited[OUTPUT_HANDLE] && inherited[ERROR_HANDLE]);
 	memset(inherited, 0, sizeof(inherited));
-	prepare_handles(&start, OUTPUT_HANDLE, -1);
-	CHECK(!start.errors && inherited[OUTPUT_HANDLE] && !inherited[ERROR_HANDLE]);
+	prepare_handles(&start, -1, OUTPUT_HANDLE, -1);
+	CHECK(!start.input && !start.errors && inherited[OUTPUT_HANDLE]);
+	CHECK(!inherited[INPUT_HANDLE] && !inherited[ERROR_HANDLE]);
 
 	CHECK(collect_output(NULL, 0, &out, &status, PART_LIMIT_SECONDS) == 0);
 	CHECK(status == 7 && polls == 2 && !*pending && out.used == sizeof(text) - 1);

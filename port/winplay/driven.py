@@ -6,6 +6,8 @@ its ways, waits and fights hold here too; only the reading differs. This file st
 does, reads the same values of the running program with port/link.py's reader for Windows programs, and hands each reading to
 the driver in the form it has from a Linux run. The driver's lines go into the gamepad script that the program follows.
 Nothing is written into the program's memory.
+Start with Sitting.go(), which runs the program to its end. one_look() hands the driver each reading, and account() says
+what became of the run.
 
     python3 port/winplay/driven.py --tag T --library ucrtbase --opt menus=new:easy \\
         --data DIR --xbe FILE --seconds 9000 --name sitting
@@ -39,7 +41,7 @@ from winplay.driver_rules.checkpoint import Checkpoint  # noqa: E402
 from winplay.driver_rules.last_fight import LastFight  # noqa: E402
 from winplay.driver_rules.stretches import Stretches  # noqa: E402
 from winplay.drives import saves_folder  # noqa: E402
-from winplay.faults import TIME_STATUS, ErrorReader  # noqa: E402
+from winplay.faults import TIME_STATUS, ErrorReader, stop_lines  # noqa: E402
 from winplay.follow_pad import FOLLOW_SETTING  # noqa: E402
 from winplay.image import Stopped, image_files, load_link, stop_group, stop_signal  # noqa: E402
 from winplay.memory import Watcher  # noqa: E402
@@ -61,12 +63,19 @@ RULES = (LastFight, Arms, Armored, Boarding, Stretches, Checkpoint)
 
 
 class View:
-    """What the driver gets with each reading: the names it uses of the object port/link.py's sampler gives it on Linux."""
+    """What the driver gets with each reading. It stands in for the SampleView that port/link.py's sampler gives on Linux,
+    and has the fields of it that the driver uses. port/linker/samples.py describes them. scripts is (the game's tick, the
+    script threads), or None."""
 
-    def __init__(self, sampler, words, folder):
-        self.sampler, self.words, self.folder = sampler, words, folder
-        self.pid, self.seconds, self.number = None, 0.0, 0
-        self.scripts, self.reads, self.errors, self.output = None, {}, [], []
+    def __init__(self, sampler, words):
+        self.sampler, self.words = sampler, words
+        self.pid, self.seconds = None, 0.0
+        self.scripts, self.reads, self.errors = None, {}, []
+
+    @property
+    def tick(self):
+        """The game's tick at the last reading, or None."""
+        return next(iter(self.scripts or ()), None)
 
     def watch(self, *specs):
         return self.sampler.add_watches(specs, self.seconds)
@@ -75,7 +84,7 @@ class View:
         """One reading of the running program."""
         s = self.sampler
         s.take(read_mem, seconds, pid)
-        self.pid, self.seconds, self.errors, self.number = pid, seconds, errors, self.number + 1
+        self.pid, self.seconds, self.errors = pid, seconds, errors
         _, _, self.scripts, *_ = s.samples[-1]
         self.reads = {}
         read_at, values = s.watched[-1] if s.watched else (None, ())
@@ -136,7 +145,8 @@ def server_of(pid):
 
 
 class Record:
-    """The table of what the program held: a row every EVERY seconds, and one as the run ends."""
+    """The table of what the program held: a row every EVERY seconds. With LAST, poll() adds a row at once. go() asks for
+    that when the run is ended by hand."""
 
     def __init__(self, path, every):
         self.path, self.every = path, every
@@ -200,8 +210,9 @@ def followed_text(play, script, opts, difficulty, kept=False):
 
 
 def with_our_rules(driver):
-    """The rules of driver_rules/ put into every copy of itself that the driver loads (it does so again when one of its files
-    changes), and what they have read added to its list. The driver's log names those that play."""
+    """Make every copy of itself that the driver loads play with the rules of driver_rules/. The driver loads itself again
+    when one of its files changes. The places in memory that the rules need are added to the driver's WATCHES. The driver's
+    log names the rules that play and those left out."""
     load = driver.Beside.load
     driver.WATCHES += [w for rule in RULES for w in rule.WATCHES if w not in driver.WATCHES]
 
@@ -229,13 +240,15 @@ class Sitting:
         self.link = load_link(args.link)
         if self.link is None:
             fail("%s has no reader for a Windows program" % args.link)
-        beside = os.path.dirname(args.driver)
-        self.driver, self.play = load_script("driven_drive", args.driver), load_script("driven_play", os.path.join(beside, "run.py"))
+        play_folder = os.path.dirname(args.driver)
+        self.driver = load_script("driven_drive", args.driver)
+        self.play = load_script("driven_play", os.path.join(play_folder, "run.py"))
         with_our_rules(self.driver)
         self.harm = Harm(self.driver.watches)
         self.driver.WATCHES.append(self.harm.flags)
-        script = os.path.join(beside, "scripts", args.script + ".txt") if args.script else None
-        self.first, self.lines, self.opts = followed_text(self.play, script, args.opt, args.difficulty, bool(args.saves_from))
+        script = os.path.join(play_folder, "scripts", args.script + ".txt") if args.script else None
+        self.start_script, self.held_lines, self.opts = followed_text(self.play, script, args.opt, args.difficulty,
+                                                                      bool(args.saves_from))
         try:
             players = self.driver.parse_opts(self.opts)["players"]
         except ValueError as e:
@@ -249,7 +262,7 @@ class Sitting:
         self.view, self.watcher = None, None
         self.keeper, self.record = None, None
         self.begun = False          # whether the driver plays
-        self.lines_seen = 0         # the program's lines the driver was given
+        self.errors_given = 0       # how many of the program's lines the driver was given
         self.second = 0.0           # the run's second, from the start-up's line on
         self.ended = None           # why the run was ended from here
         self.took = []              # the seconds each reading took
@@ -259,7 +272,9 @@ class Sitting:
 
     def prepare(self):
         """Make the run's folders, its script, the saves it begins with and Wine's prefix.
-        Return the environment the program starts with. End the command if something is missing."""
+        Return the environment the program starts with. End the command if something is missing.
+        run_environment() (wine.py) also reads options of run.py that this command does not have. They are put into ARGS
+        here: no debug channel of Wine's, no file trace, no line for each new thread and no frame asked for by its number."""
         args = self.args
         if not os.path.isfile(self.image) or not os.path.isfile(self.map_file):
             fail("no image %s with its map" % os.path.relpath(self.image, ROOT))
@@ -271,14 +286,14 @@ class Sitting:
             saved = saves_folder(OUT, args.saves_from)
             if not self.play.copy_saves(saved, self.root):
                 fail("--saves-from: nothing in %s" % os.path.relpath(saved, ROOT))
-        for name, text in (("followed.txt", self.first), ("held.txt", "".join(line + "\n" for line in self.lines))):
+        for name, text in (("followed.txt", self.start_script), ("held.txt", "".join(line + "\n" for line in self.held_lines))):
             with open(self.path(name), "w") as f:
                 f.write(text)
         args.prefix = default_prefix()
         problem = prefix_problem(args.prefix) or ensure_prefix(args.wine, args.prefix, os.path.join(OUT, "prefix-make.log"))
         if problem:
             fail(problem)
-        args.wine_debug, args.trace, args.exact_frame, args.frames = "-all", False, False, []
+        args.wine_debug, args.trace, args.new_threads, args.exact_frame, args.frames = "-all", False, False, False, []
         args.env = [FOLLOW_SETTING + "=1", "HALO2_PORT_DRAW_FRAMES=%s" % args.draw_frames] + args.env
         return run_environment(args, args.prefix, self.root, self.path("followed.txt"), os.path.join(self.live, "frame.bmp"))
 
@@ -288,9 +303,8 @@ class Sitting:
                                   "--held", self.path("held.txt")]
         for o in self.opts:
             words += ["--opt", o]
-        self.view = View(self.link.WindowsSampler(Path(self.map_file), args.sample, None, list(self.driver.WATCHES), None, None,
-                                                  None), words, self.dir)
-        self.keeper = self.play.FrameKeeper(os.path.join(self.live, "frame.bmp"), self.path("frames"), (), args.every, (), True)
+        self.view = View(self.link.WindowsSampler(Path(self.map_file), args.sample, watch=list(self.driver.WATCHES)), words)
+        self.keeper = self.play.FrameKeeper(os.path.join(self.live, "frame.bmp"), self.path("frames"), every=args.every, png=True)
         self.record = Record(self.path("held.tsv"), args.record)
         self.reader = ErrorReader(self.path("stderr.txt"))
         self.watcher = Watcher(self.image, self.map_file, [])
@@ -347,13 +361,13 @@ class Sitting:
             self.begun = True
         if not sampler.due(time.monotonic()):
             return
-        errors = [text for _, text in self.reader.lines[self.lines_seen:]]
-        self.lines_seen += len(errors)
+        errors = [text for _, text in self.reader.lines[self.errors_given:]]
+        self.errors_given += len(errors)
         began = time.monotonic()
         self.view.take(lambda address, size: watcher.read_at(address, size) if address and address > 0 and size > 0 else None,
                        round(self.second, 3), watcher.pid, errors)
         self.driver.sample(self.view)
-        self.harm.look(self.view.reads, next(iter(self.view.scripts or ()), None))
+        self.harm.look(self.view.reads, self.view.tick)
         self.took.append(time.monotonic() - began)
         kept = len(self.keeper.kept)
         self.keeper.poll(self.second)
@@ -364,8 +378,8 @@ class Sitting:
 
     def account(self, status):
         """What became of the run: (its lines, whether the program crashed)."""
-        args, took, tick = self.args, sorted(self.took), next(iter(self.view.scripts or ()), "-")
-        crashes = [text for _, text in self.reader.lines if "crash: exception" in text or "a missing function" in text]
+        args, took, tick = self.args, sorted(self.took), "-" if self.view.tick is None else self.view.tick
+        crashes = stop_lines(text for _, text in self.reader.lines)
         how = self.ended or "status %s%s" % (status, " (the program's own time limit)" if status == TIME_STATUS else "")
         lines = ["%s: %s.dll, tag %s, %s" % (args.name, args.library, args.tag, " ".join(self.opts)),
                  "ended at %.0f s: %s" % (self.second, how),
@@ -382,7 +396,7 @@ class Sitting:
 def play_run(args):
     run = Sitting(args)
     if args.dry_run:
-        print("%s\n%s\n%d watches, %d lines held%s" % (run.image, " ".join(run.opts), len(run.driver.WATCHES), len(run.lines),
+        print("%s\n%s\n%d watches, %d lines held%s" % (run.image, " ".join(run.opts), len(run.driver.WATCHES), len(run.held_lines),
                                                       "".join("\n" + e for e in args.env)))
         return 0
     lines, crashed = run.account(run.go())

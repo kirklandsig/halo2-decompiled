@@ -155,7 +155,7 @@ int PORT_LINK_TEST_CALL port_link_test_setting_number(const char *name, int fall
    code (up to 64). Prints nothing when there were none. The count includes
    packed arithmetic, which the line calls moves too. The runtime names each of
    those places on its first fix-up. Keep the wording below in sync with
-   symbolize_fixups in system_link_game_test.py. */
+   symbolize_fixups in code_addresses.py. */
 static void sse_fixup_summary(void)
 {
 	unsigned long places = 0, instructions = port_sse_fixup_count(&places);

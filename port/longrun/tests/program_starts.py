@@ -270,7 +270,7 @@ def windows_process(folder):
         time.sleep(0.2)
         with mock.patch.object(wine, "below", lambda top: [waits.pid, plays.pid]), \
                 mock.patch.object(wine, "image_at", lambda pid, image: 0x400000), mock.patch.object(wine, "Memory", Begun):
-            return check(run.attach().pid == plays.pid and run.game[0] == plays.pid,
+            return check(run.attach().pid == plays.pid and run.game_process == plays.pid,
                          "of two processes of the program the one is taken in which the game has begun")
     finally:
         for p in (waits, plays):

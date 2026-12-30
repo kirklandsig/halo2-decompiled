@@ -225,7 +225,9 @@ def fault_at(program, status, lines, reference_run):
     if program == PACE:
         if status == 0:
             return None
-        return lines[-1] if lines else "exit %s" % status
+        # The line that the count went past its edge comes last and says nothing about the fault.
+        said = [line for line in lines if not line.startswith("longrun: ")]
+        return said[-1] if said else "exit %s" % status
     reference_status, reference_lines = reference_run
     if status != reference_status or not whole(status, lines):
         return "exit status %d after %d lines" % (status, len(lines))

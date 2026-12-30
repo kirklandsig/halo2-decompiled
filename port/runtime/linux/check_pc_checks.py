@@ -3,8 +3,10 @@ PC, on the made-up PCs of check_pc_cases.py, and compares what it says with what
 it must say.
 
 Begin at check_pc_checks, which test.py calls for each shell. make_pc makes a
-PC, run_case runs the check on it, and problems compares. text_problems needs no
-PC: it reads the failing lines in the script itself.
+PC, run_case runs the check on it, and problems compares. A PC (pc in the code)
+is a dictionary: ORDER of check_pc_cases.py with what the case changes of it.
+The comments at ORDER say what each key means. text_problems needs no PC: it
+reads the texts in the script itself.
 
 Each PC is a folder that stands in front of the system's places. The check runs
 with the small programs of this system that say what the PC is (uname,
@@ -32,6 +34,8 @@ from check_pc_cases import (BAD_EXECUTABLE, CASES, CODEC_NAMES, DECODER_WORDS, F
 from stand_ins import ELF_32, ELF_64, OUT, ROOT, SCRIPTS, script
 
 SCRIPT = SCRIPTS / "check-pc.sh"
+# where the game keeps its saves, from the player's home
+SAVES_BELOW_HOME = ".local/share/halo2-port"
 # a 32-bit form for the processor's 64-bit programs (x32), which a developer's PC can have: of no use to the game
 ELF_X32 = ELF_32[:18] + b"\x3e\0" + ELF_32[20:]
 # words of the made folders that must not come back
@@ -61,16 +65,19 @@ def make_libraries(system, tools, pc):
         for place, kind, flags in ((FOLDER_64, ELF_64, "libc6,x86-64"), (FOLDER_32, ELF_32, "libc6")):
             if kind == ELF_32 and name in pc["lacks"]:
                 continue
-            if kind == ELF_32 and pc["music"] and name == "libavcodec.so.60":
-                name = pc["music"]
+            file_name = pc["music"] if kind == ELF_32 and pc["music"] and name == "libavcodec.so.60" else name
             (system / place[1:]).mkdir(parents=True, exist_ok=True)
             words = b"\0libSDL3.so.0\0" if pc["layer"] and "SDL2" in name else b""
             words += PAD_LINE if pc["line"] and pc["line"] in name else b""
-            forms = [(name, pc["decoders"])] + [pc["another"]] * bool(pc["another"] and kind == ELF_32) if "avcodec" in name else [(name, ())]
-            for name, plays in forms:
-                words += CODEC_NAMES * ("avcodec" in name) + b"".join(DECODER_WORDS[what] for what in plays)
-                (system / place[1:] / name).write_bytes(kind + words)
-                listed.append("\t%s (%s) => %s/%s" % (name, flags, place, name))
+            forms = [(file_name, ())]     # the files to write, and what each can play
+            if "avcodec" in name:
+                forms = [(file_name, pc["decoders"])]
+                if pc["another"] and kind == ELF_32:
+                    forms.append(pc["another"])
+            for form_name, plays in forms:
+                words += CODEC_NAMES * ("avcodec" in form_name) + b"".join(DECODER_WORDS[what] for what in plays)
+                (system / place[1:] / form_name).write_bytes(kind + words)
+                listed.append("\t%s (%s) => %s/%s" % (form_name, flags, place, form_name))
                 words = b""
     for name in pc["lacks"] if pc["x32"] else ():
         (system / "libx32").mkdir(exist_ok=True)
@@ -90,7 +97,8 @@ def make_tools(tools, pc):
     script(tools / "getconf", "echo %s\n" % pc["library"] if pc["library"] else "exit 1\n")
     script(tools / "df", "echo 'Filesystem 1024-blocks Used Available Capacity Mounted on'\necho '/dev/made 200000000 1 %d 1%% /a'\n"
            % (pc["room"] * 1024))
-    # (it counts the files it is asked about, the disc's own among them)
+    # (in KB: 250 MB for each file it is asked about. Asked about the whole folder of the saves, or about d in it, it says 9 GB,
+    # as the disc's own files can lie there: the check has to ask about the copies of the maps alone)
     script(tools / "du", "n=0\nfor f\ndo\n\tcase $f in */d | */halo2-port) n=9000000 ;; esac\n\t[ -f \"$f\" ] && "
            "n=$((n + 256000))\ndone\necho \"$n total\"\n")
     script(tools / "zenity", "{ printf '%s\\n' \"$@\"; cat; } > \"$PORT_TEST_SHOWN\"\n")
@@ -140,7 +148,7 @@ def make_saves(folder, home, tools, pc):
     """what earlier games left, in the player's home or beside the program for a user with none"""
     if pc["home"] != "set":
         script(tools / "getent", "echo 'player:x:1000:1000::%s:/bin/sh'\n" % home if pc["home"] == "listed" else "exit 2\n")
-    saves = (folder if pc["home"] == "none" else home) / ".local/share/halo2-port"
+    saves = (folder if pc["home"] == "none" else home) / SAVES_BELOW_HOME
     if pc["log"] or not pc["writes"]:
         saves.mkdir(parents=True)
     if pc["log"]:
@@ -259,20 +267,20 @@ def run_case(shell, number, case):
         # and data-folder.txt says where the copy is, as the game's program
         # writes it down (port/link/first_start.c). An image has a second
         # line there: its length and a sum.
-        saves = (place if pc["home"] == "none" else folder / "home") / ".local/share/halo2-port"
+        saves = (place if pc["home"] == "none" else folder / "home") / SAVES_BELOW_HOME
         saves.mkdir(parents=True, exist_ok=True)
         if pc["data"] and not pc["file"]:
             (saves / "data-folder.txt").write_text(words[1] + "\n" + "image 5 1f\n" * os.path.isfile(words[1]))
         shutil.copy(words[0], place / "halo2-port")
         words = []
     if pc["file"]:
-        saves = folder / "home/.local/share/halo2-port"
+        saves = folder / "home" / SAVES_BELOW_HOME
         saves.mkdir(parents=True, exist_ok=True)
         (saves / "settings.txt").write_bytes(("\ufeff" + pc["file"].replace("COPY", str(folder / "copy"))).encode())
     command = [shutil.which(shell), "check-pc.sh"] + words
     # with no reader: the null device, or the file of every program's words
     out = open(str(folder / ".xsession-errors") if pc["window"] == "file" else os.devnull, "w") if pc["window"] else subprocess.PIPE
-    game = open(str(folder / "home/.local/share/halo2-port/log.txt")) if pc["runs"] else None
+    game = open(str(folder / "home" / SAVES_BELOW_HOME / "log.txt")) if pc["runs"] else None
     if game:
         fcntl.flock(game, fcntl.LOCK_EX)     # as the game holds its log
     p = subprocess.run(command, env=env, cwd=str(place), stdin=subprocess.DEVNULL, text=True, errors="replace", timeout=60,
@@ -284,8 +292,8 @@ def run_case(shell, number, case):
     text = (place / "pc-check.txt").read_text() if (place / "pc-check.txt").exists() else ""
     window = shown.read_text() if shown.exists() else ""
     for home in (folder / "home", folder):
-        if (home / ".local/share/halo2-port").exists():
-            (home / ".local/share/halo2-port").chmod(0o755)
+        if (home / SAVES_BELOW_HOME).exists():
+            (home / SAVES_BELOW_HOME).chmod(0o755)
     return {"status": p.returncode, "screen": p.stdout, "errors": p.stderr, "text": text, "window": window}
 
 
@@ -350,12 +358,15 @@ def problems(case, run, order):
 
 
 def text_problems():
-    """what is wrong with the failing lines of check-pc.sh: each says what to do next, and those that check-pc.exe has too say the
-    same there"""
+    """what is wrong with the texts of check-pc.sh: each failing line has to say what to do next, and the report's head and its
+    list of words that are no names have to be the same as in windows/report.h"""
+    script = SCRIPT.read_text()
+    # (a next step that two lines share stands in a variable, and its text is read here in the variable's place)
+    advice = re.search(r'^full_decoder_advice="([^"$]+)"$', script, re.M).group(1)
     # (a line about what a package brings has its next step in the packages' list at the end)
-    failing = re.findall(r'\bfailed "((?:[^"\\]|\\.)*)"', SCRIPT.read_text())
+    failing = re.findall(r'\bfailed "((?:[^"\\]|\\.)*)"', script.replace("$full_decoder_advice", advice))
     failing = [text for text in failing if not re.search(PACKAGE_LINES, text)]
-    return report_cases.same_texts((SCRIPTS.parent / "windows/report.h").read_text(), SCRIPT.read_text()) + \
+    return report_cases.same_texts((SCRIPTS.parent / "windows/report.h").read_text(), script) + \
         report_cases.without_a_step(failing) + (["only %d failing lines were found" % len(failing)] if len(failing) < 14 else [])
 
 

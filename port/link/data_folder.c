@@ -12,6 +12,8 @@
    folder, or whose copy stopped half way, sees a black picture and no reason.
 
    Start at look_at_data_folder, which data_folder_start calls before main.
+   build_name_say, near the end, is a subject of its own: it writes the
+   build's name to the log.
 
    This file looks at the folder once, before main, and writes one line on
    the standard error for each thing that is wrong, with what to do. A line
@@ -153,11 +155,11 @@ static int list_maps(const char *maps, struct maps_seen *seen)
 	return 0;
 }
 
-/* Looks at the map files in port_data_needed (menus is 1) or at all others (0),
+/* Looks at the map files in port_data_needed (needed is 1) or at all others (0),
    and counts in seen what is wrong with them. A faulty one gets its line here.
    Past LOOK_SECONDS it ends early and sets seen->slow. Returns 0, or -1 when
    the folder does not open. */
-static int look_through(const char *maps, int menus, struct maps_seen *seen)
+static int look_through(const char *maps, int needed, struct maps_seen *seen)
 {
 	struct port_disc_folder *directory = port_disc_folder_open(maps);
 	const char *entry;
@@ -167,7 +169,7 @@ static int look_through(const char *maps, int menus, struct maps_seen *seen)
 	{
 		enum port_data_map state;
 		char build[PORT_MAP_BUILD];
-		if (!port_data_is_map_name(entry) || menus != (needed_place(entry) < PORT_DATA_NEEDED))
+		if (!port_data_is_map_name(entry) || needed != (needed_place(entry) < PORT_DATA_NEEDED))
 			continue;
 		state = port_data_look_at_map(maps, entry, entry, seen->faulty < PORT_DATA_NAMED_FILES, build);
 		seen->looked++;
@@ -273,14 +275,12 @@ static int bare_name(const char *name, char *bare, size_t size)
    holds map files, or has the name */
 static int is_maps_folder(const char *folder)
 {
-	char name[8];
 	size_t last = strlen(folder), first;
 	while (last && (folder[last - 1] == '/' || folder[last - 1] == '\\'))
 		last--;
 	for (first = last; first && folder[first - 1] != '/' && folder[first - 1] != '\\'; first--)
 		;
-	snprintf(name, sizeof(name), "%.*s", (int)(last - first < 5 ? last - first : 5), folder + first);
-	return port_data_holds(folder, NULL, NULL) || strcasecmp(name, "maps") == 0;
+	return port_data_holds(folder, NULL, NULL) || (last - first == 4 && strncasecmp(folder + first, "maps", 4) == 0);
 }
 
 /* What to do about a folder that is not the right one: the player's start,
@@ -300,8 +300,9 @@ static int is_maps_folder(const char *folder)
 #define OR_SET " (" GIVE_THE_FOLDER "), or set " DATA_SETTING " to that folder."
 #define STOPS "The menus work without it, and the game stops as a level or a match begins."
 
-/* The game's executable, by what the loader of its start-up values found;
-   1 when there is something to say. The menus need none of them. */
+/* Writes a line if the loader of the start-up values could not take them from
+   the game's executable. Returns 1 when it wrote one, else 0. The menus need
+   none of the values. */
 static int look_at_executable(void)
 {
 	const char *named = getenv(XBE_SETTING);
@@ -323,7 +324,8 @@ static int look_at_executable(void)
 
 /* Looks at the folder the setting names, at the maps folder on drive d and at
    the executable, and writes the lines. Returns 1 when something is wrong,
-   else 0. */
+   else 0. It also returns 0, without a line, when the runtime gives no path for
+   the maps folder. */
 static int look_at_data_folder(void)
 {
 	const char *folder = getenv(DATA_SETTING);
@@ -373,9 +375,10 @@ static int look_at_data_folder(void)
 }
 
 #ifdef PORT_BUILD_NAME
-/* The build's name (demo.py --build-name), first in the log: the start file
-   looks for it, so that an older program beside a newer start file is told
-   (a virus scanner took the new one away, and the old one stayed). */
+/* Writes the build's name (demo.py --build-name) to the log, before the look at
+   the data. The start file looks for the name, so that an older program beside a
+   newer start file is told. That happens when a virus scanner takes the new
+   program away and the old one stays. */
 static void __attribute__((constructor(201))) build_name_say(void)
 {
 	fputs("port build: " PORT_BUILD_NAME "\n", stderr);

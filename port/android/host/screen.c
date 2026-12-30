@@ -27,11 +27,6 @@ static int replacement_pending;
 static int direct_refused; /* Cleared when the app replaces this window. */
 static int frame_late;                    /* the driver has held a frame for too long */
 static atomic_int renderer_waiting_for_driver;
-/* A borrowed device also needs its renderer lock during teardown.
-   The renderer takes that lock first. The app never waits for it
-   under the screen lock. If the renderer is busy, it takes care of
-   the change at the next frame or when it releases the surface. */
-static pthread_mutex_t *renderer;
 
 void port_android_screen_driver(int answers)
 {
@@ -58,7 +53,6 @@ static void replace_window(void)
 		if (frame_late)
 			return;
 		port_surface_close();
-		renderer = NULL;
 		ANativeWindow_release(current);
 	}
 	current = next;
@@ -76,7 +70,10 @@ void port_window(struct ANativeWindow *window)
 		ANativeWindow_release(next);
 	next = window;
 	replacement_pending = 1;
-	pthread_mutex_t *borrowed = renderer;
+	/* The renderer takes its lock first. Never wait for it under the
+	   screen lock. A busy renderer makes the change at the next frame
+	   or when it releases the surface. */
+	pthread_mutex_t *borrowed = port_surface_renderer();
 	if (!borrowed || !pthread_mutex_trylock(borrowed))
 	{
 		replace_window();
@@ -91,7 +88,7 @@ int port_android_show(const struct port_frame *frame)
 	int shown = 0;
 	pthread_mutex_lock(&lock);
 	struct port_window_device *job = frame->pixels ? NULL : ((const struct port_device_frame *)frame)->job;
-	pthread_mutex_t *borrowed = job ? NULL : renderer;
+	pthread_mutex_t *borrowed = job ? NULL : port_surface_renderer();
 	if (borrowed && pthread_mutex_trylock(borrowed))
 	{
 		pthread_mutex_unlock(&lock);
@@ -101,10 +98,9 @@ int port_android_show(const struct port_frame *frame)
 	   requested another window or the old one was late. */
 	if (job && (job->operation == PORT_WINDOW_RELEASE || job->operation == PORT_WINDOW_ABANDON))
 	{
-		if (renderer)
+		if (port_surface_renderer())
 		{
 			port_surface_present(current, frame);
-			renderer = NULL;
 			frame_late = 0;
 			replace_window();
 		}
@@ -120,8 +116,6 @@ int port_android_show(const struct port_frame *frame)
 			frame_late = shown < 0;
 			if (job && job->unsupported)
 				direct_refused = 1;
-			if (shown >= 0 && (!job || job->operation == PORT_WINDOW_DRAW))
-				renderer = job && (shown || job->skipped) ? job->lock : NULL;
 		}
 		else if (job && job->operation == PORT_WINDOW_QUEUE)
 			shown = 1; /* Check the chosen queue at attachment. */

@@ -1,4 +1,5 @@
-"""The processes of a run: whose child is whose, when each began, and how a run is ended."""
+"""The processes of a run: what they get of this program's environment, whose child is whose, when each began, and how a
+run is ended."""
 import os
 import signal
 import subprocess
@@ -14,6 +15,13 @@ TAKES_INTERRUPT = "import os, signal, sys; signal.signal(signal.SIGINT, signal.S
                   "os.execv(sys.argv[1], sys.argv[1:])"
 STATE, PARENT, STARTED = 0, 1, 19       # in process_fields
 ZOMBIE, DEAD = "Z", "X"
+
+
+def environment_without_display(*names):
+    """This program's environment for a game that shows nothing: without the displays, the setting for a window and NAMES,
+    further settings to leave out."""
+    unset = ("DISPLAY", "WAYLAND_DISPLAY", "HALO2_PORT_WINDOW") + names
+    return {name: value for name, value in os.environ.items() if name not in unset}
 
 
 def process_fields(pid):

@@ -1,12 +1,12 @@
 """Check type-aware C++ rewrites against the declarations in permute_samples.HEADER.
 
+Start with CASES for examples. test_typed_mutation_gives_the_intended_rewrites
+compares the distinct results over 40 seeds with each case's expected set.
+See test_typed_mutations_leave_alone_what_they_must for rewrites to decline.
+
 Run with pytest tests/test_permute_typed_mutations.py. Only the final syntax
 check needs the Xbox SDK. The first two tests exercise the default mutation
 selection, which uses the untyped mutations.
-
-Start at CASES and test_typed_mutation_gives_the_intended_rewrites for
-expected rewrites. See test_typed_mutations_leave_alone_what_they_must
-for cases the mutations must decline.
 """
 import random
 
@@ -88,7 +88,7 @@ CASES = [
     (typed_mutations.mut_volatile_local, '\n\tlong a = index;\n\ts_point *p = thing->point;\n\treturn a + p->x;\n',
      {'\n\tvolatile long a = index;\n\ts_point *p = thing->point;\n\treturn a + p->x;\n',
       '\n\tlong a = index;\n\ts_point *volatile p = thing->point;\n\treturn a + p->x;\n'}),
-    # the local's own qualifier comes off; what a pointer points to stays volatile (mut_volatile_pointer's)
+    # Remove volatile from the local itself. Leave the pointed-to type for mut_volatile_pointer.
     (typed_mutations.mut_volatile_local, '\n\tvolatile long a = index;\n\ts_point volatile *volatile p = 0;\n\treturn a;\n',
      {'\n\tlong a = index;\n\ts_point volatile *volatile p = 0;\n\treturn a;\n',
       '\n\tvolatile long a = index;\n\ts_point volatile *p = 0;\n\treturn a;\n'}),
@@ -181,12 +181,12 @@ def test_do_while_round_trip():
 
 def test_typed_mutations_leave_alone_what_they_must():
     ctx = sample_context()
-    # reads the field the other writes; two calls; pairs mut_reorder already takes
+    # Skip dependent field accesses, pairs of calls and declarations handled by mut_reorder.
     assert typed_mutations.mut_reorder_fields('\n\tthing->value = 0;\n\tindex = thing->value;\n', rng(), ctx) is None
     assert typed_mutations.mut_reorder_fields('\n\tstore(thing->value, true);\n\tstore(thing->value, false);\n', rng(),
                                       ctx) is None
     assert typed_mutations.mut_reorder_fields('\n\tlong a = 1;\n\tlong b = 2;\n', rng(), ctx) is None
-    # the middle statement reads what the first writes, so neither end can pass it; two calls
+    # Neither assignment can move past the read. The next case keeps two calls in order.
     assert typed_mutations.mut_move_statement('\n\tindex = 1;\n\tthing->value = index;\n\tindex = 2;\n', rng(), ctx) is None
     assert typed_mutations.mut_move_statement('\n\tstore(index, true);\n\tthing->value = 0;\n\tstore(index, false);\n', rng(),
                                       ctx) is None
@@ -210,7 +210,7 @@ def test_typed_mutations_leave_alone_what_they_must():
     # a's address is taken, so only p can be volatile
     assert typed_mutations.mut_volatile_local('\n\tlong a = 0;\n\tlong *p = &a;\n', rng(), ctx) == \
         '\n\tlong a = 0;\n\tlong *volatile p = &a;\n'
-    # a local read once is the inline mutations' business
+    # Leave a local read only once to the inlining mutations.
     assert typed_mutations.mut_uncache_field('\n\tword flags = thing->flags;\n\treturn flags;\n', rng(), ctx) is None
     # one exit already; the last return is a local (mut_early_return's case); a void function
     assert typed_mutations.mut_single_exit('\n\treturn index + 2;\n', rng(), ctx) is None

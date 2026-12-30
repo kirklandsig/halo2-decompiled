@@ -3,12 +3,12 @@
    pipeline's key.
    Part of graphics_vulkan.c. */
 
-/* Can this draw extend the pending command (commands.h)? Its corners, or in the
-   lighter way their numbers, must immediately follow the pending ones in the buffer. The render pass,
+/* Can this draw extend the pending command (commands.h)? Its corners, or their
+   numbers in shared and chip, must immediately follow the pending ones in the buffer. The render pass,
    recorded state, texture views, samplers and uniform data must all match. */
 static int port_vk_held_takes(VkPipeline pipeline, VkRect2D const *scissor, float const blend[4],
 	uint32_t const stencil[3], struct port_vulkan_image const *image, struct port_vulkan_image const *depth,
-	struct port_vulkan_texture *const textures[], VkSampler const samplers[], uint32_t first)
+	struct port_vulkan_texture *const textures[], VkSampler const samplers[], uint32_t first, size_t bytes)
 {
 	int stage;
 	if (!port_vk_held.count || !port_vk_merging ||
@@ -23,16 +23,15 @@ static int port_vk_held_takes(VkPipeline pipeline, VkRect2D const *scissor, floa
 		if (port_vk_held.views[stage] != (textures[stage] ? textures[stage]->view : VK_NULL_HANDLE) ||
 			port_vk_held.samplers[stage] != samplers[stage])
 			return 0;
-	return memcmp(port_vk_uniforms[0], port_vk_uniforms[1], sizeof(port_vk_uniforms[0])) == 0;
+	return memcmp(port_vk_uniforms[0], port_vk_uniforms[1], bytes) == 0;
 }
 
-/* Copies the pixel state and disables work unnecessary for a depth-only pass. Blending has no effect.
+/* Disables work unnecessary for a depth-only pass. Blending has no effect.
    Keeps the pixel program and texture reads when an alpha test or alpha kill can
    discard a pixel before it updates depth or stencil. */
-static void port_vk_reduce(struct port_pixel_state const *pixel, struct port_pixel_state *reduced)
+static void port_vk_reduce(struct port_pixel_state *reduced)
 {
 	int stage;
-	*reduced = *pixel;
 	reduced->blend = 0;
 	if (!reduced->alpha_test && !reduced->kill)
 	{

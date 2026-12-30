@@ -42,11 +42,13 @@ def _constructor_parameters(decorated):
 
 
 def find_marked(linkmap, marked):
-    """The image symbols with a marked function's plain name. A marked
-    constructor that is not itself a copy constructor never means the class's
-    copy constructor, so that one is left out when it makes the name ambiguous.
-    Overloaded constructors whose parameters are all scalars are told apart by
-    their decorated parameter codes."""
+    """Find linker symbols with the marked function's plain name.
+
+    When a constructor name is ambiguous, exclude the implicit copy
+    constructor unless the marker could name it. For overloads with only
+    scalar parameters, compare the parameter codes in the decorated names.
+    Keep the candidates if a filter would remove them all.
+    """
     hits = linkmap.find(marked.name)
     own_class = marked.cls.rpartition('::')[2]
     is_copy = (len(marked.params) == 1 and marked.params[0].endswith('&')
@@ -72,10 +74,12 @@ def resolve(linkmap, marked, standin_calls=None):
 
 
 class StandinCalls:
-    """What each marked function's stand-in (tools/build.py) calls or jumps to
-    directly, read from the built image. A stand-in uses the marker's parameter
-    types. It calls methods through a non-const pointer, so it can select the
-    non-const overload of a const method."""
+    """Find direct calls and jumps from generated stand-ins in the built image.
+
+    Each stand-in uses the marker's parameter types. It calls methods
+    through a non-const pointer, so it can select the non-const overload
+    of a const method.
+    """
 
     def __init__(self, linkmap, image, marked):
         self.linkmap, self.image = linkmap, image
@@ -163,8 +167,10 @@ def leaving_targets(ours, start, theirs, theirs_va, relative):
 
 
 def points_inside(ours, start, theirs, theirs_va, k, both=False):
-    """Whether the absolute field at offset k points inside its own function
-    on either side (on both, given both)."""
+    """Check whether the absolute field at offset k points inside its own function.
+
+    By default either image suffices. With both=True, require both images.
+    """
     mine, value = dword(ours, k), dword(theirs, k)
     inside = start <= mine < start + len(ours), theirs_va <= value < theirs_va + len(theirs)
     return all(inside) if both else any(inside)
@@ -180,15 +186,16 @@ COMPILER_HELPERS = {'??_H': 'vector_constructor_iterator', '??_I': 'vector_destr
 
 
 def compiler_helper(decorated):
-    """The plain name src/ uses for the compiler helper a symbol is ('??_H@...'), else None."""
+    """Return the name src/ uses for a compiler helper such as '??_H@...', or None."""
     return COMPILER_HELPERS.get(decorated[:4])
 
 
 class Identity:
-    """Whether a call or jump to another function reaches the same function in
-    our image and in retail. Our target is a map symbol, retail's a row of
-    config/functions.csv; markers (@retail and @stub) tie the two together.
-    A retail row's name, where known, comes from a library signature."""
+    """Check whether a call or jump reaches the same function in both images.
+
+    @retail and @stub markers tie linker symbols to config/functions.csv
+    rows. A retail row can also supply a name from a library signature.
+    """
 
     def __init__(self, linkmap, rows, markers, standin_calls=None):
         self.linkmap, self.rows = linkmap, rows
@@ -241,13 +248,13 @@ def literal_size(decorated):
 
 
 def _label(symbol, offset):
-    """A symbol and an offset into it, as a report lists them: a literal-pool constant by its decorated name."""
+    """Format a symbol and offset for the report, keeping decorated names for literals."""
     name = symbol.name if literal_size(symbol.name) is not None else plain_name(symbol.name)
     return name + (f'{offset:+#x}' if offset else '')
 
 
 def target_category(symbol):
-    """What an unverified absolute field points at in our image, by its map symbol."""
+    """Classify an unverified absolute target by its linker symbol."""
     if symbol.name.startswith('??_7'):
         return 'vtable'
     if symbol.name.startswith('__imp_'):
@@ -288,8 +295,11 @@ class Targets:
         self.globals = read_globals() if globals_table is None else globals_table
 
     def retail_address(self, symbol):
-        """Where its marker, config/globals.csv, its name (g_<hex>) or the library's own code puts a symbol
-        in retail, else None."""
+        """Return the symbol's retail address, or None if unknown.
+
+        Check source markers, addresses learned from library code and globals
+        identified by config/globals.csv or a g_<hex> name.
+        """
         if symbol.name in self.identity.address_of:
             return self.identity.address_of[symbol.name]
         if self.library is not None and symbol.name in self.library.variables:
@@ -307,7 +317,7 @@ class Targets:
         return SCALAR_SIZES[m.group(1)] if m else None
 
     def same_bytes(self, literal, offset, value):
-        """Whether retail holds a literal-pool constant's bytes where value points, less offset."""
+        """Check whether the retail bytes at value minus offset match the literal."""
         size = literal_size(literal.name)
         try:
             return self.retail.read(value - offset, size) == self.image.read(literal.va, size)
@@ -368,22 +378,31 @@ class Targets:
         return 'differs', None, name, base + offset, (s.name, offset) if offset and size is None else None
 
     def library_variable(self, symbol, offset, value):
-        """absolute's tuple for a variable of the game if retail has a variable of a library at value, else None."""
+        """Report a conflict between a game variable and a library variable at value.
+
+        Return the same tuple as absolute, or None if there is no conflict.
+        """
         holder = self.library and self.library.other_variable(symbol, value)
         if not holder:
             return None
         return 'differs', None, f"{_label(symbol, offset)}, not the library's {holder}", None, None
 
     def library_target(self, symbols, target):
-        """absolute's tuple for a function or an import of a library, which can have several names in our image.
-        The first name that does not differ from retail counts, or the first of all if every name differs."""
+        """Return a library function or import verdict in the format used by absolute.
+
+        Several names can share an address. Use the first that agrees with
+        retail or remains unverified. If all differ, use the first name.
+        """
         answers = [(s, *self.library.verdict(s, target)) for s in symbols]
         s, verdict, category, other = next((a for a in answers if a[1] != 'differs'), answers[0])
         name = plain_name(s.name)
         return verdict, category, name if other is None else f'{name}, which has other code ({other})', None, None
 
     def call(self, mine, target):
-        """absolute's tuple for a call or jump to mine in our image and to target in retail."""
+        """Compare a call or jump to mine in our image and target in retail.
+
+        Return the same tuple as absolute.
+        """
         verdict = self.identity.verdict(mine, target)
         symbols = self.identity.linkmap.symbols_at(mine)
         if (verdict != 'differs' and self.library is not None and symbols and mine == symbols[0].va
@@ -431,14 +450,16 @@ DIFFERING_LISTED = 8  # differing fields a report entry lists
 
 
 def settle_targets(entries):
-    """Replaces the field list (function_targets) of each report entry that
-    has one with its targets: how many fields are verified, differ or are
-    unverified, the unverified ones by category, and the first differing
-    fields. A differing nonzero offset into a global of unknown size stays a
-    difference if it conflicts with a library variable or a verified field
-    among the entries reaches at least as far into that global. Otherwise
-    it may lie past the global's end, in data the map does not name, and is
-    unverified ('aggregate offset')."""
+    """Replace each entry's field list with a summary of its address checks.
+
+    Count verified, differing and unverified fields. Group unverified
+    fields by category and list up to DIFFERING_LISTED differences.
+
+    For a global of unknown size, a differing nonzero offset may reach
+    unnamed data past the end. Count it as unverified ('aggregate offset')
+    unless it conflicts with a library variable or a verified field anywhere
+    in the report reaches at least that far into the same global.
+    """
     reached = {}
     for e in entries:
         for *_, verdict, _, _, _, reach in e.get('targets', ()):
@@ -461,19 +482,21 @@ def settle_targets(entries):
 
 
 def awaits_targets(entry):
-    """Whether a report entry's status waits for settle_statuses: its bytes
-    match, but a field (function_targets) differs before settling."""
+    """Check whether a byte match has a differing field that still needs settle_statuses."""
     return entry['status'] == 'matched' and any(verdict == 'differs' for _, _, verdict, *_ in entry['targets'])
 
 
 def settle_statuses(report):
-    """Settles the targets of the report's entries (settle_targets), then
-    their statuses: a function whose bytes match but one of whose fields
-    differs does not match. Each differing field counts as one differing
-    instruction, so the function is near when at most NEAR differ and todo
-    otherwise, and its first difference is its first differing field.
-    Prints MATCH, or DIFF with a line for each differing field listed, for
-    the entries awaits_targets held back. Returns the entries it demoted."""
+    """Finalize the report and return the entries that lose their match.
+
+    Call settle_targets to check address fields across the report. If a
+    function's bytes match but any field still differs, count each differing
+    field as one differing instruction. Set the status to near for at most
+    NEAR differences and todo for more. Record the first differing field's offset.
+
+    For each entry held back by awaits_targets, print MATCH or print DIFF
+    with one line per differing field listed in the report.
+    """
     waiting = [key for key, e in report.items() if awaits_targets(e)]
     settle_targets(report.values())
     demoted = []
@@ -497,8 +520,7 @@ def settle_statuses(report):
 
 
 def targets_summary(entries, demoted):
-    """One line totalling the targets of the functions among report entries
-    whose bytes match: those that match, and those settle_statuses demoted."""
+    """Summarize address checks for all byte matches, including those demoted by settle_statuses."""
     found = [e['targets'] for e in entries if e['status'] == 'matched' and 'targets' in e] + [
         e['targets'] for e in demoted]
     total = {key: sum(t[key] for t in found) for key in ('verified', 'differs', 'unverified')}

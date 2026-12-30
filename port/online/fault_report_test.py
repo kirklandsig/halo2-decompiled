@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
 import build_test  # noqa: E402
-from system_link_game_test import symbolize  # noqa: E402
+from code_addresses import symbolize  # noqa: E402
 
 STATUS = 99                             # system_link_test_host.c's fault_report
 KINDS = (("main", "a fault on the main thread", ("touch_nothing", "fault_from_here")),

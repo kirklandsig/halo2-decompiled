@@ -23,7 +23,9 @@ import test_settings  # noqa: E402
 from linker.tests.case import Case  # noqa: E402
 
 SUBJECTS = ("faults", "samples", "endings", "linux_names", "agreement", "code_lists", "link_steps",
-            "records", "port_files", "runs", "windows", "windows_run", "reuse", "data_folder")
+            "records", "port_files", "runs", "link_needs", "windows", "windows_run", "reuse", "data_folder", "player_command")
+# --only with one of these also takes the subjects behind it.
+WITH_SUBJECT = {"agreement": ("code_lists", "link_steps"), "runs": ("link_needs",), "data_folder": ("player_command",)}
 
 
 def checks():
@@ -50,9 +52,8 @@ def main():
         print("\n".join("%-12s %-28s %s" % (subject, name, (check.__doc__ or "").split("\n")[0])
                         for subject, name, check in checks()))
         return 0
-    # --only agreement includes all three groups of checks.
-    if args.only and "agreement" in args.only:
-        args.only.extend(("code_lists", "link_steps"))
+    for subject in set(args.only or ()) & set(WITH_SUBJECT):
+        args.only.extend(WITH_SUBJECT[subject])
     chosen = [c for c in checks() if not args.only or c[0] in args.only or c[1] in args.only]
     if not chosen:
         ap.error("--only: no such module or check")

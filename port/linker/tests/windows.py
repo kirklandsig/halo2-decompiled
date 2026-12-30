@@ -4,7 +4,10 @@ Start with check_windows_names, which links the port's own files. check_windows_
 names and check_windows_stand_ins the code that takes their place. check_windows_work covers the counter in front of
 the game's sound work call. check_windows_map and check_return_addresses read the linker's map and a program's code.
 For a run, start with check_windows_process, where a host process stands in for Wine's.
-port/link/link_test.py runs these checks."""
+
+port/link/link_test.py runs these checks. Case in case.py passes the arguments by the names of the parameters. link finds a
+name in any module of port/linker, and out is the test's folder. probe is port/probe.py as a module, and jobs is how many
+files are compiled at once. A check returns its number of failures."""
 
 import argparse
 import os
@@ -26,24 +29,26 @@ from .case import ROOT, failed, fresh, passed, small_link, verdict
 
 def check_version_resource(link):
     """Check the version details that a Windows build with a name shows (port/link/version_resource.py).
-    The resource is read back block by block, and every length must fit in the one around it. The fixed numbers begin with
-    the signature 0xFEEF04BD, and the third is 12 for the version 0.12.0.0. The language 0x409 is English, and the code
-    page 1200 is UTF-16."""
+    The resource is read back block by block, and every length must fit in the one around it. A block begins with three
+    numbers of two bytes: its length, the length of its value and whether the value is a text. Its key and its value follow.
+    The length of a text counts letters of two bytes, any other value's counts bytes. The fixed numbers begin with the
+    signature 0xFEEF04BD, and the third is 12 for the version 0.12.0.0. The language 0x409 is English, and the code page
+    1200 is UTF-16."""
     data = version_resource.version_info("test build 12", "game.exe")
     fails, seen = [], {}
 
     def walk(at, end, path):
         while at + 6 < end:
-            size, value, text = struct.unpack_from("<HHH", data, at)
+            size, value_size, is_text = struct.unpack_from("<HHH", data, at)
             key_end = at + 6
             while data[key_end:key_end + 2] != b"\0\0":
                 key_end += 2
             key, body = data[at + 6:key_end].decode("utf-16-le"), (key_end + 2 + 3) & ~3
             if size < 6 or at + size > end:
                 return fails.append("%s: %d bytes at %d, past the end %d" % (path + key, size, at, end))
-            value *= 2 if text else 1
-            seen[path + key] = data[body:body + value]
-            walk((body + value + 3) & ~3, at + size, path + key + "/")
+            value_size *= 2 if is_text else 1
+            seen[path + key] = data[body:body + value_size]
+            walk((body + value_size + 3) & ~3, at + size, path + key + "/")
             at = (at + size + 3) & ~3
 
     walk(0, len(data), "")
@@ -56,13 +61,17 @@ def check_version_resource(link):
         fails.append("the numbers are %s" % (fixed,))
     if seen.get("VS_VERSION_INFO/VarFileInfo/Translation") != struct.pack("<HH", 0x409, 1200):
         fails.append("the language is not named")
-    print("%s version details: a Windows build's name, read back from the resource%s" %
-          ("FAIL" if fails else "ok  ", ": " + "; ".join(fails) if fails else ""))
-    return 1 if fails else 0
+    return verdict("version details", fails, "a Windows build's name, read back from the resource")
 
 
 def resources(program):
-    """The resources of a Windows program, {(type, name): data}. A resource in several languages gives its last one."""
+    """The resources of a Windows program, {(type, name): data}. A resource in several languages gives its last one.
+    They lie in the section .rsrc as a tree of tables: by type, then by name, then by language. A table has 16 bytes in
+    front, the last four of them the numbers of its entries with a name and with a number. An entry is a key and an offset
+    in the section. With the top bit set the offset leads to a further table, without it to the address and the size of the
+    data."""
+    # The number at 0x3C is the place of the program's header. The header has the number of sections at 6 and the size of its
+    # optional part at 20. That part begins at 24, and the table of the sections, with 40 bytes for each, lies behind it.
     header, = struct.unpack_from("<I", program, 0x3C)
     sections, = struct.unpack_from("<H", program, header + 6)
     optional, = struct.unpack_from("<H", program, header + 20)
@@ -107,7 +116,7 @@ class PortFilesForWindows:
 
     def __init__(self, link, probe, options, folder):
         self.link, self.probe, self.options, self.folder = link, probe, options, folder / "windows"
-        self.out, self.game = folder, "\n".join((ROOT / path).read_text(errors="replace") for path in source_tree.sources())
+        self.out, self.game_source = folder, "\n".join((ROOT / path).read_text(errors="replace") for path in source_tree.sources())
         self.scratch = {}                   # {port file: the file built in its place}
 
     def lacked(self, sources=()):
@@ -128,7 +137,7 @@ class PortFilesForWindows:
         if not table.exists() or not all((self.folder / ("image-%s.exe" % name)).exists() for name in self.probe.WINDOWS_C_LIBRARIES):
             raise SystemExit("winnames: no image: %s" % " ".join(lines)[-600:])
         rows = [r.split("\t") for r in table.read_text().splitlines()[1:]]
-        return dict((r[2], (r[1], r[4], r[6])) for r in rows if not game_defines(self.game, r[2], r[1]))
+        return dict((r[2], (r[1], r[4], r[6])) for r in rows if not game_defines(self.game_source, r[2], r[1]))
 
     def log(self):
         return (self.folder / "link.log").read_text(errors="replace")
@@ -309,8 +318,10 @@ def check_return_addresses(link, out):
 
 
 def check_windows_desktop(link, out):
-    """--windows-desktop: the command and the batch file that start the program on a desktop of Wine's own with no display driver, a
-    percent sign in the folder's name doubled for the batch file; the status read back; the size."""
+    """Check how --windows-desktop starts the program on a desktop of Wine's own with no display driver.
+    The command and the batch file's text must be right, with each percent sign in the folder's name doubled for the batch
+    file. The program's status must be read back from what the batch file writes. Of the sizes only one such as 800x600 is
+    taken."""
     folder, faults = out / "windows desktop %run", []
     command, batch, text = link.windows_desktop_start("wine", folder / "image-run.exe", folder, "800x600", "port-test")
     zdir = "Z:" + str(folder).replace("/", "\\")
@@ -331,9 +342,10 @@ def check_windows_desktop(link, out):
 
 
 def check_windows_stand_ins(link, out):
-    """The stand-ins for a Windows program: each missing function and global under its exact name, with nothing else asked of the
-    system than the write, the exit, the program's base and strlen, which clang may write for a loop that counts a text; and
-    the stand-ins' report read back (WINDOWS_MISSING_RE)."""
+    """Check the stand-ins, which take the place of the functions and globals that a Windows program lacks.
+    Their object must define each one under its exact name. It may ask the system only for the write, the exit, the program's
+    base and strlen, since clang can turn a loop that finds the length of a text into a call of strlen. The report that a
+    stand-in prints must be read back (WINDOWS_MISSING_RE)."""
     said = link.WINDOWS_MISSING_RE.search("port link: missing platform: port_test(long) [?port_test@@YGXJ@Z]\n"
                                           "port link: called from 0x00401234 (image base 0x00400000)\n")
     faults = [] if said and said.group(1, 2, 3, 4, 5) == ("platform", "port_test(long)", "?port_test@@YGXJ@Z", "00401234", "00400000") \
@@ -495,8 +507,8 @@ def check_windows_work(link, out):
 
 
 def check_windows_fields(link, probe, out):
-    """Where the port's counters lie in the Windows program (windows_progress_fields), by a made-up map; those whose object the
-    map lacks are named as not read."""
+    """Check that windows_progress_fields finds where the port's counters lie in a Windows program, by a made-up map.
+    The counters whose object the map lacks must be named as not read."""
     folder = fresh(out / "windows-fields")
     names = sorted({"_" + field.variable for field in link.PROGRESS_FIELDS})
     bases = dict((name, 0x500000 + 0x100000 * i) for i, name in enumerate(names))

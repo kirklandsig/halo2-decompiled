@@ -9,6 +9,7 @@ Use start_copy to launch each copy. At the time limit, end_of stops
 a host copy. Under Wine, wait_windows leaves the Windows copy to stop itself.
 
 Test scripts should call test_settings.own first (port/test_settings.py)."""
+import collections
 import os
 import random
 import shutil
@@ -20,6 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.append(os.path.join(ROOT, "port"))
+import private_network  # noqa: E402
 from build_test import NATIVE_FLAG, RUNTIME_CC, load_probe  # noqa: E402
 
 HOST_SOURCE = "system_link_test_host.c"
@@ -278,6 +280,25 @@ def build_windows_program(tag, jobs, reuse, source, work, step, library="msvcrt"
     return exe if windows_link_is_whole(p, exe, os.path.join(out, "windows", "link-%s.log" % library)) else None
 
 
+def build_for_systems(args, source, work, step):
+    """Build the test's programs for the systems that --windows and --mixed name, and return {True: the Windows program,
+    False: the Linux one} with those that were asked for, or None when one is not built. The build replaces work and its
+    contents even with --reuse. With --mixed each program has a folder of its own there."""
+    programs = {}
+    if args.mixed and os.path.exists(work):
+        shutil.rmtree(work)
+    if args.windows or args.mixed:
+        # first: with --mixed its link.py build is the Linux one's too
+        programs[True] = build_windows_program(
+            args.tag, args.jobs, args.reuse, source, os.path.join(work, "windows-build") if args.mixed else work, step,
+            args.windows_library, args.link_arg)
+    if not args.windows and None not in programs.values():
+        programs[False] = build_program(
+            args.tag, args.jobs, args.reuse or bool(args.mixed), source,
+            os.path.join(work, "posix-build") if args.mixed else work, step, args.link_arg)
+    return None if None in programs.values() else programs
+
+
 def build_quietly(args, work, test, source, windows=False):
     """Build the test and return its path, or report the failure and return None.
 
@@ -334,10 +355,50 @@ def start_copy(command, folder, env, before=None):
                                 stdin=subprocess.DEVNULL, preexec_fn=before)
 
 
+# the word MAP_ID of system_link_game_test.cpp and full_house_test.cpp (their usage lines), when the run gives the map by its
+# name. With "tables" in the name's place it stands for the first multiplayer map of the game's level tables
+MAP_ID = "0"
+
+
+def copy_name(number):
+    """What the test programs and their scripts call a session's copy by its place: host, client, client2 and so on."""
+    return "client%d" % number if number > 1 else "client" if number else "host"
+
+
+def start_in_network(args, program, work, number, members, holder, *kept, **settings):
+    """Starts a session's copy NUMBER of MEMBERS, a system_link_game_test that plays one game of --map-seconds, in its PC's
+    network (HOLDER, private_network.start). Returns its folder, WORK and its name, and its process. The copies find each
+    other in work/exchange. KEPT: names of this script's settings that the copy gets too; SETTINGS: more for the copy."""
+    name, exchange = copy_name(number), os.path.join(work, "exchange")
+    folder = os.path.join(work, name)
+    os.makedirs(folder)
+    env = copy_environment(folder, "HALO2_PORT_XBE", *kept)
+    # (the time limit 0 is none: the kind's own would end an hour's game after 8 minutes)
+    env.update(settings, HALO2_PORT_DRIVE_D=os.path.abspath(args.drive_d), PORT_ONLINE_TRACE="1",
+               PORT_TEST_MAP_SECONDS=str(args.map_seconds), PORT_TEST_MEMBERS=str(members), PORT_TEST_CLIENT=str(number),
+               PORT_TEST_SECOND_GAME="0", PORT_TEST_TIME_LIMIT="0")
+    words = ["client", exchange] if number else ["host", exchange, MAP_ID, args.map]
+    return folder, start_copy(private_network.enter(holder) + [program] + words, folder, env)
+
+
 def output_of(folder):
     """What a copy wrote."""
     with open(os.path.join(folder, "output.txt"), errors="replace") as f:
         return f.read().replace("\r", "")
+
+
+# What a copy's output says of its end. checks: its line with the number of checks that passed, or None when it came to no
+# end. failed: the lines of the checks that failed. starts, stops: how often its transport started and stopped, by the lines
+# of PORT_ONLINE_TRACE.
+Ending = collections.namedtuple("Ending", "checks failed starts stops")
+
+
+def ending_of(text):
+    """What a copy's output says of its end, as an Ending."""
+    lines = text.splitlines()
+    checks = [line for line in lines if line.endswith("checks pass")]
+    return Ending(checks[-1] if checks else None, [line for line in lines if line.startswith("FAIL")],
+                  *(text.count("port online: call %s " % call) for call in ("XOnlineStartup", "XOnlineCleanup")))
 
 
 def end_of(process, seconds):
