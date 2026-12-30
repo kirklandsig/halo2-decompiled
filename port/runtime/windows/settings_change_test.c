@@ -1,6 +1,6 @@
 /* Test settings_change.c: which lines of a settings file a change touches, in every encoding and with every end of a
-   line that the game reads; what is refused; and that a failure leaves the file as it was. Each file left is read once
-   more. On a 64-bit Linux, in a folder of its own under TMPDIR:
+   line that the game reads; what is refused; that a failure leaves the file as it was; and that what was edited by hand
+   meanwhile stays. Each file left is read once more. On a 64-bit Linux, in a folder of its own under TMPDIR:
 
    clang -std=c99 -O1 -Wall -Wextra -Wno-unused-parameter -Wno-ignored-attributes \
        -Iport/platform port/runtime/windows/settings_change_test.c -o build/settings_change_test && build/settings_change_test
@@ -216,6 +216,29 @@ static void test_failures(void)
 	rmdir(part);
 }
 
+/* A window has the file open, the player changes it in an editor, and then the window saves: both changes stay. */
+static void test_edited_meanwhile(void)
+{
+	static const char before[] = "#" FULL " = 0\n#" MOUSE " = 1\n",
+		edited[] = "# mine\n#" FULL " = 0\n" MOUSE " = 2.5\nNO_SUCH = 1\n",
+		after[] = "# mine\n" FULL " = 1\n" MOUSE " = 2.5\nNO_SUCH = 1\n",
+		both[] = "# mine\n" FULL " = 1\n" MOUSE " = 3\nNO_SUCH = 1\n";
+	static const struct port_setting_change other = {FULL, "1"}, same = {MOUSE, "3"};
+	struct port_settings_file *file;
+	const char *value;
+	int e;
+	file_put(before, sizeof(before) - 1);
+	file = port_settings_open(path, &e);
+	file_put(edited, sizeof(edited) - 1);
+	check("a file that is open tells what it had when it was read",
+		file && port_settings_find(file, MOUSE, &value) == PORT_FOUND_NONE);
+	check("a setting edited by hand meanwhile stays when another one is saved",
+		port_settings_change(path, &other, 1) == 0 && file_is(after, sizeof(after) - 1));
+	check("where both changed the same one, what is saved last counts",
+		port_settings_change(path, &same, 1) == 0 && file_is(both, sizeof(both) - 1));
+	port_settings_close(file);
+}
+
 #ifndef _WIN32
 static void test_links(void)
 {
@@ -258,6 +281,7 @@ int main(int argc, char **argv)
 	test_find();
 	test_refusals();
 	test_failures();
+	test_edited_meanwhile();
 #ifndef _WIN32
 	test_links();
 #endif
