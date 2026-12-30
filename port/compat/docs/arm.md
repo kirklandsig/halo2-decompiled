@@ -1,8 +1,6 @@
 # Another processor: ARM
 
-This page explains how the port builds the game's x86 source for 32-bit and 64-bit ARM.
-The compiler reads modified copies. The files in the repository stay unchanged.
-
+For ARM the compiler reads modified copies of the game's x86 source.
 For another processor, reuse the x86 assembly replacements in [source.py](../not_x86/source.py)
 and [x86_in_c.h](../x86_in_c.h), and the vector operations for C in [emmintrin.h](../not_x86/emmintrin.h).
 [probe.py](../../probe.py) has no RISC-V target. Add a compiler target and adapt the
@@ -10,14 +8,41 @@ and [x86_in_c.h](../x86_in_c.h), and the vector operations for C in [emmintrin.h
 A 64-bit build must preserve the game's [four-byte pointers](../not_x86/docs/arm64.md).
 [same_answers.py](../not_x86/same_answers.py) shows how to compare results with the PC build.
 
-For ARM build commands see [not_x86/README.md](../not_x86/README.md) and
-[64-bit ARM on Linux](../not_x86/docs/arm64.md#build-and-run-on-linux).
+## 64-bit ARM Linux
 
-| `port/probe.py --compiler clang --target` | What it is for |
+Use the [cross tools](../not_x86/README.md#what-it-needs) on x86 Linux. Choose the `arm64` packages.
+Run these from the repository root without game files. The tests that run ARM code here use QEMU.
+
+    python3 port/probe.py --compiler clang --target arm64-32 --objects --tag arm-check --files src/base/array_sort.cpp
+    python3 port/compat/not_x86/arm64_test.py
+    python3 port/runtime/arm_test.py --arm64 clock_threads memory files gamepad
+    python3 port/link.py --compiler clang --game-opt 2 --port-opt 3 --tag work
+    python3 port/compat/not_x86/link_arm.py --arm64 --pc work
+    python3 port/compat/not_x86/family_test.py graphics sound window link
+
+1. The [probe](compiler.md#running-the-probe) should say `1 of 1 files compile`.
+2. Check that calls between game code and host C pass at `-O0` and `-O2`.
+3. Check that each [runtime family](../../runtime/README.md#another-host) passes.
+4. The PC link gives the ARM link its object order and names. It runs no game code.
+5. The ARM link should compile all game files and report `0 names missing`.
+6. Look for `passes` and `build/port/arm64/tests/link-start.bmp`, the disc error screen.
+   The window tests here cover ticks and closing. Try [the display](../../graphics/README.md#without-vulkan) on the device.
+
+Run `readelf -hld build/port/arm64/game-arm.elf` to check for little-endian ELF64, AArch64,
+the program interpreter and the libraries the handheld needs at launch. Check the host imports
+with `nm -D -u build/port/arm64/game-arm.elf`. Libraries opened at run time need separate checks.
+
+See [the full tests and empty drive run](../not_x86/docs/arm64.md#build-and-run-on-linux),
+[the loader for 16 KB pages](../not_x86/docs/arm64.md#a-position-independent-start-on-64-bit-linux)
+and [the separate 32-bit steps](../not_x86/README.md#the-order).
+
+## Compiler targets
+
+| `python3 port/probe.py --compiler clang --target` | What it is for |
 | --- | --- |
 | `arm` | 32-bit ARM with Microsoft's layout (`thumbv7-pc-windows-msvc`). Every size check of the game holds there. With `--objects` it makes objects for Linux on ARM, in two steps: clang's intermediate form for this target, then code for `armv7a-linux-gnueabihf`, since clang has no Microsoft layout in ELF objects for ARM |
 | `arm-linux` | the host's own layout on ARM. The same files fail as on `linux` |
-| `arm64-32` | 64-bit ARM code with 4-byte pointers. The first step uses the same layout as `arm`. With `--objects`, `not_x86/arm64.py` turns the result into 64-bit objects. See [how game code and native C call each other](../not_x86/docs/arm64.md#how-the-two-kinds-of-code-call-each-other). On a [Mac](../../macos/README.md), `HALO2_PORT_ARM64_BIAS` names the compiler pass that adds a base address to memory accesses. No base is added when it is unset |
+| `arm64-32` | 64-bit ARM code with 4-byte pointers. The first step uses the same layout as `arm`. With `--objects`, [arm64.py](../not_x86/arm64.py) turns the result into 64-bit objects. See [how game code and native C call each other](../not_x86/docs/arm64.md#how-the-two-kinds-of-code-call-each-other). On a [Mac](../../macos/README.md), `HALO2_PORT_ARM64_BIAS` names the compiler pass that adds a base address to memory accesses. No base is added when it is unset |
 | `arm64` | for counting only: with pointers of 8 bytes the game's structures no longer have the sizes that its map files and its own code need |
 
 **The game's assembly.** `not_x86/source.py` recognizes each x86 assembly block by its instructions.
@@ -50,8 +75,9 @@ did](float_rounding.md), as a PC's does. `not_x86/console_floats.py` applies the
 two steps that make an object, and `float_unit_test.py --arm` checks them on both kinds of ARM.
 
 **The vector calls.** Game files use `compat/xmmintrin.h`. For the port's own
-C files on ARM, put `port/compat/not_x86` first on the include path. Its
-`xmmintrin.h` includes `emmintrin.h`, which supplies both SSE and SSE2 calls.
+C files on ARM, [link_arm.py](../not_x86/link_arm.py) adds `port/compat/not_x86` to the include path
+and includes [x86_names.h](../not_x86/x86_names.h) for pause and floating-point control.
+Its `xmmintrin.h` includes `emmintrin.h` for SSE and SSE2 calls.
 
 **Casts of floats to integers.** C++ leaves the result undefined when the whole
 number is out of range. For example, converting `-1.0` to an unsigned 32-bit

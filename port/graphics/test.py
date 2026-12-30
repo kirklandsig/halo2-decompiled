@@ -162,7 +162,7 @@ def run_windows_compile(_objs, log, report):
     cc = list(probe.WINDOWS_PORT_CC) + ["-I" + probe.WINDOWS_HOST_HEADERS]
     sources = sorted(GRAPHICS.glob("*.c"))
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        got = list(pool.map(lambda src: run(cc + ["-c", str(src.relative_to(ROOT)), "-o", str(folder / (src.stem + ".obj"))],
+        got = list(pool.map(lambda src: run(cc + ["-c", src.relative_to(ROOT).as_posix(), "-o", str(folder / (src.stem + ".obj"))],
                                             log), sources))
     wrong = [(src, p) for src, p in zip(sources, got) if p.returncode != 0]
     report.append("compiled for Windows: %d of %d files" % (len(sources) - len(wrong), len(sources)))
@@ -270,7 +270,7 @@ def run_stops_tests(objs, log, report):
 
     def one(src):
         obj = objdir / (src.stem + ".o")
-        p = run(RUNTIME_CC + STOPS_CC + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
+        p = run(RUNTIME_CC + STOPS_CC + ["-c", src.relative_to(ROOT).as_posix(), "-o", str(obj)], log)
         return str(obj) if p.returncode == 0 else None
     sources = sorted(GRAPHICS.glob("*.c"))
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
@@ -780,7 +780,7 @@ def main():
     ap.add_argument("--compat", default=graphics_tools.COMPAT,
                     help="the compiler layer's folder, relative to the root (default %(default)s)")
     ap.add_argument("--require-vulkan", action="store_true",
-                    help="fail when the host gives the frame test no Vulkan device")
+                    help="fail if the frame, draw or pixel test finds no Vulkan device")
     args = ap.parse_args()
     test_settings.own(OUT / "root", keep=KEPT_SETTINGS)
     graphics_tools.COMPAT = args.compat.rstrip("/")

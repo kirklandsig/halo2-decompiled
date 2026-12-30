@@ -52,7 +52,7 @@ checkpoint. In a system link session with other machines it first tells them it 
 | `window_test_library.c`, `window_test_system.c`, `window_test_room.c`, `window_test_lost.c`, `window_test_vulkan.c` | made-up surroundings: the library and the clock; Windows; the game and its addresses; a renderer that fails; a Vulkan loader |
 | `window_test_walk.c`, `window_test_library_walk.c` | random walks over the two backends |
 | `window_test_map.c`, `window_test_aim.cpp` | a player's lines under `window_map.c` alone; one player's made-up records under `mouse_look.cpp` |
-| `window_test_calls.c` | counts the clock reads and lock takings of a call |
+| `window_test_calls.c`, `window_test_clock.h` | advance the steady clock in tests and count clock reads and lock takings |
 
 `port/link.py` takes the `.c` and `.cpp` files directly in this folder except `*_test.*` and `*_test_*.*`.
 The window's C calls begin with `port_window_`. The Linux backend also uses `port_library`, the Windows

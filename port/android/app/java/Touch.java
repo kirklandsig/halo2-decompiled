@@ -12,9 +12,9 @@ final class Touch {
     static final int A = 8, B = 9, X = 10, Y = 11;
     static final int NEXT = 12, LIGHT = 13, GRENADE = 14, FIRE = 15;
     static final int MOVE = 16, LOOK = 17;
-    // Where the circle round the stick lies apart from the buttons of the usual layout, in layout units: its middle this far
-    // from the left edge, however high it is, or this far from it and this far below the middle of the arrow DOWN. The arrow
-    // RIGHT reaches farthest among the left thumb's buttons, to 22 from the left edge. The circle's radius is 9.
+    // In TouchLayout.USUAL the right arrow reaches 22 units from the left edge. The stick needs another 9 for its radius.
+    // Below the arrows its center can come as close as 23 units from the left, at least 7.5 below the center of Down.
+    // Check both positions in TouchTest.stick() if you move or resize a button on the left.
     private static final float BESIDE_BUTTONS = 22 + 9, BELOW_ARROWS = 23, BELOW_DOWN = 7.5f;
     // A tap is held for about two of the game's frames, so that the game sees it.
     private static final int SHORTEST_PRESS_MS = 66;

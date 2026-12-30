@@ -100,7 +100,6 @@ unsigned long __stdcall port_fake_set_motors(unsigned long number, fake_motors *
    port_fake_keyboards counts the extra keyboards at the front of the list. */
 long port_fake_listed;
 long port_fake_keyboards;
-#define FAKE_REPORT_PADS 4
 #define FAKE_FIRST_REPORT_PAD 8 /* The first row of each group in port_fake_devices below. Change these when a row is added before one. */
 #define FAKE_FIRST_SWITCH 12
 #define FAKE_FIRST_HALF 17
@@ -112,7 +111,7 @@ void (__cdecl *port_fake_report_motor_hook)(int pad, int strong, int weak);
 /* and in its "switch-crash" way: after each report a Switch pad was sent */
 void (__cdecl *port_fake_switch_hook)(int pad);
 /* the test's wait of a moment (this library has no calls of its own) */
-void (__cdecl *port_fake_wait_hook)(void);
+void (__cdecl *port_fake_wait_hook)(int closing);
 /* what the test does while a pad is being opened */
 void (__cdecl *port_fake_open_hook)(void);
 
@@ -182,7 +181,7 @@ unsigned int __stdcall port_fake_joy_caps(unsigned long id, fake_joy_caps *caps,
 	{
 		port_fake_joypads[id].checking = 2;
 		while (port_fake_joypads[id].checking)
-			port_fake_wait_hook();
+			port_fake_wait_hook(0);
 	}
 	if (id >= 16 || !port_fake_joypads[id].plugged_in || size != sizeof(*caps) || size != JOYCAPSA_BYTES)
 		return 165;
@@ -592,9 +591,10 @@ static void fake_switch_short(const fake_switch_pad &pad, unsigned char *report)
 static int fake_switch_read(int which, unsigned char *to, unsigned long size, unsigned long *got)
 {
 	fake_switch_pad &pad = port_fake_switch_pads[which];
+	__atomic_store_n(&pad.processed, pad.reads, __ATOMIC_RELEASE);
 	for (;;)
 	{
-		port_fake_wait_hook();
+		port_fake_wait_hook(0);
 		if (!pad.here || size != fake_switch_input_size(pad))
 			return 0;
 		if (pad.quiet)
@@ -666,7 +666,7 @@ void *__stdcall port_fake_open(const unsigned short *path, unsigned long access,
 		{
 			pad.opening = 2;
 			while (pad.opening)
-				port_fake_wait_hook();
+				port_fake_wait_hook(0);
 			return (void *)-1;
 		}
 		__atomic_add_fetch(out ? &pad.out_opened : &pad.opened, 1, __ATOMIC_SEQ_CST);
@@ -687,18 +687,15 @@ void *__stdcall port_fake_open(const unsigned short *path, unsigned long access,
 
 /* CloseHandle counts the close of a read or write handle and returns 1.
    The system may take a while to close a handle. The pad must receive
-   nothing during that time. A Switch pad sets closing during the wait. */
+   nothing during that time. */
 int __stdcall port_fake_close(void *file)
 {
 	fake_switch_pad *const pad = (unsigned long)file >= FAKE_SWITCH ? &port_fake_switch_pads[(unsigned long)file & 15] : 0;
-	if (pad)
-		__atomic_store_n(&pad->closing, 1, __ATOMIC_SEQ_CST);
 	for (int i = 0; i < 20; i++)
-		port_fake_wait_hook();
+		port_fake_wait_hook(1);
 	if (pad)
 	{
 		__atomic_add_fetch((unsigned long)file >= FAKE_SWITCH_OUT ? &pad->out_closed : &pad->closed, 1, __ATOMIC_SEQ_CST);
-		__atomic_store_n(&pad->closing, 0, __ATOMIC_SEQ_CST);
 		return 1;
 	}
 	if ((unsigned long)file >= FAKE_OPEN_OUT)
@@ -720,7 +717,7 @@ int __stdcall port_fake_read(void *file, void *data, unsigned long size, unsigne
 	unsigned char *to = (unsigned char *)data;
 	do
 	{
-		port_fake_wait_hook();
+		port_fake_wait_hook(0);
 		if (!pad.here || size != fake_length(which))
 			return 0;
 		if (!pad.busy && pad.on_its_way)

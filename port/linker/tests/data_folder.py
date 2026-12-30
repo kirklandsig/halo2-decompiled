@@ -27,6 +27,7 @@ from linker.common import load_file
 from .case import ROOT, fresh, passed, rel, source, verdict
 
 
+CUT_MAP = "a.map is cut short. Copy it again. (Found 2108 bytes, expected 2148.)"
 DATA_HOST = source("data_host_test.c")
 # "The look" is the program's check of the player's data before main. It prints a line for each fault. LOOKS are its files.
 # READERS read a map's header, and the player's copy, be it a folder or an image.
@@ -72,7 +73,7 @@ def data_lines_at_once(link, image, folder, env, ddir):
     The script's two lines are a second apart, and windows_wait reads the file every 0.5 s. So they must be printed at
     least 0.4 s apart. Return a list of what is wrong."""
     wrong = []
-    wanted = "port link: game data: a.map is cut short: 2108 of its 2148 bytes are there. Copy it again."
+    wanted = "port link: game data: " + CUT_MAP
     run_env = dict(env, HALO2_PORT_DRIVE_D=str(folder), PORT_TEST_WAIT="1")
     run, said = said_while(link.Run(image, ddir, 30, env=run_env).go)
     if run.status != 0 or [text for _, text in said] != [wanted] or said[0][0] < 1.5 or wanted not in run.err:
@@ -317,14 +318,14 @@ class DataCases:
         self.folder("no menus", no_menus, "mainmenu.map is missing from")
         self.folder(other_letters, no_menus, "mainmenu.map is missing from " + str(self.ddir / other_letters))
         self.folder("no level", lambda maps: (maps / "a.map").unlink(), "there is no level's map in ")
-        self.folder("a folder named as a map", lambda maps: (maps / "b.map").mkdir(), "b.map is no file. Copy it again.")
+        self.folder("a folder named as a map", lambda maps: (maps / "b.map").mkdir(), "b.map is not a regular file. Copy it again.")
 
     def other_maps(self):
         """Maps of another build of the game, and files that are no map of it.
         A length no map has is over the largest for its kind, or under the 0x800 bytes of the header. The largest is
         0x11800000 for kind 0, 0x5000000 for kind 1 and 0x20800000 for kind 4 (port/link/map_file.c).
         0x80000900 is negative when it is read as a signed number."""
-        another, no_map = b"11081.07.04.30.0934.main", ".map is no map file of this game, or a damaged one"
+        another, no_map = b"11081.07.04.30.0934.main", ".map has an invalid map header"
         self.folder("another build", unchanged, " and others) are of another build of the game (%s): "
                                                 "" % another.decode(), build=another)
         self.map("one of another build", "a.map is of another build of the game (02.01.07.4998): this program loads only the "
@@ -335,24 +336,26 @@ class DataCases:
         self.map("no build", "a" + no_map, build=b"\x07\x08")
         self.map("a build of letters", "a" + no_map, build=b"unknown")
         for name, line, forms in (
-                ("another kind", ".map is no map file of this game", (
-                    dict(version=7), dict(foot=b"none"), dict(head=b"none"), dict(kind=9), dict(name=b"x" * 32))),
+                ("missing marks", ".map has no recognizable Halo 2 map header", (dict(foot=b"none"), dict(head=b"none"))),
+                ("another kind", no_map, (dict(version=7), dict(kind=9), dict(name=b"x" * 32))),
                 ("lengths no map has", no_map, (dict(length=0x7fffffff), dict(length=0x20800200, kind=4),
                                                 dict(length=0x5000200, kind=1), dict(length=0x400), dict(length=0x80000900)))):
-            def change(maps, forms=forms):
-                for letter, words in zip("abcde", forms):
+            letters = "abcde"[:len(forms)]
+            def change(maps, forms=forms, letters=letters):
+                for letter, words in zip(letters, forms):
                     data_map(maps / (letter + ".map"), **words)
-            self.folder(name, change, *(letter + line for letter in "abcde"))
+            self.folder(name, change, *(letter + line for letter in letters))
 
     def maps_not_whole(self):
         def many(maps):
             for name in ["MainMenu.map"] + ["m%02d.map" % i for i in range(40)]:
                 data_map(maps / name, cut=0)
-        self.map("cut", "a.map is cut short: 2108 of its 2148 bytes are there. Copy it again.", cut=0x800 + 60)
-        self.map("short", "a.map is cut short: it has only 1000 bytes", cut=1000)
-        self.map("its end empty", "a.map is not whole: it has its length, but its end is empty", extra=20000, empty=15000)
-        self.map("empty behind its header", "a.map is not whole", extra=100, empty=100)
-        cut = "is cut short: it has only 0 bytes"
+        self.map("cut", CUT_MAP, cut=0x800 + 60)
+        self.map("short", "a.map has an incomplete map header. Copy it again. (Read 1000 of 2048 bytes.)", cut=1000)
+        self.map("its end empty", "a.map ends in empty data. The copy may have stopped early. Copy it again. "
+                 "(Last 4096 bytes are zero.)", extra=20000, empty=15000)
+        self.map("empty behind its header", "a.map ends in empty data", extra=100, empty=100)
+        cut = "has an incomplete map header. Copy it again. (Read 0 of 2048 bytes.)"
         self.folder("many", many, "MainMenu.map " + cut, *[cut] * 7, "and 33 more map files like these")
 
     def fonts_folder(self):
@@ -387,7 +390,7 @@ class DataCases:
         right = "may not be opened: your account has no right to read it"
         for name, part, wanted in (
                 ("shut", "..", right), ("maps shut", ".", right), ("fonts shut", "fonts", right),
-                ("a map shut", "a.map", "a.map cannot be read: Permission denied. Copy it"),
+                ("a map shut", "a.map", "a.map cannot be read. Check read permissions. Copy it again. (Permission denied)"),
                 ("a font shut", "fonts/Two-13", "the font two-13 in ")) if os.getuid() else ():
             self.folder(name, lambda maps, part=part: Path(os.path.normpath(maps / part)).chmod(0), wanted)
 
@@ -739,7 +742,7 @@ class WindowsDataFolders:
     def cases(self):
         """[(name, the setting as a player types it, what each line must hold, whether for the look alone)]"""
         w, whole = windows_path, windows_path(self.whole)
-        both = ["the font two-13, which font_table.txt names, is missing from", "a.map is not whole"]
+        both = ["the font two-13, which font_table.txt names, is missing from", "a.map ends in empty data"]
         return [("whole", whole, [], False), ("whole, the look alone", whole, [], True),
                 ("none", None, ["none. " + WINDOWS_FOLDER], False),
                 ("not there", w(self.nowhere), ["there is no folder %s. %s" % (w(self.nowhere), WINDOWS_FOLDER)], False),

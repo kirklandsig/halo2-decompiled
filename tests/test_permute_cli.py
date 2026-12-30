@@ -26,13 +26,6 @@ def test_unmatched_callees_ignores_a_self_call(monkeypatch):
     assert cli.unmatched_callees(0x100) == [0x200]
 
 
-def test_jobs_needs_fast(monkeypatch, capsys):
-    monkeypatch.setattr(sys, 'argv', ['tools/matching/permute.py', '0x1234', '--jobs', '2'])
-    with pytest.raises(SystemExit):
-        cli.main()
-    assert '--jobs' in capsys.readouterr().err
-
-
 def run_main(monkeypatch, tmp_path, best, *flags, callees='matched'):
     """Run the CLI with flags and return the resulting text of f.cpp.
 
@@ -44,9 +37,7 @@ def run_main(monkeypatch, tmp_path, best, *flags, callees='matched'):
     monkeypatch.setattr(cli, 'run_fast', lambda *a, **k: result)
     monkeypatch.setattr(cli, 'run', lambda *a, **k: result)
     monkeypatch.setattr(cli, 'ROOT', str(tmp_path))
-    monkeypatch.setattr(build, 'marked_sources', lambda *a: [
-        type('M', (), {'retail': 0x1234, 'path': 'f.cpp'})(),
-        type('M', (), {'retail': 0x2000, 'path': 'g.cpp'})()])
+    monkeypatch.setattr(build, 'marked_sources', lambda *a: [marker(0x1234, 'f.cpp'), marker(0x2000, 'g.cpp')])
     monkeypatch.setattr(cli, 'read_rows', lambda path: {0x1234: {'calls': '00002000 00003000', 'status': 'near'},
                                                             0x2000: {'calls': '', 'status': callees},
                                                             0x3000: {'calls': '', 'status': 'todo'}})
@@ -77,22 +68,29 @@ def test_write_only_match_leaves_a_merely_better_variant(monkeypatch, tmp_path, 
     assert 'not written' in capsys.readouterr().out
 
 
-def test_write_keeps_its_meaning(monkeypatch, tmp_path):
+def test_write_saves_an_unmatched_improvement(monkeypatch, tmp_path):
     assert run_main(monkeypatch, tmp_path, 1, '--fast', '--write') == 'variant'
 
 
-@pytest.mark.parametrize('flags, message', [(['--write', '--write-only-match'], 'not allowed with'),
-                                            (['--anneal'], '--anneal needs --fast')])
+BATCH_ERROR = '--batch needs a positive count of variants and either --fast or --check-mutations'
+
+
+@pytest.mark.parametrize('flags, message', [
+    (['--write', '--write-only-match'], 'not allowed with'),
+    (['--anneal'], '--anneal needs --fast'),
+    (['--jobs', '2'], '--jobs takes a positive count, and needs --fast'),
+    (['--batch', '8'], BATCH_ERROR),
+    (['--fast', '--batch', '0'], BATCH_ERROR),
+])
 def test_option_conflicts(monkeypatch, capsys, flags, message):
     monkeypatch.setattr(sys, 'argv', ['tools/matching/permute.py', '0x1234', *flags])
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as error:
         cli.main()
-    assert message in capsys.readouterr().err
+    assert error.value.code == 2
+    assert message in capsys.readouterr().err.split('error:')[-1]
 
 
-@pytest.mark.parametrize('flags', [['--batch', '8'], ['--fast', '--batch', '0']])
-def test_batch_needs_fast_and_a_count(monkeypatch, capsys, flags):
-    monkeypatch.setattr(sys, 'argv', ['tools/matching/permute.py', '0x1234', *flags])
-    with pytest.raises(SystemExit):
-        cli.main()
-    assert '--batch' in capsys.readouterr().err
+@pytest.mark.parametrize('mode', ['--fast', '--check-mutations'])
+def test_batch_accepts_either_mode(monkeypatch, mode):
+    monkeypatch.setattr(sys, 'argv', ['permute.py', '1000', mode, '--batch', '8'])
+    assert cli.parse_args().batch == 8

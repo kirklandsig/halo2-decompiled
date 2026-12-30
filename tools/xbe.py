@@ -4,6 +4,8 @@
 
 tools/check.py reads the retail image with Xbe(path). Command-line tools
 such as tools/disasm.py use load(path) to report file and format errors.
+This module also re-exports the workspace and SDK paths from source_tree
+for callers that import ROOT, FUNCTIONS_CSV, retail_xbe_path or xdk_dir.
 
 Xbe raises ValueError for truncated fields and invalid header pointers.
 A header pointer below the image base would give a negative file offset,
@@ -12,21 +14,14 @@ which Python would interpret relative to the end of the file.
 import argparse
 import datetime
 import hashlib
-import os
 import struct
 import sys
 from dataclasses import dataclass
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FUNCTIONS_CSV = os.path.join(ROOT, 'config', 'functions.csv')
-
-
-def retail_xbe_path():
-    return os.environ.get('RETAIL_XBE', os.path.join(ROOT, 'orig', 'default.xbe'))
-
-
-def xdk_dir():
-    return os.path.abspath(os.environ.get('XDK_DIR') or os.path.join(ROOT, 'sdk', 'xbox'))
+if __package__:
+    from .source_tree import FUNCTIONS_CSV, ROOT, retail_xbe_path, xdk_dir
+else:
+    from source_tree import FUNCTIONS_CSV, ROOT, retail_xbe_path, xdk_dir
 
 
 # the entry point is stored XORed with one of these, by kind of build
@@ -41,7 +36,12 @@ CERT_USED = 0xA4  # title id, title name, game region
 class Section:
     """A section in an XBE or PE image. va and vsize give its virtual
     address and size in memory. raw and rsize give its file offset and
-    size on disk. All sizes and offsets are in bytes."""
+    size on disk. All sizes and offsets are in bytes.
+
+    Keep the original XBE flags for callers inspecting the section header.
+    Pe supplies zero. Inventory uses names to identify code because the
+    executable flag also appears on data sections.
+    """
     name: str
     va: int
     vsize: int
@@ -132,9 +132,9 @@ class Xbe:
                 return s
         raise ValueError(f'{self.path}: no {name!r} section')
 
-    def section_bytes(self, s):
-        """Return the bytes stored on disk for section s, without zero padding."""
-        return self.data[s.raw:s.raw + s.rsize]
+    def section_bytes(self, section):
+        """Return the bytes stored on disk for section, without zero padding."""
+        return self.data[section.raw:section.raw + section.rsize]
 
     def read(self, va, size):
         """Read size bytes from the section containing virtual address va.
@@ -162,20 +162,20 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('xbe')
     args = ap.parse_args()
-    x = load(args.xbe)
+    image = load(args.xbe)
     try:
-        when = datetime.datetime.fromtimestamp(x.timestamp, datetime.timezone.utc)
+        when = datetime.datetime.fromtimestamp(image.timestamp, datetime.timezone.utc)
         linked = f'{when:%Y-%m-%d %H:%M:%S} UTC'
     except (OverflowError, OSError, ValueError):
-        linked = f'invalid timestamp {x.timestamp}'
-    print(f'sha256      {hashlib.sha256(x.data).hexdigest()}')
-    print(f'title       {x.title} ({x.title_id:08X}), region {x.region:#x}')
-    print(f'debug path  {x.debug_path}')
+        linked = f'invalid timestamp {image.timestamp}'
+    print(f'sha256      {hashlib.sha256(image.data).hexdigest()}')
+    print(f'title       {image.title} ({image.title_id:08X}), region {image.region:#x}')
+    print(f'debug path  {image.debug_path}')
     print(f'linked      {linked}')
-    print(f'entry       {x.entry:#x} ({x.kind} build)')
-    for s in x.sections:
+    print(f'entry       {image.entry:#x} ({image.kind} build)')
+    for s in image.sections:
         print(f'  {s.name:<10} va {s.va:08x} size {s.vsize:08x}')
-    for name, version, flags in x.libraries:
+    for name, version, flags in image.libraries:
         print(f'  lib {name:<8} {version} flags {flags:#06x}')
 
 

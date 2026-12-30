@@ -84,7 +84,7 @@ final class SettingsPage {
         return touch().speed / 10f;
     }
 
-    // Arrange shows the same choice as the open Settings page.
+    // Arrange previews the open page's Crouch checkbox. Play gets only saved choices through touchForPlay().
     String touchLayout() {
         TouchLayout layout = layout();
         if (crouch != null)
@@ -190,7 +190,8 @@ final class SettingsPage {
         return layout;
     }
 
-    // Done saves changes made in Arrange. If Crouch was changed only in Settings, it still waits for OK.
+    // Main calls this when Arrange returns a layout. Done saves positions, sizes and hidden buttons together.
+    // Compare Crouch with the open checkbox. A change made only in Settings must still wait for OK.
     void keep(TouchLayout layout) {
         SharedPreferences.Editor edit = preferences.edit().putString(TOUCH_LAYOUT, layout.arrangement())
                 .putString(TOUCH_HOLDS, layout.holds());

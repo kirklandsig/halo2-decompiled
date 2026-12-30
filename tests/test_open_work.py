@@ -1,8 +1,8 @@
 """Pytest checks for the claims filters in open_work and ready.
 
-Both commands read a saved copy of issue #9 with --claims. open_work requires
-this option and excludes personal claims. ready excludes every claimed range
-only when given this option.
+The fixtures use the old claim table from issue #9. With --claims,
+open_work excludes personal claims and ready excludes every claimed range.
+Only open_work requires the option. See CONTRIBUTING.md for current work.
 """
 import sys
 
@@ -25,9 +25,9 @@ TABLE = """## Active claims
 """
 
 
-def row(va, size, status, source, calls=''):
+def row(va, size, status, source):
     return {'va': '%08x' % va, 'size': str(size), 'status': status, 'source': source,
-            'owner': 'game', 'calls': calls, 'name': ''}
+            'owner': 'game', 'calls': '', 'name': ''}
 
 
 def test_claim_rows_keeps_who_and_holes():
@@ -36,7 +36,7 @@ def test_claim_rows_keeps_who_and_holes():
                     ('lane Z (maintainers, Codex)', [(0x2000, 0x27ff), (0x2801, 0x2fff)])]
 
 
-def test_parse_claims_unchanged():
+def test_parse_claims_merges_adjacent_ranges_and_keeps_holes():
     """Merge adjacent claims across owners and leave the excluded address free."""
     assert parse_claims(TABLE) == [(0x1000, 0x27ff), (0x2801, 0x2fff)]
 

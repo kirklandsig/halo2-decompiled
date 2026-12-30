@@ -211,7 +211,7 @@ static void *port_vblank_main(void *unused)
 		pthread_mutex_unlock(&port_blank_lock);
 		given = port_stop_blank(period);
 		port_vblank_data.port_vblanks++;
-		port_vblank_data.port_swaps = (DWORD)port_graphics.swaps;
+		port_vblank_data.port_swaps = (DWORD)__atomic_load_n(&port_graphics.swaps, __ATOMIC_ACQUIRE);
 		callback = port_vblank_callback;
 		if (callback && given && !port_vblank_stopping)
 			port_blank_tell(callback);
@@ -556,6 +556,14 @@ void WINAPI port_D3DDevice_Release(void)
 
 /* ---- presenting ---- */
 
+/* A picture became ready while the game was waiting for a blank. */
+void port_pace_wake(void)
+{
+	pthread_mutex_lock(&port_blank_lock);
+	pthread_cond_signal(&port_blank_signal);
+	pthread_mutex_unlock(&port_blank_lock);
+}
+
 /* Wait for the presentation interval to pass since the last paced swap.
    Record the blank from which the next swap measures its interval.
    If the frame is already due, return at once. Count it against the
@@ -575,7 +583,7 @@ void WINAPI port_D3DDevice_Release(void)
    presenting. That call waits only if the game's target is more than
    one blank ahead of the count. Without a wait here, these loops can
    run as fast as the host allows. */
-static void port_present_wait(void)
+static void port_present_wait(int queued)
 {
 	DWORD interval = port_graphics.parameters.FullScreen_PresentationInterval;
 	DWORD blanks = interval & ~(DWORD)D3DPRESENT_INTERVAL_IMMEDIATE;
@@ -596,10 +604,21 @@ static void port_present_wait(void)
 		port_pacing_blank = late_at_once ? port_blanks : port_blanks + 1;
 	else
 	{
-		port_raster_device_sleeps(1);
+		if (!queued)
+			port_raster_device_sleeps(1);
 		while ((long)(port_blanks - target) < 0 && !port_vblank_stopping)
-			pthread_cond_wait(&port_blank_signal, &port_blank_lock);
-		port_raster_device_sleeps(0);
+		{
+			if (queued && port_second_window_waiting())
+			{
+				pthread_mutex_unlock(&port_blank_lock);
+				port_second_take_window();
+				pthread_mutex_lock(&port_blank_lock);
+			}
+			else
+				pthread_cond_wait(&port_blank_signal, &port_blank_lock);
+		}
+		if (!queued)
+			port_raster_device_sleeps(0);
 		port_pacing_blank = port_blanks;
 	}
 	pthread_mutex_unlock(&port_blank_lock);
@@ -633,10 +652,10 @@ static void port_flip(void)
 	port_graphics.flips++;
 }
 
-/* D3DDevice_Swap handles presentation, exchanges the front and back
-   buffers' memory and waits for the presentation interval. It returns
-   no result. After the wait, the swap counts toward the next vertical
-   blank's word at offset 4.
+/* D3DDevice_Swap presents and exchanges the front and back buffers'
+   memory. Only a direct swap waits here. For a queued swap the caller
+   takes care of the push words and the pace (port_swap_pace), while
+   this thread presents and counts the swap for the vertical blank.
 
    First, run pending push commands. With the push recorder on, the words
    the game has written so far belong to this frame. For a drawn frame,
@@ -652,24 +671,64 @@ static void port_flip(void)
 PORT_GFX_CALL(D3DDevice_Swap);
 void WINAPI port_D3DDevice_Swap(DWORD flags)
 {
+	int const queued = port_second_here();
 	(void)flags;
-	port_push_run();
-	port_record_frame();
-	port_stop_begin();
+	if (!queued)
+	{
+		port_push_run();
+		port_record_frame();
+		port_stop_begin();
+#ifdef PORT_ANDROID_APP
+		port_android_begin_picture();
+#endif
+	}
+	port_target_present();
+	if (!queued)
+		port_stop_end();
+	port_flip();
+	if (!queued)
+	{
+		port_time_enter(PORT_TIME_PACE);
+		port_present_wait(0);
+		port_time_leave();
+	}
+	__atomic_add_fetch(&port_graphics.swaps, 1, __ATOMIC_RELEASE);
+	if (!queued)
+	{
+		__atomic_store_n(&port_stop_blanks, 0, __ATOMIC_RELAXED);
+		port_swap_finish(0);
+	}
+}
+
+/* Publish the swap before waiting. Only the game's thread advances the
+   pace, once per picture, from the same blank as a direct swap. A late
+   present therefore costs only the part still left after the next tick. */
+void port_swap_pace(void)
+{
 #ifdef PORT_ANDROID_APP
 	port_android_begin_picture();
 #endif
-	port_target_present();
-	port_stop_end();
-	port_flip();
-	/* the wait for the interval is a part of its own, and the
-	   frame's time ends here (graphics_time.c) */
+	port_time_queue_swap();
+	port_second_go();
 	port_time_enter(PORT_TIME_PACE);
-	port_present_wait();
+	port_present_wait(1);
+	/* The window and the last blank may both have signaled. */
+	port_second_take_window();
 	port_time_leave();
-	port_graphics.swaps++;
-	/* the next frame's own blanks inside the device's calls */
 	__atomic_store_n(&port_stop_blanks, 0, __ATOMIC_RELAXED);
+	port_time_paced();
+}
+
+/* Called directly, or when the game takes back the device. No new
+   clear, change of size, app pause or teardown can pass this point. */
+void port_swap_finish(int queued)
+{
+	if (queued)
+	{
+		port_time_enter(PORT_TIME_PRESENT);
+		port_present_complete();
+		port_time_leave();
+	}
 	port_time_frame();
 #ifdef PORT_APP
 	/* (after the frame's times are counted: a pause or a stop can take the
@@ -860,11 +919,15 @@ void WINAPI port_D3DDevice_Clear(DWORD count, void const *rectangles, DWORD flag
 	if (count || rectangles)
 		port_graphics_note("graphics: a clear with rectangles (no caller in the game passes any): the viewport is cleared");
 	port_push_run();
+	/* Inspect the level on the game's thread. A later queued clear
+	   may run while the game is already changing maps. */
+	if (!port_second_here())
+	{
 #ifdef PORT_ANDROID_APP
-	port_android_begin_picture();
+		port_android_begin_picture();
 #endif
-	/* Start preparing a new level's shapes if enabled. The wait has a time limit. */
-	port_vulkan_level();
+		port_vulkan_level();
+	}
 	/* the clear's time (graphics_time.c) */
 	port_time_enter(PORT_TIME_CLEAR);
 	/* (a clear can be the first thing that waits for the driver's shaders) */

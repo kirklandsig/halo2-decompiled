@@ -22,11 +22,13 @@ import build
 from inventory import read_rows
 from xbe import FUNCTIONS_CSV, ROOT, Xbe, retail_xbe_path
 
-DESCRIPTION = """Lists the functions whose bodies retail may have expanded inline inside a"""
+DESCRIPTION = """List functions the compiler may have inlined into the caller,
+ranked by shared constants, field offsets, globals and calls. The scan needs
+the retail XBE (RETAIL_XBE) but no SDK."""
 
 COMMON = 0.05  # Ignore features that occur in more than 5% of the functions scanned.
 MEMORY = re.compile(r'\[(.*)\]')
-REGISTER = re.compile(r'e[a-ds][xip]|e[sd]i|ebp|esp')
+REGISTER = re.compile(r'e[a-d]x|e[sd]i|ebp|esp')
 NUMBER = re.compile(r'[+-]?0x[0-9a-f]+|[+-]?\b\d+\b')
 CONSTANT = re.compile(r'-?0x[0-9a-f]+|-?\d+')
 PLACEHOLDER = re.compile(r'function_([0-9a-f]{4,8})')
@@ -141,8 +143,9 @@ def rank(va, rows, found, min_features=4, max_size=1200):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=DESCRIPTION)
-    ap.add_argument('address', help='retail address of the target function')
+    ap = argparse.ArgumentParser(description=DESCRIPTION,
+                                 epilog='For example, run python3 tools/matching/retail_inlines.py 0x123d80 --top 5')
+    ap.add_argument('address', help='hexadecimal caller address from config/functions.csv')
     ap.add_argument('--top', type=int, default=20, help='candidates to print (default 20)')
     ap.add_argument('--min-features', type=int, default=4,
                     help='leave out functions with fewer distinctive features (default 4)')

@@ -1,10 +1,13 @@
-"""Every link in the guides leads somewhere: in the pages at the top of the repository, in docs/, port/, src/ and
-include/. The test also checks page names followed by a comma, colon or opening parenthesis and a quoted
-heading in the port's programs and scripts.
+"""Run python3 -m pytest -q tests/test_links.py from the repository root.
 
-The test checks links to local files and folders, page headings (the part after #) and files in this
-repository linked by their GitHub URL. Other addresses are left alone, so the test needs no network. A file that
-git ignores counts as missing: nobody else has it."""
+Check links from Markdown pages at the root and under docs/, port/, src/,
+include/, tools/ and tests/. For a local link or a GitHub file link to main, check the path and
+any Markdown heading after #. Also check quoted headings in port code.
+
+The test uses Git's file list. An untracked file can satisfy a link locally
+and be missing on GitHub. Check git status before pushing. Check links in
+.github/ templates and external links separately.
+"""
 
 import html
 import posixpath
@@ -21,7 +24,7 @@ def without_fences(page):
 
 
 def links_of(page):
-    """The targets of the page's links, in Markdown and in HTML. What stands in code is none."""
+    """Find Markdown and HTML link targets outside code spans and fenced examples."""
     page = re.sub(r"`[^`\n]*`", "", without_fences(page))
     targets = re.findall(r"\]\(\s*<?([^)\s>]+)", page) + re.findall(r'(?:href|src)="([^"]+)"', page)
     return [html.unescape(target) for target in targets]
@@ -65,7 +68,8 @@ def test_every_link_of_the_guides_leads_somewhere():
                             check=True).stdout.splitlines()
     files = [name for name in listed if (ROOT / name).is_file()]
     pages = {name: (ROOT / name).read_text(encoding="utf-8") for name in files if name.endswith(".md")}
-    guides = [name for name in pages if "/" not in name or name.startswith(("docs/", "port/", "src/", "include/"))]
+    guides = [name for name in pages if "/" not in name or
+              name.startswith(("docs/", "port/", "src/", "include/", "tools/", "tests/"))]
     assert "port/README.md" in guides and sum(len(links_of(pages[name])) for name in guides) > 500
     broken = [line for line in broken_links(pages, files) if line.split(":")[0] in guides]
     assert not broken, "\n" + "\n".join(broken)

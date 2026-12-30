@@ -5,7 +5,10 @@
 to exactly the bytes on the disc. A native port built from that source runs the
 game on Windows PCs, Macs, Linux and Android.
 
-**To read the game's source, start at [docs/README.md](docs/README.md).**
+**To read the game's source, start at [docs/README.md](docs/README.md).** To see how it fits together, follow
+[one frame from the controls to the picture](src/main/README.md). To follow a moment of play, [pick a
+question](src/README.md#you-want-to-know-how-), such as how a grenade sticks or who gets the kill when two players shoot.
+Or follow [a shot and a scripted line](port/sound/README.md#how-it-works) from the game to the speakers.
 
 | | |
 | --- | --- |
@@ -44,6 +47,12 @@ everyone who did it.
   play, tools, research: all of that belongs in projects of your own. Fork the
   repository, take what you need under the [license](#license), and tell us
   what you made. [Some projects](#projects-that-build-on-it) have started already.
+  There are pages for [a mod in a fork](docs/MODDING.md), for [using the source
+  in your own project](docs/USING_THE_SOURCE.md), for [reading a
+  save](docs/notes/saving_and_checkpoints.md#reading-a-save), for [the Android
+  app's touch buttons](port/android/README.md#changing-the-touch-buttons), for [changing the
+  picture](port/graphics/README.md#how-a-frame-is-drawn) and for [bringing the
+  game to another system](port/README.md#another-system).
 
 The project is non-commercial and is not affiliated with or endorsed by
 Microsoft, Bungie or 343 Industries. It holds none of the game's data and none
@@ -122,10 +131,10 @@ files in it. These are test builds, so expect faults.
 
 | System | Download | How far it is |
 | --- | --- | --- |
-| Windows | the newest Windows build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases) | The most tested. Two testers have played the campaign from its first level to its end. On testers' own PCs it runs at a steady 30 pictures a second, as many as the console draws, and split screen and system link between two PCs work |
+| Windows | the newest Windows build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases). To build it yourself: [Ubuntu in WSL](port/README.md#on-windows-from-the-source) | The most tested. Two testers have played the campaign from its first level to its end. On testers' own PCs it runs at a steady 30 pictures a second, as many as the console draws, and split screen and system link between two PCs work |
 | Mac with Apple Silicon | [Scarlet-Noble's releases](https://github.com/Scarlet-Noble/halo2-decompiled/releases) | Very early. Scarlet-Noble made the [Mac port](port/macos/README.md) and publishes its builds. It has been played past the first level on one Mac, with sound and a gamepad, and system link between two copies on one Mac works |
 | Android | the newest Android build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases) | Early. Touch controls or a gamepad. No system link yet. On a Retroid Pocket 6 it runs at the console's speed, on a slower phone it runs slowly. We would love to hear from yours |
-| Linux | build it yourself: [On Linux](port/README.md#on-linux) has the commands | What the port is developed on |
+| Linux | build it yourself on a 64-bit x86 PC: [On Linux](port/README.md#on-linux) has the commands | What the port is developed on |
 
 Each release page says what the build needs and how to start it, and
 [Playing](port/docs/playing.md) has the first start and the keys. The game plays
@@ -182,7 +191,8 @@ films work, on Windows with the graphics card's own Vulkan driver.
 shut down in 2010, and the port doesn't replace it.
 
 **May I use this for a mod or a port of my own?** Yes, that is what it is for,
-under the terms of the [license](#license).
+under the terms of the [license](#license). [Make a mod in a fork](docs/MODDING.md) shows how to find a
+rule of the game, change it, test it and keep up with this project.
 
 ## What this repository does not contain
 
@@ -340,8 +350,9 @@ So the work runs in stages:
    says it. [docs/READING_THE_SOURCE.md](docs/READING_THE_SOURCE.md) is the
    way in. [Guides and notes by subject](docs/README.md) link game behaviour
    to the source. [docs/RENAMES.tsv](docs/RENAMES.tsv) has the old names. The
-   fields of the game's records come next, then fewer workarounds for the
-   compiler, all without changing a byte of the build.
+   fields of the game's records have names, too, where the code shows what they
+   hold. [The tracker](docs/TRACKER.md) says which files are still open. None of
+   this changes a byte of the build.
 5. **The physics library (done).** It was decompiled the same way, and all
    1,436 of its functions match. It was a prebuilt library compiled without
    LTCG, so it matched with plain per-file flags; see
@@ -362,7 +373,9 @@ So the work runs in stages:
 
 ## Build and check
 
-For a contribution, start with [which checks to run](CONTRIBUTING.md#working).
+For a contribution, start with [which checks to run](CONTRIBUTING.md#working), [one port
+test](port/README.md#which-port-test-to-run-first) or [a test for a function of the
+game](tests/README.md#test-a-game-function-without-game-files).
 The steps here set up the comparison with the original Xbox executable.
 
 1. Run `python -m pip install -r requirements-dev.txt` with Python 3.
@@ -424,25 +437,15 @@ The steps here set up the comparison with the original Xbox executable.
 6. To check an edit, follow [Working](CONTRIBUTING.md#working) from the first full check
    through the comparison of the two reports.
 
-For forks with unfinished functions, the [matching tools](tools/matching/README.md)
-list work, investigate differences and search for matches.
-
 | Tool | Use |
 | --- | --- |
-| `tools/xiso_extract.py` | Lists or extracts the files of an Xbox disc image. |
-| `tools/xbe.py` | Summarises an XBE: sections, linked libraries, certificate. |
-| `tools/inventory.py` | Finds every function in the XBE and writes `config/functions.csv`, naming library functions by their signatures. |
-| `tools/functions.py` | Function discovery that the inventory uses. |
-| `tools/libsig.py` | Recognises library code by byte signature from the SDK's `.lib` files. |
-| `tools/library_code.py` | Tells `check.py` whether a call into a library reaches the function that retail calls, by comparing the two functions' code. |
-| `tools/build.py` | Builds the whole game as one LTCG image, with each source file's flags. |
-| `tools/check.py` | Compares our functions with retail and records progress. Needs the SDK and capstone. |
-| `tools/game_build.py` | [Whole-game build](#recompiling-for-the-original-xbox). With `--stubs --data` it writes `build/game/data.tsv`. |
-| `tools/masked.py` | Lists what `check.py` cannot see because it masks address fields: float constants one step away from the source's literals, strings, and script function definitions that differ from retail. Needs the retail XBE and capstone. |
-| `tools/disasm.py` | Disassembles retail code. |
-| `tools/address_fields.py` | Infers retail addresses for named globals from matched functions. |
-| `tools/d3d_call_audit.py` | Checks direct calls to the console's graphics library in a full build. |
-| `tools/decomp_dev_export.py` | Exports the inventory as an objdiff progress report for ByteMatch. |
+| [xiso_extract.py](tools/xiso_extract.py) | List files on an Xbox disc image or extract the executable. |
+| [disasm.py](tools/disasm.py) | Read the original instructions for one function. |
+| [check.py](tools/check.py) | Build and compare marked functions with the original. |
+| [game_build.py](tools/game_build.py) | [Link the whole game](#recompiling-for-the-original-xbox). |
+
+See [all tools and example commands](tools/README.md) for the inventory, matching tools
+and checks on the linked game, or [how to run the Python tests](tests/README.md).
 
 ## How to help
 
@@ -469,12 +472,16 @@ who don't.
 | an interest in how the console itself worked | make its network, sound or graphics library readable in [halo2-xbox-libs](https://github.com/andrewnakas/halo2-xbox-libs/issues): ten packages, each with what is left |
 | an AI coding agent | [docs/START_HERE.md](docs/START_HERE.md) has a prompt that is ready to use |
 
+To look into a tester's report, [find the function to check first](port/README.md#from-a-testers-report-to-the-code)
+and try a small test. That needs none of the game's files.
+
 **To make a file clearer:**
 
 1. Pick one from [the list of open files](docs/tracker/open_files.tsv). Some entries say
    what stopped the reader. Check whether the problem remains.
-2. Open a draft pull request that names the file, so that nobody else takes it.
-   Our automated lanes leave it alone then.
+2. [Make a branch in your fork](CONTRIBUTING.md#say-what-you-are-working-on). Open a draft pull
+   request that names the file as soon as you have pushed your first change, so that nobody else
+   takes it. Our automated lanes leave it alone then.
 3. The game's compiled bytes must stay the same. See [what to run for comments
    or code](CONTRIBUTING.md#working) and [how to rename a function](docs/DECOMPILING.md#naming-and-readability).
 4. For the port, keep the same behavior and follow [First steps for work](port/README.md#first-steps-for-work).

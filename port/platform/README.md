@@ -4,6 +4,10 @@ The game includes `xtl.h`, `xonline.h`, `xhv.h` and `d3d8.h`. For a port build t
 headers under those names. They declare what the game uses and have a few inline functions. The table shows where
 to find the implementations of the library calls.
 
+Keep these declarations when [adding a system](../README.md#another-system). For example,
+[system_threads.h](system_threads.h) declares `CreateThread`. [clock_threads.c](../runtime/clock_threads.c)
+calls `pthread_create` to implement it. Supply that call in the [host layer](../runtime/README.md#another-host).
+
 | Header | What it declares | Where the calls are implemented |
 | --- | --- | --- |
 | `xtl.h` | the system services: it brings in the `system_` headers, the sound, the graphics and the network below | |
@@ -19,7 +23,7 @@ to find the implementations of the library calls.
 
 ## Where a declaration comes from
 
-From the game alone: never from the console SDK's headers, samples or documents, and not from memory of them.
+Use only evidence from the game.
 
 - **A name** is here because the game's source uses it.
 - **Its arguments** come from the game's calls. Where the game never reads the result, the declaration can
@@ -36,12 +40,18 @@ Their comments name the game functions to read to see how the game handles a fai
 
 ## Who reads them
 
-The game's C++ files and the port's C files must agree on the sizes of shared records and the offsets of their
-fields. Otherwise they read different words. Install [the build tools](../docs/building.md#the-tools) on Linux.
-To check a change, run this from the repository's root:
+Game C++ and host C must agree on sizes and offsets in shared records. On Linux with
+[the build tools](../docs/building.md#the-tools), run this from the repository root.
 
     python3 port/platform/test.py
 
-The test compiles `layout_test.c` as C++ with three Clang targets and with GCC, then as C with Clang. It runs
-no game code. Look for five `ok` lines and `0 of 5 forms failed`. Each line gives the number of checks in
-that form. The one in C has two fewer: those for `xhv.h` apply only to C++.
+The test compiles `layout_test.c` in five forms, all 32-bit x86. Look for `0 of 5 forms failed`.
+Four check C++ with Clang and GCC. The C check skips two sizes in `xhv.h`.
+For the game's layout in the first step of both ARM builds, this should exit silently.
+
+    clang --target=thumbv7-pc-windows-msvc -Iport/compat -Wno-invalid-offsetof -fsyntax-only -x c++ port/platform/layout_test.c
+
+The table assumes a four-byte `HANDLE`. Native ARM64 C has an eight-byte `HANDLE`.
+Use [system_types.h](system_types.h) for game words. For shared pointer fields use
+`PORT_ADDRESS`, `PORT_STORE` and `PORT_LOAD` from [game_address.h](game_address.h).
+Keep host-only pointers native. Then check [calls on ARM64](../compat/docs/arm.md#64-bit-arm-linux).

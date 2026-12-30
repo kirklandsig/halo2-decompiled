@@ -32,9 +32,11 @@ CHECK_SIZE(s_scenario_block, 8);
 
 enum { k_placement_tint_color_count = 4 };
 
-// One object placed in the scenario. Each object type has its own record size, so arrays of placements are
-// walked with that size. s_scenery_placement in scenery.cpp describes the tail from 0x4c for scenery,
-// the only type that uses multiplayer_flags.
+// Walk a placement array by the object type's scenario_datum_size (object_dispatch.h).
+// The first 0x34 bytes are common. Only units, weapons, scenery and crates use the model and tint fields.
+// The 0x5c bytes here fit scenery. See s_scenery_placement in scenery.cpp for its fields from 0x4c.
+// A weapon takes 0x54 bytes. See s_scenario_weapon_view in weapons.cpp for its rounds and flags from 0x4c.
+// Only scenery uses multiplayer_flags.
 // In flags, bit 0 prevents automatic creation, bit 6 prevents creation and bit 8 starts the physics at rest.
 // In multiplayer_flags, bits 0 to 6 allow capture the flag, slayer, oddball, king of the hill, juggernaut,
 // territories and assault. For these multiplayer engines, the mask replaces bit 6 of flags unless
@@ -45,8 +47,8 @@ struct s_scenario_object_placement
 	short name_index;
 	dword flags;
 	point3f position;
-	vector3f rotation;
-	real scale;
+	vector3f rotation; /* Yaw, pitch and roll in radians. */
+	real scale; /* object_placement_build_from_scenario uses 1 unless this is positive. */
 	byte unknown24[2];
 	word bsp_mask;
 	/* The eight bytes of an s_placement_identifier (placement_identifier.h) start here.

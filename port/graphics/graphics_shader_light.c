@@ -314,6 +314,31 @@ static int port_light_colors_alone(struct port_shader_key const *key)
 	return 1;
 }
 
+/* Convert the interpolated depth only when the buffer holds the other kind.
+   Use the exact division so two programs cannot round the same depth to
+   different sides of an equality test. */
+static uint32_t port_light_depth(struct port_fragment *f)
+{
+	struct port_spirv *s = &f->s;
+	uint32_t z = port_extract(s, port_load(s, s->t_vec4, f->frag_coord), 2);
+	uint32_t step = port_const_f(s, PORT_DEPTH_STEP);
+	float const farthest = 1.0f - PORT_DEPTH_STEP;
+	s->may_contract = 0;
+	port_shader_set_division(f->key, s);
+	if (f->key->depth == D3DZB_USEW)
+	{
+		/* Match port_vulkan_depth_over. Test the fraction before inversion:
+		   the last two words round to the same reciprocal. Words 0 and 1 give 1. */
+		uint32_t nearer = port_relation(s, OP_FLESS, z, port_const_f(s, farthest));
+		uint32_t fraction = port_clamp_between(s, z, PORT_DEPTH_STEP, 1.0f);
+		return port_select(s, nearer, port_mul(s, step, port_inverse(s, fraction)), port_const_f(s, 0.0f));
+	}
+	/* A sky beyond the last word has reciprocal 0. It must still pass less
+	   or equal against a clear to that word, in either depth format. */
+	return port_shader_depth_fraction(s, port_clamp_between(s,
+		port_mul(s, step, port_inverse(s, z)), 0.0f, farthest));
+}
+
 /* Builds the lighter fragment shader for the draw's pixel program or vertex color.
    It delays alpha and stipple tests until after texture reads because the card needs neighboring pixels to choose
    the mip level. It leaves depth to the card for early testing unless the draw and buffer need a depth conversion. */
@@ -352,20 +377,7 @@ uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count)
 	if (key->stipple)
 		port_shader_stipple(f, f->frag_coord);
 	if (key->depth)
-	{
-		/* Limit the converted depth to one step short of 1. This is the largest depth word as a floating-point
-		   fraction. A maximum-depth clear stores 1 in a fixed-point buffer and 0 in a reciprocal buffer.
-		   The limit lets sky pixels beyond the largest depth pass the less-than-or-equal test
-		   against a maximum-depth clear. */
-		uint32_t z = port_extract(s, port_load(s, s->t_vec4, f->frag_coord), 2);
-		/* Switching between a fraction and a reciprocal is the last arithmetic in this
-		   shader. Use the exact shader's division here so two programs converting the
-		   same interpolated z cannot round it to different sides of a depth test. */
-		s->may_contract = 0;
-		port_shader_set_division(key, s);
-		PORT_OP(s, &s->code, OP_STORE, f->depth_output, port_clamp_between(s,
-			port_mul(s, port_const_f(s, PORT_DEPTH_STEP), port_inverse(s, z)), 0.0f, 1.0f - PORT_DEPTH_STEP));
-	}
+		PORT_OP(s, &s->code, OP_STORE, f->depth_output, port_light_depth(f));
 	PORT_OP(s, &s->code, OP_STORE, f->output, vector);
 	return port_shader_end(s, count);
 }

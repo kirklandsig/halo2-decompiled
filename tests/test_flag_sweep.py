@@ -1,3 +1,7 @@
+"""Test how matching.flag_sweep edits @flags lines, varies one flag at a time and parses scores.
+
+The Git status test checks that the command refuses a file with uncommitted changes.
+"""
 from matching import flag_sweep
 
 

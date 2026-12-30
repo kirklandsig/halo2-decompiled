@@ -66,7 +66,7 @@ OTHERS_KEYS_RE = re.compile(r"GetAsyncKeyState|SetWindowsHook|RegisterHotKey|Get
 # calling thread (window_test_calls.c), the calls wrapped by the linker in
 # every object of the program
 TEST_CALLS = "window_test_calls.c"
-TEST_WRAPPED = ("clock_gettime", "pthread_mutex_lock")
+TEST_WRAPPED = ("clock_gettime", "__clock_gettime64", "pthread_mutex_lock")
 # the game's side of the aim mode: made-up records under mouse_look.cpp, and
 # the one function of the game's own that it calls there (its file has others,
 # which the linker leaves out)
@@ -203,7 +203,7 @@ def build(log):
         if "_test" in src.name:
             continue
         obj = OUT / "obj" / ("runtime_" + src.stem + ".o")
-        p = run(runtime_cc + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
+        p = run(runtime_cc + ["-c", src.relative_to(ROOT).as_posix(), "-o", str(obj)], log)
         if p.returncode != 0:
             problems.append("the runtime's %s did not compile" % src.name)
         objs.append(str(obj))
@@ -217,7 +217,7 @@ def build(log):
     window_objs = []
     for src in window_sources():
         obj = OUT / "obj" / ("window_" + src.stem + ".o")
-        p = run(RUNTIME_CC + ["-Werror", "-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
+        p = run(RUNTIME_CC + ["-Werror", "-c", src.relative_to(ROOT).as_posix(), "-o", str(obj)], log)
         if p.returncode != 0:
             problems.append("%s did not compile for Linux: %s" % (src.name, p.stderr.strip()[-600:]))
         window_objs.append(str(obj))
@@ -254,7 +254,7 @@ def windows_build(probe, log):
     (OUT / "windows").mkdir(parents=True, exist_ok=True)
     for src in window_sources():
         obj = OUT / "windows" / (src.stem + ".obj")
-        p = run(windows_cc(probe) + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
+        p = run(windows_cc(probe) + ["-c", src.relative_to(ROOT).as_posix(), "-o", str(obj)], log)
         if p.returncode != 0:
             problems.append("%s did not compile for Windows: %s" % (src.name, p.stderr.strip()[-600:]))
         objs.append(str(obj))
@@ -461,7 +461,7 @@ IDENTICAL_RUNS = (("dummy", "1", "surface"), ("dummy", "2", "surface"), ("dummy"
                   ("offscreen", "1", None), ("offscreen", "2", None), ("offscreen", "3", None),
                   ("dummy", "1", "software"), ("dummy", "2", "software"))
 RATE_NOTE_RE = re.compile(r"^NOTE rate: frames (\d+) to (\d+) took (\d+) us by the test's clock \(a pause of (\d+) us")
-RATE_SLACK = 0.25
+RATE_SLACK = 0.006  # two printed decimals and a microsecond of rounding
 SUMMARY_NOTE_RE = re.compile(r"^NOTE summary: frame (\d+) rule (\d+) size (\d+) x (\d+) pause (\d+) us")
 SUMMARY_RULES = {
     # each rule's blue, green and red at a pixel (window_test_counts.h, summary_frame)
@@ -507,23 +507,17 @@ def summary_checks(out, err):
                    "checksums)" % (len(kinds), len(set(line[6] for line in said)))))
     seconds = [line[1] for line in said]
     pause = made[0][4]
-    checks.append(("PASS" if 0 <= seconds[0] < 5 and
-                   all(later - earlier >= pause * 0.98 for earlier, later in zip(seconds, seconds[1:])) and
-                   seconds[-1] < 60 else "FAIL", "summary",
-                   "each line's seconds since the window opened: from the first frame's on, each at least the test's "
-                   "pause of %.2f s after the one before (%s)" % (pause, ", ".join("%.2f" % t for t in seconds))))
+    checks.append(("PASS" if all(abs(t - i * pause) < 0.005 for i, t in enumerate(seconds)) else "FAIL", "summary",
+                   "the first frame at zero and the others %.2f s apart on the test clock (%s)" % (
+                       pause, ", ".join("%.2f" % t for t in seconds))))
     return checks
 
 
 def rate_checks(out, err):
     """the rate mode: frames presented a known pause apart with a line of
     counts every 30. Each line's frames a second is held against the
-    test's own clock for the same frames (within a quarter: the host may
-    be busy between the two clocks' readings), and against what the pause
-    allows at most, which no busy host can change: the frames of the line
-    over the pauses between them (the first line's frames have one pause
-    fewer: its count starts when the window has opened, at the first
-    frame)"""
+    test's own clock. The first interval begins at the first frame,
+    so it includes one fewer pause than the others."""
     said = [(int(m.group(1)), float(m.group(2)), int(m.group(3)))
             for m in map(RATE_RE.match, window_lines(err)) if m]
     took = [(int(m.group(1)), int(m.group(2)), int(m.group(3)) * 1e-6, int(m.group(4)) * 1e-6)
@@ -542,11 +536,11 @@ def rate_checks(out, err):
                    "rate", "no line gives more frames a second than the pause between the frames allows (%s a "
                    "second, against at most %s)" % (", ".join("%.2f" % rate for _, rate, _ in said),
                                                     ", ".join("%.2f" % limit for limit in most))))
-    checks.append(("PASS" if all(abs(rate - mine) <= RATE_SLACK * mine for (_, rate, _), mine in zip(said, own))
+    checks.append(("PASS" if all(abs(rate - mine) <= RATE_SLACK for (_, rate, _), mine in zip(said, own))
                    else "FAIL", "rate",
                    "each line's frames a second agrees with the test's own clock for the same frames (%s against "
-                   "%s, within %d %%)" % (", ".join("%.2f" % rate for _, rate, _ in said),
-                                          ", ".join("%.2f" % mine for mine in own), RATE_SLACK * 100)))
+                   "%s, within %.3f)" % (", ".join("%.2f" % rate for _, rate, _ in said),
+                                          ", ".join("%.2f" % mine for mine in own), RATE_SLACK)))
     return checks
 
 

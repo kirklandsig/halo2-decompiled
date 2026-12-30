@@ -108,14 +108,13 @@ static void input_taps(void)
 static void input_presses(void)
 {
 	enum { DISTINCT_PRESS_MS = 80 };
-	const double retry_after_seconds = 0.010;
 	/* One letter for each read: D for held, a dot for nothing held and
 	   ? for anything else. The bounce test writes a dot for both of the
 	   last two. */
 	char found[5];
 	int i;
 	/* Separate the taps by 80 ms so their message timestamps show two
-	   distinct presses even if the window handles them together. The window
+	   distinct presses. The window
 	   can ignore a release shorter than 33 ms as a worn contact
 	   (PORT_WINDOW_GAP in window_player.c). */
 	for (i = 0; i < 2; i++)
@@ -124,6 +123,7 @@ static void input_presses(void)
 		post_key_tap(SCAN_Q);
 		system_post(test_window, PORT_SYSTEM_LEFT_DOWN, 0, 0);
 		system_post(test_window, PORT_SYSTEM_LEFT_UP, 0, 0);
+		present_test_frame(); /* Stamp this tap before the next, without a gamepad read. */
 		test_sleep(DISTINCT_PRESS_MS);
 	}
 	for (i = 0; i < 5; i++)
@@ -135,28 +135,20 @@ static void input_presses(void)
 	test_check("keyboard", "a key of a stick, a key of a button and a mouse button tapped twice between two reads: two "
 		"presses, with a read between them that has all three let go",
 		memcmp(found, "D.D..", 5) == 0);
-	/* Simulate contact bounce by releasing and pressing Q immediately.
-	   Retry if posting the two messages takes 10 ms or more. Then try
-	   an 80 ms release, which must appear in one gamepad read. */
+	/* The release and press have the same timestamp, as for a worn contact. */
 	post_key(SCAN_Q, 1, 0);
 	read_pad();
-	for (i = 0; i < 20; i++)
+	post_key(SCAN_Q, 0, 0);
+	post_key(SCAN_Q, 1, 0);
+	for (i = 0; i < 2; i++)
 	{
-		double began = test_now(), took;
-		post_key(SCAN_Q, 0, 0);
-		post_key(SCAN_Q, 1, 0);
-		took = test_now() - began;
-		for (int sample = 0; sample < 2; sample++)
-		{
-			read_pad();
-			found[sample] = analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : '.';
-		}
-		if (took < retry_after_seconds)
-			break;
+		read_pad();
+		found[i] = analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : '.';
 	}
 	test_check("keyboard", "a held key let go for no time (a worn contact) is held at every read",
 		memcmp(found, "DD", 2) == 0);
 	post_key(SCAN_Q, 0, 0);
+	present_test_frame();
 	test_sleep(DISTINCT_PRESS_MS);
 	post_key(SCAN_Q, 1, 0);
 	for (i = 0; i < 3; i++)
@@ -242,6 +234,9 @@ static void input_focus(void)
 static void mode_input(void)
 {
 	struct port_window_status status;
+	test_clock_stop();
+	stamp_input = 1;
+	port_window_system_stand_in("PeekMessageA", (void *)pc_peek);
 	if (!present_test_frame())
 	{
 		test_check("gamepad", "the window opens", 0);
@@ -302,6 +297,7 @@ static void mode_keys(void)
 	enum { EXPECTED_REFUSED_LINES = 9 };
 	struct port_window_status status;
 	int reads = 0, quiet = 0, held = 0;
+	test_clock_stop();
 	test_check("keys", "the first frame opens the window", present_test_frame() == 1);
 	port_window_read_status(&status);
 	test_check("keys", "the window read the key script by its Windows path: its steps, and the nine lines it "

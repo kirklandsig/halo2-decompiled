@@ -1,13 +1,23 @@
 """Parse @retail and @stub markers and generate C++ callers for the checker.
 
-tools/build.py uses scan() to read markers from C++ source files. For each
-source with @retail markers, tu_source() generates a translation unit that
-includes the source and adds callers to keep the marked functions in the
-linked image. The checker uses standin_names() to identify overloads.
+Start with scan() for source markers and C++ signatures. A stand-in is a
+generated caller that keeps a marked function in the linked image. The
+checker uses standin_names() to identify which overload a caller reaches.
+
+class_names(), class_bodies() and polymorphic_classes() find types that
+need virtual tables. outside_callees() estimates which functions have
+callers outside link-time code generation (LTCG). tu_source() includes
+the original source and adds stand-ins. standard_source() generates a
+separate file of constructor callers to compile without LTCG.
 """
 import os
 import re
 from dataclasses import dataclass
+
+if __package__:
+    from .linkmap import adjustor_suffix, vcall_name
+else:
+    from linkmap import adjustor_suffix, vcall_name
 
 # A marker can name a compiler-generated symbol directly. Otherwise the
 # following definition supplies the signature. "standard" preserves the
@@ -25,8 +35,8 @@ MARKER = re.compile(
 DELETING = "`deleting destructor'"  # the compiler's deleting destructor (??_G or ??_E), as linkmap names it
 
 
-# Both generated buffers have 16 slots. Each argument starts 16 bytes
-# after the previous one, regardless of its C++ type.
+# Both buffers reserve a fixed stride in bytes regardless of the C++ argument type.
+ARGUMENT_SLOTS = 16
 ARGUMENT_STRIDE = 16
 
 
@@ -75,9 +85,10 @@ def _param_type(param):
     is empty or consists of decimal digits."""
     param = param.split('=')[0].strip()
     m = re.match(r'^(.*?)([A-Za-z_]\w*)\s*(\[\s*\d*\s*\])?$', param)
-    if m and m.group(1).strip() and not m.group(1).strip().endswith(('struct', 'union', 'enum')):
-        kind = m.group(1).strip()
-        return kind + ' *' if m.group(3) else kind
+    if m:
+        cpp_type = m.group(1).strip()
+        if cpp_type and not cpp_type.endswith(('struct', 'union', 'enum')):
+            return cpp_type + ' *' if m.group(3) else cpp_type
     return param
 
 
@@ -160,59 +171,56 @@ def _read_signature(lines, i, path, marker):
                   standard, abstract, convention.group(1) if convention else '')
 
 
-def scan(text, path):
-    """Return the @retail and @stub markers in source order as a list of
-    Marked objects. text is the source itself. path identifies it in the
-    results and in error messages."""
+def _read_marker(lines, i, path, marker):
+    """Return the marked signature or the compiler-generated symbol named on line i."""
+    address = int(marker["address"], 16)
+    stub = marker["tag"] == 'stub'
+    if marker["deleting_class"]:
+        cls = marker["deleting_class"]
+        return Marked(path, address, f'{cls}::{DELETING}', '', [], stub, cls, 'deleting')
+    if marker["destructor"]:
+        cls = marker["destructor"]
+        return Marked(path, address, f'{cls}::~{cls.rpartition("::")[2]}', '', [], stub, cls, 'destructor')
+    if marker["vcall"]:
+        if stub:
+            raise SystemExit(f'{path}:{i + 1}: "vcall" marks a thunk the build emits, not a stub')
+        return Marked(path, address, vcall_name(int(marker["vcall"], 16)), '', [], kind='vcall')
+    if marker["adjustor"]:
+        if stub:
+            raise SystemExit(f'{path}:{i + 1}: "adjustor" marks a thunk the build emits, not a stub')
+        # A class alone names its deleting destructor. Class::member
+        # names a specific method. The base offset accepts decimal or hex.
+        cls, _, member = marker["adjustor"].rpartition('::')
+        if not cls:
+            cls, member = member, DELETING
+        name = adjustor_name(cls, member, int(marker["offset"], 0))
+        return Marked(path, address, name, '', [], False, cls, 'adjustor')
+    return _read_signature(lines, i, path, marker)
+
+
+def scan(text, path, *, strict=True):
+    """Return @retail and @stub markers in source order as a list of Marked objects.
+
+    The build reports invalid markers with the source path and line number.
+    The script audit uses strict=False to collect names even in unfinished files.
+    """
     lines = text.splitlines()
     found = []
     for i, line in enumerate(lines):
         marker = MARKER.match(line)
         if not marker:
             continue
-        address = int(marker["address"], 16)
-        stub = marker["tag"] == 'stub'
-        if marker["deleting_class"]:
-            cls = marker["deleting_class"]
-            found.append(Marked(path, address, f'{cls}::{DELETING}', '', [],
-                                stub, cls, 'deleting'))
-            continue
-        if marker["destructor"]:
-            cls = marker["destructor"]
-            found.append(Marked(path, address, f'{cls}::~{cls.rpartition("::")[2]}', '', [],
-                                stub, cls, 'destructor'))
-            continue
-        if marker["vcall"]:
-            if stub:
-                raise SystemExit(f'{path}:{i + 1}: "vcall" marks a thunk the build emits, not a stub')
-            found.append(Marked(path, address, vcall_name(int(marker["vcall"], 16)), '', [],
-                                kind='vcall'))
-            continue
-        if marker["adjustor"]:
-            if stub:
-                raise SystemExit(f'{path}:{i + 1}: "adjustor" marks a thunk the build emits, not a stub')
-            # A class alone names its deleting destructor. Class::member
-            # names a specific method. The base offset accepts decimal or hex.
-            cls, _, member = marker["adjustor"].rpartition('::')
-            if not cls:
-                cls, member = member, DELETING
-            found.append(Marked(path, address, adjustor_name(cls, member, int(marker["offset"], 0)), '', [],
-                                False, cls, 'adjustor'))
-            continue
-        found.append(_read_signature(lines, i, path, marker))
+        try:
+            found.append(_read_marker(lines, i, path, marker))
+        except (SystemExit, ValueError):
+            if strict:
+                raise
     return found
 
 
-def vcall_name(offset):
-    """The plain name (as linkmap names it) of the compiler's thunk that calls
-    through the vtable slot at offset."""
-    return f"`vcall'{{{offset:#x}}}"
-
-
 def adjustor_name(cls, member, offset):
-    """The plain name (as linkmap names it) of the compiler's this-adjustor
-    thunk for cls's member reached through a base at offset."""
-    return f"{cls}::{member}`adjustor{{{offset:#x}}}'"
+    """Return the plain name of the this-adjustor thunk for a member at a base offset."""
+    return f'{cls}::{member}' + adjustor_suffix(offset)
 
 
 def class_names(text):
@@ -263,25 +271,37 @@ def vtable_classes(marked, polymorphic):
     return out
 
 
-def _is_class(kind, classes):
-    """Does the type spelling start with a class, struct or union keyword
-    or contain a name from the set of known class types?"""
-    words = re.findall(r'[A-Za-z_]\w*', kind)
+def _is_class(cpp_type, classes):
+    """Return True if cpp_type starts with a class, struct or union keyword
+    or contains a known class name."""
+    words = re.findall(r'[A-Za-z_]\w*', cpp_type)
     return bool(words) and (words[0] in ('struct', 'class', 'union') or any(w in classes for w in words))
 
 
-def _argument(kind, offset, prefix, classes):
-    """An expression reading one parameter of type `kind` from the argument buffer.
+def _argument(cpp_type, offset, buffer, classes):
+    """Return a C++ expression that reads one argument of type cpp_type.
     offset is in bytes. Scalars and pointers use volatile loads to prevent
     constant folding. A reference loads a pointer and dereferences it.
     For a class passed by value, the cast removes volatile so the ordinary
     copy constructor can accept the source object."""
-    place = f'standin_{prefix}_arguments + {offset}'
-    if kind.endswith('&'):
-        return f'**({kind[:-1].strip()} * volatile *)({place})'
-    if '*' not in kind and _is_class(kind, classes):
-        return f'*({kind} *)(void *)({place})'
-    return f'*({kind} volatile *)({place})'
+    place = f'{buffer} + {offset}'
+    if cpp_type.endswith('&'):
+        return f'**({cpp_type[:-1].strip()} * volatile *)({place})'
+    if '*' not in cpp_type and _is_class(cpp_type, classes):
+        return f'*({cpp_type} *)(void *)({place})'
+    return f'*({cpp_type} volatile *)({place})'
+
+
+def _arguments(marker, buffer, classes):
+    """Return the caller's C++ argument list in parameter order."""
+    return ', '.join(_argument(cpp_type, ARGUMENT_STRIDE * index, buffer, classes)
+                     for index, cpp_type in enumerate(marker.params))
+
+
+def _argument_buffer(buffer):
+    """Declare the volatile storage shared by a source's stand-in callers."""
+    size = ARGUMENT_STRIDE * ARGUMENT_SLOTS
+    return f'static __declspec(align(16)) unsigned char volatile {buffer}[{size}];'
 
 
 def outside_callees(rows):
@@ -299,19 +319,21 @@ def outside_callees(rows):
     return out
 
 
-def address_escape(m, name):
-    """Return a C++ declaration for a volatile global called name that holds
-    the address of function or method m. Taking its address preserves its
-    calling convention under LTCG. Other marker kinds return None."""
-    if m.kind == 'function':
-        return f'void *volatile {name} = (void *)&{m.name};'
-    if m.kind == 'method':
-        member = m.name.rpartition('::')[2]
-        const = ' const' if m.const else ''
+def address_escape(marker, name):
+    """Declare a volatile global that holds the marked function or method's address.
+
+    Taking the address preserves the calling convention under LTCG.
+    Return None for other marker kinds.
+    """
+    if marker.kind == 'function':
+        return f'void *volatile {name} = (void *)&{marker.name};'
+    if marker.kind == 'method':
+        const = ' const' if marker.const else ''
         # a method declared __stdcall (or another explicit convention) needs it in the pointer's type too
-        convention = f'{m.convention} ' if m.convention else ''
-        return (f'{m.returns} ({convention}{m.cls}::*volatile {name})({", ".join(m.params)}){const} = '
-                f'&{m.cls}::{member};')
+        convention = f'{marker.convention} ' if marker.convention else ''
+        parameters = ', '.join(marker.params)
+        return (f'{marker.returns} ({convention}{marker.cls}::*volatile {name})'
+                f'({parameters}){const} = &{marker.name};')
     return None
 
 
@@ -331,43 +353,41 @@ def callers(marked):
             yield index, marker
 
 
-def _emit_caller(out, m, k, prefix, buffer, classes, keep_results):
-    """Append the C++ caller for marker m at source index k to out.
+def _emit_caller(out, marker, index, prefix, buffer, classes, keep_results):
+    """Append the C++ caller for marker to out, using its source index in the name.
+
     prefix identifies the source and buffer names its argument storage.
-    keep_results also saves class results for builds without /GL."""
-    args = ', '.join(_argument(p, ARGUMENT_STRIDE * n, prefix, classes) for n, p in enumerate(m.params))
-    member = m.name.rpartition('::')[2]
-    if m.kind == 'constructor' and m.abstract:
-        # an abstract class cannot be instantiated; call the constructor
-        # on the buffer directly instead (MSVC accepts the explicit call)
-        member = m.cls.rpartition('::')[2]
-        call = f'(({m.cls} *){buffer})->{m.cls}::{member}({args})'
-    elif m.kind == 'constructor':
-        call = f'::new ((void *){buffer}) {m.cls}({args})'
-    elif m.kind == 'destructor':
-        call = f'(({m.cls} *){buffer})->{m.cls}::{member}()'
-    elif m.kind == 'deleting':
-        call = f'delete ({m.cls} *){buffer}'
-    elif m.kind == 'method':
-        call = f'(({m.cls} *){buffer})->{m.cls}::{member}({args})'
+    keep_results saves class results when the compiler flag for link-time
+    code generation (/GL) is off.
+    """
+    args = _arguments(marker, buffer, classes)
+    if marker.kind == 'method' or (marker.kind == 'constructor' and marker.abstract):
+        # MSVC allows a direct constructor call on the buffer for an abstract class.
+        call = f'(({marker.cls} *){buffer})->{marker.name}({args})'
+    elif marker.kind == 'constructor':
+        call = f'::new ((void *){buffer}) {marker.cls}({args})'
+    elif marker.kind == 'destructor':
+        call = f'(({marker.cls} *){buffer})->{marker.name}()'
+    elif marker.kind == 'deleting':
+        call = f'delete ({marker.cls} *){buffer}'
     else:
-        call = f'{m.name}({args})'
-    stored = (m.kind in ('function', 'method') and m.returns != 'void'
-              and ('*' in m.returns or not _is_class(m.returns, classes)))
-    if stored:
-        out.append(f'static {m.returns} volatile standin_{prefix}_result_{k};')
-        call = f'standin_{prefix}_result_{k} = {call}'
-    elif keep_results and m.kind in ('function', 'method') and m.returns != 'void':
-        # without /GL the compiler drops a call to a side-effect-free function
-        # whose class result is unused, so store the result in the buffer
-        call = f'*({m.returns} *)(unsigned char *){buffer} = {call}'
-    out.append(f'void {caller_name(prefix, k)}(void) {{ {call}; }}')
+        call = f'{marker.name}({args})'
+    if marker.kind in ('function', 'method') and marker.returns != 'void':
+        if '*' in marker.returns or not _is_class(marker.returns, classes):
+            result = f'standin_{prefix}_result_{index}'
+            out.append(f'static {marker.returns} volatile {result};')
+            call = f'{result} = {call}'
+        elif keep_results:
+            # Without LTCG (/GL), the compiler drops a side-effect-free call
+            # whose class result is unused. Save the result in the buffer.
+            call = f'*({marker.returns} *)(unsigned char *){buffer} = {call}'
+    out.append(f'void {caller_name(prefix, index)}(void) {{ {call}; }}')
 
 
 def tu_source(source_abs, marked, prefix, classes=(), polymorphic=(), outside=(), keep_results=False):
     """Return C++ source that includes source_abs and adds stand-ins for
-    marked. prefix is the original source file's stem. build.tu_inputs() supplies
-    classes, polymorphic and outside.
+    the supplied @retail markers. prefix is the original source file's
+    stem. build.tu_inputs() supplies classes, polymorphic and outside.
 
     Emit the copy constructors selected by vtable_classes() before turning
     off inlining. This lets the compiler inline implicit and deleting
@@ -377,25 +397,25 @@ def tu_source(source_abs, marked, prefix, classes=(), polymorphic=(), outside=()
     their addresses in globals to preserve their calling conventions.
     The checker ignores this data. The remaining callers use arguments
     from a volatile buffer and keep the calls out of line. keep_results
-    preserves calls that return class values when compiling without /GL."""
+    preserves calls that return class values when compiling without LTCG (/GL)."""
     buffer = f'standin_{prefix}_arguments'
     vtables = vtable_classes(marked, polymorphic)
     out = [f'/* generated by tools/build.py: {os.path.basename(source_abs)} with its stand-in callers */',
            f'#include "{source_abs}"']
     if vtables or any(m.kind == 'constructor' for m in marked):
         out.append('#include <new>')
-    out.append(f'static __declspec(align(16)) unsigned char volatile {buffer}[{ARGUMENT_STRIDE * 16}];')
+    out.append(_argument_buffer(buffer))
     for j, cls in enumerate(vtables):
         copied = f'*({cls} *)(void *)({buffer} + {ARGUMENT_STRIDE})'
         out.append(f'void {vtable_caller_name(prefix, j)}(void) {{ ::new ((void *){buffer}) {cls}({copied}); }}')
     out += ['#pragma auto_inline(off)', '#pragma inline_depth(0)']
-    for k, m in enumerate(marked):
-        escape = (m.retail in outside or m.standard) and not m.stub and address_escape(
-            m, f'standin_{prefix}_outside_{k}')
-        if escape:
-            out.append(escape)
-    for k, m in callers(marked):
-        _emit_caller(out, m, k, prefix, buffer, classes, keep_results)
+    for index, marker in enumerate(marked):
+        if marker.retail in outside or marker.standard:
+            escape = address_escape(marker, f'standin_{prefix}_outside_{index}')
+            if escape:
+                out.append(escape)
+    for index, marker in callers(marked):
+        _emit_caller(out, marker, index, prefix, buffer, classes, keep_results)
     return '\n'.join(out) + '\n'
 
 
@@ -415,19 +435,19 @@ def standard_source(source_text, marked, prefix, classes=()):
     class declarations. Each class must be declared in an included header.
     The constructor bodies stay in the original source's LTCG object.
 
-    Each caller constructs an object in a volatile buffer. Nothing calls
-    these functions, but the linker keeps them because the compiler does
-    not package them as separate COMDATs."""
+    Each caller constructs an object in a volatile buffer. build.py omits
+    /Gy so the compiler does not put each caller in a separate section
+    (COMDAT) that the linker could discard as unused.
+    """
     buffer = f'standin_{prefix}_standard_arguments'
     out = ['/* generated by tools/build.py: callers built without LTCG that keep the standard convention of the '
            'constructors marked "standard" */']
     out += [line.strip() for line in source_text.splitlines() if re.match(r'\s*#\s*include\b', line)]
     out += ['#include <new>',
-            f'static __declspec(align(16)) unsigned char volatile {buffer}[{ARGUMENT_STRIDE * 16}];']
-    for k, m in enumerate(standard_constructors(marked)):
-        args = ', '.join(_argument(p, ARGUMENT_STRIDE * n, f'{prefix}_standard', classes)
-                         for n, p in enumerate(m.params))
-        out.append(f'void standard_{prefix}_{k}(void) {{ ::new ((void *){buffer}) {m.cls}({args}); }}')
+            _argument_buffer(buffer)]
+    for index, marker in enumerate(standard_constructors(marked)):
+        args = _arguments(marker, buffer, classes)
+        out.append(f'void standard_{prefix}_{index}(void) {{ ::new ((void *){buffer}) {marker.cls}({args}); }}')
     return '\n'.join(out) + '\n'
 
 

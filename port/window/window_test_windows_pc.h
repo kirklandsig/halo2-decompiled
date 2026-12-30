@@ -172,7 +172,9 @@ static void *TEST_SYSTEM_CALL pc_monitor_of(void *window, uint32_t flags)
    If it is odd, stamp Ctrl messages 1 ms earlier. */
 static void pc_stamp(struct test_message *message)
 {
-	if (pc.key_time && message->message >= PORT_SYSTEM_KEYS_FIRST && message->message <= PORT_SYSTEM_KEYS_LAST)
+	if (stamp_input)
+		message->time = 1 + __atomic_load_n(&test_elapsed_ms, __ATOMIC_RELAXED);
+	else if (pc.key_time && message->message >= PORT_SYSTEM_KEYS_FIRST && message->message <= PORT_SYSTEM_KEYS_LAST)
 		message->time = pc.key_time - (message->wparam == TEST_VIRTUAL_CONTROL ? pc.key_time & 1 : 0);
 }
 
@@ -576,6 +578,8 @@ static void pc_check_capture(void)
 /* Use fixed display sizes throughout the mouse checks. */
 static void pc_mouse(void)
 {
+	test_clock_stop();
+	pc_settle();
 	pc.fixed_sizes = 1;
 	pc_check_motion();
 	pc_check_wheel();
@@ -747,7 +751,7 @@ static void pc_displays(void)
 	port_window_system_stand_in("MonitorFromWindow", (void *)pc_monitor_of);
 	port_window_system_stand_in("GetMonitorInfoA", (void *)fake_monitor_info);
 	for (turn = 1; !pc_displays_turn(&checks) && turn < PC_TURNS; turn++)
-		test_sleep(200);
+		test_sleep_by_the_pc(200);
 	test_check("displays", "full screen on the second display and back: the place it had", checks.restored_on_left);
 	test_check("displays", "that display unplugged: full screen on the one that is left", checks.fills_remaining_display);
 	test_check("displays", "and back: the window's size in the middle of that one, not where nothing shows it",
@@ -801,7 +805,7 @@ static void pc_densities(void)
 	struct pc_density_checks checks;
 	int turn;
 	for (turn = 1; !pc_densities_turn(&checks) && turn < PC_TURNS; turn++)
-		test_sleep(200);
+		test_sleep_by_the_pc(200);
 	test_check("densities", "the window on a display of half more density takes the place the system suggests",
 		checks.took_suggested_rect);
 	test_check("densities", "in full screen its own", checks.stayed_fullscreen);
@@ -916,7 +920,7 @@ static int session_answered;
 static void session_exit_checks(void)
 {
 	struct port_window_status status;
-	test_sleep(1000);
+	test_sleep(1000); /* The session must get no answer during exit. */
 	port_window_read_status(&status);
 	test_check("session", "at the end of the session the program ends by itself, its exit-time functions run before "
 		"the system has its answer", !session_answered && status.state == PORT_WINDOW_CLOSED);

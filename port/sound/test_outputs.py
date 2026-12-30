@@ -36,8 +36,8 @@ OPENED = {"alsa": ["open default 0 1", "wait 0", ALSA_PAIR_OPENED],
           "pulse": [PULSE_PAIR_OPENED + " 2000"],
           "windows": ["open 4294967295 " + WINDOWS_PAIR_OPENED + " 0 0 0"]}
 ENDED = {"alsa": ["drain", "close {}"], "pulse": ["drain", "free {}"], "windows": ["reset", "close {}"]}
-MISSING = {"alsa": "sound: ALSA unavailable, using silence" + INSTALL,
-           "pulse": "sound: PulseAudio unavailable, using silence" + INSTALL,
+MISSING = {"alsa": "sound: ALSA unavailable, using silence" + INSTALL % "libasound.so.2",
+           "pulse": "sound: PulseAudio unavailable, using silence" + INSTALL % "libpulse.so.0",
            "windows": "sound: Windows wave output unavailable, using silence. Restart the PC, and see whether other programs "
                       "play sound"}
 NO_LIBRARY = "no_such_sound_library"

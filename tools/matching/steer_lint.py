@@ -4,6 +4,11 @@ Run python tools/matching/steer_lint.py [--base REV] to review the working
 tree, or pass --old OLD --new NEW to compare two files. The tool classifies
 each group of changed lines (a hunk) and gives the function its worst verdict.
 Exit status 0 means every verdict is content.
+
+Start with main() for the command line or lint_text() for a whole file.
+lint_function() compares one marked function and calls classify() for each
+hunk. kind() gives the hunk's verdict and verdict() picks the worst one
+for the function.
 """
 import argparse
 import difflib
@@ -18,10 +23,8 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import source_tree
-from reduced import _skip_literal, match_brace
+from reduced import match_brace, skip_comment_or_literal
 from xbe import ROOT
-
-DESCRIPTION = """Classes each change to a decompiled function by the rules of"""
 
 TOKEN = re.compile(r'0x[0-9a-fA-F]+[uUlL]*|\d+\.\d*(?:e[+-]?\d+)?f?|\d+[uUlLf]*|[A-Za-z_]\w*|->|\+\+|--|<<=|>>='
                    r'|<<|>>|[-+*/%&|^!=<>]=|&&|\|\||::|\S')
@@ -53,7 +56,7 @@ ZERO_TEST_TOKENS = {'!', '<=', '==', '!=', '>', '<', '>=', '0'}
 MARKER = re.compile(r'^[ \t]*//[ \t]*@retail[ \t]+(0x[0-9a-fA-F]+)(?:[ \t]+(?:standard|abstract))?[ \t]*\r?$', re.M)
 CONTENT = ('helper', 'type', 'control', 'include')
 # Removing one of these tokens suggests that a new if replaces existing control flow.
-GUARD_FREE = {'?', 'switch', 'case', '&&', '||', 'while', 'for', 'do', 'else', 'if', 'goto'}
+REPLACED_CONTROL = {'?', 'switch', 'case', '&&', '||', 'while', 'for', 'do', 'else', 'if', 'goto'}
 CHECK = ('guard',)  # real source only when retail's listing has the test
 VERDICTS = ('content', 'control: check the listing', 'match only', 'banned')  # best first
 
@@ -77,7 +80,7 @@ def functions(text):
         i = m.end()
         # A prototype can precede the definition under the same marker.
         while i < len(text) and text[i] != '{':
-            i = max(i + 1, _skip_literal(text, i))
+            i = max(i + 1, skip_comment_or_literal(text, i))
         if i >= len(text) or va in out:
             continue
         try:
@@ -138,7 +141,7 @@ def declared_names(body):
                 part += ch
     for line in rest.split('\n') if brace else ():
         m = LOCAL.match(line)
-        if m and m.group(1) not in KEYWORDS | {'return', 'delete', 'goto', 'new', 'throw', 'static', 'extern'}:
+        if m and m.group(1) not in KEYWORDS | {'delete', 'new', 'throw', 'static', 'extern'}:
             names.add(m.group(2))
         names |= set(FOR_LOCAL.findall(line))
     return names
@@ -208,9 +211,9 @@ def classify(old, new, old_body, new_body, known, moved):
     old_tokens = [t for line in old for t in tokens(line)]
     new_tokens = [t for line in new for t in tokens(line)]
     old_text, new_text = ' '.join(old), ' '.join(new)
-    verdict = _screen_lines(old, new, old_text, new_text, new_body, moved)
-    if verdict:
-        return verdict
+    screened = _screen_lines(old, new, old_text, new_text, new_body, moved)
+    if screened:
+        return screened
     if old_tokens and sorted(old_tokens) == sorted(new_tokens):
         return 'order', 'the same tokens in another order'
     plain_old = [t for t in old_tokens if t not in TYPE_WORDS]
@@ -243,7 +246,7 @@ def classify(old, new, old_body, new_body, known, moved):
     # Replacing another test or jump is a change in control flow.
     removed = Counter(old_tokens) - Counter(new_tokens)
     if _ifs(new_tokens) > _ifs(old_tokens) and new_tokens.count('else') <= old_tokens.count('else') \
-            and not set(removed) & GUARD_FREE and not added \
+            and not set(removed) & REPLACED_CONTROL and not added \
             and _ifs([t for x in new_body for t in tokens(x)]) > _ifs([t for x in old_body for t in tokens(x)]):
         tail = new_tokens[len(new_tokens) - new_tokens[::-1].index('if'):]
         what = 'an early return' if 'return' in tail else 'what it controls skipped when the test fails'
@@ -261,7 +264,7 @@ def _classify_additions(old, new, old_body, new_body, added, gone, known):
     old_names = set(_plain_names(old_body))
     for line in new:
         m = NEW_LOCAL.match(line)
-        if not m or m.group(1) in KEYWORDS or m.group(1) in ('return', 'delete', 'goto') or m.group(3) in old_names:
+        if not m or m.group(1) in KEYWORDS or m.group(1) == 'delete' or m.group(3) in old_names:
             continue
         name = m.group(3)
         if _plain_uses(name, new_body) <= 1:
@@ -445,7 +448,7 @@ def verdict(hunks_):
 def report(path, results, out=print, counts=None):
     """Send the lint_text results for path to out and return True if every
     verdict is content. If supplied, counts tallies one verdict per address
-    and one for all changes outside the marked functions."""
+    and one for all changes outside marked functions in this file."""
     clean = True
     for va, found in results.items():
         word = verdict(found)
@@ -465,7 +468,9 @@ def report(path, results, out=print, counts=None):
 
 def summary(counts):
     """Format the verdict counts collected by report for the last line."""
-    return ', '.join(f'{counts[v]} {v}' for v in VERDICTS) + ' (changed functions; exit 0 only when all are content)'
+    totals = ', '.join(f'{counts[v]} {v}' for v in VERDICTS)
+    return (f'{totals}. One verdict per changed function and one per file for changes outside marked functions. '
+            'Exit 0 only when all are content.')
 
 
 def _git(*args):
@@ -481,7 +486,7 @@ def _source_at(commit, path):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=DESCRIPTION)
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('paths', nargs='*', help='sources to compare (default: .cpp files listed by git diff under src/)')
     ap.add_argument('--base', default='HEAD', help='compare the working tree with the point HEAD left this commit '
                     '(git merge-base REV HEAD; default HEAD)')

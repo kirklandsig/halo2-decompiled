@@ -45,6 +45,16 @@ COPY_LINE = "port runtime: your copy of the game: "
 ACCENT_USER, ACCENT_PC = "Zyx\u00d6lina", "QUILLB\u00d6X"
 FOLDER = "(a folder: the rest of this line is left out)"
 
+# Map pack lines also checked against the runtime by map_pack_checks.py and map_pack_form_checks.py.
+BAD_MAP = "a map file is incomplete or damaged. Copy the whole pack again."
+PATCH_SIZE = "patch.lvl has 185340 bytes (space for 1 record and 0 extra bytes)"
+FALLBACK = "no usable map record in patch_v3.lvl. Checking the other list. " + PATCH_SIZE + "."
+MATCHED_MAP = "file name and map number match (path at byte %d, map number at byte %d, offset %d)"
+PACK_FAULT = "port runtime: map packs: fault: pack 3: " + BAD_MAP
+PACK_FILES = "port runtime: map packs: pack 2: " + PATCH_SIZE + ", there is no patch_v3.lvl; 1 map file. The folder: "
+
+SHORT_HEADER = " has an incomplete map header. Copy it again. (Read 12 of 2048 bytes.)"
+
 # A kind of thing that the report must not hold. what: its name in a failure.
 # lines: pairs for both systems, a line of the log and what the report makes of
 # it. windows, linux: pairs for that system alone. secrets: the words that no
@@ -110,14 +120,9 @@ NEVER = [
         ("nothing in {home}, and no more", "nothing in (home), and no more"),
         ("[" + SHARE + "wrenbox]", "[" + FOLDER),
         ("//wrenbox/games", FOLDER),
-        ("port runtime: map packs: pack 2: patch.lvl has 185340 bytes (1 records and 0 bytes), there is no patch_v3.lvl; 1 map file. "
-         "The folder: {copy}{s}content{s}Bob's quarrel",
-         "port runtime: map packs: pack 2: patch.lvl has 185340 bytes (1 records and 0 bytes), there is no patch_v3.lvl; 1 map file. "
-         "The folder: (your copy of the game){s}" + FOLDER),
-        ("port runtime: map packs: fault: pack 3: the file of one of its maps is not whole. Copy the pack again. The folder: "
-         "{copy}{s}content{s}Bob's quarrel",
-         "port runtime: map packs: fault: pack 3: the file of one of its maps is not whole. Copy the pack again. The folder: "
-         "(your copy of the game){s}" + FOLDER),
+        (PACK_FILES + "{copy}{s}content{s}Bob's quarrel", PACK_FILES + "(your copy of the game){s}" + FOLDER),
+        (PACK_FAULT + " The folder: {copy}{s}content{s}Bob's quarrel",
+         PACK_FAULT + " The folder: (your copy of the game){s}" + FOLDER),
         ("port runtime: map packs: fault: the game does not read the folder content beside its program. Its place is beside the maps "
          "folder of your copy of the game: move it there. The folder: {copy}{s}content",
          "port runtime: map packs: fault: the game does not read the folder content beside its program. Its place is beside the maps "
@@ -184,7 +189,8 @@ NEVER = [
          "port link: game data: (map file 2) is of another build of the game (left out): this program loads only the maps of build 02.09.27.09809"),
         ("port link: game data: 3 of the 9 map files (vexlevel two.map and others) are of another build of the game (" + GAME_BUILD + "): this program",
          "port link: game data: 3 of the 9 map files ((map file 3) and others) are of another build of the game (left out): this program"),
-        ("port link: game data: vexlevel two.map is cut short: it has only 12 bytes.", "port link: game data: (map file 3) is cut short: it has only 12 bytes."),
+        ("port link: game data: vexlevel two.map" + SHORT_HEADER,
+         "port link: game data: (map file 3)" + SHORT_HEADER),
         ("port link: game data: the font vexfont-12, which vextable.txt names, is missing from {copy}{s}maps{s}fonts: the game's text needs it.",
          "port link: game data: the font (its name is left out) is missing from (your copy of the game){s}maps{s}fonts: the game's text needs it."),
         ("port link: game data: the font vexfont-12 in {copy}{s}maps{s}fonts is not whole", "port link: game data: the font (its name is left out) in "
@@ -243,19 +249,22 @@ KEPT = [
     "port runtime: gamepads: HALO2_PORT_GAMEPAD_MAP has lines for another system alone. Copy the gamepad's line that has platform:Windows in it",
     "port runtime: map packs: 4 found with 10 maps, 9 of them good. The menu hides 1 until the player has finished the campaign's last level. "
     "Something is wrong with 1 of the packs, and the menu says so.",
-    "port runtime: map packs: fault: pack 3: the file of one of its maps is not whole. Copy the pack again.",
-    "port runtime: map packs: pack 3, byte 741360: type 2, kind 1, sum right, map 4294967295. Its file has 83886080 bytes and is cut short: it "
-    "should have 83886081, more than the 83886080 this game takes, version 9 where this game takes 8, another build of the game, needs a "
-    "mainmenu.map 204 days newer than the one here, needs a shared.map 12 days older than the one here, needs single_player_shared.map, which "
-    "cannot be read. The menu lists it. No match on it can begin.",
-    "port runtime: map packs: pack 3, byte 185340: 185660 bytes are no record: type 4294967295, kind 1, sum right for 185660 bytes.",
-    "port runtime: map packs: pack 4, byte 0: 926728 bytes are no record: type 3, kind 3, sum right for 926720 bytes behind the first 8.",
-    "port runtime: map packs: pack 4: patch_v3.lvl gives no map that can be used: patch.lvl has 185340 bytes (1 records and 0 bytes).",
-    "port runtime: map packs: pack 4, patch_v3.lvl: its first numbers are 3, 2217943569, 3, letters.",
-    "port runtime: map packs: pack 4, map file 2: its path begins at byte 185356 of patch_v3.lvl, its number stands 256 bytes behind that.",
-    "port runtime: map packs: pack 4, map file 2: no record names it. Its file has 52428800 bytes, version 8, this game's build, goes with the "
-    "shared files here. What it says of itself makes no record: it has no picture. Its part of patch_v3.lvl makes that of map 70002. The menu "
-    "lists it.",
+    PACK_FAULT,
+    "port runtime: map packs: pack 3, patch_v3.lvl: valid record (byte 741360, type 2, kind 1, map 4294967295). Map file 5. "
+    "File size 83886080 bytes (incomplete, expected 83886081). The map exceeds the limit of 83886080 bytes. "
+    "Map version 9 (expected 8). Made for a different build of the game. The required mainmenu.map is 204 days newer than your copy. "
+    "The required shared.map is 12 days older than your copy. Cannot read the required file single_player_shared.map. "
+    "The menu lists it. You cannot start a match on this map.",
+    "port runtime: map packs: pack 3, patch_v3.lvl: skipped data outside standard records (byte 185340, 185660 bytes). "
+    "Checksum matches (type 4294967295, kind 1, start byte 185340, length 185660 bytes).",
+    "port runtime: map packs: pack 4, patch_v3.lvl: skipped data outside standard records (byte 0, 926728 bytes). "
+    "Checksum matches without the header (type 3, kind 3, start byte 8, length 926720 bytes).",
+    "port runtime: map packs: pack 4: " + FALLBACK,
+    "port runtime: map packs: pack 4, patch_v3.lvl: first numbers: 3, 2217943569, 3, letters.",
+    "port runtime: map packs: pack 4, map file 2, patch_v3.lvl: " + MATCHED_MAP % (185356, 185612, 256) + ".",
+    "port runtime: map packs: pack 4, map file 2: no standard record lists this file. File size 52428800 bytes. Map version 8. "
+    "Game build matches. Shared files match. Cannot use the map file for the menu entry because the menu picture is missing or unreadable. "
+    "Used patch_v3.lvl for the menu entry (map 70002). The menu lists it.",
     "port link: game data: the map of a map pack is missing, and the game wanted to play it. The game's own words for it are a dirty or damaged disc.",
     "port link: game data: the map of a map pack was made for other shared map files than the ones in your maps folder.",
     "the last line: 8 threads, 30 frames",

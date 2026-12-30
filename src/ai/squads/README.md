@@ -34,8 +34,8 @@ mind of a character, one task after another.
   areas.
 - [squad_management.cpp](squad_management.cpp) shows most of the rest. Begin with `squad_update_all` and `squad_spawn`,
   its last two functions.
-- [ai_triggers_and_scenes.cpp](ai_triggers_and_scenes.cpp) shows every condition for a new order and how a scene, a
-  joint script with roles, finds its actors.
+- [`ai_scene_try_start`](ai_triggers_and_scenes.cpp) casts actors for a [scripted scene](../../scripts/README.md#how-does-a-script-start-a-scene).
+  The same file tests the conditions for new orders.
 - [`command_script_run_thread`](command_scripts.cpp) resumes the [script interpreter](../../scripts/README.md#how-it-works) for an actor.
 - [fighting_places](../fighting_places/README.md) picks a place within the areas of an order.
 - [scripts](../../scripts/README.md) has the script language and the commands that reach these functions.

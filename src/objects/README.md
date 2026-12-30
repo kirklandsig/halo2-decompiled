@@ -2,7 +2,7 @@
 
 Characters, vehicles, weapons, projectiles, doors, switches, crates and scenery are all *objects*.
 An object's *types* build on each other. A door is a machine, a machine is a device, and a device is an object.
-Each type has a table of callbacks for creation, updates and removal.
+Each type has a table of callbacks, functions the game calls to create, update and remove objects of that type.
 A model's *nodes* are its joints. Their positions and orientations make up its *pose*.
 A level consists of *clusters*, regions joined by *portals*. The game normally updates only objects in clusters that are active.
 This folder has the common part and the simple types. [Characters](../characters/README.md),
@@ -14,15 +14,32 @@ This folder has the common part and the simple types. [Characters](../characters
    [`object_create_from_scenario`](object_attachment.cpp) creates one of them. [`object_new_from_placement`](object_creation.cpp)
    also creates objects that appear during play, such as bullets. It allocates memory, calls the creation callbacks
    starting with the base type, builds the pose and adds the object to the clusters and the physics world.
-2. **Storage.** An object index leads to a header in `g_object_headers`, which points to an `s_object_common_datum`.
-   The data can move when it grows. Look it up again with [`OBJECT_DATUM_AT`](../../include/objects/object_datum.h)
-   before using a newly added block.
+2. **Storage.** [`object_allocate`](object_memory_and_update.cpp) takes a slot in `g_object_headers` and a
+   [block of memory](../memory/README.md#where-an-object-fits) for the object. The slot holds a pointer to the block.
+   If the block grows it can move. Use the live index to read the pointer again with
+   [`OBJECT_DATUM_AT`](../../include/objects/object_datum.h). If the slot could have changed hands, use
+   [`object_try_get`](object_search.cpp) to check the index and type.
 3. **The tick.** A tick is one step of the simulation. [`objects_run_tick_updates`](object_lifecycle.cpp) updates the objects that
-   are active and awake, platforms first. After physics, [`objects_update_after_physics`](object_lifecycle.cpp) reads back where
-   the bodies went. [`objects_finish_tick`](object_lifecycle.cpp) runs the updates that had to wait and frees deleted objects.
+   are active and awake, platforms first. After [physics moves the bodies](../physics/README.md#how-it-works),
+   [`objects_update_after_physics`](object_lifecycle.cpp) visits objects due for another update.
+   [`object_copy_physics_motion`](object_attachment.cpp) copies position and velocity from the bodies that drive the object.
    For a single object, see [`object_tick_before_physics`](object_memory_and_update.cpp). An object with nothing to do falls asleep.
 4. **Parents.** [`object_attach_by_markers`](object_attachment.cpp) hangs a child on a *marker*, a named point of its parent's
    model. [`object_nodes_build_from_pose`](object_transforms.cpp) then takes the parent into account in the child's pose.
+
+### One projectile from creation to removal
+
+1. **Make it.** For a [shot from a weapon](../weapons/README.md#how-does-a-bullet-hit),
+   [`weapon_barrel_create_projectiles`](../weapons/weapons.cpp) gives [`object_new_from_placement`](object_creation.cpp) a placement,
+   a record with the starting position, direction and other initial values.
+2. **Move it.** A projectile traces its own path. [`projectile_advance_flight`](../weapons/projectiles.cpp)
+   checks for a hit along the way. In free flight it calls [`object_set_position_and_axes`](object_transforms.cpp)
+   to move and turn the shot.
+3. **Mark it.** In solo play, after `projectile_trigger_explosion`, `projectile_advance_flight` continues into the `_projectile_remove` case.
+   [`object_request_deletion`](object_deletion.cpp) marks the header and hides the shot. Its storage is still there.
+4. **Free it.** [`objects_finish_tick`](object_lifecycle.cpp) runs delayed updates and fires pending shots first.
+   For each marked object it calls `object_prepare_for_freeing`, then [`object_free_with_children`](object_attachment.cpp).
+   [`object_free`](object_memory_and_update.cpp) releases the block and the header slot. The index is now invalid.
 
 ### How does a door open?
 

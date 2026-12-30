@@ -1,13 +1,19 @@
 """Generate variants of a C++ function body without looking up types.
 
-typed_mutations.mutate draws from MUTATIONS using WEIGHTS. Each mutation
-takes the text between the function's braces and a random generator.
-It returns the rewritten body or None if it finds no candidate.
-Some rewrites change what the function does. Review the diff before keeping one.
+Start with MUTATIONS and WEIGHTS at the end of the file to see which
+rewrites typed_mutations.mutate can choose. Each takes the text between
+the function's braces and a random generator. It returns the rewritten
+body or None if it finds no candidate. Review each diff before keeping it
+because some rewrites change what the function does.
+
+context.py, helpers.py and typed_mutations.py share the parsing and
+statement checks here. See _after_paren, _arg_spans and _literal_spans
+for scanning C++ text and _names, _has_call and _is_simple_statement
+for analyzing statements.
 """
 import re
 
-from reduced import _skip_literal, match_brace
+from reduced import match_brace, skip_comment_or_literal
 
 INT_TYPES = ['long', 'int', 'short', 'unsigned long', 'dword']
 CHAR_TYPES = ['char', 'byte']
@@ -128,7 +134,7 @@ def mut_introduce_temp(body, rng):
         s = line.strip()
         if not _is_simple_statement(line) and not s.startswith('return'):
             continue
-        if not s.endswith(';') or s.startswith('//'):
+        if not s.endswith(';'):
             continue
         for a, b in _paren_groups(line):
             cands.append((i, a, b + 1, line[a + 1:b]))
@@ -184,11 +190,11 @@ def mut_inline_temp(body, rng):
     return '\n'.join(lines)
 
 
-def _split_top(text, start):
-    """Index after the matching ')', ignoring comments and quoted text, or None if unclosed."""
+def _after_paren(text, start):
+    """Return the index after the matching ')' or None. Skip comments and quoted text."""
     depth, i = 0, start
     while i < len(text):
-        j = _skip_literal(text, i)
+        j = skip_comment_or_literal(text, i)
         if j != i:
             i = j
             continue
@@ -212,7 +218,7 @@ def _negate(cond):
     if m:
         return m.group(1)
     m = re.fullmatch(r'!\s*\((.*)\)', cond)
-    if m and _split_top(cond, cond.index('(')) == len(cond):
+    if m and _after_paren(cond, cond.index('(')) == len(cond):
         return m.group(1)
     return f'!({cond})'
 
@@ -221,24 +227,18 @@ def mut_swap_if_else(body, rng):
     """Negate the condition and exchange the contents of two braced if/else branches."""
     cands = []
     for m in re.finditer(r'\bif\s*\(', body):
-        end = _split_top(body, m.end() - 1)
-        if end is None:
+        branch = _braced_if(body, m)
+        if branch is None:
             continue
-        k = end
-        while k < len(body) and body[k] in ' \t\r\n':
-            k += 1
-        if k >= len(body) or body[k] != '{':
-            continue
-        close = match_brace(body, k)
+        cond, end, k, close = branch
         e = re.compile(r'\s*else\s*\{').match(body, close + 1)
         if not e:
             continue
         eopen = e.end() - 1
-        cands.append((m, end, k, close, eopen, match_brace(body, eopen)))
+        cands.append((m, cond, end, k, close, eopen, match_brace(body, eopen)))
     if not cands:
         return None
-    m, end, k, close, eopen, eclose = rng.choice(cands)
-    cond = body[m.end():end - 1]
+    m, cond, end, k, close, eopen, eclose = rng.choice(cands)
     then, other = body[k + 1:close], body[eopen + 1:eclose]
     gap = body[end:k]
     mid = body[close + 1:eopen]
@@ -308,7 +308,7 @@ def mut_compound(body, rng):
     for i, line in enumerate(lines):
         for kind, pat in (('expand', COMPOUND), ('fold', EXPANDED)):
             m = pat.match(line)
-            if m and '(' not in m.group('lhs') and '++' not in line and '--' not in line:
+            if m and '++' not in line and '--' not in line:
                 rhs = m.group('rhs').strip()
                 if kind == 'fold' and not re.fullmatch(r'%s|\([^()]*\)' % OPERAND, rhs):
                     continue
@@ -321,27 +321,30 @@ def mut_compound(body, rng):
         wrapped = rhs if re.fullmatch(OPERAND, rhs) else f'({rhs})'
         lines[i] = f'{ind}{lhs} = {lhs} {op} {wrapped};'
     else:
-        if rhs.startswith('(') and rhs.endswith(')') and _split_top(rhs, 0) == len(rhs):
+        if rhs.startswith('(') and rhs.endswith(')') and _after_paren(rhs, 0) == len(rhs):
             rhs = rhs[1:-1]
         lines[i] = f'{ind}{lhs} {op}= {rhs};'
     return '\n'.join(lines)
 
 
-STEP = re.compile(r'(?:(?<=^)|(?<=;)|(?<=\n))(?P<pre>[ \t]*)(?:(?P<a>\+\+|--)(?P<n1>[A-Za-z_]\w*)|(?P<n2>[A-Za-z_]\w*)(?P<b>\+\+|--))(?=[ \t]*[;)])')
-FOR_STEP = re.compile(r'(?<=;)(?P<pre>[ \t]*)(?:(?P<a>\+\+|--)(?P<n1>[A-Za-z_]\w*)|(?P<n2>[A-Za-z_]\w*)(?P<b>\+\+|--))(?=[ \t]*\))')
+STEP = re.compile(r'(?:(?<=^)|(?<=;)|(?<=\n))(?P<pre>[ \t]*)'
+                  r'(?:(?P<a>\+\+|--)(?P<n1>[A-Za-z_]\w*)|(?P<n2>[A-Za-z_]\w*)(?P<b>\+\+|--))'
+                  r'(?=[ \t]*(?P<end>[;)]))')
 
 
 def mut_increment(body, rng):
     """Exchange prefix and postfix ++ or --, or turn += 1 and -= 1 into postfix steps.
     When both rewrites apply, choose the assignment rewrite 30% of the time."""
-    spans = list(STEP.finditer(body)) + list(FOR_STEP.finditer(body))
+    spans = list(STEP.finditer(body))
     unit_assignments = list(re.finditer(r'(?m)^(?P<pre>[ \t]*)(?P<n>[A-Za-z_]\w*)\s*(?P<s>[-+])=\s*1;', body))
     if not spans and not unit_assignments:
         return None
     if unit_assignments and (not spans or rng.random() < 0.3):
         m = rng.choice(unit_assignments)
         return body[:m.start()] + f'{m.group("pre")}{m.group("n")}{m.group("s")}{m.group("s")};' + body[m.end():]
-    m = rng.choice(spans)
+    # Give a for-header step twice the weight. Keep the extra choices last for reproducible seeds.
+    headers = [m for m in spans if m.start() and body[m.start() - 1] == ';' and m.group('end') == ')']
+    m = rng.choice(spans + headers)
     if m.group('a'):
         new = f'{m.group("pre")}{m.group("n1")}{m.group("a")}'
     else:
@@ -389,7 +392,7 @@ def _top_level(text):
     Skip quoted text and comments."""
     found, depth, i = [], 0, 0
     while i < len(text):
-        j = _skip_literal(text, i)
+        j = skip_comment_or_literal(text, i)
         if j != i:
             i = j
             continue
@@ -501,7 +504,7 @@ def mut_chain_assign(body, rng):
 def _if_head(line):
     """(indent, condition, rest of the line) if the line starts with a complete 'if (...)', else None."""
     m = re.match(r'^([ \t]*)if\s*\(', line)
-    end = _split_top(line, m.end() - 1) if m else None
+    end = _after_paren(line, m.end() - 1) if m else None
     return (m.group(1), line[m.end():end - 1], line[end:]) if end else None
 
 
@@ -545,7 +548,7 @@ def mut_bool_flag(body, rng):
 def _braced_if(body, m):
     """Given a match ending in 'if (', return (condition, index after ')', index of '{', index of '}').
     Return None if the condition has no closing ')' or the branch has no opening brace."""
-    end = _split_top(body, m.end() - 1)
+    end = _after_paren(body, m.end() - 1)
     if end is None:
         return None
     k = end
@@ -572,9 +575,9 @@ def _shallower(block):
     return re.sub(r'(?<=\n)\t', '', block)
 
 
-def mut_or_split(body, rng):
-    """'if (a || b) {S}' <-> 'if (a) {S} else if (b) {S}' and
-    'if (a && b) {S}' (without an else) <-> 'if (a) { if (b) {S} }'."""
+def mut_logical_if(body, rng):
+    """Split or join the two conditions in a braced if.
+    Use an else-if chain for || and nested branches without an else for &&."""
     cands = []
     for m in re.finditer(r'(?:\belse\s+)?\bif\s*\(', body):
         info = _braced_if(body, m)
@@ -599,7 +602,7 @@ def mut_or_split(body, rng):
         inner = body[k + 1:close].strip()
         im = re.match(r'if\s*\(', inner)
         sub = _braced_if(inner, im) if im else None
-        if sub and sub[3] == len(inner) - 1 and not re.compile(r'\s*else\b').match(inner, sub[3] + 1):
+        if sub and sub[3] == len(inner) - 1:
             cands.append(('join_and', m, end, k, close, (cond, sub[0], inner[sub[1]:])))
     if not cands:
         return None
@@ -638,8 +641,9 @@ def _value(literal):
 
 
 def _arms_ok(a, b):
-    """Reject unrecognized literals and pairs where ?: could convert a negative value to unsigned.
-    Treat a U suffix or a value above the signed 32-bit maximum as a warning."""
+    """Return True if both literals are recognized and combining them with
+    ?: would keep a negative value signed. Treat a U suffix or a value
+    above the signed 32-bit maximum as unsigned."""
     va, vb = _value(a), _value(b)
     if va is None or vb is None:
         return False
@@ -666,7 +670,7 @@ def _if_else_stores(body):
     Both values must match ARM and pass _arms_ok as a pair."""
     found = []
     for m in re.finditer(r'\bif\s*\(', body):
-        end = _split_top(body, m.end() - 1)
+        end = _after_paren(body, m.end() - 1)
         first = _arm(body, end) if end else None
         e = re.compile(r'\s*else\b').match(body, first[2]) if first else None
         second = _arm(body, e.end()) if e else None
@@ -722,28 +726,34 @@ def mut_swap_ternary(body, rng):
 CALLEE = re.compile(r'(?<![\w$])(?!(?:if|while|for|switch|return|sizeof)\b)[A-Za-z_]\w*[ \t]*\(')
 
 
-def _call_args(text, open_index):
-    """Return (argument spans, index after the call) for the '(' at open_index, or None if unclosed.
-    Each text[start:end] includes the whitespace around the argument. Only top-level commas split it."""
-    end = _split_top(text, open_index)
-    if end is None:
-        return None
-    spans, depth, start, i = [], 0, open_index + 1, open_index + 1
-    while i < end - 1:
-        j = _skip_literal(text, i)
+def _arg_spans(text, start, end):
+    """Return spans split at top-level commas in text[start:end], keeping whitespace."""
+    spans, depth, i, arg_start = [], 0, start, start
+    while i < end:
+        j = skip_comment_or_literal(text, i)
         if j != i:
             i = j
             continue
-        if text[i] in '([{':
+        c = text[i]
+        if c in '([{':
             depth += 1
-        elif text[i] in ')]}':
+        elif c in ')]}':
             depth -= 1
-        elif text[i] == ',' and depth == 0:
-            spans.append((start, i))
-            start = i + 1
+        elif c == ',' and depth == 0:
+            spans.append((arg_start, i))
+            arg_start = i + 1
         i += 1
-    spans.append((start, end - 1))
-    return spans, end
+    spans.append((arg_start, end))
+    return spans
+
+
+def _call_args(text, open_index):
+    """Return (argument spans, index after the call) for the '(' at open_index, or None if unclosed.
+    Each text[start:end] includes the whitespace around the argument. Only top-level commas split it."""
+    end = _after_paren(text, open_index)
+    if end is None:
+        return None
+    return _arg_spans(text, open_index + 1, end - 1), end
 
 
 def _arg_kind(arg):
@@ -761,11 +771,15 @@ def _literal_spans(text):
     """The (start, end) of each comment, string and character literal in text."""
     spans, i = [], 0
     while i < len(text):
-        j = _skip_literal(text, i)
+        j = skip_comment_or_literal(text, i)
         if j != i:
             spans.append((i, j))
         i = max(j, i + 1)
     return spans
+
+
+def _in_literal(spans, pos):
+    return any(a <= pos < b for a, b in spans)
 
 
 def _arg_orders(texts):
@@ -808,7 +822,7 @@ def _calls(body):
     """[(spans, texts)] for each call in body with two or more arguments, outside comments and strings."""
     calls, literals = [], _literal_spans(body)
     for m in CALLEE.finditer(body):
-        if any(a <= m.start() < b for a, b in literals):
+        if _in_literal(literals, m.start()):
             continue
         got = _call_args(body, m.end() - 1)
         if got and len(got[0]) >= 2:
@@ -839,7 +853,7 @@ VOLATILE_STORE = re.compile(r'^(?P<indent>[ \t]*)\*\(volatile \w+ \*\)&(?P<place
                             r'(?P<value>[^;]+);[ \t]*$')
 
 
-def mut_volatile_read(body, rng):
+def mut_volatile_access(body, rng):
     """Add or remove a volatile cast on a read or store of a field, array element or global.
     A read uses the receiving local's type. A new store uses bool for true or false.
     Otherwise it draws a type with relative weights of 3 for long, 1 for short and 1 for byte.
@@ -900,16 +914,11 @@ LITERAL = re.compile(r'(?<![A-Za-z0-9_.])(?:NONE|true|false|0x[0-9A-Fa-f]+|'
 def _code_only(text):
     """text with comments and string/character literals blanked out, its length
     and newlines kept, so a literal found in it is code at the same offset."""
-    out, i = list(text), 0
-    while i < len(text):
-        j = _skip_literal(text, i)
-        if j == i:
-            i += 1
-            continue
+    out = list(text)
+    for i, j in _literal_spans(text):
         for k in range(i, j):
             if out[k] != '\n':
                 out[k] = ' '
-        i = j
     return ''.join(out)
 
 
@@ -960,7 +969,7 @@ def mut_shared_constant(body, rng):
     literal, uses = rng.choice(choices)
     name = _fresh_temp(body)
     type_ = _literal_type(literal)
-    first_start, _, first_line_start, first_line = uses[0]
+    _, _, first_line_start, first_line = uses[0]
     first_indent = first_line[:len(first_line) - len(first_line.lstrip())]
     min_indent = min(len(line) - len(line.lstrip()) for _, _, _, line in uses)
     depth = code[:first_line_start].count('{') - code[:first_line_start].count('}')
@@ -980,14 +989,13 @@ def mut_shared_constant(body, rng):
     before_first = (len(first_indent) == min_indent
                     and not re.match(r'[ \t]*(?:else|case|default)\b', first_line)
                     and all(stays_in_scope(start) for start, _, _, _ in uses[1:]))
+    # A line indented with a form feed can have a use but no matching top line.
+    top = re.search(r'(?m)^(?P<ind>[ \t]*)\S', body)
     places = []
-    if before_first:
+    if before_first or top is None:
         places.append((first_line_start, first_indent))
-    m = re.search(r'(?m)^(?P<ind>[ \t]*)\S', body)
-    if m and (not before_first or m.start() != first_line_start):
-        places.append((m.start(), m.group('ind')))
-    if not places:
-        places.append((first_line_start, first_indent))
+    if top and (not before_first or top.start() != first_line_start):
+        places.append((top.start(), top.group('ind')))
     at, indent = rng.choice(places)
     edits = [(start, end, name) for start, end, _, _ in uses]
     edits.append((at, at, f'{indent}{type_} {name} = {literal};\n'))
@@ -998,8 +1006,8 @@ def mut_shared_constant(body, rng):
 
 MUTATIONS = [mut_swap_operands, mut_reorder, mut_retype, mut_introduce_temp, mut_inline_temp, mut_swap_if_else,
              mut_for_while, mut_compound, mut_increment, mut_split_decl, mut_chain_assign, mut_bool_flag,
-             mut_or_split, mut_ternary, mut_swap_ternary, mut_swap_args,
-             mut_volatile_read, mut_volatile_pointer, mut_shared_constant]
+             mut_logical_if, mut_ternary, mut_swap_ternary, mut_swap_args,
+             mut_volatile_access, mut_volatile_pointer, mut_shared_constant]
 
 
 # Relative weights for typed_mutations.mutate. Unlisted mutations have weight 1.

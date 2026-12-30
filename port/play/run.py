@@ -193,11 +193,15 @@ def show(plan, env):
 
 def free_ports(bases):
     """Stops if a UDP socket cannot bind to any one of this copy's ports."""
-    busy = network.ports_in_use(bases[0]) if bases else ()
+    if not bases:
+        return
+    base = bases[0]
+    busy = network.ports_in_use(base)
     if busy:
-        raise SystemExit("run.py: --online-loopback %d: port %s in use by another process (a copy needs its base plus "
-                         "%d to %d free); give this copy another base" % (
-                             bases[0], ", ".join(map(str, busy)), network.GAME_PORTS[0], network.GAME_PORTS[-1]))
+        raise SystemExit("run.py: --online-loopback %d: cannot use UDP port%s %s. Choose another base and update the "
+                         "other copies. This run needs ports %d to %d free." % (
+                             base, "s" if len(busy) > 1 else "", ", ".join(map(str, busy)),
+                             base + network.GAME_PORTS[0], base + network.GAME_PORTS[-1]))
 
 
 def ready_cache(args):
@@ -323,23 +327,26 @@ def counted(number, second, path, why):
 
 
 def last_settings(plan):
-    """Return the saved settings and the first available script's steps for --report-only.
-    Look for followed.txt, then script.txt, then the original script. Return an empty list if none exists.
-    A reused run folder can still contain a script copy from an earlier run.
-    Fall back to the current plan if the settings file cannot be opened."""
+    """Use the script this run played. A reused folder can hold copies from older runs."""
     try:
         with open(plan.file("settings.json")) as f:
             settings = json.load(f)
     except OSError:
         return plan.settings(), plan.steps
-    played = [plan.file("followed.txt"), plan.file("script.txt"), os.path.join(ROOT, settings.get("script") or "none")]
-    return settings, next((read_script(path)[0] for path in played if os.path.exists(path)), [])
+    if not settings.get("script"):
+        return settings, []
+    script = os.path.join(ROOT, settings["script"])
+    if settings.get("drive"):
+        script = plan.file("followed.txt")
+    elif settings.get("difficulty_asked") or settings.get("film_taps_added"):
+        script = plan.file("script.txt")
+    return settings, read_script(script)[0] if os.path.isfile(script) else []
 
 
 def write_report(plan, settings, steps, frames, launched=0.0):
     """Write report.json and report.txt and print the text. Return 1 for a port bind failure, otherwise 0."""
     args = plan.args
-    folder = plan.run_dir if os.path.exists(plan.file("run.txt")) else plan.tag_dir
+    folder = plan.run_dir
     summary = outcome.summarize(folder, MapLetters(os.path.join(args.out, "map-letters.tsv")), steps)
     failed = outcome.bind_failure([plan.run_dir, plan.tag_dir] if launched else [folder], launched)
 
@@ -377,6 +384,8 @@ def main(argv=None):
         show(plan, run_environment(args))
         return 0
     if args.report_only:
+        if not os.path.isfile(plan.file("run.txt")):
+            raise SystemExit("run.py: no run.txt for %s. Check --name or run the script again." % args.name)
         settings, steps = last_settings(plan)
         return write_report(plan, settings, steps, frames_of_last_run(plan))
     free_ports(plan.loopback)

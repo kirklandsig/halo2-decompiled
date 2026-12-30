@@ -10,6 +10,12 @@ import pytest
 
 from libsig import Signature, find, library_signatures, object_signatures
 
+SECTION_CODE = 0x20
+SECTION_EXECUTE = 0x20000000
+SECTION_READ = 0x40000000
+SYMBOL_FUNCTION = 0x20
+STORAGE_EXTERNAL = 2
+
 
 def coff(code, relocs, symbols):
     """Return an i386 COFF object with code in a single .text section.
@@ -24,15 +30,17 @@ def coff(code, relocs, symbols):
     rel = raw + len(code)
     symtab = rel + 10 * len(relocs)
     head = struct.pack('<HHIIIHH', 0x14C, 1, 0, symtab, nsyms, 0, 0)
-    sect = struct.pack('<8sIIIIIIHHI', b'.text', 0, 0, len(code), raw, rel, 0, len(relocs), 0, 0x60000020)
+    flags = SECTION_CODE | SECTION_EXECUTE | SECTION_READ
+    sect = struct.pack('<8sIIIIIIHHI', b'.text', 0, 0, len(code), raw, rel, 0, len(relocs), 0, flags)
     body = code + b''.join(struct.pack('<IIH', off, 0, kind) for off, kind in relocs)
-    syms = b''.join(struct.pack('<8sIhHBB', n.encode().ljust(8, b'\0'), off, 1, 0x20, 2, 0) for n, off in symbols)
+    syms = b''.join(struct.pack('<8sIhHBB', name.encode(), off, 1, SYMBOL_FUNCTION, STORAGE_EXTERNAL, 0)
+                    for name, off in symbols)
     # The empty COFF string table contains only its four-byte length.
     return head + sect + body + syms + struct.pack('<I', 4)
 
 
 def test_object_signature_masks_relocations():
-    code = bytes.fromhex('55 8bec a1 00000000 5d c3'.replace(' ', ''))
+    code = bytes.fromhex('55 8bec a1 00000000 5d c3')
     # The DIR32 relocation (0x06) covers the four-byte address after opcode A1.
     sigs = object_signatures(coff(code, [(4, 0x06)], [('_f', 0)]))
     assert len(sigs) == 1 and sigs[0].name == '_f'

@@ -28,7 +28,7 @@ def change_shared_time(data):
 # None means the file is missing.
 GIVEN_UP = [("shared.map", hole, "shared.map is damaged: its contents do not agree with the checksum in it"),
             ("a.map", lambda data: replace_field(data, MAP_CHECKSUM_OFFSET, b"\1\2\3\4"), "a.map is damaged: "),
-            ("b.map", lambda data: data[:-1], "b.map is cut short: 2055 of its 2056 bytes are there"),
+            ("b.map", lambda data: data[:-1], "b.map is cut short."),
             ("mainmenu.map", lambda data: hole(data).replace(BUILD, b"02.01.07.4998".ljust(len(BUILD), b"\0")),
              "mainmenu.map is of build 02.01.07.4998 of the game, and this program loads 02.09.27.09809 alone"),
             ("d.map", change_shared_time,

@@ -6,7 +6,10 @@
 
 #include "base_definitions.h"
 
-/* Each entry in a block tells the loader where to install one array, data pointer or vertex stream. */
+/* Each 0x10-byte entry in the group's resources array links one array, data pointer or vertex stream.
+   For a block in a file, the section starts eight bytes into the block. target_offset counts from
+   there. Skip entries whose offset is NONE. Otherwise the first resource byte for this entry is at
+   section_data_size + offset from the start of the section. */
 struct s_fixup_entry
 {
 	byte type;  /* 0 for an array, 1 for raw data, 2 for a vertex stream. */

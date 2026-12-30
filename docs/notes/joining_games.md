@@ -1,7 +1,8 @@
 # Joining a game and choosing a host
 
-Read `message_join_request_encode` alongside `message_join_request_decode`. Fields travel in a
-different order from the one in memory.
+For the state of a running match, see [joining during play](../../src/network/simulation/README.md#joining-during-play).
+Read [`message_join_request_encode` and `message_join_request_decode`](../../src/network/join_and_election_messages.cpp) together.
+Fields travel in a different order from the one in memory.
 
 The header starts with `version`, followed by three 64-bit fields. `session_id` identifies the
 destination session and `party_session_id` identifies the joining party. The joining
@@ -37,19 +38,30 @@ the bit is zero. Other join types leave it untouched.
 
 ## Host election
 
-A host choosing a successor considers only machines it has sent the latest member list
+In [network_session_host_and_peers.cpp](../../src/network/network_session_host_and_peers.cpp),
+`c_network_game_session::leave(true)` disbands a hosted session. With `false` the host tries a handoff first.
+If it finds no successor, it disbands the session.
+
+`network_session_update_host_handoff` considers only machines the host has sent the latest member list
 and settings. [`network_session_member_is_better_host`](../../src/network/network_session_host_choice.cpp)
 compares two machines at a time. It favors the one that reaches more machines, then
 the one with fewer local players. If both counts tie, a score combines upload rate
 and round-trip time. The challenger must lead by more than 0.3 points. A host that
 plans to stay gives way only to a better host that reaches everybody.
 
-If the host is gone, the remaining machines vote.
-[`network_session_handle_election`](../../src/network/network_session_host_and_peers.cpp)
-prefers a proposal with a newer member list. Ties favor more machines reached, then
+If the connection breaks, `network_session_host_lost` counts the lost host in the roster.
+With two machines the remaining peer can elect itself.
+`network_session_handle_election` prefers a proposal with a newer member list. Ties favor more machines reached, then
 a higher upload rate, then an earlier place in the list. A machine needs the agreement
-of every surviving member to take over. The winner then looks for a better host using
-the comparison above.
+of every surviving member to take over. If `network_session_update_election` runs out of time,
+the session closes. The winner can look for a better host after `network_session_update_host_transition`
+drops departing peers and those still unready.
+
+**What happens to the round?** [`simulation_watcher_update`](../../src/network/simulation/simulation_session_tracking.cpp)
+sees the new host. On that machine [`simulation_world_become_authority`](../../src/network/simulation/simulation_world_and_updates.cpp)
+takes over the client's world in place. [`game_engine_on_authority_change`](../../src/game_rules/game_engine_authority_transfer.cpp)
+rebuilds missing entities, restores timers and checks for a win. Play can continue, but in a duel
+[the match ends when only one player remains](../../src/game_rules/README.md#how-a-match-counts-its-score).
 
 [`network_session_estimate_hosting_capacity`](../../src/network/network_session_codecs.cpp)
 uses separate rules to estimate bandwidth and the number of players a machine could
@@ -73,4 +85,4 @@ The peer supplies its own receive time when it decodes the reply.
 The comparison callback `time_synchronize_clear` sets all four timestamps in the second
 message to `NONE` and returns true.
 
-[join_and_election_messages.cpp](../../src/network/join_and_election_messages.cpp) · [network_session_records.h](../../include/network/network_session_records.h) · [network_session_host_and_peers.cpp](../../src/network/network_session_host_and_peers.cpp) · [session_message_dispatch.cpp](../../src/network/session_message_dispatch.cpp)
+[network_session_records.h](../../include/network/network_session_records.h) · [session_message_dispatch.cpp](../../src/network/session_message_dispatch.cpp)

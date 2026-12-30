@@ -1,4 +1,8 @@
-"""Check the graphics test runners with synthetic output in place of a Vulkan driver."""
+"""Check watched runs in port/graphics/watch_tests.py with synthetic output.
+
+Cover room timing and memory reports, shape-file cleanup, runs that fall
+behind by a frame and private windows.
+"""
 
 from pathlib import Path
 from types import SimpleNamespace
@@ -21,7 +25,8 @@ def watch(monkeypatch, tmp_path):
     return watch_tests
 
 
-TOTAL = "TOTAL reports 1, submissions 12, allocations live at most 3 (80 MB), made 16, failed calls 2"
+PEAK_MB = 80
+TOTAL = f"TOTAL reports 1, submissions 12, allocations live at most 3 ({PEAK_MB} MB), made 16, failed calls 2"
 
 
 def test_watched_runs_clear_old_logs_and_select_the_device(watch, tmp_path, monkeypatch):
@@ -45,7 +50,7 @@ def test_watched_runs_clear_old_logs_and_select_the_device(watch, tmp_path, monk
     log = tmp_path / "case.log"
     job = ("case", [watch.LEVELS_TEST, "late"], {"HALO2_PORT_SHAPES": "keep"})
     got = watch.run_watched(tmp_path, programs, job)
-    assert got == dict(status=0, lines=["done"], faults=["REPORT 2 x wrong layout"], most=80, made=16, failed=2)
+    assert got == dict(status=0, lines=["done"], faults=["REPORT 2 x wrong layout"], most=PEAK_MB, made=16, failed=2)
     got = watch.run_watched(tmp_path, programs, ("case", ["days"], None))
     assert got == dict(status=0, lines=["done"], faults=[], most=0, made=0, failed=0)
 
@@ -83,7 +88,8 @@ def test_room_runs_and_report_order(watch, tmp_path, monkeypatch, case):
         assert "WATCH_LOST" not in env
         assert ("HALO2_PORT_VULKAN_DEVICE" in env) == ("WATCH_CARDS" not in env)
         if name in dict(watch.ROOM_SMALL):
-            assert env["WATCH_MB"] == "77.0"
+            assert watch.WATCH_SHORT == 3
+            assert env["WATCH_MB"] == f"{PEAK_MB - watch.WATCH_SHORT:.1f}"
         lines = ["backend headless" if case == "no Vulkan" else "backend vulkan", "hash abc"]
         if name == "told" and case == "pass":
             lines += ["stderr: graphics: a slow frame, 0:01 into the run: 710 ms, those before it 1. "
@@ -196,6 +202,7 @@ def test_saved_frames_and_private_windows(watch, monkeypatch, tmp_path):
 
     events = []
     program = tmp_path / "behind_test"
+    assert watch.BEHIND_CHECKS == 5
 
     def build(test, objs, log):
         events.append(test)
@@ -212,7 +219,7 @@ def test_saved_frames_and_private_windows(watch, monkeypatch, tmp_path):
             assert env["HALO2_PORT_FRAME_FILE_SECONDS"] == "0"
             Path(env["HALO2_PORT_FRAME_FILE"] + ".txt").write_text(f"frame\t{number}\nsize\t2 x 1\n")
         return dict(output="frame %d 2 1 %08x" % (number, watch.checksum(pixels)),
-                    checks={"behind": [("PASS", "draw")] * 5}, done=True, status=0)
+                    checks={"behind": [("PASS", "draw")] * watch.BEHIND_CHECKS}, done=True, status=0)
 
     monkeypatch.setattr(watch, "build_test", build)
     monkeypatch.setattr(watch, "run_built", behind)

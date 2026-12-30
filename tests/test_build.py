@@ -265,7 +265,7 @@ def test_parallel_compiles_link_the_objects_in_the_order_of_a_sequential_build(t
     assert linked_names(sequential) == [*(f'{s}.obj' for s in SOURCES), 'stubs_s.obj', 'ltcg_ballast.obj', 'entry.obj']
 
 
-def test_legacy_library_worker_counts_compile_sequentially(tmp_path, monkeypatch):
+def test_nonpositive_jobs_compile_sequentially(tmp_path, monkeypatch):
     root, xdk = fake_tree(tmp_path, monkeypatch)
     tools = FakeTools(monkeypatch)
     for jobs in (0, -1):
@@ -529,7 +529,8 @@ root, run, delayed, tool, *args = sys.argv[1:]
 d = Path(root)
 obj = d/'build/obj/a.obj'
 if tool == 'CL.Exe':
-    dest = Path(args[-1][3:])
+    assert args[-1].startswith('/Fo')
+    dest = Path(args[-1][len('/Fo'):])
     data = bytes.fromhex('COFF_HEX') + (d/'src/a.cpp').read_bytes()
 else:
     dest = d/'build/halo2.exe'
@@ -570,7 +571,8 @@ def check_supervisor_locks(root_path, interrupted_tool):
             # The CRT's open() maps sharing violations to EACCES and can
             # discard the Win32 error code. Probe the open handle directly.
             with pytest.raises(PermissionError) as error:
-                # Request read access to the existing file and allow all sharing.
+                # Request GENERIC_READ (0x80000000) with all share modes (7),
+                # OPEN_EXISTING (3) and FILE_ATTRIBUTE_NORMAL (0x80).
                 # The supervisor's exclusive handle should still prevent the open.
                 handle = _winapi.CreateFile(str(lock), 0x80000000, 7, 0, 3, 0x80, 0)
                 _winapi.CloseHandle(handle)
@@ -678,7 +680,7 @@ def test_parallel_compile_bounds_submitted_futures_until_they_are_collected(monk
     assert not outstanding
 
 
-def test_permuter_scorers_build_through_the_guarded_sdk_path(tmp_path, monkeypatch):
+def test_permuter_scorer_builds_with_writer_leases_and_reuses_the_image(tmp_path, monkeypatch):
     root, xdk = fake_tree(tmp_path, monkeypatch, sources=['a', 'b'])
     tools = FakeTools(monkeypatch)
     # Use the real build path and writer leases with a synthetic SDK and a
@@ -687,12 +689,17 @@ def test_permuter_scorers_build_through_the_guarded_sdk_path(tmp_path, monkeypat
     scorer.root, scorer.xdk = root, xdk
     scorer.image = str(tmp_path / 'images' / 'permute.img')
     pair = str(tmp_path / 'images' / 'permute.map'), scorer.image
+
     def publish(tool, args, cwd, xdk, **kwargs):
+        assert not kwargs['lease'].closed
         result = tools.run(tool, args, cwd, xdk, **kwargs)
         if tool == 'Link.Exe':
+            assert not kwargs['input_lease'].closed
+            assert kwargs['lease'] is not kwargs['input_lease']
             for path in pair:
                 Path(path).write_bytes(b'linked')
         return result
+
     monkeypatch.setattr(build, 'run_tool', publish)
     assert scorer.build() == pair
     assert scorer.build() == pair

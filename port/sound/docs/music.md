@@ -1,9 +1,18 @@
 # The game's music
 
-What plays the game's music on each system, which package a Linux PC needs for
-it, and why it may stop for a moment.
+## Music volume
 
-The menus and some levels use WMA v2 (format tag `0x161`). `music.c` reads the
+The game sets the level by [sound class](../../../include/sound/sound_class_definitions.h).
+The decoder never sees that class. For a trial in a fork, start in
+[`sound_class_apply_ducking`](../../../src/sound/sound_playback.cpp). After it copies the class fade
+into `gain`, subtract 3 from `gain.value` for `_sound_class_music` and `_sound_class_cinematic_music`.
+That lowers both by 3 dB and keeps the fades. `sound_definition_get_gain` uses this level
+both to test whether a sound can start and to play it. A very quiet sound may now fall below
+the threshold. See [how scripts start and change tracks](../../../docs/notes/sound_tracks.md).
+
+## Decoding the music
+
+The menus and some levels use WMA v2 (format tag `0x161`). [music.c](../music.c) reads the
 ASF container and hands blocks to the decoder.
 
 - Android uses the [app's optional libavcodec](../../android/docs/building.md#music-and-films)
@@ -43,11 +52,10 @@ If the rest of the sound is missing too, see [When something fails](../../docs/t
 
 **Where a piece begins and ends.** The encoder put two empty frames of 2,048
 stereo pairs each, 0.093 s together, in front of each of the game's 485 pieces.
-The console's decoder left them out (at address 0x38c440, as read by
-[halo2-xbox-libs](https://github.com/andrewnakas/halo2-xbox-libs)). A version
-of libavcodec may leave them out too. To skip them exactly once,
-`music_linux.c` asks for all frames with `+skip_manual` and drops the first
-4,096 stereo pairs itself. When a frame can span two blocks, the library
+The console's decoder left them out. Some versions of libavcodec do too.
+To skip them exactly once, [music_linux.c](../music_linux.c) asks for all
+frames with `+skip_manual` and drops the first 4,096 stereo pairs itself.
+When a frame can span two blocks, the library
 keeps the last frame until another block comes. The port sends an empty
 block at the end to get that frame. With `wmadmod.dll` the port takes
 what Windows gives.

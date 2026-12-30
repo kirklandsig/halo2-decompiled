@@ -2,7 +2,8 @@
    the device's work to finish. They cover memory access, resource creation,
    acquisition and release, the end of a picture and the device itself.
    With a second drawing thread, the game's main thread waits for every
-   queued call except when it calls SetVerticalBlankCallback or GetDesc.
+   queued call before using the device itself. Swap can instead close
+   the picture with one last queued call.
    Only the main thread can wait. If another game thread tries to wait,
    port_calls_finish reports it and returns without waiting (graphics_calls.c). */
 
@@ -73,7 +74,16 @@ PORT_CALL_AFTER(void, D3DDevice_GetDepthStencilSurface, "_D3DDevice_GetDepthSten
 PORT_CALL_AFTER(void, D3DDevice_PersistDisplay, "_D3DDevice_PersistDisplay@0", (void), ())
 PORT_CALL_AFTER(void, D3DDevice_SetFlickerFilter, "_D3DDevice_SetFlickerFilter@4", (DWORD filter), (filter))
 PORT_CALL_AFTER(void, D3DDevice_SetSoftDisplayFilter, "_D3DDevice_SetSoftDisplayFilter@4", (BOOL enable), (enable))
-PORT_CALL_AFTER(void, D3DDevice_SetBackBufferScale, "_D3DDevice_SetBackBufferScale@8", (float x, float y), (x, y))
+/* back_buffer_swap sets unit scale on BOTH sides of Swap. The device only
+   stores those two floats, which no draw or present reads. A different
+   scale can also change the notes, so wait for those. */
+PORT_CALL_NAMED(D3DDevice_SetBackBufferScale, "_D3DDevice_SetBackBufferScale@8");
+void WINAPI port_game_D3DDevice_SetBackBufferScale(float x, float y)
+{
+	if (x != 1.0f || y != 1.0f)
+		port_calls_finish();
+	port_D3DDevice_SetBackBufferScale(x, y);
+}
 PORT_CALL_AFTER(void, D3DDevice_SetGammaRamp, "_D3DDevice_SetGammaRamp@8", (DWORD flags, D3DGAMMARAMP const *ramp),
 	(flags, ramp))
 
@@ -108,8 +118,11 @@ static void port_calls_close(void)
 PORT_CALL_NAMED(D3DDevice_Swap, "_D3DDevice_Swap@4");
 void WINAPI port_game_D3DDevice_Swap(DWORD flags)
 {
-	port_calls_close();
-	port_D3DDevice_Swap(flags);
+	if (!port_calls_swap(flags))
+	{
+		port_calls_close();
+		port_D3DDevice_Swap(flags);
+	}
 }
 
 /* ---- the device made, made anew and given up, and what asks nothing of it ---- */
@@ -147,5 +160,7 @@ void WINAPI port_game_D3DDevice_SetVerticalBlankCallback(port_d3dvblankcallback 
 PORT_CALL_NAMED(D3DSurface_GetDesc, "_D3DSurface_GetDesc@8");
 void WINAPI port_game_D3DSurface_GetDesc(struct D3DSurface *surface, D3DSURFACE_DESC *description)
 {
+	if (!port_calls_open)
+		port_calls_finish();
 	port_D3DSurface_GetDesc(surface, description);
 }

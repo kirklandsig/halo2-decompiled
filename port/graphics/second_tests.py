@@ -11,11 +11,12 @@ import re
 
 import test_settings
 from card_tests import build_layer_tests, vulkan_line
-from graphics_tools import OUT, ROOM_256, SOFTWARE_VULKAN_DEVICE, build_test, run, run_built
+from graphics_tools import OUT, WATCHED, ROOM_256, SOFTWARE_VULKAN_DEVICE, build_test, run, run_built
 
 SECOND_TEST = "second_test.cpp"
-SECOND_CHECKS = 47              # thirteen rows in each of three pictures, three on states, two on tests, the asking, a
-                                # release, a full queue
+# Three pictures of thirteen rows, eight checks within a picture, twelve
+# across the swap, one for the queue order and one for device shutdown.
+SECOND_CHECKS = 3 * 13 + 8 + 12 + 2
 SECOND_PICTURES = 4             # those three, and the one rounded another way
 VULKAN = {"HALO2_PORT_GRAPHICS": "vulkan"}
 # the runs compared with the first one. In "late" queued calls start when the game's thread waits
@@ -101,8 +102,20 @@ def run_second_test(objs, log, report):
             wrong.append("the check compared %d pieces, and %d had changed" % (kept, changed))
         report.append("a second thread for the drawing (%s, %s): %d checks pass, %d calls queued, %d waits" %
                       (SECOND_TEST, mode, sum(state == "PASS" for state, _ in checks), queued, waits))
+        report += [line for line in result["output"].splitlines() if line.startswith("60 pictures ")]
         report += ["  " + line for line in wrong]
         status |= bool(wrong)
+    if WATCHED["folder"]:
+        lost = run_mode(dict(SECOND_MODES["late"], WATCH_LOST="1"), "lost", ("lost",))
+        ok = lost["done"] and lost["status"] == 0 and "PASS second loss during the queued picture" in lost["output"]
+        report.append("card lost with a swap in the queue: " + ("pass" if ok else "FAIL"))
+        status |= not ok
+        paced = run_mode(SECOND_MODES["on"], "pace", ("pace",))
+        ok = paced["done"] and paced["status"] == 0 and "PASS second two blanks per picture" in paced["output"]
+        report += [line for line in paced["output"].splitlines() if line.startswith("300 paced pictures ")]
+        if not ok:
+            report.append("  FAIL the pace over ten seconds")
+            status = 1
     found = second_numbers(broken, "kept")[1:] == [1] and "a vertex buffer" in broken["output"]
     report.append("a game that writes over what a queued draw needs: %s" % ("found by the check" if found else "NOT FOUND"))
     return status | (not found)

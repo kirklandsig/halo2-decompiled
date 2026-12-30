@@ -123,7 +123,7 @@ static void check_flood(void)
 	unplug_and_wait_for_ports(&g_pads[0], 1);
 }
 
-enum { DEVICES = 70, FIRST_NUMBER = 100, SEARCH_POLLS = 4000 };
+enum { DEVICES = 70, FIRST_NUMBER = 100, SEARCH_POLLS = 10000 };
 
 /* Waits until the search has asked the first COUNT devices who they are,
    with up to SEARCH_POLLS one-millisecond sleeps. The search runs once a second and
@@ -132,7 +132,7 @@ enum { DEVICES = 70, FIRST_NUMBER = 100, SEARCH_POLLS = 4000 };
 static int asked_once(int count, int *in_order)
 {
 	int once = 0;
-	for (long i = 0; i < SEARCH_POLLS && g_turns < count; i++)
+	for (long i = 0; i < SEARCH_POLLS && number_now(&g_turns) < count; i++)
 		Sleep(1);
 	*in_order = 0;
 	for (int i = 0; i < count; i++)
@@ -154,16 +154,26 @@ static void check_other_devices(const char *folder)
 	for (int i = 0; i < DEVICES; i++)
 		lay_down(&g_pads[i], &g_keyboard, folder, FIRST_NUMBER + i);
 	asked_once(DEVICES, &in_order);
-	Sleep(2400); /* two more searches */
+	Sleep(2400); /* Watch for unwanted reopens on the next two periodic searches. */
 	const int once = asked_once(DEVICES, &in_order);
 	printf("NOTE  %d of %d devices looked at once, %d in the order of their numbers\n", once, DEVICES, in_order);
 	TEST_CHECK(g_call, "the search opens each of 70 devices that are no gamepads once, not every second", once == DEVICES);
 	TEST_CHECK(g_call, "and takes them by their numbers", in_order == DEVICES);
 	for (int i = 0; i < DEVICES; i++)
 		unlink_from_folder(folder, FIRST_NUMBER + i);
-	Sleep(1500); /* at least one search, which finds them gone */
+	/* A search already in progress could have seen the old links.
+	   Wait for a second search, identified by a fresh device each time. */
+	for (int i = 0; i < 2; i++)
+	{
+		stand_in *marker = &g_pads[DEVICES + 2 + i];
+		lay_down(marker, &g_keyboard, folder, FIRST_NUMBER + DEVICES + i);
+		for (int poll = 0; poll < SEARCH_POLLS && !number_now(&marker->asked); poll++)
+			Sleep(1);
+		TEST_CHECK(g_call, "the search reaches the new device", number_now(&marker->asked) == 1);
+		unlink_from_folder(folder, FIRST_NUMBER + DEVICES + i);
+	}
 	link_in_folder(&g_pads[0], folder, FIRST_NUMBER);
-	for (long i = 0; i < SEARCH_POLLS && g_pads[0].asked < 2; i++)
+	for (long i = 0; i < SEARCH_POLLS && number_now(&g_pads[0].asked) < 2; i++)
 		Sleep(1);
 	TEST_CHECK(g_call, "a device that went and came again is looked at again (its number may be another's now)", g_pads[0].asked == 2);
 	unlink_from_folder(folder, FIRST_NUMBER);

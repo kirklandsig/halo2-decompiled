@@ -6,12 +6,12 @@ with temporary CSV files to check the command's output and errors.
 import csv
 
 from inventory import read_rows
-from matching.near import format_report, inventory, main, near_rows
+from matching.near import format_report, main, near_by_source, near_rows
 from xbe import FUNCTIONS_CSV
 
 
-def row(va, status='near', size=10, source='', owner='game'):
-    return dict(va=f'{va:08x}', size=str(size), owner=owner, status=status,
+def row(va, status='near', size=10, source=''):
+    return dict(va=f'{va:08x}', size=str(size), owner='game', status=status,
                 source=source, calls='', style='speed', evidence='')
 
 
@@ -32,7 +32,7 @@ def test_inventory_groups_by_source_file_largest_first():
         0x30: row(0x30, size=1, source='src/a.cpp'),
         0x40: row(0x40, status='matched', size=99, source='src/a.cpp'),
     }
-    found, groups = inventory(rows)
+    found, groups = near_by_source(rows)
     assert [r['va'] for r in found] == ['00000030', '00000010', '00000020']
     assert [(source, size) for source, size, _ in groups] == [('src/b.cpp', 8), ('src/a.cpp', 5)]
     assert [r['va'] for r in groups[1][2]] == ['00000030', '00000010']
@@ -44,7 +44,7 @@ def test_inventory_orders_equal_sizes_by_name_and_leaves_no_source_last():
         0x20: row(0x20, size=5, source='src/b.cpp'),
         0x30: row(0x30, size=5, source='src/a.cpp'),
     }
-    _, groups = inventory(rows)
+    _, groups = near_by_source(rows)
     assert [source for source, _, _ in groups] == ['src/a.cpp', 'src/b.cpp', '']
 
 
@@ -54,11 +54,11 @@ def test_format_report_summary_and_list():
         0x20: row(0x20, size=4, source='src/a.cpp'),
         0x30: row(0x30, size=6),
     }
-    text = format_report(*inventory(rows))
+    text = format_report(*near_by_source(rows))
     assert text == ('near 2 functions, 10 bytes, 2 source files\n'
                     '- (1 function, 6 bytes)\n'
                     'src/a.cpp (1 function, 4 bytes)\n')
-    listed = format_report(*inventory(rows), list_functions=True)
+    listed = format_report(*near_by_source(rows), list_functions=True)
     assert listed == ('near 2 functions, 10 bytes, 2 source files\n'
                       '- (1 function, 6 bytes)\n'
                       '  00000030 6\n'
@@ -90,7 +90,7 @@ def test_main_rejects_an_empty_csv(tmp_path, capsys):
 def test_committed_csv_near_rows_are_the_report():
     rows = read_rows(FUNCTIONS_CSV)
     # The inventory may contain no functions with status 'near'.
-    found, groups = inventory(rows)
+    found, groups = near_by_source(rows)
     assert len(found) == sum(1 for r in rows.values() if r['status'] == 'near')
     assert sum(int(r['size']) for r in found) == sum(size for _, size, _ in groups)
     seen = [r['va'] for _, _, group in groups for r in group]

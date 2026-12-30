@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 
+import app_icon
 import version_resource
 
 from .commands import ONLINE_NATIVE_DEFINE, game_command, with_port_opt
@@ -335,14 +336,25 @@ class WindowsFiles:
 
     # ---- the start-up
 
+    def icon_words(self):
+        """Write the icon's images and their list, and name them to the start-up (start_image.h)."""
+        listed, images = app_icon.windows_icon()
+        files = {"list": listed, **{str(number): data for number, data in enumerate(images, 1)}}
+        for name, data in files.items():
+            (self.out / ("icon-" + name)).write_bytes(data)
+        numbers = ", ".join(str(number) for number in range(1, len(images) + 1))
+        return ['-DPORT_ICON_FILES="%s"' % (self.out / "icon-").as_posix(), '-DPORT_ICON_NUMBERS="%s"' % numbers,
+                '-DPORT_ICON_COUNT="%d"' % len(images)]
+
     def compile_start(self):
-        """The start-up's entry file and its part for each C library. A build with a name
-        (link/player_folder.py --build-name) says it under Properties, Details."""
-        names, details = [d.split("=", 1)[1].strip('"') for d in self.args.define if d.startswith("PORT_BUILD_NAME=")], []
+        """The start-up's entry file and its part for each C library. It carries the program's icon.
+        A build with a name (link/player_folder.py --build-name) says it under Properties, Details."""
+        names = [d.split("=", 1)[1].strip('"') for d in self.args.define if d.startswith("PORT_BUILD_NAME=")]
+        details = self.icon_words()
         if names:
             version = self.out / "version.bin"
             version.write_bytes(version_resource.version_info(names[-1], "halo2-port.exe"))
-            details = ['-DPORT_VERSION_FILE="%s"' % version.as_posix()]
+            details.append('-DPORT_VERSION_FILE="%s"' % version.as_posix())
         self.start = {}
         for key, file in self.start_sources():
             obj = self.out / ("start_%s.obj" % key)

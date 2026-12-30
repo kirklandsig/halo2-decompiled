@@ -2,7 +2,7 @@
    conversions on the processor for every depth word, and the inverse, square root and quotients that
    the shaders make in exact steps.
 
-   Start at main for the six groups of checks. The functions word_of_bits, inverse and
+   Start at main for the groups of checks. The functions word_of_bits, inverse and
    root reproduce the shader instructions in C. The checks compare their
    results with the processor's arithmetic.
 
@@ -292,6 +292,35 @@ static void test_packed_reciprocals(void)
 		first[0] == fallback[0] && rest[0] == fallback[1] && first[1] == first[0] && rest[1] == rest[0]);
 }
 
+/* The exact shader and the lighter z corners use the same fraction. When
+   the last draw used w, a partial clear can leave the buffer in reciprocal
+   form. Follow port_light_depth in both directions for constant depths. */
+static void depth_ends(void)
+{
+	static DWORD const words[] = { 0, 1, 2, 0x800000, PORT_DEPTH_MAX - 1, PORT_DEPTH_MAX };
+	float const farthest = 1.0f - PORT_DEPTH_STEP;
+	int fractions = 1, reciprocals = 1, converted = 1;
+	unsigned i;
+	for (i = 0; i < sizeof(words) / sizeof(words[0]); i++)
+	{
+		DWORD const word = words[i];
+		float const z = (float)word * PORT_DEPTH_STEP;
+		float const over = port_vulkan_depth_over(word);
+		float const draw = z < farthest ? PORT_DEPTH_STEP * (1.0f / fmaxf(z, PORT_DEPTH_STEP)) : 0.0f;
+		/* A reciprocal cannot distinguish 0 from 1. A w draw starts at 1. */
+		DWORD const w = word ? word : 1;
+		float const back = over > 0.0f ? PORT_DEPTH_STEP * (1.0f / over) : farthest;
+		fractions &= z == port_vulkan_depth_fraction(word, 1) &&
+			z + z * PORT_DEPTH_REST == port_vulkan_depth_fraction(word, 0);
+		reciprocals &= draw == over;
+		converted &= back == port_vulkan_depth_fraction(w, 1) &&
+			back + back * PORT_DEPTH_REST == port_vulkan_depth_fraction(w, 0);
+	}
+	test_check("exact and light z fractions match clears at both ends and the middle in both formats", fractions);
+	test_check("light z drawn into a reciprocal buffer matches the clear, including words 0, 1 and the largest", reciprocals);
+	test_check("light w drawn into a fraction buffer matches the clear in both formats", converted);
+}
+
 /* every word of a depth buffer to its fraction and back, by the processor and in the shaders' steps */
 static void every_word(void)
 {
@@ -338,6 +367,7 @@ static void every_word(void)
 
 int main(void)
 {
+	depth_ends();
 	every_word();
 	other_floats();
 	inverses();

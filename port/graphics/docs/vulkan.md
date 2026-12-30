@@ -1,8 +1,8 @@
 # The Vulkan backend
 
 `graphics_vulkan.c` sends the game's draws to a Vulkan device.
-`HALO2_PORT_GRAPHICS=vulkan` selects this backend. On a player's start, Linux's
-`play.sh` and the Windows program itself ask for Vulkan. With the setting unset,
+`HALO2_PORT_GRAPHICS=vulkan` selects this backend. The Linux and Mac launchers
+and the Windows player program ask for Vulkan by default. With the setting unset,
 only Android tries Vulkan.
 At the first device creation the backend opens the loader by name. Look for
 `graphics: Vulkan backend on` and the device name on standard error. If startup
@@ -49,7 +49,7 @@ The table shows what the backend does when a feature is missing.
 store of the whole target and a load when the next pass begins. The backend
 keeps passes open where it can. It avoids tile-only and protected memory
 because its images outlive a pass. The [watch](../host/README.md) simulates
-four phone chips. [Which shaders a phone gets](shaders.md#which-way-is-taken)
+[several phone chips](tests.md). [Which shaders a phone gets](shaders.md#which-way-is-taken)
 depends on the chip and the player's choice.
 
 ## The backend's parts

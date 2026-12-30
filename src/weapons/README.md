@@ -45,10 +45,28 @@ On detonation, [`projectile_trigger_explosion`](projectiles.cpp) first applies a
 is stuck to. For area damage it calls [`damage_apply_in_radius`](damage.cpp), which finds the objects around the blast.
 Distance and angle can weaken the blast, and cover can stop it.
 
+### How does a grenade stick?
+
+In [projectiles.cpp](projectiles.cpp), search for `_response_attach` in `projectile_resolve_collision`.
+
+1. `projectile_get_material_response` looks for the surface material, then its parents, in the
+   [projectile's rules](../../include/weapons/projectile_impact_rules.h). The default is detonation.
+   An alternate response can depend on impact angle, speed, whether the target is a unit and chance.
+   Even a pass-through response becomes attachment on level geometry if `maximum_fuse_time` is nonzero.
+2. For `_response_attach`, `projectile_attach_at_impact` stops the grenade at contact and marks it attached.
+   On an object, [`object_link_to_parent_node`](../objects/object_attachment.cpp) makes it move with the part
+   it hit. On the level it stays at the impact point. For a replicated grenade the host decides when it sticks.
+3. Once attached, the grenade's fuse runs in `projectile_advance_flight` even if it was waiting to start.
+   With [`uses_attachment_timer`](../../include/weapons/projectile_datum.h), the new duration is
+   `maximum_fuse_time`. A duration of at least one tick changes the rate and keeps the fraction already spent.
+
+When boarding, [`unit_action_release_grenade`](../characters/unit_actions.cpp) can call
+`projectile_attach_at_impact` directly at a vehicle marker. The duration then comes from `seat_grenade_fuse_time`.
+
 ### Other ways to do damage, and items
 
-- **Melee.** [`unit_apply_melee_damage`](../characters/unit_object_type.cpp) sends a strike straight to `damage_apply_to_object`,
-  or breaks a surface.
+- **Melee.** [`unit_apply_melee_damage`](../characters/unit_object_type.cpp) can break a surface or send a strike
+  to `damage_apply_to_object`, which tests for [a hit from behind](../../docs/notes/damage_and_shields.md#a-melee-hit-from-behind).
 - **Collisions.** [impact_damage_events.cpp](impact_damage_events.cpp) turns hard contacts into damage.
   [`impacts_update`](impacts.cpp) gives contacts their sounds and effects.
 - **Breakable surfaces.** [`breakable_surface_try_shatter`](breakable_surface_destruction.cpp) decides if a hit shatters one.

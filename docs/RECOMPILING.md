@@ -33,22 +33,28 @@ Reachability is measured separately.
 
 - **Named globals.** Of 2762 globals, 2662 match, 92 match apart from an
   unverified pointer and 8 differ. No verified pointer is wrong.
-- **Source files.** The 1929 files include 4 stub files. The build keeps
+- **Objects.** The [build](../tools/game_build.py) counts 1924 game sources,
+  4 stub files and a generated entry point, 1929 objects in all. It keeps
   the out-of-line copies of inline functions the game calls.
 - `g_sound_driver_channel_silence` still shows as differing. It holds retail's
   value; the comparison takes in 16 bytes after it.
 - **A link that failed for a day and a half.** From the evening of 2026-12-27
   on, this build ended with one unresolved symbol, a counter that only the
   disc's sound library has: its stand-in in `src/stubs/constants.cpp` was
-  hidden from this build. The check of the functions cannot see that. A test in
-  `tests/test_game_build.py` looks for it now.
+  hidden from this build. The check of the functions cannot see that.
+  [test_game_build.py](../tests/test_game_build.py) checks the source for a replacement
+  for each hidden definition.
 - **One starting value that got lost and is back.**
   `g_impact_matching_normal_cosine` is worked out at startup again, as in
   retail (#1936).
 - **Calls into the port.** Some code between `#if GAME_BUILD` and `#endif`
   asks the native port something. The header that declares such a call also has
   to answer in a program without the port, or this build stops. It did for two
-  calls of the loading screen; `tests/test_port_calls.py` looks for it now.
+  calls of the loading screen. [test_port_calls.py](../tests/test_port_calls.py)
+  looks for an inline answer in the headers.
+
+Run both checks with `python -m pytest -q tests/test_game_build.py tests/test_port_calls.py`.
+They can catch missing definitions without linking. Only a link can confirm that every call resolves.
 
 On 2026-12-24, on `main` at `7b0b4a2f4` (batch r1645, the first one with every
 function matched: the pull requests up to #2330). The 2026-12-24 column is this

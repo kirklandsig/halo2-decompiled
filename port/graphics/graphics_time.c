@@ -12,8 +12,10 @@
    for the second thread. The time in no part
    is the game's own (its code, and the device's calls too small to have a
    part). Each timed part gets its own time. A nested part takes time
-   from the enclosing part only when the nested part is timed. A frame runs from just after the pace wait in one
-   D3DDevice_Swap to the same point in the next; the first from the first part entered.
+   from the enclosing part only when the nested part is timed. A frame runs
+   between pace waits, the first from the first part entered.
+   A queued frame also pays for the wait to take
+   the device back, excluding the next tick that ran before that wait.
 
    The thread measured is the first to enter a part (the game's main
    thread, which creates the device and draws every frame). With a second
@@ -26,7 +28,7 @@
    each part's, in microseconds, its waits for the host device, its draws and
    triangles, and what the backend recorded: render passes, framebuffer switches
    (the first framebuffer of the run counts), pipeline barriers and copies, which a host
-   device may have to finish one by one). The last column gives the presenting
+   device may have to finish one by one). The last column gives the game
    thread's processor time in microseconds. Each timed part costs two steady
    clock reads. The game thread also reads its processor clock at transitions
    between rare and other parts when the slow frame log or Android report needs it.
@@ -90,6 +92,23 @@ static uint64_t port_time_first;
 
 static struct port_time_totals port_time_all;
 static struct port_time_totals port_time_at_frame;
+
+/* While the reader can still write frame notes, only it updates the totals.
+   The game keeps its pace and later wait here. Time under GAME after the
+   pace and any new blank waits belong to the next picture. */
+static struct
+{
+	int queued;
+	uint64_t ns[PORT_TIME_PARTS];
+	uint64_t game_at_pace, pace_at_pace;
+} port_time_swap;
+
+static struct
+{
+	uint64_t cpu, worked;
+	struct port_game_waits waits;
+	unsigned long held;
+} port_time_sample;
 
 enum { PORT_TIME_UNASKED = -1, PORT_TIME_OFF, PORT_TIME_RARE, PORT_TIME_ALL };
 #ifdef PORT_ANDROID_APP
@@ -176,6 +195,11 @@ static uint64_t port_time_look(struct port_time_thread *thread)
 	thread->last = now;
 	if (thread == &port_time_second && part == PORT_TIME_GAME)
 		return now;
+	if (thread == &port_time_game && port_time_swap.queued)
+	{
+		port_time_swap.ns[part] += took;
+		return now;
+	}
 	port_time_all.ns[part] += took;
 	if (thread == &port_time_second)
 		port_time_all.beside_ns[part] += took;
@@ -250,7 +274,7 @@ void port_time_enter(int part)
 		}
 		thread = &port_time_second;
 	}
-	if (port_time_wanted == PORT_TIME_RARE && !port_time_is_rare(part))
+	if (port_time_wanted == PORT_TIME_RARE && part != PORT_TIME_GAME && !port_time_is_rare(part))
 		part = PORT_TIME_UNTIMED;
 	else
 	{
@@ -310,6 +334,43 @@ static void port_time_waits(struct port_game_waits *out, struct port_game_waits 
 	*at_frame = all;
 }
 
+void port_time_queue_swap(void)
+{
+	if (port_time_asked() && port_time_on_game_thread())
+	{
+		port_time_look(&port_time_game);
+		port_time_swap.queued = 1;
+	}
+}
+
+/* Sample the game at its own boundary, even if the last draw has yet to
+   start. Sampling after the drain would include the next tick's processor
+   time, file waits and possibly another call to port_blank_wait. */
+static void port_time_sample_game(void)
+{
+	static struct port_game_waits waits_at_frame;
+	port_time_sample.cpu = port_time_worked();
+	if (port_slow_wanted())
+	{
+		port_time_sample.worked = port_time_worked_outside + port_time_sample.cpu - port_time_last_worked;
+		port_time_last_worked = port_time_sample.cpu;
+		port_time_worked_outside = 0;
+		port_time_waits(&port_time_sample.waits, &waits_at_frame);
+		port_time_sample.held = port_time_blank_waits > 1 ? port_time_blank_waits - 1 : 0;
+	}
+	port_time_blank_waits = 0;
+}
+
+void port_time_paced(void)
+{
+	if (!port_time_swap.queued)
+		return;
+	port_time_look(&port_time_game);
+	port_time_swap.game_at_pace = port_time_swap.ns[PORT_TIME_GAME];
+	port_time_swap.pace_at_pace = port_time_swap.ns[PORT_TIME_PACE];
+	port_time_sample_game();
+}
+
 /* One frame's times and counts, plus the running totals to carry into the next frame. */
 struct port_frame_time
 {
@@ -344,21 +405,16 @@ static void port_time_measure_frame(uint64_t now, struct port_frame_time *frame)
    Add what they need besides the parts: the thread's processor time and its waits for another thread. */
 static void port_time_report_frame(uint64_t now, struct port_frame_time const *frame)
 {
-	static struct port_game_waits waits_at_frame;
 	struct port_slow_frame slow;
 	int i;
-	uint64_t const worked = port_time_worked();
 	memset(&slow, 0, sizeof(slow));
 	slow.frame_ns = frame->frame_ns;
 	memcpy(slow.ns, frame->ns, sizeof(slow.ns));
 	for (i = 0; i < PORT_TIME_PARTS; i++)
 		slow.beside_ns[i] = port_time_all.beside_ns[i] - port_time_at_frame.beside_ns[i];
-	port_time_worked_outside += worked - port_time_last_worked;
-	port_time_last_worked = worked;
-	slow.worked_ns = worked ? port_time_worked_outside : frame->frame_ns;
-	port_time_worked_outside = 0;
-	port_time_waits(&slow.waits, &waits_at_frame);
-	slow.held = port_time_blank_waits > 1 ? port_time_blank_waits - 1 : 0;
+	slow.worked_ns = port_time_sample.cpu ? port_time_sample.worked : frame->frame_ns;
+	slow.waits = port_time_sample.waits;
+	slow.held = port_time_sample.held;
 	slow.second = (unsigned long)((now - port_time_first) / 1000000000u);
 	slow.draws = frame->draws;
 	slow.triangles = frame->triangles;
@@ -394,12 +450,12 @@ static void port_time_open_file(void)
 	}
 }
 
-/* Write the presenting thread's processor time since the last row in microseconds.
+/* Write the game thread's processor time since the last row in microseconds.
    The first row counts from the thread's start. The value is 0 where the host has no such clock. */
 static void port_time_write_cpu(void)
 {
 	static unsigned long long last;
-	unsigned long long const now = port_time_worked() / 1000;
+	unsigned long long const now = port_time_sample.cpu / 1000;
 	fprintf(port_time_file, "\t%llu", now - last);
 	last = now;
 }
@@ -422,15 +478,27 @@ static void port_time_write_row(struct port_frame_time const *frame)
 /* Finish the frame after the pace wait and keep the totals for the next frame. */
 void port_time_frame(void)
 {
-	uint64_t now;
+	uint64_t now, game = 0, pace = 0;
 	struct port_frame_time frame;
 	if (!port_time_asked() || !port_time_on_game_thread())
 		return;
 	now = port_time_look(&port_time_game);
-	port_time_measure_frame(now, &frame);
+	if (port_time_swap.queued)
+	{
+		int i;
+		game = port_time_swap.ns[PORT_TIME_GAME] - port_time_swap.game_at_pace;
+		pace = port_time_swap.ns[PORT_TIME_PACE] - port_time_swap.pace_at_pace;
+		for (i = 0; i < PORT_TIME_PARTS; i++)
+			port_time_all.ns[i] += port_time_swap.ns[i];
+		port_time_all.ns[PORT_TIME_GAME] -= game;
+		port_time_all.ns[PORT_TIME_PACE] -= pace;
+		memset(&port_time_swap, 0, sizeof(port_time_swap));
+	}
+	else
+		port_time_sample_game();
+	port_time_measure_frame(now - game - pace, &frame);
 	if (port_slow_wanted())
 		port_time_report_frame(now, &frame);
-	port_time_blank_waits = 0;
 	if (!port_time_file_asked)
 		port_time_open_file();
 	if (port_time_file)
@@ -438,6 +506,8 @@ void port_time_frame(void)
 	port_time_at_frame = port_time_all;
 	port_time_at_frame.draws = frame.total_draws;
 	port_time_at_frame.triangles = frame.total_triangles;
+	port_time_all.ns[PORT_TIME_GAME] += game;
+	port_time_all.ns[PORT_TIME_PACE] += pace;
 }
 
 /* the backend's recording, counted on any thread (it records under its

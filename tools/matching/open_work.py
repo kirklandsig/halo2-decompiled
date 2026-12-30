@@ -15,9 +15,10 @@ if not __package__:
 
 from inventory import read_rows
 from matching.drafts import disabled_addresses
-from matching.ready import claim_rows, covers, read_claims_file, ready, merge_spans
+from matching.ready import claim_rows, covers, merge_spans, read_claims_file, ready, without_claims
 from xbe import FUNCTIONS_CSV
 
+MAX_CLAIM_SPAN = 0x2000
 REPO_CLAIMS = 'https://github.com/kirklandsig/halo2-decompiled/issues/9'
 
 
@@ -54,9 +55,9 @@ def claim_text(rows, entry):
     """Format an open_files entry for a draft pull request.
 
     Claim the range from the first to the last function start if they
-    are at most 0x2000 bytes apart. Otherwise list unmatched starts only."""
+    are at most MAX_CLAIM_SPAN bytes apart. Otherwise list unmatched starts only."""
     src, vas = entry[0], entry[1]
-    if vas[-1] - vas[0] <= 0x2000:
+    if vas[-1] - vas[0] <= MAX_CLAIM_SPAN:
         return f'Retail range claimed: `0x{vas[0]:x}`-`0x{vas[-1]:x}` ({src})'
     unmatched = [va for va in vas if rows[va]['status'] != 'matched']
     return 'Retail range claimed: ' + ', '.join(f'`0x{va:x}`' for va in unmatched) + f' (the unmatched functions of {src})'
@@ -88,9 +89,9 @@ def main():
     if files:
         print('\nTo claim the first, open a draft pull request whose description says:\n  ' + claim_text(rows, files[0]))
 
-    fresh = [r for r in ready(rows, disabled=disabled) if not covers(claimed, int(r['va'], 16))]
+    fresh = without_claims(ready(rows, disabled=disabled), claimed)
     print(f'\nNot decompiled yet, every callee done: {len(fresh)} functions outside every person\'s claim.')
-    print('Smallest first: va, size, calls. Claim one, or a range of up to 0x2000 bytes around it.')
+    print(f'Smallest first: va, size, calls. Claim one, or a range of up to {MAX_CLAIM_SPAN:#x} bytes around it.')
     for r in fresh[:args.count]:
         print(f'  {r["va"]} {r["size"]:>5}  {r["calls"] or "-"}')
     print(f'\nCheck the open pull requests too, and record your claim on {REPO_CLAIMS}.')

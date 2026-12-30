@@ -3,7 +3,8 @@
 The session browser shares one list of games among its callers. A system link search
 gets game descriptions in replies on the local network. An online search gets them
 later by asking each host directly. The [port](../../port/README.md) supports system
-link but has no online service.
+link but has no online service. After a reply, follow [the request to join](joining_games.md)
+and [the map checks in the lobby](../../src/network/README.md#do-both-machines-have-the-same-map).
 
 When the caller count is zero, `session_search_open` takes the capacity, allocator and choice
 of online or system link search from its caller. Only a successful open increments the count.

@@ -1,39 +1,43 @@
-name: I tried the PC port
-description: Tell us how the test build ran on your PC, good or bad.
+name: I tried the native port
+description: Tell us how the game ran on Windows, Linux, Android or a Mac.
 title: "Port test: "
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you for trying it. Every report helps, also "it just works". Leave out what you don't know.
-        Please attach no game files, and no part of them.
+        A successful run helps too. Leave out details you don't know.
+        Never attach game files or parts of them.
   - type: input
     id: build
     attributes:
-      label: Which build
-      description: The name of the ZIP file, or the commit you built from.
-      placeholder: halo2-port-windows-2026-12-23.zip
+      label: Which build did you try?
+      description: Give the download name, release tag or commit you built from.
     validations:
       required: true
   - type: textarea
     id: happened
     attributes:
-      label: What happened
-      description: How far you came, what was wrong and when. For a fault, what you did just before it.
+      label: What happened?
+      description: How far did you get? If something went wrong, what steps led to it? What did you expect?
     validations:
       required: true
   - type: textarea
     id: worked
     attributes:
-      label: What worked
-      description: For example menus, a level, a checkpoint, sound, a controller, full screen, split screen, System Link.
+      label: What worked?
+      description: Examples include menus, checkpoints, sound, controllers, split screen and system link.
   - type: textarea
     id: pc
     attributes:
-      label: Your PC
-      description: Windows version or Linux distribution, graphics card, processor and memory.
+      label: Your system
+      description: Give the device model, operating system and version, processor, graphics chip and memory if known.
   - type: textarea
     id: logs
     attributes:
-      label: Logs
-      description: Drop log.txt and pc-check.txt here, both beside play.cmd. They can hold the names of folders on your PC, so look through them first.
+      label: Optional report
+      description: |
+        In a packaged build, run `make-report.cmd` on Windows or `sh make-report.sh` on Linux.
+        Attach the resulting `report.txt`.
+        On Android, tap Share report before changing settings or starting another game.
+        On a Mac, describe any error message here.
+        Check for private details first. Leave out raw logs.

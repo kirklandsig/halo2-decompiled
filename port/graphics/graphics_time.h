@@ -7,7 +7,7 @@
    Outside all timed parts, the game thread's time counts toward the game.
    The second thread runs the device's calls beside the game
    (graphics_second.h). Its time outside timed parts does not count.
-   port_time_frame() ends a frame after D3DDevice_Swap's pace wait. */
+   port_time_frame() reports the frame once the pace wait and the swap are both over. */
 #ifndef PORT_GRAPHICS_TIME_H
 #define PORT_GRAPHICS_TIME_H
 
@@ -76,6 +76,11 @@ void port_time_pass(uint64_t framebuffer);
 void port_time_count(int what);
 void port_time_enter(int part);
 void port_time_leave(void);
+/* The game calls these around publication and pacing of a queued swap.
+   port_time_frame follows when the device is back, or directly after
+   pacing if there is no second thread. */
+void port_time_queue_swap(void);
+void port_time_paced(void);
 void port_time_frame(void);
 /* the second thread says that it is that one: its parts are timed too */
 void port_time_second_thread(void);

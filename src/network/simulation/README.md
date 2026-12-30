@@ -1,22 +1,35 @@
 # Keeping the machines of one game in step
 
-In synchronous play the host sends input for each tick. It omits the flag to run the tick, so the client stalls
-(see "Game types of your own" in [original faults](../../../docs/notes/original_faults.md)).
-[`game_variant_get_simulation_kind`](../session_states.cpp) selects distributed play for all seven multiplayer types. The host sends changes.
+For a System Link match, [`game_variant_get_simulation_kind`](../session_states.cpp) selects distributed play for all seven multiplayer types.
+The host decides what happens and sends changes. The client runs its own ticks while it waits.
 An entity is something that the machines of a distributed game keep alike, such as a vehicle or the score.
 An event happens once, such as a shot. A view is the record of one other machine: a client has one of the host, the host one of each client.
+
+In synchronous play the host sends input for each tick. It omits the flag to run the tick, so the client stalls
+(see "Game types of your own" in [original faults](../../../docs/notes/original_faults.md)).
+
+## From a frame to a tick in solo play
+
+The simulation supplies the controls for each [tick](../../main/README.md), even with one machine.
+Once per frame [`simulation_world_submit_local_actions`](simulation_world_and_updates.cpp) hands the
+[player's action](../../players/README.md#how-it-works) to [`simulation_controller_set_action`](simulation_event_queue.cpp).
+It packs the action into bits and unpacks it again. This gives local input the same precision as input sent over the network.
+
+For each running tick, [`simulation_world_collect_controls`](simulation_world_and_updates.cpp) calls
+[`simulation_controller_get_action`](simulation_controller_action.cpp) to copy the stored action into the tick.
+Two ticks in one frame can use the same action. [`player_action_update_latches`](../../players/player_lifecycle.cpp)
+counts a held button such as the grenade button as one press.
 
 ## How it works
 
 1. **The role.** At the start of a map [`simulation_world_initialize`](simulation_entity_table.cpp) sets what this machine is: alone, a host
    or a client. Every frame [`simulation_update`](simulation_world_and_updates.cpp) runs
-   [`simulation_watcher_update`](simulation_session_tracking.cpp), which follows the session's machines and changes of host.
+   [`simulation_watcher_update`](simulation_session_tracking.cpp), which follows the session's machines and
+   [changes of host](../../../docs/notes/joining_games.md#host-election).
 2. **A machine joins.** At the start, [`simulation_world_authority_update_joining`](simulation_world_and_updates.cpp)
    waits for the other machines. In the same file, `simulation_world_client_update_joining` waits for the host.
    At the [default limit of 60 seconds](../network_tuning_defaults.cpp), the host starts and a client still waiting disconnects.
-   `simulation_world_advance_view_join` brings one machine up to date. In a synchronous game under way,
-   it gets a compressed saved game and the ticks after it
-   ([`simulation_view_start_sending_state`](simulation_remote_machine_view.cpp)). In a distributed game it gets the entities.
+   [Joining during play](#joining-during-play) brings one machine up to date while the others keep playing.
 3. **A tick begins.** [`simulation_get_next_tick_update`](simulation_world_and_updates.cpp) fills an `s_simulation_block_data` with the
    controls and the changes of players and machines. A synchronous client takes the block from its queue instead.
    If the tick number, game time or random seed differs from its own, the client marks itself out of sync.
@@ -30,14 +43,23 @@ An event happens once, such as a shot. A view is the record of one other machine
 
 - **A player jumps.** From the [button press](../../players/README.md#how-does-a-players-jump-work),
   [`simulation_control_from_player_action`](simulation_control_packets.cpp) sets `k_packet_jump`.
-  [`simulation_controller_set_action`](simulation_event_queue.cpp) queues controls for the host and, when available,
-  a local client's motion. [`simulation_write_player_control`](simulation_player_control_encoding.cpp) packs buttons,
+  [`simulation_controller_set_action`](simulation_event_queue.cpp) keeps the action for the client's own tick.
+  It also queues controls and any motion report for the host. [`simulation_controller_get_action`](simulation_controller_action.cpp)
+  lets the client jump right away. It can reuse a remote player's cached input until it expires.
+  [`simulation_write_player_control`](simulation_player_control_encoding.cpp) packs buttons,
   facing and movement. [`simulation_control_to_player_action`](simulation_control_to_action.cpp) restores the jump.
   The host [queues the controls for the other clients](simulation_event_queue.cpp) in `simulation_world_distribute_player_controls`.
-- **Changes.** The host marks fields of an entity that may have changed. Once a frame
-  [`entry_table_flush_updates`](simulation_entity_table.cpp) asks the entity's type which fields to send.
-  [`replication_table_mark`](replication_entity_table.cpp) marks those fields for every client.
+- **An object moves.** On the host [`object_set_placement`](../../objects/object_set_placement.cpp) marks position and orientation
+  separately. Once a frame [`entry_table_flush_updates`](simulation_entity_table.cpp) asks what changed.
+  [`simulation_object_collect_changes`](simulation_object_changes.cpp) compares the marked fields with the saved state.
+  [`replication_table_mark`](replication_entity_table.cpp) marks the changes for each client.
+- **On the wire.** [`replication_entity_write_update`](replication_entity_messages.cpp) writes the update code and
+  [entity identifier](simulation_entity_identifier.cpp). [`simulation_object_write_update`](simulation_objects.cpp)
+  writes presence bits and the fields that fit. [`simulation_write_position`](simulation_position_encoding.cpp)
+  uses [16 bits per axis](../../../include/network/simulation/simulation_player_control_encoding.h) within the level section.
+  Orientation uses forward and up. Linear and angular velocity each use direction and speed. An attached object follows its parent.
 - **Events.** [`simulation_event_send_to_machines`](simulation_event_queue.cpp) queues one event for several machines.
+  For weapon fire, see [who decides whether a shot hits](#who-decides-whether-a-shot-hits).
   A client also asks the host for actions this way, such as turning a vehicle over.
 - **Packets.** [`c_replication_packet_client::write_packet`](replication_entity_channel.cpp) ranks events, entity changes and controls for one
   machine and tries the most important first. If one is too large, a smaller one can still go in the packet.
@@ -47,9 +69,44 @@ An event happens once, such as a shot. A view is the record of one other machine
 - **Arrival.** [`c_replication_packet_client::read_packet`](replication_packet_client.cpp) reads the packet. For an object,
   [`simulation_object_apply_state`](simulation_object_apply.cpp) applies the fields.
   On the host, [`simulation_player_apply_motion`](simulation_control_packets.cpp) takes the player's report of position,
-  orientation and velocities. [`simulation_object_choose_correction`](simulation_object_correction_choice.cpp) rejects
-  large position errors from a player. For its own unit the client accepts only large position corrections from the host.
-  [`simulation_object_update_smoothing`](simulation_objects.cpp) smooths the displayed motion before physics.
+  orientation and velocities. [`simulation_object_choose_correction`](simulation_object_correction_choice.cpp) rejects a player's
+  position if it differs by more than 2 world units on foot or 5 in a vehicle. The client moves its own unit to the host's
+  position only beyond 3 units on foot or 8 in a vehicle. For another player's biped, [`simulation_object_move_at_once`](simulation_object_motion.cpp)
+  can leave a move of up to one unit for [`simulation_object_update_smoothing`](simulation_objects.cpp) to blend on screen.
+
+### Who decides whether a shot hits?
+
+The host applies damage. A client can see a hit before the host decides.
+
+1. [`weapon_barrel_create_projectiles`](../../weapons/weapons.cpp) checks the barrel's `projectile_mode`.
+   In both local modes the shooter can see the projectile right away. In the other modes only the host creates it.
+2. For `_weapon_projectile_local` the trigger controls suffice. For the other modes
+   [`simulation_event_send_weapon_fire`](simulation_event_shots.cpp) can send a fire event.
+   With `_weapon_projectile_local_with_event`, the shooter can report a hit on the first move as a point relative to the part hit.
+   [`c_weapon_fire_event::apply`](weapon_fire_event.cpp) replays the shot on the receiver. It can locate the point in the
+   target's current pose so [`player_adjust_shot_direction`](../../players/aim_assist.cpp) can aim there.
+3. Follow [the collision test](../../weapons/README.md#how-does-a-bullet-hit) to
+   [`projectile_resolve_collision`](../../weapons/projectiles.cpp). A client can choose a shield effect but skips impact damage.
+   If a copy of a host projectile sticks or detonates, the client waits for the host's impact event.
+   [`simulation_object_apply_state`](simulation_object_apply.cpp) takes body and shield values from the host.
+
+### Joining during play
+
+After [the roster and settings](../README.md#joining-and-a-new-host) and [the map check](../README.md#do-both-machines-have-the-same-map),
+follow [`simulation_world_authority_update_late_joins`](simulation_world_and_updates.cpp) on the host.
+
+1. [`simulation_view_open_channel`](simulation_remote_machine_view.cpp) calls [`replication_table_attach_channel`](replication_entity_table.cpp)
+   to queue each live host entity for creation and mark the fields the new client needs.
+2. After the handshake, `simulation_world_advance_view_join` waits until the client knows every confirmed player.
+   It then enables the entity channel. In [simulation_entity_table.cpp](simulation_entity_table.cpp),
+   `write_creation` sends the type, creation data and any initial update. On the client `create` builds the local entity.
+   The [score table](game_engine_entity_definitions.cpp) starts at zero. Its rows arrive in separate updates.
+3. [`c_simulation_view::join_data_is_delivered`](simulation_remote_machine_view.cpp) waits for acknowledgment of the
+   creations each type marks `required_for_join`. Other entities can wait. The host checks the players again and
+   marks the view synchronized. [`simulation_world_client_update_joining`](simulation_world_and_updates.cpp) starts the client.
+
+Only the synchronous path sends a compressed saved game and the ticks after it
+([`simulation_view_start_sending_state`](simulation_remote_machine_view.cpp)).
 
 ## Where to start
 
@@ -59,9 +116,7 @@ An event happens once, such as a shot. A view is the record of one other machine
 - For a surface that breaks, start at [`simulation_event_send_surface_damage`](simulation_event_senders.cpp).
   [simulation_damage_events_apply.cpp](simulation_damage_events_apply.cpp) receives the event. The note on
   [shattering](../../../docs/notes/shattering.md) explains how the game plays the effects.
-- [simulation_objects.cpp](simulation_objects.cpp) shows which parts of an object travel, and in how many bits.
-- [simulation_controller_action.cpp](simulation_controller_action.cpp) checks the age of a cached action. For sending see [simulation_event_queue.cpp](simulation_event_queue.cpp).
-- [network](../README.md) has the sessions and connections below all this.
+- For sessions and connections see [network](../README.md). Follow [a variant from the lobby](../../game_rules/README.md#from-the-menu-to-the-match).
 
 ## The files
 

@@ -495,8 +495,8 @@ def several(args, packs):
                 LEAVE + SPLIT_SCREEN + LOOK_AT_LIST.format(row=5) + CHOOSE.format(row=5) + START +
                 PLAY.format(ticks=300, last=4) + LEAVE + LAST, picture_at="the list's picture")
     found = play(args, [copy]) + played_several(copy, packs, 1, 4)
-    found += says(copy, "2 found with 7 maps, 7 of them good.", "(5 records and 0 bytes)", "(2 records and 0 bytes)",
-                  ROWS % (LISTED + 7))
+    found += says(copy, "2 found with 7 maps, 7 of them good.", "(space for 5 records and 0 extra bytes)",
+                  "(space for 2 records and 0 extra bytes)", ROWS % (LISTED + 7))
     color = several_color(4)
     return found + wrong_unless(shows(copy.picture, (color >> 16, color >> 8 & 255, color & 255)),
                                 "several: the list lacks the fifth map's own picture")
@@ -509,8 +509,9 @@ def several_reported(args, packs):
     copy = Copy(args, packs, "several-reported", MENU + SPLIT_SCREEN + CHOOSE.format(row=2) + START +
                 PLAY.format(ticks=300, last=4) + CHOOSE.format(row=5) + START + PLAY.format(ticks=300, last=4) + LEAVE + LAST)
     return play(args, [copy]) + played_several(copy, packs, 1, 4) + says(
-        copy, "1 found with 5 maps, 5 of them good.", "patch_v3.lvl has 926728 bytes", "type 3, kind 3, sum wrong",
-        ROWS % (LISTED + 5), *("makes the record of map %d. From its name on" % (FIRST_ID + number) for number in range(1, 5)))
+        copy, "1 found with 5 maps, 5 of them good.", "patch_v3.lvl has 926728 bytes", "No matching checksum (type 3, kind 3)",
+        ROWS % (LISTED + 5),
+        *("Used the map file for the menu entry (map %d). Compared menu data" % (FIRST_ID + number) for number in range(1, 5)))
 
 
 def several_faults(args, packs):
@@ -524,8 +525,8 @@ def several_faults(args, packs):
                 PLAY.format(ticks=60, last=4) + CHOOSE.format(row=4) + START + PLAY.format(ticks=60, last=4))
     return play(args, [copy]) + played_several(copy, packs, 1, 4) + says(
         copy, "3 found with 5 maps, 5 of them good. Something is wrong with 2 of the packs", ROWS % (LISTED + 5),
-        "byte 0: 22 bytes are no record: type 2,", "byte 185340: 185340 bytes are no record: type 2, kind 1, sum wrong",
-        "byte 185340: 85340 bytes are no record: type 2, kind 1, too short", "the map has no number there. Left out")
+        "byte 0, 22 bytes). Too short for a record (type 2,", "byte 185340, 185340 bytes). No matching checksum (type 2, kind 1)",
+        "byte 185340, 85340 bytes). Too short for a record (type 2, kind 1)", "the map number is missing or invalid. Left out")
 
 
 def replaced(args, packs):
@@ -573,11 +574,11 @@ def faulty(args, packs):
     copy = Copy(args, packs, "faults", script)
     return play(args, [copy]) + played(copy, 1, pack_path(8), given_up=1) + says(
         copy, "10 found with 8 maps, 3 of them good. The menu hides 1 until", ROWS % (LISTED + 7),
-        "Something is wrong with 2 of the packs", "and is cut short: it should have", "Its file is not in the folder.",
-        "there is no patch.lvl and no patch_v3.lvl in it", "another build of the game", " than the one here",
-        "version 9 where this game takes 8", "185340 bytes are no record: type 2, kind 1, sum wrong",
+        "Something is wrong with 2 of the packs", "(incomplete, expected", "The listed map file is missing from this folder.",
+        "no patch.lvl or patch_v3.lvl found", "Made for a different build of the game", " than your copy.",
+        "Map version 9 (expected 8)", "185340 bytes). No matching checksum (type 2, kind 1)",
         "the map of a map pack is missing", "the map of a map pack is cut short",
-        "the map of a map pack is no map file of this game, or a damaged one", "the map of a map pack is damaged",
+        "the map of a map pack has an invalid map header", "the map of a map pack is damaged",
         "the map of a map pack was made for other shared map files")
 
 

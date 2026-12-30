@@ -36,7 +36,7 @@ struct test_moment
 extern "C" int __cdecl TEST_CLOCK_CALL(__real_)(int clock, test_moment *now);
 extern "C" int __cdecl TEST_CLOCK_SLEEP(__real_)(const test_moment *wait, test_moment *left);
 
-enum { TEST_CLOCK_STEADY = 1, TEST_CLOCK_THREADS = 4, TEST_CLOCK_STEP_MS = 5, TEST_CLOCK_MAX_WAIT_MS = 1000000000 };
+enum { TEST_CLOCK_STEADY = 1, TEST_CLOCK_THREADS = 8, TEST_CLOCK_STEP_MS = 5, TEST_CLOCK_MAX_WAIT_MS = 1000000000 };
 
 /* g_test_clock is the test's time in milliseconds since the host time
    saved in g_test_clock_from. It starts at 1. Zero means the host still
@@ -83,10 +83,15 @@ static int test_clock_sleepers()
 	return count;
 }
 
+static int test_clock_expected()
+{
+	return g_test_clock_threads + (g_test_clock_others ? g_test_clock_others() : 0);
+}
+
 /* whether a thread that is expected to sleep does not, or not past the current test time */
 static bool test_clock_awaits()
 {
-	return test_clock_sleepers() < g_test_clock_threads + (g_test_clock_others ? g_test_clock_others() : 0);
+	return test_clock_sleepers() < test_clock_expected();
 }
 
 /* Return the host's steady clock reading in nanoseconds. Use elapsed time
@@ -111,6 +116,7 @@ static void test_clock_settle()
 		if (!test_clock_awaits())
 			return;
 	} while (test_clock_host_ns() < until);
+	printf("NOTE  at %ld ms on the test clock %d threads sleep, not %d\n", test_clock_now(), test_clock_sleepers(), test_clock_expected());
 	TEST_CHECK("Sleep", "each expected thread reaches its next wait within a minute on the host clock", false);
 	g_test_clock_threads = 0;
 	g_test_clock_others = NULL;

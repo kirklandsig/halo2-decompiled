@@ -104,11 +104,11 @@ extern unsigned sound_pulse_speakers(void) __attribute__((weak));
 extern unsigned sound_alsa_speakers(void) __attribute__((weak));
 static const struct output_entry outputs[] = {
     {"pulse", &sound_pulse_host, sound_pulse_open, sound_pulse_speakers,
-     "sound: PulseAudio unavailable, using silence. Set HALO2_PORT_SOUND_OUTPUT to auto, and install its 32-bit library: "
-     "check-pc.sh names the package\n"},
+     "sound: PulseAudio unavailable, using silence. Set HALO2_PORT_SOUND_OUTPUT to auto or install the version of "
+     "libpulse.so.0 that matches this build of the game.\n"},
     {"alsa", &sound_alsa_host, sound_alsa_open, sound_alsa_speakers,
-     "sound: ALSA unavailable, using silence. Set HALO2_PORT_SOUND_OUTPUT to auto, and install its 32-bit library: "
-     "check-pc.sh names the package\n"},
+     "sound: ALSA unavailable, using silence. Set HALO2_PORT_SOUND_OUTPUT to auto or install the version of "
+     "libasound.so.2 that matches this build of the game.\n"},
 };
 #endif
 

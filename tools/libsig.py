@@ -9,9 +9,9 @@ inventory.py identifies the D3D section by name.
 
     python tools/libsig.py <xdk lib dir> <default.xbe>   count the hits
 """
+import argparse
 import os
 import struct
-import sys
 from dataclasses import dataclass
 
 COFF_LIBRARIES = ('libcmt', 'libcpmt', 'xapilib', 'dsound', 'xonlines', 'xvoice', 'xnet', 'd3dx8')
@@ -41,7 +41,7 @@ def archive_members(data):
         body = data[header_at + 60:header_at + 60 + size]
         if name == '//':
             longnames = body
-        elif name != '/':
+        elif name != '/':  # COFF uses '/' for the archive's linker symbol tables.
             if name.startswith('/') and name[1:].isdigit():
                 k = int(name[1:])
                 name = longnames[k:longnames.index(b'\0', k)].decode('latin-1')
@@ -176,10 +176,9 @@ def find_in_dir(lib_dir, text, text_va):
     for shift in range(4):
         whole = (len(text) - shift) // 4 * 4
         for k, (dword,) in enumerate(struct.iter_unpack('<I', text[shift:shift + whole])):
-            for entry in index.get(dword, ()):
-                places = entry[3]
-                at = shift + 4 * k - entry[2]
-                if len(places) < 2 and at >= 0 and _equal(entry[1], text, at):
+            for _, sig, offset, places in index.get(dword, ()):
+                at = shift + 4 * k - offset
+                if len(places) < 2 and at >= 0 and _equal(sig, text, at):
                     places.append(at)
     hits = {}
     for rank, sig, _, places in (e for entries in index.values() for e in entries):
@@ -192,11 +191,14 @@ def main():
     from collections import Counter
 
     from xbe import load
-    if len(sys.argv) != 3:
-        sys.exit('usage: python tools/libsig.py <xdk lib dir> <default.xbe>')
-    image = load(sys.argv[2])
+
+    ap = argparse.ArgumentParser(description='Count functions in the retail XBE that match each Xbox SDK library.')
+    ap.add_argument('lib_dir', help="the SDK's lib folder")
+    ap.add_argument('xbe', help='path to the retail Xbox executable')
+    args = ap.parse_args()
+    image = load(args.xbe)
     text = image.section('.text')
-    hits = Counter(s.library for s in find_in_dir(sys.argv[1], image.section_bytes(text), text.va).values())
+    hits = Counter(s.library for s in find_in_dir(args.lib_dir, image.section_bytes(text), text.va).values())
     for library in COFF_LIBRARIES:
         print(f'{library:<10} {hits[library]} functions')
 

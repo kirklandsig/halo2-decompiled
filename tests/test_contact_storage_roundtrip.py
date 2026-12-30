@@ -12,12 +12,25 @@ import pytest
 pytest.importorskip('unicorn')
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_ESP
 from test_solver_rows import HEAP, STOP, solver_images  # noqa: F401
-from test_constraint_families import address, put, words, execute, return_from_hook
+from test_constraint_families import ARRAY_BLOCK_TAG, address, put, words, execute, return_from_hook
 from test_contact_lifecycle import normalize_table, clobber
 
 OBJECT, OWNER, ALLOCATOR = HEAP + 0x1000, HEAP + 0x3000, HEAP + 0x4000
 OWNER_TABLE, MEMORY_TABLE, OUTPUT = HEAP + 0x5000, HEAP + 0x5100, HEAP + 0x6000
 ALLOCATE, RELEASE, ADD, REMOVE = STOP + 0x100, STOP + 0x110, STOP + 0x120, STOP + 0x130
+CONSTRUCT = 0x31c000
+ADD_POINT = 0x31be80
+REMOVE_POINT = 0x31bc90
+DESTROY = 0x315510
+NAMES = {
+    CONSTRUCT: 'c_physlib_default_contact_constraint::c_physlib_default_contact_constraint',
+    ADD_POINT: 's_physlib_contact_constraint_prefix::add',
+    REMOVE_POINT: 's_physlib_contact_constraint_prefix::remove',
+    DESTROY: 'c_physlib_contact_constraint::~c_physlib_contact_constraint',
+}
+PROPERTIES_SIZE_OFFSET = 0x94
+SIZE_AND_FLAGS_OFFSET = 4
+CONTACT_CONSTRAINT_SIZE = 0x110
 
 
 def contact_memory_hooks(calls, expected_allocator=None):
@@ -31,7 +44,7 @@ def contact_memory_hooks(calls, expected_allocator=None):
     def allocate(machine, va, size, user):
         nonlocal cursor
         length, tag = words(machine, machine.reg_read(UC_X86_REG_ESP) + 4, 2)
-        assert tag == 0x12
+        assert tag == ARRAY_BLOCK_TAG
         if expected_allocator is not None:
             assert machine.reg_read(UC_X86_REG_ECX) == expected_allocator
         block = cursor
@@ -50,7 +63,7 @@ def contact_memory_hooks(calls, expected_allocator=None):
     return [(ALLOCATE, allocate), (RELEASE, release)]
 
 
-def exercise_storage(uc, original, symbols, names, data, seed, count):
+def exercise_storage(uc, original, symbols, data, seed, count):
     uc.mem_write(0x480118 if original else address(symbols, 'g_physlib_memory_allocator'), struct.pack('<I', ALLOCATOR))
     heap = data
     calls, snapshots, active = [], [], []
@@ -71,9 +84,9 @@ def exercise_storage(uc, original, symbols, names, data, seed, count):
         Normalize vtables only in the snapshot saved for comparison.
         """
         nonlocal heap
-        heap = bytearray(execute(uc, va if original else address(symbols, names[va]), heap, args, OBJECT, hooks))
+        heap = bytearray(execute(uc, va if original else address(symbols, NAMES[va]), heap, args, OBJECT, hooks))
         normalized = bytearray(heap)
-        if va == 0x315510:
+        if va == DESTROY:
             tables = [(0, 'c_sized_reference', 0x452c30), (8, 's_physlib_constraint_interface', 0x415340)]
         else:
             tables = [(0, 'c_physlib_default_contact_constraint', 0x4153c8), (8, 'c_physlib_default_contact_constraint', 0x4153b8)]
@@ -82,7 +95,7 @@ def exercise_storage(uc, original, symbols, names, data, seed, count):
         snapshots.append(normalized)
 
     def add_contact(index):
-        run(0x31be80, [OUTPUT, OUTPUT + 4])
+        run(ADD_POINT, [OUTPUT, OUTPUT + 4])
         contact_id = uc.reg_read(UC_X86_REG_EAX)
         assert contact_id not in active
         active.append(contact_id)
@@ -92,20 +105,20 @@ def exercise_storage(uc, original, symbols, names, data, seed, count):
         heap[point - HEAP:point - HEAP + 32] = payload
         heap[prop - HEAP + 8:prop - HEAP + 24] = payload[:16]
 
-    run(0x31c000, [])
+    run(CONSTRUCT, [])
     put(heap, OBJECT + 0x14, 'I', OWNER)
     for index in range(count):
         add_contact(index)
     for _ in range(min(3, len(active))):
         index = (seed + len(active) // 2) % len(active)
-        run(0x31bc90, [active.pop(index)])
+        run(REMOVE_POINT, [active.pop(index)])
     for index in range(count, count + 3):
         add_contact(index)
     while active:
         index = (seed * 7 + len(active) // 2) % len(active)
-        run(0x31bc90, [active.pop(index)])
-    assert struct.unpack_from('<I', heap, OBJECT - HEAP + 0x94)[0] == 0
-    run(0x315510, [])
+        run(REMOVE_POINT, [active.pop(index)])
+    assert struct.unpack_from('<I', heap, OBJECT - HEAP + PROPERTIES_SIZE_OFFSET)[0] == 0
+    run(DESTROY, [])
     # Every owned allocation, including replacements, is released once.
     allocated = sorted((call[1], call[2], call[3]) for call in calls if call[0] == 'allocate')
     released = sorted(call[1:] for call in calls if call[0] == 'release')
@@ -115,13 +128,10 @@ def exercise_storage(uc, original, symbols, names, data, seed, count):
 
 def test_contact_storage_growth_and_reuse(solver_images):
     retail, compiled, symbols = solver_images
-    names = {0x31c000: 'c_physlib_default_contact_constraint::c_physlib_default_contact_constraint',
-             0x31be80: 's_physlib_contact_constraint_prefix::add',
-             0x31bc90: 's_physlib_contact_constraint_prefix::remove',
-             0x315510: 'c_physlib_contact_constraint::~c_physlib_contact_constraint'}
     for seed in range(64):
         data = bytearray(random.Random(seed + 4000).randbytes(65536))
-        put(data, OBJECT + 4, 'H', 0x110)
+        # Leave bit 15 clear so destruction skips the name registry.
+        put(data, OBJECT + SIZE_AND_FLAGS_OFFSET, 'H', CONTACT_CONSTRAINT_SIZE)
         put(data, OWNER, 'I', OWNER_TABLE)
         put(data, OWNER_TABLE + 8, 'II', ADD, REMOVE)
         put(data, ALLOCATOR, 'I', MEMORY_TABLE)
@@ -130,5 +140,5 @@ def test_contact_storage_growth_and_reuse(solver_images):
         count = [0, 1, 4, 8, 9, 12, 17, 24][seed % 8]
         results = []
         for uc, original in [(retail, True), (compiled, False)]:
-            results.append(exercise_storage(uc, original, symbols, names, data, seed, count))
+            results.append(exercise_storage(uc, original, symbols, data, seed, count))
         assert results[0] == results[1], seed

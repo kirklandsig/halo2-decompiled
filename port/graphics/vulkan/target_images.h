@@ -260,8 +260,8 @@ DWORD port_vulkan_depth_word(float fraction)
 	return steps >= (double)PORT_DEPTH_MAX ? PORT_DEPTH_MAX : (DWORD)steps;
 }
 
-/* For the lighter path's w test, store the reciprocal of the depth.
-   Zero maps to 1 and the farthest depth maps to 0 (graphics_vulkan.h). */
+/* Match port_light_depth and the w corners in light_corners.h. Words 0 and 1
+   share the nearest depth. The largest word and everything beyond it share 0. */
 float port_vulkan_depth_over(DWORD depth)
 {
 	depth &= PORT_DEPTH_MAX;

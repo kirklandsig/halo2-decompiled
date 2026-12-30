@@ -109,21 +109,24 @@ The graphics tests include the random vertex programs from
 `port/graphics/host/program_test.c`. They use `HALO2_PORT_VERTEX_CODE=check`
 to compare each block with the loops and check that generated code ran.
 The drawing tests use four raster threads as in `port/graphics/test.py`.
-The `link` check starts the game for a minute on a fresh empty drive and saves the frame
-and its notes beside the log as `link-start.bmp` and `link-start.bmp.txt`.
+The `link` check starts the game on a fresh empty drive. It waits up to 1,200 seconds
+for frame 30 and the messages about missing map files. It saves the picture and its
+notes beside the log as `link-start.bmp` and `link-start.bmp.txt`.
 
 To try the plain program without game files or devices, leave the drive empty
 and run without sound or a window. Expect messages about missing files and the
 disc error picture in `build/port/arm64/run/frame.bmp`. The game keeps drawing
-it until `timeout` ends the run after 60 seconds. Status 124 is expected.
+it until `timeout` ends this manual run after 60 seconds. Status 124 is expected.
+The first line picks one CPU the current process is allowed to use.
 
+    cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
     root="$PWD/build/port/arm64/run"
     mkdir -p "$root/d" "$root/input"
     env -i PATH="$PATH" HOME="$root" HALO2_PORT_ROOT="$root" \
         HALO2_PORT_DRIVE_D="$root/d" HALO2_PORT_INPUT_DIR="$root/input" \
         HALO2_PORT_FRAME_FILE="$root/frame.bmp" HALO2_PORT_WINDOW=0 \
         HALO2_PORT_GRAPHICS=software SDL_VIDEODRIVER=dummy \
-        timeout -k 3 60 taskset -c 0 qemu-aarch64 -L /usr/aarch64-linux-gnu build/port/arm64/game-arm.elf
+        timeout -k 3 60 taskset -c "$cpu" qemu-aarch64 -L /usr/aarch64-linux-gnu build/port/arm64/game-arm.elf
 
 ## A position-independent start on 64-bit Linux
 

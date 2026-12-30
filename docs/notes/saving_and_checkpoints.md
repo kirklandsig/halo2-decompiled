@@ -1,10 +1,61 @@
 # Saving and checkpoints
 
-The game keeps everything that a checkpoint has to bring back in one block of memory. A checkpoint
-writes this block to a file on the disk. After a death the game reads the block back in. The script
-of a level usually asks the game to wait for a safe moment to save. When a player quits a solo
-campaign, the game saves the last checkpoint in the player's profile, or the current state if
-there is no usable checkpoint.
+The game writes [one block of memory](#what-a-checkpoint-keeps) to disk for each checkpoint.
+After a death the game reads it back. A level script usually asks the game to wait for a safe moment to save.
+On quitting a solo campaign, the game saves the last checkpoint beside the player's profile.
+Without a usable checkpoint it saves the current state.
+
+## Reading a save
+
+Close the game. Read a copy of the [port's files](../../port/docs/saves.md) in little-endian order.
+Offsets start at zero. For the first three files, [check the 20 bytes](../../port/runtime/docs/saves.md#checking-a-copy)
+just after the record. Checkpoints have no signature.
+
+| Example path under the drives' folder | Record bytes | Usual file bytes |
+| --- | ---: | ---: |
+| `u/00000001/profile` | [Profile](#profiles-and-game-variants), 480 | 500 |
+| `u/00000002/slayer` | [Variant](#profiles-and-game-variants), 304 | 324 |
+| `u/00000001/auxilary.bin` | [Solo campaign](#going-on-another-day), `0x3fe000` | `0x3fe014` |
+| `n/savegame0.bin` or `n/savegame1.bin` | [Checkpoint](#the-two-checkpoint-copies), `0x3fe000` | `0x40b000` |
+
+Try [reading the game type in C](#read-a-game-type-in-c) or [finding a player's position](#where-the-player-stands).
+
+## What a checkpoint keeps
+
+A checkpoint and a saved campaign start with the same [`s_saved_state_header`](../../include/saves/game_state_memory.h).
+Its `0x1288` bytes count toward `k_game_state_size`. The map name starts at 8 (up to 256 bytes).
+The [menu](../../include/menus_and_screens/settings_and_options_screens.h) reads a 32-bit map ID at `0x148`
+and a 16-bit difficulty at `0x25a` (0 to 3, Easy through Legendary). The current map section is at `0x1248`.
+
+To find what else comes back, look for `game_state_reserve_block` and `g_game_state_allocator` at startup.
+
+| What survives | Where it gets space |
+| --- | --- |
+| Game clock and random seeds | [`game_time_globals_allocate`](../../src/main/game_time.cpp) and [`random_initialize`](../../src/base/math/random_numbers.cpp) |
+| Players and objects, including the units they control | [`players_allocate_state`](../../src/players/player_lifecycle.cpp) and [`objects_system_create`](../../src/objects/object_lifecycle.cpp) |
+| AI actors | [`actor_storage_initialize`](../../src/ai/ai.cpp) |
+| Script threads, including unfinished calls, and global values | [`hs_scheduler_init`](../../src/scripts/hs_scheduler.cpp) |
+
+[`game_state_header_fits_build`](../../src/saves/game_state_memory.cpp) checks the version, base address
+and a CRC of allocation sizes in order. The CRC checks the layout. It cannot detect damage to a player's data.
+On a revert the game loads the matching section and [rebuilds the physics bodies](#what-a-death-does).
+Outside a cutscene, the [checkpoint sequence](#from-the-request-to-the-file) heals injured players
+before saving. Their shields keep their current charge.
+
+### Where the player stands
+
+Never dereference a saved pointer. For a 32-bit address inside the block, subtract `base_address` at offset 4
+to get a file offset. Check that the whole record fits inside the block before reading it.
+
+1. Look for [`s_record_pool`](../../include/base/data_array.h) headers named `players` and `object`.
+   Check `DATA_ARRAY_SIGNATURE` at `0x2c`, slot size and capacity (16 players, 2,048 objects).
+   Convert the `data` and `bitmap` pointers at `0x44` and `0x48` to offsets. Check both ranges.
+2. Walk occupied player slots using the bitmap. Each [player](../../include/players/player_datum.h)
+   takes `0x21c` bytes. Read `name` at `0x44` and `unit_index` at `0x2c`. A value of `NONE` means no unit.
+3. The low 16 bits of `unit_index` select a 12-byte [object header](../../include/objects/object_datum.h).
+   Check the slot is in use and its `identifier` matches the high 16 bits. Convert its `object` pointer
+   at offset 8. The three floats at `0x64` in that object give its position. If `parent_index` differs
+   from `NONE`, they are [relative to the parent node](object_positions.md#position-in-play).
 
 ## Asking for one
 
@@ -30,8 +81,9 @@ cancels it if the countdown is running.
 ## What "safe" means
 
 [`checkpoint_can_save`](../../src/saves/checkpoint_sequence.cpp) goes through this list and stops at the first
-thing that stands in the way. The save needs three good answers in a row, about a third of a second
-apart (`k_checkpoint_check_interval_seconds`). One bad answer starts the count again.
+thing that stands in the way. Before [copying the game state](#what-a-checkpoint-keeps), an ordinary save
+needs three good answers in a row, about a third of a second apart (`k_checkpoint_check_interval_seconds`).
+One bad answer starts the count again.
 
 | What holds the checkpoint back | Function |
 | --- | --- |
@@ -84,39 +136,32 @@ can make the same test with `_condition_can_save` in
 3. `main_has_pending_request` sees the request and stops the remaining ticks of this frame. The world
    stands still until the state is copied.
 4. The next frame begins in [`main_loop_run_frame`](../../src/main/main_loop_frame.cpp), which calls
-   `main_perform_checkpoint_save` and, through it,
+   [`main_perform_checkpoint_save`](../../src/main/main_requests.cpp) and, through it,
    [`game_state_write_next_copy`](../../src/saves/game_state_memory.cpp).
-5. Four callbacks get the state ready. One of them takes the bodies of the objects out of the physics
-   world. The list is `g_game_state_module_callback_table` in
-   [game_state_module_callbacks.cpp](../../src/saves/game_state_module_callbacks.cpp).
+5. Four callbacks get the state ready. The first, [`physlib_before_save_or_load`](../../src/saves/game_state_module_callbacks.cpp),
+   tries to detach the objects' physics bodies and clears the impact records.
+   See `g_game_state_module_callback_table` in the same file for the order.
 6. [`game_state_cache_write`](../../src/saves/game_state_cache.cpp) copies the block into memory that it borrows
    from the texture cache. The file is written from there while play goes on. If the cache has nothing
    to lend, the game waits for the disk and keeps only the sound going.
-7. A fifth callback puts the bodies back, and the message changes to "saved".
+7. A fifth callback, `physlib_after_save_or_load`, rebuilds the bodies. The impact records stay empty.
+   The message changes to "saved".
 8. `slot_valid` records whether the write was complete. For a background write this can
    happen after the message. If the game had to wait, it happened in step 6.
 
-The block is `k_game_state_size` bytes long, 8 KB short of 4 MB. Each part of the game takes its piece
-at startup with `game_state_reserve_block`, always in the same order. The save holds pointers into
-itself, so it fits only a game with the same version, the same pieces and the same address
-(`game_state_header_fits_build`). Its header, `s_saved_state_header`, also names the map, the game options and
-the part of the level that was loaded.
-
 ## The two checkpoint copies
 
-These copies serve only the loaded map. The [saved campaign](#going-on-another-day) has its own file.
-The checkpoint files are `savegame0.bin` and `savegame1.bin` on drive `n` ([where the port
-keeps them](../../port/docs/saves.md)). Each checkpoint goes into the slot opposite the
-one now selected. The game selects the new slot even if the write fails. A failed write
-leaves the other copy whole, but the next death starts the level again.
+[The cache](../../src/saves/game_state_cache.cpp) reserves more [space](#reading-a-save) than it writes.
+The selected slot and validity flags live outside the files. File size cannot tell you which copy to trust.
+Each checkpoint goes into the opposite slot. The game selects it even if the write fails.
+A failure leaves the other copy whole, but the next death starts the level again.
 
 After a death the game takes the selected copy, usually the newer one. While both slots
 have been used and neither has been retired, `game_state_count_quick_reverts` in
 [game_state_lifecycle.cpp](../../src/saves/game_state_lifecycle.cpp) counts each countdown
 that begins less than 8 seconds of play after the save. The fifth in a row retires the
-newer copy and selects the older one until the next checkpoint. So
-a checkpoint made just before certain death does not hold the player for good. A death after 8 seconds
-or more, or a new checkpoint, starts the count again.
+newer copy and selects the older one so the player can escape a fatal checkpoint.
+A death after 8 seconds or more, or a new checkpoint, starts the count again.
 
 A new map forgets both copies (`game_state_map_begin`, same file).
 
@@ -135,11 +180,12 @@ In a distributed game the host runs the countdown.
   [player_lifecycle.cpp](../../src/players/player_lifecycle.cpp)).
 - At zero the game sets `main_globals.revert_pending`. The next frame goes back.
 
-[`main_perform_revert`](../../src/main/main_revert.cpp) calls `game_state_restore_selected_save`. That function
+[`main_perform_revert`](../../src/main/main_revert.cpp) calls
+[`game_state_restore_selected_save`](../../src/saves/game_state_memory.cpp). That function
 waits for a write that is still going on. It checks that the copy was written whole and fits, loads the
-right part of the level and reads the block over the running game. Callbacks then rebuild what the
-block does not hold, such as the physics bodies, the sounds and the cameras. A request that waited for
-a safe moment is dropped.
+right part of the level and reads the block over the running game.
+[Load callbacks](../../src/saves/game_state_module_callbacks.cpp) restore the physics bodies, sounds and cameras.
+The game drops any request still waiting for a safe moment.
 
 If there is no selected copy or a check before the read fails, the game sets
 `main_globals.reset_map` and starts the level again. A failed read is a different case.
@@ -150,12 +196,12 @@ After five failed attempts it requests the main menu.
 "Revert" on the pause screen sets the same request without the countdown
 (`pause_game_list_choose_revert` in [pause_game.cpp](../../src/menus_and_screens/pause_game.cpp)).
 
-A script can let the player leave a cutscene early with `hs_cutscene_allow_revert`.
+A script can [start a cutscene](../../src/scripts/README.md#how-does-a-script-start-a-scene)
+and let the player leave early with `hs_cutscene_allow_revert`.
 The confirm button then requests a return to the last checkpoint. If the script also
 calls `hs_cutscene_require_revert_check`, a pending change to the next level blocks
 the return (`main_start_player_revert` in [main_requests.cpp](../../src/main/main_requests.cpp)).
-The script can ask
-whether this tick is the one just loaded (`hs_game_is_at_loaded_tick`) and leave the scene out.
+The script can test `hs_game_is_at_loaded_tick` to skip the scene on the tick just loaded.
 
 ## Going on another day
 
@@ -163,7 +209,8 @@ When a player quits a solo campaign, [`main_perform_quit`](../../src/main/main_q
 calls [`game_state_save_to_profile`](../../src/saves/game_state_memory.cpp). It first goes
 back to the last checkpoint, so whatever came after it is lost. Without a usable checkpoint it keeps
 the game as it stands. Then it writes the whole block to `auxilary.bin` (spelled that way) in the folder
-of the player's profile. A campaign for two is not kept. Its players go back to the lobby.
+of the player's profile. In cooperative play the players return to the lobby.
+Each profile keeps level progress only. An earlier solo save stays in place.
 
 On Xbox, [`signed_file_write_work`](../../src/saves/saved_game_file_tasks.cpp) overwrites the campaign file.
 It blanks the header, writes the body, fills in the header and writes the signature last.
@@ -187,23 +234,52 @@ leaves any earlier reservation in place. Solo play needs a reservation.
 
 ## Profiles and game variants
 
-Each profile and each set of multiplayer rules has a folder of its own on the disk. Its data is one
-small file, named by its kind (`saved_game_type_get_storage_name` in
-[saved_game_storage.cpp](../../src/saves/saved_game_storage.cpp)), with a signature at the end. A variant's folder
-also has a picture for the console's own menu. A profile's also has the saved campaign.
+Each has its own folder. [`saved_game_type_get_storage_name`](../../src/saves/saved_game_storage.cpp)
+lists the [seven playable types](../../src/saves/saved_game_variant_types.cpp) (`slayer`, `oddball`, `juggernaut`,
+`koth`, `ctf`, `assault` and `territories`) and two unused types (`race` and `headhunter`).
+Read the name inside each [record](#reading-a-save) as UTF-16LE. Stop at zero or 32 code units.
 
-- A profile (`s_player_profile`, 480 bytes) has the controls, the looks, the furthest level at each
-  difficulty and the hints already shown. On finishing a level with a map ID,
-  [`game_finish`](../../src/game_rules/progress_on_game_finish.cpp) raises the stored ID
+- [`s_player_profile`](../../include/saves/player_profile_storage.h) holds appearance, hints and a name at offset 8.
+  `last_campaign_level` at `0x5c` records the last map started. Read the [state header](#what-a-checkpoint-keeps) for Resume.
+  At `0xfc`, bit 0 of [`controller_flags`](../../include/menus_and_screens/screen_widgets.h) inverts vertical look.
+  Three bytes at `0x100` give the [button layout](../../include/menus_and_screens/settings_menu_rows.h),
+  [stick layout](../../include/players/gamepad_preferences.h) and sensitivity (1 to 10).
+  At `0xec`, `furthest_levels` holds four signed 32-bit map IDs in
+  [difficulty order](../../include/main/game_loop.h) (Easy, Normal, Heroic, Legendary). `NONE` is -1.
+  At level end [`game_finish`](../../src/game_rules/progress_on_game_finish.cpp) raises the stored ID
   for that difficulty if the new one is higher and requests a profile save.
-- A variant (`s_game_variant`, 304 bytes) has the rules of a multiplayer game. On loading, every
-  setting must lie in its range. If one does not, `game_variant_validate_or_reset` in
-  [game_variant_validation.cpp](../../src/game_rules/game_variant_validation.cpp) puts the standard Slayer rules in place
-  of the whole set.
+- [`s_game_variant`](../../include/game_rules/game_variant_validation.h) has the name at 4, `engine_type`
+  at `0x44` and `score_limit` at `0x50`. The folder also holds a menu picture.
+  [`game_variant_load`](../../src/saves/saved_game_catalog.cpp) checks a copy and reports failure for invalid rules.
+  On saving, [`game_variant_validate_or_reset`](../../src/game_rules/game_variant_validation.cpp)
+  replaces invalid rules with Slayer defaults.
 - A new name means a new folder. The worker copies the saved campaign if it can open it,
   tries to delete the old folder and only then writes the main file
   ([saved_game_file_tasks.cpp](../../src/saves/saved_game_file_tasks.cpp)).
   See [how the port protects a save during a rename](../../port/runtime/docs/saves.md#saved-games).
+
+### Read a game type in C
+
+The [header](../../include/saves/saved_game_variant_types.h) numbers files, defaults and engines separately.
+Slayer is file type 1 and engine 2. Create `build/` in the repository root if needed.
+Save this example as `build/variant.c`. It reads the engine from a made-up record.
+
+```c
+#include <stdint.h>
+#include <string.h>
+#include "saved_game_variant_types.h"
+
+int main(void) {
+    uint8_t data[k_game_variant_size] = {[0x44] = 2};
+    int32_t engine;
+    memcpy(&engine, data + k_game_variant_engine_offset, sizeof engine);
+    return engine != _match_engine_slayer;
+}
+```
+
+From the repository root on x86-64 Linux, run
+`clang -std=c11 -Wno-ignored-attributes -Iinclude/saves build/variant.c -o build/variant`.
+Run `build/variant` and expect exit status 0.
 
 ## When the disk is full or a file is broken
 

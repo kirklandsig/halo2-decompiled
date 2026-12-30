@@ -7,8 +7,10 @@ each map gets its record and why some maps get none."""
 import re
 
 from map_pack_checks import (
-    FAULTS, LISTED, PATCH_MAP_ID, PATCH_MAP_PATH, RECORD, map_files, pack_lines_said, show_first_difference
+    LEFT_OUT, LISTED, NOT_SAID, NO_ENTRY, NO_OWN, NO_RECORD, RECORD, fault_line, map_files, map_position,
+    pack_lines_said, patch_v3_file_summary, record_line, show_first_difference, skipped
 )
+from report_cases import FALLBACK
 
 FORM_RUNS = [(None, {})] + [(what, {"HALO2_PORT_TEST_MODE": mode}) for mode, what in (
     ("entries", "maps without a picture of their own"), ("left out", "maps that get no record"),
@@ -24,7 +26,6 @@ FORMS = {"front": (REPORTED_ENTRY, 16), "end": (REPORTED_ENTRY, 12), "after_head
          "game": (RECORD, 12), "none": (0, None)}
 # Byte offsets in a record (map_pack_layout.h).
 PATCH_NAMES, PATCH_PICTURE = 0x114, 0xc6c
-NUMBER_OFFSET = PATCH_MAP_ID - PATCH_MAP_PATH
 FROM_NAME = RECORD - PATCH_NAMES
 WORDS = PATCH_PICTURE - PATCH_NAMES
 # map_number in map_pack_forms_test.cpp gives each test pack ten consecutive numbers.
@@ -32,14 +33,10 @@ FIRST_TEST_MAP, PACK_NUMBER_STEP = 72000, 10
 # In the default run this pack's entries have the words of the maps' own files. In all other packs with entries
 # the first letter of the name is different.
 SAME_WORDS = "c after the header"
-FACTS = " Its file has 192640 bytes, version 8, this game's build, goes with the shared files here."
-NO_RECORD = "pack {n}, map file %d: no record names it."
-OWN = " What it says of itself makes the record of map %d."
-NO_OWN = " What it says of itself makes no record: %s."
-NO_ENTRY = " Nor does patch_v3.lvl: %s."
-LEFT_OUT = " Left out."
-NO_PICTURE = "it has no picture"
-SILENT = "its scenario has no entry for the menu"
+FACTS = " File size 192640 bytes. Map version 8. Game build matches. Shared files match."
+OWN = " Used the map file for the menu entry (map %d)."
+NO_PICTURE = "the menu picture is missing or unreadable"
+SILENT = "the scenario has no usable menu entry"
 FIRST_NUMBERS = "3, 2217943569, 3, "    # the file's header and its first entry's first number
 
 # One pack each: (its folder, the form of patch_v3.lvl, its length if that is not the form's, patch.lvl: "right", "wrong" (its
@@ -59,36 +56,35 @@ ENTRIES = [
     (SAME_WORDS, "after_header", None, "wrong", "ee", None),
     ("d one header", "one", None, None, "ee", None),
     ("e one map", "end", None, None, "e", None)]
-NOT_EVEN = "its paths do not stand as far apart as records are long"
-NO_ENTRY_PATH = "no path there leads to the map's file"
-NOT_SAID = "the map's file does not say its number"
-NUMBER_AWAY = "the map number does not immediately follow the path field"
+NOT_EVEN = "the map entries have an unexpected size or spacing"
+NO_ENTRY_PATH = "no entry matches the file name"
+NUMBER_AWAY = "the map number is missing or in the wrong place"
 NOT_IN_MENU = "left out"
 LEFT_OUT_PACKS = [
     ("a uneven", "end", 556044, "right", ["p", NOT_EVEN, NOT_EVEN], NOT_IN_MENU),
     ("b longer", "end", 370896, "right", ["p", NOT_EVEN], NOT_IN_MENU),
     ("c other numbers", "front", None, "right", ["p", NUMBER_AWAY], NOT_IN_MENU),
-    ("d cut short", "end", 300000, "right", ["p", "it is not made of whole entries of one length"], "bad list"),
+    ("d cut short", "end", 300000, "right", ["p", "the list ends partway through this map's entry"], "bad list"),
     ("e name at the end", "end", 200000, "right", ["p", NO_ENTRY_PATH], NOT_IN_MENU),
-    ("f words", "after_header", None, "right", ["p", "a name or a description there has no end"], NOT_IN_MENU),
+    ("f words", "after_header", None, "right", ["p", "a name or description has no end marker"], NOT_IN_MENU),
     ("g damaged", "game", None, "right", ["p", None], "bad list"),
-    ("h silent", "end", None, None, [NOT_SAID, NOT_SAID], "no list"),
+    ("h silent", "end", None, None, [NOT_SAID, NOT_SAID], "unknown list"),
     ("i other kind", "end", None, "kind", [NOT_SAID, NOT_SAID], "unknown list")]
 
 # Reasons in the order of wrong_maps in map_pack_forms_test.cpp, grouped by the map file suffix.
-NO_SCENARIO = "it has no scenario"
+NO_SCENARIO = "the scenario is missing or unreadable"
 WRONG_MAPS = (
-    [NO_SCENARIO] +                                                               # 00
-    ["its header does not say where its data is"] * 2 +                           # 01-02
-    [NO_SCENARIO] * 3 +                                                           # 03-05
-    ["its scenario is not a multiplayer map's"] * 3 +                             # 06-08
-    [SILENT] * 3 +                                                                # 09-11
-    ["the map has no number there", "the map has no name there"] +                # 12-13
-    ["the flags there are not the game's", "a limit of teams there is above 8"] + # 14-15
-    [NO_PICTURE] * 2 +                                                            # 16-17
-    ["its picture has not the size that the menu's have"] * 2 +                   # 18-19
-    ["its picture is not whole"] +                                                # 20
-    ["its picture is in a shared map file that it does not name"] * 2             # 21-22
+    [NO_SCENARIO] +                                                                   # 00
+    ["the map header is unreadable or invalid"] * 2 +                                 # 01-02
+    [NO_SCENARIO] * 3 +                                                               # 03-05
+    ["the scenario does not identify a multiplayer map"] * 3 +                        # 06-08
+    [SILENT] * 3 +                                                                    # 09-11
+    ["the map number is missing or invalid", "the map name is missing or invalid"] +  # 12-13
+    ["the game does not recognize the map flags", "the team limit exceeds 8"] +       # 14-15
+    [NO_PICTURE] * 2 +                                                                # 16-17
+    ["the menu picture has the wrong size or format"] * 2 +                           # 18-19
+    ["the game could not read the entire menu picture"] +                             # 20
+    ["the shared file for the menu picture is unavailable"] * 2                       # 21-22
 )
 # The first thirteen files fail before the port can read a valid map number.
 WITHOUT_NUMBER = 13
@@ -118,37 +114,25 @@ def path_places(folder, form, maps):
 def list_lines(folder, form, length, patch, maps):
     """what the log says of the pack's two files; {n} is the pack's number, {number} that of its first map"""
     kind = "type 2, kind 1" if form == "game" else "type 3, kind 3"
-    has = "patch.lvl has 185340" if patch else "there is no patch.lvl"
-    lines = ["pack {n}: patch_v3.lvl has %d bytes (%d records and %d bytes), %s; %s. The folder: {root}/d/content/%s" % (
-        length, length // RECORD, length % RECORD, has, map_files(maps), folder)]
+    lines = ["pack {n}: %s; %s. The folder: {root}/d/content/%s" % (
+        patch_v3_file_summary(length, patch), map_files(maps), folder)]
     if length:
-        lines.append("pack {n}, byte 0: %d bytes are no record: %s, sum wrong." % (length, kind))
+        lines.append(skipped(length, kind=kind))
     if patch:
-        lines.append("pack {n}: patch_v3.lvl gives no map that can be used: patch.lvl has 185340 bytes (1 records and 0 bytes).")
-        lines.append({"right": "pack {n}, patch.lvl, byte 0: type 2, kind 1, sum right, map {number}." + FACTS + LISTED,
-                      "wrong": "pack {n}, patch.lvl, byte 0: 185340 bytes are no record: type 2, kind 1, sum wrong.",
-                      "kind": "pack {n}, patch.lvl, byte 0: 185340 bytes are no record: type 2, kind 2, sum right."}[patch])
+        lines.append("pack {n}: " + FALLBACK)
+        lines.append({"right": record_line("{number}", FACTS.strip() + LISTED),
+                      "wrong": skipped(RECORD, source="patch.lvl"),
+                      "kind": skipped(RECORD, match=RECORD, kind="type 2, kind 2", source="patch.lvl")}[patch])
     return lines
 
 
-def number_words(place, record, other_numbers):
-    """what the log says of a map's number in patch_v3.lvl, where its path begins at PLACE (None: no path leads to the map).
-    OTHER_NUMBERS: the pack's entries have the numbers of each other's maps"""
-    if record == NOT_SAID:
-        return ", and its own file does not say its number"
-    if place is None:
-        return ""
-    return ", its number is not near it" if other_numbers else ", its number stands %d bytes behind that" % NUMBER_OFFSET
-
-
 def place_lines(folder, form, records):
-    """where the log says that the maps' paths and numbers stand in patch_v3.lvl"""
+    """Where the log places each file name and map number in patch_v3.lvl."""
     if form == "none":
         return []
-    lines = ["pack {n}, patch_v3.lvl: its first numbers are {first}."]
-    for i, place in enumerate(path_places(folder, form, len(records)), 1):
-        where = "no path in patch_v3.lvl leads to it" if place is None else "its path begins at byte %d of patch_v3.lvl" % place
-        lines.append("pack {n}, map file %d: %s%s." % (i, where, number_words(place, records[i - 1], NUMBER_AWAY in records)))
+    lines = ["pack {n}, patch_v3.lvl: first numbers: {first}."]
+    for i, place in enumerate(path_places(folder, form, len(records))):
+        lines.append(map_position(i + 1, place, records[i] == NOT_SAID, NUMBER_AWAY in records))
     return lines
 
 
@@ -158,11 +142,11 @@ def record_lines(folder, form, records, first_number):
     for i, record in enumerate(records):
         says = NO_RECORD % (i + 1) + FACTS
         if record == "m":
-            same = "" if form == "none" else " From its name on, %d of %d bytes are the same in patch_v3.lvl." % (
+            same = "" if form == "none" else " Compared menu data with patch_v3.lvl (%d of %d bytes match from the start)." % (
                 WORDS if folder == SAME_WORDS else 0, FROM_NAME)
             lines.append(says + OWN % (first_number + i) + same + LISTED)
         elif record == "e":
-            lines.append(says + NO_OWN % NO_PICTURE + " Its part of patch_v3.lvl makes that of map %d." % (first_number + i) + LISTED)
+            lines.append(says + NO_OWN % NO_PICTURE + " Used patch_v3.lvl for the menu entry (map %d)." % (first_number + i) + LISTED)
         elif record != "p":
             own = SILENT if record == NOT_SAID else NO_PICTURE
             lines.append(says + NO_OWN % own + (NO_ENTRY % record if record else "") + LEFT_OUT)
@@ -179,7 +163,7 @@ def group_lines(packs):
         facts += [line.replace("{n}", n).replace("{number}", str(first_number)) for line in lines]
         maps += sum(record in ("p", "m", "e") for record in records)
         if fault:
-            faults.append("fault: pack %s: %s The folder: {root}/d/content/%s" % (n, FAULTS[fault], folder))
+            faults.append(fault_line(n, "d/content/" + folder, fault))
             refused += fault != NOT_IN_MENU
     first = "%d found with %d maps, %d of them good." % (len(packs), maps, maps)
     if refused:
@@ -191,18 +175,18 @@ def wrong_map_lines():
     """Build the log for the single pack made by test_wrong_maps, in map file order."""
     lines = [
         "1 found with 1 map, 1 of them good.",
-        "fault: pack 1: %s The folder: {root}/d/content/wrong maps" % FAULTS["bad map"]]
+        fault_line(1, "d/content/wrong maps", "bad map")]
     # The list has one entry, for a map outside this pack.
     records = [NOT_SAID] * WITHOUT_NUMBER + [None] * (WRONG_MAP_FILES - WITHOUT_NUMBER)
     lines += list_lines("wrong maps", "end", list_length("end", None, 1), None, WRONG_MAP_FILES)
     lines += place_lines("wrong maps", "end", records)
 
     # The short file fails before the checks that supply a reason for the other maps.
-    reasons = WRONG_MAPS + [None, "the name of its file has a dot in it"]
+    reasons = WRONG_MAPS + [None, "the file name has an extra dot before .map"]
     for i, reason in enumerate(reasons, 1):
         if reason is None:
-            detail = (" Its file has 192639 bytes and is cut short: it should have 192640, "
-                      "version 8, this game's build, goes with the shared files here.")
+            detail = (" File size 192639 bytes (incomplete, expected 192640). "
+                      "Map version 8. Game build matches. Shared files match.")
         else:
             detail = FACTS + NO_OWN % reason + NO_ENTRY % NO_ENTRY_PATH
         lines.append(NO_RECORD % i + detail + LEFT_OUT)
@@ -218,7 +202,7 @@ def form_line_checks(output, errors, mode):
     # They can include the first entry's checksum, which varies with the record.
     # The sum covers the record with its four checksum bytes set to zero. Some forms put another
     # number or four printable bytes in the fourth position.
-    said = [re.sub(r"(its first numbers are )(?:2, \d+, 1, letters|%s(?:\d+|letters))\.$" % FIRST_NUMBERS, r"\1{first}.", line)
+    said = [re.sub(r"(first numbers: )(?:2, \d+, 1, letters|%s(?:\d+|letters))\.$" % FIRST_NUMBERS, r"\1{first}.", line)
             for line in said]
     wanted = wrong_map_lines() if mode == "wrong maps" else group_lines(
         {None: OWN_WORDS, "entries": ENTRIES, "left out": LEFT_OUT_PACKS}[mode])

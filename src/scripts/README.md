@@ -14,8 +14,8 @@ on a thread so it can sleep and resume.
 3. **One thread.** [`hs_thread_run`](hs_script_execution.cpp) runs the innermost unfinished call again and again until the script ends or
    sleeps. [`hs_thread_evaluate_expression`](hs_script_execution.cpp) reads a constant or variable at once and stacks up a call.
 4. **A built-in function.** Its number selects an entry of `g_hs_functions_table` in [hs_evaluation.cpp](hs_evaluation.cpp).
-   The function gathers its arguments with [`hs_evaluate_frame_collect_parameters`](hs_function_arguments.cpp), one on each visit, does its
-   work and returns a value through [`hs_thread_return_value`](hs_evaluation.cpp).
+   Many built-ins gather their arguments with [`hs_evaluate_frame_collect_parameters`](hs_function_arguments.cpp),
+   one on each visit. They return through [`hs_thread_return_value`](hs_evaluation.cpp).
 5. **Waiting.** [`hs_evaluate_wait_for_condition`](hs_script_execution.cpp) tests a condition, by default once a second, and lets the
    thread sleep in between. One such condition is [`hs_volume_has_object`](hs_game_evaluators.cpp). It asks
    [`trigger_volume_contains_point`](trigger_volumes.cpp) whether an object's center is inside a box of the level.
@@ -23,10 +23,27 @@ on a thread so it can sleep and resume.
 Command scripts direct actors, one alone or several together. The AI starts them and resumes them itself through
 [`command_script_run_thread`](../ai/squads/command_scripts.cpp), so the scheduler passes them over.
 
-In a cutscene, [`cutscene_begin`](cutscene_begin_end.cpp) takes control from the players, silences the actors' own talk and brings in the
-black bars. [`cutscene_update`](cutscene_state.cpp) times bars, titles and the subtitle, and
-[`cutscene_draw_overlay`](cutscene_draw.cpp) draws them. The camera has a switch of its own. While it is on,
-[`camera_scripting_on_director_update`](cutscene_camera_motion.cpp) moves the view between points, along an animation or with a unit's eyes.
+### How does a script start a scene?
+
+**A cutscene.** A level script could wait for a player to enter a trigger volume, then start a cutscene.
+The map supplies that sequence. To follow the start in the interpreter, look for
+`g_hs_functions_table[function_index]->evaluate` in [`hs_thread_run`](hs_script_execution.cpp).
+[Slot 554](hs_evaluation.cpp) points to `g_hs_cutscene_begin_signature`.
+Its evaluator [`hs_cutscene_begin`](hs_game_evaluators.cpp) takes no script arguments.
+It calls [`cutscene_begin`](cutscene_begin_end.cpp) and returns to the script.
+
+The game disables player control and AI speech, requests the black bars and marks projectiles for deletion.
+[`cutscene_update`](cutscene_state.cpp) times the bars, titles and subtitle. [`cutscene_draw_overlay`](cutscene_draw.cpp)
+draws them. A separate call, [`hs_camera_set_control`](hs_game_evaluators.cpp), lets the script
+move the camera through [`camera_scripting_on_director_update`](cutscene_camera_motion.cpp).
+Slot 555 ends the cutscene.
+
+**A named AI scene.** Slots 362 through 364 take one, two or three AI selections. For example,
+[`hs_ai_start_pair_scene`](hs_game_evaluators.cpp) passes the name, command script and two selections
+through `ai_scene_start` to [`ai_scene_try_start`](../ai/squads/ai_triggers_and_scenes.cpp).
+It checks whether the scene can repeat, tests the first set of trigger conditions if present and picks
+the highest scoring cast it finds. [`joint_command_script_start`](../ai/squads/command_scripts.cpp)
+creates a shared thread. The first actor to accept the script runs it.
 
 ## Where to start
 

@@ -1158,9 +1158,9 @@ struct s_loaded_scenario
 	long equipment_palette_count;
 	s_scenario_palette_entry *equipment_palette;
 	long weapon_placement_count;
-	byte *weapon_placements;
+	byte *weapon_placements;  /* s_scenario_weapon_view in weapons.cpp, 0x54 bytes each. */
 	long weapon_palette_count;
-	byte *weapon_palette;
+	byte *weapon_palette;  /* s_scenario_palette_entry in scenario_object_placement.h. */
 
 	long device_group_count;
 	s_scenario_device_group *device_groups;

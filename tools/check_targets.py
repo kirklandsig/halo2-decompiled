@@ -1,8 +1,13 @@
 """Resolve marked symbols and verify the targets of relocated fields.
 
-check.py uses resolve to find each marked function in the linker map and
-function_targets to record where its address fields lead. After checking
-all selected functions, it calls settle_statuses to decide their final statuses.
+Start with resolve() to find marked functions in the linker map. Identity
+and Targets check where each address field leads in function_targets().
+After check.py checks the selected functions, settle_statuses() decides
+their final statuses.
+
+check.py, library_code.py and d3d_call_audit.py share the byte comparison
+and fixup helpers here, including compare(), masked_offsets() and
+straddling_offsets().
 """
 import re
 from collections import Counter
@@ -176,7 +181,7 @@ COMPILER_HELPERS = {'??_H': 'vector_constructor_iterator', '??_I': 'vector_destr
 
 def compiler_helper(decorated):
     """The plain name src/ uses for the compiler helper a symbol is ('??_H@...'), else None."""
-    return COMPILER_HELPERS.get(decorated[:4]) if decorated.startswith('??_') else None
+    return COMPILER_HELPERS.get(decorated[:4])
 
 
 class Identity:
@@ -402,11 +407,14 @@ def index_scale(code, k):
 
 
 def function_targets(full, start, theirs, theirs_va, absolute, relative, targets):
-    """Where the address fields that leave a function lead (see Targets): a
-    list of (offset, retail's value or target, verdict, category, our symbol,
-    expected retail address, reach), which settle_targets totals. Jump table
-    entries, which check_function compares, and jumps within the function are
-    left out. Arguments as check_function's, with targets a Targets."""
+    """Return the targets of fields that leave the function, sorted by offset.
+
+    The first six arguments match check_function(). targets is a Targets
+    instance. Skip absolute fields pointing inside either function and
+    relative calls or jumps inside ours. Each tuple gives the offset,
+    retail value or target, verdict, category, our symbol, expected retail
+    address and reach. settle_targets() totals the results.
+    """
     ours = extract(full, theirs)
     size = min(len(ours), len(theirs))
     found = []

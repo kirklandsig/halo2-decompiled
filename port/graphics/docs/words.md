@@ -1,9 +1,13 @@
 # The words used here
 
-The words that the comments and pages of `port/graphics/` and `port/speed/` use without a further word.
+These terms appear in `port/graphics/` and `port/speed/`. Follow [one frame](../README.md#how-a-frame-is-drawn)
+to see how they fit together.
 
 | Word | What it means |
 | --- | --- |
+| frame | one complete picture, including all views and the interface |
+| view | a camera and the part of the frame it draws into. Split screen gives each player a separate view |
+| pass | in the [game](../../../src/rendering/README.md#the-passes-and-their-order), one stage of a view, such as drawing shadows. A [Vulkan render pass](vulkan.md#passes-commands-and-waits) groups work on the same targets |
 | device's thread | the thread that turns the game's drawing calls into draws. Normally the game's main thread, or [a second thread](device.md#a-second-thread-for-the-drawing) for queued calls |
 | draw | a list of triangles with one state: a target, a depth buffer, up to four textures, a color program, tests and a blend |
 | target | the memory a draw writes its colors into; it may be read as a texture later |

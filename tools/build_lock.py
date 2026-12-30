@@ -1,8 +1,13 @@
-"""Writer exclusion for builds that publish SDK outputs at stable paths.
+"""Lock build outputs and run SDK commands under a timeout.
 
-The build owns an OS lock. Each SDK invocation given a lease has a small
-supervisor with a duplicate of that lock as stdin. Killing the build cannot release the last
-copy while a compiler is still writing. The SDK itself gets no lock handle.
+writer() yields an open lock file as a lease. supervised() starts this
+file as a supervisor with a copy of that lease on stdin and a separate
+copy of any input lease. The supervisor keeps the locks if the build dies
+while a compiler or linker is writing. The SDK receives neither lock.
+
+The supervisor and sdk_tools.py both call run_once() to run one command,
+capture stdout and stderr in temporary files and confirm termination after
+a timeout.
 """
 import contextlib
 import json
@@ -16,6 +21,11 @@ import time
 
 @contextlib.contextmanager
 def writer(path):
+    """Acquire an exclusive OS lock on path and yield the open lock file.
+
+    Pass the file to supervised() as lease or input_lease. Closing it
+    releases this process's copy while the supervisor keeps its own.
+    """
     if os.name == 'nt':
         import _winapi
         import msvcrt

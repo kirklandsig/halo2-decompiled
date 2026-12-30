@@ -1,6 +1,7 @@
 # Checkpoints, saved campaigns, profiles and settings
 
-A checkpoint copies the game state into one of two files while a map is loaded. A revert restores it.
+A checkpoint copies [the game state](../../docs/notes/saving_and_checkpoints.md#what-a-checkpoint-keeps)
+into one of two files while a map is loaded. A revert restores it.
 Quitting a solo campaign saves a copy alongside the player's profile. A variant is a set of multiplayer rules.
 
 ## How it works
@@ -36,20 +37,23 @@ The pause screen ([`pause_game_list_choose_revert`](../menus_and_screens/pause_g
 [`main_perform_revert`](../main/main_revert.cpp), which calls
 [`game_state_restore_selected_save`](game_state_memory.cpp). It waits for a write that is still going on, makes the same checks
 and reads the checkpoint file between the same two passes of callbacks. Without a usable checkpoint the level restarts.
+The port reads into memory of its own first and copies the state between the two passes. After five reads that fail or
+bring another header it asks for the main menu.
 
 ### How a save is written
 
 [`game_state_map_begin`](game_state_lifecycle.cpp) fills the header at the start of a map. A script's request waits for a safe
 moment in [`checkpoint_sequence_update`](checkpoint_sequence.cpp). [`main_perform_checkpoint_save`](../main/main_requests.cpp) then
 calls `game_state_write_next_copy`, which uses the two files in turn. [`game_state_cache_write`](game_state_cache.cpp) writes from
-borrowed texture memory if it can, so play goes on meanwhile. On quitting, [`game_state_save_to_profile`](game_state_memory.cpp)
-goes back to the last checkpoint and writes `auxilary.bin` with a signature ([`signed_file_write_work`](saved_game_file_tasks.cpp)).
+borrowed texture memory if it can, so play goes on meanwhile. When one player quits the campaign,
+[`game_state_save_to_profile`](game_state_memory.cpp) goes back to the last checkpoint and writes `auxilary.bin` with a signature ([`signed_file_write_work`](saved_game_file_tasks.cpp)).
 
 ### Profiles and variants
 
 The [file named `profile`](saved_game_storage.cpp) stores [`furthest_levels`](../../include/saves/player_profile_storage.h) by difficulty.
 The [campaign menu](../menus_and_screens/profile_and_variant_screens.cpp) uses that progress to list levels.
-See [where the port keeps the profile and its separate campaign save](../../port/docs/saves.md).
+See [where the port keeps the profile and its separate campaign save](../../port/docs/saves.md), and
+[the records and their sizes](../../docs/notes/saving_and_checkpoints.md#reading-a-save).
 
 [`saved_game_list_by_type`](saved_game_catalog.cpp) lists the saves on disk and the built-in ones for the menus.
 [`saved_game_file_read_async`](saved_game_file_reads.cpp) and [`saved_game_file_write_async`](saved_game_file_writes.cpp) queue the

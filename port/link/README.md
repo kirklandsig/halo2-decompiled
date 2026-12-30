@@ -10,21 +10,51 @@ Nothing here changes the game's source or is part of the console build.
 
 ## Building and running the port
 
-Install [the tools and packages](../docs/building.md) first. Run from the repository's root on Linux.
-The commands are separate choices. Add `--windows` to the tool check for either Windows build.
-`--tag play` names the build folder.
+On a Windows PC, start with [Ubuntu in WSL](../README.md#on-windows-from-the-source).
+Install [the tools and packages](../docs/building.md#the-tools) first. Run from the repository's root on Linux.
+Check the tools for the build you want. Add `--windows` to check the Windows tools too.
 
-    python3 port/link.py --check-tools                                     # checks the tools for this link
-    python3 port/link.py --tag play --game-opt 2 --port-opt 3              # the Linux program
-    python3 port/link.py --tag play --game-opt 2 --port-opt 3 --windows    # and the Windows programs
-    python3 port/link/player_folder.py --windows DIR --linux OTHER         # folders for players
-    python3 port/window/demo.py --tag play --data /path/to/copy            # play the Linux build above
+    python3 port/link.py --check-tools --game-opt 2
 
-The tool check should end with `every tool this link needs is installed`. Look in `build/port/play/`
-for `image-run.elf` and `summary.txt`, and in `windows/` below it for `image-msvcrt.exe` and
-`image-ucrtbase.exe` if both C libraries are available. For [the last command](../window/docs/demo.md) give
+Look for `every tool this link needs is installed`. For `MISSING`, see
+[Building on Linux](../docs/trouble.md#building-on-linux).
+
+Build the Linux program alone.
+
+    python3 port/link.py --tag play --game-opt 2 --port-opt 3
+
+`--tag play` puts the build in `build/port/play/`. Check for [exit status 0](#exit-status)
+and `image-run.elf linked` in `summary.txt` there. The first link can warn that it cannot find
+`_start`. It links the objects alone. [Later steps](docs/program.md) add the host libraries
+and make `image-run.elf`. The report also lists [missing names](docs/program.md#stand-ins-and-missing-names)
+the game can never reach.
+
+Start that build from a desktop terminal.
+
+    python3 port/window/demo.py --tag play --data "/path/to/copy"
+
+For [the last command](../window/docs/demo.md) give
 the path of your disc image or the folder containing `maps` and `default.xbe`. The game opens in a window.
-Press Escape at the title.
+Press [Escape at the title](../docs/playing.md#the-title-screen).
+
+To build for Windows too, add `--windows` to the Linux build command.
+
+    python3 port/link.py --tag play --game-opt 2 --port-opt 3 --windows --jobs 4
+
+Check for exit status 0 and `image-msvcrt.exe linked` in `build/port/play/summary.txt`.
+The report can list missing names that the game never reaches. For status 7, look for
+`no Windows program` in that file and check `windows/link.log` under the same tag.
+With both C libraries, `build/port/play/windows/` holds `image-msvcrt.exe` and `image-ucrtbase.exe`.
+[Copy either one](docs/player_folder.md#the-windows-program-without-a-folder) to Windows to try it alone.
+To package that build with the PC check and start files, run the command below in a Git clone.
+It takes `image-msvcrt.exe` from the tag above and names the program `halo2-port.exe`.
+
+    python3 port/link/player_folder.py --built play --windows ~/halo2-windows
+
+After editing the source, [rebuild the Windows folder](../README.md#build-for-windows-on-linux).
+The following command makes [folders for players](docs/player_folder.md) for both systems.
+
+    python3 port/link/player_folder.py --windows DIR --linux OTHER
 
 `player_folder.py` needs a Git clone. It makes `DIR` and `DIR.zip` for Windows, `OTHER` and
 `OTHER.tar.gz` for Linux. The Windows folder leaves out the film decoder unless you add
@@ -61,6 +91,7 @@ Each command has `--help`.
 | `ask_player.c` | what the first start asks the player, in windows or a terminal, and shows while files are copied |
 | [disc_copy.c](disc_copy.c) | checks map headers, lengths and endings in a new image, then checks map contents against their checksums when copying |
 | `map_file.c` | what the head of a map file says: its kind, its build and the sum of its contents |
+| `app_icon.py` | draws the program's icon: the images in the Windows program, and the Android app's drawables with `--write` |
 | `version_resource.py` | makes the build and program details shown in the Windows file's properties |
 | `data_folder.c`, `data_fonts.c` | the look at the game's data at the start; the fonts' part of it |
 | [data_given_up.c](data_given_up.c) | `say_contents` reports a bad checksum when the game gives up on a map |

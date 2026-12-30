@@ -2,7 +2,8 @@
 rem Starts the game and keeps this text window open when it has ended. The program
 rem beside this file, halo2-port.exe, does all of it and can be started by itself
 rem just as well. Your copy of the game's files, the image of your disc or a folder,
-rem can be dropped on either, or in a command prompt: play.cmd C:\path\to\copy
+rem can be dropped on either. In a Command Prompt here, quote paths with spaces.
+rem     play.cmd "D:\Games\Halo 2.iso"
 setlocal DisableDelayedExpansion
 set "HERE=%~dp0"
 set COPY=%1

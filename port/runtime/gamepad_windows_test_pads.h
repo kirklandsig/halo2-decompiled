@@ -58,6 +58,7 @@ struct fake_joypad
 /* A PlayStation pad or its adapter. The test supplies the input report
    and controls which calls succeed. The library records calls, motor
    speeds and the progress of pending writes. */
+#define FAKE_REPORT_PADS 4
 struct fake_report_pad
 {
 	volatile long here;             /* 0: a read of it fails */
@@ -123,7 +124,7 @@ struct fake_switch_pad
 	   accepted requests to return to short reports. */
 	volatile long greeted, line, stays, asked, motors_on, shortened;
 	volatile long opened, closed, reads, out_opened, out_closed, writes, wrong, motor_reports;
-	volatile long closing;            /* one of its two handles is being closed, which takes a while */
+	volatile long processed;          /* reports followed by another ReadFile call */
 	volatile long stop_reports;       /* motor reports with both speeds zero since the last rumble */
 	volatile long left_step, right_step; /* the motors: 0 to 100, or -1 for a bad encoding */
 	volatile long lamps, lamp_orders;    /* lit lamp bits (0 while blinking) and number of lamp orders */

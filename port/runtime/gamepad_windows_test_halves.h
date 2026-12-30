@@ -373,6 +373,7 @@ static int run_halves_mute(const char *, void *library)
 {
 	if (!switch_pads_there(library))
 		return 1;
+	take_gamepad_clock(switch_readers);
 	g_switch_pads[FAKE_HALF_LEFT_2].mute = 1;
 	half_in(FAKE_HALF_LEFT, 1);
 	half_in(FAKE_HALF_RIGHT, 2);

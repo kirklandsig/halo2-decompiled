@@ -30,12 +30,31 @@ In `build/port/runtime/summary.txt` look for `all calls:` with the counts of exp
 names of untested ones. The Windows summaries are under `build/port/runtime/windows/` or
 `build/port/runtime/windows-ucrtbase/`, according to the C library chosen.
 
-`settings_test.py` checks settings throughout `port/` against the table and [Settings](../../docs/settings.md). Names
-beginning with `HALO2_PORT_TEST_` are exempt. `log_words_faults` in `test.py` checks the words that
-`windows/log_words.h`, `linux/check-pc.sh` and `linux/play.sh` look for in the log against the sources that write
-them.
+`log_words_faults` in `test.py` checks the log text used by `windows/log_words.h`, `linux/check-pc.sh` and `linux/play.sh`.
 
-**Running a test by hand.** The tests create, shorten and delete files. `test.py` gives them fresh folders and
+## Testing a setting
+
+After [adding a setting](../README.md#adding-a-player-setting), add a `Case` to `cases()` in
+[settings_test.py](../settings_test.py). Give the file's bytes and expected values, or `wrong=[1]`
+for a bad first line. **Test the effect separately.** The name check only finds code that names the
+setting, not what the code does with it. See `XGetVideoFlags` in [console_test.cpp](../console_test.cpp) for a switch
+left unset, turned on and turned off. Run that example with `python3 port/runtime/test.py --family console`.
+
+    python3 port/runtime/settings_test.py --write
+    python3 port/runtime/settings_test.py --file
+    python3 port/runtime/settings_test.py
+    python3 port/runtime/test.py --family settings_file
+
+The first command regenerates both tables in [Settings](../../docs/settings.md). The second prints the file
+a new player gets. Check the comment and default. The third checks names (except `HALO2_PORT_TEST_*`),
+tables and the Python and shell readers. Look for `all in order`.
+The last runs the C reader and writer. Repeat it with `--windows --wine`,
+then with `--windows --wine --windows-library ucrtbase`. [Android has separate tests](../../android/README.md#adding-a-setting).
+For a 64-bit Linux check of paths, values and their sources, see [settings_path_test.c](../linux/settings_path_test.c).
+
+## Running a test by hand
+
+The tests create, shorten and delete files. `test.py` gives them fresh folders and
 clears the port's settings and the variables that name the user's folders. To run one family, use `--family`
 as in [Building and testing](../README.md#building-and-testing). Some tests need files that `test.py` prepares.
 For instance, `files_test.cpp` needs three files with particular times in `y/times`.

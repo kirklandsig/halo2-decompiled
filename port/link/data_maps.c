@@ -51,17 +51,17 @@ static enum port_data_map look_at_header(const unsigned char *header, const char
 	case PORT_MAP_OF_OTHER_BUILD:
 		return PORT_DATA_MAP_OTHER_BUILD;
 	case PORT_MAP_DAMAGED:
-		SAY_IF(say, "%s is no map file of this game, or a damaged one (its header does not read). %s\n", name, mend);
+		SAY_IF(say, "%s has an invalid map header. %s\n", name, mend);
 		return PORT_DATA_MAP_FAULTY;
 	case PORT_MAP_NONE:
 		break;
 	}
-	SAY_IF(say, "%s is no map file of this game (its header does not read). %s\n", name, mend);
+	SAY_IF(say, "%s has no recognizable Halo 2 map header. %s\n", name, mend);
 	return PORT_DATA_MAP_FAULTY;
 }
 
 /* Checks for a short copy or an empty end. The file must have at least
-   the length given in the header. Extra bytes beyond that length are ignored.
+   the length given in the header.
    Read the last PORT_MAP_END bytes up to that point, or all the contents
    after the header if shorter. Return PORT_DATA_MAP_WHOLE if the full range
    was read and contains a nonzero byte. A header alone also passes.
@@ -73,9 +73,10 @@ static enum port_data_map look_at_end(const struct port_disc_file *file, unsigne
 	unsigned char end[PORT_MAP_END];
 	unsigned long wanted = length - PORT_MAP_HEADER < PORT_MAP_END ? length - PORT_MAP_HEADER : PORT_MAP_END, i;
 	long got;
+	/* The game only needs data through the declared end, while disc_copy.c must copy the full directory entry. */
 	if (file->size < (long long)length)
 	{
-		SAY_IF(say, "%s is cut short: %lu of its %lu bytes are there. %s\n", name, (unsigned long)file->size, length, mend);
+		SAY_IF(say, "%s is cut short. %s (Found %lu bytes, expected %lu.)\n", name, mend, (unsigned long)file->size, length);
 		return PORT_DATA_MAP_FAULTY;
 	}
 	got = port_disc_read(file, length - wanted, end, wanted);
@@ -84,9 +85,15 @@ static enum port_data_map look_at_end(const struct port_disc_file *file, unsigne
 	if (got == (long)wanted && (i < wanted || wanted == 0))
 		return PORT_DATA_MAP_WHOLE;
 	if (got < 0)
-		SAY_IF(say, "%s cannot be read to its end: %s. %s\n", name, strerror(errno), mend);
+	{
+		const int error = errno;
+		SAY_IF(say, "%s cannot be read to the end. %s (%s)\n", name, mend, strerror(error));
+	}
+	else if (got < (long)wanted)
+		SAY_IF(say, "%s ended during the read. %s (Read %ld of the last %lu bytes.)\n", name, mend, got, wanted);
 	else
-		SAY_IF(say, "%s is not whole: it has its length, but its end is empty, as when a copy breaks off. %s\n", name, mend);
+		SAY_IF(say, "%s ends in empty data. The copy may have stopped early. %s (Last %lu bytes are zero.)\n",
+			name, mend, wanted);
 	return PORT_DATA_MAP_FAULTY;
 }
 
@@ -104,13 +111,20 @@ enum port_data_map port_data_look_at_map(const char *folder, const char *name, c
 		return PORT_DATA_MAP_WHOLE;
 	there = port_disc_look(path, &status) == 0;
 	if (there && !status.is_file)
-		SAY_IF(say, "%s is no file. Copy it again.\n", shown);
+		SAY_IF(say, "%s is not a regular file. %s\n", shown, port_data_copy_again(path));
 	else if (!there || port_disc_open(path, &file) != 0 || (used = port_disc_read(&file, 0, header, sizeof(header))) < 0)
-		SAY_IF(say, "%s cannot be read: %s. Copy it again, or give your account the right to read it.\n", shown, strerror(errno));
-	else if (used < PORT_MAP_HEADER)
-		SAY_IF(say, "%s is cut short: it has only %ld bytes. %s\n", shown, used, port_data_copy_again(path));
-	else if ((state = look_at_header(header, shown, port_data_copy_again(path), say, &length, build)) == PORT_DATA_MAP_WHOLE)
-		state = look_at_end(&file, length, shown, port_data_copy_again(path), say);
+	{
+		const int error = errno;
+		SAY_IF(say, "%s cannot be read. Check read permissions. %s (%s)\n", shown, port_data_copy_again(path), strerror(error));
+	}
+	else
+	{
+		const char *mend = port_data_copy_again(path);
+		if (used < PORT_MAP_HEADER)
+			SAY_IF(say, "%s has an incomplete map header. %s (Read %ld of %d bytes.)\n", shown, mend, used, PORT_MAP_HEADER);
+		else if ((state = look_at_header(header, shown, mend, say, &length, build)) == PORT_DATA_MAP_WHOLE)
+			state = look_at_end(&file, length, shown, mend, say);
+	}
 	port_disc_close(&file);
 	free(path);
 	return state;

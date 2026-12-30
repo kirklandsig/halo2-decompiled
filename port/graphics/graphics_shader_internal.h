@@ -493,6 +493,7 @@ void port_fragment_offsets(struct port_fragment *f, uint32_t *across, uint32_t *
 void port_fragment_uniforms(struct port_fragment *f);
 void port_fragment_textures(struct port_fragment *f);
 uint32_t port_shader_stipple(struct port_fragment *f, uint32_t frag_coord);
+uint32_t port_shader_depth_fraction(struct port_spirv *s, uint32_t fraction);
 
 /* graphics_shader_light.c: the lighter way's fragment shader, and its reads by the card's own filter */
 uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count);

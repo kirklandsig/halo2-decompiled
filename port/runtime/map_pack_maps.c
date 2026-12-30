@@ -91,15 +91,21 @@ static int port_say_shared(struct port_packs *found, struct port_line *line, con
 		if (!here || (here->there && needed == here->made))
 			continue;
 		if (here->there)
-			LINE_ADD(line, ", needs a %s %lu days %s than the one here", port_shared_maps[i],
-				(unsigned long)((needed > here->made ? needed - here->made : here->made - needed) / day),
-				needed > here->made ? "newer" : "older");
+		{
+			const unsigned long days = (unsigned long)((needed > here->made ? needed - here->made : here->made - needed) / day);
+			LINE_ADD(line, " The required %s is ", port_shared_maps[i]);
+			if (days)
+				LINE_ADD(line, "%lu day%s", days, days == 1 ? "" : "s");
+			else
+				LINE_ADD(line, "less than a day");
+			LINE_ADD(line, " %s than your copy.", needed > here->made ? "newer" : "older");
+		}
 		else
-			LINE_ADD(line, ", needs %s, which cannot be read", port_shared_maps[i]);
+			LINE_ADD(line, " Cannot read the required file %s.", port_shared_maps[i]);
 		fits = 0;
 	}
 	if (fits)
-		LINE_ADD(line, ", goes with the shared files here");
+		LINE_ADD(line, " Shared files match.");
 	return fits;
 }
 
@@ -121,31 +127,30 @@ static enum port_pack_fault port_say_header(struct port_packs *found, struct por
 	enum port_pack_fault fault = PACK_IS_GOOD;
 	if (length < whole)
 	{
-		LINE_ADD(line, " and is cut short: it should have %lu", whole);
+		LINE_ADD(line, " (incomplete, expected %lu)", whole);
 		port_blame(&fault, PACK_MAP_IS_BAD);
 	}
 	if (whole > MAP_LARGEST)
 	{
-		LINE_ADD(line, ", more than the %lu this game takes", MAP_LARGEST);
+		LINE_ADD(line, ". The map exceeds the limit of %lu bytes", MAP_LARGEST);
 		port_blame(&fault, PACK_IS_OF_OTHER_VERSION);
 	}
-	LINE_ADD(line, ", version %lu", version);
+	LINE_ADD(line, ". Map version %lu", version);
 	if (version != MAP_THIS_VERSION)
 	{
-		LINE_ADD(line, " where this game takes %d", MAP_THIS_VERSION);
+		LINE_ADD(line, " (expected %d)", MAP_THIS_VERSION);
 		port_blame(&fault, PACK_IS_OF_OTHER_VERSION);
 	}
 	/* (which other build is not said: a report has no words out of the game's files) */
 	if (strncmp((const char *)header + MAP_BUILD, port_game_build, MAP_BUILD_BYTES) == 0)
-		LINE_ADD(line, ", this game's build");
+		LINE_ADD(line, ". Game build matches.");
 	else
 	{
-		LINE_ADD(line, ", another build of the game");
+		LINE_ADD(line, ". Made for a different build of the game.");
 		port_blame(&fault, PACK_IS_OF_OTHER_VERSION);
 	}
 	if (!port_say_shared(found, line, header))
 		port_blame(&fault, PACK_IS_OF_OTHER_DISC);
-	LINE_ADD(line, ".");
 	return fault;
 }
 
@@ -155,17 +160,17 @@ enum port_pack_fault port_say_map(struct port_packs *found, struct port_line *li
 	unsigned char header[MAP_HEADER_BYTES];
 	const unsigned long long length = port_file_length(path);
 	int is_map;
-	LINE_ADD(line, " Its file has %llu bytes", length);
+	LINE_ADD(line, " File size %llu bytes", length);
 	if (port_disc_open(path, &file) != 0)
 	{
-		LINE_ADD(line, " and cannot be opened.");
+		LINE_ADD(line, ". Cannot open the map file.");
 		return PACK_IS_SHUT;
 	}
 	is_map = port_header_read(&file, header);
 	port_disc_close(&file);
 	if (is_map)
 		return port_say_header(found, line, header, length);
-	LINE_ADD(line, " and is no map file.");
+	LINE_ADD(line, ". The map header is missing or invalid.");
 	return PACK_MAP_IS_BAD;
 }
 
@@ -258,12 +263,12 @@ static const char *port_entry_read(const struct port_map_data *data, unsigned ch
 	if (port_data_read(data, TAG_MEMORY + TAGS_SCENARIO, tag, sizeof(tag)))
 		scenario = port_tag_address(data, (uint32_t)port_word_at(tag), "rncs");
 	if (!scenario)
-		return "it has no scenario";
+		return "the scenario is missing or unreadable";
 	if (!port_data_read(data, scenario + SCENARIO_TYPE, type, sizeof(type)) || port_half_at(type) != SCENARIO_MULTIPLAYER)
-		return "its scenario is not a multiplayer map's";
+		return "the scenario does not identify a multiplayer map";
 	menu = port_list_of_one(data, scenario + SCENARIO_MENU);
 	entry_at = menu ? port_list_of_one(data, menu + MENU_MAPS) : 0;
-	return entry_at && port_data_read(data, entry_at, entry, ENTRY_BYTES) ? NULL : "its scenario has no entry for the menu";
+	return entry_at && port_data_read(data, entry_at, entry, ENTRY_BYTES) ? NULL : "the scenario has no usable menu entry";
 }
 
 /* Reads the rows of a picture into ROWS out of the map's own file or of the shared file that BITMAP names. NULL, or the
@@ -277,13 +282,13 @@ static const char *port_rows_read(const struct port_map_data *data, const unsign
 	char path[PORT_PATH_SIZE];
 	int row, whole = 1;
 	if (shared >= 0 && (!data->needs[shared] || !port_shared_path(shared, path) || port_disc_open(path, &file) != 0))
-		return "its picture is in a shared map file that it does not name";
+		return "the shared file for the menu picture is unavailable";
 	for (row = 0; row < PATCH_ROWS && whole; row++)
 		whole = port_disc_read(&file, (long long)(place & 0x3fffffff) + (long long)row * stored_row_length,
 			rows + row * PATCH_ROW_BYTES, PATCH_ROW_BYTES) == PATCH_ROW_BYTES;
 	if (shared >= 0)
 		port_disc_close(&file);
-	return whole ? NULL : "its picture is not whole";
+	return whole ? NULL : "the game could not read the entire menu picture";
 }
 
 /* reads the picture of the bitmap TAG into ROWS, as a record has it; NULL, or the check that failed */
@@ -294,12 +299,12 @@ static const char *port_picture_read(const struct port_map_data *data, uint32_t 
 	unsigned char bitmap[BITMAP_BYTES];
 	unsigned long length;
 	if (!bitmap_at || !port_data_read(data, bitmap_at, bitmap, sizeof(bitmap)))
-		return "it has no picture";
+		return "the menu picture is missing or unreadable";
 	length = port_word_at(bitmap + BITMAP_LENGTH);
 	if (port_half_at(bitmap + BITMAP_WIDTH) != PATCH_ROW_BYTES / 4 || port_half_at(bitmap + BITMAP_HEIGHT) != PATCH_ROWS ||
 		bitmap[BITMAP_DEPTH] != 1 || port_half_at(bitmap + BITMAP_TYPE) != BITMAP_FLAT ||
 		port_half_at(bitmap + BITMAP_FORMAT) != BITMAP_32_BITS || length % PATCH_ROWS || length / PATCH_ROWS < PATCH_ROW_BYTES)
-		return "its picture has not the size that the menu's have";
+		return "the menu picture has the wrong size or format";
 	return port_rows_read(data, bitmap, rows);
 }
 
@@ -311,9 +316,9 @@ static const char *port_name_put(const struct port_map_data *data, const char *p
 	const char *name = strrchr(path, '/') + 1;
 	const size_t length = strcspn(name, "."); /* (the game ends a map's name at the first dot) */
 	if (strcasecmp(name + length, ".map") != 0)
-		return "the name of its file has a dot in it";
+		return "the file name has an extra dot before .map";
 	if (length > NAME_MOST)
-		return "the name of its file is too long";
+		return "the file name is too long";
 	memcpy(record + PATCH_MAP_PATH, name, length);
 	if (strlen(data->short_name) == length && strncasecmp(name, data->short_name, length) == 0)
 		memcpy(record + PATCH_MAP_PATH, data->short_name, length);
@@ -339,7 +344,7 @@ const char *port_record_of_map(const char *path, unsigned char *record)
 	unsigned char entry[ENTRY_BYTES];
 	const char *wrong;
 	if (!port_data_open(path, &data))
-		return "its header does not say where its data is";
+		return "the map header is unreadable or invalid";
 	memset(record, 0, PATCH_BYTES);
 	wrong = port_entry_read(&data, entry);
 	if (!wrong)

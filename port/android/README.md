@@ -4,6 +4,8 @@ This page is for building and testing **Halo 2 (native port)** on Linux. The app
 on 64-bit ARM. It needs a Vulkan driver and your own copy of the game. The APK contains no game data.
 
 **To play**, see [the player's guide](docs/playing.md).
+**To change the app**, start with [the touch buttons](#changing-the-touch-buttons) or
+[a setting](#adding-a-setting). You can [test both](#checks-without-a-phone) before building the game.
 
 ## How it works
 
@@ -22,7 +24,7 @@ It pauses the game when the app goes to the background and keeps a report of the
 
 Follow [Building the app](docs/building.md) to make `libgame.so` and sign and install `halo2.apk` from x86-64 Linux.
 The default build uses a test key and leaves out [music and films](docs/building.md#music-and-films).
-Keep the same shell open for the checks below.
+To keep the release on your phone, [give your build its own package](docs/building.md#beside-the-release).
 
 ## The files
 
@@ -36,13 +38,13 @@ Keep the same shell open for the checks below.
 | `app/heap_loan.c`, `low_map.c` and their headers | the game's fixed addresses on loan from the Java heap, and what the report says of the memory below 4 GB ([how](docs/java_heap.md)) |
 | `app/java/Overlay.java`, `Touch.java`, `Pad.java`, `Pads.java` | the touch controls, [the hints where to drag](docs/app_calls.md#whether-the-player-can-look-around) and the gamepads |
 | A finger presses a button | [`Overlay.onTouchEvent`](app/java/Overlay.java) calls [`Touch.down`](app/java/Touch.java). `Touch.snapshot` sets the button with [`Pad.key`](app/java/Pad.java). `Overlay.send` hands the first player's state to `Bridge.pad`. [bridge.c](app/bridge.c) calls [`port_pad`](../compat/not_x86/app.c) to store it. [`update_pad`](host/pads.c) reads it for the game. |
-| `app/java/TouchLayout.java`, `TouchPicture.java` | where each touch control lies and how large it is, also after the player's changes; how it is drawn |
+| `app/java/TouchLayout.java`, `TouchPicture.java` | [the starting layout](#changing-the-touch-buttons), the player's changes and how the controls are drawn |
 | `app/java/ArrangePage.java`, `ArrangeView.java` | the page on which the player moves and resizes the touch buttons |
 | `app/res/values/styles.xml` | the theme of the game's window, black where no picture is |
 | `app/java/Slots.java`, `Pushes.java`, `PadList.java` | which player each gamepad plays for, from its first use on, and the report's line on them |
 | `app/java/ButtonChoice.java`, `ConsoleButton.java`, `ButtonsPage.java` | which button of a controller stands for which of the console's, and the page where the player chooses |
 | `app/java/Tilt.java`, `host/tilt.c`, `tilt.h` | aiming by tilting the phone: the gyroscope, and the turn on its way into the game ([how](docs/app_calls.md#the-phones-turn)) |
-| `app/java/SettingsPage.java`, `PictureChoice.java`, `LanguageChoice.java`, `ShadingChoice.java`, `SecondCoreChoice.java`, `ControllerChoice.java`, `TouchChoice.java`, `TiltChoice.java` | the app's settings, and how the game or the touch controls get them |
+| `app/java/SettingsPage.java`, `app/java/*Choice.java` | [how to add a setting](#adding-a-setting) and how the game or the controls get it |
 | `app/java/Sound.java` | audio focus, headphones pulled out |
 | `app/java/Report.java`, `LastRun.java` | the report of the last run |
 | `app/driver.c`, `host/requirements.h` | the check of the phone's graphics driver |
@@ -55,7 +57,70 @@ Keep the same shell open for the checks below.
 
 Some files that every system uses hold a few lines for Android alone. This lists them:
 
-    grep -rlE "__ANDROID__|PORT_ANDROID" port --include=*.c --include=*.h
+    grep -rlE "__ANDROID__|PORT_ANDROID" port --include='*.c' --include='*.h'
+
+## Changing the touch buttons
+
+For your own phone, [arrange the buttons](docs/playing.md#arrange-the-touch-buttons) in Settings.
+For a different starting layout in a fork, start at `USUAL` in [TouchLayout.java](app/java/TouchLayout.java).
+The entries follow the numbers in [Touch.java](app/java/Touch.java). **LT Grenade** is `GRENADE` (14).
+`NEXT` (12) changes the type. In `{-21, -32, 6}` the center is 21 units from the right and 32 from
+the bottom. The touch radius is 6. To double the whole button, including the label and ring, leave
+the 6 in place and double `spot.unit` for `GRENADE` in `arrange` before it computes `spot.radius`.
+
+That would overlap Zoom and Fire. Move the centers in `USUAL` first. Near the stick, check
+`Touch.placeCircle` too. Saved percentages apply to the new size. At 200% for one button and 130%
+for all, a radius of 12 needs 62.4 units across. Limit the diameter to the space below the counters,
+which can be just 52 units high.
+
+Run [the app tests](#checks-without-a-phone). [TouchTest](app/test/TouchTest.java) checks spacing,
+the middle of the picture and the counters. [TouchLayoutTest](app/test/TouchLayoutTest.java) checks
+resizing and reset. Its own `USUAL` gives centers and radii **in pixels** on `PHONE`. Check the new
+positions before updating those numbers. In [ArrangeTest](app/test/overlay/ArrangeTest.java), check
+where the simulated drags land. A moved neighbor can block one.
+
+## Adding a setting
+
+Add the row in [settings.xml](app/res/layout/settings.xml) and its label in
+[strings.xml](app/res/values/strings.xml). Explain it in [Playing on a phone](docs/playing.md#settings).
+
+### A touch control
+
+For example, a checkbox to hide the flashlight can share **Hide button** in Arrange.
+In [SettingsPage.java](app/java/SettingsPage.java), start at `showTouch`. Read `layout().hidden(Touch.LIGHT)`.
+On **OK**, read the latest layout, call `toggle(Touch.LIGHT)` only if the box differs and save
+`arrangement()` under `TOUCH_LAYOUT`. This keeps other edits and uses the existing `OFF` list.
+
+Follow `crouch` through `touchLayout()` and `keep(TouchLayout)` to share a pending choice with Arrange.
+Have **Done** save edits made there and update the box. A change made only in Settings waits for **OK**.
+The layout already goes to `touchForPlay()` and `forReport()`. It needs no game setting.
+
+In [SettingsPageTest](app/test/SettingsPageTest.java), follow `tapToCrouch()` and call your test from
+`main`. Hide, reopen and show the button. Check the layout for play, the report and that `forGame`
+stays the same. On a phone try **Done** followed by **Cancel** in Settings.
+
+### A setting the game reads
+
+The phone keeps `settings.txt` private. After [adding a player setting](../runtime/README.md#adding-a-player-setting),
+give it a control on the app's **Settings** page. Follow [Wide picture](docs/playing.md#the-wide-picture).
+
+1. In [SettingsPage.java](app/java/SettingsPage.java), follow `WIDE_PICTURE`. Give the preference its own
+   key. Read it with a default of `false`. In `show()`, see how `showPicture` sets the checkbox and
+   returns a call to `keep` that runs only on **OK**.
+2. Follow [PictureChoice.java](app/java/PictureChoice.java). Connect `words()` to `forReport()` and
+   `settings()` to `forGame()`. The latter sends alternating names and values. Until the player saves
+   the page, it omits the picture settings. After that, `HALO2_PORT_WIDESCREEN` goes as `1` or `0`,
+   overriding the file. Add any new choice class to `choices` in [run.sh](app/test/run.sh).
+
+[Main](app/java/Main.java) sends the pairs to [Play](app/java/Play.java).
+[Bridge.start](app/java/Bridge.java) adds three pairs. [bridge.c](app/bridge.c) accepts **16 pairs total**
+and passes them to [`port_start`](docs/app_calls.md#the-files-the-game-gets). Count the language and the
+extra pair for a disc image too. Too many pairs prevent the game from starting.
+
+In [SettingsPageTest.java](app/test/SettingsPageTest.java), check the pairs and report before saving,
+after reopening and after turning the choice off. Call the test from `main`.
+For the bridge, add the choice to `playersSettings()` in [Test.java](app/test/Test.java) and the expected pair
+in the same order in [game.c](app/test/game.c). Run [both checks](#checks-without-a-phone).
 
 ## What is surprising here
 
@@ -71,29 +136,35 @@ Some files that every system uses hold a few lines for Android alone. This lists
 
 ## Checks without a phone
 
-From the repository's root, with Python 3, clang and a JDK installed and `JAVA_HOME` set to the JDK and exported,
-run the following command. It tests the Java heap loan, runs the Java tests and the bridge against a stand-in game,
-and checks the app's manifest and the color of the game's window. Look for `PASS` lines.
+Keep `app/` in the source tree. Its tests also read files in `port/graphics` and `port/runtime`.
+Run these from the repository root. The first checks the package builder with Python 3 alone.
+The second needs Python 3, clang and [JDK 21](docs/building.md#the-library) with `JAVA_HOME` exported.
+It checks the manifest, window color, heap loan, saved reports and bridge with a stand-in game.
+It also tests saved layouts on other screens, simultaneous fingers and drags at 30 and 60 reads per second.
+Look for `PASS 8 screen sizes` and `PASS all controls together`.
 
+    python3 -B port/android/build_app_test.py
     sh port/android/app/test/run.sh
 
-With `ANDROID_HOME` exported and `platforms/android-35/android.jar` installed,
-the same command also checks that:
+With `ANDROID_HOME` exported and `platforms/android-35/android.jar` installed, `run.sh` also checks the following.
 
 - A pause releases the controls. The buttons and triggers work as the player chose.
 - A gamepad that Android lists but nobody uses takes neither a player's place nor the touch controls.
   Using a gamepad hides the touch buttons and a finger brings them back.
 - The hints where to drag appear only when the player can look around.
-- A button moved with a made-up finger appears in the same place in play as on the page for arranging buttons.
+- Buttons stay large enough even when the phone reports the wrong screen density.
+- A button moved with a made-up finger appears in the same place in play as in Arrange.
+  Look for `PASS a button follows the finger`.
 - Aiming by tilting works with made-up gyroscope events.
 
-When platform 35 includes
-`data/api-versions.xml`, it also uses Build Tools 35.0.1 and asks the Java
-compiler to resolve the app's methods and constants. It checks them against
-the manifest minimum and direct SDK version guards, including constants
-that disappear from compiled code. Then it checks what the page Settings
-saves and gives to the game, and uses the page Controller buttons with
-made-up taps, keys and triggers.
+**For the Settings page test**, use [JDK 21 and platform 35](docs/building.md#the-library)
+with `android.jar`, `data/api-versions.xml` and Build Tools 35.0.1. Without the XML file the script
+silently skips the page tests. Look for `PASS Settings and Arrange share Tap to crouch`,
+`PASS tilting, wide and stretched picture` (saved choices)
+and `PASS JNI UTF-8, settings` (the bridge). It also tests Controller buttons with simulated taps,
+keys and triggers and checks Java calls and constants against the minimum Android version and version guards.
+
+### Library and device tests
 
 After the Android build, keep `NDK` set and use the same PC build in `build/port/link`.
 The comparisons need `qemu-aarch64`, `taskset`, the AArch64 Linux headers and libraries
@@ -131,14 +202,10 @@ headless surface and the 64-bit host development package (`libvulkan-dev`
 on Debian and Ubuntu). It uses Khronos validation when available and
 reports a skip without the driver or `vulkaninfo`.
 
-The tests cover surface ownership and fitting, a driver that does not
+The device tests cover surface ownership and fitting, a driver that does not
 answer as the app pauses or gives up its surface, sound loss and reopening,
-the places of the touch controls (none over another, and none over the game's
-counters in any picture), a layout that the player has changed, on its own screen and on others, their
-size when the phone states its dots per inch wrongly, simultaneous fingers, drags at 30 and 60 reads per second,
-a tap during a film, four pad slots, rumble and each setting for tilting.
-They check saved reports, black and delayed frames and whether a fresh driver gets the programs
-saved early in a run, at a pause and on exit. A phone is still needed
+four pad slots, rumble, a tap during a film and tilting. They check black and delayed frames
+and whether a fresh driver gets the programs saved early in a run, at a pause and on exit. A phone is still needed
 for touch feel, the gyroscope, the system linker, runtime address layout, page permissions,
 graphics driver and display, film sync, sound routing, real controllers,
 backgrounding and sustained level play.
@@ -147,9 +214,11 @@ backgrounding and sustained level play.
 
 | Page | What it has |
 | --- | --- |
-| [Playing on a phone](docs/playing.md) | the controls, the settings, the report; [Play from a disc image](docs/playing.md#play-from-a-disc-image), [Put the files on the phone](docs/playing.md#put-the-files-on-the-phone), [Add map packs](docs/playing.md#add-map-packs), [Play](docs/playing.md#play), [The wide picture](docs/playing.md#the-wide-picture), [Stretch over the whole screen](docs/playing.md#stretch-over-the-whole-screen), [How the game draws](docs/playing.md#how-the-game-draws), [The controller's buttons](docs/playing.md#the-controllers-buttons), [The controller in the game's pictures](docs/playing.md#the-controller-in-the-games-pictures), [Arrange the touch buttons](docs/playing.md#arrange-the-touch-buttons), [Look around by touch](docs/playing.md#look-around-by-touch), [Aim by tilting the phone](docs/playing.md#aim-by-tilting-the-phone), [Share a report](docs/playing.md#share-a-report) |
+| [Playing on a phone](docs/playing.md) | [Play from a disc image](docs/playing.md#play-from-a-disc-image), [Put the files on the phone](docs/playing.md#put-the-files-on-the-phone), [Add map packs](docs/playing.md#add-map-packs), [Play](docs/playing.md#play), [Share a report](docs/playing.md#share-a-report) |
+| [Settings](docs/playing.md#settings) | [The wide picture](docs/playing.md#the-wide-picture), [Stretch over the whole screen](docs/playing.md#stretch-over-the-whole-screen), [The game's language](docs/playing.md#the-games-language), [How the game draws](docs/playing.md#how-the-game-draws), [A second processor core](docs/playing.md#a-second-processor-core-for-the-drawing) |
+| Controls | [The controller's buttons](docs/playing.md#the-controllers-buttons), [The controller in the game's pictures](docs/playing.md#the-controller-in-the-games-pictures), [Arrange the touch buttons](docs/playing.md#arrange-the-touch-buttons), [Tap to crouch](docs/playing.md#tap-to-crouch), [Double tap](docs/playing.md#double-tap), [Look around by touch](docs/playing.md#look-around-by-touch), [Aim by tilting the phone](docs/playing.md#aim-by-tilting-the-phone) |
 | [Building the app](docs/building.md) | [Build and install the app](docs/building.md#build-and-install-the-app), [Music and films](docs/building.md#music-and-films) |
 | [The Java heap](docs/java_heap.md) | which parts of Android's Java runtime may lend the game its addresses, and what guards a run |
 | [The app's calls](docs/app_calls.md) | what the bridge has to keep to, call by call; the limits the report compares; [Driver checks](docs/app_calls.md#driver-checks) |
 
-The values the app gives to the port's settings are in [Settings](../docs/settings.md#more-on-some-of-them).
+See [Settings](../docs/settings.md#more-on-some-of-them) for defaults that differ on Android.

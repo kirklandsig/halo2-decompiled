@@ -161,14 +161,14 @@ class WrongImages:
 def cut_images(wrong):
     wrong.image("cut in the mark's sector", ["is cut short", "before the game's files", AGAIN], cut=MARK_SECTOR * SECTOR + 100)
     wrong.image("cut before the list", ["cut short or damaged", "list of its files", AGAIN], cut=(MARK_SECTOR + 1) * SECTOR)
-    wrong.image("cut in the files", ["is cut short: it has 0.0 GB", AGAIN], cut=lambda at: at["maps/shared.map"] + 5000)
+    wrong.image("cut in the files", ["is cut short.", AGAIN, "Image size"], cut=lambda at: at["maps/shared.map"] + 5000)
     files = wrong.files
     wrong.image("cut one byte before the end", ["is cut short"], held=wrong.without("extras/title.bik"),
                 cut=lambda at: max(at[n] + len(files[n]) for n in taken(files)) - 1)
     wrong.image("cut before a list that follows the files", ["cut short or damaged", "list of its files"], last=True,
                 cut=lambda at: at["maps/shared.map"])
     wrong.image("a whole disc, cut", ["is the image of a disc, but the game is not in it"], base=WHOLE_DISC, cut=WHOLE_DISC // 2)
-    wrong.image("a whole disc, cut in the files", ["is cut short: it has 0.4 GB"], base=WHOLE_DISC,
+    wrong.image("a whole disc, cut in the files", ["is cut short.", AGAIN, "Image size"], base=WHOLE_DISC,
                 cut=lambda at: at["maps/shared.map"] + 5000)
 
 
@@ -186,24 +186,29 @@ def files_of_another_kind(wrong):
 
 def other_discs(wrong):
     files = wrong.files
-    wrong.image("another game", ["is not the disc of Halo 2", "maps/mainmenu.map is not in it"],
+    wrong.image("another game", ["missing maps/mainmenu.map", "Choose a complete Halo 2 Xbox disc image"],
                 held={name: files[name] for name in ("default.xbe", "maps/a.map")})
-    wrong.image("no maps at all", ["is not the disc of Halo 2"], held={"default.xbe": files["default.xbe"]})
-    wrong.image("no executable", ["default.xbe is not in it"], held=wrong.without("default.xbe"))
-    wrong.image("no fonts", ["maps/fonts/font_table.txt is not in it"], held=wrong.without(*[n for n in files if "fonts" in n]))
-    wrong.image("no level", ["has no level in it"], held=wrong.without("maps/a.map", "maps/b.map"))
-    wrong.image("another build", ["another build of the game (01.02.03.4567)"],
+    wrong.image("no maps at all", ["missing maps/mainmenu.map"], held={"default.xbe": files["default.xbe"]})
+    wrong.image("no executable", ["missing default.xbe"], held=wrong.without("default.xbe"))
+    wrong.image("no fonts", ["missing maps/fonts/font_table.txt"], held=wrong.without(*[n for n in files if "fonts" in n]))
+    wrong.image("no level", ["has no level maps"], held=wrong.without("maps/a.map", "maps/b.map"))
+    wrong.image("another build", ["maps/mainmenu.map needs another build of the game", "map build 01.02.03.4567"],
                 held={**files, "maps/mainmenu.map": made_map(3000, MAIN_MENU_MAP, build=b"01.02.03.4567")})
 
 
 def damaged_maps(wrong):
-    wrong.image("a map's head", ["is damaged: maps/a.map", AGAIN], bytes_at={"maps/a.map": (0, b"xx")})
-    wrong.image("a map's length", ["is damaged: maps/a.map"],
+    wrong.image("a short header", ["maps/a.map has an incomplete map header", AGAIN],
+                held={**wrong.files, "maps/a.map": b"short"})
+    wrong.image("a map with extra bytes", ["size of maps/a.map disagrees", AGAIN],
+                held={**wrong.files, "maps/a.map": wrong.files["maps/a.map"] + b"extra"})
+    wrong.image("a map's head", ["maps/a.map has an invalid map header", AGAIN], bytes_at={"maps/a.map": (0, b"xx")})
+    wrong.image("a map's length", ["size of maps/a.map disagrees", "header 900000", AGAIN],
                 bytes_at={"maps/a.map": (MAP_LENGTH_OFFSET, struct.pack("<I", 900000))})
     shared_bytes, end = len(wrong.files["maps/shared.map"]), b"\0" * 4096
-    wrong.image("a map's end", ["is damaged: maps/shared.map"], bytes_at={"maps/shared.map": (shared_bytes - len(end), end)})
+    wrong.image("a map's end", ["maps/shared.map ends in empty data", "Last 4096 bytes are zero", AGAIN],
+                bytes_at={"maps/shared.map": (shared_bytes - len(end), end)})
     # (a map's contents are held to its checksum as they are copied; played in place, the game does that itself)
-    wrong.image("a map's middle", ["is damaged: what is in maps/shared.map does not agree with that file's own checksum"],
+    wrong.image("a map's middle", ["maps/shared.map does not match its checksum"],
                 copy_failure_file="maps/shared.map", bytes_at={"maps/shared.map": (shared_bytes // 2, b"\5\6\7")})
 
 

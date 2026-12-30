@@ -87,6 +87,13 @@ def test_script_differences_compare_each_field():
     assert script_differences(fields, 0x100, image, types, {'named': 0x2a6b30}) == []
 
 
+def test_script_audit_reads_adjacent_markers_even_with_an_unfinished_definition():
+    text = ('// @retail 0x10\nvoid first() {}\n'
+            '// @stub 0x20\nvoid evaluate() {}\n'
+            '// @retail 0x30\nvoid unfinished(')
+    assert masked.marked_functions({'src/a.cpp': text}) == {'first': 0x10, 'evaluate': 0x20}
+
+
 def test_audit_refuses_an_empty_source_scan(monkeypatch, capsys):
     image = SimpleNamespace(section=lambda name: SimpleNamespace(va=0, vsize=1))
     monkeypatch.setattr(masked, 'load', lambda path: image)

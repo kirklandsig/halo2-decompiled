@@ -255,6 +255,18 @@ def report_written_again():
 
 
 @check
+def report_after_reusing_a_name():
+    """A previous driver's script must not supply notes for a run that used a different script."""
+    s, report = whole_run()
+    for name in ("followed.txt", "script.txt"):
+        with open(s.file("w", name), "w") as old:
+            old.write("\n" * 5 + "8 press start-button 3  # stale note\n")
+    assert s.run("w", "--report-only")[0] == 0
+    steps = json.loads(s.read(s.file("w", "report.json")))["summary"]["gamepad"]
+    assert steps == report["summary"]["gamepad"] and steps[0]["note"] == "title screen", steps
+
+
+@check
 def harness_stopped():
     """run.py stopped from outside (SIGTERM) stops link.py and the run it started, and deletes the scratch root with
     the drive folders in it."""
@@ -293,6 +305,8 @@ def harness_link_makes_no_run():
     told = s.read(s.file("n", "report.txt"))
     assert code == 1 and "made no run" in told and "words of its own" in told and "earlier run" not in told, told
     assert "made no run" in text and not os.path.exists(s.file("n", "root")), text
+    refused(["--name", "n", *s.words, "--report-only"], "no run.txt", "--name")
+    assert s.read(s.file("n", "report.txt")) == told
     assert s.run("n", "--seconds", "5", "--no-data")[0] == 1, "the name and the tag are not free again"
     # the run folder's time where there is none, and a folder that goes between two looks
     assert launch.folder_time(os.path.join(s.work, "nothing")) is None and launch.folder_time(tag) > 1.0
@@ -564,6 +578,14 @@ def run_locks_left_behind():
 
 
 @check
+def busy_loopback_ports():
+    """The refusal gives the occupied ports and the whole range to keep free on this machine."""
+    with patch.object(network, "ports_in_use", return_value=[48301, 48303]):
+        refused(["--name", "busy", "--no-data", "--online-loopback", "47300,47400", "--out", scratch()],
+                "UDP ports 48301, 48303", "Choose another base", "ports 48300 to 48306 free")
+
+
+@check
 def online_loopback():
     """--online-loopback: link.py's --online-native, the loopback address, this copy's base and the other copies' bases;
     a later --env wins; bad bases are refused."""
@@ -600,7 +622,8 @@ def online_loopback():
         held.bind((network.GAME_PORTS_ADDRESS, base + 1003))
         assert network.ports_in_use(base) == [base + 1003]
         refused(["--name", "busy", "--no-data", "--online-loopback", "%d,%d" % (base, base + 100), "--out", out,
-                 "--port-out", os.path.join(out, "port")], str(base + 1003))
+                 "--port-out", os.path.join(out, "port")], str(base + 1003),
+                "ports %d to %d free" % (base + 1000, base + 1006))
         assert not os.path.exists(os.path.join(out, "busy")), "the refused run made its folder"
     finally:
         held.close()

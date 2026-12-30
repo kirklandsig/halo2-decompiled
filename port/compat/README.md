@@ -16,6 +16,11 @@ It does four things:
 4. **It replaces x86 assembly for [other processors](docs/arm.md).** The compiler reads copies of the source
    with calls to portable C++ functions in place of the assembly blocks.
 
+On a [64-bit ARM Linux system](docs/arm.md#64-bit-arm-linux) start with `arm64-32`.
+Game objects keep four-byte pointers. Host C uses eight-byte pointers.
+Check [calls across that boundary](not_x86/docs/arm64.md#how-the-two-kinds-of-code-call-each-other)
+before changing [host services](../runtime/README.md#another-host).
+
 ## The files
 
 | File | What it gives |
@@ -57,6 +62,7 @@ Where a command lists another script by name alone, run it with `python3 port/co
 
 | Command | What it tests |
 |---|---|
+| `python3 port/compat/not_x86/source_test.py`, `not_x86/made_of_test.py` | Check the source rewrite for a one-byte option and the rejection of stale build inputs. Neither test runs ARM code. |
 | `python3 port/compat/update_rate_test.py` | distinguishes calls per game update from calls per drawn picture in a small test program. Checks that the functions named in [The picture's size](docs/picture_size.md) and [The picture's pace](docs/picture_and_clock.md) occur in the game's source. Needs no game data |
 | `python3 port/compat/start_order_test.py --tag TAG` | whether the order of the game's start-up code matters in a linked program |
 | `python3 port/compat/console_results_test.py` | compares game functions with the console's results. Give a file name from `console_results/` without `.cpp` to run that test alone. With no arguments it also checks the lifetime of a playlist name |
@@ -98,7 +104,7 @@ they see an extra library call at start-up.
 | [The C library](docs/c_library.md) | the host's functions and the port's own, the sort, the processor's clock |
 | [Where a float is rounded](docs/float_rounding.md) | the console's rules, the order of adding, how to see and to leave out the step |
 | [Checks of the source](docs/source_checks.md) | places "never reached", parameters that carry more than their type, the type checks, waits on memory |
-| [Another processor: ARM](docs/arm.md) | the probe's targets, assembly, casts, shifts, memory that threads share |
+| [Another processor: ARM](docs/arm.md) | [64-bit Linux tests in order](docs/arm.md#64-bit-arm-linux), the probe's targets, assembly, casts, shifts, memory that threads share |
 | [The picture's size](docs/picture_size.md) | where the game counts on 640 by 480 dots, for a wider or larger picture |
 | [The picture's pace](docs/picture_and_clock.md) | what moves by the update, by the drawn picture or by the clock, for more than 30 pictures a second |
 | [not_x86/](not_x86/README.md) | the game built and run on ARM |

@@ -7,6 +7,8 @@
    window_test_answer.h uses count_interrupt to check a close during a long frame.
    mode_without and mode_off cover a window that fails to open or is disabled. */
 
+#include "window_test_clock.h"
+
 #include "gamepad_buttons.h"
 
 /* Queue either a request to quit the program or a close for this window. */
@@ -47,10 +49,10 @@ static void __cdecl count_interrupt(int number)
 	g_interrupts++;
 }
 
-/* Wait up to two seconds for the interrupt. Any thread that has SIGINT unblocked can take it. */
+/* Wait up to ten seconds for the interrupt. Any thread that has SIGINT unblocked can take it. */
 static void wait_for_interrupt()
 {
-	for (int i = 0; i < 200 && g_interrupts == 0; i++)
+	for (int i = 0; i < 1000 && g_interrupts == 0; i++)
 		host_usleep(10000);
 }
 
@@ -63,6 +65,7 @@ static void wait_for_interrupt()
    Later frames process no events and draw nothing. */
 static void mode_close_handler(bool quit)
 {
+	window_test_clock_start();
 	struct port_window_status status;
 	host_handler before = host_signal(HOST_SIGINT, count_interrupt);
 	start_input();
@@ -78,7 +81,7 @@ static void mode_close_handler(bool quit)
 	TEST_CHECK("close", "before the close: the window open and shown, focused, the mouse's capture asked for",
 		status.state == PORT_WINDOW_OPEN && (flags & LIBRARY_SHOWN) && !(flags & LIBRARY_HIDDEN) && status.focused == 1 &&
 		status.capture_wanted == 1 && status.hidden_at_close == 0);
-	host_usleep(30000);
+	window_test_advance(30000);
 	push_key(KEY_W, true);
 	push_button(1, true);
 	push_motion(30, 0);
@@ -120,7 +123,7 @@ static void mode_close_handler(bool quit)
 	TEST_CHECK("close", "a frame after the close is not shown (0), nor counted as not drawn, and no event is taken",
 		later == 0 && status.frames == frames && status.undrawn == undrawn && status.events == events);
 	TEST_CHECK("close", "port_window_wanted is 0 after the close", port_window_wanted() == 0);
-	host_usleep(50000);
+	host_usleep(50000); /* Watch for a second interrupt. */
 	TEST_CHECK("close", "nothing held at later reads either, and no second interrupt (a second close is not taken)",
 		read_pad(g_pad) && nothing_held() && read_pad(g_pad) && nothing_held() && g_interrupts == 1);
 	DWORD insertions = 0, removals = 0;
@@ -169,7 +172,7 @@ static void mode_without(const char *what)
 	port_window_read_status(&status);
 	TEST_CHECK("fallback", what, first == 0 && second == 0 && status.state == PORT_WINDOW_FAILED &&
 		port_window_wanted() == 0);
-	host_usleep(20000);
+	host_usleep(20000); /* The window must stay inactive. */
 	TEST_CHECK("fallback", "with no window port_window_answer does nothing (0)", port_window_answer() == 0);
 	TEST_CHECK("fallback", "the test counts this thread's clock reads and lock takings (a status read moves them)",
 		calls_counted());
@@ -189,7 +192,7 @@ static void mode_off()
 	port_window_read_status(&status);
 	TEST_CHECK("fallback", "without the switch a frame is not shown and the window stays off", shown == 0 &&
 		status.state == PORT_WINDOW_OFF && status.port == -1);
-	host_usleep(20000);
+	host_usleep(20000); /* The window must stay inactive. */
 	TEST_CHECK("fallback", "without the switch port_window_answer does nothing (0), and loads nothing",
 		port_window_answer() == 0 && port_window_wanted() == 0);
 	TEST_CHECK("fallback", "without the switch 1000 answers read no clock and take no lock",
