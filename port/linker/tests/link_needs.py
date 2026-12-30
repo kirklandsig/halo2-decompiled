@@ -187,15 +187,15 @@ def path_without(out, names):
     """Make a folder that stands for a PATH without some programs, and return its path.
     It has a link to every program on the PATH but the names given and their versioned forms (name-18 and so on)."""
     folder = fresh(out / "tools-path")
-    for d in os.environ.get("PATH", "").split(os.pathsep):
-        if not os.path.isdir(d):
+    for directory in os.environ.get("PATH", "").split(os.pathsep):
+        if not os.path.isdir(directory):
             continue
-        for n in sorted(os.listdir(d)):
-            if n in names or any(re.fullmatch(re.escape(x) + r"-\d+", n) for x in names):
+        for entry in sorted(os.listdir(directory)):
+            if entry in names or any(re.fullmatch(re.escape(excluded) + r"-\d+", entry) for excluded in names):
                 continue
-            p = os.path.join(d, n)
-            if not os.path.lexists(folder / n) and os.path.isfile(p) and os.access(p, os.X_OK):
-                os.symlink(p, folder / n)
+            entry_path = os.path.join(directory, entry)
+            if not os.path.lexists(folder / entry) and os.path.isfile(entry_path) and os.access(entry_path, os.X_OK):
+                os.symlink(entry_path, folder / entry)
     return folder
 
 
@@ -251,10 +251,12 @@ def check_tools(link, probe, out, args):
     if missing:
         return failed("tools: this host lacks what the link needs: %s" % "; ".join(m.strip() for m in missing))
     script = str(ROOT / "port" / "link.py")
-    p = subprocess.run([sys.executable, script, "--check-tools"] + opts, capture_output=True, text=True,
-                       cwd=str(ROOT), timeout=120)
-    if p.returncode != 0 or "MISSING" in "".join(l for l in p.stdout.splitlines(True) if "(optional)" not in l):
-        return failed("tools: --check-tools %s: exit %d: %s" % (" ".join(opts), p.returncode, p.stdout[-500:]))
+    check_before = subprocess.run([sys.executable, script, "--check-tools"] + opts, capture_output=True, text=True,
+                                  cwd=str(ROOT), timeout=120)
+    required = [line for line in check_before.stdout.splitlines() if "(optional)" not in line]
+    if check_before.returncode != 0 or any("MISSING" in line for line in required):
+        return failed("tools: --check-tools %s: exit %d: %s" % (
+            " ".join(opts), check_before.returncode, check_before.stdout[-500:]))
     game = "clang++" if args.compiler == "clang" else "g++"
     # The game files' compiler. With Microsoft names also llvm-undname, whose absence would leave the keep units out: the
     # files the link generates to make the compiler emit inline functions that other files call (inline_units.py).
@@ -267,19 +269,20 @@ def check_tools(link, probe, out, args):
             shutil.rmtree(tdir)
         env = dict(os.environ, PATH=str(path_without(out, [tool])))
         t0 = time.monotonic()
-        q = subprocess.run([sys.executable, script, "--tag", tag, "--files", source_tree.path_of("actors.cpp")] + opts,
-                           capture_output=True, text=True, cwd=str(ROOT), env=env, timeout=300)
+        link_run = subprocess.run([sys.executable, script, "--tag", tag, "--files", source_tree.path_of("actors.cpp")] + opts,
+                                  capture_output=True, text=True, cwd=str(ROOT), env=env, timeout=300)
         took = time.monotonic() - t0
-        said = (q.stdout + q.stderr).strip().splitlines()
-        c = subprocess.run([sys.executable, script, "--check-tools"] + opts, capture_output=True, text=True,
-                           cwd=str(ROOT), env=env, timeout=120)
+        said = (link_run.stdout + link_run.stderr).strip().splitlines()
+        check_after = subprocess.run([sys.executable, script, "--check-tools"] + opts, capture_output=True, text=True,
+                                     cwd=str(ROOT), env=env, timeout=120)
         shutil.rmtree(out / "tools-path")
-        named = [l for l in said if l.strip().startswith(tool + ":")]
-        if q.returncode != 1 or "Traceback" in q.stderr or not named or "package" not in named[0] \
+        named = [line for line in said if line.strip().startswith(tool + ":")]
+        if link_run.returncode != 1 or "Traceback" in link_run.stderr or not named or "package" not in named[0] \
                 or len(said) > 8 or tdir.exists() or took > 60 \
-                or c.returncode != 1 or not re.search(r"^\s*%s\s+MISSING" % re.escape(tool), c.stdout, re.M):
+                or check_after.returncode != 1 or not re.search(r"^\s*%s\s+MISSING" % re.escape(tool), check_after.stdout, re.M):
             result = failed("tools: without %s: exit %d in %.1f s, %d lines, folder made %s: %s; --check-tools exit %d: %s" % (
-                tool, q.returncode, took, len(said), tdir.exists(), "\n".join(said[-10:]), c.returncode, c.stdout[-400:]))
+                tool, link_run.returncode, took, len(said), tdir.exists(), "\n".join(said[-10:]),
+                check_after.returncode, check_after.stdout[-400:]))
             if tdir.exists():
                 shutil.rmtree(tdir)
             return result

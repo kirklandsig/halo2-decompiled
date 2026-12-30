@@ -14,10 +14,11 @@
 #include "new_process.h"
 #include "settings_change.c"
 #include "settings_pages.c"
-#include "settings_window_calls.h"
+#include "settings_key_page.h"
 
 enum { ID_PAGES = 100, ID_SAVE = IDOK, ID_CLOSE = IDCANCEL, ID_FIELD = 1000, ID_BROWSE = 2000 }; /* settings_window.c */
 enum { WM_SETTEXT = 0xc, WM_GETTEXT = 0xd, LB_GETCOUNT = 0x18b, CLICK = 0xf5 /* BM_CLICK */, STILL_RUNS = 259 };
+enum { CP_ACP = 0, WA_INACTIVE = 0, WA_ACTIVE = 1, BST_UNCHECKED = 0, BST_CHECKED = 1 };
 enum { LOOK_EVERY_MS = 20, WAIT_MS = 60000, KEY_WAIT_MS = 5000 };
 #define MESSAGE_BOX_KIND L"#32770" /* Windows dialog class */
 
@@ -71,15 +72,18 @@ static int file_is(const char *text)
 
 struct search { int id; const wide *kind; void *found; };
 
+static int wide_same(const wide *a, const wide *b)
+{
+	size_t i;
+	for (i = 0; a[i] && a[i] == b[i]; i++)
+		;
+	return a[i] == b[i];
+}
+
 static int is_kind(void *candidate, const wide *kind)
 {
 	wide name[64];
-	size_t i;
-	if (GetClassNameW(candidate, name, 64) <= 0)
-		return 0;
-	for (i = 0; name[i] && name[i] == kind[i]; i++)
-		;
-	return name[i] == kind[i];
+	return GetClassNameW(candidate, name, 64) > 0 && wide_same(name, kind);
 }
 
 static int __stdcall look_at_top(void *candidate, intptr_t data)
@@ -148,7 +152,7 @@ static void program_start(void)
 		TerminateProcess(program.process, 1);
 		exit(2);
 	}
-	SendMessageW(window, WM_USER, 0, 0); /* (it answers when it has made its pages) */
+	SendMessageW(window, WM_USER, 0, 0); /* Wait until the window is handling messages. */
 }
 
 /* Set the cards for the next start (pc_check_stand_ins.c). Separate names with | and use "software" for a CPU driver.
@@ -171,8 +175,8 @@ static int program_ended(void)
 
 static void window_comes_back(void)
 {
-	SendMessageW(window, WM_ACTIVATE, 0, 0);
-	SendMessageW(window, WM_ACTIVATE, 1, 0);
+	SendMessageW(window, WM_ACTIVATE, WA_INACTIVE, 0);
+	SendMessageW(window, WM_ACTIVATE, WA_ACTIVE, 0);
 }
 
 static void press(void *parent, int id)
@@ -180,7 +184,8 @@ static void press(void *parent, int id)
 	PostMessageW(parent, WM_COMMAND, (uintptr_t)id, (intptr_t)child(parent, id));
 }
 
-/* answers the question or the message that the program shows; 0 where none comes, or where it stays */
+/* Wait up to WAIT_MS for a dialog, press button ID and wait up to WAIT_MS for it to close.
+   Return 1 if it appears and closes, or 0 otherwise. */
 static int answer(int id)
 {
 	void *box = top_window(MESSAGE_BOX_KIND);
@@ -188,7 +193,7 @@ static int answer(int id)
 	if (!box)
 		return 0;
 	if (id == IDOK && !child(box, IDOK))
-		id = IDCANCEL; /* Windows's number for the button of a message that has only OK; Wine's is IDOK */
+		id = IDCANCEL; /* Windows uses IDCANCEL for a lone OK button. Wine uses IDOK. */
 	press(box, id);
 	for (waited = 0; waited < WAIT_MS && IsWindowVisible(box); waited += LOOK_EVERY_MS)
 		port_writing_pause(LOOK_EVERY_MS);
@@ -229,11 +234,8 @@ static void type(const char *name, const wide *text)
 static int says(const char *name, const wide *text)
 {
 	wide now[512] = {0};
-	size_t i;
 	SendMessageW(control(name), WM_GETTEXT, 512, (intptr_t)now);
-	for (i = 0; now[i] && now[i] == text[i]; i++)
-		;
-	return now[i] == text[i];
+	return wide_same(now, text);
 }
 
 /* Return 1 once the card list has COUNT entries. COUNT 0 asks for a text field instead.
@@ -300,11 +302,11 @@ static void test_values(void)
 	program_start();
 	check("a PC with only a CPU driver gets a text field for the card name", card_is(0));
 	check("the controls show the saved fullscreen, mouse, picture size, card and saves folder values",
-		SendMessageW(control(FULL), BM_GETCHECK, 0, 0) == 1 && says(MOUSE, L"2.5") &&
+		SendMessageW(control(FULL), BM_GETCHECK, 0, 0) == BST_CHECKED && says(MOUSE, L"2.5") &&
 		SendMessageW(control(FIT), CB_GETCURSEL, 0, 0) == WHOLE_STEPS && says(CARD, L"") && says(SAVES, L"D:\\Spiele \x00e9"));
 	save();
 	check("saving unchanged controls preserves the original file", file_is(before));
-	SendMessageW(control(FULL), BM_SETCHECK, 0, 0);
+	SendMessageW(control(FULL), BM_SETCHECK, BST_UNCHECKED, 0);
 	SendMessageW(control(FIT), CB_SETCURSEL, STRETCH, 0);
 	type(MOUSE, L"");
 	type(CARD, L"Arc \x20ac");
@@ -321,13 +323,13 @@ static void test_values(void)
 	check("the window closes without prompting after the changes are saved", program_ended());
 }
 
-/* the player has the file in an editor too */
+/* Check that saving and reloading preserve edits made in a separate editor. */
 static void test_edited_beside(void)
 {
 	file_put("#" FULL " = 0\r\n#" MOUSE " = 1\r\n#" CARD " =\r\n");
 	program_start();
 	card_is(0);
-	SendMessageW(control(FULL), BM_SETCHECK, 1, 0);
+	SendMessageW(control(FULL), BM_SETCHECK, BST_CHECKED, 0);
 	file_put("# from the editor\r\n#" FULL " = 0\r\n" MOUSE " = 3\r\n#" CARD " =\r\n");
 	save();
 	check("saving fullscreen preserves the editor's mouse speed and comment", file_is("# from the editor\r\n" FULL
@@ -363,7 +365,7 @@ static void test_refused(void)
 	program_start();
 	check("the controls display the invalid mouse speed and picture size as written",
 		says(MOUSE, L"fast") && says(FIT, L"wide"));
-	SendMessageW(control(FULL), BM_SETCHECK, 1, 0);
+	SendMessageW(control(FULL), BM_SETCHECK, BST_CHECKED, 0);
 	type(MOUSE, L"200");
 	press(window, ID_SAVE);
 	check("saving mouse speed 200 shows an error", answer(IDOK));
@@ -405,36 +407,28 @@ static void test_close(void)
 }
 
 struct key_codes { int virtual_key; unsigned scan; };
+static const struct key_codes escape = {0x1b, 1}, enter = {0x0d, 0x1c}, f11 = {0x7a, 0x57};
+static const struct key_codes f10 = {0x79, 0x44};
+static const struct key_codes r_key = {'R', 0x13}, delete_key = {0x2e, 0x53};
+enum { SCAN_SHIFT = 16, UP = (int)0xc0000000 };
 
-/* Post a press and release to the key button, using the virtual key and scan code Windows sends. */
-static void key(struct key_codes codes, intptr_t more)
+/* Post a press and release to BUTTON using the virtual key and scan code Windows sends. */
+static void key(void *button, struct key_codes codes, intptr_t more)
 {
-	enum { KEY_DOWN = 0x100, KEY_UP = 0x101, UP = (int)0xc0000000 };
-	const intptr_t place = 1 | (intptr_t)codes.scan << 16 | more;
-	PostMessageW(control(KEY), KEY_DOWN, (uintptr_t)codes.virtual_key, place);
-	PostMessageW(control(KEY), KEY_UP, (uintptr_t)codes.virtual_key, place | UP);
+	const intptr_t place = 1 | (intptr_t)codes.scan << SCAN_SHIFT | more;
+	PostMessageW(button, KEY_DOWN, (uintptr_t)codes.virtual_key, place);
+	PostMessageW(button, KEY_UP, (uintptr_t)codes.virtual_key, place | UP);
 }
 
-/* Wait up to KEY_WAIT_MS and return 1 if the button for NAME comes to show TEXT. */
-static int comes_to_say(const char *name, const wide *text)
+enum { TEXT_GONE, SHOWS_TEXT };
+
+/* Wait up to KEY_WAIT_MS for the button to show TEXT or to stop showing it. */
+static int wait_says(const char *name, const wide *text, int want)
 {
 	int waited;
 	for (waited = 0; waited < KEY_WAIT_MS; waited += LOOK_EVERY_MS)
 	{
-		if (says(name, text))
-			return 1;
-		port_writing_pause(LOOK_EVERY_MS);
-	}
-	return 0;
-}
-
-/* Wait up to KEY_WAIT_MS and return 1 if the button for NAME stops showing TEXT. */
-static int goes_from(const char *name, const wide *text)
-{
-	int waited;
-	for (waited = 0; waited < KEY_WAIT_MS; waited += LOOK_EVERY_MS)
-	{
-		if (!says(name, text))
+		if (says(name, text) == want)
 			return 1;
 		port_writing_pause(LOOK_EVERY_MS);
 	}
@@ -445,8 +439,8 @@ static void test_key(void)
 {
 	static const wide waits[] = L"Press a key (Esc to cancel)";
 	enum { EXTENDED = 1 << 24, HELD = 1 << 30 };
-	static const struct key_codes escape = {0x1b, 1}, enter = {0x0d, 0x1c}, left_windows = {0x5b, 0x5b};
-	static const struct key_codes f10 = {0x79, 0x44}, page_down = {0x22, 0x51}, f11 = {0x7a, 0x57};
+	static const struct key_codes left_windows = {0x5b, 0x5b};
+	static const struct key_codes page_down = {0x22, 0x51};
 	int no_key_button, went;
 	static const char before[] = "#" KEY " = f11\r\n";
 	void *page;
@@ -457,22 +451,22 @@ static void test_key(void)
 	check("the fullscreen key button initially shows F11", says(KEY, L"F11"));
 	SendMessageW(control(KEY), CLICK, 0, 0);
 	check("clicking the fullscreen key button shows the key prompt", says(KEY, waits));
-	key(escape, 0);
-	check("Escape cancels the key prompt and restores F11", comes_to_say(KEY, L"F11"));
+	key(control(KEY), escape, 0);
+	check("Escape cancels the key prompt and restores F11", wait_says(KEY, L"F11", SHOWS_TEXT));
 	save();
 	check("saving after Escape leaves the key setting unchanged", file_is(before));
 	SendMessageW(control(KEY), CLICK, 0, 0);
-	key(enter, HELD);
-	key(left_windows, EXTENDED);
+	key(control(KEY), enter, HELD);
+	key(control(KEY), left_windows, EXTENDED);
 	check("a held Enter and the left Windows key leave the key prompt open", says(KEY, waits));
-	key(f10, 0);
-	check("pressing F10 changes the fullscreen key button to F10", comes_to_say(KEY, L"F10"));
+	key(control(KEY), f10, 0);
+	check("pressing F10 changes the fullscreen key button to F10", wait_says(KEY, L"F10", SHOWS_TEXT));
 	save();
 	check("saving F10 writes f10 as the fullscreen key", file_is(KEY " = f10\r\n"));
 	SendMessageW(control(KEY), CLICK, 0, 0);
-	key(page_down, EXTENDED);
+	key(control(KEY), page_down, EXTENDED);
 	/* A sent Save could overtake the posted key. Wait for the prompt to change since Windows supplies the label. */
-	went = goes_from(KEY, waits);
+	went = wait_says(KEY, waits, TEXT_GONE);
 	save();
 	check("Page Down ends the key prompt and saves as pagedown", went && file_is(KEY " = pagedown\r\n"));
 	SendMessageW(child(page, no_key_button), CLICK, 0, 0);
@@ -483,8 +477,8 @@ static void test_key(void)
 	SendMessageW(control(KEY), CLICK, 0, 0);
 	check("a second click cancels the key prompt and restores No key", says(KEY, L"No key"));
 	SendMessageW(control(KEY), CLICK, 0, 0);
-	key(f11, 0);
-	check("pressing F11 restores the default key on the button", comes_to_say(KEY, L"F11"));
+	key(control(KEY), f11, 0);
+	check("pressing F11 restores the default key on the button", wait_says(KEY, L"F11", SHOWS_TEXT));
 	save();
 	check("saving the default F11 comments out the fullscreen key", file_is(before));
 	file_put(KEY " = banana\r\n");
@@ -494,113 +488,276 @@ static void test_key(void)
 	program_ended();
 }
 
-/* a page of keys: the numbers are settings_key_page.h's */
-enum { PILL = 4000, MENU_PILL = 5000, ROW = 20, ADD = 16, RESET = 17, JUMP = 5 * ROW, RELOAD = 9 * ROW, UNDO = 102,
-	RESET_ALL = 103 };
+/* settings_key_page.h numbers the row controls. Jump and Reload are rows 5 and 9 in play_rows in settings_key_lists.c.
+   The page order comes from settings_pages.c and the three controls above the rows from settings_window.c. */
+enum { PILL = PORT_KEY_ID, MENU_PILL = PORT_KEY_ID + PORT_KEY_ID_LIST, ROW = PORT_KEY_ID_ROW,
+	ADD = PORT_KEY_ADD, RESET = PORT_KEY_RESET, JUMP = 5 * ROW, RELOAD = 9 * ROW,
+	KEYS_PAGE = 5, MENU_KEYS_PAGE = 6, UNDO = 102, RESET_ALL = 103, KEYS_LINE = 104 };
 
-static int pill_is(int id, const wide *text)
+static void page_choose(int index)
+{
+	void *list = child(window, ID_PAGES);
+	SendMessageW(list, LB_SETCURSEL, (uintptr_t)index, 0);
+	SendMessageW(window, WM_COMMAND, ID_PAGES | LBN_SELCHANGE << 16, (intptr_t)list);
+}
+
+/* Wait up to KEY_WAIT_MS for a visible control with TEXT, or a hidden or missing control if TEXT is NULL.
+   Return 1 on success and 0 on timeout. */
+static int shows(int id, const wide *text)
 {
 	int waited;
-	for (waited = 0; waited < 5000; waited += 20)
+	for (waited = 0; waited < KEY_WAIT_MS; waited += LOOK_EVERY_MS)
 	{
-		wide now[64] = {0};
-		void *pill = child(window, id);
-		size_t i;
-		if (!text && (!pill || !IsWindowVisible(pill)))
-			return 1;
-		if (text && pill && IsWindowVisible(pill))
+		wide now[256] = {0};
+		void *item = child(window, id);
+		if (!item || !IsWindowVisible(item))
 		{
-			SendMessageW(pill, WM_GETTEXT, 64, (intptr_t)now);
-			for (i = 0; now[i] && now[i] == text[i]; i++)
-				;
-			if (now[i] == text[i])
+			if (!text)
 				return 1;
 		}
-		port_writing_pause(20);
+		else if (text)
+		{
+			SendMessageW(item, WM_GETTEXT, 256, (intptr_t)now);
+			if (wide_same(now, text))
+				return 1;
+		}
+		port_writing_pause(LOOK_EVERY_MS);
 	}
 	return 0;
 }
 
-/* a click of the mouse's left button, on the cross at the right end or at the left end */
+/* Click near the left edge of the button or on the cross at the right end of a pill. */
 static void pill_click(int id, int cross)
 {
-	enum { DOWN = 0x201, UP = 0x202 };
 	void *pill = child(window, id);
 	struct box box;
 	intptr_t place;
-	GetClientRect(pill, &box);
+	if (!pill || !GetClientRect(pill, &box))
+		return;
 	place = (box.bottom / 2) << 16 | (cross ? box.right - 8 : 8);
-	PostMessageW(pill, DOWN, 1, place);
-	PostMessageW(pill, UP, 0, place);
+	PostMessageW(pill, WM_LBUTTONDOWN, 1, place);
+	PostMessageW(pill, WM_LBUTTONUP, 0, place);
 }
 
-static void pill_key(int id, int virtual_key, unsigned scan)
-{
-	PostMessageW(child(window, id), 0x100, (uintptr_t)virtual_key, 1 | (intptr_t)scan << 16);
-}
+static const wide play_hint[] = L"Click a key to change it. The names are for the game's usual button layout.";
 
 static void test_keys(void)
 {
+	enum { SPACE_SCAN = 0x39 };
 	static const char before[] = "#" KEYS " =\r\n#" MENU_KEYS " =\r\n";
-	wide enter[64] = {0}; /* as the keyboard's layout calls it: Enter, ENTER, Return... */
-	GetKeyNameTextW(0x1c << 16, enter, 64);
+	wide enter_label[64] = {0}, space_label[64] = {0}; /* The keyboard layout supplies both labels. */
+	GetKeyNameTextW((long)enter.scan << SCAN_SHIFT, enter_label, 64);
+	GetKeyNameTextW((long)SPACE_SCAN << SCAN_SHIFT, space_label, 64);
 	file_put(before);
 	program_start();
-	SendMessageW(child(window, ID_PAGES), LB_SETCURSEL, 5, 0);
-	PostMessageW(window, WM_COMMAND, ID_PAGES | LBN_SELCHANGE << 16, (intptr_t)child(window, ID_PAGES));
-	check("a page shows the usual keys", *enter && pill_is(PILL + JUMP + 1, enter));
-	check("and has nothing to reset or undo", pill_is(PILL + JUMP + RESET, NULL) && pill_is(UNDO, NULL));
+	page_choose(KEYS_PAGE);
+	check("Jump shows the usual Enter key", *enter_label && shows(PILL + JUMP + 1, enter_label));
+	check("the default keys need no reset or undo", shows(PILL + JUMP + RESET, NULL) && shows(UNDO, NULL));
 	save();
-	check("nor to save", file_is(before));
+	check("saving an untouched key page preserves the file", file_is(before));
 	pill_click(PILL + JUMP + 1, 1);
-	check("a click on a key's cross removes that key alone", pill_is(PILL + JUMP + 1, NULL) &&
-		pill_is(PILL + JUMP + RESET, L"Reset: Jump"));
+	check("a click on a key's cross removes that key alone", shows(PILL + JUMP + 1, NULL) &&
+		shows(PILL + JUMP + RESET, L"Reset: Jump"));
 	save();
-	check("and the list says what is left", file_is(KEYS " = a:space\r\n#" MENU_KEYS " =\r\n"));
+	check("removing Enter saves Space alone for Jump", file_is(KEYS " = a:space\r\n#" MENU_KEYS " =\r\n"));
 	pill_click(PILL + JUMP + ADD, 0);
-	check("+ waits for a key", pill_is(PILL + JUMP + 1, L"Press a key..."));
-	pill_key(PILL + JUMP + 1, 0x7a, 0x57);
-	port_writing_pause(200);
-	check("which the key for full screen cannot be", pill_is(PILL + JUMP + 1, L"Press a key..."));
-	pill_key(PILL + JUMP + 1, 'R', 0x13);
-	check("a key comes from the row that had it", pill_is(PILL + JUMP + 1, L"R") && pill_is(PILL + RELOAD + 1, NULL));
+	check("+ waits for a key", shows(PILL + JUMP + 1, L"Press a key..."));
+	key(child(window, PILL + JUMP + 1), f11, 0);
+	check("F11 leaves the new pill waiting for a different key",
+		shows(KEYS_LINE, L"F11 is the full screen key. Press another one, or change that on the Controls page.") &&
+		shows(PILL + JUMP + 1, L"Press a key..."));
+	key(child(window, PILL + JUMP + 1), r_key, 0);
+	check("a key comes from the row that had it", shows(PILL + JUMP + 1, L"R") && shows(PILL + RELOAD + 1, NULL));
 	pill_click(PILL + JUMP, 0);
-	check("a click on a key waits for another", pill_is(PILL + JUMP, L"Press a key..."));
+	check("a click on a key waits for another", shows(PILL + JUMP, L"Press a key..."));
 	pill_click(PILL + JUMP, 1);
-	port_writing_pause(200);
-	check("until a click on the cross", !pill_is(PILL + JUMP, L"Press a key...") && pill_is(PILL + JUMP + 1, L"R"));
+	check("clicking the cross while waiting cancels the change",
+		*space_label && shows(PILL + JUMP, space_label) && shows(KEYS_LINE, play_hint) &&
+		shows(PILL + JUMP + 1, L"R"));
 	pill_click(PILL + JUMP, 0);
-	pill_is(PILL + JUMP, L"Press a key...");
+	shows(PILL + JUMP, L"Press a key...");
 	pill_click(PILL + JUMP, 0);
-	check("a second click is the mouse's left button", pill_is(PILL + JUMP, L"Left mouse"));
+	check("a second click is the mouse's left button", shows(PILL + JUMP, L"Left mouse"));
 	pill_click(PILL + JUMP + 1, 0);
-	pill_is(PILL + JUMP + 1, L"Press a key...");
+	shows(PILL + JUMP + 1, L"Press a key...");
 	PostMessageW(child(window, PILL + JUMP + 1), WM_MOUSEWHEEL, (uintptr_t)120 << 16, 0);
-	check("and a turn of the wheel is one too", pill_is(PILL + JUMP + 1, L"Wheel up"));
+	check("turning the wheel up assigns it to Jump", shows(PILL + JUMP + 1, L"Wheel up"));
 	save();
-	/* (R went from its row to this one, and is no key now) */
-	check("saved with the game's names", file_is(KEYS " = x:e, a:mouseleft, a:wheelup\r\n#" MENU_KEYS " =\r\n"));
+	/* Moving R to Jump and then replacing it leaves Reload with only E. */
+	check("the mouse and wheel are saved with the game's names",
+		file_is(KEYS " = x:e, a:mouseleft, a:wheelup\r\n#" MENU_KEYS " =\r\n"));
 	press(window, UNDO);
-	check("Undo takes back the last change", pill_is(PILL + JUMP + 1, L"R"));
-	pill_key(PILL + JUMP + 1, 0x2e, 0x53);
-	check("the Delete key removes a key", pill_is(PILL + JUMP + 1, NULL));
+	check("Undo takes back the last change", shows(PILL + JUMP + 1, L"R"));
+	key(child(window, PILL + JUMP + 1), delete_key, 0);
+	check("the Delete key removes a key", shows(PILL + JUMP + 1, NULL));
 	pill_click(PILL + JUMP, 1);
-	check("without the last there is none", pill_is(PILL + JUMP + 18, L"No key"));
+	check("removing the last key shows No key", shows(PILL + JUMP + PORT_KEY_NONE, L"No key"));
 	press(GetParent(child(window, PILL + JUMP)), PILL + JUMP + RESET);
-	check("a row is reset by itself", pill_is(PILL + JUMP + RESET, NULL) && pill_is(PILL + JUMP + 18, NULL));
-	press(window, RESET_ALL);
-	port_writing_pause(200);
+	check("a row is reset by itself", shows(PILL + JUMP + RESET, NULL) && shows(PILL + JUMP + PORT_KEY_NONE, NULL));
+	SendMessageW(window, WM_COMMAND, RESET_ALL, 0);
 	save();
-	check("and all of them together", file_is("#" KEYS " =\r\n#" MENU_KEYS " =\r\n"));
+	check("Reset all restores the usual keys", file_is("#" KEYS " =\r\n#" MENU_KEYS " =\r\n"));
 	file_put(KEYS " = a:f\r\n" MENU_KEYS " = b:f\r\n");
-	SendMessageW(window, WM_ACTIVATE, 0, 0);
-	SendMessageW(window, WM_ACTIVATE, 1, 0);
-	check("a list from an editor shows", pill_is(PILL + JUMP, L"F") && pill_is(UNDO, NULL));
-	SendMessageW(child(window, ID_PAGES), LB_SETCURSEL, 6, 0);
-	PostMessageW(window, WM_COMMAND, ID_PAGES | LBN_SELCHANGE << 16, (intptr_t)child(window, ID_PAGES));
-	check("and that of the menus", pill_is(MENU_PILL + ROW, L"F") && pill_is(PILL + JUMP, NULL));
+	window_comes_back();
+	check("a list from an editor shows", shows(PILL + JUMP, L"F") && shows(UNDO, NULL));
+	page_choose(MENU_KEYS_PAGE);
+	check("the menu page shows the edited Back key", shows(MENU_PILL + ROW, L"F") && shows(PILL + JUMP, NULL));
 	press(window, ID_CLOSE);
-	check("without a change", program_ended());
+	check("closing after external edits requires no save", program_ended());
+}
+
+struct thread_windows /* GUITHREADINFO */
+{
+	unsigned long size, flags;
+	void *active, *focus, *capture, *menu_owner, *move_size, *caret;
+	struct box caret_box;
+};
+__declspec(dllimport) int __stdcall GetGUIThreadInfo(unsigned long thread, struct thread_windows *info);
+
+/* Wait for visible control ID to get focus on the settings thread. GetFocus would query the test thread. */
+static int focused(int id)
+{
+	struct thread_windows info = {0};
+	unsigned long thread = GetWindowThreadProcessId(window, NULL);
+	int waited;
+	info.size = sizeof(info);
+	for (waited = 0; waited < KEY_WAIT_MS; waited += LOOK_EVERY_MS)
+	{
+		if (thread && GetGUIThreadInfo(thread, &info) && info.focus && IsWindowVisible(info.focus) &&
+			GetDlgCtrlID(info.focus) == id)
+			return 1;
+		port_writing_pause(LOOK_EVERY_MS);
+	}
+	return 0;
+}
+
+/* Check where the next keystroke goes when a temporary pill, an added key or Undo disappears. */
+static void test_key_focus(void)
+{
+	const int add = PILL + JUMP + ADD, extra = PILL + JUMP + 2;
+	file_put("#" KEYS " =\r\n");
+	program_start();
+	page_choose(KEYS_PAGE);
+	pill_click(add, 0);
+	check("adding a key focuses the new pill", shows(extra, L"Press a key...") && focused(extra));
+	key(child(window, extra), escape, 0);
+	check("Esc returns focus to Jump's plus button", focused(add) && shows(extra, NULL));
+	pill_click(add, 0);
+	check("the plus button can start another wait after Esc", shows(extra, L"Press a key...") && focused(extra));
+	pill_click(extra, 1);
+	check("canceling with the cross returns focus to the plus button", focused(add) && shows(extra, NULL));
+	pill_click(add, 0);
+	shows(extra, L"Press a key...");
+	key(child(window, extra), r_key, 0);
+	check("the added R pill has focus", shows(extra, L"R") && focused(extra));
+	pill_click(add, 0);
+	check("Jump can wait for a fourth key", shows(extra + 1, L"Press a key..."));
+	key(child(window, extra + 1), f10, 0);
+	check("the fourth Jump key has focus", shows(extra + 1, L"F10") && focused(extra + 1));
+	/* Send Undo without moving focus to its button, as Ctrl+Z does. */
+	SendMessageW(window, WM_COMMAND, UNDO, 0);
+	check("undoing an added key keeps focus in its row for another undo",
+		focused(add) && shows(extra + 1, NULL) && shows(extra, L"R") && shows(UNDO, L"Undo"));
+	pill_click(UNDO, 0);
+	check("using the last Undo moves focus to Reset all", focused(RESET_ALL) && shows(UNDO, NULL));
+	press(window, ID_CLOSE);
+	check("undoing every edit lets the window close without a prompt", program_ended());
+}
+
+/* Check the focused control and the line above the rows after edits outside the window. */
+static void test_key_reload(void)
+{
+	static const wide warning[] =
+		L"The game cannot use a part of this list in settings.txt. A change here takes that part out.";
+	const int second = PILL + JUMP + 1, third = PILL + JUMP + 2;
+	void *page;
+	file_put(KEYS " = a:space,a:enter,a:r\r\n");
+	program_start();
+	page_choose(KEYS_PAGE);
+	page = GetParent(child(window, third));
+	pill_click(third, 0);
+	shows(third, L"Press a key...");
+	key(child(window, third), escape, 0);
+	check("Esc on an existing key keeps focus on it", shows(third, L"R") && focused(third));
+	file_put(KEYS " = a:space,b:unknown\r\n");
+	window_comes_back();
+	check("a removed key gives up focus when the window returns", shows(third, NULL) &&
+		focused(PILL + JUMP + ADD));
+	check("an unusable pair added by an editor brings up the warning", shows(KEYS_LINE, warning));
+	/* A delayed click can arrive for either hidden pill, including the next slot that + would use. */
+	SendMessageW(page, WM_COMMAND, second, (intptr_t)child(window, second));
+	check("a hidden pill beside the last key cannot start waiting", shows(second, NULL) && shows(KEYS_LINE, warning));
+	SendMessageW(page, WM_COMMAND, third, (intptr_t)child(window, third));
+	check("a hidden pill further along the row cannot start waiting", shows(KEYS_LINE, warning));
+	file_put(KEYS " = a:space\r\n");
+	window_comes_back();
+	check("fixing the pair in an editor restores the play hint", shows(KEYS_LINE, play_hint));
+	file_put(KEYS " = a:space\r\n" KEY " = space\r\n");
+	window_comes_back();
+	check("reserving Space for full screen brings up the warning", shows(KEYS_LINE, warning));
+	page_choose(MENU_KEYS_PAGE);
+	file_put(KEYS " = a:space\r\n" KEY " = space\r\n" MENU_KEYS " = b:r\r\n");
+	window_comes_back();
+	check("adding a menu list explains that its keys are independent",
+		shows(KEYS_LINE, L"Click a key to change it. These keys are for menus alone."));
+	file_put(KEYS " = a:space\r\n" KEY " = space\r\n");
+	window_comes_back();
+	check("removing the menu list explains that play keys count again",
+		shows(KEYS_LINE, L"Click a key to change it. Until you do, what you change on the Keys page counts here too."));
+	press(window, ID_CLOSE);
+	check("reloading the lists makes no unsaved change", program_ended());
+}
+
+/* Check that an addition or reset that cannot fit reports the problem without changing the file or Undo. */
+static void test_full_map(void)
+{
+	enum { MAP_LIMIT = 128 }; /* This is PORT_WINDOW_BINDINGS in window_parts.h. */
+	static const wide full[] = L"There is no room for another key in this list.";
+	char text[4096] = KEYS " = keyboard,mine";
+	int i;
+	for (i = 0; i < MAP_LIMIT; i++)
+		snprintf(text + strlen(text), sizeof(text) - strlen(text), ",b:key%d", 100 + i);
+	strcpy(text + strlen(text), "\r\n");
+	file_put(text);
+	program_start();
+	page_choose(KEYS_PAGE);
+	pill_click(PILL + JUMP + ADD, 0);
+	shows(PILL + JUMP, L"Press a key...");
+	key(child(window, PILL + JUMP), r_key, 0);
+	check("a full list explains why it cannot add R", shows(KEYS_LINE, full) && shows(PILL + JUMP, NULL) &&
+		shows(UNDO, NULL));
+	/* Restore the hint so that the reset has to produce its own message. */
+	page_choose(MENU_KEYS_PAGE);
+	page_choose(KEYS_PAGE);
+	check("Jump offers a reset on a full map", shows(KEYS_LINE, play_hint) && shows(PILL + JUMP + RESET, L"Reset: Jump"));
+	pill_click(PILL + JUMP + RESET, 0);
+	check("a full list refuses a reset that cannot fit", shows(KEYS_LINE, full) && shows(PILL + JUMP, NULL) &&
+		shows(UNDO, NULL));
+	save();
+	check("failed additions and resets leave a full list intact", file_is(text));
+	press(window, ID_CLOSE);
+	program_ended();
+}
+
+/* Check both closing without an edit and saving another setting beside a long list. */
+static void test_long_list(void)
+{
+	enum { SPACES = 5000 };
+	char text[SPACES + 128] = MOUSE " = 1\r\n" KEYS " = a:space,";
+	const size_t end = strlen(text);
+	memset(text + end, ' ', SPACES);
+	strcpy(text + end + SPACES, "a:r\r\n");
+	file_put(text);
+	program_start();
+	press(window, ID_CLOSE);
+	check("an untouched long list closes without a prompt or a write", program_ended() && file_is(text));
+	program_start();
+	type(MOUSE, L"2");
+	save();
+	text[sizeof(MOUSE " = ") - 1] = '2';
+	check("saving mouse speed preserves the entire long key list", file_is(text));
+	press(window, ID_CLOSE);
+	program_ended();
 }
 
 static void test_headset(void)
@@ -681,7 +838,7 @@ static void test_cards(void)
 	check("the window closes while a driver is still hanging", program_ended());
 }
 
-/* a text longer than any that a player would type */
+/* Check that the window preserves a very long folder name. */
 static void test_long(void)
 {
 	enum { LETTERS = 10000 };
@@ -697,7 +854,7 @@ static void test_long(void)
 	check("closing with a long saves folder path leaves the file unchanged", program_ended() && file_is(before));
 }
 
-/* a folder where the file should be */
+/* Check the error when a folder occupies the settings file path. */
 static void test_unreadable(void)
 {
 	struct search search = {0, L"Halo2PortSettings", NULL};
@@ -716,8 +873,8 @@ static void test_unreadable(void)
 	rmdir(file_path);
 }
 
-/* A folder "drives" beside the program has the game's saves and settings. This one is the test's own: where there is one
-   already it may be a player's, and stays as it is. */
+/* Test reading and saving settings.txt in "drives" beside PROGRAM_NAME when no setting overrides it.
+   Fail without touching an existing "drives" folder because it may belong to a player. */
 static void test_beside(const char *program_name)
 {
 	static char folder[1200], beside[1240];
@@ -750,7 +907,7 @@ static void test_beside(const char *program_name)
 
 int main(int argc, char **argv)
 {
-	if (argc != 3 || MultiByteToWideChar(0, 0, argv[1], -1, program_path, 1024) <= 0)
+	if (argc != 3 || MultiByteToWideChar(CP_ACP, 0, argv[1], -1, program_path, 1024) <= 0)
 		return 2;
 	file_path = argv[2];
 	setenv("HALO2_PORT_SETTINGS_FILE", file_path, 1);
@@ -762,6 +919,10 @@ int main(int argc, char **argv)
 	test_close();
 	test_key();
 	test_keys();
+	test_key_focus();
+	test_key_reload();
+	test_full_map();
+	test_long_list();
 	test_headset();
 	test_cards();
 	test_long();

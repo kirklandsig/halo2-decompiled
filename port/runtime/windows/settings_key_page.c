@@ -1,20 +1,26 @@
-/* port/runtime/windows/settings_key_page.c: a page of keys (settings_key_page.h). */
+/* port/runtime/windows/settings_key_page.c builds and draws the Keys and Keys in menus pages.
+
+   Start with port_key_page_make, which creates each row. row_show fills its pills from settings_key_lists.c
+   and port_key_page_draw draws them. A click reaches port_key_page_command and wait_for starts listening.
+   port_key_page_message passes the next key or mouse input to wait_take_input. A cross or Delete calls
+   take_key_off instead. undo_remember keeps the previous list for each edit. */
 
 #ifdef _WIN32
 
 #include "../host_windows.h"
 #include "settings_key_page.h"
+#include "../../window/window_parts.h"
 #include "settings_keys.h"
 
 enum { MOST_ROWS = 40, UNDO_STEPS = 50 };
-enum { VK_CONTROL_KEY = 0x11, VK_DELETE_KEY = 0x2e, KEY_DOWN = 0x100 };
+enum { VK_CONTROL_KEY = 0x11, VK_DELETE_KEY = 0x2e };
 
 struct row
 {
-	const struct port_key_row *is;
+	const struct port_key_row *key_row;
 	void *group, *label, *none, *add, *reset;
-	void *pills[PORT_KEY_PILLS]; /* made when they are needed */
-	int shown;                   /* so many of them */
+	void *pills[PORT_KEY_PILLS]; /* Create pills as keys appear. */
+	int shown;                   /* Count the visible pills, including a temporary one waiting for a key. */
 };
 
 static struct key_page
@@ -22,47 +28,35 @@ static struct key_page
 	void *window;
 	struct row rows[MOST_ROWS];
 	size_t count;
-	char *before[UNDO_STEPS]; /* the lists that were, the last one behind */
+	char *before[UNDO_STEPS]; /* Undo keeps the list before each edit, oldest first. */
 	int steps;
 } pages[PORT_KEY_LISTS];
 
 static struct port_look look;
 
-/* the pill that waits for a key: the one behind a row's last for a key more */
+/* While waiting, PILL is the index of the key to replace. An index equal to the number of keys adds one. */
 static struct { int on; enum port_key_list list; struct row *row; int pill; } waiting;
-static void *hot;            /* the pill under the pointer, */
-static int hot_cross;        /* and whether the pointer is on its cross */
-static int pressed_cross;    /* the last press of the mouse was on a cross */
-
-static int scaled(int size)
-{
-	return size * look.dots / 96;
-}
-
-/* ---- words ---- */
-
-static void show_text(void *window, const char *text)
-{
-	wide words[256];
-	if (!MultiByteToWideChar(UTF_8, 0, text, -1, words, 256))
-		words[255] = 0;
-	SetWindowTextW(window, words);
-}
+static void *hot;            /* The pointer is over a pill, "+", Reset or none of them (NULL). */
+static int hot_cross;        /* The pointer is over the cross. */
+static int pressed_cross;    /* The last mouse press landed on a cross. */
 
 static void input_words(const struct port_window_input *input, wide words[PORT_KEY_ROOM])
 {
 	static const char *const buttons[] = {"", "Left mouse", "Middle mouse", "Right mouse", "Mouse 4", "Mouse 5"};
 	char name[PORT_KEY_ROOM];
-	const char *plain = input->kind == PORT_WINDOW_BUTTON && input->code < 6 ? buttons[input->code] :
-		input->kind != PORT_WINDOW_WHEEL ? NULL : input->code == PORT_WINDOW_WHEEL_UP ? "Wheel up" : "Wheel down";
-	port_window_input_name(input, name, sizeof(name));
-	if (plain)
-		MultiByteToWideChar(UTF_8, 0, plain, -1, words, PORT_KEY_ROOM);
+	if (input->kind == PORT_WINDOW_BUTTON && input->code < sizeof(buttons) / sizeof(buttons[0]))
+		MultiByteToWideChar(UTF_8, 0, buttons[input->code], -1, words, PORT_KEY_ROOM);
+	else if (input->kind == PORT_WINDOW_WHEEL)
+		MultiByteToWideChar(UTF_8, 0, input->code == PORT_WINDOW_WHEEL_UP ? "Wheel up" : "Wheel down", -1, words, PORT_KEY_ROOM);
 	else
+	{
+		port_window_input_name(input, name, sizeof(name));
 		port_key_words(name, words);
+	}
 }
 
-/* "WORDS" with a key's words in the place of its %s, and NAMES for the ones behind */
+/* Show a sentence above the rows. The first %s in WORDS is the label for INPUT.
+   The next two, if present, are FIRST and SECOND. */
 static void say(const struct port_window_input *input, const char *words, const char *first, const char *second)
 {
 	wide key[PORT_KEY_ROOM];
@@ -73,8 +67,6 @@ static void say(const struct port_window_input *input, const char *words, const 
 	snprintf(text, sizeof(text), words, name, first, second);
 	port_key_page_said(text);
 }
-
-/* ---- the controls ---- */
 
 static void *make(const wide *kind, const char *text, unsigned long style, void *page, int id, void *font)
 {
@@ -105,12 +97,12 @@ void port_key_page_make(enum port_key_list list, void *window, const struct port
 	{
 		struct row *row = &page->rows[i];
 		char name[80];
-		row->is = &rows[i];
+		row->key_row = &rows[i];
 		if (rows[i].group)
 			row->group = make(L"STATIC", rows[i].group, WS_VISIBLE | SS_NOPREFIX, window, -1, look.bold_font);
 		row->label = make(L"STATIC", rows[i].label, WS_VISIBLE | SS_NOPREFIX | SS_ENDELLIPSIS, window, -1, look.plain_font);
 		row->none = make(L"STATIC", "No key", SS_NOPREFIX, window, id_of(page, row, PORT_KEY_NONE), look.plain_font);
-		/* (what a screen reader says of them. On the page is a + and "Reset") */
+		/* Give screen readers the row name even though the buttons show only "+" and "Reset". */
 		snprintf(name, sizeof(name), "Add a key: %s", rows[i].label);
 		row->add = make(L"BUTTON", name, WS_VISIBLE | drawn, window, id_of(page, row, PORT_KEY_ADD), look.plain_font);
 		snprintf(name, sizeof(name), "Reset: %s", rows[i].label);
@@ -118,6 +110,7 @@ void port_key_page_make(enum port_key_list list, void *window, const struct port
 	}
 }
 
+/* Fill the row from the map and hide any controls it no longer needs. */
 static void row_show(enum port_key_list list, struct row *row)
 {
 	struct key_page *page = &pages[list];
@@ -127,8 +120,9 @@ static void row_show(enum port_key_list list, struct row *row)
 	for (i = 0; i < PORT_KEY_PILLS; i++)
 	{
 		wide words[PORT_KEY_ROOM];
-		input = port_key_of_row(list, row->is->element, (size_t)i);
-		if (!input && !(waits && waiting.pill == i))
+		const int waiting_here = waits && waiting.pill == i;
+		input = port_key_of_row(list, row->key_row->element, (size_t)i);
+		if (!input && !waiting_here)
 			break;
 		if (!row->pills[i])
 		{
@@ -136,7 +130,7 @@ static void row_show(enum port_key_list list, struct row *row)
 				look.plain_font);
 			SetWindowPos(row->pills[i], i ? row->pills[i - 1] : row->none, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 		}
-		if (waits && waiting.pill == i)
+		if (waiting_here)
 			show_text(row->pills[i], "Press a key...");
 		else
 		{
@@ -148,9 +142,12 @@ static void row_show(enum port_key_list list, struct row *row)
 	}
 	row->shown = i;
 	for (; i < PORT_KEY_PILLS && row->pills[i]; i++)
-		ShowWindow(row->pills[i], SW_HIDE);
+		port_settings_hide(row->pills[i], row->add);
 	ShowWindow(row->none, row->shown ? SW_HIDE : SW_SHOW_NOT_ACTIVE);
-	ShowWindow(row->reset, port_key_row_changed(list, row->is->element) ? SW_SHOW_NOT_ACTIVE : SW_HIDE);
+	if (port_key_row_changed(list, row->key_row->element))
+		ShowWindow(row->reset, SW_SHOW_NOT_ACTIVE);
+	else
+		port_settings_hide(row->reset, row->add);
 }
 
 void port_key_pages_show(void)
@@ -161,7 +158,7 @@ void port_key_pages_show(void)
 	{
 		if (!pages[list].window)
 			continue;
-		/* (the end of this shows a page, so a hidden one goes without) */
+		/* Turning redraw back on would make a hidden page visible. */
 		seen = IsWindowVisible(pages[list].window);
 		if (seen)
 			SendMessageW(pages[list].window, WM_SETREDRAW, 0, 0);
@@ -193,8 +190,8 @@ static void put(void *window, int x, int y, int width, int height)
 	SetWindowPos(window, NULL, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
 }
 
-/* the cross's part of a pill, at its right end */
-static int cross_wide(void)
+/* Return the width reserved for the cross at the right end of a pill. */
+static int cross_width(void)
 {
 	return scaled(26);
 }
@@ -226,24 +223,22 @@ int port_key_page_arrange(enum port_key_list list, int top, int left, int width)
 		for (i = 0; i <= row->shown; i++)
 		{
 			void *pill = i < row->shown ? row->pills[i] : row->add;
-			const int wide_as = i < row->shown ? scaled(13) + text_width(pill) + cross_wide() : high;
-			if (x > from && x + wide_as > to)
+			const int pill_width = i < row->shown ? scaled(13) + text_width(pill) + cross_width() : high;
+			if (x > from && x + pill_width > to)
 			{
 				x = from;
 				y += high + gap;
 			}
-			put(pill, x, y, wide_as, high);
-			x += wide_as + gap;
+			put(pill, x, y, pill_width, high);
+			x += pill_width + gap;
 		}
 		y += high + gap;
 	}
 	return y;
 }
 
-/* ---- the drawing ---- */
-
-/* Windows's own colors where they are not the usual ones, as with high contrast: then a pill is plain, and only its edge says
-   that it waits or has the keys */
+/* These colors draw a pill, "+" or Reset against the page background. If the system background is not white,
+   as in high contrast mode, use system colors and highlight the edge for a wait, keyboard focus or hover. */
 struct colors { unsigned long page, inside, edge, words, cross; };
 
 static struct colors colors_of(int waits, int focus, int is_hot, int on_cross)
@@ -258,7 +253,7 @@ static struct colors colors_of(int waits, int focus, int is_hot, int on_cross)
 			colors.cross = colors.edge;
 		return colors;
 	}
-	/* (blue comes first in these numbers) */
+	/* Windows puts blue in the high byte of each RGB triple. */
 	colors.inside = waits ? 0xfdf1e3 : is_hot ? 0xeaeaea : 0xf5f5f5;
 	colors.edge = waits || focus ? 0xc06a18 : 0xb4b4b4;
 	colors.words = waits ? 0x7a4008 : words;
@@ -272,7 +267,8 @@ static void line_draw(void *context, int x, int y, int to_x, int to_y)
 	LineTo(context, to_x, to_y);
 }
 
-/* Windows draws edges in whole dots. So the shape is drawn four times as large, and Windows makes it smaller. */
+/* Draw a rounded button with an edge THICK pixels wide. CROSS adds a cross at the right and PLUS adds a
+   centered plus sign. Draw at four times the size and shrink the result to smooth the edges. */
 static void shape_draw(void *context, int width, int height, const struct colors *colors, int thick, int cross, int plus)
 {
 	enum { TIMES = 4 };
@@ -291,7 +287,7 @@ static void shape_draw(void *context, int width, int height, const struct colors
 	SelectObject(large, sign);
 	if (cross)
 	{
-		const int x = w - (cross_wide() / 2 + scaled(2)) * TIMES, y = h / 2;
+		const int x = w - (cross_width() / 2 + scaled(2)) * TIMES, y = h / 2;
 		line_draw(large, x - half, y - half, x + half, y + half);
 		line_draw(large, x - half, y + half, x + half, y - half);
 	}
@@ -314,7 +310,7 @@ static void shape_draw(void *context, int width, int height, const struct colors
 	DeleteDC(large);
 }
 
-/* the list, the row and the place of a control's number; 0 where it is no such */
+/* Decode a control number into its list, row and place. Return 0 if the row does not exist. */
 static int place_of(unsigned id, enum port_key_list *list, struct row **row, int *place)
 {
 	const unsigned at = id - PORT_KEY_ID;
@@ -323,7 +319,7 @@ static int place_of(unsigned id, enum port_key_list *list, struct row **row, int
 	*list = (enum port_key_list)(at / PORT_KEY_ID_LIST);
 	*row = &pages[*list].rows[at % PORT_KEY_ID_LIST / PORT_KEY_ID_ROW];
 	*place = (int)(at % PORT_KEY_ID_LIST % PORT_KEY_ID_ROW);
-	return (*row)->is != NULL;
+	return (*row)->key_row != NULL;
 }
 
 int port_key_page_draw(const struct drawn_control *item)
@@ -357,36 +353,24 @@ int port_key_page_draw(const struct drawn_control *item)
 	return 1;
 }
 
-/* ---- the changes ---- */
+static const char no_room[] = "There is no room for another key in this list.";
 
-static char *copied(const char *text)
-{
-	char *copy = (char *)malloc(strlen(text) + 1);
-	if (!copy)
-		exit(1);
-	strcpy(copy, text);
-	return copy;
-}
-
-/* remembers the list before a change */
-static void step(enum port_key_list list)
+/* Keep BEFORE for Undo only if the edit changed the list. A failed edit must not displace the oldest step. */
+static void undo_remember(enum port_key_list list, char *before)
 {
 	struct key_page *page = &pages[list];
+	if (strcmp(before, port_key_list(list)) == 0)
+	{
+		free(before);
+		return;
+	}
 	if (page->steps == UNDO_STEPS)
 	{
 		free(page->before[0]);
 		memmove(&page->before[0], &page->before[1], (UNDO_STEPS - 1) * sizeof(page->before[0]));
 		page->steps--;
 	}
-	page->before[page->steps++] = copied(port_key_list(list));
-}
-
-/* a step that changed nothing is none */
-static void stepped(enum port_key_list list)
-{
-	struct key_page *page = &pages[list];
-	if (page->steps && strcmp(page->before[page->steps - 1], port_key_list(list)) == 0)
-		free(page->before[--page->steps]);
+	page->before[page->steps++] = before;
 }
 
 int port_key_page_can_undo(enum port_key_list list)
@@ -402,6 +386,7 @@ void port_key_page_put(enum port_key_list list, const char *text)
 		free(page->before[--page->steps]);
 	port_key_list_put(list, text);
 	port_key_pages_show();
+	port_key_page_said("");
 }
 
 void port_key_page_undo(enum port_key_list list)
@@ -420,15 +405,16 @@ void port_key_page_undo(enum port_key_list list)
 
 void port_key_page_reset(enum port_key_list list)
 {
+	char *before = copied(port_key_list(list));
 	waiting.on = 0;
-	step(list);
 	port_key_list_put(list, "");
-	stepped(list);
+	undo_remember(list, before);
 	port_key_page_said("All keys on this page are the usual ones again.");
 	port_key_pages_show();
 }
 
-static void wait_end(void)
+/* End the wait without changing the list. */
+static void wait_cancel(void)
 {
 	if (!waiting.on)
 		return;
@@ -437,12 +423,12 @@ static void wait_end(void)
 	port_key_pages_show();
 }
 
+/* Start a wait on an existing pill or in the next slot when the player clicks "+". */
 static void wait_for(enum port_key_list list, struct row *row, int pill)
 {
 	char words[256];
-	if (pill >= PORT_KEY_PILLS)
+	if (pill < 0 || pill > row->shown || pill >= PORT_KEY_PILLS)
 		return;
-	waiting.on = 0;
 	waiting.list = list;
 	waiting.row = row;
 	waiting.pill = pill;
@@ -450,65 +436,90 @@ static void wait_for(enum port_key_list list, struct row *row, int pill)
 	port_key_pages_show();
 	SetFocus(row->pills[pill]);
 	snprintf(words, sizeof(words), "%s: press a key or a mouse button. For the left button click the pill again. Esc cancels.",
-		row->is->label);
+		row->key_row->label);
 	port_key_page_said(words);
 }
 
-/* the pill that waits gets INPUT */
-static void wait_over(const struct port_window_input *input)
+/* Give INPUT to the waiting row and end the wait. The full screen key is reserved, so keep waiting for another. */
+static void wait_take_input(const struct port_window_input *input)
 {
 	const enum port_key_list list = waiting.list;
 	struct row *row = waiting.row;
-	const int element = row->is->element;
-	const struct port_window_input given = *input, *before = port_key_of_row(list, element, (size_t)waiting.pill), *now;
-	int from, i;
-	if (port_key_is_full_screen(&given))
+	const int element = row->key_row->element;
+	const struct port_window_input *before = port_key_of_row(list, element, (size_t)waiting.pill), *now;
+	int from, i, fits;
+	char *previous;
+	if (port_key_is_full_screen(input))
 	{
-		say(&given, "%s is the full screen key. Press another one, or change that on the Controls page.", "", "");
+		say(input, "%s is the full screen key. Press another one, or change that on the Controls page.", "", "");
 		return;
 	}
 	waiting.on = 0;
-	step(list);
-	port_key_give(list, element, before, &given, &from);
-	stepped(list);
+	previous = copied(port_key_list(list));
+	fits = port_key_give(list, element, before, input, &from);
+	undo_remember(list, previous);
 	port_key_pages_show();
-	for (i = 0; (now = port_key_of_row(list, element, (size_t)i)) != NULL && i < row->shown; i++)
-		if (now->kind == given.kind && now->code == given.code)
+	if (!fits)
+	{
+		port_key_page_said(no_room);
+		return;
+	}
+	for (i = 0; i < row->shown; i++)
+	{
+		now = port_key_of_row(list, element, (size_t)i);
+		if (now && now->kind == input->kind && now->code == input->code)
+		{
 			SetFocus(row->pills[i]);
+			break;
+		}
+	}
 	if (from < 0)
-		say(&given, "%s is set for: %s", row->is->label, "");
+		say(input, "%s is set for: %s", row->key_row->label, "");
 	else
-		say(&given, port_key_of_row(list, from, 0) ? "%s is set for: %s\nand no longer for: %s" :
-			"%s is set for: %s\nThere is no key now for: %s", row->is->label, port_key_label(list, from));
+		say(input, port_key_of_row(list, from, 0) ? "%s is set for: %s\nand no longer for: %s" :
+			"%s is set for: %s\nThere is no key now for: %s", row->key_row->label, port_key_label(list, from));
 }
 
-static void take(enum port_key_list list, struct row *row, int pill)
+/* Return 1 if a menu row still uses the key removed from play. */
+static int used_in_menus(const struct port_window_input *key)
 {
-	const int element = row->is->element;
-	const struct port_window_input *input = port_key_of_row(list, element, (size_t)pill);
-	struct port_window_input taken;
-	int still = 0;
 	size_t count, i, k;
 	const struct port_key_row *menu = port_key_rows(PORT_KEYS_MENU, &count);
+	const struct port_window_input *input;
+	for (i = 0; i < count; i++)
+		for (k = 0; (input = port_key_of_row(PORT_KEYS_MENU, menu[i].element, k)) != NULL; k++)
+			if (input->kind == key->kind && input->code == key->code)
+				return 1;
+	return 0;
+}
+
+/* Remove one key and tell the player if it still works in menus. */
+static void take_key_off(enum port_key_list list, struct row *row, int pill)
+{
+	const int element = row->key_row->element;
+	const struct port_window_input *input = port_key_of_row(list, element, (size_t)pill);
+	struct port_window_input taken;
+	char *before;
+	const char *words;
 	if (!input)
 		return;
 	taken = *input;
-	step(list);
+	before = copied(port_key_list(list));
 	port_key_take(list, element, &taken);
-	stepped(list);
-	/* (the keys go on to what is there now, before the pill goes) */
+	undo_remember(list, before);
+	/* Move keyboard focus to a button that stays visible until the remaining pills are in place. */
 	SetFocus(row->add);
 	port_key_pages_show();
 	if (row->shown)
 		SetFocus(row->pills[pill < row->shown ? pill : row->shown - 1]);
-	for (i = 0; list == PORT_KEYS_PLAY && i < count; i++)
-		for (k = 0; (input = port_key_of_row(PORT_KEYS_MENU, menu[i].element, k)) != NULL; k++)
-			still |= input->kind == taken.kind && input->code == taken.code;
-	say(&taken, still ? "%s is removed from: %s\nIt still works in menus." : row->shown ? "%s is removed from: %s" :
-		"%s is removed. There is no key now for: %s", row->is->label, "");
+	if (list == PORT_KEYS_PLAY && used_in_menus(&taken))
+		words = "%s is removed from: %s\nIt still works in menus.";
+	else if (row->shown)
+		words = "%s is removed from: %s";
+	else
+		words = "%s is removed. There is no key now for: %s";
+	say(&taken, words, row->key_row->label, "");
 }
-
-/* ---- the messages ---- */
 
 int port_key_page_command(unsigned id, unsigned what, void *control)
 {
@@ -518,38 +529,48 @@ int port_key_page_command(unsigned id, unsigned what, void *control)
 	if (!place_of(id, &list, &row, &place))
 		return 0;
 	if (what == BN_KILLFOCUS && waiting.on && waiting.row == row && waiting.pill == place)
-		wait_end();
+		wait_cancel();
 	if (what == BN_KILLFOCUS || what == BN_SETFOCUS)
-		InvalidateRect(control, NULL, 0); /* (its edge) */
+		InvalidateRect(control, NULL, 0); /* Redraw its edge. */
 	if (what != BN_CLICKED)
-		return what != BN_SETFOCUS; /* (the page brings that one into sight) */
+		return what != BN_SETFOCUS; /* The page scrolls the focused control into view. */
+	if (!IsWindowVisible(control))
+		return 1;
 	if (place == PORT_KEY_ADD)
 		wait_for(list, row, row->shown);
 	else if (place == PORT_KEY_RESET)
 	{
 		char words[256];
-		step(list);
-		port_key_row_reset(list, row->is->element);
-		stepped(list);
+		char *before = copied(port_key_list(list));
+		const int fits = port_key_row_reset(list, row->key_row->element);
+		undo_remember(list, before);
+		if (!fits)
+		{
+			port_key_page_said(no_room);
+			return 1;
+		}
 		SetFocus(row->add);
 		port_key_pages_show();
-		snprintf(words, sizeof(words), "%s has its usual keys again.", row->is->label);
+		snprintf(words, sizeof(words), "%s has its usual keys again.", row->key_row->label);
 		port_key_page_said(words);
 	}
-	else if (pressed_cross)
-		take(list, row, place);
-	else
-		wait_for(list, row, place);
+	else if (place < row->shown)
+	{
+		if (pressed_cross)
+			take_key_off(list, row, place);
+		else
+			wait_for(list, row, place);
+	}
 	pressed_cross = 0;
 	return 1;
 }
 
-/* whether a message of the mouse to a pill is on its cross */
+/* Return 1 if the pointer is over the cross at the right end of the pill. */
 static int on_cross(const struct window_message *message)
 {
 	struct box box;
 	GetClientRect(message->window, &box);
-	return (short)(message->lparam & 0xffff) >= box.right - cross_wide();
+	return (short)(message->lparam & 0xffff) >= box.right - cross_width();
 }
 
 static void pointer_moved(const struct window_message *message, int ours)
@@ -570,7 +591,7 @@ static void pointer_moved(const struct window_message *message, int ours)
 	hot_cross = cross;
 }
 
-/* the mouse's button or wheel of a message, for a pill that waits */
+/* Put the pressed mouse button or wheel direction in *INPUT and return 1. Return 0 for other messages. */
 static int mouse_input(const struct window_message *message, struct port_window_input *input)
 {
 	const int high = (short)(message->wparam >> 16 & 0xffff);
@@ -613,37 +634,37 @@ int port_key_page_message(const struct window_message *message)
 		char name[PORT_KEY_ROOM];
 		if (left)
 		{
-			/* a click elsewhere is for what is there, which ends the waiting */
+			/* Let a click elsewhere reach its target. Losing focus cancels the wait. */
 			if (!ours || row != waiting.row || place != waiting.pill)
 				return 0;
 			if (pressed_cross)
-				wait_end();
-			else if (what == WM_LBUTTONDOWN && mouse_input(message, &input)) /* (and not the second half of a double click) */
-				wait_over(&input);
+				wait_cancel();
+			else if (what == WM_LBUTTONDOWN && mouse_input(message, &input))
+				wait_take_input(&input);
 			pressed_cross = 0;
 			return 1;
 		}
 		if (mouse_input(message, &input))
 		{
-			wait_over(&input);
+			wait_take_input(&input);
 			return 1;
 		}
 		switch (port_key_of(message, name))
 		{
 		case PORT_KEY_OTHER: return 0;
 		case PORT_KEY_IGNORED: return 1;
-		case PORT_KEY_ALT: wait_end(); return 0;
-		case PORT_KEY_ESCAPE: wait_end(); return 1;
+		case PORT_KEY_ALT: wait_cancel(); return 0;
+		case PORT_KEY_ESCAPE: wait_cancel(); return 1;
 		case PORT_KEY_TAKEN:
 			if (port_window_input_named(name, strlen(name), &input))
-				wait_over(&input);
+				wait_take_input(&input);
 			return 1;
 		}
 	}
 	if (!ours || what != KEY_DOWN)
 		return 0;
 	if (message->wparam == VK_DELETE_KEY && place < PORT_KEY_PILLS)
-		take(list, row, place);
+		take_key_off(list, row, place);
 	else if (message->wparam == 'Z' && GetKeyState(VK_CONTROL_KEY) < 0)
 		port_key_page_undo(list);
 	else

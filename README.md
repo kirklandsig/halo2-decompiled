@@ -258,7 +258,7 @@ Matching is done. What goes on is making it all easy to read, and the port:
 | | Where it stands |
 | --- | --- |
 | The game's source, easy to read | Review and corrections are complete for 3,751 of 3,762 files. The [marks table](docs/TRACKER.md#how-a-file-is-marked) covers 3,751 files. Of those, 3,374 (90%) earned full marks from the first reader. The average was 4.81 out of 5. |
-| The port's code, easy to read | Review and corrections are complete for 2,090 of 2,112 files. Eighteen of the others are in their second reading, and four wait for the contributor who looks after that part. The [marks table](docs/TRACKER.md#how-a-file-is-marked) shows what a first reader gave 1,730 of them before the corrections: full marks for 517 (30%), 4.04 out of 5 on average. |
+| The port's code, easy to read | Review and corrections are complete for 2,115 of 2,119 files: two strict readers went through each, and every remark that holds is mended. The other four wait for the contributor who looks after that part. The [tracker](docs/TRACKER.md#how-a-file-is-marked) also has the marks from before the corrections. |
 | The port, playable | Campaign, split screen and map packs on Windows, Linux, Android and the Mac. System link works on Windows and Linux. Testers tried two copies on one Mac. On Android it is new, off at the start, and untried between real phones. [What works where](docs/TRACKER.md#the-port) |
 
 **Full marks is a high bar:** a strict reader who has never seen the project
@@ -742,9 +742,11 @@ People who took part without a merged pull request of their own:
 - [geminisaipro2000-alt](https://github.com/geminisaipro2000-alt): had no touch
   buttons at all on a POCO F6 (#2529). Their report led us to two faults that
   could hide them.
-- [mikedreambooth](https://github.com/mikedreambooth): found black blocks in the
-  picture on an Intel Arc chip (#2536), with a video and a log, and tries
-  switches with us to find the cause.
+- [allnewmike](https://github.com/allnewmike): wrote the window for the settings,
+  `halo2-settings.exe` (#2572, #2578). They also found black blocks in the
+  picture on an Intel Arc chip (#2536), with a video and a log, wrote the way
+  that later layers of a surface are drawn on Intel's cards (#2569), and try
+  switches with us to find the rest of the cause.
 - [polyzitas](https://github.com/polyzitas): asked for touch buttons that a player
   can move and resize (#2548). The app has a page for that now.
 

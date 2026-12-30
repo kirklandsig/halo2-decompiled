@@ -141,12 +141,12 @@ static const struct
    keys, whose lines count beside the lists that the window has. A * at the end stands for any more letters */
 static const char *const left_out[] = {"HALO2_PORT_TILT_AIM*", "HALO2_PORT_SOUND_ALSA_DEVICE", "HALO2_PORT_XBE",
 	"HALO2_PORT_WINDOW_MAP_FILE"};
-/* and those that have a page each, with its title */
+/* The settings that have a page of their own in the window, with its title. */
 static const struct
 {
 	const char *name, *title;
 } own_pages[] = {{"HALO2_PORT_WINDOW_MAP", "Keys"}, {"HALO2_PORT_WINDOW_MENU_MAP", "Keys in menus"}};
-/* and choices of another system */
+/* Choices that are for Linux alone. port_page_choice leaves them out. */
 static const char *const other_systems[] = {"pulse", "alsa"};
 
 static int is_left_out(const char *name)
@@ -324,9 +324,8 @@ static struct port_page_setting *own_pages_make(size_t from, size_t to, struct p
 
 const struct port_page *port_settings_pages(size_t *count)
 {
-	static struct port_page_setting *settings;
 	const char *group = NULL, *words = NULL;
-	struct port_page_setting *setting;
+	struct port_page_setting *settings, *setting;
 	size_t i, k, from = 0;
 	*count = made;
 	if (made)

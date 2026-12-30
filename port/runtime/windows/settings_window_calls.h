@@ -1,5 +1,5 @@
 /* port/runtime/windows/settings_window_calls.h: Windows calls and controls for the settings window, its keys and its test.
-   Texts are UTF-16. Comments give Microsoft's names for the structures. See host_windows.h for why the port
+   Texts are UTF-16. Comments give Microsoft's names for structures and renamed constants. See host_windows.h for why the port
    declares the calls itself. */
 #ifndef PORT_WINDOWS_SETTINGS_WINDOW_CALLS_H
 #define PORT_WINDOWS_SETTINGS_WINDOW_CALLS_H
@@ -31,21 +31,21 @@ struct window_class /* WNDCLASSEXW */
 	void *small_icon;
 };
 struct scroll /* SCROLLINFO */ { unsigned size, mask; int least, most; unsigned page; int at, track; };
-struct font_words /* LOGFONTW */
+struct font_description /* LOGFONTW */
 {
 	long height, width, escapement, orientation, weight;
-	unsigned char marks[8];
+	unsigned char marks[8]; /* Each field from lfItalic through lfPitchAndFamily occupies one byte. */
 	wide face[32];
 };
 struct usual_fonts /* NONCLIENTMETRICSW */
 {
 	unsigned size;
 	int border, scroll_width, scroll_height, caption_width, caption_height;
-	struct font_words caption;
+	struct font_description caption;
 	int small_width, small_height;
-	struct font_words small;
+	struct font_description small;
 	int menu_width, menu_height;
-	struct font_words menu, status, message; /* (a field that Windows Vista added is left off) */
+	struct font_description menu, status, message; /* Omit the field added in Windows Vista. */
 };
 struct sizes_message /* MINMAXINFO */ { struct place reserved, largest, largest_at, least, most; };
 struct file_question /* OPENFILENAMEW */
@@ -92,11 +92,13 @@ struct control_classes /* INITCOMMONCONTROLSEX */ { unsigned long size, which; }
 
 enum
 {
-	UTF_8 = 65001,
+	UTF_8 = 65001, /* CP_UTF8 */
+	KEY_DOWN = 0x100, KEY_UP = 0x101, /* WM_KEYDOWN and WM_KEYUP */
 	WM_DESTROY = 0x2, WM_SIZE = 0x5, WM_ACTIVATE = 0x6, WM_SETREDRAW = 0xb, WM_GETTEXTLENGTH = 0xe,
 	WM_CLOSE = 0x10, WM_GETMINMAXINFO = 0x24, WM_DRAWITEM = 0x2b, WM_SETFONT = 0x30,
 	WM_COMMAND = 0x111, WM_TIMER = 0x113, WM_VSCROLL = 0x115, WM_CTLCOLORSTATIC = 0x138, WM_USER = 0x400,
-	WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONDBLCLK = 0x203, WM_RBUTTONDOWN = 0x204, WM_MBUTTONDOWN = 0x207,
+	WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, WM_LBUTTONDBLCLK = 0x203, WM_RBUTTONDOWN = 0x204,
+	WM_MBUTTONDOWN = 0x207,
 	WM_MOUSEWHEEL = 0x20a, WM_XBUTTONDOWN = 0x20b, WM_MOUSELEAVE = 0x2a3, TME_LEAVE = 2,
 
 	WS_CHILD = 0x40000000, WS_VISIBLE = 0x10000000, WS_CLIPCHILDREN = 0x2000000, WS_VSCROLL = 0x200000,
@@ -112,13 +114,14 @@ enum
 	LBS_NOTIFY = 1, LBS_NOINTEGRALHEIGHT = 0x100, LB_ADDSTRING = 0x180, LB_SETCURSEL = 0x186, LB_GETCURSEL = 0x188, LBN_SELCHANGE = 1,
 	SS_NOPREFIX = 0x80, SS_ENDELLIPSIS = 0x4000,
 
-	SW_HIDE = 0, SW_SHOWNORMAL = 1, SW_SHOW_NOT_ACTIVE = 8, SW_SHOW = 5,
+	SW_HIDE = 0, SW_SHOWNORMAL = 1, SW_SHOW = 5, SW_SHOW_NOT_ACTIVE = 8, /* SW_SHOWNA */
 	SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOZORDER = 4, SWP_NOACTIVATE = 0x10, SWP_NOCOPYBITS = 0x100,
-	REDRAW_ALL = 0x85 /* the window and its children, their ground too */,
+	RDW_INVALIDATE = 1, RDW_ERASE = 4, RDW_ALLCHILDREN = 0x80,
+	REDRAW_ALL = RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN,
 	SIF_RANGE = 1, SIF_PAGE = 2, SIF_POS = 4, SIF_TRACKPOS = 0x10, SB_VERT = 1,
 	SW_SCROLLCHILDREN = 1, SW_INVALIDATE = 2, SW_ERASE = 4,
 	COLOR_WINDOW = 5, COLOR_WINDOWTEXT = 8, COLOR_HIGHLIGHT = 13, COLOR_BTNFACE = 15,
-	HALFTONE = 4, SOURCE_COPY = 0xcc0020, TRANSPARENT_GROUND = 1,
+	HALFTONE = 4, SOURCE_COPY = 0xcc0020 /* SRCCOPY */, TRANSPARENT_GROUND = 1 /* TRANSPARENT */,
 	DT_CENTER = 1, DT_VCENTER = 4, DT_SINGLELINE = 0x20, DT_WORDBREAK = 0x10, DT_CALCRECT = 0x400, DT_NOPREFIX = 0x800,
 	DT_EDITCONTROL = 0x2000,
 	MB_YESNOCANCEL = 3, MB_ICONERROR = 0x10, MB_ICONQUESTION = 0x20, IDOK = 1, IDCANCEL = 2, IDYES = 6, IDNO = 7,
@@ -128,7 +131,7 @@ enum
 };
 #define CW_USEDEFAULT ((int)0x80000000)
 #define IDC_ARROW ((const wide *)32512)
-#define OWN_ICON ((const wide *)1) /* the program's own (start_image.h) */
+#define OWN_ICON ((const wide *)1) /* This resource number comes from start_image.h. */
 
 /* user32.dll */
 CALL(unsigned short) RegisterClassExW(const struct window_class *window_class);
@@ -190,7 +193,7 @@ CALL(int) SetBrushOrgEx(void *context, int x, int y, struct place *before);
 CALL(int) StretchBlt(void *context, int x, int y, int width, int height, void *from, int from_x, int from_y, int from_width,
 	int from_height, unsigned long how);
 CALL(int) GetDeviceCaps(void *context, int what);
-CALL(void *) CreateFontIndirectW(const struct font_words *font);
+CALL(void *) CreateFontIndirectW(const struct font_description *font);
 CALL(void *) SelectObject(void *context, void *object);
 CALL(unsigned long) SetBkColor(void *context, unsigned long color);
 CALL(unsigned long) SetTextColor(void *context, unsigned long color);

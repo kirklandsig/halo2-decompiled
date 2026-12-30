@@ -1,76 +1,133 @@
 """Name the code addresses that a copy of the game or a test program reports.
 
 Start with symbolize, which names those of a fault report (system_link_test_host.c). symbolize_fixups names the places where
-the runtime did an SSE instruction itself. namer finds the names: by nm for a Linux program, by the link's map for a Windows
-one."""
+the runtime did an SSE instruction itself. The reports and menu_screens.py use image_symbols and CodeSymbols to look up
+functions in nm output on Linux and in the linker's map on Windows."""
 import bisect
 import os
+import re
 import shutil
 import subprocess
 
-# the address a Windows image asks to be loaded at (lld-link's map gives
-# every name's address there)
-WINDOWS_PREFERRED_BASE = 0x400000
 # the beginning of the runtime's lines on SSE instructions that it did itself
 FIXUP_LINE_START = "port runtime: sse fix-up: "
 
 
-def windows_symbols(exe):
-    """Return [(address, name)] of a Windows program's code, in the order of the addresses.
-    They come from lld-link's map beside it (exe with .map) and go by the preferred load address. The list is empty when
-    the map cannot be read. llvm-undname makes Microsoft's C++ names readable when it is there."""
-    symbols = []
-    try:
-        with open(os.path.splitext(exe)[0] + ".map", errors="replace") as f:
-            for line in f:
-                parts = line.split()
-                # "0001:00005830  NAME  0000000000406830  OBJECT": 0001 is the first section, the code
-                if len(parts) >= 4 and parts[0].startswith("0001:") and len(parts[0]) == 13:
-                    try:
-                        symbols.append((int(parts[2], 16), parts[1]))
-                    except ValueError:
-                        pass        # a row of the section itself, with its name in the address's place
-    except OSError:
-        return []
-    mangled = sorted(set(n for a, n in symbols if n.startswith("?")))
+MAP_ROW_RE = re.compile(r"^\s*([0-9a-fA-F]{4}):([0-9a-fA-F]{8})\s+(\S+)\s+([0-9a-fA-F]{8,16})\s+\S")
+MAP_SECTION_RE = re.compile(r"^\s*([0-9a-fA-F]{4}):([0-9a-fA-F]{8})\s+([0-9a-fA-F]+)H\s+(\S+)\s+(CODE|DATA)\s*$")
+MAP_BASE_RE = re.compile(r"^\s*Preferred load address is ([0-9a-fA-F]+)")
+
+
+def map_symbols(map_file, *, keep_underscores=False):
+    """Return the symbol rows and preferred load address from a Windows
+    linker map file (/MAP).
+
+    Each public or static symbol outside section 0000 gives one row (address, kind, name).
+    Addresses assume the preferred load address. Rows are in address order.
+
+    The kind uses nm's letters. T means code, D means .data or .bss,
+    and R means any other or unknown section.
+
+    Remove the 32-bit COFF underscore on C names to match ELF unless
+    keep_underscores is set. Leave import names beginning with '__imp_',
+    C++ names beginning with '?' and fast-call names beginning with '@'
+    unchanged."""
+    sections = {}                 # number -> [(start, end, letter)]
+    rows = []
+    base = 0
+    with open(map_file, errors="replace") as f:
+        for line in f:
+            m = MAP_SECTION_RE.match(line)
+            if m:
+                start = int(m.group(2), 16)
+                name = m.group(4)
+                letter = "T" if m.group(5) == "CODE" else "D" if name.split("$")[0] in (".data", ".bss") else "R"
+                sections.setdefault(m.group(1), []).append((start, start + int(m.group(3), 16), letter))
+                continue
+            m = MAP_BASE_RE.match(line)
+            if m:
+                base = int(m.group(1), 16)
+                continue
+            m = MAP_ROW_RE.match(line)
+            if not m or m.group(1) == "0000":
+                continue
+            offset = int(m.group(2), 16)
+            letter = next((k for a, b, k in sections.get(m.group(1), ()) if a <= offset < b), "R")
+            name = m.group(3)
+            if not keep_underscores and name.startswith("_") and not name.startswith("__imp_"):
+                name = name[1:]
+            rows.append((int(m.group(4), 16), letter, name))
+    rows.sort(key=lambda r: r[0])
+    return rows, base
+
+
+def image_symbols(image, *, for_report=False):
+    """Return (rows, preferred load address) from a Windows map or nm (base 0 for ELF).
+    Each row is (address, kind, name), in address order. Reports keep Windows C
+    prefixes and ask nm to spell out C++ names, which can contain spaces."""
+    if image.endswith(".exe"):
+        return map_symbols(os.path.splitext(image)[0] + ".map", keep_underscores=for_report)
+    options = ["-C"] if for_report else []
+    nm = subprocess.run(["nm", "-n", "--defined-only", *options, image], capture_output=True, text=True,
+                        env=dict(os.environ, LC_ALL="C"))
+    rows = []
+    for line in nm.stdout.splitlines():
+        parts = line.split(None, 2) if for_report else line.split()
+        if len(parts) == 3:
+            rows.append((int(parts[0], 16), parts[1], parts[2]))
+    return rows, 0
+
+
+class CodeSymbols:
+    """Look up code addresses in the ordered rows from image_symbols."""
+
+    def __init__(self, rows, *, undname=False):
+        # nm uses t and T for local and global code symbols, and w and W for weak symbols.
+        self.syms = [(address, name) for address, kind, name in rows if kind in "tTwW"]
+        if undname:
+            self.syms = readable_symbols(self.syms)
+        self.addrs = [address for address, _ in self.syms]
+
+    def find(self, address):
+        """Return the last (start, name) at or before address, or None before the first."""
+        index = bisect.bisect_right(self.addrs, address) - 1
+        return self.syms[index] if index >= 0 else None
+
+
+def readable_symbols(symbols):
+    """Expand Microsoft C++ names if llvm-undname is installed. Sort ties by the displayed name."""
+    mangled = sorted({name for _, name in symbols if name.startswith("?")})
     readable = {}
     tool = shutil.which("llvm-undname") or shutil.which("llvm-undname-18")
     if tool and mangled:
-        p = subprocess.run([tool], input="\n".join(mangled) + "\n", capture_output=True, text=True,
-                           env=dict(os.environ, LC_ALL="C"))
-        lines = [l for l in p.stdout.splitlines() if l.strip()]
+        undname = subprocess.run([tool], input="\n".join(mangled) + "\n", capture_output=True, text=True,
+                                 env=dict(os.environ, LC_ALL="C"))
+        lines = [line for line in undname.stdout.splitlines() if line.strip()]
         # llvm-undname echoes each name, then gives its readable form
         readable = {name: form for name, form in zip(lines[::2], lines[1::2]) if name.startswith("?")}
-    symbols = [(a, readable.get(n, n)) for a, n in symbols]
-    symbols.sort()
-    return symbols
+    return sorted((address, readable.get(name, name)) for address, name in symbols)
 
 
 def namer(exe, base=None):
-    """Return a function that names a code address of the program. It gives the address, the function it is in and the
-    offset into it.
-    The names come from nm, or for a Windows program from its link's map (windows_symbols). base is where the copy had the
-    Windows image, or None for the preferred base. The search moves the address from there to the preferred base."""
-    if exe.endswith(".exe"):
-        symbols = windows_symbols(exe)
-        shift = WINDOWS_PREFERRED_BASE - (base if base is not None else WINDOWS_PREFERRED_BASE)
-    else:
-        nm = subprocess.run(["nm", "-n", "-C", exe], capture_output=True, text=True,
-                            env=dict(os.environ, LC_ALL="C")).stdout
-        symbols = []
-        for line in nm.splitlines():
-            parts = line.split(" ", 2)
-            # nm uses t and T for local and global code symbols, and w and W for weak symbols.
-            if len(parts) == 3 and parts[0] and parts[1] in "tTwW":
-                symbols.append((int(parts[0], 16), parts[2]))
-        shift = 0
-    starts = [s[0] for s in symbols]
+    """Return a function that formats the address, function name and offset for a fault report.
+    Translate Windows addresses from the copy's base to the map's preferred load address.
+    A missing map leaves every address unnamed."""
+    windows = exe.endswith(".exe")
+    try:
+        rows, preferred = image_symbols(exe, for_report=True)
+    except OSError:
+        if not windows:
+            raise
+        rows, preferred = [], 0
+    symbols = CodeSymbols(rows, undname=windows)
+    shift = preferred - base if windows and base is not None else 0
 
-    def name(a):
-        i = bisect.bisect_right(starts, a + shift) - 1
-        if i < 0:
-            return "0x%08x ? +0x0" % a
-        return "0x%08x %s +0x%x" % (a, symbols[i][1], a + shift - symbols[i][0])
+    def name(address):
+        found = symbols.find(address + shift)
+        if found is None:
+            return "0x%08x ? +0x0" % address
+        start, function = found
+        return "0x%08x %s +0x%x" % (address, function, address + shift - start)
     return name
 
 

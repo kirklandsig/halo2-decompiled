@@ -29,6 +29,7 @@ from unittest.mock import Mock, call, patch
 
 import build_test
 import build_test_windows
+import code_addresses
 import home_network_test
 import menu_copies
 import menu_fight
@@ -50,6 +51,30 @@ class WithFolder(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
+
+
+class CodeAddresses(WithFolder):
+    def test_relocated_windows_code(self):
+        image = str(self.folder / "sample.exe")
+        (self.folder / "sample.map").write_text(""" Preferred load address is 00500000
+ 0001:00000000 00000020H .data DATA
+ 0002:00000000 00000020H .text CODE
+ 0003:00000000 00000020H .other CODE
+ 0001:00000000 _data 00501000 sample.obj
+ 0002:00000000 _first 00502000 sample.obj
+ 0003:00000000 _second 00503000 sample.obj
+""")
+        report = code_addresses.namer(image, 0x700000)
+        self.assertEqual(report(0x701000), "0x00701000 ? +0x0")
+        self.assertEqual(report(0x702003), "0x00702003 _first +0x3")
+        self.assertEqual(report(0x703005), "0x00703005 _second +0x5")
+        self.assertEqual(menu_screens.Names(image).where(0x503005), "second+0x5")
+
+    def test_elf_function_with_spaces(self):
+        nm = "00001000 W draw(int, float)\n00001008 D other\n"
+        with patch.object(code_addresses.subprocess, "run", return_value=SimpleNamespace(stdout=nm)):
+            report = code_addresses.namer("sample.elf")
+        self.assertEqual(report(0x1009), "0x00001009 draw(int, float) +0x9")
 
 
 class BuildNames(WithFolder):

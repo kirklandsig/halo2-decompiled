@@ -23,16 +23,15 @@ int __cdecl _setmode(int file, int mode);
 enum { MOST_CARDS = 16, CARD_NAME_ROOM = 256, NAMES_ROOM = MOST_CARDS * CARD_NAME_ROOM + 1 };
 enum { PROGRAM_PATH_ROOM = 1024, STILL_RUNS = 259, MOST_SECONDS = 10 };
 /* The pipe must hold all the names because the window reads them only after the copy exits. */
-enum { PIPE_ROOM = 0x10000 };
+enum { PIPE_ROOM = 0x10000, INHERIT_HANDLES = 1 };
 enum { NO_ERROR_WINDOWS = 3, NO_BUSY_POINTER = 0x80 /* STARTF_FORCEOFFFEEDBACK */, BINARY = 0x8000 };
 
-/* ---- the copy ---- */
+/* ---- Vulkan devices for the PC check and the settings window ---- */
 
-/* Writes one card name per line into LINES and returns the byte count. Skips CPU drivers.
-   Returns 0 if Vulkan is missing, enumeration fails or no card has a name. */
-static size_t names_of(char *lines, size_t size)
+enum port_cards_result port_cards_list(const char *loader, unsigned limit,
+	void (*visit)(unsigned type, const char *name, void *context), void *context)
 {
-	void *library = dlopen("vulkan-1.dll", RTLD_NOW);
+	void *library = dlopen(loader && *loader ? loader : "vulkan-1.dll", RTLD_NOW);
 	VkResult (PORT_VKAPI *create)(const VkInstanceCreateInfo *, const void *, VkInstance *);
 	VkResult (PORT_VKAPI *list)(VkInstance, uint32_t *, VkPhysicalDevice *);
 	void (PORT_VKAPI *properties_of)(VkPhysicalDevice, port_vk_physical_device_properties *);
@@ -41,15 +40,14 @@ static size_t names_of(char *lines, size_t size)
 	VkApplicationInfo application;
 	VkInstanceCreateInfo info;
 	VkInstance instance = NULL;
-	uint32_t count = MOST_CARDS, i;
-	size_t used = 0;
+	uint32_t count, i;
 	if (!library)
-		return 0;
+		return PORT_CARDS_NO_LOADER;
 	*(void **)&create = dlsym(library, "vkCreateInstance");
 	*(void **)&list = dlsym(library, "vkEnumeratePhysicalDevices");
 	*(void **)&properties_of = dlsym(library, "vkGetPhysicalDeviceProperties");
 	if (!create || !list || !properties_of)
-		return 0;
+		return PORT_CARDS_MISSING_CALL;
 	memset(&application, 0, sizeof(application));
 	application.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
 	application.pApplicationName = "halo2-port";
@@ -57,29 +55,45 @@ static size_t names_of(char *lines, size_t size)
 	memset(&info, 0, sizeof(info));
 	info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
 	info.pApplicationInfo = &application;
-	/* (a list cut short is good: its answer is above 0) */
-	if (create(&info, NULL, &instance) != VK_SUCCESS || list(instance, &count, devices) < 0)
-		return 0;
-	for (i = 0; i < count && i < MOST_CARDS; i++)
+	if (limit > MOST_CARDS)
+		limit = MOST_CARDS;
+	count = limit;
+	/* Keep a partial list when the driver has more devices than we asked for. */
+	if (create(&info, NULL, &instance) != VK_SUCCESS || list(instance, &count, devices) < 0 || !count)
+		return PORT_CARDS_NO_DRIVER;
+	for (i = 0; i < count && i < limit; i++)
 	{
 		memset(&properties, 0, sizeof(properties));
 		properties_of(devices[i], &properties);
 		properties.deviceName[sizeof(properties.deviceName) - 1] = 0;
-		if (properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU && *properties.deviceName)
-			used += (size_t)snprintf(lines + used, size - used, "%s\n", properties.deviceName);
+		visit(properties.deviceType, properties.deviceName, context);
 	}
-	return used;
+	return PORT_CARDS_LISTED;
+}
+
+/* ---- the copy ---- */
+
+struct card_names
+{
+	char lines[NAMES_ROOM];
+	size_t used;
+};
+
+static void add_name(unsigned type, const char *name, void *context)
+{
+	struct card_names *cards = context;
+	if (type != VK_PHYSICAL_DEVICE_TYPE_CPU && *name)
+		cards->used += (size_t)snprintf(cards->lines + cards->used, sizeof(cards->lines) - cards->used, "%s\n", name);
 }
 
 void port_cards_write(void)
 {
-	static char lines[NAMES_ROOM];
-	size_t used;
+	static struct card_names cards;
 	SetErrorMode(NO_ERROR_WINDOWS);
 	_setmode(1, BINARY); /* (lines as they are) */
-	used = names_of(lines, sizeof(lines));
+	port_cards_list(NULL, MOST_CARDS, add_name, &cards);
 	/* (at once, for a driver can fail at its end too) */
-	TerminateProcess(GetCurrentProcess(), write(1, lines, used) != (ssize_t)used);
+	TerminateProcess(GetCurrentProcess(), write(1, cards.lines, cards.used) != (ssize_t)cards.used);
 }
 
 /* ---- the window's side ---- */
@@ -108,7 +122,7 @@ void port_cards_ask(void)
 	start.flags = START_USES_HANDLES | NO_BUSY_POINTER;
 	start.output = (void *)_get_osfhandle(ends[1]);
 	SetHandleInformation(start.output, HANDLE_INHERITABLE, HANDLE_INHERITABLE);
-	if (CreateProcessW(program, line, NULL, NULL, 1, 0, NULL, NULL, &start, &copy))
+	if (CreateProcessW(program, line, NULL, NULL, INHERIT_HANDLES, 0, NULL, NULL, &start, &copy))
 	{
 		NtClose(copy.thread);
 		clock_gettime(CLOCK_MONOTONIC, &asked_at);

@@ -14,6 +14,9 @@
    - The names of the graphics cards come later than the window, from a second copy of the program (settings_cards.c).
      Where none come, the card's list becomes a field for a part of the name.
    - A key's control is a button. A click on it waits for the key that the player wants (key_wait, key_taken).
+   - settings_key_page.c creates and draws the rows on Keys and Keys in menus. This window owns the line above
+     the rows and the Undo and Reset all buttons. The pages update them through port_key_page_said and
+     port_key_page_changed.
 
    settings_window.py builds it, and settings_window_test.py tries it under Wine. */
 
@@ -32,6 +35,8 @@
    for the control and its two possible buttons. */
 enum { ID_PAGES = 100, ID_HELP = 101, ID_KEYS_UNDO = 102, ID_KEYS_RESET = 103, ID_KEYS_LINE = 104,
 	ID_SAVE = IDOK, ID_CLOSE = IDCANCEL, ID_FIELD = 1000, ID_BROWSE = 2000, ID_IMAGE = 3000 };
+enum { PATH_IS_STRING = 1, SHOW_WHEN_FOCUSED = 1, REDRAW_BAR = 1, ERASE_BACKGROUND = 1, BST_CHECKED = 1 };
+enum { ICC_STANDARD_CLASSES = 0x4000, COINIT_APARTMENTTHREADED = 2 };
 enum { VALUE_ROOM = 8192, CARDS_TIMER = 1, CARDS_TIMER_MS = 50 };
 #define TITLE L"Halo 2 (native port): settings"
 
@@ -40,17 +45,17 @@ struct field
 	const struct port_page_setting *setting;
 	void *label, *control, *browse, *image, *help; /* browse is "Browse...", "Folder..." or "No key". */
 	size_t page;
-	int list; /* the control is a list that opens */
+	int list; /* This control is a drop-down list. */
 	char *file_value;
-	char *last; /* a value of the file's own that the list of choices has at its end */
-	char *key; /* a key's name, which its button shows in Windows's words */
+	char *last; /* An unlisted value from the file goes last in the list. */
+	char *key; /* The button shows the Windows label for this key name. */
 };
 
 struct page
 {
 	void *window;
-	size_t first, count; /* its fields */
-	int height, at;      /* of all that is on it, and how far it is scrolled */
+	size_t first, count; /* These identify the page's range in fields. */
+	int height, at;      /* These give the total height and the scroll position. */
 };
 
 static const struct port_page *table;
@@ -58,21 +63,21 @@ static struct page *pages;
 static struct field *fields;
 static size_t page_count, field_count, shown_page;
 static void *main_window, *page_list, *file_line, *save_button, *close_button;
-static void *keys_line, *keys_undo, *keys_reset; /* above a page of keys, and there alone */
-static void *focus; /* the control that has the keys again when the window comes back */
-static struct field *waiting; /* for a key, or NULL */
+static void *keys_line, *keys_undo, *keys_reset; /* Only key pages show these controls. */
+static void *focus; /* This control gets keyboard focus again when the window returns. */
+static struct field *waiting; /* This field is waiting for a key, or NULL if none is. */
 static void *instance, *plain_font, *bold_font;
-static int dots = 96; /* of the display, to an inch */
+static int dots = 96; /* Use 96 dots per inch until fonts_make reads the display resolution. */
 
-static int scaled(int size)
+int scaled(int size)
 {
 	return size * dots / 96;
 }
 
 /* ---- texts ---- */
 
-/* The caller frees the blocks returned by room, widened, narrowed and copied.
-   room gives SIZE zeroed bytes or ends the program if allocation fails. */
+/* Allocate SIZE zeroed bytes or end the program if allocation fails.
+   The caller frees the blocks returned by room, widened, narrowed and copied. */
 static void *room(size_t size)
 {
 	void *block = calloc(1, size);
@@ -98,14 +103,14 @@ static char *narrowed(const wide *words)
 	return text;
 }
 
-static char *copied(const char *text)
+char *copied(const char *text)
 {
 	char *copy = (char *)room(strlen(text) + 1);
 	strcpy(copy, text);
 	return copy;
 }
 
-static void show_text(void *window, const char *text)
+void show_text(void *window, const char *text)
 {
 	wide *words = widened(text);
 	SetWindowTextW(window, words);
@@ -120,8 +125,7 @@ static int say(const char *text, unsigned kind)
 	return answer;
 }
 
-/* ---- the fields ---- */
-
+/* Add one entry to a drop-down list. */
 static void choice_add(void *control, const char *words)
 {
 	wide *line = widened(words);
@@ -136,33 +140,56 @@ static enum port_key_list list_of_keys(const struct field *field)
 	return strcmp(field->setting->name, "HALO2_PORT_WINDOW_MAP") == 0 ? PORT_KEYS_PLAY : PORT_KEYS_MENU;
 }
 
-/* the list of the page that shows, or -1 */
+/* Return the visible key list or -1 on other pages. */
 static int list_shown(void)
 {
 	const struct field *field = pages && pages[shown_page].count ? &fields[pages[shown_page].first] : NULL;
 	return field && field->setting->control == PORT_CONTROL_KEYS ? (int)list_of_keys(field) : -1;
 }
 
+/* Show WORDS above the visible key page. The page asks for its usual hint or warning with an empty string. */
 void port_key_page_said(const char *words)
 {
 	const int list = list_shown();
+	const char *line;
 	if (list < 0)
 		return;
-	show_text(keys_line, *words ? words : port_key_list_unread((enum port_key_list)list) ?
-		"The game cannot use a part of this list in settings.txt. A change here takes that part out." :
-		list == PORT_KEYS_PLAY ? "Click a key to change it. The names are for the game's usual button layout." :
-		*port_key_list(PORT_KEYS_MENU) ? "Click a key to change it. These keys are for menus alone." :
-		"Click a key to change it. Until you do, what you change on the Keys page counts here too.");
+	if (*words)
+		line = words;
+	else if (port_key_list_has_unusable((enum port_key_list)list))
+		line = "The game cannot use a part of this list in settings.txt. A change here takes that part out.";
+	else if (list == PORT_KEYS_PLAY)
+		line = "Click a key to change it. The names are for the game's usual button layout.";
+	else if (*port_key_list(PORT_KEYS_MENU))
+		line = "Click a key to change it. These keys are for menus alone.";
+	else
+		line = "Click a key to change it. Until you do, what you change on the Keys page counts here too.";
+	show_text(keys_line, line);
 }
 
 static void page_arrange(struct page *page);
 
+/* Move both the current focus and the focus saved for WM_ACTIVATE off a control before hiding it. */
+void port_settings_hide(void *control, void *instead)
+{
+	if (focus == control)
+		focus = instead;
+	if (GetFocus() == control)
+		SetFocus(instead);
+	ShowWindow(control, SW_HIDE);
+}
+
+/* Arrange the visible key page and show Undo only when the page has a change to undo.
+   The key pages call this after updating their rows. */
 void port_key_page_changed(void)
 {
 	const int list = list_shown();
 	if (list < 0)
 		return;
-	ShowWindow(keys_undo, port_key_page_can_undo((enum port_key_list)list) ? SW_SHOW : SW_HIDE);
+	if (port_key_page_can_undo((enum port_key_list)list))
+		ShowWindow(keys_undo, SW_SHOW);
+	else
+		port_settings_hide(keys_undo, keys_reset);
 	page_arrange(&pages[shown_page]);
 }
 
@@ -177,12 +204,14 @@ static void key_show(struct field *field, const char *name)
 	field->key = key;
 	port_key_words(key, words);
 	SetWindowTextW(field->control, words);
-	/* (no list can have that key. The file of keys is the one that the program began with) */
-	port_key_lists_beside(key, getenv("HALO2_PORT_WINDOW_MAP_FILE"));
+	/* Reserve the full screen key on both pages. The file of keys comes from the environment at startup. */
+	port_key_lists_set_full_screen_and_file(key, getenv("HALO2_PORT_WINDOW_MAP_FILE"));
 	port_key_pages_show();
+	port_key_page_said("");
 }
 
-/* line INDEX of the list of cards, as the file would have it: the first is the game's own choice */
+/* Return a newly allocated card name for the file. INDEX <= 0 or an entry without text
+   gives "" (automatic selection). The caller frees the result. */
 static char *card_line(const struct field *field, intptr_t index)
 {
 	const intptr_t length = index > 0 ? SendMessageW(field->control, CB_GETLBTEXTLEN, (uintptr_t)index, 0) : 0;
@@ -214,7 +243,8 @@ static int card_add(const struct field *field, const char *name)
 	return count;
 }
 
-/* the PC's cards as far as they are known, and what the file has: a card that is not there now, or a part of a name */
+/* Rebuild the card list and select VALUE. Keep "Automatic", the known cards the game accepts,
+   the file's value and VALUE, even if either names an absent card or gives only part of a name. */
 static void cards_show(const struct field *field, const char *value)
 {
 	size_t i;
@@ -228,7 +258,7 @@ static void cards_show(const struct field *field, const char *value)
 	SendMessageW(field->control, CB_SETCURSEL, (uintptr_t)card_add(field, value), 0);
 }
 
-/* puts VALUE into the control. A choice that the list lacks, of another system or one the game cannot use, comes last */
+/* Show VALUE in the control. Append a missing choice so an unfamiliar value survives a save. */
 static void field_show(struct field *field, const char *value)
 {
 	const struct port_page_setting *setting = field->setting;
@@ -266,7 +296,7 @@ static void field_show(struct field *field, const char *value)
 		show_text(field->control, value);
 }
 
-/* what the control says, as the file would have it: "" for no value of the player's */
+/* Return the value to write for this control, or an empty string for the default. The caller frees it. */
 static char *field_value(const struct field *field)
 {
 	const struct port_page_setting *setting = field->setting;
@@ -275,7 +305,7 @@ static char *field_value(const struct field *field)
 	char word[64], *value;
 	if (setting->control == PORT_CONTROL_CHECK)
 	{
-		const char *checked = SendMessageW(field->control, BM_GETCHECK, 0, 0) == 1 ? "1" : "0";
+		const char *checked = SendMessageW(field->control, BM_GETCHECK, 0, 0) == BST_CHECKED ? "1" : "0";
 		return copied(strcmp(checked, setting->usual) == 0 ? "" : checked);
 	}
 	if (setting->control == PORT_CONTROL_CHOICE)
@@ -320,7 +350,7 @@ static int any_changed(void)
 
 /* ---- the file ---- */
 
-/* the line at the bottom: where the file is, or what there is to say of it */
+/* Show WORDS or the settings file path at the bottom of the window. */
 static void file_say(const char *words)
 {
 	char line[2048];
@@ -352,7 +382,7 @@ static int file_show(const char *said)
 		const int found = port_settings_find(file, setting->name, &value);
 		if (found == PORT_FOUND_UNUSABLE && !unusable++)
 			snprintf(words, sizeof(words), "The game cannot use \"%s\" for \"%s\"", value, setting->label);
-		/* the usual value is as good as none; and a check has no place for a wrong one */
+		/* Treat an explicit default as unset. A checkbox cannot display an invalid value. */
 		if ((setting->control == PORT_CONTROL_CHECK && found == PORT_FOUND_UNUSABLE) ||
 			((setting->control == PORT_CONTROL_CHECK || setting->control == PORT_CONTROL_CHOICE ||
 				setting->control == PORT_CONTROL_KEY) && strcmp(value, setting->usual) == 0))
@@ -412,7 +442,7 @@ static int save(void)
 		e = port_settings_change(port_settings_file(), changes, count);
 		if (e == ENOENT)
 		{
-			/* somebody has deleted it: the game's own way to a new one */
+			/* Use the game's writer to recreate a deleted file. */
 			port_settings_start();
 			e = port_settings_change(port_settings_file(), changes, count);
 		}
@@ -429,9 +459,9 @@ static int save(void)
 	free(changes);
 	if (refused || e)
 		return 0;
+	/* Mark the controls as saved so file_show can load any changes made in another editor. */
 	for (i = 0; i < field_count; i++)
 	{
-		/* the controls and the file say the same now */
 		free(fields[i].file_value);
 		fields[i].file_value = field_value(&fields[i]);
 	}
@@ -446,7 +476,7 @@ static int __stdcall folder_begins(void *window, unsigned message, intptr_t lpar
 {
 	(void)lparam;
 	if (message == BFFM_INITIALIZED && *(const wide *)data)
-		SendMessageW(window, BFFM_SETSELECTIONW, 1, data);
+		SendMessageW(window, BFFM_SETSELECTIONW, PATH_IS_STRING, data);
 	return 0;
 }
 
@@ -506,7 +536,7 @@ static void key_wait_end(void)
 
 static void key_wait(struct field *field)
 {
-	const int again = waiting == field; /* a second click stops it */
+	const int again = waiting == field; /* A second click cancels the wait. */
 	key_wait_end();
 	if (again)
 		return;
@@ -562,10 +592,10 @@ static void page_scroll(struct page *page, int to)
 	scroll.most = page->height - 1;
 	scroll.page = (unsigned)box.bottom;
 	scroll.at = to;
-	SetScrollInfo(page->window, SB_VERT, &scroll, 1);
+	SetScrollInfo(page->window, SB_VERT, &scroll, REDRAW_BAR);
 }
 
-/* the page's controls in their places, from the top */
+/* Position the controls from the top of the page. */
 static void page_arrange(struct page *page)
 {
 	const int edge = scaled(20), row = scaled(24), gap = scaled(8), label = scaled(190), button = scaled(84);
@@ -602,7 +632,7 @@ static void page_arrange(struct page *page)
 				control_width -= button + gap;
 				put(field->browse, left + control_width + gap, y, button, row);
 			}
-			/* (a list's height is that of its open part too) */
+			/* Include the height of the open list. */
 			put(field->control, left, y, control_width, field->list ? scaled(240) : row);
 		}
 		y += row;
@@ -619,7 +649,7 @@ static void page_arrange(struct page *page)
 	}
 	page->height = y + page->at;
 	page_scroll(page, page->at);
-	InvalidateRect(page->window, NULL, 1);
+	InvalidateRect(page->window, NULL, ERASE_BACKGROUND);
 }
 
 static void page_choose(size_t chosen)
@@ -631,16 +661,24 @@ static void page_choose(size_t chosen)
 		return;
 	ShowWindow(pages[shown_page].window, SW_HIDE);
 	shown_page = chosen;
-	ShowWindow(keys_line, list_shown() < 0 ? SW_HIDE : SW_SHOW);
-	ShowWindow(keys_reset, list_shown() < 0 ? SW_HIDE : SW_SHOW);
-	ShowWindow(keys_undo, SW_HIDE);
-	port_key_page_said("");
-	port_key_page_changed();
-	page_arrange(&pages[chosen]);
+	if (list_shown() >= 0)
+	{
+		ShowWindow(keys_line, SW_SHOW);
+		ShowWindow(keys_reset, SW_SHOW);
+		port_key_page_said("");
+		port_key_page_changed();
+	}
+	else
+	{
+		ShowWindow(keys_line, SW_HIDE);
+		port_settings_hide(keys_reset, page_list);
+		port_settings_hide(keys_undo, page_list);
+		page_arrange(&pages[chosen]);
+	}
 	ShowWindow(pages[chosen].window, SW_SHOW);
 }
 
-/* scrolls so far that the control CHILD is whole on the page */
+/* Scroll the page until CHILD is fully visible. */
 static void page_bring(struct page *page, void *child)
 {
 	struct box box, inside;
@@ -688,14 +726,13 @@ static void page_bar_moved(struct page *page, int how)
 static intptr_t __stdcall page_procedure(void *window, unsigned message, uintptr_t wparam, intptr_t lparam)
 {
 	struct page *page = page_of(window);
-	const unsigned id = (unsigned)(wparam & 0xffff), what = (unsigned)(wparam >> 16 & 0xffff);
 	switch (message)
 	{
 	case WM_VSCROLL:
 		if (page)
-			page_bar_moved(page, (int)id);
+			page_bar_moved(page, (int)(wparam & 0xffff));
 		return 0;
-	case WM_CTLCOLORSTATIC: /* labels, checks and the paler words of help, on the page's own color */
+	case WM_CTLCOLORSTATIC: /* Draw labels, checks and help on the page background. */
 		SetBkColor((void *)wparam, GetSysColor(COLOR_WINDOW));
 		/* Help is dark gray on white. On other backgrounds it uses the normal text color. */
 		SetTextColor((void *)wparam, GetDlgCtrlID((void *)lparam) == ID_HELP && GetSysColor(COLOR_WINDOW) == 0xffffff ? 0x595959 :
@@ -704,10 +741,12 @@ static intptr_t __stdcall page_procedure(void *window, unsigned message, uintptr
 	case WM_DRAWITEM:
 		return port_key_page_draw((const struct drawn_control *)lparam);
 	case WM_COMMAND:
+	{
+		const unsigned id = (unsigned)(wparam & 0xffff), what = (unsigned)(wparam >> 16 & 0xffff);
 		if (!page || !lparam || port_key_page_command(id, what, (void *)lparam))
 			return 0;
 		if (waiting && lparam == (intptr_t)waiting->control && what == BN_KILLFOCUS)
-			key_wait_end(); /* the player has gone elsewhere */
+			key_wait_end(); /* The player moved focus elsewhere. */
 		else if (id >= ID_FIELD && id < ID_FIELD + field_count && what == BN_CLICKED &&
 			fields[id - ID_FIELD].setting->control == PORT_CONTROL_KEY)
 			key_wait(&fields[id - ID_FIELD]);
@@ -727,6 +766,7 @@ static intptr_t __stdcall page_procedure(void *window, unsigned message, uintptr
 				folder_choose(field);
 		}
 		return 0;
+	}
 	default:
 		return DefWindowProcW(window, message, wparam, lparam);
 	}
@@ -754,17 +794,18 @@ static void *text_make(void *parent, int number)
 static void field_make(struct field *field, void *parent, int number)
 {
 	const struct port_page_setting *setting = field->setting;
-	const struct port_look look = {instance, plain_font, bold_font, dots};
+	const struct port_look look = {instance, plain_font, bold_font};
 	const int check = setting->control == PORT_CONTROL_CHECK, key = setting->control == PORT_CONTROL_KEY;
 	const int list = setting->control == PORT_CONTROL_CHOICE || setting->control == PORT_CONTROL_CARD;
 	const unsigned long button = WS_TABSTOP | BS_NOTIFY;
+	const char *browse = NULL;
 	field->list = list;
 	if (setting->control == PORT_CONTROL_KEYS)
 	{
 		port_key_page_make(list_of_keys(field), parent, &look);
 		return;
 	}
-	/* (in the order in which a screen reader finds them) */
+	/* Create the controls in screen reader order. */
 	if (!check)
 	{
 		field->label = make(L"STATIC", setting->label, SS_NOPREFIX | SS_ENDELLIPSIS, 0, parent, -1);
@@ -778,21 +819,22 @@ static void field_make(struct field *field, void *parent, int number)
 		SendMessageW(field->control, WM_SETFONT, (uintptr_t)bold_font, 0);
 	else if (!list && !key)
 	{
-		/* what counts while the field is empty */
+		/* Show the default when the field is empty. */
 		char words[80];
 		wide *usual;
 		snprintf(words, sizeof(words), *setting->usual ? "Usually %s" : "", setting->usual);
 		usual = widened(words);
-		SendMessageW(field->control, EM_SETCUEBANNER, 1, (intptr_t)usual);
+		SendMessageW(field->control, EM_SETCUEBANNER, SHOW_WHEN_FOCUSED, (intptr_t)usual);
 		free(usual);
 	}
 	if (key)
-		field->browse = make(L"BUTTON", "No key", button, 0, parent, ID_BROWSE + number);
-	else if (setting->control == PORT_CONTROL_FILE)
-		field->browse = make(L"BUTTON", "Browse...", button, 0, parent, ID_BROWSE + number);
-	else if (setting->control == PORT_CONTROL_FOLDER || setting->control == PORT_CONTROL_COPY)
-		field->browse = make(L"BUTTON", setting->control == PORT_CONTROL_COPY ? "Folder..." : "Browse...", button, 0, parent,
-			ID_BROWSE + number);
+		browse = "No key";
+	else if (setting->control == PORT_CONTROL_COPY)
+		browse = "Folder...";
+	else if (setting->control == PORT_CONTROL_FILE || setting->control == PORT_CONTROL_FOLDER)
+		browse = "Browse...";
+	if (browse)
+		field->browse = make(L"BUTTON", browse, button, 0, parent, ID_BROWSE + number);
 	if (setting->control == PORT_CONTROL_COPY)
 		field->image = make(L"BUTTON", "Image...", button, 0, parent, ID_IMAGE + number);
 	if (*setting->help)
@@ -828,13 +870,13 @@ static void pages_make(void)
 	SendMessageW(page_list, LB_SETCURSEL, 0, 0);
 }
 
-/* the list of cards becomes a field to type into, in the same place */
+/* Replace the card list with a text field in the same place. */
 static void card_typed(struct field *field)
 {
 	struct page *page = &pages[field->page];
 	char *value = field_value(field), help[256];
 	void *list = field->control;
-	const int has_keys = GetFocus() == list;
+	const int had_focus = GetFocus() == list;
 	field->list = 0;
 	field->control = text_make(page->window, (int)(field - fields));
 	SetWindowPos(field->control, field->label, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -842,7 +884,7 @@ static void card_typed(struct field *field)
 	free(value);
 	if (focus == list)
 		focus = field->control;
-	if (has_keys)
+	if (had_focus)
 		SetFocus(field->control);
 	DestroyWindow(list);
 	snprintf(help, sizeof(help), "%s Type part of its name, such as Radeon.", field->setting->help);
@@ -860,7 +902,7 @@ static void cards_look(void)
 		return;
 	for (i = 0; i < field_count; i++)
 		if (fields[i].setting->control == PORT_CONTROL_CARD && SendMessageW(fields[i].control, CB_GETDROPPEDSTATE, 0, 0))
-			return; /* (not under the player's hand) */
+			return; /* Wait for the player to close the list. */
 	KillTimer(main_window, CARDS_TIMER);
 	for (i = 0; i < field_count; i++)
 	{
@@ -892,19 +934,19 @@ static void window_arrange(void)
 	put(page_list, edge, edge, list, bottom - 2 * edge);
 	for (i = 0; i < page_count; i++)
 	{
-		/* a page of keys has its line and its two buttons above it */
+		/* Leave room for the line and two buttons above a key page. */
 		const int above = fields[pages[i].first].setting->control == PORT_CONTROL_KEYS ? scaled(36) + gap : 0;
 		put(pages[i].window, left, edge + above, right - left, bottom - 2 * edge - above);
 	}
 	put(keys_line, left, edge, right - left - 2 * (button + gap), scaled(36));
 	put(keys_undo, right - 2 * button - gap, edge + scaled(4), button, row);
 	put(keys_reset, right - button, edge + scaled(4), button, row);
-	InvalidateRect(keys_line, NULL, 1);
+	InvalidateRect(keys_line, NULL, ERASE_BACKGROUND);
 	page_arrange(&pages[shown_page]);
 	put(file_line, edge, bottom + scaled(6), right - 2 * button - 3 * edge, row - scaled(6));
 	put(save_button, right - 2 * button - edge, bottom, button, row);
 	put(close_button, right - button, bottom, button, row);
-	InvalidateRect(file_line, NULL, 1);
+	InvalidateRect(file_line, NULL, ERASE_BACKGROUND);
 }
 
 /* Ask about unsaved changes and save on Yes. Return 1 to close, or 0 to stay on Cancel or a failed save. */
@@ -935,7 +977,7 @@ static intptr_t __stdcall main_procedure(void *window, unsigned message, uintptr
 		else if (pages)
 		{
 			file_show("");
-			if (focus)
+			if (focus && IsWindowVisible(focus))
 				SetFocus(focus);
 		}
 		return 0;
@@ -1010,6 +1052,7 @@ static int class_make(const wide *name, window_procedure procedure, int color)
 	window_class.instance = instance;
 	window_class.icon = LoadIconW(instance, OWN_ICON);
 	window_class.cursor = LoadCursorW(NULL, IDC_ARROW);
+	/* WNDCLASSEXW.hbrBackground takes a system color index plus one. */
 	window_class.background = (void *)(intptr_t)(color + 1);
 	window_class.name = name;
 	return RegisterClassExW(&window_class) != 0;
@@ -1017,7 +1060,7 @@ static int class_make(const wide *name, window_procedure procedure, int color)
 
 int main(int argc, char **argv)
 {
-	static const struct control_classes standard = {sizeof(standard), 0x4000 /* ICC_STANDARD_CLASSES */};
+	static const struct control_classes standard = {sizeof(standard), ICC_STANDARD_CLASSES};
 	struct window_message message;
 	int e;
 	if (argc == 2 && strcmp(argv[1], PORT_CARDS_OPTION) == 0)
@@ -1028,13 +1071,13 @@ int main(int argc, char **argv)
 		!class_make(L"Halo2PortSettingsPage", page_procedure, COLOR_WINDOW))
 		return 1;
 	InitCommonControlsEx(&standard);
-	CoInitializeEx(NULL, 2 /* COINIT_APARTMENTTHREADED: the window for a folder asks for it */);
+	CoInitializeEx(NULL, COINIT_APARTMENTTHREADED); /* The folder dialog needs COM. */
 	if (!*port_settings_file())
 	{
 		say("There is no settings file: HALO2_PORT_SETTINGS_FILE is 0, or the folder for it cannot be told.", MB_ICONERROR);
 		return 1;
 	}
-	port_settings_start(); /* the file, where there is none yet, and the lines of settings that are new in this version */
+	port_settings_start(); /* Create the file if needed and add settings new to this version. */
 	fonts_make();
 	main_window = CreateWindowExW(WS_EX_CONTROLPARENT, L"Halo2PortSettings", TITLE, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
 		CW_USEDEFAULT, CW_USEDEFAULT, scaled(780), scaled(600), NULL, NULL, instance, NULL);
@@ -1054,10 +1097,10 @@ int main(int argc, char **argv)
 	e = file_show("");
 	if (e)
 	{
-		/* before the window shows: there are no values that it could be closed or saved with */
+		/* Stop before showing a window with no values to save. */
 		char words[2048];
 		snprintf(words, sizeof(words), "%s\n\nThis file cannot be read: %s.", port_settings_file(), strerror(e));
-		main_window = NULL; /* (a message of a window that does not show would have no place on the taskbar) */
+		main_window = NULL; /* An unowned message gets its own taskbar entry. */
 		say(words, MB_ICONERROR);
 		return 1;
 	}

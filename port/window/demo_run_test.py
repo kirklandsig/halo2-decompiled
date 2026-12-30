@@ -1,7 +1,9 @@
-"""port/window/demo_run_test.py: demo.py around a run, with stand-ins for the link and the game: how a run ended, whether the
-window opens, the Windows program's run, the folder for a Windows PC, the kept drives, and the ways out.
-Each has one function that demo_test.py calls, here in the order of this file: demo_end, demo_window_opens, demo_windows_run,
-demo_windows_folder, demo_kept_drives and demo_ways_out. Start with one of them. Its stand-in for the link is above it."""
+"""Test demo.py with stand-ins for the link and the game.
+
+demo_test.py calls demo_end, demo_window_opens, demo_windows_run, demo_windows_folder,
+demo_kept_drives and demo_ways_out. Each returns a list of (PASS or FAIL, "demo", what was checked)
+and has its stand-in for the link above it. demo_test.py also uses dry_command, dummy_dry_run,
+said_line and made_up_elf."""
 
 import collections
 import fcntl
@@ -23,8 +25,21 @@ import demo_run
 from demo_library import EM_386, EM_X86_64, WINDOW_LIBRARY_NAME, WINDOW_LIBRARY_SETTING
 from test_tools import demo_check, LOADER_LINE, new_files_alone, OUT, ROOT, run, STATE_SETTING, WINDOW
 
-# numbers in an ELF file's header beside those of demo_library.py: the file type of a shared library, and ARM's machine
+# an ELF file's header, beside the numbers of demo_library.py: a shared library, ARM's machine,
+# the lowest byte first, the format's version, and the sizes of the first part and of the whole header
 ET_DYN, EM_ARM = 3, 40
+ELFDATA2LSB, EV_CURRENT = 1, 1
+ELF_IDENT_SIZE, ELF_HEADER_SIZE = 16, 64
+
+
+def dry_command(data):
+    """Build the demo command that prints its settings for this data folder."""
+    return [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data)]
+
+
+def dummy_dry_run(data):
+    """Build a dry-run command with a video driver that needs no display."""
+    return dry_command(data) + ["--driver", "dummy"]
 
 
 def said_line(p, start):
@@ -245,9 +260,10 @@ def made_up_elf(path, bits, machine):
     of the class bits gives (32 or 64), little-endian, and the machine's
     number (EM_386 and the others)"""
     path.parent.mkdir(parents=True, exist_ok=True)
-    head = b"\x7fELF" + bytes([1 if bits == 32 else 2, 1, 1]) + bytes(9) + ET_DYN.to_bytes(2, "little") + \
-        machine.to_bytes(2, "little")
-    path.write_bytes(head + bytes(44))
+    kind = demo_library.ELFCLASS32 if bits == 32 else demo_library.ELFCLASS64
+    ident = b"\x7fELF" + bytes([kind, ELFDATA2LSB, EV_CURRENT])
+    head = ident.ljust(ELF_IDENT_SIZE, b"\0") + ET_DYN.to_bytes(2, "little") + machine.to_bytes(2, "little")
+    path.write_bytes(head.ljust(ELF_HEADER_SIZE, b"\0"))
 
 
 def demo_library_files(base):
@@ -367,13 +383,13 @@ def demo_library_dry_run(log, env, data, wrong):
     """the dry run's word on the library, in this tree: the file demo.py's search finds here, or none, and the window's
     state file; then with the setting naming WRONG, a 64-bit one"""
     checks = []
-    dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
+    dry = dummy_dry_run(data)
     host = dict(env)
     host.pop(WINDOW_LIBRARY_SETTING, None)
     found, why = demo_library.window_library(host)
     p = run(dry, log, env=host)
     lines = p.stdout.splitlines()
-    said = next((line for line in lines if line.startswith("  the window library: ")), "")
+    said = said_line(p, "  the window library: ")
     state_path = ROOT / "build" / "port" / demo.TAG / demo_run.WINDOW_STATE_FILE
     checks.append(demo_check(
         "demo.py's dry run names the window library it found on this host (%s) and the window's state "
@@ -438,7 +454,7 @@ def demo_state_runs(log, env, data, fake):
         "a run whose window could not open (the stand-in game's state file): demo.py says so at once, "
         "ends the run as Ctrl+C does (the link's report: interrupted; %.1f s of the game's 30), and last "
         "of all says why with what to install; status %s" % (took, status),
-        status == 4 and took < 20 and
+        status == demo_run.NO_WINDOW_STATUS and took < 20 and
         "demo.py: the window could not open (%s); ending the run, which would go on with nothing to see"
         % DEMO_STATE_NONE in lines and any("the interrupt goes to the link" in line for line in lines) and
         report.startswith("the run was interrupted") and 0 <= at and
@@ -481,7 +497,7 @@ def demo_window_opens(log, env, data, fake):
 # PORT_WINDOW_TEST_HOLD the Windows program goes on until the interrupt
 # comes: a child of the link's that maps a file of the image's name in the
 # link's windows/ folder, as a Wine process maps the program it runs
-DEMO_WINDOWS_LINK = '''import os, pathlib, signal, subprocess, sys, time
+DEMO_WINDOWS_LINK = '''import os, pathlib, subprocess, sys, time
 args = sys.argv[1:]
 out = pathlib.Path("build") / "port" / args[args.index("--tag") + 1]
 (out / "windows").mkdir(parents=True, exist_ok=True)
@@ -489,7 +505,6 @@ state = pathlib.Path(os.environ["HALO2_PORT_WINDOW_STATE_FILE"])
 silent = os.environ.get("PORT_WINDOW_TEST_SILENT", "")
 image = out / "windows" / "image-run-msvcrt.exe"
 image.write_bytes(bytes(4096))
-root = args[args.index("--port-root") + 1] if "--port-root" in args else str(out / "windows" / "run" / "root")
 for name in ("windows", "linux"):
     if ("--windows-run" if name == "windows" else "--run") not in args:
         continue
@@ -532,14 +547,14 @@ def demo_windows_dry_run(log, env, data):
     checks = []
     kept = ROOT / "build" / "port" / "window-drives"
     state_path = ROOT / "build" / "port" / demo.TAG / demo_run.WINDOW_STATE_FILE
-    dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
+    dry = dummy_dry_run(data)
     without = dict(env, **{WINDOW_LIBRARY_SETTING: str(OUT / "demo-no-such-library.so")})
     alone = run(dry + ["--", "--windows", "--windows-run", "45"], log, env=without)
     both = run(dry + ["--seconds", "5", "--", "--windows", "--windows-run=45"], log, env=env)
     plain = run(dry, log, env=env)
     lines, command = alone.stdout.splitlines(), {}
     for label, p in (("alone", alone), ("both", both), ("plain", plain)):
-        command[label] = next((line for line in p.stdout.splitlines() if line.startswith("  command: ")), "")
+        command[label] = said_line(p, "  command: ")
     checks.append(demo_check(
         "demo.py's dry run with the link's --windows-run after --: the Windows program alone runs (the "
         "link given no --run), on the kept drives, its window's state watched, with no word on the "
@@ -764,8 +779,8 @@ def demo_folder_made(runs):
 
 def demo_folder_refused(runs):
     """no folder made when the link fails or makes no program; options that mean nothing there refused before the build"""
-    failed, none = [runs.make("folder-" + name, [], **{"PORT_WINDOW_TEST_" + name.upper(): value})
-                    for name, value in (("status", "3"), ("silent", "1"))]
+    failed = runs.make("folder-status", [], PORT_WINDOW_TEST_STATUS="3")
+    none = runs.make("folder-silent", [], PORT_WINDOW_TEST_SILENT="1")
     a_file = runs.fake / "a file"
     a_file.write_bytes(b"")
     refused = [runs.make("folder-refused", words, folder)[0] for words, folder in (
@@ -887,11 +902,10 @@ def demo_drives_dry_run(log, env, data):
     """the dry run in this tree: the default folder, --root, --fresh"""
     checks = []
     kept = ROOT / "build" / "port" / "window-drives"
-    dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
+    dry = dummy_dry_run(data)
     p = run(dry, log, env=env)
-    lines = p.stdout.splitlines()
-    command = next((line for line in lines if line.startswith("  command: ")), "")
-    said = next((line for line in lines if line.startswith("  the console's drives: ")), "")
+    command = said_line(p, "  command: ")
+    said = said_line(p, "  the console's drives: ")
     checks.append(demo_check(
         "demo.py's dry run: the console's drives kept between runs in build/port/window-drives (the link "
         "given --port-root and --keep-run-files), and the line says so",
@@ -980,8 +994,7 @@ def demo_drives_held(log, env, data, fake, start, kept):
     fd = os.open(str(kept), os.O_RDONLY)
     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     refused = start("drives-refused")
-    dry_held = run([sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy", "--dry-run"], log,
-                   cwd=fake, env=env)
+    dry_held = run(dummy_dry_run(data), log, cwd=fake, env=env)
     os.close(fd)
     holding = start_holding_run(env, data, fake, "drives-holding", 3)
     began = time.time()
