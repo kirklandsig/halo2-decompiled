@@ -1,11 +1,12 @@
-/* port: declares the calls that the files on the host's side of the native
-   networking make to one another. The
-   shared part keeps the port's settings (online_host.c) and what tests ask
-   for (online_host_lag.c, online_host_trace.c); one file keeps the list of
-   network cards (online_host_cards.c); one part for each kind of
-   host (online_host_posix.c, online_host_windows.c) carries the socket calls
-   out and knows the host's error numbers, its interfaces and its random
-   source. The headset is in voice_headset.c. This is host code.
+/* port: the calls the host files make to one another. online_host.c reads
+   the settings and chooses addresses and ports. online_host_cards.c keeps
+   the latest list of network cards. online_host_lag.c and online_host_trace.c
+   serve the tests. The headset is in voice_headset.c.
+
+   online_host_windows.c and online_host_posix.c supply sockets, errors,
+   interfaces and random bytes. On Android, online_host_android.c supplies
+   the calls that differ from desktop POSIX, including the app's switch
+   and the choice of a local network for each datagram.
    The tests online_windows_test.c, online_host_parts_test.c and
    network_cards_test.c also include this header, as does the PC check
    (port/runtime/windows/pc_check_network.c).
@@ -23,7 +24,8 @@
      A POSIX wait retries an interrupted poll. On Windows a send for
      which the system has no room at the moment gives WOULD_BLOCK too.
    - no route to the peer is UNREACHABLE. On Windows this also covers
-     a network or host that is down. Every other failure is OTHER.
+     a network or host that is down. On Android it covers a lost Wi-Fi
+     source too. Every other failure is OTHER.
    - a connection attempt that failed shows in a wait's error set, and one
      that worked in its write set;
    - writing to a connection the peer has closed fails; it never stops the
@@ -33,6 +35,7 @@
 
 #ifdef PORT_ONLINE_NATIVE
 
+#include "../runtime/host_settings.h"
 #include "online_host.h"
 #include <string.h>
 
@@ -147,9 +150,47 @@ static __inline int port_net_is_zero(const unsigned char *address)
    and whether it can broadcast */
 void port_net_card_broadcast(struct port_net_card *card, int broadcasts);
 
-/* the host's: the cards, at most room of them: how many, or -1 when the host
-   does not say */
+/* The worker asks for at most room cards. Returns their count, or -1
+   when the host does not say. The game's thread uses the separate call
+   below, both at first and if the worker cannot start. */
 int port_net_host_cards(struct port_net_card *cards, int room);
+
+/* ---- the first list and the address settings ---- */
+
+/* The desktops share these answers. On Android the game starts with
+   no cards, and only the app's switch can enable address selection.
+   A null setting means automatic selection. A null fallback means no
+   broadcast when none of the cards has a broadcast address. */
+#ifdef __ANDROID__
+int port_net_host_cards_on_game_thread(struct port_net_card *cards, int room);
+const char *port_net_host_address_setting(void);
+const char *port_net_host_broadcast_setting(void);
+const unsigned char *port_net_host_broadcast_fallback(void);
+#else
+static __inline int port_net_host_cards_on_game_thread(struct port_net_card *cards, int room)
+{
+	return port_net_host_cards(cards, room);
+}
+
+static __inline const char *port_net_host_address_setting(void)
+{
+	return port_setting("PORT_ONLINE_ADDRESS");
+}
+
+static __inline const char *port_net_host_broadcast_setting(void)
+{
+	return port_setting("PORT_ONLINE_BROADCAST");
+}
+
+static __inline const unsigned char *port_net_host_broadcast_fallback(void)
+{
+	static const unsigned char everywhere[4] = { 255, 255, 255, 255 };
+	return everywhere;
+}
+#endif
+
+/* ---- the machine's name and routes ---- */
+
 /* the hardware addresses of the cards that have an IPv4 address (on Windows:
    of every card that may have one), 6 bytes each, at most room of them: how
    many (0 when the host does not say) */
@@ -199,10 +240,12 @@ struct port_net_card_list
    Only the game's own thread may call port_net_newest_cards.
    The list stays unchanged until the next call. Once the first list
    and a worker thread are available, the game never waits for the host.
+   On Android even the first list comes from the worker.
    See the start of online_host_cards.c for when the worker asks again.
 
-   port_net_ask_for_cards queries the host on the calling thread.
-   It fills in every field of the list except check_number. */
+   port_net_ask_for_cards makes the game's own request. It sets the
+   count and way_out and fills the cards counted, leaving check_number
+   to the caller. */
 const struct port_net_card_list *port_net_newest_cards(void);
 void port_net_ask_for_cards(struct port_net_card_list *list);
 /* Returns the PC's part of the machine's name. It is 0 until the first

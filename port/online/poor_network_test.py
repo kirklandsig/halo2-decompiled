@@ -184,8 +184,7 @@ class Relay:
                 self.send((source, name), came, frame, datagram)
 
     def send(self, way, came, frame, datagram):
-        """Gives a frame the delay of its way, or loses it, or holds it back
-        behind the next ones."""
+        """Apply the delay for this route, drop the frame or delay it long enough for later frames to pass it."""
         args, dice = self.args, self.dice
         poor = way[0] in self.far or way[1] in self.far
         self.number += 1

@@ -89,6 +89,24 @@ static inline void port_writing_pause(int milliseconds)
 	nanosleep(&time, NULL);
 }
 
+/* Write LENGTH bytes at the current file position, retrying interrupted
+   writes and continuing after short writes. Return 0 on success, ENOSPC
+   if write returns zero, or the error number from a failed write. */
+static inline int port_write_whole(int file, const char *data, size_t length)
+{
+	while (length)
+	{
+		const ssize_t now = write(file, data, length);
+		if (now < 0 && errno == EINTR)
+			continue;
+		if (now <= 0)
+			return now < 0 ? errno : ENOSPC;
+		data += now;
+		length -= (size_t)now;
+	}
+	return 0;
+}
+
 /* Flushes a file to disk and returns zero or the error number.
    It ignores EINVAL because some file systems lack the call, and EBADF
    because the Windows C library uses it for failures it has no word for. */
@@ -188,9 +206,6 @@ void port_save_not_made_forget(void);
 /* An open file's bytes from its beginning, and their number: NULL where they are too many or cannot be read. The caller
    frees them (save_full_disk.c). */
 char *port_save_read_whole(int from, off_t *size);
-/* writes them to a file from its position on: 0, or errno's number, ENOSPC for a write that takes nothing
-   (save_full_disk.c) */
-int port_save_write_whole(int to, const char *bytes, off_t size);
 /* begins to keep in memory what a new side file holds: the bytes of the open file FROM, or none (-1) (save_lost_disk.c) */
 void port_save_keep(struct port_file *file, int from);
 /* the side file made anew with the bytes kept of it: its descriptor, or -1 with errno set (saves.c) */

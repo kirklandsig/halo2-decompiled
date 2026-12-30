@@ -684,6 +684,17 @@ def run_host_tests(objs, log, report):
     return status
 
 
+def run_model_detail_test(_objs, log, report):
+    """Compare the game's detail choices on the 64-bit software device."""
+    test = "host/model_detail_test.py"
+    result = run([sys.executable, "-B", GRAPHICS / test], log)
+    if result.returncode:
+        report.append(f"FAIL {test} (exit {result.returncode}), see test.log")
+        return 1
+    report.extend(f"{test} {line}" for line in result.stdout.splitlines() if line.startswith("PASS "))
+    return 0
+
+
 def run_game_tests(objs, log, report):
     """each of GAME_TESTS, left out where the compiler layer (--compat) cannot compile the game's sources; returns 0 when
     every check passes"""
@@ -745,7 +756,8 @@ def run_settings_screen(_objs, _log, report):
 
 # every part, in the report's order: a function of the objects to link, the log and the report that returns 0 when all of
 # it holds
-PARTS = (run_calls_test, run_settings_screen, run_record_test, run_host_tests, run_alone_tests, run_windows_compile,
+PARTS = (run_calls_test, run_settings_screen, run_record_test, run_host_tests,
+         run_alone_tests, run_model_detail_test, run_windows_compile,
          run_stops_tests, run_frame_tests, run_behind_test, run_stipple_test, run_depth_test, run_sides_test,
          run_spread_test, run_combine_test, run_cardless_test, run_least_test, run_division_test, run_made_test,
          run_light_test, run_rules_test, run_told_test, run_water_test, run_shapes_test, run_levels_test, run_own_test,

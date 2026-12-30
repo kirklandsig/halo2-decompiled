@@ -23,7 +23,7 @@ FULL_LINE = re.compile(r"^race: (?!0x)(.+)$", re.M)
 RACE_LINE = re.compile(r"^race: 0x(\w+) (\w+) (\w+) thread((?: 0x\w+)+) at((?: 0x\w+)+) "
                        r"after (\w+) (\w+) thread((?: 0x\w+)+) at 0x(\w+)$", re.M)
 # a line of the map: where a name lies in its part of the program, the name, its address
-# (a C name has a "_" in front there, and "@" with the size of its arguments behind it where the system calls it)
+# (a C name has a "_" in front there, and "@" with the size of its arguments after it where the system calls it)
 MAP_NAME = re.compile(r"^ *\w{4}:\w{8} +(?:_([^\s@]+)(?:@\d+)?|(\S+)) +([0-9a-f]{16})\b", re.M)
 # the port's functions that a thread begins in before the one it was started for
 STARTERS = {"port_link_thread_begin", "port_thread_start", "port_thread_entry", "port_thread_run"}
@@ -63,7 +63,7 @@ class Names:
         return self.plain(self.rows[i][2]), address - self.rows[i][0]
 
     def function(self, place):
-        """The function that a call lies in, by the place behind the call."""
+        """The function that a call lies in, by the return address after the call."""
         return self.at(int(place, 16) - 1)[0] or "a library"
 
     def memory(self, address):

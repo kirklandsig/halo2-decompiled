@@ -143,20 +143,27 @@ __asm__(
 );
 #endif
 
+/* the host's thread id: unique among running threads and never 0 */
+PORT_EXPORT(GetCurrentThreadId, "_GetCurrentThreadId@0");
+#ifdef _WIN32
+static void port_debug_text(const char *text) { port_host_error_text(text); }
+DWORD WINAPI port_GetCurrentThreadId(void) { return (DWORD)port_host_thread_id(); }
+#else
+static void port_debug_text(const char *text)
+{
+	fputs(text, stderr);
+	fflush(stderr);
+}
+DWORD WINAPI port_GetCurrentThreadId(void) { return (DWORD)syscall(SYS_gettid); }
+#endif
+
 /* debug output (physlib_debug_writer.cpp passes zero-terminated text): the host's
    standard error (the port's choice) */
 void __stdcall port_OutputDebugStringA(char const *text) PORT_SYMBOL(OutputDebugStringA, "_OutputDebugStringA@4");
 void __stdcall port_OutputDebugStringA(char const *text)
 {
 	if (text)
-	{
-#ifdef _WIN32
-		port_host_error_text(text);
-#else
-		fputs(text, stderr);
-		fflush(stderr);
-#endif
-	}
+		port_debug_text(text);
 }
 
 /* ---- giving up the processor ---- */
@@ -187,17 +194,6 @@ void WINAPI port_Sleep(DWORD milliseconds)
 	wait.tv_nsec = (long)(milliseconds % 1000) * 1000000L;
 	while (nanosleep(&wait, &wait) != 0 && errno == EINTR)
 		;
-}
-
-/* the host's thread id: unique among running threads and never 0 */
-PORT_EXPORT(GetCurrentThreadId, "_GetCurrentThreadId@0");
-DWORD WINAPI port_GetCurrentThreadId(void)
-{
-#ifdef _WIN32
-	return (DWORD)port_host_thread_id();
-#else
-	return (DWORD)syscall(SYS_gettid);
-#endif
 }
 
 /* ---- what a thread or a semaphore needs to be waited for ---- */

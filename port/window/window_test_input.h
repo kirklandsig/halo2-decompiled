@@ -299,7 +299,7 @@ static void input_focus()
    the wheel and focus, in that order in one run. */
 static void mode_input()
 {
-	window_test_clock_start();
+	window_test_clock_freeze();
 	struct port_window_status status;
 	start_input();
 	if (!open_window_and_pad(0))
@@ -377,7 +377,7 @@ static void mode_late_input()
    starts before the first frame. Otherwise the window opens first. */
 static void mode_script(bool input_first)
 {
-	window_test_clock_start();
+	window_test_clock_freeze();
 	struct port_window_status status;
 	DWORD insertions = 0, removals = 0;
 	const char *part = input_first ? "script-first" : "script";
@@ -715,7 +715,7 @@ static void keys_without_twins(int &reads)
    under the default map. mirrored_text gives the number of these steps. */
 static void mode_keys(const char *mirrored_text)
 {
-	window_test_clock_start();
+	window_test_clock_freeze();
 	struct port_window_status status;
 	DWORD insertions = 0, removals = 0;
 	enum { EXPECTED_REFUSED_LINES = 9 }; /* KEYS_REFUSED in test_tools.py */
@@ -886,7 +886,7 @@ static void mode_script_missing()
    earlier one and the default map. */
 static void mode_map()
 {
-	window_test_clock_start();
+	window_test_clock_freeze();
 	start_input();
 	if (!open_window_and_pad(0))
 		return;
@@ -1110,7 +1110,7 @@ static void mode_beside_four()
    A key reconnects the port. Moving the mouse alone leaves it empty. */
 static void mode_beside_first()
 {
-	window_test_clock_start();
+	window_test_clock_freeze();
 	start_input();
 	if (!open_window_and_pad(0))
 		return;

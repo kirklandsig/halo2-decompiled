@@ -108,7 +108,8 @@ screen to bring them back until you use that gamepad again; that first touch
 presses nothing. They also come back when that gamepad is gone.
 
 Up to four gamepads can play: the second one used plays for player two, and so
-on. There are no keyboard controls or network play.
+on. There are no keyboard controls. To play on two devices, turn on
+[System Link in your Wi-Fi](#system-link-in-your-wi-fi).
 
 The game plays music and the films in `bink`, unless your build of the app
 leaves out the decoder for both.
@@ -141,7 +142,7 @@ the first visible picture reaches the screen. Films have no such message.
 The app saves the work the driver makes available, including on pause,
 so the next start can reuse it.
 
-Home pauses the game. Returning resumes it if Android has kept it running.
+Home pauses your game. In System Link the other players go on. Returning resumes it if Android has kept it running.
 If Android has stopped it, you start again from the game's own saves.
 
 To quit, use the phone's Back action and choose **End game**. A campaign
@@ -160,6 +161,43 @@ On the app's first page, tap **Settings**. This is where you choose a wide pictu
 that use [`settings.txt` on a PC](../../docs/settings.md#the-players-file). Tap **OK** to keep your changes.
 **Controller buttons** and **Arrange the touch buttons** save their own changes. All changes take effect
 the next time you start the game. A controller here means a gamepad.
+
+### System Link in your Wi-Fi
+
+**Everyone needs the same build** and a copy of the map you want to play.
+Use a local network you trust. Anyone on it can see the game and try to join.
+You need neither an internet connection nor an online account.
+
+**Two phones**
+
+1. Join the same Wi-Fi on both phones. Or turn on one phone's hotspot and
+   join it from the other phone.
+2. On each phone open the app's **Settings**, tick **System Link in your Wi-Fi**,
+   tap **OK**, then **Play**. The switch starts off and stays as you leave it.
+3. On both devices choose **System Link** on the main menu and press **A**
+   at sign-in. One player chooses **Create New Game**. Within a few seconds
+   the game should appear on the other phone. Select it there to join the lobby.
+4. The host chooses the map and game type in **Game Setup**, returns to the
+   first tab and presses **A** to start the countdown.
+
+**A phone and a PC**
+
+Nobody has tried a phone and a PC in one match yet. To try it, use builds
+from the same revision. Connect the PC to the same Wi-Fi or by cable to
+the same router. Follow step 2 on the phone. On the PC allow the game on
+your private network and check [the firewall](../../online/docs/playing_together.md).
+Then follow steps 3 and 4 on both. **Enter** on the PC acts as **A**.
+
+**If the list stays empty**, check that both devices have a Wi-Fi or home
+network IPv4 address. Mobile data alone won't work. Some guest networks
+and hotspots keep players apart or block the search. Try another network
+and open **System Link** again.
+
+Keep the game in front during a match. If you switch apps, lose Wi-Fi
+or get another address, a short interruption can pass without losing
+your place. The other players may carry on without you after a longer
+break. Return to the same network, go back to **System Link** and join
+again. If the host has gone and there is no game left, create another.
 
 ### The wide picture
 
@@ -210,6 +248,13 @@ maker may work on 64 pixels at once as a strong one does, and **Automatic** take
 console's colors to the last step and your phone is strong enough, choose **Exact**.
 
 After a change the first start takes longer again, because the phone prepares the graphics anew for the other way.
+
+### Simpler models
+
+**Simpler models** starts off. Try it if play is jerky on a slow phone.
+With one player on the phone, you get the look of the original game when
+four players shared one screen. The game draws simpler objects and leaves
+out shadows and some small scenery. Your arms and weapons keep their usual detail.
 
 ### A second processor core for the drawing
 
@@ -355,8 +400,14 @@ After a start without room for the game it lists the ranges in use below
 4 GB. File names of yours are left out. Please send the whole text: some
 programs cut a long one. Nothing is sent automatically.
 
-The app asks for no network access and collects no analytics. Its only
-declared permission is vibration for gamepads. The picker gives it read
+The app collects no analytics and sends no report on its own. Alongside
+vibration for gamepads, it declares Android's Internet and Wi-Fi multicast
+permissions for [System Link](#system-link-in-your-wi-fi). With the switch
+off the game opens no sockets. With it on, the game exchanges search and
+play messages only on local Wi-Fi or a hotspot. It releases the Wi-Fi
+multicast lock when you leave the game.
+
+The picker gives it read
 access to the selected folder for copying. It gives up that access when
 the copy finishes or you delete it. It keeps the access to a disc image
 as long as the game plays from it.

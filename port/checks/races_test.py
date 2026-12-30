@@ -33,7 +33,7 @@ NOT_CALLED = {"pthread_cond_timedwait_relative_np"}
 
 def build_command(program):
     """The compiler's command that makes races_test.c into program, as the test of another folder would have it. The caller
-    adds the detector's words. (Without -fms-volatile clang moves the write behind the volatile flag in front of it.)"""
+    adds the detector's words. (Without -fms-volatile clang moves the write past the volatile flag.)"""
     return HOST_CC + ["-std=gnu99", "-fno-inline", "-Xclang", "-fms-volatile", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64",
                       "-no-pie", "-o", program, CHECKS / "races_test.c", "-lpthread"]
 

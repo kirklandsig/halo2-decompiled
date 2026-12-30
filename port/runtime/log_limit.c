@@ -78,24 +78,19 @@ void port_log_give(void)
    they wait while the middle is cut out. Returns 1 with the lock held, and the
    caller gives it back with port_log_lines_free. Returns 0 when it cannot be
    had. The lock is the C library's on Linux and host_windows.c's on Windows. */
+#ifdef _WIN32
+static int port_log_lines_hold(void) { return port_host_errors_hold(); }
+static void port_log_lines_free(void) { port_host_errors_free(); }
+static int port_log_own(void) { return port_host_own_log("log.txt", &port_log_file, &port_log_reads); }
+#else
 static int port_log_lines_hold(void)
 {
-#ifdef _WIN32
-	return port_host_errors_hold();
-#else
 	flockfile(stderr);
 	return 1;
-#endif
 }
 
-static void port_log_lines_free(void)
-{
-#ifdef _WIN32
-	port_host_errors_free();
-#else
-	funlockfile(stderr);
+static void port_log_lines_free(void) { funlockfile(stderr); }
 #endif
-}
 
 /* Returns the number of bytes to keep at the start of the log, or 0 if
    the first block cannot be read. Keeps whole lines up to PORT_LOG_PART
@@ -269,13 +264,8 @@ void port_log_watch(void)
 	long most = PORT_LOG_MB;
 	pthread_attr_t attributes;
 	pthread_t thread;
-#ifdef _WIN32
-	if (!port_host_own_log("log.txt", &port_log_file, &port_log_reads))
-		return;
-#else
 	if (!port_log_own())
 		return;
-#endif
 	port_log_say_folder();
 	if (setting)
 	{

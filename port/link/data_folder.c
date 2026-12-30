@@ -382,6 +382,19 @@ static void __attribute__((constructor(201))) build_name_say(void)
 }
 #endif
 
+#ifdef _WIN32
+static void end_data_check(int wrong)
+{
+	/* the start file's program takes the copy from here (port/runtime/launch_windows.c) */
+	const char *folder = getenv(DATA_SETTING);
+	if (folder)
+		printf("%s\n", folder);
+	exit(wrong != 0);
+}
+#else
+static void end_data_check(int wrong) { _exit(wrong != 0); }
+#endif
+
 /* The look at the start, before the game's own code. */
 static void __attribute__((constructor(210))) data_folder_start(void)
 {
@@ -389,16 +402,6 @@ static void __attribute__((constructor(210))) data_folder_start(void)
 	int saved = errno;
 	int wrong = look_at_data_folder();
 	if (check && *check)
-#ifdef _WIN32
-	{
-		/* the start file's program takes the copy from here (port/runtime/launch_windows.c) */
-		const char *folder = getenv(DATA_SETTING);
-		if (folder)
-			printf("%s\n", folder);
-		exit(wrong != 0);
-	}
-#else
-		_exit(wrong != 0);
-#endif
+		end_data_check(wrong);
 	errno = saved;
 }

@@ -36,14 +36,11 @@ static struct
 } port_window_view;
 
 /* The filter where the player names none: a phone's display is hardly ever a whole multiple of the frame. */
-static const char *port_window_default_filter(void)
-{
 #ifdef __ANDROID__
-	return "sharp";
+static const char *port_window_default_filter(void) { return "sharp"; }
 #else
-	return "nearest";
+static const char *port_window_default_filter(void) { return "nearest"; }
 #endif
-}
 
 void port_window_draw_ask(void)
 {

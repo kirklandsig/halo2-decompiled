@@ -86,7 +86,7 @@ of its own, and the `promises`. The test of `graphics/` runs out of addresses wi
 it takes 24 minutes and has no finding. A test's parts for Windows do not link with these two and count as failed; the
 race detector goes into them as well. A test builds in a folder of its own name, so one that runs under two checkers at
 once needs a checkout for each. One that builds the whole game, as `online/system_link_test.py` does, needs the words of
-the checked game's build too, each behind its own `--link-arg=`, from `--game-opt` on in what
+the checked game's build too, each after its own `--link-arg=`, from `--game-opt` on in what
 `run.py --address --undefined=shift,overflow,divide,null,bounds --build-only --dry-run` says. The race detector does
 without.
 
@@ -119,7 +119,7 @@ fields that `host/states.cpp` reads must all be in the game's source.
 - **A value at an odd address is no finding in the game's files:** an x86 reads it as the console did. It counts for a
   [processor that refuses it](docs/odd_addresses.md).
 - **The address checker and a Vulkan driver that draws on the processor** can use up a 32-bit program's addresses
-  between them. The report is `out of memory`; `--graphics software` behind the `--` does without that driver.
+  between them. The report is `out of memory`; `--graphics software` after the `--` does without that driver.
 
 ## Where the rest is
 

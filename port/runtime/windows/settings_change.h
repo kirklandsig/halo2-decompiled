@@ -1,10 +1,11 @@
-/* port/runtime/windows/settings_change.h: the player's settings.txt as a program beside the game sees and changes it.
+/* Read and edit the player's settings.txt from a program beside the game.
 
-   Many players edit that file by hand. So only the lines of the settings that change are touched, and all others stay
-   as they are, byte for byte: remarks, unknown names, empty lines, the encoding and the ends of the lines. What the
-   game would not take from the file is refused here by the same code (../settings_text.h and ../settings_values.h).
+   Many players edit the file by hand. A save preserves the encoding, line endings and other lines byte for byte,
+   including comments, unknown names and empty lines. It removes trailing null characters that a power cut can
+   leave behind so they cannot hide new lines. The editor uses the game's own checks for names and values
+   (../settings_text.h and ../settings_values.h).
 
-   Nothing here opens a window or belongs to one system: settings_change.c builds on Linux too, where its test runs. */
+   These calls open no window. The tests run on Linux and Windows. */
 #ifndef PORT_RUNTIME_SETTINGS_CHANGE_H
 #define PORT_RUNTIME_SETTINGS_CHANGE_H
 
@@ -28,12 +29,14 @@ enum port_settings_found
    PORT_FOUND_NONE. It belongs to FILE and lasts until the next port_settings_find or port_settings_close with it. */
 enum port_settings_found port_settings_find(struct port_settings_file *file, const char *name, const char **value);
 
-/* Whether the game takes VALUE from the file for the setting NAME: 1 or 0. No value, NULL or "", is taken. 0 for a name
-   that the file may not have. */
+/* Return 1 if the file can set NAME to VALUE, or 0 otherwise.
+   For an allowed name, NULL and "" are both accepted requests to clear the setting.
+   A name the file cannot contain always returns 0. */
 int port_settings_takes(const char *name, const char *value);
 
-/* For a value that port_settings_takes refuses, words for the player that say why, for the caller to free. NULL for one
-   it takes, and also without the memory for the words: they do not decide. */
+/* Return a message explaining a refusal to the player. The caller frees it.
+   Return NULL on acceptance or if allocation fails. Use port_settings_takes
+   to decide whether the value is accepted. */
 char *port_settings_refusal(const char *name, const char *value);
 
 struct port_setting_change

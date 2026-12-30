@@ -37,16 +37,17 @@ static void port_vk_pipeline_corners_of(uint32_t vectors, struct port_vk_pipelin
 static int port_vk_make_lost;            /* one said that the device is lost */
 static __thread int port_vk_make_short;  /* The last failed pipeline request on this thread ran out of memory. */
 
+#ifdef PORT_ANDROID_APP
+static void port_vk_pipeline_made(void) { port_android_program_made(); }
+#else
+static void port_vk_pipeline_made(void) {}
+#endif
+
 /* Ask the driver to create the pipeline. Return 1 on success or 0 with *out cleared. */
 static int port_vk_ask_driver_for_pipeline(VkGraphicsPipelineCreateInfo const *info, VkPipeline *out)
 {
-	VkPipelineCache code = port_vk_code;
-	VkResult made;
-#ifdef __APPLE__
-	if (port_vk_code_none)
-		code = VK_NULL_HANDLE;
-#endif
-	made = vkCreateGraphicsPipelines(port_vk_device, code, 1, info, NULL, out);
+	VkPipelineCache code = port_vk_code_none ? VK_NULL_HANDLE : port_vk_code;
+	VkResult made = vkCreateGraphicsPipelines(port_vk_device, code, 1, info, NULL, out);
 	if (made != VK_SUCCESS)
 	{
 		*out = VK_NULL_HANDLE;
@@ -56,13 +57,9 @@ static int port_vk_ask_driver_for_pipeline(VkGraphicsPipelineCreateInfo const *i
 		port_vk_make_short = made == VK_ERROR_OUT_OF_HOST_MEMORY || made == VK_ERROR_OUT_OF_DEVICE_MEMORY;
 		return 0;
 	}
-#ifdef __APPLE__
 	if (port_vk_code_none)
 		return 1;
-#endif
-#ifdef PORT_ANDROID_APP
-	port_android_program_made();
-#endif
+	port_vk_pipeline_made();
 	port_vk_code_more();
 	return 1;
 }

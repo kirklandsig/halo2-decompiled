@@ -1,6 +1,8 @@
-/* Test settings_change.c: which lines of a settings file a change touches, in every encoding and with every end of a
-   line that the game reads; what is refused; that a failure leaves the file as it was; and that what was edited by hand
-   meanwhile stays. Each file left is read once more. On a 64-bit Linux, in a folder of its own under TMPDIR:
+/* Test how settings_change.c edits the player's file in each supported encoding and line ending.
+   Start at main for the test groups. The cases table gives the expected edits. For each case,
+   test_lines compares the file byte for byte and reads the setting back. Other groups check refusals,
+   failed saves, intervening hand edits and, on Linux, links and permissions.
+   Run on 64-bit Linux in a test folder under TMPDIR with
 
    clang -std=c99 -O1 -Wall -Wextra -Wno-unused-parameter -Wno-ignored-attributes \
        -Iport/platform port/runtime/windows/settings_change_test.c -o build/settings_change_test && build/settings_change_test
@@ -73,42 +75,43 @@ static int is_there(const char *name)
 static const struct
 {
 	const char *what, *before, *name, *value, *after;
+	size_t trailing_zeros; /* bytes added after encoding */
 } cases[] = {
 	{"the game's own line loses its # and gets the value", "# words\n#" FULL " = 0\n# more\n", FULL, "1",
-		"# words\n" FULL " = 1\n# more\n"},
-	{"so does one with no usual value", "#" CARD " =\n", CARD, "Arc", CARD " = Arc\n"},
-	{"a value alone is changed", "  " MOUSE "=2\t\nx\n", MOUSE, "3.5", "  " MOUSE "=3.5\t\nx\n"},
+		"# words\n" FULL " = 1\n# more\n", 0},
+	{"so does one with no usual value", "#" CARD " =\n", CARD, "Arc", CARD " = Arc\n", 0},
+	{"a value alone is changed", "  " MOUSE "=2\t\nx\n", MOUSE, "3.5", "  " MOUSE "=3.5\t\nx\n", 0},
 	{"the last of two lines counts and is the one changed", MOUSE " = 2\n" MOUSE " = 3\n", MOUSE, "4",
-		MOUSE " = 2\n" MOUSE " = 4\n"},
-	{"a line without a value gets one", MOUSE " =\n", MOUSE, "2", MOUSE " = 2\n"},
-	{"a value the game does not take is replaced", MOUSE " = fast\n", MOUSE, "2", MOUSE " = 2\n"},
+		MOUSE " = 2\n" MOUSE " = 4\n", 0},
+	{"a line without a value gets one", MOUSE " =\n", MOUSE, "2", MOUSE " = 2\n", 0},
+	{"a value the game does not take is replaced", MOUSE " = fast\n", MOUSE, "2", MOUSE " = 2\n", 0},
 	{"a remark of the player's with another value stays, and the line comes below", "#" MOUSE " = 7\nx\n", MOUSE, "2",
-		"#" MOUSE " = 7\n" MOUSE " = 2\nx\n"},
+		"#" MOUSE " = 7\n" MOUSE " = 2\nx\n", 0},
 	{"also at the end of a file that ends without a new line", "x\n#" MOUSE " = 7 was too fast", MOUSE, "2",
-		"x\n#" MOUSE " = 7 was too fast\n" MOUSE " = 2\n"},
+		"x\n#" MOUSE " = 7 was too fast\n" MOUSE " = 2\n", 0},
 	{"a sentence about it is no line of it", "# " MOUSE " = 1 is what I like\n", MOUSE, "2",
-		"# " MOUSE " = 1 is what I like\n" MOUSE " = 2\n"},
-	{"a longer name is another setting", "#" MOUSE "_AIM = 0\n", MOUSE, "2", "#" MOUSE "_AIM = 0\n" MOUSE " = 2\n"},
+		"# " MOUSE " = 1 is what I like\n" MOUSE " = 2\n", 0},
+	{"a longer name is another setting", "#" MOUSE "_AIM = 0\n", MOUSE, "2", "#" MOUSE "_AIM = 0\n" MOUSE " = 2\n", 0},
 	{"unknown names and broken lines stay", "NO_SUCH = 1\nrubbish\n\n#" FULL " = 0\n", FULL, "1",
-		"NO_SUCH = 1\nrubbish\n\n" FULL " = 1\n"},
-	{"an empty file gets the line", "", FULL, "1", NULL},
-	{"the ends of the lines stay: CRLF", "a\r\n#" FULL " = 0\r\nb\r\n", FULL, "1", "a\r\n" FULL " = 1\r\nb\r\n"},
-	{"a new line gets the same: CRLF", "a\r\n", FULL, "1", "a\r\n" FULL " = 1\r\n"},
-	{"a new line gets the same: CR", "a\rb", FULL, "1", "a\rb\r" FULL " = 1\r"},
-	{"quotes of the line's own stay", CARD " = 'A 1'\n", CARD, "B 2", CARD " = 'B 2'\n"},
-	{"blanks at the ends of a value need quotes", CARD " = A\n", CARD, " B ", CARD " = \" B \"\n"},
-	{"so does a value with quotes around it", CARD " = A\n", CARD, "'B'", CARD " = \"'B'\"\n"},
-	{"one quote needs none", CARD " = A\n", CARD, "5\"", CARD " = 5\"\n"},
-	{"a # in a value is part of it", CARD " = A\n", CARD, "#1", CARD " = #1\n"},
+		"NO_SUCH = 1\nrubbish\n\n" FULL " = 1\n", 0},
+	{"an empty file gets the line", "", FULL, "1", NULL, 0},
+	{"the ends of the lines stay: CRLF", "a\r\n#" FULL " = 0\r\nb\r\n", FULL, "1", "a\r\n" FULL " = 1\r\nb\r\n", 0},
+	{"a new line gets the same: CRLF", "a\r\n", FULL, "1", "a\r\n" FULL " = 1\r\n", 0},
+	{"a new line gets the same: CR", "a\rb", FULL, "1", "a\rb\r" FULL " = 1\r", 0},
+	{"quotes of the line's own stay", CARD " = 'A 1'\n", CARD, "B 2", CARD " = 'B 2'\n", 0},
+	{"blanks at the ends of a value need quotes", CARD " = A\n", CARD, " B ", CARD " = \" B \"\n", 0},
+	{"so does a value with quotes around it", CARD " = A\n", CARD, "'B'", CARD " = \"'B'\"\n", 0},
+	{"one quote needs none", CARD " = A\n", CARD, "5\"", CARD " = 5\"\n", 0},
+	{"a # in a value is part of it", CARD " = A\n", CARD, "#1", CARD " = #1\n", 0},
 	{"letters of any language", "# \xc3\xa9\n#" SAVES " =\n", SAVES, "D:\\Spiele \xe2\x82\xac\xf0\x9f\x8e\xae",
-		"# \xc3\xa9\n" SAVES " = D:\\Spiele \xe2\x82\xac\xf0\x9f\x8e\xae\n"},
-	{"without a value the line is the game's own again", "a\n" MOUSE " = 2.5\nb\n", MOUSE, NULL, "a\n#" MOUSE " = 1\nb\n"},
-	{"an empty text is no value", CARD " = A\n", CARD, "", "#" CARD " =\n"},
+		"# \xc3\xa9\n" SAVES " = D:\\Spiele \xe2\x82\xac\xf0\x9f\x8e\xae\n", 0},
+	{"without a value the line is the game's own again", "a\n" MOUSE " = 2.5\nb\n", MOUSE, NULL, "a\n#" MOUSE " = 1\nb\n", 0},
+	{"an empty text is no value", CARD " = A\n", CARD, "", "#" CARD " =\n", 0},
 	{"and an earlier line does not come back", MOUSE " = 2\n" MOUSE " = 3\n", MOUSE, NULL,
-		"#" MOUSE " = 2\n#" MOUSE " = 1\n"},
+		"#" MOUSE " = 2\n#" MOUSE " = 1\n", 0},
 	{"nothing to take back: the file stays", "# " MOUSE "\n#" MOUSE " = 1\nNO_SUCH = 1", MOUSE, NULL,
-		"# " MOUSE "\n#" MOUSE " = 1\nNO_SUCH = 1"},
-	{"zeros that a power cut has left do not hide the line", "a\n", FULL, "1", "a\n" FULL " = 1\n"},
+		"# " MOUSE "\n#" MOUSE " = 1\nNO_SUCH = 1", 0},
+	{"zeros that a power cut has left do not hide the line", "a\n", FULL, "1", "a\n" FULL " = 1\n", 8},
 };
 #define CASES (sizeof(cases) / sizeof(cases[0]))
 
@@ -130,8 +133,8 @@ static void test_lines(void)
 			change.value = cases[i].value;
 			port_text_put(&text, cases[i].before);
 			port_file_put(&before, &text, all[k]);
-			if (i == CASES - 1)
-				port_text_add(&before, "\0\0\0\0\0\0\0\0", 8);
+			for (size_t n = 0; n < cases[i].trailing_zeros; n++)
+				port_text_add(&before, "\0", 1);
 			text.length = 0;
 			/* (the file with no line yet gets this system's own end of a line) */
 			port_text_put(&text, cases[i].after ? cases[i].after :
@@ -170,11 +173,12 @@ static void test_find(void)
 	port_settings_close(file);
 }
 
-static int refused(const char *name, const char *value, const char *words)
+static int matches_expected_refusal(const char *name, const char *value, const char *expected_message_fragment)
 {
 	char *refusal = port_settings_refusal(name, value);
-	const int good = (words ? refusal && strstr(refusal, words) != NULL : !refusal) &&
-		port_settings_takes(name, value) == !words;
+	const int message_matches = expected_message_fragment ?
+		refusal && strstr(refusal, expected_message_fragment) != NULL : !refusal;
+	const int good = message_matches && port_settings_takes(name, value) == (expected_message_fragment == NULL);
 	if (!good)
 		printf("  %s = %s: %s\n", name, value, refusal ? refusal : "(taken)");
 	free(refusal);
@@ -183,24 +187,39 @@ static int refused(const char *name, const char *value, const char *words)
 
 static void test_refusals(void)
 {
-	check("what the game takes is taken", refused(FULL, "1", NULL) && refused(MOUSE, "1.5", NULL) &&
-		refused(ADDRESS, "off", NULL) && refused(ADDRESS, "192.0.2.7", NULL) && refused("HALO2_PORT_DRIVE_Q", "x", NULL) &&
-		refused(FULL, "", NULL) && refused(FULL, NULL, NULL));
-	check("what it does not take is refused, with words", refused(FULL, "2", "0 or 1") &&
-		refused(MOUSE, "101", "from 0 to 100") && refused(ADDRESS, "192.0.2", "four numbers"));
-	check("two lines are no value", refused(CARD, "a\nb", "one line") && refused(CARD, "a\r", "one line"));
-	check("broken UTF-8 is no value", refused(CARD, "\xe9", "letters") && refused(CARD, "\xc0\x80", "letters") &&
-		refused(CARD, "\xed\xa0\x80", "letters") && refused(CARD, "\xe2\x82", "letters") &&
-		refused(CARD, "\xf5\x80\x80\x80", "letters"));
+	check("what the game takes is taken",
+		matches_expected_refusal(FULL, "1", NULL) &&
+		matches_expected_refusal(MOUSE, "1.5", NULL) &&
+		matches_expected_refusal(ADDRESS, "off", NULL) &&
+		matches_expected_refusal(ADDRESS, "192.0.2.7", NULL) &&
+		matches_expected_refusal("HALO2_PORT_DRIVE_Q", "x", NULL) &&
+		matches_expected_refusal(FULL, "", NULL) &&
+		matches_expected_refusal(FULL, NULL, NULL));
+	check("what it does not take is refused, with words",
+		matches_expected_refusal(FULL, "2", "0 or 1") &&
+		matches_expected_refusal(MOUSE, "101", "from 0 to 100") &&
+		matches_expected_refusal(ADDRESS, "192.0.2", "four numbers"));
+	check("two lines are no value",
+		matches_expected_refusal(CARD, "a\nb", "one line") &&
+		matches_expected_refusal(CARD, "a\r", "one line"));
+	check("broken UTF-8 is no value",
+		matches_expected_refusal(CARD, "\xe9", "letters") &&
+		matches_expected_refusal(CARD, "\xc0\x80", "letters") &&
+		matches_expected_refusal(CARD, "\xed\xa0\x80", "letters") &&
+		matches_expected_refusal(CARD, "\xe2\x82", "letters") &&
+		matches_expected_refusal(CARD, "\xf5\x80\x80\x80", "letters"));
 	check("a variable for work on the port is no setting of the file",
-		refused("HALO2_PORT_WINDOW_FILTER", "linear", "no setting") && refused("NO_SUCH", "1", "no setting"));
+		matches_expected_refusal("HALO2_PORT_WINDOW_FILTER", "linear", "no setting") &&
+		matches_expected_refusal("NO_SUCH", "1", "no setting"));
 	no_memory = 1;
 	check("without memory for the words it is refused all the same", !port_settings_takes(FULL, "2") &&
 		!port_settings_takes("NO_SUCH", "1") && !port_settings_refusal(FULL, "2") && !port_settings_refusal("NO_SUCH", "1"));
 	no_memory = 0;
 }
 
-/* the change of a file that must stay as it is */
+/* Write BYTES and run port_settings_change with CHANGES. Return 1 if it
+   returns WANT, the file still matches BYTES and no .part file remains.
+   Otherwise return 0. */
 static int stays(const char *bytes, size_t length, const struct port_setting_change *changes, size_t count, int want)
 {
 	int e;
@@ -262,7 +281,22 @@ static void test_edited_meanwhile(void)
 	port_settings_close(file);
 }
 
-#ifndef _WIN32
+#ifdef _WIN32
+static int default_folder(char *folder, size_t room)
+{
+	printf("usage: settings_change_test FOLDER\n");
+	return 0;
+}
+
+static void test_links(void) {}
+#else
+static int default_folder(char *folder, size_t room)
+{
+	const char *temporary = getenv("TMPDIR");
+	snprintf(folder, room, "%s/settings-change-%d", temporary ? temporary : "/tmp", (int)getpid());
+	return 1;
+}
+
 static void test_links(void)
 {
 	static const struct port_setting_change good = {FULL, "1"};
@@ -285,18 +319,10 @@ static void test_links(void)
 int main(int argc, char **argv)
 {
 	char folder[400];
-	if (argc > 1) /* a folder for the test, which it removes: the Windows program has to be given one */
+	if (argc > 1)
 		snprintf(folder, sizeof(folder), "%s", argv[1]);
-	else
-	{
-#ifdef _WIN32
-		printf("usage: settings_change_test FOLDER\n");
+	else if (!default_folder(folder, sizeof(folder)))
 		return 2;
-#else
-		const char *temporary = getenv("TMPDIR");
-		snprintf(folder, sizeof(folder), "%s/settings-change-%d", temporary ? temporary : "/tmp", (int)getpid());
-#endif
-	}
 	mkdir(folder, 0777);
 	snprintf(path, sizeof(path), "%s/settings.txt", folder);
 	snprintf(part, sizeof(part), "%s.part", path);
@@ -305,9 +331,7 @@ int main(int argc, char **argv)
 	test_refusals();
 	test_failures();
 	test_edited_meanwhile();
-#ifndef _WIN32
 	test_links();
-#endif
 	unlink(path);
 	rmdir(folder);
 	printf("the changes to the settings file: %d checks, %d failed\n", checks, failed);

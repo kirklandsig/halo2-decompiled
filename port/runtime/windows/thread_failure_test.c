@@ -32,12 +32,16 @@ static int join(pthread_t thread)
 	return 0;
 }
 
-/* Advance past each deadline and leave the window closed. */
+/* Store the fake time in *now, advance it by 100 ms and return 0.
+   One step passes the 60 ms deadline in wait_deadline and stays
+   below the half-second limit in test_thread_ids. */
 static int tick(struct timespec *now)
 {
-	static int ticks;
-	now->tv_sec = ticks / 10;
-	now->tv_nsec = ticks++ % 10 * 100000000L;
+	enum { STEP_MS = 100 };
+	static int elapsed_ms;
+	now->tv_sec = elapsed_ms / 1000;
+	now->tv_nsec = elapsed_ms % 1000 * 1000000L;
+	elapsed_ms += STEP_MS;
 	return 0;
 }
 

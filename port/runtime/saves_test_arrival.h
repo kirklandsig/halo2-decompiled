@@ -21,8 +21,10 @@ enum { CAMPAIGN_NUMBER = 7, COPY_NUMBER = 2, OWN_NUMBER = 1, OWN_CHANGED = 101, 
 /* a file's name until it is whole: its own (NULL), or the one that a sync program gives it */
 static const char *const g_names_until_whole[] = {NULL, "~syncthing~%s.tmp", "%s.!sync"};
 
-/* The sync program's own file, with test data based on the file index.
-   The test deletes it before writing the complete file under its own name. */
+/* Write or delete the sync program's temporary file for FILE in COPY,
+   using WAY as the name format. When WHOLE is false, write PROFILE / 2
+   bytes of test data based on the file index. When WHOLE is true, delete
+   the temporary file before the caller writes the complete file. */
 static void file_arrives_aside(const s_namesake &copy, int file, const char *way, bool whole)
 {
 	static const char *const names[SAVE_FILES] = {"savename.port", "profile", "auxilary.bin"};

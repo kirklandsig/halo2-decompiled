@@ -109,6 +109,12 @@ static int film_library_usable(void *codec, void *utility)
 		film_library.find(film_sound_names[1]);
 }
 
+#ifdef _WIN32
+static const char film_separator[] = "\\";
+#else
+static const char film_separator[] = "/";
+#endif
+
 /* Loads and checks a pair of FFmpeg libraries, keeping them loaded if they work.
    Loads the utility library first so the codec library finds it.
    Returns 1 on success, 0 if either fails to load, or -1 if a required call or decoder is missing. */
@@ -116,14 +122,9 @@ static int film_load_pair(const char *folder, const struct film_pair *pair)
 {
 	char utility_path[1200], codec_path[1200];
 	void *utility, *codec;
-#ifdef _WIN32
-	const char *separator = "\\";
-#else
-	const char *separator = "/";
-#endif
-	if (snprintf(utility_path, sizeof(utility_path), "%s%s%s", folder, separator, pair->utility)
+	if (snprintf(utility_path, sizeof(utility_path), "%s%s%s", folder, film_separator, pair->utility)
 			>= (int)sizeof(utility_path) ||
-		snprintf(codec_path, sizeof(codec_path), "%s%s%s", folder, separator, pair->codec)
+		snprintf(codec_path, sizeof(codec_path), "%s%s%s", folder, film_separator, pair->codec)
 			>= (int)sizeof(codec_path))
 		return 0;
 	utility = dlopen(utility_path, RTLD_NOW | RTLD_LOCAL);
@@ -152,15 +153,21 @@ static int film_search_folder(const char *folder, int *found_unusable)
 }
 
 /* The folder the program lies in; 0 where that is not known or not looked at. */
+#ifdef _WIN32
 static int film_program_folder(char *folder, size_t size)
 {
-#ifdef _WIN32
 	return port_host_program_folder(folder, size) == 0;
+}
 #elif defined(__ANDROID__)
+static int film_program_folder(char *folder, size_t size)
+{
 	(void)folder;
 	(void)size;
 	return 0;
+}
 #else
+static int film_program_folder(char *folder, size_t size)
+{
 	ssize_t length = readlink("/proc/self/exe", folder, size - 1);
 	if (length <= 0 || (size_t)length >= size - 1)
 		return 0;
@@ -168,19 +175,15 @@ static int film_program_folder(char *folder, size_t size)
 		--length;
 	folder[length > 1 ? length - 1 : length] = 0;
 	return 1;
-#endif
 }
+#endif
 
-/* Finds and loads the film decoders. Returns NULL on success or a message for the player on failure.
-   Tries the program's folder if available, except on Android. Windows then checks only its system folder.
-   Other platforms ask the loader for libavcodec by name. */
-static const char *film_library_load(void)
+/* After trying the program folder, Windows permits only the system
+   folder. Other systems let the loader find the codec by name. */
+#ifdef _WIN32
+static const char *film_system_decoder(int found_unusable)
 {
 	char folder[1024];
-	int found_unusable = 0;
-	if (film_program_folder(folder, sizeof(folder)) && film_search_folder(folder, &found_unusable))
-		return NULL;
-#ifdef _WIN32
 	unsigned (__stdcall *system_folder)(char *, unsigned) = NULL;
 	void *kernel = dlopen("kernel32.dll", RTLD_NOW);
 	if (kernel)
@@ -192,7 +195,32 @@ static const char *film_library_load(void)
 		"with the port beside the program again"
 		: "the two files of the films' decoder (avcodec and avutil, which come with the port) are not "
 		"beside the program";
+}
 #else
+#ifdef __ANDROID__
+static const char *film_decoder_error(int found_unusable)
+{
+	return found_unusable ? "no film decoder in libavcodec" : "no libavcodec in the app";
+}
+#elif defined(__APPLE__)
+static const char *film_decoder_error(int found_unusable)
+{
+	return found_unusable ? "the libavcodec here has no decoder for the films. Install Homebrew's: brew install ffmpeg"
+		: "libavcodec is not here. Install it with Homebrew: brew install ffmpeg";
+}
+#else
+static const char *film_decoder_error(int found_unusable)
+{
+	return found_unusable ? "the 32-bit libavcodec here has no decoder for the films. On Fedora install "
+		"libavcodec-freeworld.i686 from RPM Fusion, elsewhere your system's full libavcodec, the 32-bit one"
+		: "the 32-bit libavcodec is not installed. Install libavcodec60:i386 on Ubuntu 24.04 and Mint 22 "
+		"(another number on other releases and on Debian), libavcodec-free.i686 on Fedora, "
+		"libavcodec62-32bit on openSUSE, lib32-ffmpeg from the AUR on Arch";
+}
+#endif
+
+static const char *film_system_decoder(int found_unusable)
+{
 	for (unsigned i = 0; i < sizeof(film_pairs) / sizeof(film_pairs[0]); ++i) {
 		void *codec = dlopen(film_pairs[i].codec, RTLD_NOW | RTLD_LOCAL);
 		if (codec && film_library_usable(codec, NULL))
@@ -201,19 +229,20 @@ static const char *film_library_load(void)
 			dlclose(codec);
 		found_unusable |= codec != NULL;
 	}
-#ifdef __ANDROID__
-	return found_unusable ? "no film decoder in libavcodec" : "no libavcodec in the app";
-#elif defined(__APPLE__)
-	return found_unusable ? "the libavcodec here has no decoder for the films. Install Homebrew's: brew install ffmpeg"
-		: "libavcodec is not here. Install it with Homebrew: brew install ffmpeg";
-#else
-	return found_unusable ? "the 32-bit libavcodec here has no decoder for the films. On Fedora install "
-		"libavcodec-freeworld.i686 from RPM Fusion, elsewhere your system's full libavcodec, the 32-bit one"
-		: "the 32-bit libavcodec is not installed. Install libavcodec60:i386 on Ubuntu 24.04 and Mint 22 "
-		"(another number on other releases and on Debian), libavcodec-free.i686 on Fedora, "
-		"libavcodec62-32bit on openSUSE, lib32-ffmpeg from the AUR on Arch";
+	return film_decoder_error(found_unusable);
+}
 #endif
-#endif
+
+/* Finds and loads the film decoders. Returns NULL on success or a message for the player on failure.
+   Tries the program's folder if available, except on Android. Windows then checks only its system folder.
+   Other platforms ask the loader for libavcodec by name. */
+static const char *film_library_load(void)
+{
+	char folder[1024];
+	int found_unusable = 0;
+	if (film_program_folder(folder, sizeof(folder)) && film_search_folder(folder, &found_unusable))
+		return NULL;
+	return film_system_decoder(found_unusable);
 }
 
 /* The search is made once, also when it fails: the menu tries its film again and again. */

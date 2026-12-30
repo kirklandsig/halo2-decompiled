@@ -6,7 +6,7 @@
 #define PORT_SSE_INSTRUCTIONS_H
 
 /* an instruction to be done: a move, or a packed one that computes */
-struct port_sse_move
+struct port_sse_instruction
 {
 	uint32_t address;      /* the memory operand */
 	unsigned int length;   /* the instruction's bytes */
@@ -68,10 +68,10 @@ struct port_sse_move
 static void port_sse_compute(unsigned int key, unsigned int number, unsigned char *to, const unsigned char *from, uint32_t *mxcsr)
 {
 	uint32_t own, word = (*mxcsr & ~0x3fu) | 0x1f80; /* the six exception flags (0x3f) cleared, all six exceptions masked (0x1f80) */
-	uint32_t a[4], b[4], r[4];
+	uint32_t to_words[4], from_words[4], result[4];
 	unsigned int i;
-	memcpy(a, to, 16);
-	memcpy(b, from, 16);
+	memcpy(to_words, to, 16);
+	memcpy(from_words, from, 16);
 	__asm__ __volatile__("stmxcsr %0" : "=m"(own));
 	__asm__ __volatile__("ldmxcsr %0" : : "m"(word));
 	switch (key)
@@ -98,8 +98,8 @@ static void port_sse_compute(unsigned int key, unsigned int number, unsigned cha
 		break;
 	case PORT_SSE_KEY(0, 0xc6): /* shufps: two 32-bit parts from the register, two from the operand */
 		for (i = 0; i < 4; i++)
-			r[i] = (i < 2 ? a : b)[number >> (2 * i) & 3];
-		memcpy(to, r, 16);
+			result[i] = (i < 2 ? to_words : from_words)[number >> (2 * i) & 3];
+		memcpy(to, result, 16);
 		break;
 	case PORT_SSE_KEY(0x66, 0xc6): /* shufpd: one 64-bit half from the register, one from the operand */
 		if (number & 1)
@@ -108,8 +108,8 @@ static void port_sse_compute(unsigned int key, unsigned int number, unsigned cha
 		break;
 	case PORT_SSE_KEY(0x66, 0x70): /* pshufd: four 32-bit parts selected from the operand */
 		for (i = 0; i < 4; i++)
-			r[i] = b[number >> (2 * i) & 3];
-		memcpy(to, r, 16);
+			result[i] = from_words[number >> (2 * i) & 3];
+		memcpy(to, result, 16);
 		break;
 	case PORT_SSE_KEY(0xf3, 0x70): /* pshufhw: shuffle the high half */
 	case PORT_SSE_KEY(0xf2, 0x70): /* pshuflw: shuffle the low half */
@@ -150,33 +150,33 @@ static const struct
 };
 
 /* Return 1 if the prefix (0 for none) and second byte identify a supported
-   instruction. Set store, packed and name in *move and set *has_number
+   instruction. Set store, packed and name in *instruction and set *has_number
    if a comparison or shuffle byte follows the memory operand. */
-static int port_sse_kind(unsigned int prefix, unsigned int second, struct port_sse_move *move, int *has_number)
+static int port_sse_kind(unsigned int prefix, unsigned int second, struct port_sse_instruction *instruction, int *has_number)
 {
 	size_t i;
-	move->store = move->packed = 0;
+	instruction->store = instruction->packed = 0;
 	*has_number = 0;
 	for (i = 0; (prefix == 0 || prefix == 0x66) && i < sizeof(port_sse_moves) / sizeof(port_sse_moves[0]); i++)
 		if (port_sse_moves[i].second == second)
 		{
-			move->store = port_sse_moves[i].store;
-			move->name = prefix ? port_sse_moves[i].name_66 : port_sse_moves[i].name;
-			return move->name != NULL;
+			instruction->store = port_sse_moves[i].store;
+			instruction->name = prefix ? port_sse_moves[i].name_66 : port_sse_moves[i].name;
+			return instruction->name != NULL;
 		}
-	move->packed = PORT_SSE_KEY(prefix, second);
-	switch (move->packed)
+	instruction->packed = PORT_SSE_KEY(prefix, second);
+	switch (instruction->packed)
 	{
 #define PORT_SSE_NAME(prefix, code, text) \
-	case PORT_SSE_KEY(prefix, code): move->name = text; return 1;
+	case PORT_SSE_KEY(prefix, code): instruction->name = text; return 1;
 #define PORT_SSE_NUMBERED_NAME(prefix, code, text) \
-	case PORT_SSE_KEY(prefix, code): *has_number = 1; move->name = text; return 1;
+	case PORT_SSE_KEY(prefix, code): *has_number = 1; instruction->name = text; return 1;
 	PORT_SSE_PACKED(PORT_SSE_NAME)
 	PORT_SSE_NUMBERED(PORT_SSE_NUMBERED_NAME)
 #undef PORT_SSE_NAME
 #undef PORT_SSE_NUMBERED_NAME
 	default:
-		move->name = NULL;
+		instruction->name = NULL;
 		return 0;
 	}
 }
@@ -222,13 +222,13 @@ static uint32_t port_sse_operand(const unsigned char **at, const uint32_t regist
 	return address;
 }
 
-/* Decodes a supported SSE instruction at code into *move. Returns 1 if it
+/* Decodes a supported SSE instruction at code into *instruction. Returns 1 if it
    has a memory operand that is not 16-byte aligned, or 0 otherwise. Pass
    the general registers in x86 encoding order: eax, ecx, edx, ebx, esp,
    ebp, esi, edi. Reads no byte past the end of a supported instruction
    (the processor has just read them all) and stops at the first byte that
    does not match one. */
-static int port_sse_decode(const unsigned char *code, const uint32_t registers[8], struct port_sse_move *move)
+static int port_sse_decode(const unsigned char *code, const uint32_t registers[8], struct port_sse_instruction *instruction)
 {
 	const unsigned char *at = code;
 	const unsigned int prefix = *at == 0x66 || *at == 0xf3 || *at == 0xf2 ? *at : 0;
@@ -237,15 +237,15 @@ static int port_sse_decode(const unsigned char *code, const uint32_t registers[8
 		at++;
 	if (*at++ != 0x0f)
 		return 0;
-	if (!port_sse_kind(prefix, *at++, move, &has_number))
+	if (!port_sse_kind(prefix, *at++, instruction, &has_number))
 		return 0;
-	move->xmm = (*at >> 3) & 7;
+	instruction->xmm = (*at >> 3) & 7;
 	if (*at >> 6 == 3)
 		return 0; /* its operand is a register, which never faults so */
-	move->address = port_sse_operand(&at, registers);
-	move->number = has_number ? *at++ : 0;
-	move->length = (unsigned int)(at - code);
-	return (move->address & 15) != 0;
+	instruction->address = port_sse_operand(&at, registers);
+	instruction->number = has_number ? *at++ : 0;
+	instruction->length = (unsigned int)(at - code);
+	return (instruction->address & 15) != 0;
 }
 
 #endif

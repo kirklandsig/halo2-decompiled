@@ -447,9 +447,9 @@ public class Test {
     }
 
     // Start the stand-in game with a path containing a four-byte UTF-8 character and the player's settings, if any.
-    private static void startGame(String... settings) {
+    private static void startGame(boolean systemLink, String... settings) {
         Bridge.load();
-        assert Bridge.start("/game/🎮", "/saves", settings) == 0;
+        assert Bridge.start("/game/🎮", "/saves", systemLink, settings) == 0;
     }
 
     // A choice for the speed of tilt aiming.
@@ -471,7 +471,7 @@ public class Test {
 
     // Check what the choices of the picture, the way of drawing, the second core and the controller give at first. Then change
     // them all and return the settings in the order that game.c expects: the tilt settings, a wide picture stretched over the
-    // whole screen, the exact way of drawing, a second core for the drawing, and the slim controller in the game's pictures.
+    // whole screen, exact shading, simpler models, a second core and the slim controller in the game's pictures.
     private static String[] playersSettings() {
         PictureChoice picture = new PictureChoice();
         assert Arrays.equals(picture.settings(), new String[] {"HALO2_PORT_WIDESCREEN", "0", "HALO2_PORT_WINDOW_FIT", "any"});
@@ -480,6 +480,10 @@ public class Test {
         ShadingChoice shading = new ShadingChoice();
         assert shading.settings().length == 0 && shading.words().isEmpty();
         shading.way = ShadingChoice.EXACT;
+        ModelDetailChoice models = new ModelDetailChoice();
+        assert Arrays.equals(models.settings(), new String[] {"HALO2_PORT_MODEL_DETAIL", "full"});
+        assert models.words().isEmpty();
+        models.simpler = true;
         SecondCoreChoice secondCore = new SecondCoreChoice();
         assert secondCore.settings().length == 0 && secondCore.words().isEmpty();
         secondCore.on = true;
@@ -490,6 +494,7 @@ public class Test {
         List<String> settings = new ArrayList<>(Arrays.asList(tiltSettings()));
         Collections.addAll(settings, picture.settings());
         Collections.addAll(settings, shading.settings());
+        Collections.addAll(settings, models.settings());
         Collections.addAll(settings, secondCore.settings());
         Collections.addAll(settings, controller.settings());
         return settings.toArray(new String[0]);
@@ -498,7 +503,7 @@ public class Test {
     // Check the settings, pad delivery, film taps, vibration, tilting, whether the player can look around and the game's
     // lifecycle across JNI.
     private static void checkBridge(int[] snapshot) {
-        startGame(playersSettings());
+        startGame(true, playersSettings());
         assert Bridge.tilt(0, 0) && Bridge.tilt(.25f, -.5f) && Bridge.mayLook();
         Bridge.pad(2, snapshot);
         assert !Bridge.stoppingOrEnded() && !Bridge.preparing();
@@ -662,7 +667,7 @@ public class Test {
     // Check the saved report of a run from its start to its end: how the run ended, the gamepads, the times, the way of
     // shading once, and no name of a file. Then a file that somebody has changed gives only lines of the report's own kinds.
     private static void reports(File folder) throws IOException {
-        startGame();
+        startGame(false);
         String gamepads = "gamepads: Wireless Controller 054c:0ce6, used as player 1";
         LastRun run = new LastRun(folder, () -> gamepads);
         assert run.read().isEmpty();

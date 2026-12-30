@@ -163,6 +163,25 @@ public class SettingsPageTest {
         assert shown.equals(Arrays.asList(counted)) : shown;
     }
 
+    // An upgrade leaves the setting alone until the player saves it. Unticking it restores full detail.
+    private static void simplerModels(Map<String, Object> values) {
+        List<String> others = Arrays.asList(forGame(values));
+        String words = reopened(values).forReport();
+        assert !others.contains("HALO2_PORT_MODEL_DETAIL");
+        ModelDetailChoice choice = new ModelDetailChoice();
+        assert !choice.simpler;
+        for (boolean on : new boolean[] {true, false}) {
+            choice.simpler = on;
+            reopened(values).keep(choice);
+            assert values.get("simpler-models").equals(on);
+            List<String> settings = new ArrayList<>(Arrays.asList(forGame(values)));
+            assert (on ? "four" : "full").equals(takeOut(settings, "HALO2_PORT_MODEL_DETAIL"));
+            assert settings.equals(others);
+            assert reopened(values).forReport().equals(words + (on ? "\nsimpler models (four-player detail)" : ""));
+        }
+        System.out.println("PASS Simpler models starts off, selects four-player detail and restores full detail");
+    }
+
     // The game gets the setting for a second core only while the player has ticked it: none at first, and none after the tick is
     // gone. The report says when it is on, and the other choices stay as they are.
     private static void secondCore(Map<String, Object> values) {
@@ -348,12 +367,27 @@ public class SettingsPageTest {
         assert ButtonChoice.BUTTON_1 == KeyEvent.KEYCODE_BUTTON_1 && ButtonChoice.BUTTON_16 == KeyEvent.KEYCODE_BUTTON_16;
     }
 
+    private static void systemLink() {
+        Map<String, Object> values = new HashMap<>();
+        SettingsPage page = reopened(values);
+        String usual = page.forReport();
+        assert !page.systemLink();
+        page.keepSystemLink(true);
+        assert reopened(values).systemLink();
+        assert reopened(values).forReport().equals(usual + "\nSystem Link in your Wi-Fi");
+        reopened(values).keepSystemLink(false);
+        assert !reopened(values).systemLink() && reopened(values).forReport().equals(usual);
+        System.out.println("PASS System Link off at first, saved on and off again");
+    }
+
     public static void main(String[] args) throws Exception {
+        systemLink();
         Map<String, Object> values = tilting();
         pictures(values);
         language(values);
         shading(values);
         shadingOnThePage();
+        simplerModels(values);
         secondCore(values);
         controllerPictures(values);
         cameraSpeed(values);

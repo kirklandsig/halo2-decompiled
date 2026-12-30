@@ -58,6 +58,9 @@
     <string name="pack_no_map">%1$s: this pack has no map in it. Copy the pack again, with all its files.</string>
     <string name="settings">Settings</string>
     <string name="settings_about">A change counts from the next start of the game.</string>
+    <string name="system_link">System Link in your Wi-Fi</string>
+    <string name="system_link_about">Off at first. Turn it on to play on a local network you trust. Everyone needs the same build. The app sends no reports on its own.</string>
+    <string name="no_wifi">To play System Link, join a Wi-Fi network or turn on your hotspot.</string>
     <string name="wide_picture">Wide picture, 16:9</string>
     <string name="wide_picture_about">A level shows more to the sides, and menus and letters get wider, as on the console.</string>
     <string name="stretched_picture">Stretch over the whole screen</string>
@@ -82,6 +85,8 @@
     <string name="shading_automatic">Automatic (faster or exact, by the kind of graphics chip)</string>
     <string name="shading_faster">Faster</string>
     <string name="shading_exact">Exact</string>
+    <string name="simpler_models">Simpler models</string>
+    <string name="simpler_models_about">Use the look of the original game when four players share one screen, which may make play smoother on a slow phone.</string>
     <string name="second_core">Second processor core for drawing (a try-out)</string>
     <string name="second_core_about">The game and the drawing then have a processor core each, which may help a slow phone. The picture stays the same.</string>
     <string name="slim_controller">Show the slim controller</string>

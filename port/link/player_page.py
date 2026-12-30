@@ -124,7 +124,7 @@ The game speaks the language your PC does, where it has it, and has a window of
 the largest size that fits. The port's settings change that and much more:
 they are in the file settings.txt, which the first start makes beside your saves
 ("Where things are" names the folder). Open it in a text editor. It says what each
-line does: take the # away from the front of a line, put your value behind the =,
+line does: take the # away from the front of a line, put your value after the =,
 save the file and start the game again. When the mouse is too slow, for example:
 
     HALO2_PORT_WINDOW_MOUSE = 2

@@ -214,8 +214,11 @@ static void let_idle_thread_end(void)
 	pthread_mutex_unlock(&g_clock_guard);
 }
 
-/* a thread's processor time: the calling thread's clock, and another thread's through pthread_getcpuclockid (the graphics
-   device's drawing threads are detached at their start and their clocks read later) */
+/* Check the calling thread's processor time and use pthread_getcpuclockid
+   for two other threads. Both this test and the graphics device create
+   joinable threads and call pthread_detach after creation. The test gets
+   the busy thread's clock ID after detaching it. The device gets each
+   drawing thread's clock ID first. Both read the clocks later. */
 static void test_thread_clocks(void)
 {
 	pthread_t busy, idle;

@@ -30,15 +30,15 @@ static int first_line_written, late, ending;
 
 /* Whether the program's start file shows the lines of the look at the start, or
    has shown them. Only the Windows program has such a file. */
+#ifdef _WIN32
 static int start_file_shows_lines(void)
 {
-#ifdef _WIN32
 	const char *look = getenv(PORT_DATA_CHECK_SETTING), *shown = getenv("HALO2_PORT_DATA_SAID");
 	return !late && ((look && *look) || (shown && *shown));
-#else
-	return 0;
-#endif
 }
+#else
+static int start_file_shows_lines(void) { return 0; }
+#endif
 
 /* Only the first line has a window: a player closes one window, not nine, and mends the first thing first. */
 void port_data_put_line(char *said)

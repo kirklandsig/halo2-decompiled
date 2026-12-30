@@ -19,7 +19,8 @@
    PORT_TEST_SCENE says who leaves, and when (full_house_test_scenes.h). A copy
    leaves with session_lobby_begin_leave 0x199e3c, the call that the quit of the
    pause menu (mp_pause_game_quit_confirmed 0x232c9e) and of the lobby make. Only
-   the clients of scene 4 call session_lobby_leave_both, which is behind it.
+   the clients of scene 4 call session_lobby_leave_both directly. The other
+   copies reach it through session_lobby_begin_leave.
    The scenes:
 
      0  nobody: the game goes on to its own end (PORT_TEST_TIME_LIMIT

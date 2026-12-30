@@ -69,9 +69,9 @@ enum
 	RACES_MEETINGS = 1 << RACES_MEETING_BITS,
 	RACES_PAIRS = 1 << 12,
 	RACES_WRITES = 1, RACES_ATOMIC = 2,	/* what kind of access: a read that is not atomic is neither */
-	/* races_access.when: the low bits of the step, and behind them the thread's number */
+	/* races_access.when: the low bits of the step, and after them the thread's number */
 	RACES_THREAD_SHIFT = 27, RACES_LOW_STEP = (1 << RACES_THREAD_SHIFT) - 1,
-	/* races_access.where: a bit for each of the four bytes, whether it was atomic, the high bits of the step, and behind these
+	/* races_access.where: a bit for each of the four bytes, whether it was atomic, the high bits of the step, and after these
 	   the place in the program */
 	RACES_BYTES = 15, RACES_WAS_ATOMIC = 16, RACES_HIGH_STEP_SHIFT = 5, RACES_HIGH_STEP = 7 << RACES_HIGH_STEP_SHIFT,
 	RACES_PLACE_SHIFT = 8,
@@ -123,7 +123,7 @@ static RACES_OWN void races_free_memory(void *memory, size_t size);
 static RACES_OWN void races_yield(void);
 /* the calling thread's stack; 0 where the system does not say */
 static RACES_OWN size_t races_stack(uintptr_t *low);
-/* opens the log that RACES_LOG names, with the number of the process behind the name (unset: the standard error), and writes
+/* opens the log that RACES_LOG names, with the number of the process after the name (unset: the standard error), and writes
    the program's path */
 static RACES_OWN void races_open_log(void);
 static RACES_OWN void races_write(const char *line, size_t size);

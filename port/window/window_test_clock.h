@@ -1,6 +1,6 @@
-/* The Linux window test can advance the steady clock between frames
-   while measuring real work. Once it starts the test clock, only
-   window_test_advance moves time forward. Each mode runs in a fresh process. */
+/* Let Linux window tests advance the steady clock between frames.
+   The clock measures real work until window_test_clock_freeze stops it.
+   Then only window_test_advance moves it. Each mode runs in a fresh process. */
 #ifndef PORT_WINDOW_TEST_CLOCK_H
 #define PORT_WINDOW_TEST_CLOCK_H
 
@@ -10,7 +10,7 @@
 extern "C" {
 #endif
 
-void PORT_WINDOW_CALL window_test_clock_start(void);
+void PORT_WINDOW_CALL window_test_clock_freeze(void);
 void PORT_WINDOW_CALL window_test_advance(unsigned microseconds);
 
 #ifdef __cplusplus

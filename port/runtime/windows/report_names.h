@@ -241,9 +241,12 @@ static const port_wide *last_part(const port_wide *path)
 	return last;
 }
 
-/* Return the part of VALUE after \??\, or NULL for values no longer than
-   \??\unix. If the four tag letters start with lowercase u and end with
-   lowercase x, return DRIVE instead, with Z: in place of the prefix and tag. */
+/* Convert Wine's WINEHOMEDIR value (\??\unix/... or \??\Z:\...) to
+   a drive path. Return NULL for values no longer than \??\unix.
+   The four characters after \??\ can be the unix tag. If the first
+   is 'u' and the fourth is 'x', replace the prefix and tag with Z:
+   in DRIVE and return it. DRIVE must have room for the result and its
+   terminator. Otherwise return the part of VALUE after the prefix. */
 static const port_wide *wine_home_path(const port_wide *value, port_wide *drive)
 {
 	enum { drive_offset = 4, unix_offset = 8 };
@@ -273,6 +276,7 @@ static void learn_home(void)
 	if (environment("WINEHOMEDIR", value) && (path = wine_home_path(value, drive)) != NULL)
 	{
 		put_folder(path, "(home)", 1);
+		/* Skip the drive letter and colon to match the host path on its own too. */
 		put_folder(path + 2, "(home)", 1);
 		put_user_or_pc(last_part(value), "(user)", 0);
 	}

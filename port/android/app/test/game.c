@@ -15,12 +15,12 @@ static const uint64_t WAIT_START_NS = 1000000000;
 static const uint64_t PREPARATION_DUE_NS = 3000000000;
 
 /* Bridge.start supplies the game folder, save folder and online setting.
-   The second start adds the player's choices for tilting, the picture, the way of drawing, the second core for it and
-   the controller shown. */
+   The first start leaves System Link off. The second turns it on and adds the player's choices
+   for tilting, the picture, the way of drawing, simpler models, a second core and the controller shown. */
 static const struct port_setting_pair expected_settings[] = {
 	{"HALO2_PORT_DRIVE_D", "/game/🎮"},
 	{"HALO2_PORT_ROOT", "/saves"},
-	{"PORT_ONLINE_ADDRESS", "off"},
+	{"PORT_ONLINE_WIFI", "1"},
 	{"HALO2_PORT_TILT_AIM", "zoomed"},
 	{"HALO2_PORT_TILT_AIM_SPEED", "2.5"},
 	{"HALO2_PORT_TILT_AIM_INVERT_HORIZONTAL", "0"},
@@ -28,6 +28,7 @@ static const struct port_setting_pair expected_settings[] = {
 	{"HALO2_PORT_WIDESCREEN", "1"},
 	{"HALO2_PORT_WINDOW_FIT", "stretch"},
 	{"HALO2_PORT_VULKAN_LIGHT", "0"},
+	{"HALO2_PORT_MODEL_DETAIL", "four"},
 	{"HALO2_PORT_SECOND_THREAD", "1"},
 	{"HALO2_PORT_GAMEPAD_KIND", "slim"}
 };
@@ -40,7 +41,8 @@ int port_start(const struct port_setting_pair *settings, size_t count)
 	for (size_t i = 0; i < count; i++)
 	{
 		assert(!strcmp(settings[i].name, expected_settings[i].name));
-		assert(!strcmp(settings[i].value, expected_settings[i].value));
+		const char *value = i == 2 && count == bridge_settings ? "0" : expected_settings[i].value;
+		assert(!strcmp(settings[i].value, value));
 	}
 	film = 0;
 	status = (struct port_progress){.state = PORT_RUNNING, .frames = 17, .nanoseconds = PREPARATION_DUE_NS - 1, .may_look = 1,

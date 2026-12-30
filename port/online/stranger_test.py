@@ -82,8 +82,8 @@ QUERY, ANSWER, JOIN, ELECTION = 2, 3, 8, 22
 # the other types of messages about a session that the game takes by their sender's address (network_message_types.h), with
 # the size of each once it is read (network_session_messages.h)
 ABOUT_A_SESSION = {9: 16, 10: 12, 11: 8, 12: 8, 13: 8, 14: 8, 18: 8, ELECTION: 0xc8, 23: 0x34, 24: 0x1c}
-# In bits: where a request to join names its session, behind the bit that a message follows, its type, its size and the game's
-# version; and where it names the machine that asks, behind the session, a number and a party.
+# In bits: where a request to join names its session, after the bit that a message follows, its type, its size and the game's
+# version; and where it names the machine that asks, after the session, a number and a party.
 SESSION = 1 + 8 + 16 + 16
 ASKER = SESSION + 3 * 64
 NAMES = ("own", "kept", "plain", "whole")     # the ways of from_the_stranger to name a sender
@@ -124,7 +124,7 @@ def bits_of_number(number, count):
 
 
 def searches_of(search, count=None):
-    """What a datagram with COUNT of a search in it carries behind its header (default: as many as fit), and how many."""
+    """What a datagram with COUNT of a search in it carries after its header (default: as many as fit), and how many."""
     # that a message follows, its type and size, the version, the search's number
     bits = bits_of(search[HEADER:])[:1 + 8 + 16 + 16 + 64]
     count = count or (MOST_PAYLOAD * 8 - 1) // len(bits)
@@ -137,7 +137,7 @@ def once_more(datagram):
 
 
 def start(args, work, name, words, others, **settings):
-    """Starts the copy of that name, its program with WORDS behind its role and with SETTINGS beside the usual ones. Its
+    """Starts the copy of that name, its program with WORDS after its role and with SETTINGS beside the usual ones. Its
     broadcasts reach the OTHERS (bases)."""
     folder = os.path.join(work, name)
     os.makedirs(folder)
@@ -295,7 +295,7 @@ def damaged(datagram, inside):
 
 def as_the_next(datagram):
     """A member's datagram with the number that its next one will have, or None if it has no number.
-    Behind two bytes for the size there is a bit that says whether it has one, then the number's lowest eight bits, and
+    After the two size bytes comes a bit that says whether it has one, then the number's lowest eight bits, and
     seven that say how many before it still wait for an answer (c_network_acknowledgement_stream::read_packet 0x96360)."""
     head = int.from_bytes(datagram[HEADER + 2:HEADER + 4], "little")
     if len(datagram) < HEADER + 8 or not head & 1:

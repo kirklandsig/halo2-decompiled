@@ -111,7 +111,7 @@ static int port_file_copy(int from, int to)
 		if (got == 0)
 			break;
 		if (got > 0)
-			e = port_save_write_whole(to, block, got);
+			e = port_write_whole(to, block, (size_t)got);
 		else if (errno != EINTR)
 			e = errno;
 	}
@@ -121,21 +121,24 @@ static int port_file_copy(int from, int to)
 
 /* Tries to flush the file's name to disk after its last rename. Linux
    flushes the folder. Windows flushes the file. Ignore failures. */
+#ifndef _WIN32
 static void port_name_flush(const char *host_path)
 {
-#ifndef _WIN32
 	char folder[PORT_PATH_SIZE];
 	port_save_parent(host_path, folder, sizeof(folder));
 	port_save_folder_flush(folder);
+}
 #else
+static void port_name_flush(const char *host_path)
+{
 	const int file = open(host_path, O_WRONLY | O_CLOEXEC);
 	if (file >= 0)
 	{
 		fsync(file);
 		close(file);
 	}
-#endif
 }
+#endif
 
 /* Renames a file and returns 0 on success or the error number on failure.
    Retry until the given time if another program may be in the way.
@@ -432,14 +435,11 @@ static void port_side_clear(const char *host_path, int descriptor)
 /* Whether another program may have the file open. On Windows EACCES can
    also mean access is denied. On Linux treat EBUSY and ETXTBSY as signs
    that the file may be held. */
-static int port_file_is_held(int e)
-{
 #ifdef _WIN32
-	return e == EACCES;
+static int port_file_is_held(int e) { return e == EACCES; }
 #else
-	return e == EBUSY || e == ETXTBSY;
+static int port_file_is_held(int e) { return e == EBUSY || e == ETXTBSY; }
 #endif
-}
 
 /* Opens the existing save for copying and returns its descriptor or -1.
    Try read-write access first to check that the game may write the file.
@@ -491,7 +491,7 @@ static int port_side_make(const struct port_file *file, const char *host_path, c
 		if (!e)
 			port_side_clear(host_path, to);
 		if (!e && file->kept)
-			e = port_save_write_whole(to, file->kept, file->kept_size);
+			e = port_write_whole(to, file->kept, (size_t)file->kept_size);
 		else if (!e && from >= 0)
 			e = port_file_copy(from, to);
 		if (!e && lseek(to, 0, SEEK_SET) != 0)

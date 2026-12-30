@@ -334,7 +334,7 @@ int __stdcall XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result)
    and g_online_logon_task_index stays NONE. With an account the sign-in
    task starts but ends without a service (online_accounts.cpp).
    online_logon_connected() (the sign-in test, include/network/online/online_tasks.h)
-   stays false either way. Almost every other call is behind that test
+   stays false either way. Almost every other call requires that test to pass
    (online_task_new_if_logged_on 0x6b730, or the test itself), so it is never
    reached. A task-starting call here fails and hands back no task, and
    the game usually frees the slot it took (online_task_close 0x6b640).
@@ -536,7 +536,7 @@ HRESULT __stdcall XOnlineGetServiceInfo(DWORD service, XONLINE_SERVICE_INFO *inf
 	return port_offline_failure;
 }
 
-/* online_get_nat_type 0x6b550, behind the sign-in test: 0 is none of the
+/* online_get_nat_type 0x6b550, requires sign-in: 0 is none of the
    three kinds, so the game's own answer is 0 as well */
 DWORD __stdcall XOnlineGetNatType(void) { PORT_CALLED(XOnlineGetNatType); return 0; }
 
@@ -583,29 +583,29 @@ HRESULT __stdcall XOnlineTaskClose(XONLINETASK_HANDLE task) { PORT_CALLED(XOnlin
 
 /* friends and invitations */
 
-/* online_friends_startup 0x8cc40, behind the sign-in test */
+/* online_friends_startup 0x8cc40, requires sign-in */
 HRESULT __stdcall XOnlineFriendsStartup(HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineFriendsStartup); (void)event; PORT_NO_TASK(task); }
 
-/* online_friends_enumerate 0x8cce0, behind the sign-in test */
+/* online_friends_enumerate 0x8cce0, requires sign-in */
 HRESULT __stdcall XOnlineFriendsEnumerate(DWORD user, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineFriendsEnumerate); (void)user; (void)event; PORT_NO_TASK(task); }
 
 /* online_task_close 0x6b640, for a friends task with a handle (none starts) */
 HRESULT __stdcall XOnlineFriendsEnumerateFinish(XONLINETASK_HANDLE task) { PORT_CALLED(XOnlineFriendsEnumerateFinish); (void)task; return port_offline_failure; }
 
-/* online_friends_get_latest 0x8cd60, behind the sign-in test: no friends */
+/* online_friends_get_latest 0x8cd60, requires sign-in: no friends */
 DWORD __stdcall XOnlineFriendsGetLatest(DWORD user, DWORD maximum, XONLINE_FRIEND *friends) { PORT_CALLED(XOnlineFriendsGetLatest); (void)user; (void)maximum; (void)friends; return 0; }
 
-/* online_friends_remove 0x8cdf0, behind the sign-in test; the result is not read */
+/* online_friends_remove 0x8cdf0, requires sign-in; the result is not read */
 HRESULT __stdcall XOnlineFriendsRemove(DWORD user, const XONLINE_FRIEND *friend_) { PORT_CALLED(XOnlineFriendsRemove); (void)user; (void)friend_; return port_offline_failure; }
 
-/* online_friends_answer_request 0x8ce40, behind the sign-in test; the result is not read */
+/* online_friends_answer_request 0x8ce40, requires sign-in; the result is not read */
 HRESULT __stdcall XOnlineFriendsAnswerRequest(DWORD user, const XONLINE_FRIEND *friend_, XONLINE_REQUEST_ANSWER_TYPE answer) { PORT_CALLED(XOnlineFriendsAnswerRequest); (void)user; (void)friend_; (void)answer; return port_offline_failure; }
 
 /* Fails to take back an invitation. online_friends_cancel_game_invite 0x8cfe0
    calls this only while signed in and does not read the result. */
 HRESULT __stdcall XOnlineFriendsRevokeGameInvite(DWORD user, XNKID session, DWORD count, const XONLINE_FRIEND *friends) { PORT_CALLED(XOnlineFriendsRevokeGameInvite); (void)user; (void)session; (void)count; (void)friends; return port_offline_failure; }
 
-/* online_friends_answer_game_invite 0x8d050, behind the sign-in test; the result is not read */
+/* online_friends_answer_game_invite 0x8d050, requires sign-in; the result is not read */
 HRESULT __stdcall XOnlineFriendsAnswerGameInvite(DWORD user, const XONLINE_FRIEND *friend_, XONLINE_GAMEINVITE_ANSWER_TYPE answer) { PORT_CALLED(XOnlineFriendsAnswerGameInvite); (void)user; (void)friend_; (void)answer; return port_offline_failure; }
 
 /* online_friend_join_game 0x2395dc, for a friend from the signed-in friends list;
@@ -613,8 +613,8 @@ HRESULT __stdcall XOnlineFriendsAnswerGameInvite(DWORD user, const XONLINE_FRIEN
 HRESULT __stdcall XOnlineFriendsJoinGame(DWORD user, const XONLINE_FRIEND *friend_) { PORT_CALLED(XOnlineFriendsJoinGame); (void)user; (void)friend_; return port_offline_failure; }
 
 /* online_get_title_name 0x6b590 (a message's or a friend's game, from the
-   screens) shows "?" on a failure; online_friend_get_title_name 0x8d1a0 is
-   behind the sign-in test */
+   screens) shows "?" on a failure. online_friend_get_title_name 0x8d1a0
+   requires sign-in. */
 HRESULT __stdcall XOnlineFriendsGetTitleName(DWORD title_id, DWORD language, DWORD length, WCHAR *name)
 {
 	PORT_CALLED(XOnlineFriendsGetTitleName);
@@ -633,7 +633,7 @@ HRESULT __stdcall XOnlineFriendsRequestByNameEx(DWORD user, const char *gamertag
    the game starts as it does without one */
 HRESULT __stdcall XOnlineFriendsGetAcceptedGameInvite(XONLINE_ACCEPTED_GAMEINVITE *invite) { PORT_CALLED(XOnlineFriendsGetAcceptedGameInvite); (void)invite; return port_offline_failure; }
 
-/* online_game_invite_answer 0x8d0b0, behind the sign-in test */
+/* online_game_invite_answer 0x8d0b0, requires sign-in */
 HRESULT __stdcall XOnlineGameInviteAnswer(DWORD user, const XONLINE_GAMEINVITE_ANSWER_INFO *info, XONLINE_PEER_ANSWER_TYPE answer, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineGameInviteAnswer); (void)user; (void)info; (void)answer; (void)event; PORT_NO_TASK(task); }
 
 /* online_message_block_send_game_invite 0x8f7e0, only while signed in and with a message */
@@ -641,10 +641,10 @@ HRESULT __stdcall XOnlineGameInviteSend(DWORD user, WORD count, const XUID *reci
 
 /* mute lists */
 
-/* online_mutelist_startup 0x58a90, behind the sign-in test */
+/* online_mutelist_startup 0x58a90, requires sign-in */
 HRESULT __stdcall XOnlineMutelistStartup(HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineMutelistStartup); (void)event; PORT_NO_TASK(task); }
 
-/* online_mutelist_get 0x58b70, behind the sign-in test: no task and no users */
+/* online_mutelist_get 0x58b70, requires sign-in: no task and no users */
 HRESULT __stdcall XOnlineMutelistGet(DWORD user, DWORD maximum, HANDLE event, PXONLINETASK_HANDLE task, XONLINE_MUTELISTUSER *users, DWORD *count)
 {
 	PORT_CALLED(XOnlineMutelistGet);
@@ -654,15 +654,15 @@ HRESULT __stdcall XOnlineMutelistGet(DWORD user, DWORD maximum, HANDLE event, PX
 	PORT_NO_TASK(task);
 }
 
-/* online_mutelist_add 0x58c10, behind the sign-in test */
+/* online_mutelist_add 0x58c10, requires sign-in */
 HRESULT __stdcall XOnlineMutelistAdd(DWORD user, XUID xuid) { PORT_CALLED(XOnlineMutelistAdd); (void)user; (void)xuid; return port_offline_failure; }
 
-/* online_mutelist_remove 0x58c60, behind the sign-in test */
+/* online_mutelist_remove 0x58c60, requires sign-in */
 HRESULT __stdcall XOnlineMutelistRemove(DWORD user, XUID xuid) { PORT_CALLED(XOnlineMutelistRemove); (void)user; (void)xuid; return port_offline_failure; }
 
 /* presence and notifications */
 
-/* online_presence_task_new 0x8c320, behind the sign-in test */
+/* online_presence_task_new 0x8c320, requires sign-in */
 HRESULT __stdcall XOnlinePresenceInit(DWORD user, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlinePresenceInit); (void)user; (void)event; PORT_NO_TASK(task); }
 
 /* online_presence_add 0x8c3a0, for a presence task (none starts) */
@@ -678,16 +678,16 @@ HRESULT __stdcall XOnlinePresenceGetLatest(XONLINETASK_HANDLE task, DWORD group,
 HRESULT __stdcall XOnlinePresenceClear(XONLINETASK_HANDLE task) { PORT_CALLED(XOnlinePresenceClear); (void)task; return port_offline_failure; }
 
 /* online_set_notification_state 0x6d040 and online_presence_clear 0x6c1d0,
-   each behind the sign-in test; the result is not read */
+   each requires sign-in; the result is not read */
 HRESULT __stdcall XOnlineNotificationSetState(DWORD user, DWORD flags, XNKID session, DWORD size, const BYTE *data) { PORT_CALLED(XOnlineNotificationSetState); (void)user; (void)flags; (void)session; (void)size; (void)data; return port_offline_failure; }
 
-/* online_notification_receive 0x6d080, behind the sign-in test: FALSE, no
+/* online_notification_receive 0x6d080, requires sign-in: FALSE, no
    notification waiting */
 BOOL __stdcall XOnlineGetNotificationEx(DWORD user, XONLINE_NOTIFICATION_EX_INFO *info, DWORD *state_flags) { PORT_CALLED(XOnlineGetNotificationEx); (void)user; (void)info; (void)state_flags; return FALSE; }
 
 /* messages */
 
-/* online_messages_enumerate 0x8e750, behind the sign-in test: no messages
+/* online_messages_enumerate 0x8e750, requires sign-in: no messages
    (the game's count is 0 either way) */
 HRESULT __stdcall XOnlineMessageEnumerate(DWORD user, XONLINE_MSG_SUMMARY *summaries, DWORD *count)
 {
@@ -698,10 +698,10 @@ HRESULT __stdcall XOnlineMessageEnumerate(DWORD user, XONLINE_MSG_SUMMARY *summa
 	return port_offline_failure;
 }
 
-/* online_message_delete 0x8e920, behind the sign-in test */
+/* online_message_delete 0x8e920, requires sign-in */
 HRESULT __stdcall XOnlineMessageDelete(DWORD user, DWORD message_id, BOOL block_sender) { PORT_CALLED(XOnlineMessageDelete); (void)user; (void)message_id; (void)block_sender; return port_offline_failure; }
 
-/* online_message_details 0x8e950, behind the sign-in test */
+/* online_message_details 0x8e950, requires sign-in */
 HRESULT __stdcall XOnlineMessageDetails(DWORD user, DWORD message_id, DWORD flags, DWORD zero, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineMessageDetails); (void)user; (void)message_id; (void)flags; (void)zero; (void)event; PORT_NO_TASK(task); }
 
 /* online_message_details_get_property 0x8e9e0, for a details task */
@@ -713,7 +713,7 @@ HRESULT __stdcall XOnlineMessageDownloadAttachmentToMemory(XONLINETASK_HANDLE de
 /* online_message_download_get_results 0x8eb50, for a download task */
 HRESULT __stdcall XOnlineMessageDownloadAttachmentToMemoryGetResults(XONLINETASK_HANDLE task, BYTE **data, DWORD *received_size, DWORD *total_size) { PORT_CALLED(XOnlineMessageDownloadAttachmentToMemoryGetResults); (void)task; (void)data; (void)received_size; (void)total_size; return port_offline_failure; }
 
-/* online_message_block_create 0x8f070, behind the sign-in test: a failure
+/* online_message_block_create 0x8f070, requires sign-in: a failure
    leaves the block without a message, so online_message_block_reset
    0x8eee0 has nothing to destroy */
 HRESULT __stdcall XOnlineMessageCreate(BYTE type, WORD property_count, DWORD zero, ULONGLONG context, DWORD flags, WORD expire_minutes, XONLINE_MSG_HANDLE *message)
@@ -736,16 +736,16 @@ HRESULT __stdcall XOnlineMessageDestroy(XONLINE_MSG_HANDLE message) { PORT_CALLE
 
 /* clans */
 
-/* online_team_create 0xabe60, behind the sign-in test */
+/* online_team_create 0xabe60, requires sign-in */
 HRESULT __stdcall XOnlineTeamCreate(DWORD user, const XONLINE_TEAM_PROPERTIES *properties, const XONLINE_TEAM_MEMBER_PROPERTIES *creator, DWORD maximum_members, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineTeamCreate); (void)user; (void)properties; (void)creator; (void)maximum_members; (void)event; PORT_NO_TASK(task); }
 
-/* online_team_delete 0xabf10, behind the sign-in test */
+/* online_team_delete 0xabf10, requires sign-in */
 HRESULT __stdcall XOnlineTeamDelete(DWORD user, XUID team, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineTeamDelete); (void)user; (void)team; (void)event; PORT_NO_TASK(task); }
 
-/* online_teams_enumerate 0xabc70, behind the sign-in test */
+/* online_teams_enumerate 0xabc70, requires sign-in */
 HRESULT __stdcall XOnlineTeamEnumerateByUserXUID(DWORD user, XUID xuid, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineTeamEnumerateByUserXUID); (void)user; (void)xuid; (void)event; PORT_NO_TASK(task); }
 
-/* online_teams_enumerate_get_results 0xabd00, behind the sign-in test: no clans */
+/* online_teams_enumerate_get_results 0xabd00, requires sign-in: no clans */
 HRESULT __stdcall XOnlineTeamEnumerateGetResults(XONLINETASK_HANDLE task, DWORD *count, XUID *teams)
 {
 	PORT_CALLED(XOnlineTeamEnumerateGetResults);
@@ -755,13 +755,13 @@ HRESULT __stdcall XOnlineTeamEnumerateGetResults(XONLINETASK_HANDLE task, DWORD 
 	return port_offline_failure;
 }
 
-/* online_team_get_details 0xabdb0, behind the sign-in test */
+/* online_team_get_details 0xabdb0, requires sign-in */
 HRESULT __stdcall XOnlineTeamGetDetails(XONLINETASK_HANDLE task, XUID team, XONLINE_TEAM *details) { PORT_CALLED(XOnlineTeamGetDetails); (void)task; (void)team; (void)details; return port_offline_failure; }
 
-/* online_team_members_enumerate 0xac110, behind the sign-in test */
+/* online_team_members_enumerate 0xac110, requires sign-in */
 HRESULT __stdcall XOnlineTeamMembersEnumerate(DWORD user, XUID team, DWORD flags, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineTeamMembersEnumerate); (void)user; (void)team; (void)flags; (void)event; PORT_NO_TASK(task); }
 
-/* online_team_members_enumerate_get_results 0xac1b0, behind the sign-in test: no members */
+/* online_team_members_enumerate_get_results 0xac1b0, requires sign-in: no members */
 HRESULT __stdcall XOnlineTeamMembersEnumerateGetResults(XONLINETASK_HANDLE task, DWORD *count, XUID *members)
 {
 	PORT_CALLED(XOnlineTeamMembersEnumerateGetResults);
@@ -771,13 +771,13 @@ HRESULT __stdcall XOnlineTeamMembersEnumerateGetResults(XONLINETASK_HANDLE task,
 	return port_offline_failure;
 }
 
-/* online_team_member_get_details 0xac250, behind the sign-in test */
+/* online_team_member_get_details 0xac250, requires sign-in */
 HRESULT __stdcall XOnlineTeamMemberGetDetails(XONLINETASK_HANDLE task, XUID member, XONLINE_TEAM_MEMBER *details) { PORT_CALLED(XOnlineTeamMemberGetDetails); (void)task; (void)member; (void)details; return port_offline_failure; }
 
-/* online_team_member_set_rank 0xac360, behind the sign-in test */
+/* online_team_member_set_rank 0xac360, requires sign-in */
 HRESULT __stdcall XOnlineTeamMemberSetProperties(DWORD user, XUID team, XUID member, const XONLINE_TEAM_MEMBER_PROPERTIES *properties, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineTeamMemberSetProperties); (void)user; (void)team; (void)member; (void)properties; (void)event; PORT_NO_TASK(task); }
 
-/* online_team_member_remove 0xac050, behind the sign-in test */
+/* online_team_member_remove 0xac050, requires sign-in */
 HRESULT __stdcall XOnlineTeamMemberRemove(DWORD user, XUID team, XUID member, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineTeamMemberRemove); (void)user; (void)team; (void)member; (void)event; PORT_NO_TASK(task); }
 
 /* online_message_block_send_team_recruit 0x8f500, only while signed in and with a message */
@@ -786,7 +786,7 @@ HRESULT __stdcall XOnlineTeamMemberRecruit(DWORD user, XUID team, XUID member, c
 /* the same caller as XOnlineTeamMemberRecruit */
 HRESULT __stdcall XOnlineTeamMemberRecruitByName(DWORD user, XUID team, const char *gamertag, const XONLINE_TEAM_MEMBER_PROPERTIES *properties, XONLINE_MSG_HANDLE message, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineTeamMemberRecruitByName); (void)user; (void)team; (void)gamertag; (void)properties; (void)message; (void)event; PORT_NO_TASK(task); }
 
-/* online_team_answer_recruit 0xabfa0, behind the sign-in test */
+/* online_team_answer_recruit 0xabfa0, requires sign-in */
 HRESULT __stdcall XOnlineTeamMemberAnswerRecruit(DWORD user, XUID team, XONLINE_PEER_ANSWER_TYPE answer, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineTeamMemberAnswerRecruit); (void)user; (void)team; (void)answer; (void)event; PORT_NO_TASK(task); }
 
 /* matchmaking */
@@ -801,7 +801,7 @@ DWORD __stdcall XOnlineMatchSearchResultsLen(DWORD maximum_results, DWORD attrib
 	return 0;
 }
 
-/* online_match_search 0x8fa80, behind the sign-in test */
+/* online_match_search 0x8fa80, requires sign-in */
 HRESULT __stdcall XOnlineMatchSearch(DWORD procedure, DWORD maximum_results, DWORD attribute_count, const PXONLINE_ATTRIBUTE attributes, DWORD results_size, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineMatchSearch); (void)procedure; (void)maximum_results; (void)attribute_count; (void)attributes; (void)results_size; (void)event; PORT_NO_TASK(task); }
 
 /* online_match_search_get_results 0x8fb30 and online_match_get_found_session 0x90160, for a search task: no results */
@@ -819,10 +819,10 @@ HRESULT __stdcall XOnlineMatchSearchGetResults(XONLINETASK_HANDLE task, PXONLINE
 /* the same callers, for a result */
 HRESULT __stdcall XOnlineMatchSearchParse(PXONLINE_MATCH_SEARCHRESULT result, DWORD attribute_count, const XONLINE_ATTRIBUTE_SPEC *specs, void *values) { PORT_CALLED(XOnlineMatchSearchParse); (void)result; (void)attribute_count; (void)specs; (void)values; return port_offline_failure; }
 
-/* online_match_session_create 0x8fcc0, behind the sign-in test */
+/* online_match_session_create 0x8fcc0, requires sign-in */
 HRESULT __stdcall XOnlineMatchSessionCreate(DWORD public_filled, DWORD public_open, DWORD private_filled, DWORD private_open, DWORD attribute_count, const PXONLINE_ATTRIBUTE attributes, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineMatchSessionCreate); (void)public_filled; (void)public_open; (void)private_filled; (void)private_open; (void)attribute_count; (void)attributes; (void)event; PORT_NO_TASK(task); }
 
-/* online_match_session_update 0x8fe20, behind the sign-in test */
+/* online_match_session_update 0x8fe20, requires sign-in */
 HRESULT __stdcall XOnlineMatchSessionUpdate(XNKID session, DWORD public_filled, DWORD public_open, DWORD private_filled, DWORD private_open, DWORD attribute_count, const PXONLINE_ATTRIBUTE attributes, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineMatchSessionUpdate); (void)session; (void)public_filled; (void)public_open; (void)private_filled; (void)private_open; (void)attribute_count; (void)attributes; (void)event; PORT_NO_TASK(task); }
 
 /* online_match_session_get_info 0x8fd90, for a session task */
@@ -835,27 +835,27 @@ HRESULT __stdcall XOnlineMatchSessionGetInfo(XONLINETASK_HANDLE task, XNKID *ses
 	return port_offline_failure;
 }
 
-/* online_match_session_delete 0x90020, behind the sign-in test */
+/* online_match_session_delete 0x90020, requires sign-in */
 HRESULT __stdcall XOnlineMatchSessionDelete(XNKID session, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineMatchSessionDelete); (void)session; (void)event; PORT_NO_TASK(task); }
 
-/* online_match_session_find 0x900e0, behind the sign-in test */
+/* online_match_session_find 0x900e0, requires sign-in */
 HRESULT __stdcall XOnlineMatchSessionFindFromID(XNKID session, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineMatchSessionFindFromID); (void)session; (void)event; PORT_NO_TASK(task); }
 
 /* statistics and arbitration */
 
-/* online_stats_read 0x92220, behind online_task_allocate_if_logged_on's own sign-in test: no task */
+/* online_stats_read 0x92220, online_task_allocate_if_logged_on checks sign-in first: no task */
 HRESULT __stdcall XOnlineStatRead(DWORD count, XONLINE_STAT_SPEC *specs, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineStatRead); (void)count; (void)specs; (void)event; PORT_NO_TASK(task); }
 
 /* online_stats_read_result 0x92330, for a read task */
 HRESULT __stdcall XOnlineStatReadGetResult(XONLINETASK_HANDLE task, DWORD count, XONLINE_STAT_SPEC *specs, DWORD extra_size, BYTE *extra) { PORT_CALLED(XOnlineStatReadGetResult); (void)task; (void)count; (void)specs; (void)extra_size; (void)extra; return port_offline_failure; }
 
-/* online_stats_write 0x923c0, behind online_task_new_if_logged_on's sign-in test: no task */
+/* online_stats_write 0x923c0, online_task_new_if_logged_on checks sign-in first: no task */
 HRESULT __stdcall XOnlineStatWrite(DWORD count, const XONLINE_STAT_SPEC *specs, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineStatWrite); (void)count; (void)specs; (void)event; PORT_NO_TASK(task); }
 
 /* online_stats_write_succeeded 0x92450, for a write task */
 HRESULT __stdcall XOnlineStatWriteGetResult(XONLINETASK_HANDLE task, HANDLE *result, PXONLINE_STAT_ATTACHMENT_REFERENCE *references, DWORD *count) { PORT_CALLED(XOnlineStatWriteGetResult); (void)task; (void)result; (void)references; (void)count; return port_offline_failure; }
 
-/* online_round_create_id 0x73ae0, behind its own sign-in status test: a failure
+/* online_round_create_id 0x73ae0, checks sign-in first: a failure
    and round 0. online_round_create_id returns false. The matchmaking host
    ignores that result and can still try to register round 0.
    Registration fails separately. */
@@ -867,13 +867,13 @@ HRESULT __stdcall XOnlineArbitrationCreateRoundID(ULONGLONG *round)
 	return port_offline_failure;
 }
 
-/* online_round_register 0x924e0, behind the sign-in test */
+/* online_round_register 0x924e0, requires sign-in */
 HRESULT __stdcall XOnlineArbitrationRegister(const XONLINE_ARB_ID *id, DWORD seconds, DWORD flags, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineArbitrationRegister); (void)id; (void)seconds; (void)flags; (void)event; PORT_NO_TASK(task); }
 
-/* online_round_extend 0x927b0, behind the sign-in test */
+/* online_round_extend 0x927b0, requires sign-in */
 HRESULT __stdcall XOnlineArbitrationExtendRound(const XONLINE_ARB_ID *id, DWORD seconds, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineArbitrationExtendRound); (void)id; (void)seconds; (void)event; PORT_NO_TASK(task); }
 
-/* online_round_report 0x925c0, behind the sign-in test */
+/* online_round_report 0x925c0, requires sign-in */
 HRESULT __stdcall XOnlineArbitrationReport(const XONLINE_ARB_ID *id, DWORD count, const XONLINE_STAT_PROC *procedures, const void *null, DWORD flags, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineArbitrationReport); (void)id; (void)count; (void)procedures; (void)null; (void)flags; (void)event; PORT_NO_TASK(task); }
 
 /* storage */
@@ -920,17 +920,17 @@ HRESULT __stdcall XOnlineStorageGetProgress(XONLINETASK_HANDLE task, DWORD *hund
 
 /* feedback and downloadable content */
 
-/* online_feedback_send 0x8d3d0, behind the sign-in test */
+/* online_feedback_send 0x8d3d0, requires sign-in */
 HRESULT __stdcall XOnlineFeedbackSend(DWORD user, XUID target, XONLINE_FEEDBACK_TYPE type, const XONLINE_FEEDBACK_PARAMS *parameters, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineFeedbackSend); (void)user; (void)target; (void)type; (void)parameters; (void)event; PORT_NO_TASK(task); }
 
-/* online_offering_check_new_content 0x8d4d0, behind the sign-in test */
+/* online_offering_check_new_content 0x8d4d0, requires sign-in */
 HRESULT __stdcall XOnlineOfferingIsNewContentAvailable(DWORD categories, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineOfferingIsNewContentAvailable); (void)categories; (void)event; PORT_NO_TASK(task); }
 
 /* the server list query */
 
 /* the server list query, which online_result_cache.cpp declares itself (ten
-   arguments, the task last): online_result_query_start 0xb37f0, behind
-   online_task_new_if_logged_on's sign-in test */
+   arguments, the task last): online_result_query_start 0xb37f0, called only if
+   online_task_new_if_logged_on finds the player signed in */
 extern "C" HRESULT __stdcall XOnlineQuerySearch(DWORD procedure, DWORD query,
 	DWORD flags, DWORD maximum_results, DWORD attribute_count,
 	const void *attributes, DWORD parameter_count, const void *parameters,

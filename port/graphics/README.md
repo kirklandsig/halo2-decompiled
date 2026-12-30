@@ -126,6 +126,7 @@ checks Vulkan.
 | `graphics_calls.c`, `graphics_calls_after.c`, `graphics_second.c`, `graphics_calls_check.c` | the game's calls, by the names it has for them: to the device at once, or through the queue of [a second thread](docs/device.md#a-second-thread-for-the-drawing); the calls that wait for that queue; the queue and its thread; its check |
 | `graphics_log.c`, `graphics_files.c` | the log's lines, each said once; the small files the device keeps, and how a new one takes an old one's place |
 | **A draw, for both paths** | |
+| [model_detail.c](model_detail.c) | which split-screen drawing rules to use when one player asks for simpler models |
 | `graphics_draw.c`, `graphics_streams.c` | the immediate primitives; the draws from vertex streams, with or without indices |
 | `graphics_push.c` | the push buffer: its size, the space requests, fences, callbacks, and the reader of the words the game writes into it itself |
 | `graphics_program.c`, `graphics_program_rows.c`, `graphics_program_code.c` | the vertex stage: the game's vertex programs, run on the host's processor for both paths: one vertex; a block of 16; a block by machine code written for the program |
@@ -163,12 +164,16 @@ checks Vulkan.
 
 ## The tests
 
-    python3 port/graphics/test.py                    # build and run everything
+    python3 port/graphics/test.py                    # build and run the device tests
     python3 port/graphics/test.py --require-vulkan   # fail where frame_test.cpp, draw_test.cpp or pixel_test.cpp finds no Vulkan device
     python3 port/graphics/test.py --compat DIR       # with another compiler layer
     python3 -B -m unittest discover -s port/graphics -p 'test_*.py'   # Python checks without a device
 
 Run these commands from the checkout's root with the [Linux build tools](../docs/building.md#the-tools).
+`test.py` includes [the model detail test](host/model_detail_test.py) on 64-bit Linux.
+To compare just the model limits, material detail, drawing passes and pixels, run
+`python3 -B port/graphics/host/model_detail_test.py`.
+
 Most tests are 32-bit programs, so the Vulkan tests need a 32-bit Vulkan driver. Two steps need a 64-bit
 driver, the Vulkan validation layer check and the check for data races between threads.
 Tests on the host's Vulkan device normally look for `llvmpipe`. Set `HALO2_PORT_VULKAN_DEVICE` to

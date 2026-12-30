@@ -94,7 +94,7 @@ static int port_save_over_again(const struct port_file *file)
 	int e;
 	if (descriptor < 0)
 		return -1;
-	e = port_save_write_whole(descriptor, file->kept, file->kept_size);
+	e = port_write_whole(descriptor, file->kept, (size_t)file->kept_size);
 	if (!e)
 		return descriptor;
 	close(descriptor);

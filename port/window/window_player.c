@@ -191,15 +191,15 @@ static unsigned port_window_ask_fullscreen_key(void)
 }
 
 /* Whether the window may hold the mouse's pointer. A phone has none. */
+#ifdef __ANDROID__
+static int port_window_ask_capture(void) { return 0; }
+#else
 static int port_window_ask_capture(void)
 {
-#ifdef __ANDROID__
-	return 0;
-#else
 	const char *capture = port_window_setting("HALO2_PORT_WINDOW_CAPTURE");
 	return !(capture && strcmp(capture, "0") == 0);
-#endif
 }
+#endif
 
 void port_window_player_ask(void)
 {

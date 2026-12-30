@@ -75,6 +75,8 @@ def tile():
 
 SIZES = (16, 24, 32, 48, 64, 256)
 SUBROWS = 8                                     # rows looked at within one row of the image
+COLOR_PLANES = 1
+BITS_PER_PIXEL = 32
 
 
 def coverage(corners, size):
@@ -117,26 +119,49 @@ def image(size):
 def png(rows):
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    channel_bits, color_type_rgba = 8, 6
+    compression_deflate, filter_method, interlace_none = 0, 0, 0
+    header = struct.pack(">IIBBBBB", len(rows[0]), len(rows), channel_bits, color_type_rgba,
+                         compression_deflate, filter_method, interlace_none)
     data = b"".join(b"\0" + bytes(c for pixel in line for c in pixel) for line in rows)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", len(rows[0]), len(rows), 8, 6, 0, 0, 0)) + \
-        chunk(b"IDAT", zlib.compress(data, 9)) + chunk(b"IEND", b"")
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) +
+            chunk(b"IDAT", zlib.compress(data, 9)) + chunk(b"IEND", b""))
 
 
 def bitmap(rows):
-    """The older form, which Windows reads at every size: rows from the bottom up, then a mask that hides nothing."""
+    """Encode rows as a 32-bit BGRA Windows icon bitmap.
+
+    The 40-byte header counts both the bottom-up pixel rows and the rows of
+    the zeroed mask that hides nothing, so its height is twice the icon size.
+    """
     size = len(rows)
     pixels = b"".join(bytes((b, g, r, a)) for line in reversed(rows) for r, g, b, a in line)
-    mask = bytes((size + 31) // 32 * 4 * size)
-    return struct.pack("<IiiHHIIiiII", 40, size, 2 * size, 1, 32, 0, len(pixels) + len(mask), 0, 0, 0, 0) + pixels + mask
+    # The mask uses one bit per pixel. Round each row up to a whole number of four-byte words.
+    mask_alignment_bytes = 4
+    bits_per_word = 8 * mask_alignment_bytes
+    words_per_row = (size + bits_per_word - 1) // bits_per_word
+    mask = bytes(words_per_row * mask_alignment_bytes * size)
+
+    header_bytes, combined_height, uncompressed = 40, 2 * size, 0
+    x_pixels_per_meter, y_pixels_per_meter = 0, 0
+    palette_colors, important_colors = 0, 0
+    header = struct.pack("<IiiHHIIiiII", header_bytes, size, combined_height, COLOR_PLANES, BITS_PER_PIXEL,
+                         uncompressed, len(pixels) + len(mask), x_pixels_per_meter, y_pixels_per_meter,
+                         palette_colors, important_colors)
+    return header + pixels + mask
 
 
 def windows_icon():
     """The images for the program's resources and the list that names them: (list, [image, ...]).
     Image number 1 is the first. In the list a size of 256 is written as 0."""
     images = [bitmap(image(size)) if size < 256 else png(image(size)) for size in SIZES]
-    listed = b"".join(struct.pack("<BBBBHHIH", size % 256, size % 256, 0, 0, 1, 32, len(data), number)
+    reserved, icon_type, palette_colors = 0, 1, 0
+    header = struct.pack("<HHH", reserved, icon_type, len(images))
+    listed = b"".join(struct.pack("<BBBBHHIH", size % 256, size % 256, palette_colors, reserved,
+                                  COLOR_PLANES, BITS_PER_PIXEL, len(data), number)
                       for number, (size, data) in enumerate(zip(SIZES, images), 1))
-    return struct.pack("<HHH", 0, 1, len(images)) + listed, images
+    return header + listed, images
 
 
 # ---- the Android app's icon ----

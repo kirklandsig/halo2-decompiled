@@ -44,7 +44,7 @@ failure. You can call `port_status` and `port_last` at any time.
   loaded until another call to `port_stop` succeeds.
   Teardown discards unfinished save replacements after the workers leave.
 * `port_last(buffer, size)` copies the lines that stay however long the game goes on: where
-  the sound goes, one for each film and those on the player's map packs. Behind them comes the tail of the game's diagnostics,
+  the sound goes, one for each film and those on the player's map packs. Next comes the tail of the game's diagnostics,
   including a terminating zero if size permits. Use `PORT_LAST_BYTES` to get all
   that is kept.
 

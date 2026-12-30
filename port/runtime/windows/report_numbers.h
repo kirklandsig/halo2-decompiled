@@ -68,7 +68,7 @@ static size_t run_of(const port_wide *line, size_t length, size_t at, int (*in)(
 	return end - at;
 }
 
-static size_t spaces(const port_wide *line, size_t length, size_t at)
+static size_t skip_spaces(const port_wide *line, size_t length, size_t at)
 {
 	while (at < length && (line[at] == ' ' || line[at] == '\t'))
 		at++;
@@ -104,7 +104,7 @@ static size_t serial_words(const port_wide *line, size_t length, size_t at)
 		allows_space = 1;
 	}
 	i += i < length && (line[i] == '"' || line[i] == '\'');
-	after = spaces(line, length, i);
+	after = skip_spaces(line, length, i);
 	separator_start = after;
 	while (after < length && (line[after] == ':' || line[after] == '=' || line[after] == '#'))
 		after++;
@@ -115,7 +115,7 @@ static size_t serial_words(const port_wide *line, size_t length, size_t at)
 		else if (!allows_space || after == i)
 			return 0;
 	}
-	after = spaces(line, length, after);
+	after = skip_spaces(line, length, after);
 	after += after < length && (line[after] == '"' || line[after] == '\'' || line[after] == '(');
 	return after - at;
 }

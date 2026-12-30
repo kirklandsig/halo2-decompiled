@@ -67,6 +67,16 @@ extern byte g_lens_flare_depth_test_enabled;
 extern s_saved_lens_flare_list g_lens_flare_glow_list;
 extern s_placement_visible_cell g_placement_visible_cells[k_placement_visible_cell_limit];
 
+#if GAME_BUILD
+/* For a single view the port can use the drawing rules of two or four views.
+   Only the detail choice sees this count. The camera and viewport keep their full size. */
+#ifdef PORT_SPLIT_SCREEN_DETAIL
+extern "C" int __cdecl port_model_detail_views(int view_count) PORT_C_LABEL("port_model_detail_views");
+#else
+inline int port_model_detail_views(int view_count) { return view_count; }
+#endif
+#endif
+
 /* Sets rendering detail and enables or disables passes according to the number of views.
    Two to four views reduce object detail and disable shadows, the bloom mask, placements and the
    two extra passes around the lights. */

@@ -222,7 +222,7 @@ static void answer_close()
 
 static void mode_answer()
 {
-	window_test_clock_start();
+	window_test_clock_freeze();
 	struct port_window_status status;
 	host_handler before = host_signal(HOST_SIGINT, count_interrupt);
 	start_input();

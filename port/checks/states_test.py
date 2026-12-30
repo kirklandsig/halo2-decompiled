@@ -44,7 +44,7 @@ def both_builds(states, **given):
 
 
 def following(command, option):
-    """The word behind an option of a command."""
+    """The word after an option of a command."""
     return command[command.index(option) + 1]
 
 

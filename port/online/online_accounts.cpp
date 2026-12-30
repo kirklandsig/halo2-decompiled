@@ -152,7 +152,7 @@ HRESULT __stdcall XOnlineLogon(const XONLINE_USER *users, const DWORD *services,
    the service (online_logon_update_qos_probe 0x2bb04e), and
    player_slot_on_logon_update 0x24b869 runs sign_in_failed: the profile stays
    off the service.
-   "Connected" is never given, so everything behind online_logon_connected()
+   "Connected" is never given, so everything that requires online_logon_connected() to succeed
    stays as it is offline. No other task ever starts; any other handle gets the
    offline failure. */
 

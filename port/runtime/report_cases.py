@@ -276,7 +276,7 @@ LINUX_KEPT = ["port runtime: files: d:\\maps opened"]
 
 def cases(windows):
     """Return [(a log's line, what the report makes of it)] for one system, in the order they are written: the lines of NEVER, then
-    those that are kept. KEPT's last line comes after all others: the tests' logs end with it, and with no line end behind it."""
+    those that are kept. KEPT's last line comes after all others: the tests' logs end with it, and with no final newline."""
     kept = KEPT[:-1] + (WINDOWS_KEPT if windows else LINUX_KEPT) + KEPT[-1:]
     return [pair for kind in NEVER for pair in kind.lines + (kind.windows if windows else kind.linux)] + [(line, line) for line in kept]
 
@@ -308,7 +308,7 @@ def root_lines(root):
 
 
 def long_version(version):
-    """Return version with a person's name behind it that lies across the end of
+    """Return version followed by a person's name that spans the end of
     the 2000 bytes check-pc.sh reads of version.txt."""
     return version.ljust(1996) + "Quarrenby\n"
 

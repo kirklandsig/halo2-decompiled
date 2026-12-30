@@ -118,6 +118,10 @@ static void *lookup(void *handle, const char *name)
 	return dlsym(handle == RTLD_NEXT ? RTLD_DEFAULT : handle, name);
 }
 
+static void *import_address(const char *name)
+{
+	return !strcmp(name, "dlsym") ? (void *)lookup : dlsym(RTLD_DEFAULT, name);
+}
 #endif
 
 static void bind_name(const Elf64_Shdr *table, const Elf64_Rela *rel)
@@ -131,11 +135,7 @@ static void bind_name(const Elf64_Shdr *table, const Elf64_Rela *rel)
 		fail("bad import table");
 	symbol = symbols + ELF64_R_SYM(rel->r_info);
 	name = text_at(&sections[table->sh_link], symbol->st_name);
-#ifdef __ANDROID__
 	value = import_address(name);
-#else
-	value = !strcmp(name, "dlsym") ? (void *)lookup : dlsym(RTLD_DEFAULT, name);
-#endif
 	if (!value && ELF64_ST_BIND(symbol->st_info) != STB_WEAK)
 	{
 		fprintf(stderr, "port loader: missing %s\n", name);
@@ -366,6 +366,21 @@ static const Elf64_Shdr *prepare_image(void)
 }
 
 #ifdef PORT_APP
+#ifdef __ANDROID__
+static void report_load(void)
+{
+	__android_log_print(ANDROID_LOG_INFO, "halo2-port",
+		"port loader: app %p, low %#lx..%#lx, slide %#lx, %u imports\n",
+		port_image, base + slide, limit + slide, slide, imports);
+}
+#else
+static void report_load(void)
+{
+	fprintf(stderr, "port loader: app %p, low %#lx..%#lx, slide %#lx, %u imports\n",
+		port_image, base + slide, limit + slide, slide, imports);
+}
+#endif
+
 /* Load the game and return its entry point. Put the constructor array in
    *starts and its length in *count. The caller decides when to run the
    constructors. The addresses remain valid until port_unload.
@@ -377,13 +392,7 @@ port_entry port_load(port_init **starts, size_t *count)
 	const Elf64_Shdr *list = prepare_image();
 	*starts = low(list->sh_addr, list->sh_size);
 	*count = list->sh_size / sizeof(port_init);
-#ifdef __ANDROID__
-	__android_log_print(ANDROID_LOG_INFO, "halo2-port",
-		"port loader: app %p, low %#lx..%#lx, slide %#lx, %u imports\n",
-#else
-	fprintf(stderr, "port loader: app %p, low %#lx..%#lx, slide %#lx, %u imports\n",
-#endif
-		port_image, base + slide, limit + slide, slide, imports);
+	report_load();
 	return low(header->e_entry, 1);
 }
 

@@ -37,30 +37,34 @@ void sound_buffer_mix(LPDIRECTSOUNDBUFFER b, struct sound_mix *mix, unsigned fra
         return;
     }
     uint64_t end = b->samples.frames * frame_unit;
-    if (!mix && b->looping) {
+    /* The game keeps impulse loops playing at silence. Until the first
+       audible send there is no gain to glide from (sound_route_paths).
+       Filters and wall losses still need their history, even in silence. */
+    if (b->looping && (!mix || (b->voice.volume <= sound_silent && !b->glide.known &&
+                                !b->voice.filter.dwMode && !b->spatial.environment_set))) {
         b->player.phase = (b->player.phase + frames * b->player.step) % end;
         return;
     }
     struct sound_pair samples[sound_block_frames];
-    unsigned count = 0, available = frames;
-    while (b->playing && frames) {
-        unsigned used = sound_mix_span(&b->format, &b->player, &b->samples, b->looping ? &b->samples : NULL,
-                                       mix ? samples + count : NULL, frames);
-        count += used;
+    unsigned count = 0;
+    if (b->playing) {
+        if (b->looping && b->player.phase == end) /* a seek to the end */
+            b->player.phase = 0;
+        count = sound_mix_span(&b->format, &b->player, &b->samples, b->looping ? &b->samples : NULL,
+                               mix ? samples : NULL, frames);
         if (b->player.phase >= end) {
-            if (!b->looping) {
+            if (b->looping)
+                b->player.phase %= end;
+            else {
                 b->player.phase = end;
                 b->playing = 0;
-                break;
             }
-            b->player.phase %= end;
         }
-        frames -= used;
     }
     if (mix) {
-        if (count < available && (b->voice.filter.dwMode || b->spatial.environment_set)) {
-            memset(samples + count, 0, (available - count) * sizeof(*samples));
-            count = available;
+        if (count < frames && (b->voice.filter.dwMode || b->spatial.environment_set)) {
+            memset(samples + count, 0, (frames - count) * sizeof(*samples));
+            count = frames;
         }
         unsigned channels = b->format.wave.nChannels;
         sound_filter_apply(&b->filter, &b->voice.filter, channels, 0, samples, count);

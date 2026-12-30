@@ -4,6 +4,10 @@
         android:layout_width="match_parent" android:layout_height="wrap_content">
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:paddingBottom="16dp" android:text="@string/settings_about" />
+        <CheckBox android:id="@+id/system_link" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="@string/system_link" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingBottom="16dp" android:text="@string/system_link_about" />
         <CheckBox android:id="@+id/wide_picture" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:text="@string/wide_picture" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -30,6 +34,10 @@
             <RadioButton android:id="@+id/shading_exact" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:text="@string/shading_exact" />
         </RadioGroup>
+        <CheckBox android:id="@+id/simpler_models" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="@string/simpler_models" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingBottom="16dp" android:text="@string/simpler_models_about" />
         <CheckBox android:id="@+id/second_core" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:text="@string/second_core" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"

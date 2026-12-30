@@ -645,17 +645,21 @@ int PORT_HOST_CALL port_gamepad_seat(int port)
 	return seat;
 }
 
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
 int PORT_HOST_CALL port_gamepad_tilt(int seat, int may_turn, int zoomed, float *right, float *down)
 {
 	*right = *down = 0;
-#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
 	extern int port_android_tilt(int may_turn, int zoomed, float *right, float *down);
 	return seat == port_gamepad_seat(0) && port_android_tilt(may_turn, zoomed, right, down);
+}
 #else
+int PORT_HOST_CALL port_gamepad_tilt(int seat, int may_turn, int zoomed, float *right, float *down)
+{
+	*right = *down = 0;
 	(void)seat, (void)may_turn, (void)zoomed;
 	return 0;
-#endif
 }
+#endif
 
 /* the ports of a mask as the game knows them; lock held */
 static DWORD port_input_seats_of(DWORD ports)
@@ -753,6 +757,24 @@ static void port_input_take_seat(void)
 
 /* ---- the game's side ---- */
 
+/* Android and the Mac poll for changes here. The PC backends report
+   changes without a poll from the game. */
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+extern void port_android_pads(void);
+extern void port_android_changes(void);
+static void port_input_start(void) { port_android_pads(); }
+static void port_input_poll(void) { port_android_changes(); }
+#elif defined(_WIN32)
+static void port_input_start(void) { port_windows_gamepads_start(); }
+static void port_input_poll(void) {}
+#elif defined(__APPLE__)
+static void port_input_start(void) { port_evdev_start(); }
+static void port_input_poll(void) { port_mac_gamepads_poll(); }
+#else
+static void port_input_start(void) { port_evdev_start(); }
+static void port_input_poll(void) {}
+#endif
+
 /* Starts the gamepad script or the host's gamepad backend.
    A script chooses its own ports. Otherwise the Android, Windows, Linux
    or Mac backend finds the gamepads. The Mac supplies its own
@@ -776,14 +798,7 @@ void WINAPI port_XInitDevices(DWORD count, XDEVICE_PREALLOC_TYPE *types)
 		pthread_mutex_unlock(&port_input_lock);
 		return;
 	}
-#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
-	extern void port_android_pads(void);
-	port_android_pads();
-#elif defined(_WIN32)
-	port_windows_gamepads_start();
-#else
-	port_evdev_start();
-#endif
+	port_input_start();
 }
 
 PORT_EXPORT(XGetDeviceChanges, "_XGetDeviceChanges@12");
@@ -794,13 +809,7 @@ BOOL WINAPI port_XGetDeviceChanges(struct port_xdevice_type *type, DWORD *insert
 	*removals = 0;
 	if (type != &port_xdevice_gamepad)
 		return FALSE;
-#ifdef __APPLE__
-	port_mac_gamepads_poll();
-#endif
-#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
-	extern void port_android_changes(void);
-	port_android_changes();
-#endif
+	port_input_poll();
 	pthread_mutex_lock(&port_input_lock);
 	*insertions = port_input_seats_of(port_gamepad_insertions);
 	*removals = port_input_seats_of(port_gamepad_removals);
@@ -935,6 +944,19 @@ DWORD WINAPI port_XInputGetState(HANDLE device, XINPUT_STATE *state)
 	return result;
 }
 
+/* Android needs the new speeds at once. Call the backend outside the lock. */
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+static void port_input_unlock_rumble(void)
+{
+	void (PORT_HOST_CALL *send)(void) = port_gamepad_send_rumble;
+	pthread_mutex_unlock(&port_input_lock);
+	if (send)
+		send();
+}
+#else
+static void port_input_unlock_rumble(void) { pthread_mutex_unlock(&port_input_lock); }
+#endif
+
 PORT_EXPORT(XInputSetState, "_XInputSetState@8");
 void WINAPI port_XInputSetState(HANDLE device, XINPUT_FEEDBACK *feedback)
 {
@@ -949,13 +971,6 @@ void WINAPI port_XInputSetState(HANDLE device, XINPUT_FEEDBACK *feedback)
 		port_gamepads[port].rumble_left = feedback->Rumble.wLeftMotorSpeed;
 		port_gamepads[port].rumble_right = feedback->Rumble.wRightMotorSpeed;
 	}
-#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
-	void (PORT_HOST_CALL *send)(void) = port_gamepad_send_rumble;
-	pthread_mutex_unlock(&port_input_lock);
-	if (send)
-		send();
-#else
-	pthread_mutex_unlock(&port_input_lock);
-#endif
+	port_input_unlock_rumble();
 	feedback->Header.dwStatus = ERROR_SUCCESS;
 }

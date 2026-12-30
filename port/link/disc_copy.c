@@ -213,15 +213,17 @@ static int make_folder(const char *path)
 	return mkdir(path, 0777) == 0 || (stat(path, &status) == 0 && S_ISDIR(status.st_mode)) ? 0 : -1;
 }
 
+#ifdef _WIN32
+static int folder_separator(const char *at) { return (*at == '/' || *at == '\\') && at[-1] != ':'; }
+#else
+static int folder_separator(const char *at) { return *at == '/'; }
+#endif
+
 int port_disc_folders(char *path)
 {
 	char *at;
 	for (at = path + 1; *at; at++)
-#ifdef _WIN32
-		if ((*at == '/' || *at == '\\') && at[-1] != ':')
-#else
-		if (*at == '/')
-#endif
+		if (folder_separator(at))
 		{
 			char was = *at;
 			*at = 0;

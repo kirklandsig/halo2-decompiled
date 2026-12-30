@@ -153,6 +153,21 @@ int PORT_VK_CLOCK(clockid_t which, struct timespec *out);
 #define PORT_VK_CLOCK clock_gettime
 #endif
 static int port_vk_trying;               /* a start on one card of several: not said yet */
+#ifdef __ANDROID__
+static void port_vk_report_failure(const char *what)
+{
+	fprintf(stderr, "graphics: drawing in software: %s\n", what);
+}
+#else
+static void port_vk_report_failure(const char *what)
+{
+	fprintf(stderr, "graphics: Vulkan backend off, the processor draws from here on, which is slow: %s. %s\n", what,
+		strstr(what, "HALO2_PORT_VULKAN_DEVICE") ? "Take that setting out, and the game chooses a card" :
+		"Install the graphics card's current driver (on Linux its 32-bit part too); check-pc, beside the program, says "
+		"what is missing");
+}
+#endif
+
 /* Turns off the Vulkan backend, saves the reason and returns 0.
    The software path takes over. The images stay as they are and
    nothing reads them again. Report the failure once, unless startup
@@ -162,14 +177,7 @@ static int port_vulkan_fail(char const *what)
 {
 	port_vk_shapes_no_more();
 	if (!port_vk_lost && !port_vk_trying)
-#ifdef __ANDROID__
-		fprintf(stderr, "graphics: drawing in software: %s\n", what);
-#else
-		fprintf(stderr, "graphics: Vulkan backend off, the processor draws from here on, which is slow: %s. %s\n", what,
-			strstr(what, "HALO2_PORT_VULKAN_DEVICE") ? "Take that setting out, and the game chooses a card" :
-			"Install the graphics card's current driver (on Linux its 32-bit part too); check-pc, beside the program, says "
-			"what is missing");
-#endif
+		port_vk_report_failure(what);
 	port_vk_why = what;
 	port_vulkan_state = -1;
 	return 0;

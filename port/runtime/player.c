@@ -592,8 +592,18 @@ static void port_player_say(const char *prefix, const char *text, int ends)
 /* what a player can do about a window that does not open */
 #ifdef _WIN32
 #define PORT_NO_WINDOW_HELP "Restart the PC and try again; check-pc.exe, beside the game, says what the game lacks on this PC."
+int PORT_HOST_CALL port_host_player_unread(void) { return 0; }
+static void port_player_without_window(const char *why)
+{
+	char text[640];
+	snprintf(text, sizeof(text), "the game's window could not be opened. The reason: %s. The game runs on without one: "
+		"close its text window to end it.", why);
+	port_player_say("port runtime: ", text, 0);
+}
 #else
 #define PORT_NO_WINDOW_HELP "check-pc.sh, beside the game, says what the game lacks on this PC."
+int PORT_HOST_CALL port_host_player_unread(void) { return port_log_own(); }
+static void port_player_without_window(const char *why) { (void)why; }
 #endif
 
 void PORT_HOST_CALL port_host_player_no_window(const char *why)
@@ -601,32 +611,18 @@ void PORT_HOST_CALL port_host_player_no_window(const char *why)
 	const char *setting = port_setting("HALO2_PORT_WINDOW_NEEDED");
 	const int ends = setting ? strcmp(setting, "0") != 0 : port_host_player_unread();
 	char text[640];
-	if (ends)
-		snprintf(text, sizeof(text), "the game's window could not be opened, so the game has ended. The reason: %s. "
-			PORT_NO_WINDOW_HELP, why);
-	else
-#ifdef _WIN32
-		snprintf(text, sizeof(text), "the game's window could not be opened. The reason: %s. The game runs on without one: "
-			"close its text window to end it.", why);
-#else
-		return; /* the game goes on without a message window */
-#endif
-	port_player_say("port runtime: ", text, ends);
 	if (!ends)
+	{
+		port_player_without_window(why);
 		return;
+	}
+	snprintf(text, sizeof(text), "the game's window could not be opened, so the game has ended. The reason: %s. "
+			PORT_NO_WINDOW_HELP, why);
+	port_player_say("port runtime: ", text, 1);
 	/* the first frame: nothing of the game's is half written yet, and its
 	   threads go on until the end, so no exit-time function runs */
 	fflush(NULL);
 	_exit(PORT_NO_WINDOW_STATUS);
-}
-
-int PORT_HOST_CALL port_host_player_unread(void)
-{
-#ifdef _WIN32
-	return 0;
-#else
-	return port_log_own();
-#endif
 }
 
 void PORT_HOST_CALL port_host_player_say(const char *prefix, const char *text)

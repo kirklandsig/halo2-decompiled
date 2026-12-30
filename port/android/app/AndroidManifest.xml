@@ -1,7 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="io.github.kirklandsig.halo2port" android:versionCode="25">
+    package="io.github.kirklandsig.halo2port" android:versionCode="26">
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- System Link uses local UDP. Android 16's extra local network check is opt-in.
+         We neither scan for networks nor start a hotspot (Nearby devices on Android 13 and later). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />

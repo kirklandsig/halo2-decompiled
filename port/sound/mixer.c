@@ -11,6 +11,7 @@
    resampling. */
 #define _GNU_SOURCE
 #include "state.h"
+#include "lanes.h"
 #include "music.h"
 #include "urgent.h"
 #include "voice_source.h"
@@ -208,41 +209,74 @@ DWORD sound_cursor(const struct sound_format *format, uint64_t phase, const stru
    for a block and reads again on the way. */
 enum { source_chunk = 512 };
 
-/* The source frames from FIRST (always inside the span) up to LAST, or
-   source_chunk + 1 of them if fewer. LAST may be the frame after the
-   span's last: that one is the next span's first, or with no next span
-   the last frame again. */
+/* Read through LAST, at most one chunk and its interpolation sample.
+   For a loop FIRST and LAST count on past the end. Read the rest of
+   this turn and enough of the next to have one whole turn in hand.
+   A very short loop can fill the rest of the chunk by copying it. */
 static void source_frames(const struct sound_format *format, struct sound_player *player,
                           const struct sound_span *span, const struct sound_span *next,
                           uint64_t first, uint64_t last, int16_t (*out)[2])
 {
     unsigned count = last - first < source_chunk ? (unsigned)(last - first) + 1 : source_chunk + 1;
+    if (first >= span->frames)
+        first %= span->frames;
     uint64_t inside = span->frames - first;
     unsigned own = inside < count ? (unsigned)inside : count;
     sound_samples(format, span, first, own, &player->block, out);
-    for (unsigned j = own; j < count; ++j) {
-        if (next && next->frames)
-            sound_sample(format, next, 0, &player->block, out[j]);
-        else
-            memcpy(out[j], out[j - 1], sizeof(out[j]));
+    if (own == count)
+        return;
+    if (next == span) {
+        unsigned more = count - own;
+        if (more > first)
+            more = (unsigned)first;
+        if (more)
+            sound_samples(format, span, 0, more, &player->block, out + own);
+        for (unsigned filled = own + more; filled < count; ) {
+            unsigned copy = count - filled < filled ? count - filled : filled;
+            memcpy(out + filled, out, copy * sizeof(*out));
+            filled += copy;
+        }
+    } else if (next && next->frames) {
+        sound_sample(format, next, 0, &player->block, out[own]);
+    } else {
+        memcpy(out[own], out[own - 1], sizeof(*out));
     }
+}
+
+/* Read the two adjacent stereo frames together. Widen before
+   subtracting (the difference can be 65535). Subtract as integers
+   so equal samples give +0 even when rounding down. */
+static inline lanes interpolate(const int16_t source[][2], unsigned fraction)
+{
+    typedef int16_t samples4 __attribute__((vector_size(8)));
+    typedef int integers4 __attribute__((vector_size(16)));
+    typedef int integers2 __attribute__((vector_size(8)));
+    samples4 pair;
+    memcpy(&pair, source, sizeof(pair));
+    integers4 both = __builtin_convertvector(pair, integers4);
+    integers2 first = {both[0], both[1]}, second = {both[2], both[3]};
+    lanes start = __builtin_convertvector(first, lanes);
+    lanes change = __builtin_convertvector(second - first, lanes);
+    double t = (double)(int)fraction / frame_unit;
+    return start + change * t;
 }
 
 /* Renders at most FRAMES output frames of the span into SAMPLES (NULL: only
    the player moves on) and gives how many there were before the span ended.
    NEXT is what plays after it, the next packet or the same span for a loop:
-   the last line goes to its first frame. With none the last sample is held
-   until its end. */
+   the last line goes to its first frame. A loop plays all FRAMES and
+   leaves wrapping the final phase to the caller. With no next span the
+   last sample is held until its end. */
 unsigned sound_mix_span(const struct sound_format *format, struct sound_player *player,
                         const struct sound_span *span, const struct sound_span *next,
                         struct sound_pair *samples, unsigned frames)
 {
     uint64_t end = span->frames * frame_unit;
-    if (player->phase >= end)
+    if (!frames || player->phase >= end)
         return 0;
-    uint64_t remaining = 1 + (end - player->phase - 1) / player->step;
-    if (remaining < frames)
-        frames = (unsigned)remaining;
+    /* Only a short packet or a non-looping buffer needs the division. */
+    if (next != span && player->phase + (frames - 1) * player->step >= end)
+        frames = (unsigned)(1 + (end - player->phase - 1) / player->step);
     if (samples) {
         /* Read a chunk of source frames ahead and refill it when K reaches
            its end. A fast voice may need several chunks for one output block.
@@ -274,12 +308,7 @@ unsigned sound_mix_span(const struct sound_format *format, struct sound_player *
                     k = 0;
                     source_frames(format, player, span, next, base, last, source);
                 }
-                const int16_t *a = source[k], *b = source[k + 1];
-                double left = a[0], right = a[1];
-                double t = (double)(int)fraction / frame_unit;
-                left += (b[0] - a[0]) * t;
-                right += (b[1] - a[1]) * t;
-                samples[i] = (struct sound_pair){left, right};
+                lanes_to(&samples[i], interpolate(source + k, fraction));
                 fraction += part;
                 unsigned carry = fraction >= frame_unit;
                 fraction -= carry ? frame_unit : 0;

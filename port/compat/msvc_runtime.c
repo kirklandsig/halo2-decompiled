@@ -61,21 +61,14 @@ extern int port_host_path(const char *console_path, char *host_path, size_t size
 #ifndef __ELF__
 /* The Windows runtime handles long paths through its wide file calls. */
 extern FILE *port_host_fopen(const char *path, const char *mode) __attribute__((weak));
-#endif
 
-FILE *port_fopen(const char *name, const char *mode)
+static FILE *port_open_file(const char *name, const char *mode)
 {
-	char host_path[4096];
-	if (port_host_path) {
-		if (port_host_path(name, host_path, sizeof(host_path)) != 0)
-			return NULL;
-		name = host_path;
-	}
-#ifndef __ELF__
-	if (port_host_fopen)
-		return port_host_fopen(name, mode);
-#endif
-#if defined(__aarch64__) && !defined(__APPLE__) && !defined(PORT_APP)
+	return port_host_fopen ? port_host_fopen(name, mode) : fopen(name, mode);
+}
+#elif defined(__aarch64__) && !defined(__APPLE__) && !defined(PORT_APP)
+static FILE *port_open_file(const char *name, const char *mode)
+{
 	/* The standalone ARM64 game stores the FILE pointer in four bytes.
 	   Reject pointers that would lose their high bits. The app and the Mac
 	   use four-byte handles instead. */
@@ -86,9 +79,23 @@ FILE *port_fopen(const char *name, const char *mode)
 		return NULL;
 	}
 	return file;
+}
 #else
+static FILE *port_open_file(const char *name, const char *mode)
+{
 	return fopen(name, mode);
+}
 #endif
+
+FILE *port_fopen(const char *name, const char *mode)
+{
+	char host_path[4096];
+	if (port_host_path) {
+		if (port_host_path(name, host_path, sizeof(host_path)) != 0)
+			return NULL;
+		name = host_path;
+	}
+	return port_open_file(name, mode);
 }
 
 #ifdef __aarch64__
@@ -181,20 +188,17 @@ unsigned long long __attribute__((stdcall)) port_aullrem(unsigned long long divi
 }
 #endif
 
-/* Windows C libraries spell stderr differently. Both accept handle 2. */
-#if !defined(__ELF__)
-int _write(int handle, const void *data, unsigned int count);
-#endif
-
+#if defined(__ELF__)
 static void port_tell(const char *message)
 {
-#if defined(__ELF__)
 	fputs(message, stderr);
 	fflush(stderr);
-#else
-	_write(2, message, (unsigned int)strlen(message));
-#endif
 }
+#else
+/* Windows C libraries spell stderr differently. Both accept handle 2. */
+int _write(int handle, const void *data, unsigned int count);
+static void port_tell(const char *message) { _write(2, message, (unsigned int)strlen(message)); }
+#endif
 
 static void port_stop(const char *message)
 {

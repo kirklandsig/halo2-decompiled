@@ -18,6 +18,8 @@ The library finds room below 4 GB for the game's memory.
 
 The app reads the player's disc image in place or copies the game's files. It gives Vulkan a surface to draw on,
 draws the touch controls over the picture and reads the gamepads and, if the player asks, the gyroscope.
+[System Link](docs/playing.md#system-link-in-your-wi-fi) starts off. Only with the switch on does the game
+use local Wi-Fi or a hotspot. The app sends no reports by itself.
 It pauses the game when the app goes to the background and keeps a report of the last run that the player can share.
 
 ## Build
@@ -45,6 +47,7 @@ To keep the release on your phone, [give your build its own package](docs/buildi
 | `app/java/ButtonChoice.java`, `ConsoleButton.java`, `ButtonsPage.java` | which button of a controller stands for which of the console's, and the page where the player chooses |
 | `app/java/Tilt.java`, `host/tilt.c`, `tilt.h` | aiming by tilting the phone: the gyroscope, and the turn on its way into the game ([how](docs/app_calls.md#the-phones-turn)) |
 | `app/java/SettingsPage.java`, `app/java/*Choice.java` | [how to add a setting](#adding-a-setting) and how the game or the controls get it |
+| [SystemLink.java](app/java/SystemLink.java) | the Wi-Fi multicast lock and the hint when there is no Wi-Fi. [How the game finds other players](docs/app_calls.md#system-link) |
 | `app/java/Sound.java` | audio focus, headphones pulled out |
 | `app/java/Report.java`, `LastRun.java` | the report of the last run |
 | `app/driver.c`, `host/requirements.h` | the check of the phone's graphics driver |
@@ -113,7 +116,7 @@ give it a control on the app's **Settings** page. Follow [Wide picture](docs/pla
    overriding the file. Add any new choice class to `choices` in [run.sh](app/test/run.sh).
 
 [Main](app/java/Main.java) sends the pairs to [Play](app/java/Play.java).
-[Bridge.start](app/java/Bridge.java) adds three pairs. [bridge.c](app/bridge.c) accepts **16 pairs total**
+[Bridge.start](app/java/Bridge.java) adds three pairs including the System Link switch. [bridge.c](app/bridge.c) accepts **16 pairs total**
 and passes them to [`port_start`](docs/app_calls.md#the-files-the-game-gets). Count the language and the
 extra pair for a disc image too. Too many pairs prevent the game from starting.
 
@@ -140,6 +143,8 @@ Keep `app/` in the source tree. Its tests also read files in `port/graphics` and
 Run these from the repository root. The first checks the package builder with Python 3 alone.
 The second needs Python 3, clang and [JDK 21](docs/building.md#the-library) with `JAVA_HOME` exported.
 It checks the manifest, window color, heap loan, saved reports and bridge with a stand-in game.
+It checks the Wi-Fi lock and the Android host's socket calls on Linux. The radio, interfaces, sockets
+and clock are stand-ins. Look for `PASS no sockets` and `PASS a long loss drops the link`.
 It also tests saved layouts on other screens, simultaneous fingers and drags at 30 and 60 reads per second.
 Look for `PASS 8 screen sizes` and `PASS all controls together`.
 
@@ -210,12 +215,55 @@ for touch feel, the gyroscope, the system linker, runtime address layout, page p
 graphics driver and display, film sync, sound routing, real controllers,
 backgrounding and sustained level play.
 
+### A System Link match in two Android emulators
+
+Use [Android Emulator 36.5 or later](https://developer.android.com/studio/run/emulator-networking-interconnect)
+with its shared virtual Wi-Fi. On an ARM64 host prepare two different ARM64 virtual phones named
+`LinkA` and `LinkB`, each with Android 15, Vulkan and room for your copy of the game and its working maps.
+Use one APK from [the Android build](docs/building.md#build-and-install-the-app) for both.
+Set `APK` to its path and `ISO` to your disc image. Run in a shell with `ANDROID_HOME` set.
+
+    emulator="$ANDROID_HOME/emulator/emulator"
+    adb="$ANDROID_HOME/platform-tools/adb"
+    "$emulator" -avd LinkA -port 5554 -no-snapshot &
+    "$emulator" -avd LinkB -port 5556 -no-snapshot &
+    for device in emulator-5554 emulator-5556
+    do
+        "$adb" -s "$device" wait-for-device
+        until [ "$("$adb" -s "$device" shell getprop sys.boot_completed | tr -d '\r')" = 1 ]
+        do
+            sleep 2
+        done
+        "$adb" -s "$device" shell ip -4 addr show wlan0
+        "$adb" -s "$device" install -r "$APK"
+        "$adb" -s "$device" push "$ISO" /sdcard/Download/game.iso
+        "$adb" -s "$device" shell am start -n io.github.kirklandsig.halo2port/.Main
+    done
+
+Check for two different IPv4 addresses with the same broadcast address. In each window choose
+**Choose disc image**, then **Download** and **game.iso**. Follow [Two phones](docs/playing.md#system-link-in-your-wi-fi).
+Create the game on LinkA and join on LinkB. Start the countdown, move both players and compare scores at the end.
+Swap hosts and repeat. Each window runs its own copy of the APK's `libgame.so`.
+
+During a match try Home for two seconds on LinkB and come back. Try a longer absence too.
+To drop Wi-Fi, then restore it, run the following. After a long loss try joining again.
+
+    "$adb" -s emulator-5556 shell svc wifi disable
+    sleep 15
+    "$adb" -s emulator-5556 shell svc wifi enable
+
+A virtual network cannot establish whether a phone's radio passes discovery broadcasts, how its hotspot
+is named or whether it separates players. Try two phones on a router and then on each other's hotspots,
+with mobile data still on. Check discovery on Android 11 through 16, a new address after reconnecting,
+a call or a locked screen during play, and a second game after **End game**. Try a PC as well and record
+both builds. A mixed match has yet to be tried.
+
 ## Where the rest is
 
 | Page | What it has |
 | --- | --- |
 | [Playing on a phone](docs/playing.md) | [Play from a disc image](docs/playing.md#play-from-a-disc-image), [Put the files on the phone](docs/playing.md#put-the-files-on-the-phone), [Add map packs](docs/playing.md#add-map-packs), [Play](docs/playing.md#play), [Share a report](docs/playing.md#share-a-report) |
-| [Settings](docs/playing.md#settings) | [The wide picture](docs/playing.md#the-wide-picture), [Stretch over the whole screen](docs/playing.md#stretch-over-the-whole-screen), [The game's language](docs/playing.md#the-games-language), [How the game draws](docs/playing.md#how-the-game-draws), [A second processor core](docs/playing.md#a-second-processor-core-for-the-drawing) |
+| [Settings](docs/playing.md#settings) | [System Link in your Wi-Fi](docs/playing.md#system-link-in-your-wi-fi), [The wide picture](docs/playing.md#the-wide-picture), [Stretch over the whole screen](docs/playing.md#stretch-over-the-whole-screen), [The game's language](docs/playing.md#the-games-language), [How the game draws](docs/playing.md#how-the-game-draws), [Simpler models](docs/playing.md#simpler-models), [A second processor core](docs/playing.md#a-second-processor-core-for-the-drawing) |
 | Controls | [The controller's buttons](docs/playing.md#the-controllers-buttons), [The controller in the game's pictures](docs/playing.md#the-controller-in-the-games-pictures), [Arrange the touch buttons](docs/playing.md#arrange-the-touch-buttons), [Tap to crouch](docs/playing.md#tap-to-crouch), [Double tap](docs/playing.md#double-tap), [Look around by touch](docs/playing.md#look-around-by-touch), [Aim by tilting the phone](docs/playing.md#aim-by-tilting-the-phone) |
 | [Building the app](docs/building.md) | [Build and install the app](docs/building.md#build-and-install-the-app), [Music and films](docs/building.md#music-and-films) |
 | [The Java heap](docs/java_heap.md) | which parts of Android's Java runtime may lend the game its addresses, and what guards a run |

@@ -70,7 +70,7 @@ bool zlib_block_compress(const byte *source, dword source_size, byte *destinatio
 }
 
 /* Takes a block out of its heap's list without the heap's own function (loop_free), as the game's files of messages and of
-   objects do in their own lines. "bytes" is the block's data, behind its header */
+   objects do in their own lines. "bytes" is the block's data, after its header */
 static void block_taken_out(s_loop_allocator *loop, void *bytes)
 {
 	s_loop_block *block = (s_loop_block *)bytes - 1;

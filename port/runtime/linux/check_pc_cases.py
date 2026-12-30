@@ -35,7 +35,7 @@ AUR = ("\n\nMissing too, and not in pacman's lists: these are in the AUR, the pa
 DEBIAN = "    sudo dpkg --add-architecture i386\n    sudo apt update\n    sudo apt install "
 
 # OWN_KEYS: the keys of a pad that numbers its buttons in a way of its own. PAD_LINE: the beginning of a line for it in a library's
-# list of gamepads. \x00 is a byte of its own. The digits behind it are the pad's bus (3), maker (0x1234), model (0x5678) and
+# list of gamepads. \x00 is a byte of its own. The digits after it are the pad's bus (3), maker (0x1234), model (0x5678) and
 # version (0x0111), each with its low byte first: the numbers make_gamepads gives a pad.
 OWN_KEYS = "fff00000000 0 0 0 0"
 PAD_LINE = b"\x0003000000341200007856000011010000,A Pad,a:b1,\0"

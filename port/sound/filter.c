@@ -2,6 +2,7 @@
    sound_filter_apply runs one or two biquads, filters that keep the last
    two input and output samples. distortion.c uses the peaking one too. */
 #include "state.h"
+#include "lanes.h"
 #include <math.h>
 
 static const double pi = 3.14159265358979323846;
@@ -162,12 +163,32 @@ void sound_biquad_settle(struct sound_biquad *s)
 static void run(struct sound_filter *f, struct sound_pair *samples, unsigned frames)
 {
     for (unsigned stage = 0; stage < f->stages; ++stage) {
+        /* sound_biquad_step on both channels together. Keep the four
+           delays in registers until the end of this stage. */
+        struct sound_biquad *left = &f->section[0][stage], *right = &f->section[1][stage];
+        lanes b0 = {left->b0, right->b0}, b1 = {left->b1, right->b1}, b2 = {left->b2, right->b2};
+        lanes a1 = {left->a1, right->a1}, a2 = {left->a2, right->a2};
+        lanes x1 = {left->x1, right->x1}, x2 = {left->x2, right->x2};
+        lanes y1 = {left->y1, right->y1}, y2 = {left->y2, right->y2};
         for (unsigned i = 0; i < frames; ++i) {
-            samples[i].left = sound_biquad_step(&f->section[0][stage], samples[i].left);
-            samples[i].right = sound_biquad_step(&f->section[1][stage], samples[i].right);
+            lanes x = lanes_from(&samples[i]);
+            lanes y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+            x2 = x1;
+            x1 = x;
+            y2 = y1;
+            y1 = y;
+            lanes_to(&samples[i], y);
         }
-        sound_biquad_settle(&f->section[0][stage]);
-        sound_biquad_settle(&f->section[1][stage]);
+        left->x1 = x1[0];
+        left->x2 = x2[0];
+        left->y1 = y1[0];
+        left->y2 = y2[0];
+        right->x1 = x1[1];
+        right->x2 = x2[1];
+        right->y1 = y1[1];
+        right->y2 = y2[1];
+        sound_biquad_settle(left);
+        sound_biquad_settle(right);
     }
 }
 

@@ -56,12 +56,11 @@ NAME = re.compile(BEGINNINGS + r"[A-Z0-9_]*[A-Z0-9]")
 # names for one test program each, explained where they are used
 TESTS_OWN = ("HALO2_PORT_TEST_",)
 # all a player's settings file may have: the player's files, a window or the full screen, the wide picture (a setting of
-# the console's own), how the picture lies in the window, full detail in split screen, which card, sound device,
-# gamepad and network, the mouse, the keys, aiming by
-# tilting a phone, how many play a campaign on one screen, the log. Whatever else changes the picture, the sound or the
-# play is not among them
+# the console's own), how the picture lies in the window, full detail in split screen, simpler models for one player,
+# which card, sound device, gamepad and network, the mouse, the keys, aiming by tilting a phone, how many play a
+# campaign on one screen, the log. Whatever else changes the picture, the sound or the play is not among them
 PLAYERS = {"HALO2_PORT_" + name for name in (
-    "DRIVE_D COPY_IMAGE CONTENT XBE ROOT DRIVE_U DRIVE_Z WINDOW_FULLSCREEN WIDESCREEN WINDOW_FIT SPLIT_SCREEN_DETAIL "
+    "DRIVE_D COPY_IMAGE CONTENT XBE ROOT DRIVE_U DRIVE_Z WINDOW_FULLSCREEN WIDESCREEN WINDOW_FIT SPLIT_SCREEN_DETAIL MODEL_DETAIL "
     "GRAPHICS VULKAN_DEVICE VULKAN_LIGHT SOUND_OUTPUT SOUND_ALSA_DEVICE WINDOW_MOUSE WINDOW_MOUSE_AIM WINDOW_FULLSCREEN_KEY WINDOW_MAP "
     "WINDOW_MAP_FILE WINDOW_MENU_MAP WINDOW_PLAYER GAMEPADS GAMEPAD_SWAP_XY GAMEPAD_KIND GAMEPAD_MAP GAMEPAD_MAP_FILE TILT_AIM "
     "TILT_AIM_SPEED TILT_AIM_INVERT_HORIZONTAL TILT_AIM_INVERT_VERTICAL CAMPAIGN_PLAYERS LOG LOG_MB").split()} | {
@@ -273,7 +272,7 @@ def own_check():
 
     def of(row, name, readme="", other=None, **more_of):
         """the first five words of each line that faults() gives for a made-up tree. ROW: the name in its table; NAME: the
-        one its code reads, both without HALO2_PORT_; README: what the page has behind its two tables; OTHER: the groups
+        one its code reads, both without HALO2_PORT_; README: what the page has after its two tables; OTHER: the groups
         the page's tables are made from, where they are not the tree's own; MORE_OF goes to groups_of"""
         groups = groups_of(row, **more_of)
         text = "".join("%s\nwords\n\n%s\nmore\n" % (heading, readme_table(other or groups, own)) for heading, own in TABLES) + "## Next\n"
@@ -296,7 +295,7 @@ def own_check():
         ("a player's setting whose values the game's reader does not know",
          names(of("DRIVE_Z", "DRIVE_Z", takes="1..", kind="GROUP")) == ["HALO2_PORT_DRIVE_Z"] * 2),
         ("a variable in the player's file", names(of("B", "B", kind="GROUP")) == ["HALO2_PORT_B"]),
-        ("a player's group behind the others", of("B", "B", first='GROUP_VARIABLES("f", "x")\n') == ["the groups of the player's"]),
+        ("a player's group after the others", of("B", "B", first='GROUP_VARIABLES("f", "x")\n') == ["the groups of the player's"]),
         ("a page with other tables", of("B", "B", other=groups_of("B", usual="0")) == ["the table under \"Variables for"] and
          of("B", "B", other=settings.table('GROUP("g", "x")\nGROUP_VARIABLES("h", "x")\nROW("words")\nSETTING("HALO2_PORT_B", "0|1", "1")\n')) ==
          ["the table under \"The player's"])) if not good]
@@ -455,6 +454,9 @@ def cases():
     ranges, range_values, past = range_lines(groups)
     return [
         Case("lines as a player writes them", MIXED.encode(), MIXED_WANT),
+        Case("simpler models for one player", b"HALO2_PORT_MODEL_DETAIL = three\n", {"HALO2_PORT_MODEL_DETAIL": "three"}),
+        Case("the four-player look", b"HALO2_PORT_MODEL_DETAIL = four\n", {"HALO2_PORT_MODEL_DETAIL": "four"}),
+        Case("a number instead of a model choice", b"HALO2_PORT_MODEL_DETAIL = 4\n", wrong=[1]),
         Case("a mark at the start and Windows's line ends", b"\xef\xbb\xbf" + crlf(MIXED).encode(), MIXED_WANT),
         Case("a mark right before a setting", b"\xef\xbb\xbfHALO2_PORT_LOG_MB = 3\r\n", {"HALO2_PORT_LOG_MB": "3"}),
         Case("an old Mac's line ends", MIXED.replace("\n", "\r").encode(), MIXED_WANT),
@@ -506,9 +508,9 @@ def cases():
         Case("of such zeros in its letters too", b"\xff\xfe" + crlf(older).encode("utf-16-le") + bytes(20000), {"HALO2_PORT_LOG_MB": "4"},
              wrong=[older.count("\n") + 1], mode="start",
              after=b"\xff\xfe" + added(crlf(older), groups, "\r\n").encode("utf-16-le")),
-        Case("but not behind zeros in the middle, where the game cannot tell what is there", older.encode() + bytes(9) + b"\n",
+        Case("but not after zeros in the middle, where the game cannot tell what is there", older.encode() + bytes(9) + b"\n",
              {"HALO2_PORT_LOG_MB": "4"}, wrong=[older.count("\n") + 1], mode="start", after="same"),
-        Case("nor behind half a letter, where nobody could read them", b"\xff\xfe" + crlf(older).encode("utf-16-le") + b"\n",
+        Case("nor after half a letter, where nobody could read them", b"\xff\xfe" + crlf(older).encode("utf-16-le") + b"\n",
              {"HALO2_PORT_LOG_MB": "4"}, mode="start", after="same"),
         Case("a folder nobody may write into", named="shut/mine.txt", mode="start", shut="folder", tells="cannot be written"),
         Case("a file nobody may read", b"HALO2_PORT_LOG_MB = 3\n", mode="start", shut="file", tells="cannot be read"),

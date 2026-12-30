@@ -143,14 +143,19 @@ static void test_program(unsigned stages)
 
 static void test_depth_and_stencil(void)
 {
+	enum
+	{
+		ALL_COMPARISONS = D3DCMP_ALWAYS - TEST_CMP_NEVER + 1,
+		COMPARISONS_EXCEPT_NEVER = D3DCMP_ALWAYS - TEST_CMP_LESS + 1
+	};
 	test_near_and_far(&test_pixel);
 	test_pixel.depth = test_next(3) ? D3DZB_USEW : TEST_DEPTH_OFF;
-	test_pixel.depth_function = TEST_CMP_LESS + test_next(7);
+	test_pixel.depth_function = TEST_CMP_LESS + test_next(COMPARISONS_EXCEPT_NEVER);
 	test_pixel.writes_depth = test_next(4) == 0;
 	if (test_next(2))
 		return;
 	test_pixel.stencil = 1;
-	test_pixel.stencil_function = test_next(4) ? D3DCMP_ALWAYS : TEST_CMP_NEVER + test_next(8);
+	test_pixel.stencil_function = test_next(4) ? D3DCMP_ALWAYS : TEST_CMP_NEVER + test_next(ALL_COMPARISONS);
 	test_pixel.stencil_reference = test_next(4);
 	test_pixel.stencil_mask = 3;
 	test_pixel.stencil_write_mask = 0xff;
@@ -215,11 +220,13 @@ static void test_horizon(struct port_triangle *t)
 /* Give the triangle T a corner that a stretch cannot be proven over, or one that is only odd. */
 static void test_odd_corner(struct port_triangle *t)
 {
+	/* Reserve the last two values for distant texture coordinates. */
+	enum { ODD_COLOR_VALUES = 4 };
 	static float const odd[] = { __builtin_nanf(""), __builtin_inff(), -__builtin_inff(), 1e13f, 3e6f, -3e6f };
 	unsigned const i = test_next(3);
 	switch (test_next(4))
 	{
-	case 0: t->color[i][test_next(4)] = odd[test_next(4)]; break;
+	case 0: t->color[i][test_next(4)] = odd[test_next(ODD_COLOR_VALUES)]; break;
 	case 1: t->texture[i][0][3] = test_next(2) ? 0.5f : -1.0f; break;
 	default: t->texture[i][0][test_next(2)] = odd[test_next(TEST_ARRAY_SIZE(odd))]; break;
 	}

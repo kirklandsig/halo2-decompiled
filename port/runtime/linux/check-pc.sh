@@ -104,7 +104,7 @@ part()
 	put "$1"
 }
 
-# one line: its label, its words, folded behind the label
+# one line: its label, its words, wrapped after the label
 line()
 {
 	put "$(printf '%s\n' "$2" | fold -s -w 74 | {
@@ -207,7 +207,7 @@ know_system()
 		kind=$(sed -n 's/^ID=//p; s/^ID_LIKE=//p' "$root/etc/os-release" | tr -d "\"'" | tr '\n' ' ')
 		# The system's ID, its release's number, the code name of the system it
 		# was built on and its own code name, as far as the file has them, with a
-		# space behind each: "linuxmint 22 noble wilma "
+		# space after each: "linuxmint 22 noble wilma "
 		release=$(sed -n 's/^ID=/1/p; s/^VERSION_ID=/2/p; s/^UBUNTU_CODENAME=/3/p; s/^DEBIAN_CODENAME=/3/p; s/^VERSION_CODENAME=/4/p' \
 			"$root/etc/os-release" | tr -d "\"'" | sort | cut -c 2- | tr '\n' ' ')
 		system=$(sed -n 's/^PRETTY_NAME=//p' "$root/etc/os-release" | tr -d "\"'" | tr -cd 'A-Za-z0-9 ./()+-' | cut -c 1-60)
@@ -1265,7 +1265,7 @@ learn_names()
 # Copies its input to its output without what says who the player is: the names in
 # $names, other folders, addresses, serial numbers, and what the maps, films and
 # fonts are called. Words in brackets stand in their place. report_cases.py lists
-# what may be in no line. The main rule is the one behind BEGIN: it replaces what
+# what may be in no line. The main rule is the one after BEGIN: it replaces what
 # the port's own lines quote (hide), lets a line with nothing to look for through,
 # and goes through every other line from its first character to its last
 names_out()
@@ -1460,7 +1460,7 @@ names_out()
 				return rest == "" || rest ~ /^[]\t,"\047:;)}>]/
 			return !match(rest, /[]\t,"\047:;}>\/]/) || substr(rest, RSTART, 1) != "/" || substr(rest, RSTART - 1, 1) == " "
 		}
-		# Whether REST, which stands behind a known folder, may stay in the report.
+		# Whether REST, which follows a known folder, may stay in the report.
 		# Only the folders named by the port, then at most one plain file.
 		# The file still goes through the rules for maps and names.
 		function may_follow(rest,    i, file) {

@@ -85,6 +85,25 @@ static DWORD port_language_wanted(const char *list)
 	return 0;
 }
 
+#if defined(_WIN32) || defined(__APPLE__)
+static const char *port_default_locale(void) { return port_host_language(); }
+#else
+static const char *port_default_locale(void) { return NULL; }
+#endif
+
+#ifdef _WIN32
+static DWORD port_language_override(const char *locale) { (void)locale; return 0; }
+#else
+static DWORD port_language_override(const char *locale)
+{
+	const char *wanted;
+	if (!locale || !*locale || !strcmp(locale, "POSIX") || (locale[0] == 'C' && (!locale[1] || locale[1] == '.')))
+		return 0;
+	wanted = getenv("LANGUAGE");
+	return wanted ? port_language_wanted(wanted) : 0;
+}
+#endif
+
 /* Return the game's language number. Use $HALO2_PORT_LANGUAGE if it is
    between 1 and 9. Otherwise take the first nonempty locale from LC_ALL,
    LC_MESSAGES and LANG. On Windows and Mac, use the system language if
@@ -106,18 +125,11 @@ DWORD WINAPI port_XGetLanguage(void)
 		locale = getenv("LC_MESSAGES");
 	if (!locale || !*locale)
 		locale = getenv("LANG");
-#if defined(_WIN32) || defined(__APPLE__)
 	if (!locale || !*locale)
-		locale = port_host_language();
-#endif
-#ifndef _WIN32
-	if (locale && *locale && strcmp(locale, "POSIX") != 0 && !(locale[0] == 'C' && (!locale[1] || locale[1] == '.')))
-	{
-		const char *wanted = getenv("LANGUAGE");
-		if (wanted && (language = port_language_wanted(wanted)) != 0)
-			return language;
-	}
-#endif
+		locale = port_default_locale();
+	language = port_language_override(locale);
+	if (language)
+		return language;
 	language = locale ? port_language_wanted(locale) : 0;
 	return language ? language : 1;
 }

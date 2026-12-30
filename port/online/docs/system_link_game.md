@@ -96,8 +96,8 @@ There is no online service, but the game still asks for one. The port's
 stand-ins ([how they answer](how_it_works.md#how-the-stand-ins-answer-offline))
 give the answers, and `online_service_test.cpp` checks what the game does with
 them. Signing in without an account fails at once, the lists of
-accounts, users and invitations are empty, and everything else is behind the
-game's own sign-in test. From the title to a lobby the game makes the first
+accounts, users and invitations are empty, and the game requires sign-in
+for every other call. From the title to a lobby the game makes the first
 three calls below. The main menu's Xbox Live item asks for the list of accounts
 again, and an account chosen there starts the sign-in:
 

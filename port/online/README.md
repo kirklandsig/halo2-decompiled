@@ -57,8 +57,11 @@ talker's place.
 | --- | --- |
 | `online_host.h`, `online_bytes.h` | The boundary: plain C calls, structures with the same layout on both sides, the notes on the traces; and numbers as bytes, for both sides. |
 | `online_host.c`, `online_host_lag.c`, `online_host_trace.c` | What is the same on every host: the settings, the choice of card and ports; for tests, a worse link; the two traces. |
-| `online_host_cards.c` | The list of the PC's network cards and their hardware addresses, asked for on a thread of its own, so that a system that takes seconds over them does not hold the game up. |
-| `online_host_system.h`, `online_host_posix.c`, `online_host_windows.c` | What differs: the sockets, the network cards, the random source. |
+| `online_host_cards.c` | The worker that asks for network cards and the list the game uses while it waits for an answer. |
+| `online_host_system.h` | What each system supplies and which address settings the desktops share. |
+| `online_host_windows.c` | Windows sockets, network cards and random bytes. |
+| `online_host_posix.c`, `online_host_posix.h` | The socket calls and interface list Linux, the Mac and Android share. The desktop calls are at the end of the C file. |
+| [online_host_android.c](online_host_android.c) | The app's System Link switch, Wi-Fi and hotspot addresses, the checks on each datagram and the sockets to close when the game ends. |
 | `voice_headset.c` | Which gamepads have a headset, the scripted headset, and the talkers' way to the speakers. |
 | `voice_sound.h`, `voice_sound.c` | The sound headset: a microphone and an earpiece, each the host's own sound or a sound file. |
 | `voice_sound_posix.c`, `voice_sound_windows.c` | The host's own sound: the sound server of a POSIX desktop, Windows's wave devices. |

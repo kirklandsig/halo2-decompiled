@@ -346,7 +346,7 @@ static void events_at_a_frame()
 {
 	struct port_window_status before, after;
 	port_window_read_status(&before);
-	window_test_clock_start();
+	window_test_clock_freeze();
 	push_key(KEY_W, false);
 	push_key(KEY_D, false);
 	push_button(1, false);
@@ -426,7 +426,7 @@ static void mode_events()
    interval starts after the first frame and includes one fewer pause. */
 static void mode_rate()
 {
-	window_test_clock_start();
+	window_test_clock_freeze();
 	enum { FRAMES = 90, EVERY = 30, PAUSE_US = 10000 };
 	start_input();
 	make_frame(640, 480, 640 * 4, 3);
@@ -619,7 +619,7 @@ static void rates_match_the_test_clock(const title_run &run)
    hidden. With any other setting or none, the title stays unchanged. */
 static void mode_title()
 {
-	window_test_clock_start();
+	window_test_clock_freeze();
 	const char *setting = host_getenv("HALO2_PORT_WINDOW_TITLE_RATE");
 	bool on = setting && test_same(setting, "1");
 	start_input();
@@ -680,7 +680,7 @@ static void summary_frame(unsigned int width, unsigned int height, unsigned int 
 
 static void mode_summary()
 {
-	window_test_clock_start();
+	window_test_clock_freeze();
 	static const struct
 	{
 		unsigned int width, height, row_padding_bytes;

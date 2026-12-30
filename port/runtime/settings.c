@@ -138,16 +138,19 @@ static int port_settings_beside_path(char *path, size_t size)
 
 /* whether two names are one file's: on Windows by the whole names, as stat
    gives a file no number of its own there */
+#ifdef _WIN32
 static int port_is_one_file(const char *path, const char *other)
 {
-#ifdef _WIN32
 	char first[1024], second[1024];
 	return _fullpath(first, path, sizeof(first)) && _fullpath(second, other, sizeof(second)) && strcasecmp(first, second) == 0;
+}
 #else
+static int port_is_one_file(const char *path, const char *other)
+{
 	struct stat first, second;
 	return stat(path, &first) == 0 && stat(other, &second) == 0 && first.st_dev == second.st_dev && first.st_ino == second.st_ino;
-#endif
 }
+#endif
 
 int port_settings_beside(void)
 {
@@ -336,14 +339,14 @@ void port_settings_tell(void)
 
 /* ---- the load ---- */
 
+#ifdef _WIN32
 static int port_whole_path(const char *path)
 {
-#ifdef _WIN32
 	return path[0] == '\\' || path[0] == '/' || (path[0] && path[1] == ':');
-#else
-	return path[0] == '/';
-#endif
 }
+#else
+static int port_whole_path(const char *path) { return path[0] == '/'; }
+#endif
 
 /* Return the last slash or backslash, or NULL for a bare file name. */
 static char *port_last_separator(char *path)

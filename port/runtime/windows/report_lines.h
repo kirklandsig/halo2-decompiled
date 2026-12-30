@@ -1,9 +1,12 @@
-/* port/runtime/windows/report_lines.h: part of report.c: makes one line clean. Start at clean at the
-   end. hide applies the rules for particular log messages. clean_line then goes through the line and
-   replaces what else is private.
+/* This part of report.c removes private details from a log line. Start
+   at clean below. hide applies rules for particular messages, then
+   clean_line checks paths, map names, numbers, addresses and names.
+   report_names.h supplies the player's folders and names to look for.
+   report_numbers.h recognizes numbers and addresses.
 
-   This file finds paths and the maps' names itself. The player's folders and names to look for
-   are in report_names.h. report_numbers.h finds the numbers and addresses. */
+   For a crash, add_stack_words keeps only stack words that point inside
+   the executable. add_program in report.c supplies its size (span) and
+   the fallback base (base_in_file) when the line omits the run's base. */
 
 /* Returns true if the drive-letter path at AT begins with one of Windows's
    own folders. AT points to the drive letter, so at + 2 skips the drive
@@ -41,8 +44,8 @@ static int is_of_file(port_wide c) { return is_of_word(c) && !is_slash(c) && c !
 #define MAP_END ".map"
 enum { FILE_EXTENSION_LENGTH = sizeof(MAP_END) - 1 }; /* .map and .bik have the same length. */
 
-/* the map files every copy of the game has, named by the port itself */
-static int is_needed(const port_wide *name, size_t length)
+/* Return true for the map names the port can print for every copy of the game. */
+static int is_standard_map(const port_wide *name, size_t length)
 {
 	return one_of(name, length, "mainmenu shared single_player_shared");
 }
@@ -97,7 +100,7 @@ static int is_map_to_hide(const port_wide *line, size_t start, size_t *size)
 	for (at = start; at < end; at++)
 		if (is_slash(line[at]) || line[at] == '(')
 			return 0;
-	return !is_needed(line + start, *size);
+	return !is_standard_map(line + start, *size);
 }
 
 /* Finds the name a rule calls for replacing in a line, or returns 0 if there is none.
@@ -331,25 +334,26 @@ static size_t clean_path_at(struct wide_text *out, const port_wide *line, size_t
 	return at;
 }
 
-static size_t clean_identifier_at(struct wide_text *out, const port_wide *line, size_t length, size_t at, int start)
+static size_t clean_identifier_at(struct wide_text *out, const port_wide *line, size_t length, size_t at,
+	int at_ascii_boundary)
 {
 	size_t found, keep;
 	int bytes;
-	if (start && (found = map_name(line, length, at)) != 0)
+	if (at_ascii_boundary && (found = map_name(line, length, at)) != 0)
 	{
-		if (is_needed(line + at, found))
+		if (is_standard_map(line + at, found))
 			add_wide(out, line + at, found + FILE_EXTENSION_LENGTH);
 		else
 			put_replacement(out, A_MAP_FILE, line + at, found);
 		return at + found + FILE_EXTENSION_LENGTH;
 	}
-	if (start && (found = identifier_length(line, length, at, &keep)) != 0)
+	if (at_ascii_boundary && (found = identifier_length(line, length, at, &keep)) != 0)
 	{
 		add_wide(out, line + at, keep);
 		put_replacement(out, A_NUMBER, line + at + keep, found);
 		return at + keep + found;
 	}
-	if ((start || line[at] == ':') && (found = address_length(line, length, at, &bytes)) != 0)
+	if ((at_ascii_boundary || line[at] == ':') && (found = address_length(line, length, at, &bytes)) != 0)
 	{
 		if (bytes)
 			add(out, "(bytes left out)");
@@ -360,7 +364,8 @@ static size_t clean_identifier_at(struct wide_text *out, const port_wide *line, 
 	return at;
 }
 
-static size_t clean_name_at(struct wide_text *out, const port_wide *line, size_t length, size_t at, int first)
+static size_t clean_name_at(struct wide_text *out, const port_wide *line, size_t length, size_t at,
+	int at_word_start)
 {
 	enum { MIN_NAME_LENGTH_INSIDE_WORD = 5 };
 	size_t found;
@@ -370,7 +375,7 @@ static size_t clean_name_at(struct wide_text *out, const port_wide *line, size_t
 		const size_t end = at + names[i].length;
 		if (begins(line, length, at, names[i].text, names[i].length) &&
 			(names[i].length >= MIN_NAME_LENGTH_INSIDE_WORD ||
-				(first && (end == length || !is_word_character(line[end])))))
+				(at_word_start && (end == length || !is_word_character(line[end])))))
 			break;
 	}
 	if (i < name_count)
@@ -380,9 +385,9 @@ static size_t clean_name_at(struct wide_text *out, const port_wide *line, size_t
 		return at;
 	}
 	/* a word with letters nobody can read may be a name */
-	for (found = at; first && found < length && is_word_character(line[found]) && line[found] != UNREAD; found++)
+	for (found = at; at_word_start && found < length && is_word_character(line[found]) && line[found] != UNREAD; found++)
 		;
-	if (first && found < length && line[found] == UNREAD)
+	if (at_word_start && found < length && line[found] == UNREAD)
 	{
 		while (at < length && is_word_character(line[at]))
 			at++;
@@ -397,14 +402,15 @@ static void clean_line(struct wide_text *out, const port_wide *line, size_t leng
 	size_t at = 0;
 	while (at < length)
 	{
-		/* first marks a word boundary for names. start also allows a path
-		   or identifier immediately after a non-ASCII character. */
-		const int first = !at || !is_word_character(line[at - 1]), start = !at || !is_letter_or_digit(line[at - 1]);
-		size_t next = start ? clean_path_at(out, line, length, at) : at;
+		/* A non-ASCII character can precede a path or identifier but
+		   counts as part of a word when matching a name. */
+		const int at_ascii_boundary = !at || !is_letter_or_digit(line[at - 1]);
+		const int at_word_start = !at || !is_word_character(line[at - 1]);
+		size_t next = at_ascii_boundary ? clean_path_at(out, line, length, at) : at;
 		if (next == at)
-			next = clean_identifier_at(out, line, length, at, start);
+			next = clean_identifier_at(out, line, length, at, at_ascii_boundary);
 		if (next == at)
-			next = clean_name_at(out, line, length, at, first);
+			next = clean_name_at(out, line, length, at, at_word_start);
 		if (next != at)
 		{
 			at = next;

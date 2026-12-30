@@ -128,7 +128,7 @@ struct port_motors port_rumble(unsigned slot);
 int port_film(int tap);
 /* Hand on how far the phone was turned since the last call, in radians,
    to the right and down as the player sees the picture. The player's speed
-   and directions are applied behind this call. Return 1 while the game takes
+   and directions are applied later. Return 1 while the game takes
    such turns: the settings ask for it (HALO2_PORT_TILT_AIM) and a level is
    being played. With 0 the turn was ignored and the gyroscope can rest. Poll
    with two zeros while it does. Any thread between start and stop. */

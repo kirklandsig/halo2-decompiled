@@ -265,7 +265,7 @@ of a sound. By the lines of the source they go to:
 | filters, packets, the game's calls, the cut to 16 bits | 9 % |
 
 With an output open, the mixer renders at most 256 frames per block.
-**Every block, however short, costs every playing sound a fresh calculation
+**Every block, however short, costs each audible voice a fresh calculation
 of its gains.** A call that mixes ends a block. In such a fight the game makes
 some 70 calls a picture, in bursts of a few milliseconds, and more than half
 ask a stream's status, set what is set already, or give a deferred position.
@@ -281,8 +281,21 @@ So the device limits which calls mix:
   oscillator varying the pitch of a playing packet, it always mixes
   (`may_have_ended` in `stream.c`).
 
-Where the blocks end is heard nowhere. The mixer checks at the end of each
-block whether a filter has finished ringing. It stops the filter when the sum
+**One busy second.** In [the test with 48 voices](../busy_test.c), a 10 ms
+tick brings 480 frames, in blocks of 256 and 224. Of 388 device blocks, 111
+are shorter than 32 frames. They come from the work call stopping for packet
+callbacks and pitch steps, and from the last few frames before a commit.
+Run `python3 port/sound/test.py --only "the same samples"` and look for
+`BLOCKS` in `build/port/sound/test.log` for the counts by caller.
+
+A voice can take several reads per block. The resampler fills its input
+across loop ends and reads through changes of level and cutoff while the
+pitch holds and the packet lasts. That saves setting up the fractional
+position again. A loop at the game's silent level needs only its cursor
+until it first sounds, provided it has no filter or wall loss to remember.
+
+The filter and envelope still take their original steps. The mixer checks
+at the end of each block whether a filter has finished ringing. It stops the filter when the sum
 of the absolute values it keeps falls to a millionth of one 16-bit sample step
 or less (`filter.c`). Changing where blocks end can therefore change the last
 bit of a sample: in seven minutes from four levels, 18 samples of 43 million

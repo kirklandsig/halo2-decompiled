@@ -350,7 +350,7 @@ static void aim_other_players(int port)
 
 static void mode_aim(bool on)
 {
-	window_test_clock_start();
+	window_test_clock_freeze();
 	const int port = aim_begins();
 	if (port < 0)
 		return;

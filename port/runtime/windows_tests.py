@@ -657,6 +657,38 @@ class FamilyTest:
 # ---------------------------------------------------------------------------
 # The host layer's test
 
+SETTINGS_TEST = "windows/settings_change_test.c"
+
+
+def build_settings_change(build):
+    obj = build.host_object(SETTINGS_TEST, ["-Iport/runtime/windows"])
+    return build.link([obj, *build.host_layer, *build.start_files()], build.out / "settings_change_test.exe")
+
+
+def run_settings_change(build, program):
+    """The standalone test creates and removes its folder. It prints failures and a final count, without PASS lines."""
+    part = tools.Part()
+    part.programs = part.runs = 1
+    folder = tools.windows_path(build.out / "settings change")
+    output, code = tools.run_under_wine([build.wine, str(program), folder], part.log, build.out / "settings_change_test.out",
+                                        env=build.env, timeout=600)
+    summary = re.search(r"^the changes to the settings file: (\d+) checks, (\d+) failed\n?\Z", output, re.M)
+    if summary:
+        checks, failed = map(int, summary.groups())
+        if failed <= checks:
+            part.checks, part.passed = checks, checks - failed
+    failures = [line for line in output.splitlines() if line.startswith("FAIL ")]
+    name = "settings changes"
+    if code != 0 or not part.checks or part.passed != part.checks or failures:
+        part.failed = True
+        part.wrong_runs.append(name)
+    part.say("%s under Wine (exit %s): %d of %d checks pass" % (name, code, part.passed, part.checks))
+    part.lines += failures
+    if not part.checks:
+        part.say("  FAIL missing or invalid final count")
+    return part
+
+
 class HostLayerTest:
     """Plain host C over the stand-in headers of windows/, linked with the host layer alone, and once more over a Windows
     as strict as its documents. Its folder's name has a space and letters outside ASCII, and so has every path in it."""
@@ -729,8 +761,9 @@ def run_all(args, lists):
     families = [one for one in FAMILIES if not args.family or args.family in (*one, one[1].replace("_test.cpp", ""))]
     with_host = not args.family or args.family in ("host layer", tools.HOST_TEST)
     with_start = not args.family or args.family in ("start-up", windows_start_tests.TEST)
-    if not families and not with_host and not with_start:
-        print("no family %s; there are: %s, host layer, start-up" % (
+    with_settings = not args.family or args.family in ("settings_change", SETTINGS_TEST, "host layer")
+    if not families and not with_host and not with_start and not with_settings:
+        print("no family %s; there are: %s, host layer, settings_change, start-up" % (
             args.family, ", ".join(test.replace("_test.cpp", "") for _, test in FAMILIES)))
         return 2
     whole, build = tools.Part(), None
@@ -742,15 +775,20 @@ def run_all(args, lists):
         control = link_control(build)
         if not args.family:
             build_pc_check(whole, args.windows_dlls)
+        settings = build_settings_change(build) if with_settings else None
         wine, why_not = build.probe.wine_ready() if args.wine else (None, "give --wine to run them")
         if wine:
             build.use_wine(wine)
             run_control(build, whole, control)
             run_namesakes(build, whole, program)
+            if settings:
+                whole.add(run_settings_change(build, settings))
             run_parts(build, whole, families, with_host, with_start)
             summarize(build, whole, args.family)
         else:
             whole.say("control and test: built, not run (%s)" % why_not)
+            if settings:
+                whole.say("settings changes: built, not run (%s)" % why_not)
     except tools.BuildFailed as failed:
         whole.say("windows: %s" % failed, True)
     text = "\n".join(whole.lines) + "\n"

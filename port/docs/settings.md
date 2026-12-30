@@ -16,7 +16,7 @@ itself is in its own menus, as on the console.
 The game writes `settings.txt` at its first start into the folder of the saves, on Linux
 `~/.local/share/halo2-port/settings.txt`, on Windows `%LOCALAPPDATA%\halo2-port\settings.txt`. Every line of the table
 below is in it, each switched off by a `#` in front. To change one, open the file with any editor, take the `#` away,
-put your value behind the `=` and start the game again:
+put your value after the `=` and start the game again:
 
     HALO2_PORT_WINDOW_FULLSCREEN = 1
 
@@ -27,7 +27,7 @@ put your value behind the `=` and start the game again:
 - Names of folders and files are written as they are, with spaces and letters of any language,
   with or without quotation marks around them. One that is no whole path is looked for beside the
   file, and `~/` is the home folder on Linux.
-- The last line of a name counts. Only a whole line can be a remark: a `#` behind a value is a
+- The last line of a name counts. Only a whole line can be a remark: a `#` after a value is a
   part of the value. The file may be saved as UTF-8 or UTF-16, with the line ends of any system.
 - A line that cannot be read, a name that is none of these and a value out of range give one line
   each in the log, and the game's own value counts.
@@ -53,6 +53,7 @@ put your value behind the `=` and start the game again:
 | `HALO2_PORT_WIDESCREEN` | `1`: the wide picture, 16:9, as on a console set to widescreen: a level shows more to the sides, its scenes have no black bars, and two players on one screen sit side by side. The menus, the letters and the films become a third wider. `0`: the normal picture, 4:3 | `0` |
 | `HALO2_PORT_WINDOW_FIT` | how the picture lies in the window or on the whole screen, `any`: in its own shape and as large as fits, with black bars where there is room left over; `whole`: the same, but only whole multiples of the frame, so that its dots stay even; `stretch`: over all of it, whatever its shape, so that no bars stay around the picture and things look wider or taller. The app for Android has `stretch` on its page Settings | `any` |
 | `HALO2_PORT_SPLIT_SCREEN_DETAIL` | `1`: in split screen walls and surfaces are drawn in full detail far away too, and vehicles and machines have their light in every window, as with one player; costs a little speed (with three players 2 in a hundred more work for the pictures of a canyon in the campaign, and 11 where a great machine stood in all three windows). `0`: as on the console, where walls get flat and paler from some way off, and a machine can be one flat shape in the second window | `0` |
+| `HALO2_PORT_MODEL_DETAIL` | `full` keeps the original detail for each player count. With one view, `three` uses the models for two or three players sharing a screen and `four` uses those for four. Both skip shadows and some small scenery. Your arms and weapons keep their detail. With `HALO2_PORT_SPLIT_SCREEN_DETAIL=1`, both choices keep the simpler models and draw materials in full detail even for one player. On Android, Simpler models selects `four` and may make play smoother on a slow phone. | `full` |
 | `HALO2_PORT_GRAPHICS` | what draws, `vulkan`: the graphics card, which the start files ask for; `software`: the processor, many times slower | `software` |
 | `HALO2_PORT_VULKAN_DEVICE` | which graphics card, by a part of its name, where the PC has more than one |  |
 | `HALO2_PORT_VULKAN_LIGHT` | `1`: a lighter way of drawing for a small graphics chip with which the picture is jerky; a pixel may lie a step or two beside the exact one; `0`: the exact way; unset: the exact one, but the lighter one on a phone whose chip is one of Qualcomm's, works on fewer than 64 pixels at once or does not say. The app for Android has both on its page Settings |  |
@@ -135,6 +136,7 @@ set.
 | `HALO2_PORT_SOUND_WAV` | a wave file that gets the sound, in the speakers' place |  |
 | `HALO2_PORT_SOUND_TICK_MS`, `HALO2_PORT_SOUND_FOLLOW` | how often the sound is worked out, 1 to 1,000 ms (`0`: only as the game asks); `0`: the PC's sound clock is not followed | `10`, `1` |
 | `HALO2_PORT_SOUND_MUSIC_LIBRARY`, `HALO2_PORT_SOUND_PULSE_LIBRARY`, `HALO2_PORT_SOUND_ALSA_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY` | another file for the music's decoder, or for the system's sound library |  |
+| `PORT_ONLINE_WIFI` | Android only. The app sets this to `1` for System Link on local Wi-Fi or a hotspot. At `0` the game opens no sockets | `0` |
 | `PORT_ONLINE_LINK_BASES` | the other copies' ports, for copies on one PC |  |
 | `PORT_ONLINE_HEADSET_LIBRARY`, `PORT_ONLINE_HEADSET_TALK`, `PORT_ONLINE_ACCOUNTS`, `PORT_ONLINE_LAG`, `PORT_ONLINE_TRACE`, `PORT_ONLINE_TRACE_PACKETS`, `PORT_ONLINE_MENU_PAD` | for tests | -, -, -, -, `0`, `0`, - |
 | **Long runs and pictures (`graphics/`)** | | |
@@ -233,7 +235,7 @@ These have no line in `settings_table.h`, so the log does not name them.
 | `HALO2_PORT_CHECKS_CACHES` | read by a checked game. Unset: a page cache's free pages are closed, and a new entry is opened in the bytes asked for, to the end of their last 512 (8 in the two small caches). `pages`: an entry's pages are opened whole. `0`: the caches stay unmarked |
 | `HALO2_PORT_CHECKS_HEAPS`, `HALO2_PORT_CHECKS_LEVEL` | read by a checked game. `0`: the game's heaps of blocks, or a level's own data, stay unmarked |
 | `HALO2_PORT_CHECKS_REPORTS` | read by a checked Windows program: the file its findings go to (unset: the standard error) |
-| `HALO2_PORT_CHECKS_STATES`, `HALO2_PORT_CHECKS_STATES_DUMP` | read by a game that `states.py` built ([Two builds compared](../checks/docs/two_builds.md)): the file a line of the game's state goes to after every tick, and the tick after which the whole state is written once, to that name with `.state` behind it. Unset: neither is written |
+| `HALO2_PORT_CHECKS_STATES`, `HALO2_PORT_CHECKS_STATES_DUMP` | read by a game that `states.py` built ([Two builds compared](../checks/docs/two_builds.md)): the file a line of the game's state goes to after every tick, and the tick after which the whole state is written once, to that name with `.state` appended. Unset: neither is written |
 | `HALO2_PORT_CHECKS_STATES_PLAY` | read by the same game, set by `states.py --play PADS`: how many gamepads play in a level by the tick, 1 to 4 (unset: none) |
 | `HALO2_PORT_CHECKS_STATES_LEVEL` | read by the same game, set by `states.py --levels TICKS`: after so many ticks of a campaign level it is won and the next begins, and after the last one the program ends; a game of several players is over after as many (unset: never) |
 | `HALO2_PORT_CHECKS_STATES_MAP` | read by the same game, set by `states.py --map NUMBER`: only the level of that map has those ticks, the levels before it are won after 30 (unset: every level) |
@@ -280,7 +282,7 @@ source alone, and its one lock keeps the threads that make shapes from working s
 
 | Setting | In full |
 | --- | --- |
-| `PORT_ONLINE_ADDRESS` | The host's IPv4 address to use, and no other card's, or `off` for none. Without it: all of the PC's cards, and first in the machine's address one that is up and running and not the loopback one, by preference one that can broadcast, then the one the system sends to far hosts from, then one whose address was given rather than its own choice. In the Android app, which has no network play, `off` is the default. |
+| `PORT_ONLINE_ADDRESS` | The host's IPv4 address to use, and no other card's, or `off` for none. Without it: all of the PC's cards, and first in the machine's address one that is up and running and not the loopback one, by preference one that can broadcast, then the one the system sends to far hosts from, then one whose address was given rather than its own choice. On Android the app controls System Link with `PORT_ONLINE_WIFI` instead. |
 | `PORT_ONLINE_PORT_BASE` | A number from 0 to 64529, added to the datagram ports 1000 to 1006. Of these, 1002 is the port's own, and the game does not use it. Without it, or with one that is none, 30000, or the first of 30100, 30200 and 30300 whose ports are free. |
 | `PORT_ONLINE_LINK_BASES` | The bases of other copies on the same network, a comma list of up to 16. Each broadcast goes to them too. Needed only for a base that was set and is not 30000. |
 | `PORT_ONLINE_BROADCAST` | Where a broadcast goes, a comma list of up to 16 addresses: other PCs', where a router lets no broadcast through. Without it: each card's own broadcast address, 127.255.255.255 for a 127 address, or 255.255.255.255. |
@@ -306,7 +308,7 @@ source alone, and its one lock keeps the threads that make shapes from working s
 | `HALO2_PORT_SOUND_OUTPUT` | Defaults to `auto` for AAudio. `off`, or an empty value, gives silence. Output retries after a route loss. |
 | `HALO2_PORT_GAMEPADS` | `0` disables physical pads. A gamepad script takes precedence. |
 | `HALO2_PORT_GAMEPAD_SWAP_XY` | `1` exchanges X and Y. |
-| `PORT_ONLINE_ADDRESS` | Defaults to `off`. |
+| `PORT_ONLINE_WIFI` | Off by default. [System Link in your Wi-Fi](../android/docs/playing.md#system-link-in-your-wi-fi) selects local addresses automatically, ignoring `PORT_ONLINE_ADDRESS` and `PORT_ONLINE_BROADCAST`. |
 
 `settings.txt` lies in the app's private folder there, which a phone does not open to its owner. The app's page
 **Settings** has [the wide picture](../android/docs/playing.md#the-wide-picture), `HALO2_PORT_WIDESCREEN`, [the picture
@@ -332,7 +334,7 @@ starts itself anew ([The fixed places](../runtime/docs/memory.md#the-fixed-place
 log. It is written once the folders are the game's own, so a second copy, a look at the data or a test of another
 folder writes none.
 
-**What is written.** A first start writes every setting of the player's behind a `#`. The last line has a mark for the
+**What is written.** A first start puts a `#` before each player setting. The last line has a mark for the
 list of names; only a file whose mark is another list's gets the names it lacks, at its end. So a line the player
 deleted stays away, and a file written by hand is never touched. A new file has another name until it is whole. An
 empty one, or one of zeros, as a power cut could leave of an older version's, is written anew.
