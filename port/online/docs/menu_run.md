@@ -31,7 +31,7 @@ With `--link` the runner builds the image first (`port/link.py --compiler clang 
 `--link-arg` passed on). Without it the runner builds only if an image it needs is missing. Use `--link` after a
 source change. By default no window opens, whichever renderer `--graphics` selects.
 
-**The end.** The run ends when all plans finish their last wait or `--seconds` runs out (300 seconds by default).
+**The end.** `--seconds` limits the run (default 300). If every copy has a plan, the run can end when all plans finish.
 A TERM or INT signal to the runner also ends the run. The runner sends TERM to each Linux copy still running.
 Its handler reports where it was, as at a fault. The runner kills a Linux copy still going 10 seconds later.
 [Windows copies](#windows-programs) end themselves. The runner writes the summary and deletes the drives unless
@@ -39,12 +39,13 @@ you gave `--keep`.
 
 ## What it writes
 
-Under `build/port/TAG/menu-run/NAME/`, or `--out`:
+The main files are under `build/port/TAG/menu-run/NAME/` or `--out`.
 
 | File | What it has |
 | --- | --- |
 | `COPY/stderr.txt`, `COPY/stdout.txt` | the copy's error output, each line with the second of the run it came in; its standard output |
-| `COPY/frames/` | the newest presented frame every `--frame-every` seconds when it changed, as PNG pictures. The device writes one at most once a second |
+| `COPY/frames/` | the newest presented frame every `--frame-every` seconds when it changed, as PNG pictures. By default the device writes at most one a second |
+| `COPY/environment.txt`, `COPY/gamepad-script.txt` | the copy's port settings and the fixed-time script if supplied |
 | `COPY/plan.txt`, `COPY/pad.txt` | a plan's screens and presses, and the presses asked of `menu_pad.c` |
 | `COPY/session.txt`, `COPY/results.txt` | the session's state (1 the lobby, 3 in the game, 4 after it) each time it changed, and the results as the game keeps them while their screen is shown |
 | `COPY/fight.txt` | with `--fight`, each score as it changed and how the round ended |
@@ -54,7 +55,7 @@ Under `build/port/TAG/menu-run/NAME/`, or `--out`:
 
 The summary also has the online service calls in the order the game first made them: when, from which of its functions,
 and how many the trace showed from there. The trace has each of a function's first 16 calls, then each power of two;
-past 16 the function's own count stands beside it.
+past 16 the highest call number traced gives a lower bound for all callers together.
 
 ## Drives kept for the next run
 
@@ -113,8 +114,8 @@ Give each further joining copy a different name.
 2. After `--game-seconds` in the map it ends the game as a player does: START, the pause screen's item that ends the game, the
    first choice of the dialog that asks. The pause list and the dialog are read from the copy's memory (`PauseList`,
    `ChoiceDialog`) and the focus is moved a checked tap at a time. Nothing is pressed in a game on a list that was not read.
-3. When the results have been shown for a while the host presses B, which for the session's leader is the way back to the
-   lobby. A joining copy presses nothing after its join.
+3. When the results have been up for a while the host presses B to return everyone to the lobby.
+   In this plan a joining copy presses nothing after its join.
 4. `--games N` plays N games in the same session. Each later game starts from the lobby after the previous results.
    Allow time for all N games with `--seconds`.
 
@@ -124,26 +125,25 @@ a line for each game.
 
 **Somebody leaves.** With `--quit COPY` a copy quits the first game from its pause list: the list's first item and the first
 choice of the dialog. A joining copy's plan ends there and the host goes on without it. When the host quits, the session has a
-new leader among those that stay. With one copy left its game ends by itself. With more the game goes on, so each staying copy
-opens its pause list, and the one that finds the item there ends the game. Each then taps B on the results: the lobby follows for
-the leader, and any other is asked whether to leave, answers with B and waits. With `--games N` whichever copy leads the session
-(read from its memory: the test that `network_session_manager_is_leader` makes) starts each next game from the lobby and ends it.
+new leader among those that stay. The game ends if it [drops below two sides](../../menus/docs/screens.md#a-game).
+If play continues, each remaining copy opens its pause list and the new leader ends the game. Each gets a turn to tap B
+while the results are up. The leader brings back the lobby. Others decline the offer to leave with B and wait.
+With `--games N` the current leader (`network_session_manager_is_leader`) starts each later game from the lobby.
 
-**A game that ends by its own rules** (`--fight`). Nobody opens a pause screen. Each copy's player walks to the others and fights
-them (`menu_fight.py`, through the pad file's steer lines) until one has the score to win or the time limit has passed. With
-`--fight-copy COPY` only that copy's player fires and strikes, so the points go to one player. The summary has the limits the
-game's options hold, every score as it changed, and how the round ended.
+**A game that ends by its own rules** (`--fight`). Players fight until the score or time limit (`menu_fight.py`).
+Use `--fight-games N` to fight just the first N games. Repeat `--fight-copy COPY` to pick which copies' main players
+fire and strike. Guests fight independently. The summary gives the limits, score changes and round ending.
 
-**Guests** (`--guests [COPY=]N`) are one to three more gamepads on a copy, whose players press START in the lobby, as people who
-share a television do. The game offers each the drive's saved profiles that nobody on the machine has yet, and its own
+**Guests.** `--guests [COPY=]N` adds 0 to 3 gamepads per copy. Their players press START in the lobby.
+Each can choose a saved profile that nobody on the machine has taken yet, or the game's own
 "Default", which serves any number, but never "create new profile" (`profile_list_rebuild`). For guests with profiles of their
 own, `--make-guests [COPY=]N` has that many more gamepads try to create profiles on the sign-in screen before the lobby.
 The host waits until every guest has had a turn. A guest with no profile to choose stays out. The summary says how
 each guest's turn went. In the map the guests walk, turn, jump, shoot and throw grenades.
 
-**Other maps and kinds of game.** `--map N` and `--type N` have the leader move N items down the lobby's lists before the first
-game, `--next-map N` and `--next-type N` before each later one. The summary has the machines and players of the session, its game
-type and its map each time they changed.
+**Other maps and kinds of game.** In the host's usual plan, `--map N` and `--type N` move N items down the lobby's lists
+before the first game. `--next-map N` and `--next-type N` do the same before later games. The summary records changes
+of machines, players, type and map.
 
 ## Windows programs
 

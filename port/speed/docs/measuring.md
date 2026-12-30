@@ -76,7 +76,7 @@ about a PC of its own: compare runs begun together, and read the times file's
 `cpu` column where the build has one, the main thread's own processor time.
 `--quiet 0.6` keeps only the seconds in which the others took at most 0.6 of one
 processor, summed over the held ones, the nearest a shared machine comes to such a PC. Two runs
-begun together never get the same processors.
+begun together get different processors while the host has enough for both.
 
 Writing those times costs time itself, on Windows most (a look at the clock is a
 call of the system there). `--plain` asks the device for nothing and counts the

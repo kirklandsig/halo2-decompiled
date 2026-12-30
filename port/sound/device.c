@@ -52,8 +52,9 @@ HRESULT WINAPI IDirectSound_GetSpeakerConfig(LPDIRECTSOUND sound, DWORD *config)
     return S_OK;
 }
 
-/* Sets the listener's distance scale immediately or at the next commit.
-   The value is only stored: the mixer does not use it.
+/* Sets meters per world unit immediately or at the next commit.
+   On six speakers, the mixer uses this scale to blend the front and rear
+   pairs within half a meter of the listener.
    Returns S_OK. sound_driver_initialize sets the scale to 3.048 and checks success. */
 ENTRY(IDirectSound_SetDistanceFactor, 12);
 HRESULT WINAPI IDirectSound_SetDistanceFactor(LPDIRECTSOUND sound, float factor, DWORD apply)

@@ -19,9 +19,8 @@ status 5. [The exit status of `link.py`](../README.md#exit-status) is separate.
 - **A gamepad.** `--press start-button@20,a-button@40/3` presses Start 20 seconds after the game's input
   starts and A at 40 seconds. Start stays down for the default half second and A for three seconds.
   Give the run more than 40 seconds to see both presses. `--pad-script FILE` uses a script in place
-  of `--press`. Either turns off the PC's gamepads unless you set `HALO2_PORT_GAMEPADS`.
-  See [the button names, sticks and
-  conditions](../../runtime/docs/gamepad_script.md).
+  of `--press`. Both skip gamepad discovery even with `HALO2_PORT_GAMEPADS=1`.
+  See [the button names, sticks and conditions](../../runtime/docs/gamepad_script.md).
 - **Pictures.** `--frame N` writes frame N to `run/frame.bmp`, counting from 1. `--frame` alone writes the
   first frame and then updates the picture at most once a second by default. `run.txt` gives the number of
   pixels that are not black and the number of colors. `--keep-run-files` keeps the picture until the next
@@ -65,8 +64,8 @@ row beginning with
 
     ended<TAB>KIND<TAB>NOTE
 
-KIND is `fault`, `missing function`, `signal`, `time limit`, `interrupt`, `exit` or, for Windows, `no status`. The
-others:
+KIND is `fault`, `missing function`, `signal`, `time limit`, `interrupt` or `exit`.
+Linux can also report `start failed` and Windows `no status`.
 
 | Row | What it holds |
 | --- | --- |
@@ -85,16 +84,16 @@ others:
 | File beside it | What it holds |
 | --- | --- |
 | `summary.txt` | the report for both builds and runs, in `build/port/TAG/` |
-| `run.log` | up to the last 20,000 bytes of each stream. Linux keeps longer streams in `run-stdout.txt` and `run-stderr.txt`. Windows keeps the full streams in `windows/run/stdout.txt` and `windows/run/stderr.txt` |
+| `run.log` | up to the last 20,000 bytes of each stream. Linux keeps longer streams in `run-stdout.txt` and `run-stderr.txt`. Windows keeps `stdout.txt` and `stderr.txt` in `windows/run/`. A desktop run also keeps `wine-stdout.txt` and `wine-stderr.txt` and includes Wine's errors in the log |
 | `progress.tsv` | the counters, looked at ten times a second, a row each time one changes |
 | `samples.tsv`, `scripts.tsv`, `script-bodies.txt` | the samples: the threads, the script threads, the scripts' bodies |
 | `watch.tsv`, `watch-added.tsv` | the watched values, a row each time one changes; those added while the run went |
-| `files.tsv` | the files opened, by drive |
-
-A fault's report names the place, what it read or wrote, and the callers.
+| `files.tsv`, `files-trace.txt` | files opened by drive and the raw Linux trace |
+| `run-order.tsv`, `frame-counts.tsv`, `sample-module.log` | first calls to missing functions with `--run-through`, picture counts and the sample module's messages |
 
 ## Reading a player's report
 
+A fault's report names the place, what it read or wrote, and the callers.
 A player's `report.txt` or `log.txt` gives the addresses of a crash. To turn them into function names,
 give `name_report.py` the same build that crashed. For Linux, `FOLDER` is the player's program folder.
 
@@ -109,7 +108,7 @@ If the crash was in a library ("outside the program"), start with the first call
 The address alone cannot tell you what caused the crash. The other threads of a Windows report come last.
 Threads with the same place and callers share a line.
 
-A game whose pictures stopped has its threads in the report too, on both systems
+After ten seconds without a new picture, Windows and x86 Linux log the game's thread positions
 ([more](../../runtime/docs/crashes.md#a-game-that-shows-no-new-picture)). The report lists these threads after the crashes,
 with the main thread first when present. Where a line says "and then a new picture again" the game went on by itself.
 
@@ -154,7 +153,8 @@ run `wineboot --update` with the same `WINEPREFIX` before trying again.
 
 `--reuse` compares the source text, headers, compilers and command recorded for each object. Changing only a
 source file's date leaves the object usable. Changing its text counts even if the date stays the same.
-The header check covers the whole tree, so changing one header can rebuild every object.
+One header can rebuild every object. The check covers `.h` files under `src/`, `include/` and `port/`,
+extensionless files directly in `port/compat/` and source files those headers include.
 
 A tag can begin with a copy of another tag's `obj/`. A new link removes objects for files gone from the tree
 and clears the old lists, `run.txt` and `run.log`. Copy any reports you need before linking again.

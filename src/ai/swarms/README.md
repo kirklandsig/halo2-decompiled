@@ -69,7 +69,7 @@ by what disturbs it.
 | [swarm_creature_spawn.cpp](swarm_creature_spawn.cpp) [.h](../../../include/ai/swarms/swarm_creature_spawn.h) | Creates a swarm member with its starting position, facing and launch speed |
 | [swarm_add_creature.cpp](swarm_add_creature.cpp) [.h](../../../include/ai/swarms/swarm_add_creature.h) | Puts a creature at the front of a swarm's chain and gives it the swarm's actor |
 | [swarm_spawn_request.cpp](swarm_spawn_request.cpp) [.h](../../../include/ai/swarms/swarm_spawn_request.h) | Starts an effect's swarm spawn when a slot is available |
-| [swarm_spawn_slot_setup.cpp](swarm_spawn_slot_setup.cpp) [.h](../../../include/ai/swarms/swarm_spawn_slot_setup.h) | Creates an effect's swarm, wakes its leader and launches one creature |
+| [swarm_spawn_slot_setup.cpp](swarm_spawn_slot_setup.cpp) [.h](../../../include/ai/swarms/swarm_spawn_slot_setup.h) | Wakes the swarm's leader and requests three creatures for an effect of at most one tick, one for a longer effect |
 | [swarm_spawn_transform.cpp](swarm_spawn_transform.cpp) [.h](../../../include/ai/swarms/swarm_spawn_transform.h) | Finds where a creature appears and faces when an effect spawns it |
 | [swarm_spawn_velocity.cpp](swarm_spawn_velocity.cpp) [.h](../../../include/ai/swarms/swarm_spawn_velocity.h) | Launches a creature forward within the speed limits set by its spawning effect |
 

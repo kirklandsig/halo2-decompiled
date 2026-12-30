@@ -15,8 +15,10 @@ static inline LPDIRECTSOUNDBUFFER test_stereo_buffer(int16_t *samples, unsigned 
     DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), 0, 0, &test_stereo, NULL, 0};
     LPDIRECTSOUNDBUFFER b = NULL;
     DirectSoundCreateBuffer(&desc, &b);
-    if (b)
+    if (b) {
+        IDirectSoundBuffer_SetHeadroom(b, 0);
         IDirectSoundBuffer_SetBufferData(b, samples, frames * test_stereo.nBlockAlign);
+    }
     return b;
 }
 

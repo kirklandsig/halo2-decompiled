@@ -68,7 +68,8 @@ On exit the loop unloads the map and stops subsystems in reverse order. `program
 ### A map starts and stops
 
 [`main_start_loaded_map`](../maps/main_map_transitions.cpp) calls [`game_map_begin`](game_map_begin.cpp), which applies the game
-options and runs the subsystems' functions for a new map. [`game_bsp_begin`](game_bsp_begin.cpp) does the same for a section.
+options and runs the subsystems' functions for a new map. [`game_bsp_begin`](game_bsp_begin.cpp) clears the cluster masks,
+selects the section and runs the subsystems' functions for it.
 [`game_bsp_end`](game_bsp_end.cpp) and [`game_map_end`](game_map_end.cpp) go through the table backward.
 
 ## Where to start

@@ -47,7 +47,7 @@ the game does. Programs and the log of each check go to `build/port/library/`; `
 own small executables; with `HALO2_PORT_XBE` set, one more test reads yours and says only whether that worked. With
 `HALO2_PORT_DRIVE_D` naming a folder that has the game's films, the film tests play those too. No other setting of yours
 reaches a test, so none can write in a player's folders.
-`port/link/library_windows_test.py` runs the same tests as Windows programs.
+`port/link/library_windows_test.py` runs the same tests as Windows programs, but for those that play films.
 
 ## Where the rest is
 

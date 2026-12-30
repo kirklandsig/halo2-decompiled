@@ -26,8 +26,8 @@ The following options are for `link_arm.py`:
 - `--keep-game` keeps the game's objects of the last call, for a change in the port's own C files alone. If a file
   that they were made of has changed, the link refuses them: leave the option out then.
 
-The game's files are compiled by the PC's clang and the port's C files by the NDK, which links both against Android's
-C library, Bionic. Android keeps the register x18 for itself, so the Android objects have a folder of their own.
+The PC's clang compiles [the game side](../../compat/not_x86/docs/arm64.md#where-the-two-meet). The NDK compiles the host C
+and links both against Bionic. Android reserves register x18, so its objects have a folder of their own.
 The link ends with an error when the library asks for something that Android 11 (API 30) lacks.
 The library needs no shared C++ runtime.
 

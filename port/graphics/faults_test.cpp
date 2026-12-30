@@ -15,7 +15,7 @@
    range    the depth clip control's three values
    sum      the final combiner's sum of two registers (V1 + R0) past 1
    self     a draw that reads its own target at other rows
-   bias     the depth bias brings a decal before the wall it lies on
+   bias     a biased mark on a wall or floor stays behind a post
    nowhere  a texture coordinate that is no number is a place off the texture
    busy     textures and targets rewritten after draws are queued
    tint     four of the five vectors sent from register 81 place the tint over the whole view
@@ -975,6 +975,50 @@ static void wall(float x0, float y0, float x1, float y1, float nearer, DWORD col
 	D3DDevice_End();
 }
 
+/* At the center of the view the surface is 262144 steps away. With a focal length of
+   1024 pixels, 1/w grows by cot(angle)/1024 of its central value per pixel along the
+   wall (x) or down the floor (y). Advance the post half a pixel along that slope. */
+static void tilted_quad(bool floor, float gradient, float radius, float right, float advance, DWORD color)
+{
+	float const x[4] = { -radius, right, right, -radius }, y[4] = { -radius, -radius, radius, radius };
+	D3DDevice_Begin(D3DPT_QUADLIST);
+	for (int i = 0; i < 4; i++)
+	{
+		float const distance = floor ? y[i] : x[i];
+		float const w = 262144.0f / (1.0f + gradient * (distance + advance));
+		D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, color);
+		send_position(D3DVSDE_VERTEX, 320 + x[i], 240 + y[i], 0.0f, w);
+	}
+	D3DDevice_End();
+}
+
+static void test_mark_at_angle(bool floor, int degrees)
+{
+	float const radians = degrees * (3.14159265f / 180.0f);
+	float const gradient = 1.0f / (1024.0f * __builtin_tanf(radians));
+	DWORD const post = 0xff00ff00, mark = 0xffff0000;
+	depth_states(D3DZB_USEW, D3DCMP_LESSEQUAL, 1, 0);
+	clear_all(0xff000000);
+	tilted_quad(floor, gradient, 16, 16, 0, 0xff0000ff);
+	tilted_quad(floor, gradient, 12, 0, 0.5f, post);
+	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_ZBIAS, 1);
+	tilted_quad(floor, gradient, 8, 8, 0, mark);
+	D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
+	read_back();
+
+	int hidden = 0, through = 0;
+	for (int y = 234; y <= 246; y++)
+		for (int x = 1; x <= 6; x++)
+		{
+			through += g_pixels[y * WIDTH + 320 - x] != post;
+			hidden += g_pixels[y * WIDTH + 320 + x] != mark;
+		}
+	printf("note %s at %d degrees, %d mark pixels hidden, %d post pixels lost\n",
+		floor ? "floor" : "wall", degrees, hidden, through);
+	TEST_CHECK("bias", "the mark beats its surface and stays behind the post", !hidden && !through);
+}
+
 static void bias_part(void)
 {
 	long lost[2] = { 0, 0 }, all = 0, through = 0;
@@ -1011,6 +1055,13 @@ static void bias_part(void)
 		"before it\n", all, lost[0], lost[1], through);
 	TEST_CHECK("bias", "with the bias every pixel of the decal is drawn", lost[1] == 0);
 	TEST_CHECK("bias", "and none where something stands before it", through == 0);
+
+	int const angles[] = { 2, 10, 45 };
+	for (int i = 0; i < 3; i++)
+	{
+		test_mark_at_angle(false, angles[i]);
+		test_mark_at_angle(true, angles[i]);
+	}
 }
 
 /* ---- tint ---- */

@@ -13,7 +13,8 @@ This folder has the common part and the simple types. [Characters](../characters
 1. **Creation.** The scenario, the level's main record, lists the objects that are placed in it, and
    [`object_create_from_scenario`](object_attachment.cpp) creates one of them. [`object_new_from_placement`](object_creation.cpp)
    also creates objects that appear during play, such as bullets. It allocates memory, calls the creation callbacks
-   starting with the base type, builds the pose and adds the object to the clusters and the physics world.
+   starting with the base type, builds the pose and adds the object to the clusters. If the object has a physics
+   component, it adds that component to the physics world.
 2. **Storage.** [`object_allocate`](object_memory_and_update.cpp) takes a slot in `g_object_headers` and a
    [block of memory](../memory/README.md#where-an-object-fits) for the object. The slot holds a pointer to the block.
    If the block grows it can move. Use the live index to read the pointer again with
@@ -181,7 +182,7 @@ Notes: [the object tick](../../docs/notes/object_tick.md), [object storage](../.
 | [model_tag.h](../../include/objects/model_tag.h) | Model records linking visible parts, attachments, animation, collision, physics and damage |
 | [object_placement_data.h](../../include/objects/object_placement_data.h) | Creation record specifying position, motion, ownership, appearance and initial physics state |
 | [placement_identifier.h](../../include/objects/placement_identifier.h) | Shared identifier and comparison for matching live objects to scenario placements |
-| [object_placement_flags.h](../../include/objects/object_placement_flags.h) | Flags that keep an object out of the level, its clusters or active physics |
+| [object_placement_flags.h](../../include/objects/object_placement_flags.h) | Flags that say whether an object is out of the level, in its clusters or active in physics |
 | [object_markers.h](../../include/objects/object_markers.h) | Marker records and calls to find named positions and orientations on object models |
 | [object_iterator.h](../../include/objects/object_iterator.h) | Cursor and calls for visiting objects that match selected types and flags |
 | [object_search_marks.h](../../include/objects/object_search_marks.h) | Search marks that prevent counting an object in several clusters twice |

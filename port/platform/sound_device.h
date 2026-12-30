@@ -356,8 +356,9 @@ typedef DWORD (CALLBACK *port_wma_read_callback)(LPVOID context, DWORD offset, D
 
 /* ---- the calls (C linkage; argument counts as in the game's build) ---- */
 
-/* - Volumes are in hundredths of a decibel.
-   - Headroom runs from 0 to 7. Each step halves the sound.
+/* - Volumes are in hundredths of a decibel. Buffers and streams use
+     the same unit for headroom.
+   - Mix bin headroom runs from 0 to 7. Each step halves the bin's level.
    - A 3d setting with DS3D_DEFERRED in apply waits for
      IDirectSound_CommitDeferredSettings. With DS3D_IMMEDIATE it counts at once.
    - IDirectSoundBuffer_SetBufferData plays from the caller's memory and

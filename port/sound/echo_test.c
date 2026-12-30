@@ -107,6 +107,7 @@ int main(int argc, char **argv)
             printf("FAIL no buffer %u\n", i);
             return 1;
         }
+    IDirectSoundBuffer_SetHeadroom(made[returns], 0);
     IDirectSoundBuffer_SetBufferData(made[returns], sound, frames * sizeof(sound[0]));
     IDirectSoundBuffer_Play(made[returns], 0, 0, 0);
     for (unsigned spent = 0; spent < lasts_ms; spent += step_ms) {

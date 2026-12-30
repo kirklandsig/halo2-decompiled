@@ -27,8 +27,8 @@ the calling thread or the display thread spent waiting for a processor. A run th
 Look for `holds` beside each counter's description and `0 edges failed, 0 not run` at the end.
 The test asks for `llvmpipe` unless you set `HALO2_PORT_VULKAN_DEVICE`. If the run from zero
 does not report `backend vulkan`, the four Vulkan checks (`draws`, `images`, `given` and `epoch`)
-say `NOT RUN`. The test ends with status 3 if nothing failed, 1 if a check failed. If the programs
-did not build, look in `build/port/longrun/build.log`.
+say `NOT RUN`. The exit status is 0 if all passed, 3 if some were skipped and none failed, 1 on failure.
+For build errors see `build/port/longrun/build.log`.
 
 The estimates assume continuous play at about 570 draws a frame and 30 frames a second.
 The figure for `blanks` assumes a 60 Hz display.
@@ -40,21 +40,21 @@ The figure for `blanks` assumes a 60 Hz display.
 | `blanks` | the display's blanks that pace the game | 828 days | the game stops for good when a frame is late just there |
 | `given` | the pieces of work handed to the card | about 550 days | one visibility test read too early: a light's glow wrong for a frame |
 | `images` | the uses of the card's images | about 1.5 days in a level | a draw loses its image to its own depth buffer, and the processor draws it |
-| `epoch` | the changes seen in the game's memory | 35 days at least | a texture that has changed is drawn as it was |
+| `epoch` | calls to `port_memory_changes` | 35 days at least | a texture that has changed is drawn as it was |
 
 One more run stops the program for about 12 seconds, as a PC's sleep does. The display should skip
 the missed blanks. The test fails if more than 60 arrive in the first 0.2 seconds after the program resumes.
 
 ## Counters that need no care
 
-| Counter | Comes round after | Why nothing happens |
+| Counter | When it wraps | Why nothing happens |
 | --- | --- | --- |
 | the game's milliseconds | 49.7 days | the console's own edge; the port only takes differences |
 | the performance counter, file times, the sound device's frames, voice phases, gamepad times | centuries | 64 bits |
 | the reverberation's frame count | 24.9 hours | used through power-of-two masks alone |
 | the online code's milliseconds | 49.7 days | differences alone |
 | frames handed over | 4.5 years | no session lasts that long |
-| the draw streams' stamps | 2^32 draws | the table is cleared when the stamp comes round |
+| the draw streams' `port_stream_named_draw` and `port_stream_stamp` | at 2^16 and 2^32 respectively | each table is cleared when its stamp comes round |
 | the window's status microseconds | 71 minutes | unsigned differences of a short time |
 | the sound file's length | 6.2 hours at two speakers | the file is closed whole at 4 GB and the sound goes on as silence; only when a file is asked for |
 | handles, address regions, video blocks | 4,096, 1,024 and 4,096 at a time | given back when closed |

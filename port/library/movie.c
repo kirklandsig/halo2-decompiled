@@ -34,6 +34,7 @@
 
 #define FILM_DEVICE_CALL(name, bytes) extern __typeof__(name) name PORT_SYMBOL(name, "_" #name "@" #bytes) FILM_OPTIONAL
 FILM_DEVICE_CALL(IDirectSound_CreateSoundStream, 16);
+FILM_DEVICE_CALL(IDirectSoundStream_SetHeadroom, 8);
 FILM_DEVICE_CALL(IDirectSoundStream_Pause, 8);
 FILM_DEVICE_CALL(IDirectSoundStream_SetMixBins, 8);
 FILM_DEVICE_CALL(IDirectSoundStream_SetMixBinVolumes, 8);
@@ -454,15 +455,16 @@ static void film_sound_stop(struct film *film)
     film_library.flush(film->sounds.context);
 }
 
-/* Convert a fraction of 32768 to hundredths of a decibel below full volume. */
+/* The console's film volume curve is 33.3 dB per factor of ten.
+   The device takes hundredths of a decibel, with -10000 for silence. */
 static LONG film_level(long volume)
 {
     double level;
     if (volume <= 0)
         return -10000;
-    if (volume >= 32768)
+    if (volume >= 32767)
         return 0;
-    level = 2000.0 * log10((double)volume / 32768.0);
+    level = 3330.0 * log10((double)volume / 32767.0);
     return level < -10000.0 ? -10000 : (LONG)(level - 0.5);
 }
 
@@ -490,7 +492,8 @@ static int film_may_sound(const struct film *film)
         return 0;
     }
     if (film_sound_device && film_sound_opener &&
-        film_has(IDirectSound_CreateSoundStream) && film_has(IDirectSoundStream_Pause) &&
+        film_has(IDirectSound_CreateSoundStream) && film_has(IDirectSoundStream_SetHeadroom) &&
+        film_has(IDirectSoundStream_Pause) &&
         film_has(IDirectSoundStream_SetMixBins) && film_has(IDirectSoundStream_SetMixBinVolumes))
         return 1;
     film_report_once(film->name, "the game has no sound device for it: the film is silent");
@@ -516,7 +519,11 @@ static int film_stream_make(struct film *film)
     if (IDirectSound_CreateSoundStream((LPDIRECTSOUND)film_sound_device, &description, &stream, NULL) != S_OK)
         return 0;
     film->stream = PORT_LOAD(LPDIRECTSOUNDSTREAM, stream);
-    return film->stream != NULL;
+    if (!film->stream)
+        return 0;
+    /* The device starts a stream 6 dB down. The console's film library takes that back, too. */
+    IDirectSoundStream_SetHeadroom(film->stream, 0);
+    return 1;
 }
 
 /* Opens the first track's decoder and sound stream and adds the space
@@ -616,6 +623,20 @@ static double film_now(struct film *film)
     if (film->heard < time)
         film->heard = time;
     return film->heard;
+}
+
+/* The clock can run a little ahead of the device. Before closing or rewinding,
+   let it finish packets that fit within the film, even a short last packet. */
+static int film_last_sound_pending(struct film *film)
+{
+    if (!film->wrapped || !film->stream || film->device_stalled)
+        return 0;
+    double end = (double)film->record.frames * film->record.rate_divisor / film->record.rate;
+    pthread_mutex_lock(&film->lock);
+    int pending = film->pending &&
+        (double)(film->played + film->slot_frames[film->first]) / film->file.track_rate <= end;
+    pthread_mutex_unlock(&film->lock);
+    return pending;
 }
 
 /* ---- A disk that is away ---- */
@@ -971,26 +992,26 @@ int __stdcall bink_track_set_bin_volumes(void *movie, DWORD track, DWORD *bins, 
     return 1;
 }
 
-/* Returns 1 while the game must wait for the next picture.
-   Returns 0 when the picture is due, the handle is invalid, the film ends
-   or the picture number wraps to 1. It also returns 0 while the film stands
-   still, because the game asks in a loop that draws nothing and reads no button.
-   The first wait starts sound and picture time. Picture N is due after N - 1 periods.
-   Sleep between polls unless the deadline is close. */
+/* The first wait starts sound and picture time. Picture N is due after N - 1 periods.
+   When the number wraps to 1, wait for the last picture's period before close or replay.
+   Return 1 while waiting. Return 0 even while the film stands still because the game's
+   wait loop draws nothing and reads no buttons. */
 int __stdcall bink_is_frame_pending(void *movie) __asm__("?bink_is_frame_pending@@Y" PORT_CC("G") "HPAX@Z");
 int __stdcall bink_is_frame_pending(void *movie)
 {
     static const struct timespec moment = {0, film_picture_poll_ns};
     struct film *film = film_from_handle(movie);
+    uint32_t periods;
     double left;
-    if (!film || film->ended || film->wrapped || film_stands(film))
+    if (!film || film->ended || film_stands(film))
         return 0;
     if (!film->running)
         film_start(film);
-    left = (double)(film->record.number - 1) * film->period - film_now(film);
-    if (left <= 0)
+    periods = film->wrapped ? film->record.frames : film->record.number - 1;
+    left = periods * film->period - film_now(film);
+    if (left <= 0 && !film_last_sound_pending(film))
         return 0;
-    if (left > FILM_SLEEP_THRESHOLD_SECONDS)
+    if (left <= 0 || left > FILM_SLEEP_THRESHOLD_SECONDS)
         nanosleep(&moment, NULL);
     return 1;
 }
@@ -1051,8 +1072,6 @@ void __stdcall bink_advance_movie_frame(void *movie)
     } else if (film->record.number >= film->record.frames) {
         film->record.number = 1;
         film->wrapped = 1;
-        film->running = 0;
-        film->mix_time = film->heard = 0;
     } else {
         film->record.number += 1 + film->skipped;
     }

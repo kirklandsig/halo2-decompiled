@@ -427,7 +427,7 @@ static void addresses(void)
 	memset(&stranger, 0x77, sizeof(stranger));
 	in.s_addr = 0xffffffffUL;
 	check(XNetXnAddrToInAddr(&own, &stranger, &in) != 0 && in.s_addr == 0, "a key not registered: fails, clears");
-	XNADDR peer = test_console_address(0x0a000002UL, 1234);
+	XNADDR peer = test_console_address(test_loopback, 1234);
 	check(XNetXnAddrToInAddr(&peer, &kid, &in) == 0 && test_secure(in), "a peer: a secure address transport_address_to_secure_xnet_ip takes");
 	IN_ADDR again;
 	check(XNetXnAddrToInAddr(&peer, &kid, &again) == 0 && again.s_addr == in.s_addr, "the same peer: the same address");
@@ -440,19 +440,21 @@ static void addresses(void)
 	XNKID back_kid;
 	check(XNetInAddrToXnAddr(in, &back, &back_kid) == 0 && memcmp(&back, &peer, sizeof(peer)) == 0 &&
 		memcmp(&back_kid, &kid, sizeof(kid)) == 0, "back: the peer's console address, whole, and the key");
-	check(XNetConnect(in) == 0 && XNetGetConnectStatus(in) == 2, "a peer's secure address: connected at once");
+	check(XNetGetConnectStatus(in) == 0 && XNetConnect(in) == 0 && XNetGetConnectStatus(in) == 1,
+		"a peer's secure address is idle until asked, then pending");
 	IN_ADDR kept;
-	check(XNetUnregisterInAddr(in) == 0 && XNetInAddrToXnAddr(in, &back, &back_kid) == 0 && XNetGetConnectStatus(in) == 2 &&
+	check(XNetUnregisterInAddr(in) == 0 && XNetInAddrToXnAddr(in, &back, &back_kid) == 0 && XNetGetConnectStatus(in) == 0 &&
 		XNetXnAddrToInAddr(&peer, &kid, &kept) == 0 && kept.s_addr == in.s_addr,
-		"closing the connection to a peer: its address stays, connected and under the same key");
+		"closing the connection to a peer: its address stays idle under the same key");
 	XNKID other_kid;
 	XNKEY other_key;
 	check(XNetCreateKey(&other_kid, &other_key) == 0, "another session's key");
 	other_kid.ab[0] = (BYTE)((other_kid.ab[0] & 0xf) | XNET_XNKID_SYSTEM_LINK);
 	check(XNetRegisterKey(&other_kid, &other_key) == 0 && XNetXnAddrToInAddr(&peer, &other_kid, &kept) == 0 &&
-		kept.s_addr == in.s_addr && XNetUnregisterInAddr(in) == 0 && XNetGetConnectStatus(kept) == 2,
-		"another session with the same peer gets the same address, and closing the connection leaves it connected");
-	check(XNetUnregisterKey(&other_kid) == 0 && XNetGetConnectStatus(in) == 2, "the first session keeps the address when the other ends");
+		kept.s_addr == in.s_addr && XNetUnregisterInAddr(in) == 0 && XNetGetConnectStatus(kept) == 0,
+		"another session with the same peer gets the same address, and closing leaves it idle");
+	check(XNetUnregisterKey(&other_kid) == 0 && XNetInAddrToXnAddr(in, &back, &back_kid) == 0 &&
+		!memcmp(&back_kid, &kid, sizeof(kid)), "the first session keeps the address when the other ends");
 	unknown_addresses();
 
 	/* 40 peers (cfgSecRegMax), not 41. The one above is asked for again: dropped, it would give its place away */
@@ -469,8 +471,9 @@ static void addresses(void)
 	}
 	check(made == 40, "40 peers (transport_start_network_libraries's cfgSecRegMax), not 41");
 	const XNADDR late = test_console_address(0x0a020000UL, 1234);
-	check(XNetUnregisterInAddr(last) == 0 && XNetXnAddrToInAddr(&late, &kid, &result) == 0 && XNetGetConnectStatus(last) != 2,
-		"one whose connection the game has closed gives its place to a new one");
+	check(XNetUnregisterInAddr(last) == 0 && XNetXnAddrToInAddr(&late, &kid, &result) == 0 &&
+		XNetInAddrToXnAddr(last, &back, &back_kid) != 0 && XNetConnect(last) != 0,
+		"the new peer replaces the closed peer and its old address no longer works");
 
 	/* releasing the key drops its peers */
 	check(XNetUnregisterKey(&kid) == 0, "the key released");
@@ -537,6 +540,13 @@ static void client(const XNADDR *host, const XNKID *kid, const XNKEY *key, unsig
 	test_socket_address to = test_ipv4(byte_swap(to_host.s_addr), 1000);
 	check(sendto(c, "lost", 4, 0, (const sockaddr *)&to, test_ipv4_size) == 4, "a datagram under the other key");
 	check(XNetXnAddrToInAddr(host, kid, &again) == 0 && again.s_addr == to_host.s_addr, "the same address, now under the session's key");
+	check(XNetConnect(to_host) == 0, "start connecting to the host");
+	for (int waited = 0; waited < 8000 && XNetGetConnectStatus(to_host) == 1; waited += 10)
+	{
+		XNetGetEthernetLinkStatus();
+		port_test_sleep(10);
+	}
+	check(XNetGetConnectStatus(to_host) == 2, "the host answered before the join request");
 	char join[4 + 16] = { 'j', 'o', 'i', 'n' };
 	check(XNetRandom((BYTE *)join + 4, 16) == 0 &&
 		sendto(c, join, sizeof(join), 0, (const sockaddr *)&to, test_ipv4_size) == (int)sizeof(join),

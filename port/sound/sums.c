@@ -1,7 +1,6 @@
 /* Adds blocks of samples to the mixer's sums, each times a gain that stays or
-   glides. Start at add_lanes. These loops take about a sixth of the mixer's time
-   (docs/mixing.md, "What the mix costs"), so all but sound_sum_add_middle take a
-   frame's two sides at once, in one register of SSE2 or NEON.
+   glides. Start at add_lanes. All but sound_sum_add_middle take a frame's
+   two sides at once, in one register of SSE2 or NEON.
    The sums are those of the same steps for one side after the other, bit for
    bit: each side is rounded by itself, and the builds tell the compiler not to
    join a product and a sum. A side with no gain gets zeros added. That leaves
@@ -43,8 +42,8 @@ SUMS_INLINE lanes gliding_gain(struct lane_gain *gain)
     return gain->to - gain->way * back;
 }
 
-/* Adds IN to SUM once for each pass, times that pass's gain. All sums but
-   sound_sum_add_middle's go through this loop. The callers give PASSES, GLIDES
+/* Adds IN to SUM once for each pass, times that pass's gain.
+   The callers give PASSES, GLIDES
    and CH as constants, so that each gets a loop without their tests.
    GLIDES may be 1 for a gain that stays. Its WAY is zero, so the result
    is the same. With 0 every gain is its TO from the first frame on. */
@@ -84,7 +83,15 @@ void sound_sum_add_sides(struct sound_pair *sum, const struct sound_pair *in, un
         add_lanes(sum, in, frames, pass, 1, 0, own_channel);
     else if (glides)
         add_lanes(sum, in, frames, pass, 2, 1, own_channel);
-    else
+    else if (pass[0][0].to == pass[1][0].to && pass[0][1].to == pass[1][1].to) {
+        /* On stereo the front and rear routes of a placed voice usually
+           agree. Reuse their product, keeping both additions in order. */
+        lanes gain = {pass[0][0].to, pass[0][1].to};
+        for (unsigned i = 0; i < frames; ++i) {
+            lanes add = lanes_from(&in[i]) * gain;
+            lanes_to(&sum[i], lanes_from(&sum[i]) + add + add);
+        }
+    } else
         add_lanes(sum, in, frames, pass, 2, 0, own_channel);
 }
 

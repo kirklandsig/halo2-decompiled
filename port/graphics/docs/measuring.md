@@ -1,9 +1,23 @@
 # Measuring, and frames left out
 
-How to save a frame, measure drawing time, compare the two paths (software and Vulkan) and skip drawing in unattended runs.
-Set these variables in the environment before starting the program.
+## What drew the middle of the screen
+
+If a surface looks wrong, add this line to [settings.txt](../../docs/settings.md) before starting the game.
+
+    HALO2_PORT_LOOK_KEY = f9
+
+Stand where the surface fills the middle of the screen and press F9 once.
+Close the game and send the lines that begin with `look:` in [log.txt](../../docs/trouble.md).
+Remove the setting to give the key back to the game.
+
+Each press asks for the next complete picture, up to ten per run. `draws` counts all draws.
+`covering` counts hits before depth and alpha tests at the middle pixel and at texels it reads from
+saved targets. The last 24 hits appear in draw order. For a read traced one level back, `read-by` names
+the draw and `point` the pixel it read. `target-draws-dropped` counts discarded draws. No picture data is included.
 
 ## Pictures and measurements of a run
+
+Set these variables in the environment before starting the program.
 
 | Want | Set |
 | --- | --- |
@@ -12,8 +26,8 @@ Set these variables in the environment before starting the program.
 | every frame's time by parts, waits, draws, passes, copies | `HALO2_PORT_GRAPHICS_TIMES` |
 | what the game set and the device did not carry out | `HALO2_PORT_PASSED_OVER` |
 | the software path's draws by shape, the visibility tests, counts of push buffer commands by writer and method | `HALO2_PORT_RASTER_CENSUS`, `HALO2_PORT_VISIBILITY_LOG`, `HALO2_PORT_PUSH_RECORD` |
-| both paths drawing everything, and each frame compared | `HALO2_PORT_GRAPHICS_CHECK=1` with Vulkan |
-| the draws whose shader was not made ahead | `HALO2_PORT_SHAPES_WHY=1` with Vulkan |
+| both paths drawing and comparing each drawn frame | `HALO2_PORT_GRAPHICS_CHECK=1` with Vulkan |
+| attempts to make a pipeline during a draw | `HALO2_PORT_SHAPES_WHY=1` with Vulkan |
 
 Give each log or table a file name. [Settings](../../docs/settings.md) lists the accepted values.
 `HALO2_PORT_PASSED_OVER=1` sends its report to standard error instead.

@@ -52,10 +52,10 @@ keyboard.
 By default the window holds the mouse while it has the focus. Alt+Tab frees
 it. Clicking back into the window takes it again without firing a shot.
 
-At the default sensitivity, 1,000 pixels a second pushes the right stick
-all the way. `HALO2_PORT_WINDOW_MOUSE` multiplies the speed. At `2` it
-takes only 500 pixels a second. The game's own look sensitivity also
-applies. With
+At the default sensitivity, 1,000 units of mouse motion a second on either axis
+push the right stick all the way on that axis. Windows uses raw counts for relative motion.
+`HALO2_PORT_WINDOW_MOUSE` multiplies the speed. At `2` it takes only 500 units a second.
+The game's own look sensitivity also applies. With
 `HALO2_PORT_WINDOW_MOUSE_AIM=1` the mouse is no stick and turns the view itself
 ([Aiming with the mouse itself](mouse_aim.md)).
 In either mode, `HALO2_PORT_WINDOW_MOUSE_ZOOM=0.5` halves mouse sensitivity
@@ -68,8 +68,8 @@ On the keyboard that means Escape, Enter, Space or a left click. A press that sk
 the opening film does not count.
 
 With `HALO2_PORT_WINDOW_PLAYER=first` the keyboard shares the first
-gamepad's port. The Mac app starts this way. Otherwise, with four
-gamepads plugged in, the keyboard shares the fourth. The game reads
+gamepad's port. The Mac app starts this way. Otherwise, if all four ports
+are taken when the window opens, the keyboard shares the fourth. The game reads
 both devices as one player. While they share a port, a press at the
 title does not change the order of the players.
 
@@ -182,7 +182,7 @@ The game's settings screen can change what a gamepad button does.
 | --- | --- |
 | `a` to `z`, `0` to `9`, `f1` to `f12` | the keys, by their place on a US keyboard |
 | `space`, `enter`, `return`, `escape`, `backspace`, `tab`, `up`, `down`, `left`, `right`, `lshift`, `rshift`, `lctrl`, `rctrl`, `lalt`, `ralt`, `lgui`, `rgui`, `minus`, `equals`, `leftbracket`, `rightbracket`, `backslash`, `semicolon`, `apostrophe`, `grave`, `comma`, `period`, `slash`, `capslock`, `insert`, `delete`, `home`, `end`, `pageup`, `pagedown`, `kp0` to `kp9`, `kp_enter`, `kp_plus`, `kp_minus`, `kp_multiply`, `kp_divide`, `kp_period`, `numlock`, `scrolllock`, `printscreen`, `pause` | those |
-| `keyN` | the key with the USB number N, 0 to 511: `key100` beside the left Shift of European keyboards, `key104` to `key115` F13 to F24, `key133` to `key139` those of Japanese and Brazilian ones |
+| `keyN` | the key with the USB number N, 0 to 511: `key100` beside the left Shift of European keyboards, `key104` to `key115` F13 to F24, `key133` and `key135` to `key139` on Japanese and Brazilian ones |
 | `mouseleft`, `mousemiddle`, `mouseright`, `mouse4`, `mouse5` | the mouse's buttons |
 | `wheelup`, `wheeldown` | a notch of the wheel: down for two of the game's reads, then up for one |
 | `mousex`, `mousey` (`mousex~`, `mousey~` turned round) | the mouse's motion, for a stick alone |
@@ -191,6 +191,10 @@ The game's settings screen can change what a gamepad button does.
 The key for the full screen can be no button's (`HALO2_PORT_WINDOW_FULLSCREEN_KEY`).
 To use F11 for a button, give full screen another key or set
 `HALO2_PORT_WINDOW_FULLSCREEN_KEY = none`. Alt+Enter still works.
+
+By default no key logs [what drew the middle of the screen](../../graphics/docs/measuring.md#what-drew-the-middle-of-the-screen).
+With `HALO2_PORT_LOOK_KEY = f9`, F9 is reserved for that alone, even if assigned
+to a button or full screen. Holding it down counts as one press.
 
 ## The map
 
@@ -225,8 +229,8 @@ as a table, run `python3 port/window/demo.py --controls` from the repository's r
 
 **Taps.** The game reads its gamepads once per picture. A key pressed and released between reads
 still reaches the game. The window can keep two presses waiting and shows the key up between
-them. On Windows it uses the times of the key and mouse button messages to ignore a release
-shorter than 33 ms between presses. The wheel can have up to four notches waiting.
+them. On Windows a release shorter than 33 ms can merge two key or mouse button presses
+while the first still counts or waits. The wheel can have up to four notches waiting.
 
 In a level the game acts on its input 30 times a second. A picture can
 pass without an update, and some buttons take two reads to register.

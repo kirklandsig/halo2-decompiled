@@ -187,7 +187,7 @@ unless the object ignores gravity.
 | [physlib_contact_factory_registration.cpp](physlib_contact_factory_registration.cpp) | Selects which response pairs ignore contacts, report them or push bodies apart |
 | [physlib_contact_factories.cpp](physlib_contact_factories.cpp) [.h](../../../include/physics_library/dynamics/physlib_contact_factories.h) | Associates the factory for contact constraints with its world |
 | [physlib_simple_contact_addition.cpp](physlib_simple_contact_addition.cpp) | Reports new contacts and closing speeds to the world and both bodies |
-| [physlib_simple_contact_manager.cpp](physlib_simple_contact_manager.cpp) [.h](../../../include/physics_library/dynamics/physlib_simple_contact_manager.h) | Reports removals at once and contact updates only after a delay |
+| [physlib_simple_contact_manager.cpp](physlib_simple_contact_manager.cpp) [.h](../../../include/physics_library/dynamics/physlib_simple_contact_manager.h) | Reports removals at once and contact updates at the shorter of the two bodies' delays |
 | [physlib_persistent_contact_refresh.cpp](physlib_persistent_contact_refresh.cpp) | Updates stored contact positions and normals and notifies world and body listeners |
 | [physlib_null_contact_factory.cpp](physlib_null_contact_factory.cpp) | Supplies a shared contact manager when either body requests no response |
 | [physlib_null_contact_manager.cpp](physlib_null_contact_manager.cpp) | Discards contacts and returns contact ID zero |

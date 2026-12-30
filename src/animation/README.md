@@ -7,7 +7,7 @@ It finds them by mode (the stance), weapon and set (the action).
 
 ## How it works
 
-1. **Choose a clip.** An object with an animation graph has an `s_animation_state`.
+1. **Choose a clip.** An object gets an `s_animation_state` if its animation graph and model have the same number of nodes.
    [`animation_set`](animation_state.cpp) looks up the clip for a mode, a weapon and a set.
    It tries the exact names first and then more general ones. It can play a transition first and hold the new clip at
    its start until the transition ends.

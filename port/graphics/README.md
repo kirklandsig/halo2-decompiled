@@ -47,9 +47,9 @@ from the camera's [visibility search](../../src/rendering/visibility_query.cpp) 
    [software rasterizer](graphics_raster.c).
 5. After the views, [`back_buffer_swap`](../../src/rendering/render_device.cpp) draws the last overlay
    and asks for the swap. [The device](graphics_device.c) calls [`port_target_present`](graphics_present.c)
-   before exchanging the buffers. `port_window_show` applies the brightness curve.
-   [`port_window_present`](../window/window.c) hands the picture to
-   [the window for that system](../window/README.md) for [scaling and display](../window/docs/picture.md).
+   before exchanging the buffers. `port_window_show` usually applies the brightness curve before
+   [`port_window_present`](../window/window.c) hands the picture to [the window](../window/README.md) for [scaling and display](../window/docs/picture.md).
+   [Android](docs/vulkan.md) can apply the curve during upload or directly on the card.
 
 [A frame's way to the screen](docs/device.md#a-frames-way-to-the-screen) also covers immediate draws,
 push commands and the wait for the display. [Compare the two paths](docs/measuring.md#pictures-and-measurements-of-a-run)
@@ -124,6 +124,7 @@ checks Vulkan.
 | `graphics_memory.c`, `graphics_formats.c` | the device's part of the console's memory; the sizes of formats, and where a texture's levels and faces lie |
 | `graphics_visibility.c` | the visibility tests (how many pixels of a draw were seen) |
 | `graphics_calls.c`, `graphics_calls_after.c`, `graphics_second.c`, `graphics_calls_check.c` | the game's calls, by the names it has for them: to the device at once, or through the queue of [a second thread](docs/device.md#a-second-thread-for-the-drawing); the calls that wait for that queue; the queue and its thread; its check |
+| `graphics_cores.c`, `graphics_cores.h` | choosing fast cores and counting the pictures each thread finishes on them |
 | `graphics_log.c`, `graphics_files.c` | the log's lines, each said once; the small files the device keeps, and how a new one takes an old one's place |
 | **A draw, for both paths** | |
 | [model_detail.c](model_detail.c) | which split-screen drawing rules to use when one player asks for simpler models |
@@ -133,6 +134,7 @@ checks Vulkan.
 | `vertex_code_x86.h`, `vertex_code_arm64.h` | generate code for 32-bit x86, and Scarlet-Noble's for ARM64, which Android, Linux and macOS share |
 | `graphics_triangles_named.c`, `graphics_triangles.c`, `graphics_triangles_cut.c`, `graphics_planes.c` | a draw's vertices become triangles: in one pass, as their corners' numbers; the longer way, written out and culled; the cuts; and a triangle's numbers before any of its pixels |
 | `graphics_target.c`, `graphics_target_draw.c` | color targets, depth buffers and their clear, keeping the backend's images and the memory in step; a draw's way to the path that draws it |
+| [graphics_look.c](graphics_look.c), `graphics_look.h`, [host/look_test.c](host/look_test.c) | [which draws cover the middle pixel](docs/measuring.md#what-drew-the-middle-of-the-screen), the textures they read and the earlier draws into those targets |
 | `graphics_present.c`, `graphics_frame_file.c`, `graphics_frame_notes.c` | the finished frame: to the window; to a file, for tests; the notes beside that |
 | `graphics_lod.h` | the level of detail of reads whose place is worked out at the pixel, written once and compiled for both paths |
 | **The software path** | |
@@ -154,12 +156,13 @@ checks Vulkan.
 | `blank_wait.cpp` | the game's own wait for the display. The console's is a loop that keeps the processor busy for most of a picture; here the thread sleeps until the same blank |
 | `graphics_record.c`, `graphics_passed.c` | counts of push buffer commands by writer and method, and a list of requests the device skips |
 | **Headers** | |
-| `graphics.h` | the headers by subject, all of them, for tests and other folders; a file here includes those it uses. `graphics_core.h` is what every file needs. Those with `_internal.h`, `graphics_present.h` and `graphics_stages.h` are for the few files their first lines name. The software renderer also uses the combiner words and level indices in `graphics_shader_internal.h`. `graphics_test_calls.h` and `pixel_counts.h` have what the tests ask the device besides the game's calls: its counts and switches |
+| [`graphics.h`](graphics.h) | lists the shared headers by subject for tests and other folders. Device files include what they use. `graphics_core.h` has the common types and `graphics_second.h` the queue interface. The `*_internal.h` headers, `graphics_present.h` and `graphics_stages.h` serve the files their first lines name. The software renderer also uses the combiner words and level indices in `graphics_shader_internal.h`. `graphics_test_calls.h` and `pixel_counts.h` have what the tests ask the device besides the game's calls: its counts and switches |
+| `graphics_settings.h`, `graphics_thread_id.h` | shared setting readers and thread identifiers |
 | **Tests** | |
-| `test.py`, `*_tests.py`, `graphics_tools.py` | what builds and runs the tests, a file for each subject, and what those share ([The tests](#the-tests)) |
-| `*_test.cpp`, `pixel_test*.h` | the tests, written as the game calls the device; the parts of the longest one |
+| `test.py`, `*_tests.py`, `test_*.py`, `graphics_tools.py` | the runners by subject, their Python tests and shared tools ([The tests](#the-tests)) |
+| `*_test.cpp`, `pixel_test*.h`, `pixel_test_depth_checks.cpp` | the tests, written as the game calls the device; the parts of the longest one |
 | `test.h`, `test_drawing.h`, `test_scenes.h`, `test_looks.h`, `levels_test.h` | what they share: the checks; a device, vertex programs, random numbers and a target's pixels read back; shared scenes; the tests' own questions to the device, each of which waits for the second thread; made-up levels |
-| `host/` | the tests that call the port's own functions, and the stand-in for the Vulkan loader ([host/README.md](host/README.md)) |
+| [host/](host/README.md), [tests/bands_test.c](tests/bands_test.c) | tests of the port's own functions, the stand-in for the Vulkan loader and the check of queue slots |
 | `port/speed` | the tests and notes on speed of the software path |
 
 ## The tests
@@ -170,12 +173,11 @@ checks Vulkan.
     python3 -B -m unittest discover -s port/graphics -p 'test_*.py'   # Python checks without a device
 
 Run these commands from the checkout's root with the [Linux build tools](../docs/building.md#the-tools).
-`test.py` includes [the model detail test](host/model_detail_test.py) on 64-bit Linux.
-To compare just the model limits, material detail, drawing passes and pixels, run
-`python3 -B port/graphics/host/model_detail_test.py`.
+On 64-bit Linux `test.py` includes [the model detail test](host/model_detail_test.py). To run it alone,
+use `python3 -B port/graphics/host/model_detail_test.py`.
 
-Most tests are 32-bit programs, so the Vulkan tests need a 32-bit Vulkan driver. Two steps need a 64-bit
-driver, the Vulkan validation layer check and the check for data races between threads.
+Most tests are 32-bit programs, so the Vulkan tests need a 32-bit Vulkan driver. The validation layer,
+the check for data races between threads and the lighter shaders' corner test need a 64-bit Vulkan driver.
 Tests on the host's Vulkan device normally look for `llvmpipe`. Set `HALO2_PORT_VULKAN_DEVICE` to
 part of another device's name to try it. A run can exit 0
 with Vulkan tests marked `NOT RUN`. With `--require-vulkan` it fails if `frame_test.cpp`, `draw_test.cpp` or
@@ -197,18 +199,17 @@ run `python3 port/speed/test.py` too.
 | [The shapes: shaders made before they are needed](docs/shapes.md) | which first, how many, when they go; [The driver's finished code, kept from start to start](docs/shapes.md#the-drivers-finished-code-kept-from-start-to-start) |
 | [A slow frame in the log](docs/slow_frames.md) | the log's words for what held a frame up, and for a rate that stays low |
 | [A card that is lost, hangs or is short of memory](docs/lost_card.md) | what follows each, and the program's end |
-| [Measuring, and frames left out](docs/measuring.md) | [Pictures and measurements of a run](docs/measuring.md#pictures-and-measurements-of-a-run), [One frame in N drawn](docs/measuring.md#one-frame-in-n-drawn) |
+| [Measuring, and frames left out](docs/measuring.md) | [What drew the middle of the screen](docs/measuring.md#what-drew-the-middle-of-the-screen), [Pictures and measurements of a run](docs/measuring.md#pictures-and-measurements-of-a-run), [One frame in N drawn](docs/measuring.md#one-frame-in-n-drawn) |
 | [The graphics tests, step by step](docs/tests.md) | each step's programs and what they show, the watch |
 | [What an owner of a console could settle](docs/console_photos.md) | photographs of a console that would show which choices are right |
 
 ## What is not done
 
-**Little measured on a real graphics card.** Players run the game on cards under
-Windows and on three phones. The lighter way has been seen on one of them. The tests draw
-on `llvmpipe`, and the stand-in for the loader plays other cards. Where the Radeon driver is
-installed, it makes the shaders of six kinds of its cards without a card. A card's
-arithmetic and the time its driver takes to make a pipeline or allocate memory still
-need measuring. The defaults for [pipelines and shapes](docs/shapes.md),
+**Measurements on hardware.** Players use graphics cards on Windows. On Android the moto g13 comes close to
+30 pictures a second with **Second processor core for drawing** and **Simpler models**. The Pixel 11 Pro and
+Retroid Pocket 6 hold 30. Tests draw on `llvmpipe` and simulate other cards. Where installed, the Radeon driver
+compiles shaders for six generations without a card. A card's arithmetic and the time its driver takes to make
+a pipeline or allocate memory still need measuring. The defaults for [pipelines and shapes](docs/shapes.md),
 [texture storage](docs/vulkan.md#memory-on-the-card) and [how long to wait](docs/lost_card.md)
 are estimates.
 

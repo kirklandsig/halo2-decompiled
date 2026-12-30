@@ -1,7 +1,7 @@
 """Build ASF files and check the samples that music_test.c reads through the game's decoder interface.
 A stand-in decoder produces known samples, usually one block late (music_test_decoder.h).
 On Linux it produces them immediately if frames cannot cross block boundaries.
-The first two blocks on Linux are the encoder's lead-in, which must not be heard.
+The Linux stand-in gives one frame per block. The console skips only the first frame.
 The tests need neither game files nor an installed decoder. Start at music_part, then music_cases.
 """
 import array
@@ -35,7 +35,7 @@ INTERLEAVED_S16, INTERLEAVED_FLOAT, PLANAR_S16 = "1", "3", "6"
 SETTINGS = bytes.fromhex("00880000170000000000")
 WHOLE_FRAME_SETTINGS = bytes.fromhex("00880000150000000000")  # no frame begins in one block and ends in the next
 # How many blocks the port leaves out at the start of a piece. On Windows it takes what the decoder gives.
-LEAD_IN_BLOCKS = {"linux": 2, "windows": 0}
+LEAD_IN_BLOCKS = {"linux": 1, "windows": 0}
 SILENT_PAIRS = BLOCK_BYTES * 44100 // BYTES_A_SECOND       # the time of a block that is left out
 LASTS_MS, BEFORE_MS = 1857, 1579        # a length that a header gives, and the time it counts before the start
 ASF_OBJECT_IDS = {name: bytes.fromhex(text) for name, text in {
@@ -243,6 +243,8 @@ def music_cases(bench):
         cases.append(Case("the decoder made ready on another thread while the game waits", whole, sound, opened,
                           MUSIC_TEST_OTHER_THREAD="1"))
     if bench.system == "linux":
+        cases.append(Case("one frame is all lead-in", music_file(blocks[:1]), b"", opened))
+        cases.append(Case("of two frames only the second plays", music_file(blocks[:2]), expected(range(2)), opened))
         for kind in (INTERLEAVED_S16, INTERLEAVED_FLOAT, PLANAR_S16):
             cases.append(Case(f"samples of kind {kind}", whole, sound, opened, MUSIC_STAND_IN_KIND=kind))
         cases.append(Case("the older versions' channel setting", whole, sound, opened, MUSIC_STAND_IN_OLDER="1"))

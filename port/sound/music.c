@@ -183,8 +183,7 @@ static int read_header(struct sound_music *m, const uint8_t *header, unsigned si
             m->packet_bytes = sound_le32(body + min_packet_offset);
             /* Subtract the ASF preroll, the milliseconds the header counts
                before playback, from the duration (100 ns units), then convert
-               seconds to stereo pairs. The decoder handles the encoder's
-               silent frames separately. */
+               seconds to stereo pairs. The decoder handles the lead-in separately. */
             m->duration_pairs = (read_time(body + duration_offset) * 1e-7 -
                                  read_time(body + preroll_offset) * 1e-3) * music_rate;
             /* Leave room for the packet flags. Before field checks the end,

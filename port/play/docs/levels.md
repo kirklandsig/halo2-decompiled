@@ -25,7 +25,7 @@ With [link.py directly](../../link/docs/running.md), give `--run SECONDS`,
 
 | Level | Volumes | Goals in `driver/levels/` | Begin it with |
 | --- | --- | --- | --- |
-| first | | none: a scene that ends by itself | `campaign.txt` |
+| first | 0 | none: a scene that ends by itself | `campaign.txt` |
 | second | 7 | none: `level2.py` answers its tests | `tutorial.txt` |
 | third | 52 | `level3.py`, the volumes' own numbers | `tutorial.txt` or `resume=27` |
 | fourth | 132 | `level4.py`, the numbers + 1000 | `resume=1079` |
@@ -72,7 +72,7 @@ level's opening scene and the start of play after that scene.
 | 45, 16 | script 341's waves, behind device 418, a door above the floor; then the game saves |
 | 46 | script 344's waves; devices 415 and 416 are free 900 to 1,300 ticks later |
 | 2 | the switch 2 to 0, down a ramp through device 416, which shuts behind the unit |
-| 43, 42 | two squads that cannot die until device 445 or 446 is 0.3 open: walked past, not fought |
+| 43, 42 | the driver fights squads 61 and 62 only within arm's reach until device 445 or 446 is at least 0.3 open |
 | 17 | a floor up a stair; its doorway is held against the eleven or twelve that come. Two rows of weapon racks stand there (`ARMS_17`) |
 | 41, 40, 39 | 39 is on a platform 1.5 up. For the jump to the stair's landing, `WAYS[39]` gives the run-up at (31.9, -58.5) and the jump toward (31.9, -60.4) |
 | 18, 24, 19, 20, 32, 34 | the lower floor to a lock (devices 440 and 439) |
@@ -110,8 +110,8 @@ level's opening scene and the start of play after that scene.
   jump. A group at the south end of the street with volumes 69 to 72 sees all of it but
   the northwest corner (`COVER_STREET`). The way to volume 23, with a drop of 3.3 on it,
   is run: marksmen and the walking platform look down on it. **The yard before volume
-  24** is fought for while the unit has rounds. At the entrance the unit always
-  takes the weapon with six explosive rounds. The two enemies there stand up
+  24** is fought for while the unit has rounds. At the entrance the unit tries
+  to take the weapon with six explosive rounds. The two enemies there stand up
   to almost anything else. A vehicle with a crew of three crosses the yard.
   Script 356 keeps two of the crew alive until the vehicle has crossed, then
   makes them get out.
@@ -121,8 +121,8 @@ level's opening scene and the start of play after that scene.
   niche, so the unit crouches in its northwest corner behind a low wall (`SHELTER`,
   `CROUCHED`) and does not fire at the crew. There is no way back through the hall. The
   doors on the deck open on global 33.
-- **The bridge** is open on one side. After volume 66 the unit goes back to
-  `PASSAGE` and waits for global 18. The walking platform has then stopped.
+- **The bridge** is open on one side. After volume 66 the unit heads back toward
+  `PASSAGE` until global 18 says the walking platform has stopped.
 - **The jump onto the platform** starts at `LEDGE` (1077.3, 637.4, -7.17).
   `at_rim` brings the unit within 0.35 of the rim before the jump. From farther
   back the jump falls short. A friend in the way can stop the jump too.
@@ -158,7 +158,7 @@ the other side here, so other teams are its friends (`FRIENDS`).
   even under fire. A strong enemy can kill it with one blow through a full
   shield. So from the open middle the unit fires even at enemies that have
   yet to see it (`AMBUSH`).
-- **The lower halls** (volumes 51 to 71). The game may make its checkpoint in the
+- **The lower halls** (volumes 47 to 71). The game may make its checkpoint in the
   doorway before the ramp hall (volume 54), in view of seven enemies. On either side of
   it a passage lies out of their sight (`COVER`), behind a doorway less than 0.8 wide
   (`LEADS`). Its far end drops off into nothing. Out of there a dry unit goes to the
@@ -184,7 +184,7 @@ The same tower, from the landing's door in.
   its middle, and no weapon is fetched there or beyond it.
 - **The lift** (385), 11 by 9.5, goes down in six steps once the unit steps
   aboard. It keeps going if the unit steps off. So the unit first fights
-  from the passage until it has beaten the enemies it can see on the lift.
+  from the passage, aiming to clear the lift before boarding.
   Once aboard, each step in a fight must end on the lift's plate. The curb
   round the plate has openings to the west, south and east, each with a sill
   0.3 lower. A unit that slides onto a sill jumps back toward the middle at
@@ -259,9 +259,9 @@ The same tower, from the landing's door in.
   takes the unit out there.
 - **Up through that building** from volume 57 to 83 (`UP`), along the sixth
   level's way in reverse, to the last fight (`boss7`). More enemies come as a
-  fight goes on, so the unit runs through. Before 67 it waits behind the corner
-  at `RAMP_LEE` for up to 1,200 ticks. After 120 ticks it can leave if squads
-  109 and 110 are gone and the shield has recovered. It fights whoever
+  fight goes on, so the unit runs through. Before 67 it leaves from within 2 of
+  `RAMP_LEE` after 1,200 ticks including the walk back, or after 120 if squads
+  109 and 110 are gone and its shield has recovered. It fights whoever
   shoots at it from the first landing, and some twenty small creatures that come
   down from there ([Swarms](driver.md#the-drivers-rules)). Those also bring back
   enemies that the unit has beaten.
@@ -284,12 +284,12 @@ level needs. `planner/floors.py` finds routes between them during play.
 - **A named goal** has steps, except at the level's end. During `wait` the
   unit can go after enemies while it waits for a condition. `use` works a
   control. `stand` goes to a place and then after enemies near it. `keep`
-  stays at the given place. `hold` keeps still, and `aboard` walks round the middle of a moving
-  ship, away from the enemies near it. `board` gets onto an enemy's vehicle.
+  stays at the given place. `hold` keeps position on a moving platform. `aboard`
+  circles the ship's middle to avoid enemies. `board` gets onto an enemy's vehicle.
   `leap` jumps crouched, `spring` takes a running jump. `fall` goes down a
-  shaft, or straight on where no floor is known. A step ends on a script or
-  device change, a checkpoint, a count of presses or ticks, or a height, and
-  some lead back to the first step.
+  shaft, or straight on where no floor is known. For conditions that end or restart a step see
+  `conditions.py`. Examples include a script or device change, a checkpoint,
+  a count of presses or ticks, a height or entry into a volume.
 - **A flight** has three: `take` a parked vehicle once the game offers its seat,
   `fly` along a line, to and fro at its end until what is waited for has come,
   and `land`. The fifteenth level's (`fly15`) goes from the platform round to
@@ -303,22 +303,22 @@ level needs. `planner/floors.py` finds routes between them during play.
   to get off if it can read the actors and none of the crew's squads is
   within 7 of the unit.
 - **The last goal of each level** (`over8` to `over15`) releases the sticks
-  and leaves the closing scene to the level's own script. Because a button
-  could skip a scene, the walk presses nothing while any scene plays. After
-  the last level the game returns to the title.
+  and leaves the closing scene to the level's own script. During a scene the walk
+  to a numbered volume stops to avoid skipping it. After the last level the
+  game returns to the title.
 
-A separate process plans from where the unit stands. A place that blocked the
-unit costs more in the next plan. So do nearby people on either side and the
-edge of a deep drop. On every third try the planner ignores people, rules out
-jumps and allows deeper drops. Permanently shut doors count as walls.
+A separate process plans from the unit's position. Obstacles that blocked the unit,
+nearby people and deep drops cost extra. After two blocked routes to a goal and every
+three blocks thereafter, the planner ignores people, rules out jumps and removes any
+requested limit on drops. Permanently shut doors count as walls.
 
 Where several passages lead to another structure, the driver weighs the
 distance to each passage and from there to the goal. Going back through
 the same passage costs extra.
 
 The planner keeps the grids made from the player's data in `build/play/grids`
-and builds grids for the next structures ahead of time. See
-[Cleaning up](../README.md#running-it) before using `run.py --clean`.
+and can build the next grids ahead of time with at least 16 GiB of free memory.
+See [Cleaning up](../README.md#running-it) before using `run.py --clean`.
 It deletes the grids **and all kept saves**.
 
 To try a route by hand, run this from the repository's root. Replace `COPY`
@@ -341,12 +341,12 @@ A `fall` step can take it straight across a moving gangway or through a tube.
 
 **Beside a shaft** the walk is careful: it stands still while the view makes a
 wide turn, and a unit pushed off its line goes back onto it before it goes on.
-The driver checks the floor before a fight step, side step or jump. Until the
+The driver checks the floor before a fight step or side step. Until the
 planner has told it that floor, it allows only a step back toward the unit's own
 trail. Over a drop of more than 1.5 it goes with half a stick, and so does a
-player who follows it. If the floor ends short of the goal, the unit walks
-straight on toward it. From the second try on it adds a crouched hop, and from
-the fifth on it turns a quarter further each time.
+player who follows it. If a partial route ends near a goal other than an enemy,
+the unit can walk straight toward it for up to 300 ticks. After two blocked routes
+it tries a crouched hop, turning a quarter farther each time from the fifth.
 
 **Using a control.** The driver tries to stand between 0.4 and 0.95 away horizontally
 (`step_before` in `later_steps.py`). The game checks the unit's and control's

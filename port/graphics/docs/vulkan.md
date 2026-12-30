@@ -73,11 +73,11 @@ The table shows what the backend does when a feature is missing.
 | Used | Promised | A card without it |
 | --- | --- | --- |
 | 96 components of vertex output, including 4 for position | 64 | passes 28 components and the index of the triangle's record to the pixel shader. It reads the rest from the corners' buffer |
-| the color and the depth read in the order pixels are drawn | no (an extension with two names, one of ARM's; it needs Vulkan 1.1) | blends by its own unit: a blended byte may be a step off, and more under many layers of smoke |
+| color read in drawing order for shader blending | no (an extension with two names, one of ARM's; it needs Vulkan 1.1) | blends by its own unit: a blended byte may be a step off, and more under many layers of smoke |
 | an exact count in queries | no | the visibility tests' draws are the software path's: the game reads how many pixels passed |
-| 24-bit depth with a stencil, in the lighter way floats first | that, or floats with a stencil | takes the other. In the exact way the depths are the same |
-| the depth buffer read in a shader | no | no early test in the shaders: slower |
-| compute shaders on the drawing queue | by one family of queues at least | another family is taken where one has both; else depth words and swizzled targets go through the memory |
+| 24-bit depth with a stencil, in the lighter way floats first | that, or floats with a stencil | tries the other. The port checks for missed layers with float depth and with either format on Intel. It can move later layers nearer, by at least one step on Intel by default |
+| depth read in drawing order in a shader | no | no early test in the shaders: slower |
+| compute shaders on the drawing queue | compute on at least one device of the host | another family is taken where one has both; else depth words and swizzled targets go through the memory |
 | an image of the requested format, size and uses | the backend asks the driver where the query is available | leaves an unsupported texture to the software path. If there is no format to draw on, tries the next card where possible |
 | memory the processor reads quickly, for what comes back | no | reads slowly; where that memory is not coherent, it is told by hand what was written and before what is read |
 | places in 256 steps of a pixel | 16 steps | an edge may take or leave a pixel that it only touches |
@@ -195,14 +195,14 @@ the card's filter.
   Keeping the copies on the card saves a wait for each texture level and
   avoids comparing all the textures again after each copy.
 - **How many.** 1,024 images and 768 MB; past that the one unread for longest goes.
-  Where the processor draws, past 384 MB those go that no draw has read for ten
-  seconds, never what a view reads in every frame.
+  On the processor, above 384 MB a texture can go if its last read was no later than the next-to-last present
+  with draws. It must also be no later than the first present of the tenth previous second with a present.
 - An image larger or with more layers than the card takes is left to the
   software path.
 
 ### The texels of an image
 
-`vulkan/texel_formats.h` chooses among three kinds of image.
+`vulkan/texel_formats.h` chooses among three encodings for uploads. A raw depth copy made on the card uses one float per texel.
 
 | Kind | Bytes a texel | Used for |
 | --- | --- | --- |
@@ -231,8 +231,8 @@ its material's draws with a shape that is there.
 
 **Where the processor draws, fours are the default.** There the texel reads are
 three quarters of the drawing threads' time in a level, and a fetch costs as
-much for four bytes as for four floats. A filtered read needs four neighboring
-texels, which is one fetch from fours. `llvmpipe` reads a byte texel for eight
+much for four bytes as for four floats. For four neighbors the shader fetches once from fours
+with quick addressing on both axes, otherwise four times. `llvmpipe` reads a byte texel for eight
 pixels with one gather instruction and a four-float texel a pixel at a time with
 plain loads; on the PC measured the gather is slower, and with the division byte
 images cost 2 to 7% more time in a level.

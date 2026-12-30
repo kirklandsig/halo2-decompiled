@@ -317,14 +317,17 @@ typedef struct port_xnet_startup_params
      the same one. XNetUnregisterKey releases one registration (the last
      drops peers using no other key) and fails for a key not
      registered (no caller reads it).
-   - XNetConnect returns 0 and XNetGetConnectStatus 2 (the state
-     network_observer_answer_connect_request needs) for a known peer's secure address and for
-     127.0.0.1; for anything else, 1 and 0.
-   - XNetUnregisterInAddr closes the connection behind a secure address on the
-     console. The port's peers have none to close, and another session may still
-     use the address, so it stays valid; the port only notes that the game needs
-     the peer no more. It returns 0 for a known peer's address and 1 for
-     anything else (no caller reads it). */
+   - XNetConnect returns 0 for a known peer. An idle or lost channel
+     becomes pending and sends a probe. XNetGetConnectStatus reports
+     idle (0), pending (1), connected (2) or lost (3). A matching reply
+     or an incoming secure game packet establishes the connection.
+     A close notice or 130 seconds of silence marks it lost. Loopback
+     always connects immediately. For an unknown address XNetConnect
+     returns 1 and the status is idle.
+   - XNetUnregisterInAddr sends a close notice for a pending or connected
+     channel, leaves the address idle for other sessions and returns 0.
+     It returns 1 if the association is gone, even when a recently
+     released key left a route for the close notice. */
 #ifdef __cplusplus
 extern "C" {
 #endif

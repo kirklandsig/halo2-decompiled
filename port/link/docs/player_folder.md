@@ -48,11 +48,11 @@ the command lists any unrelated files it left there. They stay out of the archiv
   number otherwise, and the two games drift apart. `-- --no-online-native` leaves it out.
 - **Settings.** A player's start chooses the largest window that fits, the graphics card and the sound: on Windows the
   program itself (`port/runtime/launch_windows.c`), on Linux `play.sh`. `--set NAME=VALUE` sets a default for
-  `HALO2_PORT_*` or `PORT_ONLINE_*`. Windows stores it in the program. The environment takes priority
-  over `settings.txt`, which takes priority over the defaults in `HALO2_PORT_FILE_FIRST`.
-- `--jobs N` limits simultaneous compiles. Arguments after `--` go to `port/link.py`.
-  `--built TAG` packages `image-run.elf` or `windows/image-msvcrt.exe` from `build/port/TAG/`
-  and takes no link arguments. It refuses a program if a source file it checks is newer.
+  `HALO2_PORT_*` or `PORT_ONLINE_*`. Windows stores it in the program. Nonempty environment values normally win.
+  `settings.txt` wins for names listed in `HALO2_PORT_FILE_FIRST` and for `HALO2_PORT_DRIVE_D=ask`.
+- `--dry-run` shows the plan. `--jobs N` limits simultaneous compiles (default 0, one per processor).
+  Arguments after `--` go to `port/link.py`. `--built TAG` accepts no link arguments. It packages `image-run.elf`
+  or `windows/image-msvcrt.exe` from `build/port/TAG/` unless a source file it checks is newer.
   It can miss deleted files and changes that keep an older date. The command in `built-from.txt`
   cannot recover the original link options. If in doubt, leave out `--built` to build again.
 

@@ -31,8 +31,8 @@ set `HALO2_PORT_ROOT` in the environment or, with `demo.py`, use `--root DIR`. I
 | `driver-code.bin`, `driver-code` | [work the graphics driver can reuse](../graphics/docs/shapes.md#the-drivers-finished-code-kept-from-start-to-start). You can delete both to make room |
 
 - **To keep your saves**, close the game and copy `u` somewhere else. To have them back, close the game and copy
-  what is in that copy into `u`. **To start from nothing**, close the game and delete
-  the drives' folder. This also deletes any files copied from a disc image into `d` and any map packs in `d` or `t`.
+  its contents into `u`. **To start without profiles or saves**, close the game and move the contents of `u` (or the
+  folder named by `HALO2_PORT_DRIVE_U`) to a backup. Leave `u` in place so Windows skips the search for older saves.
 - **Everything in one folder**, on a USB stick for example: make an empty folder named `drives` beside the program
   before you start it. Profiles, saved games, `settings.txt` and the cache are then in it. What you have in the usual
   place already you can move into it while no game runs.

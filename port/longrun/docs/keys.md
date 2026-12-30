@@ -1,6 +1,6 @@
 # Every key, in a real game
 
-`keys.py` checks the default keyboard and mouse controls against what the running game does.
+`keys.py` tries the default keyboard and mouse controls for play and some of the menu keys.
 Use an existing build and your own game files. Follow [the build and paths for `trouble.py`](trouble.md).
 Use the first command for Linux or the second for Windows under Wine.
 
@@ -8,9 +8,9 @@ Use the first command for Linux or the second for Windows under Wine.
     python3 port/longrun/keys.py --image build/port/TAG/windows/image-ucrtbase.exe \
         --wine-prefix WINEFOLDER --data FOLDER --xbe FILE
 
-The window's tests check the mapping from keys to gamepad buttons. This test checks the actions in
-[The controls](../../window/docs/controls.md) by reading the player's records before, during and after a
-press. The scripted keyboard and mouse play from the title onwards. Only `keys-own` adds a gamepad.
+The window's tests check the mapping from keys to gamepad buttons. For the actions below, `keys.py` reads the
+player's records to see what changed with a press (see [The controls](../../window/docs/controls.md)).
+The scripted keyboard and mouse play from the title onwards. Only `keys-own` adds a gamepad.
 
 `--list` names the cases. To repeat one, add `--only keys-switch`, for example. Each case reports how
 many presses it tried and how many were wrong. Look in the start's `events.tsv` for `KEY` and `FAULT`.
@@ -19,7 +19,7 @@ many presses it tried and how many were wrong. Look in the start's `events.tsv` 
 | --- | --- | --- |
 | `keys-campaign` | the script unlocks a campaign level that begins with two weapons. Before testing the change of grenade it gives the player two of each kind | movement in four directions, slower movement when walking or crouching, looking with the mouse and with keys, jumping, firing, reloading with R and with E, changing weapons with 1 and both ways of the wheel, zooming, striking, throwing and changing grenades, the light on and off, the pause screen, its rows and both ways out of it |
 | `keys-shared` | a split screen game of one player | the lobby's settings opened and left with the arrow keys, Enter and Backspace; the list of scores while Tab is held; a weapon off the ground into the left hand with 1 held, a shot from each hand, the left one put down; at a weapon on the ground R tapped and then E held, which must put that weapon into the right hand; the pause screen and its rows |
-| `keys-ride` | the same on another map, one with vehicles near the start | E held at a free seat, which the game offers on that side of the vehicle alone, must put the player on that very seat, and E held once more must let the player out. At the wheel W must drive it ahead; on the seat beside it the left mouse button fires the player's own weapon; at the gun the mouse turns the view and the left button fires the gun. A vehicle that lies on its back must stand on its wheels after E is held at it |
+| `keys-ride` | the same on another map, one with vehicles near the start | Holding E must put the player in the free seat the game offers, and E held once more must let the player out. At the wheel W must move the vehicle more than 0.3 units. On the seat beside it the left mouse button fires the player's own weapon; at the gun the mouse turns the view and the left button fires the gun. A vehicle that lies on its back must turn upright when the player holds E |
 | `keys-switch` | the same on a map with a switch | E held, once the game has the switch in reach, must turn it |
 | `keys-own` | the level of `keys-campaign`. The script writes `my keys.txt` and sets `HALO2_PORT_WINDOW_MAP_FILE=my keys.txt`, `HALO2_PORT_WINDOW_MOUSE_AIM=1` and `HALO2_PORT_WINDOW_PLAYER=first` in its own `settings.txt` | the new keys work and W no longer moves the player. The view turns 0.05 degrees per pixel of mouse movement, with an error of less than 0.7 degrees. The same player can use a made-up gamepad and the keys at once. When the gamepad is unplugged, Enter answers the game's question. The keys work alone and the gamepad works again when plugged back in |
 

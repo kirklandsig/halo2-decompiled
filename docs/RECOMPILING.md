@@ -21,8 +21,9 @@ The checker compares functions in a linked image with stand-ins.
 The whole-game build tests how the pieces fit together.
 This page tracks the second.
 
-Libraries are not decompiled: the C runtime, Direct3D, DirectSound, Xbox Live,
-Bink and the rest of the SDK. A console build links the SDK's own libraries,
+Libraries are not decompiled here: the C runtime, Direct3D, DirectSound, Xbox Live,
+Bink and the rest of the SDK. The console's library code matches in a project of its own,
+[halo2-xbox-libs](https://github.com/andrewnakas/halo2-xbox-libs). A console build links the SDK's own libraries,
 and the native port replaces them (see [Native port](#native-port)).
 
 ## Latest whole-game build (2026-12-30)
@@ -168,22 +169,23 @@ strings and tables their own named globals at retail's addresses:
 | Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2732 | 7 of 2740 | 7 of 2738 | 7 of 2739 | 7 of 2740 | 7 of 2734 | 7 of 2742 | 7 of 2740 | 7 of 2740 | 7 of 2740 | 7 of 2739 | 7 of 2723 | 7 of 2725 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
-another object's fields, and each global is compared only up to the end of its
+another object's fields, and a plain number is compared only up to the end of its
 declared type (see The globals below); the earlier columns did neither.
 
-### The 18 unresolved symbols
+### The 19 unresolved symbols
 
-All 18 are library code, which this project does not decompile (see
+All 19 are library code, which this project does not decompile (see
 [The finish line](#the-finish-line)):
 
 | Count | What |
 | --- | --- |
 | 11 | the Bink video library |
-| 7 | other library code: the page allocator's constructor and destructor, the network heap's constructor, the two functions that the block writer `0x2cb510` calls, its checksum, and a block reader |
+| 7 | other library code: the page allocator's constructor and destructor, the network heap's constructor, the two functions that the block writer `0x2cb510` calls, and the checksum and the block decoder of the stream reader |
+| 1 | a counter of the disc's sound library, `g_sound_processor_restart_count`. The version of the library that this build links with has none |
 
 No game function is unresolved any more. The 8 game functions that were
-missing on 2026-12-04 now have code in the game build (some as drafts, see
-below), and `g_sound_source_default_gain` is defined for the game build (#1845). The console
+missing on 2026-12-04 have source that matches, and
+`g_sound_source_default_gain` is defined for the game build (#1845). The console
 build takes the library code from the SDK's libraries, and the native port
 replaces it.
 
@@ -263,7 +265,7 @@ Batch 599 (#2054) answers two of the port's stops in the game source.
 retail keeps it, so there is one named global fewer. The four view limits
 `g_camera_default_fov` to `g_camera_maximum_distance` get the values retail's startup code gives them: the
 default field of view of 70 degrees, its range of 1 to 110 degrees, and the
-largest scale. Retail's image holds zero there and its startup code stores
+camera's greatest distance. Retail's image holds zero there and its startup code stores
 the values; the game build stores them when it is built, so these four count
 as differing although the game sees the same values from its first frame.
 Since batch 637 (#2105) they no longer differ: Codex lane P round 744 moves
@@ -332,8 +334,9 @@ values and verified one more pointer. Of the 20 that stopped differing after
   used to run from each global up to the next global our source names, so it
   also compared the retail bytes after the end of the global's type. Those
   bytes belong to data that no global in our source covers yet, or to a type
-  that is shorter than retail's. The comparison now stops at the end of the
-  declared type, so those bytes no longer count against the global.
+  that is shorter than retail's. For a plain number the comparison stops at
+  the end of its declared type. For anything else it stops at the next symbol
+  of the link map or the next known retail address.
 - **2 point into objects the link map does not list.** `g_hs_builtin_global_lookup_table` (the 1,053
   external global pointers) and `g_render_builtin_vertex_shader_table` hold the same pointer values as
   retail, but they point into a `static` array and a `const` table, which the
@@ -379,7 +382,7 @@ after #1983):
   `g_session_listings + 0x4` does since #1986, and `g_simulation_event_game_engine` (the game engine event)
   since #1983.
 - **None point at objects with no retail address any more.** `g_damage_owner_none`,
-  `g_virtual_memory_allocator` and `g_null_memory_allocator` (a constant table in `src/animation/animation_cache.cpp`),
+  `g_virtual_memory_allocator` and `g_null_memory_allocator` (a constant table in `src/memory/virtual_memory.cpp`),
   `g_object_type_definition_table` (the sound emitter type definition), `g_network_configuration_online_file` (the network
   configuration) and `g_render_builtin_vertex_shader_table` (an unnamed constant table) point where
   retail's do since #1990, and the behavior handler objects `g_actor_behavior_handler_table` and
@@ -388,10 +391,11 @@ after #1983):
   table where retail's value is zero, and since #1992 it is zero in the image
   like retail's.
 
-13 more globals are left out of these counts since 2026-12-07: the game build
-declares them as references to fields of another object (the eight
-`g_game_results_valid` to `g_game_results_variant_flags` names are fields of the results object from #1866),
-so they have no bytes of their own to compare. The earlier counts included
+13 more globals were left out of the counts from 2026-12-07 on: the game build
+declared them as references to fields of another object (the eight
+`g_game_results_valid` to `g_game_results_variant_flags` names were fields of the results object from #1866),
+so they had no bytes of their own to compare. The source has no such references
+today and names the field itself, as in `g_game_results.valid`. The earlier counts included
 them, which put two of them among the differing globals and the other 11 among
 those with an unverified pointer. The total falls as separate globals move into
 the object retail keeps them in (see Shared objects below), and rises when the
@@ -447,15 +451,20 @@ the README keeps a few of them.
 | 2026-12-21, after batches 686 and 687 (#2218, #2219), #2199, #2220 and #2221 (r1577) | all 1890 | yes | 17 | 8 | 15 of 2739 |
 | 2026-12-23, after batches 688 to 696 and 698 to 702, the contributors' pull requests up to #2296 and the port merges up to #2295 (r1625) | all 1892 | yes | 17 | 5 | 8 of 2723 |
 | 2026-12-24, with every function matched, after the pull requests up to #2330 (r1645) | all 1895 | yes | 18 | 5 | 8 of 2725 |
+| 2026-12-25, after the pull requests up to #2381 | all 1838 | yes | 18 | 5 | 8 of 2794 |
+| 2026-12-26, after the pull requests up to #2488 and the mend of two calls into the port | all 1877 | yes | 18 | 5 (counted on 2026-12-25) | 8 of 2769 |
+| 2026-12-27, after the pull requests up to #2499 | all 1929 | yes | 18 | 5 (counted on 2026-12-25) | 8 of 2767 |
+| 2026-12-29, after the pull requests up to #2546 and the mend of a stand-in and a starting value | all 1929 | yes | 19 | 5 (counted on 2026-12-25) | 8 of 2762 |
+| 2026-12-30, after the pull requests up to #2576 | all 1929 | yes | 19 | 5 (counted on 2026-12-25) | 8 of 2767 |
 
 The goal is 0 in the last three columns, apart from library code: the
 symbols still unresolved are all library code, which the console build takes
 from the SDK and the native port replaces. A global counts as not at retail's
 value when its starting bytes differ from retail's or it is zero where
-retail's is not; 90 more match except for a pointer that is not verified
-yet, and a check by content finds every one of their own pointers right
-since #1985. Since 2026-12-07 the comparison stops at the end of each
-global's declared type and leaves out 13 references to other objects' fields;
+retail's is not; 92 more match except for a pointer that is not verified
+yet. A check by content found the pointers of the 90 of 2026-12-24 right.
+From the rows of 2026-12-07 on, a plain number is compared only up to the end
+of its declared type, and references to other objects' fields are left out;
 the earlier rows did neither. `tools/game_build.py` prints 20 for the
 2026-12-17 row and 15 for the 2026-12-16 row: five more globals are each
 followed by an object the link map does not name, so the check reads past
@@ -648,8 +657,8 @@ Roughly in order of how much of the game each item brings into the image:
    not are the physics library's license data, which stays out on purpose. Each
    needs its starting value from retail: numbers, a string, a pointer to
    another global or function, or a structure with its fields in retail's
-   order. The 90 that match except for a pointer need that pointer checked
-   against retail's target; a check by content finds all of them right
+   order. The 92 that match except for a pointer need that pointer checked
+   against retail's target; a check by content found the 90 of 2026-12-24 right
    (see [The globals](#the-globals)). Done so far: `g_juggernaut_engine`, the
    juggernaut engine's virtual table, slot for slot (#1985), `g_physlib_shared_deactivator`,
    now zero in the image and built at startup (#1992), the
@@ -686,7 +695,7 @@ Roughly in order of how much of the game each item brings into the image:
    The `by content` subtotal checks unplaced targets against the full string
    or each linked virtual-table slot. Reachability is still measured separately.
 
-Library code is not on this list: the 18 unresolved symbols are all library
+Library code is not on this list: the 19 unresolved symbols are all library
 code, which the console build takes from the SDK and the native port replaces.
 
 ### Where a shared object's fields disagree
@@ -724,8 +733,9 @@ and credit stay.
   value from the retail image, and name the retail address you read in a
   comment, for example `// verified at 0x444ae0`.
 - **Unmatched code goes behind `#if GAME_BUILD`.** A draft that does not match
-  stays out of the checker's build, and its stub in `src/stubs/` goes behind
-  `#if !GAME_BUILD`. A matched function's body changes only if it still
+  stays out of the checker's build, and its stub in `src/stubs/` goes inside
+  `CONSOLE_ONLY(...)` ([port_differences.h](../include/base/port_differences.h)).
+  A matched function's body changes only if it still
   matches.
 - **Ask before build-flag or tool changes.** Compiler flags, `@flags` files
   and the tools are the maintainer's call; ask in the pull request first.

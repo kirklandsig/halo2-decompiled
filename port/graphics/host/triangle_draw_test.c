@@ -1,0 +1,68 @@
+/* Check depth bias (port_target_bias) and line widths (port_line_triangles) on the corners
+   shared by software and Vulkan before either draws a pixel.
+   Run with port/graphics/alone_tests.py. */
+#include "../graphics_target_draw.c"
+#include "../graphics_triangles.c"
+
+#define TEST_NAME "triangles"
+#include "host_test.h"
+
+static void test_depth_bias(void)
+{
+	struct port_pixel_state pixel = { .depth = PORT_DEPTH_WINDOW_Z };
+	struct port_triangle z = { .x = { 0, 8, 0 }, .y = { 0, 0, 8 }, .z = { 1000, 1032, 904 } };
+	/* Four steps to the right, twelve nearer going down. Each unit takes 1 + 12/4 steps. */
+	port_target_bias(&z, 1, &pixel, 8);
+	test_check("bias 8 moves z by eight depth steps and twice the larger slope",
+		z.z[0] == 968 && z.z[1] == 1000 && z.z[2] == 872);
+
+	pixel.depth = D3DZB_USEW;
+	struct port_triangle flat = { .x = { 0, 8, 0 }, .y = { 0, 0, 8 }, .w = { 8388608, 8388608, 8388608 } };
+	port_target_bias(&flat, 1, &pixel, 1);
+	test_check("one depth step on a distant flat surface", flat.w[0] == 8388607);
+
+	/* Across 128 pixels 1/w doubles. The slope of w is 1024 at the far end and 256 at the near end. */
+	struct port_triangle wall = { .x = { 0, 128, 0 }, .y = { 0, 0, 8 }, .w = { 131072, 65536, 131072 } };
+	port_target_bias(&wall, 1, &pixel, 1);
+	test_check("bias 1 takes one step plus a quarter of the slope of w at each corner",
+		wall.w[0] == 131072 - 257 && wall.w[1] == 65536 - 65 && wall.w[2] == wall.w[0]);
+
+	/* Halve the span and use the game's larger bias. Only the near corner would cross the near plane. */
+	struct port_triangle steep = { .x = { 0, 64, 0 }, .y = { 0, 0, 8 }, .w = { 131072, 65536, 131072 } };
+	pixel.depth_near = 65000;
+	port_target_bias(&steep, 1, &pixel, 8);
+	test_check("a steep surface takes the full bias where it stays beyond the near plane",
+		steep.w[0] == 131072 - 4104 && steep.w[1] == 65536 && steep.w[2] == steep.w[0]);
+}
+
+/* Return the width of the triangles port_line_triangles makes for requested, or 0 if it makes none.
+   For a horizontal line the two sides are exactly the line width apart. */
+static float line_width(float requested)
+{
+	struct port_vertex_out a = { 0 }, b = { .x = 16 };
+	struct port_triangle triangles[2];
+	if (!port_line_triangles(triangles, &a, &b, requested))
+		return 0;
+	return triangles[0].y[2] - triangles[0].y[0];
+}
+
+static void test_line_width(void)
+{
+	int wrong = 0;
+	for (int i = 0; i < 511; i++)
+	{
+		float const midpoint = (i + 0.5f) / 8;
+		wrong += line_width(midpoint - 1.0f / 256) != i / 8.0f;
+		wrong += line_width(midpoint) != (i + 1) / 8.0f;
+	}
+	test_check("line widths round up at every midpoint between eighths and down just below it", !wrong);
+	test_check("a line stops at 511 eighths even for a width too large for an integer",
+		line_width(63.875f) == 63.875f && line_width(64) == 63.875f && line_width(1.0e30f) == 63.875f);
+}
+
+int main(void)
+{
+	test_depth_bias();
+	test_line_width();
+	return test_done();
+}

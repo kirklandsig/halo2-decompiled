@@ -529,6 +529,33 @@ static void lines(void)
 		draws_made(before, 5));
 }
 
+/* The first two lines round to 8 and 9 eighths. Both start at row 100,
+   but only the second covers row 101. Add 1/32 pixel to allow for vertex
+   rounding before the ends snap down to sixteenths. */
+static void line_widths(void)
+{
+	DWORD const color = 0xff60a0ff;
+	DWORD saved;
+	D3DDevice_GetRenderState(D3DRS_LINEWIDTH, &saved);
+	float const widths[] = { 1.03125f, 1.0625f, 100.0f };
+	float const rows[] = { 100.5f, 100.5625f, 100.0f };
+	for (int i = 0; i < 3; i++)
+	{
+		DWORD bits;
+		memcpy(&bits, &widths[i], sizeof(bits));
+		D3DDevice_SetRenderState(D3DRS_LINEWIDTH, bits);
+		D3DDevice_Begin(i == 1 ? D3DPT_LINESTRIP : D3DPT_LINELIST);
+		vertex(360 + 80 * i, rows[i] + 0.03125f, color);
+		vertex(424 + 80 * i, rows[i] + 0.03125f, color);
+		D3DDevice_End();
+	}
+	D3DDevice_SetRenderState(D3DRS_LINEWIDTH, saved);
+	expect_rectangle(361, 100, 425, 101, 0xffffffffu, color);
+	expect_rectangle(441, 100, 505, 102, 0xffffffffu, color);
+	expect_rectangle(521, 69, 585, 132, 0xffffffffu, color);
+	TEST_CHECK("draw", "line widths round to eighths, halfway up, with at most 511 eighths", backend_holds_expected());
+}
+
 /* a program of the test's own that writes the point size output (6) from input 3, the color from input 9 and the
    position from input 0 as it is (already in the window, a pixel's center at its half), in the fields graphics_program.c
    decodes */
@@ -631,6 +658,7 @@ static void second_frame(void)
 	viewport_and_edges();
 	lines();
 	points();
+	line_widths();
 	present();
 	TEST_CHECK("draw", "the second frame, byte for byte", shown_holds_expected());
 }

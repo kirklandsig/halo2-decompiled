@@ -23,9 +23,9 @@ before changing [host services](../runtime/README.md#another-host).
 
 ## The files
 
-| File | What it gives |
+| Selected files | What they give |
 | --- | --- |
-| `msvc.h` | Microsoft's keywords for GCC, `__assume(0)`, the time stamp counter, the ARM memory barrier and `PORT_ROUNDED`. It also enables the port's answers to `mouse_aim.h`, `map_copy_signal.h`, `campaign_players.h`, `split_screen_detail.h`, `game_notes.h` and `level_limits.h` |
+| `msvc.h` | Microsoft's keywords for GCC, `__assume(0)`, the time stamp counter, the ARM memory barrier and `PORT_ROUNDED`. It also enables the port's answers to `mouse_aim.h`, `map_copy_signal.h`, `campaign_players.h`, `split_screen_detail.h`, `render_lights_shadows_sky.h`, `game_notes.h` and `level_limits.h` |
 | `msvc_runtime.c` | host C calls, compiler helpers and the private headers in `runtime/`, built as one object |
 | `runtime/text.h`, `runtime/sort.h` | 16-bit strings, case comparisons and the game's sorting order |
 | `runtime/print.h`, `runtime/print_float.h` | narrow and wide printing, including Microsoft's two rounding steps for floats |
@@ -60,7 +60,7 @@ See [the build tools](../docs/building.md#the-tools). For `TAG` use the name of 
 `build/port/`, such as `work` from [First steps for work](../README.md#first-steps-for-work).
 Where a command lists another script by name alone, run it with `python3 port/compat/` before its name.
 
-| Command | What it tests |
+| Selected commands | What they test |
 |---|---|
 | `python3 port/compat/not_x86/source_test.py`, `not_x86/made_of_test.py` | Check the source rewrite for a one-byte option and the rejection of stale build inputs. Neither test runs ARM code. |
 | `python3 port/compat/update_rate_test.py` | distinguishes calls per game update from calls per drawn picture in a small test program. Checks that the functions named in [The picture's size](docs/picture_size.md) and [The picture's pace](docs/picture_and_clock.md) occur in the game's source. Needs no game data |

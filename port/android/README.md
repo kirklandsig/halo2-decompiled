@@ -30,7 +30,7 @@ To keep the release on your phone, [give your build its own package](docs/buildi
 
 ## The files
 
-| Files | What they are |
+| Selected files | What they are |
 | --- | --- |
 | `build_app.py` | packages, signs and checks the APK |
 | `app/AndroidManifest.xml`, `app/res/` | the app's three activities and what it asks of the phone; its pages, texts and icon |
@@ -56,7 +56,7 @@ To keep the release on your phone, [give your build its own package](docs/buildi
 | [`../sound/android/aaudio.c`](../sound/android/aaudio.c) | the sound output on Android |
 | [`../compat/not_x86/`](../compat/not_x86/README.md), `app*.c` and `app*.h` | the library `libgame.so` as the app sees it: the calls, the loading below 4 GB, pause and stop |
 | `link.py` | checks library dependencies against Android API 30 and writes the game's import table for `link_arm.py` |
-| `test.py`, `build_app_test.py`, `app/test/`, `host/*_test.c` | the checks |
+| `test.py`, `build_app_test.py`, `app/test/`, `host/*_test.c`, `host/direct_test.py` | the checks |
 
 Some files that every system uses hold a few lines for Android alone. This lists them:
 
@@ -198,14 +198,13 @@ It also plays a made-up film with sound and looks for its two tones in the wave 
 Look for `PASS same BMP sha256` twice. Logs and pictures are in
 `build/port/arm64-android/tests`.
 
-To test just the device stand-ins and the surface, run `python3 port/android/test.py "$NDK" --devices`.
-This needs the NDK and the ARM64 test tools above. You can skip the game builds and `family_test.py`.
-The surface test compares
-the swapchain with the CPU filters, also with the wide picture and with
-both pictures stretched, on screens of 20:9, 16:9 and 4:3. It needs `vulkaninfo`, llvmpipe's
-headless surface and the 64-bit host development package (`libvulkan-dev`
-on Debian and Ubuntu). It uses Khronos validation when available and
-reports a skip without the driver or `vulkaninfo`.
+For the device stand-ins and both window tests, run `python3 port/android/test.py "$NDK" --devices`.
+This needs the NDK and ARM64 test tools above. Skip the game builds and `family_test.py`.
+The surface test compares the swapchain with the CPU filters for normal, wide and stretched pictures
+on 20:9, 16:9 and 4:3 screens. Install the 64-bit Vulkan headers (`libvulkan-dev` on Debian and Ubuntu).
+Both window tests skip without `vulkaninfo` and a headless llvmpipe surface. The surface test uses
+Khronos validation when available. With that layer installed, `host/direct_test.py` also compares direct
+display with uploads, once with validation and once with ThreadSanitizer.
 
 The device tests cover surface ownership and fitting, a driver that does not
 answer as the app pauses or gives up its surface, sound loss and reopening,
@@ -263,8 +262,8 @@ both builds. A mixed match has yet to be tried.
 | Page | What it has |
 | --- | --- |
 | [Playing on a phone](docs/playing.md) | [Play from a disc image](docs/playing.md#play-from-a-disc-image), [Put the files on the phone](docs/playing.md#put-the-files-on-the-phone), [Add map packs](docs/playing.md#add-map-packs), [Play](docs/playing.md#play), [Share a report](docs/playing.md#share-a-report) |
-| [Settings](docs/playing.md#settings) | [System Link in your Wi-Fi](docs/playing.md#system-link-in-your-wi-fi), [The wide picture](docs/playing.md#the-wide-picture), [Stretch over the whole screen](docs/playing.md#stretch-over-the-whole-screen), [The game's language](docs/playing.md#the-games-language), [How the game draws](docs/playing.md#how-the-game-draws), [Simpler models](docs/playing.md#simpler-models), [A second processor core](docs/playing.md#a-second-processor-core-for-the-drawing), [Finishing triangles on the graphics chip](docs/playing.md#finishing-triangles-on-the-graphics-chip), [Showing the picture on the graphics chip](docs/playing.md#showing-the-picture-on-the-graphics-chip) |
-| Controls | [The controller's buttons](docs/playing.md#the-controllers-buttons), [The controller in the game's pictures](docs/playing.md#the-controller-in-the-games-pictures), [Arrange the touch buttons](docs/playing.md#arrange-the-touch-buttons), [Tap to crouch](docs/playing.md#tap-to-crouch), [Double tap](docs/playing.md#double-tap), [Look around by touch](docs/playing.md#look-around-by-touch), [Aim by tilting the phone](docs/playing.md#aim-by-tilting-the-phone) |
+| [Settings](docs/playing.md#settings) | [System Link in your Wi-Fi](docs/playing.md#system-link-in-your-wi-fi), [The wide picture](docs/playing.md#the-wide-picture), [Stretch over the whole screen](docs/playing.md#stretch-over-the-whole-screen), [The game's language](docs/playing.md#the-games-language), [How the game draws](docs/playing.md#how-the-game-draws), [What to try on a slow phone](docs/playing.md#what-to-try-on-a-slow-phone), [Simpler models](docs/playing.md#simpler-models), [A second processor core and fast cores](docs/playing.md#a-second-processor-core-for-the-drawing), [Finishing triangles on the graphics chip](docs/playing.md#finishing-triangles-on-the-graphics-chip), [Showing the picture on the graphics chip](docs/playing.md#showing-the-picture-on-the-graphics-chip) |
+| Controls | [The controller's buttons](docs/playing.md#the-controllers-buttons), [The controller in the game's pictures](docs/playing.md#the-controller-in-the-games-pictures), [Arrange the touch buttons and set Tap to hold](docs/playing.md#arrange-the-touch-buttons), [Tap to crouch](docs/playing.md#tap-to-crouch), [Double tap](docs/playing.md#double-tap), [Look around by touch](docs/playing.md#look-around-by-touch), [Aim by tilting the phone](docs/playing.md#aim-by-tilting-the-phone) |
 | [Building the app](docs/building.md) | [Build and install the app](docs/building.md#build-and-install-the-app), [Music and films](docs/building.md#music-and-films) |
 | [The Java heap](docs/java_heap.md) | which parts of Android's Java runtime may lend the game its addresses, and what guards a run |
 | [The app's calls](docs/app_calls.md) | what the bridge has to keep to, call by call; the limits the report compares; [Driver checks](docs/app_calls.md#driver-checks) |

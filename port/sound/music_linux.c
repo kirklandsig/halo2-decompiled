@@ -17,9 +17,9 @@ struct av_frame { uint8_t *data[8]; int linesize[8]; uint8_t **extended_data; in
 enum { format_s16 = 1, format_float = 3, format_s16_planar = 6, format_float_planar = 8 };
 /* Bytes of zero padding the library requires after the input data. */
 enum { buffer_padding = 64 };
-/* The library decodes the music in frames of 2,048 pairs. Each piece of the game's begins with two frames of silence,
-   which the encoder put there and the console's decoder left out. */
-enum { frame_pairs = 2048, lead_in_pairs = 2 * frame_pairs };
+/* Skip one decoded WMA frame. The console's output for N frames starts at
+   pair 2,048 of the untrimmed sound and lasts (N - 1) * 2,048 pairs. */
+enum { lead_in_pairs = 2048 };
 /* In the fifth byte of the music's settings: a frame may begin in one block and end in the next. */
 enum { settings_options = 4, option_frames_cross_blocks = 2 };
 
@@ -144,8 +144,8 @@ static void close_decoder(void *made)
     free(d);
 }
 
-/* Opens the library's decoder for one piece. A version may leave the lead-in out by itself, as FFmpeg 6.1 and 8.1 do.
-   skip_manual asks every version for all frames, so that it is left out once. */
+/* Ask for every frame with skip_manual. Some versions of libavcodec
+   would otherwise drop two frames, including the first one we need. */
 static void *open_decoder(const struct sound_music_form *form)
 {
     const struct av_codec *codec = library.find_decoder_by_name("wmav2");

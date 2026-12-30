@@ -371,8 +371,8 @@ share the source's translation unit, so:
   including decompiled physics library functions, do not trigger this rule.
 - **Standard convention with no visible reason (last resort):** a few retail functions keep the standard stack convention (`__stdcall`, `ret N`) although nothing in retail's image holds their address and every caller is LTCG code. Under LTCG such a function gets a register convention unless its address escapes. For these, and only these, mark the function with `// @retail 0x<va> standard`. The build then gives it the same generated address global as a function called from library code. That global is data, so the checker never compares it.
   - **When it is allowed:** only after the body matches retail byte for byte with the standard convention, and the ordinary idioms have failed. Write the function `__stdcall` (or as the method it is) as Bungie would have. Never use the marker to steer a function whose retail convention is a register one, and never on stubs or destructors; the build rejects those.
-  - **Before the body matches (frame alignment):** the marker may go on an unmatched function when retail's own bytes show the case: its prologue self-aligns its frame (`and esp, -8`), which our build does for such a function only when its address escapes, and it takes no arguments, or retail's callers push every argument as the standard convention does. Its evidence comment says the body doesn't match yet and names the callers the marker lets match. 0x217c40 is the model case.
-  - **Constructors:** C++ cannot take a constructor's address, so for a constructor marked `standard` the build instead compiles a caller without LTCG (as it compiles the stubs): `build/gen/<stem>_standard.cpp`, made of the source's `#include` lines and one function that constructs the class into a volatile buffer, linked as `standard_<stem>.obj` after the stubs. A function that code outside LTCG calls keeps the standard (`thiscall`) convention. The class must be declared in a header the source includes; the constructor's body stays in the source's own LTCG object, and nothing else changes for any other function. The evidence rules below apply as for any function. 0x2c4ea0 (`profile_and_variant_screens.cpp`) is the model case: in retail it lies on a call cycle and LTCG keeps the default convention for a cycle member it reaches through a back edge.
+  - **Before the body matches (frame alignment):** the marker may go on an unmatched function when retail's own bytes show the case: its prologue self-aligns its frame (`and esp, -8`), which our build does for such a function only when its address escapes, and it takes no arguments, or retail's callers push every argument as the standard convention does. Its evidence comment says the body doesn't match yet and names the callers the marker lets match.
+  - **Constructors:** C++ cannot take a constructor's address, so for a constructor marked `standard` the build instead compiles a caller without LTCG (as it compiles the stubs): `build/gen/<stem>_standard.cpp`, made of the source's `#include` lines and one function that constructs the class into a volatile buffer, linked as `standard_<stem>.obj` after the stubs. A function that code outside LTCG calls keeps the standard (`thiscall`) convention. The class must be declared in a header the source includes; the constructor's body stays in the source's own LTCG object, and nothing else changes for any other function. The evidence rules below apply as for any function. `0x2c4ea0` in `src/menus_and_screens/profile_and_variant_screens.cpp` shows the marker on a constructor: in retail it lies on a call cycle and LTCG keeps the default convention for a cycle member it reaches through a back edge.
   - **Abstract classes:** placement new cannot construct an abstract class.
     Use `abstract` instead of `standard` for its constructor, as in
     `// @retail 0x31bbd0 abstract` in
@@ -510,6 +510,8 @@ For near misses, the fast search is usually the better choice:
   and copy of the build cache. With current objects, each can reuse most of them
   on the first build. Run a plain check after editing headers so the
   copied objects reflect those edits.
+- `--depth N` limits how many levels of callees the reduced image follows
+  (default: all).
 - `--context <va>` adds another function's units to every reduced image
   (repeatable). Some functions only build as retail beside their callers or
   siblings; without the extra units the reduced image scores them differently
@@ -519,7 +521,8 @@ For near misses, the fast search is usually the better choice:
   Every improvement is still confirmed by a full build, but the two scores may
   not move together, so read the confirmation line before keeping a variant.
 - `--anneal` lets the search accept some worse variants and restart, so it
-  can get past a local minimum.
+  can get past a local minimum, and enables the type-aware mutations
+  (`TYPED_MUTATIONS` in `tools/matching/permute/typed_mutations.py`).
 - `--batch K` works for free functions and methods. Leave it off for
   constructors and destructors. It builds K variants at a time as renamed copies
   of the function in one compile of its source and one link with the reduced
@@ -529,6 +532,9 @@ For near misses, the fast search is usually the better choice:
   Try `--batch 32` or `--batch 64`. `--audit` takes a fraction from 0 to 1
   (default `0.05`). The search scores that share of repeats again and
   reports a hidden change if the scores differ.
+- `--check-mutations` compiles single-mutation variants of the function for
+  every mutation in batches (without searching) and prints how many fail to
+  compile. Pass `--batch K` (default 64) to set the batch size.
 - `--write-only-match` writes an improvement only if its full-image permuter
   score is 0 and `config/functions.csv` lists every other marked function
   it calls as `matched`. It ignores self-calls and stubs. It reads the

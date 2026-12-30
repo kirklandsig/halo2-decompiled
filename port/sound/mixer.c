@@ -261,6 +261,42 @@ static inline lanes interpolate(const int16_t source[][2], unsigned fraction)
     return start + change * t;
 }
 
+/* When a mono block fits the chunk, use the two lanes for consecutive
+   frames. Both sides of each output frame take the same sample.
+   AT and OFFSETS start one step apart and advance two steps at a time.
+   The comparison sets a whole lane to -1 when it carries a frame. */
+static void interpolate_mono(const int16_t source[][2], unsigned whole, unsigned part, unsigned fraction,
+                             struct sound_pair *samples, unsigned frames)
+{
+    typedef int integers __attribute__((vector_size(8)));
+    typedef int16_t shorts __attribute__((vector_size(8)));
+    typedef int wide __attribute__((vector_size(16)));
+    unsigned next = fraction + part, twice = part * 2;
+    integers at = {0, whole + (next >= frame_unit)};
+    integers offsets = {fraction, next % frame_unit};
+    int step = twice % frame_unit, stride = whole * 2 + (twice >= frame_unit);
+    unsigned i = 0;
+    for (; i + 1 < frames; i += 2) {
+        unsigned k = at[0], j = at[1];
+        shorts a, b;
+        memcpy(&a, source + k, sizeof(a));
+        memcpy(&b, source + j, sizeof(b));
+        /* Take one copy of each mono sample and its neighbor. */
+        wide both = __builtin_convertvector(__builtin_shufflevector(a, b, 0, 4, 2, 6), wide);
+        integers first = {both[0], both[1]}, second = {both[2], both[3]};
+        lanes t = __builtin_convertvector(offsets, lanes) / frame_unit;
+        lanes pair = __builtin_convertvector(first, lanes) + __builtin_convertvector(second - first, lanes) * t;
+        samples[i] = (struct sound_pair){pair[0], pair[0]};
+        samples[i + 1] = (struct sound_pair){pair[1], pair[1]};
+        offsets += step;
+        integers carry = offsets >= frame_unit;
+        offsets -= carry & frame_unit;
+        at += stride - carry;
+    }
+    if (i < frames)
+        lanes_to(&samples[i], interpolate(source + at[0], offsets[0]));
+}
+
 /* Renders at most FRAMES output frames of the span into SAMPLES (NULL: only
    the player moves on) and gives how many there were before the span ended.
    NEXT is what plays after it, the next packet or the same span for a loop:
@@ -301,6 +337,8 @@ unsigned sound_mix_span(const struct sound_format *format, struct sound_player *
             (__builtin_ia32_stmxcsr() & MXCSR_RC_MASK) != MXCSR_RC_DOWN) {
             for (unsigned i = 0; i < frames; ++i)
                 samples[i] = (struct sound_pair){source[i][0], source[i][1]};
+        } else if (format->wave.nChannels == 1 && last - base <= source_chunk) {
+            interpolate_mono(source, whole, part, fraction, samples, frames);
         } else {
             for (unsigned i = 0; i < frames; ++i) {
                 if (k >= source_chunk) {
@@ -343,6 +381,7 @@ static void render(unsigned count)
     struct sound_mix sums;
     struct sound_mix *mix = sound_output_active() && count ? &sums : NULL;
     if (mix) {
+        mix->frames = count;
         memset(mix->dry, 0, count * sizeof(*mix->dry));
         for (unsigned i = 0; i < sound_rooms; ++i)
             memset(mix->send[i], 0, count * sizeof(*mix->send[i]));
@@ -354,8 +393,9 @@ static void render(unsigned count)
             memset(rear, 0, count * sizeof(*rear));
         }
     }
-    for (LPDIRECTSOUNDBUFFER b = sound_device.buffers; b; b = b->next)
+    for (LPDIRECTSOUNDBUFFER b = sound_device.buffers; b; b = b->next) {
         sound_buffer_mix(b, mix, count);
+    }
     for (LPDIRECTSOUNDSTREAM s = sound_device.streams; s; s = s->next)
         sound_stream_mix(s, mix, count);
     sound_voice_mix(mix, count);

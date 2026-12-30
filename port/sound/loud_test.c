@@ -62,6 +62,7 @@ int main(void)
             printf("FAIL no buffer %u\n", i);
             return 1;
         }
+        IDirectSoundBuffer_SetHeadroom(voice[i], 0);
         IDirectSoundBuffer_SetBufferData(voice[i], sine, frames * sizeof(*sine));
     }
     play(0, first);

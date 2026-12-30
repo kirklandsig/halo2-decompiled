@@ -66,7 +66,7 @@ BLOCK = 1920            # the frames one sound block gives at that rate
 RATE = (735, 32)        # pictures in seconds: one sound block a picture
 PERIOD = RATE[1] / RATE[0]
 PLAIN_COUNT = 46
-PLAIN_LENGTH = (PLAIN_COUNT - 1) * PERIOD  # the first picture appears at once
+PLAIN_LENGTH = PLAIN_COUNT * PERIOD
 QUANT = 61              # the step every band of a sound block is given
 # what one unit of a coefficient is worth in 16-bit samples at that step
 UNIT = math.exp(QUANT * 0.15289164787221953823) * 2 / math.sqrt(TRANSFORM_LENGTH)
@@ -529,7 +529,8 @@ def check_record_describes_the_film(cases, said):
 def check_one_stream_receives_all_stereo_sound(cases, device):
     cases.check("all of the film's sound reaches the device, as 16-bit stereo at the track's rate, through one stream",
                 device.get("frames") == str(PLAIN_COUNT * BLOCK) and device.get("rate") == str(SOUND_RATE) and
-                device.get("channels") == "2" and device.get("streams") == "1" and device.get("refused") == "0")
+                device.get("channels") == "2" and device.get("streams") == "1" and device.get("refused") == "0" and
+                device.get("headroom") == "0")      # at full level, as the console plays a film
 
 
 # Check that the device pauses, resumes and releases the stream once each.
@@ -546,12 +547,6 @@ def check_stereo_levels_reach_the_device(cases, said):
     cases.check("the game's outputs and levels for two speakers reach the device",
                 said.get("outputs") == "1" and said.get("levels") == "1" and
                 [note[2] for note in said["notes"]] == [[(0, 0), (1, 0)]] * 3)
-
-
-# Check how much of the track the device played before the film closed.
-def check_played_sound_stops_near_the_end(cases, left):
-    cases.check("the device plays the film nearly to its end, and no more than it has",
-                (PLAIN_COUNT - 3) * BLOCK <= len(left) <= PLAIN_COUNT * BLOCK)
 
 
 # Check the measured frequency against the tone written to this channel.
@@ -575,7 +570,8 @@ def check_packets_join_without_a_break(cases, name, step, loud, want):
 # Measure each recorded channel once for the frequency, volume and continuity checks.
 def check_stereo_recording(cases, sound_file):
     left, right = channel(sound_file, 2, 0), channel(sound_file, 2, 1)
-    check_played_sound_stops_near_the_end(cases, left)
+    cases.check("the sound plays through the last picture (%d frames played)" % len(left),
+                len(left) == PLAIN_COUNT * BLOCK)
     for name, samples, (coefficient, size) in zip(("left", "right"), (left, right), STEREO_TONES):
         hertz, loud, step = tone(samples, SOUND_RATE)
         want = tone_frequency(coefficient)
@@ -614,9 +610,9 @@ def check_plain_film(cases, plain, sound_file):
 def check_rear_speakers_play_at_the_lower_level(cases, plain):
     said = cases.play(plain, "surround=1")
     notes = [(operation, speakers) for operation, _, speakers in said["notes"][-2:]]
-    cases.check("four speakers: the rear pair at the game's lower level, in the device's hundredths of a decibel",
+    cases.check("the game's 0x5472 puts both rear speakers 6.01 dB below the front pair",
                 notes == [("outputs", [(0, 0), (1, 0), (4, 0), (5, 0)]),
-                          ("levels", [(0, 0), (1, 0), (4, -361), (5, -361)])])
+                          ("levels", [(0, 0), (1, 0), (4, -601), (5, -601)])])
 
 
 # Check the level and sound position of each step of the fade.
@@ -625,7 +621,7 @@ def check_rear_speakers_play_at_the_lower_level(cases, plain):
 def check_fade_reaches_the_device_in_eight_steps(cases, plain):
     said = cases.play(plain, "fade=10")
     steps = [note for note in said["notes"] if note[0] == "levels"][1:]
-    wanted = [-116, -250, -408, -602, -852, -1204, -1806, -10000]
+    wanted = [-193, -416, -680, -1002, -1418, -2005, -3007, -10000]
     cases.check("a fade in eight steps while the film plays reaches the device step by step, each later in the sound",
                 [note[2] for note in steps] == [[(0, level), (1, level)] for level in wanted] and
                 all(a[1] < b[1] for a, b in zip(steps, steps[1:])) and
@@ -729,6 +725,18 @@ def check_stalled_device_holds_the_film_one_second(cases, plain):
                  problems)
 
 
+def check_device_stops_on_last_picture(cases, plain):
+    said = cases.play(plain, "stall=%d" % PLAIN_COUNT)
+    problems = find_playback_problems(said, PLAIN_COUNT, squares=False)
+    if not problems:
+        last = said["pictures"][-1]
+        held = float(said["end"]["seconds"]) - float(last["at"])
+        problems += within("time on the last picture", [held], 1 - PACKET, 1 + PERIOD)
+        if "the sound device takes none of its sound" not in said["errors"] or not finished_cleanly(said):
+            problems.append("the player did not report the stall and close cleanly")
+    cases.judged("a device that stops on the last picture cannot hold the film open", problems)
+
+
 # Check that slow drawing skips pictures while the sound plays at its own rate.
 def check_slow_machine_skips_pictures_and_keeps_sound(cases, plain):
     said = cases.play(plain, "pass=120", "samples=1")
@@ -749,6 +757,31 @@ def check_slow_machine_skips_pictures_and_keeps_sound(cases, plain):
 
 
 # ---- closing, looping and returning memory ----
+
+def check_last_picture_keeps_its_time(cases):
+    """At 30 pictures a second the last picture appears at 89/30 s and stays until 3 s."""
+    pictures, packets = stereo_frames(90)
+    # Keep exactly three seconds of sound. The last packet starts with its decoded byte count.
+    whole, tail = divmod(3 * SOUND_RATE, BLOCK)
+    last = struct.pack("<I", tail * STEREO_FRAME_BYTES) + packets[whole][4:]
+    track = packets[:whole] + [last] + [None] * (90 - whole - 1)
+    path = cases.write("three-seconds.film", film(pictures, track, channels=2, rate=(30, 1)))
+    said = cases.play(path)
+    problems = find_playback_problems(said, 90, squares=False)
+    if not problems:
+        problems += within("last picture", [float(said["pictures"][-1]["at"])], 89 / 30, 89 / 30 + WAIT)
+        problems += within("end of film", [float(said["end"]["seconds"])], 3, 3 + WAIT)
+        if int(said["device"]["played"]) != 3 * SOUND_RATE:
+            problems.append("the device played %s sound frames" % said["device"]["played"])
+    cases.judged("90 pictures at 30 a second play for three seconds with sound", problems)
+
+    # With a longer track, count only whole device packets that fit in three seconds.
+    longer = cases.write("extra-sound.film", film(pictures, packets, channels=2, rate=(30, 1)))
+    said = cases.play(longer)
+    cases.check("a longer sound track cannot keep the last picture on screen",
+                finished_cleanly(said) and 3 <= float(said["end"]["seconds"]) <= 3 + WAIT and
+                3 - PACKET <= int(said["device"]["played"]) / SOUND_RATE <= 3)
+
 
 # Return whether the fixture finished with no open stream or game memory held.
 def finished_cleanly(said):
@@ -772,7 +805,9 @@ def check_loop_restarts_pictures_and_sound(cases, plain):
     cases.check("a game that goes on past the last picture gets the film from its first picture again, sound and all",
                 said["done"] and [int(p["number"]) for p in again] == list(range(1, PLAIN_COUNT + 1)) and
                 all(p["pixels"] == scene_pixels(int(p["number"]) - 1) for p in again) and
-                said["device"]["frames"] == str(2 * PLAIN_COUNT * BLOCK) and said["device"]["streams"] == "1")
+                PLAIN_LENGTH <= float(again[0]["at"]) <= PLAIN_LENGTH + WAIT and
+                2 * PLAIN_LENGTH <= float(said["end"]["seconds"]) <= 2 * (PLAIN_LENGTH + WAIT) and
+                said["device"]["played"] == str(2 * PLAIN_COUNT * BLOCK) and said["device"]["streams"] == "1")
 
 
 # Check that the player uses both game memory calls and returns both allocations.
@@ -946,7 +981,7 @@ def check_silent_film_plays_at_twelve_pictures_a_second(cases):
                 said["done"] and [p["number"] for p in said["pictures"]] == ["1", "2", "3"] and
                 all(p["pixels"] == want and p["kept"] == "1" for p in said["pictures"]) and
                 said["device"]["streams"] == "0" and
-                not within("its length", [float(said["end"]["seconds"])], 2 / 12, 2 / 12 + WAIT))
+                not within("its length", [float(said["end"]["seconds"])], 3 / 12, 3 / 12 + WAIT))
 
 
 # Check gray and red in a film that uses the whole byte for brightness.
@@ -1146,7 +1181,11 @@ def check_normal_end_reports_no_buttons(cases, plain):
 
 # Check the notifications and message for a skipped film and the absence of messages for one that plays to the end.
 def check_film_close_messages(cases, plain):
-    said = cases.play(plain, "speed=-1", "skip=3")
+    said = cases.play(plain, "skip=3")
+    cases.check("a button after picture three closes the film as soon as picture four is due",
+                finished_cleanly(said) and said["end"]["finished"] == "0" and
+                3 * PERIOD <= float(said["end"]["seconds"]) <= 3 * PERIOD + WAIT and
+                int(said["device"]["thrown"]) > 0)
     check_runtime_sees_film_start_and_close(cases, said)
     check_early_close_reports_picture_and_buttons(cases, said)
     check_normal_end_reports_no_buttons(cases, plain)
@@ -1371,8 +1410,10 @@ def run_cases(cases, drive, mac):
     check_device_change_holds_one_picture(cases, plain)
     check_sound_and_pictures_resume_in_step(cases, plain)
     check_stalled_device_holds_the_film_one_second(cases, plain)
+    check_device_stops_on_last_picture(cases, plain)
     check_slow_machine_skips_pictures_and_keeps_sound(cases, plain)
 
+    check_last_picture_keeps_its_time(cases)
     for at in (1, 23, PLAIN_COUNT):
         check_closing_releases_stream_memory_and_thread(cases, plain, at)
     check_loop_restarts_pictures_and_sound(cases, plain)

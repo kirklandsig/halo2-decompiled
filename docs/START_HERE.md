@@ -32,9 +32,9 @@ Run commands from the repository root.
 ## 2. Choose something and say so
 
 Check [open pull requests](https://github.com/kirklandsig/halo2-decompiled/pulls)
-before starting. Look for a [reader's note](tracker/open_files.tsv) or use
-[the map of the source](../src/README.md) to pick a file you know something
-about. Check that the problem is still there. For work on the whole-game
+before starting. Use [the map of the source](../src/README.md) or
+[the port](../port/README.md#how-to-help) to pick a file you know something
+about. For work on the whole-game
 build, see [what remains](RECOMPILING.md#what-is-needed-now).
 
 As soon as you have a small change from step 3, push it and

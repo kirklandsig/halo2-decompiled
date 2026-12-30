@@ -27,8 +27,8 @@ The network or either player's program can delay a send. Each talker has a
 queue to cover these delays.
 
 - Playback starts when the queue holds enough speech or the first sample has
-  waited that long. The starting wait is 120 ms at first. The first send holds
-  only 60 ms of speech and the next comes about 83 ms later.
+  waited that long. The starting wait is 120 ms at first. The first send can hold
+  just 60 ms of speech and the next comes about 83 ms later.
 - If the queue runs dry in the middle of a word, the sound fades over 10 ms.
   If more speech arrives within half a second, playback resumes when the queue
   holds 60 ms or the first new sample has waited 60 ms. It fades in over 5 ms.
@@ -39,7 +39,7 @@ queue to cover these delays.
   the extra wait for past breaks and cuts any excess from later pauses, 20 ms
   at a time. Each check also takes 20 ms off the extra wait.
 - Whenever the queue holds more than 600 ms, the mixer can cut 20 ms even
-  from speech. It then waits about 80 ms before the next cut.
+  from speech. It waits about 80 ms after cutting speech and 5 ms after cutting a pause.
 - A queue holds a second at most; then the oldest samples give way.
 
 Voice mail comes from this PC. The mixer skips the cuts used to catch up,
@@ -71,3 +71,10 @@ From one player's microphone to the other's mix a voice takes about 0.15 s, on o
 The team's radio has a default limit of 10 s per transmission. On the speakers
 the game sends radio speech to [the front pair and the center](mixing.md#placed-sounds)
 at full level, whatever the distance.
+
+The [headset](../../online/docs/how_it_works.md#voice) has its own mixer.
+When its player speaks, the console lowers the other voices from 1/8 to
+1/32 of full level. The port already plays the decoded samples at the
+resting level, so the earpiece fades them to a quarter of that in 340 ms
+and back over another 340 ms. This leaves the speaker mix and voice mail
+alone.

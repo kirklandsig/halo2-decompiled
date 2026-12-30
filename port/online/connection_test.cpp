@@ -1,0 +1,319 @@
+/* Test XNet probes, retries, keepalives, timeouts across clock wrap,
+   incoming joins and closes before and after key release. Start at main.
+   The cases share a clock, connections and the last outgoing datagram.
+   The two simulated machines need no sockets or game files.
+
+   On 64-bit Linux use the platform headers' four-byte ARM game words.
+   clang++ -std=c++11 -U_GNU_SOURCE -D__aarch64__ -fms-extensions -Wno-ignored-attributes \
+       -DPORT_ONLINE_NATIVE -Iport/platform -ffunction-sections -Wl,--gc-sections \
+       port/online/connection_test.cpp port/online/online_native.cpp port/online/online_machines.cpp \
+       port/online/online_sockets.cpp port/online/online_probes.cpp -o build/connection_test && build/connection_test */
+#include "online_native.h"
+#include "test_checks.h"
+#include <stddef.h>
+
+enum { probe_socket = 1, game_socket = 2 };
+enum { ipv4_port_offset = 2, ipv4_address_offset = 4, ipv4_size = 16 };
+const unsigned machine_name_offset = offsetof(XNADDR, abEnet);
+
+/* The wire format an older listener expects (online_probes.cpp). */
+const unsigned probe_port = PORT_NET_PORT_BASE_DEFAULT + 1002;
+const int probe_size = 8, reply_size = 14;
+const int echo_bytes = 6, place_of_data_mark = echo_bytes;
+
+static unsigned now = 0xffff0000u;   /* the clock wraps while the peer is silent */
+static BYTE machine = 1;              /* the last byte of the current machine's address */
+static int sent;
+static unsigned destination_port;
+
+struct packet
+{
+	port_net_frame frame;
+	port_net_address from;
+	BYTE body[64];
+	int size;
+};
+
+static packet outgoing, incoming;
+
+unsigned port_net_milliseconds(void) { return now; }
+int port_net_title(BYTE *address, unsigned *base)
+{
+	const BYTE host[] = { 192, 0, 2, machine };
+	if (address)
+		memcpy(address, host, 4);
+	if (base)
+		*base = PORT_NET_PORT_BASE_DEFAULT;
+	return 0;
+}
+
+int port_net_own(BYTE *name, BYTE *others)
+{
+	memset(name, machine, PORT_NET_NAME);
+	memset(others, 0, 4 * PORT_NET_OTHERS);
+	if (machine == 2)
+	{
+		const BYTE other_card[] = { 198, 51, 100, 2 };
+		memcpy(others, other_card, 4);
+	}
+	return 0;
+}
+
+int port_net_send_frame(int, const port_net_frame *frame, const void *data, int size, const port_net_address *to)
+{
+	if (frame->kind == PORT_NET_FRAME_HELLO)
+		return size;
+	if (size <= 0 || size > (int)sizeof(outgoing.body))
+		return -1;
+	sent++;
+	outgoing.frame = *frame;
+	memcpy(outgoing.body, data, size);
+	outgoing.size = size;
+	destination_port = port_read_be16(to->port);
+	outgoing.from = *to;
+	port_net_title(outgoing.from.address, NULL);
+	return size;
+}
+
+int port_net_receive_frame(int, port_net_frame *frame, void *data, int room, port_net_address *from)
+{
+	if (!incoming.size || incoming.size > room)
+		return -1;
+	*frame = incoming.frame;
+	*from = incoming.from;
+	memcpy(data, incoming.body, incoming.size);
+	int size = incoming.size;
+	incoming.size = 0;
+	return size;
+}
+
+int port_net_random(void *bytes, unsigned size)
+{
+	static int next;
+	memset(bytes, ++next, size);
+	return 0;
+}
+
+int port_net_place(const BYTE *ip) { return ip[0] == 192 ? PORT_NET_PLACE_NEAR : PORT_NET_PLACE_FAR; }
+int port_net_link(void) { return 0; }
+int port_net_base_refused(void) { return 0; }
+int port_net_base_chosen(void) { return 0; }
+void port_net_base_anew(void) {}
+void port_net_keep(int) {}
+void port_net_reload(void) {}
+void port_net_trace(const char *, const void *, unsigned long) {}
+void port_net_trace_packet(int, int, const port_net_frame *, const void *, int, const port_net_address *, int) {}
+void port_net_report_heard(const BYTE *, unsigned) {}
+void port_net_report_bind(unsigned, const port_net_address *) {}
+void port_net_report_other_version(const BYTE *) {}
+int port_net_broadcast(port_net_way *, int) { return 0; }
+int port_net_socket(int, int) { return probe_socket; }
+int port_net_set_nonblocking(int, int) { return 0; }
+int port_net_set_option(int, int, int) { return 0; }
+int port_net_bind(int, const port_net_address *) { return 0; }
+int port_net_close(int) { return 0; }
+int port_net_fail(int) { return -1; }
+int port_net_last_reason(void) { return 0; }
+int port_net_last_detail(void) { return 0; }
+void port_net_set_last(int, int) {}
+
+static void deliver(const packet &p)
+{
+	incoming = p;
+	XNetGetEthernetLinkStatus();
+}
+
+/* Build an older listener's reply from peer to own. It echoes six bytes,
+   omits the other cards and sends no session data for this probe. */
+static packet old_reply(const packet &probe, const XNADDR &peer, const XNADDR &own)
+{
+	packet reply = probe;
+	reply.frame.kind = PORT_NET_FRAME_QOS_REPLY;
+	memcpy(reply.frame.sender, &peer, port_address_others);
+	memcpy(reply.from.address, &peer, 4);
+	port_write_le32(reply.frame.for_whom, port_mark_of(&own));
+	memset(reply.body + echo_bytes, 0, reply_size - echo_bytes);
+	reply.size = reply_size;
+	return reply;
+}
+
+/* Machine 1 calls machine 2. Each has a separate address in the
+   association table. Switching machines changes the sending address. */
+static XNADDR own, peer;
+static XNKID kid;
+static IN_ADDR address;
+
+static int send_game(IN_ADDR to, const char *message)
+{
+	BYTE destination[ipv4_size] = { AF_INET };
+	port_write_be16(destination + ipv4_port_offset, PORT_NET_PORT_FIRST);
+	memcpy(destination + ipv4_address_offset, &to.s_addr, sizeof(to.s_addr));
+	return sendto(game_socket, message, (int)strlen(message), 0, (const sockaddr *)destination, sizeof(destination));
+}
+
+static void late_listener_and_silence(void)
+{
+	check(XNetXnAddrToInAddr(&peer, &kid, &address) == 0 && XNetGetConnectStatus(address) == port_idle,
+		"looking up a peer leaves its channel idle");
+	check(XNetConnect(address) == 0 && XNetGetConnectStatus(address) == port_pending,
+		"pending until an answer comes");
+	for (int i = 0; i < 120; i++)
+	{
+		now += 16;
+		XNetGetEthernetLinkStatus();
+		XNetGetConnectStatus(address);
+	}
+	check(sent >= 3 && sent < 20 && XNetGetConnectStatus(address) == port_pending,
+		"the first packets are lost while the listener starts, retries are spaced out");
+	check(outgoing.frame.kind == PORT_NET_FRAME_QOS_PROBE && outgoing.size == probe_size &&
+		!outgoing.body[place_of_data_mark] && destination_port == probe_port &&
+		!memcmp(outgoing.frame.kid, &kid, sizeof(kid)) &&
+		port_read_le32(outgoing.frame.for_whom) == port_mark_of(&peer), "an older build can answer the probe");
+	packet reply = old_reply(outgoing, peer, own);
+	now += 500;                        /* an answer can arrive after the next retry */
+	XNetGetEthernetLinkStatus();
+	packet wrong = reply;
+	wrong.frame.kid[0]++;
+	deliver(wrong);
+	wrong = reply;
+	wrong.frame.sender[machine_name_offset]++;
+	deliver(wrong);
+	wrong = reply;
+	wrong.body[0]++;
+	deliver(wrong);
+	check(XNetGetConnectStatus(address) == port_pending, "a different key, machine or probe cannot answer");
+	deliver(reply);
+	check(XNetGetConnectStatus(address) == port_connected && XNetConnect(address) == 0 &&
+		XNetGetConnectStatus(address) == port_connected,
+		"an older build answered, and asking again keeps the connection");
+
+	int before = sent;
+	now += 129000;
+	XNetGetEthernetLinkStatus();
+	check(sent == before + 1 && outgoing.frame.kind == PORT_NET_FRAME_QOS_PROBE,
+		"a quiet channel gets a probe even if the game has nothing to send");
+	check(XNetGetConnectStatus(address) == port_connected, "still connected after 129 seconds across clock wrap");
+	now += 1000;
+	check(XNetGetConnectStatus(address) == port_lost, "lost at 130 seconds despite outgoing traffic");
+	now += 1000;
+	check(XNetGetConnectStatus(address) == port_lost, "still lost at 131 seconds");
+	check(XNetConnect(address) == 0 && XNetGetConnectStatus(address) == port_pending,
+		"ask again after silence");
+	deliver(reply);
+	check(XNetGetConnectStatus(address) == port_pending, "the answer to the old request no longer counts");
+}
+
+/* Have this build answer the retry in outgoing. The join must open the
+   channel before the listener looks up the sender. Check local close,
+   rejection of false closes, remote close and reconnection. */
+static void join_and_close(void)
+{
+	machine = 2;
+	XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE);
+	deliver(outgoing);
+	machine = 1;
+	deliver(outgoing);
+	check(XNetGetConnectStatus(address) == port_connected, "the new listener's reply also connects");
+	send_game(address, "join");
+	machine = 2;
+	incoming = outgoing;
+	char buffer[8];
+	BYTE from[ipv4_size] = {};
+	int length = sizeof(from);
+	check(recvfrom(game_socket, buffer, sizeof(buffer), 0, (sockaddr *)from, &length) == 4,
+		"the peer receives the join");
+	IN_ADDR client;
+	memcpy(&client.s_addr, from + ipv4_address_offset, sizeof(client.s_addr));
+	check(XNetGetConnectStatus(client) == port_connected, "the incoming channel is ready before the game checks the request");
+	XNetUnregisterInAddr(client);
+	check(XNetGetConnectStatus(client) == port_idle, "the local channel is idle after closing");
+	machine = 1;
+	packet close = outgoing;
+	check(close.frame.kind == PORT_NET_FRAME_CLOSE && destination_port == probe_port,
+		"a close goes to the peer's probe port");
+	packet wrong = close;
+	wrong.frame.kid[0]++;
+	deliver(wrong);
+	check(XNetGetConnectStatus(address) == port_connected, "a close under the wrong key changes nothing");
+	wrong = close;
+	wrong.frame.sender[machine_name_offset]++;
+	deliver(wrong);
+	check(XNetGetConnectStatus(address) == port_connected, "another machine cannot close the peer's channel");
+	wrong = close;
+	wrong.from.address[3]++;
+	deliver(wrong);
+	check(XNetGetConnectStatus(address) == port_connected, "a close from an unrelated host address is ignored");
+	deliver(close);
+	check(XNetGetConnectStatus(address) == port_lost, "the remote close takes effect on receipt");
+	check(XNetConnect(address) == 0 && XNetGetConnectStatus(address) == port_pending,
+		"ask again after a remote close");
+	deliver(old_reply(outgoing, peer, own));
+	check(XNetGetConnectStatus(address) == port_connected, "the same machine can join again");
+}
+
+/* A first send starts a channel. Receiving a game packet restarts the
+   130-second timeout. Sending one buys no extra time. A late probe reply
+   cannot revive an expired request. */
+static void game_traffic(void)
+{
+	IN_ADDR client;
+	char buffer[8];
+	now += 120000;
+	machine = 2;
+	XNetXnAddrToInAddr(&own, &kid, &client);
+	send_game(client, "play");
+	check(XNetGetConnectStatus(client) == port_pending, "a first send without XNetConnect also starts a channel");
+	machine = 1;
+	incoming = outgoing;
+	check(recvfrom(game_socket, buffer, sizeof(buffer), 0, NULL, NULL) == 4, "game traffic reaches the client");
+	now += 129000;
+	send_game(address, "play");
+	check(XNetGetConnectStatus(address) == port_connected, "129 seconds since the last game packet");
+	now += 2000;
+	check(XNetGetConnectStatus(address) == port_lost, "a send cannot extend the receive timeout");
+	XNetConnect(address);
+	packet late = old_reply(outgoing, peer, own);
+	now += 131000;
+	deliver(late);
+	check(XNetGetConnectStatus(address) == port_lost, "a reply after the request expired cannot revive it");
+}
+
+/* Check that the final game packet and close still go out under the old
+   key. network_session_close can release it before the observer flushes
+   the channel and unregisters the address. */
+static void close_after_key_release(void)
+{
+	XNetConnect(address);
+	deliver(old_reply(outgoing, peer, own));
+	XNetUnregisterKey(&kid);
+	check(send_game(address, "bye") == 3 &&
+		outgoing.frame.kind == PORT_NET_FRAME_SECURE, "the final game message can still leave");
+	XNetUnregisterInAddr(address);
+	check(outgoing.frame.kind == PORT_NET_FRAME_CLOSE && !memcmp(outgoing.frame.kid, &kid, sizeof(kid)) &&
+		port_read_le32(outgoing.frame.for_whom) == port_mark_of(&peer), "the close follows it under the released key");
+}
+
+int main(void)
+{
+	XNKEY key = {};
+	kid.ab[0] = 37;
+	XNetStartupParams parameters = {};
+	parameters.cfgSizeOfStruct = sizeof(parameters);
+	parameters.cfgSecRegMax = 40;
+	parameters.cfgKeyRegMax = 8;
+	parameters.cfgQosDataLimitDiv4 = 255;
+	XNetStartup(&parameters);
+	XNetRegisterKey(&kid, &key);
+	XNetGetTitleXnAddr(&own);
+	machine = 2;
+	XNetGetTitleXnAddr(&peer);
+	machine = 1;
+
+	late_listener_and_silence();
+	join_and_close();
+	game_traffic();
+	close_after_key_release();
+	XNetCleanup();
+	printf("%d of %d connection checks passed\n", checks - failures, checks);
+	return failures != 0;
+}

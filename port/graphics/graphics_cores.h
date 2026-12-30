@@ -14,7 +14,7 @@ struct port_core_count
 
 struct port_core_report
 {
-	char names[128]; /* CPU numbers, "all alike" or "pace unknown" */
+	char names[128]; /* CPU list or "all alike", then the method on a new line, or "pace unknown" */
 	struct port_core_count game, second;
 };
 
@@ -41,14 +41,12 @@ void port_cores_resumed(void);
    is restricted. If NULL, use this thread's current set to count workers. */
 extern __thread const cpu_set_t *port_worker_cores;
 
-/* Put the allowed cores with at least half the highest reading in FAST
-   and return their count. Return zero if no complete set of readings
-   is available. Read CPU capacities from FOLDER.
-   For the worker count, pass NULL for ALIKE to use capacity alone.
-   For the report, pass a pointer to receive whether all readings are
-   equal. If any capacity is missing, use maximum frequencies for all
-   allowed cores instead. */
-int port_fast_cores(const char *folder, const cpu_set_t *allowed, cpu_set_t *fast, int *alike);
+/* Read one measure for every allowed CPU, indexed by CPU number.
+   Return false if any reading is missing. Leave other slots at zero
+   in the caller's zero-filled array. The cutoff is half the highest
+   reading, rounded up. */
+int port_read_paces(const char *folder, const cpu_set_t *allowed, const char *what, long *pace);
+long port_fast_cutoff(long const *pace, long count);
 #endif
 #endif
 #endif

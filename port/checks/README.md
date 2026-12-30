@@ -51,7 +51,7 @@ puts a function in front of each game function that hands such memory out or tak
 | `checks.c`, `marks.h`; `pools.c`, `page_caches.c`, `heaps.c`, `level_data.c` | how the address checker starts; the marks on the game's own memory, a file for each kind |
 | `races.c`, `races_linux.h`, `races_windows.h`; `race_reports.py`, `races_left_out.txt` | the race detector, and what it has of each system; the reader of its reports, and the files it does not look at |
 | `promises.c`, `undefined.c` | the reports of broken promises, and of the checker in a Windows program |
-| `host/` | what is linked into some of these games only: the state writer (`states.cpp`), its gamepads and menu presses, the thread start |
+| `host/` | what is linked into some of these games only: the state writer (`states.cpp`), its gamepads and menu presses, the thread start; and a clock for the programs of a test (`command_clock.c`) |
 | `test.py`, `*_test.py`, `*_test*.c*`, `pools_test_level.h`, `testing.py` | the tests, a file for each subject, and what they share |
 
 ## The options
@@ -140,7 +140,8 @@ fields that `host/states.cpp` reads must all be in the game's source.
 - The voices' two heaps had a block in no run, so their marks, the menus' under other names, are untried in play: the
   port's voice engine has memory of its own (`port/online/voice_engine.cpp`), and the menus' one needs the online
   service.
-- The values at odd addresses are counted and sorted and nothing is changed for them.
+- The values at odd addresses are counted and sorted, and the source is not changed for them. The builds for ARM have a
+  flag for them, `-fmax-type-align=1` ([the flags](../compat/docs/arm.md#compiler-targets)).
 - The address checker ends the program at a run's 26th place: list or mend what it found, and run again.
 - The Windows program under the address checker. Under the other it has played the campaign for two and for four and the
   games of four, by the tick, the opening film, 16 menu paths of one copy, with the films over an idle menu, and 12

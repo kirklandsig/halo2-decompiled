@@ -36,7 +36,8 @@ def full_scale_part(bench, check):
 
 
 # echo_test.c sends noise to the room and, on six speakers, the original sound to the center for comparison.
-# The front and rear pairs must each return the set level at every decay time.
+# The room passes the lower half of the noise spectrum. Both speaker pairs must return
+# that half of the power at the set level for every decay time.
 # Their echoes differ, so mixing them to stereo adds about 1.8 dB over the front pair alone.
 # A click must produce many small returns. A strong delayed copy would sound like a second click.
 ECHO_DECAYS_MS = (300, 1000, 1500, 3000, 6000)
@@ -72,7 +73,7 @@ def echo_part(bench, check):
     for decay_ms in ECHO_DECAYS_MS:
         six, two = echo(6, "noise", decay_ms), echo(2, "noise", decay_ms)
         given, front, rear = (echo_power(six, speakers) for speakers in (CENTER, FRONT, REAR))
-        in_front, behind = level_db(front, given), level_db(rear, given)
+        in_front, behind = level_db(front, given / 2), level_db(rear, given / 2)
         folded = level_db(echo_power(two, FRONT), front)
         problems = [f"it is {level:+.2f} dB off its level" for level in (in_front, behind) if abs(level) > ECHO_LEVEL_DB]
         if not ECHO_FOLDED_DB[0] <= folded <= ECHO_FOLDED_DB[1]:
@@ -205,11 +206,10 @@ def low_pass_db(word, inverse, hz):
     return 20 * math.log10(abs(step * step / (1 - (2 - step * inverse - step * step) * z + (1 - step * inverse) * z * z)))
 
 
-def peak_gain(hz, middle, db, quality):
-    """Return the gain at HZ of the peaking filter that sound_peak_set (filter.c) makes, as a complex number.
-    It is the one of the Audio EQ Cookbook, with a gain of DB in the middle of its band."""
+def radio_gain(hz, middle, db, quality):
+    """The radio equalizer's response at HZ, with DB at the center and the measured bandwidth."""
     turn, height = 2 * math.pi * middle / 48000, 10 ** (db / 40)
-    alpha, z = math.sin(turn) / (2 * quality), cmath.exp(-2j * math.pi * hz / 48000)
+    alpha, z = math.sin(turn) * math.sinh(1 / (2 * quality)), cmath.exp(-2j * math.pi * hz / 48000)
     around = 1 - 2 * math.cos(turn) * z + z * z
     return (around + alpha * height * (1 - z * z)) / (around + alpha / height * (1 - z * z))
 
@@ -221,13 +221,15 @@ SMALL = 1 / 256                 # distortion.c's, which bounds the gain: near 0 
 def radio_tone(settings, size, hz, harmonic):
     """The size of a harmonic (1: the tone itself) of a tone of HZ that went through the radio's distortion"""
     level, before, after = settings[0] / 1000, settings[1:4], settings[4:]
-    size *= abs(peak_gain(hz, before[0], before[1], before[2] / 1000)) / 32768
-    samples_per_cycle = 4800
-    wave = [size * math.sin(2 * math.pi * i / samples_per_cycle) for i in range(samples_per_cycle)]
+    # At 1,200 Hz there are only 40 samples per cycle. Keep the first filter's phase
+    # when sampling the bend, since even the fifth harmonic depends on it.
+    gain = radio_gain(hz, before[0], before[1], before[2] / 1000)
+    cycle = FRAMES_PER_SECOND // hz
+    turns = [cmath.exp(2j * math.pi * i / cycle) for i in range(cycle)]
+    wave = [size * (gain * turn).imag / 32768 for turn in turns]
     bent = [x / math.sqrt(abs(x) + SMALL) for x in wave]
-    part = sum(x * math.sin(2 * math.pi * harmonic * i / samples_per_cycle)
-               for i, x in enumerate(bent)) / (samples_per_cycle / 2)
-    return 32768 * level * part * abs(peak_gain(hz * harmonic, after[0], after[1], after[2] / 1000))
+    part = 2 * abs(sum(x * turn ** harmonic for x, turn in zip(bent, turns))) / cycle
+    return 32768 * level * part * abs(radio_gain(hz * harmonic, after[0], after[1], after[2] / 1000))
 
 
 def tone_db(level, beside):
@@ -356,12 +358,48 @@ def source_highs(numbers):
         numbers.compare(name, "dB", WITHIN_DB, rows)
 
 
+def room_response(numbers):
+    """Check the early reflections, the bandwidth of both parts of the echo and the decay limit."""
+    # With diffusion off, the next four clicks are scaled copies of the first.
+    # Leave 300 ms to the late field so the filter settles between clicks.
+    delay, span = 7, 300
+    clicks = numbers.heard("room", 48000, 0, 0, 0, 1000, 1000, 0, delay, -10000, span, 0, 100, 5000)
+    start = delay * FRAMES_PER_MS
+    first = clicks[start:start + 512]
+    problems = [] if any(first) else ["no first reflection"]
+    for fraction, gain in ((.067, .52), (.105, .57), (.174, .54), (.240, .60)):
+        at = start + round(fraction * span * FRAMES_PER_MS)
+        if any(abs(clicks[at + i] - gain * x) > 1 for i, x in enumerate(first)):
+            problems.append(f"frame {at} should repeat the first reflection at {gain} of its level")
+    if any(clicks[start + span * FRAMES_PER_MS // 2:]):
+        problems.append("a reflection in the second half of the delay")
+    numbers.check("four more early reflections at the console's delays and levels", problems)
+
+    for kind, sends in (("early", (0, 0, -10000, 0)), ("late", (-10000, 0, 0, 0))):
+        def level(hz):
+            return abs(numbers.tone("room", hz, 0, 0, 300, 1000, *sends, 0, 100, 5000))
+        low = level(5000)
+        highs = [level(hz) for hz in (13000, 16000, 20000)]
+        numbers.check(f"the {kind} echo cuts off above 12 kHz",
+                      [] if max(highs) < low / 100 else [f"5 kHz {low}, high tones {highs}"])
+
+    def tail(ratio):
+        return numbers.heard("room", 48000, 0, 0, 0, 1000, ratio, -10000, 0, 0, 0, 0, 100, 5000)
+
+    normal = tail(1000)
+    numbers.check("a high-frequency decay ratio above 1 acts as 1",
+                  [] if any(normal) and tail(2000) == normal else ["ratios 2 and 1 differ or are silent"])
+
+
 def room(numbers):
-    """Check the first room's levels, the delays of its first reflection and its late field, and its decay time.
+    """Check the first room's levels, delays and decay time.
     For a level, two runs differ in one number: what they give back differs by that number alone.
     """
+    room_response(numbers)
+
     def returned(settings):
         return numbers.tone("room", 5000, *settings, ms=1000, first=36000)
+
     whole = returned(ROOM)
     for name, place, most, lowest in (("a room's level", 0, WITHIN_DB, -2500), ("a room's highs", 1, .2, -3300),
                                       ("a room's late level", 6, WITHIN_DB, -2500)):
@@ -393,7 +431,7 @@ def radio(numbers):
     """
     rows = []
     for settings in RADIOS:
-        for hz in (300, 1000):
+        for hz in (200, 300, 1000, 1200):
             heard = numbers.heard("radio", 48000, hz, *settings)
             for harmonic in (1, 3, 5):
                 rows.append((f"{settings[0]} at {hz} Hz, harmonic {harmonic}",

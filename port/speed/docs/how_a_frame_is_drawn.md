@@ -180,7 +180,7 @@ examples use the form that works on eight pixels at once.
    triangles that share an edge never both draw a pixel or both miss one.
    Two in three triangles are no wider than eight pixels, so each of their rows
    is one group of eight. Where the draw tests its depth on w and tests no
-   stencil, they have a shorter walk (`PORT_W(rows_one_group_of)` in
+   stencil, they can take a shorter walk (`PORT_W(rows_one_group_of)` in
    `graphics_raster_lanes.h`).
 4. *Depth and stencil,* eight pixels at once. Most of the game's draws that use
    the stencil only mark the pixels they write: the test always passes, and a
@@ -244,7 +244,7 @@ memory marks just the levels whose bytes or palettes overlap that range
 for another check. Locking a texture also advances the memory counter, so
 every cached level needs a check before reuse.
 
-Draws, clears and copies all advance the cache's count of use, even on a
+Draws, clears and frame copies advance the cache's count of use, even on a
 loading screen with no waits. The cache has a limit of 128 MB.
 
 *Several reads.* A texture seen at a slant is read up to four times along the
@@ -314,10 +314,10 @@ color. Such a texture is read a pixel at a time (`apart` in
 still take eight pixels at once.
 
 *The lights' depth maps.* A light that casts shadows has a picture of the
-depths it sees, and a lit pixel asks four of its texels whether something
-stands nearer to the light (`graphics_pixel_lanes_levels.h`). Eight pixels ask
-together: the four texels' places, the compare and the weighing are the plain
-way's steps on eight lanes. Past the map's edge stands a border, whose color and
+depths it sees. A lit pixel asks whether anything stands nearer to the light.
+Point filtering tests one texel. Linear filtering weighs the answers from four.
+`graphics_pixel_lanes_levels.h` takes the plain way's steps for eight pixels
+at once. Past the map's edge stands a border, whose color and
 alpha may differ (the game's one-light draws have a black border with an alpha of
 1), so each different part is weighed by itself. Maps the game does not make (in the
 swizzled order, mirrored, or repeating on a size that is no power of two) go
@@ -347,11 +347,11 @@ frame of a level has a few (its glow, its fades; in some levels eight that blur
 the scene). Six kinds have a shorter way:
 
 - *One color.* A panel or a fade whose texture and corners are one color:
-  the color is worked out once and only the blend is left ("a triangle of
-  one color"). A pass takes an eighth of the time.
+  in each band the first full group gives its color to the later groups
+  of the same triangle. A pass takes an eighth of the time.
 - *A texel a pixel.* A picture or a blur whose texture moves on by exactly
   one texel a pixel: the place is the pixel's own plus a number that is the
-  same for the whole triangle, and eight pixels' texels are one load
+  same for the whole triangle. One load fetches eight adjacent texels
   (`graphics_pixel_lanes_passes.h`). The shortcut requires an exact
   calculation. The divisor `q` of the texture coordinates is 1. The scale
   that converts them to texels is a power of two from 1 to 4096. The
@@ -380,9 +380,9 @@ the scene). Six kinds have a shorter way:
 ## Fewer pixels, when asked
 
 With `HALO2_PORT_RASTER_HALF` unset, the port draws every row and column.
-`HALO2_PORT_RASTER_HALF=1` draws the even rows and copies each pixel's
-color, depth and stencil to the row below. `2` also draws only the even
-columns, so each pixel fills a block of two by two.
+`HALO2_PORT_RASTER_HALF=1` draws the even rows. For each pixel that passes,
+it copies the words the draw writes (color, depth and stencil) to the row below.
+`2` also skips odd columns, so each such pixel fills a block of two by two.
 The target keeps its size. The pixels actually drawn have their usual bytes.
 
 `port_raster_half_of` in `graphics_raster.c` requires a depth test, an

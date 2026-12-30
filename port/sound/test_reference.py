@@ -50,8 +50,9 @@ def mix_reference():
                     pause=stereo([0] * 3), resume=stereo([500, 1000, 2000]),
                     stopped=stereo([0, 0]), one_shot=stereo([1000, 2000, 3000, 3000, 0, 0]),
                     rate44100=stereo([round(min(i * 147 / 160, 146) * 128) for i in range(160)]))
+    # One hundredth of a dB off the buffer and two bits off the right bin.
     for name, level, count in (("tone", -600, STEP_FRAMES), ("quiet", -6399, 2), ("within_a_step", -600, STEP_FRAMES - 1)):
-        peak = 20000 * 10 ** (level / 2000) / 2
+        peak = 20000 * 10 ** ((level - 1) / 2000) if level - 1 > -6400 else 0
         expected[name] = [(round(sign * peak), round(sign * peak / 4)) for sign in ([1, -1] * count)[:count]]
     surround = round(10000 / math.sqrt(2))
     for name, value in (("left", (10000, 0)), ("right", (0, 10000)), ("center", (surround, surround)),
@@ -70,8 +71,9 @@ def mix_reference():
     for name in ("floor", "mute", "return_stop", "empty_routes", "release"):
         expected[name] = stereo([0, 0])
     expected["return"] = [(501, 0)] * 2
+    flush_level = round(4000 * 10 ** ((-2000 - 1) / 2000))
     expected.update(short_refills=stereo([1000, 4000, -500, -1500]), starved=stereo([0, 0]),
-                    after_starvation=stereo([2000, 6000]), flush_deadline=stereo([200] * 512 + [0] * 4),
+                    after_starvation=stereo([2000, 6000]), flush_deadline=stereo([flush_level] * 512 + [0] * 4),
                     before_pause=stereo([4000] * 31), after_pause=stereo([0, 0]))
     for name, value in (("coincident", (surround, surround)), ("staged_position", (surround, surround)),
                         ("right_distance", (0, 2500)), ("staged_axes", (0, 2500)),
@@ -201,6 +203,27 @@ def dulled(signal, levels):
         yield bass * (x if part == 1 else low)
 
 
+def room_input(samples):
+    """Half-band low-pass at 12 kHz. Run each path separately, then delay the second by one sample."""
+    def path(signal, coefficients):
+        for c in coefficients:
+            out = [0, 0]
+            for i in range(2, len(signal)):
+                out.append(signal[i - 2] + c * (signal[i] - out[i - 2]))
+            signal = out
+        return signal[2:]
+
+    signal = [0, 0, *samples]
+    a = path(signal, (.093996923, .550630748, .866022449))
+    b = path(signal, (.314768681, .736725870, .958755305))
+    return [single((x + y) / 2) for x, y in zip(a, [0] + b)]
+
+
+def reflections(samples):
+    """With zero delay from the first reflection to the late field all five reflections coincide."""
+    return [sum(gain * x for gain in (1, .52, .57, .54, .60)) for x in room_input(samples)]
+
+
 def environment_cases():
     signals = {}
     # The input alternates between 12000 and 0. It combines a constant 6000
@@ -213,7 +236,7 @@ def environment_cases():
     for name, count, base, _, _ in cases:
         signals[name] = stereo([round(base * next(direct)) for _ in range(count)])
     wet = dulled(([12000, 0] * 64)[:127], [(10 ** (-1100 / 2000), 10 ** (-2800 / 2000))] * 127)
-    signals["occluded_wet"] = stereo(map(round, dulled(wet, [(1, 10 ** (-600 / 2000))] * 127)))
+    signals["occluded_wet"] = stereo(map(round, reflections(dulled(wet, [(1, 10 ** (-600 / 2000))] * 127))))
     source = filter_reference([12000] + [0] * 191, 2400, 6)
     direct = dulled(source, [(10 ** ((-602 - 602 / 4) / 2000), 10 ** ((-602 - 249 - 1204 - 602) / 2000))] * 192)
     room = dulled(source, [(10 ** ((-1804 - 602 / 4) / 2000), 10 ** ((-1804 - 1804 - 602) / 2000))] * 192)
@@ -225,7 +248,7 @@ def environment_cases():
 
     def left_and_room(direct, room):
         """Bin 0 takes the direct path to the left; bin 10 feeds only the room."""
-        return [(round(d + r), round(r)) for d, r in zip(direct, room)]
+        return [(round(d + r), round(r)) for d, r in zip(direct, reflections(room))]
     signals["game_environment"] = left_and_room(direct, room)
     # The send filters what it takes in for each path. After 96 frames the voice is gone, and the second sound, which
     # stands nowhere, is the same for both.
@@ -258,10 +281,11 @@ def late_field(click, start, decay, frames):
     gains = [.001 ** (length / (48000 * decay)) / math.sqrt(8) for length in LINES]
     turned = [[-1 if bin(row & end).count("1") % 2 else 1 for end in range(8)] for row in LINE_MIX]
     lines = [[0.] * frames for _ in LINES]
+    source = room_input([click] + [0] * (frames - start - 1))
     for i in range(start, frames):
         ends = [g * line[i - length] if i >= length else 0 for g, line, length in zip(gains, lines, LINES)]
         for line, signs in zip(lines, turned):
-            line[i] = sum(map(operator.mul, signs, ends)) + (click if i == start else 0)
+            line[i] = sum(map(operator.mul, signs, ends)) + source[i - start]
     level = late_level(LINES, decay)
     places = [round(length * place) for length, place in zip(LINES, LINE_PLACES)]
     return [[level * sum(LINE_SIGNS[k] * lines[k][i - places[k]] for k in ear if i >= places[k]) for i in range(frames)]
@@ -271,19 +295,19 @@ def late_field(click, start, decay, frames):
 def room_cases():
     impulse = [0] * 96
     impulse[48] = 12000
-    signals = {"early_wet": stereo(impulse)}
+    signals = {"early_wet": stereo(map(round, reflections(impulse)))}
     signals["late_tail"] = list(zip(*(map(round, ear) for ear in late_field(12000, 96, .2, 24576))))
     signals["diffuse_tail"] = lambda heard: diffusion_problems(heard, 24000)
     signals["before_reload"] = lambda heard: diffusion_problems(heard, 192)
     for name, count in (("room_floor", 5000), ("cleared_tail", 2300), ("reloaded_tail", 2300)):
         signals[name] = stereo([0] * count)
-    for name in ("two_returns", "stopped_return"):
-        values = stereo([0] * 128)
-        if name == "two_returns":
-            values[48] = (round(12000 * 10 ** -.3), 0)
-        values[96] = (0, 1200)
-        signals[name] = values
-    signals["room_distance"] = stereo([round(12000 / math.sqrt(2) / 6), 0])
+    # The left return stops at frame 128. The right still carries the tail of the first click.
+    echo = reflections(([12000] + [0] * 127) * 2)
+    left = [0] * 48 + [round(x * 10 ** -.3) for x in echo[:80]] + [0] * 128
+    right = [0] * 96 + [round(x * .1) for x in echo[:160]]
+    signals["two_returns"] = list(zip(left[:128], right[:128]))
+    signals["stopped_return"] = list(zip(left[128:], right[128:]))
+    signals["room_distance"] = stereo(map(round, reflections([12000 / math.sqrt(2) / 6] + [0] * 511)))
     return signals
 
 
@@ -295,7 +319,7 @@ def diffusion_problems(heard, count):
     # the first arrival is the left ear's first line, listened to at its start (at density .4 the lines are shorter by
     # .45 * .4 of their length). The click comes to it through four all-passes. Each passes on the click at once
     # with a gain of -.7 times the diffusion of .8 (reverb.c). The decay time is .6 s.
-    first = round(12000 * (.8 * .7) ** 4 * late_level([round(.82 * length) for length in LINES], .6))
+    first = round(room_input([12000])[0] * (.8 * .7) ** 4 * late_level([round(.82 * length) for length in LINES], .6))
     if abs(heard[96][0] - first) > 1 or heard[96][1]:
         return [f"{heard[96]} at the first arrival, not {(first, 0)}"]
     if count == 24000:

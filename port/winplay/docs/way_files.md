@@ -25,26 +25,26 @@ file, it logs why and keeps the old rules.
 | `or V N  x y z ...` | another route to V if a door stays shut. Give a `way V` too. Number the alternatives from 1 without gaps. Repeat a number to continue that route |
 | `run V`, `dash V` | run past enemies where possible, taking several places in one push. A dash keeps the stick over between pushes |
 | `rest V  x y z` | pause here on a run for the shield to fill. Both here and at the start of a run the wait ends after 30 s at most, sooner if hit or an enemy comes near |
-| `jump V  x y z` | jump to this point of `way V` and crouch in the air (a step up of 0.9 to 1.3). Copy the point's coordinates exactly |
+| `jump V  x y z` | jump from the previous point and crouch in the air. Copy the landing point's coordinates exactly from `way V` |
 | `leap V  x y z [RUN]` | run from the previous point for a distance of RUN (default 1.2), then jump over a gap. Copy the landing point's coordinates exactly from `way V` |
 | `hold V  global G is/not N ... [most S]` | the unit stands, and goes for nothing else, until these script globals read so, S seconds at most (default 900) |
-| `after V  global G is/not N ... [most S]` | put off V until the tests pass or S seconds have elapsed (default 900). With `goals`, put off goals of the same or later rank too. Earlier goals can still be pursued |
-| `onward V W [S]` | after S seconds (40) of a stand for V's script, on by the way to W; with 0, from inside V's box at once. Where no script waits for the next goal, the level's story has to be walked by such lines. A W with a `fly` line is flown to, though no script asks for it yet |
+| `after V  global G is/not N ... [most S]` | until the tests pass or S seconds elapse (default 900), defer V and, with `goals`, goals of the same or later rank. The rule no longer applies once the player is known to be past V |
+| `onward V W [S]` | start toward W after standing for V's script for S seconds (default 40). Zero starts the route inside V or as its wait passes. With `goals` it also lets the player [resume a nearby route](player_rules.md#what-a-level-waits-for---answer-level). A `fly` line for W makes this a flight |
 | `once V V ...` | with `goals`: skip each named goal once the unit has passed it or a later goal, even if another script asks for it |
-| `over V  global G is/not N ...` | with `goals`: the goal V is past once these script globals read so, though a script asks for it: a run from a save has not seen it pass |
+| `over V  global G is/not N ...` | with `goals`, skip V while these script globals match, even if a script asks for it. This can mark progress made before a save |
 | `edges V V ...` | on the way to V, and in a stand after it, the unit backs away from an enemy or steps aside from a vehicle only to where it or the way has been: there are edges beside the floor. A push that gained nothing is made again with a jump there only at a place that is higher, since a jump on to a window's sill ends outside it |
-| `stand V  x y z` | where to stand once the wait for V has passed. With V in an `edges` line too, the unit goes back there and stays while every other wait is too early or none is asked for: a lift's plate with no rail, a door's cover beside a ledge under fire |
+| `stand V  x y z` | where to stand once the wait for V has passed. With `edges` and no `onward` for V, the unit can return to this spot nearby while it waits, for example on a lift without a rail |
 | `stay V  x y z` | while a door further on is shut the unit comes no nearer than this place, 300 s at most. For doors that the level's scripts open, not for one that opens when somebody comes near |
-| `look V  x y z` | while the wait for V is too early the view rests on this place |
-| `use V  x y z` | a switch to operate at the end of the route to V |
+| `look V  x y z` | where to look while `after` defers V, or at `stand V` with `edges` and no `onward` |
+| `use V  x y z` | a switch for V's wait. Use it when nearby with no route active |
 | `press V  x y z` | a switch beside the way, used as the unit passes it |
 | `board V  x y z ...`, `fly V  x y z ...` | `board` gives the places to look for a vehicle and `fly` the points to fly through. Each `fly V` needs a `board V` |
-| `cut V [global G is/not N ...] A/B ...`, `blade V  x y z ...` | before walking on to V, cut down script object A with a blade from the position of script object B. Each `cut V` needs a `blade V` giving the places to look for blades. If it gives several places, a weapon of the same kind must lie at two of them |
+| `cut V [global G is/not N ...] A/B ...`, `blade V  x y z ...` | before walking on to V, approach and aim at script object B to cut down A with a blade. Each `cut V` needs a `blade V` giving the places to look for blades. If it gives several places, a weapon of the same kind must lie at two of them |
 | `deck V X0 Y0 Z0 X1 Y1 Z1` | the lower and upper corners of the box that counts as on board, in the moving object's own coordinates |
 | `deck V WORD x y z ...` | in those same coordinates give `post` for the fighting position and `down` for the route to V. Both are required along with the box. Other words are `call`, `roof`, `off`, `hide`, `face` and `foot`. See [a complete example](../ways/level-05.txt) |
 | `cover V X0 X1 Y0 Y1 [Z0 Z1]  x y z ...` | from inside this box a retreat goes by these places, out of the enemies' sight |
 | `avoid V X Y R` | the search keeps out of this circle, and the planner goes round it where it can |
-| `hole X Y Z R` | a hole within R of a place on a floor of height Z: a push whose first step would lead over it, in a retreat or a fetch too, is turned to pass by its rim |
+| `hole X Y Z R` | mark a hole of radius R in the floor at height Z. The player can steer an untimed first step around its rim, even during a retreat or a fetch |
 
 **Checking a file.** This command examines a file's `way` lines against the level's floors, with no game
 running.

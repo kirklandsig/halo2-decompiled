@@ -178,9 +178,8 @@ static void patch_path(char *path, const char *directory)
 	test_copy(path + test_length(path), "\\patch.lvl");
 }
 
-/* Reads a package's patch.lvl as level_load_map_patch does, one record from where it opens, and returns true if it has the
-   bytes that stand in g_record. */
-static bool gives_bytes(const char *directory)
+/* Read one record from where patch.lvl opens, as level_load_map_patch does. */
+static bool read_record(const char *directory)
 {
 	char path[MAX_PATH];
 	DWORD read = 0;
@@ -191,8 +190,14 @@ static bool gives_bytes(const char *directory)
 	if (file == INVALID_HANDLE_VALUE)
 		return false;
 	test_fill(g_read, 0, sizeof(g_read));
-	bool same = ReadFile(file, g_read, sizeof(g_read), &read, NULL) && read == sizeof(g_read);
+	bool whole = ReadFile(file, g_read, sizeof(g_read), &read, NULL) && read == sizeof(g_read);
 	CloseHandle(file);
+	return whole;
+}
+
+static bool gives_bytes(const char *directory)
+{
+	bool same = read_record(directory);
 	for (long i = 0; i < PATCH_BYTES && same; i++)
 		same = g_read[i] == g_record[i];
 	return same;

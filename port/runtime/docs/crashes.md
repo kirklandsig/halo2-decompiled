@@ -84,7 +84,7 @@ On stacks of at least 256 KB `port_windows_stack_room` asks Windows to keep 16 K
 
 **A timed run.** Before starting the Windows program set `HALO2_PORT_WINDOWS_SECONDS` to a positive whole number
 of seconds. At the limit look for `port windows: still running after` and the list of threads. The game process
-ends through `exit` with status 5.
+ends with status 5. The watchdog allows 10 seconds for the list and 5 for the exit handlers.
 
 To get the list during play, set `HALO2_PORT_WINDOWS_PLACES_FILE` to an unused file name before starting.
 Create that file when you want the list. The program writes the list to standard error and deletes the file.
@@ -118,7 +118,7 @@ was ended by force looks the same to them as one that Linux ended for want of me
 
 ## Ctrl+C and the console's other events
 
-On Windows these events normally end a program at once. The handler in `windows/start.c` writes one line and ends it
+On Windows these events normally end a program at once. The handler in `windows/start_exit.h` writes one line and ends it
 through `exit`, with the same status (0xC000013A). For Ctrl+C and Ctrl+Break a thread of the program's own does that,
 so a second press reaches the system's default, should a function for the end never finish. For the text window's
 close, a sign-out and a shutdown the event's own thread does it, since the system ends the program when the handler

@@ -43,14 +43,31 @@ slant use a level at each pixel.
 
 **Depth.** The word holds 24 bits of depth above 8 of stencil. The game's 3D draws test
 w itself (it scales its projection so that w is in depth steps); its light passes test
-z. Both paths work out one depth plane per triangle in the same order, including
-the depth bias. For a z test the device adds the depth offset to the plane.
-For a w test it adds the offset to each pixel's w, as for a mark on a wall.
+z. Both paths work out one depth plane per triangle in the same order.
+For a z test the device adds the polygon offset to the plane. For a w test
+it adds the offset to each pixel's w, as for a mark on a wall.
+
+**Depth bias.** The game sets `D3DRS_ZBIAS` to 1 for small plants and marks
+on the ground and to 8 in `immediate_draw_begin_world`. Each unit brings
+the triangle nearer by one depth step plus a quarter of its slope. The slope
+is the larger of the absolute changes in depth over one pixel across or down.
+This keeps a mark visible on its surface even when the two use different
+triangles. A full pixel's slope can bring the mark through a post in front of it.
+
+[`port_target_bias`](../graphics_target_draw.c) moves the corners before either
+path draws. It keeps z at or above zero. For w the plane gives the slope of
+1/w, so the device multiplies that slope by w² at each corner. It leaves
+a corner in place if the move would take it past the near plane or to the eye.
+
+**Layers.** Some cards miss pixels when a later layer tests for the same
+depth as the first. The automatic correction in
+[`port_pixel_begin_layer`](../graphics_pixel.c) skips draws with a nonzero
+`D3DRS_ZBIAS` so they do not move twice.
 
 **Textures.** The formats of the game's own table, swizzled and in rows, palettes and
 compressed blocks, cube maps, volumes, the depth buffer and the shadow maps read as
 textures, and pairs of signed bytes for the water. The color sign selects which
-channels to read as signed bytes (`port_sampler_signs`). For each selected channel
+channels to read as signed bytes (`port_sampler_setup_format`). For each selected channel
 the device divides the signed byte by 127.5, as public tests on the console's
 hardware show. A missing channel has byte value 255, so it gives -1/127.5.
 Depth textures ignore the color sign. The game sets it for the two channels
@@ -75,6 +92,10 @@ final one. Constants come from the program's own record or from render states se
 it, and the later wins; the game uses both ways.
 
 **Points and lines** normally become two triangles each and skip face culling.
+For rain the game gives the line width in pixels. The device rounds it to
+the nearest eighth, rounding ties up, and stops at 511 eighths (63.875 pixels).
+A positive width below 1/16 pixel rounds to zero and draws nothing.
+
 The two sides of a triangle may have colors of their own, as the game's plants do.
 
 ## A wireframe of the level
@@ -133,9 +154,9 @@ Both paths follow the same choice.
   a pixel. If the ends coincide, it draws nothing. Otherwise it draws a
   rectangle with ends square to the line. Let `long` and `short` be the larger
   and smaller of the horizontal and vertical distances between the ends.
-  The rectangle's width is the requested width times `(long + short / 2) / length`,
+  The rectangle's width is the rounded width times `(long + short / 2) / length`,
   where `length` is the distance along the line. The device uses a width of one pixel
-  for NaN, zero, negative widths and widths of 4,096 pixels or more.
+  for an unset state, a nonpositive width or NaN.
   A pixel center on the right edge counts and one on the left does not. The top edge counts as usual. This matches public pictures
   of the console's lines but for one or two pixels in a thousand.
 - A point with a nonpositive size or NaN disappears. Otherwise it is a square at most
@@ -168,13 +189,6 @@ Both paths follow the same choice.
   The port treats a byte as signed only when the color sign selects it, and
   the game sets that sign for every such pair. The matrix suggests that the
   water uses this mode, but the game's code does not prove it.
-- The game sets the depth bias to 1, and in one place to 8, for a mark on
-  a surface already drawn. The mark and the surface may be split into
-  different triangles. Small differences between their depth planes can
-  hide parts of the mark. `port_target_bias` moves the mark toward the eye
-  by one depth step plus the largest change in depth across a pixel for
-  each unit of bias. On w it also allows for rounding, limits the move to
-  1/64 of w and leaves a corner alone if the move would cross the near plane.
 - The depth clip control's value 0x10 holds a depth outside the range at the range's end. With
   the depth on w it does so past the far plane alone, since the triangles are cut at the near
   plane. 0, 1 and 0x11 leave such a pixel out. The sky needs 0x10: its model lies far past the

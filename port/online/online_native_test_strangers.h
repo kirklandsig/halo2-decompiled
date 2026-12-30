@@ -31,6 +31,13 @@ static void send_forged(DWORD source, unsigned port, int kind, const XNADDR *sen
 	port_test_send_from(source, (unsigned short)port, whole, (int)sizeof(frame) + length, times);
 }
 
+/* A route for the last message must not keep the old association alive. */
+static bool address_gone(IN_ADDR address)
+{
+	return XNetInAddrToXnAddr(address, NULL, NULL) != 0 && XNetConnect(address) != 0 &&
+		XNetGetConnectStatus(address) == _transport_connect_status_idle;
+}
+
 /* Checks that a departing copy's close message reaches the peer after the session
    key is released and that the old route then expires. The observer can send the
    message after network_session_close releases the key. */
@@ -50,8 +57,8 @@ static void last_word(void)
 		"last word: a session with a peer");
 	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
 	test_socket_address to = test_ipv4(byte_swap(in.s_addr), k_message_gateway_port);
-	check(XNetUnregisterKey(&kid) == 0 && XNetGetConnectStatus(in) != _transport_connect_status_connected,
-		"last word: the key released, the peer not connected");
+	check(XNetUnregisterKey(&kid) == 0 && address_gone(in),
+		"last word: releasing the key removes the peer's address");
 	port_net_frame frame;
 	port_net_address from;
 	char buffer[64];
@@ -61,7 +68,7 @@ static void last_word(void)
 		"last word: it reaches the peer, under the session's key");
 	IN_ADDR again;
 	check(XNetRegisterKey(&kid, &key) == 0 && XNetXnAddrToInAddr(&peer, &kid, &again) == 0 && again.s_addr != in.s_addr &&
-		XNetGetConnectStatus(in) != _transport_connect_status_connected,
+		address_gone(in),
 		"last word: joined again, the peer is a new one and the old address stays gone");
 	port_test_sleep(2100);
 	check(sendto(s, "closed", 6, 0, (const sockaddr *)&to, test_ipv4_size) == -1 && WSAGetLastError() == WSAEHOSTUNREACH,
@@ -288,8 +295,8 @@ static void after_a_member_left(void)
 	check(read_now(victim.s, buffer, sizeof(buffer), &from) == 4 && memcmp(buffer, "mine", 4) == 0 &&
 		read_now(victim.s, buffer, sizeof(buffer), &from) == -1,
 		"outsiders: a member that is there again: its name from another address is dropped");
-	check(XNetUnregisterInAddr(victim.member_in) == 0 && XNetGetConnectStatus(victim.member_in) == _transport_connect_status_connected,
-		"outsiders: the game drops the member's address, and the way to it stays");
+	check(XNetUnregisterInAddr(victim.member_in) == 0 && XNetGetConnectStatus(victim.member_in) == _transport_connect_status_idle,
+		"outsiders: the game drops the member's address and the channel goes idle");
 	send_forged(third, victim.port, PORT_NET_FRAME_SECURE, &returned, &victim.kid, "back", 4);
 	check(read_now(victim.s, buffer, sizeof(buffer), &from) == 4 && still_peer(from, &returned, &victim.kid),
 		"outsiders: one that left is heard at once when it comes back from another address");

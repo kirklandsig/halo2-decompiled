@@ -1,6 +1,6 @@
 # The larger tests and their options
 
-The options of the three scripts in `port/online/` that play whole games. The short table of all tests is in [the
+The options of three scripts in `port/online/` that play whole games. The short table of all tests is in [the
 folder's README](../README.md#testing-a-change), with what each needs. In all three `--drive-d DIR` names the folder
 that has your copy's `maps` in it, and `HALO2_PORT_XBE` names your copy's executable, unless it lies beside `maps` as `default.xbe`. The two tests link the game
 first, unless `--reuse` finds a link. A *copy* is one running program of the game.
@@ -60,7 +60,7 @@ client has it walk.
 **The actions.**
 
 - `--actions 1`: a jump, shots with a short step forward and back, a grenade, a melee, a reload, the other weapon, a
-  crouch, in a cycle, and the game must make objects meanwhile. The step wakes a player that [the physics put to
+  crouch, the white and the black button, in a cycle, and the game must make objects meanwhile. The step wakes a player that [the physics put to
   sleep](system_link_game.md#what-can-stop-a-game-or-a-player) at the top of the jump.
 - `--actions 3`: the cycle takes forty seconds of game time. On foot the gamepads strafe, crouch, turn and fire. Then the
   host puts each living player that has no seat beside a vehicle of its own, if the map has one that nobody rides, near its
@@ -144,7 +144,7 @@ the run did not test.
 | `--finds` | Players are put where second weapons and power-ups lie, and take them. |
 | `--voice`, `--mute` | Everybody talks, in a game of teams by radio too; players with guests mute each other. |
 | `--switch`, `--board`, `--drive` | A player presses the map's switch; players throw each other out of vehicles; they drive at each other at full speed and fire. |
-| `--hits WAY,WAY` | Players of two copies meet and one fires at the other: when a hit counts, and whether the other copies show the shots. A game for each way: a weapon by its number in the game's own setting (3 to 18), `blow`, `grenade`, `pair` (a weapon in each hand), `second` (only the second hand's fires), `stick` (grenades that stick), and `beside`, `scope`, `needles` and `charged`, which with `--mouse COPY` tell a mouse's shots from a gamepad's. |
+| `--hits WAY,WAY` | Players of two copies meet and one fires at the other: when a hit counts, and whether the other copies show the shots. A game for each way: `start` (the weapon that the kind of game gives, also when no way is named), a weapon by its number in the game's own setting (3 to 18), `blow`, `grenade`, `pair` (a weapon in each hand), `second` (only the second hand's fires), `stick` (grenades that stick), and `beside`, `scope`, `needles` and `charged`, which with `--mouse COPY` tell a mouse's shots from a gamepad's. |
 | `--delay MS`, `--spread MS`, `--loss PERCENT`, `--swap PERCENT` | A worse network, with `--far COPY` for that copy alone. |
 | `--slow COPY:MS` | Each of that copy's frames takes so much longer. |
 | `--vpn`, `--one-pc`, `--houses N` | Each PC in a home of its own, joined one by one; up to four copies on one PC; so many sessions on one network. |
@@ -169,8 +169,8 @@ the juggernaut is. Each other copy's list has to say at every moment what the le
 left or joined the running game, and a ball, a flag or a bomb that lies still has to lie where the leader has it
 (`full_house_compare.py`). Flags, bombs and territories are played by two teams, on the first map of the game's own tables unless
 `--map` names one. The game's own menu has 9 ready-made games of slayer, 6 of ball, 5 of juggernaut, 5 of hill, 4 of flag, 5 of
-bomb and 5 of territories. Those may be of teams or not, and go in rounds of `--time-limit` each: three, where the game would go on
-until somebody has won three.
+bomb and 5 of territories. Those may be of teams or not, and go in rounds of `--time-limit` each: four, and their overtime, where the
+game would go on until somebody has won three or four.
 
 **One game after another.** With `--then` the same people play on, each game judged as the first. Of the lists of kinds and of maps
 the shorter one goes round. Each copy also writes down where it has the map's own vehicles and crates and how far its machines

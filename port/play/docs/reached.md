@@ -103,9 +103,9 @@ The table gives the effects visible in the units' records or in pictures.
 | camouflage for players | the light's button hides the unit |
 | hidden enemies | all enemies wear camouflage, friends do not |
 | no HUD | the display and the weapon in the hand are gone |
-| double vitality | body and shield of every enemy that comes are twice as much |
+| double vitality | the game doubles the body and shield limits in the character's settings |
 | force substitution | squads use their substitute characters whenever available |
-| half ammunition | the fallen's weapons hold half of what they did |
+| half ammunition | the game halves the ammunition it gives dropped weapons and weapons placed by the level |
 | triple impulse | the fallen fly at some three times the speed |
 | double fire rate | the game doubles the enemies' firing rate. The test counted nearly three times as many shots |
 | shields by melee | the shield stops recharging. An ordinary melee kill with a weapon adds one full shield, up to three |
@@ -152,9 +152,9 @@ In the test of grenades without pause each enemy had two in the hand all the tim
   It finished the sixth in one run with six lives lost, two before volume
   54 and one at the landing. The heroic runs used the same help as the
   [last eight levels on easy](#how-far-each-level-was-played).
-- **Two copies past the first seconds of a match.** The Linux
-  [system link scripts](scripts.md#system-link-with-two-copies) stop pressing
-  buttons once the match starts. For completed matches see the
+- **Two copies past the first seconds of a match.** The [scripts here](scripts.md#system-link-with-two-copies)
+  stop pressing buttons once the match starts. For completed matches see the
+  [Linux menu scripts](../../menus/docs/paths.md#two-and-three-copies-a-game---part-link-games) and the
   [Windows results](../../winplay/docs/reached.md).
 - **A busy machine.** Below about 10 frames a second the view turns in
   rough steps and fights go worse. The line `held still by the sampler`

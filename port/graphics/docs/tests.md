@@ -15,14 +15,14 @@ that tests the driver's saved code.
 `test.py` builds the device and the [host tests](../host/README.md) as C.
 It builds the usual 32-bit C++ tests with the game's calling conventions. Most picture tests
 compare the software path ("headless") with Vulkan. `HALO2_PORT_GRAPHICS_CHECK=1`
-also compares color and depth at each present. Some runs change one setting
+also compares color and depth at each drawn frame's present. Some runs change one setting
 that should leave the result unchanged.
 
 Run `python3 port/graphics/host/corners_test.py` on 64-bit Linux with llvmpipe
 and the validation layer. In each mode it captures the lighter vertex shader's
 outputs for all 128 subsets of the two colors, four sets of coordinates and
 fog. It checks the bits at each location and the space used by three corners.
-It plants a wrong value, a wrong shader offset and a wrong size separately.
+It tests a wrong value, writer position, shader offset and size separately.
 It also checks cuts and a flipped w flag, compares all 11 pictures byte for
 byte in the three modes, tests depth equality across two different strides
 in both formats and all nine orders of modes, and draws through a nearly
@@ -58,7 +58,7 @@ to the real loader and can simulate other cards, delays and failures.
 | the Windows build | every C file of the folder | it compiles with the headers the Windows build has |
 | shapes kept | `pixel_test.cpp` three times | the first run leaves a list. One run waits for all its pipelines and must make none at a draw, nor write a shader there. The other starts drawing at once. All three must draw the same pictures |
 | the driver's code kept | `levels_test.cpp` and `watch_test.cpp`; `host/code_test.c`, among the host programs | damaged and truncated files, another card or driver, a full disk, interrupted writes and device loss. A simulated driver takes 40 ms to compile a pipeline. A second start should reuse the code. The player's own cache settings must survive |
-| levels | `levels_test.cpp`, twenty-three runs | made-up levels with every shape ready before the first frame, including the trails. With 96 pipelines kept, memory may grow by at most 100 MB from the third level through the seventh. Other runs check damaged tables, a second start, a short list and open shapes alone |
+| levels | `levels_test.cpp`, twenty-three runs | The report counts the checked runs. One extra launch (`knowing`) saves shapes for half the materials. The tests use made-up levels with every shape ready before the first frame, including the trails. With 96 pipelines kept, memory may grow by at most 100 MB from the third level through the seventh. Other runs check damaged tables, a second start, a short list and open shapes alone |
 | the game's own passes | `own_test.cpp`, twelve runs | all 220 drawn, made ahead, given back and made again, also beside a file that is longer than the room; in the lighter way made ahead too |
 | time and memory | `room_test.cpp` under the watch. See [`ROOM_RUNS`](../watch_tests.py) | a simulated clock, slow frames, hangs, low memory and a full ring. The tests cover pipeline reuse across levels, texture allocation, image release, stencil writes and shutdown while the window reads a frame |
 | the watch | `watch_test.cpp`, `levels_test.cpp`, `own_test.cpp` and eight other programs in `watch_tests.py`. `host/rules_test.c` checks the watch itself | command order, layouts and the lifetime of objects. The tests simulate device loss, other cards, a PC that slept, counters wrapping, refused pipelines and exit during drawing. The watch must report deliberate faults and leave clean runs alone |

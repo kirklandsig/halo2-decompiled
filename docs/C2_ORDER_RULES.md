@@ -59,7 +59,9 @@ The result wraps at 16 bits.
 - Moving an initializer, writing individual components differently, changing `a = a + b` to `a += b`,
   or naming a pointer can change the order in which c2 encounters symbols. This can change operand order
   in the generated code even when the calculation stays the same.
-- The review rules exclude changes whose only purpose is to shift a temporary's id.
+- Under [the review rules](MATCHING_WITH_LANES.md#real-source-or-a-score-steer), a change whose only
+  purpose is to shift a temporary's id (such as a one-use local) is kept only with a byte match;
+  unused locals, dead stores and other banned forms are never kept.
 - When a shared inline helper first refers to several members, the helper determines their order of first
   appearance. Changing that order in the helper affects every caller. See the calls to `dot3f` in
   `actor_find_open_direction` in [actor aim](../src/ai/actor_aim_and_gaze.cpp) and to `cross3f_staged` in

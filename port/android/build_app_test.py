@@ -84,6 +84,19 @@ def check_segments():
             raise AssertionError("accepted a writable code page")
 
 
+def check_foreign_memory():
+    """Check that the game image may not call a C function whose result it would have to free.
+    The image's free takes only blocks of the game's own heap."""
+    segments = "AArch64\nLOAD 0 0x4000 0 0x100 0x5000 R E 0x4000\n"
+    with patch.object(subprocess, "check_output", side_effect=[segments, "fgets U\ngetline U\n"]):
+        try:
+            link.check("clang", Path("image.elf"))
+        except SystemExit as error:
+            assert "memory from Bionic's heap: getline" in str(error)
+        else:
+            raise AssertionError("accepted memory that the image cannot free")
+
+
 if __name__ == "__main__":
     if "-h" in sys.argv[1:] or "--help" in sys.argv[1:]:
         print(__doc__)
@@ -94,3 +107,4 @@ if __name__ == "__main__":
         check_targets(Path(temp))
         check_package(Path(temp))
     check_segments()
+    check_foreign_memory()

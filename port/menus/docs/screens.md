@@ -17,7 +17,7 @@ in place of `copy`.
 | Before a lobby | 0x14 the online account; 0x1e the sign-in for one to four players; 0xd the system link games |
 | A lobby | 0xe the lobby; 0x17 the squad settings; 0xce the maps; 0xcf the game types; 0xd0 a type's variants; 0xde the game options; 0x19 the squad's privacy; 0xb1 the squad leader; 0xb9 the last game's statistics |
 | A game | 0xe7 the joining screen; 0xc3 the pause screen; 0xc4 the player's settings; 0xc8 the controller settings, with the buttons 0xea, the sticks 0xeb and the look speed 0x2a; 0x2d the handicap; 0xc6 change teams; 0x10 the statistics |
-| Dialogs | 0x7 a choice of two; 0x8 a message with OK. A dialog has an id of its own besides, which the tables give too: 0x30 sign out (B on the main menu, or a player's B on the sign-in while another is signed in), 0x23 no online service, 0x8b leave a lobby others are in, 0xaf end the game, 0x37, 0xa1 and 0xb0 quit a game, 0x98 leave after a game, 0x1c to 0x1f a gamepad is out, 0x46 and 0x47 the name is taken, 0x58 and 0x59 the name is empty or has a symbol in it |
+| Dialogs | 0x7 and 0xf0 offer two choices. 0x8 has only OK. A dialog has an id of its own besides, which the tables give too: 0x30 sign out (B on the main menu, or a player's B on the sign-in while another is signed in), 0x23 no online service, 0x8b leave a lobby others are in, 0xaf end the game, 0x37, 0xa1 and 0xb0 quit a game, 0x98 leave after a game, 0x1c to 0x1f a gamepad is out, 0x46 and 0x47 the name is taken, 0x58 and 0x59 the name is empty or has a symbol in it |
 
 ## Profiles and variants
 
@@ -47,7 +47,7 @@ in place of `copy`.
   2 (slayer), 4 (king of the hill), 3 (oddball), 7 (juggernaut),
   1 (capture the flag), 9 (assault, with a bomb), 8 (territories). In each cell below the number
   before the colon is the page's category id. The numbers after it are setting ids in menu
-  order (`src/game_rules/game_variant_fields.cpp`).
+  order. `src/game_rules/game_variant_fields.cpp` gives their fields.
 
 | Engine | Its own page | Third page | Fourth page | The lobby's options |
 | --- | --- | --- | --- | --- |

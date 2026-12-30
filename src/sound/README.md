@@ -2,7 +2,8 @@
 
 A sound tag is the map's record of one sound. It offers several recordings, called permutations, grouped by pitch range.
 The game loads their samples in pieces called chunks. To be heard, a sound needs a voice, one of a limited number of slots
-that play at the same time. The listeners are the cameras of the local players. Voice chat has an engine of its own.
+that play at the same time. The listeners follow the local players' cameras. In a vehicle a seat can move the listener
+toward the rider's head and turn it toward the rider's gaze. Voice chat has an engine of its own.
 
 See how [a shot and a scripted line](../../port/sound/README.md#how-it-works) reach `sound_play_request`.
 
@@ -24,7 +25,8 @@ See how [a shot and a scripted line](../../port/sound/README.md#how-it-works) re
    `sound_system_initialize` requests 36 mono voices, 36 stereo and one WMA. For a loaded sound due to play,
    `sound_playbacks_assign_voices` calls `sound_voice_acquire` and stops the sound if no voice is available.
 
-4. **What the listener hears.** `sound_source_find_listener` takes the nearest active listener for a sound in the world.
+4. **What the listener hears.** `sound_source_find_listener` tests the nearest active listener for a sound in the world.
+   It can reject that listener. Forced audibility or an added copy without direction lets it fall back to the first local player.
    [`sound_listener_test_voice_obstruction`](sound_transmission_and_effects.cpp) works out what walls, doors and the
    openings between clusters hold back.
 

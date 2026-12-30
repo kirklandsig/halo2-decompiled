@@ -22,6 +22,7 @@ put your value after the `=` and start the game again:
 
 - On Windows, `halo2-settings.exe` beside the game is a window for the settings that most players need. It writes into
   this file, and only the lines whose value was changed there.
+- The application for the Mac does not read this file. It has [`options.txt`](../macos/README.md) in its place.
 - Only the file with the saves counts. One that you put beside the program is not read, and the game
   and the PC check say so.
 - The game never writes over what you put there. A newer version adds its new settings at the end.
@@ -35,6 +36,7 @@ put your value after the `=` and start the game again:
   each in the log, and the game's own value counts.
 - Your file goes before what the start files (`play.sh`, `play.cmd`, `halo2-port.exe`) choose by themselves.
   `port/window/demo.py` chooses by itself what draws and the sound, and for those two the file does not count.
+  With `--graphics software` or `--no-sound` it leaves that setting out, and the file counts.
 - An environment variable of the same name goes before the file, for one start:
   `HALO2_PORT_WINDOW_FULLSCREEN=1 sh play.sh`, or on Windows `set HALO2_PORT_WINDOW_FULLSCREEN=1`
   in a command prompt before `play.cmd`.
@@ -71,6 +73,7 @@ put your value after the `=` and start the game again:
 | `HALO2_PORT_WINDOW_MOUSE_ZOOM` | Multiply mouse sensitivity by `0.1` to `10` only while zoomed in, for example `0.5` to halve it in either mouse mode. | `1` |
 | `HALO2_PORT_WINDOW_MOUSE_AIM` | `1`: the mouse aims by itself, by an angle for each step of its motion: 20 steps are one degree at a mouse's speed of 1, and the look sensitivity in the game's menu does not count. The game then gives no help with the aim. `0`: the mouse stands for the right stick | `0` |
 | `HALO2_PORT_WINDOW_FULLSCREEN_KEY` | the key for full screen, beside Alt+Enter (`none`: no key) | `f11` |
+| `HALO2_PORT_LOOK_KEY` | a key such as `f9` to log what draws the middle of the screen. Leave empty for no key. |  |
 | `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | pair a gamepad button or play action with a key, as in `leftweapon:mouseright, zoom:mouseright, grenade:g`. A button you name has just the keys you give it, and all else stays. The page beside the game has the names (`window/docs/controls.md`, "Your own keys"), and the log says which part it could not use. The second one is a file of such lines |  |
 | `HALO2_PORT_WINDOW_MENU_MAP` | your own menu keys, written like `HALO2_PORT_WINDOW_MAP` without play actions. Leave this blank to keep your button bindings alongside the menu keys |  |
 | `HALO2_PORT_WINDOW_PLAYER` | `first`: the keyboard and the first gamepad are one player's; unset: each is a player of its own |  |
@@ -152,7 +155,7 @@ set.
 | `HALO2_PORT_GRAPHICS_CHECK` | with Vulkan, `1`: both ways draw everything and each frame is compared | `0` |
 | **A trial (`graphics/`)** | | |
 | `HALO2_PORT_SECOND_THREAD` | `1`: the vertices and the drawing for the card run on a second thread beside the game. Two tests of it: `late`, none of it before the game's thread waits for it; `check`, whether the game writes over what a waiting draw needs | `0` |
-| `HALO2_PORT_FAST_CORES` | On Linux and Android, `1` asks the game and its optional drawing thread to use only the fast cores if at least two are fast and some are slower. Nobody has tried this on a phone yet. | `0` |
+| `HALO2_PORT_FAST_CORES` | On Linux and Android, `1` asks the game and its optional drawing thread to use only the fast cores if at least two are fast and some are slower. The port checks core kinds first, then capacity, then maximum clock speed. | `0` |
 | `HALO2_PORT_WINDOW_DIRECT` | On Android, `1` lets the graphics chip show the finished picture without copying it through the processor. | `0` |
 | **The graphics card's memory (`graphics/`)** | | |
 | `HALO2_PORT_VULKAN_WAIT` | the seconds a wait for the card may take before it counts as lost (unset 20, 120 where the processor draws; `0`: no limit) |  |
@@ -290,7 +293,7 @@ source alone, and its one lock keeps the threads that make shapes from working s
 | `PORT_ONLINE_ADDRESS` | The host's IPv4 address to use, and no other card's, or `off` for none. Without it: all of the PC's cards, and first in the machine's address one that is up and running and not the loopback one, by preference one that can broadcast, then the one the system sends to far hosts from, then one whose address was given rather than its own choice. On Android the app controls System Link with `PORT_ONLINE_WIFI` instead. |
 | `PORT_ONLINE_PORT_BASE` | A number from 0 to 64529, added to the datagram ports 1000 to 1006. Of these, 1002 is the port's own, and the game does not use it. Without it, or with one that is none, 30000, or the first of 30100, 30200 and 30300 whose ports are free. |
 | `PORT_ONLINE_LINK_BASES` | The bases of other copies on the same network, a comma list of up to 16. Each broadcast goes to them too. Needed only for a base that was set and is not 30000. |
-| `PORT_ONLINE_BROADCAST` | Where a broadcast goes, a comma list of up to 16 addresses: other PCs', where a router lets no broadcast through. Without it: each card's own broadcast address, 127.255.255.255 for a 127 address, or 255.255.255.255. |
+| `PORT_ONLINE_BROADCAST` | Where a broadcast goes, a comma list of up to 16 addresses: other PCs', where a router lets no broadcast through. Without it: each card's own broadcast address, 127.255.255.255 (on a Mac 127.0.0.1) for a 127 address, or 255.255.255.255. |
 | `PORT_ONLINE_ACCOUNTS` | The machine's accounts: up to 16 gamertags with commas between them, each of 1 to 15 letters, digits and spaces. One that does not read so is left out. |
 | `PORT_ONLINE_HEADSET` | The controllers that have a headset: numbers 0 to 3 with commas between them. |
 | `PORT_ONLINE_HEADSET_MICROPHONE`, `PORT_ONLINE_HEADSET_EARPIECE` | Either makes the headset the sound one. `host` is the host's own sound; anything else names a sound file of 16-bit samples, one channel, 8,000 a second, which is spoken or written. There is one of each, for the first controller with a headset. **To talk, set both to `host`.** |
@@ -317,9 +320,14 @@ source alone, and its one lock keeps the threads that make shapes from working s
 
 `settings.txt` lies in the app's private folder there, which a phone does not open to its owner. The app's page
 **Settings** has [the wide picture](../android/docs/playing.md#the-wide-picture), `HALO2_PORT_WIDESCREEN`, [the picture
-stretched over the whole screen](../android/docs/playing.md#stretch-over-the-whole-screen), `HALO2_PORT_WINDOW_FIT`, and
-the four for [aiming by tilting](../android/docs/playing.md#aim-by-tilting-the-phone). Once you have saved that page it
-goes before the file. A gamepad's buttons are chosen there too, on [a page of their
+stretched over the whole screen](../android/docs/playing.md#stretch-over-the-whole-screen), `HALO2_PORT_WINDOW_FIT`,
+[how the game draws](../android/docs/playing.md#how-the-game-draws), `HALO2_PORT_VULKAN_LIGHT`, [simpler
+models](../android/docs/playing.md#simpler-models), `HALO2_PORT_MODEL_DETAIL`, [the controller in the game's
+pictures](../android/docs/playing.md#the-controller-in-the-games-pictures), `HALO2_PORT_GAMEPAD_KIND`, and
+the four for [aiming by tilting](../android/docs/playing.md#aim-by-tilting-the-phone). It also sets variables that the
+file does not take: `PORT_ONLINE_WIFI`, `HALO2_PORT_LANGUAGE`, `HALO2_PORT_SECOND_THREAD`, `HALO2_PORT_FAST_CORES`,
+`HALO2_PORT_VULKAN_CORNERS` and `HALO2_PORT_WINDOW_DIRECT`. Once you have saved that page it goes before the file; only
+**Automatic** for the drawing leaves the file's value. A gamepad's buttons are chosen there too, on [a page of their
 own](../android/docs/playing.md#the-controllers-buttons), and no setting here stands for them.
 
 **Which setting of the software drawing for which PC** is in
@@ -345,7 +353,7 @@ deleted stays away, and a file written by hand is never touched. A new file has 
 empty one, or one of zeros, as a power cut could leave of an older version's, is written anew.
 
 **Three readers** follow the same rules, held against each other by `settings_test.py`: `settings.c` (`check-pc.exe`
-has it too), `settings.py`, and the lines `play.sh` and `check-pc.sh` share.
+has it too, and `halo2-settings.exe` has parts of it), `settings.py`, and the lines `play.sh` and `check-pc.sh` share.
 
 With no language set the game follows the system. On Linux and in a Mac's terminal it checks `LANGUAGE`, then
 `LC_ALL`, `LC_MESSAGES` and `LANG`. On Windows it takes the language of its own windows. Started from a Mac's Finder
@@ -357,7 +365,7 @@ the system's language, it uses English.
 
 **One table.** `settings_table.h` has a line for each: its name, the values it takes and the one it has by itself,
 under words of its own. From it come the player's file, the check of a value there, the line that says what is wrong
-with one, and the first two tables of this page. To add one:
+with one, the pages of `halo2-settings.exe` and the first two tables of this page. To add one:
 
 1. write its line, under `GROUP_VARIABLES`, or under `GROUP` for what every PC may need, and then in `PLAYERS` of
    `settings_test.py` too;

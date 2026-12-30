@@ -47,7 +47,7 @@ talker's place.
 | --- | --- |
 | `online_offline.cpp` | Every stand-in. With `PORT_ONLINE_NATIVE` it leaves out the families below and answers the rest. |
 | `online_native.h`, `online_native.cpp` | What the native files ask of each other; start-up, clean-up and the link. |
-| `online_machines.cpp` | The session keys, this machine's address, the others' and the ways to them. |
+| `online_machines.cpp` | Session keys, machine addresses, routes and channel states. [connection_test.cpp](connection_test.cpp) checks them on a made-up network. |
 | `online_sockets.cpp` | The socket calls, the header of a datagram, and what goes to everybody. |
 | `online_probes.cpp` | The quality-of-service probes, and the word that a copy is here. |
 | `online_accounts.cpp` | The machine's accounts and the sign-in. |
@@ -70,8 +70,8 @@ talker's place.
 
 | Tests of the calls | |
 | --- | --- |
-| `test_checks.h` | How the C++ tests count their checks. |
-| `build_test.py`, `build_test_windows.py` | Build and run the programs below, down to `network_cards_test.c`, and `menu_pad_test.c` and `online_windows_parts_test.c`; the second has the Windows part. |
+| `test_checks.h`, `test_output.h` | How the C++ tests count their checks; what a tested part prints, kept for a check to search. |
+| `build_test.py`, `build_test_windows.py` | Build and run the programs below, down to `network_cards_test.c`, and `menu_pad_test.c`, `online_windows_parts_test.c`, `voice_codec_test.c` and `online_host_parts_test.c`; the second has the Windows part. |
 | `online_offline_test.cpp` | Every stand-in's answer, and the record of online service calls. |
 | `online_native_test.cpp`, with `online_native_test_sockets.h`, `_probes.h`, `_strangers.h`, `_voice.h`, `_sound.h`, `_lag.h` | The native families on the loopback interface, called as the game's callers call them. |
 | `online_native_test_host.c`, with `_posix.h`, `_windows.h` | That test's host side: the far end of a connection, a second process, sound files. |
@@ -79,12 +79,14 @@ talker's place.
 | `online_windows_test.c` | What a real Windows PC does to the host's side and Wine does not show. |
 | `network_cards_test.c` | The system takes three seconds over the list of network cards, or never answers, and the game's frames go on; a PC whose first card comes late. |
 | `voice_speakers_test.h`, `voice_speakers_test_stand_in.c` | Stand in for the sound device's voice source in these programs, which link no sound device. |
+| `voice_heard_test.h` | What a headset has heard of each talker, for the native, the system link and the full house tests. |
 | `online_host_test.py`, `online_host_test.c` | Several copies on one PC choose their ports. |
 | `changing_network_test.py`, `.cpp`, `changing_network_test_host.h`, `.c` | A network that changes, and one that a stranger fills, on made-up cards. |
-| `headset_server_test.py`, `.c`, `headset_server_test_stand_in.c`, `voice_sound_test.c` | A sound server that comes, goes and hangs. Speech detection, playback delay, lost frames and shutdown. |
+| `headset_server_test.py`, `.c`, `headset_server_test_stand_in.c`, `headset_server_test_states.h`, `voice_sound_test.c` | A sound server that comes, goes and hangs. Speech detection, playback delay, lost frames and shutdown. |
 | `menu_pad_test.c` | The scripted gamepads. |
 | `online_windows_parts_test.c` | Windows route lookup, socket waits and the state passed to a second process, checked on Linux with stand-in calls. |
-| `voice_codec_test.c`, `online_host_parts_test.c` | The speech codec's arithmetic; the POSIX test host's port limits and the packet trace. The first comment of each says how to build it. |
+| `voice_codec_test.c`, `online_host_parts_test.c` | The speech codec's arithmetic; the POSIX host's port and wait limits and the packet trace. `build_test.py --native` runs both. |
+| `voice_play_test.c` | The calls round each write to the earpiece, for which the app waits before it pauses. `python3 port/small_tests.py voice_play` builds and runs it. |
 
 | Tests of the whole game | |
 | --- | --- |
@@ -135,7 +137,7 @@ the machine. Output goes to `build/port/TAG/`.
 
 | Script | What it checks | Needs |
 | --- | --- | --- |
-| `build_test.py` | Every offline answer. `--native`: the native calls on the loopback interface, that no host file refers to a name the game's side defines ([the name rule](docs/how_it_works.md#on-windows-the-host-side)), the scripted gamepads, the list of network cards from a system that is slow, and a stack overflow on each of the headset's threads. `--windows` builds the offline, native and network card tests as Windows programs, and `online_windows_test.c` with them, for what a real PC does and Wine does not show; `--wine` runs them; `--windows-library ucrtbase` takes the other C library. `--cc`, `--std`, `--compiler gcc` and `--host-headers` are other ways to build. | clang; for Windows, `lld-link` and Wine's 32-bit DLLs |
+| `build_test.py` | Every offline answer. `--native`: the native calls on the loopback interface, that no host file refers to a name the game's side defines ([the name rule](docs/how_it_works.md#on-windows-the-host-side)), the scripted gamepads, the speech codec, the POSIX host's limits and the packet trace, the parts of the Windows side that run on Linux, the list of network cards from a system that is slow, and a stack overflow on each of the headset's threads. `--windows` builds the offline, native and network card tests as Windows programs, and `online_windows_test.c` with them, for what a real PC does and Wine does not show; `--wine` runs them; `--windows-library ucrtbase` takes the other C library. `--cc`, `--std`, `--compiler gcc` and `--host-headers` are other ways to build. | clang; for Windows, `lld-link` and Wine's 32-bit DLLs |
 | `online_host_test.py` | Two, three and four copies on one PC wait until all have chosen their ports, then take them; one that finds no ports says so once; the highest base a setting may name; what a copy says of a headset that lacks an end, and of a list of addresses or bases that it cannot read whole; and the ports that the tests take. | Linux with user namespaces |
 | `fault_report_test.py` | A fault on the main thread, on another one, and where a stack has run out: the whole-game tests report each and end with their own status. | Linux |
 | `changing_network_test.py` | 20 parts, 20 seconds: every set of ports taken, and one port of the copy's own; which card is taken; a system that takes seconds to list its cards; a VPN started after the game; whom the PC's other addresses are told; a cable out, another address, a network away for 1.5 to 13 seconds; a datagram that comes twice or to the wrong machine; a session that names no machine; floods. | Linux with user namespaces |
@@ -188,8 +190,9 @@ The settings begin with `PORT_ONLINE_` and are in [Settings](../docs/settings.md
   has a made-up library for that).
 - **Windows's own firewall.** What a "no" to its question does was tried with a
   Linux filter that lets in only answers. Windows may let in more.
-- **Most real networks.** Two Windows PCs in one home have played. The tests have
-  all their copies on one machine.
+- **Most real networks.** Two Windows PCs in one home have played. Nobody has
+  tried two phones, or a phone and a PC. On the Mac two copies on one machine
+  have met. The tests have all their copies on one machine.
 - **The internet.** Copies find each other on one network, and nothing here gets
   through a router with address translation. Players have played over a VPN that
   makes one network of two homes; one that joins PC by PC is tested here alone.

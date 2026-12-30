@@ -185,6 +185,7 @@ struct stream_calls {
 struct IDirectSoundStream {
     const struct stream_calls *calls;
     unsigned channels, rate, capacity;
+    DWORD headroom;  /* hundredths of a decibel off the volume, as in port/sound */
     XMEDIAPACKET queue[most_packets];
     unsigned first, count;
     int paused;
@@ -200,6 +201,7 @@ static struct {
     unsigned streams, open_streams, packets, refused, flushed_packets, pauses, resumes, releases;
     uint64_t frames, played_frames;
     unsigned rate, channels;
+    DWORD headroom;  /* of the stream that last took a packet */
     int fail_create, refuse_first;
     char levels[4096];
 } device = {.lock = PTHREAD_MUTEX_INITIALIZER, .speed = 1.0};
@@ -293,6 +295,7 @@ static HRESULT METHOD stream_submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XME
         if (in->pdwStatus)
             __atomic_store_n(in->pdwStatus, XMEDIAPACKET_STATUS_PENDING, __ATOMIC_RELEASE);
         ++device.packets;
+        device.headroom = s->headroom;
         device.frames += in->dwMaxSize / bytes_per_frame(s);
         result = S_OK;
         step(s);
@@ -349,6 +352,7 @@ HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREA
     s->channels = desc->lpwfxFormat->nChannels;
     s->rate = desc->lpwfxFormat->nSamplesPerSec;
     s->capacity = desc->dwMaxAttachedPackets;
+    s->headroom = 600;  /* the device's own start, 6 dB down */
     s->stepped = seconds();
     pthread_mutex_lock(&device.lock);
     ++device.streams;
@@ -358,6 +362,12 @@ HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREA
     pthread_mutex_unlock(&device.lock);
     *out = s;
     return S_OK;
+}
+
+ENTRY(IDirectSoundStream_SetHeadroom, 8);
+void WINAPI IDirectSoundStream_SetHeadroom(LPDIRECTSOUNDSTREAM s, DWORD headroom)
+{
+    s->headroom = headroom;
 }
 
 ENTRY(IDirectSoundStream_Pause, 8);
@@ -510,7 +520,7 @@ static struct {
     const char *path, *played;
     double speed, pass_ms, close_after;
     int with_device, opener_in_front, game_memory, surround, samples, loop, quiet;
-    unsigned refuse_at, skip_at, repeat, fade_at, delay_change_at, new_delay_ms, asleep_at, asleep_ms;
+    unsigned refuse_at, skip_at, repeat, fade_at, stall_at, delay_change_at, new_delay_ms, asleep_at, asleep_ms;
     long pitch, x, y, surface_rows;
 } options = {.speed = 1.0, .with_device = 1, .repeat = 1, .close_after = -1};
 
@@ -633,9 +643,14 @@ static void play_picture(struct record *movie, unsigned shown, double began, str
     show(movie, shown, movie->last_number, skipped_any, began, copied);
 }
 
-/* Change output delay, simulate sleep, take the disk away or step the fade after the requested picture. */
+/* Apply changes to the device, clock, disk or volume after the requested picture. */
 static void apply_playback_events(void *movie, unsigned shown)
 {
+    if (shown == options.stall_at) {
+        pthread_mutex_lock(&device.lock);
+        device.speed = 0;
+        pthread_mutex_unlock(&device.lock);
+    }
     if (options.delay_change_at && shown == options.delay_change_at)
         device.behind = options.new_delay_ms * frames_per_ms;
     if (options.asleep_at && shown == options.asleep_at)
@@ -721,7 +736,7 @@ static int play(void)
    Sound: device=0 gives the player no sound device. front=1 gives it an opener in front of the game's own.
    output=0 turns the sound output off. speed=X plays at X times the rate: 0 stalls, and below 0 a packet ends at once.
    nocreate=1 refuses the stream, and refusefirst=1 refuses the first packet. surround=1 names four speakers.
-   fade=N lowers the front speakers in eight steps starting after picture N.
+   stall=N stops the device after picture N. fade=N lowers the front speakers in eight steps starting after picture N.
    Playback events start after picture 2, so fade=1 skips the first step.
    behind= and asleep= are explained below.
    Memory: memory=1 gives the player the made-up game memory, and refuse=N then refuses the allocation number N.
@@ -737,6 +752,8 @@ static int parse_options(int argc, char **argv)
             options.path = a;
         else if (!strncmp(a, "speed=", 6))
             options.speed = atof(v + 1);
+        else if (!strncmp(a, "stall=", 6))
+            options.stall_at = (unsigned)atoi(v + 1);
         else if (!strncmp(a, "output=", 7))
             device.output_off = !atoi(v + 1);
         else if (!strncmp(a, "device=", 7))
@@ -827,9 +844,10 @@ static void report_results(void)
 {
     holdings("after", 1);
     printf("device streams=%u open=%u packets=%u refused=%u thrown=%u frames=%llu played=%llu pauses=%u resumes=%u "
-           "releases=%u rate=%u channels=%u\n", device.streams, device.open_streams, device.packets, device.refused,
+           "releases=%u rate=%u channels=%u headroom=%lu\n", device.streams, device.open_streams, device.packets, device.refused,
            device.flushed_packets, (unsigned long long)device.frames, (unsigned long long)device.played_frames,
-           device.pauses, device.resumes, device.releases, device.rate, device.channels);
+           device.pauses, device.resumes, device.releases, device.rate, device.channels,
+           (unsigned long)device.headroom);
     printf("disk returns=%u answers=%u left=%u\n", disk.returns, disk.answers, disk.left);
     fputs(device.levels, stdout);
     printf("memory taken=%u given=%u refused=%u held=%zu most=%zu\n", memory.taken, memory.given, memory.refused,

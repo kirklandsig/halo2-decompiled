@@ -77,17 +77,17 @@ runs had no audible output.
    its shield is mostly lost, so the harness goes back for the shield first where it can.
 3. **The fifth level's last fight.** Two crews one after the other with no checkpoint between them. Won, not safely.
 4. **The sixth level's edges.** The unit does not see an edge. It has been lost more than once into the pit under the
-   roof, down the lowest floor's shaft at (150.7 -7.9), and off the platforms. An `edges` line stops it from backing
-   away and stepping aside there, not from every push that goes too far; the `hole` line turns the first step of most
-   pushes, and knows only the holes it is given. The gallery between 71 and 74 is the level's hardest fight: enemies
+   roof, down the lowest floor's shaft at (150.7 -7.9), and off the platforms. An `edges` line lets it back away or
+   step aside only where it knows of floor along its track or a marked way. A `hole` line helps it steer around a
+   known hole. The gallery between 71 and 74 is the level's hardest fight: enemies
    fire along it from both ends, and the shield does not fill there. The driver goes down by another way, the long ramp
    and the lift. There it fell once, off the lane at the ramp's foot, where it stood beside a weapon while its friends
    came by. Its worst place is the landing, which some twenty enemies hold: it gets out of its vehicle among them and
    runs for the door, which it reaches about every second time. A unit that comes down with no shield left does not.
 5. **The harness's own search** cannot find the stairs from the third level's platform.
    `ways/level-way.txt` supplies the route up.
-6. **The parts of the sixth level's way that no check without a game can judge:** the roof, whose structure is another
-   one, the drops, and what moves.
+6. **The sixth level's route to volume 16** crosses from the roof into another structure. The file checker picks
+   one structure for the whole route, so it misses the change. The drops and moving objects need a run too.
 7. **The top of the seventh level's core, for `run.py`.** Three things hang there and have to be cut down. The floor is
    an arena with gaps, carried by moving objects and no part of the level's mesh. The unit falls through the gaps, in
    fights and on planned ways too, and enemies come without end; `run.py` has not cut one. The driver has a map of that
@@ -130,7 +130,7 @@ runs had no audible output.
     bridge and in the hall at volume 29, where a group closes in. Once the unit leaves the second carrier, the game
     saves a checkpoint only when no shot is in the air. Without it, dying in that room means crossing the ring again.
     Under the bridge to the level's first room is a floor that no known way leads up from. A unit can live through that
-    fall, and the game makes checkpoints down there too: then only the level begun anew helps.
+    fall, and the game makes checkpoints down there too. Five quick reverts can bring back an older checkpoint.
 
 ## Never tried
 

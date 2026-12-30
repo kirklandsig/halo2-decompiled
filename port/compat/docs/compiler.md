@@ -82,12 +82,12 @@ layout, clang needs a source change for some narrow parameters.
 
 | Rule | GCC 13 | clang 18, the host's layout |
 | --- | --- | --- |
-| `__asm { }` (63 source files and 11 headers) | cannot read it | reads it |
+| Microsoft's `__asm` on one line or in braces | cannot read it | reads it |
 | fastcall as the default | has no option; `compat/msvc.h` leaves the word out, so that all functions are alike | has it |
 | a pointer to a member function takes 4 bytes | 8 bytes, so classes that hold one grow and their size checks fail | the same |
 | a class with virtual functions has its first member at the class's own alignment (`c_physlib_body_motion_state`: at 16) | at offset 4, immediately after the pointer to the virtual function table. Most files that fail a check of a size or an offset read that class | the same |
-| `goto` past a variable with a first value (about 20 files) | an error no option turns off. `compat/msvc.h` writes each `goto label;` as `goto *&&label;`, which is not checked and compiles to the same jump | taken |
-| a byte after `dword` bit fields starts a new `dword` (6 structures) | it shares theirs; `-mms-bitfields` gives Microsoft's rule | the same |
+| `goto` past a variable with a first value | an error no option turns off. `compat/msvc.h` writes each `goto label;` as `goto *&&label;`, which is not checked and compiles to the same jump | taken |
+| a byte after `dword` bit fields starts a new `dword` | it shares theirs; `-mms-bitfields` gives Microsoft's rule | the same |
 | the padding at a base class's end stays empty (the session states) | the next class's first field goes there; no option changes it | the same |
 | `wchar_t` is `unsigned short` | a type of its own, as large with `-fshort-wchar` | `-fshort-wchar` and `-fno-wchar` |
 | a parameter read through its address as a wider type | [check the parameter's width](source_checks.md#parameters-that-carry-more-than-their-type) | clang can keep only the declared bytes, even with Microsoft's layout. See [the source changes](source_checks.md#parameters-that-carry-more-than-their-type) |

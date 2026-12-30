@@ -12,7 +12,7 @@ library's picture with the plain ARM64 program's.
     python3 port/compat/not_x86/family_test.py --app
 
 Add `--keep-game arm64` to the first command to reuse the plain link's game objects. If a file that the plain link or the
-library was made of has changed, the test ends at once and names the changed files and the link to run again. Load
+library was made of has changed, the test stops, names up to three files and gives the command to link again. Load
 `build/port/arm64-app/libgame.so` with `dlopen` and `RTLD_NOW | RTLD_LOCAL`.
 `app.h` declares the seven calls. Make only one of `port_start`, `port_pause`,
 `port_resume`, `port_close` and `port_stop` at a time. They return zero on success and -1 on
@@ -32,7 +32,7 @@ failure. You can call `port_status` and `port_last` at any time.
   files, but not beyond three seconds from the frame boundary. File ages use the
   host clock throughout. `port_resume()` waits for the game clock to run again.
 * `port_close()` asks for the end that [the close of a PC's window](../../../window/docs/closing.md) gives, wakes a
-  paused game and returns at once. A solo campaign level is left first, which saves it. The game has up to
+  paused game and returns at once. In a solo campaign it requests Save and Quit. The game has up to
   30 seconds to leave the level and shows its menus for 6 more. The window's code counts them at each frame that it
   shows, so on Linux this needs `HALO2_PORT_WINDOW=1`. Without a window nothing counts them and the level is never
   left. Call `port_stop` if the state is neither `PORT_STOPPING` nor `PORT_ENDED` after 45 seconds.
@@ -49,16 +49,17 @@ failure. You can call `port_status` and `port_last` at any time.
   that is kept.
 
 Only calls inside the embedded link get private allocation and thread functions.
+So the port's files may not call a C function that allocates its result for the caller to free, such as `getline`:
+that memory comes from the system's heap. `port/android/link.py` refuses such a link.
 The app searches for the image, heap blocks and individual stacks below
 4 GB. Only the game's virtual pages need the lower 2 GB. The heap grows as
 needed. The sizes and search ranges are in `app_space.h`, the range of the virtual
 pages in `port/runtime/memory_linux.h`.
 
-Android's Java runtime keeps space below 4 GB for large Java objects. On many
-phones it overlaps the game's fixed addresses. The game can borrow pages there
-only for its fixed physical memory and the first of the [two views of the graphics
-memory](../../../runtime/docs/memory.md#one-block-at-two-addresses-the-graphics-memory). The
-whole request must lie in contiguous mappings with the expected Java heap name, at
+On Android the [app can borrow either fixed range](../../../android/docs/java_heap.md) from the main Java heap space.
+The library itself borrows from the large-object space only for physical memory and the first of the
+[two graphics views](../../../runtime/docs/memory.md#one-block-at-two-addresses-the-graphics-memory).
+The whole request must lie in contiguous mappings with the expected Java heap name, at
 least 64 MB from the start of that heap. None of the requested pages may be
 resident. The library gives them back empty and, on Android, asks the kernel to restore
 the name (`app_mappings.h`). Files are imported and reports shared in a different process.
@@ -83,8 +84,8 @@ to the start of the heap. After each successful run it checks that the host's
 values survive and the borrowed pages are zeroed and writable.
 See `build/port/arm64-app/tests` for logs and the plain, 4 KB and 16 KB pictures.
 The test compares all bytes and checks pause, restart and the host after stop.
-The picture it compares is that of frame 30 or a later one: `TEST_PICTURE=N` makes
-the driver wait for it, however long the PC takes.
+`TEST_PICTURE=30` makes the driver wait for at least frame 30. `family_test.py` allows 1,200 seconds
+per run and checks that the saved picture is exactly frame 30.
 To run the test driver yourself, use the [Linux start without a window](arm64.md#build-and-run-on-linux).
 After `qemu-aarch64 -L /usr/aarch64-linux-gnu` put
 `build/port/arm64-app/tests/app-test build/port/arm64-app/libgame.so`.

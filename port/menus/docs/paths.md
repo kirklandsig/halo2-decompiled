@@ -8,8 +8,8 @@ a path that visits the menu you are working on. To try `settings.txt` from the p
 Replace `copy` with [your disc image or game folder](../../README.md#run-it).
 For the commands below that omit `--data`, set `HALO2_PORT_DRIVE_D` to the absolute
 path of the folder containing `maps` and `default.xbe`. The Windows runner needs
-a folder. Look in `build/menus/settings.txt`
-for `as the script is written: yes`. For a NO, see [what the runner checks](#when-a-path-is-called-good).
+a folder. [Set `HALO2_PORT_XBE`](../README.md#running-it) for paths that start a game.
+Look for `as the script is written: yes` in `build/menus/settings.txt`. For a NO, see [the checks](#when-a-path-is-called-good).
 To add a script, see [Writing a path](writing_a_path.md).
 
 ## The whole set
@@ -136,7 +136,7 @@ Look for `this time 2 of 2 paths went as their scripts are written`.
 | `variant-kept-a`, `variant-kept-b` | a game on each kept variant |
 | `variant-vehicles`, `variant-vehicles-half` | the seven settings that need a map with vehicles; vehicles that come back in half the time |
 | `end-one`, `end-two`, `end-three`, `end-four` | every way a game ends, with one to four players on one screen; each time every page of the results, the lobby and the next game |
-| `rules-two` | three variants that between them turn every shared setting another way, held to the running game |
+| `rules-two` | three variants with different lives, shields and weapons, checked in play |
 | `rules-weapons` | six choices of the weapons on the map and of those a life begins with |
 | `rules-teams` | two players on one team: friendly fire on, with the wait for a betrayal, and off |
 | `rules-hits` | two players and three variants: what one shot takes of the other's shields, plain, with more damage, with damage resistance |
@@ -277,8 +277,8 @@ the game skips its films, the table says so and `idle-film` fails.
     python3 port/menus/suite.py --windows --pictures build/menus/pictures/windows settings
     python3 port/menus/pictures.py build/menus/pictures/linux build/menus/pictures/windows --sheets build/menus/pictures/sheets
 
-`--pictures` holds each press until a picture is there that was begun after its screen had settled, and
-keeps that one as `PATH-LINE-SCREEN.bmp`. `pictures.py` matches pictures by path, script line and screen.
+`--pictures` waits for a frame begun after the screen settled. At the press it saves the latest frame
+available as `PATH-LINE-SCREEN.bmp`. `pictures.py` matches pictures by path, script line and screen.
 Since the backdrop moves, it compares the bright strokes of the writing in horizontal
 bands. `missing` is the largest fraction of those pixels in a band of the first picture
 with no writing nearby in the second. `extra` measures the reverse. By default either

@@ -33,7 +33,7 @@ beside `maps`. Check that you have [the decoder](../../library/docs/movies.md). 
 
 From the repository's root use the first command for Linux or the second for Windows under Wine.
 Replace `TAG` with the [build name](../../docs/building.md#what-each-command-makes) you gave
-`port/link.py` with `--tag`.
+`port/link.py` with `--tag`. Set `HALO2_PORT_DRIVE_D` to the folder containing `maps` and `bink`.
 
     python3 port/menus/opening.py --image build/port/TAG/image-run.elf --root build/menus/opening-root
     python3 port/menus/opening.py --image build/port/TAG/windows/image-msvcrt.exe --windows --root build/menus/opening-root --press 8
@@ -61,8 +61,8 @@ no map being copied (`attract_movie_due`). The wait goes by the menus' clock, wh
 
 A, B, X, Y, black, white, either trigger, Start or Back ends the film. The screen behind it does not take that press
 (`window_manager_dispatch_controller_event`). `idle-film` lets the title's film finish, ends two
-on the main menu with start and A, and checks that none opens over the settings. It checks that
-the music stops and comes back and that the screen and its focus stay as they were.
+on the main menu with start and A, and checks that none opens over the settings. It checks that the game
+withdraws and renews its request for music and that the screen and its focus stay as they were.
 
 To try it on Linux, replace `FOLDER` with the folder containing `maps` and `bink`.
 

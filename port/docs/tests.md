@@ -1,6 +1,6 @@
 # The tests
 
-Run these tests from the checkout's root with the [Linux build tools](building.md#the-tools).
+Run this selection of tests from the checkout's root with the [Linux build tools](building.md#the-tools).
 Run each script with `python3` unless shown otherwise. A file name alone uses the preceding script's folder.
 Each folder's README lists further tests and what they need. For a report, [try one step without game files](#testing-a-report-without-game-files).
 The tests in the table run without a visible window. Only `same_levels.py` needs your copy of the game.
@@ -28,7 +28,7 @@ The tests in the table run without a visible window. Only `same_levels.py` needs
 | `python3 port/compat/console_code_test.py --tag TAG` | first [build the console program](../../README.md#build-and-check) and link the Linux game with `--game-opt 2`. The test compares functions with two or more calculations on floats in `build/halo2.exe` and the Linux game on the same made-up inputs. `--all` adds the others it can call. `port/compat/console_code_runner_test.py` and `port/compat/console_code_registers_test.py` test the comparison itself: how it calls a function, and how it finds the registers in which one takes its arguments |
 | `python3 port/compat/two_forms_test.py` | functions with code under `GAME_BUILD`. Each case says which results must agree with that code switched on and off, and which must differ |
 | `python3 port/compat/network_limits_test.py` | network messages that say more than there is room for: the state of a running game, a request to join, a party's list, a game in the list, voices, and what happens in the game; and messages that speak for another machine. The game's own functions refuse each message, or limit a number in it to the room there is. `--wine` and `--arm` run the tests as Windows and ARM programs |
-| `python3 port/compat/file_limits_test.py`, `port/compat/level_limits_test.py` | the same for a file that cannot be read back or holds too much, and for a level that somebody made with more of something than the game has room for: there the game goes on without the surplus; also with `--wine` and `--arm` |
+| `python3 port/compat/file_limits_test.py`, `port/compat/level_limits_test.py` | unreadable or oversized files and faulty levels. The game skips surplus data, breaks out of a loop or refuses a level. Both accept `--wine` and `--arm` |
 | `python3 port/compat/same_code.py COMMIT` | after a clean-up, compares the port's machine code with that of `COMMIT` for changed game files and files that include a changed header. `--all` compares every game file |
 | `python3 port/compat/evaluation_order_test.py` | looks for parts of an expression that the compiler may evaluate in either order, where one writes what the other reads or writes. It accepts all such cases in functions listed in `KNOWN` |
 | `python3 port/compat/assembly_carry_test.py` | that a register one of the game's assembly blocks sets reaches the next block, which clang does not promise; run it with a new compiler |
@@ -94,8 +94,8 @@ A busy PC may slow a check down. It should not change the result. When writing a
 - Write a stand-in program with `port/test_programs.py` when the test has several threads. The system refuses to start a
   file that somebody has open to write to, and a start on another thread can hold it so for a moment.
 
-The sound outputs play by the PC's clock, and the two whole games of `port/online/home_network_test.py` answer each other
-by it. A part or a layout that failed while the PC held programs up (`port/test_witness.py`) is run again, five times in
-all at most, and the report says so. A successful retry can still hide an intermittent fault.
+If `port/test_witness.py` detects a delay, the sound tests retry failed parts listed in `BY_THE_CLOCK`.
+`port/online/home_network_test.py` retries only layouts where the games should meet. Both report retries and
+allow five attempts in all. A successful retry can still hide an intermittent fault.
 The kernel uses one lock for all the PC's networks. While one test makes or removes a network,
 another can wait seconds for the list of network cards.

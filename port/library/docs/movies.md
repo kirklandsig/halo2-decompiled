@@ -25,13 +25,13 @@ of the game's caller.
 | Install memory callbacks | Lifecycle initialization at 0x155ea0 | Keep the allocation and release pointers for every film opened afterwards. Return 0. The caller ignores the return value and marks playback initialized. |
 | Select movie audio (0x3e0450) | Playback setup at 0x156090, when its sound device is present | Keep the supplied opener and device. A film opened afterwards plays its sound on that device if both were given. Return void. |
 | Open movie audio (0x3e3c90) | Address passed by setup at 0x156090 | Never called. That its address is given says that the game wants sound. In an app and on the Mac it is the address of a function in front of this one, so the player does not compare it. Called, it returns null. |
-| Open movie (0x3e0af0) | Setup at 0x156090 passes a name and either 0 or 0x08002000 | Open the file, check its header and its list of pictures, load the decoder, take the film's memory from the game and make its sound stream, paused. Return the film's record, or null and one line on standard error. The flag value changes nothing. |
+| Open movie (0x3e0af0) | Setup at 0x156090 passes a name and either 0 or 0x08002000 | Open the file, check its header and its list of pictures, load the decoder, take the film's memory from the game and make its sound stream, paused. Return the film's record, or null on failure. The flag value changes nothing. |
 | Select track outputs (0x3e2630) | Setup at 0x156090 passes track zero, a bin array and a count of two or four | Give the sound stream those outputs, eight at most, each at full level. Return 1, or 0 for another track, a handle that is no open film, or a film without sound. The arrays belong to the caller. |
-| Set track gains (0x3e2680) | The same setup passes the selected bins and a parallel gain array | Set the level of each named output: 0x8000 is full level and a smaller number is that share of it (0x5472, which the game gives the back pair, is 3.6 dB lower). Return 1 or 0 as above and leave the input arrays alone. |
-| Frame wait (0x3e2330) | Update at 0x155f80 negates the result when polling and loops while it is nonzero when waiting | Return 0 when the next picture's time has come, and for a film that is over; otherwise return 1, after a sleep of a millisecond if more than 2 ms are left. The first call starts the film's clock and its sound. |
+| Set track gains (0x3e2680) | The same setup passes the selected bins and a parallel gain array | Set each named output to the [film volume](#the-sound) the game gives it. Return 1 or 0 as above and leave the input arrays alone. |
+| Frame wait (0x3e2330) | Update at 0x155f80 negates the result when polling and loops while it is nonzero when waiting | The first wait starts the clock and sound. Return 1 while waiting for a picture or the last sound, sleeping 1 ms if more than 2 ms remain or only sound is pending. Return 0 when ready, finished, waiting for disk or given an invalid handle. |
 | First frame step (0x3e2870) | Frame preparation at 0x1568d0 | Decode the picture whose number the record holds. A film behind its clock goes on to the picture that is due, decoding each on the way, 30 further at most and never past the last but one. Return 1 when pictures were passed over, else 0. The caller ignores the result. |
 | Second frame step (0x3e2e50) | The next call in frame preparation at 0x1568d0 | Move the record's number past the picture the first step ended on. After the last picture the number is 1 again. Return void. |
-| Copy the frame (0x3e2830) | Frame preparation at 0x1568d0 passes locked pixels, pitch, height, offsets and flags | Write the picture decoded last as 32-bit pixels. Return 1 when a picture was written, 0 for another pixel format or when there is nothing to write. |
+| Copy the frame (0x3e2830) | Frame preparation at 0x1568d0 passes locked pixels, pitch, height, offsets and flags | Copy the last decoded picture as 32-bit pixels. Return 1 for a decoded picture even if fully clipped. Return 0 for a black fill, invalid handle, null destination or other format. |
 | Close (0x3e2ff0) | Playback cleanup at 0x156560, its release callback at 0x1566c0, and lifecycle cleanup at 0x155f10 | Stop the sound at once, release the stream, the decoders and the file, and give the film's memory back through the release callback. Null and a handle that is no open film are left alone: lifecycle cleanup passes whatever its handle holds. Return void. Each caller clears its own handle. |
 
 [movie_player.cpp](../../../src/rendering/movie_player.cpp) calls all but the first and the sound opener.
@@ -45,16 +45,19 @@ The handle that open returns is the address of the film's record. Its first seve
 the picture count, the next picture to decode (starting at 1), the last picture decoded, `rate` and `divisor`.
 The game reads all but the fifth. The film plays `rate` pictures in `divisor` seconds.
 
-When the next picture number reaches the count, the game marks the film to close on the next poll.
-In between, the last picture is decoded and shown. The second frame step puts the number
-back to 1 and from then on the wait answers 0 at once, so the game closes the film without a pause. The film's start is
-read again only if the game asks for one more picture.
+When the game decodes the last picture, the second frame step puts the number back to 1.
+The clock keeps running through that picture. Only a request to decode another picture rewinds the film
+and starts its sound track over. Closing the film directly, as on a skip, stops the sound at once.
 
 ## The clock
 
 Picture N is due `(N - 1) * divisor / rate` seconds into the film. The first wait starts the clock and the sound.
+After the last picture the wait runs to `frames * divisor / rate`. At 30 pictures a second, picture 90
+appears at about 2.967 seconds and its sound plays until the film ends at 3 seconds.
 The player counts the sound frames the device has finished. Between packets the host's clock fills in the time,
 never behind the finished sound and up to one packet and 10 ms ahead while sound is still coming.
+At the end the player lets the device finish any queued packets due by then. It leaves any longer track
+to be cut off at close or replay.
 
 To find how much of that sound the player has heard, the film clock subtracts the time still queued at the output
 and in the host, about 100 ms (`sound_output_behind` in `port/sound/output.h`). The first picture stays up for
@@ -64,17 +67,20 @@ shrinks they pass over to it. A build without that call, and a run whose sound g
 off. A PC that slept in the middle, or a program that was held for more than two seconds, goes on with the picture it
 had, as the sound does. A device that plays slowly holds the pictures back; a machine too slow to decode passes pictures
 over and the sound plays on at its own rate. With sound off, no device or no sound track, the film uses the host's clock
-alone. It also switches to that clock if the device finishes no packet for a second (one line says so).
+alone. It switches to that clock after more than a second waiting for a pending packet, counting up to 50 ms per poll.
 
 ## The sound
 
 A thread of the player's decodes the film's first sound track into packets of 512 frames, 16 bits, at the track's own
 rate and channel count, and hands them to one stream that the game's sound device makes for the film, 128 packets ahead
-at most. The stream is made paused and starts with the clock. It plays to the two front outputs at full level until the
-game names its own outputs and levels, which it does once as it opens a film: the front pair at full level, and the back
-pair too, 3.6 dB lower, when its sound is set up for surround. A change while the film plays is taken as well. The game
-applies its volume settings to each of its own voices and gives a film none of them, so a film plays at its file's
-level, as the game's own code has it; what the game sets for the device as a whole acts on a film as on any other sound.
+at most. The stream starts paused and plays to the front pair at full level when the clock starts, unless the game
+selects other outputs or levels. The game can change either during playback.
+
+The console's film volume for a positive value `v` is `33.3 * log10(v / 32767)` dB. The player rounds to the
+nearest hundredth of a decibel, with a ceiling of 0 dB and a floor of −100 dB. A volume of zero means silence.
+The game gives the front pair `0x8000` (full level). In surround it gives the rear pair `0x5472` (−6.01 dB).
+The game's voice volume settings do not apply to films. Settings for the whole device still do.
+
 A packet the decoder refuses is played as silence of its length; one that says it lasts more than two seconds is
 damaged, and counts as long as the one before it. A film's further tracks, if it had any, are not played.
 
@@ -178,7 +184,7 @@ and `bink_playback_poll_frame_and_skip` in [movie_player.cpp](../../../src/rende
 
 The game checks A, B, X, Y, Black, White, both triggers, Start and Back. The runtime normally keeps a quick press
 for the next read. It clears queued presses when the film opens (`port_gamepad_film`) and again after a gap of
-more than a second between reads during the film (`port_input_film_read` in [input.c](../../runtime/input.c)).
+more than a second between reads during the film (`port_input_forget_after_gap` in [input.c](../../runtime/input.c)).
 A button still held at the next read counts.
 
 ## Lines on standard error
@@ -194,7 +200,7 @@ The last line in the table comes once per early close, up to 20 times per run.
 | `with no film to show, each start has the game's loading screen for some seconds` and the rest | once, where the start's film is not there or the decoder is missing: the game copies its menu's map at each start, and the film would hide that |
 | `the game has no memory for it`, `the decoder does not take it`, `too many films are open` | the open fails later (four films can be open at once; the game opens one) |
 | `the decoder does not take its sound`, `the sound device does not take its sound`, `its sound has no thread to come from`, each with `the film is silent` | the film plays without sound, by the host's clock |
-| `the sound device takes none of its sound: the film goes on by the clock` | no packet was finished for a second |
+| `the sound device takes none of its sound: the film goes on by the clock` | no pending packet finished for more than a second of [counted waits](#the-clock) |
 | `the file is cut off: the film ends early`, `the file is damaged: the film ends early` | the file ends before its last picture, or a picture could not be decoded |
 | `the file can no longer be read: the film ends early` | its disk is away and is not waited for, or fails |
 | `the game has no sound device for it: the film is silent` | the film has a sound track, and the game gave no device or opener, or the program was linked without the device's stream calls |
@@ -202,8 +208,8 @@ The last line in the table comes once per early close, up to 20 times per run.
 
 ## Lines in the app's report
 
-The report of the [Android app](../../android/docs/playing.md#share-a-report) has one line for each film of the run. It
-stays however long the game goes on (`film_report.h`), and it is written again each time the film opens or closes:
+The report of the [Android app](../../android/docs/playing.md#share-a-report) keeps a line per film, updated on open and close.
+A single line covers all films if the decoder is missing (`film_report.h`).
 
     film: intro_60.bik: 640 by 480, 556 pictures in 18.6 s, sound at 44100 Hz in 2 channels; closed at picture 556 after 18.6 s, 18.6 s of its sound played, buttons down: none
 
@@ -240,9 +246,10 @@ stand in for the game's.
 The tests check:
 
 - the pictures' colors, position, order and rate, and the sound's tones, levels and outputs
-- whether pictures follow a slow, fast or stalled device and a change in the host's sound delay
+- whether the last picture and its sound get their full time before close or replay
+- whether pictures follow a slow, fast or stalled device, a stall on the last picture and a change in output delay
 - whether a film resumes in order when its disk returns, with the same sound as an uninterrupted run
-- closing at any picture, including the first and last, and whether fifty openings leave a file, thread or memory behind
+- closing at pictures 1, 23 and 46, and whether fifty more plays after the first leak files, threads or memory
 - the messages when the game refuses memory or the decoder is missing
 
 `PORT_TEST_FILM_NO_LIBRARY=1` makes a stand-in for the system's loader, which the test puts in front of it, refuse the
@@ -263,6 +270,6 @@ it. One thread runs at a time. When it sleeps, the clock advances to the next wa
 `CLOCK_MONOTONIC` also advances the clock by 10 microseconds, so a loop that polls without sleeping can finish.
 The picture times are repeatable on an idle machine and on a busy one, and
 each limit in `movie_test.py` is a step of the player's own: a packet of sound, 11.6 ms; the 10 ms the clock may run
-past it; a wait's last 2 ms. Two runs of one film must give the same times. One film at its own rate, the films closed
-at each of their pictures and the fifty openings run on the machine's own clock and threads instead, and are held to
-what no load can change: the order, the counts, and that no picture comes before its time or its sound.
+past it; a wait's last 2 ms. Two runs of one film must give the same times. The tests also use the host clock and
+threads for playback at normal speed, the three close points, repeated openings and closing during a disk wait.
+They check order, resource counts and whether any picture comes before its time or its sound.

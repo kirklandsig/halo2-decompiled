@@ -3,7 +3,7 @@
 A *constraint* is a rule for how two rigid bodies can move relative to each other. A joint is one, such as a hinge, which
 leaves two bodies free to turn about one axle. A contact that keeps two bodies apart is another. The *solver* changes the
 velocities of the bodies to fit all constraints as well as it can. It handles one *island* at a time, a group of bodies
-that touch or are joined. An *impulse* is a push that changes a body's velocity at once.
+linked by constraints, actions or overlapping bounding boxes. An *impulse* is a push that changes a body's velocity at once.
 
 ## How it works
 

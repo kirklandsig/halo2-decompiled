@@ -19,8 +19,8 @@ Both PC checks and `report.txt` also say when the files are from different build
 it contains.
 
 On Windows `windows/report.c` includes `version.txt`, the program's build name, size and `cksum` number, and
-`window.txt`. It lists settings that differ from their defaults and settings taken from `settings.txt` even at
-their defaults. Of a long log it keeps the first 96 KB and the last 384 KB.
+`window.txt`. It lists nondefault settings and all settings taken from `settings.txt`, omitting `HALO2_PORT_DRIVE_D`
+and `GROUP_OUTSIDE`. Of a long log it keeps the first 96 KB and the last 384 KB.
 
 The Windows rules for paths are beside `may_follow` in `windows/report_lines.h`. Below a known folder the filter allows
 only the port's own folders and at most one plain file name. If the path fails this check, the filter drops the

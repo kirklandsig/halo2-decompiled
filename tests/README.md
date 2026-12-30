@@ -11,8 +11,8 @@ Most tests use the checkout and made-up inputs. Some lock and process tests need
 
 | Without | Pytest skips |
 | --- | --- |
-| Retail Xbox executable (`RETAIL_XBE`) | Checks of the original header, function boundaries, switch tables, inventory and script definitions |
-| Xbox SDK 5849 (`XDK_DIR`) | Linking a sample to check relocations and compiling the permuter's source changes |
+| Retail Xbox executable (`RETAIL_XBE`) | Checks of the original header, function boundaries, switch tables, references to data at section ends and script definitions |
+| Xbox SDK 5849 (`XDK_DIR`) | Linking a sample to check relocations and checking the syntax of the permuter's source changes |
 | Either of the above | Identifying SDK functions in the game and trying a real permuter search |
 | Python's `unicorn` package | Tests of the x86 emulator helpers and comparisons of physics routines |
 
@@ -24,7 +24,7 @@ They compare results, memory and calls on identical inputs. On Windows use `-p n
 - **[Tools](../tools/README.md#testing-a-tool)** usually have a test file named after the module. Try `python3 -m pytest -q tests/test_disasm.py`.
   `test_check*.py` covers bytes, targets and reports. `test_permute_*.py` covers changes, scoring, search and options.
 - **Port scripts** have `test_port_*.py`, `test_graphics_*.py`, `test_online_*.py`,
-  `test_small_tests.py` and `test_window_wine.py`. For folders, links and spelling see
+  `test_app_icon.py`, `test_small_tests.py` and `test_window_wine.py`. For folders, links and spelling see
   `test_source_tree.py`, `test_links.py` and `test_spelling.py`.
 - **Physics** includes `test_contact_*.py`, `test_constraint_*.py`, `test_solver_*.py` and agent,
   island and motion tests. `test_comparison_names.py` checks names even when comparisons skip.

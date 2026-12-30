@@ -3,12 +3,12 @@
 Use this list to check the window, picture and controls on a Windows PC with a graphics card.
 For Linux see the instructions below the table before you start.
 
-Unpack the whole Windows ZIP, or [build the Windows folder](../../README.md#on-windows-from-the-source)
+Unpack the whole Windows ZIP, or [build the Windows folder](../../README.md#build-for-windows-on-linux)
 on Linux and copy it to the PC. Run `check-pc.exe` once and read `pc-check.txt`.
 Have [your copy of the game](../../docs/playing.md#your-copy-of-the-game) ready.
 Use the default keys and window settings. Alt+Tab frees the pointer when you need the title bar.
 
-If a check fails, write down its number and what happened. Run `make-report.cmd` to make `report.txt`.
+If a check fails, write down its number and what happened. On Windows run `make-report.cmd` to make `report.txt`.
 
 | | Press | What should happen |
 | --- | --- | --- |
@@ -26,8 +26,8 @@ If a check fails, write down its number and what happened. Run `make-report.cmd`
 | 12 | Sign out of Windows with the game open, sign in again and press Shift five times | Windows reports no unresponsive program. The Sticky Keys shortcut works as it did before the game |
 
 On Linux [start with `demo.py`](demo.md) in place of the Windows setup and the double click in 1.
-Read the run's log summary on the terminal after the run. Skip 6, 12 and the second half of 8.
-In 11 wait for `demo.py` to finish and run the same command again.
+For 1 use the log summary in the terminal after the run in place of `log.txt`. Skip 6, 12 and the second half of 8.
+In 11 wait for `demo.py` to finish in the terminal and run the same command again.
 On X11 a line across the picture in 3 can depend on
 [the wait for the display's refresh](picture.md#waiting-for-the-displays-refresh).
 

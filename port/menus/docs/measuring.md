@@ -3,7 +3,7 @@
 To check what a gamepad press or a setting does, put one measurement in the
 [step's comment](writing_a_path.md). For example, [settings-default.txt](../scripts/settings-default.txt)
 puts `{probe default}` on the press that opens the pause screen. Run the script with
-`--ready 90`. The runner takes the measurement before sending the press and gives the
+`--ready 90`. The runner starts the measurement before sending the press and gives the
 result in the [path's table](paths.md#when-a-path-is-called-good).
 
 Use lower-case letters, digits and hyphens for `NAME`. The runner takes only the first
@@ -57,10 +57,10 @@ of look speeds and button layouts against the game's code.
 | stick layout | `input_apply_layouts` | what each stick axis alone moves: ahead, aside, turn, look |
 | button layout | `player_slot_apply_gamepad_settings` | which of the sixteen actions each button alone starts |
 | auto level | `player_control_build_action` | whether the view goes back to level during a walk |
-| vibration | `input_set_gamepad_rumble` | the two motors' speeds while the weapon fires |
+| vibration | `input_set_gamepad_rumble` | the highest speed either motor reaches while the weapon fires |
 | model, colors, emblem | the player's record | the player's own in the level |
 | voice output | `voice_set_port_output` | what the voice keeps for the gamepad |
-| subtitles | `cutscene_subtitles_are_wanted` | the answer the game's own rule gives; the game asks it in the campaign's scenes only |
+| subtitles | `cutscene_subtitles_are_wanted` | what the rule gives for this profile alone. In a campaign scene the game considers all signed-in players |
 | voice mask, appearing offline | `voice_apply_player_voice_mask`, `player_slot_update_friends_status` | that they are kept; what they change needs a microphone, or friends online |
 
 The button test tries ten buttons against the sixteen actions. It leaves out the d-pad, start
@@ -90,10 +90,9 @@ Where the variant leaves the choice to the map, the runner reports what it found
 Setting 0x4b controls how long an empty place waits (`game_engine_update_map_items`).
 0 keeps the map's wait, 1 means never, 2 halves the wait and 3 doubles it. The menu omits 2.
 
-The `respawn` line gives the longest countdowns seen and the game seconds at which something
-appeared. Where there is nothing to put there, the countdown starts again. The runner records
-that too. It watches for at most 220 real seconds. For long countdowns it samples up to 150
-real seconds and checks the time left (`watch_map_places`).
+The `respawn` line gives the longest countdowns and when an item appeared or an empty place
+started counting down again. The initial wait and the watch each allow 220 real seconds.
+For long countdowns `watch_map_places` samples up to 150 seconds and checks the time left.
 
 **To set a value directly**, put `{variant puts SETTING-VALUE}` on the B that saves the
 variant. Both numbers are hexadecimal. For example, `{variant puts 4b-2}` writes 2 into
@@ -115,22 +114,22 @@ the last profile measured on each gamepad and the `{variant kept NAME}` readings
 
 ## How a game ends
 
+[Set `HALO2_PORT_DRIVE_D` and `HALO2_PORT_XBE`](../README.md#running-it), then run these paths.
+
     python3 port/menus/suite.py 'end-*' 'rules-*' 'campaign-*'
 
-The command runs the paths that check game endings, game rules and the campaign.
 See [The whole set](paths.md#the-whole-set) for how to read the result.
 
-With `--ready` the runner looks at the game ten times a second. It records the rounds,
-scores, deaths, waits for the next life and how the game ends. Put one of the following
-requests in a step's comment. `N` is a whole number. The runner finishes the check
-before sending the press.
+With `--ready` the runner reads rounds, scores, deaths, respawn waits and game endings ten times
+a second. Put one request below in a step's comment. `N` is a whole number. The runner sends
+the press when the check finishes or its wait runs out.
 
 | In the comment | What is said |
 | --- | --- |
 | `{game ends WHY}` | At the results, check the reason for the end, the opening page and the rules below. Use `time` for the clock, `score` for the score limit, `left` for too few players or teams and `menu` for end game on the pause screen. |
 | `{game holds NAME}` | Check the running game against its variant. If this run has a `kept` or `puts` reading for `NAME`, also compare the menu settings with the last such reading. Without a match this second check is skipped. |
 | `{game dies N}` | the runner has the step's player end N of its own lives, with grenades at its feet; where one rolls away down a slope the player walks on and throws the next, and it is given up once they are gone |
-| `{game kills N}` | the runner walks the step's player and the nearest other to each other, straight on and round what is in the way, and the first ends N lives of others (an open map serves best: row 9 of the maps) |
+| `{game kills N}` | The step's player and the nearest eligible target walk toward each other until the first has made N kills. With opposing teams the target must be an opponent. Try the open map in row 9. |
 | `{game strikes N}`, `{game spites N}` | Check the points for N kills by strikes alone. `strikes` targets the leader if another player leads alone. For `spites` the runner picks two players who are not the juggernaut and has one kill the other, whoever made the step. |
 | `{game spares N}` | the same with friendly fire off and all players on one team: N seconds of fire do a player of its own team no harm |
 | `{game fires N}` | Fire for up to N seconds. Normally the runner stops at the first reload and checks that the reserve fell. For a juggernaut with 0x46 on, it waits for a reload from an empty reserve. |
@@ -145,8 +144,8 @@ before sending the press.
 | `{game extends N}` | the step's player keeps its flag or bomb N seconds past the round's time, lets it fall and walks off: when the round is over |
 | `{game marks N}` | Check which flags, bombs and balls have a marker for the step's player. The runner looks for their numbers on the drawing thread's stack for N game seconds, longer if it needs more readings. A visible marker must turn up at least twice. An absent one counts only if the runner has found a marker in this run, even in this step. |
 | `{game takes N}` | the step's player goes to the nearest flag, bomb or ball it may take, by a way that led a player of this run there or back if one is known, picks it up and keeps it for N seconds: whether it is hidden as its type's setting says; `{game runs N}` and another player's `{game hits N}` after it are held to the carrier's own settings |
-| `{game near N}`, `{game near over}`, `{game round N}` | the step waits until the round has N seconds left or fewer, until the game is over, or until round N or a later one goes on, and says what it read then |
-| `{game places NAME}` | on the results of a game without teams: whether the players' places are those of the game's own order |
+| `{game near N}`, `{game near over}`, `{game round N}` | the step waits until the round clock shows N seconds or fewer, until the game is over, or until round N or a later one goes on, and says what it read then |
+| `{game places NAME}` | Compare the sorted places on the results screen with the expected places, regardless of who holds each. Use a game without teams. |
 | `{session N}`, `{session N host}`, `{session N guest}` | the step waits until the session has N machines, and this copy is its host, or a guest; the table has the seconds |
 | `{page N}` | the results show their page N |
 | `{film comes}`, `{film ends BUTTON}`, `{film stays away}` | `comes` lets the [idle film](films.md#the-film-over-an-idle-menu) finish. `ends` stops it with one press, for example `{film ends a-button}`. `stays away` checks that no film opens over this screen. |
@@ -176,37 +175,38 @@ For a round that ends on time, if the runner recorded the guest's arrival, it ch
 that the clock then showed more than zero and at most the round limit, and ended at
 zero or below. Otherwise it checks elapsed ticks against the limit plus extra time.
 
-The table gives the game's setting numbers and the checks that use them.
-[Profiles and variants](screens.md#profiles-and-variants) shows where to find them in the menus.
+The table covers some [settings in the menus](screens.md#profiles-and-variants) and the checks that use them.
 
 | Setting | Asked by | What is read |
 | --- | --- | --- |
 | teams 0x5b, lives 0x10, time 0xa | `game_engine_is_team_game`, `player_is_out_of_lives`, `game_engine_update_round_clock` | the players' teams, the lives left, the round's clock against the level's ticks |
+| score limit 0x1 to 0x9 | `game_engine_add_player_score`, `game_engine_add_team_score` | the score needed to win for each game type (0 for no limit) |
+| friendly fire 0x18, betrayal 0x1a | `game_engine_damage_scale_between_players`, `game_engine_player_death` | whether teammates can hurt each other and the extra wait for killing one |
 | respawn time 0x11 0x12, with the team 0x19 | `game_engine_player_death`, `player_join_team_respawn` | each death's wait: with teams the one of the first of the side that is to come back, or the round's next whole number of waits, or its own |
-| most active players 0x5a, even sides 0x6f | `player_respawn_is_queued`, `player_respawn_is_balance_limited`, `game_engine_update_player_respawn` | how many of a side play at once: so many, of each side with teams; no more than the smallest side has, and two at least. Whoever died first comes in first, and its wait runs only while there is a place for it |
+| most active players 0x5a, even sides 0x6f | `player_respawn_is_queued`, `player_respawn_is_balance_limited`, `game_engine_update_player_respawn` | 0x5a caps active players per side. With even sides, a second cap is the larger of two and the smallest team's size. The lower cap wins. The first to die returns first. The wait counts down only with a place free |
 | shields 0x13 and the handicap | `game_engine_get_maximum_shield` | each player's shields as its life begins: 1, none or 3 of them, times 1, 0.75, 0.5 or 0.25 |
 | motion sensor 0x14 | `game_engine_player_has_motion_sensor` | what each player's display is told to show |
 | camouflage 0x15 | the types' `player_has_bonus` | how far each player is hidden |
 | starting weapons 0x59 0x5e, grenades 0x58 | `multiplayer_weapon_from_setting`, `game_engine_give_starting_equipment` | what each player carries |
 | weapons on the map 0x53, their wait 0x57 | `game_engine_apply_weapon_set`, `game_engine_update_map_items` | what stands at each of the map's places, against the source's own table of 18 choices |
-| grenades, overshields, camouflage on the map 0x56 0x54 0x55 | `game_engine_filter_item_by_options` | whether the places that name one of them are full or empty (what else a place names always stands) |
-| team scoring 0x17 | `game_engine_add_team_score` | each team's score against its players': the sum, the least or the most of them |
+| grenades, overshields, camouflage on the map 0x56 0x54 0x55 | `game_engine_filter_item_by_options` | Skip places with both allowed and forbidden choices. With the item on, more than half its remaining places must be full. With it off, all must be empty |
+| team scoring 0x17 | `game_engine_add_team_score` | the sum, lowest or highest player score. For the last two the game keeps a higher previous score. The check assumes a previous score of zero |
 | the first type's points for a death 0x1d 0x1e, bonus points 0x1c; a juggernaut's 0x44 | the types' `on_player_kill` | the score of a player that ended its own lives; the points of a strike (one, one more for the strike, one more for the leader's life); a point less for a life among those who are no juggernaut |
 | reset the map 0xb | `game_engine_clear_map_for_round` | whether the things at the map's places are the same ones after a round as before it |
 | damage 0x68, damage resistance 0x69 | `game_engine_damage_scale_between_players` | what one shot takes of the other's shields: 1.5 times as much, half as much |
-| ties 0xc | `scoreboard_get_player_rank`, by the criteria of `score_criteria` | the players' places on the results: equal points share one, and with the setting the lives taken, the lives lost and the assists settle it |
-| a carrier's speed 0x2d 0x37 0x40 | the types' `get_player_speed_multiplier` | how far it runs in a third of a second: 0.75, 1 or 1.25 times what the run's first player does |
+| ties 0xc | `scoreboard_get_player_rank`, by the criteria of `score_criteria` | rounds won first, then points. Ties share a place unless 0xc lets more kills, fewer deaths and more assists break the tie, in that order |
+| a carrier's speed 0x2d 0x37 0x40 | the types' `get_player_speed_multiplier` | 0.75, 1 or 1.25 times the base speed, found by dividing the first measured speed by that player's multiplier |
 | a carrier's camouflage 0x64 0x6b 0x6e, resistance 0x66 0x6a 0x6d | the types' `player_has_bonus`, asked by `game_engine_update_player_camouflage` and `game_engine_damage_scale_between_players` | how far it is hidden; what one shot takes of its shields: half as much |
 | the harm a carrier does 0x2c 0x38 0x41 | the types' `player_has_bonus`, asked by `game_engine_damage_scale_between_players` | what one of its strikes takes of the other's shields: 1.5 times as much at 0 |
 | points in the hill 0x26 0x27 | `hill_update_scores` | a point a second for who stands in it: none with 0x26 while two sides do; on a team one player at a time has it, or each with 0x27 |
 | who stands in the hill: harm 0x29, resistance 0x2a, camouflage 0x65; a juggernaut's harm 0x45, resistance 0x6c | the types' `player_has_bonus` | what one of its shots takes (1.5 times as much), and one at it (half); how far it is hidden |
 | a flag's way home 0x34 0x36, a bomb's 0x5c 0x3d | the types' `on_player_at_objective`, `ctf_objective_update` | whether a touch of the flag's own side, or of the side the bomb is not of, sends it home; the seconds it lies until it goes by itself |
 | a point with one's own flag away 0x35 | the types' `update_player` | whether a carrier at its own goal has one |
-| a bomb's arming 0x3f, its charge 0x61 | the types' `update_player`, `on_objective_dropped` | how long a carrier stands at the goal until it is armed; what is left of the charge once it falls |
+| a bomb's arming 0x3f, charge 0x61, fuse 0x5f | `update_player`, `on_objective_dropped`, `assault_plant_bomb` | time to arm, charge left after a drop and seconds left on the fuse after planting |
 | extra time 0x33 0x3c | the types' `get_round_ticks_remaining`, `ctf_update_overtime_eligibility` | whether the round goes on past its time while somebody has a flag or a bomb or stands near one to take, or a bomb is planted, and ends five seconds after that |
 | markers 0x2f 0x3a 0x43 | the types' `draw_player_hud` | whether a marker is drawn over a ball, a flag or a bomb |
 | a carrier that drives 0x2e 0x39 0x42 | `weapon_prevents_driver_seat`, `weapon_prevents_gunner_seat` | which seats it gets into, and that it still has what it carries |
-| balls 0x2b; flags 0x32; bombs 0x3b | `c_ball_possession_engine::update`, `ctf_slot_is_active` | how many are in the level, and whose: each side's, one side's or nobody's |
+| balls 0x2b; flags 0x32; bombs 0x3b | `c_ball_possession_engine::update`, `ctf_slot_is_active` | how many, and whose. Flags and bombs can be neutral or one per side. With one defending team, only it has a flag in Capture the Flag and every other team has a bomb in Assault |
 | a juggernaut's speed 0x60 and ammunition 0x46 | the type's `get_player_speed_multiplier`, `game_engine_player_has_infinite_ammunition` | how far it runs in a third of a second; what its weapon has left over once it is loaded again, and that one with 0x46 is loaded with nothing left over |
 | hills 0x28; territories 0x4a 0x62 0x63; a juggernaut's own 0x47 0x48 0x49 | each type's own code | the hill's time and how long each hill stood; the number of territories, and the times to make one neutral and to take it; the juggernaut's shields, camouflage and motion sensor |
 

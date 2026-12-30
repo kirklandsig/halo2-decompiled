@@ -646,6 +646,7 @@ static int port_judge_datagram(long s, const port_net_frame *frame, int size, co
 	memcpy(entry->source, came->address, 4);
 	entry->heard_time = entry->used_time;
 	entry->unanswered = false;
+	port_connected_to(entry);
 	memcpy(shown->address, &entry->secure, 4);
 	return PORT_NET_TRACE_RECEIVE;
 }

@@ -35,9 +35,10 @@ host decides about damage, and the clients show it.
    [`projectile_get_material_response`](projectiles.cpp) looks up the rules for the material hit. The shot can detonate,
    vanish, pass through, stick or bounce. The response also selects effects and sounds. After a bounce, the flight goes on
    with the time left in the tick.
-7. **Damage.** [`damage_apply_to_object`](damage.cpp) begins with the outermost object that carries the target, such as its
-   vehicle, because that can protect it. The shield takes its share first, in [`damage_apply_to_shield`](damage.cpp), and
-   [`damage_apply_to_body`](damage.cpp) gets the rest.
+7. **Damage.** For an ordinary hit, [`damage_apply_to_object`](damage.cpp) begins with the outermost object that carries
+   the target, such as its vehicle, because that can protect it. Blasts, outright kills and damage passed to riders
+   skip the carriers. Unless the hit bypasses either, [`damage_apply_to_shield`](damage.cpp) takes the shield's share
+   first and [`damage_apply_to_body`](damage.cpp) gets the rest.
 8. **Aftermath.** [`damage_apply_aftermath`](damage.cpp) pushes the target, reports a unit's death to the
    [score](../game_rules/README.md) and lets the unit react.
 

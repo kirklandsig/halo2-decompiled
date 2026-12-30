@@ -1,9 +1,8 @@
 # port/macos: the game on a Mac with Apple Silicon
 
-Early work: levels can be played, with sound and gamepads. System link is new: it has run between two copies on one Mac
-only ([Network play](#network-play)). To play a build that is ready, see [Play it](../../README.md#play-it).
-This page is for building the game on a Mac yourself, and for work on this
-folder.
+[The Mac download](../../README.md#play-it) needs macOS 15 or later. Testers played the first levels by hand,
+started every level by script and tried [System Link](#network-play) between two copies on one Mac.
+This page covers building the game yourself.
 
 ## The application: "Halo 2 Port.app"
 
@@ -18,9 +17,8 @@ folder:
     python3 port/macos/build_host.py    # the loader (alone after a change in host/)
     python3 port/macos/bundle.py        # build/port/macos/Halo 2 Port.app
 
-None of these needs the game's files, and none starts the game. The application needs the macOS version of the tools and
-libraries it was built with, or a later one; `bundle.py` prints which. It has Homebrew's libraries in it, so a Mac that
-only plays needs no Homebrew.
+These commands need no game files and leave the game closed. `bundle.py` prints the oldest macOS that supports
+both the loader and all the bundled libraries. A Mac that only plays needs no Homebrew.
 
 **The first start** asks for your own copy of the game, a disc image (ISO) or a folder with `maps` and `default.xbe` in
 it, and `bink` beside them for the films, and remembers it. The files of an image are copied once, about 4 GB. The
@@ -63,21 +61,21 @@ before. `sh port/macos/test/run.sh` builds the pass and a small image, loads it 
 | `graphics/`, `sound/` | what the drawing and the sound need on a Mac, and their tests there |
 | `app/`, `bundle.py`, `dmg.sh` | the application: its launcher and the reader of a disc image; the bundle; a disk image of it |
 | `run.sh`, `play.sh` | the image and the loader built and started, for work on them; the game with your files |
-| `test/` | the small image, its loader and the script that runs them; the gamepads' test ([below](#gamepads)); and `on_linux_test.py`, which tests the plain C of `app/` and `host/` on Linux |
+| `test/` | the small image and loader, [gamepad test](#gamepads), build checks (`build_tools_test.py`, `sound_build_test.py`) and Linux checks of `app/` and `host/` (`on_linux_test.py`) |
 
 ## Network play
 
 System link is the port's own ([port/online](../online/README.md)), the same files as on Linux but for the few lines
 that ask macOS about its network cards. There is no headset and no voice. The
-settings in [Playing together](../online/docs/playing_together.md) go for the Mac too, but for the headset's, which do
-nothing here; in the application they go into `options.txt`. `PORT_ONLINE_ADDRESS=off` turns the network off.
+network settings in [Playing together](../online/docs/playing_together.md) go in `options.txt` with no spaces around
+`=`. Use `PORT_ONLINE_ADDRESS=off` to turn the network off.
 
 At the first search for games or the first new game, macOS asks whether "Halo 2 Port" may reach devices on the local
 network. Without it nobody is found; it can be turned on later in System Settings, Privacy & Security, Local Network.
 The application is signed ad hoc, so a newer build may be asked about again.
 
-Two copies on one Mac need their own saves folders. With these settings nothing leaves the Mac, as long as
-`PORT_ONLINE_BROADCAST` is not set: the places it names are called first:
+Give each copy its own saves folder. To keep play on this Mac, use these settings and leave `PORT_ONLINE_BROADCAST`
+unset. Addresses there replace the usual broadcast destinations.
 
     HALO2_PORT_ROOT=ONE PORT_ONLINE_ADDRESS=127.0.0.1 PORT_ONLINE_PORT_BASE=51500 PORT_ONLINE_LINK_BASES=51600 ...
     HALO2_PORT_ROOT=TWO PORT_ONLINE_ADDRESS=127.0.0.1 PORT_ONLINE_PORT_BASE=51600 PORT_ONLINE_LINK_BASES=51500 ...
@@ -94,9 +92,9 @@ the mapping with SDL's virtual joystick. The mapping is the one of alosec's fork
 
 ## Vertex programs
 
-The Xbox's vertex programs run on the processor. On Apple Silicon each one is written once as ARM64 instructions
-(`../graphics/vertex_code_arm64.h`), which give the same values bit for bit as the loops in `graphics_program_rows.c`; a
-block of vertices that meets a NaN is run again by the loops. `HALO2_PORT_VERTEX_CODE=0` runs the loops, `=check` runs
+The Xbox's vertex programs run on the processor. On Apple Silicon the port caches whole programs or parts as ARM64 code
+(`../graphics/vertex_code_arm64.h`). Results match the loops in `graphics_program_rows.c` bit for bit.
+The loops rerun any block that meets a NaN. `HALO2_PORT_VERTEX_CODE=0` runs the loops, `=check` runs
 both and compares them. The code's pages are written and then made runnable, never both at once; a signature with the
 hardened runtime (none is used) would need `MAP_JIT` there instead.
 
@@ -111,8 +109,8 @@ be found on GitHub.
 ## What may be shared
 
 The source in this repository may, under its licence (GPL-3.0; see `LEGAL.md`). The build uses no game files, and
-`dmg.sh VERSION` makes a disk image for testers from the application (strip and sign included). It refuses one that
-was built inside your home folder, because that folder's name ends up in the programs: build in a folder outside of
-it. The copied libraries have licences of their own (Homebrew's FFmpeg is a GPL build), so
+`dmg.sh VERSION` makes a disk image for testers from the application (strip and sign included). It rejects a stripped
+copy that still contains your home path or encoded user name. Build outside your home folder.
+The copied libraries have licences of their own (Homebrew's FFmpeg is a GPL build), so
 their source goes with a release. Never send the game's files or your saves' game data to anyone. The application is
 signed ad hoc and not notarised.

@@ -1,16 +1,14 @@
-/* port/online/online_probes.cpp: the native networking's quality-of-service probes
-   between machines, and the word that a copy is here (docs/how_it_works.md).
+/* One socket handles quality-of-service (QoS) probes, discovery, connection
+   requests and close notices (docs/how_it_works.md).
 
-   A probe is a small datagram that the machine it goes to answers at once. By
-   it the game measures the way to another machine and gets the description of
-   that machine's session. The port sends and answers probes itself, over one
-   socket of its own. Copies of the port also find each other over that socket,
-   by a hello.
+   Start at XNetQosLookup to see how the game measures a round trip and
+   asks for a session description. XNetQosListen sets up the reply.
+   port_hello announces this copy to others on the network.
 
-   Start at XNetQosLookup to follow a request or XNetQosListen to see what
-   a machine offers in reply. port_probes_run reads incoming datagrams,
-   completes targets and sends the next probes. port_hello announces this
-   copy to the others. */
+   port_probe_connection sends a QoS probe without asking for session data.
+   port_send_close tells the peer the channel has closed. port_probes_run
+   passes connection replies and close notices to port_connection_message
+   in online_machines.cpp. */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -235,6 +233,43 @@ static DWORD port_new_lookup_id(void)
 	return id;
 }
 
+/* A connection request is an ordinary probe without session data.
+   Its target index is outside the game's lookup table. Older copies
+   echo it unchanged. Keep the same ID across retries so that a slow
+   reply can still arrive after the next probe. */
+const BYTE port_connection_target = 0xff;
+
+static void port_send_control(const XNADDR *address, const XNKID *kid, int kind, const BYTE *body, int size)
+{
+	int reason = port_net_last_reason(), detail = port_net_last_detail();
+	if (port_qos_open())
+	{
+		port_net_address ways[port_way_room];
+		int count = port_ways(address, port_qos_game_port, ways);
+		port_net_frame frame;
+		port_frame_start(&frame, kind, kid, address);
+		port_send_ways(port_qos_socket, &frame, (const char *)body, size, ways, count);
+	}
+	port_net_set_last(reason, detail);
+}
+
+void port_probe_connection(port_association *entry)
+{
+	entry->probe_time = port_net_milliseconds();
+	if (!entry->probe_id)
+		entry->probe_id = port_new_lookup_id();
+	BYTE body[port_probe_size] = { 0 };
+	port_write_le32(body, entry->probe_id);
+	body[port_qos_target_index] = port_connection_target;
+	port_send_control(&entry->address, &entry->kid, PORT_NET_FRAME_QOS_PROBE, body, sizeof(body));
+}
+
+void port_send_close(const XNADDR *address, const XNKID *kid)
+{
+	const BYTE closed = 0;
+	port_send_control(address, kid, PORT_NET_FRAME_CLOSE, &closed, 1);
+}
+
 /* Allocate, register and return a lookup with all targets pending.
    Reserve limit bytes per target after the array of results.
    Return NULL if no slot or memory is available. */
@@ -410,14 +445,13 @@ static void port_hello_heard(const port_net_frame *frame, const BYTE *body, int 
 	port_net_send_frame(port_qos_socket, &answer, &port_hello_answers, 1, from);
 }
 
-/* Reads the probes and answers that wait, completes the targets whose probes
-   are all answered or whose time is up, and sends the probes that are due. The
-   calling thread's last socket error is left as it was.
-   A flood of probes must not hold the frame up, so one call makes at most
-   port_qos_reads receive calls (more than a lookup of the game's has answers: 64
-   targets, 8 probes each) and checks the port_read_time limit in milliseconds
-   after port_read_least reads. With simulated lag, one receive call can
-   read and queue several datagrams from the host. */
+/* Handle hellos, probes, QoS and connection replies, and close notices.
+   Finish targets that have all their answers or have timed out, then send
+   due probes. Preserve the calling thread's last socket error.
+
+   To keep a flood from delaying the frame, make at most port_qos_reads
+   receive calls and check the time limit after port_read_least reads.
+   With simulated lag, one call can queue several datagrams. */
 void port_probes_run(void)
 {
 	if (port_qos_socket < 0)
@@ -441,8 +475,15 @@ void port_probes_run(void)
 			port_hello_heard(&frame, body, read, &from);
 		else if (frame.kind == PORT_NET_FRAME_QOS_PROBE && read >= port_probe_size)
 			port_qos_answer(&frame, body, &from);
+		else if (frame.kind == PORT_NET_FRAME_CLOSE && read == 1 && body[0] == 0)
+			port_connection_message(&frame, &from, 0);
 		else if (frame.kind == PORT_NET_FRAME_QOS_REPLY && read >= port_reply_size)
-			port_qos_record(&frame, body, read, now);
+		{
+			if (body[port_qos_target_index] == port_connection_target && !body[port_qos_probe_index])
+				port_connection_message(&frame, &from, port_read_le32(body));
+			else
+				port_qos_record(&frame, body, read, now);
+		}
 	}
 	for (int i = 0; i < port_qos_lookup_room; i++)
 	{

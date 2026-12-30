@@ -26,8 +26,8 @@ static inline __attribute__((always_inline)) void forget_last_sound(LPDIRECTSOUN
 }
 
 /* Plays the buffer's own samples into MIX for the next FRAMES. With MIX NULL nobody hears
-   them, and only the time passes. A sound that has ended goes on as long as its
-   filters ring (source_tail). */
+   them, and only the time passes. After the last sample, keep mixing until
+   the filters and both pairs of ears have fallen silent (source_tail). */
 void sound_buffer_mix(LPDIRECTSOUNDBUFFER b, struct sound_mix *mix, unsigned frames)
 {
     if ((!b->playing && !b->source_tail) || b->paused || !b->samples.frames || !frames)
@@ -69,7 +69,8 @@ void sound_buffer_mix(LPDIRECTSOUNDBUFFER b, struct sound_mix *mix, unsigned fra
         unsigned channels = b->format.wave.nChannels;
         sound_filter_apply(&b->filter, &b->voice.filter, channels, 0, samples, count);
         sound_route(mix, &b->voice, channels, b, samples, count);
-        b->source_tail = !b->playing && (sound_filter_tail(&b->filter) || sound_environment_tail(b->bands));
+        b->source_tail = !b->playing && (sound_filter_tail(&b->filter) || sound_environment_tail(b->bands) ||
+                                         b->ears[0].tail || b->ears[1].tail);
     }
 }
 
@@ -91,6 +92,8 @@ static HRESULT create_buffer(LPDIRECTSOUND sound, const DSBUFFERDESC *desc, PORT
         }
     }
     b->flags = desc->dwFlags;
+    if (!(b->flags & DSBCAPS_CTRL3D) && !is_mix_input(b))
+        b->voice.headroom = 600; /* a plain buffer starts 6 dB down */
     b->input_bin = desc->dwInputMixBin;
     sound_copy_format(&b->format, PORT_LOAD(LPWAVEFORMATEX, desc->lpwfxFormat));
     b->samples = sound_span(&b->format, b->allocation, desc->dwBufferBytes);
@@ -207,6 +210,9 @@ void WINAPI IDirectSoundBuffer_StopEx(LPDIRECTSOUNDBUFFER b, __int64 time, DWORD
     clear_buffer_filters(b);
     memset(b->bus.bands, 0, sizeof(b->bus.bands));
     memset(b->bands, 0, sizeof(b->bands));
+    /* A stream can keep feeding this buffer without another Play. */
+    memset(b->ears, 0, sizeof(b->ears));
+    b->glide.known = 0;
     sound_unlock();
 }
 
@@ -272,8 +278,7 @@ void WINAPI IDirectSoundBuffer_SetVolume(LPDIRECTSOUNDBUFFER b, LONG volume)
     sound_set_volume(&b->voice, volume);
 }
 
-/* Sets the buffer's headroom. Each step up to 7 halves its level (bin_headroom in routing.h).
-   sound_driver_create_impulse_buffer sets headroom independently of the impulse volume. */
+/* Headroom in hundredths of a decibel. sound_driver_create_impulse_buffer sets it to zero. */
 ENTRY(IDirectSoundBuffer_SetHeadroom, 8);
 void WINAPI IDirectSoundBuffer_SetHeadroom(LPDIRECTSOUNDBUFFER b, DWORD headroom)
 {

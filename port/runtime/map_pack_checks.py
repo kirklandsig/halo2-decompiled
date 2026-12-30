@@ -1,4 +1,4 @@
-"""port/runtime/map_pack_checks.py: what the log has to say in the runs of map_packs_test.cpp.
+"""port/runtime/map_pack_checks.py: the packs for the startup check and the log of map_packs_test.cpp.
 
 PACK_RUNS has the runs, and make_pack_folder makes the pack that is there before one begins. pack_line_checks holds the
 log's lines about map packs (map_packs.c, map_pack_records.c, map_pack_maps.c, map_pack_entries.c) against the packs that the
@@ -252,6 +252,9 @@ def make_pack_folder(program, root, mode, prefix=""):
     """Create the pack or ZIP file for a check of the player's files and return the program path to run.
     For a pack beside the program, link the program into ROOT and return that path.
     PREFIX is the part the program sees before the host path. Other tests keep their original program path."""
+    if program.stem == "map_pack_forms_test" and mode in FOUR_PACK_RUNS:
+        make_four_packs(root / "d" / "content", missing=mode == "one missing")
+        return program
     if program.stem != "map_packs_test" or not mode:
         return program
     if mode == IN_LONG_PATH:
@@ -274,24 +277,99 @@ def make_pack_folder(program, root, mode, prefix=""):
     return beside
 
 
-def make_look_pack(folder, number=0):
-    """the pack of such a run: a patch.lvl with one record, and its map, whose number is this much above the usual one"""
+def patch_record(number, name):
+    """One standard record with the given map number and file name."""
     record = bytearray(RECORD)
     struct.pack_into("<I", record, 0, 2)  # file type
     struct.pack_into("<I", record, PATCH_KIND, 1)
-    struct.pack_into("5s", record, PATCH_MAP_PATH, b"a_map")
-    struct.pack_into("<I", record, PATCH_MAP_ID, 70001 + number)
+    record[PATCH_MAP_PATH:PATCH_MAP_PATH + len(name)] = name
+    struct.pack_into("<I", record, PATCH_MAP_ID, number)
     struct.pack_into("<I", record, PATCH_SUM, binascii.crc32(record) ^ 0xffffffff)
-    map_bytes = bytearray(4096)
+    return record
+
+
+def empty_map(size):
+    """A map of the right version with room for its data after the header."""
+    map_bytes = bytearray(size)
     struct.pack_into("4s", map_bytes, 0, b"daeh")
     struct.pack_into("<I", map_bytes, MAP_VERSION, 8)
     struct.pack_into("<I", map_bytes, MAP_LENGTH, len(map_bytes))
     struct.pack_into("14s", map_bytes, MAP_BUILD, b"02.09.27.09809")
-    map_bytes[MAP_NEEDS + SHARED_MAP] = 1  # requires shared.map with timestamp zero
     struct.pack_into("4s", map_bytes, MAP_FOOTER, b"toof")
+    return map_bytes
+
+
+def make_look_pack(folder, number=0):
+    """A pack with one record and a map whose number is this much above the usual one."""
+    record = patch_record(70001 + number, b"a_map")
+    map_bytes = empty_map(4096)
+    map_bytes[MAP_NEEDS + SHARED_MAP] = 1  # requires shared.map with timestamp zero
     folder.mkdir(parents=True)
     (folder / "patch.lvl").write_bytes(record)
     (folder / "a_map.map").write_bytes(map_bytes)
+
+
+# The startup check runs before main. Give it the same four packs the game will see afterwards.
+FOUR_PACK_RUNS = ("four packs", "one missing")
+FOUR_PACK_SIZES = (2, 5, 2, 2)
+DISC_MAP = 50
+
+
+def map_with_picture(number):
+    """A scenario, menu entry and picture as in put_map in map_pack_forms_test.cpp.
+    No shared files are needed. The game test compares the resulting record byte for byte."""
+    tags, scenario, picture = 0x800, 0xa00, 0x1c00
+    rows, bytes_a_row, stride = 207, 880, 896
+    data = empty_map(picture + rows * stride)
+    # Two consecutive blocks. The first lists the scenario and bitmap tags.
+    base = 0x80061000
+    struct.pack_into("<4I", data, 0x10, tags, scenario - tags, picture - scenario, picture - tags)
+    struct.pack_into("<II8xI", data, tags + 8, base + 32, 0, 2)
+    struct.pack_into("4s", data, tags + 28, b"sgat")
+    address = base + scenario - tags
+    struct.pack_into("<4sII", data, tags + 32, b"rncs", 0, address)
+    struct.pack_into("<4sII", data, tags + 48, b"mtib", 1, address + 0x1030)
+
+    # The second block begins with the scenario. Its menu lists one map.
+    data[scenario + 0x10] = 1  # multiplayer
+    struct.pack_into("<II", data, scenario + 0x398, 1, address + 0x3a0)
+    struct.pack_into("<II", data, scenario + 0x3b0, 1, address + 0x3c0)
+    entry = scenario + 0x3c0
+    struct.pack_into("<III", data, entry, number, 0, 1)
+    for language in range(9):
+        text = ("O%d" % (language + 1)).encode("utf-16le")
+        struct.pack_into("4s", data, entry + 12 + language * 64, text)
+        struct.pack_into("6s", data, entry + 0x24c + language * 256, text + b".")
+    struct.pack_into("<II16B", data, entry + 0xc4c, 500, 0, *([8] * 16))
+
+    # The picture follows the two blocks. Mark each row as put_rows does.
+    struct.pack_into("<II", data, scenario + 0x1030 + 0x44, 1, address + 0x1080)
+    bitmap = scenario + 0x1080
+    struct.pack_into("<5H", data, bitmap + 4, bytes_a_row // 4, rows, 1, 0, 11)
+    struct.pack_into("<I", data, bitmap + 0x1c, picture)
+    struct.pack_into("<I", data, bitmap + 0x34, len(data) - picture)
+    for row in range(rows):
+        start = picture + row * stride
+        data[start:start + bytes_a_row] = bytes([row]) + b"0" * (bytes_a_row - 1)
+    return data
+
+
+def make_four_packs(content, missing):
+    """Keep the last entry in the later list even when its map file is absent."""
+    for pack, count in enumerate(FOUR_PACK_SIZES):
+        folder = content / ("pack %d" % pack)
+        folder.mkdir(parents=True)
+        (folder / "patch.lvl").write_bytes(patch_record(DISC_MAP, b"old"))
+        later = bytearray(struct.pack("<II", 3, 0x84332211))
+        for index in range(count):
+            name = "form_%d%d" % (pack, index)
+            number = 72000 + 10 * pack + index
+            record = patch_record(number, name.encode())
+            record[0] = record[PATCH_KIND] = 3
+            later += record + bytes(4)
+            if not (missing and pack == 3 and index == count - 1):
+                (folder / (name + ".map")).write_bytes(map_with_picture(number))
+        (folder / "patch_v3.lvl").write_bytes(later)
 
 
 def pack_lines_said(errors):

@@ -45,8 +45,9 @@ bring another header it asks for the main menu.
 [`game_state_map_begin`](game_state_lifecycle.cpp) fills the header at the start of a map. A script's request waits for a safe
 moment in [`checkpoint_sequence_update`](checkpoint_sequence.cpp). [`main_perform_checkpoint_save`](../main/main_requests.cpp) then
 calls `game_state_write_next_copy`, which uses the two files in turn. [`game_state_cache_write`](game_state_cache.cpp) writes from
-borrowed texture memory if it can, so play goes on meanwhile. When one player quits the campaign,
-[`game_state_save_to_profile`](game_state_memory.cpp) goes back to the last checkpoint and writes `auxilary.bin` with a signature ([`signed_file_write_work`](saved_game_file_tasks.cpp)).
+borrowed texture memory if it can, so play goes on meanwhile. When the player quits a solo campaign,
+[`game_state_save_to_profile`](game_state_memory.cpp) tries to restore the selected checkpoint.
+Without a usable checkpoint it keeps the current state. It writes the result to `auxilary.bin` with a signature ([`signed_file_write_work`](saved_game_file_tasks.cpp)).
 
 ### Profiles and variants
 

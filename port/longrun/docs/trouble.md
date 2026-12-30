@@ -32,7 +32,7 @@ the campaign as the start before left them, goes on to the next place and closes
 | --- | --- | --- |
 | `closes-menus` | while a new player's name is typed, the title, the list of players, the main menu, the settings, the controller's page with a change taken, the moment the profile is written, the sign-in, the lobby, its list of maps | the program ends as at Ctrl+C, no crash, and its end is not cut off; the next start finds the settings as before the change or with it, nothing else; no half written file lies beside the saves |
 | `closes-campaign` | the campaign's menu, the difficulty, the loading screen, the opening scene, a level that is played, a scene in the middle of it, its pause screen, the confirmation prompt after choosing "save and quit" | from the opening scene onwards the game [leaves the level first](../../window/docs/closing.md#closed-in-a-campaign-level). The test allows 45 seconds for the program to end. The next start resumes at [the expected save](campaign.md) |
-| `closes-own-scene` | a scene of a level's own in its middle, two seconds into it; and in the next start, once the scene is over | the same; the next start goes on from the save that the scene made as it began, the scene ends, and the level is played on |
+| `closes-own-scene` | about four seconds into a scene in the middle of a level, then past it on the next start | the same; the next start goes on from the save that the scene made as it began, the scene ends, and the level is played on |
 | `closes-together` | a level; in the next start a level that two play on one screen, which the game never saves; and once more the first player's own | the second close ends the program at once, and the player's own campaign goes on where it was left before |
 | `closes-shared` | a split screen game's loading screen, the game, its pause screen, the statistics | as in the menus |
 
@@ -47,7 +47,7 @@ cuts short the exit functions, the log says so and the test reports a fault.
 | --- | --- | --- |
 | `gamepads`, `gamepad first` | the keyboard is there, and a gamepad is switched on at the title. Gamepads go and come back in the main menu, the settings, the sign-in, the lobby, a split screen game, a level, its opening scene and its pause screen; two are out at once; new ones come in the middle of a game, and a fourth beside the keyboard | whoever presses first is player one; the game asks for a player's gamepad as the [table below](#what-the-game-asks-for-when-a-gamepad-goes) says, and for nobody else's; A closes the question; the sticks are read afterwards; the fourth plays for the keyboard's player, and when it goes a key answers for it |
 | `gamepads`, `keyboard first` | somebody begins with the keyboard, and a friend comes with a gamepad and plays along on one screen; that gamepad goes and comes back in the game | the gamepad is player two and moves nothing in player one's menu; the rest as above |
-| `sleep-stop` | the script stops the program for 40 seconds and lets it run again in the main menu, a loading screen, the opening scene, a level with the stick held, its pause screen and a split screen game | the game stays where it was and resumes at its usual pace, with some allowance for timing. A paused level stays still. On the loading screen the test skips the checks of state and pace after waking |
+| `sleep-stop` | the script stops the program for 40 seconds and lets it run again in the main menu, a loading screen, the opening scene, a level with the stick held, its pause screen and a split screen game | the game stays where it was and resumes without racing ahead. A paused level stays still. On the loading screen the test skips the checks of state and pace after waking |
 | `sleep-night` | the steady clock eight hours further on in the same places, the program not stopped (Windows counts a sleep that way) | the same |
 | `card` | the sound card gone in a level for 8 seconds and back; gone for 3 and back with six speakers; and back with two | the game goes on meanwhile, one line says that the card is gone and one that a card plays again (the first time; all are counted at the end), sounds play after it |
 
@@ -60,8 +60,8 @@ the look speed. The script restores the folder and checks where the campaign res
 | `folder-closed` | the saves' folder made read-only for the program alone, as a disk the system closed after an error | the player is told; the save from before is whole and the campaign goes on with it; then saving works again |
 | `folder-marked` | the folder and its files marked against writing, as those that came back from a backup | the runtime takes the marks off: the save and the setting are written, and the campaign goes on with the new save |
 | `folder-no-new` | the folder alone: no new file, but those there can be written | the save gets its place all the same, in the file that is there, and the campaign goes on with it |
-| `folder-full` | a small disk that is filled | the save from before is not lost; where a write failed, the player is told |
-| `signed-out` | Windows signs its user out, as when the PC is shut down: in the main menu after a level was saved and left; and in the next start, in that level. Only the Windows program is told of it | the program ends by itself, within the five seconds that Windows waits; [nothing is saved](../../window/docs/closing.md#closed-in-a-campaign-level) in the level, and the third start goes on with the save from before |
+| `folder-full` | a small disk that is filled | the campaign resumes on the same map at the previous save or later |
+| `signed-out` | Windows signs its user out, as when the PC is shut down: in the main menu after a level was saved and left; and in the next start, in that level. Only the Windows program is told of it | the program ends by itself. [Nothing is saved](../../window/docs/closing.md#closed-in-a-campaign-level) in the level, and the third start goes on with the save from before |
 | `killed-saving` | the program gone at once as a level's save is written, as the Task Manager ends a program: 0, 5 and 40 ms after the save's new file is there, in three starts | each next start goes on with the save from before or with the new one, whole, and no file of the saves is gone; the last start, left as usual, clears away what the ended ones left |
 
 A full disk need not cause a failed save. The runtime can give up its reserve or write over the existing
@@ -94,7 +94,7 @@ what can still be lost if the program ends during that write.
   output, with a card that is taken away when a file asks for it. The same file can ask it to end the
   program in the middle of a save. So the program ends itself, and nothing has to be ended from outside.
   For `signed-out` it sends the program's windows the two messages that Windows sends them, and ends what is
-  left of the program when they are answered.
+  left of the program after waiting up to five seconds for each answer.
 
 **The Windows program** needs Wine and a Wine folder of yours that has been started before. Each case gets
 one of its own, with that folder's registry copied and its drive C: linked, so that cases side by side and

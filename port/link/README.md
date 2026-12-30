@@ -86,16 +86,16 @@ Each command has `--help`.
 | `start.cpp` | the program's `main`: it calls the game's own, has the maps looked at that the game gives up, and ends the process so that the port's exit functions run and the game's static destructors do not |
 | `time_limit.c` | on Linux the end from outside: a time limit, Ctrl+C, a termination request or a hang-up ends the program through `exit`, which ends the graphics backend first where there is one |
 | `thread_start.c` | gives Linux threads, including those started by host libraries, a separate stack for reporting faults |
-| `standstill.c` | writes into the log where the game's threads are when no new picture has come for 10 seconds |
+| `standstill.c` | logs a stop after 10 seconds without a new picture and records thread positions on x86 Linux and Windows |
 | `first_start.c` | finds the player's copy of the game, a folder or a disc image, and remembers the choice |
-| `ask_player.c` | what the first start asks the player, in windows or a terminal, and shows while files are copied |
-| [disc_copy.c](disc_copy.c) | checks map headers, lengths and endings in a new image, then checks map contents against their checksums when copying |
-| `map_file.c` | what the head of a map file says: its kind, its build and the sum of its contents |
+| `ask_player.c`, `ask_player.h` | what the first start asks the player, in windows or a terminal, and shows while files are copied |
+| [disc_copy.c](disc_copy.c), `disc_copy.h` | checks map headers, lengths and endings in a new image, then checks map contents against their checksums when copying |
+| `map_file.c`, `map_file.h` | what the head of a map file says: its kind, its build and the sum of its contents |
 | `app_icon.py` | draws the program's icon, and a cog in it for the settings window: the images in the Windows programs, and the Android app's drawables with `--write` |
 | `version_resource.py` | makes the build and program details shown in the Windows file's properties |
 | `data_folder.c`, `data_fonts.c` | the look at the game's data at the start; the fonts' part of it |
 | [data_given_up.c](data_given_up.c) | `say_contents` reports a bad checksum when the game gives up on a map |
-| `data_looks.c`, `data_maps.c` | what those two looks share: the lines for the player, the look at one map |
+| `data_looks.c`, `data_looks.h`, `data_maps.c` | what those two looks share: the lines for the player, the look at one map |
 | `game_runtime.c` | on Linux the calls of the game's code that go to the PC's C library |
 | `member_tables.cpp` | the game's hand-built objects in a Linux-named link |
 | `inside.py`, `past.py`, `reach.py`, `loops.py`, `whole.py` | the checks of the objects ([what they look for](docs/checks.md)) and what is mended in their copies ([names](docs/names.md)) |
@@ -125,7 +125,7 @@ Each command has `--help`.
 | 0 | the tool check passed, or none of the link failures below was reported |
 | 1 | it stopped before it made a program: a needed tool is missing, an option cannot be used so, another link.py or its game is at work in the tag's folder, no game file compiled, or two port files define one name |
 | 2 | an option link.py does not know |
-| 3 | a port file does not compile and is left out of a link |
+| 3 | a port file failed to compile and `port-left-out.tsv` says `yes` under `fails the link` |
 | 4 | a required name is missing, or the link kept the wrong definition of a name that the port and the game both have |
 | 6 | a name inside a record cannot be joined to it |
 | 7 | a Windows program was asked for and is not made |
@@ -149,7 +149,7 @@ dialogs on a hidden Wine desktop. Only `player_folder_test.py game` needs your c
 | --- | --- | --- |
 | `python3 port/link/start_test.py` | the program's start and end: every way a run ends, two ends at once, threads' stacks, a game whose pictures stop | seconds |
 | `python3 port/link/first_start_test.py` | the search for the player's copy: whole, wrong and damaged images, every way to answer, on Linux and under Wine, there at the system's own windows too | under a minute |
-| `python3 port/link/player_folder_test.py` | the folder a player gets, by parts that can also be named and run side by side: `folders`, what is in it and what must not be; `linux` and `windows`, both start files from the double click to the game (Windows's under Wine; `--no-wine`); `shells`, `play.sh` in each shell with its settings and its log; `pc`, the check on 50 made-up PCs, each whole or without one thing; `other`, a click on the menu's entry on a system of another family. The last two need `bwrap`, and `other` flatpak's GNOME or KDE platform with its 32-bit part; without them they are left out and say so | 1 minute |
+| `python3 port/link/player_folder_test.py` | the folder a player gets, by parts that can also be named and run side by side: `folders`, what is in it and what must not be; `linux` and `windows`, both start files from the double click to the game (Windows's under Wine; `--no-wine`); `shells`, `play.sh` in each shell with its settings and its log; `pc`, the check on made-up PCs, each whole or without one thing; `other`, a click on the menu's entry on a system of another family. The last two need `bwrap`, and `other` flatpak's GNOME or KDE platform with its 32-bit part; without them they are left out and say so | 1 minute |
 | `python3 port/link/player_folder_test.py game --program FILE --data COPY` | the game itself on such PCs, each library missing in its turn, and from the menu on the other system. The one test here that needs the game's files; `--xbe FILE` where the executable is not in COPY, `--only NAME,NAME` for some | 1 minute each |
 | `python3 port/link/whole_test.py` | what a program comes to, whose definition is kept, and link.py on a made-up game: whole, with a hole, with a file that does not compile, without the network, as another game on each system, with a variable the port names wrongly, with a Windows program that cannot be made, and after a file got another name | 1 minute |
 | `python3 port/link/same_objects_test.py` | that a change leaves every game object of the matching build as it was, with `--game-too` the game build's as well, against the last commit ([A change that must change nothing](docs/checks.md#a-change-that-must-change-nothing)) | seconds; 2 minutes when a header that every file reads is another one |
@@ -159,7 +159,8 @@ dialogs on a hidden Wine desktop. Only `player_folder_test.py game` needs your c
 | `python3 port/link/library_windows_test.py` | the library's tests as Windows programs under Wine, for both C libraries | 1 minute |
 | `python3 port/link/saved_state_test.py` | the look at a saved campaign, on made-up saves of made-up programs for both systems | a second |
 | `python3 port/link/name_report_test.py` | the functions in a player's report, on made-up reports of a small program for both systems | seconds |
-| `python3 port/link/loops_test.py` | the look for loops that never end by themselves, on a small object with a loop of each kind | seconds |
+| `python3 port/link/loops_test.py` | the search for loops that never end by themselves, on a small object with a loop of each kind | seconds |
+| `python3 port/small_tests.py check_results object_readers` | `check_results_test.py` and `object_readers_test.py`: test diagnostics, object readers, loop walk and inputs to object comparisons | seconds |
 | `python3 port/link/two_programs_test.py --tag TAG` | compare the calls and instructions in the Linux and Windows objects of an existing `--windows` build. Only unoptimized builds compare call order. `--plant-only` checks the test itself without a build | seconds |
 
 `player_folder_test.py` also runs `update` by default. It tries `update.cmd` under Wine with made-up downloads.

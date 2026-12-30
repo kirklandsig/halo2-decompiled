@@ -54,7 +54,7 @@ with what to do:
 | made smaller by a program (CSO, CCI, CHD) | to turn it back into a plain image |
 | the film part of a disc alone | that a PC's own drive reads only that part, and to make the image in a way that takes the whole disc |
 | a list of files that is damaged, or leads outside | that the image is damaged |
-| another game's disc | that it is not the disc of Halo 2, and which file is not in it |
+| another game's disc, or one that lacks files | what is missing, and to choose a complete Halo 2 Xbox disc image |
 | the disc of another build of the game | which build it has, and that this program cannot load its maps |
 | that can only be read from its beginning on (a pipe, a file that is still in a cloud) | to keep the file on the PC itself |
 | a map file that is not what it was when the disc was made | its name. Every map has a sum of its contents in its head, and each is worked out again as it is copied. Played from the image, the game looks at it itself (below, "A map that is damaged inside") |

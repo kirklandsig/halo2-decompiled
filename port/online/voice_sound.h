@@ -16,8 +16,9 @@ int port_voice_sound_settings(void);
    microphone has a frame to send. Returns 0 otherwise.
    talking is the port's push-to-talk button. A file microphone speaks
    only while it is down. The host microphone ignores it.
-   mask gives the player's pitch and whisper settings (voice_codec.h).
-   NULL or two negative values leave the voice unchanged.
+   mask holds the two controls of port_voice_mask_block (voice_codec.h),
+   the resonances and the source. NULL or two times -1 leaves the voice
+   unchanged.
    Call this even when nobody speaks to keep an earpiece file running. */
 int port_voice_sound_capture(int talking, const float *mask, unsigned char *frame);
 

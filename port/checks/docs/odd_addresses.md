@@ -30,7 +30,8 @@ Nearly all are 4-byte values 2 past a multiple of 4, and they have few roots:
 - some blocks of the drawing code in the console's memory.
 
 A 32-bit ARM processor (ARMv7) allows such a read or write for one word or one half at a time. It stops at a
-floating-point load or store, at a pair of words and at several registers at once. The game's files compiled for
+floating-point load or store, at a pair of words and at several registers at once. The builds for ARM have
+`-fmax-type-align=1` against that ([the flags](../../compat/docs/arm.md#compiler-targets)). Without it the game's files compiled for
 one with clang, at three levels of optimization, stop in 42 of the 208 functions in which the run above and others
 read or write such a value:
 

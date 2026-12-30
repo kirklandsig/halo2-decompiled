@@ -4,8 +4,8 @@
    The vertex stage (graphics_program.c) gives each vertex its window
    position and the values it carries. Start with port_assemble to see
    how each kind of primitive becomes triangles. A line or point makes
-   two triangles unless the line's ends coincide after rounding down
-   to sixteenths of a pixel or the point's size is zero, negative or NaN.
+   two triangles unless the line rounds to zero width or length,
+   or the point's size is zero, negative or NaN.
 
    The depth settings tell the device (graphics_target_draw.c) which
    cut to make first. It clips at the near plane, at the eye's plane,
@@ -85,8 +85,18 @@ static inline __attribute__((always_inline)) unsigned port_write_quad(struct por
 	return 2;
 }
 
-#define PORT_LINE_WIDTH_LIMIT 4096.0f
 #define PORT_LINE_SUBPIXELS 16.0f   /* steps per pixel when placing the ends of a line */
+
+/* The game sets D3DRS_LINEWIDTH in pixels, for rain in weather_particles_render.
+   The device rounds to eighths. Limit the width before converting it to an integer. */
+static int port_line_eighths(float width)
+{
+	if (!(width > 0.0f))
+		return 8;   /* the initial one-pixel width for an unset or invalid state */
+	if (width >= 511.0f / 8.0f)
+		return 511;
+	return (int)(width * 8.0f + 0.5f);
+}
 
 /* Writes a line from a to b as two triangles into OUT and returns how many, 2 or 0. Both paths draw these same triangles, so
    the drawing backend and the software path give a line the same pixels.
@@ -103,17 +113,12 @@ static inline __attribute__((always_inline)) unsigned port_write_quad(struct por
    With these rules the sixteen lines of a picture have their pixels but for one or two in a thousand.
 
    The two corners at an end carry that end's vertex, its depth, colors, coordinates and fog, so a value changes along the line
-   alone.
-
-   The width is the line width state's float (D3DRS_LINEWIDTH). immediate_primitive_begin and immediate_primitive_end set 1.0,
-   and the weather's streaks (weather_particles_render) their tag's width. A width of zero or less, of 4096 pixels or more, or
-   NaN, which the game never sets, selects the device's initial width of one pixel. If the ends come to one place after they
-   are cut down, there is no triangle. */
+   alone. If the ends coincide after rounding or the width rounds to zero, there is no triangle. */
 static unsigned port_line_triangles(struct port_triangle *out, struct port_vertex_out const *a,
 	struct port_vertex_out const *b, float width)
 {
 	struct port_vertex_out corner[4];
-	float half = (width > 0.0f && width < PORT_LINE_WIDTH_LIMIT ? width : 1.0f) * 0.5f;
+	float const half = port_line_eighths(width) / 16.0f;
 	float dx, dy, across, down, reach;
 	int i;
 	corner[0] = *a;
@@ -125,7 +130,7 @@ static unsigned port_line_triangles(struct port_triangle *out, struct port_verte
 	}
 	dx = corner[1].x - corner[0].x;
 	dy = corner[1].y - corner[0].y;
-	if (dx == 0.0f && dy == 0.0f)
+	if (half == 0.0f || (dx == 0.0f && dy == 0.0f))
 		return 0;
 	across = fabsf(dx);
 	down = fabsf(dy);

@@ -11,8 +11,9 @@ or just lost.
 
 For an older observation, both aim and gaze need a recorded sample. An explicit prop
 reference also needs a state of at least `_prop_perceived`. Aim uses the last recorded
-path position. Gaze predicts the head position for a unit and uses the present center
-of the bounds for another object.
+path position. Gaze predicts the standing eye position for a living biped without a
+parent, shifts the head position for another unit and uses the present center of the
+bounds for another object.
 
 To aim at a point, the actor tries the active weapon's first barrel. If that fails, it aims
 straight from the origin supplied by `actor_get_aim_origin`. This can be the muzzle, the

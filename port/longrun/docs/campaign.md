@@ -29,7 +29,7 @@ check that the game made another save.
 | `WENT ON` | going on comes back to the time the profile has, on the same map, and makes a save of its own there (`game_state_load_from_profile`) |
 | `NEW LEVEL` | a new level has no save of the level before |
 
-`DIED` means the first player's unit disappeared after tick 60. It helps tell a death from a return
+`DIED` means the script lost sight of the first player's unit after tick 60. It helps tell a death from a return
 the game script requested.
 
 If the game has two checkpoints, it counts each countdown to a return that starts less than 8 seconds

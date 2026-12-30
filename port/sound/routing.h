@@ -1,6 +1,6 @@
-/* What routing.c, bus.c and environment.c share: the bins, a source on its way
-   to them, the gains it has on that way, and the calls that add a block of it
-   to a sum. */
+/* Mix bins and the paths from a source to speakers, rooms and input
+   buffers. Includes the loss through walls and the filter for each ear.
+   See sums.h for the calls that add samples to a mix. */
 #ifndef PORT_SOUND_ROUTING_H
 #define PORT_SOUND_ROUTING_H
 
@@ -43,8 +43,8 @@ static inline int buffer_receives(LPDIRECTSOUNDBUFFER b, DWORD bin)
            b->playing && !b->paused;
 }
 
-/* Whose block it is that sound_route_paths routes: a buffer's, a stream's, an
-   input buffer's or a talker's. What one does not have is NULL. */
+/* A buffer, stream, input buffer or talker supplies one block to
+   sound_route_paths. Unused pointers are NULL. */
 struct route_source {
     const struct voice_settings *voice;
     unsigned channels;
@@ -55,10 +55,20 @@ struct route_source {
     int own_samples;                /* a buffer's own: its glides begin with its first nonzero send */
 };
 
-/* What is lost on one way between a placed sound and the listener, or the
-   rooms, in one block. The LEFT of GAINS is the gain of the sound itself, the
-   RIGHT that of its low band, and both sides of STEP are the band's step. */
+/* Wall loss on the path to the listener or the rooms. GAINS holds the
+   gain for the whole signal on the left and the extra gain for its low
+   band on the right. Both sides of STEP hold the low-pass filter step. */
 struct way_loss { struct path_gain gains, step; };
+
+enum { ear_half_turn = 60 };
+/* Delays and filters IN for each ear and writes the result to OUT.
+   ANGLE counts three-degree steps from ahead (from behind for the rear
+   pair), negative to the left, up to ear_half_turn in either direction.
+   STARTING clears the history and applies ANGLE immediately. Otherwise
+   a new angle glides in over one block. Returns true if ANGLE changed
+   and STARTING is false. */
+int sound_ear_filter(struct sound_ears *ears, int angle, int starting,
+                     const struct sound_pair *in, struct sound_pair *out, unsigned frames);
 
 void sound_add_bus(LPDIRECTSOUNDBUFFER b, const struct sound_pair *direct, const struct sound_pair *room,
                    unsigned frames, const struct path_gain *gain, enum input_channel ch);

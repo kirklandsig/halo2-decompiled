@@ -80,9 +80,10 @@ and Apple Silicon Macs. Without the compiler, follow [Working](#working).
    automated agents then leave those files alone. A draft with no new work
    for five days is closed. Its work and credit stay.
 
-For ideas, see the [open files](docs/tracker/open_files.tsv),
+For ideas, see the [first-reading list](docs/tracker/open_files.tsv),
 [whole-game build](docs/RECOMPILING.md#what-is-needed-now) or
-[port](port/README.md#how-to-help). Check that a reported problem still exists.
+[port](port/README.md#how-to-help). Nearly all files on that list are finished,
+so check that a reported problem still exists.
 
 ## Working
 
@@ -111,8 +112,9 @@ requests to `main` and pushes to `main`. Pytest collects [tests/](tests/README.m
 as set in [pytest.ini](pytest.ini). Allow about a minute for pytest on Linux
 without game files. The GitHub job has a ten-minute limit. Read the skip reasons
 printed by `-rs`. GitHub checks tools, port scripts, source files and guide
-links. It skips cases that need the original game or compiler. It does no
-byte comparison and runs neither the port build nor its folder suites.
+links. It skips cases that need the original game, the original compiler or
+Python's `unicorn` package. It does no byte comparison and runs neither the
+port build nor its folder suites.
 
 | What you changed | What to check |
 | --- | --- |
@@ -156,7 +158,7 @@ The maintainers check every change against current `main` before merging.
 1. Before editing, run `python tools/check.py`. The full check in
    [Build and check](README.md#build-and-check) counts. It currently exits 1
    because a separate library function differs. Look for the final
-   `address targets in` summary and check both match counts against
+   `address targets in` summary and check all three match counts against
    [Status](README.md#status). Copy the fresh `build/report.json` to
    `build/baseline-report.json`. Keep that copy until the final comparison.
 2. After editing, run `python tools/check.py` followed by the hex addresses
@@ -175,7 +177,7 @@ The maintainers check every change against current `main` before merging.
 ## Pull requests
 
 Stage just your changes. Leave out game files and build products.
-Maintainers update match statuses in `config/functions.csv` at merge time.
+Maintainers update `config/functions.csv` at merge time.
 Replace the file and message in this example with your own.
 
 ```sh

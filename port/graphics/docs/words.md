@@ -22,9 +22,9 @@ to see how they fit together.
 | texel | one pixel of a texture |
 | fours | in a Vulkan texture, [four neighboring texels packed together](vulkan.md#the-texels-of-an-image) for one fetch. Elsewhere, four pixels or vertices at a time |
 | level of detail | which size of a texture a pixel reads. Level 0 is the full size, the others are smaller copies |
-| rho | the squared change of a texture's coordinates, in texels, from one pixel to the next: across or down, whichever is larger. The level of detail is half its logarithm to base 2, plus the stage's bias |
+| rho | the squared change of a texture's coordinates, in texels, from one pixel to the next: across or down, whichever is larger. Before the stage limits it, the level of detail is half the base-2 logarithm of rho plus the stage's bias |
 | swizzled | stored with the bits of the column and row numbers interleaved in the address |
-| kept | held ready from an earlier draw, and compared with its source before it is used again: a texture's level as rows of 32-bit texels (`graphics_kept.c`). A kept shape or pipeline is one that a file holds from run to run |
+| kept | held ready from an earlier draw, and checked against its source when the source may have changed: a texture's level as rows of 32-bit texels (`graphics_kept.c`). A kept shape or pipeline is one that a file holds from run to run |
 | the lighter way | shaders for small graphics chips: the card itself weighs, filters and blends, and its rounding may change a pixel ([more](shaders.md#the-lighter-way)) |
 | the exact way | shaders that follow the software path's arithmetic ([more](shaders.md)). Pixels can still differ at triangle edges or where [the card does the blending](vulkan.md) |
 | NaN | a float that is no number, such as 0 divided by 0. A comparison of size with one is always false, so a clamp keeps it or turns it into one of its bounds, and the clamp's comment says which |

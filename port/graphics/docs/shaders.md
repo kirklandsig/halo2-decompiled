@@ -53,15 +53,15 @@ a uniform slot of 1,024 bytes.
   A difference of one step can change an alpha test and hence the depth written.
   Each sum and product is marked as a separate step so the driver's compiler
   cannot combine two and change the last bit.
-- **A depth word is the same number on every card.** The game draws a surface
-  with its depth and lights it again where the depth is *equal*, with another
-  pixel program. A card may round a division up to two and a half last steps
+- **Later passes need the same depth.** The game lights a surface with another pixel
+  program where depth is *equal*. A card may round a division up to two and a half last steps
   off, and the light would miss in stripes. Let `p` be the 24-bit depth word
   times `PORT_DEPTH_STEP` (2 to the power -24). A floating-point depth buffer
   holds `p` exactly. A 24-bit buffer gets `p + p * PORT_DEPTH_REST`, the nearest
   float to the word divided by 16,777,215. With the
   [depth on w](picture_rules.md) the shader first needs w itself. That is one exact
-  quotient: one over the plane of 1/w at the pixel (`port_inverse`).
+  quotient, one over the plane of 1/w at the pixel (`port_inverse`). Either path can still
+  miss equal depths. [The backend](vulkan.md) can move later layers nearer.
 - **Division must round the same way on both paths.** A difference in the last
   bit can put a texture read on the other side of a texel boundary. Both paths
   work out a reciprocal once and multiply by it wherever the divisor is the
@@ -71,10 +71,10 @@ a uniform slot of 1,024 bytes.
   a known constant with two products and a sum. The triangle carries the
   reciprocal of its area. A polynomial gives the logarithm used to choose a
   texture level.
-- **Wrapping and mirroring negative texture coordinates.** Both need the remainder
-  of a coordinate divided by the texture's width or height. Vulkan leaves the
-  result of a signed remainder open for negative numbers. For a size that is a
-  power of two the shader keeps the low bits of the coordinate. For other sizes
+- **Wrapping and mirroring negative texture coordinates.** Wrapping repeats after one
+  width or height. Mirroring repeats after twice that distance. Vulkan leaves signed remainders
+  open for negative numbers. When both dimensions are powers of two below 65,536,
+  the shader can keep just the low bits of the coordinate. Otherwise
   `port_shader_remainder` turns -1 into 0, -2 into 1 and so on, then counts the
   remainder back from the last texel.
 - **The exact shader reads the corners from a buffer.** Each triangle takes
@@ -164,8 +164,8 @@ farthest depth, or take an already finished corner (`vulkan/light_numbers.h`).
 The sign bit stays clear. Equal w values or any w that fails the positive
 test give all three corners a w of 1.
 
-For depth on w the processor divides 1 by the depth word four vertices at
-a time and stores the result in z. A shader division may round
+For depth on w the processor adds any offset to the depth word, clamps it to at least 1
+and stores its reciprocal in z, four vertices at a time. A shader division may round
 differently. The vertex shader scales x and y, then multiplies x, y and
 depth by the chosen w. The products have `NoContraction` and position has
 `Invariant` so a later pass can test depth for equality. Colors, texture

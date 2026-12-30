@@ -21,9 +21,9 @@ The mixer never waits for the card.
 
 On Linux `auto` tries PulseAudio ([`pulse_play`](../pulse.c)) and then ALSA ([`alsa_play`](../alsa.c)).
 If the PulseAudio server does not finish connecting and answer the
-speaker query within a second, the port tries ALSA. If neither opens but
-a library is available, the port keeps trying both. Once one opens, the
-port retries only that output if the device goes away.
+speaker query within a second, the port tries ALSA. If neither opens, the port
+keeps trying both if either allows a retry. Once one opens,
+the port retries only that output if the device goes away.
 On Windows [`wave_play`](../output_windows.c) can have ten writes outstanding.
 Ten full writes give the system 100 ms of sound. On Android and the Mac, look for
 `play` in [aaudio.c](../android/aaudio.c) and [coreaudio.c](../../macos/sound/coreaudio.c).
@@ -75,9 +75,9 @@ The queue's thread makes the calls into the system's sound library.
 - With no sound card, with one that another program has to itself, or after a write
   that fails (a headset pulled out, a server started again), the queue looks for one
   every second. The mixer goes on, so the sound comes back where the game is by then.
-- If no suitable library is installed, or ALSA lacks the part that its default
-  device needs (a 32-bit part for a 32-bit build), the game starts in silence. With `auto` the log says
-  `sound: auto output: silence`.
+- If no output opens or allows a retry, `auto` logs `sound: auto output: silence`.
+  A missing library rules out its output. ALSA also needs the component for its
+  default device (a 32-bit part for a 32-bit build).
 - At shutdown `queue_close` allows time for the queue and the host's reserve to play,
   plus three seconds. It leaves behind a thread still in the library.
 
@@ -107,8 +107,8 @@ what is due. The thread leaves packet callbacks for `DirectSoundDoWork`, which t
 game normally calls at the start of each frame. With a wave file, no output or
 `HALO2_PORT_SOUND_TICK_MS=0`, the game's calls do all the mixing.
 
-A PC that slept, or a program that was stopped, comes back to a clock that is far
-ahead. With the clock thread running, an interval longer than two seconds is
+A stopped program can resume with the clock far ahead. On Windows the clock
+also counts system sleep. With the clock thread running, a gap over two seconds is
 skipped in full. Each sound resumes where it was. Without the thread one call
 renders a minute at most.
 

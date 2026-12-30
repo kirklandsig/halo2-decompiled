@@ -123,7 +123,7 @@ one by hand, note that `link.py` takes one compiler option at a time. Repeat `--
 port's C++ files. Repeat `--port-flag=FLAG` for the port's C files in the Linux build.
 To try a replacement for a port file, use `--source PORTFILE=FILE` for Linux or
 `--windows-source PORTFILE=FILE` for Windows. Give `PORTFILE` from the repository's root and
-use the same file extension for `FILE`.
+use the same file extension for `FILE`. The Windows build always uses the original `port/compat/msvc_runtime.c`.
 
 These options change compilation. The Linux link command in `port/linker/host_link.py` does not
 pass the sanitizer flags to the linker. A checked build also needs the handlers for the checks

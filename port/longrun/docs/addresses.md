@@ -10,10 +10,10 @@ Vulkan driver. A graphics card has its own memory; no card has been measured her
   240 on the processor and 2,048 on a card. The driver can hold more while they are in use.
   See [which pipelines are given back](../../graphics/docs/shapes.md). Free blocks between busy ones can
   keep the C library's heap large.
-- **Textures.** A texel normally takes 16 bytes on the processor. Above 384 MB the port can drop textures
-  unread for ten seconds. The upper limit for texture images is 768 MB.
+- **Textures.** A texel normally takes 16 bytes on the processor. Above 384 MB the port can drop old textures under
+  [two tests of their last use](../../graphics/docs/vulkan.md#textures). The upper limit is 768 MB.
 - **Wine's own reserve.** Under Wine, some 680 MB of addresses are set aside where the host's driver
-  cannot use them. `holds.tsv` groups inaccessible blocks under `held, not used`.
+  cannot use them. `holds.tsv` groups unnamed inaccessible blocks under `held, not used`.
 - **The rest** includes libraries and programs, the game's fixed memory and the port's large
   allocations, some 300 MB each, and the threads' stacks.
 

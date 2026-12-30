@@ -20,7 +20,7 @@ Give the screen and row **before** the press.
 `--ready` takes times in seconds and one `level mark`. It refuses times in reads or ticks.
 
 Put the script's options on the `# menus:` line. `--seconds` gives the run's time limit
-(default 300 s). `--ends` gives the expected last screen (default 0x6, the main menu).
+(default 300 s). `--ends` gives the last screen (default 0x6, the main menu) or `dashboard:REASON` for an exit.
 
 `[0x6 4/5]` means [screen 0x6](screens.md#the-screens-and-their-ids), row 4 of 5 in focus.
 Rows start at 1. Give just `[0x6]` to check the screen alone. Use `?` for an unknown number,
@@ -88,7 +88,7 @@ Look for `0 failed` in the last line. The checks include the following rules.
   For a second game keep counting from the preceding step. Do not add another `level mark`. See
   [game-split-screen-type.txt](../scripts/game-split-screen-type.txt) for a change of type
   between games.
-- **An OK dialog (8)** closes with A. In a choice dialog (7), check which row opens in focus.
+- **An OK dialog (8)** closes with A. In a choice dialog (7 or 0xf0), check which row opens in focus.
   From `[0x7 2/2]`, up and A take the first choice. B or back takes the second.
 - **Copies that play together** need a line in `GROUPS` in `suite.py`. Give each script a
   build tag and a list of network port bases, its own first. For two copies put
@@ -132,9 +132,9 @@ By default the script makes each press at its second, even if the screen is late
 - Every press is a tap, held until the game has read it once.
 - The copies of one game share a clock. It stops while any copy waits for a step, so the
   steps keep their order. The copies must play at once (`--parallel`).
-- With pictures to go by, the first step in a level waits until 5 s after its 60th frame,
-  and any step until 5 s after the last black picture. Start in a game waits for the level
-  to begin and the joining screen or a closing dialog to go away.
+- If the runner has a picture when a level begins, it counts 60 more frames, then waits 5 s. Without one it
+  goes on at once. It also waits 5 s after each black picture. Start in a game waits for the level to begin
+  and the joining screen or a closing dialog to go away. See also [kept pictures](paths.md#a-picture-of-each-screen).
 - While a [film](films.md) plays, the runner pauses the steps and their waits. It tries
   to skip the film as soon as the game allows it, which can be when a map copy finishes.
   It leaves a film alone while a `{film ...}` measurement watches it.
