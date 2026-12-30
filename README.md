@@ -132,8 +132,8 @@ files in it. These are test builds, so expect faults.
 | System | Download | How far it is |
 | --- | --- | --- |
 | Windows | the newest Windows build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases). To build it yourself: [Ubuntu in WSL](port/README.md#on-windows-from-the-source) | The most tested. Two testers have played the campaign from its first level to its end. On testers' own PCs it runs at a steady 30 pictures a second, as many as the console draws, and split screen and system link between two PCs work |
-| Mac with Apple Silicon | [Scarlet-Noble's releases](https://github.com/Scarlet-Noble/halo2-decompiled/releases) | Very early. Scarlet-Noble made the [Mac port](port/macos/README.md) and publishes its builds. It has been played past the first level on one Mac, with sound and a gamepad, and system link between two copies on one Mac works |
-| Android | the newest Android build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases) | Early. Touch controls or a gamepad. System link over Wi-Fi is new: [turn it on in the settings](port/android/docs/playing.md#system-link-in-your-wi-fi); no two phones have tried it yet. On a Retroid Pocket 6 it runs at the console's speed, on a slower phone it runs slowly. We would love to hear from yours |
+| Mac with Apple Silicon | [Scarlet-Noble's releases](https://github.com/Scarlet-Noble/halo2-decompiled/releases) | Early. Scarlet-Noble made the [Mac port](port/macos/README.md) and publishes its builds, for macOS 15 or later. The first levels have been played by hand, with sound and a gamepad, and a script has started every level. System link works between two copies on one Mac |
+| Android | the newest Android build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases) | Plays well. A tester has finished the campaign on an inexpensive phone (moto g13). A Pixel 11 Pro and a Retroid Pocket 6 hold the console's 30 pictures a second; the moto g13 comes close to it with two [settings for slow phones](port/android/docs/playing.md#what-to-try-on-a-slow-phone). Touch buttons that you can move and resize, gamepads, or aiming by tilting the phone. [System link over Wi-Fi](port/android/docs/playing.md#system-link-in-your-wi-fi) is the newest part: turn it on in the settings and tell us how it went, no two phones have tried it yet |
 | Linux | build it yourself on a 64-bit x86 PC: [On Linux](port/README.md#on-linux) has the commands | What the port is developed on |
 
 Each release page says what the build needs and how to start it, and
@@ -259,7 +259,7 @@ Matching is done. What goes on is making it all easy to read, and the port:
 | --- | --- |
 | The game's source, easy to read | Review and corrections are complete for 3,751 of 3,762 files. The [marks table](docs/TRACKER.md#how-a-file-is-marked) covers 3,751 files. Of those, 3,374 (90%) earned full marks from the first reader. The average was 4.81 out of 5. |
 | The port's code, easy to read | Review and corrections are complete for 2,115 of 2,119 files: two strict readers went through each, and every remark that holds is mended. The other four wait for the contributor who looks after that part. The [tracker](docs/TRACKER.md#how-a-file-is-marked) also has the marks from before the corrections. |
-| The port, playable | Campaign, split screen and map packs on Windows, Linux, Android and the Mac. System link works on Windows and Linux. Testers tried two copies on one Mac. On Android it is new, off at the start, and untried between real phones. [What works where](docs/TRACKER.md#the-port) |
+| The port, playable | The campaign has been played to its end on Windows and on Android. Split screen and map packs work on Windows, Linux, Android and the Mac. System link works on Windows and Linux, and between two copies on one Mac. On Android it is in too, off at the start, and waits for its first two real phones. [What works where](docs/TRACKER.md#the-port) |
 
 **Full marks is a high bar:** a strict reader who has never seen the project
 would not change a single thing in the file. The percentage says how many files
@@ -346,13 +346,14 @@ So the work runs in stages:
    callee's calling convention so its callers match, and the pitfalls (aligned
    locals, link order), is collected in
    [docs/DECOMPILING.md](docs/DECOMPILING.md).
-4. **Readability (in progress).** Functions, types, variables and source
+4. **Readability (nearly done).** Functions, types, variables and source
    files have names from what the code does, and most functions a line that
    says it. [docs/READING_THE_SOURCE.md](docs/READING_THE_SOURCE.md) is the
    way in. [Guides and notes by subject](docs/README.md) link game behaviour
    to the source. [docs/RENAMES.tsv](docs/RENAMES.tsv) has the old names. The
    fields of the game's records have names, too, where the code shows what they
-   hold. [The tracker](docs/TRACKER.md) says which files are still open. None of
+   hold. Two strict readers have gone through 3,751 of the 3,762 files, and what
+   they found is mended; [the tracker](docs/TRACKER.md) has the numbers. None of
    this changes a byte of the build.
 5. **The physics library (done).** It was decompiled the same way, and all
    1,436 of its functions match. It was a prebuilt library compiled without
@@ -368,9 +369,9 @@ So the work runs in stages:
    graphics through Vulkan or the processor, sound, music, films, gamepads,
    saves, split screen and system link. Testers play it on their own PCs
    ([#2316](https://github.com/kirklandsig/halo2-decompiled/issues/2316)), and
-   what they find is mended here. It also runs on Macs with Apple Silicon, by
-   [Scarlet-Noble](https://github.com/Scarlet-Noble), and there is a first
-   app for Android; both are new.
+   what they find is mended here. The [Android app](port/android/README.md) has
+   carried a tester through the whole campaign. On Macs with Apple Silicon the
+   port is by [Scarlet-Noble](https://github.com/Scarlet-Noble), and early.
 
 ## Build and check
 
@@ -456,9 +457,9 @@ who don't.
 | | Where we are | What is left |
 | --- | --- | --- |
 | Matching | done: every function of the game and of the physics library, and the library code [in its own project](https://github.com/andrewnakas/halo2-xbox-libs) | nothing |
-| Readable source | [most files](docs/TRACKER.md#the-games-source) have full marks | the [open files](docs/tracker/open_files.tsv): names, comments, numbers without a meaning |
-| Readable port | [the longer road](docs/TRACKER.md#the-port): it began later | long functions, things written twice, numbers without a meaning |
-| The port itself | playable on four systems | network play tried on Android and the Mac, slow phones, untried hardware, a comparison with a real console |
+| Readable source | 3,751 of 3,762 files [are finished](docs/TRACKER.md#when-a-file-is-finished) | fresh eyes: whatever still stops you. [The first reader's list](docs/tracker/open_files.tsv) shows where to look first |
+| Readable port | 2,115 of 2,119 files [are finished](docs/TRACKER.md#when-a-file-is-finished) | the same, and new code as it comes in |
+| The port itself | playable on four systems | system link on Android between real phones, and on two Macs; slow phones; untried hardware; a comparison with a real console |
 | The whole-game build | links and is measured | [5 functions and one starting value](docs/RECOMPILING.md#what-is-needed-now) |
 
 **Pick what fits you:**
@@ -466,7 +467,7 @@ who don't.
 | You have | You can |
 | --- | --- |
 | a PC, phone or Mac, and your copy of the game | [play a test build](#play-it) and tell [the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316) how it ran, or [open a report](https://github.com/kirklandsig/halo2-decompiled/issues/new?template=port-test.yml). Unusual gamepads, headsets, Linux graphics cards and slow phones help most |
-| an original Xbox and the game | compare it with the port side by side, in picture and sound. Nobody has done that yet |
+| an original Xbox and the game | compare it with the port side by side, in picture and sound. Testers have done it for single places, and each time it settled a question. Nobody has done it for a whole level yet |
 | ten minutes and curiosity | open any file and read it. If something stops you, open an issue with the file and the line. That is a real contribution |
 | some C, C++, Python or Java | make a file clearer: the source, or [the port](port/README.md#how-to-help) and its tests |
 | experience with networks, graphics or phones | take a part of the port: [what is not done](port/README.md#what-is-not-done) |
@@ -478,8 +479,9 @@ and try a small test. That needs none of the game's files.
 
 **To make a file clearer:**
 
-1. Pick one from [the list of open files](docs/tracker/open_files.tsv). Some entries say
-   what stopped the reader. Check whether the problem remains.
+1. Open any file that you are curious about, or pick one from [the list of files that stopped
+   the first reader](docs/tracker/open_files.tsv). Those remarks are worked in by now, so look
+   for what still stops you.
 2. [Make a branch in your fork](CONTRIBUTING.md#say-what-you-are-working-on). Open a draft pull
    request that names the file as soon as you have pushed your first change, so that nobody else
    takes it. Our automated lanes leave it alone then.
@@ -501,26 +503,27 @@ Questions are welcome as issues or in the
 ## The community
 
 Thank you to everyone who took part. This is their work as much as anyone's. The
-table counts merged pull requests on 2026-12-24; the list below it says what
+table counts merged pull requests on 2026-12-30; the list below it says what
 each person did. Issues, analysis, reports, testing and unmerged work count too,
 and are listed after it.
 
 | Contributor | Merged pull requests | Work |
 | --- | ---: | --- |
-| [@andrewnakas](https://github.com/andrewnakas) | 380 | the hardest functions of the game and the physics library, the compiler's rules, tools |
+| [@andrewnakas](https://github.com/andrewnakas) | 382 | the hardest functions of the game and the physics library, the compiler's rules, tools |
 | [@coldspear](https://github.com/coldspear) | 243 | matches across the game, tooling, analysis, the whole-game build |
 | [@NiceLikeTryce](https://github.com/NiceLikeTryce) | 51 | the whole-game build's tables and links, rendering, tests |
 | [@BirchWoodGod](https://github.com/BirchWoodGod) | 46 | matched ranges all over the game, network analysis |
 | [@Banshee64](https://github.com/Banshee64) | 36 | the first recovered systems, from input to vehicles |
 | [@ccgman123](https://github.com/ccgman123) | 36 | matches, careful near-miss notes, permuter and search tools |
 | [@marioag0412](https://github.com/marioag0412) | 33 | matches and score cuts across the game, render-state analysis |
+| [Scarlet-Noble](https://github.com/Scarlet-Noble) | 32 | the port for Macs, the whole-game build's classes and globals, tools |
 | [@Roasted-Codes](https://github.com/Roasted-Codes) | 31 | the physics library, sign-in and session code, the whole-game build |
-| [Scarlet-Noble](https://github.com/Scarlet-Noble) | 18 | the port for Macs, the whole-game build's classes and globals, tools |
+| [@ultragi-st](https://github.com/ultragi-st) | 27 | matches and big score cuts across the game, the tests on Windows |
 | [@alosec](https://github.com/alosec) | 16 | behaviour fixes checked against retail, a macOS port |
 | [@averycpawelek](https://github.com/averycpawelek) | 16 | the physics library, unit code |
 | [@BrassMonkey71](https://github.com/BrassMonkey71) | 16 | unit, biped and AI code |
-| [@ultragi-st](https://github.com/ultragi-st) | 16 | matches and big score cuts across the game |
 | [DigitalEpidemic](https://github.com/DigitalEpidemic) | 7 | matches, macOS support, faster checks |
+| [allnewmike](https://github.com/allnewmike) | 4 | the window for the port's settings, the picture on Intel's graphics |
 | [@RWayne93](https://github.com/RWayne93) | 3 | online messages, the creature death timer |
 | [@kierzo89](https://github.com/kierzo89) | 2 | differential tests |
 | [@mjshfrvstj-sys](https://github.com/mjshfrvstj-sys) | 2 | continuous integration, disc-image tests |
@@ -685,6 +688,12 @@ maintainers' lanes.
   which compares two saved full-check reports by retail address (#2145), and
   safe parallel compilation in `check.py`, which makes every full check faster
   (#2199).
+- [allnewmike](https://github.com/allnewmike): the window for the port's
+  settings on Windows, `halo2-settings.exe` (#2572, #2578), and its pages of keys
+  (#2584). They also found black blocks in the picture on an Intel Arc chip
+  (#2536), with a video and a log, wrote the way that later layers of a surface
+  are drawn on Intel's cards (#2569), and try switches with us to find the rest
+  of the cause.
 
 People who took part without a merged pull request of their own:
 
@@ -731,7 +740,7 @@ People who took part without a merged pull request of their own:
 - [rockman6554](https://github.com/rockman6554): found the phones on which the
   Android app cannot start yet (#2512), with the list of memory that shows why.
 - [michaelmouton](https://github.com/michaelmouton): the first two levels on a
-  laptop chip (Iris Xe), and a clear list of wishes for Windows
+  laptop chip (Iris Xe), and a clear list of wishes for Windows (#2519).
 - [firenova1283](https://github.com/firenova1283): found that an empty battle
   rifle reloads late while one goes on pulling the trigger (#2524). Their two
   videos helped to show that the port does this just as the original does.
@@ -742,11 +751,24 @@ People who took part without a merged pull request of their own:
 - [geminisaipro2000-alt](https://github.com/geminisaipro2000-alt): had no touch
   buttons at all on a POCO F6 (#2529). Their report led us to two faults that
   could hide them.
-- [allnewmike](https://github.com/allnewmike): wrote the window for the settings,
-  `halo2-settings.exe` (#2572, #2578). They also found black blocks in the
-  picture on an Intel Arc chip (#2536), with a video and a log, wrote the way
-  that later layers of a surface are drawn on Intel's cards (#2569), and try
-  switches with us to find the rest of the cause.
+- [OpenRift412](https://github.com/OpenRift412): the tester with the most reports.
+  They asked for keys of one's own choice (#2372), for aiming with the mouse
+  (#2360, #2560) with a speed of its own while zoomed in (#2574), for an easier
+  start (#2369), an update from within the folder (#2516) and a program for the
+  settings (#2558). All of these are in. They compared the water of two
+  multiplayer maps with a real console (#2581, #2582), reported that the game hung for
+  some seconds after a skipped film (#2579), and found that map packs hid a map of the disc
+  (#2587).
+- [zgamesgen-svg](https://github.com/zgamesgen-svg): asked for a sharper picture on
+  Android (#2568). They play on a Red Magic 11 Pro, where the console's 30 pictures a
+  second are "more than fine".
+- [hilderzelada77-cloud](https://github.com/hilderzelada77-cloud): asked for a
+  choice of language on Android (#2556), which the app has now.
+- [JeffEkisde](https://github.com/JeffEkisde): told us that no system link
+  game could be made on Android (#2571), which led to the switch for it in build 26.
+- [zay448345045](https://github.com/zay448345045): said how much the
+  console's library code would help those who bring the game to other systems (#2496).
+  It is matched in a project of its own today.
 - [polyzitas](https://github.com/polyzitas): asked for touch buttons that a player
   can move and resize (#2548). The app has a page for that now.
 

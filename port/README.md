@@ -27,14 +27,14 @@ what it leaves out, under the terms of the [LICENSE](../LICENSE).
 | | |
 | --- | --- |
 | The menus | all of them, with profiles, settings, game types and lobbies |
-| The campaign | fifteen levels with scenes and saves, alone or in split screen for two. Two testers have played it from the first level to its end |
+| The campaign | fifteen levels with scenes and saves, alone or in split screen for two. Two testers have played it from the first level to its end on Windows, and one on Android |
 | Split screen | up to four players on one PC, a gamepad each, or the keyboard for one of them. A shared campaign keeps [progress between levels](docs/saves.md), but no checkpoint within a level |
 | System link | up to 16 players on PCs of one network, Linux and Windows mixed ([how](online/docs/playing_together.md)) |
 | Map packs you own | the game's own feature for downloaded maps ([how](docs/map_packs.md)) |
 | Sound, music, films | stereo or six speakers. [Music](sound/docs/music.md) and films need decoders. The Windows and Android downloads include the film decoder |
 | Linux and Windows | both programs are built on Linux from the same source |
-| [Mac](macos/README.md) | Apple Silicon, built on a Mac. Early; system link tried on one Mac only |
-| [Android](android/README.md) | 64-bit ARM, touch or gamepads, and aiming by tilting the phone if you like. Early. [System Link on local Wi-Fi](android/docs/playing.md#system-link-in-your-wi-fi) starts off |
+| [Mac](macos/README.md) | Apple Silicon, built on a Mac. Early: the first levels played by hand, system link tried on one Mac |
+| [Android](android/README.md) | 64-bit ARM, touch or gamepads, and aiming by tilting the phone if you like. A tester has finished the campaign on an inexpensive phone, and faster ones hold 30 pictures a second. [System Link on local Wi-Fi](android/docs/playing.md#system-link-in-your-wi-fi) starts off |
 | The online service | not there: nobody signs in, no matchmaking, no friends |
 
 People play it on Windows 10 and 11 with cards of two makers, at a steady 30 pictures a second. The port's own tests run
