@@ -1,5 +1,10 @@
 """Test tools/check.py with synthetic machine code, linker maps and builds.
 
+Start with run for byte, address field and jump table comparisons.
+The command-line tests at run_main cover jobs, --no-build and offline
+--scores output. Start at fake_tree for reduced builds and at caveat_images
+for warnings about differences from a full build.
+
 Run pytest tests/test_check.py from the repository root. Tests that check
 address targets also read config/globals.csv.
 """
@@ -13,7 +18,7 @@ import reduced
 from check import (check_function, check_unique_markers, compare, difference_score, parse_addresses,
                    relative_ok, write_report)
 from check_targets import masked_offsets
-from image_samples import HI, LO, JUMP_TABLE_FIELDS, _jump_table_function, image, call
+from image_samples import HI, LO, JUMP_TABLE_FIELDS, jump_table_function, image, call
 from standins import Marked, standin_names
 from xbe import Section
 
@@ -80,7 +85,7 @@ def test_disjoint_field_is_ignored():
     assert run(bytes.fromhex('c3'), 0x401000, bytes.fromhex('c3'), relative={0x400ff0})[1] is None
 
 
-def test_failed_relative_field_checked_even_when_bytes_equal():
+def test_failed_relative_field_is_not_masked():
     # The opcodes match. Our jump leaves the function and retail's jumps back to its start.
     jump_self = bytes.fromhex('e9' 'fbffffff' 'c3')
     jump_out = bytes.fromhex('e9' '10000000' 'c3')
@@ -134,18 +139,11 @@ def test_field_beyond_retail_length_is_not_masked(opcode, fixups):
 
 
 def test_jump_table_entries_must_map_to_the_same_offsets():
-    def func(base, order):
-        """Build a jump table whose entries point to base plus each case offset in order."""
-        # The jmp [eax*4+table] holds the table address at +3. The cases start at +7, +8 and +9.
-        body = bytes.fromhex('ff2485' + (base + 12).to_bytes(4, 'little').hex() + '90' '90' 'c3')
-        # Two nops put the three four-byte entries at +12, +16 and +20.
-        return body + bytes.fromhex('9090') + b''.join((base + o).to_bytes(4, 'little') for o in order)
-    ours = func(0x401000, (7, 8, 9))
-    fields = {0x401000 + 12, 0x401000 + 16, 0x401000 + 20, 0x401000 + 3}
-    same = func(0x1000, (7, 8, 9))
-    assert run(ours, 0x401000, same, absolute=fields)[:2] == ('matched', None)
-    swapped = func(0x1000, (7, 9, 8))
-    assert run(ours, 0x401000, swapped, absolute=fields)[1] == 16
+    ours = jump_table_function(0x401000, (7, 8, 9))
+    same = jump_table_function(0x1000, (7, 8, 9))
+    assert run(ours, 0x401000, same, absolute=JUMP_TABLE_FIELDS)[:2] == ('matched', None)
+    swapped = jump_table_function(0x1000, (7, 9, 8))
+    assert run(ours, 0x401000, swapped, absolute=JUMP_TABLE_FIELDS)[1] == 16
 
 
 def _differing_lines(lines):
@@ -157,8 +155,8 @@ def _differing_lines(lines):
 def test_jump_table_entries_that_differ_only_by_layout_do_not_count():
     # the entries hold different addresses (the functions sit at different places) but the same offsets; only
     # the changed case body differs, and the table is compared as dwords, not decoded as instructions
-    ours = _jump_table_function(0x401000, (7, 8, 9))
-    theirs = _jump_table_function(0x1000, (7, 8, 9), case=b'\x91')
+    ours = jump_table_function(0x401000, (7, 8, 9))
+    theirs = jump_table_function(0x1000, (7, 8, 9), case=b'\x91')
     status, first, lines, _ = run(ours, 0x401000, theirs, absolute=JUMP_TABLE_FIELDS)
     assert first == 7 and status == 'near'
     assert _differing_lines(lines) == [('nop', 'xchg ecx, eax')]
@@ -166,8 +164,8 @@ def test_jump_table_entries_that_differ_only_by_layout_do_not_count():
 
 
 def test_jump_table_entries_that_differ_count_once_each():
-    ours = _jump_table_function(0x401000, (7, 8, 9))
-    theirs = _jump_table_function(0x1000, (7, 9, 8), case=b'\x91')
+    ours = jump_table_function(0x401000, (7, 8, 9))
+    theirs = jump_table_function(0x1000, (7, 9, 8), case=b'\x91')
     status, first, lines, _ = run(ours, 0x401000, theirs, absolute=JUMP_TABLE_FIELDS)
     assert first == 7 and status == 'todo'
     assert _differing_lines(lines) == [('nop', 'xchg ecx, eax'), ('dd 0x401008', 'dd 0x1009'),
@@ -175,8 +173,7 @@ def test_jump_table_entries_that_differ_count_once_each():
 
 
 def _shifted_jump_table_function(base):
-    """_jump_table_function's code with two more bytes of fill, so its table sits at offset 14, where it does
-    not line up with a table at offset 12."""
+    """Add two fill bytes to jump_table_function so the tables at offsets 14 and 12 do not line up."""
     body = bytes.fromhex('ff2485') + (base + 14).to_bytes(4, 'little') + bytes.fromhex('90' '90' 'c3' '90909090')
     return body + b''.join((base + o).to_bytes(4, 'little') for o in (7, 8, 9))
 
@@ -184,7 +181,7 @@ def _shifted_jump_table_function(base):
 def test_a_jump_table_that_does_not_line_up_scores_the_same_wherever_the_function_sits():
     # retail's table sits elsewhere, so ours is decoded as instructions; its entries are rebased to retail's
     # address first, so the count does not depend on where the link placed our function
-    theirs = _jump_table_function(0x1000, (7, 8, 9))
+    theirs = jump_table_function(0x1000, (7, 8, 9))
     counts = set()
     for base in (0x401000, 0x40a7c3):
         status, first, lines, _ = run(_shifted_jump_table_function(base), base, theirs,
@@ -203,6 +200,59 @@ def test_call_elsewhere_inside_retail_is_a_difference():
     ours = bytes.fromhex('e8' 'fbffffff' 'c3')
     theirs = bytes.fromhex('e8' '00000000' 'c3')    # calls its own ret
     assert run(ours, 0x401000, theirs, relative={0x401001})[1] == 1
+
+
+def test_loop_call_to_a_forwarder_is_a_difference_even_with_identical_displacement():
+    """Check that calling a forwarder fails the target check even when the call bytes match.
+
+    Retail's lookup and our forwarder both lie 0x1000 bytes past the start of walk.
+    """
+    linkmap = """ Preferred load address is 00400000
+ 0001:00000000 00001100H .text                   CODE
+ 0002:00000000 00000004H .data                   DATA
+ 0001:00000000       _walk                      00401000 f   a.obj
+ 0001:00000040       _advance                   00401040 f   a.obj
+ 0001:00000060       _lookup                    00401060 f   a.obj
+ 0001:00000080       _select                    00401080 f   a.obj
+ 0001:00001000       _forward                   00402000 f   b.obj
+ 0002:00000000       _g_4e0300                  00403000     a.obj
+FIXUPS: 100a 9 9 fe5
+"""
+
+    def loop(base, field, advance, lookup, select):
+        """Encode walk at base with one global address and three call targets.
+
+        The calls start at offsets 9, 18 and 27. Each displacement starts
+        one byte later, so a wrong lookup first differs at offset 19.
+        """
+        return (b'\xa1' + field.to_bytes(4, 'little') + bytes.fromhex('85 c0 74 17')  # guard / done
+                + call(base + 9, advance) + bytes.fromhex('85 c0 74 0e')             # exhausted / done
+                + call(base + 18, lookup) + bytes.fromhex('85 c0 74 ee')            # miss / advance
+                + call(base + 27, select) + b'\xc3')
+
+    retail_code = loop(0x1000, 0x4e0300, 0x1800, 0x2000, 0x2800)
+
+    class LoopRetail(FieldRetail):
+        base = 0x1000
+
+        def read(self, va, size):
+            assert (va, size) == (0x1000, len(retail_code))
+            return retail_code
+
+    retail = LoopRetail()
+    markers = [Marked('src/a.cpp', va, name, 'void', []) for va, name in
+               [(0x1000, 'walk'), (0x1800, 'advance'), (0x2000, 'lookup'), (0x2800, 'select')]]
+    for lookup, status, first, score in [(0x401060, 'matched', None, 0), (0x402000, 'near', 19, 1)]:
+        code = loop(0x401000, 0x403000, 0x401040, lookup, 0x401080)
+        if lookup == 0x402000:
+            assert code[18:23] == retail_code[18:23]
+        ours = image(linkmap, {0x401000: code, 0x402000: call(0x402000, 0x401060) + b'\xc3'}, {0x401001})
+        identity = check.Identity(ours.linkmap, {}, markers)
+        targets = check.Targets(identity, ours.image, retail)
+        entry, _ = check.check_one(markers[0], {'size': len(code)}, ours, retail, identity, None, targets)
+        check.settle_statuses({'00001000': entry})
+        assert (entry['status'], entry['first_difference'], entry['score']) == (status, first, score)
+        assert entry['targets']['verified'] == 4 - score and entry['targets']['differs'] == score
 
 
 def test_parse_addresses_rejects_non_hex():
@@ -303,6 +353,45 @@ def test_fast_reads_addresses_from_a_file_and_skips_the_full_build(monkeypatch, 
         run_main(monkeypatch, '--fast', f'@{tmp_path / "list.txt"}')
     assert e.value.code == 0
     assert seen == dict(wanted={0x1000, 0x2000}, retail='retail', jobs=expected_jobs)
+
+
+def test_an_interrupted_full_link_cannot_supply_either_checker(tmp_path, monkeypatch):
+    folder = tmp_path / 'build'
+    folder.mkdir()
+    for name in ('halo2.map', 'halo2.exe', 'halo2.exe.building'):
+        (folder / name).touch()
+    monkeypatch.setattr(check, 'ROOT', str(tmp_path))
+    monkeypatch.setattr(check, 'retail_xbe_path', lambda: __file__)
+    monkeypatch.setattr(check, 'check_retail', lambda path: None)
+    with pytest.raises(SystemExit, match='full link incomplete'):
+        run_main(monkeypatch, '--no-build')
+    assert check.reduced.FullBuild.load(str(tmp_path)) is None
+
+
+def test_scores_still_reads_the_report_without_building(monkeypatch):
+    paths = []
+    monkeypatch.setattr(check, 'print_scores', lambda path: paths.append(path) or 0)
+    monkeypatch.setattr(check, 'retail_xbe_path', lambda: pytest.fail('scores requested the retail image'))
+    with pytest.raises(SystemExit) as exit_status:
+        run_main(monkeypatch, '--scores', '--no-build', '--jobs', '4')
+    assert exit_status.value.code == 0
+    assert paths == [os.path.join(check.ROOT, 'build', 'report.json')]
+
+
+def test_scores_dispatch_and_fast_abbreviation(tmp_path, monkeypatch, capsys):
+    # --scores exits before --fast checks for addresses. The abbreviation --fa alone reaches that check.
+    monkeypatch.setattr(check, 'ROOT', str(tmp_path))
+    (tmp_path / 'build').mkdir()
+    row = dict(status='todo', ours=8, size=8, first_difference=None, score=None, source='src/a.cpp')
+    (tmp_path / 'build/report.json').write_text(json.dumps({'10': row}), encoding='utf-8')
+    with pytest.raises(SystemExit) as scores:
+        run_main(monkeypatch, '--scores', '--fast')
+    assert scores.value.code == 0
+    assert capsys.readouterr().out == 'va,score,size,ours,status,source\n10,,8,8,todo,src/a.cpp\n'
+    with pytest.raises(SystemExit) as abbreviated:
+        run_main(monkeypatch, '--fa')
+    assert abbreviated.value.code == 2
+    assert '--fast checks the functions it is given' in capsys.readouterr().err
 
 
 # ------------------------------------------------------------ a fake tree
@@ -465,59 +554,6 @@ FIXUPS: 1001 5
 '''
 
 
-def test_loop_call_to_a_forwarder_is_a_difference_even_with_identical_displacement():
-    """Retail's lookup and our forwarder both lie 0x1000 bytes past the
-    start of walk. Calling the forwarder gives the same displacement as
-    retail's call but reaches the wrong function.
-    """
-    linkmap = """ Preferred load address is 00400000
- 0001:00000000 00001100H .text                   CODE
- 0002:00000000 00000004H .data                   DATA
- 0001:00000000       _walk                      00401000 f   a.obj
- 0001:00000040       _advance                   00401040 f   a.obj
- 0001:00000060       _lookup                    00401060 f   a.obj
- 0001:00000080       _select                    00401080 f   a.obj
- 0001:00001000       _forward                   00402000 f   b.obj
- 0002:00000000       _g_4e0300                  00403000     a.obj
-FIXUPS: 100a 9 9 fe5
-"""
-
-    def loop(base, field, advance, lookup, select):
-        """Encode walk at base with one global address and three call targets.
-
-        The calls start at offsets 9, 18 and 27. Each displacement starts
-        one byte later, so a wrong lookup first differs at offset 19.
-        """
-        return (b'\xa1' + field.to_bytes(4, 'little') + bytes.fromhex('85 c0 74 17')  # guard / done
-                + call(base + 9, advance) + bytes.fromhex('85 c0 74 0e')             # exhausted / done
-                + call(base + 18, lookup) + bytes.fromhex('85 c0 74 ee')            # miss / advance
-                + call(base + 27, select) + b'\xc3')
-
-    retail_code = loop(0x1000, 0x4e0300, 0x1800, 0x2000, 0x2800)
-
-    class LoopRetail(FieldRetail):
-        base = 0x1000
-
-        def read(self, va, size):
-            assert (va, size) == (0x1000, len(retail_code))
-            return retail_code
-
-    retail = LoopRetail()
-    markers = [Marked('src/a.cpp', va, name, 'void', []) for va, name in
-               [(0x1000, 'walk'), (0x1800, 'advance'), (0x2000, 'lookup'), (0x2800, 'select')]]
-    for lookup, status, first, score in [(0x401060, 'matched', None, 0), (0x402000, 'near', 19, 1)]:
-        code = loop(0x401000, 0x403000, 0x401040, lookup, 0x401080)
-        if lookup == 0x402000:
-            assert code[18:23] == retail_code[18:23]
-        ours = image(linkmap, {0x401000: code, 0x402000: call(0x402000, 0x401060) + b'\xc3'}, {0x401001})
-        identity = check.Identity(ours.linkmap, {}, markers)
-        targets = check.Targets(identity, ours.image, retail)
-        entry, _ = check.check_one(markers[0], {'size': len(code)}, ours, retail, identity, None, targets)
-        check.settle_statuses({'00001000': entry})
-        assert (entry['status'], entry['first_difference'], entry['score']) == (status, first, score)
-        assert entry['targets']['verified'] == 4 - score and entry['targets']['differs'] == score
-
-
 def caveat_images(callee_in_full=b'\x33\xc0\xc3'):
     """Return the reduced and full images. Both contain a call from target
     to callee. In the reduced image an extra call and a global reference
@@ -541,7 +577,7 @@ def full_build(full, built, obj_dir):
     return reduced.FullBuild(full.linkmap, full.image, built, str(obj_dir))
 
 
-def test_caveats_name_what_the_reduced_image_leaves_out(tmp_path):
+def test_caveats_name_what_the_reduced_image_leaves_out():
     ours, _ = caveat_images()
     target = ours.linkmap.find('target')[0]
     assert check.fast_caveats(ours, target, None, FakeIdentity()) == [
@@ -569,26 +605,3 @@ def test_caveats_compare_unchanged_code_with_the_last_full_build(tmp_path):
     # Give the callee identical bytes in both images. Only its caveat disappears.
     ours, full = caveat_images(callee_in_full=b'\x31\xc0\xc3')
     assert len(check.fast_caveats(ours, target, full_build(full, 2000, tmp_path), FakeIdentity())) == 2
-
-
-def test_an_interrupted_full_link_cannot_supply_either_checker(tmp_path, monkeypatch):
-    folder = tmp_path / 'build'
-    folder.mkdir()
-    for name in ('halo2.map', 'halo2.exe', 'halo2.exe.building'):
-        (folder / name).touch()
-    monkeypatch.setattr(check, 'ROOT', str(tmp_path))
-    monkeypatch.setattr(check, 'retail_xbe_path', lambda: __file__)
-    monkeypatch.setattr(check, 'check_retail', lambda path: None)
-    with pytest.raises(SystemExit, match='full link incomplete'):
-        run_main(monkeypatch, '--no-build')
-    assert check.reduced.FullBuild.load(str(tmp_path)) is None
-
-
-def test_scores_still_reads_the_report_without_building(monkeypatch):
-    paths = []
-    monkeypatch.setattr(check, 'print_scores', lambda path: paths.append(path) or 0)
-    monkeypatch.setattr(check, 'retail_xbe_path', lambda: pytest.fail('scores requested the retail image'))
-    with pytest.raises(SystemExit) as exit_status:
-        run_main(monkeypatch, '--scores', '--no-build', '--jobs', '4')
-    assert exit_status.value.code == 0
-    assert paths == [os.path.join(check.ROOT, 'build', 'report.json')]

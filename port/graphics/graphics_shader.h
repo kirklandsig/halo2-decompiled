@@ -108,9 +108,9 @@ struct port_shader_key
 	   already */
 	DWORD signs;
 	/* 1 selects the lighter shader (graphics_shader_light.c).
-	   For a draw that uses depth, depth is 1 when the draw uses z and the buffer holds reciprocal w,
-	   or the draw uses w and the buffer holds z. The shader then writes the converted depth
-	   (port_vulkan_depth_over). Otherwise depth is 0.
+	   When the draw and the buffer use different encodings, depth names the one to write:
+	   1 converts reciprocal w to a fraction, 2 converts a fraction to reciprocal w (port_vulkan_depth_over).
+	   Otherwise depth is 0 and the card tests the interpolated value directly.
 	   fixed gives the stage's image kind when the card samples it. When the shader reads the texels
 	   itself, fixed holds PORT_FIXED_SET and the other sampling settings.
 	   blend, depth_read and first_lane are 0. */

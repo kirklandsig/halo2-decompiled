@@ -7,9 +7,11 @@
      the call, just as the console's device takes those words at the call.
      For data the device reads only when it draws, the queue keeps the game's
      addresses and copies changed pieces before each draw, as described below.
+   - Swap closes the queue with a present. The game paces the picture
+     and can run its next tick before taking the device back.
    - It is a question the queue's side can answer: a state read back, a count of pixels that is there.
    - It has to find the device's work done: the game asks for memory it is about to write, creates,
-     releases, locks, or shows the picture (graphics_calls_after.c). The queue is emptied first, and the
+     releases or locks (graphics_calls_after.c). The queue is emptied first, and the
      device is then the game's thread's, as without the second thread.
 
    Start at port_call_room for an ordinary call and port_draw_call_room for a draw.
@@ -226,6 +228,11 @@ static void port_calls_give(void)
 	port_graphics.stipple = port_piece_copy(PORT_PIECE_PATTERN, port_graphics.stipple);
 	for (i = 0; i < port_graphics.stream_count; i++)
 		port_calls_stream(i, port_graphics.streams[i]);
+	if (port_second_mode() == PORT_SECOND_CHECK)
+	{
+		port_calls_check_target(port_game_piece_addresses[PORT_PIECE_TARGET]);
+		port_calls_check_target(port_game_piece_addresses[PORT_PIECE_DEPTH]);
+	}
 	port_calls_away = 1;
 	/* no control words are like this, so port_calls_round sends the real ones */
 	memset(port_rounding_sent, 0xff, sizeof(port_rounding_sent));
@@ -262,6 +269,18 @@ void port_calls_finish(void)
 				(DWORD)PORT_STORE(port_game_piece_addresses[PORT_PIECE_STREAM + i]);
 	if (port_second_mode() == PORT_SECOND_CHECK)
 		port_calls_check_done();
+	if (!port_calls_open)
+		port_swap_finish(1);
+}
+
+/* The poll immediately after bink_render_movie_quad can return the loan
+   before Swap. Keep the whole film picture on the game's thread.
+   Tests that omit the runtime have no film player. */
+extern int port_gamepad_film_shown(void) __attribute__((weak));
+
+static int port_calls_film(void)
+{
+	return port_gamepad_film_shown && port_gamepad_film_shown();
 }
 
 /* Records the game's drawing thread and decides whether it can queue calls
@@ -273,7 +292,8 @@ void port_calls_finish(void)
 static void port_calls_begin(void)
 {
 	port_calls_thread = port_this_thread();
-	port_calls_open = port_second_mode() != PORT_SECOND_OFF && port_vulkan_on() && !port_record_active() && port_second_ready();
+	port_calls_open = port_second_mode() != PORT_SECOND_OFF && port_vulkan_on() &&
+		!port_record_active() && !port_calls_film() && port_second_ready();
 }
 
 /* Prepares to queue a call and returns 1 if queuing is open, or 0 otherwise.
@@ -287,6 +307,30 @@ static int port_calls_queued(void)
 	if (!port_calls_away)
 		port_calls_give();
 	port_push_run();
+	/* An oversized block of push words takes the device back. */
+	return port_calls_away;
+}
+
+PORT_GFX_CALL(D3DDevice_Swap);
+static void port_run_swap(void const *at)
+{
+	port_D3DDevice_Swap(*(DWORD const *)at);
+}
+
+int port_calls_swap(DWORD flags)
+{
+	DWORD *call;
+	if (!port_calls_open || port_calls_film())
+		return 0;
+	/* Include even the words the game wrote directly after its last draw.
+	   Nothing from the next picture may follow this entry before the flip. */
+	if (!port_calls_queued())
+		return 0;
+	port_calls_round();
+	call = port_second_call(port_run_swap, sizeof(*call));
+	*call = flags;
+	port_calls_open = 0;
+	port_swap_pace();
 	return 1;
 }
 
@@ -308,9 +352,15 @@ static void *port_call_room(void (*run)(void const *call), size_t bytes)
    In other modes port_second_go lets the second thread run the draw. */
 static void *port_draw_call_room(void (*run)(void const *call), size_t bytes)
 {
+	void *room = NULL;
 	if (port_calls_queued())
+	{
 		port_calls_look();
-	return port_call_room(run, bytes);
+		room = port_second_call(run, bytes);
+	}
+	if (!room)
+		port_calls_finish();
+	return room;
 }
 
 /* ---- calls queued with their words alone ----
@@ -885,6 +935,12 @@ static void port_run_words(void const *at)
 void port_calls_words(DWORD const *words, DWORD count)
 {
 	DWORD *room;
+	if (!port_calls_open)
+	{
+		port_calls_finish();
+		port_push_words(words, count);
+		return;
+	}
 	port_calls_look();
 	room = port_second_call(port_run_words, (1 + (size_t)count) * sizeof(*words));
 	if (!room)
@@ -907,6 +963,12 @@ static void port_run_vertex_anew(void const *at)
 
 void port_calls_vertex_anew(void)
 {
+	if (!port_calls_open)
+	{
+		port_calls_finish();
+		port_push_vertex_anew();
+		return;
+	}
 	port_second_call(port_run_vertex_anew, 0);
 }
 
@@ -941,8 +1003,8 @@ HRESULT WINAPI port_game_D3DDevice_EndVisibilityTest(DWORD index)
    the queued calls and asks the device for the result. */
 HRESULT WINAPI port_game_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels, ULONGLONG *timestamp)
 {
-	if (port_calls_away && index < PORT_VISIBILITY_TESTS && !(port_calls_tests[index / 32] >> index % 32 & 1) &&
-		port_visibility_counted(index, pixels, timestamp))
+	if (port_calls_open && port_calls_away && index < PORT_VISIBILITY_TESTS &&
+		!(port_calls_tests[index / 32] >> index % 32 & 1) && port_visibility_counted(index, pixels, timestamp))
 		return S_OK;
 	port_calls_finish();
 	return port_D3DDevice_GetVisibilityTestResult(index, pixels, timestamp);

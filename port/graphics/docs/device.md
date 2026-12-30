@@ -51,41 +51,37 @@ host as it is compiled.
 
 ## A frame's way to the screen
 
-1. **States and data.** State calls store numbers; nothing is drawn. Textures
-   and vertex buffers are the game's own memory: it writes them whenever it
-   likes and tells the device nothing, but asks first whether they are busy.
-2. **A draw** comes as immediate vertices, from vertex streams with or without
-   indices, or as words in the push buffer.
-3. **The vertex stage** (`graphics_program.c`) runs the game's vertex program for each
-   vertex, on the processor for both paths. The programs do the window transform too: out
-   come a place in the window, the depth in 24-bit steps, colors and the like. In a
-   level fewer than two in five vertices belong to a triangle that is drawn. So for
-   some indexed draws with at least 24 distinct vertices, `port_stream_run_named` in
-   `graphics_streams.c` first works out positions alone. Once the device knows which
-   triangles it will draw, `port_vertices_finish` works out the rest for their vertices.
-4. **Triangles** (`graphics_triangles_named.c`, `graphics_triangles.c`, `graphics_target_draw.c`). Strips, fans,
-   quads, strips of quads, lines and points become triangles (any other kind is
-   reported once on the error output); those that need it are cut at the
-   near plane, the depth range, the eye's plane or the guard lines; those that
-   turn the wrong way or lie outside the draw's rectangle go.
-5. **The path.** `port_target_draw_on` offers the draw to the Vulkan backend
-   when it is on. The software path takes the draws the backend declines.
-   The [notes beside a saved frame](measuring.md#pictures-and-measurements-of-a-run) count the reasons.
-   - *Software:* the draw is copied into a queue and the game goes on; the
-     drawing threads work through it, band by band of rows, and write the
-     game's own memory.
-   - *Vulkan:* the draw's corners are written into a buffer the shaders read,
-     its shape finds or makes a pipeline, and the draw is recorded.
-6. **The present**, the game's call that ends a frame. The backend gives its
-   commands to the card. Normally the game goes on while the card draws.
-   The [comparison with the software path](measuring.md#pictures-and-measurements-of-a-run)
-   waits for the result. The window usually shows the previous frame.
-   Both the window and the frame file use the brightness curve in effect when
-   the game presented that frame. The pixels in memory stay unchanged.
-   The front and back buffers then exchange their blocks of memory so that
-   the game can read the last frame through the front buffer. Last, the call waits until the frame's time, by the
-   presentation interval the game asked for: the game counts on the present for
-   its pace.
+1. **States and data.** The game [sets a target and clears it](../graphics_device.c).
+   [State calls](../graphics_state.c) store values for later draws. The game can write
+   [textures and vertex buffers](../graphics_resources.c) directly after asking whether they are busy.
+2. **A draw** comes as [immediate vertices](../graphics_draw.c), from [vertex streams](../graphics_streams.c)
+   with or without indices, or as [push commands](../graphics_push.c). For an indexed draw,
+   [graphics_calls.c](../graphics_calls.c) calls the device's own function directly or queues
+   a copy of the indices for the [second thread](#a-second-thread-for-the-drawing). Each index is a 16-bit offset from the base vertex.
+3. **The vertex stage.** The processor runs [the game's vertex program](../graphics_program.c)
+   for both paths. The program produces window coordinates, depth in 24-bit steps, colors
+   and texture coordinates. For some indexed draws with at least 24 distinct vertices,
+   `port_stream_run_named` in [graphics_streams.c](../graphics_streams.c) computes positions first.
+   `port_vertices_finish` fills in the other values only for vertices needed for clipping or drawing.
+4. **Triangles.** [`port_target_draw_on`](../graphics_target_draw.c) first tries to describe each
+   triangle by [three vertex numbers](../graphics_triangles_named.c). For points, lines and other
+   draws that need the full vertices, [`port_assemble`](../graphics_triangles.c) writes out the triangles.
+   Both routes apply the same [clipping and coverage rules](picture_rules.md).
+5. **Pixels.** `port_target_dispatch` chooses a path for each draw.
+   - *Vulkan* records a draw with [a pipeline for its shape](shaders.md). A shape describes
+     the shaders and pipeline state that several draws can share.
+   - *Software* takes over when Vulkan is off or declines a draw. [`port_raster_list`](../graphics_queue.c)
+     draws immediately or queues work for threads that draw [bands of rows](words.md).
+     The [rasterizer](../graphics_raster.c) finds the covered pixels. The [pixel stage](../graphics_pixel.c)
+     tests and shades them. The results go into the game's memory.
+6. **The present.** [The game's swap call](../graphics_calls_after.c) waits for queued calls.
+   [The device's swap](../graphics_device.c) runs pending push commands and calls
+   [`port_target_present`](../graphics_present.c). Vulkan submits its commands. Normally the game
+   goes on while the card draws. [Comparing the two paths](measuring.md#pictures-and-measurements-of-a-run)
+   waits for the result. The window usually shows the previous frame with
+   [its own brightness curve](#tinting-the-finished-frame).
+   The front and back buffers exchange memory so the game can read the last frame through
+   the front buffer. The call then waits for the presentation interval the game requested.
 
 **The memory and the backend's images.** The game may read or write a target's
 memory at any lock. The backend keeps one image for each target and notes which
@@ -111,36 +107,66 @@ game's clock comes from those counts. Two rules keep it sane:
 - a PC that slept does not make up for the night: a blank more than a quarter
   of a second late is forgotten with all those before it.
 
+## Tinting the finished frame
+
+In [graphics_present.c](../graphics_present.c), `port_gamma_present` saves the brightness curve
+by frame number. A copy can arrive late. `port_gamma_picture` applies that frame's curve for
+the window. [`port_frame_picture`](../graphics_frame_file.c) applies it separately for the saved bitmap.
+Both skip `port_gamma_row` when the curve leaves every color unchanged.
+
+For a warm tint in a scratch build, change the saved curve in `port_gamma_present`.
+For each input byte `i`, start with the game's three outputs if `gamma_set` is true,
+or use `i` for all three otherwise. Halve the blue output. Save all three tables and set
+`port_gamma_kept[at].bent` to 1 even on the first frame. This leaves the game's buffers intact.
+[gamma_test.cpp](../gamma_test.cpp) checks the front buffer.
+[picture_tests.py](../picture_tests.py) compares [the two copies](measuring.md#pictures-and-measurements-of-a-run)
+with the original colors after gamma correction. A tint will change those samples.
+
+On Linux, copy `port/graphics/graphics_present.c` to `build/tint.c` and edit the copy. Add
+`--source port/graphics/graphics_present.c=build/tint.c` to [the link command](../../link/docs/running.md).
+This option takes port files only. Omit it to build the original again.
+
 ## A second thread for the drawing
 
-A trial, off by default. Usually the game's thread also prepares the draws for Vulkan.
-`HALO2_PORT_SECOND_THREAD=1` lets a second thread do that work while the game goes on.
-It needs Vulkan, at least two processors and push recording (`HALO2_PORT_PUSH_RECORD`) off.
+Usually the game's thread prepares the draws for Vulkan. With
+`HALO2_PORT_SECOND_THREAD=1` a second thread does that work and presents
+the picture. This is off by default. It needs Vulkan, at least two processors
+and push recording (`HALO2_PORT_PUSH_RECORD`) off.
 
-The game's thread does the first clear of each picture. After that it can queue calls
-for the second thread, which runs them in order. Each draw lets the second thread
-start on the calls queued so far, and the first draw of a picture wakes it. The game
-waits for them all at the end of the picture, so no extra picture lies between the pad
-and the screen.
+The game's thread clears the new picture and can start preparing a level's
+shapes there. It then puts calls in a queue. Each draw lets the second
+thread run the calls so far, in order. Swap puts the last push words and
+the present in the same queue and closes it to new draws. The game waits
+for its usual display interval and can run the next tick while the second
+thread finishes the picture.
 
-The queue copies arguments the game may change at once. Before each draw it also copies
-changed headers, the vertex layout and the stipple pattern. Vertices and texels stay in
-the game's memory. The game asks before it writes over them, and that call waits for
-the queue to empty.
+Only one picture can be outstanding. The first call that needs the device
+itself, at the latest the next clear or swap, waits for the present and
+the exchange of buffers. For example, if the drawing has 20 ms left when
+the game starts a 12 ms tick, the clear waits only the remaining 8 ms.
 
-`HALO2_PORT_SECOND_THREAD=check` reports changes to the memory it checks between
-queuing a draw and finishing the calls. With `late` the second thread starts work
-only when the game waits for room or for the calls to finish.
+The second thread reads the pixels for the window and frame file. It lends
+the finished pixels to the game's thread, which owns the window, handles
+events and takes input. It can wake that thread during either wait. Pixels
+ready during a tick can wait until the game next asks for the device. The
+window uses the same copies from the card as before.
 
-The setting may help most on a slow chip when the game and the preparation of its draws
-take about as long as each other. That was worked out and not tried on a phone. The
-[Android settings](../../android/docs/playing.md#a-second-processor-core-for-the-drawing)
-say how to try it on a phone. On a PC the drawing is most of a picture, and heavy
-pictures came out up to a tenth shorter for 1 to 3 ms more processor time each.
+The queue copies arguments the game can reuse at once, including indices
+and push words. Before each draw it also copies changed headers, the vertex
+layout and the stipple pattern. Vertex buffers, texels and palettes stay
+where they are. Locks, busy tests and waits for a resource finish queued
+calls before the game can write there. The game's thread draws films
+itself. A skip can return the borrowed memory even before swap.
 
-The first draw waits in the queue for a quarter to half a millisecond on a busy PC.
-Waking the thread at the first clear took most of this wait away, but no picture came
-out measurably shorter, so the thread is not woken there.
+`HALO2_PORT_SECOND_THREAD=check` checks the recorded ranges again when the
+game takes back the device, even if the drawing finished during the next
+tick. It skips memory shared with known render targets. With `late` the
+second thread starts work only when the game waits for room or for the
+calls to finish.
+
+See [the slow frame log](slow_frames.md) for how the times add up and
+[the Android settings](../../android/docs/playing.md#a-second-processor-core-for-the-drawing)
+for how to compare two runs on a phone.
 
 ## What the game writes into the push buffer itself
 

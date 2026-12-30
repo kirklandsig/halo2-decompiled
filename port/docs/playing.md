@@ -1,18 +1,16 @@
 # Playing
 
-How to start the game on Linux or Windows, get a newer version on Windows, use the keyboard and mouse, quit and play with
-others.
-If you started the game with `demo.py` under [Run it](../README.md#run-it), skip to
-[the title screen](#the-title-screen).
+For Linux and Windows. See also [Android](../android/docs/playing.md) and [the Mac](../macos/README.md).
+To make your own Windows ZIP, [build from source](../README.md#on-windows-from-the-source).
+If you started the game with `demo.py`, skip to [the title screen](#the-title-screen).
+If you changed the game in a fork, [try your mod](#try-a-mod).
 
 ## Your copy of the game
 
-The port has no game files in it. You need your own copy, in one of two forms:
+The port needs your own copy of the game in one of two forms.
 
-- the **image of the disc**, one file. Keep it in place if you choose to play straight from it;
-- a **folder with the disc's files**: the whole `maps` folder with its map files and `fonts`; `default.xbe` beside it,
-  from which the port reads some start-up values of the physics (without it the menus work and the game stops as a level
-  begins); and beside both `bink`, the films' folder, without which the films are passed over.
+- The **disc image**. Keep it in place if you play straight from it.
+- A **game folder** with `default.xbe` and the whole `maps` folder, including `fonts`. Include `bink` for the films.
 
 ## The first start
 
@@ -38,9 +36,38 @@ folder to put the game into the desktop's menu.
 After the film or the loading screen press Escape at the title. Press Enter to create a profile and Escape to accept the
 suggested name. If asked, choose "Don't Sign In". You should see the main menu.
 
+## Try a mod
+
+For [a mod in your fork](../../docs/MODDING.md), try the same spot before and after each
+edit. On Windows, [rebuild the ZIP](../README.md#on-windows-from-the-source) and unpack it in a new
+folder each time. Both builds normally use [the same saves](saves.md).
+
+On Linux install [the 32-bit libraries](building.md#the-tools). In a desktop terminal, run this
+from the root of your fork. Replace `COPY` with your disc image or game folder.
+
+    python3 port/window/demo.py --tag mod --fresh --data "COPY" -- --jobs 8
+
+[`demo.py`](../window/docs/demo.md) rebuilds what changed. `--tag mod` names the build folder.
+`--fresh` starts with no profiles and discards the run's saves when you quit. To keep progress between trials,
+replace it with `--root build/mod-drives` ([where the saves are](saves.md)).
+
+At [the title screen](#the-title-screen), create a profile. Use [the default controls](#the-keys) for these checks.
+The campaign starts with a scene. Once the next level has finished copying, press Space or Enter to skip it.
+
+- Jump from level ground beside the same ledge. Can you land on it now?
+- In Split Screen, empty the battle rifle and reload with enough rounds in reserve. Can you fire twice as many
+  rounds before the next reload? Count rounds, since a burst uses several.
+- In the campaign, fire away from an enemy that cannot see you. Pick a spot where the shot alone alerted
+  it before. A hit or a warning from another enemy can still give you away.
+
+For a repeatable trip through the menus, see [scripted play on Linux](../play/README.md#running-it).
+
 ## A newer version on Windows
 
-Close `halo2-port.exe` and `check-pc.exe`. If RecompLauncher installed the game, let it do the updates.
+If you built a mod, [update your fork](../../docs/MODDING.md) and rebuild it.
+`update.cmd` replaces the program with this project's release.
+
+For a release build, close `halo2-port.exe` and `check-pc.exe`. If you used RecompLauncher, update through it.
 Otherwise double-click `update.cmd` in the game's folder. If Windows says that it cannot verify the publisher, choose "Run" when
 you have the folder from this project's releases page, else "Cancel". The file asks before it fetches the newest build
 from the releases page and puts it in the place of the old one. Your saves, settings and map packs stay.
@@ -52,20 +79,20 @@ The game itself never looks for a newer build.
 
 | To | Press |
 | --- | --- |
-| start from the title; open the menu in a level | Escape |
+| start from the title or open the menu in a level | Escape |
 | move in a menu, choose, go back | the arrow keys, Enter, Backspace |
-| move; move slowly | W, A, S, D; left Shift held with them |
-| look; fire; throw a grenade | the mouse; its left button; its right button |
-| jump; the action button; the melee hit | Space; E or R; Q |
-| change weapons (Y), change grenades (black), switch the light on or off (white) | 1 or the wheel, G, F |
-| press the left stick; the right stick | left Ctrl or C; Z or the middle button |
+| move | W, A, S, D (hold left Shift to walk) |
+| look, fire, throw a grenade | mouse, left button, right button (fires the left weapon if you hold two) |
+| jump (A), melee (B) | Space or Enter, Q or Backspace |
+| reload (X), use or pick up (hold X) | tap E or R, hold E or R |
+| change weapons (Y), change grenades (black), light or camouflage (white) | 1 or the wheel, G, F |
+| crouch (left stick), zoom (right stick) | left Ctrl or C, Z or the middle button |
 | full screen | F11 or Alt+Enter |
 
-They stand for a gamepad's controls. [The controls](../window/docs/controls.md) has each one with what it does in the
-game, and [Your own keys](../window/docs/controls.md#your-own-keys) how to change them. Whoever presses Start or A
-first at the title is player one. The keyboard normally has a player of its own. With four gamepads it shares a
-player with the fourth. `HALO2_PORT_WINDOW_PLAYER=first` makes it share with the first instead. The game's own pictures
-show the console's big gamepad, or with `HALO2_PORT_GAMEPAD_KIND=slim` its later, slimmer one.
+See [all controls](../window/docs/controls.md) and [how to change the keys](../window/docs/controls.md#your-own-keys).
+When the keyboard has its own slot, the first press of Start or A at the title picks player one.
+With four gamepads the keyboard shares the fourth. `HALO2_PORT_WINDOW_PLAYER=first` makes it share the first.
+While sharing, the order stays fixed. The game shows the large gamepad unless you set `HALO2_PORT_GAMEPAD_KIND=slim`.
 
 **To another program and back.** The game goes on behind another program, and no key, mouse or gamepad reaches it
 there. In the campaign press Escape first: the menu stops the level. When you come back, let go of a button that you

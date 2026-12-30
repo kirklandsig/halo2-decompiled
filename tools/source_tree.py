@@ -1,15 +1,26 @@
-"""Find the game's files: the sources under src/ and the headers under include/.
+"""Find game sources under src/ and headers under both include/ and src/.
 
-Both are divided into folders by subject. No two files share a name, so a file
-is asked for by its name alone, whatever folder it is in. Every path here
-starts at the tree's root and has forward slashes. src/stubs/ holds stand-ins
-for code outside the game and is left out. The checker builds them, as does
-game_build.py with --stubs.
+Sources and headers have unique file names across folders. Their paths
+are relative to the tree root and use forward slashes. Skip src/stubs/
+when listing game files. The checker builds those stand-ins separately,
+as does game_build.py with --stubs.
+
+ROOT, FUNCTIONS_CSV, retail_xbe_path() and xdk_dir() give the workspace,
+inventory, retail image and SDK paths used by the tools.
 """
 import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STUBS = 'src/stubs'
+FUNCTIONS_CSV = os.path.join(ROOT, 'config', 'functions.csv')
+
+
+def retail_xbe_path():
+    return os.environ.get('RETAIL_XBE', os.path.join(ROOT, 'orig', 'default.xbe'))
+
+
+def xdk_dir():
+    return os.path.abspath(os.environ.get('XDK_DIR') or os.path.join(ROOT, 'sdk', 'xbox'))
 
 
 def _walk(top, root):
@@ -21,7 +32,10 @@ def _walk(top, root):
 
 
 def _files(tops, ending, root):
-    """Sort by name alone, so that moving a file to another folder leaves the order as it is."""
+    """Return relative paths of files under tops with suffix ending, excluding src/stubs/.
+
+    Sort by file name alone so moving a file between folders preserves the order.
+    """
     found = [f'{folder}/{name}' for top in tops for folder, names in _walk(top, root)
              for name in names if name.endswith(ending)]
     return sorted(found, key=os.path.basename)

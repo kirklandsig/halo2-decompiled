@@ -78,20 +78,33 @@ static void test_check(const char *part, const char *what, int passed)
 int __real_port_host_clock_gettime(clockid_t clock, struct timespec *now);
 int __wrap_port_host_clock_gettime(clockid_t clock, struct timespec *now);
 static struct timespec test_clock_at;
+static unsigned test_elapsed_ms;
 static int test_clock_stopped;
 
 int __wrap_port_host_clock_gettime(clockid_t clock, struct timespec *now)
 {
-	if (!test_clock_stopped || clock != CLOCK_MONOTONIC)
+	if (clock != CLOCK_MONOTONIC)
 		return __real_port_host_clock_gettime(clock, now);
-	*now = test_clock_at;
+	if (__atomic_load_n(&test_clock_stopped, __ATOMIC_ACQUIRE))
+		*now = test_clock_at;
+	else if (__real_port_host_clock_gettime(clock, now))
+		return -1;
+	unsigned elapsed = __atomic_load_n(&test_elapsed_ms, __ATOMIC_RELAXED);
+	now->tv_nsec += (long)(elapsed % 1000) * 1000000L;
+	now->tv_sec += elapsed / 1000 + now->tv_nsec / 1000000000L;
+	now->tv_nsec %= 1000000000L;
 	return 0;
 }
 
 static void test_clock_stop(void)
 {
 	__real_port_host_clock_gettime(CLOCK_MONOTONIC, &test_clock_at);
-	test_clock_stopped = 1;
+	__atomic_store_n(&test_clock_stopped, 1, __ATOMIC_RELEASE);
+}
+
+static void test_advance(unsigned milliseconds)
+{
+	__atomic_add_fetch(&test_elapsed_ms, milliseconds, __ATOMIC_RELAXED);
 }
 
 /* Read the same clock as the window, including when test_clock_stop freezes it. */
@@ -110,12 +123,8 @@ static void test_sleep_by_the_pc(unsigned milliseconds)
 
 static void test_sleep(unsigned milliseconds)
 {
-	if (test_clock_stopped)
-	{
-		test_clock_at.tv_nsec += (long)(milliseconds % 1000) * 1000000L;
-		test_clock_at.tv_sec += milliseconds / 1000 + test_clock_at.tv_nsec / 1000000000L;
-		test_clock_at.tv_nsec %= 1000000000L;
-	}
+	if (__atomic_load_n(&test_clock_stopped, __ATOMIC_ACQUIRE))
+		test_advance(milliseconds);
 	else
 		test_sleep_by_the_pc(milliseconds);
 }
@@ -373,7 +382,10 @@ static int settles;
 static unsigned long settles_asked, settles_done;
 static pthread_mutex_t settle_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t settle_told = PTHREAD_COND_INITIALIZER;
+static int stamp_input;
 static void pc_stamp(struct test_message *message);
+static int TEST_SYSTEM_CALL pc_peek(struct test_message *message, void *window, uint32_t first, uint32_t last,
+	uint32_t remove);
 
 /* Wait for the window thread's next message. Consume each MESSAGE_SETTLE
    request here and return the system's result for other messages, a

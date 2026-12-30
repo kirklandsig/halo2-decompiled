@@ -46,6 +46,8 @@ static void reports_pass(int pad)
 	DWORD start = GetTickCount();
 	while (g_report_pads[pad].reads < from + 3 && GetTickCount() - start < TEST_STANDS_STILL)
 		Sleep(1);
+	if (g_report_pads[pad].reads < from + 3)
+		TEST_CHECK("ReadFile", "the reader finishes the changed report", false);
 }
 
 static const long report_pad_part[4] = {FAKE_LIST_REPORT_1, FAKE_LIST_REPORT_2, FAKE_LIST_REPORT_3, FAKE_LIST_REPORT_4};
@@ -242,7 +244,7 @@ static void check_report_motors()
 	rumble(pad, 0xffff, 0x4000, &feedback);
 	TEST_CHECK("XInputSetState", "a rumble: the strong motor at the left speed and the weak one at the right, and nothing else of the pad",
 		report_motors_reach(0, 0xff, 0x40) && one.wrong == 0 && one.out_opened == 1);
-	Sleep(300);
+	Sleep(300); /* An unchanged speed should not be sent again so soon. */
 	/* Allow 100 ms of slack on a two-second interval. Count writes before reading the clock. */
 	enum { MIN_MOTOR_INTERVAL_MS = 1900 };
 	const long writes = one.writes;
@@ -278,7 +280,9 @@ static void check_playstation_4()
 	one.refuses = 1;
 	const long writes = one.writes;
 	rumble(pad, 0x5600, 0x7800, &feedback);
-	Sleep(400);
+	for (DWORD start = GetTickCount(); one.writes < writes + 3 && GetTickCount() - start < TEST_STANDS_STILL;)
+		Sleep(2);
+	Sleep(400); /* Watch for an unwanted fourth attempt. */
 	set_report(2, 128, 128, 128, 128, 0, 0, 8, 2);
 	reports_pass(2);
 	TEST_CHECK("XInputSetState", "a pad that refuses three reports is sent no more", one.writes == writes + 3);
@@ -291,7 +295,7 @@ static void check_playstation_4()
 	report_pad_in(2);
 	in = changes_are(2, 0);
 	rumble(pad, 0x100, 0x100, &feedback);
-	Sleep(100);
+	Sleep(100); /* No new writer should open. */
 	set_report(2, 128, 128, 128, 128, 0, 0, 8, 4);
 	reports_pass(2);
 	TEST_CHECK("XInputGetState", "one that another program lets nobody write to plays too, without its motors", in &&
@@ -379,7 +383,8 @@ static int run_playstation_form(const char *, void *library)
 	TEST_CHECK("XGetDeviceChanges", "a pad that reports in a form of its own is in no port",
 		nothing_changes(100) && g_report_pads[0].opened == 1);
 	report_pad_out(0);
-	Sleep(100);
+	for (DWORD start = GetTickCount(); !g_report_pads[0].closed && GetTickCount() - start < TEST_STANDS_STILL;)
+		Sleep(2);
 	report_pad_in(0);
 	TEST_CHECK("XGetDeviceChanges", "switched off and on it is in the first port", changes_are(1, 0));
 	TEST_CHECK("CloseHandle", "the pad that went was closed", g_report_pads[0].closed == 1 && g_report_pads[0].opened == 2);
@@ -436,6 +441,9 @@ static void tap_and_say_no_more(int pad)
 static void check_second_player()
 {
 	report_pad_in(1);
+	/* Begin with a neutral sample. Being absent from the game's ports
+	   alone says nothing about whether the reader has started. */
+	reports_pass(1);
 	TEST_CHECK("XGetDeviceChanges", "a second one has no port before it is pressed", nothing_changes(2500));
 	tap_and_say_no_more(1);
 	TEST_CHECK("XGetDeviceChanges", "a press of its own puts it into the next port", changes_are(2, 0));
@@ -577,18 +585,12 @@ static void check_twin_that_comes_later()
 	TEST_CHECK("port_gamepad_stop_rumble", "stops them", motors_reach(2, 0, 0));
 }
 
-/* Return the number of pad readers the test clock must wait for.
-   Count pads 0 and 1 while connected and open. A closing reader may
-   hold a lock the search needs, so the clock cannot wait for both. */
+/* Unplugging still leaves a reader to wake and close its handle. */
 static int playstation_readers()
 {
 	int readers = 0;
-	for (int i = 0; i < 2; i++)
-	{
-		const fake_report_pad &pad = g_report_pads[i];
-		if (pad.here && pad.opened > pad.closed)
-			readers++;
-	}
+	for (int i = 0; i < FAKE_REPORT_PADS; i++)
+		readers += (int)(g_report_pads[i].opened - g_report_pads[i].closed);
 	return readers;
 }
 
@@ -761,6 +763,7 @@ static int run_playstation_wireless(const char *, void *library)
 {
 	if (!report_pads_there(library))
 		return 1;
+	take_gamepad_clock(playstation_readers);
 	XInitDevices(3, g_device_types);
 	g_report_pads[0].wireless = g_report_pads[2].wireless = 1;
 	run_wireless_pad(0, 0);
@@ -855,7 +858,7 @@ static void check_report_never_taken(HANDLE wireless)
 		Sleep(10);
 	const DWORD took = GetTickCount() - start;
 	const long writes = one.writes;
-	Sleep(2600); /* (longer than a held speed goes without being sent) */
+	Sleep(2600); /* Watch for another send beyond the refresh interval. */
 	printf("NOTE three reports were taken back in %lu ms\n", took);
 	TEST_CHECK("CancelIoEx", "a report that a pad never takes is taken back, and after three it is sent no more", one.taken_back == 3 && took > 5500 &&
 		one.writes == writes && one.wrong == 0);

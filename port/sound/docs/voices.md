@@ -1,13 +1,15 @@
 # Voices of other players
 
-`voice_source.c` queues other players' speech and voice mail and mixes them
+For a character's voice, follow [a scripted line](../README.md#how-it-works).
+
+[voice_source.c](../voice_source.c) queues other players' speech and voice mail and mixes them
 with the game's sound on the speakers. The voice engine in `port/online`
 gives each talker a number and a list of [bins](mixing.md#what-the-port-knows-and-what-it-chose),
 the destinations of the sound.
 
 | Call | What it does |
 | --- | --- |
-| `sound_voice_route(talker, bins)` | the talker's bins, as the game gave them; none: the front pair |
+| `sound_voice_route(talker, bins)` | sets the talker's bins. `NULL` restores the front pair. An empty list silences the talker. |
 | `sound_voice_enable(talker, on)` | plays the talker, or drops what it holds |
 | `sound_voice_feed(talker, samples, count)` | more of its voice: 8,000 samples a second, one channel |
 | `sound_voice_held(talker)` | how many samples have not been played |

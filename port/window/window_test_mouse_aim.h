@@ -11,6 +11,8 @@
    window_test_aim.cpp supplies one simulated player for mouse_look.cpp.
    Each test frame reads the gamepad before applying the player's turn. */
 
+#include "window_test_clock.h"
+
 bool port_mouse_aims(long player_index);
 void port_mouse_look(long player_index, float *yaw_delta, float *pitch_delta);
 void aim_test_player(long port);
@@ -199,7 +201,7 @@ static void aim_not_asked_for()
 {
 	TEST_CHECK("aim", "not asked for: nobody aims with the mouse", !port_mouse_aims(0));
 	present_test_frame();
-	host_usleep(30000);
+	window_test_advance(30000);
 	push_motion(30, 15);
 	aim_frame();
 	TEST_CHECK("aim", "not asked for: the mouse is the right stick and turns nothing beside it",
@@ -208,7 +210,7 @@ static void aim_not_asked_for()
 	TEST_CHECK("aim", "not asked for: the scripts have seen no look of the mouse's own", aim_test_seen() == 0);
 	/* The stick keeps the mouse's last speed until the next sample. Let the mouse come to rest. */
 	present_test_frame();
-	host_usleep(30000);
+	window_test_advance(30000);
 	aim_frame();
 	aim_menu_keys(0);
 	aim_tilting(0);
@@ -348,6 +350,7 @@ static void aim_other_players(int port)
 
 static void mode_aim(bool on)
 {
+	window_test_clock_start();
 	const int port = aim_begins();
 	if (port < 0)
 		return;

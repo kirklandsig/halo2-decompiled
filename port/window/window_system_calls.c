@@ -32,7 +32,7 @@ static void *port_system_user, *port_system_ntdll;
 	CALL(register_class, RegisterClassExA) CALL(create, CreateWindowExA) \
 	CALL(show_window, ShowWindow) CALL(dispatch, DispatchMessageA) \
 	CALL(adjust, AdjustWindowRectEx) CALL(get_dc, GetDC) \
-	CALL(release_dc, ReleaseDC) CALL(load_cursor, LoadCursorA) \
+	CALL(release_dc, ReleaseDC) CALL(load_cursor, LoadCursorA) CALL(load_icon, LoadIconA) \
 	CALL(client, GetClientRect) CALL(to_screen, ClientToScreen) \
 	CALL(show_cursor, ShowCursor) CALL(focus, GetFocus) \
 	CALL(register_raw, RegisterRawInputDevices) CALL(stretch, StretchDIBits) \

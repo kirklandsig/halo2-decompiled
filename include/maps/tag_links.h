@@ -17,7 +17,9 @@ struct s_tag_reference
 	long tag_index; // NONE for an empty reference.
 };
 
-/* In a loaded map the block points to its first element. The enclosing tag determines the element type. */
+/* In a loaded map the block points to its first element. The enclosing tag determines the element type.
+   For a nonempty array in the two tag blocks, translate the 32-bit address as shown at s_cache_header
+   in map_tags_and_load_progress.h. Streamed geometry has its own fixups in geometry_fixups.h. */
 struct s_tag_array
 {
 	long count;

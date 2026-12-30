@@ -5,10 +5,13 @@ Where the game's memory has to lie on Linux and Windows, and how the runtime get
 ## The fixed places
 
 The port needs three ranges at addresses it cannot choose, since the game's own code has them (`host_memory.h`).
-The addresses at the right of each range are the first bytes beyond it. Linux uses 4 KB pages here.
+The addresses at the right of each range are the first bytes beyond it.
+The Linux column shows the plain build on a kernel with 4 KB pages. The
+[ARM64 loader](../../compat/not_x86/docs/arm64.md#a-position-independent-start-on-64-bit-linux)
+also supports kernels with 16 KB pages.
 The runtime also [looks for low addresses](#memory-the-game-asks-for-without-an-address) for the game's other allocations.
 
-| What | Linux | Windows (64 KB units) |
+| What | Linux (4 KB pages) | Windows (64 KB units) |
 | --- | --- | --- |
 | the game's physical memory | 0x80061000 to 0x83145000 | 0x80060000 to 0x83140000 |
 | the graphics memory | 0x83145000 to 0x84000000 | 0x83140000 to 0x84000000, with the game's last 0x5000 bytes |

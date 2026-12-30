@@ -14,20 +14,29 @@ import struct
 import sys
 
 SECTOR = 0x800
+HEADER_OFFSET = 32 * SECTOR  # The XDVDFS volume header starts at sector 32.
+TREE_OFFSET_UNIT = 4  # Directory tree links count four-byte words.
+ENTRY_HEADER = struct.Struct('<HHIIBB')  # 14 bytes before the name
+ATTR_DIRECTORY = 0x10
 MAGIC = b'MICROSOFT*XBOX*MEDIA'
 PARTITION_OFFSETS = (0, 0x18300000)
 MAX_DIR_DEPTH = 256
 
 
 def find_partition(f):
-    """The game partition's offset, and its root directory's sector and size."""
+    """Return (partition_offset, root_sector, root_size) for the open image f.
+
+    Check each candidate partition for an Xbox disc filesystem (XDVDFS)
+    header. Raise EOFError for truncated root metadata. Call sys.exit()
+    if no header matches.
+    """
     for base in PARTITION_OFFSETS:
-        f.seek(base + 0x10000)
+        f.seek(base + HEADER_OFFSET)
         if f.read(len(MAGIC)) == MAGIC:
             metadata = f.read(8)
             if len(metadata) < 8:
                 raise EOFError(
-                    f'truncated XISO header at offset {base + 0x10000}: '
+                    f'truncated XISO header at offset {base + HEADER_OFFSET}: '
                     f'wanted 8 bytes of root directory metadata, got {len(metadata)}'
                 )
             return (base, *struct.unpack('<II', metadata))
@@ -55,7 +64,13 @@ def _safe_name(name):
 
 
 def walk(f, base, sector, size, prefix, out, seen_dirs=None, depth=0):
-    """Appends (path, size, start_sector) for a directory's binary tree."""
+    """Append (path, size, start_sector) entries to out for this directory tree.
+
+    Prepend prefix to each name. Record subdirectories with a trailing '/'
+    and size zero, then recurse. Track (sector, size) pairs in seen_dirs
+    to break cycles. Raise ValueError for unsafe names or excessive nesting
+    and EOFError for truncated directory data or names.
+    """
     if size == 0:
         return
     if depth > MAX_DIR_DEPTH:
@@ -77,19 +92,20 @@ def walk(f, base, sector, size, prefix, out, seen_dirs=None, depth=0):
     stack, seen = [0], set()
     while stack:
         off = stack.pop()
-        p = off * 4
-        if off in seen or p + 14 > len(data):
+        byte_offset = off * TREE_OFFSET_UNIT
+        name_start = byte_offset + ENTRY_HEADER.size
+        if off in seen or name_start > len(data):
             continue
         seen.add(off)
-        left, right, start, fsize, attr, nlen = struct.unpack_from('<HHIIBB', data, p)
+        left, right, start, fsize, attr, nlen = ENTRY_HEADER.unpack_from(data, byte_offset)
         if left == 0xFFFF:  # padding
             continue
-        if p + 14 + nlen > len(data):
+        if name_start + nlen > len(data):
             raise EOFError(
                 f'truncated XISO directory entry at sector {sector} offset {off}'
             )
-        name = _safe_name(data[p + 14:p + 14 + nlen].decode('latin-1'))
-        if attr & 0x10:
+        name = _safe_name(data[name_start:name_start + nlen].decode('latin-1'))
+        if attr & ATTR_DIRECTORY:
             folder = prefix + name + '/'
             out.append((folder, 0, start))
             walk(f, base, start, fsize, folder, out, seen_dirs, depth + 1)
@@ -98,14 +114,20 @@ def walk(f, base, sector, size, prefix, out, seen_dirs=None, depth=0):
         stack += [x for x in (left, right) if x]
 
 
+def _read_entries(f):
+    """Return the partition offset and sorted directory entries for the open image f."""
+    base, root_sector, root_size = find_partition(f)
+    entries = []
+    walk(f, base, root_sector, root_size, '', entries)
+    entries.sort()
+    return base, entries
+
+
 def list_entries(image):
     """Return sorted (path, size, start_sector) tuples from an XISO image.
     Directory paths end in a slash and have a reported size of zero."""
     with open(image, 'rb') as f:
-        base, root_sector, root_size = find_partition(f)
-        entries = []
-        walk(f, base, root_sector, root_size, '', entries)
-        entries.sort()
+        _, entries = _read_entries(f)
         return entries
 
 
@@ -126,17 +148,17 @@ def _destination_path(out_dir, path):
 
 
 def _copy_file(f, base, start, size, dst):
-    """Copy size bytes from the image, failing cleanly on a short read.
+    """Copy size bytes from sector start to dst and return their SHA-256 hex digest.
 
-    Writes to dst + '.part' and renames into place only on success, so a
-    truncated image leaves no partial file.
+    Raise EOFError on a short read. Rename dst + '.part' into place only
+    on success and remove the temporary file on failure.
     """
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     part = dst + '.part'
     f.seek(base + start * SECTOR)
     digest = hashlib.sha256()
     try:
-        with open(part, 'wb') as o:
+        with open(part, 'wb') as out_file:
             left = size
             while left:
                 chunk = f.read(min(left, 1 << 20))
@@ -146,7 +168,7 @@ def _copy_file(f, base, start, size, dst):
                         f'{left} bytes still needed'
                     )
                 digest.update(chunk)
-                o.write(chunk)
+                out_file.write(chunk)
                 left -= len(chunk)
         os.replace(part, dst)
     except BaseException:
@@ -159,14 +181,16 @@ def _copy_file(f, base, start, size, dst):
 
 
 def extract(image, out_dir, paths=None):
-    """Extract files from image into out_dir. paths=None extracts everything."""
+    """Extract files into out_dir and return [(path, sha256_hex), ...].
+
+    Extract every file if paths is None or empty. Otherwise extract only
+    the named files. Skip directories and print each extracted path with
+    its digest in sorted path order.
+    """
     wanted = set(paths or ())
     digests = []
     with open(image, 'rb') as f:
-        base, root_sector, root_size = find_partition(f)
-        entries = []
-        walk(f, base, root_sector, root_size, '', entries)
-        entries.sort()
+        base, entries = _read_entries(f)
         for path, size, start in entries:
             if path.endswith('/') or (wanted and path not in wanted):
                 continue
@@ -192,6 +216,10 @@ def main():
             print(f'{len(entries)} entries, {sum(e[1] for e in entries)} bytes')
             return
         extract(args.image, args.out_dir, args.paths)
+    except FileNotFoundError as e:
+        if e.filename != args.image:
+            raise
+        ap.exit(2, f'Disc image "{args.image}" not found (pass the image path as the first argument).\n')
     except (ValueError, EOFError) as e:
         sys.exit(f'error: {e}')
 

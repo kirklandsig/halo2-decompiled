@@ -1,5 +1,5 @@
-/* Callers for the functions of distance_and_random.cpp, and the entry point of the program. */
-
+/* Call distance3d and random_real_between from the test program's entry point.
+   Supply the symbol MSVC references for floating-point code because match.py links without the C runtime. */
 extern "C" int _fltused = 0;
 
 typedef float real;

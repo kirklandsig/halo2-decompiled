@@ -15,7 +15,8 @@ import pytest
 pytest.importorskip('unicorn')
 from unicorn import UC_HOOK_CODE, UcError
 from unicorn import x86_const as r
-from test_solver_rows import HEAP, STACK, STOP, solver_images  # noqa: F401
+from test_constraint_families import put, words
+from test_solver_rows import HEAP, STACK, STOP, run_call, solver_images  # noqa: F401
 
 AGENT, A, B = HEAP, HEAP + 0x100, HEAP + 0x120
 WRAPPER, BOUND, INNER, OTHER, INNER2 = [HEAP + x for x in (0x200, 0x240, 0x280, 0x2c0, 0x2e0)]
@@ -31,7 +32,6 @@ ENTRIES = {
     0x2e71f0: 'physlib_bounding_volume_query_linear_cast',
     0x2e7370: 'c_physlib_bounding_volume_agent::get_closest_points',
     0x2e7510: 'physlib_bounding_volume_query_closest_points',
-    0x2e7670: 'c_physlib_bounding_volume_agent::get_penetrations',
     0x2e7710: 'physlib_bounding_volume_query_penetrations',
     0x2e77d0: 'c_physlib_bounding_volume_agent::update_filter',
 }
@@ -54,31 +54,29 @@ def fixture_bytes(seed):
     """
     rng = random.Random(seed)
     data = bytearray(b'\xcd' * 65536)
-    def put(at, fmt, *values):
-        struct.pack_into('<' + fmt, data, at - HEAP, *values)
     # The agent's vtable pointer precedes its allocation size and reference count.
-    put(AGENT + 4, 'HH', 20, seed + 1)
+    put(data, AGENT + 4, 'HH', 20, seed + 1)
     # Each query body holds its shape, key, placement and parent.
-    put(A, '4I', WRAPPER, rng.getrandbits(32), HEAP + 0x1000, 0)
-    put(B, '4I', OTHER, rng.getrandbits(32), HEAP + (0x1000 if seed % 2 else 0x1100), A if seed % 3 else 0)
-    put(WRAPPER + 12, '2I', BOUND, INNER)
+    put(data, A, '4I', WRAPPER, rng.getrandbits(32), HEAP + 0x1000, 0)
+    put(data, B, '4I', OTHER, rng.getrandbits(32), HEAP + (0x1000 if seed % 2 else 0x1100), A if seed % 3 else 0)
+    put(data, WRAPPER + 12, '2I', BOUND, INNER)
     # The shape vtable has type() in slot 5. The child agent vtable
     # starts 64 bytes after the shape vtable.
-    put(TABLES + 20, 'I', TYPE)
+    put(data, TABLES + 20, 'I', TYPE)
     for i, shape in enumerate((BOUND, INNER, OTHER, INNER2)):
-        put(shape, '2I', TABLES, (seed + i * 7) % 32)
+        put(data, shape, '2I', TABLES, (seed + i * 7) % 32)
     for i, callback in enumerate((0, QUERY, QUERY_CLOSEST, CAST, QUERY_PROCESS, CLEAN, 0, FILTER)):
-        put(TABLES + 64 + i * 4, 'I', callback)
-    put(BOUND_AGENT, '2I', TABLES + 64, 0)
-    put(INPUT, 'I', DISPATCH)
+        put(data, TABLES + 64 + i * 4, 'I', callback)
+    put(data, BOUND_AGENT, '2I', TABLES + 64, 0)
+    put(data, INPUT, 'I', DISPATCH)
     # At offset 0x18c the dispatcher has four 32 by 32 tables of pointers
     # for creation, penetrations, closest points and linear casts. Give
     # each slot a distinct address so the hook can recover both indices.
     for index in range(4):
         for pair in range(32 * 32):
-            put(DISPATCH + 0x18c + index * 4096 + pair * 4, 'I', HANDLERS + index * 4096 + pair * 4)
-    put(OUTPUT, 'I', 0)
-    put(START_OUTPUT, 'I', 0)
+            put(data, DISPATCH + 0x18c + index * 4096 + pair * 4, 'I', HANDLERS + index * 4096 + pair * 4)
+    put(data, OUTPUT, 'I', 0)
+    put(data, START_OUTPUT, 'I', 0)
     return bytes(data)
 
 
@@ -99,10 +97,6 @@ class Run:
         self.capacity = [0, 1, 11, 12, 24, 36, 120, 2048][seed % 8]
         uc.mem_write(limit, struct.pack('<I', TIMERS + self.capacity))
         try:
-            uc.mem_map(0, 4096)
-        except UcError:
-            pass
-        try:
             uc.mem_map(HANDLERS, 0x4000)
         except UcError:
             pass
@@ -110,7 +104,7 @@ class Run:
         self.handle = uc.hook_add(UC_HOOK_CODE, self.hook)
 
     def words(self, at, n=1):
-        return struct.unpack('<' + 'I' * n, self.uc.mem_read(at, n * 4))
+        return words(self.uc, at, n)
 
     def finish(self, sp, cleanup, result=0xabcdef01):
         """Simulate a callback return with result in EAX. cleanup is the
@@ -262,38 +256,19 @@ class Run:
             return
         self.query_body(machine, pc, sp, this)
 
-    def call(self, va, args, this=0):
+    def call(self, va, args, this=None):
         """Run the entry identified by its retail address and check the
-        calling convention on return. A nonzero this selects a member
+        calling convention on return. An explicit this selects a member
         call with the object in ECX and callee cleanup.
         """
         uc = self.uc
-        sp = STACK + 32768
         uc.mem_write(STACK, b'\xcd' * 65536)
-        # With Unicorn's flat segments, FS:[0] holds the exception-chain
-        # head at address zero. The constructor must restore its terminator.
-        uc.mem_write(0, struct.pack('<I', 0xffffffff))
-        uc.mem_write(sp, struct.pack('<' + 'I' * (len(args) + 1), STOP, *args))
-        saved = (r.UC_X86_REG_EBX, r.UC_X86_REG_ESI, r.UC_X86_REG_EDI, r.UC_X86_REG_EBP)
-        for reg in saved:
-            uc.reg_write(reg, 0x12345678)
-        uc.reg_write(r.UC_X86_REG_ECX, this)
-        uc.reg_write(r.UC_X86_REG_ESP, sp)
-        uc.reg_write(r.UC_X86_REG_EFLAGS, 2)
-        uc.reg_write(r.UC_X86_REG_FPCW, self.precision)
-        uc.reg_write(r.UC_X86_REG_FPTAG, 0xffff)
-        uc.reg_write(r.UC_X86_REG_FPSW, 0)
-        uc.reg_write(r.UC_X86_REG_MXCSR, 0x1f80)
         try:
-            uc.emu_start(self.entries[va], STOP, count=30000)
+            run_call(uc, self.entries[va], args, this, precision=self.precision, instruction_budget=30000)
         except UcError as error:
             raise AssertionError((hex(va), self.seed, self.step,
                                   hex(uc.reg_read(r.UC_X86_REG_EIP)), self.trace[-8:])) from error
-        assert uc.reg_read(r.UC_X86_REG_EIP) == STOP
-        assert uc.reg_read(r.UC_X86_REG_ESP) == sp + 4 + (4 * len(args) if this else 0)
-        assert all(uc.reg_read(reg) == 0x12345678 for reg in saved)
         assert uc.reg_read(r.UC_X86_REG_FPCW) == self.precision
-        assert self.words(0)[0] == 0xffffffff
         if va == 0x2e6d70:
             assert self.words(AGENT)[0] == self.table
             assert uc.reg_read(r.UC_X86_REG_EAX) == AGENT
@@ -326,6 +301,7 @@ def configurations(solver_images):
             (compiled, entries, symbol(symbols, 'g_physlib_timing_buffer_cursor'), symbol(symbols, 'g_physlib_timing_buffer_limit'), table)]
 
 
+# x87 control words for 24-, 53- and 64-bit significands.
 @pytest.mark.parametrize('precision', [0x007f, 0x027f, 0x037f])
 def test_bounding_agent_stateful_queries(solver_images, precision):
     """Two runs of consecutive hits should each create one inner agent,
@@ -347,6 +323,7 @@ def test_bounding_agent_stateful_queries(solver_images, precision):
                     if step == 2:
                         run.call(0x2e77d0, [A, B, INPUT], AGENT)
                 assert len(run.created) == 2 and run.released == run.created
+                # Offset 16 is inner_agent, which must be null after the final miss.
                 assert run.words(AGENT + 16)[0] == 0
                 assert run.words(OUTPUT)[0] == 4
                 results.append(run.result(True))
@@ -355,6 +332,7 @@ def test_bounding_agent_stateful_queries(solver_images, precision):
         assert results[0] == results[1], (seed, precision)
 
 
+# x87 control words for 24-, 53- and 64-bit significands.
 @pytest.mark.parametrize('precision', [0x007f, 0x027f, 0x037f])
 @pytest.mark.parametrize('va', [0x2e71f0, 0x2e7510, 0x2e7710])
 def test_bounding_agent_free_queries(solver_images, precision, va):
@@ -367,13 +345,11 @@ def test_bounding_agent_free_queries(solver_images, precision, va):
                 args = [A, B, INPUT, OUTPUT]
                 # The penetration query forwards the user's collector directly.
                 if va == 0x2e7710:
-                    run.uc.mem_write(OUTPUT, struct.pack('<IB', TABLES + 128, 0))
-                    run.uc.mem_write(TABLES + 128 + 4, struct.pack('<I', TYPE))
                     # Install this image's flag collector vtable so add() sets
                     # the hit flag in the byte immediately after the pointer.
                     actual_flag_table = 0x4129cc if config[0] is solver_images[0] else next(
                         s.va for s in solver_images[2].symbols if s.name == '??_7c_physlib_flag_body_pair_collector@@6B@')
-                    run.uc.mem_write(OUTPUT, struct.pack('<I', actual_flag_table))
+                    run.uc.mem_write(OUTPUT, struct.pack('<IB', actual_flag_table, 0))
                 if va == 0x2e71f0:
                     args.append(START_OUTPUT if seed % 2 else 0)
                 run.call(va, args)

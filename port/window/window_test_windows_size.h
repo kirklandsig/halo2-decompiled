@@ -397,7 +397,6 @@ static void mode_scale_auto(void)
 #define TEST_SETTLE_MS 250 /* PORT_SYSTEM_SETTLE_MS in window_system_place.c */
 #define TEST_EXTRA_WAIT_MS 80 /* allowed on top of two settle times at a switch */
 #define TEST_TIMING_TOLERANCE_MS 20
-#define TEST_AFTER_SETTLE_MS 50
 
 /* Places the window at the display's corner, 100 pixels wider and
    60 pixels taller. This simulates a switch while Wine reports another
@@ -474,7 +473,7 @@ static void full_left_off(void)
 			port_window_read_status(&status);
 			first_ok = !over_rect(&full.display) && status.refits == full.refits && status.fullscreen == 1;
 			first = system_ticks() - began;
-			test_sleep(100);
+			test_sleep(100); /* No refit during this interval. */
 			present_sized(full.width, full.height, 5);
 			port_window_read_status(&status);
 			second_ok = !over_rect(&full.display) && status.refits == full.refits;
@@ -492,8 +491,7 @@ static void full_left_off(void)
 			test_line("NOTE", "display", text);
 		}
 	}
-	test_sleep(TEST_SETTLE_MS + TEST_AFTER_SETTLE_MS);
-	present_sized(full.width, full.height, 5);
+	present_until_over(full.width, full.height, 5, 10000);
 	port_window_read_status(&status);
 	{
 		int over = over_rect(&full.display);

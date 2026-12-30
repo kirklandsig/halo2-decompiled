@@ -2,7 +2,8 @@
    and the lifetime of the previous draw during hand-over.
    port_pipe_call wakes workers for pieces of work. port_pipe_device_told wakes the device's
    thread once the draws it waits for are done.
-   Include the worker implementation to inspect its counters without starting threads.
+   The software queue tests inspect the counters without starting workers.
+   test_window runs the device queue on a second thread.
    The build leaves out the queue, so the test defines port_raster_drawn_count, its count of finished draws.
    port/graphics/alone_tests.py builds and runs it. */
 
@@ -12,7 +13,7 @@
 #define TEST_NAME "threads"
 #include "host_test.h"
 
-/* This test has one thread. Give it a fixed wait of 7 ms, also visible through
+/* At the clock check only one thread runs. Give it a fixed wait of 7 ms, also visible through
    /proc/self/task/../schedstat. The task directory itself has no schedstat. */
 static FILE *test_schedstat(char const *name, char const *mode)
 {
@@ -56,6 +57,66 @@ static void test_previous_draw(void)
 		port_pipe_draws[0].same_writes == port_pipe_draws[1].same_writes);
 }
 
+/* A worker can hand the window its pixels while the game paces or
+   while it waits for the queue. Exercise both orders with real threads. */
+#include "../graphics_second.c"
+
+static port_thread_id game_thread;
+static int shown_here, wakes, returned;
+void port_pace_wake(void) { __atomic_add_fetch(&wakes, 1, __ATOMIC_RELEASE); }
+void port_time_enter(int part) { (void)part; }
+void port_time_leave(void) {}
+void port_time_second_thread(void) {}
+void port_stop_begin(void) {}
+void port_stop_end(void) {}
+void port_target_window_answer(void) {}
+int port_host_fault_stack(void) { return 0; }
+void port_graphics_note(char const *message) { puts(message); }
+
+static void show(void *argument)
+{
+	int *pixel = argument;
+	shown_here += port_same_thread(port_this_thread(), game_thread) && *pixel == 42;
+	*pixel = 0;
+}
+
+static void lend(void const *unused)
+{
+	int pixel = 42;
+	(void)unused;
+	port_second_show_window(show, &pixel);
+	returned += pixel == 0 && port_second_here();
+}
+
+static void test_window(void)
+{
+	game_thread = port_this_thread();
+	setenv("HALO2_PORT_SECOND_THREAD", "1", 1);
+	if (port_raster_processors() < 2)
+	{
+		puts("window handoff needs two processors");
+		return;
+	}
+	if (!port_second_ready())
+	{
+		test_check("the host gave a drawing thread", 0);
+		return;
+	}
+	port_second_call(lend, 0);
+	port_second_go();
+	double const until = test_seconds() + 5;
+	while (!__atomic_load_n(&wakes, __ATOMIC_ACQUIRE) && test_seconds() < until)
+		sched_yield();
+	test_check("a ready window wakes the pace wait", __atomic_load_n(&wakes, __ATOMIC_ACQUIRE) == 1);
+	port_second_take_window();
+	port_second_wait();
+	test_check("a picture ready during the pace is shown on the game thread", shown_here == 1 && returned == 1);
+	port_second_call(lend, 0);
+	port_second_end();
+	test_check("shutdown sees the last picture and returns its pixels before joining",
+		shown_here == 2 && returned == 2 && !port_second_window_waiting());
+}
+
 int main(void)
 {
 	unsigned const order[] = { 0, PORT_PIPE_DEVICE, 1, 2 };
@@ -89,5 +150,6 @@ int main(void)
 		pthread_cond_destroy(&port_pipe_workers[order[i]].more);
 	port_raster_drawn_count = 0;
 	test_previous_draw();
+	test_window();
 	return test_done();
 }

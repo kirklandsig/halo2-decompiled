@@ -1,5 +1,7 @@
-/* A section of a model or level supplies vertex streams and runs of indices. Visibility tests
-   select the subparts of each material to draw. */
+/* The mesh of a model or level section starts with s_draw_geometry. See s_model_section_record
+   and s_structure_section in structure_geometry.h for the cache block that supplies it.
+   fixup_group_apply in geometry_fixups.cpp fills in the pointers after the block arrives.
+   Visibility tests select the subparts of each material to draw. */
 
 #ifndef RENDER_GEOMETRY_H
 #define RENDER_GEOMETRY_H
@@ -68,7 +70,7 @@ struct s_visibility_bound_record
 };
 CHECK_SIZE(s_visibility_bound_record, 0x14);
 
-struct s_geometry_part_range;
+struct s_geometry_part_range; /* Material and index range in geometry_materials.h. */
 
 /* Each section groups its indices into parts by material. A part holds runs of indices called
    subparts. The renderer finds visible subparts with a tree or, when the tree is absent, a sphere

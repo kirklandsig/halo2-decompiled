@@ -29,8 +29,8 @@ from check_targets import (COMPILER_HELPERS, compare, dword, field_starts, liter
                            relative_targets, straddling_offsets)
 from inventory import SECTION_OWNERS
 from linkmap import plain_name
-from reduced import LIBRARY_MEMBERS, fields_within, library_object
-from xbe import ROOT
+from reduced import LIBRARY_MEMBERS, fields_within, library_object, overlapping_fields
+from source_tree import ROOT
 
 VERSIONS_CSV = os.path.join(ROOT, 'config', 'library_versions.csv')
 LIBRARY_OWNER = re.compile(r'xdk:|third:bink')  # owners in config/functions.csv whose code comes from a library
@@ -98,8 +98,7 @@ class LibraryCode:
             start, limit = self.ours.linkmap.extent(symbol)
             end = self.end_of_code(start, limit, symbol.object)
             code = self.ours.image.read(start, end - start).rstrip(b'\xcc')
-            self.bodies[symbol.va] = (start, code, fields_within(self.ours.absolute, start - 3, end),
-                                      fields_within(self.ours.relative, start - 3, end))
+            self.bodies[symbol.va] = (start, code, *overlapping_fields(self.ours, start, end))
         return self.bodies[symbol.va]
 
     def end_of_code(self, start, limit, source):
@@ -117,7 +116,8 @@ class LibraryCode:
                     self.ours.image.read(start, limit - start), start):
                 if last in ('ret', 'jmp') and at > furthest and (mnemonic == 'int3' or not has_table):
                     return at
-                if mnemonic[0] in 'jc' and operand.startswith('0x') and at + size - 4 not in fields:
+                if ((mnemonic == 'call' or mnemonic.startswith('j')) and operand.startswith('0x')
+                        and at + size - 4 not in fields):
                     furthest = max(furthest, int(operand, 16))
                 has_table |= mnemonic == 'jmp' and '*4' in operand
                 falls_through = at + size == limit and mnemonic not in ('ret', 'jmp', 'call', 'nop', 'int3')
@@ -278,9 +278,11 @@ class LibraryCode:
         self.pair_inside(inside)
 
     def place_variables(self, fields):
-        """Decide where each library variable is. Use only fields that point to the start of a variable.
-        A field with an offset may point past the variable to data omitted from the map. Where such fields disagree, as
-        after a wrong call, more than half of them decide."""
+        """Choose each library variable's address from fields with zero offset.
+
+        A nonzero offset may point past the variable to data omitted from the
+        map. If the zero-offset fields disagree, require a strict majority.
+        """
         for name, found in fields.items():
             starts = Counter(place for place, offset in found if not offset)
             place = max(starts, key=starts.get, default=None)

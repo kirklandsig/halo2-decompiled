@@ -1,4 +1,9 @@
-"""Check the speed and window reports on small inputs without running the game."""
+"""Check speed and window reports on small inputs without running the game.
+
+The speed tests cover sample tables, processor selection and the helpers in
+port/speed/tests. The window tests cover log messages, graphics card advice
+and the demo's check for a missing card.
+"""
 
 from pathlib import Path
 import sys
@@ -9,17 +14,22 @@ import pytest
 PORT = Path(__file__).resolve().parents[1] / "port"
 
 
-@pytest.fixture(autouse=True)
-def tool_paths(monkeypatch):
-    """Let a test import a tool's modules as the tool's command does.
-
-    measure and tests are folders of port/speed, so tests is not the folder of this file. demo_run, demo_cards and
-    demo_test are files of port/window."""
+@pytest.fixture
+def speed_path(monkeypatch):
+    """Let the speed tools import their own tests package for the duration of this test."""
     monkeypatch.syspath_prepend(str(PORT / "speed"))
-    monkeypatch.syspath_prepend(str(PORT / "window"))
+    # Restore any previously imported tests package and leave no speed helpers under its name.
+    def test_modules():
+        return [name for name in sys.modules if name == "tests" or name.startswith("tests.")]
+
+    for name in test_modules():
+        monkeypatch.delitem(sys.modules, name)
+    yield
+    for name in test_modules():
+        del sys.modules[name]
 
 
-def test_sample_order_and_boundaries(tmp_path):
+def test_sample_order_and_boundaries(speed_path, tmp_path):
     """The scene and main table break ties in file order, even when a scene has a gap in it.
     The window table breaks ties in time order.
 
@@ -52,7 +62,7 @@ def test_sample_order_and_boundaries(tmp_path):
     assert source_lines.samples_of(run, span, None) == [samples[0], samples[2]]
 
 
-def test_scene_owner_rows():
+def test_scene_owner_rows(speed_path):
     """Keep first appearance order across scenes and fill absent owners with zero."""
     from measure.side_by_side import compare_scenes
 
@@ -64,7 +74,7 @@ def test_scene_owner_rows():
     assert lines[start:start + 3] == ["| port | 2.00 | 0.00 |", "| game | 1.00 | 2.00 |", "| host | 0.00 | 1.00 |"]
 
 
-def test_other_processor_time():
+def test_other_processor_time(speed_path):
     """The frame filter uses the measured difference. Only the displayed processor count has a floor."""
     from measure.frame_times import processors_in, quiet_frames
 
@@ -75,7 +85,7 @@ def test_other_processor_time():
     assert processors_in([first, last], 0, 2)["others"] == 0
 
 
-def test_quiet_processor_ties():
+def test_quiet_processor_ties(speed_path):
     """Processor number breaks ties within a node and across the full set."""
     from measure.processors import quietest
 
@@ -84,7 +94,7 @@ def test_quiet_processor_ties():
     assert quietest({}, {}, 2, free) == [1, 2]
 
 
-def test_host_test_uses_last_matching_line(monkeypatch):
+def test_host_test_uses_last_matching_line(speed_path, monkeypatch):
     from tests import programs
 
     monkeypatch.setattr(programs, "built", lambda *args: (sys.executable, ""))
@@ -94,7 +104,7 @@ def test_host_test_uses_last_matching_line(monkeypatch):
     assert [(r.code, r.line, r.numbers) for r in runs] == [(0, "draw: 2", [2]), (0, "", [])]
 
 
-def test_sampler_read_failures(tmp_path, monkeypatch):
+def test_sampler_read_failures(speed_path, tmp_path, monkeypatch):
     from tests import sampled
 
     failed = Mock()
@@ -107,12 +117,15 @@ def test_sampler_read_failures(tmp_path, monkeypatch):
     assert failed.call_args_list[1].args[2] == "short header"
 
 
-def test_pixel_draws_and_missing_arm_tools(monkeypatch, capsys):
+def test_pixel_draws_and_missing_arm_tools(speed_path, monkeypatch, capsys):
     from tests import drawing_pixels
 
-    runs = drawing_pixels.draw_forms(17, ["no level kept"])
+    draws, random_thousands_skipped, no_fault = 17, 3, 0
+    runs = drawing_pixels.draw_forms(draws, ["no level kept"])
     assert [form for _, _, _, form in runs] == drawing_pixels.PLAIN_FORMS + ["no level kept"]
-    assert [args[:3] for args in runs] == [(17, 0, 0), (17, 3, 0)] + [(17, 0, 0)] * (len(runs) - 2)
+    usual = (draws, 0, no_fault)
+    second = (draws, random_thousands_skipped, no_fault)
+    assert [args[:3] for args in runs] == [usual, second] + [usual] * (len(runs) - 2)
     missing = Mock(return_value="missing: qemu-aarch64")
     monkeypatch.setattr(drawing_pixels, "lacks_arm", missing)
     drawing_pixels.vector_steps()
@@ -120,7 +133,13 @@ def test_pixel_draws_and_missing_arm_tools(monkeypatch, capsys):
     assert capsys.readouterr().out == "the vector steps: not compared, missing: qemu-aarch64\n"
 
 
-def test_run_folder_messages(tmp_path, capsys):
+@pytest.fixture
+def window_path(monkeypatch):
+    """Make the demo modules importable as they are from port/window."""
+    monkeypatch.syspath_prepend(str(PORT / "window"))
+
+
+def test_run_folder_messages(window_path, tmp_path, capsys):
     """Data messages precede drive messages, even when the log interleaves them."""
     import demo_run
 
@@ -134,7 +153,7 @@ def test_run_folder_messages(tmp_path, capsys):
         "  bad \ufffd"]
 
 
-def test_missing_card_and_software_driver_give_the_same_advice(monkeypatch, capsys):
+def test_missing_card_and_software_driver_give_the_same_advice(window_path, monkeypatch, capsys):
     import demo_cards
 
     monkeypatch.setattr(demo_cards, "host_cards", lambda: [("NVIDIA", "nvidia")])
@@ -151,7 +170,7 @@ def test_missing_card_and_software_driver_give_the_same_advice(monkeypatch, caps
     assert second[1:] == [line for line in expected if line.startswith("  ")]
 
 
-def test_failed_probe_stops_the_card_check_before_a_real_build(tmp_path, monkeypatch):
+def test_failed_probe_stops_the_card_check_before_a_real_build(window_path, tmp_path, monkeypatch):
     pytest.importorskip("fcntl")
     import demo_test
 

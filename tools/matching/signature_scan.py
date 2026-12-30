@@ -35,8 +35,6 @@ from xbe import FUNCTIONS_CSV, ROOT, Xbe
 # integers in EAX, ECX, EDX or even callee-saved registers. For example,
 # 0x1d0cf0 receives its component in EBX. Treat pushes of EBX, ESI and EDI
 # as register saves when looking for incoming arguments.
-DESCRIPTION = """Compares the calling signature of each unmatched decompiled function with"""
-
 REGISTERS = (X86_REG_EAX, X86_REG_ECX, X86_REG_EDX,
              X86_REG_EBX, X86_REG_ESI, X86_REG_EDI,
              X86_REG_XMM0, X86_REG_XMM1, X86_REG_XMM2, X86_REG_XMM3,
@@ -154,17 +152,36 @@ def scan(md, marked, rows, report, image, linkmap, retail, standin_calls, wanted
             yield m, row, entry, theirs, ours
 
 
+def print_differences(differences, show_all):
+    """By default, report only differences in estimated argument counts."""
+    seen = 0
+    for m, row, entry, theirs, ours in differences:
+        same_total = total(*theirs) == total(*ours)
+        if same_total and not show_all:
+            continue
+        seen += 1
+        score = '?' if entry is None else str(entry.get('score'))
+        shape = 'same total' if same_total else 'DIFFERENT TOTAL'
+        print(f'{m.retail:08x} score {score:>4} {row["owner"]:14} {shape:16} '
+              f'retail {describe(*theirs):28} ours {describe(*ours):28} {m.path} {m.name}')
+    print(f'{seen} signature difference(s)'
+          + ('' if show_all else ' with a different argument total'))
+
+
 def main():
-    ap = argparse.ArgumentParser(description=DESCRIPTION)
-    ap.add_argument('addresses', nargs='*', help='retail addresses to scan (default: all unmatched marked functions with linked symbols, '
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument('addresses', nargs='*',
+                    help='retail addresses to scan (default: all unmatched marked functions with linked symbols, '
                          'excluding stubs)')
-    ap.add_argument('--all', action='store_true', help='also print signature differences with the same estimated argument count')
+    ap.add_argument('--all', action='store_true',
+                    help='also show changes in argument registers, their order of first use or the split between '
+                         'stack and registers when the estimated argument totals agree')
     args = ap.parse_args()
     retail_path = check.verified_retail_path()
     md = Cs(CS_ARCH_X86, CS_MODE_32)
     md.detail = True
     wanted = check.parse_addresses(args.addresses)
-    marked = build.marked_sources() + build.stub_sources()
+    marked = build.marked_sources()
     rows = read_rows(FUNCTIONS_CSV)
     report = {}
     if os.path.exists(REPORT):
@@ -174,18 +191,8 @@ def main():
     linkmap = LinkMap.read(os.path.join(ROOT, 'build', build.MAP_NAME))
     retail = Xbe(retail_path)
     standin_calls = check.StandinCalls(linkmap, image, marked)
-    seen = 0
-    for m, row, entry, theirs, ours in scan(md, marked, rows, report, image, linkmap, retail, standin_calls, wanted):
-        same_total = total(*theirs) == total(*ours)
-        if same_total and not args.all:
-            continue
-        seen += 1
-        score = '?' if entry is None else str(entry.get('score'))
-        shape = 'same total (split)' if same_total else 'DIFFERENT TOTAL'
-        print(f'{m.retail:08x} score {score:>4} {row["owner"]:14} {shape:16} '
-              f'retail {describe(*theirs):28} ours {describe(*ours):28} {m.path} {m.name}')
-    print(f'{seen} signature difference(s)'
-          + ('' if args.all else ' with a different argument total'))
+    differences = scan(md, marked, rows, report, image, linkmap, retail, standin_calls, wanted)
+    print_differences(differences, args.all)
     return 0
 
 

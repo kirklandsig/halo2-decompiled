@@ -566,23 +566,25 @@ public class Test {
         String report = Report.make("build", "phone", "17", "driver", log);
         assert !report.contains("Private") && report.contains("driver") && report.contains("phone");
         String packs = "port runtime: map packs: 1 found with 1 map, 1 of them good.\n" +
-                "port runtime: map packs: pack 1: patch_v3.lvl has 185340 bytes (1 records and 0 bytes), " +
+                "port runtime: map packs: pack 1: patch_v3.lvl has 185340 bytes (space for 1 record and 0 extra bytes), " +
                 "there is no patch.lvl; 1 map file.";
-        String record = "port runtime: map packs: pack 1, byte 0: type 2, kind 1, sum right, map 70001. " +
-                "Its file has 4096 bytes, version 8, this game's build, goes with the shared files here. The menu lists it.";
-        String form = "port runtime: map packs: pack 1, patch_v3.lvl: its first numbers are 3, 2217943569, 3, letters.\n" +
-                "port runtime: map packs: pack 1, map file 2: its path begins at byte 185356 of patch_v3.lvl, its number " +
-                "stands 256 bytes behind that.\n";
+        String record = "port runtime: map packs: pack 1, patch_v3.lvl: valid record (byte 0, type 2, kind 1, map 70001). " +
+                "Map file 1. File size 4096 bytes. Map version 8. Game build matches. Shared files match. The menu lists it.";
+        String form = "port runtime: map packs: pack 2, patch_v3.lvl: first numbers: 3, 2217943569, 3, letters.\n" +
+                "port runtime: map packs: pack 2, map file 2, patch_v3.lvl: file name and map number match " +
+                "(path at byte 185356, map number at byte 185612, offset 256).\n";
         String gaveUp = "port link: game data: the map of a map pack is missing, and the game wanted to play it.";
         assert Report.tail(packs + " The folder: /storage/Private/content/two\n" + form + record + "\n" + gaveUp + "\n" +
                 "port link: game data: Private.map is cut short.\n", 0)
                 .equals(packs + "\n" + form + record + "\n" + gaveUp + "\n");
-        String fault = "port runtime: map packs: fault: pack 2: its file is not whole. The folder: /storage/content/a b/two";
+        String advice = "a map file is incomplete or damaged. Copy the whole pack again.";
+        String message = "port runtime: map packs: fault: pack 2: " + advice;
+        String fault = message + " The folder: /storage/content/a b/two";
         assert Report.packFaults(packs + " The folder: /storage/content/one\n" + fault + "\n" + record)
-                .equals("\n\ntwo: its file is not whole.");
+                .equals("\n\ntwo: " + advice);
         assert Report.packFaults("port runtime: map packs: fault: no map. The folder: one").equals("\n\none: no map.");
         assert Report.packFaults("The folder: /x\nport runtime: map packs: fault: \n").isEmpty();
-        assert Report.tail(fault, 0).equals("port runtime: map packs: fault: pack 2: its file is not whole.\n");
+        assert Report.tail(fault, 0).equals(message + "\n");
         checkFilmsAndSound();
         checkShading();
         System.out.println("PASS JNI UTF-8, settings, lifecycle, film tap, pad bytes, motors, tilting, report privacy and low map");

@@ -17,11 +17,11 @@ The last column lists other places where the port depends on this game.
 | [`platform/`](../platform/README.md) | 0 of 16 | the choice of what is declared |
 | [`compat/`](../compat/README.md) | 1 of 43: `not_x86/app_image.c` | `float_returns.txt` lists 186 of its functions; `x86_in_c.h` has its assembly blocks in C |
 | [`graphics/`](../graphics/README.md) | 2 of 172: `blank_wait.cpp`, `graphics_level_internal.h` | `graphics_level*.c` and `graphics_own.c` make shaders ahead from its materials and its own passes |
-| [`runtime/`](../runtime/README.md) | 6 of 145: `level_data.cpp`, `level_parts.cpp`, `level_memory.h`, `map_pack_records.c`, `gamepad_script_levels.h`, `gamepad_script_screens.h` | `map_copies.c` and the `save*.c` files know which files it copies and saves |
+| [`runtime/`](../runtime/README.md) | `level_data.cpp`, `level_parts.cpp`, `level_memory.h`, `map_pack_records.c`, `gamepad_script_levels.h`, [`gamepad_script_screens.h`](../runtime/gamepad_script_screens.h) | [`game_screens.h`](../runtime/game_screens.h) locates the focused row. `map_copies.c` and the `save*.c` files know which files it copies and saves |
 | [`sound/`](../sound/README.md) | 1 of 46: `waits_game.cpp` | |
-| [`window/`](../window/README.md) | 2 of 24: `window_room.c`, `mouse_look.cpp` | the keys of `window_map.c` |
+| [`window/`](../window/README.md) | 3 of 25: `window_room.c`, `mouse_look.cpp`, [`window_menu.cpp`](../window/window_menu.cpp) | [`window_map.c`](../window/window_map.c) sets separate keys for menus and play |
 | [`library/`](../library/README.md) | 5 of 10: `movie.c`, `blocks.c`, `format.h`, `pages.c`, `startup.c` | all of it: its films, its packed data, the start-up values of its physics |
-| [`online/`](../online/README.md) | 0 of 25 | the ports and limits that the comments give |
+| [`online/`](../online/README.md) | 0 of 26 | the ports and limits that the comments give |
 | [`link/`](../link/README.md) | 2 of 19: `start.cpp`, `member_tables.cpp` | the `*_known.tsv` lists |
 
 The numbers leave out the tests and the folders of tools. The [LICENSE](../../LICENSE) says on what terms you may build on it.

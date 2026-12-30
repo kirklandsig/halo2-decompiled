@@ -5,6 +5,7 @@ frame. The device answers each call as the console's would, as far as the game c
 changed for it: `sprite_set_default_states` makes a call where the console's code writes into the device's own tables.
 
 See [the glossary](docs/words.md) for the terms used in both drawing paths.
+For a new system start [without Vulkan](#without-vulkan).
 
 - **The software path** draws on the processor into the memory the game sees. It is the reference for the tests
   and takes over when Vulkan cannot draw.
@@ -20,27 +21,87 @@ choice](docs/picture_rules.md#choices-the-games-code-does-not-settle).
 
 ## How a frame is drawn
 
-Follow a draw from [the game's views and passes](../../src/rendering/README.md#how-it-works) through the device.
+Start with [the game's views and passes](../../src/rendering/README.md#how-it-works).
+During play, [`render_draw_and_present_frame`](../../src/rendering/render_frame_views.cpp)
+draws the players' views and a final view for the interface. Follow one part of an object's model
+from the camera's [visibility search](../../src/rendering/visibility_query.cpp) to the screen.
 
-1. `graphics_device.c`: the game creates the device, sets its targets, clears
-   them, and presents what it has drawn;
-2. `graphics_state.c` and `graphics_resources.c`: it sets states and makes textures;
-3. `graphics_draw.c`, `graphics_streams.c`, `graphics_push.c`: the three ways a
-   draw comes in;
-4. `graphics_program.c`: the draw's vertices go through the game's vertex program;
-5. `graphics_target_draw.c`: `port_target_draw_on` first tries `graphics_triangles_named.c`,
-   which gives each triangle by its three vertex numbers. For lines, points and other draws
-   it cannot handle, `graphics_triangles.c` writes out the triangles in full;
-6. `graphics_target_draw.c` sends the triangles to `graphics_vulkan.c` and `vulkan/` if Vulkan
-   takes the draw. Otherwise `graphics_queue.c` queues them for `graphics_raster.c` and `graphics_pixel.c`;
-7. `graphics_present.c`: the finished frame goes to the window.
+1. [`visible_geometry_collect`](../../src/rendering/render_visibility_lists.cpp) gathers level geometry
+   and calls [`visibility_submit_objects`](../../src/rendering/visible_object_submit.cpp).
+   [`object_render_request_submit`](../../src/rendering/object_render_request_submit.cpp) adds model sections
+   to the same list. [`visible_entries_mark_parts`](../../src/rendering/visible_geometry_parts.cpp)
+   marks visible parts of those sections.
+2. [`render_view_passes`](../../src/rendering/render_lights_shadows_sky.cpp) sets the order of the passes.
+   [`render_queues_build`](../../src/rendering/render_device.cpp) queues the parts with their materials.
+   In [render_queue.cpp](../../src/rendering/render_queue.cpp), `render_queue_add_visible_part` registers
+   `visible_part_draw_record` as a callback. A part can be drawn several times, for example to add light.
+   The callback sets up the streams and shader. `geometry_part_draw_triangles` sends the visible indices.
+3. The game's indexed draw call enters the port in [graphics_calls.c](graphics_calls.c).
+   [`port_stream_draw`](graphics_streams.c) reads vertices from the streams. The processor runs
+   [the game's vertex program](graphics_program.c) for both drawing paths.
+4. [`port_target_draw_on`](graphics_target_draw.c) assembles triangles by
+   [vertex number](graphics_triangles_named.c) or [in full](graphics_triangles.c).
+   With Vulkan enabled, `port_target_dispatch` offers the draw to [the backend](vulkan/pixel_draw.h),
+   which chooses a [pipeline](docs/shaders.md) from the draw's state. If Vulkan is off or declines
+   the draw, [`port_raster_list`](graphics_queue.c) sends the triangles to the
+   [software rasterizer](graphics_raster.c).
+5. After the views, [`back_buffer_swap`](../../src/rendering/render_device.cpp) draws the last overlay
+   and asks for the swap. [The device](graphics_device.c) calls [`port_target_present`](graphics_present.c)
+   before exchanging the buffers. `port_window_show` applies the brightness curve.
+   [`port_window_present`](../window/window.c) hands the picture to
+   [the window for that system](../window/README.md) for [scaling and display](../window/docs/picture.md).
 
-Both paths run the game's vertex program on the processor. The software path queues the triangles for its
-drawing threads. Vulkan finds or makes a pipeline for the draw's *shape*, the set of states that determines
-its shaders and pipeline. The game's call to present the frame also keeps the game at its chosen pace.
+[A frame's way to the screen](docs/device.md#a-frames-way-to-the-screen) also covers immediate draws,
+push commands and the wait for the display. [Compare the two paths](docs/measuring.md#pictures-and-measurements-of-a-run)
+to trace a pixel.
 
-[A frame's way to the screen](docs/device.md#a-frames-way-to-the-screen) follows the calls in detail.
-[Compare the two paths](docs/measuring.md#pictures-and-measurements-of-a-run) to locate a differing pixel, then trace draws through [`port_target_dispatch`](graphics_target_draw.c).
+### Trying a change in your own copy
+
+- [Tint the whole picture](docs/device.md#tinting-the-finished-frame), including the interface and every player's view.
+- [Remove fog](../../docs/notes/depth_ramp.md#where-fog-comes-from) at the camera and in the weather pass.
+- [Draw a wireframe of the level](docs/picture_rules.md#a-wireframe-of-the-level) and keep object models solid.
+
+Try each change separately. [Save the same frame](docs/measuring.md#pictures-and-measurements-of-a-run)
+before and after the change. Keep the first capture outside the run folder.
+
+## Without Vulkan
+
+On ARM Linux keep [graphics_vulkan.c](graphics_vulkan.c) in the build. It loads the driver
+at run time. With `HALO2_PORT_GRAPHICS=software`, [port_vulkan_on](graphics_test_calls.h) skips the driver but still
+registers the callback that finishes queued work when the game reuses memory.
+
+1. Run the [ARM64 tests](../compat/docs/arm.md#64-bit-arm-linux). After the link,
+   `python3 port/compat/not_x86/family_test.py graphics` checks software drawing alone.
+   The `link` family saves the error screen without opening a window.
+2. Run `getconf PAGESIZE` on the handheld. For `4096` use `build/port/arm64/game-arm.elf`.
+   For `16384` build the [loader](../compat/not_x86/docs/arm64.md#a-position-independent-start-on-64-bit-linux)
+   and use `build/port/arm64-loader/game-pie.elf` instead. Other page sizes need port work.
+3. Copy the program to a new writable folder on the handheld. Make sure it can run there
+   and that SDL 2 for ARM64 supplies [libSDL2-2.0.so.0](../window/window_library_calls.c).
+   Run this in that folder with the file name from step 2. Close the window when the error screen appears.
+
+       mkdir empty
+       HALO2_PORT_ROOT="$PWD" HALO2_PORT_DRIVE_D="$PWD/empty" \
+           HALO2_PORT_GRAPHICS=software HALO2_PORT_WINDOW=1 ./game-arm.elf
+
+**To show the picture**, [SDL scales the finished pixels](../window/docs/picture.md#two-ways-to-draw).
+To use OpenGL ES for that step without SDL, implement [`port_window_backend`](../window/window_backend.h).
+Its `show` gets four bytes per pixel. The first three are blue, green and red. Honor the row pitch.
+Use `port_window_fit` and return events through the `port_window_on_*` calls.
+
+**To draw triangles on OpenGL ES 3.2**, you would need a new backend. There is no ES setting.
+Keep the CPU vertex stage. Start at [`port_target_dispatch`](graphics_target_draw.c).
+The current [shaders](docs/shaders.md) generate SPIR-V for Vulkan. An ES backend needs its own shaders.
+[graphics_vulkan.h](graphics_vulkan.h) describes both triangle lists, clears, visibility queries,
+readback and presentation. The device calls these functions directly. Cover the other callers too,
+including [clears](graphics_target.c), [visibility](graphics_visibility.c) and [present](graphics_present.c).
+When a backend declines a draw, copy newer pixels back for every texture, color and depth range
+the software draw will touch. See [shared targets](docs/vulkan.md#targets-that-share-memory).
+
+Compare [clears and readback](frame_test.cpp), [triangle coverage](draw_test.cpp) and
+[texturing and blending](pixel_test.cpp) with software. Adapt the tests to select the new path
+and verify that it drew. The existing [comparison](docs/measuring.md#pictures-and-measurements-of-a-run)
+checks Vulkan.
 
 ## What is surprising here
 
@@ -68,7 +129,7 @@ its shaders and pipeline. The game's call to present the frame also keeps the ga
 | `graphics_draw.c`, `graphics_streams.c` | the immediate primitives; the draws from vertex streams, with or without indices |
 | `graphics_push.c` | the push buffer: its size, the space requests, fences, callbacks, and the reader of the words the game writes into it itself |
 | `graphics_program.c`, `graphics_program_rows.c`, `graphics_program_code.c` | the vertex stage: the game's vertex programs, run on the host's processor for both paths: one vertex; a block of 16; a block by machine code written for the program |
-| `vertex_code_x86.h`, `vertex_code_arm64.h` | the writers of that code: for 32-bit x86, and Scarlet-Noble's for ARM64, shared by Android, Linux and macOS |
+| `vertex_code_x86.h`, `vertex_code_arm64.h` | generate code for 32-bit x86, and Scarlet-Noble's for ARM64, which Android, Linux and macOS share |
 | `graphics_triangles_named.c`, `graphics_triangles.c`, `graphics_triangles_cut.c`, `graphics_planes.c` | a draw's vertices become triangles: in one pass, as their corners' numbers; the longer way, written out and culled; the cuts; and a triangle's numbers before any of its pixels |
 | `graphics_target.c`, `graphics_target_draw.c` | color targets, depth buffers and their clear, keeping the backend's images and the memory in step; a draw's way to the path that draws it |
 | `graphics_present.c`, `graphics_frame_file.c`, `graphics_frame_notes.c` | the finished frame: to the window; to a file, for tests; the notes beside that |
@@ -94,7 +155,7 @@ its shaders and pipeline. The game's call to present the frame also keeps the ga
 | **Headers** | |
 | `graphics.h` | the headers by subject, all of them, for tests and other folders; a file here includes those it uses. `graphics_core.h` is what every file needs. Those with `_internal.h`, `graphics_present.h` and `graphics_stages.h` are for the few files their first lines name. The software renderer also uses the combiner words and level indices in `graphics_shader_internal.h`. `graphics_test_calls.h` and `pixel_counts.h` have what the tests ask the device besides the game's calls: its counts and switches |
 | **Tests** | |
-| `test.py`, `*_tests.py`, `graphics_tools.py` | what builds and runs the tests, a file for each subject, and what those share ([Building and testing](#the-tests)) |
+| `test.py`, `*_tests.py`, `graphics_tools.py` | what builds and runs the tests, a file for each subject, and what those share ([The tests](#the-tests)) |
 | `*_test.cpp`, `pixel_test*.h` | the tests, written as the game calls the device; the parts of the longest one |
 | `test.h`, `test_drawing.h`, `test_scenes.h`, `test_looks.h`, `levels_test.h` | what they share: the checks; a device, vertex programs, random numbers and a target's pixels read back; shared scenes; the tests' own questions to the device, each of which waits for the second thread; made-up levels |
 | `host/` | the tests that call the port's own functions, and the stand-in for the Vulkan loader ([host/README.md](host/README.md)) |
@@ -105,7 +166,7 @@ its shaders and pipeline. The game's call to present the frame also keeps the ga
     python3 port/graphics/test.py                    # build and run everything
     python3 port/graphics/test.py --require-vulkan   # fail where frame_test.cpp, draw_test.cpp or pixel_test.cpp finds no Vulkan device
     python3 port/graphics/test.py --compat DIR       # with another compiler layer
-    python3 port/graphics/test_graphics_tools.py     # what the runner reports when a build or a test fails; at once
+    python3 -B -m unittest discover -s port/graphics -p 'test_*.py'   # Python checks without a device
 
 Run these commands from the checkout's root with the [Linux build tools](../docs/building.md#the-tools).
 Most tests are 32-bit programs, so the Vulkan tests need a 32-bit Vulkan driver. Two steps need a 64-bit

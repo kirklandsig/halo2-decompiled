@@ -1,3 +1,12 @@
+"""Test how matching.frame_probe inserts unused locals, changes their widths and parses scores.
+
+Width changes must preserve type qualifiers. The Git status test checks
+that the command refuses a file with uncommitted changes.
+"""
+import sys
+
+import pytest
+
 from matching import frame_probe
 
 SAMPLE = """// @retail 0x1234
@@ -40,3 +49,16 @@ def test_parse_result_reads_match_and_diff():
 
 def test_dirty_reads_git_status(check_probe_status):
     check_probe_status(frame_probe)
+
+
+def test_missing_source_names_the_inventory_entry(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(frame_probe, 'ROOT', str(tmp_path))
+    monkeypatch.setattr(frame_probe, 'read_rows', lambda path: {0x1000: {'source': 'missing.cpp'}})
+    monkeypatch.setattr(frame_probe.probes, 'dirty', lambda path: False)
+    monkeypatch.setattr(sys, 'argv', ['frame_probe.py', '1000', '--dry-run'])
+    with pytest.raises(SystemExit) as exc:
+        frame_probe.main()
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert not output.out and len(output.err.splitlines()) == 1
+    assert 'missing.cpp' in output.err and '0x1000' in output.err and 'config/functions.csv' in output.err

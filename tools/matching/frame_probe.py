@@ -22,7 +22,10 @@ from matching import probes
 from reduced import find_body
 from xbe import FUNCTIONS_CSV, ROOT
 
-DESCRIPTION = """Probes a function's frame and register allocation by inserting small dead"""
+DESCRIPTION = """See how adding unused local variables affects a function's match
+with the original. Print the original score and rank the variants by score.
+The probe temporarily edits a clean source file and needs the Xbox SDK (XDK_DIR)
+and retail XBE (RETAIL_XBE) unless you use --dry-run."""
 
 DEFAULT_DECLS = (
     ('4 bytes', 'byte probe[4];'),
@@ -93,10 +96,11 @@ def probe(path, va, variants, full, timeout, stream=sys.stdout):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=DESCRIPTION)
-    ap.add_argument('address', help='the function\'s retail address')
-    ap.add_argument('--widths', action='store_true', help='also probe simple local widths (semantic)')
-    ap.add_argument('--full', action='store_true', help='build the whole image for each probe (slow)')
+    ap = argparse.ArgumentParser(description=DESCRIPTION,
+                                 epilog='For example, run python3 tools/matching/frame_probe.py 0x123d80 --dry-run')
+    ap.add_argument('address', help='hexadecimal function address from config/functions.csv')
+    ap.add_argument('--widths', action='store_true', help='also change local types, which can change behavior')
+    ap.add_argument('--full', action='store_true', help='build the whole image and update the inventory each time')
     ap.add_argument('--timeout', type=int, default=600, help='seconds for one check (default 600)')
     ap.add_argument('--dry-run', action='store_true', help='print the probes without running them')
     args = ap.parse_args()
@@ -110,7 +114,10 @@ def main():
     if probes.dirty(relative):
         raise SystemExit(f'{path} has uncommitted changes: commit or restore it '
                          'before probing, so a hard stop cannot leave a probe behind')
-    original = probes.read_source(path)
+    try:
+        original = probes.read_source(path)
+    except FileNotFoundError:
+        ap.exit(2, f'Cannot find source file "{path}" listed for {va:#x} in config/functions.csv.\n')
     variants = [('baseline', original)] + dead_probes(original, va)
     if args.widths:
         variants += width_probes(original, va)

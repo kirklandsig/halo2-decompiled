@@ -1,7 +1,11 @@
 """Build the function inventory from the retail image and library signatures.
 
 Run python tools/inventory.py to write config/functions.csv. Existing rows
-seed discovery and keep their source paths and match statuses.
+seed discovery and keep their source paths and match statuses. Start at
+discover_rows() near the bottom.
+
+Other tools use check_retail() to verify the image, read_rows() and
+write_rows() for the CSV and in_scope_owner() to select functions.
 """
 import argparse
 import csv
@@ -15,17 +19,19 @@ from capstone import CS_ARCH_X86, CS_MODE_32, Cs
 
 import libsig
 from functions import discover
-from xbe import FUNCTIONS_CSV, ROOT, Xbe, retail_xbe_path, xdk_dir
+from source_tree import FUNCTIONS_CSV, ROOT, retail_xbe_path, xdk_dir
+from xbe import Xbe
 
-DESCRIPTION = """Writes config/functions.csv: every function in the retail XBE's code, with"""
+DESCRIPTION = """Write a CSV of functions found in the retail Xbox executable (XBE)
+and print counts by owner. Identifying library functions requires the Xbox SDK 5849 libraries."""
 
 RETAIL_SHA256 = '03215919bb7163259257d361f4c7bf802a7ab12aa85e2689436369b5c427935d'
 OWNERS_JSON = os.path.join(ROOT, 'config', 'owners.json')
 COLUMNS = ['va', 'size', 'owner', 'style', 'evidence', 'name', 'object', 'calls', 'source', 'status']
-# code sections (XBE section flags mark data sections executable too, so go by name)
-CODE_SECTIONS = {'.text', 'D3D', 'XPP', 'DSOUND', 'WMADEC', 'XONLINE', 'XNET'}
 SECTION_OWNERS = {'D3D': 'xdk:d3d8', 'XPP': 'xdk:xapi', 'DSOUND': 'xdk:dsound', 'WMADEC': 'xdk:wmadec',
                   'XONLINE': 'xdk:xonline', 'XNET': 'xdk:xnet'}
+# Use section names because XBE flags mark some data sections executable too.
+CODE_SECTIONS = {'.text', *SECTION_OWNERS}
 
 
 def check_retail(path):
@@ -145,10 +151,14 @@ def eh_thunk_target(instructions):
 
 
 def is_eh_stub(instructions, handlers):
-    """True for the compiler's exception-handling stubs, which belong to a parent
-    function: an __ehhandler thunk (`mov eax, imm32; jmp T`, T in handlers) or an
-    unwind funclet (starts with an ebp-relative lea/mov, then lea/mov/add on
-    ecx/eax only, then jmp imm). `add ecx, N; jmp` (a this-adjustor) is not one."""
+    """Return True for a compiler exception-handling stub.
+
+    Match a handler thunk (mov eax, imm32 followed by a jump to a known
+    handler) or an unwind funclet. The latter starts with an ebp-relative
+    lea or mov into ecx or eax. Only lea, mov or add into those registers
+    may follow before the final direct jump. This excludes this-adjustors
+    that begin with add ecx, N.
+    """
     if eh_thunk_target(instructions) in handlers:
         return True
     if _jmp_target(instructions) is None:
@@ -178,7 +188,7 @@ def fill_from_neighbors(rows):
         if decided[i] is not None:
             prev = decided[i]
         elif row['owner'] is None:
-            row['owner'] = prev if prev and prev == following[i] and prev != 'game' else 'game'
+            row['owner'] = prev if prev and prev == following[i] else 'game'
 
 
 def load_owners(path):
@@ -280,12 +290,7 @@ def discover_rows(args, image, old_rows):
     under args.xdk and the owner overrides in args.owners. A jump target
     needs at least MIN_HANDLER_THUNKS candidate thunks to qualify as a handler.
     """
-    libraries = [os.path.join(args.xdk, 'lib', name + '.lib') for name in libsig.COFF_LIBRARIES]
-    if not any(os.path.exists(p) for p in libraries):
-        raise SystemExit(f'no Xbox SDK libraries found (looked for {libraries[0]} and others); '
-                         'set XDK_DIR or pass --xdk')
     md = Cs(CS_ARCH_X86, CS_MODE_32)
-    md.detail = True
 
     owners = load_owners(args.owners)
     game_end = int(owners.get('game_end', '0'), 16)
@@ -295,7 +300,7 @@ def discover_rows(args, image, old_rows):
         if section.name not in CODE_SECTIONS and not (section.name.startswith('BINK') and section.name != 'BINKDATA'):
             continue
         seeds = {va for va in old_rows.keys() | KNOWN_STARTS.keys() if not in_data(va)}
-        found = discover(image, seeds=seeds, text=section, not_starts=NOT_STARTS)
+        found = discover(image, seeds=seeds, section=section, not_starts=NOT_STARTS)
         found = {va: fn for va, fn in found.items() if not in_data(va)}
         lib_hits = {}
         if section.name == '.text':
@@ -328,15 +333,32 @@ def discover_rows(args, image, old_rows):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=DESCRIPTION)
-    ap.add_argument('--xbe', default=retail_xbe_path())
-    ap.add_argument('--xdk', default=xdk_dir())
-    ap.add_argument('--out', default=FUNCTIONS_CSV)
-    ap.add_argument('--owners', default=OWNERS_JSON)
+    ap = argparse.ArgumentParser(description=DESCRIPTION,
+                                 epilog='For example, run python3 tools/inventory.py --out build/functions.csv')
+    ap.add_argument('--xbe', default=retail_xbe_path(), help='retail executable (RETAIL_XBE or orig/default.xbe)')
+    ap.add_argument('--xdk', default=xdk_dir(), help="SDK's xbox folder (XDK_DIR or sdk/xbox)")
+    ap.add_argument('--out', default=FUNCTIONS_CSV,
+                    help='CSV to write or update (default: config/functions.csv)')
+    ap.add_argument('--owners', default=OWNERS_JSON, help='owner overrides (default: config/owners.json)')
     args = ap.parse_args()
 
-    check_retail(args.xbe)
-    image = Xbe(args.xbe)
+    try:
+        check_retail(args.xbe)
+        image = Xbe(args.xbe)
+    except FileNotFoundError:
+        ap.exit(2, f'Retail XBE "{args.xbe}" not found (set RETAIL_XBE or pass --xbe with its path).\n')
+
+    libraries = [os.path.join(args.xdk, 'lib', name + '.lib') for name in libsig.COFF_LIBRARIES]
+    for path in libraries:
+        try:
+            os.stat(path)
+            break
+        except FileNotFoundError:
+            continue
+    else:
+        ap.exit(2, f'No SDK libraries found, including "{libraries[0]}" '
+                   "(set XDK_DIR or pass --xdk with the SDK's xbox folder).\n")
+
     old_rows = read_rows(args.out)
     rows, handlers = discover_rows(args, image, old_rows)
     write_rows(args.out, merge(rows, old_rows))

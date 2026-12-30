@@ -1,8 +1,9 @@
 /* The tag of a weapon, its record in the map, which all copies of the weapon share. It describes how the weapon
    handles, fires, reloads, heats up and runs out of charge.
    Start at s_weapon_definition near the end of this file. Its arrays lead to the records above it. A trigger
-   selects a barrel, and the barrel selects the magazine that supplies its rounds, or NONE. The end of the tag,
-   for the first-person view, is in s_first_person_weapon_definition in first_person_users.cpp. */
+   selects a barrel, and the barrel selects the magazine that supplies its rounds, or NONE.
+   This view covers the first 0x308 bytes. At 0x308 s_first_person_weapon_definition in first_person_users.cpp
+   adds first_person_offset. For the starting rounds of a single weapon see s_scenario_weapon_view in weapons.cpp. */
 
 #ifndef WEAPON_DEFINITION_H
 #define WEAPON_DEFINITION_H

@@ -89,10 +89,10 @@ def by_hand_text():
 class Builder:
     """the programs for one Windows C library"""
 
-    def __init__(self, library, folder, windows_dlls=None):
+    def __init__(self, library, folder, windows_dlls=None, jobs=8):
         self.runtime_tests = load("port_runtime_test", "port/runtime/test.py")
         self.probe = self.runtime_tests.load_probe()
-        self.library, self.out, self.log = library, folder, []
+        self.library, self.out, self.log, self.jobs = library, folder, [], jobs
         self.tools = self.probe.windows_tools()
         self.dll_dir = self.probe.windows_dll_dir(self.probe.settings(windows_dlls=windows_dlls))
         if not self.tools or not self.dll_dir:
@@ -133,7 +133,7 @@ class Builder:
         files = [(n, FLAGS) for n in own] + [(n, MUSIC_FLAGS) for n in MUSIC]
         start = (self.runtime_tests.WINDOWS_START, self.runtime_tests.WINDOWS_START_LIBRARY[self.library])
         files += [("port/runtime/" + n, ()) for n in (*self.runtime_tests.WINDOWS_RUNTIME, *start)]
-        with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        with concurrent.futures.ThreadPoolExecutor(self.jobs) as pool:
             objects = list(pool.map(lambda f: self.compile(*f), files))
         if self.library == "ucrtbase":
             # a call of the host layer's print this DLL lacks (windows_tests.py)
@@ -193,13 +193,13 @@ def put_report_files(folder):
     build_version.write(folder, "\r\n")
 
 
-def make_folder(folder, windows_dlls=None):
+def make_folder(folder, windows_dlls=None, jobs=8):
     """check-pc.exe, by-hand.txt, make-report.cmd and version.txt into the
     player's folder"""
     if folder.exists() and not folder.is_dir():
         print("pc_check.py: %s is not a folder" % folder, file=sys.stderr)
         return 2
-    image = Builder("msvcrt", OUT / "msvcrt", windows_dlls).program()
+    image = Builder("msvcrt", OUT / "msvcrt", windows_dlls, jobs).program()
     folder.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(image, folder / PROGRAM)
     (folder / LIST).write_bytes(by_hand_text().replace("\n", "\r\n").encode("ascii"))
@@ -218,9 +218,10 @@ def main():
     ap.add_argument("folder", help="the folder check-pc.exe and by-hand.txt are put into")
     ap.add_argument("--windows-dlls", help="the folder of 32-bit Windows DLLs whose export lists make the import "
                                            "libraries (default: Wine's)")
+    ap.add_argument("--jobs", type=int, default=8, help="compiles at once (default: 8)")
     args = ap.parse_args()
     try:
-        return make_folder(pathlib.Path(os.path.abspath(args.folder)), args.windows_dlls)
+        return make_folder(pathlib.Path(os.path.abspath(args.folder)), args.windows_dlls, args.jobs)
     except RuntimeError as e:
         print("pc_check.py: %s" % e, file=sys.stderr)
         return 1

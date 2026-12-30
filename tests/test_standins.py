@@ -1,5 +1,10 @@
 """Test how tools/standins.py reads source markers and generates C++ callers.
 
+Start at test_scan_reads_markers_and_signatures for parsing and
+test_tu_includes_the_source_then_turns_inlining_off for generated translation
+units. See test_standard_marker_on_a_constructor_gets_a_caller_built_without_ltcg
+for constructor callers built without link-time code generation.
+
 Run pytest tests/test_standins.py. The tests inspect the generated source
 without compiling it.
 """
@@ -19,9 +24,9 @@ def test_scan_reads_markers_and_signatures():
     ]
 
 
-def tu(text=SOURCE, classes=()):
-    """Return the translation unit for the sample source and its known class names."""
-    return standins.tu_source('/abs/src/crc.cpp', scan(text, 'src/base/crc.cpp'), 'crc', classes)
+def tu():
+    """Return the translation unit generated for the sample source."""
+    return standins.tu_source('/abs/src/crc.cpp', scan(SOURCE, 'src/base/crc.cpp'), 'crc')
 
 
 def test_tu_includes_the_source_then_turns_inlining_off():
@@ -308,9 +313,9 @@ def test_vcall_marker_names_the_compilers_thunk_and_gets_no_standin():
 
 
 def test_adjustor_marker_names_the_compilers_this_adjustor_thunk_and_gets_no_standin():
-    text = ('// @retail 0x278b30 adjustor c_object 8' + chr(10) +
-            '// @retail 0x1c58d0 adjustor c_physlib_game_filter_view::physlib_game_filter_destroy 0xc' + chr(10) +
-            '// @retail 0x1010' + chr(10) + 'void f(long a)' + chr(10) + '{' + chr(10) + '}' + chr(10))
+    text = ('// @retail 0x278b30 adjustor c_object 8\n'
+            '// @retail 0x1c58d0 adjustor c_physlib_game_filter_view::physlib_game_filter_destroy 0xc\n'
+            '// @retail 0x1010\nvoid f(long a)\n{\n}\n')
     deleting, method, f = scan(text, 'src/a.cpp')
     assert (deleting.retail, deleting.name, deleting.cls, deleting.kind, deleting.params, deleting.stub) == (
         0x278b30, "c_object::`deleting destructor'`adjustor{0x8}'", 'c_object', 'adjustor', [], False)
@@ -326,7 +331,7 @@ def test_adjustor_marker_names_the_compilers_this_adjustor_thunk_and_gets_no_sta
 
 def test_adjustor_marker_is_not_for_stubs():
     with pytest.raises(SystemExit, match='"adjustor" marks'):
-        scan('// @stub 0x278b30 adjustor c_object 8' + chr(10), 'src/stubs/s.cpp')
+        scan('// @stub 0x278b30 adjustor c_object 8\n', 'src/stubs/s.cpp')
 
 
 def test_vcall_marker_is_not_for_stubs():

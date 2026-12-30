@@ -155,7 +155,7 @@ def test_failures_count_and_other_tests_still_run(tree, runner, capsys):
     (tree / "test_exit.py").write_text('if __name__ == "__main__": raise SystemExit(7)')
     (tree / "test_ok.py").write_text('"""Run it.\n    python3 port/test_ok.py ok\n"""\n'
                                      'import sys\nprint(sys.argv[1])')
-    assert runner.main() == 1
+    assert runner.main([]) == 1
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 5
     assert lines[-1] == "1 passed, 3 failed, 0 not run"
@@ -197,7 +197,7 @@ def test_unavailable_host_is_not_a_failure(tree, runner, monkeypatch, capsys):
         return subprocess.CompletedProcess(command, 1)
 
     monkeypatch.setattr(subprocess, "run", missing_libraries)
-    assert runner.main() == 0
+    assert runner.main([]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert "ARM Linux" in lines[0] and "32-bit" in lines[1] and "wine" in lines[2]
     assert lines[-1] == "0 passed, 0 failed, 3 not run"

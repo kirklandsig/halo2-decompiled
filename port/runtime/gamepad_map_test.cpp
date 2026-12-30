@@ -173,7 +173,7 @@ extern "C" int __cdecl HOST_IOCTL_ANSWER(int fd, unsigned long request, void *ar
 #endif
 
 /* Sends SYN_REPORT to finish the events already sent. Returns true if
-   the gamepad's change counter changes within 2000 tries. On success,
+   the gamepad's change counter changes within 10000 tries. On success,
    g_state holds the new state and *counter holds its change counter. */
 static bool report(int fd, HANDLE pad, DWORD *counter)
 {
@@ -366,7 +366,8 @@ static int run_lines(const char *mode)
 	bool changed = device_change(&insertions, &removals);
 	if (none)
 	{
-		Sleep(2500); /* two more searches */
+		Sleep(2500); /* No insertion should follow in two more searches. */
+		changed |= XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals) != 0;
 		TEST_CHECK("XGetDeviceChanges", "a pad with no BTN_A and no line is in no port", !changed);
 	}
 	else
@@ -475,7 +476,7 @@ static void test_search(const char *input)
 	bool changed = device_change(&insertions, &removals);
 	TEST_CHECK("XGetDeviceChanges", "the search plugs in a pad with no BTN_A that has a line (port 0)",
 		changed && insertions == 1 && removals == 0);
-	Sleep(1500);
+	Sleep(1500); /* Watch for an unwanted insertion across the next search. */
 	TEST_CHECK("XGetDeviceChanges",
 		"and no other: not one the library's list leaves out, not one its except list does not name, not one with "
 		"neither BTN_A nor a line",
@@ -588,10 +589,15 @@ static void plain_dropped_in_the_middle(int plain_end, HANDLE pad, DWORD *counte
 		events[i].code = sent[i].code;
 		events[i].value = sent[i].value;
 	}
-	write(plain_end, events, sizeof(events));
-	report(plain_end, pad, counter);
+	/* Each report publishes a state, then the second query for the keys
+	   publishes the correction. The reader can run between any two.
+	   A tap already sampled on the way is allowed for one read only. */
+	const DWORD before = *counter;
+	bool complete = write(plain_end, events, sizeof(events)) == sizeof(events);
+	while (complete && *counter - before < 3)
+		complete = next_state(pad, counter);
 	TEST_CHECK("port_evdev_attach", "an event older than the keys that the kernel gave after a gap holds no button down",
-		analog_only(0xff, 0, 0, 0, 0, 0, 0, 0));
+		complete && SUCCEEDED(XInputGetState(pad, &g_state)) && analog_only(0xff, 0, 0, 0, 0, 0, 0, 0));
 }
 
 /* a plain HID pad: twelve buttons from BTN_TRIGGER, four axes 0-255, a hat. *plain_end: its other end, which stays open */

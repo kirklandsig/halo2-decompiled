@@ -164,15 +164,24 @@ static void const *port_gamma_picture(void const *pixels, DWORD width, DWORD hei
 static int port_window_answering = -1;
 static unsigned long long port_window_answer_counts[2];   /* calls made, left out */
 
+static int port_window_last_wanted(void)
+{
+	return __atomic_load_n(&port_window_answering, __ATOMIC_RELAXED);
+}
+
 void port_target_window_answer(void)
 {
 	/* (the window is the game's thread's) */
 	if (port_second_here())
 		return;
-	if (port_window_answering < 0)
-		port_window_answering = port_window_wanted();
-	port_window_answer_counts[!port_window_answering]++;
-	if (port_window_answering)
+	int answering = port_window_last_wanted();
+	if (answering < 0)
+	{
+		answering = port_window_wanted();
+		__atomic_store_n(&port_window_answering, answering, __ATOMIC_RELAXED);
+	}
+	port_window_answer_counts[!answering]++;
+	if (answering)
 		port_window_answer();
 }
 
@@ -182,17 +191,41 @@ void port_target_window_answer_counts(unsigned long long counts[2])
 	counts[1] = port_window_answer_counts[1];
 }
 
+struct port_window_delivery
+{
+	void const *pixels;
+	DWORD width, height, pitch, format;
+	int shown;
+};
+
+static void port_window_deliver(void *argument)
+{
+	struct port_window_delivery *p = argument;
+	p->shown = port_window_present(p->pixels, p->width, p->height, p->pitch, p->format);
+}
+
 /* Apply the frame's gamma ramp and record the frame only if the window accepts it. */
 static void port_window_show(void const *pixels, DWORD width, DWORD height, DWORD pitch, DWORD format,
 	unsigned long frame)
 {
-	pixels = port_gamma_picture(pixels, width, height, &pitch, frame);
-	if (!port_window_present(pixels, width, height, pitch, format))
+	struct port_window_delivery picture = {pixels, width, height, pitch, format, 0};
+	picture.pixels = port_gamma_picture(pixels, width, height, &picture.pitch, frame);
+	/* Even on Android, showing the frame checks for a pending close
+	   and may have to ask the game to leave its level. */
+	if (port_second_here())
+	{
+		port_time_enter(PORT_TIME_GAME); /* reader idle during the loan */
+		port_second_show_window(port_window_deliver, &picture);
+		port_time_leave();
+	}
+	else
+		port_window_deliver(&picture);
+	if (!picture.shown)
 		return;
 #ifdef PORT_ANDROID_APP
-	port_android_shown(frame, pixels, width, height, pitch);
+	port_android_shown(frame, picture.pixels, width, height, picture.pitch);
 #endif
-	port_window_frame_file(pixels, width, height, pitch, frame);
+	port_window_frame_file(picture.pixels, width, height, picture.pitch, frame);
 }
 
 /* The software path's frames for the window, in the queue's order. The frame
@@ -286,7 +319,7 @@ static void port_window_frame(struct port_target const *target, int collect_copy
 	unsigned long const number = port_graphics.swaps + 1;
 	size_t const bytes = (size_t)target->width * target->height * 4;
 	int const window = port_window_wanted();
-	port_window_answering = window;
+	__atomic_store_n(&port_window_answering, window, __ATOMIC_RELAXED);
 	/* (the frame file can use the same Vulkan copies, with the window on or off) */
 	if (!window && !(port_frame_file_awaits() && port_vulkan_on()))
 		return;
@@ -343,7 +376,7 @@ static void port_target_present_left_out(void)
 	port_time_enter(PORT_TIME_FILE);
 	if (port_vulkan_on())
 	{
-		if ((port_frame_file_awaits() || port_window_answering > 0) && port_vulkan_window_ready() &&
+		if ((port_frame_file_awaits() || port_window_last_wanted() > 0) && port_vulkan_window_ready() &&
 			port_back_buffer_target(&target))
 			port_window_frame(&target, 1);
 	}
@@ -388,7 +421,7 @@ static void port_target_present_drawn(void)
 	   file or window needs it. Wait if necessary. On the software path,
 	   port_window_frame_queued shows the old window copy or drops it
 	   if the new frame needs the same slot. */
-	if (port_presents_left_out && port_vulkan_on() && (port_frame_file_awaits() || port_window_answering > 0))
+	if (port_presents_left_out && port_vulkan_on() && (port_frame_file_awaits() || port_window_last_wanted() > 0))
 		port_window_frame(&target, 1);
 	port_presents_left_out = 0;
 	port_gamma_present();
@@ -420,10 +453,17 @@ void port_target_present(void)
 		port_target_present_left_out();
 	else
 		port_target_present_drawn();
-	/* a lost device is opened again here, between two frames */
+	if (!port_second_here())
+		port_present_complete();
+	port_time_leave();
+}
+
+/* Reopening can change cards and start preparing shapes. Only the game
+   thread does that, after the reader gives back the device. */
+void port_present_complete(void)
+{
 	port_vulkan_again();
 	port_present_losses = port_losses_now();
-	port_time_leave();
 }
 
 #ifdef PORT_APP

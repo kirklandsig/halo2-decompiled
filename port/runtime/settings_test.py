@@ -96,6 +96,8 @@ def one_name(name):
 
 def is_test(path):
     """a test's file, or a helper of one: what it reads is its own"""
+    if any(folder in ("test", "tests") or folder.endswith(("_test", "_tests")) for folder in path.parts[:-1]):
+        return True
     return re.search(r"(^|_)test(_|\.|s\.)|^strict_system\.", path.name) is not None
 
 
@@ -281,6 +283,10 @@ def own_check():
     names = lambda found: [line.split()[0] for line in found]
     return [what for what, good in (
         ("a tree in order", of("B", "B") == []),
+        ("a name read only in a test folder", not read_names([
+            (path("android/app/test/game.c"), '"HALO2_PORT_ONLY_HERE"'),
+            (path("x/tests/helpers/run.py"), 'env.get("HALO2_PORT_ONLY_THERE")'),
+            (path("x/folder_tests/run.sh"), '$HALO2_PORT_ONLY_IN_SHELL')])),
         ("a name in the page, under its folder", names(of("A2", "B", "| **t (`y/`, `x/`)** | |\n| `HALO2_PORT_B` | |\n")) == ["HALO2_PORT_A2"]),
         ("a name in the page, under another folder", names(of("A2", "B", "| **t (`y/`)** | |\n| `HALO2_PORT_B` | |\n")) ==
          ["HALO2_PORT_B", "HALO2_PORT_B", "HALO2_PORT_A2"]),

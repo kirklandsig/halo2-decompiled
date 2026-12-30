@@ -565,6 +565,33 @@ static void test_draw_depth(void)
 	port_vk_depth_format = 0;
 }
 
+/* For a constant z the lighter path can skip the fragment depth conversion.
+   The corner itself must then carry exactly the fraction used by the clear. */
+static void test_light_z(void)
+{
+	static DWORD const words[] = { 0, 1, 2, 0x800000, PORT_DEPTH_MAX - 1, PORT_DEPTH_MAX };
+	struct port_triangle triangle = { .x = { 0, 1, 0 }, .y = { 0, 0, 1 }, .w = { 1, 1, 1 } };
+	struct port_pixel_state pixel = { .depth = PORT_VK_DEPTH_Z };
+	struct port_vulkan_image image = { .depth = 1 };
+	int const saved = port_vk_depth_float;
+	int floats;
+	for (floats = 0; floats <= 1; floats++)
+	{
+		unsigned i;
+		int match = 1;
+		port_vk_depth_float = floats;
+		for (i = 0; i < sizeof(words) / sizeof(words[0]); i++)
+		{
+			struct port_vk_corners from;
+			triangle.z[0] = triangle.z[1] = triangle.z[2] = (float)words[i];
+			port_vk_corners_of_triangle(&triangle, &from);
+			match &= _mm_cvtss_f32(port_vk_light_depths(&pixel, &from)) == port_vk_depth_held(&image, words[i]);
+		}
+		test_check(floats ? "light z corners match float clears" : "light z corners match 24-bit clears", match);
+	}
+	port_vk_depth_float = saved;
+}
+
 /* Equal positive w values require division for texture planes but no perspective interpolation.
    With depth on w only the exact writer keeps the original w in the recorded corners. */
 static void test_equal_w(void)
@@ -1432,6 +1459,7 @@ int main(void)
 	test_sampling();
 	test_level_depth();
 	test_draw_depth();
+	test_light_z();
 	test_equal_w();
 	test_carry_bounds();
 	test_carry_split();

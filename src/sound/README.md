@@ -4,6 +4,8 @@ A sound tag is the map's record of one sound. It offers several recordings, call
 The game loads their samples in pieces called chunks. To be heard, a sound needs a voice, one of a limited number of slots
 that play at the same time. The listeners are the cameras of the local players. Voice chat has an engine of its own.
 
+See how [a shot and a scripted line](../../port/sound/README.md#how-it-works) reach `sound_play_request`.
+
 ## How it works
 
 1. **Start.** [`sound_play_request`](sound_play_requests.cpp) takes a place in the world, an object to follow, or neither.

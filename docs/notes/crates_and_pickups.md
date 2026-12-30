@@ -15,6 +15,8 @@ Phantom forces act on bodies that overlap a phantom shape in the crate's physics
 sets `last_active_time` to the current game tick whenever `is_at_rest` is clear. It returns true if
 either condition holds.
 
+Equipment uses the first `0x34` bytes of the [placement](object_positions.md#placement-in-a-map).
+[`s_scenario_equipment_view`](../../src/weapons/equipment.cpp) adds four bytes of flags there.
 `equipment_apply_scenario_placement` passes the scenario flag `created_at_rest` to
 `object_set_physics_at_rest`. It exempts the item from garbage collection and disables
 its shadow. It sets the item's `ignores_impulses` when `does_accelerate` is clear and

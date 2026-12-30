@@ -1,7 +1,9 @@
-"""Test how the checker tells library functions apart by their code (tools/library_code.py).
+"""Test LibraryCode in tools/library_code.py and the entries in config/library_versions.csv.
 
-The first test compares single functions. The tests of checked show what a
-call into a library, or an address in its data, does to the caller's report.
+Start at test_the_same_library_function_is_verified_by_its_code for single
+functions. The tests using checked show how library calls and data references
+affect a caller's report. Start at version_rows for checks of the table's
+addresses, reasons and names.
 
 The library is made up. Its entries only load the client and jump on, as those
 of the online library do, so two of them differ in nothing but the jump. Our
@@ -46,6 +48,7 @@ OUR_DATA, DISC_DATA = 0x402000, 0x50000
 CALLER = Marked('src/a.cpp', DISC_BASE, 'caller', 'void', [])
 CONNECT, CLOSE, CONNECT_BODY, CLOSE_BODY, TICKS, NOTHING, LONG_CONNECT, LONG_CLOSE = (
     0x40, 0x50, 0x60, 0x90, 0xc0, 0xd0, 0xe0, 0x120)
+KE_TICK_COUNT_ORDINAL = 0x8000009C  # Bit 31 marks an Xbox kernel import by ordinal.
 LONG_CODE = b'\x40' * 40  # inc eax, at the start of the two long functions
 
 
@@ -67,7 +70,7 @@ def library(base, data, close=b'\x33', connect=b'\x31'):
         base + NOTHING: b'\x33\xc0\xc3',
         base + LONG_CONNECT: LONG_CODE + call(base + LONG_CONNECT + len(LONG_CODE), base + CONNECT_BODY) + b'\xc3',
         base + LONG_CLOSE: LONG_CODE + call(base + LONG_CLOSE + len(LONG_CODE), base + CLOSE_BODY) + b'\xc3',
-        data + 8: (0x8000009C).to_bytes(4, 'little'),
+        data + 8: KE_TICK_COUNT_ORDINAL.to_bytes(4, 'little'),
     }
 
 

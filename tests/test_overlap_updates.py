@@ -1,10 +1,11 @@
 """Check which objects physlib_world_refilter_volume_overlaps adds or removes when
 the collision filter changes.
 
-test_overlap_updates compares the heap and callback logs from both images.
-Run.hook supplies the broad phase, filter, volume and allocator callbacks.
-WorldCall sets up Unicorn memory, the stack and callback returns for this
-test and the other world tests.
+Start at test_overlap_updates, which compares the heap and callback logs from
+the retail and rebuilt images supplied by solver_images. initial builds the
+emulated heap, and Run.hook supplies the broad phase, filter, volume and
+allocator callbacks. WorldCall sets up Unicorn memory, the stack and callback
+returns for this test and the other world tests.
 """
 import struct
 
@@ -12,46 +13,65 @@ import pytest
 pytest.importorskip('unicorn')
 from unicorn import UC_HOOK_CODE
 from unicorn import x86_const as r
-from test_solver_rows import HEAP, STACK, STOP, symbol, solver_images  # noqa: F401
+from test_constraint_families import put, words
+from test_solver_rows import (
+    HEAP, SAVED_VALUES, STACK, STOP, WORLD_REGISTERS, X87_PRECISIONS, prepare_call, run_call,
+    solver_images, symbol,  # noqa: F401
+)
 
 WORLD, OBJECT, BROAD, FILTER_OWNER = [HEAP + n for n in (0, 0x300, 0x400, 0x500)]
 OBJECT_TABLE, BROAD_TABLE, FILTER_TABLE = [HEAP + n for n in (0x600, 0x700, 0x800)]
 OTHERS = [HEAP + 0x1000 + 0x100 * i for i in range(12)]
 LISTENERS = [HEAP + 0x2000 + 0x100 * i for i in range(12)]
 MEMORY, MEMORY_TABLE, STACK_BLOCK = [HEAP + n for n in (0x3000, 0x3100, 0x4000)]
-ALLOCATE, RELEASE, OVERFLOW, FREE_OVERFLOW, BOX, QUERY, ACCEPT, ADD, REMOVE, CHANGED = [STOP + 16 * i for i in range(1, 11)]
+ARRAY_BLOCK_TAG = 0x12
+CALLBACKS = tuple(STOP + 16 * i for i in range(1, 11))
+ALLOCATE, RELEASE, OVERFLOW, FREE_OVERFLOW, BOX, QUERY, ACCEPT, ADD, REMOVE, CHANGED = CALLBACKS
+
+
+def setup_pair_allocator(data, memory, table, stack_block, overflow):
+    """Provide scratch space for the broad phase's temporary pairs.
+
+    The allocator holds its vtable, reference count, stack cursor, free
+    bytes, overflow page and overflow payload. A full stack forces an
+    overflow allocation. Matching the payload on release calls FREE_OVERFLOW.
+    Otherwise 0x12340000 is a nonzero payload distinct from the stack block.
+    """
+    put(data, memory, '6I', table, 0, stack_block, 0 if overflow else 1024, 0,
+        stack_block if overflow else 0x12340000)
+    # Slots 4 and 5 allocate and release blocks. Slots 9 and 10 handle overflow.
+    put(data, table + 16, '2I', ALLOCATE, RELEASE)
+    put(data, table + 36, '2I', OVERFLOW, FREE_OVERFLOW)
 
 
 def initial(seed, overflow):
     """Build the initial heap with broad-phase types selected by seed.
 
-    The world requests room for 16 pairs of eight bytes each. With overflow
-    set, the allocator has no free stack space and must supply a separate block.
+    The world holds the broad phase at +0xc4, the filter owner at +0xd0 (with
+    the filter interface at +8) and a capacity of 16 eight-byte pairs at +0x234.
     """
     data = bytearray(b'\xcd' * 65536)
-    def put(at, fmt, *values):
-        struct.pack_into('<' + fmt, data, at - HEAP, *values)
-    put(WORLD + 0xc4, 'I', BROAD)
-    put(WORLD + 0xd0, 'I', FILTER_OWNER)
-    put(WORLD + 0x234, 'I', 16)
-    put(OBJECT, 'I', OBJECT_TABLE)
-    put(OBJECT_TABLE + 24, '4I', BOX, ADD, REMOVE, CHANGED)
-    put(BROAD, 'I', BROAD_TABLE)
-    put(BROAD_TABLE + 36, 'I', QUERY)
-    put(FILTER_OWNER + 8, 'I', FILTER_TABLE)
-    put(FILTER_TABLE, 'I', ACCEPT)
-    put(MEMORY, '6I', MEMORY_TABLE, 0, STACK_BLOCK, 0 if overflow else 1024, 0,
-        STACK_BLOCK if overflow else 0x12340000)
-    put(MEMORY_TABLE + 16, '2I', ALLOCATE, RELEASE)
-    put(MEMORY_TABLE + 36, '2I', OVERFLOW, FREE_OVERFLOW)
+    put(data, WORLD + 0xc4, 'I', BROAD)
+    put(data, WORLD + 0xd0, 'I', FILTER_OWNER)
+    put(data, WORLD + 0x234, 'I', 16)
+    put(data, OBJECT, 'I', OBJECT_TABLE)
+    # Volume slots 6 through 9 report bounds and overlap changes.
+    put(data, OBJECT_TABLE + 24, '4I', BOX, ADD, REMOVE, CHANGED)
+    put(data, BROAD, 'I', BROAD_TABLE)
+    # The broad phase queries overlaps through slot 9.
+    put(data, BROAD_TABLE + 36, 'I', QUERY)
+    put(data, FILTER_OWNER + 8, 'I', FILTER_TABLE)
+    put(data, FILTER_TABLE, 'I', ACCEPT)
+    setup_pair_allocator(data, MEMORY, MEMORY_TABLE, STACK_BLOCK, overflow)
     # The volume's collidable starts at +12. Within each collidable the
-    # broad-phase handle starts at +16, its kind is at +24 and its owner pointer is at +32.
-    put(OBJECT + 12 + 24, 'I', 0)
-    put(OBJECT + 12 + 32, 'I', OBJECT)
+    # broad-phase handle starts at +16, its kind is at +24 (2 marks a volume)
+    # and its owner pointer is at +32.
+    put(data, OBJECT + 12 + 24, 'I', 0)
+    put(data, OBJECT + 12 + 32, 'I', OBJECT)
     for index, (other, listener) in enumerate(zip(OTHERS, LISTENERS)):
-        put(other + 24, 'I', [0, 2, 7][(seed + index) % 3])
-        put(other + 32, 'I', listener)
-        put(listener, 'I', OBJECT_TABLE)
+        put(data, other + 24, 'I', [0, 2, 7][(seed + index) % 3])
+        put(data, other + 32, 'I', listener)
+        put(data, listener, 'I', OBJECT_TABLE)
     return bytes(data)
 
 
@@ -62,17 +82,10 @@ class WorldCall:
         uc = self.uc
         uc.mem_write(HEAP, data)
         uc.mem_write(STOP, b'\xc3' * 4096)
-        try:
-            uc.mem_map(0, 4096)
-        except Exception:
-            pass
-        # Unicorn maps fs:[0] to address zero. Check that the exception chain is restored.
-        self.put(0, 'I', 0x12345678)
         self.put(allocator, 'I', memory)
-        self.hook_id = uc.hook_add(UC_HOOK_CODE, self.hook)
 
     def words(self, at, count=1):
-        return struct.unpack('<' + 'I' * count, self.uc.mem_read(at, count * 4))
+        return words(self.uc, at, count)
 
     def put(self, at, fmt, *values):
         self.uc.mem_write(at, struct.pack('<' + fmt, *values))
@@ -88,19 +101,69 @@ class WorldCall:
         self.uc.reg_write(r.UC_X86_REG_EIP, self.words(sp)[0])
         self.uc.reg_write(r.UC_X86_REG_ESP, sp + 4 + cleanup)
 
+    def pair_allocator(self, pc, sp, stack_block, *, sizes, spacing):
+        """Handle array growth and scratch stack overflow for broad-phase pairs."""
+        if pc == ALLOCATE:
+            size, tag = self.words(sp + 4, 2)
+            assert size in sizes
+            block = self.allocate_array(size, tag, spacing)
+            self.done(sp, 8, block)
+        elif pc == RELEASE:
+            self.release_array(sp)
+        elif pc == OVERFLOW:
+            assert self.overflow and self.words(sp + 4)[0] == 128
+            self.events.append(('overflow', stack_block, 128))
+            self.done(sp, 4, stack_block)
+        else:
+            assert pc == FREE_OVERFLOW and self.overflow
+            assert self.words(sp + 4, 2) == (stack_block, 128)
+            self.events.append(('free_overflow', stack_block, 128))
+            self.done(sp, 8)
+
+    def allocate_array(self, size, tag, spacing):
+        """Record an array allocation and leave spacing bytes before the next block."""
+        assert tag == ARRAY_BLOCK_TAG
+        block = self.next_block
+        self.next_block += spacing
+        self.live[block] = size
+        self.events.append(('allocate', block, size, tag))
+        return block
+
+    def release_array(self, sp):
+        """Verify that the allocator receives a live block with its original size."""
+        block, size, tag = self.words(sp + 4, 3)
+        assert tag == ARRAY_BLOCK_TAG and self.live.pop(block) == size
+        self.events.append(('release', block, size, tag))
+        self.done(sp, 12)
+
     def prepare_call(self, receiver, *args):
-        uc, sp = self.uc, STACK + 0x8000 + self.seed % 4 * 4
+        """Set the stack and registers for tests that start the call themselves.
+
+        Return the initial ESP and the values that the call must preserve.
+        """
+        self.uc.mem_write(STACK, b'\xcc' * 65536)
+        sp, _ = prepare_call(self.uc, receiver, args, self.precision, stack_offset=self.seed % 4 * 4,
+                             registers=WORLD_REGISTERS)
+        return sp, SAVED_VALUES
+
+    def run_world(self, receiver, *args, instruction_budget=150000, entry=None,
+                  registers=WORLD_REGISTERS, cleanup=None):
+        """Check the world call's stack, saved registers and exception chain.
+
+        entry replaces self.entry. Pass registers and cleanup for a function that
+        takes an argument in another register or leaves its arguments on the stack.
+        """
+        uc = self.uc
         uc.mem_write(STACK, b'\xcc' * 65536)
-        self.put(sp, 'I' * (1 + len(args)), STOP, *args)
-        saved = {r.UC_X86_REG_EBX: 0x11223344, r.UC_X86_REG_ESI: 0x22334455,
-                 r.UC_X86_REG_EDI: 0x33445566, r.UC_X86_REG_EBP: 0x44556677}
-        for reg, value in {**saved, r.UC_X86_REG_ESP: sp, r.UC_X86_REG_ECX: receiver,
-                           r.UC_X86_REG_EAX: 0, r.UC_X86_REG_EDX: 0,
-                           r.UC_X86_REG_EFLAGS: 2, r.UC_X86_REG_FPCW: self.precision,
-                           r.UC_X86_REG_FPTAG: 0xffff, r.UC_X86_REG_FPSW: 0,
-                           r.UC_X86_REG_MXCSR: 0x1f80}.items():
-            uc.reg_write(reg, value)
-        return sp, saved
+        hook = uc.hook_add(UC_HOOK_CODE, self.hook)
+        try:
+            run_call(uc, entry or self.entry, args, this=receiver, precision=self.precision,
+                     instruction_budget=instruction_budget, stack_offset=self.seed % 4 * 4,
+                     registers=registers, cleanup=cleanup, exception_chain=0x12345678)
+        finally:
+            uc.hook_del(hook)
+        assert uc.reg_read(r.UC_X86_REG_FPCW) == self.precision
+        assert uc.reg_read(r.UC_X86_REG_MXCSR) == 0x1f80
 
 
 class Run(WorldCall):
@@ -180,7 +243,7 @@ class Run(WorldCall):
         """Count calls to the image's array helpers and simulate the virtual calls at STOP + 16*i."""
         if pc in self.helpers:
             self.calls[self.helpers[pc]] += 1
-        if pc < ALLOCATE or pc > CHANGED or (pc - STOP) % 16:
+        if pc not in CALLBACKS:
             return
         sp, receiver = uc.reg_read(r.UC_X86_REG_ESP), uc.reg_read(r.UC_X86_REG_ECX)
         if pc == BOX:
@@ -195,54 +258,22 @@ class Run(WorldCall):
             assert receiver == OBJECT and self.notify
             self.events.append(('changed',))
             self.done(sp, 0)
-        elif pc == OVERFLOW:
-            assert receiver == MEMORY and self.overflow and self.words(sp + 4)[0] == 128
-            self.events.append(('overflow', STACK_BLOCK, 128))
-            self.done(sp, 4, STACK_BLOCK)
-        elif pc == FREE_OVERFLOW:
-            assert receiver == MEMORY and self.overflow and self.words(sp + 4, 2) == (STACK_BLOCK, 128)
-            self.events.append(('free_overflow', STACK_BLOCK, 128))
-            self.done(sp, 8)
-        elif pc == ALLOCATE:
-            assert receiver == MEMORY
-            size, tag = self.words(sp + 4, 2)
-            # Candidate arrays use tag 0x12 and double from one four-byte pointer.
-            assert size in (4, 8, 16, 32, 64) and tag == 0x12
-            block = self.next_block
-            self.next_block += 128
-            self.live[block] = size
-            self.events.append(('allocate', block, size, tag))
-            self.done(sp, 8, block)
         else:
             assert receiver == MEMORY
-            block, size, tag = self.words(sp + 4, 3)
-            assert tag == 0x12 and self.live.pop(block) == size
-            self.events.append(('release', block, size, tag))
-            self.done(sp, 12)
+            # Candidate arrays double from one four-byte pointer.
+            self.pair_allocator(pc, sp, STACK_BLOCK, sizes=(4, 8, 16, 32, 64), spacing=128)
 
     def run(self):
         """Run one refilter call and return the heap, callback events and helper call counts."""
-        uc = self.uc
-        sp, saved = self.prepare_call(WORLD, OBJECT, self.notify)
-        try:
-            uc.emu_start(self.entry, STOP, count=150000)
-            assert uc.reg_read(r.UC_X86_REG_EIP) == STOP
-            assert uc.reg_read(r.UC_X86_REG_ESP) == sp + 12
-            assert all(uc.reg_read(reg) == value for reg, value in saved.items())
-            assert uc.reg_read(r.UC_X86_REG_FPCW) == self.precision
-            assert uc.reg_read(r.UC_X86_REG_MXCSR) == 0x1f80
-            assert self.words(0)[0] == 0x12345678
-            assert self.words(MEMORY + 8, 2) == (STACK_BLOCK, 0 if self.overflow else 1024)
-            assert not self.live
-            assert self.calls['construct'] == self.calls['destroy'] == 1
-            assert sum(event[0] == 'changed' for event in self.events) == bool(self.notify)
-            return bytes(uc.mem_read(HEAP, 65536)), tuple(self.events), tuple(self.calls.items())
-        finally:
-            uc.hook_del(self.hook_id)
+        self.run_world(WORLD, OBJECT, self.notify)
+        assert self.words(MEMORY + 8, 2) == (STACK_BLOCK, 0 if self.overflow else 1024)
+        assert not self.live
+        assert self.calls['construct'] == self.calls['destroy'] == 1
+        assert sum(event[0] == 'changed' for event in self.events) == bool(self.notify)
+        return bytes(self.uc.mem_read(HEAP, 65536)), tuple(self.events), tuple(self.calls.items())
 
 
-# x87 control words for single, double and extended precision.
-@pytest.mark.parametrize('precision', [0x7f, 0x27f, 0x37f])
+@pytest.mark.parametrize('precision', X87_PRECISIONS)
 @pytest.mark.parametrize('overflow,mutate', [(False, False), (True, False), (False, True),
     (True, True), (False, 'relocate'), (True, 'relocate')])
 def test_overlap_updates(solver_images, precision, overflow, mutate):

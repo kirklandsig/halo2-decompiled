@@ -2,7 +2,7 @@
 Also check that Play.java and TouchPicture.java refer to displayCutout()
 and that Play.java refers to setMargins().
 
-Run it in port/android/app as test/api.py OUT. It builds the app's resources into the folder OUT
+Run it in port/android/app as python3 test/api.py OUT. It builds the app's resources into an existing folder OUT
 and leaves R.java there. run.sh compiles the tests of the pages with that file."""
 
 import os

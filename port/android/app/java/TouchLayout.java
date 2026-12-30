@@ -81,9 +81,10 @@ final class TouchLayout {
     // Bounds.width() and height() truncate to tenths. Rounding can put a dimension one tenth below its minimum.
     private static final int DIMENSION_ALLOWANCE = 1;
     private static final int OFFSET_X = 0, OFFSET_Y = 1, RADIUS = 2;
-    // The usual layout, by the controls' numbers in Touch: the distance of each middle from the left and the upper edge,
-    // and the radius, in layout units. A distance below zero is one from the right or the lower edge. The arrows and what is
-    // above them hang from the top, since on a high screen the game's motion sensor is lower down.
+    // Each entry gives the center's x and y offsets and the touch radius in layout units, in Touch order.
+    // Negative offsets count from the right or bottom. Positive ones count from the left or area.top, below the counters.
+    // The arrows hang from the top to stay clear of the motion sensor on tall screens.
+    // TouchLayoutTest.USUAL checks the result in pixels. Touch.placeCircle relies on the space beside the arrows.
     private static final float[][] USUAL = {
         {11, 12.5f, 4.5f}, {11, 26.5f, 4.5f}, {4.5f, 19.5f, 4.5f}, {17.5f, 19.5f, 4.5f},    // up, down, left, right
         {-4.5f, -47.5f, 4.5f}, {5, 4.5f, 4.5f}, {5, -5, 5}, {-13.9f, -42.7f, 5},            // Start, Back, Crouch, Zoom
@@ -370,7 +371,7 @@ final class TouchLayout {
         return covered;
     }
 
-    // The layout as the app saves it, such as "ALL=110 SCREEN=1389,535 START=100,-400,-300 FIRE=120". Empty for the usual one.
+    // A saved layout can read "ALL=110 VISIBLE=1389,535 START=100,-400,-300 FIRE=120 OFF=LIGHT". Empty for the usual one.
     // A control has its size in percent and, if the player has moved it, its place. The frame gives the size of
     // the area in which controls were moved. OFF lists the buttons left out.
     // Older versions reject the whole layout for one unknown word, so keep new choices in a separate preference.

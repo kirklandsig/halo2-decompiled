@@ -1,28 +1,24 @@
-"""Boundary cases for reading and closing the multiplayer pause screen and dialogs."""
-from pathlib import Path
+"""Test multiplayer pause screens, end dialogs and Windows memory offsets.
+
+test_copy_offset_waits_for_mapping checks menu_copies.Copy. The remaining
+tests check how menu_end_steps reads dialogs and closes the pause screen.
+"""
 from types import SimpleNamespace
 
 import pytest
 
 
 @pytest.fixture
-def menu(tmp_path, monkeypatch):
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "port" / "online"))
-    import menu_copies
-    import menu_end_steps as steps
-    from menu_planner import Planner
-
-    copy = menu_copies.Copy("host", None, tmp_path)
-    planner = Planner(copy, [("end-game",)], tmp_path / "pad")
-    planner.since = 0
-    return steps, planner
-
-
-def test_copy_offset_waits_for_mapping(menu, monkeypatch):
+def game_copy(online_path, tmp_path):
     import menu_copies
 
-    _, planner = menu
-    copy = planner.copy
+    return menu_copies.Copy("host", None, tmp_path)
+
+
+def test_copy_offset_waits_for_mapping(game_copy, monkeypatch):
+    import menu_copies
+
+    copy = game_copy
     copy.proc = SimpleNamespace(pid=1)
     assert copy.memory() == (1, 0)
     copy.windows = ("test", 200)
@@ -31,6 +27,16 @@ def test_copy_offset_waits_for_mapping(menu, monkeypatch):
     assert copy.memory() is None and copy.moved() == 0
     assert copy.memory() == (1, -100)
     assert copy.memory() == (1, copy.moved())
+
+
+@pytest.fixture
+def menu(game_copy, tmp_path):
+    import menu_end_steps as steps
+    from menu_planner import Planner
+
+    planner = Planner(game_copy, [("end-game",)], tmp_path / "pad")
+    planner.since = 0
+    return steps, planner
 
 
 def test_leave_dialog_logs_each_question_but_only_changes_during_focus_moves(menu):

@@ -78,12 +78,17 @@ int port_second_mode(void)
 
 void port_second_counts_get(struct port_second_counts *out)
 {
-	*out = port_second_counted;
+	/* The reader can write frame notes while the game starts its wait. */
+	out->calls = port_second_counted.calls;
+	out->full = port_second_counted.full;
+	out->most = port_second_counted.most;
+	out->waits = __atomic_load_n(&port_second_counted.waits, __ATOMIC_RELAXED);
+	out->slept = __atomic_load_n(&port_second_counted.slept, __ATOMIC_RELAXED);
 }
 
 int port_second_here(void)
 {
-	return port_second_runs && port_same_thread(port_second_self, port_this_thread());
+	return __atomic_load_n(&port_second_runs, __ATOMIC_ACQUIRE) && port_same_thread(port_second_self, port_this_thread());
 }
 
 /* ---- the second thread ---- */
@@ -99,7 +104,7 @@ static void port_second_sleep(unsigned at)
 	}
 	pthread_mutex_lock(&port_second_lock);
 	__atomic_store_n(&port_second_sleeps, 1, __ATOMIC_SEQ_CST);
-	port_second_counted.slept++;
+	__atomic_add_fetch(&port_second_counted.slept, 1, __ATOMIC_RELAXED);
 	while (__atomic_load_n(&port_second_written, __ATOMIC_SEQ_CST) == at && !port_second_ending)
 		pthread_cond_wait(&port_second_more, &port_second_lock);
 	__atomic_store_n(&port_second_sleeps, 0, __ATOMIC_SEQ_CST);
@@ -184,7 +189,44 @@ void port_second_end(void)
 	pthread_cond_signal(&port_second_more);
 	pthread_mutex_unlock(&port_second_lock);
 	pthread_join(port_second_thread, NULL);
-	port_second_runs = 0;
+	__atomic_store_n(&port_second_runs, 0, __ATOMIC_RELEASE);
+}
+
+/* The window takes events when it shows a picture. Lend the game's
+   thread the pixels while the reader still holds the backend's copy. Wake
+   either wait it can be in. Never take the blank lock under the queue lock. */
+static void (*port_second_window)(void *);
+static void *port_second_picture;
+
+int port_second_window_waiting(void)
+{
+	return __atomic_load_n(&port_second_window, __ATOMIC_ACQUIRE) != NULL;
+}
+
+void port_second_show_window(void (*show)(void *), void *picture)
+{
+	port_second_picture = picture;
+	__atomic_store_n(&port_second_window, show, __ATOMIC_RELEASE);
+	port_pace_wake();
+	pthread_mutex_lock(&port_second_lock);
+	pthread_cond_signal(&port_second_progress);
+	while (port_second_window_waiting())
+		pthread_cond_wait(&port_second_more, &port_second_lock);
+	pthread_mutex_unlock(&port_second_lock);
+}
+
+void port_second_take_window(void)
+{
+	void (*show)(void *) = __atomic_load_n(&port_second_window, __ATOMIC_ACQUIRE);
+	if (!show)
+		return;
+	port_time_enter(PORT_TIME_FILE);
+	show(port_second_picture);
+	port_time_leave();
+	pthread_mutex_lock(&port_second_lock);
+	__atomic_store_n(&port_second_window, NULL, __ATOMIC_RELEASE);
+	pthread_cond_signal(&port_second_more);
+	pthread_mutex_unlock(&port_second_lock);
 }
 
 /* ---- the game's thread ---- */
@@ -235,6 +277,13 @@ static void port_second_run_to(unsigned to)
 		while (!port_second_has_run(to))
 		{
 			struct timespec const until = port_monotonic_deadline(PORT_SECOND_ANSWER_MS);
+			if (port_second_window_waiting())
+			{
+				pthread_mutex_unlock(&port_second_lock);
+				port_second_take_window();
+				pthread_mutex_lock(&port_second_lock);
+				continue;
+			}
 			if (pthread_cond_clockwait(&port_second_progress, &port_second_lock, CLOCK_MONOTONIC, &until) == ETIMEDOUT)
 			{
 				pthread_mutex_unlock(&port_second_lock);
@@ -251,7 +300,7 @@ static void port_second_run_to(unsigned to)
 
 void port_second_wait(void)
 {
-	port_second_counted.waits++;
+	__atomic_add_fetch(&port_second_counted.waits, 1, __ATOMIC_RELAXED);
 	port_second_run_to(port_second_filled);
 }
 

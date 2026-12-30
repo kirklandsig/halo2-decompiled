@@ -317,15 +317,26 @@ static void test_every_call(void)
 	}
 }
 
-/* Set to 1 to end the reader and asker threads. */
-
+/* The first turn may be in progress. Wait for another complete turn. The alarm in threads()
+   bounds the whole test, including a worker stuck inside a call. */
 static int stop;
+static unsigned reads_done, queries_done;
+
+static void wait_for_workers(void)
+{
+	unsigned reads = __atomic_load_n(&reads_done, __ATOMIC_RELAXED);
+	unsigned queries = __atomic_load_n(&queries_done, __ATOMIC_RELAXED);
+	while (__atomic_load_n(&reads_done, __ATOMIC_RELAXED) - reads < 2 ||
+		__atomic_load_n(&queries_done, __ATOMIC_RELAXED) - queries < 2)
+		usleep(100);
+}
 
 static void *reader(void *unused)
 {
 	while (!__atomic_load_n(&stop, __ATOMIC_ACQUIRE))
 	{
 		read_pad();
+		__atomic_add_fetch(&reads_done, 1, __ATOMIC_RELAXED);
 		usleep(50);
 	}
 	return NULL;
@@ -339,6 +350,7 @@ static void *asker(void *unused)
 		port_window_answer();
 		port_window_read_status(&status);
 		port_window_wanted();
+		__atomic_add_fetch(&queries_done, 1, __ATOMIC_RELAXED);
 		usleep(30);
 	}
 	return NULL;
@@ -357,13 +369,19 @@ static int threads(void)
 	setenv("HALO2_PORT_WINDOW", "1", 1);
 	setenv("HALO2_PORT_WINDOW_TITLE_RATE", "1", 1);
 	slow_window = 1;
-	pthread_create(&first, NULL, reader, NULL);
-	pthread_create(&second, NULL, asker, NULL);
-	usleep(20000);
+	alarm(60);
+	if (pthread_create(&first, NULL, reader, NULL) || pthread_create(&second, NULL, asker, NULL))
+	{
+		check("threads", "both workers start", 0);
+		return 1;
+	}
+	wait_for_workers();
 	for (i = 0; i < 1500; i++)
 	{
 		present();
-		usleep(200);
+		/* Keep both workers running throughout the frames. */
+		if (i % 2 == 0)
+			wait_for_workers();
 		for (k = 0; k < 6; k++)
 			switch (rand_r(&seed) % 6)
 			{
@@ -390,6 +408,7 @@ static int threads(void)
 	__atomic_store_n(&stop, 1, __ATOMIC_RELEASE);
 	pthread_join(first, NULL);
 	pthread_join(second, NULL);
+	alarm(0);
 	port_window_read_status(&status);
 	check("threads", "1500 frames drawn while another thread reads the gamepad and a third asks for answers and the "
 		"status", status.frames + status.undrawn == 1500 && status.reads > 500);

@@ -510,8 +510,8 @@ static void resets(void)
 		D3DDevice_Reset(i & 1 ? &wide : &first);
 		fits = fits && g_back->Data && (g_back->Size & 0xfff) == (i & 1 ? 719u : 639u);
 	}
-	TEST_CHECK("D3DDevice_Reset", "after each of forty resets the back buffer has a nonzero data word "
-		"and the requested width", fits);
+	TEST_CHECK("D3DDevice_Reset", "each of 40 resets leaves the back buffer with nonzero Data "
+		"and the requested width (640 or 720)", fits);
 }
 
 /* Checks the vertical blank rate after a reset to 200 Hz and then to the 50 Hz
@@ -530,8 +530,8 @@ static void refresh_rates(void)
 		usleep(AFTER_RESET_US);
 		kept = blanks_keep_to(rates[i], COUNT_MS) && kept;
 	}
-	TEST_CHECK("D3DDevice_Reset", "after a 40 ms wait, at least one sample at each rate (200 Hz and 50 Hz) "
-		"has the expected vertical blank count within tolerance", kept);
+	TEST_CHECK("D3DDevice_Reset", "40 ms after each reset to 200 Hz or 50 Hz, count vertical blank callbacks "
+		"for 500 ms at a time, with one count within tolerance in up to five tries per rate", kept);
 }
 
 /* the vertical blanks that so many frames take */

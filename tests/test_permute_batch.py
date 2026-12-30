@@ -1,8 +1,9 @@
-"""Pytest checks for the permuter's --batch search.
+"""Test how the permuter copies, compares and scores variants with --batch.
 
-A code key identifies a variant by its machine code and the targets of its
-address fields. The worker tests use preset keys and scores. The compiler
-tests run BatchSieve with a replacement for CL.Exe.
+Start with the batch_copy tests for functions and methods. The code_key
+test compares machine code and address targets across copies. The worker
+tests at StubSieve use preset keys and scores. Start at FakeCompiler for
+BatchSieve tests that simulate CL.Exe.
 """
 import os
 import random
@@ -11,8 +12,7 @@ import re
 import pytest
 
 import build
-import reduced
-from linkmap import LinkMap
+from image_samples import call, image
 from matching.permute import batch, scoring, search
 from permute_samples import make_search
 from standins import Marked
@@ -52,6 +52,16 @@ def test_batch_copy_defines_a_method_on_a_derived_struct():
     assert static.startswith('struct permute_batch_0 : s_thing { static bool update(long mode) const; };')
 
 
+def test_batch_copy_of_a_method_keeps_its_lines():
+    m = Marked('src/x.cpp', 0x2000, 's_thing::update', 'bool', ['long'], cls='s_thing', kind='method',
+                     const=True)
+    definition, _ = batch.batch_copy(BATCH_SOURCE, 0x2000, m, '\n\treturn this->mode == mode;\n', 0,
+                                       origin='C:\\src\\x.cpp')
+    assert definition.splitlines()[:3] == ['#line 8 "C:\\\\src\\\\x.cpp"',
+                                           'struct permute_batch_0 : s_thing { bool update(long mode) const; };',
+                                           'bool permute_batch_0::update(long mode) const']  # line 9, as in the source
+
+
 def test_batch_copy_refuses_a_constructor():
     m = Marked('src/x.cpp', 0x2000, 's_thing::s_thing', '', [], cls='s_thing', kind='constructor')
     with pytest.raises(ValueError):
@@ -76,30 +86,14 @@ FIXUPS: 1101 10 10 10
 '''
 
 
-class BatchImage:
-    """A Pe stand-in over the bytes of .text at 0x401000."""
-
-    def __init__(self, data, fixups=()):
-        self.data, self.fixups = bytes(data), set(fixups)
-
-    def read(self, va, size):
-        return self.data[va - 0x401000:va - 0x401000 + size]
-
-
-def _copy(at, callee, tail=0x90):
-    """Encode a relative x86 call at address at, followed by tail and a return.
-
-    The displacement is relative to the end of the five-byte call.
-    """
-    return b'\xe8' + (callee - (at + 5)).to_bytes(4, 'little', signed=True) + bytes([tail, 0xc3])
-
-
 def test_code_key_follows_the_code_not_where_it_was_linked():
-    data = bytearray(b'\xcc' * 0x140)
-    for at, callee, tail in ((0x401100, 0x401000, 0x90), (0x401110, 0x401000, 0x90), (0x401120, 0x401010, 0x90),
-                             (0x401130, 0x401000, 0x40)):
-        data[at - 0x401000:at - 0x401000 + 7] = _copy(at, callee, tail)
-    img = reduced.Image(LinkMap(BATCH_MAP), BatchImage(data))
+    nop, inc_eax, ret = b'\x90', b'\x40', b'\xc3'
+    img = image(BATCH_MAP, {
+        0x401100: call(0x401100, 0x401000) + nop + ret,
+        0x401110: call(0x401110, 0x401000) + nop + ret,
+        0x401120: call(0x401120, 0x401010) + nop + ret,
+        0x401130: call(0x401130, 0x401000) + inc_eax + ret,
+    })
     keys = [batch.code_key(img, img.linkmap.find(f'f__batch{j}')[0]) for j in range(4)]
     # Moving the call changes its displacement but preserves its target.
     assert keys[0] == keys[1]
@@ -134,14 +128,27 @@ class CountingScorer:
         return self.scores[text], 'fast'
 
 
-def test_batch_worker_scores_only_new_code(monkeypatch):
+@pytest.fixture
+def batch_search(monkeypatch):
+    """Give the worker a reduced link response file and a fixed sequence of proposals."""
+    response = os.path.join(CountingScorer.root, 'build', f'link_{build.REDUCED_NAME}.rsp')
+    exists = os.path.exists
+    monkeypatch.setattr(os.path, 'exists', lambda path: path == response or exists(path))
+
+    def start(bodies, full, log=None):
+        s, confirmed = make_search(full, log)
+        proposals = iter((body, number) for number, body in enumerate(bodies, 1))
+        s.propose = lambda rng, tries: next(proposals, (None, None))
+        return s, confirmed
+
+    return start
+
+
+def test_batch_worker_scores_only_new_code(batch_search):
     """D reuses C's score because their code keys match. E fails to compile.
     F has no key, so the worker scores it individually.
     """
-    monkeypatch.setattr(os.path, 'exists', lambda path: True)
-    s, confirmed = make_search({})
-    proposals = iter([('C', 1), ('D', 2), ('E', 3), ('F', 4)])
-    s.propose = lambda rng, tries: next(proposals, (None, None))
+    s, confirmed = batch_search(('C', 'D', 'E', 'F'), {})
     sieve = StubSieve({'B': 'k0', 'C': 'k1', 'D': 'k1', 'E': None})
     scorer = CountingScorer({'<C>': 6, '<F>': 7})
     search._work_batch(s, scorer, sieve, random.Random(0), 100, None, audit=0)
@@ -153,48 +160,64 @@ def test_batch_worker_scores_only_new_code(monkeypatch):
     assert confirmed == []
 
 
-def test_batch_worker_repeat_of_a_rejected_code_is_not_confirmed_again(monkeypatch):
-    monkeypatch.setattr(os.path, 'exists', lambda path: True)
-    s, confirmed = make_search({'<C>': 9})
-    proposals = iter([('C', 1), ('D', 2)])
-    s.propose = lambda rng, tries: next(proposals, (None, None))
+def test_batch_worker_repeat_of_a_rejected_code_is_not_confirmed_again(batch_search):
+    s, confirmed = batch_search(('C', 'D'), {'<C>': 9})
     search._work_batch(s, CountingScorer({'<C>': 3}), StubSieve({'B': 'k0', 'C': 'k1', 'D': 'k1'}),
                         random.Random(0), 100, None, audit=0)
     assert confirmed == ['<C>']  # D, the same code, takes C's score without a second full build
 
 
-def test_batch_audit_counts_a_hidden_change(monkeypatch):
+def test_batch_audit_counts_a_hidden_change(batch_search):
     """Audit every repeat. C and D share a key but score differently when built separately."""
-    monkeypatch.setattr(os.path, 'exists', lambda path: True)
     lines = []
-    s, _ = make_search({}, lines.append)
-    proposals = iter([('C', 1), ('D', 2)])
-    s.propose = lambda rng, tries: next(proposals, (None, None))
+    s, _ = batch_search(('C', 'D'), {}, lines.append)
     search._work_batch(s, CountingScorer({'<C>': 6, '<D>': 7}), StubSieve({'B': 'k0', 'C': 'k1', 'D': 'k1'}),
                         random.Random(0), 100, None, audit=1)
     assert (s.sieve.audits, s.sieve.hidden) == (1, 1)
     assert any('try 2 has the code of try 1 (6) but scores 7' in line for line in lines)
 
 
-def test_batch_worker_falls_back_when_the_original_has_no_key(monkeypatch):
-    monkeypatch.setattr(os.path, 'exists', lambda path: True)
+def test_batch_worker_falls_back_when_the_original_has_no_key(batch_search):
     lines = []
-    s, _ = make_search({}, lines.append)
-    proposals = iter([('C', 1)])
-    s.propose = lambda rng, tries: next(proposals, (None, None))
+    s, _ = batch_search(('C',), {}, lines.append)
     scorer = CountingScorer({'<C>': 6})
     search._work_batch(s, scorer, StubSieve({}), random.Random(0), 100, None)
     assert scorer.scored == ['<C>'] and any('one by one' in line for line in lines)
 
 
-def test_batch_worker_stops_scoring_a_batch_at_a_match(monkeypatch):
-    monkeypatch.setattr(os.path, 'exists', lambda path: True)
-    s, _ = make_search({'<C>': 0})
-    proposals = iter([('C', 1), ('D', 2)])
-    s.propose = lambda rng, tries: next(proposals, (None, None))
+def test_batch_worker_stops_scoring_a_batch_at_a_match(batch_search):
+    s, _ = batch_search(('C', 'D'), {'<C>': 0})
     scorer = CountingScorer({'<C>': 0, '<D>': 3})
     search._work_batch(s, scorer, StubSieve({'B': 'k0', 'C': 'k1', 'D': 'k2'}), random.Random(0), 100, None)
     assert s.done and scorer.scored == ['<C>']
+
+
+def test_batch_repeat_under_the_best_does_not_move_the_walk():
+    """The original scores 5 on the reduced image and 4 on the full image.
+    C improves the reduced score to 3 but scores 9 on the full image.
+    D repeats C's code, so the search stays at the original.
+    """
+    s, confirmed = make_search({'<C>': 9})
+    s.offer('C', 3, 'fast C', 1)
+    assert confirmed == ['<C>'] and (s.walk, s.walk_score, s.best_fast) == ('B', 5, 5)
+    s.offer('D', 3, 'the code of try 1', 2, random.Random(0), confirm=False)
+    assert (s.walk, s.walk_score) == ('B', 5) and confirmed == ['<C>']
+    # The greedy search accepts a repeat that ties its current score.
+    s.offer('E', 5, 'the code of the original', 3, random.Random(0), confirm=False)
+    assert (s.walk, s.walk_score) == ('E', 5)
+
+
+def test_batch_worker_scores_one_by_one_when_the_function_cannot_be_copied(batch_search):
+    lines = []
+    s, _ = batch_search(('C',), {}, lines.append)
+
+    class Refusing(StubSieve):
+        def keys(self, text, bodies):
+            raise ValueError('--batch cannot copy a constructor')
+    scorer = CountingScorer({'<C>': 6})
+    search._work_batch(s, scorer, Refusing({}), random.Random(0), 100, None)
+    assert scorer.scored == ['<C>']
+    assert any('cannot copy a constructor; scoring its variants one by one' in line for line in lines)
 
 
 # Exercise BatchSieve.keys and _compile with a simulated compiler.
@@ -307,16 +330,6 @@ def test_batch_copies_keep_the_function_lines(batch_sieve):
     assert _line_of(source, '__LINE__', 0) == _line_of(source, '__LINE__', 1) == (path, 5)
 
 
-def test_batch_copy_of_a_method_keeps_its_lines():
-    m = Marked('src/x.cpp', 0x2000, 's_thing::update', 'bool', ['long'], cls='s_thing', kind='method',
-                     const=True)
-    definition, _ = batch.batch_copy(BATCH_SOURCE, 0x2000, m, '\n\treturn this->mode == mode;\n', 0,
-                                       origin='C:\\src\\x.cpp')
-    assert definition.splitlines()[:3] == ['#line 8 "C:\\\\src\\\\x.cpp"',
-                                           'struct permute_batch_0 : s_thing { bool update(long mode) const; };',
-                                           'bool permute_batch_0::update(long mode) const']  # line 9, as in the source
-
-
 def test_batch_removes_the_last_object_before_it_compiles(batch_sieve):
     """Reject a successful compile that writes no object, even if the previous batch wrote one."""
     sieve, compiler, _ = batch_sieve
@@ -356,34 +369,3 @@ def test_batch_errors_outside_the_copies_fail_the_batch(batch_sieve):
     with pytest.raises(batch.BatchFailed, match='outside its copies'):
         sieve.keys(BATCH_SOURCE.replace('// @flags', '// OUTSIDE\n// @flags'), ['\n\treturn b;\n', '\n\treturn a;\n'],
                    link=False)
-
-
-def test_batch_repeat_under_the_best_does_not_move_the_walk():
-    """The original scores 5 on the reduced image and 4 on the full image.
-    C improves the reduced score to 3 but scores 9 on the full image.
-    D repeats C's code, so the search stays at the original.
-    """
-    s, confirmed = make_search({'<C>': 9})
-    s.offer('C', 3, 'fast C', 1)
-    assert confirmed == ['<C>'] and (s.walk, s.walk_score, s.best_fast) == ('B', 5, 5)
-    s.offer('D', 3, 'the code of try 1', 2, random.Random(0), confirm=False)
-    assert (s.walk, s.walk_score) == ('B', 5) and confirmed == ['<C>']
-    # The greedy search accepts a repeat that ties its current score.
-    s.offer('E', 5, 'the code of the original', 3, random.Random(0), confirm=False)
-    assert (s.walk, s.walk_score) == ('E', 5)
-
-
-def test_batch_worker_scores_one_by_one_when_the_function_cannot_be_copied(monkeypatch):
-    monkeypatch.setattr(os.path, 'exists', lambda path: True)
-    lines = []
-    s, _ = make_search({}, lines.append)
-    proposals = iter([('C', 1)])
-    s.propose = lambda rng, tries: next(proposals, (None, None))
-
-    class Refusing(StubSieve):
-        def keys(self, text, bodies):
-            raise ValueError('--batch cannot copy a constructor')
-    scorer = CountingScorer({'<C>': 6})
-    search._work_batch(s, scorer, Refusing({}), random.Random(0), 100, None)
-    assert scorer.scored == ['<C>']
-    assert any('cannot copy a constructor; scoring its variants one by one' in line for line in lines)

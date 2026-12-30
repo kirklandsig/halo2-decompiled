@@ -1,25 +1,29 @@
 # Files
 
-The console's paths on a PC, the game's copies of its maps, and what a player is told when a disk is full or gone.
+The console's paths on each system, the game's copies of its maps, and what a player is told when a disk is full or gone.
 
 ## Console paths
 
-The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`, `t:\`, `n:\sgf`, `u:\` for saves):
+The [save folders](../../docs/saves.md) under `u:` hold profiles, game types and saved campaigns.
+The two [checkpoints](../../../docs/notes/saving_and_checkpoints.md#the-two-checkpoint-copies) are
+`n:\savegame0.bin` and `n:\savegame1.bin`. The game keeps its preferences in `z:\preferences.dat`.
 
 | Console path | Host path |
 | --- | --- |
-| the root, Linux | `$HALO2_PORT_ROOT`; else `$XDG_DATA_HOME/halo2-port`, where that is a whole path; else `$HOME/.local/share/halo2-port`; with no `HOME`, the home in the system's list of users; for a user with no home at all, `.local/share/halo2-port` in the folder the program is in, which one line says |
-| the root, Windows | `%HALO2_PORT_ROOT%`; else `%LOCALAPPDATA%\halo2-port`; where that variable is missing, the folder Windows itself names for it; where Windows names none, `halo2-port` in the folder the program is in, which one line says. A player's start sets the first when a folder `drives` is beside the program |
-| drive `X:` | `<root>/x`, or `$HALO2_PORT_DRIVE_X` |
+| the root, Linux | `$HALO2_PORT_ROOT`, then `$XDG_DATA_HOME/halo2-port` if the path is absolute, then `$HOME/.local/share/halo2-port`. Without `HOME`, the runtime asks the system for the user's home. If none exists, it uses the program's folder as home and says so |
+| the root, Windows | `%HALO2_PORT_ROOT%`, then `%LOCALAPPDATA%\halo2-port`. Without `LOCALAPPDATA`, the runtime asks Windows for that folder. If Windows gives no answer, the runtime uses `halo2-port` beside the program and says so |
+| the root, Android | the app's private files folder. [Play.java](../../android/app/java/Play.java) passes `getFilesDir()` to [Bridge.java](../../android/app/java/Bridge.java). Uninstalling the app removes its saves |
+| the root, Mac app | `~/Library/Application Support/Halo 2 Port/saves` by default. [The launcher](../../macos/app/launch.sh) sets `HALO2_PORT_ROOT` |
+| drive `X:` | `<root>/x`, or `HALO2_PORT_DRIVE_X` if set. For example, `HALO2_PORT_DRIVE_U` replaces the whole path to `u` |
 | `t:\content\NAME`, with a name the game got from its search for map packs | that map's pack, wherever the player has put it; its `patch.lvl` is that map's part of the pack's file, or a record that the runtime has made for the map ([Map packs](../../docs/map_packs.md)) |
-| a path with no drive | on `d:`, the title's own drive |
+| a path with no drive | on `d:`, the game's disc drive |
 | `\`, `.` and `..` | `/`; dropped; one level up, never above the drive's folder |
 | a name that is not there as it is written | on Linux the name in that folder that matches it without regard to case; the folder's list serves for a second, since the game asks for 28 missing names in a row at each start. Windows finds it itself |
 | an empty path | nothing: a path that is not found |
 
-- On both systems the player's start file uses a folder named `drives` beside the program as the default root
+- On Linux and Windows the player's start file uses a folder named `drives` beside the program as the default root
   if that folder exists. See [Where the saves are](../../docs/saves.md).
-- `port_host_path` in `paths.c` translates the paths above. If you change how `port_root_folder` chooses the root,
+- [`port_host_path`](../paths.c) translates the paths above. If you change how `port_root_folder` chooses the root,
   change the same rule in `linux/play.sh` and `linux/check-pc.sh`.
 - A folder that cannot be listed (no right to read it, no room for another open file) fails with that error, and not
   as a missing file.
@@ -113,17 +117,17 @@ and once for the rest, with what to do. The game waits for the disk of the maps'
 goes away again, it is named again. A missing file is no fault. Reporting a failed file call leaves its result
 unchanged.
 
-**Room for the checkpoints.** The two files for a level's checkpoints have their room (4.2 MB each) from the game's
-start if there is room. A disk that fills up later still has room for those checkpoints.
+**Room for the checkpoints.** At startup the game tries to [reserve space](../../../src/saves/game_state_cache.cpp)
+for both files. Each gets `0x40b000` bytes, of which a checkpoint uses `0x3fe000`.
 
-**A disk that comes back.** The game has its copies of the maps, its settings and its checkpoints open for as long
-as it runs, and does not ask whether a read of them went well: on the console their disk is always there. A file
-that was open when its disk went stays dead when the disk is back. So a call on such a file waits for the disk,
-however long that takes, and opens the file anew (`lost_files.c`). What was written shortly before may be lost:
+**A disk that comes back.** The game keeps its map copies, settings and checkpoints open as long as it runs.
+After a disk goes away, the original file handle may no longer work. The runtime waits for the disk
+and reopens the file (`lost_files.c`). Recent writes may be lost.
 
 - The copies of the maps are on the disk before the game reads them, so it reads on. A copy in the making is made again.
-- When the disk returns, `port_file_is_whole` checks the checkpoint against what the game wrote. If the runtime
-  cannot verify it, trying to restore it takes the player to the main menu.
+- When the disk returns, [`port_file_is_whole`](../lost_files.c) checks the bytes written against a sum
+  kept in memory. The checkpoint file carries no such sum. If the runtime cannot verify it, trying to restore
+  it takes the player to the main menu.
 - The player's own maps on `d:`, in a folder or in the disc's image, are opened anew too, but not waited for by
   themselves, since the game reads them only to copy one. When the disk of the copies is away too, as on a stick that
   holds everything, they wait with it.
@@ -135,7 +139,7 @@ however long that takes, and opens the file anew (`lost_files.c`). What was writ
 - If the disk goes away during a call to create, find, list or delete a save, `port_name_again` allows up to
   two retries. The call that creates a save also flushes its name and folders to disk. This can take a while
   on a slow stick.
-- The system may remember a folder after its disk has gone — on Windows, a network folder's names for ten
+- The system may remember a folder after its disk has gone. Windows can remember names in a network folder for ten
   seconds. The folder then seems to exist, but a file in it appears to be missing. To check the disk after a
   failure, `port_drive_answers` writes a small file, flushes it and removes it. If the folder is still visible
   but the disk fails this test, most calls wait up to 12 seconds, since the disk may be present and failing,

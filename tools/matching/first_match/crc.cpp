@@ -1,4 +1,4 @@
-/* The checksum of the game's memory blocks: the first functions of this project that came out as the original's bytes.
+/* Compute the CRC32 checksum of the game's memory blocks.
 
    The text is Halo CE's crc.c from the punpckhdq/halo decompilation (a CC0 revision from before its 2026-10-17 change
    to AGPL-3.0), compiled as C++. With the compiler of XDK 5849 and link-time code generation both functions match:
@@ -35,8 +35,8 @@ void crc32_add_bytes(
 	static bool crc_table_built;
 
 	unsigned long crc;
-	unsigned long temp1;
-	unsigned long temp2;
+	unsigned long shifted_crc;
+	unsigned long table_value;
 
 	if (!crc_table_built)
 	{
@@ -48,10 +48,10 @@ void crc32_add_bytes(
 
 	while (buffer_size-- > 0)
 	{
-		temp1 = (crc >> 8) & 0x00FFFFFF;
-		temp2 = crc_table[(crc ^ *((byte *)buffer)) & 0xFF];
+		shifted_crc = (crc >> 8) & 0x00FFFFFF;
+		table_value = crc_table[(crc ^ *((byte *)buffer)) & 0xFF];
 		buffer = (byte *)buffer + 1;
-		crc = temp1 ^ temp2;
+		crc = shifted_crc ^ table_value;
 	}
 
 	*crc_reference = crc;

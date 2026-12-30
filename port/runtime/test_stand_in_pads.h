@@ -95,6 +95,14 @@ struct stand_in
 
 static stand_in g_stand_ins[MAX_STAND_INS];
 static int g_turns; /* how many of them the backend has asked */
+
+/* Read a number that the backend's thread changes. Game files are compiled for pointers of any alignment
+   (-fmax-type-align=1). For those __atomic_load_n becomes a library call on 32-bit ARM, and __sync does not. */
+static int number_now(int *number)
+{
+	return __sync_fetch_and_add(number, 0);
+}
+
 /* whether each of them whose kind has no serial gets a number of its own, as gamepads by radio have */
 static bool g_numbered;
 
@@ -179,8 +187,11 @@ static int answer(stand_in *pad, unsigned long number, void *argument, unsigned 
 	{
 		const host_input_id id = {HOST_BUS_USB, pad->model->vendor, pad->model->product, pad->model->version};
 		*(host_input_id *)argument = id;
-		if (!pad->asked++)
-			pad->turn = ++g_turns;
+		if (!__sync_fetch_and_add(&pad->asked, 1))
+		{
+			pad->turn = g_turns + 1;
+			__sync_fetch_and_add(&g_turns, 1);
+		}
 		return 0;
 	}
 	case HOST_IOCTL_GET_NAME:

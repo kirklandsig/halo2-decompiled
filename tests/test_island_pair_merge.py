@@ -4,19 +4,21 @@ The solver_images fixture supplies both images for Unicorn. Hooks simulate
 allocation, island activation and deletion, and cleanup of duplicate pairs.
 Array growth, copying and temporary storage use the code in each image.
 """
-import struct
-
 import pytest
 pytest.importorskip('unicorn')
-from unicorn import UC_HOOK_CODE, UcError
 from unicorn import x86_const as r
-from test_solver_rows import HEAP, STACK, STOP, symbol, solver_images  # noqa: F401
+from test_overlap_updates import WorldCall
+from test_constraint_families import put, put_scratch_stack, ARRAY_BLOCK_TAG, UNOWNED_FLAG
+from test_solver_rows import HEAP, STOP, WORLD_REGISTERS, symbol, solver_images  # noqa: F401
 
 WORLD, FIRST, SECOND, LAST = [HEAP + x for x in (0, 0x200, 0x400, 0x600)]
-DEST, SOURCE = FIRST + 0x68, SECOND + 0x68
+BODY_LIST, ACTION_LIST, CONSTRAINT_LIST = 0x3c, 0x4c, 0x58
+MEMBER_LISTS = ((BODY_LIST, 0x44), (ACTION_LIST, 0x10), (CONSTRAINT_LIST, 0x14))
+AGENT_PAIRS, PENDING_PAIRS = 0x68, 0x74
+DEST, SOURCE = FIRST + AGENT_PAIRS, SECOND + AGENT_PAIRS
 ACTIVE, PAIRS_A, PAIRS_B, ALTERNATE = [HEAP + x for x in (0x800, 0x1000, 0x1400, 0x1800)]
 BODIES, AGENTS, MEMBERS, TABLE, MEMORY, BLOCK = [HEAP + x for x in (0x2000, 0x3000, 0x4000, 0x6000, 0x6200, 0x7000)]
-ALLOCATE, RELEASE, OVERFLOW, UNSTACK, AGENT_FIRST, AGENT_SECOND, DELETE = [STOP + x for x in range(16, 128, 16)]
+ALLOCATE, RELEASE, OVERFLOW, UNSTACK, AGENT_CLEANUP, MANAGER_CLEANUP, DELETE = [STOP + x for x in range(16, 128, 16)]
 
 
 def initial(seed, overflow, grow):
@@ -25,20 +27,21 @@ def initial(seed, overflow, grow):
     grow leaves the arrays full. overflow leaves no free stack storage.
     """
     data = bytearray(b'\xcd' * 65536)
-    def put(at, fmt, *values):
-        struct.pack_into('<' + fmt, data, at - HEAP, *values)
     counts = [0, 1, 2, 4, 7, 14]
     na, nb = counts[seed % 6], counts[seed // 6 % 6]
-    put(WORLD + 8, '3I', ACTIVE, 3, 0x80000004)
-    put(ACTIVE, '3I', FIRST, SECOND, LAST)
+    put(data, WORLD + 8, '3I', ACTIVE, 3, UNOWNED_FLAG | 4)
+    put(data, ACTIVE, '3I', FIRST, SECOND, LAST)
     ids = [0, 1, 2, 3, 0x7fffffff, 0x80000000, 0xfffffffe, 0xffffffff]
     for side, island, pairs, count in [(0, FIRST, PAIRS_A, na), (1, SECOND, PAIRS_B, nb)]:
-        put(island, 'I', TABLE)
-        put(island + 8, '5I', seed + side, 0xffffffff - side, seed * 3, side + 9, 0xfffffffe)
-        put(island + 0x24, 'I', side)
-        put(island + 0x28, '2B', [0, 1, 127, 255][(seed + side) % 4], (seed >> side) & 1)
-        put(island + 0xae, 'B', seed // 2 % 2)
-        put(island + 0x68, '3I', pairs, count, 0x80000000 | (count if grow else 32))
+        put(data, island, 'I', TABLE)
+        # Solver totals begin at +8. The world list index is at +0x24.
+        # needs_split_check and active share consecutive bytes at +0x28 and +0x29.
+        # needs_recovery at +0xae records a solver overflow.
+        put(data, island + 8, '5I', seed + side, 0xffffffff - side, seed * 3, side + 9, 0xfffffffe)
+        put(data, island + 0x24, 'I', side)
+        put(data, island + 0x28, '2B', [0, 1, 127, 255][(seed + side) % 4], (seed >> side) & 1)
+        put(data, island + 0xae, 'B', seed // 2 % 2)
+        put(data, island + AGENT_PAIRS, '3I', pairs, count, UNOWNED_FLAG | (count if grow else 32))
         # The two rank lists interleave, overlap or coincide. Equal ID pairs
         # have distinct body addresses, so duplicate detection must compare IDs.
         ranks = [(i * 2 + side) if seed % 4 == 0 else i + (side * 6 if seed % 4 == 1 else 0) for i in range(16)]
@@ -48,69 +51,52 @@ def initial(seed, overflow, grow):
         for i, (first_id, second_id) in enumerate(keys):
             body = BODIES + side * 0x400 + i * 32
             agent = AGENTS + side * 0x400 + i * 32
-            put(body, '4I', 0x12340000 + i, first_id, 0x56780000 + i, second_id)
-            put(agent, '3I', TABLE + 0x40, side * 16 + i, agent + 16)
-            put(agent + 16, '2I', TABLE + 0x80, side * 16 + i)
-            put(pairs + i * 16, '4I', body, body + 8, agent, 0x10000 * side + i)
-        # Bodies, actions and constraints point back to their island.
-        # The fourth array holds pending pairs of two words each.
-        for n, offset in enumerate((0x3c, 0x4c, 0x58, 0x74)):
-            backing = HEAP + 0x5000 + side * 0x400 + n * 0x100
+            put(data, body, '4I', 0x12340000 + i, first_id, 0x56780000 + i, second_id)
+            put(data, agent, '3I', TABLE + 0x40, side * 16 + i, agent + 16)
+            put(data, agent + 16, '2I', TABLE + 0x80, side * 16 + i)
+            put(data, pairs + i * 16, '4I', body, body + 8, agent, 0x10000 * side + i)
+        # Each member points back to its island. Bodies also store their index at +0x58.
+        arrays = HEAP + 0x5000 + side * 0x400
+        members = MEMBERS + side * 0x800
+        for n, (offset, owner_offset) in enumerate(MEMBER_LISTS):
+            backing = arrays + n * 0x100
             count = (seed + side + n) % 4
-            put(island + offset, '3I', backing, count, 0x80000000 | (count if grow else 16))
+            put(data, island + offset, '3I', backing, count, UNOWNED_FLAG | (count if grow else 16))
             for i in range(4):
-                member = MEMBERS + side * 0x800 + n * 0x200 + i * 0x80
-                if n == 3:
-                    put(backing + i * 8, '2I', member, i + side * 100)
-                else:
-                    put(backing + i * 4, 'I', member)
-                    put(member + (0x44 if n == 0 else 0x10 if n == 1 else 0x14), 'I', island)
-                    if n == 0:
-                        put(member + 0x58, 'I', i)
+                member = members + n * 0x200 + i * 0x80
+                put(data, backing + i * 4, 'I', member)
+                put(data, member + owner_offset, 'I', island)
+                if offset == BODY_LIST:
+                    put(data, member + 0x58, 'I', i)
+
+        # Pending pairs store two words each and have no owner pointer.
+        pending = arrays + 0x300
+        count = (seed + side + 3) % 4
+        put(data, island + PENDING_PAIRS, '3I', pending, count, UNOWNED_FLAG | (count if grow else 16))
+        for i in range(4):
+            put(data, pending + i * 8, '2I', members + 0x600 + i * 0x80, i + side * 100)
     data[ALTERNATE - HEAP:ALTERNATE - HEAP + 256] = data[PAIRS_B - HEAP:PAIRS_B - HEAP + 256]
-    put(LAST + 0x24, 'I', 2)
-    put(TABLE, 'I', DELETE)
-    put(TABLE + 0x40 + 20, 'I', AGENT_FIRST)
-    put(TABLE + 0x80 + 16, 'I', AGENT_SECOND)
-    put(TABLE + 0x100 + 16, '2I', ALLOCATE, RELEASE)
-    put(TABLE + 0x100 + 36, '2I', OVERFLOW, UNSTACK)
-    put(MEMORY, '6I', TABLE + 0x100, 0, BLOCK, 0 if overflow else 4096, 0, BLOCK if overflow else BLOCK + 4096)
+    put(data, LAST + 0x24, 'I', 2)
+    put(data, TABLE, 'I', DELETE)
+    # Agent slot 5 and manager slot 4 clean up a duplicate pair.
+    # Allocator slots 4 and 5 manage blocks, slots 9 and 10 handle stack overflow.
+    put(data, TABLE + 0x40 + 20, 'I', AGENT_CLEANUP)
+    put(data, TABLE + 0x80 + 16, 'I', MANAGER_CLEANUP)
+    put(data, TABLE + 0x100 + 16, '2I', ALLOCATE, RELEASE)
+    put(data, TABLE + 0x100 + 36, '2I', OVERFLOW, UNSTACK)
+    put_scratch_stack(data, MEMORY, TABLE + 0x100, BLOCK, 4096, overflow)
     return bytes(data)
 
 
-class Run:
+class Run(WorldCall):
     def __init__(self, uc, entries, allocator, activate, helpers, seed, mode, overflow, mutate, precision):
         self.uc, self.entries, self.activate, self.helpers = uc, entries, activate, helpers
         self.seed, self.mode, self.overflow, self.mutate, self.precision = seed, mode, overflow, mutate, precision
-        self.events, self.live, self.expected_second = [], {}, []
+        self.events, self.live, self.expected_managers = [], {}, []
         self.calls = {name: 0 for name in helpers.values()}
         self.next_block, self.changed = HEAP + 0x8000, False
-        uc.mem_write(HEAP, initial(seed, overflow, seed % 2 == 0))
-        uc.mem_write(STOP, b'\xc3' * 4096)
-        try:
-            uc.mem_map(0, 4096)
-        except UcError:
-            pass
-        self.put(0, 'I', 0x12345678)
-        self.put(allocator, 'I', MEMORY)
+        self.load_world(initial(seed, overflow, seed % 2 == 0), allocator, MEMORY)
         self.original_size = self.words(DEST + 4)[0]
-        self.hook_id = uc.hook_add(UC_HOOK_CODE, self.hook)
-
-    def words(self, at, n=1):
-        return struct.unpack('<' + 'I' * n, self.uc.mem_read(at, n * 4))
-
-    def put(self, at, fmt, *values):
-        self.uc.mem_write(at, struct.pack('<' + fmt, *values))
-
-    def done(self, sp, cleanup, result=0xabcdef01):
-        """Simulate a callback return with result in EAX and cleanup bytes of arguments popped.
-
-        Clobber ECX and EDX to expose callers that rely on their old values.
-        """
-        for reg, value in [(r.UC_X86_REG_EAX, result), (r.UC_X86_REG_ECX, 0xdead1234), (r.UC_X86_REG_EDX, 0xbeef5678)]:
-            self.uc.reg_write(reg, value)
-        self.uc.reg_write(r.UC_X86_REG_EIP, self.words(sp)[0])
-        self.uc.reg_write(r.UC_X86_REG_ESP, sp + 4 + cleanup)
 
     def hook(self, uc, pc, size, unused):
         """Count calls to helpers and simulate the callbacks at their entry addresses.
@@ -120,7 +106,7 @@ class Run:
         """
         if pc in self.helpers:
             self.calls[self.helpers[pc]] += 1
-        if pc not in (self.activate, ALLOCATE, RELEASE, OVERFLOW, UNSTACK, AGENT_FIRST, AGENT_SECOND, DELETE):
+        if pc not in (self.activate, ALLOCATE, RELEASE, OVERFLOW, UNSTACK, AGENT_CLEANUP, MANAGER_CLEANUP, DELETE):
             return
         sp, this = uc.reg_read(r.UC_X86_REG_ESP), uc.reg_read(r.UC_X86_REG_ECX)
         if pc == self.activate:
@@ -134,10 +120,10 @@ class Run:
             self.events.append(('delete', this, 1))
             self.put(this + 4, 'I', 0xdead0001)
             self.done(sp, 4)
-        elif pc == AGENT_FIRST:
+        elif pc == AGENT_CLEANUP:
             manager = self.words(this + 8)[0]
-            self.expected_second.append(manager)
-            self.events.append(('agent_first', this, manager))
+            self.expected_managers.append(manager)
+            self.events.append(('agent_cleanup', this, manager))
             if self.mutate:
                 self.put(this + 8, 'I', AGENTS + 16)
                 if not self.changed:
@@ -148,9 +134,9 @@ class Run:
                         self.put(ALTERNATE + (count - 1) * 16 + 12, 'I', 0xabcdef77)
                     self.put(DEST + 4, 'I', 1)
             self.done(sp, 0)
-        elif pc == AGENT_SECOND:
-            assert self.expected_second.pop(0) == this
-            self.events.append(('agent_second', this))
+        elif pc == MANAGER_CLEANUP:
+            assert self.expected_managers.pop(0) == this
+            self.events.append(('manager_cleanup', this))
             self.done(sp, 0)
         elif pc in (ALLOCATE, OVERFLOW):
             amount = self.words(sp + 4)[0]
@@ -163,12 +149,12 @@ class Run:
                     self.put(DEST + 4, 'I', self.original_size + 1)
                 self.done(sp, 4, BLOCK)
             else:
-                assert self.words(sp + 8)[0] == 0x12
+                assert self.words(sp + 8)[0] == ARRAY_BLOCK_TAG
                 block = self.next_block
                 self.next_block += (amount + 31) & ~31
                 assert self.next_block < HEAP + 65536
                 self.live[block] = amount
-                self.events.append(('allocate', block, amount, 0x12))
+                self.events.append(('allocate', block, amount, ARRAY_BLOCK_TAG))
                 self.done(sp, 8, block)
         else:
             block, amount = self.words(sp + 4, 2)
@@ -178,51 +164,45 @@ class Run:
                 self.events.append(('unstack', block, amount))
                 self.done(sp, 8)
             else:
-                assert self.words(sp + 12)[0] == 0x12 and self.live.pop(block) == amount
-                self.events.append(('release', block, amount, 0x12))
+                assert self.words(sp + 12)[0] == ARRAY_BLOCK_TAG and self.live.pop(block) == amount
+                self.events.append(('release', block, amount, ARRAY_BLOCK_TAG))
                 self.done(sp, 12)
 
     def run(self):
         """Run one merge and return the heap, callback events and helper call counts."""
-        uc, sp = self.uc, STACK + 0x8000
-        uc.mem_write(STACK, b'\xcc' * 65536)
+        uc = self.uc
         same = self.mode == 'island' and self.seed % 13 == 0
-        # The pair merge takes DEST in ESI and SOURCE on the stack.
-        # The island merge takes WORLD in ECX and both islands on the stack.
-        args = [SOURCE] if self.mode == 'pairs' else [FIRST, FIRST if same else SECOND]
-        self.put(sp, 'I' * (len(args) + 1), STOP, *args)
-        saved = {r.UC_X86_REG_EBX: 0x11223344, r.UC_X86_REG_ESI: DEST if self.mode == 'pairs' else 0x22334455,
-                 r.UC_X86_REG_EDI: 0x33445566, r.UC_X86_REG_EBP: 0x44556677}
-        for reg, value in {**saved, r.UC_X86_REG_ESP: sp, r.UC_X86_REG_ECX: WORLD, r.UC_X86_REG_EAX: 0,
-            r.UC_X86_REG_EDX: 0, r.UC_X86_REG_EFLAGS: 2, r.UC_X86_REG_FPCW: self.precision,
-            r.UC_X86_REG_FPTAG: 0xffff, r.UC_X86_REG_FPSW: 0, r.UC_X86_REG_MXCSR: 0x1f80}.items():
-            uc.reg_write(reg, value)
-        try:
-            uc.emu_start(self.entries[self.mode], STOP, count=250000)
-            assert uc.reg_read(r.UC_X86_REG_EIP) == STOP
-            assert uc.reg_read(r.UC_X86_REG_ESP) == sp + (4 if self.mode == 'pairs' else 12)
-            assert all(uc.reg_read(reg) == value for reg, value in saved.items())
-            assert uc.reg_read(r.UC_X86_REG_FPCW) == self.precision and uc.reg_read(r.UC_X86_REG_MXCSR) == 0x1f80
-            assert self.words(0)[0] == 0x12345678 and not self.expected_second
-            assert self.words(MEMORY + 8, 2) == (BLOCK, 0 if self.overflow else 4096)
-            assert self.calls['construct'] == self.calls['destroy'] == int(not same)
-            if self.mode == 'island':
-                assert uc.reg_read(r.UC_X86_REG_EAX) == FIRST
-                assert self.words(WORLD + 12)[0] == (3 if same else 2)
-                if not same:
-                    assert self.words(ACTIVE, 2) == (FIRST, LAST) and self.words(LAST + 0x24)[0] == 1
-            # A clear capacity high bit means the array owns its block.
-            # Convert capacity to bytes using 16 per collision pair, 8 per
-            # pending pair and 4 per body, action or constraint pointer.
-            offsets = (0x68,) if self.mode == 'pairs' else (0x3c, 0x4c, 0x58, 0x68, 0x74)
-            owned = {self.words(FIRST + off)[0]: (self.words(FIRST + off + 8)[0] & 0x7fffffff) * (16 if off == 0x68 else 8 if off == 0x74 else 4)
-                     for off in offsets if not self.words(FIRST + off + 8)[0] & 0x80000000}
-            assert self.live == owned
-            return bytes(uc.mem_read(HEAP, 65536)), tuple(self.events), tuple(self.calls.items())
-        finally:
-            uc.hook_del(self.hook_id)
+        entry = self.entries[self.mode]
+        if self.mode == 'pairs':
+            # The pair merge takes DEST in ESI and leaves SOURCE on the stack.
+            self.run_world(WORLD, SOURCE, instruction_budget=250000, entry=entry,
+                           registers={**WORLD_REGISTERS, r.UC_X86_REG_ESI: DEST}, cleanup=0)
+        else:
+            self.run_world(WORLD, FIRST, FIRST if same else SECOND, instruction_budget=250000, entry=entry)
+        assert not self.expected_managers
+        assert self.words(MEMORY + 8, 2) == (BLOCK, 0 if self.overflow else 4096)
+        assert self.calls['construct'] == self.calls['destroy'] == int(not same)
+        if self.mode == 'island':
+            assert uc.reg_read(r.UC_X86_REG_EAX) == FIRST
+            assert self.words(WORLD + 12)[0] == (3 if same else 2)
+            if not same:
+                assert self.words(ACTIVE, 2) == (FIRST, LAST) and self.words(LAST + 0x24)[0] == 1
+        # A clear capacity high bit means the array owns its block.
+        # Convert capacity to bytes using 16 per collision pair, 8 per
+        # pending pair and 4 per body, action or constraint pointer.
+        widths = {AGENT_PAIRS: 16}
+        if self.mode == 'island':
+            widths.update({BODY_LIST: 4, ACTION_LIST: 4, CONSTRAINT_LIST: 4, PENDING_PAIRS: 8})
+        owned = {}
+        for offset, width in widths.items():
+            block, _, capacity = self.words(FIRST + offset, 3)
+            if not capacity & UNOWNED_FLAG:
+                owned[block] = (capacity & 0x7fffffff) * width
+        assert self.live == owned
+        return bytes(uc.mem_read(HEAP, 65536)), tuple(self.events), tuple(self.calls.items())
 
 
+# x87 control words for 24-, 53- and 64-bit significands.
 @pytest.mark.parametrize('precision', [0x7f, 0x27f, 0x37f])
 @pytest.mark.parametrize('mode', ['pairs', 'island'])
 @pytest.mark.parametrize('overflow,mutate', [(False, False), (True, False), (True, True)])

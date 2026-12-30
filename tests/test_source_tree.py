@@ -1,3 +1,8 @@
+"""Test source lookup, link order and include flags in tools/source_tree.py and tools/build.py.
+
+The first three tests use temporary trees. The rest check the repository's
+src/ and include/ trees, config/source_order.txt and folder README.md tables.
+"""
 import os
 import posixpath
 import re
@@ -85,7 +90,10 @@ def folders_and_files():
 
 
 def test_a_folders_readme_lists_each_of_its_files_once():
-    """In the tables of src/ai/README.md the first cell of a row links the files that the row is about."""
+    """Check that each source folder's README.md lists its .cpp and .h files exactly once.
+
+    Each table row links its files in the first cell, as in src/ai/README.md.
+    """
     wrong = []
     for folder, files in folders_and_files().items():
         readme = os.path.join(ROOT, folder, 'README.md')

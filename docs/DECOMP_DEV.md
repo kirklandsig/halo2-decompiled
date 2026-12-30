@@ -4,8 +4,8 @@
 [objdiff](https://github.com/encounter/objdiff) progress report. This
 project's page is <https://bytematch.dev/kirklandsig/halo2-decompiled>.
 ByteMatch replaced decomp.dev, the earlier site. The workflow, this file, the
-exporter and its tests keep their decomp.dev names, so the CI job and its
-artifact are unchanged.
+exporter and [its tests](../tests/test_decomp_dev_export.py) keep their
+decomp.dev names, so the CI job and its artifact are unchanged.
 
 The decomp.dev maintainer's note on [issue #1](https://github.com/kirklandsig/halo2-decompiled/issues/1#issuecomment-5960390856)
 welcomes a listing and explains that we need to export the checker's results
@@ -92,10 +92,9 @@ the results are.
 ## Uploading
 
 ByteMatch only sees a report that the default branch publishes as an artifact.
-`.github/workflows/decomp-dev.yml` does that: on every push to `main` it runs
-`python tools/decomp_dev_export.py -o build/report.json` (the exporter does not
-need the XBE or the XDK, and the job holds no secrets) and uploads the file as
-the artifact `retail_report`. The ByteMatch version name is `retail` for
+On every push to `main` the [report workflow](../.github/workflows/decomp-dev.yml)
+runs `python tools/decomp_dev_export.py -o build/report.json` and uploads the file
+as the artifact `retail_report`. The ByteMatch version name is `retail` for
 the disc build. The file inside the artifact is `report.json`. If ByteMatch
 expects another filename, change both `-o` and `path` in the workflow.
 
@@ -104,12 +103,7 @@ site polls for new workflow runs every few minutes. A repo admin can force a
 poll from the project's manage page. The workflow can also be started by hand
 (`workflow_dispatch`).
 
-The workflow publishes the statuses committed to the CSV. To publish fresh
-results, CI needs the retail XBE and the XDK. Run `python tools/check.py`
-first. Check that it writes a fresh report and prints the final
-`address targets in` summary. A clean `main` exits 1 because library
-function `0x2cb510` differs.
-
-A full check updates the CSV, so the same export command works. It replaces
-the checker's `build/report.json` with the objdiff report. Save a copy first
-if you need both.
+The workflow reads the committed inventory. It never runs the checker.
+Maintainers update the inventory with a [full check](../CONTRIBUTING.md#checking-against-the-original)
+before merging. Keep the local export name `build/decomp.dev.json` above.
+The workflow's output name would overwrite the checker's `build/report.json`.

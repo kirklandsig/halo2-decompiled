@@ -12,6 +12,9 @@
 	PORT_GFX_CALL(name); \
 	__typeof__(name) port_game_##name PORT_SYMBOL(name, symbol)
 
+/* End the picture with the last entry in its queue. Return zero for a direct swap. */
+int port_calls_swap(DWORD flags);
+
 enum { PORT_CALL_STREAMS = sizeof(port_graphics.streams) / sizeof(port_graphics.streams[0]) };
 
 /* what the device looks at in the game's memory when it draws, beside vertices and texels */

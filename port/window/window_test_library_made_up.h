@@ -163,13 +163,13 @@ static int my_set(const char *name, const char *value)
 		library.no_handlers = strcmp(value, "1") == 0;
 	return 1;
 }
-/* Delay window creation to give the other threads time to read the gamepad
-   and query the window while it opens. */
+/* In the thread test, wait for both workers during window creation. */
 static int slow_window;
+static void wait_for_workers(void);
 static void *my_window(const char *title, int x, int y, int width, int height, uint32_t flags)
 {
 	if (slow_window)
-		usleep(30000);
+		wait_for_workers();
 	library.width = width;
 	library.height = height;
 	library.made++;

@@ -1,5 +1,8 @@
 # Screen rectangles
 
+For a [tint over the finished frame](../../port/graphics/docs/device.md#tinting-the-finished-frame),
+follow the port's brightness curve. The rectangles here are individual interface draws.
+
 `interface_quad_draw` draws a rectangle on the screen with up to three bitmaps.
 It returns immediately unless the frame is in screen mode (mode 0). It takes four
 vertices and an `s_interface_quad_request` of `0x98` bytes.

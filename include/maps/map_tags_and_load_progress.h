@@ -82,7 +82,20 @@ struct s_current_map
 
 /* The 0x800-byte header starts with 'head' and ends with 'foot'. The copy uses FILETIME
    fields in s_copy_header_view. At startup the string constructors in s_cache_initial_header
-   (disc_error_overlay.cpp) empty map_file_path, build_version, name and current_map.map_name in each slot. */
+   (disc_error_overlay.cpp) empty map_file_path, build_version, name and current_map.map_name in each slot.
+
+   cache_files_load_map reads two blocks into place. Their 32-bit addresses already point into tag memory.
+   With B = k_cache_tag_memory_base_address, the starts and lengths in bytes are
+
+       File start                         Memory start                               Length
+       tag_data_offset                    B                                          tag_data_size
+       tag_data_offset + tag_data_size    B + tag_memory_size - trailing_tag_size    trailing_tag_size
+
+   To read a tag from the file, subtract its block's memory start from the address and add the file start.
+   For example, byte 12 of the second block is at tag_data_offset + tag_data_size + 12 (counting from zero).
+   Check that the whole record fits in one block and in the file before forming a pointer into your buffer.
+   port_data_read in port/runtime/map_pack_maps.c does this lookup. The gap has no bytes in either block.
+   cache_files_load_structure_bsp reads a level section separately using s_structure_bsp_reference below. */
 struct s_cache_header
 {
 	long header_signature;
@@ -127,7 +140,10 @@ CHECK_OFFSET(s_cache_header, name, 0x198);
 CHECK_LAYOUT(offsetof(s_cache_header, map_fields) + offsetof(s_cache_map_fields, shared_pixel_data_offset) == 0x158);
 CHECK_LAYOUT(offsetof(s_cache_header, map_fields) + offsetof(s_cache_map_fields, shared_pixel_data_size) == 0x15c);
 
-/* The tag index at the low end of the loader's tag memory. The signature must be 'tags'. */
+/* The tag index starts at tag_data_offset in the file. The signature must be 'tags'.
+   cache_files_load_map takes the low 16 bits of scenario_index and globals_index as slots in instances.
+   For a checked lookup see cache_tag_instance_get. It checks the signed slot against instance_count
+   and the full index against datum_index. The scenario address leads to s_loaded_scenario in globals.h. */
 struct s_cache_tags_header
 {
 	s_cache_tag_group *groups;

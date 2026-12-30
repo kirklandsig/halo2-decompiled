@@ -25,8 +25,13 @@
 #include "host_input.h"
 
 /* the host's own calls */
+extern "C" int __cdecl ioctl(int fd, unsigned long request, ...);
 extern "C" int __cdecl pipe(int fds[2]);
 extern "C" int __cdecl dup(int fd);
+extern "C" int __cdecl dup2(int from, int to);
+extern "C" int __cdecl read(int fd, void *buffer, unsigned int size);
+extern "C" char *__cdecl strstr(const char *text, const char *part);
+enum { BYTES_WAITING = 0x541b }; /* Linux FIONREAD */
 extern "C" int __cdecl mkdir(const char *path, unsigned int mode);
 extern "C" int __cdecl symlink(const char *target, const char *path);
 extern "C" int __cdecl creat(const char *path, unsigned int mode);
@@ -131,6 +136,34 @@ static void make_other_devices(const char *input)
 	}
 }
 
+/* The first search starts a three-second grace period. Wait for the
+   warning itself, then leave stderr with the runner for the rest of
+   the test. The runner checks the full log, including any repeats. */
+static bool wait_for_warning(int input, int log)
+{
+	static char text[4096]; /* (a local one of a page would ask for a stack probe, which the test does not link) */
+	unsigned used = 0;
+	for (DWORD start = GetTickCount(); GetTickCount() - start < 30000 && used < sizeof(text) - 1;)
+	{
+		int waiting;
+		if (ioctl(input, BYTES_WAITING, &waiting) < 0)
+			break;
+		if (!waiting)
+		{
+			Sleep(10);
+			continue;
+		}
+		int count = read(input, text + used, sizeof(text) - 1 - used);
+		if (count <= 0 || write(log, text + used, count) != count)
+			break;
+		used += count;
+		text[used] = 0;
+		if (strstr(text, "(event7) that your account may not read"))
+			return true;
+	}
+	return false;
+}
+
 /* Checks that an unreadable gamepad gets no port. The key masks give
    the gamepad its buttons and the keyboard its typing keys and BTN_A.
    The shared button tests whether the backend mistakes a keyboard for
@@ -161,8 +194,20 @@ static int run_unreadable()
 		make_device_folders(input, root, "dev/input");
 		make_other_devices(input);
 		setenv("HALO2_PORT_INPUT_DIR", input, 1);
+		int messages[2], log = dup(2);
+		if (log < 0 || pipe(messages) || dup2(messages[1], 2) < 0)
+		{
+			TEST_CHECK("XInitDevices", "the test can watch for the warning", false);
+			return finish_gamepad_test();
+		}
+		close(messages[1]);
 		XInitDevices(1, device_types);
-		Sleep(6500); /* (the log's line comes after three seconds, and must not come again) */
+		const bool warned = wait_for_warning(messages[0], log);
+		dup2(log, 2);
+		close(log);
+		close(messages[0]);
+		TEST_CHECK("XInitDevices", "the search reports the unreadable gamepad", warned);
+		Sleep(6500); /* No second warning or insertion across two more grace periods. */
 		TEST_CHECK("XGetDeviceChanges", "a gamepad that may not be read is in no port",
 			!XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals));
 	}
@@ -267,7 +312,7 @@ static void check_one_report()
 static void check_unfinished_report()
 {
 	send_event(g_stream, EV_KEY, BTN_B, 1);
-	Sleep(100);
+	Sleep(100); /* B must stay up until the report. */
 	XInputGetState(g_pad, &g_state);
 	TEST_CHECK("port_evdev_attach", "events wait for their report", g_state.Gamepad.bAnalogButtons[1] == 0);
 	report(g_stream);
@@ -363,7 +408,17 @@ static void check_broken_streams()
 	split.code = BTN_A;
 	const unsigned first_bytes = 10;
 	write(g_stream, &split, first_bytes);
-	Sleep(50);
+	/* Wait until the backend has read the fragment before sending the rest.
+	   Linux reports the pipe's unread byte count at either end. */
+	int waiting = first_bytes;
+	for (int i = 0; i < 10000 && waiting; i++)
+	{
+		if (ioctl(g_stream, BYTES_WAITING, &waiting) < 0)
+			break;
+		if (waiting)
+			Sleep(1);
+	}
+	TEST_CHECK("port_evdev_attach", "the reader takes the first part on its own", waiting == 0);
 	write(g_stream, (char *)&split + first_bytes, sizeof(split) - first_bytes);
 	report(g_stream);
 	next_state(g_pad, &g_counter);
@@ -434,7 +489,7 @@ static void check_read_only()
 	test_fill(&asked, 0, sizeof(asked));
 	asked.Rumble.wLeftMotorSpeed = 0x7000;
 	XInputSetState(quiet, &asked);
-	Sleep(100);
+	Sleep(100); /* A read-only stream must get no upload. */
 	TEST_CHECK("XInputSetState", "a stream open for reading only gets no effect, whatever its device reports",
 		attached && g_device.readonly_uploads == 0);
 	XInputClose(quiet);
@@ -473,7 +528,7 @@ static int check_effects(HANDLE rumbler, XINPUT_FEEDBACK *feedback)
 		g_device.last.weak_magnitude == 0x2000 && code == first_id && value == 1);
 
 	XInputSetState(rumbler, feedback);
-	Sleep(100);
+	Sleep(100); /* Repeated speeds must send nothing. */
 	TEST_CHECK("XInputSetState", "the same speeds again send nothing", !device_event(false, &code, &value) && g_device.uploads == 2);
 
 	feedback->Rumble.wRightMotorSpeed = 0;
@@ -503,17 +558,18 @@ static void check_stop_and_refusals(HANDLE rumbler, XINPUT_FEEDBACK *feedback, i
 	port_gamepad_stop_rumble();
 	bool sent = device_event(false, &code, &value);
 	TEST_CHECK("port_gamepad_stop_rumble", "the device has the stop when the call returns", sent && code == replacement_id && value == 0);
-	Sleep(100);
+	Sleep(100); /* Nothing should follow the stop. */
 	TEST_CHECK("port_gamepad_stop_rumble", "and nothing more follows", !device_event(false, &code, &value) && g_device.uploads == 3);
 
 	g_device.refusing = true;
 	feedback->Rumble.wLeftMotorSpeed = 0x1111;
 	XInputSetState(rumbler, feedback);
-	Sleep(300);
-	int rejected_uploads = g_device.rejected_uploads;
-	Sleep(100);
+	for (int i = 0; i < 10000 && __atomic_load_n(&g_device.rejected_uploads, __ATOMIC_ACQUIRE) < 6; i++)
+		Sleep(1);
+	const int rejected_uploads = __atomic_load_n(&g_device.rejected_uploads, __ATOMIC_ACQUIRE);
+	Sleep(100); /* Watch for a seventh upload after the third failed send. */
 	TEST_CHECK("XInputSetState", "a device that refuses the speeds three times in a row is not asked again",
-		rejected_uploads == 6 && g_device.rejected_uploads == 6 && !device_event(false, &code, &value));
+		rejected_uploads == 6 && __atomic_load_n(&g_device.rejected_uploads, __ATOMIC_ACQUIRE) == 6 && !device_event(false, &code, &value));
 	DWORD rumbler_counter;
 	XInputGetState(rumbler, &g_state);
 	rumbler_counter = g_state.port_change_count;
@@ -560,7 +616,7 @@ int main()
 	   replaces the value */
 	setenv("HALO2_PORT_GAMEPAD_SWAP_XY", "0", 1);
 	XInitDevices(1, device_types);
-	Sleep(50);
+	Sleep(50); /* Watch for a spurious insertion. */
 	TEST_CHECK("port_evdev_attach", "the device search finds no gamepad in an empty folder",
 		!XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals));
 

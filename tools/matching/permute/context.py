@@ -1,18 +1,23 @@
-"""Read source declarations, infer expression types and track statement effects.
+"""Read C++ declarations, infer expression types and analyze function bodies.
 
 search.py and batch.py call function_context with the original source and
 the body offset from reduced.find_body. typed_mutations.py and helpers.py
 use the resulting Context to look up declarations while rewriting the body.
 The lookups use patterns and can miss declarations or confuse scopes.
+
+Start with Context and function_context for declarations and headers, then
+declared_types and expr_type for type inference. The body helpers below
+use _insert_before for statement placement and indentation, _brace_map for
+block structure and _effects and _reorderable to check statement order.
 """
 import os
 import re
 
 import source_tree
-from reduced import _skip_literal, match_brace
+from reduced import match_brace, skip_comment_or_literal
 from xbe import ROOT
 
-from .mutations import _has_call, _is_simple_statement, _names, _split_top, _starts_statement
+from .mutations import _after_paren, _arg_spans, _has_call, _is_simple_statement, _names, _starts_statement
 
 KEYWORDS = {'return', 'goto', 'delete', 'else', 'case', 'throw', 'new', 'break', 'continue', 'typedef', 'do', 'if',
             'while', 'for', 'switch', 'sizeof', 'default', 'using', 'namespace', 'operator', 'template', 'public',
@@ -124,7 +129,8 @@ class Context:
 
 
 def _declares(m):
-    """Reject apparent declarations such as 'return value;' in a named lookup.
+    """Return True if the matched type does not start with a keyword.
+    This excludes statements such as 'return value;' from named lookups.
     Unlike _is_declaration, these lookups have no 'name' capture group."""
     return m.group('type').split()[0] not in KEYWORDS
 
@@ -178,6 +184,12 @@ def _normal(type_, stars=0):
     return words + (' ' + '*' * stars if stars else '')
 
 
+def _unconst(t):
+    """Normalize a type for comparison by removing const and spaces before
+    pointer stars. An unknown type becomes the empty string."""
+    return re.sub(r'\s+', ' ', re.sub(r'\bconst\b', ' ', t or '')).replace(' *', '*').strip()
+
+
 def _pointer(t):
     return t + ('*' if t.endswith('*') else ' *')
 
@@ -212,8 +224,8 @@ def _squash(text):
 
 
 def _address_taken(text, name):
-    """Look for a possible address use of name. The pattern skips 'a && b'
-    but also counts bitwise expressions such as 'mask & name'."""
+    """Return True if text contains a possible address use of name.
+    The pattern skips 'a && b' but also matches 'mask & name'."""
     return re.search(r'(?<!&)&\s*%s\b' % re.escape(name), text) is not None
 
 
@@ -246,27 +258,6 @@ def declared_types(body, context=None):
     return found
 
 
-def _arg_spans(text, start, end):
-    """(start, end) of each comma-separated part of text[start:end] at nesting depth 0."""
-    spans, depth, i, arg_start = [], 0, start, start
-    while i < end:
-        j = _skip_literal(text, i)
-        if j != i:
-            i = j
-            continue
-        c = text[i]
-        if c in '([{':
-            depth += 1
-        elif c in ')]}':
-            depth -= 1
-        elif c == ',' and depth == 0:
-            spans.append((arg_start, i))
-            arg_start = i + 1
-        i += 1
-    spans.append((arg_start, end))
-    return spans
-
-
 def _is_cast(inner):
     """Whether the text between a pair of parentheses reads as a type (a cast) with no context at hand."""
     inner = inner.strip()
@@ -285,7 +276,7 @@ def _operators(text):
     """
     out, depth, i, operand = [], 0, 0, False
     while i < len(text):
-        j = _skip_literal(text, i)
+        j = skip_comment_or_literal(text, i)
         if j != i:
             i, operand = j, True
             continue
@@ -294,7 +285,7 @@ def _operators(text):
             i += 1
         elif c in '([{':
             if depth == 0 and c == '(' and not operand:
-                close = _split_top(text, i)
+                close = _after_paren(text, i)
                 if close is not None and _is_cast(text[i + 1:close - 1]):
                     i, operand = close, False
                     continue
@@ -324,7 +315,7 @@ def _operators(text):
 
 def _parenthesized(text):
     text = text.strip()
-    return text.startswith('(') and _split_top(text, 0) == len(text)
+    return text.startswith('(') and _after_paren(text, 0) == len(text)
 
 
 def expr_type(expr, types, context=None):
@@ -348,7 +339,7 @@ def expr_type(expr, types, context=None):
     if m and m.group('ptr').count('*'):
         return _normal(m.group('type'), m.group('ptr').count('*') - 1)
     if e.startswith('('):
-        close = _split_top(e, 0)
+        close = _after_paren(e, 0)
         m = re.fullmatch(r'\s*(?P<type>' + TYPE + r')(?P<ptr>' + POINTERS + r')\s*', e[1:close - 1])
         if m and (m.group('ptr').count('*') or (context and context.is_type(_struct_name(m.group('type'))))
                   or _struct_name(m.group('type')) in SCALAR_WORDS):
@@ -378,7 +369,7 @@ def _named_type(e, types, context):
     None for a void call or a step whose type cannot be inferred."""
     m = re.fullmatch(r'(?P<name>[A-Za-z_]\w*)\s*\((?P<args>.*)\)', e, re.S)
     if m:
-        if _split_top(e, m.start('args') - 1) != len(e) or context is None:
+        if _after_paren(e, m.start('args') - 1) != len(e) or context is None:
             return None
         t = context.function_type(m.group('name'))
         return None if t == 'void' else t
@@ -403,6 +394,8 @@ def _named_type(e, types, context):
 def _scalar(t):
     return t is not None and (t.endswith('*') or _struct_name(t) in SCALAR_WORDS)
 
+
+# Preserve indentation when moving lines into or out of a block.
 
 def _indent_unit(body):
     return '\t' if re.search(r'^\t', body, re.M) else '    '
@@ -430,13 +423,15 @@ def _block_lines(text):
     return lines
 
 
+# Find control statements and the blocks they govern.
+
 def _skip_space(text, i):
     """The index of the next character at or after i outside whitespace and comments."""
     while i < len(text):
         if text[i].isspace():
             i += 1
         elif text.startswith(('//', '/*'), i):
-            i = _skip_literal(text, i)
+            i = skip_comment_or_literal(text, i)
         else:
             break
     return i
@@ -463,6 +458,42 @@ def _controlled(body, pos):
     """Whether the statement at pos is the whole body of an if, else, for, while or do without braces."""
     return _keyword_before(body, pos)[0] in ('if', 'while', 'for', 'else', 'do')
 
+
+def _brace_map(body):
+    """Map each matched brace's offset to its partner's offset in both
+    directions. Ignore braces in comments, strings and character literals."""
+    pairs, stack, i = {}, [], 0
+    while i < len(body):
+        j = skip_comment_or_literal(body, i)
+        if j != i:
+            i = j
+            continue
+        if body[i] == '{':
+            stack.append(i)
+        elif body[i] == '}' and stack:
+            o = stack.pop()
+            pairs[o], pairs[i] = i, o
+        i += 1
+    return pairs
+
+
+def _block_kind(body, open_):
+    """What the '{' at open_ opens: 'if', 'else', 'while', 'for', 'switch', 'do', 'block' or 'other'."""
+    keyword, _ = _keyword_before(body, open_)
+    before = body[:open_].rstrip()
+    return keyword or ('block' if not before or before[-1] in ';{}:' else 'other')
+
+
+def _enclosing(body, pos, pairs):
+    """The '{' of the innermost block around pos, or None."""
+    best = None
+    for o, c in pairs.items():
+        if body[o] == '{' and o < pos < c and (best is None or o > best):
+            best = o
+    return best
+
+
+# Insert declarations without separating a statement from its controlling branch.
 
 def _line_start(lines, i):
     """Offset after line i's indentation in the body joined with one newline per line break."""
@@ -502,6 +533,8 @@ def _insert_before(lines, i, new, unit):
     else:
         lines[i:i] = new
 
+
+# Check whether adjacent statements can change places.
 
 def _statement_line(line):
     s = line.strip()
@@ -546,47 +579,3 @@ def _reorderable(a, b):
         return False
     flat_a, flat_b = _squash(a), _squash(b)
     return not any(x in flat_b for x in ma) and not any(x in flat_a for x in mb)
-
-
-def _brace_map(body):
-    """Map each matched brace's offset to its partner's offset in both
-    directions. Ignore braces in comments, strings and character literals."""
-    pairs, stack, i = {}, [], 0
-    while i < len(body):
-        j = _skip_literal(body, i)
-        if j != i:
-            i = j
-            continue
-        if body[i] == '{':
-            stack.append(i)
-        elif body[i] == '}' and stack:
-            o = stack.pop()
-            pairs[o], pairs[i] = i, o
-        i += 1
-    return pairs
-
-
-def _block_kind(body, open_):
-    """What the '{' at open_ opens: 'if', 'else', 'while', 'for', 'switch', 'do', 'block' or 'other'."""
-    keyword, _ = _keyword_before(body, open_)
-    before = body[:open_].rstrip()
-    return keyword or ('block' if not before or before[-1] in ';{}:' else 'other')
-
-
-def _enclosing(body, pos, pairs):
-    """The '{' of the innermost block around pos, or None."""
-    best = None
-    for o, c in pairs.items():
-        if body[o] == '{' and o < pos < c and (best is None or o > best):
-            best = o
-    return best
-
-
-def _unconst(t):
-    """Normalize a type for comparison by removing const and spaces before
-    pointer stars. An unknown type becomes the empty string."""
-    return re.sub(r'\s+', ' ', re.sub(r'\bconst\b', ' ', t or '')).replace(' *', '*').strip()
-
-
-def _in_literal(spans, pos):
-    return any(a <= pos < b for a, b in spans)

@@ -1,6 +1,7 @@
 # Reading the game
 
-Start with [Reading the source](READING_THE_SOURCE.md) or [the folder map](../src/README.md).
+For a first tour, follow [one frame from input to the picture](../src/main/README.md).
+[Reading the source](READING_THE_SOURCE.md) explains the names and [the folder map](../src/README.md) shows where to look.
 Find a subject below or browse [the notes](#the-whole-game) and [their sources](notes/SOURCES.md).
 
 ## Where do I find ...?
@@ -13,8 +14,8 @@ Open a linked file and search for the function or field by name.
 | Active camouflage | | [`player_activate_powerup`](../src/players/player_interaction.cpp), `unit_camouflage_switch`, `unit_camouflage_update` in [unit_object_type.cpp](../src/characters/unit_object_type.cpp) |
 | AI, cover | [Choosing and leaving cover](../src/ai/behaviors/README.md#how-an-enemy-decides-to-take-cover) and [scoring places](../src/ai/fighting_places/README.md#what-makes-a-good-hiding-place) | `actor_find_and_enter_cover` and `actor_behavior_cover_tick` in [actor_behavior_take_cover.cpp](../src/ai/behaviors/actor_behavior_take_cover.cpp) |
 | AI, death of a leader | [Reactions](notes/behaviors.md#requests-from-outside) | [`actor_on_ally_death`](../src/ai/actor_props.cpp) can request retreat when a leader dies less than eight units away. |
-| AI, how an enemy sees and hears you | [Senses and memory](../src/ai/README.md#where-to-start) | [`prop_ref_update_awareness`](../src/ai/prop_tracking_and_hazards.cpp) checks the line of sight. For range and direction see [`actor_rate_visual_detection`](../src/ai/actor_threat_assessment.cpp). For camouflage and hearing see `prop_rate_visibility` and `prop_rate_audibility` in [actor_props.cpp](../src/ai/actor_props.cpp). |
-| AI, what an enemy does next | [How a character decides](notes/behaviors.md) | [`actor_behavior_run_decision_step`](../src/ai/behaviors/actor_behavior_choice.cpp) |
+| AI, how an enemy sees and hears you | [Senses and memory](../src/ai/README.md#how-does-an-enemy-spot-you) | [`prop_ref_update_awareness`](../src/ai/prop_tracking_and_hazards.cpp) checks the line of sight. For range and direction see [`actor_rate_visual_detection`](../src/ai/actor_threat_assessment.cpp). For camouflage and hearing see `prop_rate_visibility` and `prop_rate_audibility` in [actor_props.cpp](../src/ai/actor_props.cpp). |
+| AI, what an enemy does next | [From senses to controls](../src/ai/README.md) and [how a character decides](notes/behaviors.md) | [`actor_run_behavior_tick`](../src/ai/actor_lifecycle.cpp) calls [`actor_behavior_run_decision_step`](../src/ai/behaviors/actor_behavior_choice.cpp) to choose a behavior. |
 | AI, where enemies come from | [Squads and orders](../src/ai/squads/README.md#how-it-works) | [`squad_spawn`](../src/ai/squads/squad_management.cpp) |
 | AI, who fires and who waits | [Firing at a moving target](notes/firing.md) | [`actor_update_weapon_fire`](../src/ai/actor_firing_update.cpp) checks each actor's request. Follow `allow_fire` and `firing_state`. |
 | Aim assist, shots that bend to the target | | [`player_adjust_shot_direction`](../src/players/aim_assist.cpp) |
@@ -27,7 +28,7 @@ Open a linked file and search for the function or field by name.
 | Bodies, debris and sparks | [Object cleanup](notes/object_memory.md#dead-bodies-and-cleanup) and [particle limits](../src/effects/README.md#how-it-works) | [`object_garbage_update`](../src/objects/object_base_type.cpp) keeps the list. [`objects_collect_garbage`](../src/objects/object_memory_and_update.cpp) tries the oldest eligible entries first. |
 | Camera | [Choosing a view](../src/cameras/README.md#how-it-works) | [`camera_choose_unit_view`](../src/cameras/camera_modes.cpp) selects first person or following for a unit. See `camera_modes_update` for all modes. |
 | Camera behind a vehicle | [Following a rider](../src/cameras/README.md#how-it-works) | [`camera_follow_update`](../src/cameras/unit_cameras.cpp) sets the distance and offset. [`camera_shorten_distance_for_walls`](../src/cameras/camera_observer_motion.cpp) pulls the camera closer. |
-| Campaign, bringing partners together | [Section changes](../src/maps/README.md#how-it-works) | [`players_late_update`](../src/players/player_lifecycle.cpp) tests a section trigger. After the switch, [`players_relocate_after_bsp_load`](../src/players/player_creation.cpp) picks a destination and [`player_relocate_on_bsp_switch`](../src/players/player_relocation.cpp) tries to move the partner. |
+| Campaign, bringing partners together | [Section changes](../src/maps/README.md#loading-as-you-walk) | [`players_late_update`](../src/players/player_lifecycle.cpp) tests a section trigger. After the switch, [`players_relocate_after_bsp_load`](../src/players/player_creation.cpp) picks a destination and [`player_relocate_on_bsp_switch`](../src/players/player_relocation.cpp) tries to move the partner. |
 | Campaign, progress and unlocked levels | [Profiles](notes/saving_and_checkpoints.md#profiles-and-game-variants) and [save folders](../port/docs/saves.md) | [`player_slot_raise_level_reached`](../src/players/player_slot_state.cpp) updates [`furthest_levels`](../include/saves/player_profile_storage.h) by difficulty. The [menu](../src/menus_and_screens/profile_and_variant_screens.cpp) lists levels through the next one. |
 | Campaign, saving on quit and losing power during a save | [Going on another day](notes/saving_and_checkpoints.md#going-on-another-day) | [`game_state_save_to_profile`](../src/saves/game_state_memory.cpp) and [`signed_file_write_work`](../src/saves/saved_game_file_tasks.cpp) |
 | Charged shot | | `weapon_trigger_begin_charging`, `weapon_trigger_fire_charged_shot` in [weapons.cpp](../src/weapons/weapons.cpp) |
@@ -46,6 +47,7 @@ Open a linked file and search for the function or field by name.
 | Firing a weapon, from trigger to bullet | [How a bullet hits](../src/weapons/README.md#how-does-a-bullet-hit) | [`unit_update_weapon_control`](../src/characters/unit_object_type.cpp), then `weapon_tick` and `weapon_barrel_create_projectiles` in [weapons.cpp](../src/weapons/weapons.cpp) |
 | Flag, bomb | [Flags and bombs](notes/flags_and_bombs.md) | `on_objective_dropped` and `ctf_objective_update` in [ctf_assault.cpp](../src/game_rules/ctf_assault.cpp) |
 | Flipping an overturned vehicle | [Turning it upright](../src/vehicles/README.md#how-it-works) | [`vehicle_is_overturned`](../src/vehicles/vehicle_overturn_test.cpp) tests the angle. [`player_evaluate_vehicle_interaction`](../src/players/player_interaction.cpp) offers the flip. [`unit_action_vehicle_flip`](../src/characters/unit_actions.cpp) starts it and [`vehicle_update_flip_recovery`](../src/vehicles/vehicles.cpp) continues it. |
+| Frame, from input to the picture | [A solo campaign frame](../src/main/README.md) | [`main_loop_run_frame`](../src/main/main_loop_frame.cpp) reads the controls, runs the ticks and calls [`render_draw_and_present_frame`](../src/rendering/render_frame_views.cpp). |
 | Friendly fire, handicap | | `game_engine_damage_scale_between_players`, `game_engine_get_maximum_shield` in [game_engine_shared_rules.cpp](../src/game_rules/game_engine_shared_rules.cpp) |
 | Grenade, a character throws one | [Throwing a grenade](notes/behaviors.md#an-example-throwing-a-grenade) | [`actor_behavior_infantry_grenade_trigger`](../src/ai/behaviors/actor_behavior_rally.cpp) |
 | Grenade, a player throws one | | `unit_action_create_held_grenade`, `unit_action_release_grenade` in [unit_actions.cpp](../src/characters/unit_actions.cpp) |
@@ -58,15 +60,18 @@ Open a linked file and search for the function or field by name.
 | HUD, widgets and warnings | [Drawing the HUD](../src/menus_and_screens/hud/README.md#how-it-works) | [`new_hud_render_current_view`](../src/menus_and_screens/hud/new_hud_frame.cpp), [`new_hud_update`](../src/menus_and_screens/hud/new_hud_state_and_layouts.cpp) |
 | Jumping | [From button to landing](../src/characters/README.md#how-does-a-players-jump-work) | `biped_update_jump_control` checks when to jump. `biped_apply_takeoff_velocity` in [bipeds.cpp](../src/characters/bipeds.cpp) uses the biped's [`jump_velocity`](../include/objects/object_tag_definitions.h) for takeoff speed. |
 | Kill, who gets it, assists | [The end](notes/damage_and_shields.md#the-end) | [`game_engine_score_unit_death`](../src/game_rules/multiplayer_score_tracking.cpp) |
-| Level, choosing the next one or changing sections | | [`level_next_campaign_map`](../src/maps/level_catalog.cpp) and [`structure_change`](../src/maps/scenario_structure_change.cpp) |
+| Level, choosing the next one | [Copying a map](../src/maps/README.md#how-it-works) | [`campaign_get_next_map_path`](../src/maps/campaign_map_path.cpp) asks [`level_next_campaign_map`](../src/maps/level_catalog.cpp) for the next map ID. |
 | Level, loading and unloading | [How a level gets into memory](../src/maps/README.md#how-it-works) | [`main_change_map`](../src/maps/main_map_transitions.cpp) calls [`main_unload_current_map`](../src/maps/game_map_shutdown.cpp). [`cache_files_load_map`](../src/maps/map_tags_and_load_progress.cpp) reads the new tags. |
+| Level, reading ahead and changing sections | [Loading as you walk](../src/maps/README.md#loading-as-you-walk) | [`camera_observer_update_all`](../src/maps/resource_requests.cpp) looks ahead within a section. [`structure_change`](../src/maps/scenario_structure_change.cpp) switches sections. |
 | Lobby, countdown to the start | | `session_lobby_get_status`, `session_lobby_advance_countdown` in [session_lobby.cpp](../src/menus_and_screens/session_lobby.cpp) |
 | Matchmaking | [The online service](../src/network/online/README.md#how-it-works) | [`matchmaking_start`](../src/network/session_states.cpp), [`matchmaking_update_search`](../src/network/online/matchmaking_search.cpp) |
 | Melee, lunge, a blow from behind | [Shield before body](notes/damage_and_shields.md#shield-before-body) | [`unit_strike_melee`](../src/characters/unit_object_type.cpp), [`biped_melee_target_is_reachable`](../src/characters/bipeds.cpp), [`biped_lunge_step`](../src/characters/biped_lunge_and_ragdoll.cpp) |
+| Memory, how the game divides it up | [What lasts for a map or a whole game](../src/memory/README.md) | [`physical_memory_reserve_game_range`](../src/memory/physical_memory_stages.cpp) reserves the space. [`game_memory_switch_stage`](../src/maps/main_map_resources.cpp) divides it among systems. |
 | Music, starting a loop or switching tracks | [Looping sound tracks](notes/sound_tracks.md) | `hs_looping_sound_start` and `hs_looping_sound_set_alternate` in [hs_game_evaluators.cpp](../src/scripts/hs_game_evaluators.cpp) |
 | Network, how fast packets are sent | [Channel bandwidth](notes/bandwidth.md) | [`s_network_observer::build_packet`](../src/network/network_observer_packet_pacing.cpp) |
 | Network, player input and the host's tick | [A jump and position corrections](../src/network/simulation/README.md#in-a-distributed-game) | [`simulation_controller_set_action`](../src/network/simulation/simulation_event_queue.cpp) queues client input for the host. [`simulation_distribute_tick_update`](../src/network/simulation/simulation_world_and_updates.cpp) distributes the host's tick. |
 | Network, who waits at the start and for how long | [Joining the game](../src/network/simulation/README.md#how-it-works) | `simulation_world_authority_update_joining` and `simulation_world_client_update_joining` in [simulation_world_and_updates.cpp](../src/network/simulation/simulation_world_and_updates.cpp) |
+| Objects, creation, motion and removal | [Follow a projectile](../src/objects/README.md#one-projectile-from-creation-to-removal) | [`object_new_from_placement`](../src/objects/object_creation.cpp), [`object_set_position_and_axes`](../src/objects/object_transforms.cpp), [`object_request_deletion`](../src/objects/object_deletion.cpp) |
 | Pause menu | | [`c_pause_game_list::handle_item`](../src/menus_and_screens/pause_game.cpp) for the campaign, [`c_mp_pause_game_list::handle_item`](../src/menus_and_screens/mp_pause_game.cpp) |
 | Physics, how the game calls the library to move bodies | [One step of the physics world](../src/physics_library/dynamics/README.md#how-it-works) | The game's [`physlib_world_step`](../src/physics/physlib_world_step.cpp) calls [`physlib_world_simulate_step`](../src/physics_library/dynamics/physlib_world_step_sequence.cpp) |
 | Picking up a weapon, a second one for the other hand | [Player input and unit actions](notes/actions.md) | [`player_interaction_pick_up_weapon`](../src/players/player_interaction.cpp), [`weapon_can_dual_wield`](../src/weapons/weapons.cpp) |
@@ -93,7 +98,7 @@ Open a linked file and search for the function or field by name.
 | Tag, where to find its layout | [Records in a map](READING_THE_SOURCE.md#tags) | The [group code](../include/maps/tag_groups.h) tells you which layout to use. For a weapon (`weap`), see [`s_weapon_definition`](../include/weapons/weapon_definition.h). |
 | Teleporter | | [`teleporter_update`](../src/game_rules/teleporters.cpp) |
 | Text, languages and fonts | [From words to letters](../src/menus_and_screens/text/README.md#how-it-works) | [`localized_text_copy`](../src/menus_and_screens/text/localized_string_tables.cpp) finds the translation. [`text_draw_string`](../src/rendering/render_device.cpp) draws it. |
-| Tick, the order of game and object updates | [The object tick](notes/object_tick.md) | `game_loop_tick` and `game_loop_tick_update` in [game_loop.cpp](../src/main/game_loop.cpp) |
+| Tick, the order of game and object updates | [From input to the picture](../src/main/README.md) and [the object tick](notes/object_tick.md) | [`main_loop_run_frame`](../src/main/main_loop_frame.cpp) runs zero or more ticks. See `game_loop_tick` and `game_loop_tick_update` in [game_loop.cpp](../src/main/game_loop.cpp). |
 | Voice chat, who hears whom | | `voice_player_settings_choose_route`, `voice_player_settings_update_proximity` in [network_voice.cpp](../src/sound/network_voice.cpp) |
 | Weapon lock and rocket guidance | [Flight](../src/weapons/README.md#how-does-a-bullet-hit) | [`unit_get_lock_on_target`](../src/weapons/weapon_target_lock.cpp) checks the lock. [`weapon_barrel_create_projectiles`](../src/weapons/weapons.cpp) assigns the target. [`projectile_advance_flight`](../src/weapons/projectiles.cpp) decides when to steer. |
 | Weapons that enemies drop | [The end](notes/damage_and_shields.md#the-end) | `unit_on_death` handles the weapons already carried. `unit_remove_weapon_from_slot` in [unit_object_type.cpp](../src/characters/unit_object_type.cpp) can discard one. [`actor_remove_and_adjust_drops`](../src/ai/actor_lifecycle.cpp) can change the ammunition left. |
@@ -104,6 +109,7 @@ For other subjects, [find a function or header](READING_THE_SOURCE.md#where-to-s
 ## Guides
 
 - [Start here](START_HERE.md) covers a first contribution. See [what to run for comments or code](../CONTRIBUTING.md#working).
+- [Make a mod in a fork](MODDING.md) and [use the source in your own project](USING_THE_SOURCE.md) are for work outside this repository.
 - [Recompiling](RECOMPILING.md) explains the whole game build and its remaining gaps.
 - [Native port](../port/README.md) covers building and running the game on Windows, Linux, Android and the Mac.
 - [Decompiling](DECOMPILING.md) covers [adding or splitting a file](DECOMPILING.md#steps) and [how to rename a function](DECOMPILING.md#naming-and-readability).
@@ -160,6 +166,7 @@ The original [design](history/2026-10-01-project-setup-design.md) and [plan](his
 
 ## Rendering
 
+- [How the game draws a view](../src/rendering/README.md#how-it-works) and [how the port draws a frame](../port/graphics/README.md#how-a-frame-is-drawn).
 - [Water and mirror images](../src/rendering/README.md#sky-water-and-lens-flares) · Where reflection and refraction come from.
 - [Axes and bounds](notes/axes_and_bounds.md) · How to read a rotation and enumerate the edges of a box.
 - [Rotating directional lighting](notes/lighting_rotation.md) · How a rotation acts on each band of spherical harmonics.

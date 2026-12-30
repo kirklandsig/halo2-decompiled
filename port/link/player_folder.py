@@ -550,11 +550,13 @@ def write(folder, files, system, when):
     return archive
 
 
-def pc_check(folder):
+def pc_check(folder, jobs):
     """Make check-pc.exe and by-hand.txt in folder with port/runtime/pc_check.py. Return the bytes of both.
+    jobs is the number of compiles at once, 0 for the usual one.
     by-hand.txt lists what only a person can see. The same run puts make-report.cmd into the folder,
     so call this before windows_scripts reads it there. Raise Refused if the run fails."""
-    q = subprocess.run([sys.executable, str(ROOT / "port" / "runtime" / "pc_check.py"), str(folder)], cwd=str(ROOT),
+    q = subprocess.run([sys.executable, str(ROOT / "port" / "runtime" / "pc_check.py"), str(folder),
+                        *(["--jobs", str(jobs)] if jobs else [])], cwd=str(ROOT),
                        capture_output=True, text=True)
     if q.returncode:
         raise Refused("The check of the PC was not made (port/runtime/pc_check.py ended with status %d): %s" % (
@@ -645,8 +647,8 @@ def folder_files(system, args, settings, commit, command, films, start):
                           "leave --built out." % (os.path.relpath(program, ROOT), changed))
         if system == "linux":
             return linux_files(program.read_bytes(), settings, commit, command, args.build_name, start)
-        return windows_files(with_settings(program.read_bytes(), settings), *pc_check(out / "pc-check"), commit, command, films,
-                             args.build_name, windows_scripts(start, out / "pc-check"))
+        return windows_files(with_settings(program.read_bytes(), settings), *pc_check(out / "pc-check", args.jobs), commit, command,
+                             films, args.build_name, windows_scripts(start, out / "pc-check"))
     except FileNotFoundError as e:
         raise Refused("The build has not made %s, so no folder was made." % e.filename)
 

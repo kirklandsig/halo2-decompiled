@@ -45,12 +45,13 @@ def synthetic_pe(tmp_path, blocks=(), image_base=0x400000):
     # and a 0xe0-byte optional header.
     struct.pack_into('<HHIIIHH', data, 0x84, 0x14c, 2, 0, 0, 0, 0xe0, 0x102)
     opt = 0x98
+    # The magic value 0x10b identifies a PE32 optional header.
     struct.pack_into('<H', data, opt, 0x10b)
     struct.pack_into('<I', data, opt + 28, image_base)
     # Sections align to 0x1000 bytes in memory and 0x200 bytes in the file.
     struct.pack_into('<II', data, opt + 32, 0x1000, 0x200)
-    struct.pack_into('<II', data, opt + 56, 0x3000, 0x200)
-    struct.pack_into('<I', data, opt + 92, 16)
+    struct.pack_into('<II', data, opt + 56, 0x3000, 0x200)  # SizeOfImage and SizeOfHeaders in bytes
+    struct.pack_into('<I', data, opt + 92, 16)  # NumberOfRvaAndSizes counts the data directories.
     table = opt + 0xe0
     for i, (name, rva, raw) in enumerate([(b'.text', 0x1000, 0x200),
                                           (b'.reloc', 0x2000, 0x400)]):

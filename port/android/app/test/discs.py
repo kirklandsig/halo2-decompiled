@@ -1,4 +1,4 @@
-"""Write the made-up disc images for DiscTest.java into a folder: discs.py FOLDER.
+"""Run python3 test/discs.py FOLDER in port/android/app with a new folder name for DiscTest.java.
 
 port/test_discs.py makes them. Beside each image that the app has to refuse lies a text file with words that the
 sentence for the player must have, the same as on a PC (port/link/first_start_test.py)."""
@@ -44,6 +44,6 @@ refused("small", "small.iso is a disc image that was made smaller", b"CISO" + by
 refused("films", "reads only the small film part", bytes(16 * test_discs.SECTOR) + b"\1CD001\1" + bytes(90000))
 refused("words", "words.iso is no image of an Xbox disc.", b"words " * 9000)
 wrong_build = test_discs.made_map(extra=3000, kind=MAIN_MENU, build=b"01.02.03.4567")
-refused("build", "another build of the game (01.02.03.4567)", held=files | {"maps/mainmenu.map": wrong_build})
-refused("other", "it is not the disc of Halo 2 for the Xbox: maps/mainmenu.map is not in it",
+refused("build", "maps/mainmenu.map needs another build of the game", held=files | {"maps/mainmenu.map": wrong_build})
+refused("other", "the image is missing maps/mainmenu.map. Choose a complete Halo 2 Xbox disc image.",
         held={"default.xbe": b"XBEH", "maps/a.map": files["maps/a.map"]})

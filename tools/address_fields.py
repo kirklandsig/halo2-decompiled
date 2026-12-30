@@ -7,17 +7,7 @@ Use --found to print candidate rows for config/globals.csv without editing it.
 """
 import argparse
 import os
-import sys
 from collections import Counter
-
-DESCRIPTION = """Prints where the address fields that refer to a global imply it starts in
-retail, and which of those disagree. For an object named for no single
-address (a struct the sources give a name such as g_frame_storage), a
-disagreement in a function whose bytes match can mean our object's layout
-or the order of the references differs from retail's there. A field can
-also fall inside one global while referring to another."""
-
-sys.dont_write_bytecode = True
 
 import build
 import check
@@ -25,7 +15,15 @@ import reduced
 from global_names import global_address, read_globals
 from inventory import read_rows
 from linkmap import plain_name
-from xbe import FUNCTIONS_CSV, ROOT, Xbe
+from source_tree import FUNCTIONS_CSV, ROOT
+from xbe import Xbe
+
+DESCRIPTION = """Prints where the address fields that refer to a global imply it starts in
+retail, and which of those disagree. For an object named for no single
+address (a struct the sources give a name such as g_frame_storage), a
+disagreement in a function whose bytes match can mean our object's layout
+or the order of the references differs from retail's there. A field can
+also fall inside one global while referring to another."""
 
 
 class Recorder(check.Targets):
@@ -36,9 +34,11 @@ class Recorder(check.Targets):
         self.found = []  # (symbol key, implied retail base) of the function being read
 
     def absolute(self, mine, value, scale=0):
-        """Infer a global's 32-bit retail base by subtracting the offset
-        of our pointer (mine) into the global from retail's pointer (value).
-        Return the usual Targets verdict for the field."""
+        """Record each g_* symbol's implied 32-bit retail base in self.found.
+
+        Subtract the offset of mine into the symbol from retail's pointer
+        (value), then return the field verdict from super().absolute().
+        """
         symbols = self.identity.linkmap.symbols_at(mine)
         for key in symbol_keys(symbols):
             self.found.append((key, (value - (mine - symbols[0].va)) & 0xFFFFFFFF))
@@ -114,16 +114,14 @@ def collect():
     low, high = retail.base, max(s.va + s.vsize for s in retail.sections)
     refs = {}
     for marker in marked:
-        row, symbol = rows.get(marker.retail), check.resolve(ours.linkmap, marker, standin_calls)
-        if row is None or symbol is None:
+        row = rows.get(marker.retail)
+        if row is None:
             continue
-        start, end = ours.linkmap.extent(symbol)
-        theirs = retail.read(marker.retail, int(row['size']))
-        # A four-byte address field can start three bytes before the function and overlap it.
-        window = (start - 3, end)
-        code = ours.image.read(start, end - start)
-        absolute = reduced.fields_within(ours.absolute, *window)
-        relative = reduced.fields_within(ours.relative, *window)
+        linked = check.linked_function(marker, row, ours, retail, standin_calls)
+        if linked is None:
+            continue
+        _, start, end, code, theirs = linked
+        absolute, relative = reduced.overlapping_fields(ours, start, end)
         first_difference = check.check_function(
             code, start, theirs, marker.retail, absolute, relative, low, high, identity)[1]
         recorder.found = []

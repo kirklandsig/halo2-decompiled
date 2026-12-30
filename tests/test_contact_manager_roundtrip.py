@@ -14,9 +14,9 @@ import pytest
 pytest.importorskip('unicorn')
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_ESP
 from test_solver_rows import HEAP, STOP, solver_images  # noqa: F401
-from test_constraint_families import address, put, words, execute, return_from_hook
+from test_constraint_families import address, member, put, words, execute, return_from_hook
 from test_contact_storage_roundtrip import ALLOCATE, RELEASE, contact_memory_hooks
-from test_contact_lifecycle import member, normalize_table, clobber
+from test_contact_lifecycle import normalize_table, clobber
 
 MANAGER, WORLD, OWNER = HEAP + 0x1000, HEAP + 0x2000, HEAP + 0x2400
 CONSTRAINT = MANAGER + 0x10
@@ -25,7 +25,9 @@ BODIES = HEAP + 0x3400, HEAP + 0x3500
 MOTIONS = HEAP + 0x3600, HEAP + 0x3800
 ALLOCATOR, MEMORY_TABLE, OWNER_TABLE, MOTION_TABLE = [HEAP + v for v in (0x4000, 0x4100, 0x4200, 0x4300)]
 LISTENERS, LISTENER_TABLE, ARRAYS = HEAP + 0x4400, HEAP + 0x4600, HEAP + 0x4700
-POINT, INPUT, RESULTS, OUTPUT = [HEAP + v for v in (0x5000, 0x5100, 0x6000, 0x7000)]
+POINT, STEP_INPUT, RESULTS, CONTACT_POINTS = [HEAP + v for v in (0x5000, 0x5100, 0x6000, 0x7000)]
+# Refresh reuses the step input buffer for the collision output.
+COLLISION_OUTPUT = STEP_INPUT
 ID_OUTPUT, ID_BUFFER = HEAP + 0x7100, HEAP + 0x7200
 ADD, REMOVE, VELOCITY = STOP + 0x120, STOP + 0x130, STOP + 0x140
 EVENTS = STOP + 0x150, STOP + 0x160, STOP + 0x170
@@ -37,6 +39,8 @@ PROPERTY, POINT_BY_ID, COLLECT_IDS = 5, 6, 7
 
 def manager_case(seed):
     data = bytearray(65536)
+    # Set size_and_flags on the manager and embedded constraint, then hook
+    # allocator slots 4-5, owner slots 2-3, motion slot 22 and listener slots 0-2.
     put(data, MANAGER + 4, 'H', 0x120)
     put(data, CONSTRAINT + 4, 'H', 0x110)
     put(data, ALLOCATOR, 'I', MEMORY_TABLE)
@@ -45,9 +49,13 @@ def manager_case(seed):
     put(data, OWNER_TABLE + 8, 'II', ADD, REMOVE)
     put(data, MOTION_TABLE + 0x58, 'I', VELOCITY)
     put(data, LISTENER_TABLE, 'III', *EVENTS)
-    put(data, INPUT + 0x30, 'f', 1 / 60)
+    # Substep time sits at +0x30 in the step state. Bit 31 marks borrowed storage.
+    put(data, STEP_INPUT + 0x30, 'f', 1 / 60)
     put(data, ID_OUTPUT, 'III', ID_BUFFER, 0, 0x80000000 | 32)
     sources = [WORLD, *ENTITIES]
+    # Entities store the reference count at +6, motion at +0x3c, friction and restitution
+    # at +0x4c and the report delay at +0x5c. The hook reads velocity from motion +0x10.
+    # Inverse mass is at +0x2c.
     for i, entity in enumerate(ENTITIES):
         put(data, entity + 6, 'H', 20 + i)
         put(data, entity + 0x3c, 'I', MOTIONS[i])
@@ -57,6 +65,7 @@ def manager_case(seed):
         put(data, MOTIONS[i], 'I', MOTION_TABLE)
         put(data, MOTIONS[i] + 0x10, '4f', 1 + i, 2 - i, 0.5 * i, 0)
         put(data, MOTIONS[i] + 0x2c, 'f', 0.5 + i)
+    # Contact listeners sit at +0xb4 on the world and +0x60 on each entity.
     for i, source in enumerate(sources):
         array = ARRAYS + i * 0x20
         put(data, source + (0xb4 if i == 0 else 0x60), 'III', array, 3, 3)
@@ -173,13 +182,15 @@ def exercise_manager(uc, original, symbols, constructor, data, sources, seed, pr
         count = [1, 4, 9, 17][seed % 4]
         for i in range(count):
             put(heap, POINT, '8f', 0.1 * i, 0.2, -0.3, 0.4, 0.5, -0.6, 0.7, 0)
-            contact_id = virtual(ADD_CONTACT, [*BODIES, INPUT, POINT]) & 0xffff
+            contact_id = virtual(ADD_CONTACT, [*BODIES, STEP_INPUT, POINT]) & 0xffff
             assert contact_id != 0xffff and contact_id not in active
             active.append(contact_id)
             point = virtual(POINT_BY_ID, [contact_id])
             prop = virtual(PROPERTY, [contact_id])
-            assert point == struct.unpack_from('<I', heap, MANAGER - HEAP + 0x44)[0] + i * 32
-            assert prop == struct.unpack_from('<I', heap, MANAGER - HEAP + 0xa0)[0] + i * 28
+            points, = struct.unpack_from('<I', heap, CONSTRAINT - HEAP + 0x34)
+            properties, = struct.unpack_from('<I', heap, CONSTRAINT - HEAP + 0x90)
+            assert point == points + i * 32
+            assert prop == properties + i * 28
 
     def refresh_and_remove_contacts():
         for cycle in range(3):
@@ -187,9 +198,9 @@ def exercise_manager(uc, original, symbols, constructor, data, sources, seed, pr
                 payload = random.Random(seed * 1000 + cycle * 100 + i).randbytes(32)
                 heap[RESULTS - HEAP + i * 48:RESULTS - HEAP + i * 48 + 32] = payload
                 put(heap, RESULTS + i * 48 + 32, 'H', contact_id)
-            put(heap, OUTPUT, 'II', RESULTS, len(active))
-            put(heap, INPUT, 'I', OUTPUT)
-            virtual(PROCESSED, [*BODIES, POINT, INPUT])
+            put(heap, CONTACT_POINTS, 'II', RESULTS, len(active))
+            put(heap, COLLISION_OUTPUT, 'I', CONTACT_POINTS)
+            virtual(PROCESSED, [*BODIES, POINT, COLLISION_OUTPUT])
             put(heap, ID_OUTPUT + 4, 'I', 0)
             virtual(COLLECT_IDS, [ID_OUTPUT])
             size, = struct.unpack_from('<I', heap, ID_OUTPUT - HEAP + 4)
@@ -207,6 +218,7 @@ def exercise_manager(uc, original, symbols, constructor, data, sources, seed, pr
     allocated = sorted(c[1:] for c in calls if c[0] == 'allocate')
     released = sorted(c[1:] for c in calls if c[0] == 'release' and c[1] != MANAGER)
     assert allocated == released
+    # 0x120 is the manager size and 0x1d is k_physlib_contact_manager_memory_class.
     assert ('release', MANAGER, 0x120, 0x1d) in calls
     return snapshots, calls
 

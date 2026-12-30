@@ -101,6 +101,15 @@ void port_shader_depth_float(int on)
 	port_shader_float_depth = on != 0;
 }
 
+/* Both shaders start with word * PORT_DEPTH_STEP. Only a 24-bit buffer
+   needs the remaining term of word / PORT_DEPTH_MAX (graphics_shader.h). */
+uint32_t port_shader_depth_fraction(struct port_spirv *s, uint32_t fraction)
+{
+	if (!port_shader_float_depth)
+		fraction = port_add(s, fraction, port_mul(s, fraction, port_const_f(s, PORT_DEPTH_REST)));
+	return fraction;
+}
+
 /* whether a shader tells the card that no depth it writes lies before the corners' (graphics_shader.h) */
 static int port_shader_nearest = 1;
 
@@ -516,9 +525,7 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	if (key->depth)
 	{
 		uint32_t fraction = port_mul(s, whole, port_const_f(s, PORT_DEPTH_STEP));
-		if (!port_shader_float_depth)
-			fraction = port_add(s, fraction, port_mul(s, fraction, port_const_f(s, PORT_DEPTH_REST)));
-		PORT_OP(s, &s->code, OP_STORE, f->depth_output, fraction);
+		PORT_OP(s, &s->code, OP_STORE, f->depth_output, port_shader_depth_fraction(s, fraction));
 	}
 	if (key->blend)
 		port_shader_blend(f, out);

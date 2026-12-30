@@ -23,33 +23,27 @@ from linkmap import LinkMap
 from pe import Pe
 from xbe import ROOT, Xbe, retail_xbe_path, xdk_dir
 
-USAGE = """Builds source files with the XDK 5849 compiler under link-time code
-generation, then compares functions with the retail XBE.
+USAGE = """usage: match.py [-h] "FLAGS" SOURCE ... [-- SYMBOL=VA ...]
 
-For project work, use tools/check.py, which builds src/ and checks every
-marked function. This script is for quick experiments like
-tools/matching/first_match/.
+Build a small set of sources and compare selected functions with the retail
+Xbox executable (XBE). Print match counts and show differences side by side.
 
-    python tools/matching/match.py "<cl flags>" <source.cpp> [...] [-- <symbol>=<retail va> ...]
+Quote each group of compiler flags. It applies to all sources that follow
+until the next group. Supply the callers and define extern "C" int entry(void).
+The linker uses /LTCG without the C runtime and writes to build/match/.
 
-Each source is compiled with the flags given before it, so files can differ,
-as Bungie's did (some were optimized for size). The sources are linked into
-one image with /LTCG.
+After --, give each function's decorated linker name and hexadecimal retail
+address as SYMBOL=VA. The comparison ignores relocations and the last four
+bytes of direct calls and jumps at least five bytes long that leave both
+functions. Use tools/check.py for the whole project.
 
-<symbol> is the decorated name the linker map gives the function. A function
-matches when its bytes equal the retail ones, apart from fields the test
-image relocates and the last four bytes of direct calls and jumps at least
-five bytes long that leave both functions. Data and callee addresses differ
-because the test image lays itself out on its own.
+Requires Capstone, the Xbox SDK 5849 (XDK_DIR, default sdk/xbox) and the
+retail XBE (RETAIL_XBE, default orig/default.xbe). Linux and macOS also
+need Wine. Use -h or --help to print this help.
 
-One source supplies an `extern "C" int entry(void)`, and the sources supply
-the callers, as the image is linked without the C runtime.
-
-Environment:
-  XDK_DIR     the SDK's xbox folder (default: sdk/xbox in the repository)
-  RETAIL_XBE  the retail default.xbe (default: orig/default.xbe)
-Needs capstone (pip install capstone). On Linux and macOS, the SDK's
-Windows programs run under Wine.
+Example
+  python3 tools/matching/match.py "/O2 /Gr" tools/matching/first_match/crc.cpp \
+tools/matching/first_match/crc_callers.cpp -- "?crc32_build_table@@YIXPAK@Z=163c00"
 """
 
 OUT = os.path.join(ROOT, 'build', 'match')
@@ -131,6 +125,9 @@ def compare(name, ours, retail, fixups):
 def main():
     args = sys.argv[1:]
     split = args.index('--') if '--' in args else len(args)
+    if '-h' in args[:split] or '--help' in args[:split]:
+        print(USAGE, end='')
+        return
     builds, flags = [], None
     for arg in args[:split]:
         if arg.lower().endswith(('.c', '.cpp')):

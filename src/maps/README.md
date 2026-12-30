@@ -3,43 +3,64 @@
 A map file holds the data of a level or of the main menu. Some data comes from shared map files.
 The records in a map are called tags.
 One tag, the scenario, lists the sections of the level and the objects to place in them.
-The game loads the geometry of one section at a time. The code calls a section a structure BSP.
-A tree of planes divides the section into regions called leaves. Each leaf belongs to a cluster.
-Clusters, about a room each, divide a section, and portals lead from one cluster to the next.
-The game reads a level only from a copy of its map on the hard disk.
+The game loads one section at a time. The code calls it a structure BSP. BSP stands for binary space partitioning.
+Each branch in a tree divides space in two with a plane. The regions at the ends of the branches are leaves.
+Leaves belong to *clusters*, each about the size of a room. Openings called *portals* connect clusters.
+
+While you walk, the game can copy the next map to disk and [read ahead in the current section](#loading-as-you-walk).
+Changing sections takes a separate request.
 
 ## How it works
 
 1. **The copy.** [`cache_files_reset_and_open`](map_cache_startup.cpp) opens six slots on the hard disk: two for campaign levels, one
-   for a multiplayer level, one for the menu and two for shared data. Each frame [`map_load_request_update`](loading.cpp) asks for the
-   map that will be needed next, such as the next level of the campaign. [`cache_copy_advance`](cache_copy_state_machine.cpp) copies it
-   piece by piece. It writes the header of the copy last, so an unfinished copy cannot pass for a good one.
+   for a multiplayer level, one for the menu and two for shared data. Each frame [`map_load_request_update`](loading.cpp)
+   checks whether to request a copy. In the campaign [`campaign_get_next_map_path`](campaign_map_path.cpp) can name the next level.
+   [`cache_copy_advance`](cache_copy_state_machine.cpp) copies a map piece by piece. It writes the header last, so an unfinished
+   copy cannot pass for a good one.
 2. **The request.** [`main_request_map_change`](main_map_resources.cpp) keeps the options of the next game. Early in each frame
    [`main_perform_pending_map_change`](main_map_transitions.cpp) checks for a request. Once pending save requests have finished
    and no lost connection dialog is open, it hands the options to [`main_change_map`](main_map_transitions.cpp).
    [`main_unload_current_map`](game_map_shutdown.cpp) releases the old map's caches, scenario and heap.
-   [`game_memory_switch_stage`](main_map_resources.cpp) keeps the subsystems' allocations if the next map uses the same memory stage.
+   [`game_memory_switch_stage`](main_map_resources.cpp) keeps the subsystems' allocations if the next map uses the same
+   [memory budget](../memory/README.md#how-it-works).
 3. **Loading.** [`main_load_from_options`](map_resource_startup.cpp) waits for the copy if it has to, with a loading screen or a movie.
    [`cache_files_load_map`](map_tags_and_load_progress.cpp) reads the tags and sets `g_tag_instances`, the table of all tags, and
    `g_scenario`. Textures, sounds and other large data stay on the disk until a cache asks for them.
-4. **The start.** [`main_start_loaded_map`](main_map_transitions.cpp) starts the subsystems, places objects, lights and players, loads
-   the starting section and spawns the squads unless this machine is a client in a distributed game.
+4. **The start.** [`main_start_loaded_map`](main_map_transitions.cpp) starts the subsystems, places objects and lights,
+   adds player records and loads the starting section. It then spawns squads unless this machine is a distributed client.
    If the map does not load or start, the game tries the menu once. If that fails too, no map is loaded.
-5. **Another section.** [`players_late_update`](../players/player_lifecycle.cpp) can request a switch at a trigger.
-   [`structure_change`](scenario_structure_change.cpp) tells the subsystems which section comes next.
-   Before the game leaves the old section, [`object_placement_on_bsp_change`](scenario_object_placement.cpp) decides which objects stay.
-   The game reads the geometry, collision data and baked lighting of the new section. [`players_relocate_after_bsp_load`](../players/player_creation.cpp) can regroup the players.
-   [`object_placement_on_bsp_load`](scenario_object_placement.cpp) creates the missing objects unless a cutscene prevents it.
-6. **Where a point is.** [`location_find_for_position`](structure_location.cpp) finds the cluster of a point through the leaves of the
-   section's tree, and [`structure_flood_from_sphere`](structure_cluster_portals.cpp) the clusters that a sphere reaches through portals.
-7. **Reading ahead.** [`camera_observer_update_all`](resource_requests.cpp) moves the players' cameras and then, outside cutscenes,
-   requests the geometry and other data for the clusters around them.
+
+### Loading as you walk
+
+**Within a section**, [`camera_observer_update_all`](resource_requests.cpp) moves each camera and finds its
+[cluster](#levels-map-files-and-their-sections), a region about the size of a room.
+Outside cutscenes, the first frame after a reset of all cameras uses [`cluster_predict_visible_resources`](../rendering/render_visibility_lists.cpp)
+to request data for that cluster and those it could see. Later frames use `cluster_predict_adjacent_resources`.
+The search starts in clusters seen in the last picture. It looks through portals for neighbors still out of sight.
+[`predicted_resources_request`](resource_requests.cpp) can start loading geometry and lighting.
+It only checks whether sounds are ready. The later frames skip bitmaps in this search.
+
+**At a section boundary**, follow the request across two [frames](../main/README.md). The code calls a section a BSP.
+
+1. Late in a tick, [`players_late_update`](../players/player_lifecycle.cpp) calls
+   [`trigger_volume_contains_object`](../scripts/trigger_volumes.cpp). It tests whether the center of the player's body
+   is inside a *trigger volume*, a box marked in the map. [`main_ask_to_change_bsp`](../main/main_requests.cpp) records the destination.
+2. Before the next input, [`main_perform_change_bsp`](../main/main_quit_and_bsp_switch.cpp) calls
+   [`structure_change`](scenario_structure_change.cpp). [`object_placement_on_bsp_change`](scenario_object_placement.cpp)
+   decides which objects stay before the old section closes.
+3. [`cache_files_load_structure_bsp`](map_tags_and_load_progress.cpp) waits for the new section's geometry,
+   collision data and any lighting stored with it. [`game_bsp_begin`](../main/game_bsp_begin.cpp) calls the subsystems
+   in [table order](../main/game_subsystem_callbacks.cpp). [`object_placement_on_bsp_load`](scenario_object_placement.cpp)
+   creates missing objects unless a cutscene prevents it. Then [`players_relocate_after_bsp_load`](../players/player_creation.cpp)
+   can bring the players together. Time spent switching does not count toward the new frame's ticks.
 
 ## Where to start
 
 - [main_map_transitions.cpp](main_map_transitions.cpp) shows a change of map and a restart.
 - [loading.cpp](loading.cpp) shows which map is copied next. [cache_copy_requests.cpp](cache_copy_requests.cpp) decides between requests.
 - [map_tags_and_load_progress.cpp](map_tags_and_load_progress.cpp) shows how a file becomes a table of tags.
+- [`location_find_for_position`](structure_location.cpp) finds a point's cluster through the leaves of the section's tree.
+  [`structure_flood_from_sphere`](structure_cluster_portals.cpp) finds the clusters a sphere reaches through portals.
 - [level_catalog.cpp](level_catalog.cpp) shows where the menus get their levels.
   [multiplayer_map_packages.cpp](multiplayer_map_packages.cpp) adds the downloaded ones.
 - [scenario_object_placement.cpp](scenario_object_placement.cpp) shows what becomes of objects when the section changes. The notes on

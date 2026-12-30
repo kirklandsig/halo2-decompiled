@@ -8,24 +8,32 @@ Set these variables in the environment before starting the program.
 | Want | Set |
 | --- | --- |
 | a picture with notes beside it | `HALO2_PORT_FRAME_FILE=frame.bmp` writes a 32-bit bitmap and `frame.bmp.txt`. The first frame is saved, then at most one a second replaces it. Add `HALO2_PORT_FRAME_NUMBER=200` to save only frame 200, counting from 1 |
+| the same frame as the window received it, before resizing | with the window on, set `HALO2_PORT_WINDOW_FRAME_FILE=window.bmp` and `HALO2_PORT_FRAME_NUMBER=200`. Allow another present for delivery |
 | every frame's time by parts, waits, draws, passes, copies | `HALO2_PORT_GRAPHICS_TIMES` |
 | what the game set and the device did not carry out | `HALO2_PORT_PASSED_OVER` |
 | the software path's draws by shape, the visibility tests, counts of push buffer commands by writer and method | `HALO2_PORT_RASTER_CENSUS`, `HALO2_PORT_VISIBILITY_LOG`, `HALO2_PORT_PUSH_RECORD` |
 | both paths drawing everything, and each frame compared | `HALO2_PORT_GRAPHICS_CHECK=1` with Vulkan |
 | the draws whose shader was not made ahead | `HALO2_PORT_SHAPES_WHY=1` with Vulkan |
 
-Give each log or table the name of a file to write; [Settings](../../docs/settings.md) has the values of each.
+Give each log or table a file name. [Settings](../../docs/settings.md) lists the accepted values.
 `HALO2_PORT_PASSED_OVER=1` sends its report to standard error instead.
 
-**To compare the two paths**, set `HALO2_PORT_GRAPHICS=vulkan`, `HALO2_PORT_GRAPHICS_CHECK=1`,
-`HALO2_PORT_VULKAN_LIGHT=0` and `HALO2_PORT_FRAME_FILE=frame.bmp`. This selects the
-[exact shaders](shaders.md#which-way-is-taken). Leave `HALO2_PORT_FRAME_NUMBER` unset
-so the notes are updated. Start the game and check that the log says "Vulkan backend on"
+**On Linux**, [demo.py](../../window/docs/demo.md) removes `HALO2_PORT_FRAME_FILE` and
+`HALO2_PORT_FRAME_NUMBER` from the environment. Append `-- --frame 200` to your usual command. With the default tag
+and without `--fresh`, look in `build/port/window-demo/run/` for `frame.bmp` and `frame.bmp.txt`.
+Use `-- --frame` for repeated captures. Each run replaces that folder.
+
+**To compare the two paths**, set `HALO2_PORT_GRAPHICS=vulkan`, `HALO2_PORT_GRAPHICS_CHECK=1`
+and `HALO2_PORT_VULKAN_LIGHT=0`. This selects the [exact shaders](shaders.md#which-way-is-taken).
+Use repeated captures with `demo.py` or set `HALO2_PORT_FRAME_FILE=frame.bmp` and leave
+`HALO2_PORT_FRAME_NUMBER` unset when running directly. Start the game and check that the log says "Vulkan backend on"
 and "every frame checked against the device's memory".
 In `frame.bmp.txt` look for "frames checked against the memory" and "frames that differed".
 The first should grow and the second stay at zero. One-step color and depth differences count separately.
 For selected differences the [checker](../vulkan/check.h) prints `graphics: check: frame` with pixel coordinates
-and values on standard error. It compares images at presentation, so a fault shared by both paths can pass.
+and values on standard error. It compares images before [the brightness curve](device.md#tinting-the-finished-frame).
+A tint applied there changes both bitmaps without affecting these counts.
+For a change the paths share, compare captures from the original and changed builds.
 To trace individual draws, follow [`port_target_dispatch`](../graphics_target_draw.c). The report has no draw number.
 
 **To find shapes missing from the list**, set `HALO2_PORT_GRAPHICS=vulkan` and
@@ -36,9 +44,9 @@ Look on standard error for "shape at a draw". Each such line records an attempt 
 make a pipeline during a draw. "not on the list" means the shape is missing from
 [the list](shapes.md). "on the list" gives the state of the work on that shape.
 
-Without a card, run `port/speed/run.py --graphics quiet`
-([the speed test's stand-in](../../speed/docs/measuring.md#one-run)). It accepts the
-commands and draws nothing, gets the whole list and lets the game run at its full pace.
+Without a card, add `--graphics quiet` to [a speed run](../../speed/docs/measuring.md#one-run).
+For example, use `python3 port/speed/run.py --graphics quiet --script campaign --env HALO2_PORT_SHAPES_WHY=1`.
+The stand-in accepts commands and draws nothing. Use it to trace pipeline creation only.
 
 ## One frame in N drawn
 

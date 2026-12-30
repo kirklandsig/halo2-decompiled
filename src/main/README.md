@@ -1,41 +1,69 @@
 # Startup, the frame loop and the tick
 
-One loop runs the whole program, from the first loading screen to the end, menus included. A frame is one pass through this loop. A
-tick is one step of the game's clock. By default [`game_options_set_defaults`](game_options_defaults.cpp) sets the tick rate to half
-the display refresh rate, giving 30 ticks per second at 60 Hz or 25 at 50 Hz. A frame can run several ticks or none.
-A [map](../maps/README.md) holds a level or the main menu. Only one section of a level is loaded at a time.
-The code calls a section a structure BSP.
+A **frame** is one pass through [`main_loop_run_frame`](main_loop_frame.cpp). A **tick** is one step of the game world.
+A frame can run several ticks or none.
+[`game_options_set_defaults`](game_options_defaults.cpp) sets the tick rate to half the display refresh rate.
+At 60 Hz one tick lasts 1/30 second at normal speed. At 50 Hz it lasts 1/25. Follow a solo campaign frame with one running tick.
 
-## How it works
+<a id="how-it-works"></a>
+## From input to the picture
 
-1. **Start.** [`program_run`](program_lifecycle.cpp) reserves the memory, and [`program_initialize`](program_lifecycle.cpp) opens the
-   caches and devices. [`main_loop_run_until_exit`](main_run_and_shut_down.cpp) calls [`game_start_subsystems`](game_startup.cpp),
-   which goes through [`g_game_subsystem_callback_table`](game_subsystem_callbacks.cpp). Each of its 68 rows has the functions of one
-   subsystem for the start and end of the program, a map and a section. Some rows also list functions to call when the set of
-   visible or active areas changes.
-2. **Requests.** [`main_loop_run_frame`](main_loop_frame.cpp) runs one frame. It begins with what has been asked for, mostly by flags
-   in `main_globals`: another map, going back to a checkpoint, a restart, another section, a checkpoint, leaving for the menu. See
-   [main_requests.cpp](main_requests.cpp), [main_revert.cpp](main_revert.cpp),
-   [main_quit_and_bsp_switch.cpp](main_quit_and_bsp_switch.cpp) and [maps](../maps/README.md).
-3. **Background work.** The frame reads the gamepads, refreshes the list of saved games if requested and advances any map copy.
-   If the main loop is suspended, the frame ends here.
-4. **Time.** [`main_time_advance_frame`](main_frame_timing.cpp) measures the frame in refreshes of the display. Menus and network come
-   next. If the simulation is running, [`game_time_compute_frame_ticks`](game_time.cpp) turns the time into whole ticks.
-   It normally carries the fraction into the next frame. A pause, a limit that cuts the tick count or a client using its entire
-   queue of updates clears the fraction. At normal speed a frame runs two ticks at most, except in cutscenes and when a client
-   takes ticks from its queue.
-5. **Ticks.** [`game_loop_run_ticks`](game_loop.cpp) calls [`game_loop_tick`](game_loop.cpp) for each one. It stops early when
-   [`main_has_pending_request`](main_requests.cpp) finds a pending request or a wait for textures or geometry. A tick gets its
-   input from the [simulation](../network/simulation/README.md). If the tick is marked as running, `game_loop_tick_update`
-   updates players, AI, rules, [scripts](../scripts/README.md#how-it-works) and objects, calls [`physlib_world_step`](../physics/physlib_world_step.cpp), then updates objects again and advances effects.
-   It then checks for a change of round, a revert or the end of the game and updates each player's view.
-   [Clients send controls and the host distributes updates](../network/simulation/README.md#how-it-works). Only a running tick advances the game clock.
-6. **The picture.** [`game_loop_frame_update`](game_loop.cpp) moves trails, marks and other effects once per frame. After the cameras,
-   [`render_draw_and_present_frame`](../rendering/render_frame_views.cpp) draws the frame and
-   [`sound_system_update`](../sound/sound_playback.cpp) updates the sound.
-7. **The end.** Quitting to the menu loads its map, and the loop goes on. A request to exit the program ends the loop.
-   The game unloads the current map and shuts down the subsystems in reverse order.
-   [`program_dispose`](program_lifecycle.cpp) closes the devices.
+1. **Requests.** Before input, `main_loop_run_frame` checks for a [map change](../maps/README.md), a [return to a checkpoint](main_revert.cpp) or a [section switch](main_quit_and_bsp_switch.cpp).
+2. **Controls.** [`input_update_all`](../players/input_gamepads.cpp) reads gamepads. [`input_apply_layouts`](../players/input_gamepad_mapping.cpp) maps buttons to actions.
+   The frame checks for saves to list. `cache_copy_advance` can advance a [map copy](../maps/README.md#how-it-works). A suspended loop stops here.
+3. **Time.** [`main_time_advance_frame`](main_frame_timing.cpp) measures time in display refreshes.
+   After `window_manager_update` and `simulation_update`, [`game_time_compute_frame_ticks`](game_time.cpp) counts whole ticks.
+   [`player_control_submit_local_actions`](../players/player_control_action_submission.cpp) submits [player actions](../players/README.md#how-does-a-players-jump-work) once per frame.
+4. **Ticks.** In [game_loop.cpp](game_loop.cpp), `game_loop_run_ticks` calls `game_loop_tick` for each tick due.
+   `simulation_get_next_tick_update` collects [stored controls](../network/simulation/README.md#from-a-frame-to-a-tick-in-solo-play).
+   `simulation_apply_tick_update` applies changes to machines and players.
+
+Only a running tick enters `game_loop_tick_update`. Some calls here do work only in multiplayer.
+
+| What happens | Calls in order |
+| --- | --- |
+| Bring players into play and apply their controls. Use their facing angles to advance the campaign's random seed. | `players_update_spawns_and_actions`, `game_random_seed_stir` |
+| Give [AI characters](../ai/README.md) their turns. Advance recorded movements and timers for repeating sounds. | `ai_run_tick`, `recorded_animation_update`, `sound_update_cooldowns` |
+| Check multiplayer rules, update results and run [level scripts](../scripts/README.md#how-it-works). | `game_engine_tick_gameplay`, `game_results_update`, `hs_scheduler_update` |
+| Choose active areas and update awake objects there, moving platforms first. | `game_clusters_update`, [`objects_run_tick_updates`](../objects/object_lifecycle.cpp) |
+| Move the bodies and copy their motion back to the objects. | [`physlib_world_step`](../physics/physlib_world_step.cpp), `objects_update_after_physics` |
+| Run delayed updates, fire pending shots and free marked objects. Process impacts. | `objects_finish_tick`, `impacts_update` |
+| Advance effects and lights. Check for a change of round. | `effects_advance_tick`, `lights_advance_tick`, `game_engine_update_round_transitions` |
+| Check pickups and section changes. Update team relations. | `players_late_update`, `game_allegiances_update` |
+| Check for a return to a checkpoint, the end of play or a save. | `game_revert_countdown_update`, `game_finish_countdown_update`, `checkpoint_sequence_update` |
+| Update cutscenes, the animation cache and penalties for killing teammates. | `cutscene_update`, `animation_cache_update`, `player_betrayal_limits_update` |
+| Update arms and weapons, camera effects and the on-screen display. | `first_person_users_tick_all`, `camera_effects_update`, `hud_tick_all_players` |
+| Start any requested waits for textures or geometry. | `resource_loading_start_requested_waits` |
+
+`game_loop_tick_end` calls `simulation_distribute_tick_update`. Only a running tick advances the game clock.
+[`main_has_pending_request`](main_requests.cpp) can stop the next tick for a request or a loading wait.
+
+### Back in the frame
+
+1. **After all ticks.** `network_send_frame_updates` sends changes. `game_loop_frame_update` advances effects such as trails.
+2. **Camera.** [`camera_modes_update`](../cameras/camera_modes.cpp) chooses the view.
+   [`camera_observer_update_all`](../maps/resource_requests.cpp) moves the camera. `rumble_advance_gamepad_effects` updates rumble.
+3. **Picture and sound.** [`render_draw_and_present_frame`](../rendering/render_frame_views.cpp) draws the [views](../rendering/README.md#how-it-works).
+   After `main_time_wait_for_vblank` it calls [`back_buffer_swap`](../rendering/render_device.cpp) to show the picture unless still waiting for textures or geometry.
+   [`sound_system_update`](../sound/sound_playback.cpp) follows.
+
+At normal speed a frame runs at most two ticks, except in cutscenes or when a client takes ticks from its queue.
+The clock carries any fraction into the next frame. A pause, a limit that cuts the tick count or a client using its whole queue clears the fraction.
+
+### What lasts across ticks
+
+- **[A shot](../objects/README.md#one-projectile-from-creation-to-removal).** `object_new_from_placement` creates it. `projectile_advance_flight` moves it. `object_request_deletion` marks it for removal.
+- **A character's choice.** `actor_behavior_run_decision_step` follows a tree of choices. A fighter under pressure may break off [to take cover](../ai/behaviors/README.md#how-an-enemy-decides-to-take-cover).
+- **[Memory](../memory/README.md).** The game reserves object storage at startup. Maps can share a budget for menus and other systems. Each map gets space for its own data.
+- **The level.** The camera [reads ahead](../maps/README.md#loading-as-you-walk) within a section. A player can trigger a switch for the next frame. Meanwhile the game can copy the next level to disk.
+
+## Startup and shutdown
+
+[`program_run`](program_lifecycle.cpp) reserves memory. `program_initialize` opens caches and devices.
+[`main_loop_run_until_exit`](main_run_and_shut_down.cpp) calls [`game_start_subsystems`](game_startup.cpp).
+It starts subsystems in the order of the 68 rows in [`g_game_subsystem_callback_table`](game_subsystem_callbacks.cpp).
+Some rows also handle changes in visible or active areas. Quitting to the menu loads its map.
+On exit the loop unloads the map and stops subsystems in reverse order. `program_dispose` closes the devices.
 
 ### A map starts and stops
 
@@ -45,13 +73,10 @@ options and runs the subsystems' functions for a new map. [`game_bsp_begin`](gam
 
 ## Where to start
 
-- [main_loop_frame.cpp](main_loop_frame.cpp) shows a whole frame in one function.
-- [game_loop.cpp](game_loop.cpp) shows the order of a tick. See also [the object tick](../../docs/notes/object_tick.md).
-- [game_subsystem_callbacks.cpp](game_subsystem_callbacks.cpp) shows every subsystem in the order in which they start.
+- Follow [the object tick](../../docs/notes/object_tick.md) or [player input and unit actions](../../docs/notes/actions.md).
 - [game_time.cpp](game_time.cpp) shows how slow motion, a pause and network updates change the number of ticks.
 - [main_requests.cpp](main_requests.cpp) shows how to ask for a save, which [saves](../saves/README.md) then writes.
 - [game_option_records.h](../../include/main/game_option_records.h) shows all that a new game is started with.
-- The note on [player input and unit actions](../../docs/notes/actions.md) follows a button press into a tick.
 
 ## The files
 

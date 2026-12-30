@@ -232,7 +232,8 @@ from its list, compare the ZIP file with the release page. In a command prompt
 shows its checksum (give the file's own name and place). If the release page has
 another one, or none, delete the ZIP file and this folder. If it is the same, the
 file is the one that was put there; that is no promise that it is safe, and the
-choice is yours. The list is in Windows Security, under Protection history.""",
+choice is yours. A program that you built yourself is on no release page. The list
+is in Windows Security, under Protection history.""",
     "MUSIC": """\
 The music needs a decoder that the editions of Windows with an N in their name do
 not have: add the Media Feature Pack, one of Windows's optional features.
@@ -266,7 +267,9 @@ file says which build this folder has and which one is the newest, and asks. If 
 type yes, it fetches the newest and puts it in this folder, where your saves, settings
 and map packs stay as they are. If an update was stopped in the middle, start
 update.cmd again: it first puts the build from before back, without a question.
-The game itself never looks for a newer build. You can do it by hand too:
+The game itself never looks for a newer build. If you built this program yourself,
+leave update.cmd alone: it would put the project's own build in its place.
+You can do it by hand too:
 """,
     "FIREWALL": """\
 when Windows asks at the first start, allow private networks.

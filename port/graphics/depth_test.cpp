@@ -16,7 +16,9 @@
      to run just these checks, which also apply to the lighter shaders.
    - Clear each cell to a different depth. A red rectangle at that depth
      must appear. A blue rectangle two steps away must disappear.
-   - Repeat with the same depths written through a lock.
+   - Repeat with the same depths written through a lock. Pass "equal" to
+     stop here. The lighter path interpolates offset w at the corners
+     and does not promise the exact per-pixel offset checked below.
    - Apply the game's decal offset of -200 to each pixel's w, with zero
      slope scale (decal_layer_set_render_state). Check the change in depth
      steps, allowing for rounding at 2^23. Run with and without a pixel
@@ -193,12 +195,12 @@ static moves count_moves(long steps)
 
 /* Depths shared by the clear and lock tests. Above 2^23 use even words
    plus the maximum, 0xffffff. Lower values include pairs on either side
-   of 0x600000 and 0x300000, and depths as small as one step. */
+   of 0x600000 and 0x300000, and the first three words. */
 static DWORD const cell_words[CELLS] = {
 	0x800000, 0x900002, 0xa5a5a4, 0xbffffe, 0xc00000, 0xc00002, 0xd12346, 0xe00000,
 	0xf0f0f0, 0xfffffe, 0xffffff, 0x400000, 0x48d159, 0x5fffff, 0x600001, 0x6abcde,
 	0x7fffff, 0x200000, 0x2fffff, 0x300001, 0x3abcdf, 0x180000, 0x1c0001, 0x0c0001,
-	0x0e1234, 0x012345, 0x01c000, 0x0000c0, 0x000007, 0x000003, 0x000002, 0x000001
+	0x0e1234, 0x012345, 0x01c000, 0x0000c0, 0x000007, 0x000002, 0x000001, 0x000000
 };
 
 /* Draw red at each cell's depth and blue two steps away. Neither draw writes depth. */
@@ -380,10 +382,15 @@ int main(int argc, char **argv)
 	drawn_then_equal(ON_W);
 	if (argc != 2 || strcmp(argv[1], "layers"))
 	{
+		/* Partial clears keep the preceding w draw's reciprocal encoding on the
+		   lighter path. The lock lets the next z draw use fractions instead. */
 		cleared_then_equal();
 		written_then_equal();
-		moved_by_the_offset(false);
-		moved_by_the_offset(true);
+		if (argc != 2 || strcmp(argv[1], "equal"))
+		{
+			moved_by_the_offset(false);
+			moved_by_the_offset(true);
+		}
 	}
 	port_backend_counts(counted);
 	printf("frames checked %lu, different %lu\n",

@@ -21,8 +21,9 @@ from global_names import read_globals
 from inventory import read_rows
 from linkmap import LinkMap
 from pe import Pe
+from source_tree import FUNCTIONS_CSV, ROOT, retail_xbe_path, xdk_dir
 from standins import address_escape
-from xbe import FUNCTIONS_CSV, ROOT, Xbe, retail_xbe_path, xdk_dir
+from xbe import Xbe
 
 DESCRIPTION = """Game build: compile the game sources with the checker's optimization
 flags and /DGAME_BUILD=1 and link them as one program. Include src/stubs/
@@ -63,9 +64,9 @@ def inline_helpers(names):
     alone, ignoring class qualifiers and parameter types."""
     wanted = set()
     for readable in names:
-        m = re.search(r'(\w+(?:::\w+)?)\(', readable)
+        m = re.search(r'(\w+)\(', readable)
         if m:
-            wanted.add(m.group(1).rpartition('::')[2])
+            wanted.add(m.group(1))
     emit = {}
     for k, marker in enumerate(build.marked_sources(ROOT)):
         if marker.name.rpartition('::')[2] in wanted:
@@ -171,8 +172,7 @@ class GameBuild:
         Substitute wrapper objects for the affected sources and return the
         final link's exit code and unresolved symbols."""
         d3d = build.d3d_objects(ROOT, self.xdk)
-        if os.path.exists(self.exe):
-            os.remove(self.exe)
+        build.remove_if_present(self.exe)
         rc, missing = self.link(d3d)
         emit = inline_helpers(missing.values()) if missing else {}
         if not emit:

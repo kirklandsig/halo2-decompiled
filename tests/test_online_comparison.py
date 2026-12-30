@@ -1,16 +1,15 @@
-"""Boundary cases for the online build and full house comparisons."""
+"""Test the online build scripts and full house comparisons between copies of the game.
+
+Tests for build_test and build_test_windows start at test_windows_native_host_is_private.
+Tests for full_house_compare and full_house_compare_test start at
+test_objective_reports_first_missing_copy.
+"""
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from port.online import full_house_compare as compare
-
-
-@pytest.fixture
-def online_path(monkeypatch):
-    """Make the online build's modules importable as they are when run from port/online."""
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "port" / "online"))
 
 
 def test_windows_native_host_is_private(online_path):
@@ -34,79 +33,6 @@ def test_windows_native_host_is_private(online_path):
         objects = linked[program]
         assert all(objects.count(source) == 1 for source in build.PORT_HOST_SOURCES)
         assert objects.count(build.NATIVE_TEST_HOST) == (program == "online_native_test.exe")
-
-
-def test_objective_reports_first_missing_copy(tmp_path, capsys):
-    (tmp_path / "host-objective-2").write_text("4000 0 -1 0\n")
-    assert not compare.same_objective(tmp_path, ["host", "client", "client2"], "ball", "-2")
-    assert capsys.readouterr().out == "  client wrote nothing about the objective\n"
-
-
-def test_objective_uses_later_games_leader_and_earliest_end(tmp_path, capsys):
-    (tmp_path / "host-leads").touch()
-    (tmp_path / "client-leads-2").touch()
-    (tmp_path / "host-objective-2").write_text("0 0 0 1\n4000 0 0 2\n9000 0 -1 0\n")
-    (tmp_path / "client-objective-2").write_text("0 0 0 1\n4000 0 -1 0\n")
-    assert compare.same_objective(tmp_path, ["host", "client"], "ball", "-2")
-    assert "1 changes on the leader, client; points: player 0 1" in capsys.readouterr().out
-
-
-def test_objective_summary_counts_each_hill_player_once():
-    host = {compare.NOTE_ON_THE_HILL: [(0, 3), (100, 6), (200, 0)], compare.NOTE_JUGGERNAUTS: [(0, 1), (200, 2)],
-            compare.NOTE_HOLDER: [(0, -1), (100, 1)], compare.NOTE_TEAM_SCORE: [(0, 4), (200, 0)]}
-    assert compare.objective_summary(host) == [
-        "3 players on the hill at one time or another",
-        "a territory taken 1 times, by 1 players",
-        "1 changes of the juggernaut",
-        "points: team 0 4",
-    ]
-
-
-def test_nearest_sample_prefers_later_on_ties():
-    rows = [(100,), (300,), (500,)]
-    assert compare.nearest_sample_index([], 0, 100) == 0
-    assert compare.nearest_sample_index(rows, 0, 199) == 0
-    assert compare.nearest_sample_index(rows, 0, 200) == 1
-    assert compare.nearest_sample_index(rows, 1, 400) == 2
-
-
-def test_world_reports_all_failures_before_summary(tmp_path, capsys):
-    for name, number in (("host", 1), ("client", 2)):
-        rows = ["%d %d 1 0 0 0 1\n" % (at, number) for at in range(0, 6001, 500)]
-        (tmp_path / (name + "-world")).write_text("".join(rows) + "6000 -1 0 0 0 0 0\n")
-    assert not compare.same_world(tmp_path, ["host", "client"])
-    missing, extra, summary = capsys.readouterr().out.splitlines()
-    assert "vehicle 1" in missing and "not there in 7" in missing
-    assert "client has a vehicle 2 in 7 looks" in extra
-    assert summary == "  the map's own things: 1 vehicle, 0 moved"
-
-
-def test_case_failure_counts_once_and_prints_diagnostics(capsys):
-    from port.online import full_house_compare_test as cases
-
-    assert cases.report_case("sample", False, (False, "detail")) == 1
-    assert cases.report_case("next", True, (True, "hidden")) == 0
-    assert capsys.readouterr().out == "FAILED  sample: found wrong\ndetail\nok      next: agrees\n"
-
-
-def test_observation_summary_uses_upper_middle_and_truncates_percentile():
-    assert compare.observation_summary([9]) == (9, 9, 9)
-    assert compare.observation_summary(list(reversed(range(22)))) == (11, 20, 21)
-
-
-def test_own_players_reads_only_available_mask_bytes(tmp_path):
-    import sys
-
-    for length in range(10):
-        header = bytes(range(1, length + 1))
-        (tmp_path / "host-samples-2").write_bytes(header)
-        assert compare.own_players(tmp_path, ["host"], "-2") == {"host": int.from_bytes(header[4:8], sys.byteorder)}
-
-
-def test_crate_fall_begins_after_seventy_seconds():
-    from port.online import full_house_compare_test as cases
-
-    assert [cases.falls(t) for t in (69000, 70000, 70500, 71000)] == [0, 0, 1.25, 5]
 
 
 @pytest.fixture
@@ -197,9 +123,90 @@ def test_name_rule_labels_clashes_and_lists_all_references(online_path, tmp_path
         "host.c refers to __imp__shared@8"]
 
 
-def test_comparison_files_and_unexpected_agreement():
-    from port.online import full_house_compare_test as cases
+@pytest.fixture
+def cases(online_path):
+    """Load full house test cases with the online scripts on the import path."""
+    from port.online import full_house_compare_test
 
+    return full_house_compare_test
+
+
+def test_objective_reports_first_missing_copy(tmp_path, capsys):
+    (tmp_path / "host-objective-2").write_text("4000 0 -1 0\n")
+    assert not compare.same_objective(tmp_path, ["host", "client", "client2"], "ball", "-2")
+    assert capsys.readouterr().out == "  client wrote nothing about the objective\n"
+
+
+def test_objective_uses_later_games_leader_and_earliest_end(tmp_path, capsys):
+    (tmp_path / "host-leads").touch()
+    (tmp_path / "client-leads-2").touch()
+    (tmp_path / "host-objective-2").write_text("0 0 0 1\n4000 0 0 2\n9000 0 -1 0\n")
+    (tmp_path / "client-objective-2").write_text("0 0 0 1\n4000 0 -1 0\n")
+    assert compare.same_objective(tmp_path, ["host", "client"], "ball", "-2")
+    assert "1 changes on the leader, client; points: player 0 1" in capsys.readouterr().out
+
+
+def test_objective_summary_counts_each_hill_player_once():
+    host = {
+        compare.NOTE_ON_THE_HILL: [(0, 0b011), (100, 0b110), (200, 0)],
+        compare.NOTE_JUGGERNAUTS: [(0, 1), (200, 2)],
+        compare.NOTE_HOLDER: [(0, -1), (100, 1)],
+        compare.NOTE_TEAM_SCORE: [(0, 4), (200, 0)],
+    }
+    assert compare.objective_summary(host) == [
+        "3 players on the hill at one time or another",
+        "a territory taken 1 times, by 1 players",
+        "1 changes of the juggernaut",
+        "points: team 0 4",
+    ]
+
+
+def test_nearest_sample_prefers_later_on_ties():
+    rows = [(100,), (300,), (500,)]
+    assert compare.nearest_sample_index([], 0, 100) == 0
+    assert compare.nearest_sample_index(rows, 0, 199) == 0
+    assert compare.nearest_sample_index(rows, 0, 200) == 1
+    assert compare.nearest_sample_index(rows, 1, 400) == 2
+
+
+def test_world_reports_all_failures_before_summary(tmp_path, capsys):
+    assert compare.OBJECT_VEHICLE == 1
+    for name, number in (("host", 1), ("client", 2)):
+        # Each row records the clock, object ID, kind, x, y, z and ground flag.
+        rows = [f"{at} {number} {compare.OBJECT_VEHICLE} 0 0 0 1\n" for at in range(0, 6001, 500)]
+        (tmp_path / (name + "-world")).write_text("".join(rows) + "6000 -1 0 0 0 0 0\n")
+    assert not compare.same_world(tmp_path, ["host", "client"])
+    missing, extra, summary = capsys.readouterr().out.splitlines()
+    assert "vehicle 1" in missing and "not there in 7" in missing
+    assert "client has a vehicle 2 in 7 looks" in extra
+    assert summary == "  the map's own things: 1 vehicle, 0 moved"
+
+
+def test_case_failure_counts_once_and_prints_diagnostics(cases, capsys):
+    assert cases.report_case("sample", False, (False, "detail")) == 1
+    assert cases.report_case("next", True, (True, "hidden")) == 0
+    assert capsys.readouterr().out == "FAILED  sample: found wrong\ndetail\nok      next: agrees\n"
+
+
+def test_observation_summary_uses_upper_middle_and_truncates_percentile():
+    assert compare.observation_summary([9]) == (9, 9, 9)
+    assert compare.observation_summary(list(reversed(range(22)))) == (11, 20, 21)
+
+
+def test_own_players_reads_only_available_mask_bytes(tmp_path):
+    import sys
+
+    for length in range(10):
+        header = bytes(range(1, length + 1))
+        (tmp_path / "host-samples-2").write_bytes(header)
+        assert compare.own_players(tmp_path, ["host"], "-2") == {"host": int.from_bytes(header[4:8], sys.byteorder)}
+
+
+def test_crate_fall_begins_after_seventy_seconds(cases):
+    assert [cases.falls(t) for t in (69000, 70000, 70500, 71000)] == [0, 0, 1.25, 5]
+
+
+def test_comparison_files_and_unexpected_agreement(cases):
     def compare_files(folder, names):
         assert tuple(names) == cases.COPIES
         assert [(Path(folder) / (name + "-words")).read_text() for name in names] == ["one", "two", ""]
@@ -210,9 +217,7 @@ def test_comparison_files_and_unexpected_agreement():
         False, "unexpected agreement\n")
 
 
-def test_objective_and_ride_records_keep_their_own_clocks():
-    from port.online import full_house_compare_test as cases
-
+def test_objective_and_ride_records_keep_their_own_clocks(cases):
     assert cases.format_objective([(99, 2, 7), (33, 0, 1)]).splitlines() == [
         "33 1 0 1", "99 3 2 7", f"{cases.END} {cases.END // 33} -1 0"]
     key = compare.BOARD_VEHICLE + cases.VEHICLE_SLOT
@@ -220,17 +225,13 @@ def test_objective_and_ride_records_keep_their_own_clocks():
         "0 0 0 -1", f"99 0 {key} 1", f"33 0 {key} 0", "50000 0 -1 0"]
 
 
-def test_flag_displacement_starts_and_ends_at_the_third_stop():
-    from port.online import full_house_compare_test as cases
-
+def test_flag_displacement_starts_and_ends_at_the_third_stop(cases):
     place = (3, 7, 1)
     assert [cases.displace_flag(t, place) for t in (39999, 40000, 59999, 60000)] == [
         place, (5, 7, 1), (5, 7, 1), place]
 
 
-def test_comparison_report_keeps_masks_and_failure_text():
-    from port.online import full_house_compare_test as cases
-
+def test_comparison_report_keeps_masks_and_failure_text(cases):
     def check_files(folder, names):
         assert compare.own_players(folder, names, "") == {"host": 5, "client": 0}
         assert [(Path(folder) / (name + "-hits")).read_text() for name in names] == ["first", ""]
@@ -240,7 +241,7 @@ def test_comparison_report_keeps_masks_and_failure_text():
     assert cases.comparison_report("-hits", ("first", ""), check_files, masks=(5, 0)) == (False, "missing hit\n")
 
 
-def test_announcement_delays_include_only_matches(tmp_path, capsys):
+def test_announcement_delays_for_empty_and_matched_lists(tmp_path, capsys):
     names = ["host", "client"]
     for name in names:
         (tmp_path / (name + "-words")).write_text("0 10000\n")
@@ -268,7 +269,10 @@ def test_machine_reports_current_difference_even_when_an_earlier_reading_matches
     assert turned == [0.5]
 
 
-@pytest.mark.parametrize("drives, limit", [(False, 1.5), (True, 6)])
+@pytest.mark.parametrize("drives, limit", [
+    (False, compare.JUMP_DISTANCE_ON_FOOT),
+    (True, compare.JUMP_DISTANCE_DRIVING),
+])
 def test_jump_matches_require_both_time_and_distance(drives, limit):
     jump = compare.Jump(3000, 1, 1, (0, 0, 0), drives)
 
@@ -276,29 +280,50 @@ def test_jump_matches_require_both_time_and_distance(drives, limit):
         other = compare.Jump(clock, 1, step, (distance, 0, 0), drives)
         return compare.really_moved(jump, {"host": ([other], [])}, ["host"])
 
-    assert matches(1501, limit - 0.1)
-    assert not matches(1500, 0)
-    assert not matches(3000, limit)
-    assert matches(1001, 0, step=0)
-    assert not matches(1000, 0, step=0)
-    assert matches(3199, 0, step=0)
-    assert not matches(3200, 0, step=0)
+    assert (compare.JUMP_DISTANCE_ON_FOOT, compare.JUMP_DISTANCE_DRIVING) == (1.5, 6)
+    assert compare.SAME_JUMP_MS == 1500
+    jump_cutoff = jump.clock - compare.SAME_JUMP_MS
+    assert matches(jump_cutoff + 1, limit - 0.1)
+    assert not matches(jump_cutoff, 0)
+    assert not matches(jump.clock, limit)
+
+    # A zero step marks a move initiated by the test.
+    assert (compare.TEST_MOVE_MS, compare.CLOCK_SKEW_MS) == (2000, 200)
+    move_start = jump.clock - compare.TEST_MOVE_MS
+    move_end = jump.clock + compare.CLOCK_SKEW_MS
+    assert matches(move_start + 1, 0, step=0)
+    assert not matches(move_start, 0, step=0)
+    assert matches(move_end - 1, 0, step=0)
+    assert not matches(move_end, 0, step=0)
 
 
-@pytest.mark.parametrize("elapsed, agrees", [(2999, False), (3000, True), (5000, True), (5001, False)])
+FIRST_END_MS = compare.MEETING_END_MS - compare.MEETING_END_TOLERANCE_MS
+LAST_END_MS = compare.MEETING_END_MS + compare.MEETING_END_TOLERANCE_MS
+
+
+@pytest.mark.parametrize("elapsed, agrees", [
+    (FIRST_END_MS - 1, False),
+    (FIRST_END_MS, True),
+    (LAST_END_MS, True),
+    (LAST_END_MS + 1, False),
+])
 def test_hit_near_end_of_meeting(elapsed, agrees, capsys):
+    assert (FIRST_END_MS, LAST_END_MS) == (3000, 5000)
     host = dict(at=10000, shooter=0, victim=1, hurt=10000 + elapsed, dead=0)
     client = dict(host, hurt=0)
     assert compare.saw_the_same(1, "client", client, "host", host) == agrees
     assert bool(capsys.readouterr().out) == (not agrees)
 
 
-def test_one_slip_keeps_each_players_largest_step_at_the_time_limit():
-    from port.online import full_house_compare_test as cases
-
-    counts = "0 -1 3600 3600 0 0 0 0 0 0\n"
-    jumps = [(0, 0, 0.3), (50, 2, 0.4), (150, 0, 0.7), (301, 0, 1.1)]
-    client = "".join("%d %d 0 %.1f 0 0 0 0 0 0\n" % row for row in jumps)
+def test_one_slip_keeps_each_players_largest_step_at_the_time_limit(cases):
+    assert cases.TWO_MINUTES_TICKS == 3600 and cases.JUMP_OTHERS == 0
+    assert compare.ONE_SLIP_MS == 150
+    ticks = cases.TWO_MINUTES_TICKS
+    counts = f"0 -1 {ticks} {ticks} 0 0 0 0 0 0\n"
+    gap = compare.ONE_SLIP_MS
+    jumps = [(0, 0, 0.3), (50, 2, 0.4), (gap, 0, 0.7), (2 * gap + 1, 0, 1.1)]
+    client = "".join(f"{clock} {player} {cases.JUMP_OTHERS} {step:.1f} 0 0 0 0 0 0\n"
+                     for clock, player, step in jumps)
     good, report = cases.jump_report(counts, client + counts)
     assert good
     assert ("client: others' players jumped on its screen 3 times in 2 minutes of players: "

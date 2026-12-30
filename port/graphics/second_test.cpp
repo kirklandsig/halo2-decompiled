@@ -10,6 +10,10 @@
    states read back, a visibility test's count, a texture released while it is set, a picture rounded
    another way, and more calls than the queue holds.
 
+   next_tick reuses memory after a swap and sixty_pictures measures
+   whether a 12 ms tick and a 27 ms draw run together. "pace" times
+   300 intervals and "lost" needs the watch to lose the first submission.
+
    With the word "broken" the game's side writes over vertices that a queued draw still needs and does not
    ask: HALO2_PORT_SECOND_THREAD=check has to find that.
 
@@ -712,6 +716,207 @@ static void full_picture(void)
 	D3DDevice_Swap(0);
 }
 
+/* Put one known-length draw in the real queue. The test has the game's
+   calling convention, the queue and the callback have the host's. */
+extern "C" void *__cdecl port_second_call(void (__cdecl *run)(void const *), __SIZE_TYPE__ bytes);
+extern "C" void __cdecl port_second_wait(void);
+extern "C" void __cdecl port_gamepad_film(int shown);
+
+static void swap_picture(void)
+{
+	D3DDevice_SetBackBufferScale(1.0f, 1.0f);
+	D3DDevice_Swap(0);
+	D3DDevice_SetBackBufferScale(1.0f, 1.0f);
+}
+
+/* A tick overlaps the previous draw if it ends after that draw started
+   and starts before that draw ended. Check both orders across threads. */
+static int started, finished;
+static void __cdecl draw_for_27_ms(void const *number)
+{
+	int const n = *(int const *)number;
+	__atomic_store_n(&started, n, __ATOMIC_RELEASE);
+	usleep(27000);
+	__atomic_store_n(&finished, n, __ATOMIC_RELEASE);
+}
+
+static bool sixty_pictures(bool queued)
+{
+	bool ordered = true;
+	int overlapped = 0;
+	double const start = now_ms();
+	for (int n = 1; n <= 60; n++)
+	{
+		bool const pending = __atomic_load_n(&finished, __ATOMIC_ACQUIRE) < n - 1;
+		usleep(12000);
+		if (pending && __atomic_load_n(&started, __ATOMIC_ACQUIRE) == n - 1)
+			overlapped++;
+		D3DDevice_Clear(0, NULL, CLEAR_ALL, CLEARED, 1.0f, 0);
+		ordered &= __atomic_load_n(&finished, __ATOMIC_ACQUIRE) == n - 1;
+		D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+		if (port_calls_away)
+			*(int *)port_second_call(draw_for_27_ms, sizeof(n)) = n;
+		else
+			draw_for_27_ms(&n);
+		swap_picture();
+		ordered &= !!port_calls_away == queued;
+	}
+	D3DDevice_IsBusy();
+	printf("60 pictures %.1f ms, %d ticks overlapped the previous draw\n", now_ms() - start, overlapped);
+	return ordered && started == 60 && finished == 60 && (queued ? overlapped > 0 : !overlapped);
+}
+
+/* Read the front buffer after reusing a resource. The first call of
+   each new tick must protect the old draw by itself. No test helper
+   that drains the queue comes between Swap and the reuse. */
+static bool front_is(DWORD color)
+{
+	D3DSurface *front = D3DDevice_GetBackBuffer2(-1);
+	DWORD const pixel = surface_word_at(front, CELL_WIDTH / 2, CELL_HEIGHT / 2);
+	D3DResource_Release(front);
+	return (pixel | 0xff000000u) == color;
+}
+
+static void next_tick(bool queued)
+{
+	for (int i = 0; i < 3; i++)
+	{
+		begin_picture();
+		corners(buffer, 0, 0, color_of(i), CLEARED);
+		use_buffer(buffer, COLOR_AT);
+		indexed_rectangle(0);
+		swap_picture();
+		bool const open = !!port_calls_away == queued;
+		layout[TEST_COLOR_INPUT].offset = OTHER_AT;
+		if (i == 0)
+			D3DDevice_FlushVertexCache();
+		else if (i == 1)
+			D3DResource_IsBusy(&header);
+		else
+			D3DResource_BlockUntilNotBusy(&header);
+		spoil(buffer, 4 * sizeof(*buffer));
+		check(i == 0 ? "decal vertices after the flush" : i == 1 ? "geometry after the busy test" :
+			"geometry after the block wait", open && !port_calls_away && front_is(color_of(i)));
+	}
+	D3DLOCKED_RECT locked;
+	begin_picture();
+	D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
+	fill((BYTE *)locked.pBits, color_of(3));
+	D3DTexture_UnlockRect(texture, 0);
+	texture_colors();
+	D3DDevice_SetTexture(0, texture);
+	given_rectangle(0, 0, WHITE);
+	swap_picture();
+	D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
+	fill((BYTE *)locked.pBits, CLEARED);
+	D3DTexture_UnlockRect(texture, 0);
+	check("movie texels after the next lock", !port_calls_away && front_is(color_of(3)));
+
+	static D3DTexture cached;
+	begin_picture();
+	cached = *texture;
+	cached.Data = (DWORD)port_video_physical(texels[0]);
+	fill(texels[0], color_of(4));
+	texture_colors();
+	D3DDevice_SetTexture(0, &cached);
+	given_rectangle(0, 0, WHITE);
+	swap_picture();
+	fill(texels[1], CLEARED); /* a different page is free immediately */
+	D3DResource_IsBusy(&cached);
+	fill(texels[0], CLEARED);
+	check("a bitmap page after the cache tests it", !port_calls_away && front_is(color_of(4)));
+
+	begin_picture();
+	D3DPalette *palette = D3DDevice_CreatePalette2(D3DPALETTE_256);
+	D3DPalette_Lock2(palette, 0)[PALETTE_INDEX] = color_of(5);
+	D3DPalette_Unlock(palette);
+	texture_colors();
+	D3DDevice_SetTexture(0, numbered);
+	D3DDevice_SetPalette(0, palette);
+	given_rectangle(0, 0, WHITE);
+	swap_picture();
+	D3DPalette_Lock2(palette, 0)[PALETTE_INDEX] = CLEARED;
+	D3DPalette_Unlock(palette);
+	check("a palette written again", !port_calls_away && front_is(color_of(5)));
+	D3DDevice_SetPalette(0, NULL);
+	D3DDevice_SetTexture(0, NULL);
+	D3DResource_Release(palette);
+
+	begin_picture();
+	draw_counted_cells(9, 2);
+	swap_picture();
+	check("read a test from the swap still in the queue", count_of(9) == 2 * RECT_WIDTH * RECT_HEIGHT && !port_calls_away);
+	begin_picture();
+	given_rectangle(0, 0, WHITE);
+	swap_picture();
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, CLEARED, 1.0f, 0);
+	check("clear only the new back buffer", !port_calls_away && front_is(WHITE));
+	swap_picture();
+	D3DSurface_LockRect(back, &locked, NULL, 0);
+	check("read back the old front buffer after the flip", !port_calls_away &&
+		(((DWORD *)((BYTE *)locked.pBits + CELL_HEIGHT / 2 * locked.Pitch))[CELL_WIDTH / 2] | 0xff000000u) == WHITE);
+	D3DSurface_UnlockRect(back);
+	swap_picture();
+	swap_picture();
+	check("a second swap without a clear waits", !port_calls_away);
+
+	port_gamepad_film(1);
+	begin_picture();
+	given_rectangle(0, 0, WHITE);
+	/* A skip can close the decoder right after the quad, before Swap. */
+	bool const movie_drawn = !port_calls_away;
+	port_gamepad_film(0);
+	swap_picture();
+	check("the last film picture finishes before the loan can be returned",
+		movie_drawn && !port_calls_away && front_is(WHITE));
+
+	D3DPRESENT_PARAMETERS smaller = present_parameters(WIDTH / 2, HEIGHT / 2);
+	D3DPRESENT_PARAMETERS original = present_parameters(WIDTH, HEIGHT);
+	D3DSURFACE_DESC description;
+	begin_picture();
+	given_rectangle(0, 0, WHITE);
+	swap_picture();
+	D3DDevice_Reset(&smaller);
+	bool const drained = !port_calls_away;
+	D3DSurface_GetDesc(back, &description);
+	check("resize keeps the surface and waits before replacing its pixels",
+		drained && description.Width == WIDTH / 2 && description.Height == HEIGHT / 2);
+	D3DDevice_Reset(&original);
+}
+
+/* 60 Hz and two blanks a picture. Let the first swap establish the
+   pace, then measure 300 intervals including one deliberately late tick. */
+static void paced_pictures(void)
+{
+	double start = 0;
+	for (int i = 0; i <= 300; i++)
+	{
+		if (i == 1)
+			start = now_ms();
+		if (i == 150)
+			usleep(85000);
+		D3DDevice_Clear(0, NULL, CLEAR_ALL, CLEARED, 1.0f, 0);
+		D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+		swap_picture();
+	}
+	double const elapsed = now_ms() - start;
+	printf("300 paced pictures %.1f ms\n", elapsed);
+	check("two blanks per picture over ten seconds", elapsed >= 10000.0);
+}
+
+static void lost_picture(void)
+{
+	unsigned long losses[3];
+	begin_picture();
+	given_rectangle(0, 0, WHITE);
+	swap_picture();
+	bool const open = port_calls_away;
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, CLEARED, 1.0f, 0);
+	port_vulkan_loss_counts(losses);
+	check("loss during the queued picture is settled before the clear",
+		open && !port_calls_away && losses[0] == 1 && port_frames_kept_back() == 1);
+}
+
 /* Overwrites vertices that a queued draw still needs, without waiting for the buffer.
    The second thread's memory check must catch the overwrite. */
 static void broken_picture(void)
@@ -720,13 +925,19 @@ static void broken_picture(void)
 	corners(buffer, 0, 0, color_of(0), CLEARED);
 	use_buffer(buffer, COLOR_AT);
 	indexed_rectangle(0);
+	swap_picture();
+	/* Make the bad write deterministic and avoid a data race in the test.
+	   The reader has finished, but the game has yet to ask for the device. */
+	port_second_wait();
 	corners(buffer, 1, 1, color_of(1), CLEARED);
-	D3DDevice_Swap(0);
 }
 
 int main(int argc, char **argv)
 {
 	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
+	bool const paced = argc > 1 && !strcmp(argv[1], "pace");
+	if (paced)
+		parameters.FullScreen_PresentationInterval = 2;
 	void *device = NULL;
 	struct port_second_counts counts;
 	unsigned long kept[2];
@@ -753,7 +964,13 @@ int main(int argc, char **argv)
 		target_textures[i] = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 		target_surfaces[i] = D3DTexture_GetSurfaceLevel2(target_textures[i], 0);
 	}
-	if (argc > 1 && !strcmp(argv[1], "broken"))
+	char const *mode = getenv("HALO2_PORT_SECOND_THREAD");
+	bool const queued = port_vulkan_on() && mode && *mode && strcmp(mode, "0");
+	if (paced)
+		paced_pictures();
+	else if (argc > 1 && !strcmp(argv[1], "lost"))
+		lost_picture();
+	else if (argc > 1 && !strcmp(argv[1], "broken"))
 		broken_picture();
 	else
 	{
@@ -765,7 +982,18 @@ int main(int argc, char **argv)
 		release_picture();
 		rounded_picture();
 		full_picture();
+		next_tick(queued);
+		bool const compare = port_vulkan_on() && (!queued || !strcmp(mode, "1"));
+		if (compare)
+			check("one picture at most behind the game, and the next tick beside the drawing", sixty_pictures(queued));
+		else
+		{
+			begin_picture();
+			swap_picture();
+			check("only Vulkan can leave the swap with the reader", !!port_calls_away == queued);
+		}
 	}
+	port_calls_finish();
 	port_second_counts_get(&counts);
 	port_calls_check_counts(kept);
 	printf("queued %lu waits %lu full %lu most %lu\n", counts.calls, counts.waits, counts.full, counts.most);
@@ -779,7 +1007,13 @@ int main(int argc, char **argv)
 	D3DResource_Release(numbered);
 	D3DResource_Release(back);
 	D3DResource_Release(depth);
+	bool const open = port_vulkan_on() && queued;
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, CLEARED, 1.0f, 0);
+	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+	swap_picture();
+	bool const pending = port_calls_away;
 	D3DDevice_Release();
+	check("release drains the final swap", pending == open && !port_calls_away);
 	printf("done %d failures\n", test_failures);
 	return test_end();
 }

@@ -219,7 +219,8 @@ def main():
               if not args.families or Path(test).stem.removesuffix("_test") in args.families]
     levels = ["-O0", "-O2"] if not args.families or "msvc_runtime" in args.families else []
     if not chosen and not levels:
-        ap.error("no such family")
+        ap.error("no such family; there are: msvc_runtime, " + ", ".join(
+            Path(test).stem.removesuffix("_test") for _, test in tests.FAMILIES))
     if args.arm64:
         LEFT_OUT["linux/program_end_test.c"] = "a test in C has a main of its own, and so has low_memory.c"
     if not args.arm64 and not args.families:

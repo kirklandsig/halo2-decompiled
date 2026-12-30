@@ -1,5 +1,7 @@
 # Playing the port (`port/play/`)
 
+To play by hand or [try a mod](../docs/playing.md#try-a-mod), see [Playing](../docs/playing.md).
+
 These programs test the Linux port by playing it from start-up through the menus into the campaign. They start the
 game through `port/link.py`, press the buttons of a scripted gamepad and write down what happened. The driver reads
 the running game's memory. The tests add no code to the port and change no game file.
@@ -20,35 +22,36 @@ There are three layers, and each can be used without the next:
 ## Running it
 
 On Linux install [the build tools and 32-bit libraries](../docs/building.md#the-tools).
-Run the examples from the repository's root. `COPY` is your copy of the game: the image of
-your disc, or the folder that contains `maps`. `FILE` is its `default.xbe`. With an image,
-or with `default.xbe` beside `maps`, leave `--xbe FILE` out: the game finds the file there.
-The harness only reads your copy. It writes its own files under `build/`.
-No window opens. Use `--every 10 --png` to keep a picture every 10 seconds.
+Run these commands from the repository root. Replace `COPY` with
+[your disc image or game folder](../docs/playing.md#your-copy-of-the-game). Keep the quotes.
+The harness reads your copy and writes under `build/`. No window opens.
 
     # the menus and the first level's opening, a picture every 10 s
     python3 port/play/run.py --script campaign --seconds 480 --every 10 --png \
-        --data COPY --xbe FILE --no-trace --name first
+        --data "COPY" --no-trace --name first --jobs 8
 
     # the campaign played by the driver, on easy, from start-up
     python3 port/play/run.py --script tutorial --drive --difficulty easy \
-        --seconds 7200 --no-trace --data COPY --xbe FILE --cache camp --name walk \
+        --seconds 7200 --no-trace --data "COPY" --cache camp --name walk --jobs 8 \
         --env HALO2_PORT_DRAW_FRAMES=10s
 
     # leave the game at the main menu until Ctrl-C (no report)
-    python3 port/play/run.py --script main-menu --seconds 0 --no-trace --name demo --data COPY
-    python3 port/play/run.py --no-data --seconds 20      # start-up and the frame loop, no data
-    python3 port/play/run.py --script campaign --dry-run # the command and settings, no run
+    python3 port/play/run.py --script main-menu --seconds 0 --no-trace --name demo --data "COPY" --jobs 8
+    python3 port/play/run.py --no-data --seconds 20 --jobs 8  # start-up and the frame loop only
+    python3 port/play/run.py --script campaign --dry-run      # print the plan without building or playing
 
-The physics library takes [start-up values](../library/README.md#physics-start-up) from `default.xbe`.
-Without them the menus work but a level stops as it begins. `run.py` never opens that file.
-The report says "(the player's executable)", and the
-raw register and stack words that `link.py` writes at a fault are taken out of the logs.
+**Before and after a change.** Run the first example twice, once with `--name before` and once with
+`--name after`. Add `--tag mod --link-arg=--game-opt=2` to both to reuse unchanged objects from
+[your fork's build](../../docs/MODDING.md). The harness already passes `--port-opt 3`.
+Compare [the reports](docs/running.md#the-report) at the same gamepad step. The last press in
+[`campaign.txt`](scripts/campaign.txt) picks the difficulty. To test a jump or a reload,
+[write the presses](docs/scripts.md) for that part of the level or [play by hand](../docs/playing.md#try-a-mod).
 
 **What a run leaves.** The first example prints its report and writes `build/play/first/report.txt` and
 `report.json`. The logs are beside them and the pictures are in `frames/`. `--name` gives the run's folder
-its name. A new run with the same name deletes the previous run's pictures.
+its name. Reusing a name replaces the report and deletes the previous pictures.
 The build is in `build/port/TAG/`, where the tag defaults to `play-NAME`.
+The logs omit raw register and stack values on a fault.
 
 The second example writes the driver's choices to `build/play/walk/drive.log`.
 `HALO2_PORT_DRAW_FRAMES=10s` asks the graphics device to draw once every 10 seconds.
@@ -89,7 +92,7 @@ it, deletes the run's temporary `root` folder and writes no report. For a report
 | `scripts/resume.txt` | the menus into a kept saved game |
 | `scripts/level-list.txt` | the menus to the start of the last level a kept profile has come to |
 | `scripts/split-campaign.txt` | the campaign for two players on one copy, by the split screen lobby |
-| `scripts/split-screen.txt`, `system-link.txt` | the main menu's third and fourth entries to their lobbies |
+| `scripts/split-screen.txt`, `system-link.txt` | choose the third or fourth main menu entry and start a match from the lobby |
 | `scripts/system-link-host.txt`, `system-link-join.txt` | two copies on one computer: one makes a system link game, the other joins it; the `-slow` forms do it by seconds |
 
 ## How far a player gets today

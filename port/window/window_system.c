@@ -41,6 +41,8 @@
 #define PORT_SYSTEM_ACTIVATE_AND_EAT 2 /* the answer to a press on a window that is not active */
 #define PORT_SYSTEM_ROOT_OWNER 3u      /* for owner: the last window in the chain of owners */
 #define PORT_SYSTEM_ARROW ((const char *)(uintptr_t)32512)
+/* the list of the program's own icon images (port/runtime/windows/start_image.h) */
+#define PORT_SYSTEM_OWN_ICON ((const char *)(uintptr_t)1)
 /* A program asks Windows for the raw input of a kind of device by two numbers, its category (usage page) and its type in
    that (usage). These are the mouse's. */
 #define PORT_SYSTEM_GENERIC_DESKTOP_PAGE 1
@@ -342,6 +344,8 @@ static int port_system_register_class(void)
 	window_class.procedure = port_system_procedure;
 	window_class.instance = port_system.module(NULL);
 	window_class.cursor = port_system.load_cursor(NULL, PORT_SYSTEM_ARROW);
+	/* A program without one, such as a test, gets the system's plain icon. */
+	window_class.icon = port_system.load_icon(window_class.instance, PORT_SYSTEM_OWN_ICON);
 	window_class.name = PORT_SYSTEM_CLASS;
 	return port_system.register_class(&window_class) != 0;
 }

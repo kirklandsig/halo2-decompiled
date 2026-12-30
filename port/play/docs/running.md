@@ -16,8 +16,10 @@ apart: the runtime adds the game's ports 1000 to 1006 to it. Without one the
 second copy finds the ports taken, and the game says that there is no network.
 `--online-loopback BASE,OTHER` sets the loopback address, this copy's base
 (`PORT_ONLINE_PORT_BASE`) and the other copies' (`PORT_ONLINE_LINK_BASES`). A
-base in use is refused before the run; if the ports cannot be bound after all,
-the report says that the run failed, and `run.py` exits with 1.
+busy port stops the run before the build. Choose a free range and change the base
+in **both** commands. For example, base 47300 needs UDP ports 48300 through 48306.
+If a port becomes unavailable after this check, the report says the run failed
+and `run.py` exits with 1.
 
 **Network port bases** that are spoken for (`PLAY_BASES` and `OTHER_BASES` in
 `harness/network.py`; the checks compare the two lists and this table):
@@ -84,8 +86,18 @@ Two settings of other folders matter for a long run (`--env`):
   saves, and the difficulty the game played;
 - the kept frames, and unless `--no-trace` every file the game opened.
 
-Map files are never named. They are map A, map B and so on, in the order that
-runs first open them; the key stays in `build/play/map-letters.tsv`. Beside
+If a level or a pack was refused, open `build/play/NAME/run.log`. Search for
+`port link: game data:` for a level file or `port runtime: map packs: fault:` for a pack.
+If the log only has the last part, look in `build/port/TAG/run-stderr.txt` before
+reusing the tag. Follow [the pack number](../../docs/map_packs.md) through the details.
+Keep these logs private. They can include local paths.
+
+To rebuild a finished run's report, use `python3 port/play/run.py --name NAME --report-only`.
+It needs `run.txt` in the run folder. If the build failed before play began, read
+`report.txt` or `link.out` there for the last lines from the build.
+
+The trace labels maps on `d:` as map A, map B and so on. The key stays in
+`build/play/map-letters.tsv`. A letter is independent of the file number within a pack. Beside
 the report lie `link.py`'s own files (`run.txt`, `progress.tsv`,
 `samples.tsv`, `scripts.tsv`, `watch.tsv`) and the driver's `drive.log`. In
 that log a line every half minute gives the tick, the place and the goal, and

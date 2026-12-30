@@ -5,8 +5,33 @@ How the runtime protects a save, when a full disk puts the old save at risk, and
 
 ## Saved games
 
-A save is a folder under `u:`. `savename.port` holds its display name. The save's main file holds a profile,
-a game type or a playlist. A profile's campaign is in a separate file, `auxilary.bin`.
+A save is a folder under `u:`. The main file holds a profile, a game type or a playlist.
+A profile's campaign goes in `auxilary.bin`. The [checkpoint files](files.md#console-paths) on `n:`
+serve only the loaded map.
+
+### Checking a copy
+
+Close the game and copy the whole save folder. Open the copy read-only in binary mode.
+Even [listing saves](../save_search.c) through the runtime can rename them or finish a delete.
+Leave files such as `profile.port-whole` and `profile.port-new-NUMBER` alone. Report any pending replacement.
+Keep the player's names and saved game data private.
+
+- [`savename.port`](../save_folders.c) holds the display name in UTF-16LE without a final zero or signature.
+  It can include a [translated type prefix](../../../src/saves/saved_game_file_names.cpp) such as `Profile: `.
+  Use the name inside the profile or variant for the player's own text.
+- For a profile, variant or saved campaign, read the [expected record length](../../../docs/notes/saving_and_checkpoints.md#reading-a-save)
+  and the next 20 bytes. Reject a short read. The [game](../../../src/saves/saved_game_file_tasks.cpp)
+  ignores any later bytes. [Recovery](../save_signatures.c) checks the last 20 bytes instead.
+- To check a port file, compare those 20 bytes after the record with the SHA-1 digest of the ASCII text
+  `port save signature`, one zero byte ending the text, one zero byte for the flag, then the whole record.
+  Even to show just the difficulty, check the campaign header **and** body.
+  This check belongs to the port. The console can tie a save to one console with the non-roamable flag.
+  The port keeps the flag in the calculation without tying a save to a device.
+- Neither `has_saved_campaign` (bit 1 at offset 4 in `profile`) nor the length of `auxilary.bin` proves a save succeeded.
+  [Reserving space](../../../src/saves/game_state_profile_file.cpp) can leave a full-length file with a blank signature.
+  Report a failed check. Never try to fix the player's file.
+
+### How the port protects a save
 
 A new save takes the first free number from `00000001` up, written as eight uppercase hex digits.
 When a search first finds a signed save in a Windows copy folder such as `00000001 - Copy`, it tries to move
@@ -28,7 +53,7 @@ A search sorts saves by folder name, byte by byte, so the profiles appear in the
   signature keeps its place if its timestamp is later than the replacement's.
 - **A disk removed during a save.** When the player quits a solo campaign, the game tries once to save and goes
   on to the menus even if the write fails. The runtime keeps a copy of the new file in memory until close,
-  unless the file exceeds 4 MB or there is too little memory. If the disk with the
+  unless the file exceeds 4 MiB or there is too little memory. If the disk with the
   [working copies of the maps](files.md#when-a-drive-fails) is also missing, the game waits for it.
   When the disk returns the runtime writes the save again from memory. It makes up to five attempts if the disk
   keeps going away (`port_save_written_again` in `save_lost_disk.c`).
@@ -90,8 +115,8 @@ A search sorts saves by folder name, byte by byte, so the profiles appear in the
   (`saved_game_refresh_profile_index`). A new save never gets the folder number of one that went, because the game may
   still write there.
 - **The name inside a save's file.** The game shows and saves a profile or a game type under the name in its own file.
-  Where that is not the name beside it, the next write is a new name for the save, and when that name is taken the game
-  deletes the save that has it. The runtime therefore puts a number in both places. If the names differ at
+  If the two names differ, the game treats the next write as a rename. When the name is taken, the game
+  asks to delete the save that has it. The runtime therefore puts a number in both places. If the names differ at
   startup, it uses the name in `savename.port` to correct the main file.
 
   `port_save_name_change` writes both new files before replacing either old one. It replaces the main file first.
@@ -104,7 +129,7 @@ A search sorts saves by folder name, byte by byte, so the profiles appear in the
   to keep about 4 MB in `u:\port~saves.room` for a campaign or a replacement of an existing nonempty file.
   It avoids taking free space below the 4.6 MB the game checks for at sign-in. After using the reserve it tries
   to make it again.
-  If there is no room for a separate file, the runtime may overwrite the old one. For files up to 4 MB
+  If there is no room for a separate file, the runtime may overwrite the old one. For files up to 4 MiB
   `port_save_gather` tries to collect the changes in memory and write them at close. If it cannot, writes go
   straight to the file. An interruption during an overwrite can damage the old save.
 - **One call at a time.** `port_save_begin` in `save_folders.c` serializes creates, deletes and searches with a
@@ -118,9 +143,6 @@ A search sorts saves by folder name, byte by byte, so the profiles appear in the
   the runtime removes abandoned save folders that hold only a name, a picture and empty or zero-filled files.
   Such a folder may also hold a copy of another save's campaign, left by a rename, but only beside an empty or
   zero-filled file.
-- **Signatures.** `save_signatures.c` takes the SHA-1 digest of a fixed prefix, the game's non-roamable flag
-  and the data. On the console the flag ties a save to one console. The port includes the flag as a byte
-  without tying the save to a PC.
 
 A missing or empty `savename.port` keeps a save out of the list. Its files stay. A nonempty name the game does
 not recognize can still reach the game, which calls the save damaged and offers to delete it.

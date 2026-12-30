@@ -211,6 +211,12 @@ static void *PORT_SYSTEM_CALL my_cursor(void *instance, const char *name)
 {
 	return NULL;
 }
+static void *PORT_SYSTEM_CALL my_icon(void *instance, const char *name)
+{
+	(void)instance;
+	(void)name;
+	return NULL;
+}
 static void *PORT_SYSTEM_CALL my_desktop(void)
 {
 	return (void *)(uintptr_t)2;

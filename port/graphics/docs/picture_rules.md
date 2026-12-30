@@ -74,8 +74,30 @@ divided by the allowed number of reads, whichever is greater (`port_spread_of`).
 final one. Constants come from the program's own record or from render states set after
 it, and the later wins; the game uses both ways.
 
-**Points and lines** become two triangles each, never culled. **The two sides of a
-triangle** may have colors of their own, as the game's plants do.
+**Points and lines** normally become two triangles each and skip face culling.
+The two sides of a triangle may have colors of their own, as the game's plants do.
+
+## A wireframe of the level
+
+The port assumes solid fill. [passed_test.cpp](../passed_test.cpp) checks that it ignores a
+request for wireframe. For a scratch build, send lines from
+[render_queue.cpp](../../../src/rendering/render_queue.cpp) instead.
+
+1. In `visible_part_draw_record`, pass `entry->tag == NONE` to `geometry_part_draw_triangles`
+   as an extra flag. [`visible_entry_geometry`](../../../include/rendering/visible_geometry_frustums.h)
+   uses this test to distinguish level clusters and instances from object models.
+2. For level parts only, convert each run just before the indexed draw call.
+   Keep the visibility mask and start each strip afresh where the game does.
+   Take three indices at a time for a list. For a strip, slide forward one index at a time.
+   Skip triples with repeated indices.
+3. For each triangle `a b c`, send `a b b c c a` as six indices of a list of lines.
+   [`port_line_triangles`](../graphics_triangles.c) expands the edges for both paths.
+   This shows the mesh, including shared edges and diagonals. Without filled faces,
+   edges behind a wall can show through.
+
+In a copy of [`draw_two_streams`](../draw_test.cpp), apply the same conversion to the two triangles
+of the rectangle. Look for four sides and one diagonal. The rest of the rectangle keeps the clear color,
+so the test's usual check for a filled rectangle will fail.
 
 ## The stipple pattern: which bit goes with which pixel
 
@@ -112,14 +134,15 @@ Both paths follow the same choice.
   rectangle with ends square to the line. Let `long` and `short` be the larger
   and smaller of the horizontal and vertical distances between the ends.
   The rectangle's width is the requested width times `(long + short / 2) / length`,
-  where `length` is the distance along the line (a width finer than an eighth of
-  a pixel is kept as it is). A pixel center on the right edge counts and one on
-  the left does not. The top edge counts as usual. This matches public pictures
+  where `length` is the distance along the line. The device uses a width of one pixel
+  for NaN, zero, negative widths and widths of 4,096 pixels or more.
+  A pixel center on the right edge counts and one on the left does not. The top edge counts as usual. This matches public pictures
   of the console's lines but for one or two pixels in a thousand.
-- A point is a square at most 63.875 pixels wide. For a square wider than one
+- A point with a nonpositive size or NaN disappears. Otherwise it is a square at most
+  63.875 pixels wide. For a square wider than one
   pixel, a pixel center on any edge counts. Otherwise only the top and left
   edges count (`port_point_triangles`), as on the console.
-- A color byte exactly half-way between two goes to the lower.
+- A color halfway between two byte values rounds down.
 - The depth offset is the offset plus the slope times the depth's largest
   change across a pixel, in steps of the depth word; on w the offset alone.
 - `shadow_map_states_begin` sets the multisample mode to 2 (four samples per

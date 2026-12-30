@@ -56,7 +56,7 @@ def test_retype_changes_one_declaration():
     assert re.match(r'\n\tbyte c;', mutations.mut_retype('\n\tchar c;\n', rng()))
 
 
-def test_introduce_and_inline_temp_roundtrip():
+def test_introduce_and_inline_temp():
     """Check extraction and inlining on separate examples, including a temporary that is reassigned."""
     src = '\n\tlong r = (a + b) & ~3;\n\treturn r;\n'
     out = mutations.mut_introduce_temp(src, rng())
@@ -135,22 +135,22 @@ def test_bool_flag_both_ways():
 
 def test_or_split_both_ways():
     src = '\n\tif (a || b) {\n\t\tf();\n\t}\n'
-    out = mutations.mut_or_split(src, rng())
+    out = mutations.mut_logical_if(src, rng())
     assert out == '\n\tif (a) {\n\t\tf();\n\t} else if (b) {\n\t\tf();\n\t}\n'
-    assert mutations.mut_or_split(out, rng()) == src
-    kept = mutations.mut_or_split('\n\tif (a || b) {\n\t\tf();\n\t} else {\n\t\tg();\n\t}\n', rng())
+    assert mutations.mut_logical_if(out, rng()) == src
+    kept = mutations.mut_logical_if('\n\tif (a || b) {\n\t\tf();\n\t} else {\n\t\tg();\n\t}\n', rng())
     assert kept.endswith('} else if (b) {\n\t\tf();\n\t} else {\n\t\tg();\n\t}\n')
-    assert mutations.mut_or_split('\n\tif (a || b) {\n\t\tstatic long n;\n\t}\n', rng()) is None  # a copy would be a new n
+    assert mutations.mut_logical_if('\n\tif (a || b) {\n\t\tstatic long n;\n\t}\n', rng()) is None  # a copy would be a new n
 
 
 def test_and_split_both_ways():
     src = '\n\tif (a && b) {\n\t\tf();\n\t}\n'
-    out = mutations.mut_or_split(src, rng())
+    out = mutations.mut_logical_if(src, rng())
     assert out == '\n\tif (a) {\n\t\tif (b) {\n\t\t\tf();\n\t\t}\n\t}\n'
-    assert mutations.mut_or_split(out, rng()) == src
-    assert mutations.mut_or_split('\n\tif (a && b) {\n\t\tf();\n\t} else {\n\t\tg();\n\t}\n', rng()) is None
+    assert mutations.mut_logical_if(out, rng()) == src
+    assert mutations.mut_logical_if('\n\tif (a && b) {\n\t\tf();\n\t} else {\n\t\tg();\n\t}\n', rng()) is None
     nested_else = '\n\tif (a) {\n\t\tif (b) {\n\t\t\tf();\n\t\t} else {\n\t\t\tg();\n\t\t}\n\t}\n'
-    assert mutations.mut_or_split(nested_else, rng()) is None
+    assert mutations.mut_logical_if(nested_else, rng()) is None
 
 
 def test_ternary_both_ways():
@@ -204,13 +204,13 @@ def test_swap_args_trades_two_arguments():
 
 def test_volatile_forms_both_ways():
     """Toggle volatile on individual loads and stores, then on the type a pointer points to."""
-    read = mutations.mut_volatile_read
-    assert read('\n\tlong x = p->f;\n', rng()) == '\n\tlong x = *(volatile long *)&p->f;\n'
-    assert read('\n\tlong x = *(volatile long *)&p->f;\n', rng()) == '\n\tlong x = p->f;\n'
-    assert read('\n\treal v = g_4cf478;\n', rng()) == '\n\treal v = *(volatile real *)&g_4cf478;\n'
-    assert read('\n\te->pending = true;\n', rng()) == '\n\t*(volatile bool *)&e->pending = true;\n'
-    assert read('\n\t*(volatile bool *)&e->pending = true;\n', rng()) == '\n\te->pending = true;\n'
-    assert read('\n\tlong x = f(p);\n', rng()) is None
+    access = mutations.mut_volatile_access
+    assert access('\n\tlong x = p->f;\n', rng()) == '\n\tlong x = *(volatile long *)&p->f;\n'
+    assert access('\n\tlong x = *(volatile long *)&p->f;\n', rng()) == '\n\tlong x = p->f;\n'
+    assert access('\n\treal v = g_4cf478;\n', rng()) == '\n\treal v = *(volatile real *)&g_4cf478;\n'
+    assert access('\n\te->pending = true;\n', rng()) == '\n\t*(volatile bool *)&e->pending = true;\n'
+    assert access('\n\t*(volatile bool *)&e->pending = true;\n', rng()) == '\n\te->pending = true;\n'
+    assert access('\n\tlong x = f(p);\n', rng()) is None
     pointer = mutations.mut_volatile_pointer
     assert pointer('\n\ts_slot *h = g[type];\n', rng()) == '\n\ts_slot volatile *h = g[type];\n'
     assert pointer('\n\ts_slot volatile *h = g[type];\n', rng()) == '\n\ts_slot *h = g[type];\n'
@@ -230,7 +230,10 @@ IDIOMS = '''
 
 
 def test_idiom_mutations_keep_the_body_balanced():
-    """Sample 200 seeds and require more than 20 distinct rewrites to exercise a variety of edits."""
+    """Check that mutate's default untyped edits on IDIOMS keep brace and parenthesis counts balanced.
+
+    Sample 200 seeds and require more than 20 distinct rewrites.
+    """
     seen = set()
     for seed in range(200):
         out = typed_mutations.mutate(IDIOMS, random.Random(seed))

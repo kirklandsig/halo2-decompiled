@@ -10,6 +10,8 @@
    failures. mode_frame_file shows a frame from the graphics device.
    mode_identical prints picture checksums for comparing two builds. */
 
+#include "window_test_clock.h"
+
 #include <string.h>
 
 extern "C" {
@@ -630,12 +632,11 @@ static void present_noise(unsigned int width, unsigned int height, unsigned int 
    indefinitely for -1. It adds *with to the window flags and clears *without.
 
    The window gives the renderer up after three seconds of failures with the
-   focus. Each frame counts for at most 0.1 seconds, so this takes at least
-   30 frames. At 50 ms between attempts expect about 60 frames. The
-   check allows 20 to 399 to catch an early fallback or a renderer that
-   never gives up without depending on exact scheduling. */
+   focus. The first failure starts the interval. Sixty more at 50 ms
+   reach three seconds. Allow one extra frame for rounding. */
 static void mode_lost()
 {
+	window_test_clock_start();
 	struct port_window_status status;
 	int *lost, *failed;
 	unsigned int *without, *with;
@@ -668,7 +669,7 @@ static void mode_lost()
 	for (int i = 0; i < 80; i++)
 	{
 		present(320, 240, 9);
-		host_usleep(50000);
+		window_test_advance(50000);
 	}
 	TEST_CHECK("lost", "lost for four seconds behind a locked screen: it is kept", port_window_library_renderer() != 0);
 	*lost = 0;
@@ -679,14 +680,14 @@ static void mode_lost()
 	*with = PORT_LIBRARY_INPUT_FOCUS;
 	*lost = -1;
 	int frames = 0;
-	for (shown = 0; !shown && frames < 400; frames++)
+	for (shown = 0; !shown && frames < 62; frames++)
 	{
 		shown = present(320, 240, 11);
-		host_usleep(50000);
+		window_test_advance(50000);
 	}
 	printf("NOTE lost: given up after %d frames 50 ms apart\n", frames);
 	TEST_CHECK("lost", "one that fails for three seconds in front of the player is given up, and the surface draws",
-		shown == 1 && frames >= 20 && frames < 400 && port_window_library_renderer() == 0 &&
+		shown == 1 && (frames == 61 || frames == 62) && port_window_library_renderer() == 0 &&
 		shown_right(320, 240, 320 * 4, false));
 }
 

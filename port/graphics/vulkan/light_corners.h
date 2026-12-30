@@ -52,6 +52,9 @@ static inline __m128 port_vk_light_depths(struct port_pixel_state const *pixel, 
 		port_vk_corner_z_plane(from, pixel, plane);
 		float const offset = plane[0] - _mm_cvtss_f32(from->z);
 		z = _mm_mul_ps(_mm_add_ps(from->z, _mm_set1_ps(offset)), _mm_set1_ps(PORT_DEPTH_STEP));
+		/* A 24-bit image needs word / 16777215 even when the card tests z directly. */
+		if (!port_vk_depth_float)
+			z = _mm_add_ps(z, _mm_mul_ps(z, _mm_set1_ps(PORT_DEPTH_REST)));
 	}
 	return port_vk_clamps ? z : _mm_min_ps(_mm_max_ps(z, _mm_setzero_ps()), one);
 }

@@ -3,6 +3,8 @@
 Run pytest tests/test_signature_scan.py. The samples exercise register
 reads, stack cleanup and instructions that discard an incoming value.
 """
+from types import SimpleNamespace
+
 from capstone import CS_ARCH_X86, CS_MODE_32, Cs
 
 from matching import signature_scan
@@ -97,3 +99,14 @@ def test_total_adds_stack_words_and_register_arguments():
     assert signature_scan.total(8, ('eax',)) == 3
     assert signature_scan.describe(8, ('eax',)) == 'ret 0x8 regs eax'
     assert signature_scan.describe(0, ()) == 'ret 0x0 regs -'
+
+
+def test_all_shows_a_register_change_with_an_unchanged_stack_split(capsys):
+    marker = SimpleNamespace(retail=0x1000, path='f.cpp', name='f')
+    change = marker, {'owner': 'game'}, None, sig('8bc1c3'), sig('8bc2c3')  # mov eax, ecx or edx
+    signature_scan.print_differences([change], show_all=False)
+    assert '0 signature difference(s)' in capsys.readouterr().out
+    signature_scan.print_differences([change], show_all=True)
+    out = capsys.readouterr().out
+    assert 'same total' in out and 'split' not in out
+    assert 'regs ecx' in out and 'regs edx' in out

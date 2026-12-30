@@ -1,7 +1,8 @@
-"""Test game_build's linker diagnostics and handling of failed SDK commands.
+"""Test game_build's linker diagnostics, failed SDK commands and stub coverage.
 
-Run pytest tests/test_game_build.py. The tests replace sdk_tools.run_once
-so they can check failures and timeouts without running the linker.
+Run pytest tests/test_game_build.py. The command tests replace sdk_tools.run_once
+to simulate failures and timeouts. The last test checks the game's sources for
+a PORT_ONLY definition matching each CONSOLE_ONLY definition in src/stubs.
 """
 import re
 import subprocess
@@ -58,8 +59,11 @@ def test_tool_propagates_timeout_without_retrying(tmp_path, monkeypatch):
 
 
 def test_the_whole_game_build_finds_what_the_stand_ins_hide_from_it():
-    """The whole-game build defines GAME_BUILD, so it skips CONSOLE_ONLY in src/stubs. The game's own source has to
-    define such a value for it. Otherwise the link ends with an unresolved symbol, which no check of a function sees."""
+    """Check that each CONSOLE_ONLY definition in src/stubs has a PORT_ONLY definition in the game.
+
+    The whole-game build defines GAME_BUILD and skips the CONSOLE_ONLY definitions.
+    A missing replacement can leave an unresolved symbol even when individual functions match.
+    """
     source = Path(game_build.ROOT, 'src')
     hidden = [name for path in sorted(source.glob('stubs/*.cpp'))
               for name in re.findall(r'^CONSOLE_ONLY\([^=\n]*?(\w+)\s*=', path.read_text(encoding='utf-8'), re.M)]

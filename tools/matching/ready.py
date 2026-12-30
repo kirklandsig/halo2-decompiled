@@ -3,7 +3,12 @@
 Run python tools/matching/ready.py [N] [--claims FILE] [--owner third:physics_library].
 Print addresses, sizes, names and calls for up to N functions (default 20).
 Skip disabled drafts and, with --claims, addresses in the Active claims table.
-open_work.py also calls ready and filters the results by personal claims.
+
+Start with ready() for the work queue and main() for the command line.
+components() groups mutually recursive functions. To read the Active claims
+table from issue #9, start with claim_rows() for individual claims or
+parse_claims() for merged ranges. open_work.py uses claim_rows() to select
+personal claims and without_claims() to filter the queue.
 """
 import argparse
 import bisect
@@ -19,7 +24,10 @@ from inventory import read_rows
 from matching.drafts import disabled_addresses
 from xbe import FUNCTIONS_CSV
 
-DESCRIPTION = """Lists unwritten functions ready to decompile for the selected owner."""
+DESCRIPTION = """List unwritten functions ready to decompile, smallest first.
+Functions that call each other can be unfinished together. Outside that group,
+each known callee with the same owner must match retail or have source.
+Unknown addresses and calls to other owners' functions do not block the group."""
 
 _RANGE = re.compile(r'`(0x[0-9a-fA-F]+)`\s*[–—-]\s*`(0x[0-9a-fA-F]+)`')
 _SPAN_RANGE = re.compile(r'`(0x[0-9a-fA-F]+)\s*[–—-]\s*(0x[0-9a-fA-F]+)`')  # `0xa–0xb`
@@ -37,13 +45,12 @@ def components(graph):
     stack holds visited nodes that have yet to join a component. index gives
     discovery order and low tracks the earliest reachable discovery index
     through the search subtree and an edge back to the stack."""
-    index, low, on_stack, stack, out, counter = {}, {}, set(), [], [], [0]
+    index, low, on_stack, stack, out = {}, {}, set(), [], []
     for root in graph:
         if root in index:
             continue
         work = [(root, iter(graph.get(root, ())))]
-        index[root] = low[root] = counter[0]
-        counter[0] += 1
+        index[root] = low[root] = len(index)
         stack.append(root)
         on_stack.add(root)
         while work:
@@ -52,8 +59,7 @@ def components(graph):
                 if nxt not in graph:
                     continue
                 if nxt not in index:
-                    index[nxt] = low[nxt] = counter[0]
-                    counter[0] += 1
+                    index[nxt] = low[nxt] = len(index)
                     stack.append(nxt)
                     on_stack.add(nxt)
                     work.append((nxt, iter(graph.get(nxt, ()))))
@@ -233,8 +239,8 @@ def ready(rows, owner='game', disabled=()):
     for group in components(graph):
         if all(done(va) for va in group):
             continue
-        outside = set().union(*(calls(va) for va in group)) - group
-        if all(c not in rows or rows[c]['owner'] != owner or done(c) for c in outside):
+        outside = set().union(*(graph[va] for va in group)) - group
+        if all(done(c) for c in outside):
             result += [rows[va] for va in group if not done(va)]
     return sorted((r for r in result if int(r['va'], 16) not in disabled), key=_by_size)
 
@@ -245,7 +251,7 @@ def line(r):
 
 def main():
     ap = argparse.ArgumentParser(description=DESCRIPTION)
-    ap.add_argument('count', nargs='?', type=int, default=20)
+    ap.add_argument('count', nargs='?', type=int, default=20, help='maximum number to list (default: 20)')
     ap.add_argument('--claims', metavar='FILE',
                     help='markdown copy of the issue #9 Active claims table')
     ap.add_argument('--owner', default='game',

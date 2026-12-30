@@ -13,20 +13,13 @@ import pytest
 pytest.importorskip('unicorn')
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESP
 from test_solver_rows import HEAP, STOP, solver_images  # noqa: F401
-from test_constraint_families import address, put, words, execute, return_from_hook
+from test_constraint_families import address, member, put, words, execute, return_from_hook
 
 OBJECT, FACTORY = HEAP + 0x1000, HEAP + 0x2000
 A, B, WORLD, WORLD2 = HEAP + 0x3000, HEAP + 0x3200, HEAP + 0x4000, HEAP + 0x4200
 FIRST, SECOND = HEAP + 0x5000, HEAP + 0x5100
 ALLOCATOR, TABLE = HEAP + 0x6000, HEAP + 0x6100
 ALLOCATE, RELEASE = STOP + 0x100, STOP + 0x110
-
-
-def member(symbols, prefix):
-    """Return the unique address matching a prefix of an MSVC-decorated name."""
-    hits = {s.va for s in symbols.symbols if s.name.startswith(prefix)}
-    assert len(hits) == 1, (prefix, hits)
-    return hits.pop()
 
 
 def normalize_table(data, offset, original, symbols, class_name, retail_value):
@@ -143,6 +136,8 @@ def test_contact_teardown(solver_images, routine):
     constraint = OBJECT + (0x10 if is_manager else 0)
     for seed in range(96):
         data = bytearray(random.Random(seed + 2000).randbytes(65536))
+        # Set size_and_flags at +4 to the block size in bytes. Clear bit 15 to skip name lookup.
+        # Allocator vtable slot 5 (+0x14) is release_block.
         put(data, OBJECT + 4, 'H', 0x120 if is_manager else 0x110)
         put(data, OBJECT + 8, 'I', WORLD)
         put(data, ALLOCATOR, 'I', TABLE)
@@ -152,7 +147,7 @@ def test_contact_teardown(solver_images, routine):
         for i, offset in enumerate([0x20, 0x34, 0x90]):
             put(data, constraint + offset, 'III', HEAP + 0x8000 + 0x400 * i,
                 seed // 32, [0, 1, 5, 0x7fffffff][seed % 4] | (0x80000000 if seed & (1 << i) else 0))
-        flags = [0, 1, 2, 3][seed // 8 % 4]
+        flags = seed // 8 % 4
         results = []
         for uc, original in [(retail, True), (compiled, False)]:
             calls = []
@@ -205,6 +200,8 @@ def test_construct_destroy_roundtrip(solver_images):
     for seed in range(96):
         data = bytearray(random.Random(seed + 3000).randbytes(65536))
         first, second = [(0, 0), (A, 0), (0, B), (A, B), (A, A), (B, A)][seed % 6]
+        # Set size_and_flags for the manager (+4) and embedded constraint (+0x14),
+        # and initial reference counts at +6 on both entities.
         put(data, OBJECT + 4, 'H', 0x120)
         put(data, OBJECT + 0x14, 'H', 0x110)
         put(data, A + 6, 'H', 10 + seed)

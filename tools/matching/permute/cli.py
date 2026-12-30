@@ -1,4 +1,4 @@
-"""Source permuter: rewrites the body of a function marked "// @retail 0x<va>"
+"""Try different ways to write a marked function to match the retail bytes.
 
 Run python tools/matching/permute.py VA with optional search limits. Prints
 the best diff. Only --write and --write-only-match can update the source.
@@ -14,12 +14,12 @@ import check
 from inventory import read_rows
 from xbe import FUNCTIONS_CSV, ROOT
 
-from .batch import BATCH_AUDIT, check_mutations
+from .batch import BATCH_AUDIT, DEFAULT_CHECK_BATCH, check_mutations
 from .scoring import DEFAULT_TRIES, WORST
 from .search import run, run_fast
 
 
-def unmatched_callees(va, root=ROOT):
+def unmatched_callees(va):
     """The decompiled functions va calls (config/functions.csv) whose code does
     not match retail yet. Under LTCG the registers a call passes its arguments
     in follow the callee's code, so while such a callee's differ from retail's,
@@ -28,16 +28,19 @@ def unmatched_callees(va, root=ROOT):
     A recursive call to the function itself is not a blocker: once its own
     bytes match, its self-calls are already retail's."""
     rows = read_rows(FUNCTIONS_CSV)
-    decompiled = {m.retail for m in build.marked_sources(root)}
+    decompiled = {m.retail for m in build.marked_sources(ROOT)}
     calls = [int(c, 16) for c in rows.get(va, {}).get('calls', '').split()]
     return [c for c in calls if c != va and c in decompiled and rows.get(c, {}).get('status') != 'matched']
 
 
 def parser():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0],
+                                 epilog='A match scores zero. Count one point per flagged line, then add one per '
+                                        'four whole bytes of length difference. A difference with no flagged line '
+                                        'costs just one point.')
     ap.add_argument('address', help='retail address of a function marked // @retail in src/')
     ap.add_argument('--tries', type=int, default=None,
-                    help='default 200; with --fast and --time-limit, as many as the time allows')
+                    help=f'default {DEFAULT_TRIES}; with --fast and --time-limit, as many as the time allows')
     ap.add_argument('--seed', type=int, default=0)
     ap.add_argument('--time-limit', type=float, default=None, help='seconds')
     writes = ap.add_mutually_exclusive_group()
@@ -84,7 +87,7 @@ def parse_args():
     if args.allow_mismatch and not args.fast:
         ap.error('--allow-mismatch needs --fast')
     if args.batch is not None and (args.batch < 1 or not (args.fast or args.check_mutations)):
-        ap.error('--batch takes a positive count of variants, and needs --fast')
+        ap.error('--batch needs a positive count of variants and either --fast or --check-mutations')
     if not 0 <= args.audit <= 1:
         ap.error('--audit takes a share from 0 to 1')
     return args
@@ -151,8 +154,7 @@ def main():
     va = check.parse_addresses([args.address]).pop()
     context = tuple(check.parse_addresses(args.context))
     if args.check_mutations:
-        # Compile 64 copies at a time by default, as in batch.check_mutations.
-        results = check_mutations(va, seed=args.seed, k=args.batch or 64)
+        results = check_mutations(va, seed=args.seed, k=args.batch or DEFAULT_CHECK_BATCH)
         print_mutations(results)
         sys.exit(0)
     # Make progress visible during the search even when stdout goes to a file.

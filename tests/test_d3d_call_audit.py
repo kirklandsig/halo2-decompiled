@@ -1,6 +1,10 @@
+"""Test how d3d_call_audit flags suspect direct D3D8 calls in matched functions.
+
+Synthetic instructions, linker maps and fake images stand in for a full build.
+"""
 import pytest
 
-from d3d_call_audit import audit, unique_target
+from d3d_call_audit import MIN_FIXED, audit, unique_target
 from functions import body_calls
 from image_samples import FakeImage, call, image
 from standins import Marked
@@ -13,8 +17,12 @@ def test_trace_excludes_immediate_and_unreached_e8_bytes():
 
 
 def test_short_or_ambiguous_matches_have_no_identity():
+    assert MIN_FIXED == 32
     body = bytes(range(40))
-    assert unique_target(body, {1: (body, set(range(9)))}) is None
+    at_limit = set(range(len(body) - MIN_FIXED))
+    one_short = set(range(len(body) - (MIN_FIXED - 1)))
+    assert unique_target(body, {1: (body, one_short)}) is None
+    assert unique_target(body, {1: (body, at_limit)}) == 1
     assert unique_target(body, {1: (body, set()), 2: (body, {1, 2})}) is None
     assert unique_target(body, {1: (bytes([99]) + body[1:], {0})}) == 1
 

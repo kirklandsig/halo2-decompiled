@@ -46,27 +46,23 @@
 
 /* what the player reads of each fault, and what to do */
 static const char *const port_fault_words[] = {
-	[PACK_IS_TOO_DEEP] = "it lies too many folders deep. Move the folder that has " PORT_PATCH_NAME " straight into the folder "
-		"content.",
-	[PACK_IS_PACKED] = "it is still packed into one file, such as a ZIP. Unpack that file, so that " PORT_PATCH_NAME " and the maps "
-		"lie in this folder.",
-	[PACK_LACKS_LIST] = "there is no " PORT_PATCH_NAME " in it. Copy the pack again, with all its files, or take the folder out if it "
-		"is none.",
-	[PACK_IS_SHUT] = "a file of it may not be opened. Give your account the right to read it, or copy the pack again.",
-	[PACK_LIST_IS_BAD] = "its " PORT_PATCH_NAME " or " PORT_PATCHES_NAME " is damaged. Copy the pack again, with all its files.",
-	[PACK_LIST_IS_UNKNOWN] = "its " PORT_PATCH_NAME " or " PORT_PATCHES_NAME " is of a kind that this version of the game does not "
-		"know, and its maps do not say enough of themselves. Copying the pack again will hardly help. Take the pack out, and "
-		"please send a report: its numbers can help.",
-	[PACK_LACKS_MAP] = "the file of one of its maps is missing. Copy the pack again, with all its files.",
-	[PACK_MAP_IS_BAD] = "the file of one of its maps is not whole. Copy the pack again.",
-	[PACK_IS_OF_OTHER_VERSION] = "one of its maps is for another version of the game than your disc's, and no match on it can "
-		"begin. Take the pack out, or play its other maps.",
-	[PACK_IS_OF_OTHER_DISC] = "one of its maps goes with other shared map files than the ones in your maps folder, and no "
-		"match on it can begin. Take the pack out, or play its other maps.",
-	[PACK_MAP_IS_LEFT_OUT] = "one of its maps is not in the menu: no file of the pack says in a form that the port knows what "
-		"the menu has to show for it. Copying the pack again will hardly help. You can play its other maps. Please send a report: "
-		"its numbers can help.",
-	[PACK_HAS_NO_PLACE] = "the menu has no place left for all its maps. Take out a pack that you do not play."
+	[PACK_IS_TOO_DEEP] = "the pack is too many folders deep. Move the folder containing " PORT_PATCH_NAME " or "
+		PORT_PATCHES_NAME " directly into content.",
+	[PACK_IS_PACKED] = "the pack is still in an archive. Unpack it into its own folder under content.",
+	[PACK_LACKS_LIST] = "both map lists are missing. Copy the whole pack, including " PORT_PATCH_NAME " or "
+		PORT_PATCHES_NAME ", or move this folder out of content.",
+	[PACK_IS_SHUT] = "the game cannot read a file in this pack. Give your account permission to read the pack or copy it again.",
+	[PACK_LIST_IS_BAD] = "the map list is empty, incomplete or damaged. Copy the whole pack again.",
+	[PACK_LIST_IS_UNKNOWN] = "the game does not recognize the map list format. "
+		"Move the pack out of content and send a report.",
+	[PACK_LACKS_MAP] = "a map file listed in the pack is missing. Copy all the pack's map files into the folder with the list.",
+	[PACK_MAP_IS_BAD] = "a map file is incomplete or damaged. Copy the whole pack again.",
+	[PACK_IS_OF_OTHER_VERSION] = "a map needs a different version of the game. Choose another map or move the pack out of content.",
+	[PACK_IS_OF_OTHER_DISC] = "a map needs shared files that are missing, unreadable or from a different disc. "
+		"Choose another map or restore the shared files from your disc.",
+	[PACK_MAP_IS_LEFT_OUT] = "the game cannot read a map's menu entry from the list or the map file. "
+		"Choose another map and send a report.",
+	[PACK_HAS_NO_PLACE] = "the map menu is full. Move an unused pack out of content."
 };
 
 /* The game's search in its list for a map's number (level_find_multiplayer_map,
@@ -97,7 +93,9 @@ struct port_pack
 	int used;                        /* those of them whose map is in the folder */
 	int refused;                     /* the game is to say that something is wrong with it */
 	enum port_pack_fault list_fault; /* what is wrong with its lists. port_pack_judge uses it when the pack
-	                                   has no records but has patch.lvl, or has records but leaves a map out. */
+	                                   has no records or leaves a map out. */
+	const char *fault_list;          /* which list gave list_fault */
+	const char *unreadable_list;     /* PACK_IS_SHUT can also come from a map file */
 	enum port_pack_fault fault;
 };
 
@@ -170,18 +168,18 @@ const char *port_record_wrong(const unsigned char *record)
 	const unsigned long map = port_word_at(record + PATCH_MAP_ID);
 	int i;
 	if (!map || map > MAP_NUMBER_MOST)
-		return "the map has no number there";
+		return "the map number is missing or invalid";
 	if (record[PATCH_NAMES] < ' ' && !record[PATCH_NAMES + 1])
-		return "the map has no name there";
+		return "the map name is missing or invalid";
 	for (i = 0; i < PATCH_LANGUAGES; i++)
 		if (!port_text_ends(record + PATCH_NAMES + i * PATCH_NAME_BYTES, PATCH_NAME_BYTES) ||
 			!port_text_ends(record + PATCH_DESCRIPTIONS + i * PATCH_DESCRIPTION_BYTES, PATCH_DESCRIPTION_BYTES))
-			return "a name or a description there has no end";
+			return "a name or description has no end marker";
 	if (port_word_at(record + PATCH_FLAGS) > PATCH_HIDDEN)
-		return "the flags there are not the game's";
+		return "the game does not recognize the map flags";
 	for (i = PATCH_TEAMS; i < PATCH_PICTURE; i++)
 		if (record[i] > TEAMS)
-			return "a limit of teams there is above 8";
+			return "the team limit exceeds 8";
 	return NULL;
 }
 
@@ -256,7 +254,7 @@ static void port_package_fill(struct port_packs *found, struct port_pack *pack, 
 	found->hidden += package->hidden;
 	if (package->no_place)
 	{
-		LINE_ADD(line, " The menu has no place left for it.");
+		LINE_ADD(line, " The map menu is full.");
 		port_blame(&pack->fault, PACK_HAS_NO_PLACE);
 	}
 	else if (hidden)
@@ -264,7 +262,7 @@ static void port_package_fill(struct port_packs *found, struct port_pack *pack, 
 	else
 		LINE_ADD(line, " The menu lists it.");
 	if (record->fault != PACK_IS_GOOD)
-		LINE_ADD(line, " No match on it can begin.");
+		LINE_ADD(line, " You cannot start a match on this map.");
 }
 
 /* Give the game one package per map number. An earlier record with the
@@ -284,7 +282,7 @@ static void port_pack_give(struct port_packs *found, struct port_pack *pack, con
 	package = port_package_named(found, name, strlen(name));
 	if (package && (package->has_map || lacks_map))
 	{
-		LINE_ADD(line, " Left out: pack %d has the same map.", package->pack);
+		LINE_ADD(line, " Skipped duplicate map number already in pack %d.", package->pack);
 		return;
 	}
 	if (lacks_map && record->list->is_later)
@@ -295,7 +293,7 @@ static void port_pack_give(struct port_packs *found, struct port_pack *pack, con
 	}
 	if (package)
 	{
-		LINE_ADD(line, " It takes the place of pack %d, which has the same map without its file.", package->pack);
+		LINE_ADD(line, " Replaces the missing map in pack %d.", package->pack);
 		port_package_give_way(found, package, pack->folder);
 	}
 	else
@@ -330,29 +328,28 @@ static void port_list_no_record(struct port_packs *found, struct port_pack *pack
 	const unsigned char *bytes = list->bytes + at;
 	const long length = end - at;
 	struct port_line line = {"", 0};
-	LINE_ADD(&line, "pack %d, %sbyte %ld: %ld bytes are no record", found->packs, list->log_prefix, at, length);
+	LINE_ADD(&line, "pack %d, %s: skipped data outside standard records (byte %ld, %ld bytes).", found->packs,
+		list->log_prefix, at, length);
 	if (length > PATCH_MAP_PATH)
 	{
 		const int fits = length >= PATCH_BYTES;
 		const long summed = fits ? port_sum_reach(bytes, 0, length) : 0;
-		const long summed_behind = fits && !summed ? port_sum_reach(bytes, FILE_HEADER, length) : 0;
-		LINE_ADD(&line, ": type %lu, kind %lu, ", port_word_at(bytes), port_word_at(bytes + PATCH_KIND));
+		const long after_header = fits && !summed ? port_sum_reach(bytes, FILE_HEADER, length) : 0;
 		if (!fits)
-			LINE_ADD(&line, "too short");
-		else if (summed == PATCH_BYTES)
-			LINE_ADD(&line, "sum right");
-		else if (summed)
-			LINE_ADD(&line, "sum right for %ld bytes", summed);
-		else if (summed_behind)
-			LINE_ADD(&line, "sum right for %ld bytes behind the first %d", summed_behind, FILE_HEADER);
+			LINE_ADD(&line, " Too short for a record");
+		else if (!summed && !after_header)
+			LINE_ADD(&line, " No matching checksum");
 		else
-			LINE_ADD(&line, "sum wrong");
+			LINE_ADD(&line, " Checksum matches%s", after_header ? " without the header" : "");
+		LINE_ADD(&line, " (type %lu, kind %lu", port_word_at(bytes), port_word_at(bytes + PATCH_KIND));
+		if (summed || after_header)
+			LINE_ADD(&line, ", start byte %ld, length %ld bytes", at + (after_header ? FILE_HEADER : 0), summed + after_header);
+		LINE_ADD(&line, ").");
 		if (fits)
-			port_blame(&pack->list_fault, port_stretch_fault(bytes, summed + summed_behind));
+			port_blame(&pack->list_fault, port_stretch_fault(bytes, summed + after_header));
 		else if (end == list->length && port_word_at(bytes) == PATCH_TYPE)
 			port_blame(&pack->list_fault, PACK_LIST_IS_BAD);
 	}
-	LINE_ADD(&line, ".");
 	port_line_end(&found->facts, &line);
 }
 
@@ -365,12 +362,16 @@ static enum port_pack_fault port_pack_map(struct port_packs *found, struct port_
 	port_map_file_name(record, name, sizeof(name));
 	if (!port_file_among(pack->files, pack->folder, name, path))
 	{
-		LINE_ADD(line, " Its file is not in the folder.");
+		LINE_ADD(line, " The listed map file is missing from this folder.");
 		return PACK_LACKS_MAP;
 	}
 	for (i = 0; i < pack->map_count; i++)
 		if (strcmp(pack->maps[i].name, strrchr(path, '/') + 1) == 0)
+		{
 			pack->maps[i].has_record = 1;
+			LINE_ADD(line, " Map file %d.", i + 1);
+			break;
+		}
 	return port_say_map(found, line, path);
 }
 
@@ -378,6 +379,7 @@ static enum port_pack_fault port_pack_map(struct port_packs *found, struct port_
 static void port_list_records(struct port_packs *found, struct port_pack *pack, const struct port_pack_list *list)
 {
 	long at = 0;
+	const enum port_pack_fault before = pack->list_fault;
 	while (at < list->length)
 	{
 		struct port_record record = {NULL, list, at, 0, PACK_IS_GOOD};
@@ -387,15 +389,17 @@ static void port_list_records(struct port_packs *found, struct port_pack *pack, 
 		if (record.start > at)
 			port_list_no_record(found, pack, list, at, record.start);
 		if (record.start == list->length)
-			return;
+			break;
 		record.bytes = list->bytes + record.start;
-		LINE_ADD(&line, "pack %d, %sbyte %ld: type %d, kind %d, sum right, map %lu.", found->packs, list->log_prefix, record.start,
-			PATCH_TYPE, PATCH_NEW_MAP, port_word_at(record.bytes + PATCH_MAP_ID));
+		LINE_ADD(&line, "pack %d, %s: valid record (byte %ld, type %d, kind %d, map %lu).", found->packs, list->log_prefix,
+			record.start, PATCH_TYPE, PATCH_NEW_MAP, port_word_at(record.bytes + PATCH_MAP_ID));
 		record.fault = port_pack_map(found, pack, record.bytes, &line);
 		port_pack_give(found, pack, &record, &line);
 		port_line_end(&found->facts, &line);
 		at = record.start + PATCH_BYTES;
 	}
+	if (pack->list_fault != before)
+		pack->fault_list = list->log_prefix;
 }
 
 /* ---- records that the port makes ---- */
@@ -410,33 +414,31 @@ static int port_pack_record(const struct port_pack *pack, const struct port_pack
 	if (!wrong)
 	{
 		const long same = port_entry_same(patch_v3, &pack->maps[map_index], bytes);
-		LINE_ADD(line, " What it says of itself makes the record of map %lu.", port_word_at(bytes + PATCH_MAP_ID));
+		LINE_ADD(line, " Used the map file for the menu entry (map %lu).", port_word_at(bytes + PATCH_MAP_ID));
 		if (same >= 0)
-			LINE_ADD(line, " From its name on, %ld of %d bytes are the same in " PORT_PATCHES_NAME ".", same,
+			LINE_ADD(line, " Compared menu data with " PORT_PATCHES_NAME " (%ld of %d bytes match from the start).", same,
 				PATCH_BYTES - PATCH_NAMES);
 		return 1;
 	}
-	LINE_ADD(line, " What it says of itself makes no record: %s.", wrong);
+	LINE_ADD(line, " Cannot use the map file for the menu entry because %s.", wrong);
 	if (!may_use_entry)
 		return 0;
 	wrong = port_record_of_entry(patch_v3, pack->maps, pack->map_count, map_index, bytes);
 	if (wrong)
-		LINE_ADD(line, " Nor does " PORT_PATCHES_NAME ": %s.", wrong);
+		LINE_ADD(line, " Cannot use " PORT_PATCHES_NAME ": %s.", wrong);
 	else
-		LINE_ADD(line, " Its part of " PORT_PATCHES_NAME " makes that of map %lu.", port_word_at(bytes + PATCH_MAP_ID));
+		LINE_ADD(line, " Used " PORT_PATCHES_NAME " for the menu entry (map %lu).", port_word_at(bytes + PATCH_MAP_ID));
 	return !wrong;
 }
 
-/* Makes the record of the pack's map file MAP_INDEX in BYTES (port_pack_record) and gives it to the game. A map that
-   fails
-   the file or header checks in port_say_map gets none. */
+/* Give the game a record for MAP_INDEX only if the map file passes port_say_map and we can build its menu entry. */
 static void port_pack_make_one(struct port_packs *found, struct port_pack *pack, const struct port_pack_list *patch_v3,
 	int may_use_entry, int map_index, unsigned char *bytes)
 {
 	struct port_record record = {bytes, patch_v3, 0, 1, PACK_MAP_IS_BAD};
 	struct port_line line = {"", 0};
 	char path[PORT_PATH_SIZE];
-	LINE_ADD(&line, "pack %d, map file %d: no record names it.", found->packs, map_index + 1);
+	LINE_ADD(&line, "pack %d, map file %d: no standard record lists this file.", found->packs, map_index + 1);
 	if (port_join(path, pack->folder, pack->maps[map_index].name))
 		record.fault = port_say_map(found, &line, path);
 	port_blame(&pack->fault, record.fault);
@@ -469,7 +471,10 @@ static void port_pack_make(struct port_packs *found, struct port_pack *pack, con
 		for (i = 0; i < pack->map_count; i++)
 			pack->maps[i].number = port_join(path, pack->folder, pack->maps[i].name) ? port_map_number(path) : 0;
 		if (port_entries_find(found, patch_v3, pack->maps, pack->map_count))
-			port_blame(&pack->list_fault, PACK_LIST_IS_BAD);
+		{
+			pack->list_fault = PACK_LIST_IS_BAD;
+			pack->fault_list = PORT_PATCHES_NAME;
+		}
 	}
 	for (i = 0; i < pack->map_count; i++)
 		if (!pack->maps[i].has_record)
@@ -490,8 +495,8 @@ static void port_list_read(struct port_pack *pack, struct port_pack_list *list, 
 	size_t size = (size_t)PATCH_BYTES * records;
 	length = port_file_length(list->path);
 	size = length < size ? (size_t)length : size;
-	LINE_ADD(line, "%s has %llu bytes (%llu records and %llu bytes)", list->is_later ? PORT_PATCHES_NAME : PORT_PATCH_NAME, length,
-		length / PATCH_BYTES, length % PATCH_BYTES);
+	LINE_ADD(line, "%s has %llu bytes (space for %llu record%s and %llu extra bytes)", list->log_prefix, length,
+		length / PATCH_BYTES, length / PATCH_BYTES == 1 ? "" : "s", length % PATCH_BYTES);
 	list->length = -1;
 	list->bytes = (unsigned char *)malloc(size + 1);
 	if (list->bytes && port_disc_open(list->path, &file) == 0)
@@ -499,12 +504,14 @@ static void port_list_read(struct port_pack *pack, struct port_pack_list *list, 
 		const long got = port_disc_read(&file, 0, list->bytes, size);
 		list->length = got < 0 ? 0 : got;
 		port_disc_close(&file);
+		if (got == (long)size)
+			return;
+		LINE_ADD(line, " but the game could not read the requested data (%ld of %lu bytes)", list->length, (unsigned long)size);
 	}
-	if (list->length < 0)
-	{
-		LINE_ADD(line, " and cannot be opened");
-		port_blame(&pack->fault, PACK_IS_SHUT);
-	}
+	else
+		LINE_ADD(line, " and could not be opened");
+	pack->unreadable_list = list->log_prefix;
+	port_blame(&pack->fault, PACK_IS_SHUT);
 }
 
 /* fills in what is in the pack's folder: its lists' paths and its map files, by their names */
@@ -513,8 +520,6 @@ static void port_pack_begin(struct port_pack *pack, struct port_pack_list *patch
 	int i;
 	pack->has_patch = port_file_among(pack->files, pack->folder, PORT_PATCH_NAME, patch->path);
 	pack->has_patch_v3 = port_file_among(pack->files, pack->folder, PORT_PATCHES_NAME, patch_v3->path);
-	/* (the one list that a pack has goes without its name) */
-	patch->log_prefix = pack->has_patch_v3 ? PORT_PATCH_NAME ", " : "";
 	pack->map_names = port_maps_among(pack->files, pack->folder);
 	pack->maps = (struct port_pack_map *)calloc((size_t)pack->map_names.count + 1, sizeof(*pack->maps));
 	pack->map_count = pack->maps ? pack->map_names.count : 0;
@@ -525,10 +530,8 @@ static void port_pack_begin(struct port_pack *pack, struct port_pack_list *patch
 	}
 }
 
-/* Reads the list that the pack is to be read by, patch_v3.lvl if there is one, and logs which lists the folder
-   contains,
-   their sizes and the number of map files.
-   Of patch.lvl at most one record is read, from its start, just as the game does. */
+/* Read patch_v3.lvl first if present. For patch.lvl read at most one record, as the game does.
+   Log both lists' sizes and the number of map files. */
 static void port_pack_read(struct port_packs *found, struct port_pack *pack, struct port_pack_list *patch_v3,
 	struct port_pack_list *patch)
 {
@@ -539,7 +542,7 @@ static void port_pack_read(struct port_packs *found, struct port_pack *pack, str
 	{
 		port_list_read(pack, patch_v3, PATCH_MOST, &line);
 		if (pack->has_patch)
-			LINE_ADD(&line, ", " PORT_PATCH_NAME " has %llu", port_file_length(patch->path));
+			LINE_ADD(&line, ", " PORT_PATCH_NAME " has %llu bytes", port_file_length(patch->path));
 		else
 			LINE_ADD(&line, ", there is no " PORT_PATCH_NAME);
 	}
@@ -549,7 +552,7 @@ static void port_pack_read(struct port_packs *found, struct port_pack *pack, str
 		LINE_ADD(&line, ", there is no " PORT_PATCHES_NAME);
 	}
 	else
-		LINE_ADD(&line, "there is no " PORT_PATCH_NAME " and no " PORT_PATCHES_NAME " in it");
+		LINE_ADD(&line, "no " PORT_PATCH_NAME " or " PORT_PATCHES_NAME " found");
 	port_shown(pack->folder, shown, sizeof(shown));
 	LINE_ADD(&line, "; %d map file%s. The folder: %s", pack->map_count, port_plural(pack->map_count), shown);
 	port_line_end(&found->facts, &line);
@@ -559,15 +562,14 @@ static void port_pack_read(struct port_packs *found, struct port_pack *pack, str
 static void port_pack_fall_back(struct port_packs *found, struct port_pack *pack, struct port_pack_list *patch)
 {
 	struct port_line line = {"", 0};
-	LINE_ADD(&line, "pack %d: " PORT_PATCHES_NAME " gives no map that can be used: ", found->packs);
+	LINE_ADD(&line, "pack %d: no usable map record in " PORT_PATCHES_NAME ". Checking the other list. ", found->packs);
 	port_list_read(pack, patch, 1, &line);
 	LINE_ADD(&line, ".");
 	port_line_end(&found->facts, &line);
 	port_list_records(found, pack, patch);
 }
 
-/* Decides what the player hears of the pack once all is tried. With no records, a missing patch.lvl takes
-   precedence over a list fault. With some records, the list fault matters if a map has no record.
+/* Either list can supply a record on its own. With some records, the list fault matters if a map has no record.
    REFUSED makes the game's menu report the pack. It is set here if the pack gave no record, or if a list is
    damaged and a map has no record for it. */
 static void port_pack_judge(struct port_packs *found, struct port_pack *pack)
@@ -579,12 +581,15 @@ static void port_pack_judge(struct port_packs *found, struct port_pack *pack)
 	if (!pack->records)
 	{
 		pack->refused = 1;
-		port_blame(&pack->fault, !pack->has_patch ? PACK_LACKS_LIST : pack->list_fault == PACK_IS_GOOD ? PACK_LIST_IS_BAD :
-			pack->list_fault);
+		if (!pack->has_patch && !pack->has_patch_v3)
+			port_blame(&pack->fault, PACK_LACKS_LIST);
+		else
+			port_blame(&pack->fault, pack->list_fault == PACK_IS_GOOD ? PACK_LIST_IS_BAD : pack->list_fault);
 	}
 	else if (left && pack->list_fault == PACK_IS_GOOD)
 	{
-		LINE_ADD(&line, "pack %d: no record names %d of its map files.", found->packs, left);
+		LINE_ADD(&line, "pack %d: the list omits some map files. Check that all files belong to this pack (%d omitted).",
+			found->packs, left);
 		port_line_end(&found->facts, &line);
 	}
 	else if (left && pack->list_fault == PACK_LIST_IS_BAD)
@@ -603,14 +608,20 @@ static void port_pack_say_fault(struct port_packs *found, const struct port_pack
 	char shown[PORT_PATH_SIZE];
 	struct port_line line = {"", 0};
 	port_shown(pack->folder, shown, sizeof(shown));
-	LINE_ADD(&line, "fault: pack %d: %s The folder: %s", found->packs, port_fault_words[pack->fault], shown);
+	LINE_ADD(&line, "fault: pack %d: ", found->packs);
+	if (pack->fault == PACK_IS_SHUT && pack->unreadable_list)
+		LINE_ADD(&line, "%s: ", pack->unreadable_list);
+	else if (pack->fault == PACK_LIST_IS_BAD || pack->fault == PACK_LIST_IS_UNKNOWN)
+		LINE_ADD(&line, "%s: ", pack->fault_list ? pack->fault_list : PORT_PATCH_NAME);
+	LINE_ADD(&line, "%s The folder: %s", port_fault_words[pack->fault], shown);
 	port_line_end(&found->faults, &line);
 }
 
 void port_pack_look(struct port_packs *found, const char *folder, const struct port_names *files, enum port_pack_fault fault)
 {
 	struct port_pack pack = {.folder = folder, .files = files, .list_fault = PACK_IS_GOOD, .fault = fault};
-	struct port_pack_list patch_v3 = {"", NULL, 0, 1, ""}, patch = {"", NULL, 0, 0, ""};
+	struct port_pack_list patch_v3 = {.is_later = 1, .log_prefix = PORT_PATCHES_NAME};
+	struct port_pack_list patch = {.log_prefix = PORT_PATCH_NAME};
 	char name[16];
 	found->packs++;
 	port_pack_begin(&pack, &patch_v3, &patch);
@@ -621,7 +632,10 @@ void port_pack_look(struct port_packs *found, const char *folder, const struct p
 		const int patch_v3_records = pack.records;
 		enum port_pack_fault patch_v3_fault;
 		if (!patch_v3_records && pack.list_fault == PACK_IS_GOOD)
-			pack.list_fault = PACK_LIST_IS_BAD; /* (the scan gets less than a record's worth of data) */
+		{
+			pack.list_fault = PACK_LIST_IS_BAD; /* too little data for a record */
+			pack.fault_list = PORT_PATCHES_NAME;
+		}
 		patch_v3_fault = pack.list_fault;
 		if (!pack.used && pack.has_patch)
 			port_pack_fall_back(found, &pack, &patch);

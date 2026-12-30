@@ -2,6 +2,19 @@
 
 ## Where to start
 
+To see how the pieces fit, follow [one frame from input to the picture](../src/main/README.md).
+A frame is one pass through the main loop. A tick is one step of the game world.
+Read [`main_loop_run_frame`](../src/main/main_loop_frame.cpp) down to `game_loop_run_ticks`.
+Switch to [game_loop.cpp](../src/main/game_loop.cpp) for the tick, then return to the frame for the camera and drawing.
+
+For a particular rule, start with [a question about play](../src/README.md#you-want-to-know-how-) or
+[a word you know from the game](README.md#where-do-i-find-). Open the linked file
+and search for the function name. If you land on a declaration, keep going to the body.
+
+For example, a thrown grenade is a projectile. In [projectiles.cpp](../src/weapons/projectiles.cpp),
+look for `projectile_resolve_collision(`. You pass a declaration and a call during flight.
+In the definition, follow `_response_attach` to see [how a grenade sticks](../src/weapons/README.md#how-does-a-grenade-stick).
+
 `src/` holds the game's code, and `include/` the declarations that several files share,
 including records (structs and classes that group related fields). Both are divided into
 the same folders by subject: `src/weapons/projectiles.cpp` has its header at
@@ -54,8 +67,6 @@ name, with file and line:
 rg -n '^\S.*grenade\w*\(' src/
 ```
 
-The [index by word](README.md#where-do-i-find-) has the most common questions.
-
 To find a function by its retail address, run
 `rg -i '@retail\s+0x0*163ba0\b' src/` from the repository root. Replace `163ba0`
 with the address in hex. The `0*` allows for leading zeroes. This example finds
@@ -106,10 +117,23 @@ use a short "view" of a larger record that names only the members it needs.
 Both use `CHECK_LAYOUT`, which stops compilation if its condition is false.
 A union gives the same bytes more than one meaning.
 
+### Indices and pools
+
+A *datum* is one record. A [record pool](../src/base/README.md#how-it-works) has a fixed number of slots.
+In a datum index the low 16 bits select a slot. The high 16 bits hold a *salt*, a number that changes
+as the pool hands out slots. [`record_pool_lookup`](../src/base/record_pool.cpp) rejects an old index
+if the salt no longer matches. `NONE` means no record.
+
+For example, an [object index](../src/memory/README.md#where-an-object-fits) selects a header.
+The header stays put while the object lives, even when its data moves.
+
 ### Tags
 
 A tag is a record of game data in a map. Its [table entry](../include/maps/cache_tag_instances.h)
 gives its address and a [group code](../include/maps/tag_groups.h) that tells you which layout to use.
+For example, the code tells you [when a hit resets the shield wait](notes/damage_and_shields.md#how-a-shield-fills-up-again).
+The tag supplies the number of seconds. The maps are separate from the source.
+
 Look under the subject in `include/`. For a weapon (`weap`), follow the `magazines`, `triggers` and
 `barrels` pointers in [`s_weapon_definition`](../include/weapons/weapon_definition.h) to their definitions
 in the same header.

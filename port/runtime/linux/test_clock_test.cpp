@@ -2,6 +2,7 @@
    clang++ -O1 -fms-extensions port/runtime/linux/test_clock_test.cpp -o build/test_clock_test && build/test_clock_test */
 #include <assert.h>
 #include <stddef.h>
+#include <stdio.h>
 
 static int failures;
 #define TEST_CHECK(call, what, condition) ((void)(failures += !(condition)))

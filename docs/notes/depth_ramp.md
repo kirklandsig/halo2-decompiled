@@ -1,9 +1,18 @@
 # Depth fading
 
-`depth_ramp_set_pixel_shader` maps scene depth from `low` to `high` onto a fade from
-zero to one. Both distances start in world units. The function divides them by the
-camera's far distance. The mode limits the slope of the fade and selects which
-adjustments are available.
+## Where fog comes from
+
+In a scratch copy of [`render_player_view`](../../src/rendering/fullscreen_passes.cpp), change the last argument
+of [`fog_state_compute_for_view`](../../src/rendering/fog_view_state.cpp) to `false`. This keeps the sky choice
+and skips fog layers, planes, sheets and the fog limit on viewing distance. It also clears the flag
+that can hide water. Weather adds separate fog banks.
+In [`weather_update_and_render`](../../src/rendering/render_lights_shadows_sky.cpp), skip only the
+`weather_layer_draw` loop. Keep the updates and the particle draws.
+
+## How the fade works
+
+`depth_ramp_set_pixel_shader` maps scene depth from `low` to `high` onto a fade from zero to one.
+It divides both distances in world units by the camera's far distance. The mode sets the limits.
 
 | Mode | Use | Maximum slope | Small range scaling | Negative start offset |
 | --- | --- | --- | --- | --- |
@@ -12,10 +21,9 @@ adjustments are available.
 | 2 | Fog sheets | 128 | Yes | No |
 | 3 | Weather | 128 | No | No |
 
-When permitted, an upper endpoint at or below 1/256 makes both endpoints scale up by 256. The
-function rounds each down to a multiple of 1/65536. A positive span can disappear at this step.
-The upper endpoint must still exceed the lower one. The function then calculates
-the slope as `1 / (high - low)` using the rounded endpoints.
+In modes 0 and 2, if `high` is at most 1/256, multiply both endpoints by 256.
+Round both down to multiples of 1/65536. If `high` no longer exceeds `low`, the function fails.
+Otherwise the slope is `1 / (high - low)`.
 
 If the slope exceeds the limit after scaling up by 256, the function fails. For an
 unscaled range that is too narrow, it widens the range to give the maximum slope.

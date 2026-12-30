@@ -7,9 +7,8 @@
    The device belongs to one thread at a time. It is the game's thread's, as without this setting, until
    the first clear of a picture is done. From the next queued call on it is the second thread's: the game's
    thread queues its calls. It still manages the push buffer and can read some completed visibility tests.
-   A question that only the device can answer,
-   and the picture's end, wait until every queued call has run; then the device is the game's thread's
-   again (port_calls_finish). */
+   Swap closes the queue to new draws but leaves the device with the reader through the next tick.
+   The first call needing the device back waits for the swap too (port_calls_finish). */
 #ifndef PORT_GRAPHICS_SECOND_H
 #define PORT_GRAPHICS_SECOND_H
 
@@ -49,6 +48,18 @@ void port_second_wait(void);
 void port_second_end(void);
 /* whether the caller is the second thread */
 int port_second_here(void);
+
+/* The window belongs to the game's thread. The reader lends it the finished
+   pixels until SHOW returns. The game answers during its pace or queue wait. */
+void port_second_show_window(void (*show)(void *), void *picture);
+int port_second_window_waiting(void);
+void port_second_take_window(void);
+void port_pace_wake(void);
+
+/* Two halves of a queued swap on the game's thread, before and after the next tick. */
+void port_swap_pace(void);
+void port_swap_finish(int queued);
+void port_present_complete(void);
 
 /* ---- the game's calls (graphics_calls.c) ---- */
 

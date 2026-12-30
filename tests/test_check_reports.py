@@ -1,5 +1,9 @@
 """Test check.py --compare-reports offline with synthetic and checker-generated rows.
 
+Start at test_compare_reports_complete_output for the full comparison and
+status changes. The remaining tests cover input validation, filtered reports,
+offline operation and command-line errors.
+
 Run pytest tests/test_check_reports.py from the repository root.
 """
 import json
@@ -255,14 +259,3 @@ def test_invalid_arguments(monkeypatch, capsys, args):
     assert run(monkeypatch, *args) == 2
     output = capsys.readouterr()
     assert output.out == '' and '--compare-reports' in output.err
-
-
-def test_legacy_scores_dispatch_and_fast_abbreviation(tmp_path, monkeypatch, capsys):
-    # --scores exits before --fast checks for addresses. The abbreviation --fa alone reaches that check.
-    monkeypatch.setattr(check, 'ROOT', str(tmp_path))
-    (tmp_path / 'build').mkdir()
-    save(tmp_path / 'build/report.json', {'10': row('todo', score=None, source='src/a.cpp')})
-    assert run(monkeypatch, '--scores', '--fast') == 0
-    assert capsys.readouterr().out == 'va,score,size,ours,status,source\n10,,8,8,todo,src/a.cpp\n'
-    assert run(monkeypatch, '--fa') == 2
-    assert '--fast checks the functions it is given' in capsys.readouterr().err

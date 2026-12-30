@@ -14,8 +14,9 @@ import build
 import check
 from functions import body_calls
 from inventory import check_retail, read_rows
-from reduced import Image, fields_within
-from xbe import ROOT, Xbe
+from reduced import Image, fields_within, overlapping_fields
+from source_tree import ROOT
+from xbe import Xbe
 
 
 MIN_FIXED = 32  # minimum number of unmasked bytes required to identify a linked body
@@ -34,8 +35,8 @@ def candidates(image, sizes):
         # can also end in 0xCC, so try every requested length between the
         # stripped and unstripped lengths, inclusive.
         for n in sizes[bisect_left(sizes, len(body.rstrip(b'\xcc'))):bisect_right(sizes, len(body))]:
-            fixups = (fields_within(image.relative, start - 3, start + n) +
-                      fields_within(image.absolute, start - 3, start + n))
+            absolute, relative = overlapping_fields(image, start, start + n)
+            fixups = relative + absolute
             mask = check.masked_offsets(start, n, fixups)
             mask.update(check.straddling_offsets(start, n, fixups))
             grouped[n][start] = (body[:n], mask)

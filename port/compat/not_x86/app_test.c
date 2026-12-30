@@ -17,12 +17,13 @@
 /* Settings from the command line. With TEST_FRAMES zero or absent,
    wait for both frame 150 and a mention of mainmenu.map in the log.
    With TEST_PICTURE=N the driver also waits, before it pauses the game, until the picture
-   file shows frame N or a later one. This needs HALO2_PORT_FRAME_FILE. */
+   file shows frame N or a later one. This needs HALO2_PORT_FRAME_FILE.
+   TEST_PAUSE_FRAME names a separate file for periodic pictures on the second start. */
 static struct
 {
 	struct port_setting_pair *settings;
 	size_t count;
-	const char *frame, *sound; /* the files that the settings name */
+	const char *frame, *sound, *pause_frame; /* the files that the settings name */
 	unsigned frames, picture_frame;
 	int force_image_below_2gb;
 } wanted;
@@ -313,6 +314,8 @@ static void read_words(int count, char **words)
 			wanted.frame = value;
 		if (!strcmp(words[i], "HALO2_PORT_SOUND_WAV"))
 			wanted.sound = value;
+		if (!strcmp(words[i], "TEST_PAUSE_FRAME"))
+			wanted.pause_frame = value;
 		if (!strcmp(words[i], "TEST_FRAMES"))
 			wanted.frames = frames_of(value);
 		if (!strcmp(words[i], "TEST_PICTURE"))
@@ -375,7 +378,7 @@ static void check_pause(void)
 		CHECK(!stat(wanted.frame, &picture) && picture.st_size > BMP_HEADER_BYTES);
 	if (wanted.sound)
 		CHECK(!stat(wanted.sound, &audio) && audio.st_size > WAV_HEADER_BYTES);
-	usleep(400000);
+	usleep(400000); /* No output or clock change across two picture intervals. */
 	if (wanted.frame)
 		CHECK(!stat(wanted.frame, &after) && !memcmp(&picture.st_mtim, &after.st_mtim, sizeof(after.st_mtim)));
 	if (wanted.sound)
@@ -386,6 +389,11 @@ static void check_pause(void)
 	CHECK(p.frames == game.status().frames && p.nanoseconds == game.status().nanoseconds);
 	printf("PASS pause at frame %lu, %lu ns, %u stacks, %u mappings\n",
 		p.frames, p.nanoseconds, p.stacks, p.mappings);
+}
+
+static void check_resume(void)
+{
+	const struct port_progress p = game.status();
 	CHECK(!game.resume());
 	while (game.status().frames < p.frames + 3)
 	{
@@ -417,23 +425,45 @@ static void check_stop(void)
 	CHECK(strstr(log, "ended with status 0"));
 	check_host_resources();
 	puts("PASS ended, low mappings, stacks and files released");
+}
 
-	/* Disable output to the first run's picture and sound files. */
+static void configure_second_start(void)
+{
+	/* Keep the numbered picture and sound intact. The pause check on
+	   the second start needs a picture the running game would replace. */
 	for (size_t i = 0; i < wanted.count; i++)
-		if (wanted.settings[i].value == wanted.frame || wanted.settings[i].value == wanted.sound)
-			wanted.settings[i].value = "";
+	{
+		struct port_setting_pair *setting = &wanted.settings[i];
+		if (setting->value == wanted.sound)
+			setting->value = "";
+		if (setting->value == wanted.frame)
+			setting->value = wanted.pause_frame ? wanted.pause_frame : "";
+		if (wanted.pause_frame && !strcmp(setting->name, "HALO2_PORT_FRAME_NUMBER"))
+			setting->value = "";
+	}
+	wanted.frame = wanted.pause_frame;
+	wanted.sound = NULL;
 }
 
 static void check_stop_while_paused(void)
 {
 	CHECK(!game.start(wanted.settings, wanted.count));
-	while (game.status().frames < 2)
+	while (game.status().frames < 2 || (wanted.pause_frame && frame_of_picture() < 2))
 	{
 		CHECK(game.status().state != PORT_ENDED);
 		usleep(20000);
 	}
-	CHECK(!game.pause());
+	if (wanted.pause_frame)
+		check_pause();
+	else
+		CHECK(!game.pause());
 	CHECK(!game.stop());
+	if (wanted.pause_frame)
+	{
+		for (size_t i = 0; i < wanted.count; i++)
+			if (wanted.settings[i].value == wanted.pause_frame)
+				wanted.settings[i].value = "";
+	}
 	CHECK(game.status().state == PORT_ENDED && !game.status().result);
 	puts("PASS second start, stop while paused");
 }
@@ -486,9 +516,11 @@ int main(int argc, char **argv)
 	open_library(argv[1]);
 	first_start();
 	check_pause();
+	check_resume();
 	check_host_thread();
 	check_signals();
 	check_stop();
+	configure_second_start();
 	check_stop_while_paused();
 	check_end_by_itself();
 	check_taken_page();
