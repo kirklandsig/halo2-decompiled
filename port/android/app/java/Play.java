@@ -57,7 +57,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     private boolean audible, runRequested, leaving, filmTouch;
     private boolean heapTooNear;
     // Only the control thread uses these. Even a failed start has a log to save.
-    private boolean started, attempted;
+    private boolean started, attempted, failed;
     private final Runnable poll = this::tick;
 
     protected void onCreate(Bundle state) {
@@ -221,7 +221,10 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
 
     // Starts the game, or resumes it if it was started before, and gives it the surface. Runs on the control thread.
     // The UI thread then begins to listen to the controllers and to poll the game.
+    // After a start that failed the activity ends, so one that still waits here does nothing.
     private void start() {
+        if (failed)
+            return;
         boolean resume = started;
         if (!started) {
             String drive = getIntent().getStringExtra("game");
@@ -230,6 +233,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
                 try {
                     image = ImageChoice.open(getContentResolver(), document);
                 } catch (IOException gone) {
+                    failed = true;
                     ui.post(this::imageLost);
                     return;
                 }
@@ -239,6 +243,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
             String[] settings = getIntent().getStringArrayExtra("settings");
             started = Bridge.start(drive, getFilesDir().getPath(), link.enabled, settings) == 0;
             if (!started) {
+                failed = true;
                 ui.post(this::end);
                 return;
             }

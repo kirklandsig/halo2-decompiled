@@ -174,8 +174,7 @@ struct port_setting_value
 
 /* Keeps the file's recognized assignments in reverse order after loading.
    port_settings_give uses the first entry for each name. A NULL value
-   clears earlier assignments. When reporting the source of a value,
-   port_settings_from skips NULL entries and can find an earlier assignment. */
+   clears earlier assignments, including their source in reports. */
 static struct port_setting_value *port_file_values;
 
 static struct port_setting_value *port_value_new(const char *name, size_t length, const char *value)
@@ -244,9 +243,7 @@ void port_settings_say(void)
 
 /* Returns the source to show in a settings report.
    An environment value takes precedence unless PORT_FILE_FIRST lists
-   the name. Otherwise any assignment with a value counts as coming
-   from the file, even if a later line clears it. port_settings_give
-   uses only the last assignment when loading the setting. */
+   the name. As in port_settings_give, only the last assignment counts. */
 enum port_setting_from port_settings_from(const char *name)
 {
 	const struct port_setting_value *entry;
@@ -254,8 +251,12 @@ enum port_setting_from port_settings_from(const char *name)
 	if (given && !port_names_have(port_setting(PORT_FILE_FIRST), name))
 		return PORT_SETTING_ENVIRONMENT;
 	for (entry = port_file_values; entry; entry = entry->next)
-		if (strcmp(entry->name, name) == 0 && entry->value)
-			return PORT_SETTING_FILE;
+		if (strcmp(entry->name, name) == 0)
+		{
+			if (entry->value)
+				return PORT_SETTING_FILE;
+			break;
+		}
 	return given ? PORT_SETTING_START_FILE : PORT_SETTING_USUAL;
 }
 

@@ -20,16 +20,19 @@ put your value after the `=` and start the game again.
     HALO2_PORT_WINDOW_FULLSCREEN = 1
 
 - On Windows, `halo2-settings.exe` beside the game is a window for the settings that most players need. It writes into
-  this file, and only the lines whose value was changed there.
+  this file. On Save it reads the file again and applies only the changes made in the window. Edits saved
+  in a text editor while the window was open stay in place. If both changed the same setting, the window's
+  choice wins. If saving fails, the window reports the error and keeps the unsaved changes for another try.
 - The application for the Mac does not read this file. It has [`options.txt`](../macos/README.md) in its place.
-- Only the file with the saves counts. One that you put beside the program is not read, and the game
-  and the PC check say so.
+- Only the file with the saves counts. The game and the PC check report a second file beside the program.
 - See [when the game adds new settings](#how-a-setting-is-read). Delete the file for a fresh one.
 - Names of folders and files are written as they are, with spaces and letters of any language,
   with or without quotation marks around them. One that is no whole path is looked for beside the
   file, and `~/` is the home folder on Linux.
-- The last line of a name counts. Only a whole line can be a remark: a `#` after a value is a
-  part of the value. The file may be saved as UTF-8 or UTF-16, with the line ends of any system.
+- The last uncommented assignment to a name counts. An empty or unusable value clears an earlier
+  choice. A `#` after a value is part of the value. Only a whole line can be a remark.
+- The file can hold up to 1 MiB. The game reads UTF-8 with or without a byte order mark and UTF-16
+  with a mark in either byte order. Lines can end in LF, CRLF or CR. The last line needs no line ending.
 - A line that cannot be read, a name that is none of these and a value out of range give one line
   each in the log, and the game's own value counts.
 - For the start files and `demo.py`, see [which value counts](#how-a-setting-is-read).
@@ -328,10 +331,16 @@ names it took from the file so it recognizes them [after a restart](../runtime/d
 log. It is written once the folders are the game's own, so a second copy, a look at the data or a test of another
 folder writes none.
 
-**What is written.** A first start puts a `#` before each player setting. The last line has a mark for the
-list of names; only a file whose mark is another list's gets the names it lacks, at its end. So a line the player
-deleted stays away, and a file written by hand is never touched. A new file has another name until it is whole. An
-empty one, or one of zeros, as a power cut could leave of an older version's, is written anew.
+**What is written.** The game makes a fresh file if the old one is missing, empty or entirely zeros.
+The last mark records the list of setting names. When a build with a different list starts, it adds examples
+only for names missing from the file, keeping the encoding and the first line's ending. Even a name in a
+comment counts as present. The game leaves an unmarked text file alone.
+
+The game and the settings window write a separate copy in the same folder. They flush and close it,
+check the original again and rename the copy into place. If the original changed, the game leaves it
+alone and the window tries once more with the latest text. An editor save in the brief gap between the
+last check and the rename can still be lost. A read-only file or folder or too little room for the copy
+prevents an update. The game can still start with the old settings.
 
 **Three readers** follow the same rules, held against each other by `settings_test.py`: `settings.c` (`check-pc.exe`
 has it too, and `halo2-settings.exe` has parts of it), `settings.py`, and the lines `play.sh` and `check-pc.sh` share.

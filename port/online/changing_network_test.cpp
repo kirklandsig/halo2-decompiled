@@ -622,39 +622,39 @@ static void gap(void)
 		"the network away for 1.5 seconds, twice: the transport goes on, and no send says \"no route\", at which the game closes the connection");
 }
 
-/* the game's own limits are 10 seconds and more: a wireless network that
-   takes 8 to come back ends nothing */
+/* the game gives up a silent machine after 22 seconds: a wireless network that
+   takes 19 to come back ends nothing before that */
 static void long_gap(void)
 {
 	session_with_a_peer();
 	cn_system(address_out);
-	bool good = plays_on(8000);
+	bool good = plays_on(19000);
 	cn_system(card_in);
 	good = plays_on(500) && good;
-	check(good && stops == 0, "the network away for 8 seconds with a session on: the transport goes on");
+	check(good && stops == 0, "the network away for 19 seconds with a session on: the transport goes on");
 }
 
-/* The test skips network checks for 12 seconds, as can happen while
+/* The test skips network checks for 27 seconds, as can happen while
    loading a map. The wait must not count against the time allowed
    for a network outage that begins just afterward. */
 static void gap_after_a_wait(void)
 {
 	session_with_a_peer();
 	bool good = plays_on(300);
-	cn_sleep(12000);
+	cn_sleep(27000);
 	cn_system(card_out);
 	good = plays_on(1500) && good;
 	cn_system(card_in);
 	good = plays_on(1000) && good;
-	check(good && stops == 0, "the network away for 1.5 seconds after 12 in which the game did not look: the transport goes on");
+	check(good && stops == 0, "the network away for 1.5 seconds after 27 in which the game did not look: the transport goes on");
 }
 
 static void gone(void)
 {
 	session_with_a_peer();
 	cn_system(card_out);
-	plays_on(13000);
-	check(stops == 1 && !started, "the network away for 13 seconds: the link goes down, and the game stops its transport");
+	plays_on(28000);
+	check(stops == 1 && !started, "the network away for 28 seconds: the link goes down, and the game stops its transport");
 	cn_system(card_in);
 	plays_on(1500);
 	check(starts == 2 && started, "and starts it again when the network is back");

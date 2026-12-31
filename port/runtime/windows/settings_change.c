@@ -1,7 +1,7 @@
 /* port/runtime/windows/settings_change.c changes single lines of the player's settings.txt (settings_change.h).
 
    port_settings_change is the way in. It has port_line_change work on the file's text, reads the result as the game
-   does to be sure of it, and only then has port_file_replace write it. */
+   does to be sure of it, and only then has port_settings_replace write it. */
 
 #ifdef _WIN32
 #include "../host_windows.h" /* the same calls on Windows */
@@ -193,7 +193,11 @@ static struct port_places port_places_find(const struct port_text *text, const c
 			if (!port_line_sets(&behind, name) || behind.name != line.from + 1)
 				continue;
 			places.insert = line.next ? line.next : end;
-			if (port_same_word(behind.value, behind.value_length, usual) && behind.value + behind.value_length == line.to)
+			/* Only the exact spelling the game writes is its example. */
+			const char *equals = behind.name + behind.name_length;
+			if (line.from == at && !port_is_blank(*line.to) &&
+				port_same_word(equals, (size_t)(behind.value - equals), *usual ? " = " : " =") &&
+				port_same_word(behind.value, (size_t)(line.to - behind.value), usual))
 				places.written = at;
 		}
 	}
@@ -244,21 +248,6 @@ static void port_value_put(struct port_text *text, const char *value)
 	port_text_put(text, quotes ? "\"" : "");
 	port_text_put(text, value);
 	port_text_put(text, quotes ? "\"" : "");
-}
-
-#ifdef _WIN32
-static const char port_default_line_end[] = "\r\n";
-#else
-static const char port_default_line_end[] = "\n";
-#endif
-
-/* the end that the text's first line has, or this system's */
-static const char *port_line_end(const struct port_text *text)
-{
-	const char *at = text->data + strcspn(text->data, "\r\n");
-	if (!*at)
-		return port_default_line_end;
-	return *at == '\n' ? "\n" : at[1] == '\n' ? "\r\n" : "\r";
 }
 
 static void port_value_set(struct port_text *text, const char *name, const char *usual, const char *value)
@@ -367,71 +356,15 @@ static int port_changes_hold(struct port_settings_file *file, const struct port_
 	return 1;
 }
 
-/* ---- the disk ---- */
-
-#ifdef _WIN32
-static char *port_settings_target(const char *path) { return NULL; }
-static void port_copy_permissions(int file, const char *path) {}
-#else
-/* Resolve PATH so replacing the target leaves a symbolic link intact.
-   The caller frees the result or uses PATH as given on failure. */
-static char *port_settings_target(const char *path) { return realpath(path, NULL); }
-
-/* Keep the original permissions where the file system supports them. */
-static void port_copy_permissions(int file, const char *path)
-{
-	struct stat status;
-	if (stat(path, &status) == 0)
-		(void)!fchmod(file, status.st_mode & 0777);
-}
-#endif
-
-/* Write BYTES to PATH.part, flush and close it, then rename it over PATH.
-   On non-Windows systems, try to copy the permissions from PATH before writing.
-   Return 0 on success. On failure leave PATH unchanged and return the error number. */
-static int port_file_replace(const char *path, const struct port_text *bytes)
-{
-	const size_t room = strlen(path) + sizeof(".part");
-	char *part = (char *)malloc(room);
-	int file, e = 0;
-	if (!part)
-		return ENOMEM;
-	snprintf(part, room, "%s.part", path);
-	file = open(part, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
-	if (file < 0)
-		e = errno;
-	else
-	{
-		port_copy_permissions(file, path);
-		e = port_write_whole(file, bytes->data, bytes->length);
-		if (!e)
-			e = port_file_flush(file);
-		if (close(file) != 0 && !e)
-			e = errno;
-		if (!e && rename(part, path) != 0)
-			e = errno;
-		if (e)
-			unlink(part);
-	}
-	free(part);
-	return e;
-}
-
-int port_settings_change(const char *path, const struct port_setting_change *changes, size_t count)
+static int port_change_once(const char *path, const struct port_setting_change *changes, size_t count)
 {
 	struct port_settings_file *file;
 	struct port_text bytes = {NULL, 0, 0, 0};
-	char *whole = port_settings_target(path);
 	size_t i;
 	int e;
-	if (whole)
-		path = whole;
 	file = port_settings_open(path, &e);
 	if (!file)
-	{
-		free(whole);
 		return e;
-	}
 	/* Can the file be kept? UTF-16 with half a letter at its end cannot, say. */
 	port_file_put(&bytes, &file->text, file->letters);
 	if (bytes.failed)
@@ -451,13 +384,18 @@ int port_settings_change(const char *path, const struct port_setting_change *cha
 		port_file_put(&bytes, &file->text, file->letters);
 		if (bytes.failed)
 			e = ENOMEM;
-		else if (bytes.length > PORT_SETTINGS_MOST)
-			e = EINVAL;
 		else if (bytes.length != file->length || memcmp(bytes.data, file->bytes, file->length) != 0)
-			e = port_file_replace(path, &bytes);
+			e = port_settings_replace(path, file->bytes, file->length, &bytes);
 	}
 	free(bytes.data);
 	port_settings_close(file);
-	free(whole);
 	return e;
+}
+
+/* A game start or an editor save during the write can change the file.
+   Apply the requested changes once more to the newer copy. */
+int port_settings_change(const char *path, const struct port_setting_change *changes, size_t count)
+{
+	const int e = port_change_once(path, changes, count);
+	return e == EAGAIN ? port_change_once(path, changes, count) : e;
 }

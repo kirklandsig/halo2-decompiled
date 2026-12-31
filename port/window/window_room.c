@@ -182,6 +182,7 @@ static struct
 	double since, menu_since; /* when a frame took up the close; when the menus came after the level (0: not yet) */
 	const char *words; /* for the title */
 } port_close;
+static int port_system_ends; /* 1 when the system ends the program: the frames leave the session (port_window_others_told) */
 
 #ifdef _WIN32
 static void *port_room_take(unsigned megabytes)
@@ -266,11 +267,12 @@ static int port_others_wait(double now)
 {
 	if (port_others.step == PORT_OTHERS_THERE)
 	{
-		port_others.step = PORT_OTHERS_DONE;
-		if (!port_room_session() || port_room_machines() < 2)
-			return 0;
-		port_others.step = PORT_OTHERS_TOLD;
+		/* (port_window_others_told reads the step on another thread: DONE only where it is) */
+		const int there = port_room_session() && port_room_machines() >= 2;
 		port_others.since = now;
+		__atomic_store_n(&port_others.step, there ? PORT_OTHERS_TOLD : PORT_OTHERS_DONE, __ATOMIC_RELEASE);
+		if (!there)
+			return 0;
 		port_room_leave(0);
 	}
 	if (port_others.step == PORT_OTHERS_TOLD)
@@ -279,7 +281,7 @@ static int port_others_wait(double now)
 		{
 			fputs("port window: the session with the other machines did not end: they were perhaps not told\n", stderr);
 			fflush(stderr);
-			port_others.step = PORT_OTHERS_DONE;
+			__atomic_store_n(&port_others.step, PORT_OTHERS_DONE, __ATOMIC_RELEASE);
 		}
 		else if (!port_room_session())
 		{
@@ -288,7 +290,7 @@ static int port_others_wait(double now)
 		}
 	}
 	if (port_others.step == PORT_OTHERS_LEFT && now - port_others.since >= PORT_ROOM_TOLD)
-		port_others.step = PORT_OTHERS_DONE;
+		__atomic_store_n(&port_others.step, PORT_OTHERS_DONE, __ATOMIC_RELEASE);
 	return port_others.step != PORT_OTHERS_DONE;
 }
 
@@ -395,6 +397,17 @@ int port_window_close_waits(double now)
 	return 1;
 }
 
+/* A campaign level is not left here, since a save can take longer than the system waits. */
+int PORT_WINDOW_CALL port_window_others_told(void)
+{
+	const char *setting = getenv("HALO2_PORT_WINDOW_CLOSE");
+	if (!__atomic_load_n(&port_system_ends, __ATOMIC_ACQUIRE) && (!port_room.ready || port_window_closing() ||
+		(setting && !strcmp(setting, "now")) || !port_room_session() || port_room_machines() < 2))
+		return 1;
+	__atomic_store_n(&port_system_ends, 1, __ATOMIC_RELEASE);
+	return __atomic_load_n(&port_others.step, __ATOMIC_ACQUIRE) == PORT_OTHERS_DONE;
+}
+
 /* Advances the player's close by one frame. Returns 1 if it handles a pending
    close, even when it ends the run on this frame. Returns 0 if no close is pending. */
 static int port_close_step(double now)
@@ -493,6 +506,11 @@ void port_window_room_step(double now)
 	now = port_room_time(now);
 	if (!port_room.ready)
 		port_room_start();
+	if (__atomic_load_n(&port_system_ends, __ATOMIC_ACQUIRE))
+	{
+		port_others_wait(now);
+		return;
+	}
 	if (port_room.step == PORT_WINDOW_ROOM_ENDED || port_close_step(now) || port_room.off)
 		return;
 	if (port_room.ending)

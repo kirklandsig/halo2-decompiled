@@ -65,6 +65,22 @@ static int port_pspad_is_five(const struct port_report_pad *pad)
 	return pad->model == PORT_PSPAD_PS5 || pad->model == PORT_PSPAD_PS5_EDGE;
 }
 
+static int port_pspad_cable(const struct port_report_pad *pad)
+{
+	return pad->length <= PORT_PSPAD_CABLE;
+}
+
+/* Asks a pad on its cable for its Bluetooth address: six bytes behind the report's number, the lowest first. The
+   wireless adapter has none of the pad's. */
+static uint64_t port_pspad_address(const struct port_report_pad *pad)
+{
+	unsigned char report[PORT_PSPAD_CABLE] = {port_pspad_is_five(pad) ? 0x09 : 0x12};
+	uint64_t address = 0;
+	if (pad->model != PORT_PSPAD_ADAPTER && port_report_calls.feature && port_report_calls.feature(pad->file, report, sizeof(report)))
+		memcpy(&address, report + 1, 6);
+	return address;
+}
+
 /* ---- a report in the game's terms ---- */
 
 /* Map 0 through 255 onto the full signed range. Reverse the vertical
@@ -159,7 +175,7 @@ static unsigned long port_pspad_sum(const unsigned char *report, int length)
 
 static unsigned long port_pspad_motors(struct port_report_pad *pad, unsigned speeds, unsigned char *report)
 {
-	const int five = port_pspad_is_five(pad), wireless = pad->length > PORT_PSPAD_CABLE;
+	const int five = port_pspad_is_five(pad), wireless = !port_pspad_cable(pad);
 	const unsigned long least = wireless ? PORT_PSPAD_WIRELESS : PORT_PSPAD_WIRED_MOTOR_MIN;
 	const unsigned long length = pad->out_length;
 	unsigned long sum;
@@ -202,6 +218,8 @@ const struct port_report_kind port_playstation_kind = {
 	.name = "PlayStation gamepad",
 	.read = port_pspad_read,
 	.motors = port_pspad_motors,
+	.cable = port_pspad_cable,
+	.address = port_pspad_address,
 	.held_ms = 2000,
 	.stops = 0,
 	.steady = {0x31, 0x11},

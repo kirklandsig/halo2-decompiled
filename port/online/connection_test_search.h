@@ -1,14 +1,14 @@
-/* Included by connection_test.cpp. Replay the same actions twice, once
-   clearing the two bytes on the wire. Pair sends by the step that caused
-   them. If only one run retries, delivering that retry leaves the other
-   run alone. Search breadth first for shortest examples. */
+/* Included by connection_test.cpp. Replay the same actions with each kind
+   of copy (copies), which differ in what they put on the wire. Pair sends
+   by the step that caused them. If only one replay retries, delivering that
+   retry leaves the others alone. Search breadth first for shortest examples. */
 #include <string>
 #include <unordered_set>
 #include <vector>
 
 namespace orders
 {
-enum action { call, send, leave, crash, once, twice, drop, fifth, second, four };
+enum action { call, send, leave, crash, look, once, twice, drop, fifth, second, four };
 struct step
 {
 	action what;
@@ -18,12 +18,20 @@ struct step
 };
 typedef std::vector<step> path;
 
-enum rule { connect, exchange, opens, reopen, old_close, missed_close, still_here, rules };
+/* The copies that play. Copies without marks stand for two new ones with an
+   older one among them too: that one sends no mark and reads none. */
+enum copies { no_numbers, no_marks, marks, kinds };
+static const char *copies_names[] = { "zero", "numbered", "marked" };
+
+enum rule { connect, exchange, opens, reopen, old_close, missed_close, still_here, back_again, same_run, old_run, rules };
 static const char *names[] = {
 	"both connected within five seconds", "messages both ways",
 	"a message of the present visit opens the channel",
 	"nothing before a close reconnects", "an overtaken close ends nothing",
-	"current close noticed immediately", "gone after 130 seconds"
+	"current close noticed immediately", "gone after 130 seconds",
+	"a machine that fell over and is back is noticed when it looks for games",
+	"looking for games in the same run ends nothing",
+	"a late word of the run before ends nothing"
 };
 
 struct player
@@ -33,12 +41,14 @@ struct player
 	int visit, sent;             /* both increase even across a program crash */
 	int retired, latest;         /* highest visit closed and latest message or accepted answer from the other */
 	unsigned counter;            /* the port's own counter while the other machine runs */
+	int run, heard;              /* how often its program was started, and the run of the other that it heard last */
+	bool looks;                  /* it looked for games in this run */
 };
 
 struct datagram
 {
 	packet wire;
-	int from, visit, order, cause;
+	int from, visit, order, cause, run;
 	unsigned time, counter;
 };
 
@@ -47,15 +57,32 @@ static IN_ADDR other[3];
 static port_association *channel[3], initial[3];
 static std::vector<datagram> held;
 static int turn;
-static bool legacy, delayed, broken[rules];
+static copies playing;
+static bool delayed, broken[rules];
 
 static void capture(const packet &p)
 {
 	player &sender = side[machine];
-	datagram d = { p, machine, sender.visit, ++sender.sent, turn, now, port_sequence };
-	if (legacy)
+	datagram d = { p, machine, sender.visit, ++sender.sent, turn, sender.run, now, port_sequence };
+	if (playing == no_numbers)
 		port_write_le16(d.wire.frame.sequence, 0);
 	held.push_back(d);
+}
+
+/* A search or a hello of the current machine: what tells the others that a
+   copy is here. The test starts the program, so it writes the mark. */
+/* The machines remember marks from one replay to the next, so each replay has marks of its own. */
+static DWORD first_mark;
+static packet a_hello(int run)
+{
+	packet p = {};
+	port_frame_start(&p.frame, PORT_NET_FRAME_HELLO, NULL, NULL);
+	port_write_le32(p.frame.sender + port_run_place, playing == marks ? first_mark + run : 0);
+	p.body[0] = 1;                       /* it asks for no answer */
+	p.size = 1;
+	p.from.family = PORT_NET_FAMILY_IPV4;
+	port_net_title(p.from.address, NULL);
+	return p;
 }
 
 static void select_machine(int at)
@@ -78,8 +105,19 @@ static void reset()
 	{
 		*channel[i] = initial[i];
 		side[i] = player();
-		side[i].visit = 1;
+		side[i].visit = side[i].run = side[i].heard = 1;
 	}
+	first_mark += 100;
+	/* Before anything happens each has heard the other. */
+	for (int i = 1; i <= 2; i++)
+	{
+		machine = i;
+		packet p = a_hello(1);
+		machine = 3 - i;
+		incoming = p;
+		port_probes_run();
+	}
+	machine = 1;
 }
 
 /* The machines share the key and listener tables. Poll each association
@@ -128,6 +166,20 @@ static void arrive(datagram d)
 	else
 		port_probes_run();
 	DWORD after = XNetGetConnectStatus(other[to]);
+	if (kind == PORT_NET_FRAME_HELLO)
+	{
+		if (d.run > here.heard && before == port_connected && after == port_connected)
+			broken[back_again] = true;
+		if (d.run == here.heard && before != after)
+			broken[same_run] = true;
+		if (d.run < here.heard && before != after)
+			broken[old_run] = true;
+		if (before == port_connected && after == port_lost)
+			here.wants = false;          /* the game lets the old player go */
+		if (d.run > here.heard)
+			here.heard = d.run;
+		return;
+	}
 	/* The game answers a join only on an open channel. */
 	if (kind == PORT_NET_FRAME_SECURE && d.visit == side[d.from].visit && d.visit > here.retired && after != port_connected)
 		broken[opens] = true;
@@ -161,9 +213,15 @@ static void move(step s)
 		select_machine(i);
 		here.crashed = now;
 		here.gone = true;
-		here.wants = false;
+		here.wants = here.looks = false;
+		here.run++;
 		port_sequence = 0;
 		*channel[i] = initial[i];
+		break;
+	case look:
+		select_machine(i);
+		here.looks = true;
+		capture(a_hello(here.run));
 		break;
 	case call:
 	case send:
@@ -268,13 +326,14 @@ static const char *kind_name(int kind)
 	case PORT_NET_FRAME_QOS_PROBE: return "probe";
 	case PORT_NET_FRAME_QOS_REPLY: return "answer";
 	case PORT_NET_FRAME_CLOSE: return "close";
+	case PORT_NET_FRAME_HELLO: return "search";
 	default: return "game";
 	}
 }
 
 static void print_path(const path &steps)
 {
-	static const char *verbs[] = { "calls", "sends", "closes", "crashes",
+	static const char *verbs[] = { "calls", "sends", "closes", "crashes", "is back and looks for games",
 		"arrives", "arrives twice", "lost", "0.2 s", "1 s", "4 s" };
 	for (step s : steps)
 	{
@@ -288,9 +347,9 @@ static void print_path(const path &steps)
 	puts(" reliable delivery");
 }
 
-static void replay(const path &steps, bool zero)
+static void replay(const path &steps, copies kind)
 {
-	legacy = zero;
+	playing = kind;
 	reset();
 	turn = 0;
 	for (step s : steps)
@@ -324,6 +383,9 @@ static void state(std::string &key)
 		key += char(a.retired);
 		key += char(a.latest);
 		key += char(a.counter);
+		key += char(a.run);
+		key += char(a.heard);
+		key += char(a.looks);
 		key += char(c.asked);
 		key += char(c.status);
 		key += char(c.probe_id);
@@ -342,6 +404,7 @@ static void state(std::string &key)
 		key += char(d.visit);
 		key += char(d.order);
 		key += char(d.cause);
+		key += char(d.run);
 		key += char((now - d.time) / 200);
 		key += char(d.wire.frame.kind);
 		key += char(d.counter);
@@ -357,6 +420,8 @@ static void choices(path &options)
 		   seconds down. A normal return can be immediate. */
 		if (side[i].crashed && now - side[i].crashed < 3000)
 			continue;
+		if (side[i].run > 1 && !side[i].looks)
+			options.push_back({look, i});
 		if (!side[i].wants || channel[i]->status == port_lost)
 			options.push_back({call, i});
 		if (channel[i]->status != port_lost)
@@ -378,8 +443,8 @@ static void long_runs()
 {
 	/* B finishes loading just before A gives up. Their probes cross.
 	   Quiet clients must keep answering each other for a whole match. */
+	playing = marks;
 	reset();
-	legacy = false;
 	move({call, 1});
 	for (int i = 0; i < 39; i++)
 	{
@@ -415,9 +480,32 @@ static void long_runs()
 	advance(1000);
 	check(channel[1]->status == port_lost, "outgoing probes cannot keep the absent player connected");
 
+	/* The same with a program that is back while the channel is open. Its
+	   search ends the old channel in the frame that reads it, once, and the
+	   new one opens. Copies without marks take the new run for the old one. */
+	for (int kind = no_marks; kind <= marks; kind++)
+	{
+		replay({{send, 1}, {send, 2}}, copies(kind));
+		drain();
+		move({crash, 2});
+		advance(4000);
+		move({look, 2});
+		drain();
+		check(channel[1]->status == (kind == marks ? port_lost : port_connected),
+			kind == marks ? "a program that is back ends its old channel at once" : "an older copy's old channel stays open");
+		move({send, 1});
+		move({call, 2});
+		move({send, 2});
+		drain();
+		check(connected() && !broken[exchange], "and the machine is connected again");
+		capture(a_hello(side[2].run));
+		drain();
+		check(connected() && !broken[same_run], "its next hello ends nothing");
+	}
+
 	/* A close delivered just inside the window may have taken the
 	   slower route. A new message has already opened the channel. */
-	replay({{send, 1}, {leave, 1}, {send, 1}, {once, 1, 3}}, false);
+	replay({{send, 1}, {leave, 1}, {send, 1}, {once, 1, 3}}, marks);
 	advance(2999);
 	drain();
 	check(channel[2]->status == port_connected && !broken[old_close] && !broken[exchange],
@@ -425,14 +513,14 @@ static void long_runs()
 
 	/* Check a pending call against both versions of the close. */
 	path crossed = {{call, 1}, {leave, 1}, {call, 2}, {once, 1, 2}};
-	replay(crossed, true);
+	replay(crossed, no_numbers);
 	check(channel[2]->status == port_lost, "a zero close retains the old pending rule");
-	replay(crossed, false);
+	replay(crossed, marks);
 	check(channel[2]->status == port_pending, "a numbered close leaves the question outstanding");
 
 	/* B drops the channel and stays in the session, so it still answers A's
 	   question of every half minute. The answer overtakes the close. */
-	replay({{send, 1}, {send, 2}}, false);
+	replay({{send, 1}, {send, 2}}, marks);
 	drain();
 	advance(30000);
 	datagram question = {};
@@ -453,13 +541,13 @@ static void long_runs()
 
 	/* Read the close from the second visit, then the first close and
 	   messages from both visits. Neither message may undo either close. */
-	replay({{send, 1}, {leave, 1}, {send, 1}, {leave, 1}, {once, 1, 4}, {once, 1, 2}}, false);
+	replay({{send, 1}, {leave, 1}, {send, 1}, {leave, 1}, {once, 1, 4}, {once, 1, 2}}, marks);
 	drain();
 	check(side[2].retired == 2 && !broken[reopen] && !broken[exchange] && channel[2]->status != port_connected,
 		"all earlier visits stay closed while the messages arrive");
 }
 
-/* Union of the actions available in either run. */
+/* Union of the actions available in any replay. */
 static void extend(std::vector<path> &next, const path &steps, const path &options)
 {
 	for (size_t j = 0; j < options.size(); j++)
@@ -476,39 +564,38 @@ static void extend(std::vector<path> &next, const path &steps, const path &optio
 	}
 }
 
-/* How many sequences broke each rule: without and with the numbers, then
-   the same for those in which nothing took three seconds to arrive. */
+/* How many sequences broke each rule with each kind of copy, then the same
+   for those in which nothing took three seconds to arrive. */
 struct tally
 {
-	int all[2][rules], recent[2][rules];
-	int only_numbered;           /* failed to connect with the numbers and not without */
+	int all[kinds][rules], recent[kinds][rules];
+	int only_newer;              /* failed to connect with one kind of copy and not with the kind before it */
 };
 
 static void judge(tally &count, const path &steps)
 {
 	bool stuck = false;
-	for (int version = 1; version >= 0; version--)
+	for (int kind = marks; kind >= no_numbers; kind--)
 	{
-		if (!version)
-			replay(steps, true);
+		if (kind != marks)
+			replay(steps, copies(kind));
 		finish();
-		if (version)
-			stuck = broken[connect];
-		else if (stuck && !broken[connect] && ++count.only_numbered == 1)
+		if (stuck && !broken[connect] && ++count.only_newer == 1)
 		{
-			printf("Only numbered callers failed to connect:");
+			printf("Only %s callers failed to connect:", copies_names[kind + 1]);
 			print_path(steps);
 		}
+		stuck = broken[connect];
 		for (int r = 0; r < rules; r++)
 		{
 			if (!broken[r])
 				continue;
-			bool first = ++count.all[version][r] == 1;
-			if (!delayed && ++count.recent[version][r] == 1)
+			bool first = ++count.all[kind][r] == 1;
+			if (!delayed && ++count.recent[kind][r] == 1)
 				first = true;
 			if (first)
 			{
-				printf("%s, %s (%zu steps):", version ? "numbered" : "zero", names[r], steps.size());
+				printf("%s, %s (%zu steps):", copies_names[kind], names[r], steps.size());
 				print_path(steps);
 			}
 		}
@@ -517,21 +604,27 @@ static void judge(tally &count, const path &steps)
 
 static void report(const tally &count, int depth)
 {
-	printf("%10s %10s %10s %10s   rule broken (last two columns with all deliveries under 3 s)\n",
-		"zero", "numbered", "zero", "numbered");
+	const auto &all = count.all, &recent = count.recent;
+	printf("%9s %9s %9s %9s %9s %9s   rule broken (last three columns with all deliveries under 3 s)\n",
+		"zero", "numbered", "marked", "zero", "numbered", "marked");
 	for (int r = 0; r < rules; r++)
 	{
-		printf("%10d %10d %10d %10d   %s\n", count.all[0][r], count.all[1][r], count.recent[0][r], count.recent[1][r], names[r]);
-		check(!count.recent[1][r], names[r]);
+		printf("%9d %9d %9d %9d %9d %9d   %s\n", all[no_numbers][r], all[no_marks][r], all[marks][r],
+			recent[no_numbers][r], recent[no_marks][r], recent[marks][r], names[r]);
+		check(!recent[marks][r], names[r]);
+		check(r == back_again || !recent[no_marks][r], "an older copy among the machines breaks no other rule");
 		/* A close from before a crash that takes more than three seconds can
 		   still stand before the first message after it. The next one opens. */
 		if (r != opens)
-			check(count.all[1][r] <= count.all[0][r], "no rule is broken more often with the numbers");
+			check(all[no_marks][r] <= all[no_numbers][r], "no rule is broken more often with the numbers");
+		check(all[marks][r] <= all[no_marks][r], "no rule is broken more often with the marks");
 	}
-	check(!count.only_numbered, "no sequence leaves only numbered callers stuck");
+	check(!count.only_newer, "no sequence leaves only newer callers stuck");
 	if (depth >= 4)
-		check(count.recent[0][connect] && count.recent[0][reopen] && count.recent[0][old_close],
+		check(recent[no_numbers][connect] && recent[no_numbers][reopen] && recent[no_numbers][old_close],
 			"the zero run finds all three faults");
+	if (depth >= 5)
+		check(recent[no_marks][back_again] > 0, "without marks a machine that is back is not noticed");
 }
 
 static void start_machines()
@@ -547,6 +640,7 @@ static void start_machines()
 		channel[i] = port_find_secure(other[i].s_addr);
 		initial[i] = *channel[i];
 	}
+	port_run_of_program();               /* its random number is drawn before the steps are counted */
 	hold = capture;
 }
 
@@ -565,25 +659,23 @@ static void search(int depth)
 		{
 			tried++;
 			std::string state_key;
-			state_key.reserve(128);
+			state_key.reserve(256);
 			path options;
-			replay(steps, true);
-			state(state_key);
-			if (length < depth)
-				choices(options);
-			replay(steps, false);
-			state(state_key);
+			for (int kind = no_numbers; kind < kinds; kind++)
+			{
+				replay(steps, copies(kind));
+				state(state_key);
+				if (length < depth)
+					choices(options);
+			}
 			if (!seen.insert(std::move(state_key)).second)
 				continue;
 			if (length < depth)
-			{
-				choices(options);
 				extend(next, steps, options);
-			}
 			judge(count, steps);
 		}
 		paths.swap(next);
-		printf("Through %d steps: %zu sequences, %zu distinct pairs\n", length, tried, seen.size());
+		printf("Through %d steps: %zu sequences, %zu distinct triples\n", length, tried, seen.size());
 		fflush(stdout);
 	}
 	report(count, depth);

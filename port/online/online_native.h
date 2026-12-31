@@ -52,6 +52,9 @@ bool port_same_machine(const XNADDR *a, const XNADDR *b);
 DWORD port_mark_of(const XNADDR *address);
 DWORD port_loopback(void);
 const int port_address_others = 0x10;      /* abOnline: where a console address names the machine's other cards */
+/* the four bytes after those, which no address uses: in the header of a search, its answer
+   or a hello the mark of the sender's run (port_run_of_program), zeros from an older copy */
+const int port_run_place = port_address_others + 4 * PORT_NET_OTHERS;
 
 /* Adds the base to the port in place and returns true. Port 0 stays 0.
    If the sum exceeds 65535, returns false and leaves the port unchanged. */

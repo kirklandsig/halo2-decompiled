@@ -64,6 +64,7 @@ every 50 ms and returns 0 on other threads.
 | `port_window_answer()` | 1 when the window checked for events within a long frame |
 | `port_window_mouse_aims(port)`, `port_window_mouse_turn(controller, zoomed, right, down)` | `mouse_look.cpp` checks who aims directly and reports zoom for both mouse modes. Direct aim gives the turn between reads in radians, once |
 | `port_window_room()`, `port_window_room_refused()`, `port_window_room_driver(call)` | read the state of the [address space check](docs/closing.md#when-the-addresses-run-out), report a failed allocation from any thread, or register the driver's function to test, reserve and release a block |
+| `port_window_others_told()` | let the game leave a session with other machines when [the system ends the program](docs/closing.md#closed-in-a-campaign-level) |
 | `port_window_menu_screen()`, `port_window_report_input_mode(controller, menu_or_pause)` | identify the menu screen and switch between menu and play controls for the keyboard's player |
 | `port_window_set_actions(actions)` | give the window the current button for each play action |
 | `port_window_look_presses()` | count requests to log what drew the center of the picture |

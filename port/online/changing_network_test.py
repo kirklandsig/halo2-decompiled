@@ -3,7 +3,7 @@
 stranger and a flood of datagrams do to the native networking
 (changing_network_test.cpp, changing_network_test_host.c).
 
-    python3 port/online/changing_network_test.py                # every part, about half a minute
+    python3 port/online/changing_network_test.py                # every part, under a minute
     python3 port/online/changing_network_test.py --only gap,gone
     python3 port/online/changing_network_test.py --online DIR   # the folder's files from DIR
 
@@ -16,9 +16,9 @@ this machine and the host's network settings stay unchanged.
   tunnel-later starts a VPN after the game. moved changes the card's address.
   In slow-list the system takes three seconds to list its cards.
   none starts without a card, then adds IPv6 and finally IPv4.
-- gap cuts the network twice for 1.5 seconds. long-gap cuts it for 8 seconds.
-  gap-after-a-wait cuts it for 1.5 seconds after 12 seconds without a network
-  update. gone cuts it for 13 seconds.
+- gap cuts the network twice for 1.5 seconds. long-gap cuts it for 19 seconds.
+  gap-after-a-wait cuts it for 1.5 seconds after 27 seconds without a network
+  update. gone cuts it for 28 seconds.
 - taken occupies every set of ports until one comes free. robbed takes a
   port while the network is down.
 - doubles sends repeated datagrams, datagrams for another machine and

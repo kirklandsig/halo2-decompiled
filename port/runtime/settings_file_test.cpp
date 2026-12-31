@@ -15,9 +15,7 @@
      in it, as the game does when the launcher on Windows starts it or when it
      restarts to get its memory ranges (port_start_again).
    - flush-refused and close-refused do the same as start, with a simulated
-     error on flush or close.
-   - rollback simulates failure both on flush and on the attempt to
-     restore the file's original length. */
+     error on flush or close. Neither may require shortening the old file. */
 
 #include "test.h"
 #include "test_root.h"
@@ -48,8 +46,8 @@ static void disk_error()
 }
 #endif
 
-static bool fail_flush, fail_close, fail_shorten;
-/* Only the last file passed to flush can fail on close or truncation. */
+static bool fail_flush, fail_close;
+/* Only the last file passed to flush can fail on close. */
 static int flushed = -1;
 extern "C" int __cdecl HOST_FLUSH(__real_)(int file);
 extern "C" int __cdecl HOST_FLUSH(__wrap_)(int file)
@@ -74,10 +72,8 @@ extern "C" int __cdecl HOST_CLOSE(__wrap_)(int file)
 extern "C" int __cdecl HOST_SHORTEN(__real_)(int file, long long length);
 extern "C" int __cdecl HOST_SHORTEN(__wrap_)(int file, long long length)
 {
-	if (!fail_shorten || file != flushed)
-		return HOST_SHORTEN(__real_)(file, length);
-	disk_error();
-	return -1;
+	TEST_CHECK("port_settings_start", "a failed flush needs no rollback", !fail_flush || file != flushed);
+	return HOST_SHORTEN(__real_)(file, length);
 }
 
 /* Check every name in the table and include drive N explicitly so the
@@ -148,8 +144,7 @@ int __cdecl main(int, char **words)
 	const char *place = getenv("HALO2_PORT_SETTINGS_FILE");
 	TEST_CHECK("port_settings_load", "names the file in HALO2_PORT_SETTINGS_FILE if the file moves the saves",
 		port_settings_from("HALO2_PORT_ROOT") != FROM_FILE || (place && test_same(place, port_settings_file())));
-	fail_shorten = mode && test_same(mode, "rollback");
-	fail_flush = fail_shorten || (mode && test_same(mode, "flush-refused"));
+	fail_flush = mode && test_same(mode, "flush-refused");
 	fail_close = mode && test_same(mode, "close-refused");
 	if (fail_flush || fail_close || (mode && (test_same(mode, "start") || test_same(mode, "start-again"))))
 		XMountSecondaryUtilityDrive();

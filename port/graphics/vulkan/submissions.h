@@ -37,6 +37,30 @@ static uint32_t port_vk_commands_end(VkCommandBuffer buffers[2])
 	return count;
 }
 
+/* A flush can fail before it waits, for example when ending a command buffer runs out
+   of memory. Wait directly on the fences of work already submitted. If the card cannot
+   confirm completion, forget its handles without freeing resources it may still use. */
+static void port_vk_wait_pending(void)
+{
+	VkFence fences[PORT_VULKAN_SUBMITS + 1];
+	uint32_t count;
+	VkResult waited;
+	if (port_vk_hung)
+		return;
+	count = port_vk_append_pending_fences(fences, 0);
+	if (port_vk_idle_out)
+		fences[count++] = port_vk_idle_fence;
+	if (!count)
+		return;
+	waited = port_vk_wait_fences(count, fences);
+	if (waited == VK_ERROR_DEVICE_LOST)
+		waited = vkDeviceWaitIdle(port_vk_device);   /* as in port_vk_release */
+	if (waited != VK_SUCCESS && waited != VK_ERROR_DEVICE_LOST)
+		port_vk_leave_hung();
+	else
+		port_vk_idle_out = 0;
+}
+
 /* Submits the recorded commands and waits for all outstanding work, including
    commands submitted without a wait at present or when a ring filled up.
    Returns 1 when every ring is free to reuse, even if there was nothing to
@@ -50,7 +74,8 @@ static int port_vk_flush(int why)
 	uint32_t given = 0;
 	uint64_t from;
 	int i;
-	if (port_vk_hung)
+	/* A failed wait can leave the flush fence in use until cleanup. */
+	if (port_vk_hung || port_vk_idle_out)
 		return 0;
 	if (!port_vk_recording && !port_vk_given_since_flush)
 	{

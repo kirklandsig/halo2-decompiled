@@ -11,38 +11,14 @@ static void port_vk_textures_forget(struct port_vulkan_image const *image);
 static void port_vk_stencils_forget(struct port_vulkan_image *depth);
 static int port_vk_stencils_join(struct port_vulkan_image *depth);
 
-/* A flush can fail before it waits, for example when ending a command buffer runs out
-   of memory. Wait directly on the fences of work already submitted. If the card cannot
-   confirm completion, forget its handles without freeing resources it may still use. */
-static void port_vk_wait_before_image_destroy(void)
-{
-	VkFence fences[PORT_VULKAN_SUBMITS + 1];
-	uint32_t count;
-	VkResult waited;
-	/* A previous wait may have failed with the flush's own fence still in use. */
-	if ((!port_vk_idle_out && port_vk_flush(PORT_DRAIN_IMAGE)) || port_vk_hung)
-		return;
-	count = port_vk_append_pending_fences(fences, 0);
-	if (port_vk_idle_out)
-		fences[count++] = port_vk_idle_fence;
-	if (!count)
-		return;
-	waited = port_vk_wait_fences(count, fences);
-	if (waited == VK_ERROR_DEVICE_LOST)
-		waited = vkDeviceWaitIdle(port_vk_device);   /* as in port_vk_release */
-	if (waited != VK_SUCCESS && waited != VK_ERROR_DEVICE_LOST)
-		port_vk_leave_hung();
-	else
-		port_vk_idle_out = 0;
-}
-
 /* Discards the image and frees its resources without copying its pixels back to memory. */
 static void port_vk_image_destroy(struct port_vulkan_image *image)
 {
 	int i;
 	if (!image->used)
 		return;
-	port_vk_wait_before_image_destroy();
+	if (!port_vk_flush(PORT_DRAIN_IMAGE))
+		port_vk_wait_pending();
 	/* Release views held by textures before the image itself. */
 	port_vk_textures_forget(image);
 	port_vk_stencils_forget(image);
@@ -85,16 +61,22 @@ PORT_VK_INLINE int port_vk_allocate_and_bind_image(VkImage image, VkMemoryRequir
 		vkBindImageMemory(port_vk_device, image, *memory, 0) == VK_SUCCESS;
 }
 
+/* The early depth test and shader blending read their attachments during the pass. */
+static VkFlags port_vk_target_usage(int depth)
+{
+	VkFlags usage = depth ? PORT_VK_DEPTH_USES : PORT_VK_COLOR_USES;
+	if (depth ? port_vk_depth_reads : port_vk_blend_reads)
+		usage |= VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;
+	return usage;
+}
+
 /* Creates the target image and binds its memory. Returns 1 on success.
    On failure, the caller destroys any image and memory created so far. */
 static int port_vk_image_with_memory(struct port_vulkan_image *image, uint32_t format)
 {
-	VkFlags usage = image->depth ? PORT_VK_DEPTH_USES : PORT_VK_COLOR_USES;
 	VkMemoryRequirements requirements;
-	/* The early depth test and shader blending read their attachments during the pass. */
-	if (image->depth ? port_vk_depth_reads : port_vk_blend_reads)
-		usage |= VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;
-	VkImageCreateInfo info = port_vk_describe_image(format, image->width, image->height, usage);
+	VkImageCreateInfo info = port_vk_describe_image(format, image->width, image->height,
+		port_vk_target_usage(image->depth));
 	if (!port_vk_image_make(&info, &image->image))
 		return 0;
 	vkGetImageMemoryRequirements(port_vk_device, image->image, &requirements);
@@ -121,6 +103,7 @@ PORT_VK_INLINE VkImageViewCreateInfo port_vk_describe_view(VkImage image, uint32
 static VkResult port_vk_create_view(VkImageViewCreateInfo const *info, VkImageView *view)
 {
 	uint64_t last = 0;
+	VkResult result;
 	int k;
 	if (port_vk_processor)
 	{
@@ -131,7 +114,10 @@ static VkResult port_vk_create_view(VkImageViewCreateInfo const *info, VkImageVi
 		if (!port_vk_wait_number(last))
 			return VK_ERROR_DEVICE_LOST;
 	}
-	return vkCreateImageView(port_vk_device, info, NULL, view);
+	result = vkCreateImageView(port_vk_device, info, NULL, view);
+	if (result != VK_SUCCESS)
+		*view = VK_NULL_HANDLE;
+	return result;
 }
 
 /* Creates the image view and the framebuffer for a pass that draws into this image alone.
@@ -160,7 +146,10 @@ static int port_vk_image_attachment(struct port_vulkan_image *image, uint32_t fo
 	framebuffer.width = image->width;
 	framebuffer.height = image->height;
 	framebuffer.layers = 1;
-	return vkCreateFramebuffer(port_vk_device, &framebuffer, NULL, &image->framebuffer) == VK_SUCCESS;
+	if (vkCreateFramebuffer(port_vk_device, &framebuffer, NULL, &image->framebuffer) == VK_SUCCESS)
+		return 1;
+	image->framebuffer = VK_NULL_HANDLE;
+	return 0;
 }
 
 /* Makes and maps the buffer the pixels pass through. Returns 1 on success.

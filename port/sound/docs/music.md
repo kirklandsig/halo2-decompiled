@@ -29,6 +29,12 @@ and gives the reason. If the decoder loads but refuses a piece, look for
 `does not take the game's music`. The port plays silence for the duration in
 the header or estimates it from the compressed blocks and byte rate.
 
+If the decoder refuses one block, the reader fills its estimated time with
+silence and tries the next block. On Linux, Android and the Mac, libavcodec
+can also accept a block and then fail before returning a frame. The reader
+supplies the same silence in that case. When the library just needs more
+input (`EAGAIN`), the reader goes on without inserting silence.
+
 On Ubuntu, Mint and Debian, [enable 32-bit packages](../../README.md#on-linux) first.
 Use `sudo apt install` with the package for your release. Restart the game and listen at the title screen.
 If the rest of the sound is missing too, see [When something fails](../../docs/trouble.md#while-playing).
@@ -68,6 +74,13 @@ about 0.37 s in the main menu (64 KiB) and 0.093 s during play (16 KiB).
 [The game](../../../src/sound/sound_playback.cpp) chooses the size.
 [The decoder](../../../src/sound/sound_stream_codecs.cpp) hands over at most one
 packet per stream update.
+
+There is one WMA channel. [The codec](../../../src/sound/sound_stream_codecs.cpp)
+releases its decoder and cache locks on a short read, including a read of
+zero bytes. A short final packet still plays. The mixer owns each packet's
+samples until it writes the completion status. A stop releases the decoder
+immediately, even while queued samples [fade out](mixing.md#when-a-stream-ends).
+Each restart opens a fresh decoder at the beginning of the chunk.
 
 If both packets run out before the next update, the music stops until more
 arrives. [The device's clock](output.md#the-devices-clock) explains how the

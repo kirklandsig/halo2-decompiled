@@ -99,6 +99,8 @@ WINDOWS_TEST_LIBRARIES = {
                                   "port_fake_report_motor_hook": "port_fake_report_motor_hook,DATA",
                                   "HidD_GetPreparsedData": "_port_fake_describe@8",
                                   "HidD_FreePreparsedData": "_port_fake_forget@4",
+                                  "HidD_GetSerialNumberString": "_port_fake_number@12",
+                                  "HidD_GetFeature": "_port_fake_number@12",
                                   "HidP_GetCaps": "_port_fake_sizes@8",
                                   "HidP_GetUsageValue": "_port_fake_value@32",
                                   "HidP_GetUsages": "_port_fake_buttons@32"}),

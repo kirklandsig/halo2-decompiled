@@ -5,8 +5,8 @@
    Start with port_file_bytes and port_letters_read, then port_line_read
    for each line. The file encoding (enum port_letters) is UTF-8 with or
    without a byte order mark, or UTF-16 with one. To write the text back,
-   use port_letters_put for the original encoding and port_write_whole
-   in save_files.h to write the bytes to disk. */
+   use port_letters_put for the original encoding and port_settings_replace
+   to install a complete copy if the original still has the same bytes. */
 
 /* ---- a text that grows ---- */
 
@@ -138,9 +138,9 @@ enum port_letters { PORT_LETTERS_PLAIN, PORT_LETTERS_MARKED, PORT_LETTERS_LITTLE
 /* Reads a regular file of at most PORT_SETTINGS_MOST bytes into a new
    null-terminated buffer for the caller to free, and stores its byte count
    in *length. Returns NULL on failure and stores an error number in *error:
-   errno from open or read, EINVAL if fstat fails, the file is not regular
-   or it exceeds PORT_SETTINGS_MOST, or ENOMEM if allocation fails. Ignore
-   *error on success, and *length on failure. */
+   errno from open or read, EIO for early EOF, EINVAL if fstat fails,
+   the file is not regular or it exceeds PORT_SETTINGS_MOST, or ENOMEM
+   if allocation fails. Ignore *error on success and *length on failure. */
 static char *port_file_bytes(const char *path, size_t *length, int *error)
 {
 	struct stat status;
@@ -162,14 +162,13 @@ static char *port_file_bytes(const char *path, size_t *length, int *error)
 		now = read(file, bytes + got, (size_t)status.st_size - got);
 		if (now < 0 && errno == EINTR)
 			continue;
-		if (now < 0)
+		if (now <= 0)
 		{
-			*error = errno;
+			*error = now ? errno : EIO;
 			free(bytes);
 			bytes = NULL;
-		}
-		if (now <= 0)
 			break;
+		}
 		got += (size_t)now;
 	}
 	close(file);
@@ -273,4 +272,149 @@ static void port_letters_put(struct port_text *text, const char *data, size_t le
 			port_unit_add(text, 0xdc00 + ((letter - 0x10000) & 0x3ff), letters);
 		}
 	}
+}
+
+/* ---- writing the file ---- */
+
+#ifdef _WIN32
+#define PORT_LINE_END "\r\n"
+#else
+#define PORT_LINE_END "\n"
+#endif
+
+/* Keep the first line's ending, or use this system's if there is none. */
+static const char *port_line_end(const struct port_text *text)
+{
+	const char *at = text->data + strcspn(text->data, "\r\n");
+	if (!*at)
+		return PORT_LINE_END;
+	return *at == '\n' ? "\n" : at[1] == '\n' ? "\r\n" : "\r";
+}
+
+/* A disk may refuse the bytes only at flush or close. */
+static int port_settings_write(int file, const struct port_text *text)
+{
+	int e = port_write_whole(file, text->data, text->length);
+	if (!e)
+		e = port_file_flush(file);
+	if (close(file) != 0 && !e)
+		e = errno;
+	return e;
+}
+
+/* Opens a new file beside PATH and writes its name to PART. Never
+   truncates another writer's, even one left by an interrupted start. */
+static int port_settings_part(const char *path, char *part, size_t room)
+{
+	int attempt, file;
+	for (attempt = 0; attempt < 100; attempt++)
+	{
+		snprintf(part, room, "%s.part%d", path, attempt);
+		file = open(part, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+		if (file >= 0 || errno != EEXIST)
+			return file;
+	}
+	return -1;
+}
+
+/* Returns 0 if the file at PATH still holds the LENGTH bytes at OLD (NULL: no
+   file), EAGAIN if it has changed, else errno's number. An editor may have
+   saved another file of the same length, even within the same clock tick. */
+static int port_settings_check_original(const char *path, const char *old, size_t length)
+{
+	struct stat status;
+	size_t size;
+	char *now;
+	int e;
+	if (lstat(path, &status) != 0)
+		return !old && errno == ENOENT ? 0 : errno;
+	if (!old || !S_ISREG(status.st_mode))
+		return EAGAIN;
+	now = port_file_bytes(path, &size, &e);
+	if (!now)
+		return e;
+	e = size == length && !memcmp(old, now, size) ? 0 : EAGAIN;
+	free(now);
+	return e;
+}
+
+#ifdef _WIN32
+static char *port_settings_target(const char *path) { return NULL; }
+static void port_copy_permissions(int file, const char *path) {}
+static void port_settings_flush_folder(char *part) {}
+#else
+/* Resolve PATH so replacing the target leaves a symbolic link intact.
+   The caller frees the result or uses PATH as given on failure. */
+static char *port_settings_target(const char *path) { return realpath(path, NULL); }
+
+/* Keep the original permissions where the file system supports them. */
+static void port_copy_permissions(int file, const char *path)
+{
+	struct stat status;
+	if (stat(path, &status) == 0)
+		(void)!fchmod(file, status.st_mode & 0777);
+}
+
+/* Make the rename of PART last through a power cut during the next update.
+   Some systems cannot flush a folder. By now the new file is in place.
+   PART is cut short to its folder. */
+static void port_settings_flush_folder(char *part)
+{
+	char *slash = strrchr(part, '/');
+	int folder;
+	if (slash)
+		slash[1] = 0;
+	folder = open(slash ? part : ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (folder < 0)
+		return;
+	(void)fsync(folder);
+	close(folder);
+}
+#endif
+
+/* Replace the file at PATH by BYTES, if it still holds the LENGTH bytes at
+   OLD, or if OLD is NULL and there is none. The new file is written beside it
+   and takes its place when it is whole and on the disk. Returns 0 or errno's
+   number, and then the old file is as it was. EAGAIN: it has changed. */
+static int port_settings_replace(const char *path, const char *old, size_t length, const struct port_text *bytes)
+{
+	char *target, *part;
+	size_t room;
+	int file, e = 0;
+	if (bytes->length > PORT_SETTINGS_MOST)
+		return EINVAL;
+	if (old)
+	{
+		/* In a folder that can be written, a rename would replace a read-only file, too. */
+		file = open(path, O_WRONLY | O_CLOEXEC);
+		if (file < 0)
+			return errno;
+		close(file);
+	}
+	target = port_settings_target(path);
+	if (target)
+		path = target;
+	room = strlen(path) + sizeof(".part99");
+	part = (char *)malloc(room);
+	if (!part)
+		e = ENOMEM;
+	else if ((file = port_settings_part(path, part, room)) < 0)
+		e = errno;
+	else
+	{
+		if (old)
+			port_copy_permissions(file, path);
+		e = port_settings_write(file, bytes);
+		if (!e)
+			e = port_settings_check_original(path, old, length);
+		if (!e && rename(part, path) != 0)
+			e = errno;
+		if (e)
+			unlink(part);
+		else
+			port_settings_flush_folder(part);
+	}
+	free(part);
+	free(target);
+	return e;
 }

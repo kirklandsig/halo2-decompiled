@@ -394,6 +394,7 @@ def lost_disk_line_checks(output, errors, mode):
     save_waits = 2 * 5 + 3
     want = [                      # by the test's functions, in the order of its main:
         *waited,                  # copy_is_read_on
+        *waited * 2, "fails",     # file_is_refused_as_the_disk_returns, the second time for good
         *waited, *waited,         # copy_in_the_making_begins_anew
         "fails",                  # writes_that_only_seem_to_work
         *waited, "fails",         # checkpoint_is_not_trusted

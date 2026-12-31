@@ -60,7 +60,7 @@ Each command has `--help`.
 | `port/link.py` | the command: a link's steps in their order |
 | `port/linker/` | the steps themselves, a file each ([How the link program is laid out](docs/program.md#how-the-link-program-is-laid-out)) |
 | `start.cpp` | the program's `main`: it calls the game's own, has the maps looked at that the game gives up, and ends the process so that the port's exit functions run and the game's static destructors do not |
-| `time_limit.c` | on Linux the end from outside: a time limit, Ctrl+C, a termination request or a hang-up ends the program through `exit`, which ends the graphics backend first where there is one |
+| `time_limit.c` | on Linux the end from outside: a time limit, Ctrl+C, a termination request or a hang-up lets the game leave a session with other machines and ends the program through `exit`, which ends the graphics backend first where there is one |
 | `thread_start.c` | gives Linux threads, including those started by host libraries, a separate stack for reporting faults |
 | `standstill.c` | records [thread positions when the picture stops](../runtime/docs/crashes.md#a-game-that-shows-no-new-picture) |
 | `first_start.c` | finds the player's copy of the game, a folder or a disc image, and remembers the choice |

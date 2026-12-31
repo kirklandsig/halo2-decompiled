@@ -101,12 +101,24 @@ static int port_option(int level, int name)
 const unsigned char port_frame_magic[4] = { PORT_NET_MAGIC[0], PORT_NET_MAGIC[1], PORT_NET_MAGIC[2], PORT_NET_MAGIC[3] };
 
 static unsigned port_sequence;         /* one count across all peers, keys and sockets */
+
+/* Returns this run's mark, a random number, or one from the clock without a random source. */
+static DWORD port_run_of_program(void)
+{
+	static DWORD run;
+	if (!run && port_net_random(&run, sizeof(run)))
+		run = port_net_milliseconds();
+	run |= 1;                              /* never 0, which an older copy sends */
+	return run;
+}
+
 /* Fills in the header of a datagram that this machine sends. kind is a
    PORT_NET_FRAME_* value. for_whom NULL means the datagram is for everybody.
    kid NULL leaves the key ID zero. Only a secure header names the machine's
    other addresses. They are for the members of its session, who have them
    from the game and compare the whole address. The game also broadcasts
-   the host's full address in the body of a search reply. */
+   the host's full address in the body of a search reply. Only a header without
+   a key has the mark of the run. An older copy would take a marked member for a stranger. */
 void port_frame_start(port_net_frame *frame, int kind, const XNKID *kid, const XNADDR *for_whom)
 {
 	XNADDR own;
@@ -125,6 +137,8 @@ void port_frame_start(port_net_frame *frame, int kind, const XNKID *kid, const X
 		port_sequence = port_sequence % 65535 + 1;
 		port_write_le16(frame->sequence, port_sequence);
 	}
+	else
+		port_write_le32(frame->sender + port_run_place, port_run_of_program());
 }
 
 /* Returns true if all four bytes of the header signature match.

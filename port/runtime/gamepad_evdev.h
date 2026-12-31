@@ -158,6 +158,8 @@ struct port_evdev_pad
 {
 	int fd; /* -1: the entry is free */
 	int port; /* -1: it has none yet */
+	unsigned arrival; /* its place in the order in which they were added */
+	long long heard; /* when its last report came, in milliseconds */
 	enum port_evdev_half half;
 	struct port_evdev_pad *other_half; /* NULL: a whole one, or one that waits for its other half */
 	dev_t device; /* 0 for a stream that is not a device */
@@ -242,6 +244,9 @@ extern struct port_evdev_last port_evdev_last[PORT_EVDEV_PORTS];
 
 /* ---- gamepad_evdev.c. WHO is NULL for a stream that is no device ---- */
 
+/* Finds the other link of a gamepad that is there twice, by its cable and by Bluetooth, or NULL. The kernel gives
+   both the same maker, model and number. A gamepad whose number is empty or all zeros has no other link. */
+struct port_evdev_pad *port_evdev_link(const struct port_evdev_identity *who);
 /* Adds an open device or stream as a gamepad. Returns its port number or
    PORT_EVDEV_WAITS if the backend accepts it without a port.
    The backend owns the descriptor in either case. Only a return of -1

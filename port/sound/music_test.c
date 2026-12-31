@@ -16,6 +16,8 @@
    The program is linked without output.c, so it has a sound_output_active
    of its own. MUSIC_TEST_NO_OUTPUT=1 simulates an inactive output.
    MUSIC_TEST_NO_INPUT_MEMORY=1 simulates failure to allocate the input buffer.
+   MUSIC_TEST_LIMITS gives one digit per piece, how many packets to
+   request before a stop. With no digit the piece plays to the end.
    MUSIC_TEST_OTHER_THREAD=1 prepares the decoder on a separate thread. */
 #define _POSIX_C_SOURCE 200809L
 #include "music.h"
@@ -73,7 +75,7 @@ struct measurements {
     double longest_ms, all_ms;
 };
 
-static int play(struct file *file, FILE *out, BYTE *buffer, DWORD request, struct measurements *stats)
+static int play(struct file *file, FILE *out, BYTE *buffer, DWORD request, struct measurements *stats, int limit)
 {
     WAVEFORMATEX format;
     struct XWmaFileMediaObject *decoder = NULL;
@@ -84,7 +86,7 @@ static int play(struct file *file, FILE *out, BYTE *buffer, DWORD request, struc
     DWORD done;
 
     /* Like the game, stop at the first short output packet. */
-    do {
+    while (limit) {
         XMEDIAPACKET packet = {buffer, request, &done, NULL, NULL, NULL};
         double start = now_ms();
         if (methods->process(decoder, NULL, &packet) < 0)
@@ -96,7 +98,11 @@ static int play(struct file *file, FILE *out, BYTE *buffer, DWORD request, struc
         fwrite(buffer, 1, done, out);
         stats->bytes += done;
         ++stats->calls;
-    } while (done == request);
+        if (done < request)
+            break;
+        if (limit > 0)
+            --limit;
+    }
     methods->release(decoder);
     return 0;
 }
@@ -136,6 +142,7 @@ int main(int argc, char **argv)
     double load_ms = now_ms() - began;
     struct measurements stats = {0};
     const char *path = argv[1];
+    const char *limits = getenv("MUSIC_TEST_LIMITS");
     long offset = argc > 4 ? (long)strtoul(argv[4], NULL, 10) : 0;
     for (int next = 5; ; ++next) {
         FILE *in = fopen(path, "rb");
@@ -143,7 +150,7 @@ int main(int argc, char **argv)
             return 2;
         file.size = (DWORD)fread(file.data, 1, most, in);
         fclose(in);
-        int result = play(&file, out, buffer, request, &stats);
+        int result = play(&file, out, buffer, request, &stats, limits && *limits ? *limits++ - '0' : -1);
         if (result)
             return result;
         if (next >= argc)

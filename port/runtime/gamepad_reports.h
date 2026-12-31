@@ -71,6 +71,11 @@ struct port_report_kind
 	   weak motor in bits 0 to 7 and the strong motor in bits 8 to 15.
 	   Return the report length in bytes or 0 if it will not fit. */
 	unsigned long (*motors)(struct port_report_pad *pad, unsigned speeds, unsigned char *report);
+	/* Return 1 if this path is the pad's cable, 0 if it is Bluetooth. */
+	int (*cable)(const struct port_report_pad *pad);
+	/* Optional. Ask a pad on its cable for its Bluetooth address. Return 0
+	   if it does not tell. A pad may tell later instead, in an answer. */
+	uint64_t (*address)(const struct port_report_pad *pad);
 	int held_ms; /* minimum interval in milliseconds between repeats of a held speed */
 	int stops;   /* number of stop reports to send during play, with 0 meaning send once */
 	/* Optional. Build the next start-up or lamp report in the zeroed buffer.
@@ -107,6 +112,9 @@ struct port_report_pad
 	const struct port_report_kind *kind;
 	int open;      /* a thread reads it, */
 	long long opened; /* since then, */
+	unsigned arrival; /* its place in the order in which the paths were found */
+	uint64_t number; /* the pad's Bluetooth address, or 0 if it does not tell (port_report_number) */
+	long long reported; /* when its last state came */
 	int spoke;     /* and has had a state from it, or heard that no pad is there */
 	int in_line;   /* it could play, but one that came with it goes first */
 	int port;      /* the backend's port, or -1 */
@@ -166,7 +174,7 @@ struct port_report_pad
 	char name[PORT_HOST_PAD_NAME]; /* kept when it goes: the same path again is the same pad in the same socket */
 };
 
-#define PORT_REPORT_REFUSED_MOST 3 /* suspend writes after this many consecutive motor report failures */
+#define PORT_REPORT_REFUSED_MOST 3 /* after this many consecutive motor report failures the writes rest */
 
 extern const struct port_report_kind port_playstation_kind;
 extern const struct port_report_kind port_switch_kind;
@@ -217,6 +225,8 @@ extern pthread_mutex_t port_report_lock;
 /* the system's calls, or a test's stand-ins for them */
 extern struct port_report_calls
 {
+	unsigned char (__stdcall *serial)(void *file, void *data, unsigned long bytes);
+	unsigned char (__stdcall *feature)(void *file, void *data, unsigned long bytes);
 	unsigned char (__stdcall *describe)(void *file, void **preparsed_data);
 	unsigned char (__stdcall *forget)(void *preparsed_data);
 	long (__stdcall *sizes)(void *preparsed_data, unsigned short *sizes);

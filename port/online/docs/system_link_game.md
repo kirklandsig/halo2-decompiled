@@ -50,12 +50,15 @@ Distances are in the game's own units.
 - **The host leaves** from its pause list, or in the lobby. One of the others,
   not always the same, leads within a second, with the host's items in its
   lists. With one copy left the game ends by itself.
+- **A program that the system ends** (at a logout, a shutdown or Ctrl+C) leaves the
+  session first, as when its player [closes the window](../../window/docs/closing.md).
 - **Who kills its own team can be put out.** The game counts such kills and takes one
   off every ten minutes. With three on the count a dead teammate has ten seconds to
   boot the killer by holding X. The killer's whole PC leaves the game with a dialog
   that says why, and may join again at once.
 - **A machine that goes without a word** (its power goes, its cable is out) is
-  left out after the game's own 22 seconds. When it was the host, the
+  left out after the game's own 22 seconds, or as soon as its program
+  [is back](how_it_works.md#a-program-that-is-back). When it was the host, the
   world stands still from about 10 seconds after it went until a new host leads, and a client
   that joins the new host's world starts its game clock from 0.
 - **A machine that comes late** gets the world as it is, and counts its ticks

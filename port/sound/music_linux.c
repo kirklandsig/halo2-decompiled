@@ -5,6 +5,7 @@
 #ifndef _WIN32
 #include "music.h"
 #include "library_calls.h"
+#include <errno.h>
 #include <stdlib.h>
 #include "../runtime/host_settings.h"
 
@@ -260,8 +261,9 @@ static int append_frame(struct decoder *d, struct sound_music_pairs *sound)
    At the end, with BYTES NULL, it returns 1
    without sending a block if frames cannot cross blocks. Otherwise an empty block makes the library give the
    frame it holds. Draining the library would lose that frame: FFmpeg 6.1 then gives
-   the fading rest of the one before it. Returns 0 if memory runs out or the library refuses the block. A
-   negative result from receive_frame ends the loop and returns 1, even if no samples are ready. */
+   the fading rest of the one before it. EAGAIN asks for more input.
+   If the decoder fails before giving a frame, whole_block supplies silence
+   for the missing time. Keep frames already received. */
 static int decode(void *made, const uint8_t *bytes, unsigned count, struct sound_music_pairs *sound)
 {
     struct decoder *d = made;
@@ -273,10 +275,13 @@ static int decode(void *made, const uint8_t *bytes, unsigned count, struct sound
     library.packet_unref(d->packet);
     if (sent < 0)
         return 0;
-    while (library.receive_frame(d->context, d->frame) >= 0)
+    int result, received = 0;
+    while ((result = library.receive_frame(d->context, d->frame)) >= 0) {
         if (!append_frame(d, sound))
             return 0;
-    return 1;
+        received = 1;
+    }
+    return received || result == -EAGAIN;
 }
 
 const struct sound_music_host sound_music_host = {

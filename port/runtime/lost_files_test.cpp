@@ -18,7 +18,7 @@
 #include "host_waits.h"
 #include "../window/window.h"
 
-enum { HOST_NO_NAME = 2, HOST_FAILS = 5, HOST_NO_ROOM = 28 }; /* ENOENT, EIO and ENOSPC on both */
+enum { HOST_NO_NAME = 2, HOST_FAILS = 5, HOST_NO_RIGHT = 13, HOST_NO_ROOM = 28 }; /* ENOENT, EIO, EACCES and ENOSPC on both */
 #ifdef __ELF__
 #define HOST_OPEN(prefix) prefix##open64
 #define HOST_READ(prefix) prefix##read
@@ -93,6 +93,7 @@ static volatile bool g_folders_alone;    /* only folders and trial files appear.
                                            Trial files fail to flush. */
 static volatile bool g_fails_once;       /* it is there, and its next write fails, and nothing after it */
 static volatile bool g_is_full;          /* it is there, and has no room for a second file of a save */
+static volatile int g_refusals;          /* so many times it is there and refuses to open one of its files; -1: always */
 static volatile bool g_open[FILES], g_dead[FILES]; /* the files on it; those that were open as it went */
 static volatile bool g_trial[FILES];     /* the runtime's own trial files on it (is_trial), which are not in g_open */
 static volatile int g_error = HOST_FAILS; /* what a read of a dead file gives */
@@ -168,6 +169,12 @@ extern "C" int __cdecl HOST_OPEN(__wrap_)(const char *path, int flags, unsigned 
 	}
 	if (g_is_full && strstr(path, ".port-new-"))
 		return host_error(HOST_NO_ROOM);
+	if (g_refusals && on_the_disk(path) == 1 && !is_trial(path))
+	{
+		if (g_refusals > 0)
+			--g_refusals;
+		return host_error(HOST_NO_RIGHT);
+	}
 	const int file = HOST_OPEN(__real_)(path, flags, mode);
 	if (file >= 0 && file < FILES)
 	{
@@ -313,6 +320,7 @@ extern "C" int __cdecl HOST_FLUSH(__wrap_)(int file)
 enum {
 	AWAY_MS = 300,                 /* how long the disk is away in pull_out_for_a_moment */
 	NO_WAIT_LIMIT_MS = 2000,       /* a call that waits for no disk takes less */
+	HELD_MOST_MS = 5000,           /* PORT_HELD_MOST_MS (lost_files.c) */
 	SAVE_NO_WAIT_LIMIT_MS = 10000  /* and so does a whole save, which has waits of its own for other programs */
 };
 
@@ -465,6 +473,28 @@ static void copy_is_read_on()
 	TEST_CHECK("ReadFile", "a disk that comes back between the look for the file and the one for its folder", good);
 
 	check_network_errors(file);
+	CloseHandle(file);
+}
+
+/* A scanner may hold a file as its disk returns. A disk may also come back and refuse the file for good, such as a stick
+   that the system then only lets read. */
+static void file_is_refused_as_the_disk_returns()
+{
+	const HANDLE file = open_lasting(g_copy, FILE_FLAG_NO_BUFFERING);
+	DWORD done = 0, begun;
+	HANDLE back = pull_out_for_a_moment();
+	g_refusals = 20;
+	TEST_CHECK("ReadFile", "a file that is held for a moment as its disk returns is read then",
+		reads(file, PIECE, 'b') && !g_refusals);
+	back_again(back);
+	back = pull_out_for_a_moment();
+	g_refusals = -1;
+	begun = GetTickCount();
+	const bool good = !ReadFile(file, g_page, PIECE, &done, NULL);
+	TEST_CHECK("ReadFile", "a file that is refused for good does not keep the game waiting",
+		good && GetTickCount() - begun < 2 * HELD_MOST_MS);
+	g_refusals = 0;
+	back_again(back);
 	CloseHandle(file);
 }
 
@@ -1126,6 +1156,7 @@ int main()
 	XMountSecondaryUtilityDrive();
 	port_host_path("n:", g_folder, sizeof(g_folder));
 	copy_is_read_on();
+	file_is_refused_as_the_disk_returns();
 	copy_in_the_making_begins_anew();
 	writes_that_only_seem_to_work();
 	flush_that_stays_with_the_old_disk();

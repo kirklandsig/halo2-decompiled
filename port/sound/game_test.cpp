@@ -14,6 +14,7 @@
 #include "globals.h"
 #include "sound_mixbins.h"
 #include "sound_driver.h"
+#include "sound_driver_channels.h"
 #include "sound_driver_initialization.h"
 #include "sound_effect_impulses.h"
 #include "sound_effects_image.h"
@@ -152,6 +153,18 @@ static void cached_stream(s_sound_stream *channel)
     sound_stream_flush(channel);
     CHECK(test.cached_flush, channel->flushing && !(stream_status(channel->stream) & DSSTREAMSTATUS_PAUSED));
     CHECK(test.cached_flush, wait_for_stream_to_drain(channel) && !channel->flushing && cache_entries_free());
+
+    /* A chunk too short for even a header still owes the cache a callback.
+       Put it behind a playing packet, then try an empty one on its own. */
+    second.size_flags = 1;
+    queue_paused_chunks(channel, &first, &second);
+    channel->stream->Pause(DSSTREAMPAUSE_RESUME);
+    CHECK(test.short_chunk, wait_for_stream_to_drain(channel) && cache_entries_free());
+    first.size_flags = 0;
+    sound_stream_add_chunk(channel, &first);
+    sound_stream_update(channel);
+    sound_driver_begin_frame();
+    CHECK(test.empty_chunk, !channel->state && !channel->started_count && !channel->chunk_count && cache_entries_free());
 }
 
 /* Exercise the mono and stereo cache streams with synthetic blocks. Each
@@ -192,6 +205,29 @@ static void cached_adpcm(s_sound_stream *channel, unsigned channels, bool captur
           !entries[0].reference_count && !entries[0].lock_count);
     if (capture)
         printf("CACHED %u %lu %lu\n", channels, begin, test_mix_frame());
+}
+
+/* As in sound_voice_restart_stream, requeue the current chunk while
+   the pause fade is still running. From block three there are seven
+   blocks left, 448 samples at 44,100 Hz, between 10 and 11 ms. */
+static void resume_chunk(s_sound_stream *channel)
+{
+    s_sound_chunk chunk = {0, 10 * adpcm_bytes_per_channel, 0};
+    sound_stream_add_chunk(channel, &chunk);
+    sound_stream_update(channel);
+    test_advance(5);
+    sound_stream_reset(channel);
+    CHECK(test.pause_fade, channel->flushing && entries[0].reference_count == 1);
+    sound_driver_reset_channel(0, 3 * adpcm_bytes_per_channel);
+    CHECK(test.pause_halt, cache_entries_free());
+    sound_stream_add_chunk(channel, &chunk);
+    sound_stream_update(channel);
+    test_advance(10);
+    sound_driver_begin_frame();
+    CHECK(test.resume_chunk, channel->started_count == 1 && !channel->offset);
+    test_advance(1);
+    sound_driver_begin_frame();
+    CHECK(test.resume_chunk, !channel->state && cache_entries_free());
 }
 
 /* Tests whether two channels can be reused every eight ticks for 90,000 game
@@ -325,8 +361,10 @@ int main(int argc, char **)
     sound_driver_begin_frame();
     cached_adpcm(&driver->channels[driver->first_channel[_sound_channel_type_stereo]], 2, argc > 1);
     cached_adpcm(&driver->channels[driver->first_channel[_sound_channel_type_mono] + 1], 1, argc > 1);
-    if (argc == 1)
+    if (argc == 1) {
+        resume_chunk(&driver->channels[0]);
         CHECK(test.long_lifetimes, repeated_stream_endings(driver->channels));
+    }
     sound_driver_dispose();
     CHECK(test.shutdown, !driver->is_initialized && !driver->direct_sound && !driver->channel_count &&
           !test_device_references() && !test_buffer_count() && !test_stream_count());

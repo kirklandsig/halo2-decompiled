@@ -40,6 +40,8 @@ ROOM_CASES = (("off", "0"), ("bad", "x"), ("campaign", ""), ("stuck", ""), ("sha
               ("close-off", "0"), ("close-hung", ""), ("close-hung-long", ""), ("close-disk", ""),
               # and with other machines in the session while the game tries to tell them
               ("close-others", ""), ("close-lobby", ""), ("close-alone", ""), ("close-deaf", ""), ("others-room", ""),
+              # the same when the system ends the program
+              ("system-ends", ""), ("system-ends-alone", ""),
               # and the level's time, which taps wait for
               ("ticks", ""))
 # the map of keys alone (window_map.c), on both systems

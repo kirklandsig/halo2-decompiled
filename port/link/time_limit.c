@@ -42,6 +42,8 @@
 /* the graphics backend's end (port/graphics), where the program has one */
 void port_vulkan_end(void);
 #pragma weak port_vulkan_end
+int port_window_others_told(void); /* port/window/window.h */
+#pragma weak port_window_others_told
 
 /* the exit status of a run that the time limit ended, as on Windows (TIME_STATUS in
    port/linker/run_endings.py) */
@@ -134,6 +136,15 @@ __attribute__((noreturn)) void exit(int status)
 	_exit(status);
 }
 
+/* Waits while the game leaves a session with other machines, as at the window's close.
+   A game that shows no frames holds up the end for five seconds at the most. */
+static void port_link_tell_others(void)
+{
+	int looks = 250;
+	while (port_window_others_told && !port_window_others_told() && looks--)
+		usleep(20000);
+}
+
 /* the thread that waits for the byte and ends the run */
 static void *port_link_time_thread(void *data)
 {
@@ -151,6 +162,7 @@ static void *port_link_time_thread(void *data)
 			continue;
 		return 0;
 	}
+	port_link_tell_others();
 	if (byte == PORT_LINK_TIME_BYTE)
 	{
 		fprintf(stderr, "port link: time limit: the run ends through exit, status %d\n", PORT_LINK_TIME_STATUS);

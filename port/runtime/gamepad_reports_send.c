@@ -21,6 +21,7 @@
 #include "runtime.h"
 #include "gamepad_reports.h"
 
+#define PORT_REPORT_REFUSED_REST_MS 3000 /* and so long nothing is sent to motors that refuse it */
 #define PORT_REPORT_LATER 0x40000000ul /* opened so that a write does not wait, */
 #define PORT_REPORT_PENDING 997      /* the system's error for a write that goes on */
 #define PORT_REPORT_GOES_ON 0x103ul  /* the status in the write's record until it ends; then 0 for success, or an error */
@@ -118,18 +119,15 @@ static void port_report_pad_off(struct port_report_pad *pad)
 	port_report_send_final(pad, PORT_REPORT_LEAVE);
 }
 
-/* Count a failed motor report. At the limit, suspend regular writes.
-   They can resume when the pad wakes. Shutdown can still send final reports. */
+/* Count a failed motor report. At the limit the writes rest for a while
+   (port_report_send_speeds). Shutdown can still send final reports. */
 static void port_report_refused(struct port_report_pad *pad)
 {
-	if (pad->refused + 1 < PORT_REPORT_REFUSED_MOST)
-	{
-		pad->refused++;
-		return;
-	}
-	__atomic_store_n(&pad->refused, PORT_REPORT_REFUSED_MOST, __ATOMIC_RELAXED);
-	fprintf(stderr, "port runtime: gamepads: the %s (%04lx:%04lx) refuses what its motors are sent; it does "
-		"not rumble\n", pad->kind->name, pad->model >> 16, pad->model & 0xffff);
+	pad->sent_at = port_monotonic_ms();
+	if (pad->refused < PORT_REPORT_REFUSED_MOST && __atomic_add_fetch(&pad->refused, 1, __ATOMIC_RELAXED) == PORT_REPORT_REFUSED_MOST)
+		fprintf(stderr, "port runtime: gamepads: the %s (%04lx:%04lx) refuses what its motors are sent. They are tried again "
+			"every few seconds.\n",
+			pad->kind->name, pad->model >> 16, pad->model & 0xffff);
 }
 
 /* Send the next startup or lamp report if it is ready. Return 1 if
@@ -173,7 +171,6 @@ static int port_report_settled(struct port_report_pad *pad, int silent, long lon
 	{
 		/* (the speeds are what they were) */
 		__atomic_store_n(&pad->sent, pad->sent_before, __ATOMIC_RELAXED);
-		pad->sent_at = 0;
 		port_report_refused(pad);
 	}
 	else if (pad->waits_motors && waited)
@@ -194,6 +191,9 @@ static void port_report_send_speeds(struct port_report_pad *pad, int port, long 
 	if (port >= 0)
 		port_gamepad_rumble(port, &strong, &weak);
 	speeds = (strong >> 8) << 8 | weak >> 8;
+	/* a stop that is due does not rest: the motors would go on turning */
+	if (pad->refused >= PORT_REPORT_REFUSED_MOST && (speeds || !pad->sent) && now - pad->sent_at < PORT_REPORT_REFUSED_REST_MS)
+		return;
 	if (speeds == (int)pad->sent && ((!speeds && !pad->stops) || now - pad->sent_at < pad->kind->held_ms))
 		return;
 	if (!pad->out)
@@ -237,7 +237,7 @@ static void port_report_pad_send(struct port_report_pad *pad, long long now)
 	port_report_judge_press(pad);
 	port = port_report_front(pad)->port;
 	pthread_mutex_unlock(&port_report_turn_lock);
-	if (port_report_settled(pad, silent, now) && !silent && pad->refused < PORT_REPORT_REFUSED_MOST &&
+	if (port_report_settled(pad, silent, now) && !silent && (pad->out || !pad->refused) &&
 		!port_report_begin(pad, port_gamepad_seat(port), now))
 		port_report_send_speeds(pad, port, now);
 }

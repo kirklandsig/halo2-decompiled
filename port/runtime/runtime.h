@@ -370,8 +370,8 @@ void port_file_close(void *object);
 void port_file_abort(void *object);
 #endif
 /* Mark the start and end of a write that shutdown should wait for.
-   Call port_writing_begin before taking any locks because it may
-   never return. Pass the same save value to both calls. Use 1 for
+   Call port_writing_begin before taking any lock but the file's own
+   because it may never return. Pass the same save value to both calls. Use 1 for
    a save file or folder because another file of the save may follow.
    Host code can check for a pause in saving with port_host_saves_rest
    (host_paths.h). */

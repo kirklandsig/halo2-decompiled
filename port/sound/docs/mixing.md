@@ -24,6 +24,29 @@ Give each speaker that average before `quantize`. For two speakers use the left 
 values in `mix->dry`. For six include `center_low` and `rear` too. This keeps the output format.
 A stereo pair of 12,000 and -2,000 becomes 5,000 on both sides.
 
+### When a stream ends
+
+The [game's driver](../../../src/sound/sound_driver_channels.cpp) has room for two packets
+per stream. After a batch, `Discontinuity` tells the device that the stream can go idle
+after the last packet. Another packet can follow. The last round of a loop ends when the
+game stops supplying chunks.
+
+The mixer writes the result when a packet ends. The next `DirectSoundDoWork` delivers
+the callbacks in order. Even a cached ADPCM chunk too short for a single sample takes
+its turn in the queue. Its callback lets the game unlock the chunk and move on.
+Refusing the packet would make the game try the same chunk again on each update.
+
+[`sound_stream_flush`](../../../src/sound/sound_stream_flush.cpp) resumes a held stream
+before starting its fade. A packet that finishes during the fade succeeds. At the end of
+the fade the mixer returns the rest as failed. When a level ends, the driver halts every
+channel. The synchronous flush delivers even the pending callbacks before the driver
+releases the remaining chunks.
+
+For a menu pause, [the game](../../../src/sound/sound_playback.cpp) leaves classes marked
+`plays_through_pause` running. It pauses the two looping impulse buffers at their cursors.
+For other voices it resets the stream and keeps the chunks for the restart. ADPCM resumes
+at the byte offset the game calculates. The [music decoder](music.md) ignores that offset.
+
 ## What the port knows and what it chose
 
 The mixer calls one playing sound a *voice*. A *bin* is a numbered destination

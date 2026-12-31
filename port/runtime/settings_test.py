@@ -455,7 +455,7 @@ def added(text, groups, line_end="\n"):
     lacks = {name for name in settings.known(groups) if not re.search(r"\b%s\b" % name, text)}
     more = ["", "# ==== Added by another version of the game ===="] + put_settings(groups, set(settings.known(groups)) - lacks) + [
         "", list_mark(groups), ""]
-    return text + ("" if text.endswith("\n") else line_end) + line_end.join(more)
+    return text + ("" if text.endswith(("\r", "\n")) else line_end) + line_end.join(more)
 
 
 def cases():
@@ -485,6 +485,9 @@ def cases():
         *range_cases(groups),
         Case("mute the start file's sound", b"HALO2_PORT_SOUND_OUTPUT = off\n", {"HALO2_PORT_SOUND_OUTPUT": "off"},
              given={"HALO2_PORT_SOUND_OUTPUT": "auto", "HALO2_PORT_FILE_FIRST": "HALO2_PORT_SOUND_OUTPUT"}),
+        Case("an empty last value leaves the start file in charge", b"HALO2_PORT_SOUND_OUTPUT = off\nHALO2_PORT_SOUND_OUTPUT =",
+             given={"HALO2_PORT_SOUND_OUTPUT": "auto", "HALO2_PORT_FILE_FIRST": "HALO2_PORT_SOUND_OUTPUT"},
+             seen={"HALO2_PORT_SOUND_OUTPUT": "auto"}),
         Case("an empty file", b""),
         Case("a file that is no text", bytes(range(1, 256)) * 40 + b"\0\n" * 30, wrong=[None]),
         Case("the environment goes first, and the file before a start file's choice",
@@ -513,6 +516,8 @@ def cases():
              after=added(older, groups)),
         Case("with its line ends, and a last line that has none", crlf(older + "# mine").encode(), {"HALO2_PORT_LOG_MB": "4"},
              mode="start", after=added(crlf(older + "# mine"), groups, "\r\n")),
+        Case("and CR alone, without an extra blank line", older.replace("\n", "\r").encode(), {"HALO2_PORT_LOG_MB": "4"},
+             mode="start", after=added(older.replace("\n", "\r"), groups, "\r")),
         Case("and in its letters", b"\xff\xfe" + crlf(older).encode("utf-16-le"), {"HALO2_PORT_LOG_MB": "4"}, mode="start",
              after=b"\xff\xfe" + added(crlf(older), groups, "\r\n").encode("utf-16-le")),
         Case("and in the place of the zeros that a power cut left of them", older.encode() + bytes(900), {"HALO2_PORT_LOG_MB": "4"},
@@ -532,9 +537,7 @@ def cases():
         Case("an addition refused at flush", older.encode(), {"HALO2_PORT_LOG_MB": "4"}, mode="flush-refused",
              after="same", tells="could not be added"),
         Case("an addition refused at close", older.encode(), {"HALO2_PORT_LOG_MB": "4"}, mode="close-refused",
-             after=added(older, groups), tells="could not be added"),
-        Case("an addition the disk cannot undo", older.encode(), {"HALO2_PORT_LOG_MB": "4"}, mode="rollback",
-             after=added(older, groups), tells="could not be added"),
+             after="same", tells="could not be added"),
         Case("a disk that fills up as the file is written", mode="start", room=1000, tells="cannot be written"),
         Case("and as an older one is added to", older.encode(), {"HALO2_PORT_LOG_MB": "4"}, mode="start", after="same",
              room=len(older) + 300, tells="could not be added"),

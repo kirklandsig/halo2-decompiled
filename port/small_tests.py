@@ -37,8 +37,14 @@ OUT = ROOT / "build/port/small"
 STEP_TIMEOUT_SECONDS = 120
 
 
+# These two check the tools of the ARM build and need no ARM. The other tests of that folder have runners of their own.
+ARM_TOOL_TESTS = ("made_of_test.py", "source_test.py")
+
+
 def in_scope(name):
-    return name.parts[0] not in ("checks", "macos") and name.parts[:2] != ("compat", "not_x86")
+    if name.parts[:2] == ("compat", "not_x86"):
+        return name.name in ARM_TOOL_TESTS
+    return name.parts[0] not in ("checks", "macos")
 
 
 def candidates(port):

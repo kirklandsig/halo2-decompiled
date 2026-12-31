@@ -26,6 +26,7 @@ set `HALO2_PORT_ROOT` in the environment or, with `demo.py`, use `--root DIR`. I
 | `what is in here.txt` | a guide to the folders, what to back up and what you can delete. On Linux and Windows the game puts it beside `settings.txt` and leaves your edits alone |
 | `log.txt`, `log-before.txt` | on Linux, what the last game said and the one before it |
 | `settings.txt` | [player settings on Linux and Windows](settings.md#the-players-file). On Android use [Settings](../android/docs/playing.md#settings). The [Mac app](../macos/README.md) uses `options.txt` one folder above `saves` |
+| `settings.txt.part0`, `settings.txt.part1`, … | Temporary copies used while saving settings. After an interrupted write, the game reads `settings.txt` and skips occupied temporary names. A backup of the settings needs only `settings.txt`. |
 | `data-folder.txt` | the folder or image you chose. Delete it to forget that choice. The game still looks for `HALO2_PORT_DRIVE_D` and for `maps` beside the program before it asks |
 | `shapes.bin` | what the graphics card was asked to draw, so that the next start is ready for it |
 | `driver-code.bin`, `driver-code` | [work the graphics driver can reuse](../graphics/docs/shapes.md#the-drivers-finished-code-kept-from-start-to-start). You can delete both to make room |

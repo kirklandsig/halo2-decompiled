@@ -6,12 +6,6 @@
    the mark, a number for this version's list of settings (port_settings_list). Nothing is added to a file
    whose last mark has that number already, or to one without a mark. */
 
-#ifdef _WIN32
-#define PORT_LINE_END "\r\n"
-#else
-#define PORT_LINE_END "\n"
-#endif
-
 /* words as a remark, without the README's backquotes, wrapped at 78 columns
    between words */
 static void port_remark(struct port_text *text, const char *words, const char *line_end)
@@ -129,40 +123,15 @@ static const char *const port_settings_head[] = {
 	"delete this one.",
 };
 
-/* Keep the first BEFORE bytes of the file, append TEXT, flush
-   the file and closes it. Returns 0, or errno's number for the first error.
-   port_file_flush ignores EINVAL and EBADF from fsync.
-   With BEFORE 0 the file is a new one, and nothing is cut.
-   A disk may refuse the bytes only at flush or close. After a failed write or
-   flush an addition is cut off again. The first error is kept even if the
-   disk refuses that too. */
-static int port_settings_write(int file, const struct port_text *text, off_t before)
-{
-	int e;
-	if (before && (ftruncate(file, before) != 0 || lseek(file, before, SEEK_SET) < 0))
-		e = errno;
-	else
-	{
-		e = port_write_whole(file, text->data, text->length);
-		if (!e)
-			e = port_file_flush(file);
-		if (e && before)
-			(void)!ftruncate(file, before);
-	}
-	if (close(file) != 0 && !e)
-		e = errno;
-	return e;
-}
-
 /* a file where there is none, or one with nothing in it. It has another name
    until it is whole: half of one would pass for the player's */
-static void port_settings_new(void)
+static void port_settings_new(const char *bytes, size_t length)
 {
 	struct port_text text = {NULL, 0, 0, 0};
-	char folder[sizeof(port_settings_path)], part[sizeof(port_settings_path) + 8];
+	char folder[sizeof(port_settings_path)];
 	char *slash;
 	size_t i;
-	int file, e = 0;
+	int e;
 	for (i = 0; i < sizeof(port_settings_head) / sizeof(port_settings_head[0]); i++)
 		if (*port_settings_head[i])
 			port_remark(&text, port_settings_head[i], PORT_LINE_END);
@@ -172,7 +141,10 @@ static void port_settings_new(void)
 	port_text_put(&text, PORT_LINE_END);
 	port_list_mark(&text, PORT_LINE_END);
 	if (text.failed)
+	{
+		free(text.data);
 		return;
+	}
 	strcpy(folder, port_settings_path);
 	slash = port_last_separator(folder);
 	if (slash && slash > folder)
@@ -180,20 +152,9 @@ static void port_settings_new(void)
 		*slash = 0;
 		port_make_folders(folder);
 	}
-	snprintf(part, sizeof(part), "%s.part", port_settings_path);
-	file = open(part, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
-	if (file < 0)
-		e = errno;
-	else
-	{
-		e = port_settings_write(file, &text, 0);
-		if (!e && rename(part, port_settings_path) != 0)
-			e = errno;
-		if (e)
-			unlink(part);
-	}
+	e = port_settings_replace(port_settings_path, bytes, length, &text);
 	free(text.data);
-	if (e)
+	if (e && e != EAGAIN)
 		fprintf(stderr, "port runtime: settings: %s cannot be written (%s): the game goes on without a settings file\n",
 			port_settings_path, strerror(e));
 }
@@ -214,8 +175,7 @@ static unsigned port_mark_in(const char *text)
 /* Cuts the zeros at the end of the file off TEXT and off *LENGTH, the file's length in bytes. Returns 1, also when there
    are none. If any text follows the zeros, we cannot interpret it reliably. Return 0 without changing anything
    so the caller knows not to append to the file.
-   A power cut during an addition leaves such zeros: the system had the file's new length on the disk by then, and not
-   yet the bytes. */
+   Earlier builds wrote additions in place. A power cut could leave the new length on disk without the bytes. */
 static int port_settings_drop_zeros(struct port_text *text, size_t *length, enum port_letters letters)
 {
 	const size_t kept = strlen(text->data);
@@ -229,43 +189,41 @@ static int port_settings_drop_zeros(struct port_text *text, size_t *length, enum
 	return 1;
 }
 
-/* Appends missing settings when the list of names changes. The new text
-   replaces any trailing zeros left by a power cut during an earlier addition.
-   If port_write_whole or port_file_flush reports an error,
-   port_settings_write tries to cut the file back to the end of the
-   text before those zeros. */
+/* Copy the original bytes through the last nonzero character, then
+   add the missing examples in the same encoding. */
 static void port_settings_add(const char *bytes, size_t length)
 {
 	struct port_text text = {NULL, 0, 0, 0}, more = {NULL, 0, 0, 0}, ready = {NULL, 0, 0, 0};
 	const enum port_letters letters = port_letters_read(bytes, length, &text);
 	const char *line_end;
 	unsigned mark;
-	int file, e;
+	size_t kept = length;
+	int e;
 	/* An odd byte count in UTF-16 leaves an incomplete code unit.
 	   Appending would misalign the new text and hide its mark on the next read. */
 	if (text.failed || !text.data || !(mark = port_mark_in(text.data)) || mark == port_settings_list() ||
 		length % port_letter_size(letters) != 0 ||
-		!port_settings_drop_zeros(&text, &length, letters))
+		!port_settings_drop_zeros(&text, &kept, letters))
 	{
 		free(text.data);
 		return;
 	}
-	line_end = strstr(text.data, "\r\n") ? "\r\n" : "\n";
-	if (text.length && text.data[text.length - 1] != '\n')
+	line_end = port_line_end(&text);
+	if (text.length && text.data[text.length - 1] != '\n' && text.data[text.length - 1] != '\r')
 		port_text_put(&more, line_end);
 	port_text_put(&more, line_end);
 	port_text_put(&more, "# ==== Added by another version of the game ====");
 	port_text_put(&more, line_end);
-	if (port_settings_put(&more, text.data, line_end))
+	if (port_settings_put(&more, text.data, line_end) && !more.failed)
 	{
 		port_text_put(&more, line_end);
 		port_list_mark(&more, line_end);
+		port_text_add(&ready, bytes, kept);
 		port_letters_put(&ready, more.data, more.length, letters);
 		if (!more.failed && !ready.failed)
 		{
-			file = open(port_settings_path, O_WRONLY | O_CLOEXEC);
-			e = file < 0 ? errno : port_settings_write(file, &ready, (off_t)length);
-			if (e)
+			e = port_settings_replace(port_settings_path, bytes, length, &ready);
+			if (e && e != EAGAIN)
 				fprintf(stderr, "port runtime: settings: the settings that are new in this version could not be added to %s (%s)\n",
 					port_settings_path, strerror(e));
 		}
@@ -358,7 +316,7 @@ static void port_write_guide(void)
 	const size_t prefix = slash ? (size_t)(slash + 1 - port_settings_path) : 0;
 	char path[sizeof(port_settings_path) + sizeof(PORT_GUIDE_NAME)], part[sizeof(path) + 8], line[64];
 	struct port_text text = {NULL, 0, 0, 0};
-	int file, attempt;
+	int file;
 	memcpy(path, port_settings_path, prefix);
 	strcpy(path + prefix, PORT_GUIDE_NAME);
 	if (!port_guide_needed(path))
@@ -367,25 +325,20 @@ static void port_write_guide(void)
 	port_text_put(&text, port_guide);
 	port_text_put(&text, line);
 	if (text.failed)
-		return;
-	/* A start cut short may have left the first name in use. */
-	for (attempt = 0; attempt < 10; attempt++)
 	{
-		snprintf(part, sizeof(part), "%s.part%d", path, attempt);
-		file = open(part, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
-		if (file < 0 && errno == EEXIST)
-			continue;
-		if (file >= 0 && (port_settings_write(file, &text, 0) || !port_guide_needed(path) || rename(part, path) != 0))
-			unlink(part);
-		break;
+		free(text.data);
+		return;
 	}
+	file = port_settings_part(path, part, sizeof(part));
+	if (file >= 0 && (port_settings_write(file, &text) || !port_guide_needed(path) || rename(part, path) != 0))
+		unlink(part);
 	free(text.data);
 }
 #endif
 
 void port_settings_start(void)
 {
-	size_t length, zeros = 0;
+	size_t length = 0, zeros = 0;
 	char *bytes;
 	int e, saved = errno;
 	if (!port_settings_path[0])
@@ -398,7 +351,7 @@ void port_settings_start(void)
 	if (bytes && zeros < length)
 		port_settings_add(bytes, length);
 	else if (bytes || e == ENOENT || e == ENOTDIR)
-		port_settings_new();
+		port_settings_new(bytes, length);
 	free(bytes);
 	/* The Windows helpers supply port_settings_place. Only a game start writes the guide. */
 	if (!port_settings_place && !port_setting("HALO2_PORT_DATA_CHECK"))

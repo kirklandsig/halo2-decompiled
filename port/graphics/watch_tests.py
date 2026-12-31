@@ -176,7 +176,8 @@ ROOM_RUNS = (("ahead", "ahead", ROOM_CARD), ("ahead-software", "ahead", {}),
              # (the driver keeps no code: the program ends while it still compiles what was drawn last)
              ("ahead-compiling", "ahead", {"MESA_SHADER_CACHE_DISABLE": "true"}), ("twice", "twice", ROOM_CARD),
              ("twice-software", "twice", {}), ("small-enough", "small", ROOM_KINDS), ("small", "small", ROOM_KINDS),
-             ("off", "off", ROOM_SLOW), ("exit", "exit", ROOM_SLOW),
+             # (off for good: with another try at the card its memory goes back only at that try)
+             ("off", "off", dict(ROOM_SLOW, HALO2_PORT_VULKAN_AGAIN="0")), ("exit", "exit", ROOM_SLOW),
              ("second", "second", {"WATCH_CARDS": "discrete,integrated", "WATCH_BROKEN": "discrete"}),
              ("submit", "submit", ROOM_CARD), ("submit-software", "submit", {}), ("image", "image", ROOM_CARD),
              ("again", "again", ROOM_CARD),

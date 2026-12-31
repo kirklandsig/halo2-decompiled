@@ -132,7 +132,7 @@ int port_evdev_claim(const struct port_evdev_identity *who)
 		{
 			const struct port_evdev_identity *old = &port_evdev_last[port].who;
 			if (port_evdev_last[port].known && old->id.vendor == who->id.vendor &&
-				old->id.product == who->id.product && !strcmp(old->number, who->number))
+				old->id.product == who->id.product && !strcasecmp(old->number, who->number))
 			{
 				matches++;
 				match = port;
@@ -230,8 +230,22 @@ static void port_evdev_set_up(struct port_evdev_pad *pad, int fd, enum port_evde
 	pad->down = port_evdev_down(pad, &buttons, analog);
 }
 
+struct port_evdev_pad *port_evdev_link(const struct port_evdev_identity *who)
+{
+	const int bus = who->id.bustype == BUS_USB ? BUS_BLUETOOTH : who->id.bustype == BUS_BLUETOOTH ? BUS_USB : 0;
+	struct port_evdev_pad *pad;
+	if (!bus || !who->number[strspn(who->number, "0:-")])
+		return NULL;
+	for (pad = port_evdev_pads; pad < port_evdev_pads + PORT_EVDEV_MAX; pad++)
+		if (pad->fd >= 0 && !pad->is_virtual && !pad->half && pad->who.id.bustype == bus && pad->who.id.vendor == who->id.vendor &&
+			pad->who.id.product == who->id.product && !strcasecmp(pad->who.number, who->number))
+			return pad;
+	return NULL;
+}
+
 int port_evdev_add(int fd, dev_t device, int is_virtual)
 {
+	static unsigned arrival;
 	const char *map = NULL;
 	struct port_evdev_description description;
 	struct port_evdev_pad *pad;
@@ -252,7 +266,8 @@ int port_evdev_add(int fd, dev_t device, int is_virtual)
 	pthread_mutex_lock(&port_evdev_lock);
 	pad = port_evdev_free_entry();
 	if (pad && port_evdev_wake[1] >= 0 && port_evdev_readable(fd, flags)) /* (an app may have closed the thread's pipe meanwhile) */
-		port = half != PORT_EVDEV_WHOLE ? PORT_EVDEV_WAITS : port_evdev_choose_port(is_virtual, described ? &description.who : NULL);
+		port = half || (described && !is_virtual && port_evdev_link(&description.who)) ? PORT_EVDEV_WAITS :
+			port_evdev_choose_port(is_virtual, described ? &description.who : NULL);
 	if (port == -1)
 	{
 		pthread_mutex_unlock(&port_evdev_lock);
@@ -263,12 +278,13 @@ int port_evdev_add(int fd, dev_t device, int is_virtual)
 	port_evdev_set_up(pad, fd, half, described ? &description : NULL, map, given);
 	pad->port = port == PORT_EVDEV_WAITS ? -1 : port;
 	pad->device = device;
+	pad->arrival = ++arrival;
 	pad->is_virtual = is_virtual;
 	port_gamepad_device(pad->port);
 	port_evdev_publish(pad);
 	if (half != PORT_EVDEV_WHOLE)
 		port = port_evdev_join(pad);
-	else
+	else if (is_virtual || port >= 0)
 		port_evdev_tell_added(pad, map, port);
 	port_evdev_wake_thread();
 	pthread_mutex_unlock(&port_evdev_lock);
@@ -284,10 +300,19 @@ int PORT_HOST_CALL port_evdev_attach(int fd)
 	return port_evdev_add(fd, device, 0);
 }
 
-/* takes a gamepad out (its stream ended or failed); called with the lock */
+/* takes a gamepad out (its stream ended or failed), or leaves its port to its other link; called with the lock */
 static void port_evdev_remove(struct port_evdev_pad *pad)
 {
-	port_gamepad_disconnect(pad->port);
+	struct port_evdev_pad *const link = pad->port >= 0 && !pad->half && !pad->is_virtual ? port_evdev_link(&pad->who) : NULL;
+	if (link)
+	{
+		link->port = pad->port;
+		link->when = 0; /* its state is what it is now, not what its last report said */
+		port_evdev_sync(link);
+		port_evdev_publish(link);
+	}
+	else
+		port_gamepad_disconnect(pad->port);
 	close(pad->fd);
 	pad->fd = -1;
 	free(pad->binds);

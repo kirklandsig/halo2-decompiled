@@ -12,10 +12,27 @@ void port_gamepad_disconnect(int port)
 	disconnected++;
 }
 
-/* Stands in for port_evdev_part in gamepad_evdev_halves.c. The test pad has no second half to disconnect. */
+/* Stand-ins for the calls that a pad with a second half or a second link needs. The test pad has neither. */
 void port_evdev_part(struct port_evdev_pad *pad)
 {
 	(void)pad;
+}
+
+void port_evdev_sync(struct port_evdev_pad *pad)
+{
+	assert(!pad);
+}
+
+void port_evdev_state(const struct port_evdev_pad *pad, unsigned short *buttons, unsigned char analog[PORT_ANALOG_COUNT],
+	short sticks[4])
+{
+	assert(!pad);
+}
+
+void port_evdev_add_half(const struct port_evdev_pad *half, unsigned short *buttons, unsigned char analog[PORT_ANALOG_COUNT],
+	short sticks[4])
+{
+	assert(!half);
 }
 
 int main(void)

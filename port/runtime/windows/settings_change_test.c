@@ -89,6 +89,8 @@ static const struct
 		"#" MOUSE " = 7\n" MOUSE " = 2\nx\n", 0},
 	{"also at the end of a file that ends without a new line", "x\n#" MOUSE " = 7 was too fast", MOUSE, "2",
 		"x\n#" MOUSE " = 7 was too fast\n" MOUSE " = 2\n", 0},
+	{"a hand-written remark with the default stays", "#" FULL "=0\n", FULL, "1",
+		"#" FULL "=0\n" FULL " = 1\n", 0},
 	{"a sentence about it is no line of it", "# " MOUSE " = 1 is what I like\n", MOUSE, "2",
 		"# " MOUSE " = 1 is what I like\n" MOUSE " = 2\n", 0},
 	{"a longer name is another setting", "#" MOUSE "_AIM = 0\n", MOUSE, "2", "#" MOUSE "_AIM = 0\n" MOUSE " = 2\n", 0},
@@ -218,7 +220,7 @@ static void test_refusals(void)
 }
 
 /* Write BYTES and run port_settings_change with CHANGES. Return 1 if it
-   returns WANT, the file still matches BYTES and no .part file remains.
+   returns WANT, the file still matches BYTES and no temporary file remains.
    Otherwise return 0. */
 static int stays(const char *bytes, size_t length, const struct port_setting_change *changes, size_t count, int want)
 {
@@ -248,14 +250,28 @@ static void test_failures(void)
 	unlink(path);
 	e = port_settings_change(path, &good, 1);
 	check("no file: ENOENT, and none is made", e == ENOENT && !is_there(path) && !is_there(part));
-	mkdir(part, 0777); /* in the way of the new file */
+	/* An interruption can leave a temporary name behind. No writer may reuse it. */
+	file_put("unfinished", 10);
+	check("an interrupted write leaves a temporary file", rename(path, part) == 0);
+	file_put(text, sizeof(text) - 1);
+	check("an occupied name is skipped", port_settings_change(path, &good, 1) == 0 && is_there(part));
+	check("the other writer's bytes stay intact", rename(part, path) == 0 && file_is("unfinished", 10));
+	for (int i = 0; i < 100; i++)
+	{
+		snprintf(part, sizeof(part), "%s.part%d", path, i);
+		mkdir(part, 0777);
+	}
 	file_put(text, sizeof(text) - 1);
 	check("where the new file cannot be written the old one stays",
 		port_settings_change(path, &good, 1) != 0 && file_is(text, sizeof(text) - 1));
 	/* (and so nothing may try to write it where there is nothing to change) */
 	check("no change, no new file", port_settings_change(path, NULL, 0) == 0 &&
 		port_settings_change(path, &none, 1) == 0 && file_is(text, sizeof(text) - 1));
-	rmdir(part);
+	for (int i = 99; i >= 0; i--)
+	{
+		snprintf(part, sizeof(part), "%s.part%d", path, i);
+		rmdir(part);
+	}
 }
 
 /* A window has the file open, the player changes it in an editor, and then the window saves: both changes stay. */
@@ -326,7 +342,7 @@ int main(int argc, char **argv)
 		return 2;
 	mkdir(folder, 0777);
 	snprintf(path, sizeof(path), "%s/settings.txt", folder);
-	snprintf(part, sizeof(part), "%s.part", path);
+	snprintf(part, sizeof(part), "%s.part0", path);
 	test_lines();
 	test_find();
 	test_refusals();

@@ -51,6 +51,7 @@
 /* times, in milliseconds */
 #define PORT_SYSTEM_ASK_MS 1000u         /* the queue is asked at least this often */
 #define PORT_SYSTEM_END_MS 4000u         /* the end of the session waits this long for the program's own */
+#define PORT_SYSTEM_TELL_MS 2000u        /* and before that this long at most for the other machines to be told */
 #define PORT_SYSTEM_TURN_MS 50u          /* the window's own thread looks after the window this often */
 #define PORT_SYSTEM_CALL_MS 2000u        /* another thread waits this long at most for that one's answer */
 #define PORT_SYSTEM_FRONT_MS 30000u      /* for this long after the opening, the program's text window in front is not the player's doing, */
@@ -155,14 +156,17 @@ static void port_system_turn(void)
 
 /* ---- the messages ---- */
 
-/* Start the program's exit immediately when Windows shuts down or the user
-   logs off. Skip the wait for a save or a network session that a player's
-   close can request. Windows may end the program as soon as we answer,
+/* Start the program's exit when Windows shuts down or the user logs off, once
+   the game has left a session with other machines. Skip the wait for a save that a
+   player's close can request. Windows may end the program as soon as we answer,
    so give the exit functions time to run before returning.
    Keep checking the queue to answer requests from other threads.
    The game's thread may itself be closing the window. */
 static void port_system_session_ends(void)
 {
+	const uint32_t from = port_system_now();
+	while (port_system_threaded && !port_window_others_told() && port_system_now() - from < PORT_SYSTEM_TELL_MS)
+		port_system_wait(PORT_SYSTEM_TURN_MS);
 	port_window_end();
 	port_system_wait(PORT_SYSTEM_END_MS);
 }

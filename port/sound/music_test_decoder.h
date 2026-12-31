@@ -11,8 +11,8 @@
    or reaches the end. If frames cannot cross block boundaries, the Linux
    stand-in marks the block ready at once. Both refuse a block whose
    fifth byte is 255 and keep the block they already hold.
-   For the lead-in tests the Linux stand-in reserves numbers 100 to 104
-   for silence, partial frames and several frames at once (music_test_linux.c).
+   The Linux stand-in reserves numbers 100 to 105 for silence, partial
+   frames, several frames at once and a failure on output (music_test_linux.c).
    The Linux stand-in also skips the first two blocks unless flags2
    is set to +skip_manual or MUSIC_STAND_IN_OLDER is set.
    An empty block at the end, as music_linux.c sends it, brings the last

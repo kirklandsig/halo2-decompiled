@@ -57,7 +57,7 @@ static port_key port_keys[port_key_room];
    a network session (network_session_host 0x59bd0), joins one or plays
    an online match. A local session (mode 0) needs no key.
    While a key is registered, port_net_keep keeps this machine's address
-   unless the port sees no network cards for 10 seconds. */
+   unless the port sees no network cards for 21 seconds. */
 bool port_key_in_use(void)
 {
 	for (int i = 0; i < port_key_room; i++)
@@ -402,6 +402,7 @@ struct port_neighbor
 	XNADDR address;
 	unsigned char source[4];
 	unsigned time;                         /* the host's clock at the last datagram */
+	DWORD run, last_run;                   /* the marks of its run now and of the one before it (port_run_place) */
 };
 
 const unsigned port_neighbor_time = 600000;       /* milliseconds */
@@ -426,6 +427,43 @@ static port_neighbor *port_find_neighbor(const XNADDR *address, const unsigned c
 static bool port_is_here(int place)
 {
 	return place == PORT_NET_PLACE_OWN || place == PORT_NET_PLACE_NEAR || place == PORT_NET_PLACE_NAMED;
+}
+
+static void port_lose_connection(port_association *entry);
+
+/* Notes in which run of its program a machine is, as a datagram from PLACE says.
+   With a mark that none of the machine's places has told of its program was started
+   again. A channel that is still open belongs to a run that ended without a word. It is
+   lost then, so that the game lets the old player go at once and the machine can join
+   again. The new run counts its datagrams from 1, so the counts of the old one go too.
+   A datagram of the run before may still come behind the first of the new one, since the
+   two sockets are read one after the other. It says nothing. */
+static void port_note_run(port_neighbor *place, bool is_new, const XNADDR *sender)
+{
+	const DWORD run = port_read_le32((const BYTE *)sender + port_run_place);
+	bool had_another = !is_new;
+	if (!is_new && (run == place->run || run == place->last_run))
+		return;
+	place->last_run = is_new ? run : place->run;
+	place->run = run;
+	for (int i = 0; i < port_neighbor_room; i++)
+	{
+		const port_neighbor *other = &port_neighbors[i];
+		if (other == place || !other->used || !port_same_machine(&other->address, sender))
+			continue;
+		if (other->run == run || other->last_run == run)
+			return;
+		had_another = true;
+	}
+	for (int i = 0; i < port_association_room && had_another; i++)
+	{
+		port_association *entry = &port_associations[i];
+		if (!port_same_machine(&entry->address, sender) || !port_source_fits(&entry->address, place->source))
+			continue;
+		entry->last_message = entry->last_close = port_send_mark();
+		if (entry->status == port_connected)
+			port_lose_connection(entry);
+	}
 }
 
 /* Records another copy at the IPv4 address its datagram comes from.
@@ -471,6 +509,7 @@ bool port_heard(const XNADDR *sender, const port_net_address *from)
 		port_net_report_heard(from->address, port_address_base(sender));
 	}
 	entry->time = now;
+	port_note_run(entry, is_new, sender);
 	return is_new;
 }
 

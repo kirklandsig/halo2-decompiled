@@ -1,6 +1,6 @@
 /* Check the pixel tests' depth diagnostics and the stencil settings for unknown modes.
    Build on 64-bit Linux with the command in pixel_read_test.cpp, replacing pixel_read_test
-   with pixel_test_depth_checks throughout. */
+   with pixel_depth_test throughout. */
 #include "test_drawing.h"
 
 extern "C" int __cdecl snprintf(char *to, size_t size, char const *format, ...);
