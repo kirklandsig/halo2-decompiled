@@ -1,12 +1,8 @@
 # Every key, in a real game
 
 `keys.py` tries the default keyboard and mouse controls for play and some of the menu keys.
-Use an existing build and your own game files. Follow [the build and paths for `trouble.py`](trouble.md).
-Use the first command for Linux or the second for Windows under Wine.
-
-    python3 port/longrun/keys.py --image build/port/TAG/image-run.elf --data FOLDER --xbe FILE
-    python3 port/longrun/keys.py --image build/port/TAG/windows/image-ucrtbase.exe \
-        --wine-prefix WINEFOLDER --data FOLDER --xbe FILE
+Use [the first two launch commands for `trouble.py`](trouble.md#what-a-player-and-a-pc-do-to-it)
+with `keys.py` in its place.
 
 The window's tests check the mapping from keys to gamepad buttons. For the actions below, `keys.py` reads the
 player's records to see what changed with a press (see [The controls](../../window/docs/controls.md)).

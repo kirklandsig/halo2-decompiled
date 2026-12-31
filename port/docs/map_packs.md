@@ -80,14 +80,12 @@ The search downloads nothing and leaves the packs untouched.
 - **A package**, for the game, is one map: a folder with a `patch.lvl` and the map's file. `patch.lvl` has 185,340
   bytes (0x2d3fc): its type (2), its sum, its kind (1), the map's path and number, its words, its flags and a picture.
 - **A pack** is a folder with `patch.lvl`, `patch_v3.lvl` or both. The runtime searches
-  `d:\content` first, then `t:\content`, in name order in each. When playing from an image,
-  it uses `HALO2_PORT_CONTENT` or `d/content` in the saves folder for the first search. The files of a single
-  pack may lie in `content` itself. In a folder with neither file it looks deeper, down
-  to four folders. Where it finds no pack there, it looks for one up to four folders further
-  down and for a ZIP, RAR or 7z file, to tell the player what to do. A packed file beside good
-  packs has a line in the log and is no fault.
+  `d:\content` before `t:\content`, each in name order. See [where to put packs](#map-packs).
+  A pack may lie in `content` itself. Where neither list turns up within the depth limit above,
+  the runtime looks up to four folders further down and for a ZIP, RAR or 7z file to tell the player
+  what to do. A packed file beside good packs has a line in the log and is no fault.
 - **With `patch_v3.lvl`**, which this version of the game does not know, the runtime first searches the first 64
-  records' worth of bytes for records as `patch.lvl` has them: 185,340 bytes with the right type, kind and
+  records' worth of bytes for records like `patch.lvl` with the right type, kind and
   checksum. A record can begin at any byte. For each record with a matching map file the game gets a package.
   Its `patch.lvl` is that part of the file (`port_map_pack_start`). If one such map is found, `patch.lvl` is
   passed over.

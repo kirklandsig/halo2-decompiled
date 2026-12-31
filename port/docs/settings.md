@@ -13,10 +13,9 @@ itself is in its own menus, as on the console.
 
 ## The player's file
 
-The game writes `settings.txt` at its first start into the folder of the saves, on Linux
-`~/.local/share/halo2-port/settings.txt`, on Windows `%LOCALAPPDATA%\halo2-port\settings.txt`. Every line of the table
-below is in it, each switched off by a `#` in front. To change one, open the file with any editor, take the `#` away,
-put your value after the `=` and start the game again:
+On Linux and Windows the first start writes `settings.txt` in [the saves folder](saves.md#where-the-saves-are).
+Each setting starts with a `#`. To change one, open the file in any editor, remove the `#`,
+put your value after the `=` and start the game again.
 
     HALO2_PORT_WINDOW_FULLSCREEN = 1
 
@@ -25,8 +24,7 @@ put your value after the `=` and start the game again:
 - The application for the Mac does not read this file. It has [`options.txt`](../macos/README.md) in its place.
 - Only the file with the saves counts. One that you put beside the program is not read, and the game
   and the PC check say so.
-- The game never writes over what you put there. A newer version adds its new settings at the end.
-  To have a new file, delete the old one.
+- See [when the game adds new settings](#how-a-setting-is-read). Delete the file for a fresh one.
 - Names of folders and files are written as they are, with spaces and letters of any language,
   with or without quotation marks around them. One that is no whole path is looked for beside the
   file, and `~/` is the home folder on Linux.
@@ -34,9 +32,7 @@ put your value after the `=` and start the game again:
   part of the value. The file may be saved as UTF-8 or UTF-16, with the line ends of any system.
 - A line that cannot be read, a name that is none of these and a value out of range give one line
   each in the log, and the game's own value counts.
-- Your file goes before what the start files (`play.sh`, `play.cmd`, `halo2-port.exe`) choose by themselves.
-  `port/window/demo.py` chooses by itself what draws and the sound, and for those two the file does not count.
-  With `--graphics software` or `--no-sound` it leaves that setting out, and the file counts.
+- For the start files and `demo.py`, see [which value counts](#how-a-setting-is-read).
 - An environment variable of the same name goes before the file, for one start:
   `HALO2_PORT_WINDOW_FULLSCREEN=1 sh play.sh`, or on Windows `set HALO2_PORT_WINDOW_FULLSCREEN=1`
   in a command prompt before `play.cmd`.
@@ -64,7 +60,7 @@ put your value after the `=` and start the game again:
 | **The sound device and the headset (`sound/`, `online/`)** | | |
 | `HALO2_PORT_SOUND_OUTPUT` | Use `off` for silence. The start files use `auto`. Choose `pulse` or `alsa` on Linux or `windows` on Windows to select a device interface. |  |
 | `HALO2_PORT_SOUND_ALSA_DEVICE` | which device, for `alsa` |  |
-| `PORT_ONLINE_HEADSET`, `PORT_ONLINE_HEADSET_MICROPHONE`, `PORT_ONLINE_HEADSET_EARPIECE` | who has a headset: `0` who presses first at the title, `1` the next player, to `3`; its two ends, `host` for the PC's own sound, or a file. To talk, set all three |  |
+| `PORT_ONLINE_HEADSET`, `PORT_ONLINE_HEADSET_MICROPHONE`, `PORT_ONLINE_HEADSET_EARPIECE` | who has a headset: controller ports from `0` to `3`, with commas between them; its two ends, `host` for the PC's own sound, or a file. To talk, set both ends to `host`: they belong to the lowest port named, or to `0` |  |
 | **The network (`online/`)** | | |
 | `PORT_ONLINE_ADDRESS` | the one address of this PC that system link uses, such as `192.0.2.7`: for a PC on several networks at once (a VPN, two network cards, a virtual machine) that does not find the others, the one it has on their network; `off`: none; unset: all of its networks |  |
 | `PORT_ONLINE_BROADCAST` | the other PCs' addresses, such as `203.0.113.11`, with commas between them, where the router or a VPN between two homes keeps back what is sent to everybody (the other PC's address in the VPN; one of the two PCs is enough): only these are asked then; unset: everybody on the network |  |
@@ -267,36 +263,34 @@ depth offset. Both tests then use less or equal. Too many steps can show bright 
 comes through. To try the float buffer on a card that also supports 24-bit depth, set
 `HALO2_PORT_VULKAN_DEPTH_FLOAT=1` and check the format in the `graphics: Vulkan backend on` line.
 
-**`HALO2_PORT_SOUND_OUTPUT`** takes `auto`, the first way to the speakers that is there; `pulse`, the Linux sound
-server; `alsa`, a Linux sound card without one; `windows`; `coreaudio` on a Mac; `aaudio` on a phone; and `off`. A value
-that cannot be used gets the default, or the nearest limit, and one line says so.
+For `HALO2_PORT_SOUND_OUTPUT`, `auto` takes the first available output. Besides [the PC choices](#the-players-settings)
+there are `coreaudio` on a Mac and `aaudio` on a phone. A value that cannot be used gets the default or the nearest
+limit, and one line says so.
 
-**The graphics card's numbers**, where nothing is set:
-
-| Setting | On a card | Where the processor draws |
-| --- | --- | --- |
-| `HALO2_PORT_VULKAN_PIPELINES` | 2,048, an unused one kept for 20 seconds | 240, and 20 seconds |
-| `HALO2_PORT_LEVEL_SHAPES_MOST` | all of a level's | the 120 likeliest |
-| `HALO2_PORT_VULKAN_RING_PARTS` | a part of each ring for each command buffer | one for both |
-| `HALO2_PORT_VULKAN_TEXTURE_BYTES` | textures kept as bytes | with their three neighbors |
-
-`HALO2_PORT_DRIVER_CODE` is the other way round on a Mac: there the file is kept only with `1`. MoltenVK's holds Metal
-source alone, and its one lock keeps the threads that make shapes from working side by side.
+See [the shapes made ahead](../graphics/docs/shapes.md#the-shapes-shaders-made-before-they-are-needed)
+for the limits on level shapes and pipelines on a card and on the processor.
+On a Mac [the driver's file](../graphics/docs/shapes.md#the-drivers-finished-code-kept-from-start-to-start)
+is off by default. MoltenVK keeps only Metal source and locks out other threads making shapes.
 
 **A `check`** slows a run three to ten times. `HALO2_PORT_PIXEL_WIDE=check` also compares the counts of hidden pixels.
 `HALO2_PORT_RASTER_COARSE` changes those counts, so it is off under that check.
 
-**The network's** are read at the first networking call, and again each time the secure layer starts up:
+For software drawing see [which setting suits your PC](../speed/docs/numbers.md#which-setting-for-which-pc)
+and [how a frame is drawn](../speed/docs/how_a_frame_is_drawn.md#how-a-frame-is-drawn-on-the-processor).
+
+### Network settings
+
+The port reads these at the first networking call and each time the secure layer starts up.
 
 | Setting | In full |
 | --- | --- |
-| `PORT_ONLINE_ADDRESS` | The host's IPv4 address to use, and no other card's, or `off` for none. Without it: all of the PC's cards, and first in the machine's address one that is up and running and not the loopback one, by preference one that can broadcast, then the one the system sends to far hosts from, then one whose address was given rather than its own choice. On Android the app controls System Link with `PORT_ONLINE_WIFI` instead. |
+| `PORT_ONLINE_ADDRESS` | Without a choice, the first address comes from an active card other than loopback. Preference goes to one that can broadcast, then one the system uses for distant hosts, then one with an assigned address. |
 | `PORT_ONLINE_PORT_BASE` | A number from 0 to 64529, added to the datagram ports 1000 to 1006. Of these, 1002 is the port's own, and the game does not use it. Without it, or with one that is none, 30000, or the first of 30100, 30200 and 30300 whose ports are free. |
 | `PORT_ONLINE_LINK_BASES` | The bases of other copies on the same network, a comma list of up to 16. Each broadcast goes to them too. Needed only for a base that was set and is not 30000. |
-| `PORT_ONLINE_BROADCAST` | Where a broadcast goes, a comma list of up to 16 addresses: other PCs', where a router lets no broadcast through. Without it: each card's own broadcast address, 127.255.255.255 (on a Mac 127.0.0.1) for a 127 address, or 255.255.255.255. |
+| `PORT_ONLINE_BROADCAST` | Up to 16 destinations. Without a list, broadcasts go to each card's own broadcast address, 127.255.255.255 (on a Mac 127.0.0.1) for a 127 address, or 255.255.255.255. |
 | `PORT_ONLINE_ACCOUNTS` | The machine's accounts: up to 16 gamertags with commas between them, each of 1 to 15 letters, digits and spaces. One that does not read so is left out. |
-| `PORT_ONLINE_HEADSET` | The controllers that have a headset: numbers 0 to 3 with commas between them. |
-| `PORT_ONLINE_HEADSET_MICROPHONE`, `PORT_ONLINE_HEADSET_EARPIECE` | Either makes the headset the sound one. `host` is the host's own sound; anything else names a sound file of 16-bit samples, one channel, 8,000 a second, which is spoken or written. There is one of each, for the first controller with a headset. **To talk, set both to `host`.** |
+| `PORT_ONLINE_HEADSET` | List controller ports from 0 to 3, separated by commas. See [headset setup](../online/docs/playing_together.md#7-a-headset-on-linux-or-windows). |
+| `PORT_ONLINE_HEADSET_MICROPHONE`, `PORT_ONLINE_HEADSET_EARPIECE` | Either makes the headset the sound one. `host` is the host's own sound; anything else names a sound file of 16-bit samples, one channel, 8,000 a second, which is spoken or written. See [which port gets sound](../online/docs/how_it_works.md#voice). |
 | `PORT_ONLINE_HEADSET_LIBRARY` | The library the host's sound is reached through. For tests. |
 | `PORT_ONLINE_HEADSET_TALK` | `on`: a scripted headset talks all the time, and a microphone that is a file speaks. Without it they talk when a test says so. |
 | `PORT_ONLINE_LAG` | `DELAY,JITTER,LOSS`: each datagram is read that many milliseconds late, plus a random part of the second number, and that many in a thousand never. For tests. |
@@ -304,44 +298,31 @@ source alone, and its one lock keeps the threads that make shapes from working s
 | `PORT_ONLINE_TRACE_PACKETS` | A line for each datagram sent, read or dropped, with the reason (`online_host.h` has the form). |
 | `PORT_ONLINE_MENU_PAD` | The file whose lines `menu_pad.c` presses: `press`, `tap`, `steer` and `end`, described in that file. Taps need `HALO2_PORT_GAMEPADS=0`. |
 
-**On Android** some settings have other values by themselves:
+### On Android
 
-| Setting | There |
+| Setting | How the phone uses it |
 | --- | --- |
 | `HALO2_PORT_GRAPHICS` | Defaults to `vulkan` with software fallback. Use `software` for comparison. |
 | `HALO2_PORT_WINDOW` | On by default. Use `0` for headless runs. |
 | `HALO2_PORT_WINDOW_FILTER` | `sharp` (default here), `nearest` or `linear`: see [Sharp or smooth pixels](../window/docs/picture.md#sharp-or-smooth-pixels). |
-| `HALO2_PORT_WINDOW_FIT` | `any` fills the available space keeping the aspect ratio. `whole` prefers whole multiples of the frame height. `stretch` fills the whole surface. Android sets the surface size, so desktop `HALO2_PORT_WINDOW_SCALE` cannot resize it. |
-| `HALO2_PORT_RASTER_THREADS` | Limit software drawing workers, for example to `4`. |
+| `HALO2_PORT_WINDOW_FIT` | See [the player's settings](#the-players-settings) for the choices. Android sets the surface size, so `HALO2_PORT_WINDOW_SCALE` cannot resize it. |
 | `HALO2_PORT_SOUND_OUTPUT` | Defaults to `auto` for AAudio. `off`, or an empty value, gives silence. Output retries after a route loss. |
-| `HALO2_PORT_GAMEPADS` | `0` disables physical pads. A gamepad script takes precedence. |
-| `HALO2_PORT_GAMEPAD_SWAP_XY` | `1` exchanges X and Y. |
-| `PORT_ONLINE_WIFI` | Off by default. [System Link in your Wi-Fi](../android/docs/playing.md#system-link-in-your-wi-fi) selects local addresses automatically, ignoring `PORT_ONLINE_ADDRESS` and `PORT_ONLINE_BROADCAST`. |
+| `HALO2_PORT_GAMEPADS` | A gamepad script takes precedence over physical pads. |
+| `PORT_ONLINE_WIFI` | [System Link in your Wi-Fi](../android/docs/playing.md#system-link-in-your-wi-fi) selects local addresses automatically, ignoring `PORT_ONLINE_ADDRESS` and `PORT_ONLINE_BROADCAST`. |
 
-`settings.txt` lies in the app's private folder there, which a phone does not open to its owner. The app's page
-**Settings** has [the wide picture](../android/docs/playing.md#the-wide-picture), `HALO2_PORT_WIDESCREEN`, [the picture
-stretched over the whole screen](../android/docs/playing.md#stretch-over-the-whole-screen), `HALO2_PORT_WINDOW_FIT`,
-[how the game draws](../android/docs/playing.md#how-the-game-draws), `HALO2_PORT_VULKAN_LIGHT`, [simpler
-models](../android/docs/playing.md#simpler-models), `HALO2_PORT_MODEL_DETAIL`, [the controller in the game's
-pictures](../android/docs/playing.md#the-controller-in-the-games-pictures), `HALO2_PORT_GAMEPAD_KIND`, and
-the four for [aiming by tilting](../android/docs/playing.md#aim-by-tilting-the-phone). It also sets variables that the
-file does not take: `PORT_ONLINE_WIFI`, `HALO2_PORT_LANGUAGE`, `HALO2_PORT_SECOND_THREAD`, `HALO2_PORT_FAST_CORES`,
-`HALO2_PORT_VULKAN_CORNERS` and `HALO2_PORT_WINDOW_DIRECT`. Once you have saved that page it goes before the file; only
-**Automatic** for the drawing leaves the file's value. A gamepad's buttons are chosen there too, on [a page of their
-own](../android/docs/playing.md#the-controllers-buttons), and no setting here stands for them.
-
-**Which setting of the software drawing for which PC** is in
-[How fast it is today](../speed/docs/numbers.md), and
-[How a frame is drawn](../speed/docs/how_a_frame_is_drawn.md) says what each faster form does.
+On a phone use [Settings](../android/docs/playing.md#settings). The app keeps `settings.txt` private.
+See [which choices go to the game](../android/docs/app_calls.md#the-files-the-game-gets) and which
+the app handles itself. **Automatic** for drawing leaves the file's value in effect.
 
 ## How a setting is read
 
-**Who goes first:** the environment, then the file, then the built-in value.
+A nonempty environment value normally comes first, then the file, then the built-in value.
+`port/window/demo.py` chooses drawing and sound in the environment. With `--graphics software`
+or `--no-sound` it leaves that setting out, and the file counts.
 
-A start file (`play.sh`) also chooses some settings, and those must not hide the file: it writes their names into
-`HALO2_PORT_FILE_FIRST`, and for those the file goes before the environment, as it does before the bare word `ask` for
-the folder of the player's copy. The program adds the names it took from the file, so that it knows them again when it
-starts itself anew ([The fixed places](../runtime/docs/memory.md#the-fixed-places)).
+The Linux and Windows launchers list their own defaults in `HALO2_PORT_FILE_FIRST`.
+For those names and for `HALO2_PORT_DRIVE_D=ask`, the file comes first. The program adds
+names it took from the file so it recognizes them [after a restart](../runtime/docs/memory.md#the-fixed-places).
 
 **When.** The file is read before anything else of the program runs, and what is wrong with it is said once there is a
 log. It is written once the folders are the game's own, so a second copy, a look at the data or a test of another
@@ -363,16 +344,7 @@ the system's language, it uses English.
 
 ## Adding one
 
-**One table.** `settings_table.h` has a line for each: its name, the values it takes and the one it has by itself,
-under words of its own. From it come the player's file, the check of a value there, the line that says what is wrong
-with one, the pages of `halo2-settings.exe` and the first two tables of this page. To add one:
-
-1. write its line, under `GROUP_VARIABLES`, or under `GROUP` for what every PC may need, and then in `PLAYERS` of
-   `settings_test.py` too;
-2. read it with `port_setting` (C) or `settings.get` (Python). `getenv` finds the file's value too, since the start
-   puts it into the environment;
-3. `python3 port/runtime/settings_test.py --write` puts it into this page.
-
-Run `python3 port/runtime/settings_test.py` to check the names, this guide and the Python and shell readers.
-Then test the C reader and writer as described in [Testing a setting](../runtime/docs/tests.md#testing-a-setting).
-For Android settings, follow the app tests in [Adding a setting](../android/README.md#adding-a-setting).
+For a [player setting](../runtime/README.md#adding-a-player-setting), start with the runtime example.
+For an environment variable alone, put its row under `GROUP_VARIABLES` in [settings_table.h](../runtime/settings_table.h).
+Read it with `port_setting` in C or `settings.get` in Python. The start also makes file values available to `getenv`.
+[Regenerate the tables and test the readers](../runtime/docs/tests.md#testing-a-setting).

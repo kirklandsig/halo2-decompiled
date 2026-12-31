@@ -93,7 +93,7 @@ static inline int port_stipple_rows(DWORD rows[32])
    lists and strips. port_line_triangles makes two triangles unless the
    endpoints coincide after rounding down to sixteenths of a pixel or the
    width rounds to zero. It rounds stroke_width to eighths of a pixel, 511 at
-   most, and takes 1 pixel for a width of zero, a negative width or NaN.
+   most, and takes 1 pixel for a negative width or NaN.
    Each point becomes a square of two triangles
    unless its size is zero, negative or NaN.
    When sprites is set, stage 3's texture coordinates run across the square

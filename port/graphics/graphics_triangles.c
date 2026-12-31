@@ -91,8 +91,8 @@ static inline __attribute__((always_inline)) unsigned port_write_quad(struct por
    The device rounds to eighths. Limit the width before converting it to an integer. */
 static int port_line_eighths(float width)
 {
-	if (!(width > 0.0f))
-		return 8;   /* the initial one-pixel width for an unset or invalid state */
+	if (!(width >= 0.0f))
+		return 8;   /* one pixel for a negative width or NaN */
 	if (width >= 511.0f / 8.0f)
 		return 511;
 	return (int)(width * 8.0f + 0.5f);

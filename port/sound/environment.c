@@ -6,28 +6,25 @@
 #include "routing.h"
 #include <math.h>
 
-/* Sets the gains and filter step in BANDS for the low and high frequencies.
-   When HIGH is below 0.9999 times LOW, the one-pole low-pass gives the greater of HIGH and 0.001 times LOW
-   at the reference frequency HZ. It attenuates lower tones less and higher tones more.
-   Otherwise the gain well above HZ is HIGH, or LOW if HIGH is below 1.0001 times LOW.
-
-   The output combines the input at BANDS->high with its low band at LOW minus BANDS->high.
-   BANDS->step sets the low band's response. */
-void sound_bands_set(struct sound_bands *bands, double low, double high, double hz)
+/* Set the gains and the step of a one-pole low-pass. At HZ the power
+   relative to the lows is (HIGH / LOW) squared. For step s = 1 - pole,
+   that power is s² / (s² + 4 (1 - s) sin²(pi * Hz / rate)). Solve for
+   the positive step without subtracting nearly equal numbers. */
+void sound_bands_set(struct sound_bands *bands, double low, double high, double hz, unsigned rate)
 {
-    static const double open_step = 7. / 8;
-    double tangent = tan(3.14159265358979323846 * hz / sound_output_rate);
     bands->low = low;
     if (high < .9999 * low) {
-        double part = fmax(high / low, .001);
+        /* Keep the 60 dB limit. A pole of one would never decay. */
+        double ratio = fmax(high / low, .001);
+        double a = ratio * sin(3.14159265358979323846 * hz / rate);
+        bands->step = 2 * a / (a + sqrt(a * a + (1 - ratio * ratio)));
         bands->high = 0;
-        tangent *= part / sqrt(1 - part * part);
     } else {
-        bands->high = high < 1.0001 * low ? low : high;
+        /* Equal levels bypass the filter. Keep it close to the input
+           so it is ready when the wall loss changes. */
+        bands->high = low;
+        bands->step = 7. / 8;
     }
-    /* With the highs as loud as the lows the band is not heard. The open step, a corner near 21,800 Hz,
-       keeps the band close to the sound, so it is ready when the levels change. */
-    bands->step = bands->high == low ? open_step : tangent / (1 + tangent);
 }
 
 /* Works out how loud a source's lows and highs come through and keeps it in
@@ -45,7 +42,7 @@ void sound_room_levels(struct source_settings *source)
         double low = sound_level(obstruction * fmin(1, fmax(0, e->Obstruction.flLFRatio)) +
                                  occlusion * fmin(1, fmax(0, e->Occlusion.flLFRatio)));
         double high = sound_level(obstruction + occlusion + (path ? e->lRoomHF : e->lDirectHF));
-        sound_bands_set(&source->room_levels[path], level * low, level * high, 5000);
+        sound_bands_set(&source->room_levels[path], level * low, level * high, 5000, sound_output_rate);
     }
 }
 
@@ -110,7 +107,7 @@ int sound_environment_tail(const struct sound_split bands[2][2])
     for (unsigned path = 0; path < 2; ++path)
         for (unsigned ch = 0; ch < 2; ++ch) {
             const struct sound_split *s = &bands[path][ch];
-            if (fabs(s->low) + fabs(s->previous) > sound_filter_tail_threshold)
+            if (fabs(s->low) > sound_filter_tail_threshold)
                 return 1;
         }
     return 0;

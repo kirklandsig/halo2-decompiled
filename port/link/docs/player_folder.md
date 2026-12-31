@@ -1,8 +1,7 @@
 # A folder for a player, on Windows and on Linux
 
 A player needs a copy of the game and a folder with the port, but no source or build tools.
-To make that folder, start with a Git clone and [the build tools](../../docs/building.md#the-tools)
-on Linux. For Windows also install `libwine:i386` for the lists of library names.
+Start with a Git clone and [the build tools for your system](../../docs/building.md#the-tools).
 
 From the repository's root run one of these commands. Replace `DIR` and `OTHER` with different
 output folders if you build for both systems.
@@ -27,7 +26,7 @@ the command lists any unrelated files it left there. They stay out of the archiv
 | `halo2-settings.exe` | on Windows: a window for the player's [settings](../../docs/settings.md) |
 | `make-report.cmd`; `make-report.sh`; `version.txt` | make the one file to send for help, `report.txt`; which commit the folder is of |
 | `by-hand.txt` | what to try by hand on each system, from the Windows checklist or `port/runtime/linux/by-hand.txt` |
-| `update.cmd` | on Windows: fetches the newest build when the player starts it and says yes, and puts it in place ([how](../../runtime/docs/windows.md#the-update-file)). A start by hand is the only one: the game never runs it |
+| `update.cmd` | [a newer version on Windows](../../docs/playing.md#a-newer-version-on-windows) |
 | `recomplauncher.json` | on Windows: how RecompLauncher installs and starts the folder ([more](../../window/docs/demo.md#on-a-windows-pc)) |
 | `avcodec-N.dll`, `avutil-M.dll`, `film-decoder-licence.txt`, `film-decoder.txt` | on Windows, with `--film-decoder DIR`: the decoder of the game's films, which `port/library/film_decoder_build.sh` left in DIR. A Linux PC has its own |
 | `LICENSE.txt` | the GNU General Public License |
@@ -46,10 +45,8 @@ the command lists any unrelated files it left there. They stay out of the archiv
   program.
 - **System Link** works by default, between programs of one build: another version of the compiler can round a
   number otherwise, and the two games drift apart. `-- --no-online-native` leaves it out.
-- **Settings.** A player's start chooses the largest window that fits, the graphics card and the sound: on Windows the
-  program itself (`port/runtime/launch_windows.c`), on Linux `play.sh`. `--set NAME=VALUE` sets a default for
-  `HALO2_PORT_*` or `PORT_ONLINE_*`. Windows stores it in the program. Nonempty environment values normally win.
-  `settings.txt` wins for names listed in `HALO2_PORT_FILE_FIRST` and for `HALO2_PORT_DRIVE_D=ask`.
+- **Settings.** `--set NAME=VALUE` gives a default for `HALO2_PORT_*` or `PORT_ONLINE_*`. Windows stores it
+  in the program. See [which value counts](../../docs/settings.md#how-a-setting-is-read).
 - `--dry-run` shows the plan. `--jobs N` limits simultaneous compiles (default 0, one per processor).
   Arguments after `--` go to `port/link.py`. `--built TAG` accepts no link arguments. It packages `image-run.elf`
   or `windows/image-msvcrt.exe` from `build/port/TAG/` unless a source file it checks is newer.
@@ -69,7 +66,8 @@ The game opens the other libraries as it runs. If it cannot open a window, `play
 | the window | `libsdl2-2.0-0:i386` | `libSDL2-2.0.so.0` | `lib32-sdl2-compat`, from the AUR | `libSDL2-2_0-0-32bit` and `libSDL3-0-32bit` |
 | the graphics card | `libvulkan1:i386`, `mesa-vulkan-drivers:i386` or NVIDIA's own | `vulkan-loader.i686`, `mesa-vulkan-drivers.i686` | `lib32-vulkan-icd-loader`, `lib32-vulkan-radeon`, `-intel` or `lib32-nvidia-utils` | `libvulkan1-32bit`, `libvulkan_radeon-32bit` or `_intel-32bit` |
 | the sound | `libpulse0:i386` | `pulseaudio-libs.i686` | `lib32-libpulse` | `libpulse0-32bit` |
-| the music and the films | `libavcodec` 58 to 63 with `:i386`, by release | `libavcodec-free.i686` | `lib32-ffmpeg`, from the AUR | `libavcodec62-32bit` |
+
+See [music and film packages by release](../../sound/docs/music.md#decoding-the-music).
 
 - **SDL 2 made on SDL 3.** On Fedora, Arch and Tumbleweed SDL 2 is a thin layer that opens SDL 3 by its name. Where
   SDL 3 is missing, the layer ends the whole program at once (status 99, "Failed loading SDL3 library"). Tumbleweed's
@@ -120,11 +118,8 @@ The Linux desktop launcher still needs a test on a real PC.
 
 ## A newer version
 
-Unpack the new version into a new folder. If the old folder contains `drives`, move it beside
-the new program before starting it. Otherwise the new version finds the usual saves and settings
-where they are. See [Where the saves are](../../docs/saves.md) for other locations and two games
-on one PC. On Windows [update.cmd](../../runtime/docs/windows.md#the-update-file) can update
-the existing folder instead.
+Unpack into a new folder. Before starting, check [whether to move your saves](../../docs/saves.md#where-the-saves-are).
+On Windows you can also [update in place](../../docs/playing.md#a-newer-version-on-windows).
 
 ## After a game
 
@@ -137,18 +132,12 @@ the desktop. In a terminal `play.sh` copies the messages to both the terminal an
 The copy stops at 8 MB (16 MB in some shells). Ctrl+C reaches the game and `play.sh` returns
 the game's exit status. `HALO2_PORT_LOG=0` turns off both ways of keeping a log on Linux.
 
-**On Windows** the text window belongs to the game: closed first, it ends the game at once ([Started by a
-player](../../runtime/docs/windows.md#started-by-a-player)). The music needs the decoder that comes with Windows; the
-editions sold without the media player (an N in their name) lack it, and the text window says what to add.
+On Windows [closing the text window](../../runtime/docs/windows.md#started-by-a-player) ends the game at once.
+On N editions see [how to get the music decoder](../../sound/docs/music.md#decoding-the-music).
 
 ## The Windows program without a folder
 
-To try a change on a Windows PC, build on Linux from the repository's root:
-
-    python3 port/link.py --tag play --windows --jobs 8 --game-opt 2 --port-opt 3
-
-Look in `build/port/play/windows/` for `image-msvcrt.exe` and `image-ucrtbase.exe`.
-The command makes one for each available Windows C library. Copy either executable to the
-Windows PC and double-click it. It starts as in a player's folder.
+[Build for Windows with `link.py`](../README.md#building-and-running-the-port).
+Copy either executable to the Windows PC and double-click it. It starts as in a player's folder.
 To bypass the player's launcher, set `HALO2_PORT_WINDOW` in a command prompt and start the
 executable there. Give it the same settings as on Linux.

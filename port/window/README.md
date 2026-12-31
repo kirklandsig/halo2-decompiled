@@ -1,17 +1,10 @@
 # The port's window
 
 `port/window/` shows the game's frames and takes the keyboard and mouse as a gamepad.
-On Linux and Windows a linked program opens no window unless `HALO2_PORT_WINDOW=1`.
-The Windows player's program, `play.sh` on Linux and `demo.py` set it for you. On Android the window is on
-by default and the app supplies its own controls.
-
-On Linux, install [the tools and libraries](../docs/building.md#the-tools) first.
-From the repository's root, give `--data` your disc image or the folder containing `maps` and `default.xbe`.
-
-    python3 port/window/demo.py --data /path/to/copy
-
-This builds the game and opens its window ([its options](docs/demo.md)). Press Escape at the title.
-`python3 port/window/demo.py --controls` prints the [keys](docs/controls.md).
+For [play on Linux](../README.md#on-linux) use [`demo.py`](docs/demo.md#one-command-the-game-in-a-window).
+`python3 port/window/demo.py --controls` prints the [keys](docs/controls.md#in-play).
+For direct runs see [`HALO2_PORT_WINDOW`](../docs/settings.md#variables-for-work-on-the-port)
+and [the Android defaults](../docs/settings.md#on-android).
 
 ## How it works
 
@@ -23,8 +16,7 @@ Android supplies its own gamepads and can show a frame with a brightness curve o
 it reads a real one. So every control of the game works, and the game does not know about keys. Mouse motion pushes the
 right stick, unless the player asks for [aiming with the mouse itself](docs/mouse_aim.md).
 
-**The end.** [Close the window once and wait](docs/closing.md). The game first saves the last checkpoint in a solo
-campaign or asks to leave a system link session with other machines.
+**The end.** See [when closing the window saves or leaves a session](docs/closing.md#when-the-game-is-closed-and-when-it-closes-itself).
 
 ## The files
 
@@ -106,12 +98,8 @@ Look for `0 failing` in the last count and check what was skipped.
 On Linux the test takes the system's SDL 2. To test with another one, put its folder in `LD_LIBRARY_PATH`.
 For an SDL 2 made on SDL 3 ([where it differs](docs/desktops.md)) the test says so as it starts.
 
-To check a frame of your own, first [run `link.py`](../link/docs/running.md) with `copy`
-the folder containing `maps` and `default.xbe`.
-
-    HALO2_PORT_DRIVE_D="$PWD/copy" python3 port/link.py --tag try --run 60 --frame 200 --keep-run-files
-
-Check `build/port/try/run.txt` to see whether the game reached frame 200. If it did, run
+To check a frame of your own, [save frame 200](../link/docs/running.md#running-the-program-from-linkpy)
+with `--keep-run-files` added to the command. If the run reached that frame, run
 
     python3 port/window/test.py --only frame-file --frame-file build/port/try/run/frame.bmp --scale 2
 

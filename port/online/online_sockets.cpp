@@ -100,6 +100,7 @@ static int port_option(int level, int name)
 
 const unsigned char port_frame_magic[4] = { PORT_NET_MAGIC[0], PORT_NET_MAGIC[1], PORT_NET_MAGIC[2], PORT_NET_MAGIC[3] };
 
+static unsigned port_sequence;         /* one count across all peers, keys and sockets */
 /* Fills in the header of a datagram that this machine sends. kind is a
    PORT_NET_FRAME_* value. for_whom NULL means the datagram is for everybody.
    kid NULL leaves the key ID zero. Only a secure header names the machine's
@@ -119,7 +120,11 @@ void port_frame_start(port_net_frame *frame, int kind, const XNKID *kid, const X
 	if (kind != PORT_NET_FRAME_SECURE)
 		memset(frame->sender + port_address_others, 0, PORT_NET_OTHERS * 4);
 	if (kid)
+	{
 		memcpy(frame->kid, kid, sizeof(frame->kid));
+		port_sequence = port_sequence % 65535 + 1;
+		port_write_le16(frame->sequence, port_sequence);
+	}
 }
 
 /* Returns true if all four bytes of the header signature match.
@@ -642,12 +647,15 @@ static int port_judge_datagram(long s, const port_net_frame *frame, int size, co
 	port_association *entry = port_associate(&sender, key);
 	if (!entry)
 		return PORT_NET_TRACE_DROP_ROOM;
+	memcpy(shown->address, &entry->secure, 4);
+	if (port_sent_before(&entry->last_close, frame))
+		return PORT_NET_TRACE_RECEIVE;     /* the game gets it, but the channel stays closed */
+	port_mark_newest(&entry->last_message, frame);
 	entry->heard = true;
 	memcpy(entry->source, came->address, 4);
 	entry->heard_time = entry->used_time;
 	entry->unanswered = false;
 	port_connected_to(entry);
-	memcpy(shown->address, &entry->secure, 4);
 	return PORT_NET_TRACE_RECEIVE;
 }
 

@@ -1,14 +1,19 @@
 /* Test XNet probes, retries, keepalives, timeouts across clock wrap,
    incoming joins and closes before and after key release. Start at main.
-   The cases share a clock, connections and the last outgoing datagram.
+   connection_test_search.h tries all orders on two machines up to a
+   chosen depth (pass the number of steps as the first argument).
    The two simulated machines need no sockets or game files.
 
    On 64-bit Linux use the platform headers' four-byte ARM game words.
-   clang++ -std=c++11 -U_GNU_SOURCE -D__aarch64__ -fms-extensions -Wno-ignored-attributes \
+   clang++ -O2 -std=c++11 -U_GNU_SOURCE -D__aarch64__ -fms-extensions -Wno-ignored-attributes \
        -DPORT_ONLINE_NATIVE -Iport/platform -ffunction-sections -Wl,--gc-sections \
        port/online/connection_test.cpp port/online/online_native.cpp port/online/online_machines.cpp \
-       port/online/online_sockets.cpp port/online/online_probes.cpp -o build/connection_test && build/connection_test */
+       port/online/online_probes.cpp -o build/connection_test && build/connection_test */
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include "online_native.h"
+#include "online_sockets.cpp"             /* switch the sender's counter along with the machine */
 #include "test_checks.h"
 #include <stddef.h>
 
@@ -35,6 +40,9 @@ struct packet
 };
 
 static packet outgoing, incoming;
+static void (*hold)(const packet &);
+static unsigned next_id;
+static bool two_routes;
 
 unsigned port_net_milliseconds(void) { return now; }
 int port_net_title(BYTE *address, unsigned *base)
@@ -72,6 +80,8 @@ int port_net_send_frame(int, const port_net_frame *frame, const void *data, int 
 	destination_port = port_read_be16(to->port);
 	outgoing.from = *to;
 	port_net_title(outgoing.from.address, NULL);
+	if (hold)
+		hold(outgoing);
 	return size;
 }
 
@@ -89,12 +99,11 @@ int port_net_receive_frame(int, port_net_frame *frame, void *data, int room, por
 
 int port_net_random(void *bytes, unsigned size)
 {
-	static int next;
-	memset(bytes, ++next, size);
+	memset(bytes, ++next_id, size);
 	return 0;
 }
 
-int port_net_place(const BYTE *ip) { return ip[0] == 192 ? PORT_NET_PLACE_NEAR : PORT_NET_PLACE_FAR; }
+int port_net_place(const BYTE *ip) { return two_routes || ip[0] == 192 ? PORT_NET_PLACE_NEAR : PORT_NET_PLACE_FAR; }
 int port_net_link(void) { return 0; }
 int port_net_base_refused(void) { return 0; }
 int port_net_base_chosen(void) { return 0; }
@@ -129,6 +138,7 @@ static packet old_reply(const packet &probe, const XNADDR &peer, const XNADDR &o
 {
 	packet reply = probe;
 	reply.frame.kind = PORT_NET_FRAME_QOS_REPLY;
+	port_write_le16(reply.frame.sequence, 0);
 	memcpy(reply.frame.sender, &peer, port_address_others);
 	memcpy(reply.from.address, &peer, 4);
 	port_write_le32(reply.frame.for_whom, port_mark_of(&own));
@@ -293,7 +303,78 @@ static void close_after_key_release(void)
 		port_read_le32(outgoing.frame.for_whom) == port_mark_of(&peer), "the close follows it under the released key");
 }
 
-int main(void)
+static void deadlines()
+{
+	now = 0xfffff000u;
+	XNetXnAddrToInAddr(&peer, &kid, &address);
+	XNetConnect(address);
+	packet first = outgoing;
+	now += 9999;
+	XNetConnect(address);
+	XNetGetEthernetLinkStatus();
+	check(XNetGetConnectStatus(address) == port_pending, "still asking at 9.999 seconds");
+	now++;
+	deliver(old_reply(first, peer, own));
+	check(XNetGetConnectStatus(address) == port_lost, "the first answer at ten seconds is too late");
+	XNetConnect(address);
+	check(XNetGetConnectStatus(address) == port_pending && memcmp(first.body, outgoing.body, 4),
+		"another attempt has its own probe ID");
+	deliver(old_reply(outgoing, peer, own));
+	check(XNetGetConnectStatus(address) == port_connected, "an older peer can answer the next call");
+	XNetUnregisterInAddr(address);
+}
+
+static packet routes[2];
+static int copies;
+static void save_route(const packet &p)
+{
+	if (copies < 2)
+		routes[copies] = p;
+	copies++;
+}
+
+static void send_order()
+{
+	port_sequence = 65534;
+	two_routes = true;
+	hold = save_route;
+	XNetConnect(address);
+	hold = NULL;
+	two_routes = false;
+	check(copies == 2 && port_read_le16(routes[0].frame.sequence) == 65535 &&
+		!memcmp(&routes[0].frame, &routes[1].frame, PORT_NET_FRAME_SIZE), "one number on two routes");
+	send_game(address, "play");
+	check(port_read_le16(outgoing.frame.sequence) == 1, "a game packet after a probe skips zero");
+	XNetUnregisterInAddr(address);
+	check(port_read_le16(outgoing.frame.sequence) == 2 && outgoing.size == 1 && !outgoing.body[0],
+		"the close follows in order and an old peer can read it");
+
+	port_send_mark mark = {};
+	now = 0xfffffc00u;
+	port_net_frame frame = routes[0].frame;
+	check(!port_sent_before(&mark, &frame), "65535 can be first");
+	port_mark_newest(&mark, &frame);
+	port_write_le16(frame.sequence, 1);
+	check(!port_sent_before(&mark, &frame), "1 follows 65535");
+	port_mark_newest(&mark, &frame);
+	check(!port_sent_before(&mark, &frame), "a second copy is not an earlier one");
+	port_write_le16(frame.sequence, 32769);
+	check(port_sent_before(&mark, &frame), "32768 ahead is nearer behind");
+	port_mark_newest(&mark, &frame);
+	check(mark.number == 1, "an earlier one does not become the mark");
+	port_write_le16(frame.sequence, 32768);
+	check(!port_sent_before(&mark, &frame), "32767 ahead is newer");
+	port_mark_newest(&mark, &frame);
+	port_write_le16(frame.sequence, 1);
+	now += 2999;
+	check(port_sent_before(&mark, &frame), "a mark counts just before three seconds");
+	now++;
+	check(!port_sent_before(&mark, &frame), "three seconds allow a restart even across clock wrap");
+}
+
+#include "connection_test_search.h"
+
+int main(int argc, char **argv)
 {
 	XNKEY key = {};
 	kid.ab[0] = 37;
@@ -314,6 +395,13 @@ int main(void)
 	game_traffic();
 	close_after_key_release();
 	XNetCleanup();
+	machine = 1;
+	XNetStartup(&parameters);
+	XNetRegisterKey(&kid, &key);
+	deadlines();
+	send_order();
+	XNetCleanup();
+	orders::search(argc > 1 ? atoi(argv[1]) : 6);
 	printf("%d of %d connection checks passed\n", checks - failures, checks);
 	return failures != 0;
 }

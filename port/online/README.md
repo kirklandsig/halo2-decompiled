@@ -1,10 +1,7 @@
 # Networking, online service and voice
 
-This folder answers every networking, online service and voice call the game makes. With it, copies of the port on one
-network find each other and play system link games, 16 players at most, and talk while they play. There is no online
-service, so nobody is ever signed in to one.
-
-**To play with others**, see [Playing together on a home network](docs/playing_together.md).
+This folder answers every networking, online service and voice call the game makes.
+For System Link and headsets see [Playing together](docs/playing_together.md#playing-together-on-a-home-network).
 
 It is built in one of two ways:
 
@@ -18,18 +15,15 @@ It is built in one of two ways:
 the game calls. The *host's side* (`.c`) is plain C over the system's sockets, clock and sound. `online_host.h` is all
 that they know of each other.
 
-**Finding a game.** The game broadcasts its search on its own port. The port sends that to every network the PC has a
-card on, and to each copy it has heard lately. The host's answer names its machine by up to five addresses, so a PC with
-a VPN or a virtual machine's card is found too.
+**Finding a game.** Follow [a search](docs/how_it_works.md#broadcasts) from the game's broadcast
+to the addresses the port remembers.
 
-**Datagrams.** The game knows a peer by a made-up address, one for each machine. The port keeps the list of real
-addresses behind it, puts a header of 60 bytes in front of every datagram, and drops what does not carry a registered
-key. So a copy of the port plays only with other copies of the port. [The native families](docs/how_it_works.md) has all
-of it.
+**Datagrams.** The game knows a peer by a made-up address. The port keeps
+[the real addresses](docs/how_it_works.md#machines-and-datagrams) behind it.
+Only copies of the port play together.
 
-**Voice.** A headset's microphone is packed into nine bytes for each 20 ms and sent with the game's own datagrams; the
-engine puts late frames back in order and hands them to the headset or, in a map, to `port/sound` as a sound at the
-talker's place.
+**[Voice](docs/how_it_works.md#voice)** travels in the game's own datagrams.
+In a map, `port/sound` can play it at the talker's place.
 
 ## What is surprising here
 
@@ -38,8 +32,7 @@ talker's place.
   ([more](docs/system_link_game.md)).
 - **Nothing in a datagram is signed or encrypted.** Everything that arrives is checked, but whoever is on the network
   can join or spoil a session ([what is checked](docs/strangers_and_failures.md)).
-- **Times in the game's own code decide what a slow PC can do:** a join must be done in 8 seconds, a game leaves the
-  list after 2 ([the list](docs/system_link_game.md#the-games-own-limits)).
+- **[The game's own limits](docs/system_link_game.md#the-games-own-limits)** can keep a slow PC from joining.
 
 ## The files
 
@@ -103,7 +96,7 @@ talker's place.
 | `system_link_game_test_walk.h`, `_actions.h`, `_places.h`, `_kill_volumes.h`, `_seats.h`, `_seat_entry.h`, `_fire.h`, `_fire_places.h`, `_fire_pad.h`, `_voice.h`, `_voice_mail.h`, `_mute.h`, `_voice_map.h` | What the players do there, by subject. |
 | `system_link_game_parts_test.py`, `.cpp` | Whether that test says so when something goes wrong round it, and whether its frame is the game's. |
 | `network_away_test.py`, `poor_network_test.py` | The same game on a network that goes away, and on a slow and lossy one. |
-| `full_house_test.py`, `.cpp` | Up to 16 players on up to 16 copies, a game of any kind to its own end. |
+| `full_house_test.py`, `.cpp` | A full session, any kind of game to its end. |
 | `full_house_test_pad.h`, `_objective.h`, `_world.h`, `_switch.h`, `_board.h`, `_drive.h`, `_jumps.h`, `_looks.h`, `_hits.h`, `_mouse.h`, `_messages.h`, `_voice.h`, `_mute.h`, `_voice_map.h`, `_meet.h`, `_boot.h`, `_scenes.h` | Its players and what each copy writes down, by subject. |
 | `full_house_compare.py`, `full_house_compare_test.py` | Whether the copies of a full house agree; and whether that finds a fault. |
 | `full_house_plans_test.py`, `.cpp` | Whether its host and its drivers do what they are to, in a made-up world. |
@@ -141,7 +134,7 @@ the machine. Output goes to `build/port/TAG/`.
 | `build_test.py` | Every offline answer. `--native`: the native calls on the loopback interface, that no host file refers to a name the game's side defines ([the name rule](docs/how_it_works.md#on-windows-the-host-side)), the scripted gamepads, the speech codec, the POSIX host's limits and the packet trace, the parts of the Windows side that run on Linux, the list of network cards from a system that is slow, and a stack overflow on each of the headset's threads. `--windows` builds the offline, native and network card tests as Windows programs, and `online_windows_test.c` with them, for what a real PC does and Wine does not show; `--wine` runs them; `--windows-library ucrtbase` takes the other C library. `--cc`, `--std`, `--compiler gcc` and `--host-headers` are other ways to build. | clang; for Windows, `lld-link` and Wine's 32-bit DLLs |
 | `online_host_test.py` | Two, three and four copies on one PC wait until all have chosen their ports, then take them; one that finds no ports says so once; the highest base a setting may name; what a copy says of a headset that lacks an end, and of a list of addresses or bases that it cannot read whole; and the ports that the tests take. | Linux with user namespaces |
 | `fault_report_test.py` | A fault on the main thread, on another one, and where a stack has run out: the whole-game tests report each and end with their own status. | Linux |
-| `changing_network_test.py` | 20 parts, 20 seconds: every set of ports taken, and one port of the copy's own; which card is taken; a system that takes seconds to list its cards; a VPN started after the game; whom the PC's other addresses are told; a cable out, another address, a network away for 1.5 to 13 seconds; a datagram that comes twice or to the wrong machine; a session that names no machine; floods. | Linux with user namespaces |
+| `changing_network_test.py` | Busy ports, card selection, slow lookups, starting a VPN during play, address and cable changes, duplicate and misdirected datagrams, sessions without a machine and floods. | Linux with user namespaces |
 | `headset_server_test.py` | The sound server starts after the game, goes and comes back, and stands still for a while: the headset plays and records again each time, can be switched off meanwhile, and sends nothing of a room in which nobody speaks, nor when its mute switch goes off again. | Linux |
 | `full_house_compare_test.py` | Made-up lists with a fault each: the comparison of the copies finds every one. | nothing |
 | `full_house_plans_test.py` | A made-up world without the game: every vehicle is laid on its roof in turn, a driver who is stuck backs off, players are put at what lies about, every copy hears of a meeting, whichever copy leads, and whoever was near until just before a turn of talk may still be heard in it. | Linux |
@@ -149,12 +142,12 @@ the machine. Output goes to `build/port/TAG/`.
 | `menu_run_test.py` | `menu_run.py --windows-desktop`: the program is found and followed on its own desktop, one that never starts ends the copy. | nothing |
 | `online_service_test.py` | The online service past start-up. | the link |
 | `system_link_test.py` | Five copies: find, stay alone, join. `--no-join` finds only. | the link |
-| `stranger_test.py` | Searches without end, noise, damaged datagrams from outside and in the members' names, and whole messages about the session from a machine outside it. 45 seconds. With `--drive-d` the same in a whole match of three copies, 10 minutes, and two parts more: damaged datagrams that the game reads in the place of a member's next one, and a host that stands still for eight seconds. `--windows COPY` makes one copy a Windows program. | the link; a match: the maps; Linux with user namespaces |
-| `home_network_test.py` | 21 layouts of two PCs' networks, 10 seconds each. `--windows host` or `client` makes that copy a Windows program. | the link; Linux with user namespaces and `nft` |
+| `stranger_test.py` | Searches without end, noise, damaged datagrams and messages in another's name. With `--drive-d` also try a match of three copies, a damaged packet in place of a member's next one and a host that stops for eight seconds. `--windows COPY` makes one copy a Windows program. | the link, Linux with user namespaces and, for a match, the maps |
+| `home_network_test.py` | [Two PCs on home networks](docs/tried.md#the-networks-people-have-at-home). `--windows host` or `client` makes that copy a Windows program. | the link, Linux with user namespaces and `nft` |
 | `system_link_game_test.py` | [A game](docs/tests.md#the-game-test). | the link, the maps |
 | `network_away_test.py` | A game that loses its network again and again, 90 seconds. `--how`, `--away`, `--every`, `--map-seconds` and `--expect` set how: `--how sleep` has the PC sleep, `--second-card` leaves it another card. | the link, the maps; Linux with user namespaces |
 | `poor_network_test.py` | A game over a relay with a delay, a loss and swapped datagrams. `--grid` plays nine networks; on the worst of them a join can fail, and so the test. | the link, the maps; Linux with user namespaces |
-| `full_house_test.py` | [Up to 16 players](docs/tests.md#the-full-house-test). | the link, the maps; Linux with user namespaces |
+| `full_house_test.py` | [A full session](docs/tests.md#the-full-house-test). | the link, the maps; Linux with user namespaces |
 | `menu_run.py` | [Copies driven through the menus](docs/menu_run.md). | the link, the maps |
 
 "The link" is `port/link.py`'s build of the whole game, which a script makes
@@ -185,16 +178,15 @@ The settings begin with `PORT_ONLINE_` and are in [Settings](../docs/settings.md
 - **An online service.** Nobody is ever signed in to one, so there are no
   friends, messages, statistics, matchmaking or downloads, and no profile is
   signed in with its account in a game.
-- **Most of a real Windows PC.** Players have joined two of them over system
-  link and played. The tests run Windows copies under Wine, whose sockets never
+- **Most of a real Windows PC.** Players joined two Windows PCs in one home and played.
+  The tests run Windows copies under Wine, whose sockets never
   send the notice of a datagram that was not delivered (`online_windows_test.c`
   has a made-up library for that).
 - **Windows's own firewall.** What a "no" to its question does was tried with a
   Linux filter that lets in only answers. Windows may let in more.
-- **Most real networks.** Two Windows PCs in one home have played. Nobody has
-  tried two phones, or a phone and a PC. On the Mac two copies on one machine
-  have met. The tests have all their copies on one machine.
-- **The internet.** Copies find each other on one network, and nothing here gets
-  through a router with address translation. Players have played over a VPN that
-  makes one network of two homes; one that joins PC by PC is tested here alone.
+- **Most real networks.** See [the phone trials still to make](../android/docs/playing.md#system-link-in-your-wi-fi),
+  [what ran on a Mac](../macos/README.md#portmacos-the-game-on-a-mac-with-apple-silicon)
+  and [the test networks](docs/tried.md#the-networks-people-have-at-home).
+- **The internet.** Nothing here gets through a router with address translation.
+  See [play over a VPN](../docs/playing.md#with-other-people). A VPN joining PC by PC was tried only in tests.
 - **IPv6** works for the socket calls and carries no game.

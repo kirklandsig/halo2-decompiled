@@ -10,40 +10,21 @@ Nothing here changes the game's source or is part of the console build.
 
 ## Building and running the port
 
-On a Windows PC, start with [Ubuntu in WSL](../README.md#on-windows-from-the-source).
-Install [the tools and packages](../docs/building.md#the-tools) first. Run from the repository's root on Linux.
-Check the tools for the build you want. Add `--windows` to check the Windows tools too.
+On Windows start with [Ubuntu in WSL](../README.md#on-windows-from-the-source).
+On Linux follow [the build steps](../README.md#on-linux) through `--tag play`.
 
-    python3 port/link.py --check-tools --game-opt 2
-
-Look for `every tool this link needs is installed`. For `MISSING`, see
-[Building on Linux](../docs/trouble.md#building-on-linux).
-
-Build the Linux program alone.
-
-    python3 port/link.py --tag play --game-opt 2 --port-opt 3
-
-`--tag play` puts the build in `build/port/play/`. Check for [exit status 0](#exit-status)
-and `image-run.elf linked` in `summary.txt` there. The first link can warn that it cannot find
+`--tag play` puts the build in `build/port/play/`. See [exit status](#exit-status) and `summary.txt` there. The first link can warn that it cannot find
 `_start`. It links the objects alone. [Later steps](docs/program.md) add the host libraries
 and make `image-run.elf`. The report also lists [missing names](docs/program.md#stand-ins-and-missing-names)
 the game can never reach.
 
-Start that build from a desktop terminal.
-
-    python3 port/window/demo.py --tag play --data "/path/to/copy"
-
-For [the last command](../window/docs/demo.md) give
-the path of your disc image or the folder containing `maps` and `default.xbe`. The game opens in a window.
-Press [Escape at the title](../docs/playing.md#the-title-screen).
-
-To build for Windows too, add `--windows` to the Linux build command.
+To [play that build](../README.md#on-linux), continue with the 32-bit play libraries.
+For Windows, [install the DLLs and check the tools](../README.md#build-for-windows-on-linux), then run
 
     python3 port/link.py --tag play --game-opt 2 --port-opt 3 --windows --jobs 4
 
 Check for exit status 0 and `image-msvcrt.exe linked` in `build/port/play/summary.txt`.
-The report can list missing names that the game never reaches. For status 7, look for
-`no Windows program` in that file and check `windows/link.log` under the same tag.
+For status 7, look for `no Windows program` there and check `windows/link.log` under the same tag.
 With both C libraries, `build/port/play/windows/` holds `image-msvcrt.exe` and `image-ucrtbase.exe`.
 [Copy either one](docs/player_folder.md#the-windows-program-without-a-folder) to Windows to try it alone.
 To package that build with the PC check and start files, run the command below in a Git clone.
@@ -52,13 +33,8 @@ It takes `image-msvcrt.exe` from the tag above and names the program `halo2-port
     python3 port/link/player_folder.py --built play --windows ~/halo2-windows
 
 After editing the source, [rebuild the Windows folder](../README.md#build-for-windows-on-linux).
-The following command makes [folders for players](docs/player_folder.md) for both systems.
-
-    python3 port/link/player_folder.py --windows DIR --linux OTHER
-
-`player_folder.py` needs a Git clone. It makes `DIR` and `DIR.zip` for Windows, `OTHER` and
-`OTHER.tar.gz` for Linux. The Windows folder leaves out the film decoder unless you add
-[`--film-decoder OUT`](../library/docs/movies.md#the-windows-decoder).
+See how to [package both systems](docs/player_folder.md#a-folder-for-a-player-on-windows-and-on-linux)
+or [include the film decoder](../library/docs/movies.md#the-windows-decoder).
 Each command has `--help`.
 
 ## How it works
@@ -74,8 +50,8 @@ Each command has `--help`.
 4. **Link the program.** On Linux the game's objects come first, then the port's, the libraries last. By default
    a full build with the port's compiler refuses an unlisted missing name the game can reach.
    See [the checks](docs/checks.md) and [the rules for missing names](docs/names.md#a-program-with-a-function-missing).
-5. **Run it,** if asked. `--run` and `--windows-run` each take a time limit in seconds, 30 by default.
-   [Test runs](docs/running.md) can script input and save pictures. For the player's copy, follow [`first_start`](first_start.c) to the [image checks](disc_copy.c).
+5. **[Run a test](docs/running.md#running-the-program-from-linkpy)** with `--run` or [under Wine](docs/running.md#running-under-wine).
+   For the player's copy, follow [`first_start`](first_start.c) to the [image checks](disc_copy.c).
 
 ## The files
 
@@ -86,7 +62,7 @@ Each command has `--help`.
 | `start.cpp` | the program's `main`: it calls the game's own, has the maps looked at that the game gives up, and ends the process so that the port's exit functions run and the game's static destructors do not |
 | `time_limit.c` | on Linux the end from outside: a time limit, Ctrl+C, a termination request or a hang-up ends the program through `exit`, which ends the graphics backend first where there is one |
 | `thread_start.c` | gives Linux threads, including those started by host libraries, a separate stack for reporting faults |
-| `standstill.c` | logs a stop after 10 seconds without a new picture and records thread positions on x86 Linux and Windows |
+| `standstill.c` | records [thread positions when the picture stops](../runtime/docs/crashes.md#a-game-that-shows-no-new-picture) |
 | `first_start.c` | finds the player's copy of the game, a folder or a disc image, and remembers the choice |
 | `ask_player.c`, `ask_player.h` | what the first start asks the player, in windows or a terminal, and shows while files are copied |
 | [disc_copy.c](disc_copy.c), `disc_copy.h` | checks map headers, lengths and endings in a new image, then checks map contents against their checksums when copying |
@@ -137,8 +113,7 @@ When several failures meet, the first in the order 130, 3, 4, 6, 7, 8 counts.
 `--allow-missing` permits missing names but cannot excuse a wrong definition.
 `--allow-apart` permits names left outside their records.
 
-The program has its own exit status. A time limit normally gives 5. A stand-in that stops the program
-gives 99, and so does a fault on Linux. On Windows a crash gives 3 after its report.
+The program has [its own exit status](../docs/trouble.md#while-playing).
 
 ## The tests
 
@@ -198,7 +173,7 @@ stopped early. See [Reading a run](docs/running.md#reading-a-run).
 
 ## What the link needs next
 
-1. **More Windows PCs.** Players use Windows 10 and 11. Try the [Windows checklist](../docs/windows_by_hand.md).
+1. **More Windows PCs.** Try the [Windows checklist](../docs/windows_by_hand.md#what-a-person-looks-at).
    A build under Windows Subsystem for Linux with `--windows-dlls` is still untried.
 2. **Speed** is in the port's graphics: with the processor drawing, the game's own code is a small part of a frame. What
    the link can give is in place (the optimized build, SSE2, code at a fixed address).

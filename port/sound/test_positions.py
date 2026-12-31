@@ -42,14 +42,15 @@ def azimuth(at, facing):
 
 def position_gains(at, forward, light):
     """The levels before filtering, for bins 6 to 9."""
-    distance = math.hypot(*at)
     if not light:
         pan = math.sin(azimuth(at, forward))
         left, right = math.sqrt((1 - pan) / 2), math.sqrt((1 + pan) / 2)
         return {6: left, 7: right, 8: left, 9: right}
     angle = abs(math.degrees(azimuth(at, forward)))
     rear = max(0, min(1, (angle - 45) / 90))
-    rear = 0.5 + (rear - 0.5) * min(1, distance * 2)
+    meters = math.hypot(at[0], at[2])
+    if meters < .5:
+        rear = .5 + (rear - .5) * meters / 2
     front, back = math.sqrt(0.5) * math.sqrt(1 - rear), math.sqrt(0.5) * math.sqrt(rear)
     return {6: front, 7: front, 8: back, 9: back}
 
@@ -138,17 +139,24 @@ class Ear:
             yield result
 
 
+def ear_angle(angle, width):
+    """The stereo pair uses the full angle. Six speakers mirror it into the front half."""
+    if width == 6 and abs(angle) > 30:
+        return (60 if angle > 0 else -60) - angle
+    return angle
+
+
 def heard(ears, samples, angle, light):
-    """The samples at the four corners before their gains. Stereo uses only the first two."""
+    """The samples at the four corners before their gains. Both pairs play the same two ears."""
     if not light:
         return ((x, x, x, x) for x in samples)
-    mirrored = (60 if angle >= 0 else -60) - angle
-    return zip(*(ear.play(samples, ear_settings(angle if i < 2 else mirrored, i % 2)) for i, ear in enumerate(ears)))
+    return ((left, right, left, right) for left, right in
+            zip(*(ear.play(samples, ear_settings(angle, side)) for side, ear in enumerate(ears))))
 
 
 def speaker_frame(gains, values, width):
     if width == 2:
-        return tuple(round(x / math.sqrt(2)) for x in values)
+        return tuple(round(x / math.sqrt(2)) for x in values[:2])
     left, right, back_left, back_right = (round(x * g) for x, g in zip(values, gains))
     return left, right, 0, 0, back_left, back_right
 
@@ -157,8 +165,8 @@ def check_placed_sound(recording, start, at, facing, light, sound, tail=EAR_TAIL
     """Compare every sample, including the delayed end unless the sound was stopped."""
     angle = round(math.degrees(azimuth(at, facing)) / 3)
     gains = position_gains(at, facing, light)
-    ears = [Ear() for _ in range(2 if recording.width == 2 else 4)]
-    values = heard(ears, sound + [0] * tail, angle, light)
+    ears = Ear(), Ear()
+    values = heard(ears, sound + [0] * tail, ear_angle(angle, recording.width), light)
     frames = (speaker_frame(gains.values(), row, recording.width) for row in values)
     return first_wrong(recording, start, frames, f"position {at}")
 
@@ -192,7 +200,7 @@ def ear_checks(bench, check):
 
     stereo, six = clicks(2), clicks(6)
     # After 61 steps come the raised and mirrored clicks, three close ones,
-    # the distance check and the two sides of the first angle boundary.
+    # the distance check, the first angle boundary and four in game units.
     ahead = round(16000 / math.sqrt(2))
     problems = []
     if any(list(side) != [ahead] + [0] * 63 for side in stereo[0]):
@@ -223,18 +231,64 @@ def ear_checks(bench, check):
     check("both ears at every angle step, the three measured bands and the far ear's delay", problems)
 
     problems = []
+    if stereo[70] != stereo[0] or stereo[71] != stereo[60] or stereo[72] != stereo[60]:
+        problems.append("a close sound changed its tone on stereo")
     if six[69] != six[64]:
         problems.append("the quarter-meter click changed in the game's world units")
-    for index in [*range(61), 63, 64, 65]:
-        step = index if index <= 60 else 0
-        rear = min(1, max(0, (step - 15) / 30)) if index <= 60 else (index - 63) / 4
-        for first, reference, power in ((0, stereo[step], 1 - rear), (4, stereo[60 - step], rear)):
+    # At the feet each pair is down 3.0 dB. At 0.49 m behind, the front
+    # is down 4.2 dB and the rear 2.1 dB. Height changes neither split.
+    close = {63: 0, 64: .4375, 65: .5, 70: .5, 71: .6225, 72: .6225}
+    for index in [*range(61), *close]:
+        step = min(index, 60 - index) if index <= 60 else 0
+        reference = stereo[step]
+        rear = close.get(index, min(1, max(0, (index - 15) / 30)))
+        for first, power in ((0, 1 - rear), (4, rear)):
             if any(abs(sample - x * math.sqrt(power)) > 1 for side in (0, 1)
                    for sample, x in zip(six[index][first + side], reference[side])):
                 problems.append(f"click {index}, pair starting at channel {first}, expected power share {power:.3f}")
         if any(six[index][2]) or any(six[index][3]):
             problems.append(f"click {index} reached the center or low speaker")
-    check("front and mirrored rear pairs split power by angle and approach equal shares inside half a meter", problems)
+    check("both pairs use the forward angle and split power by angle and horizontal distance", problems)
+
+
+def search_moves(bench, check):
+    """Try moves in breadth-first order, including reversals before a glide ends.
+    F and B are exactly half a meter ahead and behind, N is 0.49 m behind
+    and U is underfoot. All four should pass the same steady input unchanged
+    before the speaker gains. Only the gains and time since a move can differ.
+    """
+    power = {"U": .5, "N": .6225, "F": 0, "B": 1}
+    targets = {step: (16000 * math.sqrt((1 - rear) / 2), 16000 * math.sqrt(rear / 2))
+               for step, rear in power.items()}
+    seen, queue = set(), [("", (), 0, 0)]
+    for path, current, age, left in queue:
+        if len(path) == 5:
+            break
+        for step, target in targets.items():
+            # A new glide lasts as many blocks as the previous position
+            # was held. Staying put takes one block off any unfinished glide.
+            moves = not path.endswith(step)
+            blocks = max(1, age if moves else left)
+            start = current or target
+            end = tuple(a + (b - a) / blocks for a, b in zip(start, target))
+            steps = path + step
+            recording, problems = capture_places(bench, 6, True, "ahead", "walk:" + steps)
+            for i in range(BLOCK):
+                front, rear = (a + (b - a) * (i + 1) / BLOCK for a, b in zip(start, end))
+                wanted = (front, front, 0, 0, rear, rear)
+                got = recording.frame(len(path) * BLOCK + i)
+                if len(got) != 6 or any(abs(a - b) > 1 for a, b in zip(got, wanted)):
+                    problems.append(f"walk:{steps}, frame {i}, got {got}, expected {tuple(map(round, wanted))}")
+                    break
+            if problems:
+                check("shortest failing sequence of moves", problems)
+                return
+            age_now = 1 if moves else age + 1
+            state = step, end, age_now, blocks - 1
+            if state not in seen:
+                seen.add(state)
+                queue.append((steps, end, age_now, blocks - 1))
+    check(f"moves across half a meter, up to five steps, {len(seen)} distinct states")
 
 
 def ending_checks(bench, check):
@@ -269,6 +323,7 @@ def positions_part(bench, check):
     """A sound at each of the positions in turn"""
     bench.program("positions_test")
     ear_checks(bench, check)
+    search_moves(bench, check)
     ending_checks(bench, check)
     sound = known_sound(SOUND_FRAMES)
     for label, channels, light, listener in FIXED_CASES:
@@ -472,7 +527,7 @@ PACE = ((REST,) * 2 + ((20, 1), REST, (20, 1), (20, 1), REST, REST, (5, 1), (5, 
 # Each change of front and rear levels, with its duration and how many frames actually played.
 # Some moves change only the ears, for instance, from one side to the other.
 PACE_GLIDES = [[1920, 1920], [960, 960], [2880, 240], [256, 240], [256, 256], [960, 960],
-               [960, 960], [256, 256], [24000, 24000]]
+               [960, 960], [960, 960], [256, 256], [24000, 24000]]
 
 
 def moving_calls(mode, listener, light):
@@ -507,9 +562,10 @@ def moving_problems(recording, listener, light, mode):
     first, sound, at, began = runs[0][0], known_sound(count), 0, 0
     previous = None
     for frames, gains, angle, starts in calls:
+        angle = ear_angle(angle, width)
         if starts or not at:
             voice.start()
-            ears = [Ear() for _ in range(2 if width == 2 else 4)]
+            ears = Ear(), Ear()
             began = at if mode == "restarting" else 0
         if mode == "pacing":
             voice.commit(at)
@@ -539,8 +595,8 @@ def moving_part(bench, check):
     paced = ("each glide as long as the move before is old, at rest a frame of the game, a block at the least, half a second at "
              "the most, and a move before the last arrived sets out from where the gain is")
     for label, channels, light, listener, mode, wanted in (
-            (f"six speakers, through the ten positions: {glides}", 6, True, "ahead", "moving", [[1920, 1920]] * 7),
-            (f"six speakers, the same with the listener facing +X: {glides}", 6, True, "turned", "moving", [[1920, 1920]] * 8),
+            (f"six speakers, through the ten positions: {glides}", 6, True, "ahead", "moving", [[1920, 1920]] * 8),
+            (f"six speakers, the same with the listener facing +X: {glides}", 6, True, "turned", "moving", [[1920, 1920]] * 9),
             (f"six speakers, the listener turning through five facings: {glides}", 6, True, "ahead", "turning",
              [[3840, 3840]] * 4),
             ("the stereo pair, through the ten positions", 2, True, "ahead", "moving", []),

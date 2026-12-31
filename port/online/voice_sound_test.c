@@ -45,12 +45,29 @@ static int speech_edges(void)
 	for (i = 0; i < 10; i++)
 		if (!peak_heard(0))
 			return 0;
-	if (peak_heard(0) || peak_heard(800) || !peak_heard(801))
+	/* Right after a loud block 800 does not start the 200 ms anew. */
+	if (peak_heard(0) || !peak_heard(601) || !peak_heard(800))
+		return 0;
+	for (i = 0; i < 9; i++)
+		if (!peak_heard(0))
+			return 0;
+	if (peak_heard(0) || !peak_heard(601) || !peak_heard(801))
 		return 0;
 	for (i = 0; i < 10; i++)
 		if (!peak_heard(0))
 			return 0;
 	return !peak_heard(0);
+}
+
+/* Counts the blocks that are sent of 0.4 s of soft speech, a loud word of
+   0.2 s, 0.4 s of soft speech and a second of quiet. */
+static int soft_speech_sent(short soft_peak)
+{
+	int i, sent = 0;
+	microphone_start();
+	for (i = 0; i < 100; i++)
+		sent += peak_heard(i >= 50 ? 0 : i >= 20 && i < 30 ? 4000 : soft_peak);
+	return sent;
 }
 
 /* The game can collect two blocks at once. If speech ends between
@@ -204,7 +221,12 @@ int main(void)
 	int level, bad = 0;
 	if (!speech_edges())
 	{
-		puts("FAIL: the first peak must exceed 600, later ones 800, with ten more blocks after each");
+		puts("FAIL: a peak must exceed 600, right after a loud block 800, with ten more blocks after each");
+		bad = 1;
+	}
+	if (soft_speech_sent(700) != 60 || soft_speech_sent(550) != 20)
+	{
+		puts("FAIL: soft speech above 600 must be sent whole, also after a loud word, and below 600 the loud word alone");
 		bad = 1;
 	}
 	if (!last_block_sent())

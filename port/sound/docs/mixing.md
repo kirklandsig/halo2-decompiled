@@ -34,8 +34,9 @@ and sends the result on through its own bins.
 
 Replaying the game's calls through the console library in an emulator
 gave the music's starting point, the radio equalizers' bandwidth, the
-early reflections, the units of voice headroom and
-[how a placed sound reaches each ear](#placed-sounds). The port uses its
+early reflections, the units of voice headroom,
+[how a placed sound reaches each ear](#placed-sounds) and
+[how walls and the echo affect high tones](#rooms). The port uses its
 own short filters to come close to those measurements. A recording from
 the console's speakers would still help check the final mix.
 
@@ -194,15 +195,19 @@ As the sound moves, the weights and delays glide to their new values over
 move during a glide starts where the last frame left off. The room still
 hears the whole sound before it reaches the ears.
 
-**On six speakers** the front pair takes all the power out to 45°.
-From 45° to 135° the rear pair's share grows in a straight line from zero
-to all of it. At 90° each pair takes half. Inside half a meter both shares
-move in a straight line toward one half at the listener. The game supplies
-3.048 meters per world unit. The gain of each pair is the square root of
-its power share. Each pair uses the same two ears as above, with the rear
-pair measuring the angle from behind. A sound 120° to your right is 60°
-to the right for that pair. The center and low speakers get no part of these
-four sends.
+**On six speakers** both pairs use the ear filters for the same angle.
+Mirror a sound behind you to the front on its own side. A sound 120° to
+your right uses the filters for 60° to the right. The original angle
+determines the rear pair's share of the power. It rises in a straight line
+from zero at 45° to all at 135°. The front pair takes the rest.
+
+Inside half a meter, replace that rear share with
+`((share − 0.5) × meters + 1) / 2`. Measure horizontally, at 3.048 meters
+per world unit. The gain of each pair is the square root of its share.
+A footstep directly below you reaches both pairs at −3.0 dB each. At
+0.49 m straight behind you the rear gets −2.1 dB and the front −4.2 dB.
+At exactly 0.5 m the rear takes all of it. The jump is in the console
+measurements. The center and low speakers get none of these four sends.
 
 **Combining bins on stereo.** Both corner bins on a side carry the same
 filtered samples. The mixer combines their levels as the square root of the
@@ -279,9 +284,12 @@ Each room has four returns, two in front and two behind.
 (`environment.c`). *Obstruction* reduces the highs on the direct path to
 the speakers alone. *Occlusion* reduces the highs on both the direct path
 and the path to the rooms. It reduces the lows on both paths by a quarter
-as many decibels. The low-pass uses 5,000 Hz as the reference for the highs. The low-pass
-[glides](#levels-and-the-way-to-the-speakers) to its new setting: a sound that is
-suddenly in the open would click.
+as many decibels. At 48,000 samples per second the one-pole low-pass
+mixes each input sample with the previous output. The proportion gives
+the requested loss at 5 kHz. With the lows unchanged, a 9 dB loss there
+gives 15.4 dB of loss at 12 kHz. The filter
+[glides](#levels-and-the-way-to-the-speakers) to its new setting to avoid
+a click when the sound comes out into the open.
 
 **The echo** runs at 24,000 samples a second on the console. In
 [reverb.c](../reverb.c) the port keeps the mixer at 48,000 and filters
@@ -303,7 +311,12 @@ fed back ([how this works](https://www.dsprelated.com/freebooks/pasp/FDN_Reverbe
 Each speaker takes a different mix. The game sets the time for the level
 to fall by 60 dB. At the reference frequency it multiplies that time
 by a ratio. Values above 1 count as 1, so high tones fade at least as
-fast as low tones.
+fast as low tones. The one-pole filter on each trip through a line runs
+at 24,000 samples per second. The mixer keeps separate histories for even
+and odd frames, so each filter looks back two mixer frames. In a room
+with 1.5 seconds of decay at low frequencies and 1.2 seconds at 5 kHz,
+the [test click](../test_numbers.py) takes about 0.95 seconds to fade at 9 kHz.
+
 A room at -64 dB or less is emptied at once. Reloading the effects empties both.
 
 **To hear just the direct sound in a fork**, skip the call to [`sound_room_mix`](../reverb.c)

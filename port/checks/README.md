@@ -83,9 +83,9 @@ The exit status says whether a finding is new. It is 3 where none is and the tes
 since a part that did not build has no findings either. The test's own answer counts without the checkers only: the address
 checker takes half a gigabyte of a 32-bit program's addresses, which a test may count, and changes the instructions that
 a test may look for. Three kinds are left out: `float` and `bool`, for which `port/compat/msvc_runtime.c` has functions
-of its own, and the `promises`. The test of `graphics/` runs out of addresses with the address checker; with the other
-it takes 24 minutes and has no finding. A test's parts for Windows do not link with these two and count as failed; the
-race detector goes into them as well. A test builds in a folder of its own name, so one that runs under two checkers at
+of its own, and the `promises`. The graphics tests run out of addresses with the address checker.
+The undefined-behavior checker found nothing there. The Windows parts link only with the race detector.
+A test builds in a folder of its own name, so one that runs under two checkers at
 once needs a checkout for each. One that builds the whole game, as `online/system_link_test.py` does, needs the words of
 the checked game's build too, each after its own `--link-arg=`, from `--game-opt` on in what
 `run.py --address --undefined=shift,overflow,divide,null,bounds --build-only --dry-run` says. The race detector does
@@ -109,9 +109,8 @@ programs for the compiler's own race detector do not build beside a checker.
     python3 port/checks/test.py
     python3 port/checks/test.py --windows
 
-takes some ten seconds and needs no game data. `--windows` adds the race detector in a small Windows program, which runs
-under Wine in the prefix that `port/winplay` keeps. The names in the list, those this folder stands in front of and the
-fields that `host/states.cpp` reads must all be in the game's source.
+No game data needed. `--windows` adds a race detector test under Wine in the prefix that `port/winplay` keeps.
+The names checked or replaced here and the fields that `host/states.cpp` reads must occur in the game's source.
 
 ## What is surprising here
 
@@ -143,9 +142,9 @@ fields that `host/states.cpp` reads must all be in the game's source.
 - The values at odd addresses are counted and sorted, and the source is not changed for them. The builds for ARM have a
   flag for them, `-fmax-type-align=1` ([the flags](../compat/docs/arm.md#compiler-targets)).
 - The address checker ends the program at a run's 26th place: list or mend what it found, and run again.
-- The Windows program under the address checker. Under the other it has played the campaign for two and for four and the
-  games of four, by the tick, the opening film, 16 menu paths of one copy, with the films over an idle menu, and 12
-  pairs of two, and nothing was found that Linux had not found.
+- The Windows program under the address checker. Under the undefined-behavior checker, campaign and games
+  by the tick, films and [menu paths](docs/played.md#what-has-been-played-under-the-checkers-and-what-they-cost)
+  found nothing that Linux had not found.
 - The race detector is for an x86, and ARM's looser order of writes shows only in what it finds here. The Windows
   program's start-up is left out of it, and so is its sound on a real device: Wine has none in these runs.
 - The menus draw 5 to 8 frames a second in a run: a script for these runs makes each move a tap.

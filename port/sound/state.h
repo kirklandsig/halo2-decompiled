@@ -144,16 +144,15 @@ struct sound_mix {
     unsigned frames; /* a short buffer can end before the block does */
 };
 
-/* What a one-pole filter keeps: its last input and its low band. */
-struct sound_split { double previous, low; };
+/* A wall or a feedback line keeps the last output of its low-pass. */
+struct sound_split { double low; };
 
 /* Advances the one-pole filter by one sample and gives its low band.
    Inline, since the rooms take this step for every line and frame, and a 32-bit function
    gives its double back through the x87 unit's stack, which is slow beside the SSE2 arithmetic. */
 static inline double sound_low_band(struct sound_split *s, double input, double step)
 {
-    s->low = step * (input + s->previous) + (1 - 2 * step) * s->low;
-    s->previous = input;
+    s->low = step * input + (1 - step) * s->low;
     return s->low;
 }
 
@@ -166,7 +165,7 @@ static inline void sound_settle(double *kept)
     if (fabs(*kept) < FLT_MIN)
         *kept = 0;
 }
-void sound_bands_set(struct sound_bands *bands, double low, double high, double hz); /* environment.c */
+void sound_bands_set(struct sound_bands *bands, double low, double high, double hz, unsigned rate); /* environment.c */
 
 /* The game's volumes are hundredths of a decibel. At this one and below it
    there is silence, at 0 the full level. sound_level gives the gain. */
@@ -251,7 +250,7 @@ struct sound_glide {
 };
 
 /* A placed buffer keeps the last input samples for the delay and the
-   delayed samples for each pair's short filter (ears.c). */
+   delayed samples for the ears' short filters (ears.c). */
 enum { ear_delay = 30, ear_history = 12 };
 struct ear_settings {
     struct sound_pair delay, direct, early, middle, late;
@@ -278,7 +277,7 @@ struct IDirectSoundBuffer {
     struct sound_split bands[2][2]; /* by path (direct, rooms), then by channel */
     int playing, paused, looping, source_tail;
     struct sound_glide glide;
-    struct sound_ears ears[2]; /* front (or stereo), rear */
+    struct sound_ears ears;    /* the two ears; six speakers have them in front and behind */
 };
 
 struct stream_methods;

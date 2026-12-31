@@ -45,8 +45,7 @@ Game C++ and host C must agree on sizes and offsets in shared records. On Linux 
 
     python3 port/platform/test.py
 
-The test compiles `layout_test.c` in five forms, all 32-bit x86. Look for `0 of 5 forms failed`.
-Four check C++ with Clang and GCC. The C check skips two sizes in `xhv.h`.
+Look for zero failed forms in the 32-bit x86 checks. Clang and GCC check C++. The C check skips two sizes in `xhv.h`.
 For the game's layout in the first step of both ARM builds, this should exit silently.
 
     clang --target=thumbv7-pc-windows-msvc -Iport/compat -Wno-invalid-offsetof -fsyntax-only -x c++ port/platform/layout_test.c

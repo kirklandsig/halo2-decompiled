@@ -321,8 +321,9 @@ typedef struct port_xnet_startup_params
      becomes pending and sends a probe. XNetGetConnectStatus reports
      idle (0), pending (1), connected (2) or lost (3). A matching reply
      or an incoming secure game packet establishes the connection.
-     A close notice or 130 seconds of silence marks it lost. Loopback
-     always connects immediately. For an unknown address XNetConnect
+     A close notice, ten seconds without a first answer or 130 seconds
+     of silence on an open channel marks it lost. Loopback always
+     connects immediately. For an unknown address XNetConnect
      returns 1 and the status is idle.
    - XNetUnregisterInAddr sends a close notice for a pending or connected
      channel, leaves the address idle for other sessions and returns 0.

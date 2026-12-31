@@ -54,8 +54,8 @@ The build is in `build/port/TAG/`, where the tag defaults to `play-NAME`.
 With `--xbe` or `HALO2_PORT_XBE`, the harness removes raw register and stack values from fault logs.
 
 The second example writes the driver's choices to `build/play/walk/drive.log`.
-`HALO2_PORT_DRAW_FRAMES=10s` asks the graphics device to draw once every 10 seconds.
-It saves no pictures by itself. `--cache camp` keeps the game's map copies in
+[Drawing fewer frames](../graphics/docs/measuring.md#one-frame-in-n-drawn) saves no pictures by itself.
+`--cache camp` keeps the game's map copies in
 `build/play/cache/camp/` for the next run with the same option.
 To keep saved games too, give `--keep-saves NAME`. See [Runs from a kept save](docs/driver.md#runs-from-a-kept-save).
 
@@ -97,10 +97,8 @@ it, deletes the run's temporary `root` folder and writes no report. For a report
 
 ## How far a player gets today
 
-On easy the driver has finished each of the first seven levels without help.
-It has played the seventh from start to finish in five separate runs.
-The later levels needed test settings or extra rules from [port/winplay](../winplay/README.md).
-[How far play has got](docs/reached.md) says what each run showed and where the driver still gets stuck.
+[How far each level was played](docs/reached.md#how-far-each-level-was-played) says where the driver
+needed help. See also [where it gets stuck](docs/reached.md#open-places).
 
 ## What is surprising here
 

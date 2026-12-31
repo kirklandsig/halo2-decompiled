@@ -7,18 +7,15 @@ For `evening.py`, `trouble.py` and `keys.py`, [build the program first](docs/tro
 
 | Script | What it does | Needs |
 | --- | --- | --- |
-| `test.py` | starts 32-bit and 64-bit graphics counters just below 2^32 and tests a simulated sleep | clang; one to three minutes |
-| `evening_test.py` | the rules, the readers and the made-up players of the scripts below, with no game | clang; some seconds |
-| `evening.py` | measures play on Linux or under Wine. By default it repeats menus, settings, split screen and short campaign sessions for 90 minutes, finishes the round and starts the game again | your copy of the game's data |
+| `test.py` | [counters that come round](docs/counters.md#counters-that-come-round) and simulated sleep | clang |
+| `evening_test.py` | rules, readers and made-up players for the scripts below | clang |
+| `evening.py` | [an evening's play](docs/evening.md#an-evening-played-by-a-program) on Linux or under Wine | your copy of the game's data |
 | `trouble.py` | closes the window at selected points, ends the game during a save and simulates missing gamepads or sound, sleep, a closed or full save folder and Windows sign-out | the same |
 | `campaign.py` | holds a campaign's saves against the game's own rules | the same |
 | `keys.py` | tries every default key and button, checks the effects of most presses and tests custom bindings, mouse aiming and a gamepad alongside the keyboard | the same |
 
 The runs need no visible window. A made-up player reads the game's memory and waits for the right screen
-before each press. `trouble.py` simulates sleep, lost devices and signing out of Windows
-([how](docs/trouble.md)). A failed check gives a script status 1.
-If the selected Vulkan device cannot start, `test.py` skips four counters and, if nothing else fails,
-[ends with status 3](docs/counters.md#counters-that-come-round).
+before each press. For a skipped Vulkan test see [the counter results](docs/counters.md#counters-that-come-round).
 
 ## The files
 
@@ -44,7 +41,7 @@ from `evening_test.py`.
 
 | Command | What it tests |
 | --- | --- |
-| `python3 port/longrun/test.py` | works on a copy of `port/` in `build/port/longrun/`. It compares pictures and counts across 2^32 with runs from zero. Separate checks allow four blanks per swap after adjustment and 60 in the first 0.2 seconds after waking. `--list` names the counters |
+| `python3 port/longrun/test.py` | compares pictures and counts with runs from zero on a copy of `port/` in `build/port/longrun/` |
 | `python3 port/longrun/evening_test.py` | the scripts, with no game: the places in memory they read, against the game's headers; the made-up gamepads of both systems; the player against a made-up game that forgets a setting and loses a press, and its own choices: how it walks, looks for a weapon and picks a vehicle; each rule of `campaign.py`, `trouble.py` and `keys.py` on made-up readings; that no key of the default map is left out. A subject's name, such as `gamepads`, runs that one alone |
 
 ## Where the rest is

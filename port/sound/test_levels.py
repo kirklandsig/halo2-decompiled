@@ -9,7 +9,7 @@ import math
 from test_positions import (
     REST, ROOM_DELAY_FRAMES, ROOM_LINE, FACINGS, GlidingVoice, blocks, direct_path, first_wrong, glide_problems, glide_text,
     known_sound, on_front, position_gains, route_paths, side_gains)
-from test_reference import reflections
+from test_reference import reflections, wall_step
 from test_speakers import answer_problems, first_nonzero
 
 # Each PACE entry gives the work interval in ms and the row to apply before it. Zero keeps the current row.
@@ -160,11 +160,7 @@ def loss_filter(highs):
     """What sound_bands_set (environment.c) makes of a level of the highs, with the lows at full level: the gains of the
     sound and of its low band, and the step of the one-pole filter that gives the band."""
     share = level_gain(highs)
-    if share == 1:
-        return (1.0, 0.0), 7 / 8
-    share = max(share, .001)
-    tangent = math.tan(math.pi * 5000 / 48000) * share / math.sqrt(1 - share * share)
-    return (0.0, 1.0), tangent / (1 + tangent)
+    return ((1.0, 0.0) if share == 1 else (0.0, 1.0)), wall_step(share)
 
 
 def loss_problems(recording, light):
@@ -175,7 +171,7 @@ def loss_problems(recording, light):
         return [f"{len(recording)} frames, the sound from {first}, where {count} were played"], voice
     sound, wanted, at, row = known_sound(count), [], 0, 0
     levels, steps = direct_path(LOSS_ROUTE), direct_path(LOSS_ROUTE) + 1
-    previous = low = 0.0        # what the filter keeps: its last input and its low band
+    low = 0.0
     for ms, moves_to in LOSS_PACE:
         row = moves_to or row
         pair, step = loss_filter(HIGHS[row])
@@ -184,8 +180,7 @@ def loss_problems(recording, light):
             states = voice.block(k, block, [(LOSS_ROUTE, None, 1.0, {levels: pair, steps: (step, step)})])
             for x, own, rest, step_now in zip(sound[k:k + block], side_gains(states[levels], 0, block),
                                               side_gains(states[levels], 1, block), side_gains(states[steps], 0, block)):
-                low = step_now * (x + previous) + (1 - 2 * step_now) * low
-                previous = x
+                low += step_now * (x - low)
                 wanted.append(ahead_frame(own * x + rest * low, width, light))
         at += ms * 48
     return first_wrong(recording, first, wanted, "the sound"), voice

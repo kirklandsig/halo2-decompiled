@@ -23,6 +23,7 @@
    with 0.1 s of silence after it. MODE is one of these:
 
      ears        clicks at each angle step, then at different heights and distances.
+     walk:STEPS  one block per move along the line through the listener (play_walk).
      endings     sounds of 200 to 300 frames on each side of the listener.
      stop_input  a stream keeps feeding a voice as it stops and moves straight ahead.
      flush       the stream is flushed and refilled just as a packet ends.
@@ -167,7 +168,7 @@ static int play_at(const float *at, unsigned gap, float farthest)
     return 1;
 }
 
-enum play_mode { ear_clicks, endings, stop_input, flush_stream, refill, fixed_source, room_echo, lost_sources,
+enum play_mode { ear_clicks, walk, endings, stop_input, flush_stream, refill, fixed_source, room_echo, lost_sources,
                  moving_source, turning_listener, restarting_sound, stopping_sound, pacing_source, inherited_voice,
                  invalid_mode };
 
@@ -175,6 +176,7 @@ enum play_mode { ear_clicks, endings, stop_input, flush_stream, refill, fixed_so
 static enum play_mode parse_mode(const char *name)
 {
     if (!name) return fixed_source;
+    if (!strncmp(name, "walk:", 5)) return walk;
     if (!strcmp(name, "ears")) return ear_clicks;
     if (!strcmp(name, "endings")) return endings;
     if (!strcmp(name, "stop_input")) return stop_input;
@@ -338,8 +340,6 @@ static int play_endings(void)
     struct sound_pair middle[sound_block_frames] = {0}, rear[sound_block_frames] = {0};
     struct sound_mix mix = {.frames = sound_block_frames};
     if (sound_output_channels() == 6) {
-        /* Straight ahead at a quarter meter, only the rear pair rings. */
-        IDirectSoundBuffer_SetPosition(b, 0, 0, 0.25f, DS3D_IMMEDIATE);
         mix.center_low = middle;
         mix.rear = rear;
     }
@@ -421,16 +421,45 @@ static int play_clicks(LPDIRECTSOUND device)
         !click(0, 0, 0, FLT_MAX) || !click(3, 4, 0, 9) ||
         !click(0.024f, 0, 1, FLT_MAX) || !click(0.028f, 0, 1, FLT_MAX))
         return 0;
-    /* Repeat the quarter-meter click in the game's world units. */
+    /* In the game's world units repeat the quarter-meter click, then
+       try directly below and just inside half a meter behind. */
     IDirectSound_SetDistanceFactor(device, 3.048f, DS3D_IMMEDIATE);
-    return click(0, 0, 0.25f / 3.048f, FLT_MAX);
+    return click(0, 0, 0.25f / 3.048f, FLT_MAX) && click(0, -1, 0, FLT_MAX) &&
+           click(0, 0, -0.49f / 3.048f, FLT_MAX) && click(0, 1, -0.49f / 3.048f, FLT_MAX);
+}
+
+/* With a steady input straight ahead or behind, each speaker's output
+   gives its gain throughout a move. The test clock starts at zero. */
+static int play_walk(const char *steps)
+{
+    LPDIRECTSOUNDBUFFER b = test_create_placed_voice(&mono, FLT_MAX);
+    if (!b)
+        return 0;
+    static int16_t steady = 16000;
+    IDirectSoundBuffer_SetBufferData(b, &steady, sizeof(steady));
+    for (unsigned i = 0; steps[i]; ++i) {
+        switch (steps[i]) {
+        case 'F': IDirectSoundBuffer_SetPosition(b, 0, 0, .5f, DS3D_IMMEDIATE); break;
+        case 'B': IDirectSoundBuffer_SetPosition(b, 0, 0, -.5f, DS3D_IMMEDIATE); break;
+        case 'N': IDirectSoundBuffer_SetPosition(b, 0, 0, -.49f, DS3D_IMMEDIATE); break;
+        case 'U': IDirectSoundBuffer_SetPosition(b, 0, -1, 0, DS3D_IMMEDIATE); break;
+        default:
+            IDirectSoundBuffer_Release(b);
+            return 0;
+        }
+        if (!i)
+            IDirectSoundBuffer_Play(b, 0, 0, play_looping);
+        test_at_frame((i + 1) * sound_block_frames);
+        DirectSoundDoWork();
+    }
+    IDirectSoundBuffer_Release(b);
+    return 1;
 }
 
 /* Runs the selected test on a new device and returns the program's exit
-   status, 0 on success or 1 on failure. Every sound starts with the same
-   sequence of samples and lasts as long as its mode needs. Only the two
-   sounds of "inherited" are one steady value instead. */
-static int run(int light, int turned, enum play_mode mode)
+   status, 0 on success or 1 on failure. Most modes use the same sequence
+   of samples. "ears" uses clicks and "walk" and "inherited" use steady levels. */
+static int run(int light, int turned, enum play_mode mode, const char *steps)
 {
     int room = mode == room_echo || mode == lost_sources;
     int fixed = mode == fixed_source || room;
@@ -464,6 +493,8 @@ static int run(int light, int turned, enum play_mode mode)
     int has_played = 1;
     if (mode == ear_clicks) {
         has_played = play_clicks(device);
+    } else if (mode == walk) {
+        has_played = play_walk(steps);
     } else if (mode == endings) {
         has_played = play_endings();
     } else if (mode == stop_input || mode == flush_stream || mode == refill) {
@@ -511,10 +542,11 @@ int main(int argc, char **argv)
         (strcmp(argv[2], "ahead") && strcmp(argv[2], "turned")) ||
         mode == invalid_mode) {
         printf("usage: positions_test light|plain ahead|turned "
-               "[ears|endings|stop_input|flush|refill|room|lost|moving|turning|restarting|stopping|pacing|inherited]\n");
+               "[ears|walk:STEPS|endings|stop_input|flush|refill|room|lost|moving|turning|restarting|stopping|pacing|inherited]\n");
         return 2;
     }
-    int code = run(!strcmp(argv[1], "light"), !strcmp(argv[2], "turned"), mode);
+    const char *steps = mode == walk ? argv[3] + strlen("walk:") : NULL;
+    int code = run(!strcmp(argv[1], "light"), !strcmp(argv[2], "turned"), mode, steps);
     printf("DONE\n");
     fflush(stdout);
     return code;

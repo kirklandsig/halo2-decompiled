@@ -92,7 +92,7 @@ static struct
 	int first, count;
 	int ready;                   /* queued speech before any lead-in for the next word */
 	int speaking;                /* blocks of speech left, including this one */
-	int spoke;                   /* a voice has been heard on this microphone */
+	int loud;                    /* the last block was speech by its own level */
 	int audible_room;            /* a background above the minimum level was measured */
 	int fade;                    /* samples into the earpiece's 340 ms fade */
 	float quiet;                 /* the room's level, in decibels */
@@ -134,7 +134,9 @@ static void microphone_forget_quiet(void)
 }
 
 /* Queues one block from the microphone and decides whether somebody speaks.
-   In a quiet room the block's loudest sample decides. With an audible
+   In a quiet room the block's loudest sample decides: it has to pass 600, or
+   800 right after a loud block, as on the console. Speech between the two is
+   then loud in every other block and goes out whole. With an audible
    background it compares the block's level with the room's, which it follows
    at the same time. A full queue loses its oldest block. */
 static void microphone_block(const short *samples)
@@ -167,12 +169,10 @@ static void microphone_block(const short *samples)
 	if (port_voice_microphone.audible_room)
 		speech = level > port_voice_microphone.quiet + port_voice_above_quiet;
 	else
-		speech = peak > (port_voice_microphone.spoke ? 800 : 600);
+		speech = peak > (port_voice_microphone.loud ? 800 : 600);
+	port_voice_microphone.loud = speech;
 	if (speech)
-	{
-		port_voice_microphone.spoke = 1;
 		port_voice_microphone.speaking = 1 + port_voice_after_word;
-	}
 	else if (port_voice_microphone.speaking)
 		port_voice_microphone.speaking--;
 	if (port_voice_microphone.count == MICROPHONE_QUEUE_BLOCKS)
@@ -427,7 +427,7 @@ static void file_microphone_run(int talking, unsigned int now)
 	{
 		/* the push to talk is let go: what was not sent yet stays unsaid */
 		port_voice_microphone.count = port_voice_microphone.ready = 0;
-		port_voice_microphone.speaking = 0;
+		port_voice_microphone.speaking = port_voice_microphone.loud = 0;
 	}
 	port_voice_in_file_talking = talking;
 	while (talking && (int)(now - port_voice_in_file_time) >= 0)

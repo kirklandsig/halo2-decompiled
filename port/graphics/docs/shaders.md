@@ -211,16 +211,10 @@ from memory replaces all its depths (`port_vk_depth_kind`).
 
 ### Which way is taken
 
-With the setting unset, `port_vk_light_choose` in `vulkan/device.h` chooses. It asks a
-phone's chip two things: who made it (the vendor's number, 0x5143 for Qualcomm) and how many
-pixels it works on at once (its subgroup size). The first row that fits counts:
-
-| Where the game runs | The way it takes |
-| --- | --- |
-| a PC, whatever its card says | the exact one |
-| a phone with a chip of Qualcomm's, an Adreno | the lighter one |
-| a phone whose chip works on 64 or more pixels at once | the exact one |
-| a phone whose chip works on fewer, or does not say | the lighter one |
+With the setting unset, `port_vk_light_choose` in [device.h](../vulkan/device.h) follows
+[the rule for `HALO2_PORT_VULKAN_LIGHT`](../../docs/settings.md#the-players-settings).
+On a phone it checks the vendor's number (0x5143 for Qualcomm) and the subgroup size,
+the number of pixels the chip works on at once.
 
 **The size does not measure speed.** Nothing that Vulkan tells does:
 

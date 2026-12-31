@@ -537,23 +537,24 @@ static void line_widths(void)
 	DWORD const color = 0xff60a0ff;
 	DWORD saved;
 	D3DDevice_GetRenderState(D3DRS_LINEWIDTH, &saved);
-	float const widths[] = { 1.03125f, 1.0625f, 100.0f };
-	float const rows[] = { 100.5f, 100.5625f, 100.0f };
-	for (int i = 0; i < 3; i++)
+	float const widths[] = { 1.03125f, 1.0625f, 100.0f, 0.0f };
+	float const rows[] = { 100.5f, 100.5625f, 100.0f, 100.5f };
+	int const left[] = { 360, 440, 520, 240 };
+	for (int i = 0; i < 4; i++)
 	{
 		DWORD bits;
 		memcpy(&bits, &widths[i], sizeof(bits));
 		D3DDevice_SetRenderState(D3DRS_LINEWIDTH, bits);
 		D3DDevice_Begin(i == 1 ? D3DPT_LINESTRIP : D3DPT_LINELIST);
-		vertex(360 + 80 * i, rows[i] + 0.03125f, color);
-		vertex(424 + 80 * i, rows[i] + 0.03125f, color);
+		vertex(left[i], rows[i] + 0.03125f, color);
+		vertex(left[i] + 64, rows[i] + 0.03125f, color);
 		D3DDevice_End();
 	}
 	D3DDevice_SetRenderState(D3DRS_LINEWIDTH, saved);
 	expect_rectangle(361, 100, 425, 101, 0xffffffffu, color);
 	expect_rectangle(441, 100, 505, 102, 0xffffffffu, color);
 	expect_rectangle(521, 69, 585, 132, 0xffffffffu, color);
-	TEST_CHECK("draw", "line widths round to eighths, halfway up, with at most 511 eighths", backend_holds_expected());
+	TEST_CHECK("draw", "line widths round to eighths up to 511, and zero draws nothing", backend_holds_expected());
 }
 
 /* a program of the test's own that writes the point size output (6) from input 3, the color from input 9 and the

@@ -763,6 +763,7 @@ int __stdcall XNetUnregisterKey(const XNKID *kid)
    Measure silence from the first request or the last answer. Looking up
    the address, sending again and hearing a broadcast do not buy more time. */
 const unsigned port_connection_timeout = 130000;  /* milliseconds */
+const unsigned port_first_answer = 10000;         /* for a peer that has not answered yet, as on the console */
 const unsigned port_connection_retry = 250;
 const unsigned port_connection_keepalive = 30000;
 
@@ -775,7 +776,7 @@ static void port_lose_connection(port_association *entry)
 static void port_check_timeout(port_association *entry, unsigned now)
 {
 	if ((entry->status == port_pending || entry->status == port_connected) &&
-		now - entry->contact_time >= port_connection_timeout)
+		now - entry->contact_time >= (entry->status == port_pending ? port_first_answer : port_connection_timeout))
 		port_lose_connection(entry);
 }
 
@@ -809,8 +810,33 @@ void port_connected_to(port_association *entry)
 	entry->probe_id = 0;
 }
 
-/* Handle probe replies and close notices only for pending or connected
-   peers. Probe headers omit the other cards, so match the main address,
+/* A peer's game messages and its closes come in on two sockets, so the later
+   one can be read first. A message sent before the last close must not open
+   the channel again, and a close sent before the last message belongs to a
+   visit that is over. The association keeps the send order of both.
+
+   Tells whether a datagram was sent before the marked one. The numbers go
+   round from 65535 to 1, so the shorter way decides. A mark counts for three
+   seconds: after that the peer may have been started again. */
+const unsigned port_mark_time = 3000;             /* milliseconds */
+
+bool port_sent_before(const port_send_mark *mark, const port_net_frame *frame)
+{
+	unsigned number = port_read_le16(frame->sequence);
+	unsigned ahead = (number + 65535 - mark->number) % 65535;
+	return number && mark->number && ahead > 32767 && port_net_milliseconds() - mark->time < port_mark_time;
+}
+
+void port_mark_newest(port_send_mark *mark, const port_net_frame *frame)
+{
+	unsigned number = port_read_le16(frame->sequence);
+	if (!number || port_sent_before(mark, frame))
+		return;
+	mark->number = number;
+	mark->time = port_net_milliseconds();
+}
+
+/* Probe headers omit the other cards, so match the main address,
    port base and machine name, then check the source against the full address. */
 void port_connection_message(const port_net_frame *frame, const port_net_address *from, DWORD probe_id)
 {
@@ -819,24 +845,30 @@ void port_connection_message(const port_net_frame *frame, const port_net_address
 	for (int i = 0; i < port_association_room; i++)
 	{
 		port_association *entry = &port_associations[i];
-		if ((entry->status != port_pending && entry->status != port_connected) ||
-			memcmp(&entry->address, frame->sender, port_address_others) ||
+		if (!entry->secure || memcmp(&entry->address, frame->sender, port_address_others) ||
 			memcmp(&entry->kid, frame->kid, sizeof(entry->kid)) ||
 			!port_source_fits(&entry->address, from->address))
 			continue;
 		if (frame->kind == PORT_NET_FRAME_CLOSE)
 		{
 			/* A close echoes no probe ID. Only take it from a known route. */
-			if (port_names_host(&entry->address, from->address) ||
+			bool legacy_pending = entry->status == port_pending && !port_read_le16(frame->sequence);
+			bool known = port_names_host(&entry->address, from->address) ||
 				(entry->heard && !memcmp(entry->source, from->address, 4)) ||
-				port_find_neighbor(&entry->address, from->address))
+				port_find_neighbor(&entry->address, from->address);
+			if (!known)
+				continue;
+			port_mark_newest(&entry->last_close, frame);
+			if (!port_sent_before(&entry->last_message, frame) && (entry->status == port_connected || legacy_pending))
 				port_lose_connection(entry);
 			continue;
 		}
 		unsigned now = port_net_milliseconds();
 		port_check_timeout(entry, now);
-		if (probe_id && probe_id == entry->probe_id)
+		if (probe_id && probe_id == entry->probe_id && !port_sent_before(&entry->last_close, frame))
 		{
+			if (entry->status == port_pending)
+				port_mark_newest(&entry->last_message, frame);     /* it opens the channel as a message does */
 			entry->used_time = now;
 			port_connected_to(entry);
 		}

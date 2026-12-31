@@ -9,9 +9,8 @@ For a new system start [without Vulkan](#without-vulkan).
 
 - **The software path** draws on the processor into the memory the game sees. It is the reference for the tests
   and takes over when Vulkan cannot draw.
-- **The Vulkan backend** (`HALO2_PORT_GRAPHICS=vulkan`) uses a graphics card or a driver that draws on the
-  processor, such as `llvmpipe`. The players' start files ask for Vulkan. With the setting unset the device
-  uses the software path, except on Android, where it tries Vulkan first.
+- **[The Vulkan backend](docs/vulkan.md#the-vulkan-backend)** uses a graphics card or a driver that draws
+  on the processor, such as `llvmpipe`.
 
 The device opens no window. A finished frame goes to `port/window`, to a picture file when one is asked for, or nowhere.
 
@@ -206,9 +205,9 @@ run `python3 port/speed/test.py` too.
 
 ## What is not done
 
-**Measurements on hardware.** Players use graphics cards on Windows. On Android the moto g13 comes close to
-30 pictures a second with **Second processor core for drawing** and **Simpler models**. The Pixel 11 Pro and
-Retroid Pocket 6 hold 30. Tests draw on `llvmpipe` and simulate other cards. Where installed, the Radeon driver
+**Measurements on hardware.** See [Windows](../README.md#what-works-today) and
+[phones](../android/docs/playing.md#what-to-try-on-a-slow-phone) for players' reports.
+Tests draw on `llvmpipe` and simulate other cards. Where installed, the Radeon driver
 compiles shaders for six generations without a card. A card's arithmetic and the time its driver takes to make
 a pipeline or allocate memory still need measuring. The defaults for [pipelines and shapes](docs/shapes.md),
 [texture storage](docs/vulkan.md#memory-on-the-card) and [how long to wait](docs/lost_card.md)
@@ -224,10 +223,8 @@ are estimates.
   draws neither test nor write such a depth; the game asks for it only by a
   setting of its own;
 - a driver that never returns from a call on the game's own thread stops the game;
-- a Vulkan driver that draws on the processor prepares the 120 likeliest
-  shapes of a new level by default, plus shapes drawn before. Other shapes may hold up their first draw;
-- a level's materials do not say everything the game may do with them, so a card
-  may still make a shape at its first draw;
+- [preparing shapes](docs/shapes.md#the-shapes-shaders-made-before-they-are-needed) cannot prevent every pause.
+  A level's materials do not say everything the game may do with them.
 - for Vulkan a texture is decoded on the thread that draws with it;
 - the palette header call gets its address with the top bit cleared. The device
   sets it again for the console's own 64 MB alone, so a palette elsewhere above

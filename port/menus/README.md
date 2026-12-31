@@ -26,23 +26,19 @@ the folder that has `maps` in it (for the Windows program only the folder), and 
 too, and [the films' decoder](docs/paths.md#on-the-windows-program) to see the game's films. Run everything from the
 repository's root, with `DISPLAY` and `WAYLAND_DISPLAY` unset: the port draws without a screen.
 
-**One path.** The first run builds the program, which takes some minutes; later runs link it again, about two. It is the
-program that a player gets, with the game's code optimized.
-
-    python3 port/menus/run.py settings --ready 90 --draw-frames 1s --pace 0.1
+**[One path](docs/paths.md#the-paths).** The first run builds the optimized program a player gets.
+Later runs link it again.
 
 **Paths that play one game together** are named together, with `--parallel`:
 
     python3 port/menus/run.py game-link-host game-link-guest --parallel \
         --ready 90 --draw-frames 1s --pace 0.15 --preferences frozen
 
-**The whole set**, after a change to the port or to the game's source:
+**[The whole set](docs/paths.md#the-whole-set).** To select paths by name or resume an interrupted run:
 
-    python3 port/menus/suite.py                       # every path, on the Linux program
-    python3 port/menus/suite.py --windows             # every path, on the Windows program
-    python3 port/menus/suite.py --part menus --part lobbies   # parts: menus, lobbies, games, campaign, link-games
-    python3 port/menus/suite.py settings 'game-team-*'   # by name or pattern, each with its partners
-    python3 port/menus/suite.py --resume              # go on where the last set was stopped
+    python3 port/menus/suite.py --windows             # every path on Windows
+    python3 port/menus/suite.py settings 'game-team-*'   # each with its partners
+    python3 port/menus/suite.py --resume
 
 **Other things to do:**
 

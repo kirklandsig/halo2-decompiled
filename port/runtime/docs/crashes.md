@@ -82,9 +82,9 @@ A separate thread writes the list because the thread that crashed may hold a loc
 for the list. After a stack overflow the reporting thread gets another 5 seconds to write the first line too.
 On stacks of at least 256 KB `port_windows_stack_room` asks Windows to keep 16 KB for handling an overflow.
 
-**A timed run.** Before starting the Windows program set `HALO2_PORT_WINDOWS_SECONDS` to a positive whole number
-of seconds. At the limit look for `port windows: still running after` and the list of threads. The game process
-ends with status 5. The watchdog allows 10 seconds for the list and 5 for the exit handlers.
+**A timed run.** At [`HALO2_PORT_WINDOWS_SECONDS`](../../docs/settings.md#variables-for-work-on-the-port)
+look for `port windows: still running after` and the list of threads.
+The watchdog allows 10 seconds for the list and 5 for the exit handlers.
 
 To get the list during play, set `HALO2_PORT_WINDOWS_PLACES_FILE` to an unused file name before starting.
 Create that file when you want the list. The program writes the list to standard error and deletes the file.
@@ -92,7 +92,6 @@ Create it again for another list. If the program cannot delete it, it stops taki
 
 ## A game that shows no new picture
 
-If the picture stops changing, [wait 15 seconds before ending the game](../../docs/trouble.md).
 `port/link/standstill.c` checks the picture count once a second. After 10 seconds without a new picture it writes
 a line in the log. On x86 it also tries to record where the game's threads are:
 
@@ -100,7 +99,7 @@ a line in the log. On x86 it also tries to record where the game's threads are:
     port runtime: at the standstill thread 4711 (the main thread) was at 0xf7f0a1ea in no file, called from 0x0857d8f2; callers 0x0857d7e0 0x08335298
     port link: a new picture again, after 22 s
 
-The last line appears only if the game resumes. A slow PC can take that long to begin a level.
+Only a game that resumes writes the last line. [Wait before quitting](../../docs/trouble.md#while-playing).
 The log records at most 20 standstills per run. [`name_report.py`](../../link/docs/running.md#reading-a-players-report)
 turns the addresses into function names, as for a crash.
 
