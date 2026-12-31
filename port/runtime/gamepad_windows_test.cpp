@@ -235,12 +235,10 @@ static int test_done()
 	return test_failures != 0;
 }
 
-/* Returns the value the game should read for a trigger at PLACE, 0 to 255.
-   The runtime takes 30 and less as let go and gives 0
-   (PORT_INPUT_TRIGGER_REST in input_presses.h). */
+/* The console reports zero below 32 and the original pressure from 32 on. */
 static int trigger_place(long place)
 {
-	return place > 30 ? (int)place : 0;
+	return place >= 32 ? (int)place : 0;
 }
 
 /* Compare the game's four stick values against an exact expectation. */
@@ -691,20 +689,20 @@ static void check_buttons()
 }
 
 /* Checks the full range of both triggers and both sticks. Trigger values
-   through 30 read as zero (input_presses.h). Higher values pass through unchanged.
+   below 32 read as zero (input_presses.h). Higher values pass through unchanged.
    Stick values are positive up and right. Near the edge, input.c extends
    the stick's reach. */
 static void check_sticks_and_triggers()
 {
 	/* Keep one fixed expectation independent of the reach calculation used in the sweep below. */
-	g_fake[1].left_trigger = 31;
+	g_fake[1].left_trigger = 32;
 	g_fake[1].right_trigger = 254;
 	g_fake[1].left_x = -32768;
 	g_fake[1].left_y = 32767;
 	g_fake[1].right_x = 1234;
 	g_fake[1].right_y = -4321;
 	TEST_CHECK("XInputGetState", "triggers past their rest and sticks as the library gives them",
-		sample_and_read(g_first) && g_state.Gamepad.bAnalogButtons[6] == 31 && g_state.Gamepad.bAnalogButtons[7] == 254 &&
+		sample_and_read(g_first) && g_state.Gamepad.bAnalogButtons[6] == 32 && g_state.Gamepad.bAnalogButtons[7] == 254 &&
 		stick_values_are(-32768, 32767, 1234, -4321));
 	/* and so at every place past a trigger's rest, but for the sticks' reach near their edge.
 	   The exclusive or with 0x5555 and with its complement, -0x5556, gives each of the four

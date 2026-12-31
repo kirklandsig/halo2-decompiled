@@ -5,6 +5,7 @@
 package io.github.kirklandsig.halo2port;
 
 import android.hardware.input.InputManager;
+import android.os.SystemClock;
 import android.os.Vibrator;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -295,6 +296,27 @@ public class PadsTest {
         System.out.println("PASS four players by first use, their places while a finger plays, and a place given back");
     }
 
+    // Two controllers fall asleep. The second wakes first and can press A while the first player uses touch.
+    private static void wakeUp() {
+        ListeningPads input = new ListeningPads(3, new ButtonChoice());
+        Pads pads = input.pads;
+        assert tapA(pads, 0) && tapA(pads, 1);
+        pads.onInputDeviceRemoved(0);
+        SystemClock.now += 60_000;
+        pads.onInputDeviceRemoved(1);
+        SystemClock.now += 59_999;
+        assert key(pads, 1, BUTTON_A, true) && touchPlays(input.overlay);
+        assert Bridge.states[1][FIRST_PRESSURE_WORD] == 255;
+        assert key(pads, 1, BUTTON_A, false);
+        assert tapA(pads, 2) && controllerPlays(0) && !input.overlay.shown;
+
+        pads.onInputDeviceRemoved(1);
+        pads.onInputDeviceRemoved(2);
+        SystemClock.now += 60_000;
+        assert tapA(pads, 1) && controllerPlays(0) && Bridge.states[1] == null;
+        System.out.println("PASS player two wakes first, a new pad takes player one, and a pad alone after a minute");
+    }
+
     // Removing a controller clears its held stick even if all four slots were taken when it pushed.
     private static void forgetPushes() {
         InputManager manager = new InputManager();
@@ -390,6 +412,7 @@ public class PadsTest {
         phantom();
         takeTurns();
         severalPlayers();
+        wakeUp();
         forgetPushes();
         anotherWindow();
         pausesAndMotors();

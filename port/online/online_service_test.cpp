@@ -11,7 +11,7 @@
    the game's functions that read the answers.
 
    The stand-ins record online service calls except startup and cleanup.
-   PORT_CALLED in online_offline.cpp and PORT_NATIVE_CALLED in
+   PORT_CALLED in online_service_offline.cpp and PORT_NATIVE_CALLED in
    online_accounts.cpp keep the record. online_service_calls.h names
    the calls. A step fails if the record contains an unexpected call
    or lacks an expected one.

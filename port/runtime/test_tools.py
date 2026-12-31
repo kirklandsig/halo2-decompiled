@@ -467,7 +467,7 @@ GAME_SOURCES = {
                             "async_file_tasks.cpp", "string_append.cpp", "file_reference_path.cpp",
                             "file_search.cpp"],
     # the five socket calls among the names are port/online's
-    "namesakes_test.cpp": ["port/online/online_offline.cpp"],
+    "namesakes_test.cpp": ["port/online/online_offline.cpp", "port/online/online_service_offline.cpp"],
 }
 
 

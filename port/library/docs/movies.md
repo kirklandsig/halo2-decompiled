@@ -45,7 +45,10 @@ The handle that open returns is the address of the film's record. Its first seve
 the picture count, the next picture to decode (starting at 1), the last picture decoded, `rate` and `divisor`.
 The game reads all but the fifth. The film plays `rate` pictures in `divisor` seconds.
 
-When the game decodes the last picture, the second frame step puts the number back to 1.
+The game decides to close on the next poll when it sees the last picture's number. If the film's disk goes away
+just then, the last picture is missing.
+
+After the last picture the second frame step puts the number back to 1.
 The clock keeps running through that picture. Only a request to decode another picture rewinds the film
 and starts its sound track over. Closing the film directly, as on a skip, stops the sound at once.
 
@@ -56,8 +59,9 @@ After the last picture the wait runs to `frames * divisor / rate`. At 30 picture
 appears at about 2.967 seconds and its sound plays until the film ends at 3 seconds.
 The player counts the sound frames the device has finished. Between packets the host's clock fills in the time,
 never behind the finished sound and up to one packet and 10 ms ahead while sound is still coming.
-At the end the player lets the device finish any queued packets due by then. It leaves any longer track
-to be cut off at close or replay.
+If the queue runs dry while the sound thread is still reading, the picture clock stops at the sound already
+played. This gives even a short final packet time to arrive. The player lets the device finish packets that fit
+in the film and cuts off any longer track at close or replay.
 
 To find how much of that sound the player has heard, the film clock subtracts the time still queued at the output
 and in the host, about 100 ms (`sound_output_behind` in `port/sound/output.h`). The first picture stays up for
@@ -67,7 +71,10 @@ shrinks they pass over to it. A build without that call, and a run whose sound g
 off. A PC that slept in the middle, or a program that was held for more than two seconds, goes on with the picture it
 had, as the sound does. A device that plays slowly holds the pictures back; a machine too slow to decode passes pictures
 over and the sound plays on at its own rate. With sound off, no device or no sound track, the film uses the host's clock
-alone. It switches to that clock after more than a second waiting for a pending packet, counting up to 50 ms per poll.
+alone. It also switches to that clock after more than a second without a packet finishing, counting up to
+50 ms per poll, whether the delay is in reading the sound or playing it. The player keeps asking the device.
+When sound resumes after a gap longer than a packet, the clock takes its time from the first packet to finish.
+A picture already ahead stays up until the sound catches up.
 
 ## The sound
 
@@ -75,6 +82,10 @@ A thread of the player's decodes the film's first sound track into packets of 51
 rate and channel count, and hands them to one stream that the game's sound device makes for the film, 128 packets ahead
 at most. The stream starts paused and plays to the front pair at full level when the clock starts, unless the game
 selects other outputs or levels. The game can change either during playback.
+
+On a skip, close pauses the stream before waiting for the sound thread. The thread checks for a stop before
+reading each packet length and again before reading the packet itself. Once the thread has finished, close
+discards the queue and releases the stream. Only the last open film to close turns off film input.
 
 The console's film volume for a positive value `v` is `33.3 * log10(v / 32767)` dB. The player rounds to the
 nearest hundredth of a decibel, with a ceiling of 0 dB and a floor of −100 dB. A volume of zero means silence.
@@ -201,6 +212,7 @@ The last line in the table comes once per early close, up to 20 times per run.
 | `the game has no memory for it`, `the decoder does not take it`, `too many films are open` | the open fails later (four films can be open at once; the game opens one) |
 | `the decoder does not take its sound`, `the sound device does not take its sound`, `its sound has no thread to come from`, each with `the film is silent` | the film plays without sound, by the host's clock |
 | `the sound device takes none of its sound: the film goes on by the clock` | no pending packet finished for more than a second of [counted waits](#the-clock) |
+| `the sound thread is late: the film goes on by the clock` | the same timeout with an empty queue while the thread is still working |
 | `the file is cut off: the film ends early`, `the file is damaged: the film ends early` | the file ends before its last picture, or a picture could not be decoded |
 | `the file can no longer be read: the film ends early` | its disk is away and is not waited for, or fails |
 | `the game has no sound device for it: the film is silent` | the film has a sound track, and the game gave no device or opener, or the program was linked without the device's stream calls |
@@ -237,6 +249,23 @@ square stands in the menu for a moment. The line then shows a small size and few
   ([the sound's queue](../../sound/docs/output.md)).
 
 ## The tests
+
+A player should get the last picture and its sound, and then the game goes on. After a skip the film is quiet at once,
+even if the next film is already open. A second after an interruption, picture and sound are as close together as in an
+uninterrupted film. If a film cannot play, the log says why and the game goes on without it. Closing waits for one read
+already in progress at most and returns the game's memory once.
+
+A search tries these rules with every order of up to three steps: the next picture, a change of headphones, sleep for a
+second or ten minutes, a late sound thread, a disk that goes away or comes back, another open, a skip and a second close.
+After each order playback finishes with the disk and sound working again. Shorter orders come first, and states already
+visited are left out, so the first example of a broken rule is a shortest one.
+
+Run `python3 -B port/library/movie_test.py` on x86-64 Linux for this search. It builds the player with
+the usual test clock and device and uses the app tests' decoder. It tries up to three steps after the first
+picture. For each distinct combination of picture numbers, disk and sound progress, output delay, clock
+and possible next steps, it extends just the first order. The test prints a shortest order for each failure.
+Two exceptions are listed in `LEFT`. Both need a disk that disappears in the last tenth of a second of a film: the last
+picture or the end of the sound is then missing.
 
 Run `python3 port/library/test.py` from the repository's root ([the port's tests](../../docs/tests.md)).
 `movie_test.py` writes small films of revisions `i` and `k` with known colors and tones. It also cuts films short

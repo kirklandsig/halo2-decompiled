@@ -1,12 +1,16 @@
 package io.github.kirklandsig.halo2port;
 
 import java.util.Arrays;
+import java.util.function.LongSupplier;
 
 // Say who plays in each of the game's four slots. Slot zero is the first player's: the touch controls and one controller
 // share it, and the one that was used last plays. Each other slot has a controller of its own.
 // A controller gets its slot when the player uses it, not when Android lists it, and keeps it until it is gone.
 final class Slots {
     static final int COUNT = 4;
+    private static final int RETURN_MS = 60_000;
+    private final LongSupplier elapsedMs;
+    private long emptySince = -1;
     private final int[] ids = new int[COUNT];
     // The descriptor of the controller that had each slot last. A controller that comes back may have another number, but
     // it has the same descriptor, by which free() finds its old slot.
@@ -14,9 +18,10 @@ final class Slots {
     private final Runnable releaseTouch;
     private boolean touch = true;   // Whether the touch controls play in slot zero.
 
-    // The argument runs each time a controller takes slot zero over from the touch controls.
-    Slots(Runnable releaseTouch) {
+    // Run releaseTouch each time a controller takes slot zero over from the touch controls.
+    Slots(Runnable releaseTouch, LongSupplier elapsedMs) {
         this.releaseTouch = releaseTouch;
+        this.elapsedMs = elapsedMs;
         Arrays.fill(ids, -1);
     }
 
@@ -51,18 +56,24 @@ final class Slots {
         }
         ids[place] = id;
         last[place] = descriptor;
+        emptySince = -1;
         return place;
     }
 
-    // Return a slot without a controller, or -1. Slot zero comes first, then the one that a controller with the same
-    // descriptor had last.
+    // Prefer the controller's old slot to the first free one. If all controllers went to sleep,
+    // give them a minute to wake in any order. After that the first one back plays for player one.
     private int free(String descriptor) {
         int place = -1;
         for (int i = 0; i < ids.length; i++) {
             if (ids[i] != -1)
                 continue;
-            if (i == 0 || descriptor.equals(last[i]))
+            if (descriptor.equals(last[i])) {
+                if (emptySince >= 0 && elapsedMs.getAsLong() - emptySince >= RETURN_MS) {
+                    last[i] = null;
+                    return 0;
+                }
                 return i;
+            }
             if (place < 0)
                 place = i;
         }
@@ -77,5 +88,9 @@ final class Slots {
         ids[place] = -1;
         if (place == 0)
             touch = true;
+        for (int other : ids)
+            if (other != -1)
+                return;
+        emptySince = elapsedMs.getAsLong();
     }
 }

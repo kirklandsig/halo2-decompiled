@@ -71,8 +71,12 @@ int port_host_path(const char *console_path, char *host_path, size_t size)
 
 /* The runtime's side of the buttons that end a film: what it is told is
    printed, and a button is down. */
+static int orders, film_shown;
 void port_gamepad_film(int shown)
 {
+    film_shown = shown;
+    if (orders)
+        return;
     printf("shown now=%d\n", shown);
 }
 
@@ -103,6 +107,9 @@ static struct {
     unsigned looked;      /* so often in this wait */
     unsigned returns, returned[most_descriptors]; /* how often it was back, now and as each file was opened */
     unsigned answers, left;
+    unsigned reads, hold_read, read_ms;
+    int opened, feeder_file;
+    double read_until;
 } disk = {.bad_from = -1};
 
 /* No opening works while the disk is away. */
@@ -115,6 +122,8 @@ int __wrap_port_disc_open(const char *path, struct port_disc_file *file)
         return -1;
     }
     result = __real_port_disc_open(disk.returns && disk.other ? disk.other : path, file);
+    if (orders)
+        disk.opened = file->descriptor;
     if (result == 0)
         disk.returned[file->descriptor % most_descriptors] = disk.returns;
     return result;
@@ -124,6 +133,13 @@ int __wrap_port_disc_open(const char *path, struct port_disc_file *file)
    disk went can never be read again. */
 long __wrap_port_disc_read(const struct port_disc_file *file, long long place, void *bytes, size_t size)
 {
+    if (orders && !pthread_equal(pthread_self(), disk.game) && file->descriptor == disk.feeder_file &&
+        ++disk.reads == disk.hold_read) {
+        struct timespec delay = {disk.read_ms / 1000, (long)(disk.read_ms % 1000) * 1000000};
+        disk.read_until = seconds() + disk.read_ms / 1000.0;
+        nanosleep(&delay, NULL);
+        disk.read_until = 0;
+    }
     if (disk.away && disk.sound_first && pthread_equal(pthread_self(), disk.game))
         return __real_port_disc_read(file, place, bytes, size);
     if (disk.away || file->descriptor < 0 || disk.returned[file->descriptor % most_descriptors] != disk.returns ||
@@ -202,7 +218,9 @@ static struct {
     uint64_t frames, played_frames;
     unsigned rate, channels;
     DWORD headroom;  /* of the stream that last took a packet */
-    int fail_create, refuse_first;
+    int fail_create, refuse_first, unflushed;
+    double closing;
+    int played_during_close;
     char levels[4096];
 } device = {.lock = PTHREAD_MUTEX_INITIALIZER, .speed = 1.0};
 static int the_device; /* what the game would hand over as its sound device */
@@ -236,6 +254,9 @@ static void finish(LPDIRECTSOUNDSTREAM s, DWORD status)
 static void step(LPDIRECTSOUNDSTREAM s)
 {
     double now = seconds();
+    /* A stream left running while close waits on the disk is still audible. */
+    if (device.closing && now - device.closing > 0.001 && !s->paused && s->count && device.speed)
+        device.played_during_close = 1;
     if (!s->paused && device.speed < 0) {
         while (s->count)
             finish(s, 0);
@@ -268,6 +289,7 @@ static void discard_packets(LPDIRECTSOUNDSTREAM s)
 static void METHOD stream_release(LPDIRECTSOUNDSTREAM s)
 {
     pthread_mutex_lock(&device.lock);
+    device.unflushed |= s->count != 0;
     discard_packets(s);
     ++device.releases;
     --device.open_streams;
@@ -314,6 +336,8 @@ static void METHOD stream_discontinuity(LPDIRECTSOUNDSTREAM s)
 static void METHOD stream_flush(LPDIRECTSOUNDSTREAM s)
 {
     pthread_mutex_lock(&device.lock);
+    if (orders)
+        step(s);
     discard_packets(s);
     s->position = 0;
     pthread_mutex_unlock(&device.lock);
@@ -420,7 +444,7 @@ void WINAPI IDirectSoundStream_SetMixBinVolumes(LPDIRECTSOUNDSTREAM s, const DSM
 enum { max_held_blocks = 16 };
 
 static struct {
-    unsigned taken, given, refused, refuse_at;
+    unsigned taken, given, refused, refuse_at, invalid;
     size_t bytes, most;
     void *held[max_held_blocks];
     size_t sizes[max_held_blocks];
@@ -457,6 +481,7 @@ static void __stdcall give(void *block)
     for (i = 0; i < max_held_blocks && memory.held[i] != block; ++i)
         ;
     if (i == max_held_blocks) {
+        ++memory.invalid;
         printf("memory given back that was not taken\n");
         return;
     }
@@ -857,12 +882,220 @@ static void report_results(void)
     printf("DONE\n");
 }
 
+/* ---- playback orders from movie_test.py ----
+   Start with the first picture on screen. A step may move the game to
+   another picture or interrupt either thread. After the last step let the
+   game finish, with both the disk and the sound device working again. */
+static struct record *current;
+static int finished;
+static double check_sync_from;
+static double may_jump; /* seconds of pictures that the last step lets the film pass over */
+static const char *failure;
+
+static void require(int holds, const char *rule)
+{
+    if (!holds && !failure)
+        failure = rule;
+}
+
+static void close_film(struct record *movie, unsigned remaining)
+{
+    unsigned reads = disk.reads, given = memory.given;
+    double start = seconds(), until = disk.read_until;
+    device.closing = start;
+    film_close(movie);
+    device.closing = 0;
+    require(film_shown == (remaining != 0), "wrong film controls after close");
+    require(!device.played_during_close, "sound playing while closing");
+    require(disk.reads == reads, "another disk read during close");
+    /* The feeder polls a full queue or an absent disk every four ms. */
+    require(seconds() < (until > start ? until : start) + 0.005, "close waited longer than one read");
+    require(memory.given == given + 2 && !memory.invalid, "memory was not returned once");
+    require(device.open_streams == remaining && device.releases + remaining == device.streams &&
+            !device.unflushed, "sound left on close");
+}
+
+static void start_film(void)
+{
+    struct record *next = film_open(options.path, 0);
+    int sound_file = disk.opened; /* open takes the picture file first, then the sound file */
+    if (!next)
+        abort();
+    if (current)
+        close_film(current, 1);
+    disk.feeder_file = sound_file;
+    disk.read_ms = disk.hold_read = disk.reads = 0;
+    current = next;
+    finished = 0;
+    device.played_frames = 0;
+    play_picture(current, 1, 0, NULL);
+    may_jump = 0;
+}
+
+/* One game poll. As in bink_playback_poll_frame_and_skip, the number
+   BEFORE the decode decides whether the next poll closes the film. */
+static int poll_film(void)
+{
+    if (film_wait(current))
+        return 0;
+    if (finished) {
+        require(current->last_number == current->frames, "missing last picture");
+        /* Only the host clock can finish a film if no sound can reach the device. */
+        require(!device.speed || (!device.played_frames && disk.read_until > seconds()) ||
+                device.played_frames == (uint64_t)current->frames * device.rate *
+                current->rate_divisor / current->rate, "missing last sound");
+        close_film(current, 0);
+        current = NULL;
+        return 1;
+    }
+    finished = current->number == current->frames;
+    unsigned before = current->last_number;
+    play_picture(current, 0, 0, NULL);
+    require(current->last_number >= before, "pictures went backwards");
+    if (current->last_number != before) {
+        require((current->last_number - before - 2.0) * current->rate_divisor / current->rate <= may_jump,
+                "pictures jumped ahead");
+        may_jump = 0;
+    }
+    double due = (double)(current->last_number - 1) * current->rate_divisor / current->rate +
+                 (double)device.behind / sound_output_rate;
+    double sound = (double)device.played_frames / device.rate;
+    /* Same one-packet and polling allowances as the uninterrupted film. */
+    if (seconds() >= check_sync_from && (device.played_frames || !disk.read_until) && current->last_number != before &&
+        due < (double)current->frames * current->rate_divisor / current->rate)
+        require(sound >= due - 512.0 / device.rate - 0.001 && sound <= due + 0.002, "sound out of step");
+    return 1;
+}
+
+static void advance_to(unsigned number)
+{
+    double end = seconds() + 5;
+    while (current && !failure) {
+        if (seconds() > end) {
+            require(0, "film stuck");
+            break;
+        }
+        if (poll_film() && (!current || current->last_number >= number || disk.away))
+            break;
+    }
+}
+
+static void interrupt_film(char action)
+{
+    switch (action) {
+    case 'n': advance_to(0); break;
+    case 'p': advance_to(current->frames - 1); break;
+    case 'l': advance_to(current->frames); break;
+    case 'h':
+        may_jump += device.behind ? 0.2 : 0;
+        device.behind = device.behind ? 0 : 200 * frames_per_ms;
+        break;
+    case 's': may_jump += 1; film_clock_ahead(1000); break;
+    case 'z': film_clock_ahead(600000); break;
+    case 'd':
+        disk.goes = disk.away = 1;
+        disk.looked = 0;
+        disk.looks = 100;
+        advance_to(0);
+        break;
+    case 'b': disk.looks = 0; advance_to(0); break;
+    case 'r': case 't': case 'f': {
+        /* Hold the feeder in the first read of the first or last packet. */
+        disk.read_ms = action == 'r' ? 150 : action == 't' ? 1450 : 7000;
+        disk.hold_read = action == 't' ? 2 * current->frames - 1 : 1;
+        struct timespec turn = {0, 0};
+        nanosleep(&turn, NULL);
+        break;
+    }
+    case 'u': case 'a':
+        /* Start the device before interrupting it, even on picture one. */
+        if (current->last_number == 1 && !disk.away)
+            poll_film();
+        device.speed = 0;
+        for (int i = 0; i < (action == 'a' ? 1 : 44) && current; ++i) {
+            film_clock_ahead(25);
+            poll_film();
+        }
+        device.speed = 1;
+        break;
+    case 'o': start_film(); break;
+    case 'x':
+        close_film(current, 0);
+        current = NULL;
+        break;
+    }
+}
+
+/* Each input line starts a fresh replay. Give Python the choices and
+   state before finishing, then the verdict including the finish. */
+static void play_orders(void)
+{
+    char path[32];
+    uint8_t pixels[16 * 16 * 4];
+    surface = pixels;
+    surface_pitch = 16 * 4;
+    surface_rows = 16;
+    options.quiet = 1;
+    while (fgets(path, sizeof(path), stdin)) {
+        path[strcspn(path, "\n")] = 0;
+        failure = NULL;
+        check_sync_from = 1e30;
+        disk.game = pthread_self();
+        disk.away = disk.goes = 0;
+        memory.invalid = device.unflushed = device.played_during_close = 0;
+        disk.returns = disk.answers = disk.looked = 0;
+        device.behind = 0;
+        device.levels[0] = 0;
+        start_film();
+        double start = seconds();
+        struct record *previous = current;
+        for (char *a = path; *a && !failure; ++a) {
+            if (current) {
+                previous = current;
+                interrupt_film(*a);
+            } else {
+                film_close(previous);
+            }
+        }
+        check_sync_from = seconds() + 1;
+        if (current && !failure) {
+            /* The two picture numbers, disk and feeder progress, speaker delay,
+               completed sound and elapsed time distinguish the next choices. */
+            printf("order %s%s%s%s %u/%u/%d/%u/%u/%u/%u/%llu/%.5f/%.5f ",
+                   "xhszuan", finished ? "" : "pl", disk.away ? "b" : "do",
+                   disk.reads ? "" : "rtf", current->number, current->last_number, disk.away,
+                   disk.returns, disk.reads, disk.read_ms, device.behind,
+                   (unsigned long long)device.played_frames, seconds() - start,
+                   disk.read_until ? disk.read_until - start : 0);
+            disk.looks = 0;
+            advance_to(current->frames + 1);
+        } else {
+            printf("order c closed ");
+        }
+        if (current) {
+            close_film(current, 0);
+            current = NULL;
+        }
+        require(!memory.bytes && !memory.invalid && memory.taken == memory.given, "game memory still held");
+        require(!device.open_streams && !film_shown, "film still open");
+        puts(failure ? failure : "ok");
+    }
+}
+
 int main(int argc, char **argv)
 {
     unsigned round;
     int status = 0;
     setvbuf(stdout, NULL, _IOLBF, 0);
     threads_at_start = entries("/proc/self/task");
+    if (argc == 3 && !strcmp(argv[1], "orders")) {
+        orders = 1;
+        options.path = argv[2];
+        BinkSetMemory(take, give);
+        select_sound(sound_opener, &the_device);
+        play_orders();
+        return 0;
+    }
     if (parse_options(argc, argv) || setup_fixture())
         return 2;
     for (round = 0; round < options.repeat && !status; ++round) {

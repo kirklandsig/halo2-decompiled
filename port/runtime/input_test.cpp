@@ -443,9 +443,8 @@ static void check_unread_presses(HANDLE pad)
 /* Check both sides of the trigger cutoff independently of input_presses.h. */
 static void check_trigger_rest(HANDLE pad)
 {
-	enum { REST_CUTOFF = 30 };
 	static const struct { BYTE input, expected; } cases[] = {
-		{1, 0}, {REST_CUTOFF, 0}, {REST_CUTOFF + 1, REST_CUTOFF + 1}
+		{13, 0}, {26, 0}, {31, 0}, {32, 32}
 	};
 	for (const auto &sample : cases)
 	{
@@ -726,13 +725,14 @@ static void test_no_gamepads()
 static void test_first_state(HANDLE pad)
 {
 	const WORD buttons = TEST_PAD_UP | TEST_PAD_RIGHT_THUMB;
-	BYTE analog[8] = {0, 10, 20, 30, 40, 50, 255, 128};
+	BYTE analog[8] = {13, 26, 31, 32, 40, 50, 255, 128};
+	const BYTE expected[8] = {0, 0, 0, 32, 40, 50, 255, 128};
 	port_gamepad_set_state(TEST_PAD_PORT, buttons, analog, 1000, -1000, 32767, -32768);
 	bool read = SUCCEEDED(XInputGetState(pad, &g_state));
 	TEST_CHECK("XInputGetState", "succeeds (SUCCEEDED, as input_read_gamepads tests)", read);
 	TEST_CHECK("XInputGetState", "gives buttons, analog buttons and sticks",
 		g_state.Gamepad.wButtons == buttons &&
-		g_state.Gamepad.bAnalogButtons[TEST_LEFT_TRIGGER] == 255 && g_state.Gamepad.bAnalogButtons[TEST_RIGHT_TRIGGER] == 128 &&
+		!memcmp(g_state.Gamepad.bAnalogButtons, expected, sizeof(expected)) &&
 		g_state.Gamepad.sThumbLX == 1000 && g_state.Gamepad.sThumbLY == -1000 &&
 		g_state.Gamepad.sThumbRX == 32767 && g_state.Gamepad.sThumbRY == -32768);
 }

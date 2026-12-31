@@ -33,7 +33,7 @@ enum { hold_check_us = 10000 };
 enum { idle_margin_us = 10000 };
 /* Leave room to add the queue duration even with a 32-bit unsigned long. */
 enum { max_frame_age_us = 1000000000 };
-/* Once the oldest frames gave way, catch_up looks at the queue every
+/* After a stall or overflow, catch_up looks at the queue every
    CATCH_UP_WRITES writes, CATCH_UP_LOOKS times in all. By the first look the
    host has long been full again. ALSA's way to a sound server can say for a
    second after a standstill that it holds nothing, so there are more looks. */
@@ -308,7 +308,7 @@ struct serving {
     enum silence_notice silence;     /* what was said of a time without sound */
     unsigned long streamed;          /* frames since the host's reserve last ran out */
     int holding;                     /* the host is dry: the next frames wait for the lead */
-    unsigned late;                   /* writes until catch_up's last look, once the oldest frames gave way */
+    unsigned late;                   /* writes until catch_up's last look after a stall or overflow */
     unsigned least_queued, most_held; /* since the last check, the least in the queue and the most in the host.
                                         Use the reserve when the host gives no count. */
     struct clock_follow follow;
@@ -362,14 +362,11 @@ static int wait_for_frames(struct serving *now)
 }
 
 /* Drops excess queued frames under the lock once the host plays again.
-   A stalled host fills the queue until the oldest frames drop out.
-   The remaining backlog would delay every later sound for the life
-   of the output.
    Between checks, record the fewest frames in the queue and the most
-   frames the host holds. Keep enough queued frames to make up the
-   usual lead at that host level, with at least one host period left.
-   If even the lowest queue level exceeds that amount by more than
-   a quarter of the lead, drop the excess. */
+   frames the host holds, which can be the whole lead. Drop what is
+   there beyond the usual lead if it is more than a quarter of the lead.
+   A smaller backlog cannot be heard, and clock_follow.c works it off
+   without a gap. */
 static void catch_up(struct serving *now, unsigned host_has)
 {
     if (!now->late)
@@ -384,7 +381,7 @@ static void catch_up(struct serving *now, unsigned host_has)
         now->most_held = host_has;
     if (--now->late % catch_up_writes)
         return;
-    unsigned keep = now->most_held + sound_host_period < lead ? lead - now->most_held : sound_host_period;
+    unsigned keep = now->most_held < lead ? lead - now->most_held : 0;
     if (now->least_queued <= keep + lead / 4)
         return;
     drop_oldest(now->least_queued - keep);
@@ -397,7 +394,9 @@ static void catch_up(struct serving *now, unsigned host_has)
 static void serve(void)
 {
     int16_t chunk[sound_output_most_channels * sound_host_period];
-    unsigned long lead_us = frames_us(lead);
+    unsigned long lead_us = frames_us(lead), stall_us = frames_us(2 * sound_host_period);
+    if (stall_us < lead_us / 5)
+        stall_us = lead_us / 5;
     struct serving now = {.output = host, .silence = open_pending ? silent : no_loss, .holding = 1};
     int open = !open_pending;
     open_pending = 0;
@@ -422,6 +421,7 @@ static void serve(void)
         }
         unsigned frames = prepare_chunk(&now.follow, chunk);
         unsigned host_has;
+        uint64_t began = port_monotonic_us();
         if (!write_chunk(now.output, chunk, frames, &now.silence, &host_has)) {
             add(&stops, 1);
             open = reopen_served(&now);
@@ -436,6 +436,10 @@ static void serve(void)
         look_behind(holds);
         if (follow_on && host_has != sound_host_unknown)
             sound_follow_look(&now.follow, lead, count, host_has, frames);
+        /* A card can stall without overflowing the queue. A burst from the
+           mixer alone, or two periods together on a long queue, is normal. */
+        if (port_monotonic_us() - began >= stall_us)
+            now.late = now.late % catch_up_writes + catch_up_writes * catch_up_looks; /* the look under way goes on */
         catch_up(&now, holds);
     }
     if (open) {

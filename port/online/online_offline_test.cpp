@@ -1,7 +1,7 @@
-/* port: checks that the offline stand-ins (online_offline.cpp) answer as
-   the notes in port/platform/xtl_net.h, xonline.h and xhv.h say. Built as
-   a game file is built (port/probe.py's command; with the port's compiler,
-   the __fastcall default), so every call below goes through the same
+/* port: checks that the stand-ins in online_offline.cpp and
+   online_service_offline.cpp answer as the notes in port/platform/xtl_net.h,
+   xonline.h and xhv.h say. Built as a game file is built (port/probe.py's
+   command with the __fastcall default), so every call below goes through the same
    decorated name a game object uses. build_test.py builds, links and runs
    it; it prints one line per failed check and exits nonzero on any.
    Built with PORT_ONLINE_NATIVE, it leaves out most checks of the native

@@ -26,6 +26,10 @@ model and identifier. Two pads that look alike to the
 runtime can trade places. Windows knows an Xbox pad only by its slot in the gamepad library. If several go away,
 the first one back may get the lowest free slot. Windows knows other pads by device path or by model and number.
 
+On Android a pad with the same descriptor gets its old port back if free, and a new pad takes the lowest free
+port, even port 1 where the touch controls play. After a minute without any pads, the first pad used plays for
+player one, whichever port it had before.
+
 **Who is player one.** The game remembers the last profile used on each port. By default the keyboard takes the
 lowest free port. If it gets port 1, the first two gamepads get ports 2 and 3, even if nobody uses the keyboard.
 The first Start or A at the title swaps the device that sent it with the one in the game's first place (`input.c`).
@@ -78,8 +82,14 @@ console had two kinds, and the game asks which one it is only for these pictures
 
 **What the game gets.** The game takes a dead zone off each axis of a stick (9000 of 32767, about 27 % of the
 travel), shapes the stick's response and handles aim and recoil. No other part of the port has a dead zone for sticks.
-The runtime treats a trigger reading of 30 out of 255 or less as zero (`input_presses.h`). Some pads rest a little
-above zero, which the game can take for a pull when play begins.
+
+For A, B, X, Y, black, white and both triggers, the console reports 0 for pressures below 32 out of 255.
+It passes 32 through 255 unchanged. [The runtime](../input_presses.h) does this before it counts presses,
+so a worn trigger resting at 26 cannot leave a pull waiting for the game. Keyboard and touch buttons
+already send 0 or 255.
+
+The threshold for a **new press** still moves. After a hard pull the player can ease off partway and
+pull again. The runtime uses the game's margins of 32 and 64 to tell those pulls apart between reads.
 
 **The sticks' reach.** The game was made for a stick whose axes come to their ends before the stick comes to its edge.
 It stretches a push that is not straight, and the view turns faster once an axis is near its end. A stick that is
@@ -89,7 +99,7 @@ there, where a player aims, the numbers are the pad's own. The keyboard, the mou
 controls are left alone. The extra 10 % is the port's own choice. A round stick needs at least 6 % extra to give
 a full push in every direction. `gamepad_range_test.cpp` checks movement and turning at each degree.
 
-The table shows how the runtime scales the controls before that reach and that trigger cutoff.
+The table shows how the runtime scales the controls before that reach and that pressure cutoff.
 
 | On the pad | The number the game gets, against the console's pad at the same place |
 | --- | --- |
@@ -131,6 +141,10 @@ The release counts even between two console samples. Starting a film clears queu
 
 ## Trying the orders of input
 
+Run `python3 -B port/small_tests.py input_pressure` on 64-bit Linux to check all 256 pressures on all eight
+buttons. The [test](../linux/input_pressure_test.c) also tries changes, reads and reconnections in different
+orders. It compares two pads, one of which already reports light pressure as zero.
+
 On 64-bit Linux set `JAVA_HOME` to the JDK 21 used for the Android tests and run
 `python3 -B port/runtime/input_test_search.py`. No phone, pad or display is needed.
 [InputSearch.java](../../android/app/test/InputSearch.java) lists the steps and what the player expects.
@@ -139,8 +153,8 @@ the results through the game's input calls. The shared case interleaves mouse cl
 
 The search tries shorter orders first, skipping states already reached. It tries six steps and finishes with
 two reads in the same picture. For arrivals and departures it tries seven steps and checks who can press Start.
-The first failure of each rule gives the shortest order to try again. The run also prints differences between
-the player's rules and the sampling, touch and slot rules. Add `--strict` to count those as failures too.
+The first failure of each rule gives the shortest order to try again. The run also prints where sampling a pad
+or holding a touch press gives a different result from one read per tap. Add `--strict` to count those as failures too.
 
 ## Maps for pads with another layout
 

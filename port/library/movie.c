@@ -108,6 +108,7 @@ struct film {
     /* Seconds on the game thread. Only the host timestamps are absolute. */
     int running, device_stalled;
     double mix_time, heard, last_update, period, opened;
+    double behind;               /* how much later than the mixer the speakers play */
     double waited;               /* for the sound device to finish a packet */
     uint64_t last_played;
 
@@ -155,13 +156,13 @@ static struct film *film_open[film_handle_limit];
 static pthread_mutex_t film_open_lock = PTHREAD_MUTEX_INITIALIZER;
 
 /* Puts film into the first slot of film_open whose handle equals before.
-   Takes film_open_lock itself.
+   Takes film_open_lock itself. Only the last close ends film input.
    Return 1 if a slot matches and 0 otherwise. NULL denotes a free slot.
    Pass the same non-null handle twice to test whether it is open. */
 static int film_replace_handle(struct film *before, struct film *film)
 {
     unsigned i;
-    int found = 0;
+    int found = 0, last = 0;
     pthread_mutex_lock(&film_open_lock);
     for (i = 0; i < film_handle_limit && !found; ++i) {
         if (film_open[i] == before) {
@@ -169,7 +170,14 @@ static int film_replace_handle(struct film *before, struct film *film)
             found = 1;
         }
     }
+    if (found && !film) {
+        for (i = 0; i < film_handle_limit && !film_open[i]; ++i)
+            ;
+        last = i == film_handle_limit;
+    }
     pthread_mutex_unlock(&film_open_lock);
+    if (last && film_has(port_gamepad_film))
+        port_gamepad_film(0);
     return found;
 }
 
@@ -366,6 +374,14 @@ static int film_feeder_waits(struct film *film, int error)
     return !given_up;
 }
 
+static int film_stopping(struct film *film)
+{
+    pthread_mutex_lock(&film->lock);
+    int stop = film->stop;
+    pthread_mutex_unlock(&film->lock);
+    return stop;
+}
+
 /* Reads the first sound track's packet for this frame into sound_buffer.
    Returns 1 with the packet length in *bytes. A packet too short to hold
    its decoded size gives zero bytes. Returns 0 if the feeder must stop.
@@ -378,14 +394,26 @@ static int film_feeder_read(struct film *film, uint32_t frame, uint32_t *bytes)
         unsigned opened;
         pthread_mutex_lock(&film->lock);
         opened = film->picture_file_generation;
+        int stop = film->stop;
         pthread_mutex_unlock(&film->lock);
+        if (stop)
+            return 0;
         if (film->sound_file_generation != opened) {
             film->sound_file_generation = opened;
             good = film_file_again(film->name, &film->file.sounds);
+            if (film_stopping(film))
+                return 0;
         }
-        if (good && film_file_sound(&film->file, frame, film->sound_buffer, bytes))
-            return 1;
-    } while (errno && film_feeder_waits(film, errno));
+        if (good && film_file_sound_size(&film->file, frame, bytes)) {
+            if (!*bytes)
+                return 1;
+            /* A skip during the length read must not start a second read. */
+            if (film_stopping(film))
+                return 0;
+            if (film_read(&film->file.sounds, film->file.index[frame] + 4, film->sound_buffer, *bytes))
+                return 1;
+        }
+    } while (errno && !film_stopping(film) && film_feeder_waits(film, errno));
     return 0;
 }
 
@@ -402,11 +430,6 @@ static void *film_feeder(void *given)
         if (!bytes)
             continue;
         good = film_feed_packet(film, bytes);
-        if (good) {
-            pthread_mutex_lock(&film->lock);
-            good = !film->stop;
-            pthread_mutex_unlock(&film->lock);
-        }
     }
     if (good && film->filling && film->filled)
         film_sound_send(film);
@@ -439,7 +462,8 @@ static void film_sound_start(struct film *film)
 }
 
 /* Ends the feeder thread, discards the queued packets and resets the sound decoder.
-   Joins the thread before discarding packets so the feeder cannot submit another. */
+   Silence the stream before joining, since the feeder may be in a disk read.
+   Join before discarding packets so the feeder cannot submit another. */
 static void film_sound_stop(struct film *film)
 {
     if (!film->stream)
@@ -447,7 +471,10 @@ static void film_sound_stop(struct film *film)
     if (film->feeder_started) {
         pthread_mutex_lock(&film->lock);
         film->stop = 1;
+        int pause = film->running && (!film->feeder_done || film->pending);
         pthread_mutex_unlock(&film->lock);
+        if (pause)
+            IDirectSoundStream_Pause(film->stream, DSSTREAMPAUSE_PAUSE);
         pthread_join(film->feeder, NULL);
         film->feeder_started = 0;
     }
@@ -584,25 +611,40 @@ static double film_follow_sound(struct film *film, double step, double time)
     feeder_done = film->feeder_done;
     pthread_mutex_unlock(&film->lock);
     double low = (double)played / film->file.track_rate;
+    double packet = (double)film_slot_frames / film->file.track_rate;
+    if (played != film->last_played) {
+        /* On the first packet after a gap, discard the clock's lead. */
+        if (film->waited > packet)
+            time = low;
+        film->last_played = played;
+        film->waited = 0;
+        film->device_stalled = 0;
+    } else if (film->device_stalled) {
+        return time;
+    } else if (pending || !feeder_done) {
+        film->waited += fmin(step, FILM_MAX_STALL_SECONDS_PER_POLL);
+        if (film->waited > FILM_DEVICE_PATIENCE) {
+            film->device_stalled = 1;
+            film_report_once(film->name, pending
+                ? "the sound device takes none of its sound: the film goes on by the clock"
+                : "the sound thread is late: the film goes on by the clock");
+        }
+    }
     if (time < low)
         time = low;
-    if (pending || !feeder_done) {
-        double high = low + (double)film_slot_frames / film->file.track_rate + FILM_CLOCK_SLACK;
+    if (!pending && !feeder_done)
+        return low; /* Nothing playing to interpolate between polls. */
+    if (pending) {
+        double high = low + packet + FILM_CLOCK_SLACK;
         if (time > high)
             time = high;
-        if (played != film->last_played || !pending) {
-            film->last_played = played;
-            film->waited = 0;
-        } else if ((film->waited += fmin(step, FILM_MAX_STALL_SECONDS_PER_POLL)) > FILM_DEVICE_PATIENCE) {
-            film->device_stalled = 1;
-            film_report_once(film->name, "the sound device takes none of its sound: the film goes on by the clock");
-        }
     }
     return time;
 }
 
 /* Returns the picture clock in seconds since playback starts.
    The mixer runs ahead of the speakers, so subtract the queued output.
+   While the device is stalled its last delay stands, or the pictures would jump.
    Never move the picture clock backward if that delay increases. */
 static double film_now(struct film *film)
 {
@@ -614,12 +656,13 @@ static double film_now(struct film *film)
     if (step > FILM_ASLEEP)
         step = 0;
     time = film->mix_time + step;
-    if (film->stream && !film->device_stalled)
+    if (film->stream)
         time = film_follow_sound(film, step, time);
     film->mix_time = time;
     film->last_update = host;
     if (film->stream && !film->device_stalled && film_has(sound_output_behind))
-        time -= (double)sound_output_behind() / sound_output_rate;
+        film->behind = (double)sound_output_behind() / sound_output_rate;
+    time -= film->behind;
     if (film->heard < time)
         film->heard = time;
     return film->heard;
@@ -633,8 +676,9 @@ static int film_last_sound_pending(struct film *film)
         return 0;
     double end = (double)film->record.frames * film->record.rate_divisor / film->record.rate;
     pthread_mutex_lock(&film->lock);
-    int pending = film->pending &&
-        (double)(film->played + film->slot_frames[film->first]) / film->file.track_rate <= end;
+    int pending = film->pending
+        ? (double)(film->played + film->slot_frames[film->first]) / film->file.track_rate <= end
+        : !film->feeder_done && (double)film->played / film->file.track_rate < end;
     pthread_mutex_unlock(&film->lock);
     return pending;
 }
@@ -1131,8 +1175,6 @@ void __stdcall bink_close_decoder(void *movie)
 {
     if (movie && film_replace_handle(movie, NULL)) {
         film_report_close(movie);
-        if (film_has(port_gamepad_film))
-            port_gamepad_film(0);
         film_end(movie);
     }
 }

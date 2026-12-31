@@ -1,5 +1,8 @@
 """Build test films, play them through movie_film_test.c and check the results.
 
+Run python3 -B port/library/movie_test.py on x86-64 Linux to search orders
+of interruptions without game files or a system decoder.
+
 Start at run_cases for the list of tests. Cases.play runs the test program
 and reads its output. film assembles the header, track tables, frame index
 and frames.
@@ -27,6 +30,7 @@ open text file.
 """
 import math
 import os
+import re
 from pathlib import Path
 import random
 import struct
@@ -1140,6 +1144,8 @@ def check_damaged_frames(cases, whole_bytes, sound_file):
     cut = whole_bytes[:len(whole_bytes) * 6 // 10]
     index = frame_index_offset(b"i", 1)
     places = [p & ~KEY_FRAME for p in struct.unpack_from("<%dI" % (PLAIN_COUNT + 1), whole_bytes, index)]
+    check_play_stops_at_damage(cases, "a file ending inside the last sound packet",
+                               whole_bytes[:places[-2] + 8], PLAIN_COUNT - 1, "the file is cut off: the film ends early")
     check_play_stops_at_damage(cases, "a file cut at six tenths", cut, sum(1 for p in places[1:] if p <= len(cut)),
                                "the file is cut off: the film ends early")
 
@@ -1465,3 +1471,91 @@ def measure(binary, mac, shim, out, drive, log):
     finally:
         for path in cases.made:
             path.unlink(missing_ok=True)
+
+
+# ---- search the orders of playback interruptions ----
+
+STEPS = dict(n="next picture", p="penultimate picture", l="last picture", h="change headphones",
+             s="sleep one second", z="sleep ten minutes", d="pull disk", b="return disk",
+             r="slow first read", t="slow final read", u="sound stops for 1.1 s",
+             a="sound stops for 25 ms", f="first read outlasts the film",
+             o="open next before closing", x="skip", c="close again")
+
+
+# What breaks a rule on purpose: the steps that lead to it, with any others between them. Both need a disk that goes away in the last tenth of a
+# second. The game has marked the film finished by then: to wait for the disk would need code that no player ever meets.
+# pd (penultimate picture / pull disk), tld (slow final read / last picture / pull disk)
+LEFT = {"p.*d": "missing last picture", "t.*l.*d": "missing last sound"}
+
+
+def describe(path):
+    return " / ".join(STEPS[a] for a in path) or "no interruption"
+
+
+def search_orders(binary, folder):
+    """Replay each breadth in one process. Extend only the first path to each state."""
+    # The last 128 stereo frames fill a short final device slot. They come from a
+    # separate disk packet so we can delay that read past the picture time.
+    tone = sound_packet([STEREO_TONES])
+    packets = [tone] * 30 + [struct.pack("<I", n * STEREO_FRAME_BYTES) + tone[4:] for n in (BLOCK - 128, 128)]
+    data = film([one_color(128, 128, 128)] * 32, packets, width=16, height=16, revision=b"k",
+                channels=2, rate=(32 * SOUND_RATE, 31 * BLOCK))
+    movie = folder / "orders.film"
+    movie.write_bytes(data)
+    seen, broken, left, paths = set(), {}, {}, [""]
+    for depth in range(4):
+        try:
+            run = subprocess.run([binary, "orders", movie.name], cwd=folder, text=True, capture_output=True,
+                                 input="".join(path + "\n" for path in paths), timeout=20)
+        except subprocess.TimeoutExpired as error:
+            completed = (error.stdout or b"").count(b"\n")
+            raise RuntimeError("stuck at " + describe(paths[completed])) from error
+        results = run.stdout.splitlines()
+        if len(results) < len(paths):
+            raise RuntimeError("stopped at " + describe(paths[len(results)]) + "\n" + run.stderr[-500:])
+        assert not run.returncode and len(results) == len(paths), run.stdout[-500:]
+        more = []
+        for path, result in zip(paths, results):
+            label, choices, state, verdict = result.split(" ", 3)
+            assert label == "order"
+            known = next((steps for steps in LEFT if LEFT[steps] == verdict and re.search(steps, path)), None)
+            if known:
+                left.setdefault(known, path)
+            elif verdict != "ok":
+                broken.setdefault(verdict, describe(path))
+            if (choices, state) not in seen:
+                seen.add((choices, state))
+                more.extend(path + step for step in choices)
+        print(f"Through {depth} steps, {len(paths)} orders this round, {len(seen)} distinct states")
+        paths = more
+    for fault, path in broken.items():
+        print(f"{fault}  {path}")
+    assert not broken, broken
+    assert left.keys() == LEFT.keys(), left
+    for known, path in left.items():
+        print(f"Left on purpose: {LEFT[known]}  {describe(path)}")
+
+
+if __name__ == "__main__":
+    import tempfile
+
+    library = Path(__file__).resolve().parent
+    build = library.parents[1] / "build"
+    build.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=build) as work:
+        folder = Path(work)
+        binary = folder / "film"
+        wrapped = ("clock_gettime", "nanosleep", "pthread_create", "pthread_join", "port_disc_open", "port_disc_read")
+        subprocess.run(["clang", "-std=c99", "-O2", "-fms-extensions", "-Wno-ignored-attributes",
+                        "-Wall", "-Wextra", "-Werror", "-no-pie", library / "movie.c",
+                        library / "movie_film_test.c", library / "movie_clock_test.c",
+                        library.parent / "runtime/disc_files.c", library.parent / "runtime/disc_image.c",
+                        *["-Wl,--wrap=" + name for name in wrapped], "-pthread", "-lm", "-o", binary],
+                       check=True, env=dict(os.environ, TMPDIR=work))
+        # The app tests' decoder stands in for both libraries, so a developer
+        # can run the search without a system decoder or the 32-bit libraries.
+        codec = folder / "libavcodec.so.63"
+        subprocess.run(["clang", "-std=c99", "-O2", "-shared", "-fPIC", library / "film_test_decoder.c",
+                        "-o", codec], check=True, env=dict(os.environ, TMPDIR=work))
+        (folder / "libavutil.so.61").symlink_to(codec.name)
+        search_orders(binary, folder)

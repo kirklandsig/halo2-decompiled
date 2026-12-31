@@ -338,7 +338,7 @@ class WindowsBuild:
 
     def compile_all(self):
         self.runtime = [self.host_object(name) for name in self.lists.WINDOWS_RUNTIME]
-        self.online = self.game_object("port/online/online_offline.cpp", "online_offline")
+        self.online = [self.game_object(source, pathlib.Path(source).stem) for source in tools.GAME_SOURCES[NAMESAKES_TEST]]
         self.start = {key: self.host_object(name) for key, name in [("start", WINDOWS_START), *WINDOWS_START_LIBRARY.items()]}
         # the compiler layer's runtime: programs with the host layer over ucrtbase.dll take it as the game's does,
         # for a _vsnprintf which that DLL does not export. Over msvcrt.dll the ones with files of the game's do
@@ -359,8 +359,8 @@ class WindowsBuild:
     # ---- names and libraries
 
     def make_import_libraries(self):
-        # what the runtime and the online file give the game, and what the runtime and the start ask Windows for
-        self.own = call_sizes(self.runtime + [self.online], True, "_")
+        # what the runtime and the online files give the game, and what the runtime and the start ask Windows for
+        self.own = call_sizes(self.runtime + self.online, True, "_")
         self.imported = call_sizes([*self.runtime, *self.start.values()], False, "__imp__")
         for_tests = call_sizes([*self.strict, self.start_library], False, "__imp__")
         sizes = {**self.own, **self.imported, **for_tests}
@@ -447,7 +447,7 @@ def check_names(build, part):
 def link_namesakes(build, part):
     """The test of the names, linked: each has to be the port's own in the link map, and none imported."""
     test = build.game_object("port/runtime/" + NAMESAKES_TEST, "namesakes_test")
-    objects = [test, build.online, *build.runtime, *build.start_files()]
+    objects = [test, *build.online, *build.runtime, *build.start_files()]
     program = build.link(objects, build.out / "namesakes_test.exe")
     defined_by = {}
     for line in program.with_suffix(".map").read_text(errors="replace").splitlines():
@@ -455,7 +455,7 @@ def link_namesakes(build, part):
         if len(words) >= 4 and re.match(r"^[0-9a-f]{4}:[0-9a-f]{8}$", words[0]):
             defined_by.setdefault(words[1], words[-1])
     symbols = {name: "_%s@%d" % (name, build.own[name]) for name in build.namesakes}
-    owners = {symbol: obj.name for obj in build.runtime + [build.online] for symbol in tools.symbols(str(obj), True)}
+    owners = {symbol: obj.name for obj in build.runtime + build.online for symbol in tools.symbols(str(obj), True)}
     wrong = sorted(name for name, symbol in symbols.items() if defined_by.get(symbol) != owners[symbol])
     pulled = sorted(name for name, symbol in symbols.items() if "__imp_" + symbol in defined_by)
     part.say("windows link (lld-link; runtime first, then %s, %s): %d of %d namesakes defined by the port's objects%s; "

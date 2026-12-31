@@ -301,6 +301,7 @@ int sound_alsa_open(void)
     drain = dlsym(library, "snd_pcm_drain");
     delay = dlsym(library, "snd_pcm_delay");
     int six = sound_output_channels() == 6 && try_six_channels(device);
+    told_speakers = 0; /* A retry can find a different card. */
     if (set_messages)
         set_messages(quiet);
     stream = NULL;

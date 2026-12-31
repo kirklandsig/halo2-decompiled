@@ -50,11 +50,15 @@ static unsigned long long port_census_written_at;
 
 int port_census_on(void)
 {
-	static int on = -1;
+	/* The game's thread and the drawing thread may both ask first. They
+	   find the same answer, so it does not matter which one is kept. */
+	static int known = -1;
+	int on = __atomic_load_n(&known, __ATOMIC_RELAXED);
 	if (on < 0)
 	{
 		char const *path = getenv("HALO2_PORT_RASTER_CENSUS");
 		on = path && *path ? 1 : 0;
+		__atomic_store_n(&known, on, __ATOMIC_RELAXED);
 	}
 	return on;
 }

@@ -3,15 +3,14 @@
    port's setting (PORT_ONLINE_ACCOUNTS, online_host.h). There is no service behind them: a
    sign-in with one of them runs for a second and ends as an attempt to reach a
    service that does not answer, and nobody is ever signed in. Without the
-   setting there are none, and every answer here is the offline one
-   (online_offline.cpp's, which leaves these five calls out where this file has
-   them). */
+   setting there are no accounts. These five calls then give the same
+   answers as their stand-ins in online_service_offline.cpp. */
 
 #ifdef PORT_ONLINE_NATIVE
 
 #include "online_native.h"
 
-/* the online service record and trace (online_offline.cpp), so these calls
+/* the online service record and trace (online_service_offline.cpp), so these calls
    show in both as the stand-ins' do */
 extern "C" void __cdecl port_online_note_call(const void *function, const char *name, const void *frame);
 #define PORT_NATIVE_CALLED(function) \

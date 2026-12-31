@@ -4,7 +4,7 @@
    Start at film_file_open, which checks the header and that the file has
    room for the whole index. film_file_read_index then checks the index and
    that at least one frame is complete. During playback film_file_frame and
-   film_file_sound check packet lengths as they read each frame.
+   film_file_sound_size check packet lengths as they read each frame.
    The film is a file in the folder of the player's copy, or a place in
    the image of the disc (port/runtime/disc_files.h). */
 #ifndef PORT_LIBRARY_FILM_FILE_H
@@ -247,10 +247,10 @@ static int film_file_frame(const struct film_file *file, uint32_t frame, uint8_t
 	return 1;
 }
 
-/* Reads the first sound track's packet into buffer, including its decoded size word.
-   Returns 1 with the length in *bytes, or zero bytes if the packet is too short to hold that word.
+/* Reads the length of the first sound packet. Returns 1 with its size in *bytes,
+   or zero bytes if the packet is too short for the decoded size word.
    Returns 0 for a missing frame or track, a bad length or a failed read, with errno as film_read sets it. */
-static int film_file_sound(const struct film_file *file, uint32_t frame, uint8_t *buffer, uint32_t *bytes)
+static int film_file_sound_size(const struct film_file *file, uint32_t frame, uint32_t *bytes)
 {
 	uint8_t word[4];
 	uint32_t size, frame_bytes;
@@ -266,8 +266,6 @@ static int film_file_sound(const struct film_file *file, uint32_t frame, uint8_t
 		return 0;
 	if (size < 4)
 		return 1;
-	if (!film_read(&file->sounds, file->index[frame] + 4, buffer, size))
-		return 0;
 	*bytes = size;
 	return 1;
 }

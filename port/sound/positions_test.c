@@ -1,12 +1,10 @@
 /* Tests placed sounds, how much sound reaches the rooms and how the gains
    change as a sound moves or begins in the voice of another. These are
    test.py's "positions", "room sends", "gliding gains" and "a voice taken
-   over" tests. test_positions.py works out every expected sample, but
-   leaves out the first three sounds and their reflections in "lost". Of
-   four modes it checks less: when each ear hears a click and how loud its
-   three bands are ("ears"), when the second sound begins ("inherited"),
-   the loudness of three bands of noise ("noise"), and the level and the
-   largest step while a sound moves ("pass").
+   over" tests. test_positions.py checks the level in each of eight bands
+   for "noise" and "both", the onset of the second sound for "inherited"
+   and the level and largest step for "pass". Elsewhere it works out each
+   sample, skipping the first three sounds and their reflections in "lost".
 
    Start at run to see how each test sets up the device. play_at plays
    one sound at a fixed position. play_moving moves the sound or turns
@@ -19,7 +17,7 @@
    leaves it out. The listener faces +Z ("ahead") or +X ("turned"), with +Y up.
    The device is on the test clock, with the output and the channels that the
    environment names. Placed voices use the bins the game gives its 3D buffers.
-   "noise" and "pass" also play a plain voice at full level. Distance does
+   "noise", "both" and "pass" also play a plain voice at full level. Distance does
    not reduce the level except in the test with an infinite maximum distance
    and one click in "ears".
 
@@ -27,9 +25,10 @@
    with 0.1 s of silence after it. MODE is one of these:
 
      ears        clicks at each angle step, then at different heights and distances.
-     pass        a steady sound gains a place, crosses ahead and turns back.
-     noise       three bands of noise without a place and at each angle step.
-     walk:STEPS  one block per move along the line through the listener (play_walk).
+     pass        a steady sound gains a place, crosses ahead, turns back and loses its place.
+     noise       eight bands of noise without a place and at each angle step.
+     both        the same with a second copy playing straight to the speakers.
+     walk:STEPS  a block per move ahead or behind, a quarter block to either side.
      endings     sounds of 200 to 300 frames on each side of the listener.
      stop_input  a stream keeps feeding a voice as it stops and moves straight ahead.
      flush       the stream is flushed and refilled just as a packet ends.
@@ -175,9 +174,9 @@ static int play_at(const float *at, unsigned gap, float farthest)
     return 1;
 }
 
-enum play_mode { ear_clicks, band_noise, pass_by, walk, endings, stop_input, flush_stream, refill, fixed_source, room_echo, lost_sources,
-                 moving_source, turning_listener, restarting_sound, stopping_sound, pacing_source, inherited_voice,
-                 invalid_mode };
+enum play_mode { ear_clicks, band_noise, both_paths, pass_by, walk, endings, stop_input, flush_stream, refill, fixed_source,
+                 room_echo, lost_sources, moving_source, turning_listener, restarting_sound, stopping_sound,
+                 pacing_source, inherited_voice, invalid_mode };
 
 /* An omitted mode plays at each fixed position. Reject any unknown name. */
 static enum play_mode parse_mode(const char *name)
@@ -186,6 +185,7 @@ static enum play_mode parse_mode(const char *name)
     if (!strncmp(name, "walk:", 5)) return walk;
     if (!strcmp(name, "pass")) return pass_by;
     if (!strcmp(name, "noise")) return band_noise;
+    if (!strcmp(name, "both")) return both_paths;
     if (!strcmp(name, "ears")) return ear_clicks;
     if (!strcmp(name, "endings")) return endings;
     if (!strcmp(name, "stop_input")) return stop_input;
@@ -438,57 +438,65 @@ static int play_clicks(LPDIRECTSOUND device)
 }
 
 /* Repeat one period of noise in each band. Equal amplitudes and random
-   phases give every 100 Hz interval the same power. The first period
+   phases spread the power evenly within a band. The first period
    fills the delay and filter history, the second is measured. */
-static int play_noise(void)
+static int play_noise(int both)
 {
-    enum { period = rate / 50, bands = 3 };
-    static const unsigned edge[] = {200, 1000, 4000, 12000};
+    enum { period = rate / 50, bands = 8 };
+    static const unsigned edge[] = {40, 125, 250, 500, 1000, 2000, 4000, 8000, 12000};
     static int16_t noise[bands][2 * period];
     uint32_t seed = 12345;
     for (unsigned band = 0; band < bands; ++band) {
         double values[period] = {0};
-        for (unsigned hz = edge[band] + 50; hz < edge[band + 1]; hz += 100) {
+        unsigned tones = 0;
+        for (unsigned hz = (edge[band] / 50 + 1) * 50; hz < edge[band + 1]; hz += 50) {
+            ++tones;
             seed = seed * 1103515245u + 12345u;
             double phase = seed / 4294967296.0;
             for (unsigned i = 0; i < period; ++i)
                 values[i] += sin(2 * 3.141592653589793 * (phase + (double)hz * i / rate));
         }
-        double scale = 2000 / sqrt((edge[band + 1] - edge[band]) / 200.0);
+        double scale = 1200 / sqrt(tones / 2.0);
         for (unsigned i = 0; i < period; ++i)
             noise[band][i] = noise[band][i + period] = (int16_t)lrint(scale * values[i]);
     }
 
     /* The reference voice has no position and feeds both front speakers. */
     DSBUFFERDESC desc = {sizeof(desc), 0, 0, &mono, NULL, 0};
-    LPDIRECTSOUNDBUFFER b = NULL;
-    DirectSoundCreateBuffer(&desc, &b);
-    if (!b)
+    LPDIRECTSOUNDBUFFER plain = NULL;
+    DirectSoundCreateBuffer(&desc, &plain);
+    if (!plain)
         return 0;
-    IDirectSoundBuffer_SetHeadroom(b, 0);
+    IDirectSoundBuffer_SetHeadroom(plain, 0);
+    IDirectSoundBuffer_SetBufferData(plain, noise, sizeof(noise));
     for (int degrees = -3; degrees <= 180; degrees += 3) {
+        LPDIRECTSOUNDBUFFER placed = NULL;
+        if (degrees < 0 || both)
+            IDirectSoundBuffer_Play(plain, 0, 0, 0);
         if (degrees >= 0) {
-            b = test_create_placed_voice(&mono, FLT_MAX);
-            if (!b)
+            placed = test_create_placed_voice(&mono, FLT_MAX);
+            if (!placed)
                 return 0;
             double angle = degrees * (3.141592653589793 / 180);
-            IDirectSoundBuffer_SetPosition(b, sin(angle), 0, cos(angle), DS3D_IMMEDIATE);
+            IDirectSoundBuffer_SetPosition(placed, sin(angle), 0, cos(angle), DS3D_IMMEDIATE);
+            IDirectSoundBuffer_SetBufferData(placed, noise, sizeof(noise));
+            IDirectSoundBuffer_Play(placed, 0, 0, 0);
         }
-        IDirectSoundBuffer_SetBufferData(b, noise, sizeof(noise));
-        IDirectSoundBuffer_Play(b, 0, 0, 0);
         for (unsigned i = 0; i < 2 * bands; ++i) {
             test_at_frame(test_mix_frame() + period);
             DirectSoundDoWork();
         }
-        IDirectSoundBuffer_Release(b);
+        if (placed)
+            IDirectSoundBuffer_Release(placed);
     }
+    IDirectSoundBuffer_Release(plain);
     return 1;
 }
 
 /* A buffer keeps its 3D flag for life. Hand the same steady signal
    from a plain voice to one straight ahead using their volume glides.
    Then move through center, reversing before the last move is over. */
-static int play_pass(void)
+static int play_pass(LPDIRECTSOUND device)
 {
     DSBUFFERDESC desc = {sizeof(desc), 0, 0, &mono, NULL, 0};
     LPDIRECTSOUNDBUFFER plain = NULL, placed = test_create_placed_voice(&mono, FLT_MAX);
@@ -504,7 +512,7 @@ static int play_pass(void)
     IDirectSoundBuffer_Play(plain, 0, 0, play_looping);
     IDirectSoundBuffer_Play(placed, 0, 0, play_looping);
     test_at_frame(sound_block_frames);
-    DirectSoundDoWork();
+    IDirectSound_CommitDeferredSettings(device); /* one block for a voice returning after a long rest */
     IDirectSoundBuffer_SetVolume(plain, sound_silent);
     IDirectSoundBuffer_SetVolume(placed, 0);
     test_at_frame(2 * sound_block_frames);
@@ -515,22 +523,31 @@ static int play_pass(void)
         test_at_frame(test_mix_frame() + (i == 3 ? 64 : sound_block_frames));
         DirectSoundDoWork();
     }
+    IDirectSoundBuffer_SetVolume(plain, 0);
+    IDirectSoundBuffer_SetVolume(placed, sound_silent);
+    test_at_frame(test_mix_frame() + sound_block_frames);
+    DirectSoundDoWork();
     IDirectSoundBuffer_Release(plain);
     IDirectSoundBuffer_Release(placed);
     return 1;
 }
 
-/* With a steady input straight ahead or behind, each speaker's output
-   gives its gain throughout a move. The test clock starts at zero. */
+/* A steady input exposes the gains ahead and behind. Short steps to
+   either side let the next move interrupt the glide of the ear filters. */
 static int play_walk(const char *steps)
 {
     LPDIRECTSOUNDBUFFER b = test_create_placed_voice(&mono, FLT_MAX);
     if (!b)
         return 0;
-    static int16_t steady = 16000;
+    static int16_t steady = 12000;
     IDirectSoundBuffer_SetBufferData(b, &steady, sizeof(steady));
     for (unsigned i = 0; steps[i]; ++i) {
+        unsigned length = sound_block_frames;
         switch (steps[i]) {
+        case 'L': case 'R':
+            place_voice(b, positions[steps[i] == 'L' ? 1 : 2]);
+            length /= 4;
+            break;
         case 'F': IDirectSoundBuffer_SetPosition(b, 0, 0, .5f, DS3D_IMMEDIATE); break;
         case 'B': IDirectSoundBuffer_SetPosition(b, 0, 0, -.5f, DS3D_IMMEDIATE); break;
         case 'N': IDirectSoundBuffer_SetPosition(b, 0, 0, -.49f, DS3D_IMMEDIATE); break;
@@ -541,7 +558,7 @@ static int play_walk(const char *steps)
         }
         if (!i)
             IDirectSoundBuffer_Play(b, 0, 0, play_looping);
-        test_at_frame((i + 1) * sound_block_frames);
+        test_at_frame(test_mix_frame() + length);
         DirectSoundDoWork();
     }
     IDirectSoundBuffer_Release(b);
@@ -550,8 +567,8 @@ static int play_walk(const char *steps)
 
 /* Runs the selected test on a new device and returns the program's exit
    status, 0 on success or 1 on failure. Most modes use the same sequence
-   of samples. "ears" uses clicks, "noise" noise of one band, and "walk",
-   "inherited" and "pass" use steady levels. */
+   of samples. "ears" uses clicks, "noise" and "both" play one band at
+   a time, and "walk", "inherited" and "pass" use steady levels. */
 static int run(int light, int turned, enum play_mode mode, const char *steps)
 {
     int room = mode == room_echo || mode == lost_sources;
@@ -586,10 +603,10 @@ static int run(int light, int turned, enum play_mode mode, const char *steps)
     int has_played = 1;
     if (mode == ear_clicks) {
         has_played = play_clicks(device);
-    } else if (mode == band_noise) {
-        has_played = play_noise();
+    } else if (mode == band_noise || mode == both_paths) {
+        has_played = play_noise(mode == both_paths);
     } else if (mode == pass_by) {
-        has_played = play_pass();
+        has_played = play_pass(device);
     } else if (mode == walk) {
         has_played = play_walk(steps);
     } else if (mode == endings) {
@@ -639,7 +656,8 @@ int main(int argc, char **argv)
         (strcmp(argv[2], "ahead") && strcmp(argv[2], "turned")) ||
         mode == invalid_mode) {
         printf("usage: positions_test light|plain ahead|turned "
-               "[ears|noise|pass|walk:STEPS|endings|stop_input|flush|refill|room|lost|moving|turning|restarting|stopping|pacing|inherited]\n");
+               "[ears|noise|both|pass|walk:STEPS|endings|stop_input|flush|refill|room|lost|"
+               "moving|turning|restarting|stopping|pacing|inherited]\n");
         return 2;
     }
     const char *steps = mode == walk ? argv[3] + strlen("walk:") : NULL;

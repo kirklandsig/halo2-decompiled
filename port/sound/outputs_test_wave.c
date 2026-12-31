@@ -9,6 +9,10 @@
    when their sound finishes. For the speaker query, start at stand_in_setup,
    which builds the tables of calls for the three objects below. */
 #include "outputs_test_host.h"
+#ifdef SOUND_SEARCH
+extern int reject_write, stop_playing;
+void heard(const int16_t *, unsigned, unsigned, int);
+#endif
 #include "bytes.h"
 #include "com_windows.h"
 
@@ -202,6 +206,12 @@ unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, un
     if (!(block->state & block_prepared))
         return answer_unprepared;
     held_up();
+#ifdef SOUND_SEARCH
+    if (reject_write)
+        return answer_no_driver;
+    if (!stop_playing)
+        heard((int16_t *)block->samples, block->size / frame_bytes, frame_bytes / 2, 0);
+#endif
     if (failing())
         return answer_error;
     if (lost_now() && !stuck)
@@ -537,3 +547,37 @@ void __stdcall stand_in_free(void *memory)
         --formats_out;
     free(memory);
 }
+
+#ifdef SOUND_SEARCH
+/* Run the device on the search clock instead of starting another thread.
+   Keep the system's 32-bit fields even on a 64-bit Linux test host. */
+#include "../runtime/host_paths.h"
+#define long int
+#include "../runtime/host_wave.h"
+#undef long
+
+void wave_tick(void)
+{
+    while (running && !stop_playing && held_count && !paused && port_monotonic_us() >= due[0]) {
+        mark_done(held[0]);
+        --held_count;
+        memmove(held, held + 1, held_count * sizeof(*held));
+        memmove(due, due + 1, held_count * sizeof(*due));
+    }
+}
+
+int wave_running(void) { return running; }
+
+const struct port_wave_calls *port_host_wave_calls(const char *name)
+{
+    (void)name;
+    player_started = 1;
+    static const struct port_wave_calls table = {
+        .output = 1, .out_open = (void *)stand_in_open, .out_prepare = (void *)stand_in_prepare,
+        .out_write = (void *)stand_in_write, .out_reset = stand_in_reset,
+        .out_unprepare = (void *)stand_in_unprepare, .out_close = stand_in_close,
+        .out_pause = stand_in_pause, .out_restart = stand_in_restart, .out_position = (void *)stand_in_position
+    };
+    return &table;
+}
+#endif

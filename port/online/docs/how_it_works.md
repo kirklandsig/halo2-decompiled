@@ -391,9 +391,10 @@ For work on `online_probes.cpp`. The addresses are those of the console's progra
 
 ## How the stand-ins answer (offline)
 
-Build with `python3 port/link.py --no-online-native` to use `online_offline.cpp`
-for all network and voice calls. The default build uses the network and
-voice code above, with stand-ins for the missing online service.
+Build with `python3 port/link.py --no-online-native` to use [online_offline.cpp](../online_offline.cpp)
+for all network and voice calls. Both builds use [online_service_offline.cpp](../online_service_offline.cpp)
+for the online service. In the default build, [online_native.cpp](../online_native.cpp) handles
+its start-up and clean-up and [online_accounts.cpp](../online_accounts.cpp) handles accounts and sign-in.
 
 - The network link is down. The game starts its transport only when the link is
   up, so the transport, sign-in and every online task never start.

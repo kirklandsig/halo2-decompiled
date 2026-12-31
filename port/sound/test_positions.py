@@ -4,7 +4,6 @@ moving_part for changes in gain as a sound moves, or inherited_voice_part for a 
 That last part checks the onset at each ear as one voice takes over from another.
 GlidingVoice models how the gains change between moves.
 """
-import cmath
 import math
 
 from test_reference import reflections, single
@@ -16,7 +15,7 @@ POSITIONS = ((0, 0, 2), (-3, 0, 0), (3, 0, 0), (0, 0, -1), (-1, 0, 1), (1.5, 0, 
              (-2, 0.5, -3), (0, 0, 0))
 SOUND_FRAMES = 100 * FRAMES_PER_MS
 ROOM_GAP_FRAMES = 200 * FRAMES_PER_MS
-EAR_TAIL_FRAMES = 30 + 18  # the far ear's delay and its filter
+EAR_TAIL_FRAMES = 30 + 30  # the far ear's delay and its filter
 # Label, speakers, light positional processing and listener direction for each fixed sound.
 FIXED_CASES = (
     ("six speakers, the listener facing +Z", 6, True, "ahead"),
@@ -82,46 +81,107 @@ def first_wrong(recording, start, wanted, what):
     return []
 
 
-# Level beside the same sound without a place, in dB, then the far ear's
-# delay in samples. The bands are 200–1000, 1000–4000 and 4000–12000 Hz.
-MEASURED = (
-    (( 0.0, -2.4, -3.0), (0.0, -2.4,  -3.0),  0),
-    ((-1.1, -1.0, -0.8), (5.2,  0.5,  -5.8), 12),
-    ((-1.3,  0.3,  0.1), (7.6,  0.0,  -8.9), 22),
-    ((-4.1, -2.6,  0.2), (6.3,  3.1, -10.6), 30),
-    ((-1.0, -0.1,  1.9), (7.5, -0.5,  -8.6), 22),
-    (( 5.6,  4.5, -2.5), (5.2,  1.3,  -6.1), 13),
-    (( 5.2,  3.1, -5.4), (5.2,  3.1,  -5.4),  0),
-)
+# Original library, relative to the same noise without a place. Each row
+# gives the eight bands in dB, alone and with the same sound sent directly.
+EDGES = (40, 125, 250, 500, 1000, 2000, 4000, 8000, 12000)
+MEASURED = {
+    (  0, "both"): ((  1.2,   1.0,   0.5,  -1.5,  -1.9,  -2.5,  -4.5,  -1.9),
+                     (  6.6,   6.5,   6.2,   5.1,   4.9,   4.1,   1.9,   2.8)),
+    ( 15, "near"): (( -1.2,  -1.5,  -2.1,  -3.8,  -2.6,  -2.5,  -3.6,  -2.4),
+                     (  5.4,   5.3,   5.0,   4.3,   4.8,   4.8,   3.4,   3.6)),
+    ( 15, "far"):  ((  4.8,   4.6,   4.1,   1.9,   1.1,  -1.2,  -5.5,  -2.7),
+                     (  8.8,   8.6,   8.0,   6.1,   4.2,  -3.3,  -0.4,   3.6)),
+    ( 30, "near"): (( -1.8,  -1.6,  -1.3,  -0.6,  -1.2,  -0.8,  -0.8,  -2.9),
+                     (  5.2,   5.2,   5.4,   5.7,   5.4,   5.4,   4.4,   2.4)),
+    ( 30, "far"):  ((  6.9,   6.7,   6.0,   2.9,   1.7,  -0.8,  -7.1,  -5.5),
+                     ( 10.1,   9.7,   8.6,   3.8,  -3.4,   3.8,   0.1,   0.9)),
+    ( 45, "near"): (( -1.8,  -1.6,  -0.9,   1.2,   2.3,   0.9,  -0.7,  -1.2),
+                     (  5.1,   5.3,   5.6,   6.6,   7.1,   6.1,   3.5,   0.9)),
+    ( 45, "far"):  ((  8.4,   8.2,   7.6,   4.4,  -0.9,  -1.8,  -8.1, -10.6),
+                     ( 11.2,  10.6,   8.8,   0.5,   1.2,   2.4,   1.3,  -0.2)),
+    ( 60, "near"): (( -4.4,  -3.8,  -2.3,   0.5,   0.9,  -1.0,  -0.5,   0.5),
+                     (  4.1,   4.3,   4.8,   6.2,   6.4,   5.4,   5.0,   4.6)),
+    ( 60, "far"):  ((  8.5,   8.3,   8.1,   6.5,   0.9,  -4.4, -10.3, -13.8),
+                     ( 11.2,  10.5,   8.6,   3.1,   5.2,   1.5,   0.0,   0.2)),
+    ( 75, "near"): (( -3.7,  -3.1,  -1.7,   0.9,   0.5,  -6.9,   0.5,   1.1),
+                     (  4.3,   4.6,   5.2,   6.5,   5.7,   2.8,   5.8,   4.2)),
+    ( 75, "far"):  ((  7.5,   7.5,   7.4,   6.9,   4.5,  -6.0, -12.9, -17.0),
+                     ( 10.5,   9.7,   7.6,   4.5,   6.7,   0.7,   0.4,   0.1)),
+    ( 90, "near"): ((-15.3, -10.8,  -6.3,  -1.3,  -0.6, -11.7,   0.7,   1.0),
+                     (  1.2,   1.7,   2.8,   5.2,   5.2,   0.6,   5.8,   6.2)),
+    ( 90, "far"):  ((  6.5,   6.5,   6.5,   6.2,   4.7,  -2.7, -10.7, -12.3),
+                     (  9.8,   9.0,   6.8,   3.7,   6.8,   1.6,   0.6,  -0.1)),
+    (105, "near"): (( -8.0,  -6.3,  -3.5,   0.6,   1.4,  -7.9,   1.4,   1.4),
+                     (  2.9,   3.3,   4.2,   6.2,   6.1,  -0.2,   5.8,   6.3)),
+    (105, "far"):  ((  7.4,   7.3,   7.3,   6.8,   4.3,  -6.2, -11.5, -14.9),
+                     ( 10.4,   9.7,   7.7,   4.0,   6.8,   0.5,   0.3,   0.3)),
+    (120, "near"): (( -5.0,  -4.1,  -2.3,   1.1,   1.8,  -6.6,   3.1,   1.7),
+                     (  3.9,   4.2,   4.9,   6.5,   6.2,  -0.2,   6.7,   6.2)),
+    (120, "far"):  ((  8.4,   8.3,   8.0,   6.3,   0.3,  -4.7, -10.1, -11.8),
+                     ( 11.1,  10.4,   8.5,   2.9,   4.9,   1.5,   0.0,   0.4)),
+    (135, "near"): ((  0.7,   1.2,   2.2,   4.3,   3.9,  -2.1,   2.6,   0.4),
+                     (  6.4,   6.6,   7.2,   8.4,   7.5,   2.9,   6.4,   4.0)),
+    (135, "far"):  ((  7.9,   7.7,   7.1,   4.0,  -0.3,  -1.9,  -7.4, -12.2),
+                     ( 10.8,  10.2,   8.5,   0.1,   1.4,   2.4,   1.3,   0.0)),
+    (150, "near"): ((  4.3,   4.6,   5.2,   6.4,   5.7,   1.1,  -1.1,  -3.8),
+                     (  8.5,   8.6,   9.0,   9.7,   8.5,   3.5,   2.6,  -0.3)),
+    (150, "far"):  ((  6.4,   6.2,   5.7,   3.8,   2.7,  -1.6,  -6.7, -11.3),
+                     (  9.7,   9.4,   8.5,   4.5,  -2.4,   4.1,   0.3,   0.1)),
+    (165, "near"): ((  5.2,   5.2,   5.4,   5.8,   5.3,   0.2,  -5.3,  -9.9),
+                     (  9.0,   9.0,   9.1,   9.2,   8.1,   3.0,  -0.2,  -1.3)),
+    (165, "far"):  ((  5.4,   5.3,   5.2,   4.6,   3.7,  -1.2,  -5.5, -10.9),
+                     (  9.1,   9.0,   8.7,   7.5,   3.6,  -5.9,   2.5,  -0.5)),
+    (180, "both"): ((  5.2,   5.2,   5.2,   5.2,   4.6,  -0.5,  -5.7, -12.1),
+                     (  9.0,   9.0,   9.0,   8.8,   7.6,   2.8,  -1.4,  -1.5)),
+}
 
-# Coefficients for the sample-by-sample checks only. The band measurements
-# below use the recorded output and MEASURED alone.
+# Independent of the band check, the scalar player adds the taps in each
+# group directly. Each row holds the delay, near weights and far weights.
+GROUPS = ((0, 1), (1, 2), (2, 3), (3, 4), (4, 6), (6, 8), (8, 11), (11, 15), (15, 21), (21, 31))
 WEIGHTS = (
-    (( 0.717220,  0.018135,  0.056768, -0.011093), ( 0.717220,  0.018135,  0.056768, -0.011093)),
-    (( 0.901186, -0.004594,  0.000093,  0.003815), ( 0.560450,  0.183995,  0.113428,  0.040265)),
-    (( 1.009460, -0.009030, -0.027690, -0.001643), ( 0.399593,  0.196973,  0.162344,  0.153465)),
-    (( 0.934770, -0.109593, -0.004852,  0.012983), ( 0.247208,  0.217489,  0.230801,  0.013081)),
-    (( 1.193554, -0.094332, -0.012197, -0.002786), ( 0.431971,  0.154008,  0.173901,  0.155663)),
-    (( 0.776671,  0.297316,  0.066734, -0.045707), ( 0.485288,  0.247926,  0.097372,  0.032352)),
-    (( 0.493507,  0.287324,  0.119597, -0.016019), ( 0.493507,  0.287324,  0.119597, -0.016019)),
+    ( 0, ( 0.051547,  0.432294,  0.206629, -0.127472,  0.260604, -0.174518,  0.085514, -0.021809,  0.015285,  0.015547),
+         ( 0.051547,  0.432294,  0.206629, -0.127472,  0.260604, -0.174518,  0.085514, -0.021809,  0.015285,  0.015547)),
+    ( 4, ( 0.099479,  0.361043,  0.392722, -0.349842,  0.269954, -0.245787,  0.054642,  0.012457, -0.008348,  0.014961),
+         ( 0.254476,  0.289767,  0.070838,  0.013886,  0.345233, -0.016033, -0.005568,  0.057783, -0.010128,  0.031176)),
+    (11, ( 0.076120,  0.509115,  0.371738, -0.173110,  0.175549, -0.228884,  0.072028,  0.005786, -0.005548, -0.007335),
+         ( 0.209927,  0.218285,  0.125752,  0.103130,  0.316054,  0.032302,  0.046786,  0.050893, -0.009631,  0.059676)),
+    (18, ( 0.211396,  0.318722,  0.506714, -0.161293,  0.262986, -0.217157,  0.111213, -0.114993,  0.010797, -0.011383),
+         ( 0.137018,  0.232348,  0.199153,  0.120643,  0.200932,  0.123820,  0.022659,  0.084113,  0.037499,  0.070626)),
+    (24, ( 0.494750,  0.132575,  0.495296, -0.340843,  0.230470, -0.277942,  0.139734, -0.086306, -0.004198, -0.015318),
+         ( 0.109372,  0.188716,  0.192568,  0.155561,  0.171436,  0.139275,  0.075622,  0.124730,  0.093685,  0.011761)),
+    (29, ( 0.516886, -0.042687,  0.452790, -0.345419,  0.180322, -0.214772,  0.268653, -0.097289, -0.015656, -0.020467),
+         ( 0.061219,  0.138414,  0.172427,  0.182773,  0.175986,  0.169073,  0.170781,  0.113024,  0.037507, -0.002607)),
+    (30, ( 0.319980, -0.121540,  0.367007, -0.269186,  0.213616, -0.323584,  0.295223, -0.107389, -0.015703, -0.034210),
+         ( 0.050094,  0.193020,  0.241190,  0.210532,  0.169588,  0.204177,  0.152800,  0.074283,  0.000743, -0.009000)),
+    (28, ( 0.308303,  0.133489,  0.232134, -0.311085,  0.216003, -0.249229,  0.335250, -0.121314, -0.021380, -0.033515),
+         ( 0.076895,  0.159819,  0.202177,  0.187920,  0.161964,  0.167138,  0.155412,  0.115814,  0.042336, -0.011993)),
+    (23, ( 0.282137,  0.254851,  0.063975, -0.083614,  0.130357, -0.233876,  0.389925, -0.137246, -0.014181, -0.032349),
+         ( 0.077882,  0.163377,  0.215878,  0.177094,  0.131964,  0.144360,  0.069503,  0.126104,  0.100731,  0.014762)),
+    (18, ( 0.295967,  0.350404,  0.153067,  0.011188,  0.056341, -0.127277,  0.377986, -0.014122, -0.079869, -0.019285),
+         ( 0.124753,  0.189272,  0.265629,  0.185741,  0.149636,  0.118774,  0.039746,  0.077148,  0.021671,  0.066430)),
+    (13, ( 0.014143,  0.231136,  0.253385,  0.413710,  0.228272,  0.030402,  0.263501, -0.014884, -0.073113, -0.004313),
+         ( 0.189731,  0.232384,  0.288650,  0.181951,  0.154818,  0.125799,  0.056779,  0.058280, -0.015999,  0.032727)),
+    ( 6, ( 0.019404,  0.188406,  0.234151,  0.375337,  0.243627,  0.099029,  0.164256,  0.015689, -0.028091, -0.007965),
+         ( 0.169647,  0.244682,  0.306396,  0.236721,  0.164467,  0.129999,  0.034333,  0.068283, -0.024035,  0.007811)),
+    ( 0, (-0.003047,  0.181608,  0.232878,  0.360819,  0.227015,  0.113289,  0.127582,  0.026099, -0.011584, -0.006349),
+         (-0.003047,  0.181608,  0.232878,  0.360819,  0.227015,  0.113289,  0.127582,  0.026099, -0.011584, -0.006349)),
 )
 
 
 def ear_settings(angle, side):
     """Scalar reference for one ear. ANGLE counts three-degree steps."""
     far = side != (angle >= 0)
-    row, step = divmod(abs(angle), 10)
-    a, b = MEASURED[row], MEASURED[min(row + 1, 6)]
-    delay = (a[2] * (10 - step) + b[2] * step + 5) // 10 if far else 0
-    start, end = WEIGHTS[row][far], WEIGHTS[min(row + 1, 6)][far]
-    return (delay, *(x + (y - x) * (step / 10) for x, y in zip(start, end)))
+    row, step = divmod(abs(angle), 5)
+    a, b = WEIGHTS[row], WEIGHTS[min(row + 1, 12)]
+    delay = round((a[0] * (5 - step) + b[0] * step) / 5) if far else 0
+    return (delay, *(x + (y - x) * (step / 5) for x, y in zip(a[1 + far], b[1 + far])))
 
 
 class Ear:
     """Play one ear one sample at a time, keeping both histories across short calls."""
 
     def __init__(self):
-        self.raw, self.delayed = [0] * 31, [0] * 18
+        self.raw, self.delayed = [0] * 31, [0] * 31
         self.target = None
 
     def play(self, samples, settings):
@@ -136,14 +196,12 @@ class Ear:
                 self.current = tuple(a + (b - a) * (self.done / BLOCK) for a, b in zip(self.start, self.target))
             else:
                 self.current = self.target
-            delay, direct, early, middle, late = self.current
+            delay = self.current[0]
             k = -1 - int(delay)
             y = self.raw[k] + (delay % 1) * (self.raw[k - 1] - self.raw[k])
-            p = self.delayed
-            result = (direct * y + early * sum(p[-1:-4:-1]) + middle * sum(p[-4:-9:-1])
-                      + late * sum(p[-10:-19:-2]))
-            p.append(y)
-            yield result
+            self.delayed.insert(0, y)
+            self.delayed.pop()
+            yield sum(w * sum(self.delayed[a:b]) for w, (a, b) in zip(self.current[1:], GROUPS))
 
 
 def ear_angle(angle, width):
@@ -187,19 +245,8 @@ def capture_places(bench, channels, light, listener, mode=None):
     return recording, answer_problems(recording.lines, channels) + ([recording.said] if recording.said else [])
 
 
-def band_levels(click, reference):
-    """Mean power in each band of the recorded impulse response, relative to the original input."""
-    taps = [(i, x / reference) for i, x in enumerate(click) if x]
-
-    def power(hz):
-        return abs(sum(x * cmath.exp(-2j * math.pi * hz * i / 48000) for i, x in taps)) ** 2
-
-    return [10 * math.log10(max(1e-12, sum(power(f) for f in range(lo + 50, hi, 100)) * 100 / (hi - lo)))
-            for lo, hi in ((200, 1000), (1000, 4000), (4000, 12000))]
-
-
 def ear_checks(bench, check):
-    """Compare recorded clicks, without assuming any particular filter design."""
+    """Check the delay and all taps at every step, then the six-speaker split."""
     def clicks(width):
         recording, problems = capture_places(bench, width, True, "ahead", "ears")
         check(f"{width} speakers record the clicks", problems)
@@ -221,21 +268,14 @@ def ear_checks(bench, check):
         problems.append("1.4 and 1.6 degrees do not straddle the first three-degree step")
     check("direction in the listener's plane, distance in space, angles in steps of three degrees", problems)
 
-    previous, problems = {}, []
+    problems = []
     for step, pair in enumerate(stereo[:61]):
         for side, click in enumerate(pair):
-            levels = band_levels(click, impulse)
-            delay = next((i for i, x in enumerate(click) if x), len(click))
-            if step % 10 == 0:
-                near, far, late = MEASURED[step // 10]
-                if delay != (0 if side else late) or any(abs(a - b) > .7 for a, b in zip(levels, near if side else far)):
-                    problems.append(f"{3 * step} degrees, ear {side}, {delay} samples, {[round(x, 1) for x in levels]} dB")
-            if step:
-                last, onset = previous[side]
-                if abs(delay - onset) > 2 or any(abs(a - b) > 1.5 for a, b in zip(levels, last)):
-                    problems.append(f"jump at {3 * step} degrees in ear {side}")
-            previous[side] = levels, delay
-    check("both ears at every angle step, the three measured bands and the far ear's delay", problems)
+            expected = Ear().play([impulse] + [0] * 63, ear_settings(step, side))
+            wrong = next((i for i, (x, y) in enumerate(zip(click, expected)) if x != round(y)), None)
+            if wrong is not None:
+                problems.append(f"{3 * step} degrees, ear {side}, wrong click at frame {wrong}")
+    check("both ears at every angle step, including the far ear's delay and the last tap", problems)
 
     problems = []
     if stereo[70] != stereo[0] or stereo[71] != stereo[60] or stereo[72] != stereo[60]:
@@ -259,60 +299,111 @@ def ear_checks(bench, check):
 
 
 def noise_checks(bench, check):
-    """Compare recorded band powers independently of the filter coefficients."""
+    """Measure the mixer's output against the original library, without using WEIGHTS."""
     period = 960
-    for width in (2, 6):
-        recording, problems = capture_places(bench, width, True, "ahead", "noise")
+    bands = len(EDGES) - 1
+
+    def measured(angle, ear, direct):
+        key = angle, "both" if angle in (0, 180) else ear
+        return MEASURED[key][direct]
+
+    for width, mode in ((2, "noise"), (2, "both"), (6, "noise")):
+        recording, problems = capture_places(bench, width, True, "ahead", mode)
         channels = [recording.channel(c) for c in range(width)]
 
         def power(index, side, band):
-            start = (6 * index + 2 * band + 1) * period
+            start = (2 * (bands * index + band) + 1) * period
             # On six speakers add the powers of the two corners on this side.
             return sum(x * x for channel in channels[side::4] for x in channel[start:start + period])
 
-        worst = total = expected = 0
+        errors = []
+        total = expected = 0
         for step in range(61):
-            row, part = divmod(ear_angle(step, width), 10)
+            degrees = 3 * ear_angle(step, width)
+            row, part = divmod(degrees, 15)
             for side, ear in enumerate(("far", "near")):
-                a, b = MEASURED[row][1 - side], MEASURED[min(row + 1, 6)][1 - side]
-                for band, (lo, hi) in enumerate(zip(a, b)):
-                    target = lo + (hi - lo) * part / 10
+                low = measured(15 * row, ear, mode == "both")
+                high = measured(15 * (row + 1), ear, mode == "both") if part else low
+                row_errors = []
+                for band, (a, b) in enumerate(zip(low, high)):
                     reference = power(0, side, band)
                     heard = power(step + 1, side, band)
+                    # Between two measured directions a placed sound's level
+                    # lies between theirs. With a direct copy it need not: the
+                    # tone at which the two cancel moves with the delay.
                     total += heard
-                    expected += reference * 10 ** (target / 10)
+                    expected += reference * 10 ** ((a + (b - a) * part / 15) / 10)
                     level = 10 * math.log10(heard / reference) if heard and reference else -math.inf
-                    worst = max(worst, abs(level - target))
-                    if abs(level - target) > .7:
-                        problems.append(f"{3 * step} degrees, {ear} ear, band {band + 1}, "
-                                        f"{level:.2f} dB, expected {target:.2f} dB")
-        # Give each direction the same time. The recording of play
-        # checks the overall level with the game's own mix of sounds.
+                    error = max(min(a, b) - level, level - max(a, b))
+                    if error > 4 and not (part and mode == "both"):
+                        problems.append(f"{3 * step} degrees, {ear} ear, {EDGES[band]}–{EDGES[band + 1]} Hz, "
+                                        f"{level:.2f} dB, expected {a:.2f} to {b:.2f} dB")
+                    if not part:
+                        row_errors.append(error)
+                if row_errors:
+                    mean = sum(row_errors) / bands
+                    if mean > 1:
+                        problems.append(f"{3 * step} degrees, {ear} ear, mean absolute error {mean:.2f} dB")
+                    errors.extend(row_errors)
+        mean = sum(errors) / len(errors)
         difference = 10 * math.log10(total / expected) if total and expected else -math.inf
         if abs(difference) > .2:
             problems.append(f"combined power differs by {difference:.2f} dB")
-        check(f"{width} speakers, band noise beside the unplaced sound at every angle, "
-              f"largest difference {worst:.2f} dB, combined {difference:+.2f} dB", problems)
+        path = "placed and direct" if mode == "both" else "placed"
+        check(f"{width} speakers, {path}, eight bands through 12 kHz, mean error {mean:.2f} dB, "
+              f"largest {max(errors):.2f} dB, combined {difference:+.2f} dB", problems)
 
 
 def pass_checks(bench, check):
     """A constant input exposes a click as a step in level."""
+    ahead = list(Ear().play([8000] * BLOCK, ear_settings(0, 0)))[-1]
     for width in (2, 6):
         recording, problems = capture_places(bench, width, True, "ahead", "pass")
         for side in range(width):
             levels = recording.channel(side)
-            # A quiet copy starts 60 dB down and fades up as the other fades out.
+            # Ahead the filter raises a steady level by about 1.2 dB.
+            # Both handoffs must follow the glide all the way to its end.
             if side < 2:
-                handoff = levels[BLOCK - 1:2 * BLOCK]
-                if (handoff[0] != 8008 or handoff[-1] != 8000 or levels[-1] != 8000 or
-                        any(abs(x - y) > 1 for x, y in zip(handoff, handoff[1:]))):
-                    problems.append(f"channel {side} did not hold its level ahead")
+                for fade, start, end in ((levels[BLOCK - 1:2 * BLOCK], 8000 + .001 * ahead, ahead),
+                                         (levels[-BLOCK - 1:], ahead, 8000)):
+                    if any(abs(x - (start + (end - start) * i / BLOCK)) > 1 for i, x in enumerate(fade)):
+                        problems.append(f"channel {side} stepped during a handoff")
             # The largest ear gain is below three. Even a full swing
             # through that range takes at least a block.
             jump = max(abs(x - y) for x, y in zip(levels, levels[1:]))
             if jump > 3 * 8000 / BLOCK + 1:
                 problems.append(f"channel {side} jumped by {jump} in one frame")
-        check(f"{width} speakers, a steady sound gains a place, crosses ahead and turns back", problems)
+        check(f"{width} speakers, a steady sound gains a place, crosses ahead, turns back and loses its place", problems)
+
+
+def search_turns(bench, check):
+    """On stereo a turn can interrupt either ear's glide. After the
+    shortest step (64 frames) both histories hold only the steady input.
+    Only the current setting, target and time left can affect the next step.
+    """
+    moves = {"L": (-30, BLOCK // 4), "R": (30, BLOCK // 4), "F": (0, BLOCK)}
+    seen, queue = set(), [""]
+    for path in queue:
+        if len(path) == 4:
+            break
+        for move in moves:
+            steps = path + move
+            recording, problems = capture_places(bench, 2, True, "ahead", "walk:" + steps)
+            ears = Ear(), Ear()
+            wanted = []
+            for step in steps:
+                angle, length = moves[step]
+                samples = heard(ears, [12000] * length, angle, True)
+                wanted.extend((round(left), round(right)) for left, right, *_ in samples)
+            problems += first_wrong(recording, 0, wanted, "walk:" + steps)
+            if problems:
+                check("shortest failing sequence of turns", problems)
+                return
+            state = tuple((ear.current, ear.target, ear.done) for ear in ears)
+            if state not in seen:
+                seen.add(state)
+                queue.append(steps)
+    check(f"turns before the ears settle, up to four steps, {len(seen)} distinct states")
 
 
 def search_moves(bench, check):
@@ -323,7 +414,7 @@ def search_moves(bench, check):
     """
     power = {"U": .5, "N": .6225, "F": 0, "B": 1}
     targets = {step: (math.sqrt(1 - rear), math.sqrt(rear)) for step, rear in power.items()}
-    steady = list(Ear().play([16000] * BLOCK, ear_settings(0, 0)))
+    steady = list(Ear().play([12000] * BLOCK, ear_settings(0, 0)))
     seen, queue = set(), [("", (), 0, 0)]
     for path, current, age, left in queue:
         if len(path) == 5:
@@ -391,6 +482,7 @@ def positions_part(bench, check):
     noise_checks(bench, check)
     pass_checks(bench, check)
     search_moves(bench, check)
+    search_turns(bench, check)
     ending_checks(bench, check)
     sound = known_sound(SOUND_FRAMES)
     for label, channels, light, listener in FIXED_CASES:

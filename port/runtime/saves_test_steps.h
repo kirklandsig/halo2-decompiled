@@ -211,7 +211,7 @@ static void no_room_to_append()
 	g_filled = true;
 	DWORD written = 1;
 	const bool full = SetFilePointer(file, 0, NULL, FILE_END) == CAMPAIGN + MARK &&
-		!WriteFile(file, "x", 1, &written, NULL) && !written && GetLastError() == (HOST_ERROR_BIT | HOST_NO_ROOM);
+		!WriteFile(file, "x", 1, &written, NULL) && !written && GetLastError() == 112;
 	CloseHandle(file);
 	unwatch();
 	TEST_CHECK("WriteFile", "a full disk with no reserve reports the write error and keeps the old save",
@@ -228,7 +228,7 @@ static void no_room_to_extend_a_save()
 	const HANDLE file = test_open(g_campaign, GENERIC_WRITE, OPEN_EXISTING);
 	g_filled = true;
 	const bool full = SetFilePointer(file, length, NULL, FILE_BEGIN) == length &&
-		!SetEndOfFile(file) && GetLastError() == (HOST_ERROR_BIT | HOST_NO_ROOM);
+		!SetEndOfFile(file) && GetLastError() == 112;
 	CloseHandle(file);
 	unwatch();
 	TEST_CHECK("SetEndOfFile", "a full disk with no reserve refuses the new length and keeps the old save",
