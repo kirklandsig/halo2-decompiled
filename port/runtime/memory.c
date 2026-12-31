@@ -57,6 +57,8 @@
                               address, or NULL
    port_pages_to_reservation  those given back to it; whether it worked
    port_pages_protect         another protection: 0, or -1
+   port_twin_out_of_range     writes a message and returns 1 if a graphics
+                              range lies past the host's address limit, else 0
    port_twin_map_views        one block seen at two addresses: 0,
                               PORT_HOST_TWIN_TAKEN or -1
    port_twin_unmap_view       removes a view, or leaves it in a held place
@@ -711,17 +713,11 @@ static void port_twin_say_taken(uintptr_t from, uintptr_t to)
 	char line[PORT_PLACE_MESSAGE_SIZE], holder[PORT_PLACE_HOLDER], starts[60] = "";
 	if (__atomic_exchange_n(&port_twin_lacking, 1, __ATOMIC_ACQ_REL))
 		return;
-#ifdef _WIN32
-	/* a 32-bit Windows gives a program addresses below 0x80000000 alone */
-	if (port_host_highest_address() < to - 1)
+	if (port_twin_out_of_range(from, to, line, sizeof(line)))
 	{
-		snprintf(line, sizeof(line), "the game cannot run on this Windows: it needs a 64-bit one, and this is a "
-			"32-bit one. (The graphics memory, 0x%08lx to 0x%08lx, lies past the highest address this system gives the "
-			"program, 0x%08lx.)", (unsigned long)from, (unsigned long)to, (unsigned long)port_host_highest_address());
 		port_place_say(line);
 		return;
 	}
-#endif
 	port_host_place_holder((const void *)from, to - from, holder, sizeof(holder));
 	if (port_again_count)
 		snprintf(starts, sizeof(starts), ", after %d more start%s", port_again_count, port_again_count == 1 ? "" : "s");

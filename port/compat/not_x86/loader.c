@@ -265,33 +265,13 @@ static void measure_segments(void)
 		fail("no low image");
 }
 
-/* Reserve the entire image range and set slide to the difference between
-   its loaded and linked addresses. The app uses port_find_space.
-   The standalone program starts at the linked address and tries again
-   at 1 MB intervals below FIRST_ALLOC. */
-static void find_place(void)
-{
+/* Reserve the entire image and set slide to the difference between
+   its loaded and linked addresses. */
 #ifdef PORT_APP
-	uintptr_t at = port_find_space(limit - base, port_reserve_exact);
-	if (!at)
-	{
-		char line[3700] = "no low address range for the image";
-		port_low_map_text(line + strlen(line), sizeof(line) - strlen(line));
-		fail(line);
-	}
-	slide = at - base;
-	mapped = 1;
+#include "loader_app.h"
 #else
-	if (getenv("HALO2_PORT_TEST_OCCUPY") && !port_reserve_exact(base, IMAGE_PAGE_SIZE))
-		fail("cannot occupy the first page for the test");
-	while (!port_reserve_exact(base + slide, limit - base))
-	{
-		slide += 0x100000;
-		if (limit + slide > FIRST_ALLOC)
-			fail("no low address range for the image");
-	}
+#include "loader_standalone.h"
 #endif
-}
 
 static void map_image(void)
 {

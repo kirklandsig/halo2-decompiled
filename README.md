@@ -276,7 +276,7 @@ Matching is done. What goes on is making it all easy to read, and the port:
 | | Where it stands |
 | --- | --- |
 | The game's source, easy to read | Review and corrections are complete for 3,751 of 3,762 files. The [marks table](docs/TRACKER.md#how-a-file-is-marked) covers 3,751 files. Of those, 3,374 (90%) earned full marks from the first reader. The average was 4.81 out of 5. |
-| The port's code, easy to read | Review and corrections are complete for 2,125 of 2,129 files: two strict readers went through each, and every remark that holds is mended. The other four wait for the contributor who looks after that part. The [tracker](docs/TRACKER.md#how-a-file-is-marked) also has the marks from before the corrections. |
+| The port's code, easy to read | Review and corrections are complete for 2,140 of 2,144 files: two strict readers went through each, and every remark that holds is mended. The other four wait for the contributor who looks after that part. The [tracker](docs/TRACKER.md#how-a-file-is-marked) also has the marks from before the corrections. |
 | The port, playable | The campaign has been played to its end on Windows and on Android. Split screen and map packs work on Windows, Linux, Android and the Mac. System link works on Windows and Linux, and between two copies on one Mac. On Android it is in too, off at the start, and waits for its first two real phones. [What works where](docs/TRACKER.md#the-port) |
 
 **Full marks is a high bar:** a strict reader who has never seen the project
@@ -398,8 +398,9 @@ test](port/README.md#which-port-test-to-run-first) or [a test for a function of 
 game](tests/README.md#test-a-game-function-without-game-files).
 The steps here set up the comparison with the original Xbox executable.
 
-1. Run `python -m pip install -r requirements-dev.txt` with Python 3.
-   If your system calls it `python3`, use that throughout.
+1. [Set up Python](CONTRIBUTING.md#working) and run
+   `python -m pip install -r requirements-dev.txt`. If your system calls it
+   `python3`, use that throughout.
 2. Point the tools at your local files. The retail XBE from your own copy
    goes at `orig/default.xbe` (or set `RETAIL_XBE`), and the
    [XDK 5849](#the-target) `xbox` folder at `sdk/xbox` (or set `XDK_DIR` to that folder).
@@ -476,7 +477,7 @@ who don't.
 | --- | --- | --- |
 | Matching | done: every function of the game and of the physics library, and the library code [in its own project](https://github.com/andrewnakas/halo2-xbox-libs) | nothing |
 | Readable source | 3,751 of 3,762 files [are finished](docs/TRACKER.md#when-a-file-is-finished) | fresh eyes: whatever still stops you. [The first reader's list](docs/tracker/open_files.tsv) shows where to look first |
-| Readable port | 2,125 of 2,129 files [are finished](docs/TRACKER.md#when-a-file-is-finished) | the same, and new code as it comes in |
+| Readable port | 2,140 of 2,144 files [are finished](docs/TRACKER.md#when-a-file-is-finished) | the same, and new code as it comes in |
 | The port itself | playable on four systems | system link on Android between real phones, and on two Macs; slow phones; untried hardware; a comparison with a real console |
 | The whole-game build | links and is measured | [5 functions and one starting value](docs/RECOMPILING.md#what-is-needed-now) |
 

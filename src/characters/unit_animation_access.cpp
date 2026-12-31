@@ -26,8 +26,6 @@ enum
 	_animation_periodic_lipsync = 0x8000145,
 	_animation_triggered_lipsync = 0xc00024d,
 	_animation_channel_blend = 0x800004d,
-	_animation_mode_retreat = 0x4000089,
-	_animation_mode_impulse_reaction = 0x70000c9,
 	k_stance_preload_requests = 4,
 	k_animation_lookup_no_flags = 0
 };

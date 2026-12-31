@@ -39,7 +39,6 @@ extern char **environ;
 
 #define TITLE "Halo 2 (native port)"
 #define FILE_CHOOSER_TITLE "Your copy of the game: its disc image, or default.xbe in its folder"
-#define FILE_URI_PREFIX "file://"
 
 enum
 {
@@ -48,32 +47,14 @@ enum
 };
 
 #ifdef _WIN32
-/* Changes nothing: a name dropped into Windows's text window has none of the marks below. */
-static size_t join_marked_parts(char *text, size_t length)
-{
-	(void)text;
-	return length;
-}
+#include "ask_name_windows.h"
 #else
-/* Turns each '\'' of a text into one '. A terminal puts ' around the name of a dropped file and writes a ' within it so, as
-   a shell needs it: the marks end, \' follows, and they begin again. Returns the text's new length. */
-static size_t join_marked_parts(char *text, size_t length)
-{
-	static const char between[] = "'\\''";
-	const size_t size = sizeof(between) - 1;
-	size_t from, to = 0;
-	for (from = 0; from < length; from++)
-	{
-		if (length - from >= size && memcmp(text + from, between, size) == 0)
-			from += size - 1;
-		text[to++] = text[from];
-	}
-	return to;
-}
+#include "ask_name_posix.h"
 #endif
 
 void port_bare_name(char *name)
 {
+	char quote = 0;
 	size_t length = strlen(name), first = 0;
 	while (length && strchr(" \t\r\n", name[length - 1]))
 		length--;
@@ -81,23 +62,10 @@ void port_bare_name(char *name)
 		first++;
 	if (length - first >= 2 && (name[first] == '"' || name[first] == '\'') && name[length - 1] == name[first])
 	{
-		first++, length--;
-		if (name[first - 1] == '\'')
-			length = first + join_marked_parts(name + first, length - first);
+		quote = name[first++];
+		length--;
 	}
-#ifndef _WIN32
-	else
-	{
-		size_t from, to = first;
-		for (from = first; from < length; from++)
-			if (name[from] != '\\' || ++from < length)
-				name[to++] = name[from];
-		length = to;
-	}
-	const size_t scheme_length = sizeof(FILE_URI_PREFIX) - 1;
-	if (length - first > scheme_length && strncmp(name + first, FILE_URI_PREFIX, scheme_length) == 0)
-		first += scheme_length;
-#endif
+	unquote_name(name, &first, &length, quote);
 	memmove(name, name + first, length - first);
 	name[length - first] = 0;
 }

@@ -217,8 +217,13 @@ static int port_folder_trial(const char *folder, int flushed)
 	return port_room_error(e);
 }
 
-/* Returns whether errno's number e says that the disk itself failed or is gone: a device's errors, and the network's for a
-   folder on another PC. Windows has no numbers for the network's here: a call that fails for these reasons gives EIO. */
+#ifdef _WIN32
+#include "windows/drive_errors.h"
+#else
+#include "drive_errors_posix.h"
+#endif
+
+/* Has the device or the connection to a remote folder failed? */
 static int port_disk_error(int e)
 {
 	switch (e)
@@ -233,19 +238,9 @@ static int port_disk_error(int e)
 #ifdef ESTALE
 	case ESTALE:
 #endif
-#ifndef _WIN32
-	case ETIMEDOUT:
-	case EHOSTDOWN:
-	case EHOSTUNREACH:
-	case ENETDOWN:
-	case ENETUNREACH:
-	case ENOTCONN:
-	case ECONNABORTED:
-	case ECONNRESET:
-#endif
 		return 1;
 	default:
-		return 0;
+		return port_network_disk_error(e);
 	}
 }
 

@@ -84,8 +84,8 @@ also use `qemu-aarch64`, `taskset`, the ARM64 headers and libraries under
 `/usr/lib/gcc-cross/aarch64-linux-gnu/13` (`KINDS` in `same_answers.py`).
 
 Run these commands from the repository's root. Choose a name for `TAG` and use
-it in both commands that take one. Skip the first command if you already have
-a PC link in `build/port/TAG`. It supplies the object order, the extra files for
+it in both commands that take one. Skip the first command only if the PC link in
+`build/port/TAG` is current and used `--game-opt 2`. It supplies the object order, the extra files for
 inline functions and the names to join. No PC program needs to run for the ARM link.
 
     python3 port/link.py --compiler clang --game-opt 2 --port-opt 3 --tag TAG

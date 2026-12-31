@@ -20,7 +20,6 @@ CHECK_SIZE(s_swarm_placement, sizeof(s_actor_spawn_placement));
 enum
 {
 	k_instant_spawn_maximum_ticks = 1,
-	k_swarm_spawn_throw_flag = 2,
 	k_instant_spawn_creature_count = 3
 };
 

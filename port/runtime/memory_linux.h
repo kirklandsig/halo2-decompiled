@@ -86,28 +86,10 @@ static void *port_pages_low(size_t length, int protection)
 	return port_pages_in(length, protection, PORT_VIRTUAL_START, PORT_VIRTUAL_END, &last);
 }
 
-static void *port_pages_new(void *address, size_t length, int protection)
+static void *port_pages_map(void *address, size_t length, int protection)
 {
-	void *result = address ? NULL : port_pages_low(length, protection);
-#ifdef PORT_APP
-	if (!address && !result)
-	{
-		port_app_no_room("virtual pages below 2 GB");
-		errno = ENOMEM;
-		return NULL;
-	}
-#elif defined(__aarch64__)
-	/* A free choice by the kernel would usually be above 4 GB. Leave
-	   the fixed places to their owners on either side. */
-	if (!address && !result)
-	{
-		static uintptr_t high = 0xf0000000u;
-		return port_pages_in(length, protection, 0x84000000u, 0xf0000000u, &high);
-	}
-#endif
-	if (result)
-		return result;
-	result = mmap(address, length, protection, MAP_PRIVATE | MAP_ANONYMOUS | (address ? MAP_FIXED_NOREPLACE : 0), -1, 0);
+	void *result = mmap(address, length, protection, MAP_PRIVATE | MAP_ANONYMOUS |
+		(address ? MAP_FIXED_NOREPLACE : 0), -1, 0);
 	if (result == MAP_FAILED)
 		return NULL;
 	if (address && port_unmap_misplaced(result, address, length))
@@ -125,6 +107,38 @@ static void *port_pages_new(void *address, size_t length, int protection)
 	}
 #endif
 	return result;
+}
+
+/* Where to try next when the low range is full. */
+#ifdef PORT_APP
+static void *port_pages_above_low(size_t length, int protection)
+{
+	port_app_no_room("virtual pages below 2 GB");
+	errno = ENOMEM;
+	return NULL;
+}
+#elif defined(__aarch64__)
+/* A free choice by the kernel would usually be above 4 GB. Leave
+   the fixed places to their owners on either side. */
+static void *port_pages_above_low(size_t length, int protection)
+{
+	static uintptr_t high = 0xf0000000u;
+	return port_pages_in(length, protection, 0x84000000u, 0xf0000000u, &high);
+}
+#else
+static void *port_pages_above_low(size_t length, int protection)
+{
+	return port_pages_map(NULL, length, protection);
+}
+#endif
+
+static void *port_pages_new(void *address, size_t length, int protection)
+{
+	void *result;
+	if (address)
+		return port_pages_map(address, length, protection);
+	result = port_pages_low(length, protection);
+	return result ? result : port_pages_above_low(length, protection);
 }
 
 static int port_pages_free(void *address, size_t length)
@@ -233,6 +247,17 @@ static void *port_heap_alloc(size_t size, size_t alignment)
 static void port_heap_free(void *block)
 {
 	free(block);
+}
+
+/* Only Windows has a separate diagnostic for graphics addresses
+   beyond the system's limit for a 32-bit program. */
+static int port_twin_out_of_range(uintptr_t from, uintptr_t to, char *line, size_t size)
+{
+	(void)from;
+	(void)to;
+	(void)line;
+	(void)size;
+	return 0;
 }
 
 /* one view of the twin block's file at an address: 0,

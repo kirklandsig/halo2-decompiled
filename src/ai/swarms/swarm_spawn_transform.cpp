@@ -8,10 +8,10 @@
 #include "quaternion_and_segment_math.h"
 #include "object_nodes_access.h"
 #include "actor_lifecycle.h"
+#include "swarm_placement.h"
 
 enum
 {
-	k_swarm_spawn_use_angles_flag = 4,
 	k_single_creature_count = 1
 };
 

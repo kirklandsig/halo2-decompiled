@@ -6,6 +6,10 @@ cd "$(dirname "$0")/.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 python3 test/manifest.py
+if test -z "${JAVA_HOME:-}" || ! test -x "$JAVA_HOME/bin/javac" || ! test -f "$JAVA_HOME/include/jni.h"; then
+    echo "Set JAVA_HOME to the JDK 21 folder and export it. On Ubuntu 24.04 install openjdk-21-jdk." >&2
+    exit 1
+fi
 "$JAVA_HOME/bin/javac" -d "$out/wifi" java/SystemLink.java test/wifi/*.java
 "$JAVA_HOME/bin/java" -ea -cp "$out/wifi" io.github.kirklandsig.halo2port.SystemLinkTest
 platform="${ANDROID_HOME:-}/platforms/android-35"
@@ -19,6 +23,10 @@ drawn="java/TouchPicture.java java/Overlay.java java/ArrangeView.java"
 choices="java/PictureChoice.java java/LanguageChoice.java java/ShadingChoice.java java/ModelDetailChoice.java java/SecondCoreChoice.java
     java/ChipCornersChoice.java java/DirectWindowChoice.java java/ControllerChoice.java java/TouchChoice.java java/TiltChoice.java"
 if test -f "$platform/data/api-versions.xml"; then
+    if ! test -f "$sdk" || ! test -x "$ANDROID_HOME/build-tools/35.0.1/aapt2"; then
+        echo "The page tests need android.jar from Android platform 35 and Build Tools 35.0.1 under ANDROID_HOME." >&2
+        exit 1
+    fi
     python3 test/api.py "$out"
     # Two pages. The one of the controller's buttons has stand-ins for its window and for the controller.
     resources="$out/io/github/kirklandsig/halo2port/R.java"
@@ -29,6 +37,8 @@ if test -f "$platform/data/api-versions.xml"; then
     "$JAVA_HOME/bin/javac" -encoding UTF-8 -cp "$sdk" -d "$out/buttons" "$resources" $buttons \
         test/Preferences.java test/buttons/*.java test/pads/*.java
     "$JAVA_HOME/bin/java" -ea -cp "$out/buttons:$sdk" io.github.kirklandsig.halo2port.ButtonsPageTest
+else
+    echo "Not run: API, Settings and Controller buttons need platforms/android-35/data/api-versions.xml under ANDROID_HOME."
 fi
 # Run the phone's network code natively. No system socket or interface lookup reaches the host.
 online=../../online
@@ -67,4 +77,6 @@ if test -f "$sdk"; then
     "$JAVA_HOME/bin/java" -ea -cp "$out/overlay:$sdk" io.github.kirklandsig.halo2port.ArrangeTest
     "$JAVA_HOME/bin/javac" -cp "$sdk" -d "$out/tilt" java/Tilt.java test/tilt/*.java
     "$JAVA_HOME/bin/java" -ea -cp "$out/tilt:$sdk" io.github.kirklandsig.halo2port.TiltTest
+else
+    echo "Not run: gamepads, overlay, arrangement and tilt need platforms/android-35/android.jar under ANDROID_HOME."
 fi

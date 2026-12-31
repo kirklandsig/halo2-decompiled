@@ -19,8 +19,27 @@ if not hasattr(signal, "SIGBUS"):
 from port.linker import (
     call_chains, commands, compare, doubled, fault_report, host_link, inline_units, joined_names, linux_names,
     missing_code, missing_globals, names, port_files, progress, replacements, report, reuse, run_files, run_names,
-    run_report, run_threads, runtime_calls, sample_report, scripts,
+    run_report, run_threads, runtime_calls, sample_report, scripts, tools_needed,
 )
+
+
+def test_missing_tool_packages(monkeypatch):
+    """The tool check and the build should both tell a new reader what to install."""
+    rows = [("readelf", None, "reads groups", True), ("g++", None, "finds libraries", True),
+            ("llvm-objcopy", None, "copies objects", False)]
+    monkeypatch.setattr(tools_needed, "link_tools", lambda args, probe: rows)
+    lines, missing = tools_needed.tool_report(SimpleNamespace(), None)
+    for report in (lines, missing):
+        assert "package binutils" in report[0]
+        assert "package g++-multilib" in report[1]
+    assert "package llvm" in lines[2] and "(optional)" in lines[2]
+    assert len(missing) == 2 and "not checked" in lines[-1]
+
+    rows[:] = [("g++", "g++", "finds libraries", True)]
+    monkeypatch.setattr(tools_needed, "host_link_files", lambda args: ["crt1.o"])
+    lines, missing = tools_needed.tool_report(SimpleNamespace(), None)
+    for line in (lines[-1], missing[0]):
+        assert "g++ -m32 does not find crt1.o" in line and "package g++-multilib" in line
 
 
 def test_indirect_call_lengths():

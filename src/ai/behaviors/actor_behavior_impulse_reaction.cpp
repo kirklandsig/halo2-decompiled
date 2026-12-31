@@ -1,16 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
 // A blast above the character's impulse threshold briefly puts the actor in a reaction pose.
 
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "actor_behavior.h"
 #include "actor_behavior_impulse_reaction.h"
 #include "character_tag_accessors.h"
 #include "x87_round.h"
-
-enum
-{
-	_animation_mode_impulse_reaction = 0x70000c9
-};
 
 #define k_impulse_forward_threshold 0.1
 

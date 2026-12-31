@@ -41,6 +41,8 @@ enum string_handle
 	_animation_mode_default = 0x6000086,
 	_animation_mode_after_script = 0x6000085,
 	_animation_mode_crouched = 0x6000087,
+	_animation_mode_retreat = 0x4000089,
+	_animation_mode_impulse_reaction = 0x70000c9,
 	_unit_mode_skip_idle_turn = 0x7000039,
 	_unit_mode_ignores_facing = 0x6000084,  /* The biped skips the ordinary turn toward its facing goal. */
 	_animation_mode_menu_preview = 0x20001b3,

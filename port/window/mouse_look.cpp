@@ -26,13 +26,6 @@
 #include "../runtime/host_input.h"
 #include <string.h>
 
-/* the players' rules in the globals tag, as far as they are read here */
-struct s_mouse_look_player_rules
-{
-	byte unknown00[0x7c];
-	real turn_and_jump_stun_penalty; /* the part of a turn that being stunned takes at most */
-};
-
 /* A picture's input, as player_control_read_gamepad fills it. The turn is in
    radians, left and up positive. uninverted_pitch holds the vertical stick input
    before inversion. For the mouse it holds the vertical turn before the game's
@@ -94,7 +87,7 @@ static real mouse_look_turn_scale(s_player_datum const *player)
 		scale /= unit_zoom_level_scale(player->unit_index, zoom_level);
 
 	s_unit_record const *unit = UNIT_RECORD_AT(player->unit_index);
-	s_mouse_look_player_rules const *rules = (s_mouse_look_player_rules const *)g_globals_tag->player_information;
+	s_unit_player_settings const *rules = g_globals_tag->player_settings;
 	real stun_slowing = unit->stun_strength * rules->turn_and_jump_stun_penalty;
 	return scale * (1.0f - stun_slowing);
 }
@@ -238,6 +231,7 @@ static port_window_actions play_actions(s_player_datum const *player)
 	return actions;
 }
 
+/* Reports menu or play mode for the keyboard's player and supplies the action buttons when requested. */
 static void report_window_controls(s_player_datum const *player, bool menu_or_pause)
 {
 	if (port_window_report_input_mode(player->controller_index, menu_or_pause))

@@ -48,29 +48,23 @@ enum
 #define k_zoom_stick_limit_squared 0.64000005f
 #define k_input_milliseconds_per_second 1000.0f
 
-// Part of the player information in the globals tag. A fully stunned player loses this share of the turn speed, and of
-// the speed of a jump (biped_apply_takeoff_velocity in bipeds.cpp).
-struct s_player_stun_settings
-{
-	byte unknown00[0x7c];
-	real turn_and_jump_stun_penalty;
-};
-CHECK_OFFSET(s_player_stun_settings, turn_and_jump_stun_penalty, 0x7c);
-
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
+// Returns the common part of a live object. Unit and biped records begin with this part.
 __forceinline s_object_common_datum *player_control_lookup_object_record(long object_index)
 {
 	return OBJECT_DATUM_AT(object_index);
 }
 
+// Tests the type in the object header pool. NONE has no header.
 __forceinline bool player_control_is_biped(long object_index)
 {
 	return object_index != NONE &&
 		((1 << ((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask].type) & k_object_biped_flag);
 }
 
+// Clears the aim scores and drops the target and its marker.
 __forceinline void player_control_reset_aim_target(s_aim_target *target)
 {
 	target->primary_score = 0.0f;
@@ -114,7 +108,7 @@ static __forceinline void player_control_ramp_turn_rate(real *turn, real *hold_t
 void __stdcall player_control_read_gamepad(long controller_index, long user_index, real frame_seconds, real elapsed_seconds,
 	s_player_control_input_context *input_context, s_player_input_sample *input_sample)
 {
-	s_player_look_settings *control_settings = (s_player_look_settings *)g_globals_tag->player_control_bytes;
+	s_player_look_settings *control_settings = g_globals_tag->player_control_settings;
 	// The full entry includes the unit, carrier and blocked actions alongside the view angles.
 	s_player_control_action_state *control_state =
 		(s_player_control_action_state *)g_player_control_globals->entries + user_index;
@@ -134,6 +128,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 		word button_hold_ms[k_gamepad_action_count];
 		memset(button_frames, 0, sizeof(button_frames));
 		memset(button_hold_ms, 0, sizeof(button_hold_ms));
+		// The gamepad byte array holds both mapped actions and controller preferences.
 		s_player_control_gamepad_state const *state =
 			&((s_player_gamepad_storage *)g_input_gamepad_globals)->mapped[controller_index];
 		mapped_input = *state;
@@ -160,6 +155,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 
 					// The seat can replace the player's turn rates. It gives a rate for low and for high vehicle speed
 					// on each axis and blends between them. Without a positive rate the player's own rate stays.
+					// The vehicle tag starts with a unit definition. Its seats block stores an untyped address.
 					s_unit_seat_definition *seat_definition = (s_unit_seat_definition *)((s_unit_definition *)
 						g_tag_instances[vehicle->definition_index & k_tag_index_mask].bytes)->unit.seats.address + unit->parent_seat_index;
 					real minimum_speed = seat_definition->blend_speed_lower;
@@ -239,7 +235,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 			{
 				real stun_scale = 1.0f -
 					((s_unit_record *)player_control_lookup_object_record(control_state->unit_index))->stun_strength *
-					((s_player_stun_settings *)g_globals_tag->player_information)->turn_and_jump_stun_penalty;
+					g_globals_tag->player_settings->turn_and_jump_stun_penalty;
 				stick_rates_or_previous_angles.turn_rates[_turn_yaw] *= stun_scale;
 				stick_rates_or_previous_angles.turn_rates[_turn_pitch] *= stun_scale;
 			}
@@ -466,7 +462,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 		// Report whether each button is down and whether it has reached the hold threshold.
 		// player_action_update_latches derives presses and releases on the simulation tick.
 		long hold_threshold_milliseconds = real_truncate(
-			((s_player_look_settings *)g_globals_tag->player_control_bytes)->interaction_hold_seconds *
+			g_globals_tag->player_control_settings->interaction_hold_seconds *
 			k_input_milliseconds_per_second);
 		SET_FLAG(input_sample->interaction_flags, (long)_interaction_use_down_bit,
 			button_frames[_gamepad_action_use_or_reload] > 0);

@@ -94,7 +94,9 @@ compare against.
 Run commands from the repository root. Use `python3` if that is the name
 of Python 3 on your system. On Windows set `$env:PYTHONUTF8 = "1"` in
 PowerShell or `export PYTHONUTF8=1` in Git Bash first.
-If you need a separate Python environment, run `python -m venv build/venv`.
+Ubuntu and Debian want a separate Python environment: install `python3-venv`
+and run `python3 -m venv build/venv`. Elsewhere `python -m venv build/venv`
+makes one if you want it.
 Activate it with `source build/venv/bin/activate` on Linux or macOS,
 `source build/venv/Scripts/activate` in Git Bash or
 `.\build\venv\Scripts\Activate.ps1` in Windows PowerShell.

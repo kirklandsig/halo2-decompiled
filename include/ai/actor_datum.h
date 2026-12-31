@@ -596,7 +596,9 @@ struct s_actor_view
 	bool requests_precise_facing;
 	byte unknown44e[0x450 - 0x44e];
 	dword requested_animation_mode; /* NONE lets the actor choose from its activity and flags. */
-	short axis_override; /* Walking axis relative to facing (_movement_axis_ in actor_path_maneuvers.h), or NONE for automatic selection. */
+	/* Walking axis relative to facing (_movement_axis_ in actor_path_maneuvers.h), or NONE for automatic selection.
+	   Scripts specify facing relative to the path (unit_facing_axes.h). Facing left means walking right. */
+	short axis_override;
 	bool has_direct_movement;
 	byte unknown457[0x458 - 0x457];
 	vector3f direct_movement_vector;

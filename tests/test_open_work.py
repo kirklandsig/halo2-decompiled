@@ -1,6 +1,6 @@
 """Pytest checks for the claims filters in open_work and ready.
 
-The fixtures use the old claim table from issue #9. With --claims,
+The fixtures use the Active claims table from issue #9. With --claims,
 open_work excludes personal claims and ready excludes every claimed range.
 Only open_work requires the option. See CONTRIBUTING.md for current work.
 """

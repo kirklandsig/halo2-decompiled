@@ -9,6 +9,7 @@
 #include "unit_request_ticks.h"
 #include "unit_record.h"
 #include "actor_behavior.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_object_iterators.h"
@@ -26,8 +27,7 @@ enum
 {
 	k_flee_seconds = 10,
 	k_flee_direction_count = 8,
-	k_unit_wander_flag = 1 << _unit_wander_bit, /* in unit_flags, set by unit_begin_wandering */
-	_animation_mode_retreat = 0x4000089
+	k_unit_wander_flag = 1 << _unit_wander_bit /* in unit_flags, set by unit_begin_wandering */
 };
 
 /* World units for each of the traces that look for open ground. */

@@ -9,8 +9,8 @@ In WSL, use the Ubuntu window for the check and `apt` commands. To play on Linux
 
 | What you see | What to do on Debian or Ubuntu |
 | --- | --- |
-| A required tool marked `MISSING` | For `clang++` or `clang`, run `sudo apt install clang`. For `llvm-*` tools install `llvm`. For `objdump` or `ld.bfd` install `binutils`. Repeat the tool check. |
-| `lld-link` or `Windows DLLs` marked `MISSING` | Run `sudo apt install lld libwine:i386`. Repeat the check with `--windows`. |
+| A required tool marked `MISSING` | Install the package on that line, for example `sudo apt install binutils` for `readelf`. Repeat the same check. |
+| `Windows DLLs` marked `MISSING` | Run `sudo apt install libwine:i386`. Repeat the check with `--windows`. |
 | `g++ -m32 does not find` or `g++` is missing | Run `sudo apt install g++-multilib`. Repeat the check. The `32-bit libraries` line should say `found`. |
 | `apt` cannot find a package ending in `:i386` | Run `sudo dpkg --add-architecture i386 && sudo apt update`. Check [the package for your release](building.md#the-tools) and try again. |
 | `demo.py` says it cannot load the window library | Install `libsdl2-2.0-0:i386` even if you have 64-bit SDL. For a [Wayland warning](../window/docs/demo.md#whether-the-window-opened), install `libegl1:i386`. |

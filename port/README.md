@@ -255,10 +255,11 @@ The host is the system running the port. Work down this list in your fork.
 | --- | --- |
 | Compile | Keep the game's little-endian records and [arithmetic](compat/README.md). Check [layouts](platform/README.md#who-reads-them) and then [calls on ARM64](compat/docs/arm.md#64-bit-arm-linux). |
 | Start without devices | Supply [memory, threads, clocks and files](runtime/README.md#another-host). Run the runtime tests, then draw the disc error screen on an empty drive. |
-| Show the frame | Linux uses SDL 2. For another display implement [`port_window_backend`](window/window_backend.h). See how [window.c](window/window.c) selects it and how [Android](android/host/window.c) supplies it. |
+| Show the frame | Linux uses SDL 2. For another display implement [`port_window_backend`](window/window_backend.h). See how [window.c](window/window.c) selects it and how [Android](android/host/window.c) supplies it. Check [how the renderer gets a surface](android/host/surface.c) too. |
 | Read a controller | [input.c](runtime/input.c) starts [evdev](runtime/gamepad_evdev.c) on Linux. For other devices use [host_input.h](runtime/host_input.h) to claim a port, send button and stick changes and take rumble requests. |
 | Play sound | Try `HALO2_PORT_SOUND_OUTPUT=auto` for PulseAudio or ALSA on Linux. For another output supply [`sound_host`](sound/host_output.h) and register it in [output.c](sound/output.c). Keep the [mixer](sound/README.md#how-it-works). |
 | Connect players | For system link, supply sockets, network interfaces and random bytes through [online_host_system.h](online/online_host_system.h). See [the offline answers](online/docs/how_it_works.md#how-the-stand-ins-answer-offline) and [voice](online/voice_sound.h). |
+| Start and stop the game | Choose where settings, saves and reports go. Compare the [Linux start files](link/docs/player_folder.md), the [Android app's calls](android/docs/app_calls.md#the-calls-in-their-order) for loading, pause and stop, and the [Mac loader and bundle](macos/README.md#how-it-works). |
 
 Keep files for one system in a subfolder, as in [Android](android/README.md#the-files).
 Write host code in C. On ARM64 the link builds C++ and the four C files in `GAME_C`

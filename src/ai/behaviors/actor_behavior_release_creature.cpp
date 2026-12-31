@@ -1,9 +1,10 @@
 // @flags /O2 /Gr
 // The release creature behavior, in which a biped that can neither strike nor fire tries to set free the
-// creature named in its tag and then dies. This file holds the handler, the priority, the random delay and
+// creature specified by its biped definition and then dies. The definition names a character whose
+// settings supply the creature type. This file holds the handler, the priority, the random delay and
 // the walk. The biped walks on until actor_behavior_release_creature_evaluate, in
 // actor_behavior_release_creature_spawn.cpp, tries to release the creature and marks the unit or its swarm
-// to die.
+// (a group of creatures controlled by one actor) to die.
 
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -15,15 +16,6 @@
 #include "actor_behavior_release_creature_spawn.h"
 
 #define k_minimum_release_delay_seconds 2.f
-
-struct s_release_creature_slot
-{
-	s_slot_header header;
-	short release_ticks;
-	byte unknown0e[sizeof(s_slot) - 0xe];
-};
-
-CHECK_SIZE(s_release_creature_slot, sizeof(s_slot));
 
 short __stdcall actor_behavior_release_creature_priority(long actor_index);
 bool __stdcall actor_behavior_release_creature_start(long actor_index, s_slot *slot);

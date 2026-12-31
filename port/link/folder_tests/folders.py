@@ -192,17 +192,23 @@ def check_command(check):
     built = first.OUT / "built"
     tag = built.relative_to(ROOT / "build" / "port").as_posix()
     built.mkdir(parents=True, exist_ok=True)
+    # A real home folder can be called "root" or another word the source itself uses.
+    home = built / ("nobodys" + "word")
+    home.mkdir(exist_ok=True)
 
-    def run(folder):
+    def run(folder, **settings):
         """Ask the folder maker to package the Linux program already built under this tag."""
         command = [sys.executable, "-B", str(ROOT / "port" / "link" / "player_folder.py")]
-        return subprocess.run(command + ["--built", tag, "--linux", str(folder)], cwd=str(ROOT), capture_output=True, text=True)
+        return subprocess.run(command + ["--built", tag, "--linux", str(folder)], cwd=str(ROOT), capture_output=True,
+                              text=True, env=dict(os.environ, HOME=str(home), **settings))
 
+    q = run(first.OUT / "command" / "no-git", PATH=str(home))
+    check("the command: missing Git", q.returncode == 1 and "sudo apt install git" in q.stderr, q)
     for case, code, name, status, words in (
-            ("clean", b"code", "clean", 0, "is ready"), ("the home folder", str(Path.home()).encode() + b"/x.c", "home", 1, "halo2-port has the home folder in it"),
+            ("clean", b"code", "clean", 0, "is ready"), ("the home folder", str(home).encode() + b"/x.c", "home", 1, "halo2-port has the home folder in it"),
             ("folder named like the program", b"/%s/test/file" % b"home", maker.LINUX_PROGRAM, 1, "halo2-port has a user's folder in it"),
-            ("the user's name", b"\0" + Path.home().name.encode("utf-16-le") + b"\0\0", "user", 1, "halo2-port has the home folder's name in it"),
-            ("a folder called after the user", b"code", "for " + Path.home().name, 1, "has the home folder's name in it")):
+            ("the user's name", b"\0" + home.name.encode("utf-16-le") + b"\0\0", "user", 1, "halo2-port has the home folder's name in it"),
+            ("a folder called after the user", b"code", "for " + home.name, 1, "has the home folder's name in it")):
         (built / "image-run.elf").write_bytes(linux_program(code=code))
         folder = first.OUT / "command" / name
         q = run(folder)

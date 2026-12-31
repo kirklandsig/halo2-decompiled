@@ -94,6 +94,17 @@ static void port_heap_free(void *block)
 	_aligned_free(block);
 }
 
+/* A 32-bit Windows can give the game only the lower half of the address space. */
+static int port_twin_out_of_range(uintptr_t from, uintptr_t to, char *line, size_t size)
+{
+	if (port_host_highest_address() >= to - 1)
+		return 0;
+	snprintf(line, size, "the game cannot run on this Windows: it needs a 64-bit one, and this is a "
+		"32-bit one. (The graphics memory, 0x%08lx to 0x%08lx, lies past the highest address this system gives the "
+		"program, 0x%08lx.)", (unsigned long)from, (unsigned long)to, (unsigned long)port_host_highest_address());
+	return 1;
+}
+
 /* the twin block: page-file memory with a view at each address (each a
    64 KB boundary); 0, PORT_HOST_TWIN_TAKEN or -1 */
 static int port_twin_map_views(uintptr_t first, uintptr_t second, size_t size, int first_held, int second_held)

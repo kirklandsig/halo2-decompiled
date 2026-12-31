@@ -491,9 +491,6 @@ void actor_apply_unit_controls(long actor_index)
 
 enum
 {
-	k_character_swarm_flag = 1, /* Bits of the flags in a character's general settings */
-	k_character_try_offhand_flag = 4,
-	k_boarding_seat_bit = 11, /* s_seat_definition_flags::is_boarding_seat */
 	k_arc_unidentified_drive = 2 /* Vehicle type 2. How it drives is unidentified. */
 };
 
@@ -604,7 +601,7 @@ void actor_refresh_movement_state(long actor_index)
 					// The unit tag stores the seat definitions in an untyped array.
 					s_unit_definition const *definition = (s_unit_definition const *)g_tag_instances[parent->definition_index & k_tag_index_mask].bytes;
 					motion->is_in_boarding_seat = (byte)((((s_unit_seat_definition *)definition->unit.seats.address)
-						[object->parent_seat_index].flag_bits >> k_boarding_seat_bit) & 1);
+						[object->parent_seat_index].flag_bits >> _seat_boarding_bit) & 1);
 				}
 			}
 		}
@@ -1292,7 +1289,6 @@ void actor_update_all()
 
 enum
 {
-	k_swarm_spawn_throw_flag = 2,
 	k_default_death_spawn_attempts = 3
 };
 

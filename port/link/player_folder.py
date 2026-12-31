@@ -238,7 +238,8 @@ class Commit:
                 q = subprocess.run(["git", "--no-optional-locks", "-c", "core.quotePath=false"] + list(words), cwd=str(ROOT),
                                    capture_output=True, text=True)
             except OSError:
-                raise Refused("The folder names the commit it was built from, and git is not on this PC.")
+                raise Refused("The folder names the commit it was built from, and git is not on this PC. "
+                              "On Debian or Ubuntu run sudo apt install git.")
             if q.returncode:
                 raise Refused("The folder names the commit it was built from, and git finds none here: %s (Get the "
                               "source with git clone, not as a ZIP file.)" % q.stderr.strip().split("\n")[0])

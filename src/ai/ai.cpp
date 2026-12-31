@@ -110,12 +110,10 @@ enum
 	k_maximum_flocks = 10,
 	k_flock_record_size = (long)sizeof(s_flock),
 	k_original_ai_player_slot_count = 2,
-	k_actor_initial_vehicle_exit_seconds = 10,
-	_character_flying_bit = 1
+	k_actor_initial_vehicle_exit_seconds = 10
 };
 
 #define k_friendly_fire_capsule_margin 0.15f
-#define k_character_swarm_flag 1
 #define k_weapon_extends_threat_range_flag 4
 #define k_close_threat_distance 4.0f
 #define k_unseen_threat_distance 12.0f

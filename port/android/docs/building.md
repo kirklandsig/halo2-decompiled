@@ -14,7 +14,7 @@ Work from the repository root. Set the paths to your SDK and JDK in the same she
     export JAVA_HOME=/path/to/jdk-21
     export NDK="$ANDROID_HOME/ndk/27.3.13750724"
 
-The first command below builds `build/port/link/image-run.elf` for the PC. Skip it if that build is up to date.
+The first command builds `build/port/link/image-run.elf` for the PC. Skip it only for a current build with `--game-opt 2`.
 The second takes the order and names of the objects from the PC build and makes `build/port/arm64-android/libgame.so`.
 
     python3 port/link.py --game-opt 2 --port-opt 3 --reuse

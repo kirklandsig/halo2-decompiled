@@ -18,10 +18,11 @@ import time
 import power_cut
 
 # the linker's --wrap or /WRAP for the runtime's calls of the host (saves_test.cpp puts its own in their place)
-LINUX_WRAPS = ("write", "fsync", "rename", "unlink", "open64", "close", "ftruncate64", "fallocate64", "mkdir", "rmdir",
+LINUX_WRAPS = ("write", "fsync", "rename", "renameat2", "unlink", "open64", "close", "ftruncate64", "fallocate64", "mkdir", "rmdir",
                "statvfs64", "opendir", "readdir64", "port_host_folder_identity", "__stat64_time64", "__lstat64_time64",
                "stat64", "lstat64")     # (the last two on 64-bit ARM)
-WINDOWS_WRAPS = ("_write", "_commit", "port_host_rename", "port_host_unlink", "port_host_open", "_close",
+WINDOWS_WRAPS = ("_write", "_commit", "port_host_rename", "port_host_move_folder",
+                 "port_host_unlink", "port_host_open", "_close",
                  "port_host_ftruncate", "port_host_mkdir", "port_host_rmdir", "port_host_statvfs",
                  "port_host_opendir", "port_host_readdir", "port_host_stat", "port_host_lstat",
                  "port_host_folder_identity")

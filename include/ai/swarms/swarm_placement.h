@@ -6,6 +6,14 @@
 
 #include "layout_checks.h"
 #include "path_point_positions.h"
+#include "hs_scheduler.h"
+
+/* The supplied yaw and pitch take precedence over a random upward throw. */
+enum
+{
+	k_swarm_spawn_throw_flag = 2,
+	k_swarm_spawn_use_angles_flag = 4
+};
 
 /* Where a swarm starts and how many creatures it gets. The record has the layout of s_squad_starting_location,
    from which the swarm reads the path point, and of s_actor_spawn_placement, from which it reads the full flags.
@@ -17,7 +25,7 @@ struct s_swarm_placement
 	s_path_node_position position;
 	real yaw;
 	real pitch;
-	long flags;  /* swarm_spawn_creature explains 2 and 4. */
+	long flags;
 	short character_type_index;
 	short primary_weapon_index;
 	short secondary_weapon_index;
@@ -31,7 +39,7 @@ struct s_swarm_placement
 	real movement_distance;
 	short placement_index;
 	short movement_mode;
-	byte command_script_name[32];
+	byte command_script_name[k_hs_name_capacity];
 	short command_script_index;
 	byte unknown62[2];
 };

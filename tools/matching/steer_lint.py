@@ -510,7 +510,9 @@ def main():
             base = _git('merge-base', args.base, 'HEAD').strip()
         except subprocess.CalledProcessError:
             ap.error(f'no common ancestor of {args.base} and HEAD')
-        paths = args.paths or [os.path.join(ROOT, p) for p in _git('diff', '--name-only', base, '--', 'src').split()
+        # Without the files that the branch deletes or moves away.
+        paths = args.paths or [os.path.join(ROOT, p) for p in
+                               _git('diff', '--name-only', '--diff-filter=d', '-z', base, '--', 'src').split('\0')
                                if p.endswith('.cpp')]
         for path in paths:
             rel = os.path.relpath(os.path.abspath(path), ROOT).replace(os.sep, '/')
