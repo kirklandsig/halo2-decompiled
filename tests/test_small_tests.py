@@ -1,4 +1,4 @@
-"""Check which test files the suites mention or the small runner discovers.
+"""Check that each test belongs to a suite or runs on its own.
 Exercise the runner on made-up tests.
 """
 
@@ -28,23 +28,49 @@ def test_help_before_discovery(runner, monkeypatch, capsys):
     assert runner.__doc__.strip() in capsys.readouterr().out
 
 
-def script_inputs(script):
+def python_inputs(port, script, tree, sources):
+    """Look for the folder's actual commands, including the graphics suite's two build lists."""
+    if script == port / "graphics/alone_tests.py":
+        driver = script.with_name("test.py")
+        if not driver.is_file() or "from alone_tests import run_alone_tests" not in driver.read_text():
+            return
+    elif script.name != "test.py":
+        return
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            function = ast.unparse(node.func)
+            if function == "settings_test.check":
+                yield sources / "settings_test.py"
+            if function not in ("run", "subprocess.run", "runpy.run_path"):
+                continue
+        elif isinstance(node, ast.Assign) and sources == port / "graphics":
+            if not any(getattr(t, "id", "") in ("OWN_PROGRAM_TESTS", "BACKEND_TEST") for t in node.targets):
+                continue
+        else:
+            continue
+        for part in ast.walk(node):
+            if isinstance(part, ast.Constant) and isinstance(part.value, str) and part.value.endswith("_test.py"):
+                yield sources / part.value
+
+
+def script_inputs(port, script):
     """Yield test paths suggested by string literals, imports and build lists.
 
     The scan never runs the script. Even a string in an unused assignment
     can match, and a path computed at runtime can escape the scan.
     """
     folder = script.parent
-    sources = {PORT / "android": PORT / "android/host", PORT / "speed/tests": PORT / "speed/host",
-               PORT / "longrun": PORT / "longrun/host", PORT / "graphics/host": PORT / "graphics",
-               PORT / "linker/tests": PORT / "linker/tests/sources"}.get(folder, folder)
+    sources = {port / "android": port / "android/host", port / "speed/tests": port / "speed/host",
+               port / "longrun": port / "longrun/host", port / "graphics/host": port / "graphics",
+               port / "linker/tests": port / "linker/tests/sources"}.get(folder, folder)
     text = script.read_text()
     tree = ast.parse(text)
+    yield from python_inputs(port, script, tree, sources)
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             word = node.value
-            if re.fullmatch(r"[\w/]+_test\.(c|cpp|py)", word):
-                yield PORT.parent / word if word.startswith("port/") else sources / word
+            if re.fullmatch(r"[\w/]+_test\.(c|cpp)", word):
+                yield port.parent / word if word.startswith("port/") else sources / word
             elif word == "tests.test_actions":
                 yield folder / "test_actions.py"  # python -m unittest
             elif folder.name in ("online", "sound") and re.fullmatch(r"\w+_test", word):
@@ -58,12 +84,12 @@ def script_inputs(script):
                     continue
                 module = folder / (name + ".py")
                 if not module.exists():
-                    module = PORT / (name + ".py")
+                    module = port / (name + ".py")
                 # Importing a helper does not run its own tests under __main__.
                 if module.is_file() and "__main__" not in module.read_text():
                     yield module
 
-    if script in (PORT / "sound/test.py", PORT / "library/test.py"):
+    if script in (port / "sound/test.py", port / "library/test.py"):
         # Both suites build NAME_test.cpp for each family. Sound links two
         # further objects into the processing test from a literal tuple.
         for node in tree.body:
@@ -79,32 +105,42 @@ def script_inputs(script):
 
 
 def suite_files(runner):
-    """Return absolute paths to documented scripts and apparent suite inputs.
-
-    Scan Python runners and their helpers, the Android test script and
-    winplay's registered checks for references to test files.
-    """
-    documented = {PORT / name for name in runner.python_suites(PORT)}
-    scripts = {p for p in documented if p.name == "test.py" or p.name.endswith("_test.py")}
+    """Find inputs from the suite drivers independently of small test discovery."""
+    port = runner.PORT
+    scripts = {path for path in port.rglob("test.py") if runner.in_scope(path.relative_to(port))}
+    covered = {port / name for name in runner.separate_suites()}
+    scripts.update(covered)
+    scripts.update(port / name for name in runner.FOLDER_TESTS)
     # Parts of those suites with build lists or imports of their own.
-    for name in ("graphics/host/vulkan_test.py", "online/build_test_windows.py", "runtime/windows_start_tests.py",
+    for name in ("online/build_test_windows.py", "runtime/windows_start_tests.py",
                  "longrun/tests/choices.py", "window/demo_test.py", "window/wine_test.py"):
-        scripts.add(PORT / name)
+        scripts.add(port / name)
     for pattern in ("graphics/*_tests.py", "sound/test_*.py", "speed/tests/drawing_*.py", "linker/tests/*.py"):
-        scripts.update(PORT.glob(pattern))
-    covered = documented | {path for script in scripts if script.is_file() for path in script_inputs(script)}
+        scripts.update(port.glob(pattern))
+    for script in scripts:
+        if script.is_file():
+            covered.update(script_inputs(port, script))
 
-    android = PORT / "android/app"
-    covered.update(android / name for name in re.findall(r"test/\w+_test\.c\b", (android / "test/run.sh").read_text()))
+    android = port / "android/app"
+    if (android / "test/run.sh").is_file():
+        covered.update(android / name for name in re.findall(r"test/\w+_test\.c\b", (android / "test/run.sh").read_text()))
     # winplay/test.py imports test_*.py. Each @check registers one case.
-    covered.update(p for p in (PORT / "winplay/tests").glob("test_*.py") if "\n@check\n" in p.read_text())
+    if (port / "winplay/test.py").is_file():
+        covered.update(p for p in (port / "winplay/tests").glob("test_*.py") if "\n@check\n" in p.read_text())
     return covered
 
 
-def test_each_candidate_has_a_suite_reference_or_is_discovered(runner):
-    covered = suite_files(runner) | {PORT / name for name in runner.discover(PORT)}
-    missing = {name.as_posix() for name in runner.candidates(PORT) if PORT / name not in covered}
+def check_coverage(runner):
+    port = runner.PORT
+    covered = suite_files(runner) | {port / name for name in runner.discover(port)}
+    missing = {name.as_posix() for name in runner.candidates(port) if port / name not in covered}
     assert not missing, "no suite reference or standalone test found for " + ", ".join(sorted(missing))
+
+
+def test_each_candidate_has_a_suite_reference_or_is_discovered(runner):
+    check_coverage(runner)
+    candidates = set(runner.candidates(PORT))
+    assert not (runner.separate_suites() | runner.FOLDER_TESTS) - candidates
 
 
 @pytest.fixture
@@ -117,6 +153,47 @@ def tree(tmp_path, monkeypatch, runner):
     monkeypatch.setattr(runner.test_settings, "own", lambda root: None)
     monkeypatch.setenv("HALO2_PORT_ROOT", str(tmp_path / "build/root"))
     return port
+
+
+def test_a_command_on_a_page_and_an_import_do_not_run_a_script(tree, runner):
+    folder = tree / "link"
+    folder.mkdir()
+    (folder / "check_results_test.py").write_text('if __name__ == "__main__": print("ran")')
+    (folder / "test.py").write_text("import check_results_test")
+    (folder / "README.md").write_text("    python3 port/link/check_results_test.py")
+    assert runner.main([]) == 0
+    assert (runner.OUT / "link/check_results_test.py/test.log").read_text() == "ran\n"
+
+
+def test_separate_suite_does_not_hide_other_tests_in_its_folder(tree, runner):
+    folder = tree / "sound"
+    folder.mkdir()
+    for name in ("sound_checks_test.py", "another_test.py"):
+        (folder / name).write_text('if __name__ == "__main__": pass')
+    assert list(runner.discover(tree)) == [Path("sound/another_test.py")]
+    check_coverage(runner)
+
+
+def test_a_documented_script_without_a_runner_is_an_error(tree, runner):
+    folder = tree / "example"
+    folder.mkdir()
+    (folder / "README.md").write_text("    python3 -B port/example/lost_test.py")
+    (folder / "lost_test.py").write_text("def test_lost(): pass")
+    with pytest.raises(AssertionError, match="example/lost_test.py"):
+        check_coverage(runner)
+
+
+def test_folder_suite_must_still_run_its_script(tree, runner):
+    folder = tree / "library"
+    folder.mkdir()
+    (folder / "movie_index_test.py").write_text('if __name__ == "__main__": pass')
+    suite = folder / "test.py"
+    suite.write_text('import subprocess, sys\nsubprocess.run([sys.executable, "movie_index_test.py"])')
+    assert not list(runner.discover(tree))
+    check_coverage(runner)
+    suite.write_text('import movie_index_test\nunused = "movie_index_test.py"')
+    with pytest.raises(AssertionError, match="library/movie_index_test.py"):
+        check_coverage(runner)
 
 
 def test_discover_both_python_names_and_only_the_first_comment(tree, runner):

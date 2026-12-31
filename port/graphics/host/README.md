@@ -28,7 +28,8 @@ Leave the `WATCH_` variables unset. From the repository's root run
 | --- | --- |
 | **Tests of one subject each** | |
 | `model_detail_test.cpp`, `model_detail_test.py` | The C++ test draws wheels and a shadow. The script compares the game's model limits, material scale, passes and pixels for one to four views, including simpler models with full material detail. |
-| `look_test.c`, `layers_test.c` | the middle pixel's draws and the startup check for missing layers at equal depth |
+| [look_test.c](look_test.c) | `python3 -B port/small_tests.py look_test` checks the middle pixel's draws without a driver. `python3 -B port/graphics/test.py --look` builds the scene as C++ and checks that F9 gives the same report through the device with the second thread off and on. |
+| `layers_test.c` | the startup check for missing layers at equal depth |
 | `program_test.c` | random vertex programs: every faster way of the vertex stage gives the bits of the words' interpreter |
 | [`triangle_draw_test.c`](triangle_draw_test.c) | Check depth bias and line widths at the corners that both drawing paths receive. [`alone_tests.py`](../alone_tests.py) runs it. |
 | [`vertices_test.c`](vertices_test.c) | Compare index reuse, vertex outputs, rounding and triangle order with the scalar rules. [`alone_tests.py`](../alone_tests.py) runs it. |

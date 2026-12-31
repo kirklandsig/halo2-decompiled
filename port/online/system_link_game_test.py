@@ -25,8 +25,8 @@ Windows programs.
 DIR is the user's own copy, read only. HALO2_PORT_XBE names the player's executable, or default.xbe lies beside maps/ in
 DIR: a map's first tick needs the physics library's start-up values, which the port's loader reads there in place.
 
-Output: build/port/TAG/system-link-game/ (the program, build.log, each copy's output.txt). --name gives another name in
-place of system-link-game, and --windows and --mixed put -windows and -mixed behind it. With --mixed the programs are in
+Output: build/port/TAG/system-link-game/ (the program, build.log, each copy's output.txt). --name replaces
+system-link-game. --windows appends -windows and --mixed appends -mixed. With --mixed the programs are in
 windows-build/ and posix-build/ there. The exit status is 0 when every step builds and every check of every copy passes;
 the copies print each step they reach."""
 

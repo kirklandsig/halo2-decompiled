@@ -102,7 +102,7 @@ static struct port_process copy;
 static int pipe_end = -1;
 static struct timespec asked_at;
 static enum port_cards_state state;
-static char names[NAMES_ROOM + 2]; /* each with its end, and "" behind the last */
+static char names[NAMES_ROOM + 2]; /* each with its end, and "" after the last */
 
 void port_cards_ask(void)
 {
@@ -141,7 +141,7 @@ static void names_read(void)
 	unsigned long there = 0;
 	size_t used = 0;
 	char *at;
-	/* (two bytes stay 0, for the last name's end and the "" behind it, whatever a driver has written there too) */
+	/* (two bytes stay 0, for the last name's end and the "" after it, whatever a driver has written there too) */
 	while (used + 2 < sizeof(names) && PeekNamedPipe((void *)_get_osfhandle(pipe_end), NULL, 0, NULL, &there, NULL) && there)
 	{
 		const size_t left = sizeof(names) - 2 - used;

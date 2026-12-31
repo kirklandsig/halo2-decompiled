@@ -135,6 +135,8 @@ def image_base(text):
     """Where a Windows copy had its image, from its fault report or the
     start-up's crash report; None when neither says."""
     for line in text.splitlines():
+        # "fault: image base 0x00700000" or
+        # "port windows: crash: exception 0xc0000005 at 0x00701020 (image base 0x00700000)"
         if line.startswith("fault: image base "):
             return int(line.split()[3], 16)
         if "(image base 0x" in line:

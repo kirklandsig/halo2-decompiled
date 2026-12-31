@@ -110,7 +110,7 @@ def linked_for_linux(program, paths, *more):
 
 
 def linked_for_windows(program, paths, *more):
-    """Link objects into a Windows program and write its map beside it, as the program's name with .map behind it.
+    """Link objects into a Windows program and append .map to its name for the map file.
     more: further options. Return what the linker's run gave."""
     return subprocess.run([probe.windows_tools()["lld"], "/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/ENTRY:main",
                            "/NODEFAULTLIB", "/SAFESEH:NO", *more, "/MAP:%s.map" % program, "/OUT:%s" % program] +

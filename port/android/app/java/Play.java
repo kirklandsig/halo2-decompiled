@@ -34,8 +34,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     // If the level does not end in time, the game closes without a save (port/window/window_room.c).
     private static final int CLOSE_MOST_MS = 45000;
 
-    // The library belongs to the process. A new activity must queue behind
-    // the previous one's stop, even when Android replaces the activity.
+    // The library belongs to the process. Queue the new activity's start
+    // after the previous one's stop, even when Android replaces the activity.
     private static final ExecutorService control = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private TextView message;          // a line over the picture: the game prepares something, or is ending
@@ -150,7 +150,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
 
     // Gives the running game the current surface if one is available.
     // Only window handoffs take this lock, so the UI can detach without waiting
-    // behind a queued pause or stop, which can take a whole game frame or longer.
+    // for a queued pause or stop, which can take a whole game frame or longer.
     private synchronized void attach() {
         if (started && surface != null) {
             Bridge.window(surface);

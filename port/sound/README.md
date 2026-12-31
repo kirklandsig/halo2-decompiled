@@ -117,7 +117,7 @@ up to five runs in all. A line with `run again` names each check that passed on 
 | positions, room sends, gliding gains, a voice taken over | each ear's delay and tone, every sample of a sound that is placed, moved or cut off, or that begins in the voice of another | `test_positions.py`, `positions_test.c` |
 | gliding levels | the same for the levels the game sets itself, and for what stands between a sound and the player | `test_levels.py`, `levels_test.c` |
 | the same samples | both sides at once against one at a time, loop ends, filter history, stream status and [a second with 48 voices](docs/mixing.md#what-the-mix-costs) | `test_same_samples.py`, `same_samples_test.c`, `busy_test.c` |
-| full scale, the rooms' echo, the game's numbers | the cut of a mix that is too loud; the echo's level, delays and decay, and no copy that stands out; each number over the range the game uses, against what it stands for | `test_numbers.py`, `loud_test.c`, `echo_test.c`, `numbers_test.c` |
+| full scale, the rooms' echo, the game's numbers | the cut of a mix that is too loud; the echo's level, delays and decay, and what happens to a fading echo when the room changes or diffusion or the echo switches off and on; each number over the range the game uses, against what it stands for | `test_numbers.py`, `loud_test.c`, `echo_test.c`, `numbers_test.c` |
 | music | the container and the decoder | `test_music.py`, `music_test.c` |
 | voices, sound threads, thread priorities, the game's waits | the talkers, and their queues when the voice comes late; a stack overflow on each thread, and its priority on Windows; when the clock's thread steps in for the game | `test_threads.py`, `voice_source_test.c`, `threads_test.c`, `waits_test.c` |
 

@@ -1,4 +1,7 @@
-/* Test graphics_look.c and HALO2_PORT_LOOK_KEY in window_player.c without
+/* Test the look key through the device with python3 -B port/graphics/test.py --look.
+   card_tests.py builds the scene as C++ and compares the two runs.
+
+   Test graphics_look.c and HALO2_PORT_LOOK_KEY in window_player.c without
    a window or driver. Start at main. test_key leaves two requests for
    test_layers and test_target. check_log checks all ten reports in the
    combined stderr log.
@@ -13,6 +16,85 @@
        port/window/window.c -Wl,--gc-sections -lpthread -lm -o build/look_test && build/look_test
 */
 
+enum { F9_KEY = 66 };
+
+#ifdef __cplusplus
+/* The 64-bit device tests use the game's C++ calls. The C build below
+   tests individual reports with stand-ins and needs no device. */
+#include "../test_drawing.h"
+#include "../graphics_look.h"
+
+extern "C" void port_window_player_ask(void);
+extern "C" void port_window_on_key(unsigned key, int down);
+
+struct target_record
+{
+	unsigned char prefix[LOOK_TEXTURE_HEADER];
+	D3DTexture texture;
+	unsigned char rest[LOOK_TARGET_SIZE - LOOK_TEXTURE_HEADER - sizeof(D3DTexture)];
+};
+static_assert(sizeof(target_record) == LOOK_TARGET_SIZE, "render target size");
+target_record targets[LOOK_TARGET_COUNT] __asm__("?g_render_targets@@3PAUs_render_target@@A");
+
+int main(void)
+{
+	D3DPRESENT_PARAMETERS parameters = present_parameters(640, 480);
+	D3DDevice *device = NULL;
+	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters, &device);
+	if (!device)
+		return 1;
+	if (!port_vulkan_on())
+	{
+		D3DDevice_Release();
+		return 77;
+	}
+
+	/* A press during the first frame asks for the whole of the second. */
+	port_window_player_ask();
+	port_window_on_key(F9_KEY, 1);
+	port_window_on_key(F9_KEY, 0);
+	D3DDevice_Swap(0);
+	port_calls_finish();
+
+	/* Both paths must recognize the screen copy by its original header,
+	   even when the drawing thread has a copy of that header. */
+	D3DTexture *texture = D3DDevice_CreateTexture2(4, 4, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
+	if (!texture)
+		return 1;
+	D3DLOCKED_RECT locked;
+	D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
+	memset(locked.pBits, 0xff, 4 * 4 * sizeof(DWORD));
+	D3DTexture_UnlockRect(texture, 0);
+	D3DTexture *copy = &targets[LOOK_SCREEN_COPY].texture;
+	*copy = *texture;
+	set_viewport(0, 0, 640, 480);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0, 1, 0);
+	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+	load_own_program(texture_program, 1);
+	set_window_constants(640, 480, DEPTH_STEPS);
+	stage_states(D3DTEXF_POINT, D3DTADDRESS_CLAMP);
+	D3DPIXELSHADERDEF program;
+	show_register(&program, MODE_FLAT, FIRST_TEXTURE_REGISTER);
+	D3DDevice_SetTexture(0, copy);
+	D3DDevice_Begin(D3DPT_TRIANGLELIST);
+	D3DDevice_SetVertexData4f(texture_program[0].from, .5f, .5f, 0, 1);
+	set_window_vertex(160, 120, .5f, 1);
+	set_window_vertex(480, 120, .5f, 1);
+	set_window_vertex(320, 360, .5f, 1);
+	D3DDevice_End();
+	printf("queued %d\n", !!port_calls_away);
+	D3DDevice_Swap(0);
+	port_calls_finish();
+	D3DDevice_SetTexture(0, NULL);
+	D3DResource_Release(texture);
+	D3DDevice_Release();
+
+	return test_end();
+}
+
+#else
+
 #include <assert.h>
 #include <unistd.h>
 
@@ -21,7 +103,7 @@
 #include "../graphics_program_internal.h"
 #include "../../window/window_player.c"
 
-enum { F9_KEY = 66, VIEWPORT_SCALE = 10 };
+enum { VIEWPORT_SCALE = 10 };
 enum { PAIR_FORMAT = 0x28, ALL_SIGNED = 0xf };
 enum { FLOAT_HALF = 0x3f000000, FLOAT_ONE = 0x3f800000 };
 
@@ -371,3 +453,5 @@ int main(void)
 	puts("look: key, layers, target, clipping and log limits passed");
 	return 0;
 }
+
+#endif

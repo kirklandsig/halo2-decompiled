@@ -365,7 +365,7 @@ def data_names_agree():
     # A map's shared files: their places in the header, and which file each one is. A shared file's e_map_dependency
     # is its e_map_type less 2. Its slot is another number: slots pairs each e_map_dependency with its e_cache_file_slot.
     # In the header 4 bytes lie from NEEDS_PLACE to MADE_PLACE, the three flags and one byte more, and 8 from there to
-    # NEEDED_PLACE, the map's own FILETIME. The FILETIMEs of the shared files begin there, 12 bytes behind the first flag.
+    # NEEDED_PLACE, the map's own FILETIME. The FILETIMEs of the shared files begin there, 12 bytes after the first flag.
     view = text("cache_copy_globals.h")
     places = [re.search(r"\b%s = (0x[0-9a-f]+)" % name, ours) for name in ("NEEDS_PLACE", "MADE_PLACE", "NEEDED_PLACE")]
     needs, made, times = [int(m.group(1), 16) if m else 0 for m in places]

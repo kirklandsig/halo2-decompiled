@@ -9,8 +9,8 @@ rate](../../README.md#how-to-help). The tables name the game's functions, with t
 - **The main loop** (`main_loop_run_frame`, main_loop_frame.cpp) makes one picture a turn. `main_time_advance_frame`
   (main_frame_timing.cpp) gives the time since the last one, counted in the display's refreshes over the display's rate
   (`g_video_refresh_rate`, 60 or 50). In a game it waits for at least two refreshes, which is what holds the game to
-  **30 pictures a second**; `main_time_wait_for_vblank` does the waiting. The menus' screens behind the main menu wait
-  for one, so they are drawn up to 60 times a second as they are.
+  **30 pictures a second**; `main_time_wait_for_vblank` does the waiting. Outside the title and main menu,
+  menu screens wait for one refresh and can already draw 60 times a second.
 - **Updates**: `game_time_compute_frame_ticks` (game_time.cpp) turns that time into 30 updates a second. It
   keeps what is left over for the next picture, so a picture has none, one or two; more than two are dropped and the
   game runs slower than the clock. `game_loop_tick` (game_loop.cpp) is one update.
@@ -43,7 +43,7 @@ alone.
 | `screen_transition_smooth_progress` | render_lights_shadows_sky.cpp | the menus' change of screen, smoothed by 0.92 a picture | smooths half as long | read |
 | `liquid_draw` | liquid_draw.cpp | electric arcs on an object that have no record of their own: 1/30 of a second at each drawing | run twice as fast (four times with two windows) | read |
 | `hud_draw_player_messages` | hud_message_display.cpp | while the score list is open, messages are kept by adding one update a picture to their time | they get younger, and stay longer afterwards | counted |
-| `window_manager_update` | window_manager.cpp | the menus' clock adds the picture's time in *whole* milliseconds | loses 0.67 of each 16.67: 4 percent slow. The screens behind the main menu lose that already when they are drawn at 60. At 30 pictures the loss is 1 percent | counted |
+| `window_manager_update` | window_manager.cpp | the menus' clock adds the picture's time in *whole* milliseconds | loses 0.67 of each 16.67: 4 percent slow. Other menu screens already lose that much at 60. At 30 pictures the loss is 1 percent | counted |
 
 ## No harm: counts of pictures that only wait or remember
 

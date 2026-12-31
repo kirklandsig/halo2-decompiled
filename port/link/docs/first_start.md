@@ -103,15 +103,15 @@ whole folder gets no line, and neither do missing films.
 would be 4 GB, but the game does: it plays from a copy on its own drive and holds the copy to the checksum in the map's
 header. After three tries in vain it gives the map up, goes back to its menu and shows a box that speaks of a dirty or
 damaged disc. (Where it was the next level's map, the A button on that box ends the program. A system link lobby stays,
-and says that the map failed to load.) Which file it was it says nowhere. So the program looks at the game's table of
-failed copies once a second and once more at its end (`start.cpp`), finds out what is wrong with such a file, and says
-it, each file once: in the log and in a message window. The next level's map is copied during a level, so its line comes
-before the level ends.
+and says that the map failed to load.) Neither message names the file. Before each picture the game's thread lists the
+maps it gave up copying. The program checks this list once a second and again at shutdown (`start.cpp`). It reports
+each file's fault once in the log and in a message window. The game copies the next map during play, so its line
+comes before the level ends.
 
 **A drive that was away for a while** would cost the player the end of the level in the same way: the game's three tries
 at the next map are over in no time, and it never tries again. On the console that is right, since a disc that cannot be
-read stays so. Here the same look sees within a second that the drive is back, and clears the game's count of failures
-for that map (`data_given_up.c`). The game asks for the maps it wants in every frame, so it copies this one then.
+read stays so. When the check finds the drive available again, it asks for another try (`data_given_up.c`). Before the next
+picture the game's thread clears the failure count for that map so the game can copy it again.
 
 | The map the game gave up | What the line says |
 | --- | --- |

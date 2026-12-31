@@ -169,6 +169,7 @@ checks Vulkan.
 
     python3 port/graphics/test.py                    # build and run the device tests
     python3 port/graphics/test.py --require-vulkan   # fail where frame_test.cpp, draw_test.cpp or pixel_test.cpp finds no Vulkan device
+    python3 -B port/graphics/test.py --look          # compare look-key reports with and without the second drawing thread
     python3 port/graphics/test.py --compat DIR       # with another compiler layer
     python3 -B -m unittest discover -s port/graphics -p 'test_*.py'   # Python checks without a device
 
@@ -176,7 +177,7 @@ Run these commands from the checkout's root with the [Linux build tools](../docs
 On 64-bit Linux `test.py` includes [the model detail test](host/model_detail_test.py). To run it alone,
 use `python3 -B port/graphics/host/model_detail_test.py`.
 
-Most tests are 32-bit programs, so the Vulkan tests need a 32-bit Vulkan driver. The validation layer,
+Most tests are 32-bit programs, so the Vulkan tests need a 32-bit Vulkan driver. The look-key comparison, the validation layer,
 the check for data races between threads and the lighter shaders' corner test need a 64-bit Vulkan driver.
 Tests on the host's Vulkan device normally look for `llvmpipe`. Set `HALO2_PORT_VULKAN_DEVICE` to
 part of another device's name to try it. A run can exit 0

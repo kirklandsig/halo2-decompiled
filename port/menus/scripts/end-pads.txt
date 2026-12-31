@@ -1,8 +1,8 @@
 # Check that all three signed-in gamepads must be back before the reconnect
 # dialog will close (controller_reconnect_dialog_accepted). In game one, unplug
 # pads 2 and 3 together and reconnect them one at a time. Unplug pad 2 again
-# on the results. In game two, leave pad 3 out until the game ends behind the
-# dialog. Without teams the results open on page 2 and wrap from 6 back to 2.
+# on the results. In game two, leave pad 3 out until the game ends with the
+# dialog still open. Without teams the results open on page 2 and wrap from 6 back to 2.
 # On Score and Rounds, "setting 1" means the first row (rounds, setting id 0).
 # Before B saves, {variant puts} writes hexadecimal setting-value pairs.
 # Both games use one round (0-0) of 60 s (a-3c) to 25 points (2-19). Each {game near 50}
