@@ -24,7 +24,8 @@ In a system link session with another machine, the first close asks the
 game to leave the session. The title says "leaving the other players' game,
 then closing". The game can tell the others and hand over the lead if
 needed. Once the session ends, the program waits another half second for
-the last message to go out.
+the last message to go out. When the system ends the program, the game's next
+frames do the same (`port_window_others_told` in `window_room.c`).
 
 **End game** in [the app for Android](../../android/docs/playing.md) counts as
 the first close.
@@ -38,9 +39,10 @@ the first close.
 | a second close while the game waits for the disk with the [folder of your saves](../../docs/saves.md) | ignored for the first half second after the first close. After that it ends the game at once. Without the disk the game may never draw another frame. If the disk comes back, the next frame can handle the first close |
 | a second close after a frame has handled the first | ignored for the first half second after the first close. After that it ends the game at once, even during a save |
 | the level has not ended after 30 seconds or the session after 12 seconds | ends anyway. The log reports which wait timed out |
-| the user signs out of Windows or Windows shuts down | skips the save and session waits. The program's exit functions get up to 4 seconds before the window answers Windows |
+| the user signs out of Windows or Windows shuts down | leaves a session with other machines first, for up to 2 seconds. Skips the save. The program's exit functions then get up to 4 seconds before the window answers Windows |
 | the user logs out of a Linux desktop, or the desktop itself ends | the window library ends the program at once, with status 1, and nothing is saved. The save from the last "save and quit" stays whole |
-| Ctrl+C where the game was started | ends at once |
+| Ctrl+C where the game was started, a termination request or the terminal's hang-up on Linux | leaves a session with other machines first, for up to 5 seconds. Skips the save. Elsewhere it ends at once, and so does a second Ctrl+C or request |
+| Ctrl+C or the text window's cross on Windows | ends at once |
 | `HALO2_PORT_WINDOW_CLOSE=now` | ends at once everywhere |
 
 For a player's close, the wait for the level or session to end starts

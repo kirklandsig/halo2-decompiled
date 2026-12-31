@@ -442,6 +442,9 @@ static void case_close_now(void)
 	check(port_window_close_waits(now) == 0, "HALO2_PORT_WINDOW_CLOSE=now ends a campaign level at once");
 	frames(2);
 	check(!QUIT && !closes, "and asks nothing of the game");
+	set_game_mode(MULTIPLAYER);
+	join(SESSION_ESTABLISHED, 3);
+	check(port_window_others_told(), "and an end by the system does not wait for the other machines");
 }
 
 static void case_close_off(void)
@@ -507,6 +510,35 @@ static void case_close_deaf(void)
 	check(closes >= 1, "after some seconds the program ends all the same");
 }
 
+/* the system ends the program: only a session with other machines is left first */
+static void case_system_ends(void)
+{
+	set_game_mode(MULTIPLAYER);
+	join(SESSION_ESTABLISHED, 3);
+	check(!port_window_others_told(), "ended by the system in a game with other machines: the end waits");
+	frames(0.1);
+	check(leave_requests == 1 && !immediate_leave_requests && !QUIT, "the session is left as at the window's close");
+	frames(1.2);
+	check(!port_window_others_told(), "a moment more once it is left: the last message is on its way");
+	frames(1);
+	check(port_window_others_told(), "then nothing holds the end up");
+	frames(5);
+	check(port_window_others_told() && leave_requests == 1 && !closes && !says, "and that the program ends is not the window's doing");
+}
+
+static void case_system_ends_alone(void)
+{
+	check(port_window_others_told(), "ended by the system in a campaign level: at once");
+	set_game_mode(MENUS);
+	join(SESSION_HOSTING, 1);
+	check(port_window_others_told(), "in a lobby with nobody else too");
+	frames(1);
+	check(!QUIT && !leave_requests, "and nothing is asked of the game");
+	join(SESSION_HOSTING, 2);
+	port_window_close_waits(now);
+	check(port_window_others_told(), "while a close of the player's waits, the system's end does not");
+}
+
 static void case_others_room(void)
 {
 	set_game_mode(MULTIPLAYER);
@@ -536,7 +568,8 @@ static const struct
 	{"close-hung-long", case_close_hung_long}, {"close-disk", case_close_disk}, {"close-again", case_close_again},
 	{"close-menu", case_close_menu}, {"close-stuck", case_close_stuck}, {"close-now", case_close_now}, {"close-off", case_close_off},
 	{"close-others", case_close_others}, {"close-lobby", case_close_lobby}, {"close-alone", case_close_alone},
-	{"close-deaf", case_close_deaf}, {"others-room", case_others_room}};
+	{"close-deaf", case_close_deaf}, {"others-room", case_others_room},
+	{"system-ends", case_system_ends}, {"system-ends-alone", case_system_ends_alone}};
 
 int main(int count, char **words)
 {

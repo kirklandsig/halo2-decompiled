@@ -260,8 +260,8 @@ static HANDLE check_switch_start(void *library)
 	switch_pad_in(0);
 	XInitDevices(3, g_device_types);
 	TEST_CHECK("XGetDeviceChanges", "a pad on a cable, which says nothing by itself, is in the first port", changes_are(1, 0));
-	TEST_CHECK("WriteFile", "it was greeted, told of the faster line and greeted again, told to stay, and asked for its measures, its motors "
-		"and full reports, once each", one.greeted == 2 && one.line == 1 && one.stays == 1 && one.asked == 4 && one.motors_on &&
+	TEST_CHECK("WriteFile", "it was greeted, told of the faster line and greeted again, told to stay, and asked for its address, measures, motors "
+		"and full reports, once each", one.greeted == 2 && one.line == 1 && one.stays == 1 && one.asked == 5 && one.motors_on &&
 		one.full && one.wrong == 0 && one.out_opened == 1);
 	TEST_CHECK("WriteFile", "it lights one lamp for the first port, and is told so once", switch_lamps_reach(0, 1) && one.lamp_orders == 1 &&
 		one.wrong == 0);
@@ -280,7 +280,7 @@ static void check_switch_motors(HANDLE pad)
 	static XINPUT_FEEDBACK feedback;
 	fake_switch_pad &one = g_switch_pads[0];
 	Sleep(300); /* No motor report should arrive. */
-	TEST_CHECK("XInputSetState", "it is sent nothing for its motors before the game asks for a rumble", one.motor_reports == 0 && one.asked == 4);
+	TEST_CHECK("XInputSetState", "it is sent nothing for its motors before the game asks for a rumble", one.motor_reports == 0 && one.asked == 5);
 	rumble(pad, 0xffff, 0x4000, &feedback);
 	TEST_CHECK("XInputSetState", "a rumble: the left motor at the left speed and the right one at the right",
 		switch_motors_reach(0, 100, STEP_AT_0x4000) && one.wrong == 0);
@@ -312,7 +312,7 @@ static void check_switch_motors(HANDLE pad)
 	long stops = -1;
 	for (start = GetTickCount(); one.motor_reports != stops && GetTickCount() - start < TEST_STANDS_STILL; Sleep(700))
 		stops = one.motor_reports;
-	TEST_CHECK("XInputSetState", "a stop is sent a few times and no more", one.motor_reports == stops && one.asked == 4);
+	TEST_CHECK("XInputSetState", "a stop is sent a few times and no more", one.motor_reports == stops && one.asked == 5);
 }
 
 /* Checks wireless startup, lamps, buttons, sticks and motors. The player
@@ -532,11 +532,11 @@ static void check_reporting_pad_skips_greeting()
 	switch_pad_in(0);
 	const bool in = changes_are(1, 0);
 	/* The first full report can give the pad a port before setup ends. */
-	switch_count_reaches(one.asked, 4);
+	switch_count_reaches(one.asked, 5);
 	switch_count_reaches(one.processed, before + 1);
 	TEST_CHECK("WriteFile", "one that reports already is not greeted", in &&
 		__atomic_load_n(&one.processed, __ATOMIC_ACQUIRE) > before &&
-		one.greeted + one.line + one.stays == 0 && one.asked == 4 && one.wrong == wrong);
+		one.greeted + one.line + one.stays == 0 && one.asked == 5 && one.wrong == wrong);
 	switch_pad_out(0);
 	changes_are(0, 1);
 }

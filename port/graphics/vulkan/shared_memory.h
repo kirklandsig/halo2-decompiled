@@ -70,7 +70,7 @@ static int port_vk_images_to_memory(DWORD physical, DWORD bytes, int why, int wr
 
 /* Tries to save newer pixels before switching to software. A lost or unresponsive card cannot copy them.
    Always returns 0, for the caller to hand on. */
-static int port_vk_save_images_and_disable(char const *what)
+static int port_vk_save_images_after_failure(char const *what, int retry)
 {
 	if (port_vulkan_state > 0)
 	{
@@ -80,14 +80,23 @@ static int port_vk_save_images_and_disable(char const *what)
 		VkResult result = port_vk_wait_idle(0, NULL, &waited);
 		if (result == VK_ERROR_DEVICE_LOST || result == VK_TIMEOUT)
 			return port_vk_broke(result, what);
+		if (result != VK_SUCCESS || port_vk_idle_out)
+			port_vk_wait_pending();
+		if (port_vk_hung)
+			return port_vk_broke(VK_TIMEOUT, what);
 		port_vk_images_to_memory(0, 0xffffffffu, PORT_DOWNLOAD_RETIRED, 0, NULL);
 		port_vk_carry_access(0, 0xffffffffu);
 		/* Short of memory, the backend can try to reopen the card a little later.
 		   The copies may have found it lost themselves. */
-		if (port_vk_short && port_vulkan_state > 0)
+		if (retry && port_vulkan_state > 0)
 			return port_vk_broke(VK_ERROR_OUT_OF_DEVICE_MEMORY, what);
 	}
 	return port_vulkan_fail(what);
+}
+
+static int port_vk_save_images_and_disable(char const *what)
+{
+	return port_vk_save_images_after_failure(what, port_vk_short);
 }
 
 /* ---- the carry buffer (carried_ranges.h says what it is for) ---- */
@@ -378,9 +387,15 @@ static struct port_vulkan_image *port_vk_image_of(struct port_target const *targ
 	}
 	if (!port_vk_image_create(slot, target))
 	{
+		/* The driver can run short making the image, its views or its transfer
+		   buffer too. Retry a supported target under the usual limit on reopenings. */
+		uint32_t const format = target->depth ? port_vk_depth_format : VK_FORMAT_B8G8R8A8_UNORM;
+		VkExtent3D const size = { target->width, target->height, 1 };
+		int const supported = port_vulkan_state > 0 && format &&
+			port_vk_image_fits(format, port_vk_target_usage(target->depth), &size, 1, 1);
 		port_vk_image_destroy(slot);
-		port_vk_save_images_and_disable(target->depth ? "an image for the depth buffer could not be made" :
-			"an image for a color target could not be made");
+		port_vk_save_images_after_failure(target->depth ? "an image for the depth buffer could not be made" :
+			"an image for a color target could not be made", supported);
 		return NULL;
 	}
 	slot->used_at = ++port_vulkan_clock;

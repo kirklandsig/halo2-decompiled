@@ -276,7 +276,7 @@ static void check_playstation_4()
 	rumble(pad, 0x1200, 0x3400, &feedback);
 	TEST_CHECK("XInputSetState", "its motors run, and the other pad's do not", report_motors_reach(2, 0x12, 0x34) &&
 		one.wrong == 0 && g_report_pads[0].strong == 0 && g_report_pads[0].weak == 0);
-	/* one that takes nothing any more is left alone, and still plays */
+	/* Three refusals put off further speed changes. A stop must still get through. */
 	one.refuses = 1;
 	const long writes = one.writes;
 	rumble(pad, 0x5600, 0x7800, &feedback);
@@ -285,12 +285,14 @@ static void check_playstation_4()
 	Sleep(400); /* Watch for an unwanted fourth attempt. */
 	set_report(2, 128, 128, 128, 128, 0, 0, 8, 2);
 	reports_pass(2);
-	TEST_CHECK("XInputSetState", "a pad that refuses three reports is sent no more", one.writes == writes + 3);
+	TEST_CHECK("XInputSetState", "a pad that refuses three reports gets a rest", one.writes == writes + 3);
 	TEST_CHECK("XInputGetState", "and plays on", read_state(pad) && buttons_are(0, 0, 0xff));
+	one.refuses = 0;
+	rumble(pad, 0, 0, &feedback);
+	TEST_CHECK("XInputSetState", "a stop goes through during the rest", report_motors_reach(2, 0, 0));
 	report_pad_out(2);
 	changes_are(0, 2);
 	/* put back it is asked anew; now another program lets nobody write to it */
-	one.refuses = 0;
 	one.out_kept = 1;
 	report_pad_in(2);
 	in = changes_are(2, 0);
@@ -860,7 +862,7 @@ static void check_report_never_taken(HANDLE wireless)
 	const long writes = one.writes;
 	Sleep(2600); /* Watch for another send beyond the refresh interval. */
 	printf("NOTE three reports were taken back in %lu ms\n", took);
-	TEST_CHECK("CancelIoEx", "a report that a pad never takes is taken back, and after three it is sent no more", one.taken_back == 3 && took > 5500 &&
+	TEST_CHECK("CancelIoEx", "a report that a pad never takes is taken back, and after three the next attempt waits", one.taken_back == 3 && took > 5500 &&
 		one.writes == writes && one.wrong == 0);
 	reports_pass(0);
 	TEST_CHECK("XInputGetState", "it still plays", read_state(wireless));

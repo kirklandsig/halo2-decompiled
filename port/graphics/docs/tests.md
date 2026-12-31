@@ -18,6 +18,18 @@ compare the software path ("headless") with Vulkan. `HALO2_PORT_GRAPHICS_CHECK=1
 also compares color and depth at each drawn frame's present. Some runs change one setting
 that should leave the result unchanged.
 
+On 64-bit Linux, `python3 -B port/graphics/host/vulkan_test.py` runs the
+[order search](../host/vulkan_order_test.h) without a driver. The game can
+change a row of pixels while earlier draws still need its old color. The
+stand-in records the expected color at each draw and checks it when the
+card finishes that draw. It also checks the lifetime of the objects and
+staging bytes and counts uploads of unchanged textures.
+
+The search tries short sequences first within each group of steps. It
+skips states it has already expanded. Each replay ends with device cleanup,
+including replays where a wait or allocation fails. The failure report
+lists the steps, the ring arrangement and whether the second thread ran.
+
 Run `python3 port/graphics/host/corners_test.py` on 64-bit Linux with llvmpipe
 and the validation layer. In each mode it captures the lighter vertex shader's
 outputs for all 128 subsets of the two colors, four sets of coordinates and

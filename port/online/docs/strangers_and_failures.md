@@ -16,7 +16,7 @@ which session the datagram belongs to, but cannot prove who sent it.
 | Datagrams under the session's key with made-up senders, to fill the peers' table | a sender the game never asked for gives its place to the next one |
 | A datagram with a member's address or name, from another machine | dropped while the member is still there, unless it comes from the last address the member used or one of the addresses it listed. See below for how long the port waits |
 | A request that does not come from the machine it names, or a vote from one that is no member | refused |
-| A search or a [hello](how_it_works.md#probes-broadcasts-and-accounts) in a member's name | the port keeps the member's address and records the sender's as another possible address. It uses the member's last address alone for 3 seconds after a session datagram arrives |
+| A search or a [hello](how_it_works.md#probes-broadcasts-and-accounts) in a member's name | the port keeps the member's address and records the sender's as another possible address. It uses the member's last address alone for 3 seconds after a session datagram arrives. While the member is still there, [the mark of a run](how_it_works.md#a-program-that-is-back) counts only from the member's own addresses |
 | A datagram with the number of one that a member is about to send, so that the member's own is dropped as a double | the numbers are random |
 | A member's datagram under another registered key | the member stays while any key it was used under is registered |
 | This machine's address, a group's, everybody's on a network or 0.x.y.z, as a sender's or as the address of a session's host | dropped, and nothing is sent there |
@@ -86,7 +86,12 @@ goes on with the cards it knows.
   again. If the old address disappears, the port waits 3 seconds.
 - From the time a copy makes or joins a System Link session until it leaves it, it keeps its
   address while any card is up. A notebook can go on by wireless when its cable comes out. If all
-  cards go down, the wait is 10 seconds from the first check that finds them down.
+  cards go down, the wait is 21 seconds from the first check that finds them down. The game itself
+  gives up a silent machine after [about 22 seconds](system_link_game.md#the-games-own-limits), here and
+  on the other PCs. So a cable that is in again within 20 seconds costs nobody the match. If it stays out,
+  the link goes down first, and the game tells the player that the network is gone. Nobody waits longer
+  than before for a game that is not there: a join gives up by itself after 8 seconds, and outside
+  a session the 3 seconds above count.
 - When the port gives up an address, the link goes down. The game stops
   its network. The port looks again at once and takes a new address as
   soon as one is available.

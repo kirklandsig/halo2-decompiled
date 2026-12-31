@@ -31,6 +31,11 @@ def main():
     requested_slots = 5  # The backend raises this to 8, its minimum.
     requested_megabytes = 4096 + 3  # The backend keeps the low twelve bits, which give 3 MB.
     env = test_settings.fresh(HALO2_PORT_VULKAN_TEXTURE_ROOM=f"{requested_slots},{requested_megabytes}")
+    orders = subprocess.run([program, "orders"], env=dict(env, HALO2_PORT_SECOND_THREAD="late"),
+                            stderr=subprocess.PIPE, text=True)
+    if orders.returncode:
+        sys.stderr.write(orders.stderr[-2000:])
+        sys.exit("Vulkan order search failed")
     result = subprocess.run([program], env=env, stderr=subprocess.PIPE, text=True)
     # The test submits the same stencil difference twice. Only the eighth difference
     # should produce a report. The ninth should produce none.

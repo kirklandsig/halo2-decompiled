@@ -159,7 +159,7 @@ checks Vulkan.
 | `graphics_settings.h`, `graphics_thread_id.h` | shared setting readers and thread identifiers |
 | **Tests** | |
 | `test.py`, `*_tests.py`, `test_*.py`, `graphics_tools.py` | the runners by subject, their Python tests and shared tools ([The tests](#the-tests)) |
-| `*_test.cpp`, `pixel_test*.h`, `pixel_test_depth_checks.cpp` | the tests, written as the game calls the device; the parts of the longest one |
+| `*_test.cpp`, `pixel_test*.h` | the tests, written as the game calls the device; the parts of the longest one |
 | `test.h`, `test_drawing.h`, `test_scenes.h`, `test_looks.h`, `levels_test.h` | what they share: the checks; a device, vertex programs, random numbers and a target's pixels read back; shared scenes; the tests' own questions to the device, each of which waits for the second thread; made-up levels |
 | [host/](host/README.md), [tests/bands_test.c](tests/bands_test.c) | tests of the port's own functions, the stand-in for the Vulkan loader and the check of queue slots |
 | `port/speed` | the tests and notes on speed of the software path |

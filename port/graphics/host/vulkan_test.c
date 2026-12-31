@@ -9,7 +9,8 @@
    Run with python3 -B port/graphics/host/vulkan_test.py. This file includes the
    backend so the tests can supply driver calls and inspect its private state.
    Every function marked PORT_VKAPI stands in for a driver call. main calls the
-   tests and makes a few checks itself. */
+   tests and makes a few checks itself. With the word orders behind it
+   the built program runs the order search alone. */
 #define PORT_VK_CLOCK test_vk_clock
 /* Build the backend as a phone's. With no setting and no subgroup size it then shades the lighter way
    (../docs/shaders.md), which test_device_setup expects. */
@@ -1239,10 +1240,15 @@ static void test_shader_slots(void)
 	memset(port_vk_lookups, 0, sizeof(port_vk_lookups));
 }
 
-/* Stand in for pthread_create, also through the linker's --wrap. Simulate two successful starts followed by
-   refusal without creating actual workers. */
+static int orders;
+int __real_pthread_create(pthread_t *thread, pthread_attr_t const *attr, void *(*start)(void *), void *argument);
+
+/* The order search runs the real graphics thread. The worker count test
+   simulates two successful starts followed by a refusal. */
 int __wrap_pthread_create(pthread_t *thread, pthread_attr_t const *attr, void *(*start)(void *), void *argument)
 {
+	if (orders)
+		return __real_pthread_create(thread, attr, start, argument);
 	return (intptr_t)argument >= 2;
 }
 
@@ -1283,8 +1289,6 @@ static void test_shapes(void)
 	free(port_vk_level_records);
 	free(port_vk_drawn);
 }
-
-int __real_pthread_create(pthread_t *thread, pthread_attr_t const *attr, void *(*start)(void *), void *argument);
 
 /* A thread that is too many for play sleeps once the menus' shapes are made. The next level waits for its end, so the
    end of the time beside the game has to wake it. */
@@ -1701,8 +1705,13 @@ static void test_open_records(void)
 	port_vk_shapes_filed = 0;
 }
 
-int main(void)
+#include "vulkan_order_test.h"
+
+int main(int argc, char **argv)
 {
+	orders = argc == 2 && !strcmp(argv[1], "orders");
+	if (orders)
+		return test_orders();
 	struct timespec until = { 5, 999000000 };
 	uint64_t const wrap = (uint64_t)1 << 32;
 	struct port_vk_query_span span = port_vk_query_span_of(wrap - 1, wrap + 3);

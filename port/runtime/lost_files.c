@@ -91,6 +91,7 @@
 #pragma weak port_window_answer
 
 #define PORT_AWAY_LOOK_MS 100 /* between two looks for the disk */
+#define PORT_HELD_MOST_MS 5000 /* how long a file may be refused after its disk is back */
 #define PORT_AWAY_TURN_MS 5   /* a turn of the game's own loop, which asks for the file without a pause */
 /* How long a disk that has names and takes no file is taken for a lost one. Windows remembers the names of a network folder
    for ten seconds after the last answer. A disk that is still so after this time may be there and fail. */
@@ -403,13 +404,13 @@ int port_name_again(char drive, int error, int *tries)
 
 /* Opens the file by name and returns its descriptor, or -1 on failure. On drives other than z: and n: it tries once.
    On z: and n: it waits while the disk is away. Before any wait, two failed attempts with the disk present end the search.
-   After a wait, only ENOENT counts toward those two failures. A scanner may hold the file for a moment as the disk returns,
-   so other errors cause a pause and another try. */
+   After a wait, a scanner may hold the file for a moment as the disk returns. So any error but ENOENT causes a pause and
+   another try, for PORT_HELD_MOST_MS in all, before it counts toward those two failures. */
 static int port_open_again(const struct port_file *file, enum port_drive_use use)
 {
 	/* The game checks some reads, such as a map's header. During play it can crash if a read fails unchecked. */
 	const int needed = use == PORT_DRIVE_READ && file->copy_length;
-	int waited = 0, failures_in_a_row = 0, descriptor; /* failures with the disk there */
+	int held_for = PORT_HELD_MOST_MS, failures_in_a_row = 0, descriptor; /* failures with the disk there */
 	for (;;)
 	{
 		descriptor = port_open_once(file);
@@ -421,15 +422,17 @@ static int port_open_again(const struct port_file *file, enum port_drive_use use
 			if (descriptor >= 0)
 				close(descriptor);
 			port_away_until_back(file->drive, use, needed);
-			waited = 1;
+			held_for = 0;
 			failures_in_a_row = 0;
 			continue;
 		}
 		if (descriptor >= 0)
 			return descriptor;
-		/* as a disk comes back a scanner may hold a file for a moment: then only a missing file ends the tries */
-		if (waited && errno != ENOENT)
+		if (errno != ENOENT && held_for < PORT_HELD_MOST_MS)
+		{
 			port_away_pause(PORT_AWAY_LOOK_MS);
+			held_for += PORT_AWAY_LOOK_MS;
+		}
 		else if (failures_in_a_row++)
 			return -1;
 	}

@@ -171,7 +171,7 @@ unsigned sound_stream_interval(LPDIRECTSOUNDSTREAM s, unsigned frames)
 static unsigned play_packets(LPDIRECTSOUNDSTREAM s, struct sound_pair *samples, unsigned frames, uint64_t at)
 {
     unsigned count = 0;
-    while (!s->pause && s->first) {
+    while (s->first && (!s->pause || !s->first->samples.frames)) {
         struct sound_packet *p = s->first;
         uint64_t end = p->samples.frames * frame_unit;
         if (s->player.phase >= end) {
@@ -336,16 +336,19 @@ static HRESULT METHOD status(LPDIRECTSOUNDSTREAM s, DWORD *out)
    local of the caller's and is copied. The samples and the words for the
    packet's state stay the game's, and are touched only if it is taken.
    Returns S_OK if the packet is taken. Returns E_FAIL if IN or its sample
-   buffer is NULL, OUT is not NULL, or the packet holds no whole frame.
+   buffer is NULL or OUT is not NULL. Only a cached ADPCM chunk may
+   contain no whole frame. On refusal the game would keep trying that
+   chunk. Queue it so its callback unlocks it in order, even in a pause.
    It also returns E_FAIL if the stream is closing or flushing, the queue
    is full or there is no memory. */
 static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACKET *out)
 {
-    if (!in || out || !PORT_LOAD(LPVOID, in->pvBuffer) || !in->dwMaxSize)
+    if (!in || out || !PORT_LOAD(LPVOID, in->pvBuffer))
         return E_FAIL;
     sound_lock_and_mix();
     struct sound_span samples = sound_span(&s->format, PORT_LOAD(LPVOID, in->pvBuffer), in->dwMaxSize);
-    if (s->closing || s->flushing || s->count >= s->capacity || !samples.frames) {
+    int chunk = s->format.samples_per_block && s->callback && PORT_LOAD(HANDLE, in->hCompletionEvent);
+    if (s->closing || s->flushing || s->count >= s->capacity || (!samples.frames && !chunk)) {
         sound_unlock();
         return E_FAIL;
     }
@@ -381,8 +384,8 @@ static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACK
     s->last = p;
     ++s->count;
     s->end_of_segment = 0;
-    /* A fast voice steps over several source frames at a time, so it can be past the end of a very short
-       packet already. That packet is given back now unless the stream is paused. */
+    /* A fast voice can already be past the end of a short packet. Return
+       it now unless paused. An empty chunk never waits for playback. */
     if (s->player.phase >= samples.frames * frame_unit && s->first == p)
         sound_stream_mix(s, NULL, 0);
     sound_unlock();

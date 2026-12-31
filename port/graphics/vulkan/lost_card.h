@@ -348,13 +348,22 @@ static void port_vk_release(void)
 		port_vk_shapes_stop();
 		port_vk_code_close();
 		port_vk_level_done = 0;          /* (the level's shapes again on the next device) */
+		/* Never reset the fence of a flush whose wait failed. */
+		if (port_vk_idle_out)
+			port_vk_wait_pending();
 		waited = port_vk_wait_idle(0, NULL, &what);
 		if (waited == VK_TIMEOUT && !port_vk_hung)
 			port_vk_leave_hung();
 		/* (a lost device takes nothing more, but what it had may take a
 		   moment yet to end: this wait does, the specification says) */
 		else if (waited == VK_ERROR_DEVICE_LOST)
-			vkDeviceWaitIdle(port_vk_device);
+		{
+			waited = vkDeviceWaitIdle(port_vk_device);
+			if (waited != VK_SUCCESS && waited != VK_ERROR_DEVICE_LOST)
+				port_vk_leave_hung();
+		}
+		else if (waited != VK_SUCCESS)
+			port_vk_wait_pending();
 		port_vk_window_release();
 		port_vk_release_commands();
 		port_vk_release_images();

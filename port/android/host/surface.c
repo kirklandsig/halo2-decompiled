@@ -323,8 +323,10 @@ static int queue_supported(const struct port_window_device *job)
 
 /* Give the window to the renderer's device or to one of our own. Android
    allows a window only one surface at a time (vkCreateAndroidSurfaceKHR),
-   so the caller has closed the last one. The surface can refuse the
-   renderer's queue or formats, which only shows here. */
+   so the caller has closed the last one. After PORT_WINDOW_ABANDON the hung
+   driver still holds it: this fails until Android hands over a new window,
+   and the game ends with that error. The surface can refuse the renderer's
+   queue or formats, which only shows here. */
 static int attach(ANativeWindow *window, const struct port_window_device *job)
 {
 	if (!job && !open_instance())

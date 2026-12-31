@@ -33,15 +33,20 @@ static int port_vk_image_fits(uint32_t format, VkFlags usage, VkExtent3D const *
 static int port_vk_hung;   /* 1: the device hangs, 2: a thread of the port hangs in its driver too */
 
 /* Checks whether the card supports the requested image and returns 1 if it creates the image.
-   Skip a hung device. The wait to free resources for this image may reveal the hang. */
+   Skip a hung device. The wait to free resources for this image may reveal the hang.
+   On failure IMAGE is empty, whatever the driver left there. */
 static int port_vk_image_make(VkImageCreateInfo const *info, VkImage *image)
 {
-	return !port_vk_hung && port_vk_image_kind_fits(info->format, info->imageType, info->flags, info->usage, &info->extent,
+	if (!port_vk_hung && port_vk_image_kind_fits(info->format, info->imageType, info->flags, info->usage, &info->extent,
 		info->mipLevels, info->arrayLayers) &&
-		vkCreateImage(port_vk_device, info, NULL, image) == VK_SUCCESS;
+		vkCreateImage(port_vk_device, info, NULL, image) == VK_SUCCESS)
+		return 1;
+	*image = VK_NULL_HANDLE;
+	return 0;
 }
 
-/* Create an exclusive buffer and return 1 with its memory requirements on success. */
+/* Create an exclusive buffer and return 1 with its memory requirements on success.
+   On failure BUFFER is empty, whatever the driver left there. */
 static int port_vk_create_buffer(VkDeviceSize size, VkFlags usage, VkBuffer *buffer, VkMemoryRequirements *requirements)
 {
 	VkBufferCreateInfo info;
@@ -51,7 +56,10 @@ static int port_vk_create_buffer(VkDeviceSize size, VkFlags usage, VkBuffer *buf
 	info.usage = usage;
 	info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	if (vkCreateBuffer(port_vk_device, &info, NULL, buffer) != VK_SUCCESS)
+	{
+		*buffer = VK_NULL_HANDLE;
 		return 0;
+	}
 	vkGetBufferMemoryRequirements(port_vk_device, *buffer, requirements);
 	return 1;
 }

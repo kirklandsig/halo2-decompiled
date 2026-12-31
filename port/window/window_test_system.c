@@ -738,6 +738,12 @@ void port_window_on_wheel(int steps)
 	__atomic_add_fetch(&wheel_notches, steps, __ATOMIC_RELAXED);
 }
 void port_window_on_close(void) {}
+/* how many more times the window hears that other machines are not told yet that this one leaves */
+static int others_wait;
+int PORT_WINDOW_CALL port_window_others_told(void)
+{
+	return others_wait-- <= 0;
+}
 /* Tells the game's thread that the window thread is handling the end of the session.
    The window thread then waits for the game's thread to send its request to hide the
    window. With no separate window thread, this call returns at once. */
@@ -1107,16 +1113,24 @@ static void end_checks(void)
 	pthread_t system;
 	uintptr_t answer = 123;
 	double began, took;
+	int asked;
 	check("end", "the window is hidden at the end", window->hide() && !made_up.shown);
 	if (!own_threads)
 		return;
 
-	/* the PC is shut down at the moment at which the game ends the window */
+	/* the PC is shut down at the moment at which the game ends the window. In a session the
+	   other machines are told before that, for which the clock goes on in small steps */
+	others_wait = 3;
+	made_up.tick = 10;
 	pthread_create(&system, NULL, session_ends, NULL);
 	pthread_mutex_lock(&queue.lock);
 	while (!made_up.session_ends)
 		pthread_cond_wait(&queue.told, &queue.lock);
 	pthread_mutex_unlock(&queue.lock);
+	asked = 3 - others_wait;
+	made_up.tick = 500;
+	check("end", "the session ends while other machines play with this one: they are told before the program's end begins",
+		asked == 4);
 	window->hide();
 	pthread_join(system, NULL);
 	check("end", "the session ends as the game's thread hides the window: that thread is answered before the system is, "

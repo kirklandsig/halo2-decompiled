@@ -85,7 +85,8 @@ releases its key first and sends word of the closed connections a frame later.
 **Datagrams.** The 60-byte header (`port_net_frame` in `online_host.h`) holds
 a version marker, the kind, a flag for repeated sends, the send order, the
 number for recognizing duplicates, the mark, the sender's machine address
-and space for an 8-byte key identifier.
+(with [the mark of its run](#a-program-that-is-back)) and space for an
+8-byte key identifier.
 [What the receiver drops](strangers_and_failures.md#what-a-stranger-on-the-network-can-send)
 includes a datagram with no header or nothing after it. A different header
 version brings a line on standard error naming the sender.
@@ -124,7 +125,7 @@ the state for that peer.
 | 0 | Idle | Before the first request or send, and after this copy closes the channel |
 | 1 | Pending | Waiting for the other copy to answer |
 | 2 | Connected | A matching probe reply or a secure game datagram arrived |
-| 3 | Lost | A close arrived, the first answer took 10 seconds, or an open channel went quiet for 130 seconds |
+| 3 | Lost | A close arrived, the other copy [was started again](#a-program-that-is-back), the first answer took 10 seconds, or an open channel went quiet for 130 seconds |
 
 The game waits for 2 before sending a join request. So the port sends a
 probe under the session key first. It asks for no data and uses target 255,
@@ -172,7 +173,30 @@ is heard. A packet that takes longer than that can still open a closed channel
 or end a new one, as every such packet could before.
 
 [The two-machine test](../connection_test_search.h) tries over a million orders of
-calls, messages, closes, crashes and late or lost packets, with and without the count.
+calls, messages, closes, crashes, returns and late or lost packets, with and without the
+count and the mark of the run.
+
+### A program that is back
+
+A program that crashes sends no close. The others would keep its channel, and
+its player, for 22 seconds. If the program is back before that, its join waits for
+a channel that they think is open, and fails after 8 seconds.
+
+So each run of the program has a mark, a random number. It is in the header of
+each search, answer to a search and hello, in the last four bytes of the sender's
+address, which no address uses. A copy that hears a machine with another mark
+than before knows that the machine's last run is over. It drops the open channel
+to that run at once (state 3). The game then lets the old player go, and the first
+join holds. Each copy says hello once as its network starts, so the old player is gone
+before the new run has reached the list of games. A machine with two cards is heard
+through both, and a word of the last run can come late, so only a mark that is new to
+all places of the machine counts. `port_note_run` in
+[online_machines.cpp](../online_machines.cpp) does this.
+
+The header of a session's datagram has no mark. An older copy compares every byte of
+a member's address, so it would take a marked member for a stranger. An older copy
+sends zeros in place of a mark and reads none. Where it is the host, or the one that
+crashed, the first join fails as before.
 
 ## Probes, broadcasts and accounts
 
@@ -208,7 +232,7 @@ In [online_machines.cpp](../online_machines.cpp), `port_heard` remembers other c
 So a search can work even when broadcasts go only one way.
 
 A copy in a session, or one that chose a different base because the usual ports
-were taken, sends a hello every 5 seconds on game port 1002.
+were taken, sends a hello every 5 seconds on game port 1002. Every copy sends one as its network starts.
 Even when two clients exchange no game packets, a hello can show that a
 member is still at its address. In [online_probes.cpp](../online_probes.cpp),
 `port_hello` sends this separate message and `port_hello_heard` can answer it.

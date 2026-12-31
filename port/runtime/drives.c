@@ -29,9 +29,9 @@
      game may not write in, a file held by another program, a folder that
      has gone (a drive unplugged, a network down), a disk that fails. Each
      group gets one report per reason. The groups are the game's data,
-     the copies of the maps and the saved games. When a drive returns,
-     its group can get another report of a folder that disappears after
-     startup or a failing disk.
+     the copies of the maps and the saved games. When the drive of the
+     copies returns, its group can get another report of a folder that
+     disappears after startup or a failing disk.
    - port_pack_file_fault, the same for a map pack's file. A pack in a folder of
      the player's own counts with the game's data;
    - port_drive_back, when a folder that had gone is there again

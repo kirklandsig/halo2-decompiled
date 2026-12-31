@@ -12,6 +12,16 @@ report a lost device. The port can no longer use anything made on that device.
 | **no answer** while waiting for Vulkan commands to finish | the port leaves the device's memory alone because the driver may still be using it. A separate thread tries the card again. The port gives up after a second hang in one run, or after the first if the Vulkan driver draws on the processor or still holds a thread of the port |
 | **short of memory** | the port first frees textures unused in both the current frame and the last frame with draws. It tries other kinds of memory where it can, then frees all textures except those this draw needs. If a texture still does not fit, the software path makes that draw. If the card cannot make a pipeline to clear selected color channels, the processor does that clear and the next clear tries again. If every draw needs the missing memory, the port waits at least two seconds before releasing the device and trying to reopen it |
 
+If the card supports a target but cannot make its image, views, framebuffer
+or transfer buffer, the port tries to save newer pixels and follows the
+same limits on reopening as for a shortage of memory. An unavailable depth
+format does not trigger a retry.
+
+A failed submission or wait can leave earlier commands in flight. Before
+freeing a texture or target or closing the device, the port checks the
+fences of that work directly if the usual wait failed. A fence still in
+use stays with the commands it covers.
+
 **How long to wait.** `HALO2_PORT_VULKAN_WAIT` is in seconds. The default is
 20 for a card and 120 for a Vulkan driver that draws on the processor. Zero
 means no limit. The port waits a tenth of a second at a time. Each wait counts

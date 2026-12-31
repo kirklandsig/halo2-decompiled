@@ -58,7 +58,8 @@ system's calls, and no player has reported yet on most of the cases below.
   button pressed in the game's window.
 - *Answering.* The queue is asked at least once a second even when it says it is empty, and the
   system puts no "not responding" picture over the window. The input method editor is off.
-- *Signing out or shutting down Windows* [ends the game at once](closing.md#closed-in-a-campaign-level).
+- *Signing out or shutting down Windows* [ends the game](closing.md#closed-in-a-campaign-level) without a
+  save. A session with other machines is left first.
   The window allows up to 4 s for the program's exit-time functions before answering Windows.
 - *Another program's hook* may hold the window's thread for good. When the game sends that thread
   a message, it waits up to 2 s for the answer.

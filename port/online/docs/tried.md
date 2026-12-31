@@ -28,6 +28,15 @@ Where one PC names the other, it has the other PC's IPv4 address in
 
 The results were the same with the Windows program as host or as client.
 
+## Copies of two versions
+
+A copy from before [the mark of the run](how_it_works.md#a-program-that-is-back) and newer ones
+played together, three at a time, with the older one as the host or as a guest. They met in a
+lobby, played a match and went back to the lobby. In both places a guest left by the menu and
+joined again, lost its cable for 5 seconds, and crashed and came back 1 and 5 seconds later.
+With an older host, or an older guest that crashed, everything went as among older copies.
+A newer guest of a newer host was back at its first try, with an older copy beside it too.
+
 ## A full house
 
 [The full house test](tests.md#the-full-house-test) fills a session.

@@ -18,7 +18,7 @@
                   0x80 0x03   the faster line inside the pad
                   0x80 0x02   the greeting again, over that line
                   0x80 0x04   to stay on the cable; it does not answer this
-     in the grip  0x02        asks which half sits there
+     on a cable   0x02        asks for the Pro pad's address or the side in the grip
      then         0x10        reads what the maker measured of the sticks,
                   0x10        and what the player did, in the console's menu
                   0x48 1      the motors may run
@@ -131,17 +131,19 @@ static enum port_report_half port_joy_con_half(const struct port_report_pad *pad
 
 /* Return 1 if startup must wait for an answer to this step.
    The initial greeting and the charging grip's request to identify
-   its half require answers. A Joy-Con also needs full reports to play. */
+   its half require answers. A Pro pad that does not tell its address
+   plays without it. A Joy-Con also needs full reports to play. */
 static int port_switch_needs(const struct port_report_pad *pad, int step)
 {
-	return step == PORT_SWITCH_GREET || step == PORT_SWITCH_WHICH || (step == PORT_SWITCH_FULL && pad->kind->half);
+	return step == PORT_SWITCH_GREET || (pad->kind->half && (step == PORT_SWITCH_WHICH || step == PORT_SWITCH_FULL));
 }
 
-/* Return the next startup step. Skip the request to identify the
-   attached half unless the device is a charging grip. */
+/* Return the next startup step. Only the charging grip, which names the half
+   in it, and a Pro pad on its cable, which tells its address, are asked who they are. */
 static int port_switch_next(const struct port_report_pad *pad, int step)
 {
-	return step + 1 == PORT_SWITCH_WHICH && pad->model != PORT_HOST_JOY_CON_GRIP ? PORT_SWITCH_MAKERS : step + 1;
+	const int identify = pad->model == PORT_HOST_JOY_CON_GRIP || (!pad->kind->half && port_switch_cable(pad));
+	return step == PORT_SWITCH_STAY && !identify ? PORT_SWITCH_MAKERS : step + 1;
 }
 
 /* Write the four bytes for one motor to TO. STRENGTH, from 0 to 255, is
@@ -333,6 +335,9 @@ static void port_switch_answer(struct port_report_pad *pad, unsigned what, const
 		if (size < 3)
 			return;
 		begun->sits = more[2];
+		if (!pad->kind->half && size >= 10 && !pad->number)
+			for (i = 4; i < 10; i++)
+				pad->number = pad->number * 256 + more[i];
 	}
 	if (step == PORT_SWITCH_MAKERS || step == PORT_SWITCH_PLAYERS)
 	{
@@ -494,6 +499,10 @@ static int port_switch_read(struct port_report_pad *pad, const unsigned char *re
 	if (report[0] == 0x3f && got >= 12)
 	{
 		__atomic_store_n(&pad->begun.speaks, 1, __ATOMIC_RELEASE);
+		/* (on a cable a pad plays only once it was asked for its address, or it would be a second player) */
+		if (port_switch_cable(pad) && __atomic_load_n(&pad->begun.step, __ATOMIC_ACQUIRE) <= PORT_SWITCH_WHICH &&
+			!__atomic_load_n(&pad->refused, __ATOMIC_RELAXED))
+			return PORT_REPORT_NOTHING;
 		return pad->kind->half ? PORT_REPORT_NOTHING : port_switch_read_short(pad, report, state);
 	}
 	if ((report[0] != 0x21 && (report[0] < 0x30 || report[0] > 0x33)) || got < 13)
@@ -550,6 +559,7 @@ static unsigned long port_switch_leave(struct port_report_pad *pad, unsigned cha
 #define PORT_SWITCH_COMMON \
 	.read = port_switch_read, \
 	.motors = port_switch_motors, \
+	.cable = port_switch_cable, \
 	.held_ms = 50, \
 	.stops = 5, \
 	.begin = port_switch_begin, \

@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="io.github.kirklandsig.halo2port" android:versionCode="30">
+    package="io.github.kirklandsig.halo2port" android:versionCode="31">
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- System Link uses local UDP. Android 16's extra local network check is opt-in.

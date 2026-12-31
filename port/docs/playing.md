@@ -111,7 +111,7 @@ open the menu during a match, as on the console.
 ## To quit
 
 Close the game's window once and wait. Leave the text window open. In a solo campaign this saves your last checkpoint,
-in system link it leaves the session. Ctrl+C in the terminal or text window skips both. See [what happens on
+in system link it leaves the session. Ctrl+C in the terminal skips the save, in the text window both. See [what happens on
 close](../window/docs/closing.md#closed-in-a-campaign-level).
 
 ## With other people

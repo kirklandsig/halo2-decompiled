@@ -63,7 +63,8 @@ static void port_vk_texture_settle(struct port_vulkan_texture const *texture)
 		}
 	}
 	port_vk_texture_lets[PORT_VK_WAITED_ALL]++;
-	port_vk_flush(PORT_DRAIN_TEXTURE);
+	if (!port_vk_flush(PORT_DRAIN_TEXTURE))
+		port_vk_wait_pending();
 }
 
 /* A check of that wait: whether a draw that is not finished may still read the

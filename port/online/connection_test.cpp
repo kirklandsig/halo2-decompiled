@@ -1,5 +1,6 @@
 /* Test XNet probes, retries, keepalives, timeouts across clock wrap,
-   incoming joins and closes before and after key release. Start at main.
+   incoming joins, closes before and after key release, and a program that
+   was started again. Start at main.
    connection_test_search.h tries all orders on two machines up to a
    chosen depth (pass the number of steps as the first argument).
    The two simulated machines need no sockets or game files.
@@ -42,7 +43,8 @@ struct packet
 static packet outgoing, incoming;
 static void (*hold)(const packet &);
 static unsigned next_id;
-static bool two_routes;
+static bool two_routes, everybody_near;
+static int hellos;
 
 unsigned port_net_milliseconds(void) { return now; }
 int port_net_title(BYTE *address, unsigned *base)
@@ -70,7 +72,10 @@ int port_net_own(BYTE *name, BYTE *others)
 int port_net_send_frame(int, const port_net_frame *frame, const void *data, int size, const port_net_address *to)
 {
 	if (frame->kind == PORT_NET_FRAME_HELLO)
+	{
+		hellos++;
 		return size;
+	}
 	if (size <= 0 || size > (int)sizeof(outgoing.body))
 		return -1;
 	sent++;
@@ -115,7 +120,13 @@ void port_net_trace_packet(int, int, const port_net_frame *, const void *, int, 
 void port_net_report_heard(const BYTE *, unsigned) {}
 void port_net_report_bind(unsigned, const port_net_address *) {}
 void port_net_report_other_version(const BYTE *) {}
-int port_net_broadcast(port_net_way *, int) { return 0; }
+int port_net_broadcast(port_net_way *ways, int)
+{
+	const BYTE everybody[] = { 192, 0, 2, 255 };
+	memcpy(ways[0].address, everybody, 4);
+	ways[0].base = PORT_NET_PORT_BASE_DEFAULT;
+	return everybody_near;
+}
 int port_net_socket(int, int) { return probe_socket; }
 int port_net_set_nonblocking(int, int) { return 0; }
 int port_net_set_option(int, int, int) { return 0; }
@@ -372,6 +383,74 @@ static void send_order()
 	check(!port_sent_before(&mark, &frame), "three seconds allow a restart even across clock wrap");
 }
 
+/* The peer's hello as it comes from one of its cards, or from elsewhere, in a run of its program. */
+static packet hello_from(const BYTE *host, DWORD run)
+{
+	packet hello = {};
+	machine = 2;
+	port_frame_start(&hello.frame, PORT_NET_FRAME_HELLO, NULL, NULL);
+	machine = 1;
+	port_write_le32(hello.frame.sender + port_run_place, run);
+	hello.body[0] = 1;                   /* it asks for no answer */
+	hello.size = 1;
+	hello.from.family = PORT_NET_FAMILY_IPV4;
+	memcpy(hello.from.address, host, 4);
+	return hello;
+}
+
+/* A new run of the peer's program ends the open channel once, though the peer
+   is heard through both of its cards. */
+static void started_again()
+{
+	const BYTE first[] = { 192, 0, 2, 2 }, second[] = { 198, 51, 100, 2 }, elsewhere[] = { 192, 0, 2, 77 };
+	char buffer[8];
+	IN_ADDR client;
+	two_routes = true;                   /* both cards are near */
+	deliver(hello_from(first, 1));
+	deliver(hello_from(elsewhere, 1));
+	machine = 2;
+	XNetXnAddrToInAddr(&own, &kid, &client);
+	send_game(client, "play");
+	machine = 1;
+	XNetXnAddrToInAddr(&peer, &kid, &address);
+	incoming = outgoing;
+	recvfrom(game_socket, buffer, sizeof(buffer), 0, NULL, NULL);
+	deliver(hello_from(first, 1));
+	check(XNetGetConnectStatus(address) == port_connected, "another hello of the same run ends nothing");
+	deliver(hello_from(elsewhere, 2));
+	check(XNetGetConnectStatus(address) == port_connected, "nor does one from an address that is not the member's");
+	deliver(hello_from(second, 3));
+	check(XNetGetConnectStatus(address) == port_lost, "a new run ends the channel to the last one, though a card tells of it that was not heard before");
+	XNetConnect(address);
+	deliver(old_reply(outgoing, peer, own));
+	deliver(hello_from(first, 3));
+	check(XNetGetConnectStatus(address) == port_connected, "the new channel stays when the first card tells of the same run");
+	deliver(hello_from(first, 1));
+	check(XNetGetConnectStatus(address) == port_connected, "and when a word of the run before comes late");
+	deliver(hello_from(first, 4));
+	check(XNetGetConnectStatus(address) == port_lost, "the next run ends it again");
+	XNetConnect(address);
+	deliver(old_reply(outgoing, peer, own));
+	send_game(address, "play");
+	check(!port_read_le32(outgoing.frame.sender + port_run_place), "a session's datagram has no mark, which an older copy would not know");
+	two_routes = false;
+}
+
+/* Without a session a copy says hello as its network starts, and not again. */
+static void hello_at_the_start(const XNetStartupParams *parameters)
+{
+	everybody_near = true;
+	hellos = 0;
+	XNetStartup(parameters);
+	XNetGetEthernetLinkStatus();
+	check(hellos == 1, "a copy says hello once its network has started");
+	now += 60000;
+	XNetGetEthernetLinkStatus();
+	check(hellos == 1, "and is silent after that while it has no session");
+	everybody_near = false;
+	XNetCleanup();
+}
+
 #include "connection_test_search.h"
 
 int main(int argc, char **argv)
@@ -400,7 +479,9 @@ int main(int argc, char **argv)
 	XNetRegisterKey(&kid, &key);
 	deadlines();
 	send_order();
+	started_again();
 	XNetCleanup();
+	hello_at_the_start(&parameters);
 	orders::search(argc > 1 ? atoi(argv[1]) : 6);
 	printf("%d of %d connection checks passed\n", checks - failures, checks);
 	return failures != 0;

@@ -222,6 +222,9 @@ def music_cases(bench):
              Case("lost and misplaced parts: the blocks that are whole play on", lost_parts[0], expected(lost_parts[1]), opened),
              Case("packets with a wrong end: the blocks that are whole play on", wrong_ends[0], expected(wrong_ends[1]), opened),
              Case("a block the decoder refuses", music_file(refused), expected([None if n == 7 else n for n in range(40)]), opened),
+             Case("the first block refused", music_file([music_block(0, True), *blocks[1:]]),
+                  bytes(4 * SILENT_PAIRS) + music_pairs(range(1 + NONZERO_LEAD_IN[bench.system], 40)), opened),
+             Case("no compressed blocks", music_file([]), b"", opened),
              Case("no output playing", whole, silent, MUSIC_TEST_NO_OUTPUT="1"),
              # Both times need their high words. The duration counts 100 ns ticks, the lead-in counts ms.
              Case("64-bit duration and lead-in", music_file(blocks, lasts=LASTS_MS, lead_ms=2**32 + 750000),
@@ -338,6 +341,18 @@ def music_part(bench, check):
         source.unlink()
         sound.unlink()
         return case.problems(run, got)
+
+    # Stop with part of a piece still in the decoder. Reopening it must
+    # give the whole piece, including the first packet again.
+    piece, joined = bench.folder / "restart.in", bench.folder / "restart.out"
+    first = cases[0]
+    piece.write_bytes(first.data)
+    args = [f"{bench.drive}{piece}", f"{bench.drive}{joined}", REQUEST_BYTES, 0, f"{bench.drive}{piece}"]
+    result = bench.start("music_test", args, MUSIC_TEST_LIMITS="1").finish()
+    check("stop after one packet and restart", [] if joined.read_bytes() == first.sound[:REQUEST_BYTES] + first.sound
+          and result.decoder == [first.opened, "close"] * 2 else ["wrong samples or decoder lifetime"])
+    piece.unlink()
+    joined.unlink()
 
     if bench.system == "linux":
         opened = cases[0].opened

@@ -413,8 +413,9 @@ static void port_qos_send(port_lookup *lookup)
    byte after the header): whoever reads it knows where that copy is, and
    sends its searches there too. The port answers a new neighbor's hello
    request only if the rate limit allows it. The answer goes to its sender
-   alone, so that both know each other. A copy without a session
-   on the default base sends only answers. */
+   alone, so that both know each other. A copy without a session on the
+   default base sends one hello as its network starts and then only answers.
+   The one tells the others at once that its last run fell over (port_note_run). */
 const unsigned port_hello_time = 5000;            /* milliseconds */
 const BYTE port_hello_asks = 0, port_hello_answers = 1;
 static unsigned port_hello_sent;                         /* the host's clock at the last; 0: none yet */
@@ -424,8 +425,8 @@ void port_hello(void)
 {
 	static port_net_address ways[port_everybody_room];
 	unsigned now = port_net_milliseconds(), base = 0;
-	if (port_net_title(NULL, &base) || (port_hello_sent && now - port_hello_sent < port_hello_time) ||
-		!(port_key_in_use() || (port_net_base_chosen() && base != PORT_NET_PORT_BASE_DEFAULT)) || !port_qos_open())
+	if (port_net_title(NULL, &base) || (port_hello_sent && (now - port_hello_sent < port_hello_time ||
+		!(port_key_in_use() || (port_net_base_chosen() && base != PORT_NET_PORT_BASE_DEFAULT)))) || !port_qos_open())
 		return;
 	port_net_frame frame;
 	port_frame_start(&frame, PORT_NET_FRAME_HELLO, NULL, NULL);

@@ -163,6 +163,11 @@ enum
 typedef int(PORT_WINDOW_CALL *port_window_room_call)(int what, unsigned megabytes);
 void PORT_WINDOW_CALL port_window_room_driver(port_window_room_call call);
 
+/* Lets the game leave a session with other machines when the system ends the program
+   (docs/closing.md). The first call asks for that, and the next frames do it. Returns 0
+   meanwhile, and 1 when there is nothing to wait for. Not for a signal handler. */
+int PORT_WINDOW_CALL port_window_others_told(void);
+
 /* ---- what the window is doing, for tests and reports ---- */
 
 enum

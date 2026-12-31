@@ -111,7 +111,7 @@ The game's two loopback endpoints can still talk to each other on the phone.
 A pause stops the game's polls. Other devices keep their own time. On return
 the same [address checks as on PC](../../online/docs/strangers_and_failures.md#when-the-network-goes-away)
 run again. The game keeps its name through an address change. After all
-Wi-Fi addresses disappear it allows ten seconds in a session or three outside
+Wi-Fi addresses disappear it allows 21 seconds in a session or three outside
 one, counted from the first missed check. A peer can time out sooner. The
 game's exit hook closes any remaining sockets before the next game starts.
 

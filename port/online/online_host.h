@@ -108,7 +108,7 @@ struct port_net_frame
 	unsigned char magic[4];        /* PORT_NET_MAGIC */
 	unsigned char kind;            /* PORT_NET_FRAME_* */
 	unsigned char again;           /* 1: sent more than once, each time with this number */
-	unsigned char sequence[2];     /* send order, low byte first, 1 to 65535 then 1 again. Older copies send zero. */
+	unsigned char sequence[2];     /* send order of those that carry a key, low byte first, 1 to 65535 then 1 again. Zero in the others and from older copies */
 	unsigned char number[4];       /* zeros in one that is sent once */
 	unsigned char for_whom[4];
 	unsigned char sender[0x24];    /* the sender's title address, as the game stores it; its other addresses in a secure one only */
@@ -233,17 +233,19 @@ unsigned int PORT_NET_CALL port_net_milliseconds(void);
    a second. The machine's title address, which other machines know this one
    by, has the host's inside, so that changes only for a reason:
    - With port_net_keep off, the port keeps the address while an interface
-     holds it unless it finds a better one or a new address to tell the
-     other machines about. If no interface holds it, the port waits
-     PORT_NET_ADDRESS_WAIT seconds from the first check that misses it
-     before giving it up.
+     holds it, unless another one comes first in the list now or there is
+     a new address to tell the other machines about. If no interface holds
+     it, the port waits PORT_NET_ADDRESS_WAIT seconds from the first check
+     that misses it before giving it up.
    - While port_net_keep is on, the port keeps its address as long as
      any card is up. This holds even if a better address appears or the
      original card goes down. Other machines can find this one by the
      source of its datagrams. With no card up, the port waits
-     PORT_NET_ADDRESS_WAIT_KEPT seconds. This lets the game's own time
-     limits decide whether a brief cable disconnection or a change of
-     wireless access point ends the game.
+     PORT_NET_ADDRESS_WAIT_KEPT seconds. The game itself gives up a silent
+     machine after 22, so a cable disconnection or a change of wireless
+     access point that is over before that does not end the game. The wait
+     ends just before the 22 seconds do: only a link that goes down makes the
+     game tell its player that the network is gone.
      The game keeps port_net_keep on while it has a session key
      registered, from the time it creates or joins a System Link lobby
      until it returns to the main menu.
@@ -257,7 +259,7 @@ unsigned int PORT_NET_CALL port_net_milliseconds(void);
    it. So only the game's poll calls it (XNetGetEthernetLinkStatus). Every
    other caller asks port_net_title. */
 #define PORT_NET_ADDRESS_WAIT 3
-#define PORT_NET_ADDRESS_WAIT_KEPT 10
+#define PORT_NET_ADDRESS_WAIT_KEPT 21
 void PORT_NET_CALL port_net_keep(int on);
 int PORT_NET_CALL port_net_title(unsigned char *address, unsigned int *base);
 int PORT_NET_CALL port_net_link(void);

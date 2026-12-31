@@ -26,6 +26,22 @@ model and identifier. Two pads that look alike to the
 runtime can trade places. Windows knows an Xbox pad only by its slot in the gamepad library. If several go away,
 the first one back may get the lowest free slot. Windows knows other pads by device path or by model and number.
 
+**One pad on two links.** When a player plugs in a pad that is already playing over Bluetooth, the cable
+takes over on its first report of the controls. The same rule applies in the other direction. The newer
+link keeps the port even if the older one keeps reporting. Only the link in play supplies controls and
+gets rumble. The other stays open. When it takes over again, the port keeps its player and any presses
+waiting for the game.
+
+Linux matches the maker, model and nonzero number from `EVIOCGUNIQ` across USB and Bluetooth. On Windows
+the pad's model and Bluetooth address identify it. A link may report only changes, so two quiet seconds
+alone leave the port in place. A report on the other link after that silence can take it back. Some makers
+give all their pads one number, so two pads on cables are always two players.
+Bluetooth gives twelve hexadecimal digits in the HID serial number. On a cable a DualSense gives the
+address in feature report `0x09`, a DualShock 4 in `0x12` and a Switch Pro Controller in its reply to
+device information request `0x02`. A failed read or a number of all zeros leaves the links separate.
+If the last working link goes before Windows gets controls from its replacement, the game sees a
+disconnect. The new link tries the remembered port when it reports.
+
 On Android a pad with the same descriptor gets its old port back if free, and a new pad takes the lowest free
 port, even port 1 where the touch controls play. After a minute without any pads, the first pad used plays for
 player one, whichever port it had before.
@@ -114,6 +130,9 @@ The table shows how the runtime scales the controls before that reach and that p
 The runtime sends the two motor speeds when they change. On Linux the device must be writable and support
 `FF_RUMBLE`. The left motor is the strong one. The runtime refreshes the effect every 30 seconds and the kernel
 removes it when the device closes. On Windows the runtime uses the gamepad library or the pad's own reports.
+After three consecutive failed motor writes to a Windows pad read by its own reports, the runtime waits
+three seconds before trying again. If the last accepted speed was nonzero and the game wants a stop,
+the next write tries the stop immediately. A write that fails after Windows took it counts too.
 The runtime asks the motors to stop at `exit`. So do the Windows crash and time limit handlers.
 
 ## A quick tap between two reads
@@ -146,12 +165,18 @@ buttons. The [test](../linux/input_pressure_test.c) also tries changes, reads an
 orders. It compares two pads, one of which already reports light pressure as zero.
 
 On 64-bit Linux set `JAVA_HOME` to the JDK 21 used for the Android tests and run
-`python3 -B port/runtime/input_test_search.py`. No phone, pad or display is needed.
+`python3 -B port/runtime/input_test_search.py`. No phone, pad or display is needed. The app's own tests
+([run.sh](../../android/app/test/run.sh)) run it at their end.
 [InputSearch.java](../../android/app/test/InputSearch.java) lists the steps and what the player expects.
 [input_test_sources.h](../input_test_sources.h) feeds events, samples and reports to the drivers and reads
 the results through the game's input calls. The shared case interleaves mouse clicks with a pad's trigger and Start.
 
-The search tries shorter orders first, skipping states already reached. It tries six steps and finishes with
+[The two-link tests](../linux/gamepad_links_test.h) supply the kernel and HID answers for made-up pads.
+The search opens, closes and rediscovers links, presses and releases Start and a trigger, repeats reports
+and lets a link fall silent. It checks the player, the controls and the motors after each step. A separate
+search tries up to eight changes of motor speed, delays and refusals.
+
+The searches try shorter orders first, skipping states already reached. The sampling test tries six steps and finishes with
 two reads in the same picture. For arrivals and departures it tries seven steps and checks who can press Start.
 The first failure of each rule gives the shortest order to try again. The run also prints where sampling a pad
 or holding a touch press gives a different result from one read per tap. Add `--strict` to count those as failures too.
@@ -225,10 +250,9 @@ drives the motors, `gamepad_reports_halves.c` joins two halves and `gamepad_repo
 No real pad was tried on Windows. A pad needs a readable report before it can take a port. At startup it waits
 up to five seconds for each earlier device in the system's list to start.
 During play the runtime sends reports without waiting for them to finish. At shutdown it waits up to 100 ms for each of
-the last reports. After three refusals in a row the motors are left alone until the pad wakes or is connected again. A
-pad sending steady reports (Nintendo's full reports or a PlayStation pad's long ones) leaves its port after two silent
-seconds even if the runtime cannot write to it. A Nintendo pad that wakes with short reports is asked for its measures
-and full reports again.
+the last reports. A link sending steady reports leaves its port after two silent seconds even if the runtime
+cannot write to it. These are Nintendo's full reports and a PlayStation pad's long ones. A Nintendo pad that
+wakes with short reports is asked for its measures and full reports again.
 
 - **PlayStation.** A wireless pad changes to a longer form with the first motor report from any program, and is read
   in both. The game sends none before its first rumble, and repeats held speeds every two seconds. The PlayStation 4

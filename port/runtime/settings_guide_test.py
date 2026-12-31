@@ -114,6 +114,14 @@ class FolderGuide(unittest.TestCase):
         self.assertTrue(self.guide.is_file())
         self.assertEqual(part.read_bytes(), b"unfinished")
 
+    def test_update_too_big_to_read(self):
+        old = b"HALO2_PORT_LOG_MB = 3\n# (the game's own mark, for a newer version: list 00000001)\n"
+        self.settings.write_bytes(old.ljust(1024 * 1024, b"#"))
+        result = subprocess.run([self.folder / "pc"], cwd=self.root, capture_output=True, check=True,
+                                env={"HALO2_PORT_ROOT": str(self.root)})
+        self.assertIn(b"could not be added", result.stderr)
+        self.assertEqual(self.settings.read_bytes(), old.ljust(1024 * 1024, b"#"))
+
     def test_no_room(self):
         self.settings.write_text("# Keep my settings\n")
         self.guide.write_bytes(marked_guide())

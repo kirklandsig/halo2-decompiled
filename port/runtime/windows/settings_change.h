@@ -46,8 +46,8 @@ struct port_setting_change
 };
 
 /* Makes the changes in the file at PATH. It reads the file anew, so what the player has changed there by hand in the
-   meantime stays. The new file is written beside the old one, as PATH.part, and takes its place when it is whole and on
-   the disk. Returns 0, also where nothing had to change; else errno's number, and the file is as it was. EINVAL: a
+   meantime stays. It flushes a separate copy, checks the original again before renaming and retries once if the
+   original changed. Returns 0 on success or when nothing changed. On failure it returns an error number. EINVAL means a
    change that port_settings_takes refuses, or a file that cannot be kept byte for byte or would become longer than
    the game reads.
 

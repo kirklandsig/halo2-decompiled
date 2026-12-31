@@ -2,8 +2,8 @@
    Nintendo's Joy-Con are. The kernel shows each half as a device of its own:
    the left one with a stick and the direction pad, the right one with a stick
    and the four buttons. The game needs both sticks, so the two play as one
-   gamepad in one port. A half alone waits, in no port, unless the player
-   supplies a mapping for it.
+   gamepad in one port. A half alone waits, in no port, unless there is a
+   mapping for it or a program made the device.
 
    New halves pair in the order of their entries. The backend remembers
    up to eight pairs, dropping the oldest when it needs room. It prefers

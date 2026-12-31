@@ -443,8 +443,17 @@ def interrupted_run(link, run, after):
 
 
 # a signal from outside (port/link/time_limit.c's handler): the game's main registers an exit-time function, says it is ready
-# and spins; with PORT_TEST_EXIT_WAIT set the exit-time function then waits so many seconds
+# and spins; with PORT_TEST_EXIT_WAIT set the exit-time function then waits so many seconds. The program has a stand-in for
+# the window's port_window_others_told: with PORT_TEST_OTHERS it says at so many looks that other machines are not told yet
 SIGNALEND_SOURCE = EXIT_WAIT + r"""
+extern "C" int __cdecl port_window_others_told(void) __asm__("port_window_others_told");
+extern "C" int __cdecl port_window_others_told(void)
+{
+	static int looks;
+	if (!looks++ && getenv("PORT_TEST_OTHERS"))
+		write(2, "port test: others wait\n", 23);
+	return !getenv("PORT_TEST_OTHERS") || looks > atoi(getenv("PORT_TEST_OTHERS"));
+}
 static void __cdecl port_test_later(void)
 {
 	write(2, "port test: later ran\n", 21);
@@ -527,8 +536,9 @@ def signal_end_run(image, cwd, err_path, sends, ignore_interrupt=False, env=None
 # Expect the exit status, the signal number the exit thread reports (None for no report),
 # whether the time limit line appears and whether the exit function runs.
 # ignored starts the program with Ctrl+C ignored as in link.py. settings supplies its environment.
-SignalEnd = collections.namedtuple("SignalEnd", "what program sends status named_signal limit_line later ignored settings",
-                                   defaults=(False, None))
+# told gives the shortest and longest time, in seconds, that the end may take when other machines are told first.
+SignalEnd = collections.namedtuple("SignalEnd", "what program sends status named_signal limit_line later ignored settings told",
+                                   defaults=(False, None, None))
 
 
 def signal_ends(limit_status):
@@ -551,6 +561,12 @@ def signal_ends(limit_status):
                   limit_status, None, limit_line=True, later=True, ignored=True),
         SignalEnd("a second Ctrl+C while the exit-time function waits", "end", [(INT, None), (INT, "port test: later waits")],
                   -INT, INT, limit_line=False, later=True, settings={"PORT_TEST_EXIT_WAIT": "30"}),
+        SignalEnd("a hang-up in a session: the others are told first", "end", [(HUP, None)], -HUP, HUP, limit_line=False,
+                  later=True, settings={"PORT_TEST_OTHERS": "50"}, told=(0.9, 3)),
+        SignalEnd("a termination request in a game that shows no frames", "end", [(TERM, None)], limit_status, None,
+                  limit_line=True, later=True, settings={"PORT_TEST_OTHERS": "100000"}, told=(4.9, 9)),
+        SignalEnd("a second Ctrl+C while the others are told", "end", [(INT, None), (INT, "port test: others wait")],
+                  -INT, None, limit_line=False, later=False, settings={"PORT_TEST_OTHERS": "100000"}, told=(0, 3)),
         SignalEnd("Ctrl+C without time_limit.c", "control", [(INT, None)], -INT, None, limit_line=False, later=False))
 
 
@@ -566,6 +582,8 @@ def signal_end_fault(link, end, status, errors, took, held):
             "the static destructor)" % (got, want)
     if end.ignored and not held:
         return "the run ended at the ignored interrupt"
+    if end.told and not end.told[0] <= took <= end.told[1]:
+        return "the end took %.1f s, expected %s to %s" % ((took,) + end.told)
     hung_up = signal.SIGHUP in [number for number, _ in end.sends]
     if len(end.sends) == 2 and not end.ignored and not hung_up and ("later done" in errors or took > 10):
         return "the second signal waited for the exit-time function (%.1f s)" % took

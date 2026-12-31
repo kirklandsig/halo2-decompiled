@@ -200,7 +200,7 @@ EXPORT void av_frame_free(struct sound **s)
 /* Special blocks for the lead-in tests. A mark is a single nonzero
    sample at the very end of the right channel. The long block crosses
    both frame boundaries in one call. */
-enum { silence = 100, half_silent, half_marked, three_frames, faint };
+enum { silence = 100, half_silent, half_marked, three_frames, faint, failed_output };
 
 EXPORT int avcodec_receive_frame(struct context *c, struct sound *s)
 {
@@ -212,6 +212,10 @@ EXPORT int avcodec_receive_frame(struct context *c, struct sound *s)
     }
     if (c->ready < 0)
         return no_sound_yet;
+    if (c->ready == failed_output) {
+        c->ready = -1;
+        return wrong_form;
+    }
     s->kind = kind ? atoi(kind) : format_float_planar;
     unsigned pairs = block_pairs;
     if (c->ready == half_silent || c->ready == half_marked)

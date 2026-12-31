@@ -454,7 +454,8 @@ static bool fake_switch_valid_order(const fake_switch_pad &pad, unsigned char or
 	switch (order)
 	{
 	case FAKE_DEVICE_INFO:
-		return what == 0 && &pad >= port_fake_switch_pads + FAKE_GRIP_SIDE;
+		return what == 0 && ((!pad.wireless && &pad < port_fake_switch_pads + FAKE_HALF_LEFT) ||
+			&pad >= port_fake_switch_pads + FAKE_GRIP_SIDE);
 	case FAKE_ENABLE_MOTORS:
 		return what == 1;
 	case FAKE_SET_LAMPS:
@@ -467,9 +468,8 @@ static bool fake_switch_valid_order(const fake_switch_pad &pad, unsigned char or
 }
 
 /* Checks an order and its argument and simulates the pad's response.
-   Only the charging grip needs the request for device information.
-   Its reply starts with two bytes of version and then the half's type.
-   The backend reads only the type.
+   The grip reports its half's type. A wired Pro pad gives its address
+   in the next six bytes after the type and the following byte.
    Returns whether the order is valid even if the pad ignores or rejects it. */
 static bool fake_switch_order(fake_switch_pad &pad, unsigned char order, unsigned char what)
 {
@@ -863,6 +863,9 @@ unsigned char __stdcall port_fake_describe(void *file, void **preparsed_data)
 		FAKE_PREPARSED + ((unsigned long)file - FAKE_OPEN));
 	return 1;
 }
+
+/* HidD_GetSerialNumberString and HidD_GetFeature: these pads do not tell their number */
+unsigned char __stdcall port_fake_number(void *, void *, unsigned long) { return 0; }
 
 /* HidD_FreePreparsedData: the description given back */
 unsigned char __stdcall port_fake_forget(void *) { return 1; }

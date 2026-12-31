@@ -20,6 +20,8 @@
    it (nanoseconds) */
 #define PORT_EVDEV_COPY_AFTER 150000000ull
 #define PORT_EVDEV_COPY_BEFORE 40000000ull
+/* so long says the link that plays nothing before the gamepad's other link may take over (milliseconds) */
+#define PORT_EVDEV_LINK_QUIET_MS 2000
 /* A program's pad that plays is found to be a copy after so many presses in a row
    that a real pad shares, at distances that differ by no more than the spread
    (nanoseconds) */
@@ -180,6 +182,15 @@ void port_evdev_look(struct port_evdev_pad *pad)
 	uint64_t when = pad->when;
 	struct port_evdev_pad *other;
 	pad->down = down;
+	pad->heard = port_monotonic_ms();
+	/* one gamepad on two links: the newer one plays, or the older once the newer has been quiet for a while */
+	if (pad->port < 0 && !pad->is_virtual && !pad->half && (other = port_evdev_link(&pad->who)) && other->port >= 0)
+	{
+		if (pad->arrival < other->arrival && pad->heard - other->heard < PORT_EVDEV_LINK_QUIET_MS)
+			return;
+		pad->port = other->port;
+		other->port = -1;
+	}
 	if (fresh && port_evdev_lone_half(pad))
 		port_evdev_half_pressed(pad);
 	if (!fresh || port_evdev_lone_half(pad))
