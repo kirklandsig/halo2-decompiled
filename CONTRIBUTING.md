@@ -204,11 +204,15 @@ so your authorship stays in the history.
 
 By contributing you agree that your contribution is licensed under the GNU
 General Public License, version 3 or (at your option) any later version
-(GPL-3.0-or-later), like the rest of the repository, with the same additional
-permission under section 7 for the Xbox Development Kit's libraries (see
-[LICENSE](LICENSE) and the
-[README](README.md#additional-permission-for-the-xbox-development-kit)).
-Contributions merged before the change on 2026-10-27 were made under CC0 1.0.
+(GPL-3.0-or-later), like the rest of the repository, with two additional
+permissions under section 7: for the [Xbox Development Kit's
+libraries](README.md#additional-permission-for-the-xbox-development-kit) and for
+the libraries of [other development
+kits](README.md#additional-permission-for-other-development-kits) (see also
+[LICENSE](LICENSE)). Contributions merged before the change on 2026-10-27 were
+made under CC0 1.0. Those merged from then until 2026-12-31 have the second
+permission only if their author agreed to it in
+[#2591](https://github.com/kirklandsig/halo2-decompiled/issues/2591).
 The GPL covers only material you have the right to license. It does not cover
 Halo 2's code, content or trademarks, which belong to their owners (see
 [LEGAL.md](LEGAL.md#licence-scope)).
