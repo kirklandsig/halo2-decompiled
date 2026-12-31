@@ -2,10 +2,8 @@
 
 ## Building on Linux
 
-From the folder that contains `port`, run `python3 port/link.py --check-tools --game-opt 2`.
-For a [Windows build](../README.md#on-windows-from-the-source), add `--windows`.
-In WSL, use the Ubuntu window for the check and `apt` commands. To play on Linux, you also need
-[the 32-bit libraries](../README.md#on-linux).
+Follow the tool check for [Linux](../README.md#on-linux) or [Windows](../README.md#build-for-windows-on-linux).
+In WSL, use the Ubuntu window for the check and `apt` commands.
 
 | What you see | What to do on Debian or Ubuntu |
 | --- | --- |
@@ -57,7 +55,7 @@ If the game kept running, [start with the symptom and test one step without game
 | a second or more for each picture | look for "graphics: Vulkan backend" in the log. Both "off" and "on (llvmpipe" mean the processor draws. Run the PC check to see whether a 32-bit program can use the card's Vulkan driver |
 | the game slows down after a while | Look for "pictures a second" in the [log](../graphics/docs/slow_frames.md). Note how far into the run the rate fell and where the time went. A steady slowdown can escape the check for a single slow frame. |
 | the picture is jerky everywhere, on a PC whose graphics chip is part of the processor | the chip may be too slow for the exact way of drawing. `HALO2_PORT_VULKAN_LIGHT = 1` in `settings.txt` draws nearly the same picture with a small part of the work |
-| the picture is jerky everywhere, on a phone | on the app's page Settings, set **How the game draws** to **Faster** ([more](../android/docs/playing.md#how-the-game-draws)). **Automatic** chooses **Faster** on Qualcomm chips and chips that work on fewer than 64 pixels at once or don't say. If play is still jerky, try [the slow phone settings](../android/docs/playing.md#what-to-try-on-a-slow-phone) and share a report |
+| the picture is jerky everywhere, on a phone | choose **Faster** under [How the game draws](../android/docs/playing.md#how-the-game-draws). If play is still jerky, try [the slow phone settings](../android/docs/playing.md#what-to-try-on-a-slow-phone) and share a report |
 | the game says that the disc is dirty or damaged, that you failed to load the map, or that there are too many profiles | Check "port runtime: drives:" for a full disk, an unwritable folder or a missing drive. Retry when the drive is back. If the [map check](../link/data_given_up.c) reports a checksum mismatch, replace the damaged map or make a fresh image from your disc. In system link also check that everyone has the [map pack](map_packs.md) |
 | the game has run out of blocks and offers the dashboard | the game cannot make a save in `u`. The disk may be full or the game may already have as many saves as it can list. The first choice ends the game and a message says what to do. The other lets you go on. Do not count on a new save |
 | after a death the level begins again, not at its last checkpoint | the game could not open or write its checkpoint files. Check the log for a full disk, a folder the game cannot write to or a file another program holds. Leaving a solo campaign level still saves where you are if `u` can be written; then put the fault right and restart the game |
@@ -76,9 +74,9 @@ If the game kept running, [start with the symptom and test one step without game
 | a new setting is missing from the file | Look at the end. The game adds new names to files it marked in an earlier version. For a file you wrote yourself, [add the line by hand](settings.md#how-a-setting-is-read) |
 | the game is gone | the log says why, in words: its last line, or the one with "the game crashed" or "the program crashed". Where Linux ended it, mostly for want of memory, a message or `check-pc.sh` says so. Send `report.txt`, not the log itself: that has names of your folders in it |
 
-In a player's build look for `log.txt` beside the program on Windows or with the saves on Linux.
-A game started in a terminal says its lines there too. With `demo.py` look for the path to `run.log`
-in the terminal after the game. Among the first lines are the build's name and the settings of that start.
+For `log.txt` and the previous game's log see [After a game](../link/docs/player_folder.md#after-a-game).
+With `demo.py` look for the path to `run.log` in the terminal after the game.
+Among the first lines are the build's name and the settings of that start.
 These are the game's exit statuses. On Windows the program that starts the game reports the result
 in words. Its own status is 0 for a normal end, 1 when it reports a failure, or 2 if `play.cmd`
 belongs to another build.

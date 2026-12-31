@@ -165,6 +165,12 @@ Each front channel gets the center and its own rear channel at 181/256 of
 their level and the low frequency channel at half level. PulseAudio and
 the Mac's sound do their own mixing.
 
+If you plug headphones in during six-speaker play, the mixer still uses
+the [six-speaker ear filters](mixing.md#placed-sounds). When the port folds
+the six channels into two, a sound directly behind you beyond half a meter
+has the tone of one ahead and plays about 3 dB quieter. Restart with the
+headphones selected for stereo placement.
+
 The order in a frame is front left, front right, center, low frequency, rear left,
 rear right; an output puts it into the system's order. The low frequency channel
 gets the whole band, and a receiver keeps what it plays of it.

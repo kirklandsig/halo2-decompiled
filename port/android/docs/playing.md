@@ -1,6 +1,7 @@
 # Playing on a phone
 
 You need Android 11 or later on a 64-bit ARM device, a Vulkan driver and your own copy of the game.
+Allow 2 GiB for working maps and saves, plus about 4.5 GB if you copy the files.
 Install the APK from [Play it](../../../README.md#play-it). Then give it your copy of the game: the image of your
 disc, or the disc's files. After that come [map packs](#add-map-packs), [playing](#play), [settings](#settings) and
 [the report](#share-a-report) that you can send when something goes wrong.
@@ -13,7 +14,7 @@ disc, or the disc's files. After that come [map packs](#add-map-packs), [playing
 3. The page says whether the image is whole and whether it has the films. Then tap **Play**.
 
 The game plays straight from the image, even if you copied the disc's files into the app earlier. Leave the image
-where it is. Working maps and saves need another 2 GiB. If you move or delete the image, the app says so and uses
+where it is. If you move or delete the image, the app says so and uses
 the earlier copy if it is still there. Otherwise choose the image again.
 
 The app needs to keep access to the image and read its parts in any order. If your cloud service won't allow this,
@@ -24,7 +25,7 @@ the image probably has a short black film in that film's place, as some that wer
 ([Share a report](#share-a-report)) says how long each film is that the game opened.
 
 **Copy the files out of the disc image** makes a copy instead, for example when the image is on a slow card. It takes
-about 4.5 GB and some minutes. You can tap **Stop copying** and later **Continue copying**. Once the app says
+a few minutes. You can tap **Stop copying** and later **Continue copying**. Once the app says
 your copy is ready, you can delete the image.
 
 ## Put the files on the phone
@@ -35,7 +36,6 @@ Without an image, choose one way to put the disc's files on the phone.
   the folder containing `default.xbe`, the whole `maps` folder including
   `fonts`, and optionally `bink` for the films. Use unpacked local files.
   The picker has to provide file sizes and allow continued read access.
-  Allow about 4.5 GB for the copy and another 2 GiB for working maps and saves.
   The app checks names and sizes, then shows how much is left to copy.
   The screen stays on. **Stop copying** or leaving the app keeps every file
   that is finished. Keep the source files in place and unchanged. Tap
@@ -62,10 +62,7 @@ Two buttons on the first page change the copy that the app has:
 
 ## Add map packs
 
-The game reads downloaded map packs by itself. They have to be your own and
-are never part of this project. Put each pack into a folder of its own, with
-all its files, and all of them into one folder `content`. [What a pack
-holds](../../docs/map_packs.md).
+Put [your own packs](../../docs/map_packs.md#map-packs) in a folder called `content`, each in a folder of its own.
 
 * If `content` lies beside `maps` when you choose the game folder, the app
   copies the packs with the game's files. They take the place of all packs
@@ -79,9 +76,7 @@ holds](../../docs/map_packs.md).
   `Android/data/io.github.kirklandsig.halo2port/files/game/`.
   If you play from an image, there need be no `maps` folder there.
 
-A pack may lie up to four folders deep, as in the game on a PC. The app
-copies each pack's own files and nothing else. The first page shows how
-many packs it found and lists the problems it recognized.
+The app copies each pack's own files. The first page shows how many it found and any problems.
 
 | The first page says | What to do |
 | --- | --- |
@@ -89,11 +84,8 @@ many packs it found and lists the problems it recognized.
 | the pack lies too many folders deep | move its folder straight into `content` |
 | the folder has maps but no `patch.lvl`, or a pack has no map | copy the whole pack. It needs a `.map` file and either `patch.lvl` or `patch_v3.lvl` |
 
-Start a custom game to see the maps. Some stay hidden until your profile has
-finished the last campaign level. A map made for a later version may appear
-but fail to start. After the game the first page says which packs the game
-could not use whole, why, and whether copying the pack again can help. See [Map packs](../../docs/map_packs.md) for other
-causes.
+Start a custom game to see the maps. After play the first page says which packs failed and whether
+copying them again can help. Check for [hidden maps and different versions](../../docs/map_packs.md#if-a-map-is-missing-or-a-match-will-not-start).
 
 If a map is still missing or does not start, tap **Share report**. The
 report identifies packs by number and leaves out folder and map names.
@@ -182,10 +174,10 @@ You need neither an internet connection nor an online account.
 
 **A phone and a PC**
 
-Nobody has tried a phone and a PC in one match yet. To try it, use builds
-from the same revision. Connect the PC to the same Wi-Fi or by cable to
+Nobody has tried this yet. Windows and Android number builds separately. Match the source
+revision. Connect the PC to the same Wi-Fi or by cable to
 the same router. Follow step 2 on the phone. On the PC allow the game on
-your private network and check [the firewall](../../online/docs/playing_together.md).
+your private network and check [the firewall](../../online/docs/playing_together.md#3-check-the-firewall).
 Then follow steps 3 and 4 on both. **Enter** on the PC acts as **A**.
 
 **If the list stays empty**, check that both devices have a Wi-Fi or home
@@ -243,16 +235,16 @@ The game can work out its colors in two ways. Under **How the game draws** on th
 | Faster | the graphics chip mixes the colors itself. Some may be a hair lighter or darker than on the console, which is hard to see |
 | Exact | every dot is worked out as the console did it. That is many times the work for the chip. Even a fast phone can slow down in places |
 
-**If the game is jerky everywhere, choose Faster.** The game cannot find out how fast a chip is. A slow chip of another
-maker may work on 64 pixels at once as a strong one does, and **Automatic** chooses **Exact** on it. If you want the
-console's colors to the last step and your phone is strong enough, choose **Exact**.
+**If the game is jerky everywhere, choose Faster.** The game cannot tell how fast a chip is.
+Choose **Exact** for the console's colors to the last step if your phone is strong enough.
 
 After a change the first start takes longer again, because the phone prepares the graphics anew for the other way.
 
 ### What to try on a slow phone
 
-On a moto g13, **Second processor core for drawing** and **Simpler models** together bring the game close to
-30 pictures a second. Replay the same stretch alone. Tap [Share report](#share-a-report) after **each run**.
+A tester finished the campaign on a moto g13. With **Second processor core for drawing** and **Simpler models**
+it comes close to 30 pictures a second. A Pixel 11 Pro and a Retroid Pocket 6 hold 30.
+Replay the same stretch alone. Tap [Share report](#share-a-report) after **each run**.
 
 1. Choose **Faster** under **How the game draws**. Play once with all five boxes below clear.
 2. Tick **Second processor core for drawing** first. Try just one box per run.
@@ -430,8 +422,7 @@ which of them were used. Some phones list a part of the phone itself as a
 gamepad, so the line can name one that you do not have. The app leaves out
 names containing an apostrophe or `@`. Check the other names before sharing.
 After a start without room for the game it lists the ranges in use below
-4 GB. File names of yours are left out. Please send the whole text: some
-programs cut a long one. Nothing is sent automatically.
+4 GB. File names of yours are left out. Please send the whole text. Some programs cut a long one.
 
 The app collects no analytics and sends no report on its own. Alongside
 vibration for gamepads, it declares Android's Internet and Wi-Fi multicast

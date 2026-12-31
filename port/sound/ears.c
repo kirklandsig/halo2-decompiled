@@ -1,6 +1,6 @@
-/* The game's light four-channel processing. One call per pair of
-   speakers, with the rear pair facing the other way. Both ears get
-   the sound. Its arrival time and tone tell them where it came from.
+/* The game's light four-channel processing. Both ears get the sound.
+   Its arrival time and tone tell them where it came from. On six
+   speakers routing.c uses the same filtered sound for both pairs.
    See docs/mixing.md for the measurements and the limits of the model. */
 #include "routing.h"
 #include "lanes.h"

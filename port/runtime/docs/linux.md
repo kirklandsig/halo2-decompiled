@@ -7,8 +7,7 @@ How a player's folder starts the game on Linux, and what the game says there: it
 From the player's folder run `sh play.sh "/path/to/Halo 2.iso"` with the path of your disc image or game folder.
 The game should open in a window. With no argument the program looks for `HALO2_PORT_DRIVE_D` in the environment,
 then in `settings.txt`. If neither gives a path, it looks for a `maps` folder beside `play.sh`, then uses the last
-copy or asks you to choose one. The script sets defaults for the window, graphics and sound. A `drives` folder
-beside the script becomes the default [folder for saves](../../docs/saves.md).
+copy or asks you to choose one. See [where saves go](../../docs/saves.md#where-the-saves-are).
 
 `sh play.sh --menu` adds an entry under Games and exits. It prints where to find the entry. Starting the game
 after moving its folder repairs an entry whose old file has gone. Starting the program directly runs a readable
@@ -50,13 +49,11 @@ message can outlast the game.
 
 The log is what the program writes to the standard error. `player.c` decides where it goes. Where nobody reads the
 standard error (the null device, the system's own log, the file in which older desktops collect every program's lines),
-the lines go to `log.txt` in the folder of the saves. The log of the game before is in `log-before.txt`, and a second
-copy that is refused writes `log-second.txt`. A terminal, a pipe or any
-other file has a reader and is left alone. If the reader goes away, the game continues.
-The `play.sh` made by `port/link/player_folder.py` also saves terminal output and links the last two logs beside
-itself. The test folder made by `linux/folder.py` lacks this step. `HALO2_PORT_LOG=0` turns off both ways of
-keeping a log. If the disk with `z:` or `n:` goes away, the runtime resumes its own log at the end of the file
-when the disk returns.
+the lines go to [the player's log](../../link/docs/player_folder.md#after-a-game).
+A second copy that is refused writes `log-second.txt`. A terminal, pipe or other file has a reader
+and is left alone. If the reader goes away, the game continues.
+The test folder made by `linux/folder.py` lacks the player's copy of terminal output and log links.
+If the disk with `z:` or `n:` goes away, the runtime resumes its log at the end of the file when the disk returns.
 
 On Linux and Windows an early log line lists the settings used at startup. It marks those from `settings.txt`
 with `(settings.txt)`. For values the log leaves out, such as paths and network addresses, it prints `(given)`

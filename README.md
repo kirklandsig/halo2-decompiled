@@ -95,7 +95,7 @@ own copy of the game. What stands here is what they said themselves on
 | [Halo: Dreamcast Evolved](https://github.com/JiltedValkyrie/dc-halo) by [JiltedValkyrie](https://github.com/JiltedValkyrie) | Halo: Combat Evolved on the Sega Dreamcast, with arenas and vehicles from Halo 2. **Halo 2 itself is announced as the next port** | the source and the tools, to work out how its parts from Halo 2 behave |
 | [Halo 2 Enhanced for the Mac](https://github.com/Scarlet-Noble/halo2-enhanced) by [Scarlet-Noble](https://github.com/Scarlet-Noble) | More than the console could do, on Macs with Apple Silicon: up to 2160 lines, 60 pictures a second or more. For the original game on a Mac there are [Scarlet-Noble's other builds](https://github.com/Scarlet-Noble/halo2-decompiled/releases) | the whole source and port |
 | [Halo 2 Classic](https://github.com/Fortune090/Halo-2-Classic) by [Fortune090](https://github.com/Fortune090) | The game as a native Windows program with settings of its own, also in version 1.5 | the source, since November |
-| [Halo 2 in 64 bits](https://github.com/summers-aaron/halo-2/tree/64bit) by [summers-aaron](https://github.com/summers-aaron) | A native 64-bit version for Linux. If you like, it draws in 4K, smooths the motion between the game's pictures and takes the mouse directly | the whole source and port |
+| [Halo 2 in 64 bits](https://github.com/summers-aaron/halo-2) by [summers-aaron](https://github.com/summers-aaron) | A native 64-bit version for Linux. Its branch was taken down on 31 December 2026; this row gets the link again when it is back. If you like, it draws in 4K, smooths the motion between the game's pictures and takes the mouse directly | the whole source and port |
 | [Halo 2 on the Quest 3](https://github.com/andrewnakas/quest-3-halo-2) by [andrewnakas](https://github.com/andrewnakas) | The game in virtual reality: a picture for each eye, and you aim with your hands. An experiment, without a download so far | the whole source |
 | [h2nx](https://github.com/dukeflywalker/h2nx) by [dukeflywalker](https://github.com/dukeflywalker) | Halo 2 on a Nintendo Switch: a program translates the game's machine code | an understanding of the game's code. None of it is in there |
 | [Halo 2 on H700 handhelds](https://github.com/kirklandsig/halo-2-anbernic-h700) by [kirklandsig](https://github.com/kirklandsig) | The game on an Anbernic handheld with a very small graphics chip. In testing, without a download so far | the whole source |
@@ -276,7 +276,7 @@ Matching is done. What goes on is making it all easy to read, and the port:
 | | Where it stands |
 | --- | --- |
 | The game's source, easy to read | Review and corrections are complete for 3,751 of 3,762 files. The [marks table](docs/TRACKER.md#how-a-file-is-marked) covers 3,751 files. Of those, 3,374 (90%) earned full marks from the first reader. The average was 4.81 out of 5. |
-| The port's code, easy to read | Review and corrections are complete for 2,140 of 2,144 files: two strict readers went through each, and every remark that holds is mended. The other four wait for the contributor who looks after that part. The [tracker](docs/TRACKER.md#how-a-file-is-marked) also has the marks from before the corrections. |
+| The port's code, easy to read | Review and corrections are complete for 2,141 of 2,145 files: two strict readers went through each, and every remark that holds is mended. The other four wait for the contributor who looks after that part. The [tracker](docs/TRACKER.md#how-a-file-is-marked) also has the marks from before the corrections. |
 | The port, playable | The campaign has been played to its end on Windows and on Android. Split screen and map packs work on Windows, Linux, Android and the Mac. System link works on Windows and Linux, and between two copies on one Mac. On Android it is in too, off at the start, and waits for its first two real phones. [What works where](docs/TRACKER.md#the-port) |
 
 **Full marks is a high bar:** a strict reader who has never seen the project
@@ -370,8 +370,8 @@ So the work runs in stages:
    way in. [Guides and notes by subject](docs/README.md) link game behaviour
    to the source. [docs/RENAMES.tsv](docs/RENAMES.tsv) has the old names. The
    fields of the game's records have names, too, where the code shows what they
-   hold. Two strict readers have gone through 3,751 of the 3,762 files, and what
-   they found is mended; [the tracker](docs/TRACKER.md) has the numbers. None of
+   hold. Two strict readers have gone through nearly every file, and what they found
+   is mended; [the tracker](docs/TRACKER.md#at-a-glance) has the numbers. None of
    this changes a byte of the build.
 5. **The physics library (done).** It was decompiled the same way, and all
    1,436 of its functions match. It was a prebuilt library compiled without
@@ -477,7 +477,7 @@ who don't.
 | --- | --- | --- |
 | Matching | done: every function of the game and of the physics library, and the library code [in its own project](https://github.com/andrewnakas/halo2-xbox-libs) | nothing |
 | Readable source | 3,751 of 3,762 files [are finished](docs/TRACKER.md#when-a-file-is-finished) | fresh eyes: whatever still stops you. [The first reader's list](docs/tracker/open_files.tsv) shows where to look first |
-| Readable port | 2,140 of 2,144 files [are finished](docs/TRACKER.md#when-a-file-is-finished) | the same, and new code as it comes in |
+| Readable port | 2,141 of 2,145 files [are finished](docs/TRACKER.md#when-a-file-is-finished) | the same, and new code as it comes in |
 | The port itself | playable on four systems | system link on Android between real phones, and on two Macs; slow phones; untried hardware; a comparison with a real console |
 | The whole-game build | links and is measured | [5 functions and one starting value](docs/RECOMPILING.md#what-is-needed-now) |
 

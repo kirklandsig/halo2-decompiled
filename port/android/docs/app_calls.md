@@ -1,13 +1,12 @@
 # The app's calls
 
 What an app has to keep to when it loads the game's library, `libgame.so`, and steers it: for work on this app's Java
-and its bridge, or on an app of your own around the library. [app.h](../../compat/not_x86/app.h) declares the calls.
-Seven are the same on every system: `port_start`, `port_status`, `port_pause`, `port_resume`, `port_close`,
-`port_stop` and `port_last`. Android has five more: `port_window`, `port_pad`, `port_rumble`, `port_film` and
-`port_tilt`. A sixth Android call, `port_surface_times` in [screen.h](../host/screen.h), reads the
-window's running totals in nanoseconds, and how many pictures each thread finished on a fast core, without
-taking the window lock. The bridge subtracts the totals at launch when it writes [the report](playing.md).
-Replacing the surface leaves the totals intact.
+and its bridge, or on an app of your own. [app.h](../../compat/not_x86/app.h) declares `port_start`, `port_status`,
+`port_pause`, `port_resume`, `port_close`, `port_stop` and `port_last` on all systems. On Android it adds
+`port_window`, `port_pad`, `port_rumble`, `port_film` and `port_tilt`. The Android call
+`port_surface_times` in [screen.h](../host/screen.h) reads the window's running totals in nanoseconds
+and each thread's count of pictures on a fast core without taking the window lock. The bridge subtracts the totals at launch when it writes
+[the report](playing.md#share-a-report). Replacing the surface leaves the totals intact.
 [A library loaded by a running app](../../compat/not_x86/docs/app_library.md) says how the library is made and where
 the game finds its memory.
 
@@ -279,8 +278,7 @@ its own ([device.h](../../graphics/vulkan/device.h)), so a limit that the report
 - The layout of its descriptors keeps two places for reading the color and the depth in the order in which pixels are
   drawn. It reads them so only when the driver has the feature and allows that use of the images.
 - Depth is 24 bits with a stencil, or floating point with a stencil when the driver lacks that. [The lighter
-  way](../../graphics/docs/shaders.md#the-lighter-way) tries floating point first. A phone gets that way by itself when its
-  chip is one of Qualcomm's, works on fewer than 64 pixels at once or does not say.
+  way](../../graphics/docs/shaders.md#the-lighter-way) tries floating point first. See [how the game chooses](../../graphics/docs/shaders.md#which-way-is-taken).
 - It uses robust buffer access where there is one. It needs coherent mapped buffers, and BGRA targets that can be
   sampled, blended and copied. Without these the processor draws.
 

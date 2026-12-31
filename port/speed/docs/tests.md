@@ -1,19 +1,11 @@
 # The tests of the drawing
 
-After a change to the drawing on the processor, run these from the repository's
-root on Linux. See [The tests](../README.md#the-tests) for the tools you need.
-Neither suite needs the game's files.
+After changing the drawing on the processor, run [both suites](../README.md#the-tests) on Linux.
+Neither needs game files. Keep [the graphics report](../../graphics/docs/tests.md#the-graphics-tests-step-by-step)
+before the next run replaces it.
 
-    python3 port/speed/test.py
-    python3 port/graphics/test.py
-
-The first should end with `0 fail`. The second should exit with status 0.
-Its report is `build/port/graphics/summary.txt`. Look for `NOT RUN` to see
-which tests were left out and why. Keep a copy of the report before the
-next run replaces it.
-
-The graphics suite clears the caller's pixel and raster settings. To pass one through, use
-`--graphics` on the speed suite. For example,
+The graphics tests keep only `HALO2_PORT_VULKAN_DEVICE` and `HALO2_PORT_SECOND_THREAD` from the port's
+settings in the environment. To try another, use `--graphics` on the speed suite. For example,
 
     python3 port/speed/test.py --graphics HALO2_PORT_PIXEL_WIDE=check
 

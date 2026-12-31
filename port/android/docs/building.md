@@ -20,11 +20,8 @@ The second takes the order and names of the objects from the PC build and makes 
     python3 port/link.py --game-opt 2 --port-opt 3 --reuse
     python3 port/compat/not_x86/link_arm.py --arm64 --app --android "$NDK"
 
-The following options are for `link_arm.py`:
-
-- `--pc TAG` takes a PC link that was made with `--tag TAG`.
-- `--keep-game` keeps the game's objects of the last call, for a change in the port's own C files alone. If a file
-  that they were made of has changed, the link refuses them: leave the option out then.
+For `link_arm.py` use `--pc TAG` for a PC link made with `--tag TAG`. For host changes alone see
+[`--keep-game`](../../compat/not_x86/docs/arm64.md#build-and-run-on-linux).
 
 The PC's clang compiles [the game side](../../compat/not_x86/docs/arm64.md#where-the-two-meet). The NDK compiles the host C
 and links both against Bionic. Android reserves register x18, so its objects have a folder of their own.
@@ -75,8 +72,8 @@ The script checks that list against the source tree and asks you to link again i
 or a source file has changed. It builds the JNI bridge
 against that library, checks the native libraries and their imports, packages
 only `arm64-v8a`, aligns for 16 KB pages, signs, verifies and reads the
-manifest back. The app runs from Android 11 on (API 30; its target is 35). Its version name changes with the game's
-library, the app's sources and the decoder files.
+manifest back. The app targets API 35. Its version name changes with the game's library,
+the app's sources and the decoder files.
 
 ## Music and films
 

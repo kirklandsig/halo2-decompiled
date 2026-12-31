@@ -190,17 +190,32 @@ def modulation_cases():
     return {name: stereo(map(round, values)) for name, values in spans.items()}
 
 
+def wall_step(ratio):
+    """Solve for the pole from the power left at 5 kHz, then return one minus the pole."""
+    if ratio == 1:
+        return 7 / 8  # bypassed, but keep the low band ready for a change
+    power = max(.001, ratio) ** 2
+    half_sum = (1 - power * math.cos(2 * math.pi * 5000 / 48000)) / (1 - power)
+    pole = half_sum - math.sqrt(half_sum ** 2 - 1)
+    return 1 - pole
+
+
 def dulled(signal, levels):
-    """Yield the filtered samples of SIGNAL. Each pair in LEVELS gives the gains at low frequencies and at
-    5,000 Hz. Equal gains bypass the low-pass filter but still update its state.
-    In that case split is 7 so that split / (1 + split) gives the open filter step of 7/8 in environment.c."""
-    previous = low = 0
+    """Each pair in LEVELS gives the wall's gains at low frequencies and at 5,000 Hz."""
+    low = 0
     for x, (bass, treble) in zip(signal, levels):
-        part = max(.001, treble / bass)
-        split = 7 if part == 1 else math.tan(math.pi * 5000 / 48000) * part / math.sqrt(1 - part * part)
+        low += wall_step(treble / bass) * (x - low)
+        yield bass * (x if treble == bass else low)
+
+
+def room_highs(signal, ratio):
+    """The room's own input filter applies to both early and late returns."""
+    previous = low = 0
+    split = math.tan(math.pi * 5000 / 48000) * ratio / math.sqrt(1 - ratio * ratio)
+    for x in signal:
         low = (split * (x + previous) + (1 - split) * low) / (1 + split)
         previous = x
-        yield bass * (x if part == 1 else low)
+        yield low
 
 
 def room_input(samples):
@@ -236,7 +251,7 @@ def environment_cases():
     for name, count, base, _, _ in cases:
         signals[name] = stereo([round(base * next(direct)) for _ in range(count)])
     wet = dulled(([12000, 0] * 64)[:127], [(10 ** (-1100 / 2000), 10 ** (-2800 / 2000))] * 127)
-    signals["occluded_wet"] = stereo(map(round, reflections(dulled(wet, [(1, 10 ** (-600 / 2000))] * 127))))
+    signals["occluded_wet"] = stereo(map(round, reflections(room_highs(wet, 10 ** (-600 / 2000)))))
     source = filter_reference([12000] + [0] * 191, 2400, 6)
     direct = dulled(source, [(10 ** ((-602 - 602 / 4) / 2000), 10 ** ((-602 - 249 - 1204 - 602) / 2000))] * 192)
     room = dulled(source, [(10 ** ((-1804 - 602 / 4) / 2000), 10 ** ((-1804 - 1804 - 602) / 2000))] * 192)

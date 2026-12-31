@@ -67,7 +67,7 @@ The port only reads your copy. Allow about 2 GB for working copies of the maps a
 
 These commands are for Ubuntu 24.04 on a 64-bit x86 PC. The game runs as a 32-bit program.
 For other releases or NVIDIA's driver, check [the packages](docs/building.md#the-tools) first.
-Allow [about 2.5 GB](docs/building.md#time-and-room) besides the tools and your copy of the game.
+Check [how much disk space you need](docs/building.md#time-and-room).
 
 Install the build tools.
 
@@ -79,7 +79,7 @@ Get the source. If you already have it, open a terminal in the folder that conta
     git clone https://github.com/kirklandsig/halo2-decompiled.git
     cd halo2-decompiled
 
-For Windows, [continue at `sudo apt install libwine:i386`](#build-for-windows-on-linux).
+For Windows, [continue with the Windows libraries](#build-for-windows-on-linux).
 For Linux, check the tools from the root of the repository.
 
     python3 port/link.py --check-tools --game-opt 2
@@ -108,8 +108,7 @@ Replace `"/path/to/Halo 2.iso"` with the path to your disc image or the folder c
 Keep the quotes if the path has spaces. You can leave [your copy](docs/playing.md#your-copy-of-the-game)
 where it is. For example, if you have `/games/Halo 2/maps`, use `--data "/games/Halo 2"`.
 
-Use the same command each time. It builds what it needs and opens a window. The first build can take a few minutes.
-Press Escape at the title and [create a profile](docs/playing.md#the-title-screen). You should reach the main menu.
+Use the same command each time. Once the window opens, [create a profile](docs/playing.md#the-title-screen).
 If the window never opens, [check the message in the terminal](docs/trouble.md#building-on-linux).
 
 ### On Windows from the source
@@ -137,8 +136,7 @@ Install the 32-bit Windows libraries for the linker and check the tools.
     sudo apt install libwine:i386
     python3 port/link.py --check-tools --windows --game-opt 2
 
-Look for `every tool this link needs is installed`. For `MISSING`, see
-[build errors](docs/trouble.md#building-on-linux). Build from the folder that contains `port`.
+For `MISSING`, see [build errors](docs/trouble.md#building-on-linux). Build from the folder that contains `port`.
 
     python3 port/link/player_folder.py --windows ~/halo2-windows --jobs 4
 
@@ -194,8 +192,7 @@ by their names. Here is how the PC builds answer those calls.
   by Vulkan, or draws them on the processor, with the same result but for a few cards
   ([which](graphics/docs/vulkan.md)) and for some phones ([why](graphics/docs/shaders.md#which-way-is-taken)). The finished
   frame goes to `window/`, which enlarges it.
-- **A sound:** the game says what plays, how loud and where; `sound/` mixes it into 48,000 frames a second for two or
-  six speakers and queues them for the sound card.
+- **A sound** goes from the game to [the mixer](sound/README.md#how-it-works), then to the sound card.
 - **A press:** a real gamepad is read by `runtime/`. The keyboard and the mouse stand for one, so every control works.
 
 | Folder | What it is |
@@ -284,7 +281,7 @@ link command. Replace `FILE` with the path of your C file. The other
 | [Where the saves are](docs/saves.md) | the folders, what to copy, older versions |
 | [Map packs](docs/map_packs.md) | how to add your own, and what the log says of them |
 | [When something fails](docs/trouble.md) | what you see and what it is, exit statuses, virus scanners |
-| [The tests](docs/tests.md) | the main commands for each folder and [which test to run first](#which-port-test-to-run-first) |
+| [The tests](docs/tests.md) | where to find each folder's tests and [which test to run first](#which-port-test-to-run-first) |
 | `python3 port/small_tests.py` | runs small tests outside those suites from the repository root on Linux. Add `runtime` to select paths containing that word. Give the build and run command in a C or C++ test's opening comment. Python tests need a command in the docstring only if they take arguments |
 | [For another game of the same console](docs/another_game.md) | what it needs, and which files know this game |
 | [What only a Windows PC can show](docs/windows_by_hand.md) | what `check-pc.exe` looks at, and [what a person looks at](docs/windows_by_hand.md#what-a-person-looks-at) |
@@ -296,7 +293,7 @@ link command. Replace `FILE` with the path of your C file. The other
 
 For a new host start with [Another system](#another-system).
 For game code or comments alone, see [Working](../CONTRIBUTING.md#working).
-For a [Windows build](#on-windows-from-the-source), include `libwine:i386`.
+For Windows see [the build steps](#on-windows-from-the-source).
 For the Linux build below, follow [On Linux](#on-linux) through `cd halo2-decompiled`.
 You can skip the play packages and the game's files. Run these commands from the repository root.
 
@@ -312,13 +309,9 @@ After a port code change, follow these steps.
 
 1. Run the second command again. It compiles what changed. Check `summary.txt` for new findings and variables
    reached farther than before. Look in `loops.tsv` for the functions behind the loop counts.
-2. Run [the tests](docs/tests.md) for the folder you changed. For example, run `python3 port/sound/test.py`
-   for sound, where the `Total` line should say `0 failed` and any skipped part says `not run`.
-   Each folder's README says what its tests need. Run [pytest](../CONTRIBUTING.md#working) too.
-   GitHub runs pytest on pull requests to `main`. It leaves the build and folder tests to you.
-3. Before you commit, run `python3 port/link/same_objects_test.py` to compare the game's compiled files with
-   the last commit. Add `--game-too` if both builds should stay unchanged. Look for `ok` or `FAIL` for
-   [each build](link/docs/checks.md#a-change-that-must-change-nothing).
+2. Run [the tests](docs/tests.md#the-tests) for the folder you changed and [pytest](../CONTRIBUTING.md#working).
+   Each folder's README says what its tests need.
+3. Before you commit, [compare the compiled files](link/docs/checks.md#a-change-that-must-change-nothing) with the last commit.
 4. To play the same build, install the `:i386` libraries as in [On Linux](#on-linux). Run
    `python3 port/window/demo.py --tag work --data "copy"`, replacing `copy` with the path of your disc image or game folder.
    The game should open in a window.
@@ -334,18 +327,12 @@ They need no game files. For the full checks, return to [First steps for work](#
 | Change | First command | What to look for |
 | --- | --- | --- |
 | A software blend | `python3 port/speed/test.py -k one_color` | Look for `0 fail`. [Reusing a triangle's uniform color](speed/host/one_color_test.c) must give the same colors and depths as shading every pixel. Both paths can share a mistake. |
-| A setting | `python3 port/runtime/settings_test.py` | `all in order` covers names, tables and the Python and shell readers. Run `python3 port/runtime/test.py --family settings_file` for the C reader and writer. [Test the effect separately](runtime/docs/tests.md#testing-a-setting). |
+| A setting | `python3 port/runtime/settings_test.py` | Look for `all in order`, then [test the C reader, writer and the effect in play](runtime/docs/tests.md#testing-a-setting). |
 | A key binding | `python3 port/window/test.py --only input,map,changes` | These [modes](window/README.md#tests) need 32-bit SDL 2. Look for `0 failing` and check for skips. They try simulated input and custom bindings. Use `--only made-up-map` for the map reader or `--only keys` for scripts. Try the key on a [real keyboard](window/docs/by_hand.md) too. |
 
-For blend rules and Vulkan, run `python3 port/graphics/test.py --require-vulkan` with a 32-bit Vulkan driver.
-The [pixel test](graphics/pixel_test_text.h) checks known colors. The [full suite](graphics/README.md#the-tests)
-also compares the two ways of drawing. It has no option to run just blends.
-Look for exit status 0 and check `build/port/graphics/summary.txt` for `NOT RUN`.
-A software Vulkan driver cannot test your card.
+For blend rules and Vulkan, run [the full suite](graphics/README.md#the-tests) with `--require-vulkan`.
+The [pixel test](graphics/pixel_test_text.h) checks known colors. A software Vulkan driver cannot test your card.
 
-On one Linux PC the settings script took four to six seconds. The C settings test took about
-15 seconds to build and the window test about 20 seconds, before either ran. The ten forms of
-the blend check took about a minute in a serial 64-bit trial. The usual 32-bit run starts several at once.
 Put `time` before a command to measure the whole run on your PC.
 
 ## How it differs from the original, and why
@@ -358,7 +345,7 @@ Put `time` before a command to measure the whole run on your PC.
 | The port normally writes a new save before replacing the old one | a loss of power can interrupt a write. [On a full disk](runtime/docs/saves.md) the port may have to overwrite the old save and an interruption can damage it |
 | Closing the window once in a solo campaign level saves the last checkpoint first | on the console nobody closes a window ([how](window/docs/closing.md)) |
 | The port reports a place marked `__assume(0)` the first time the game reaches it | by default execution continues at the next statement. Where the game needs the case the console ran, the source gives it explicitly ([more](compat/docs/source_checks.md)) |
-| Five things you can change in the game, each off until you ask | the wide picture as on the console, [drawing detail](docs/settings.md#the-players-settings) (full detail in split screen or simpler models for one player), aiming with the mouse itself, [aiming by tilting a phone](android/docs/playing.md#aim-by-tilting-the-phone) and, as an experiment, a campaign for three or four on one screen |
+| Optional changes, off by default | [wide picture](window/docs/picture.md#the-wide-picture), [drawing detail](docs/settings.md#the-players-settings), [mouse aim](window/docs/mouse_aim.md), [tilt aiming](android/docs/playing.md#aim-by-tilting-the-phone) and [extra campaign players](docs/playing.md#several-people-on-one-screen) |
 
 Optimized builds, for a PC and for ARM, have an extra step to [round floats as on the
 console](compat/docs/float_rounding.md).
@@ -368,20 +355,17 @@ that the port mends.
 
 ## Settings
 
-You need no settings to play. On Linux and Windows the first start writes `settings.txt` in [the folder of the
-saves](docs/saves.md). On Windows, open `halo2-settings.exe` beside the game. To edit the file by hand, remove
-`#` before a name and change the value after `=`. Save and restart. Nonempty environment values normally take precedence.
-The file wins for names in `HALO2_PORT_FILE_FIRST` and for `HALO2_PORT_DRIVE_D=ask`. [Settings](docs/settings.md)
-also lists the environment variables for tests and finding faults.
+See [the player's file](docs/settings.md#the-players-file) for starting with `settings.txt` or the Windows settings window.
+For tests and finding faults, see [the environment variables](docs/settings.md#variables-for-work-on-the-port)
+and [which value counts](docs/settings.md#how-a-setting-is-read).
 
 ## What is not done
 
-- **The online service** answers as if there were no way to it. Nothing replaces it.
-- **Hardware** still to try: most gamepads, headsets, a PC that sleeps, Linux graphics cards.
-- **Nobody has compared a whole level side by side with a console.** Testers compared individual places and replayed
-  sound, network and graphics calls with the original libraries in an emulator. [What remains to check](graphics/docs/console_photos.md).
-- **The Linux PC build needs 32-bit x86 libraries.** The Windows program is also 32-bit. There are separate
-  [ARM Linux builds](compat/not_x86/docs/arm64.md) for development and tests.
+- **[The online service](online/README.md#what-is-not-done-or-was-never-tried)** is missing.
+- **Hardware** still to try includes most gamepads, headsets, a PC that sleeps and Linux graphics cards.
+- **[Comparison with a console](graphics/docs/console_photos.md#what-an-owner-of-a-console-could-settle).**
+  Testers also replayed sound, network and graphics calls with the original libraries in an emulator.
+- **[ARM Linux builds](compat/not_x86/docs/arm64.md)** are for development and tests.
 
 ## How to help
 
@@ -402,8 +386,8 @@ Play it and report what you saw in
   own calls or from the console program's bytes.
 - **Libraries are replaced, not decompiled.** Where the port's own differs, a page here says so.
 - **The port shows and plays what the console did.** What makes the picture finer, the frame rate higher or the game
-  another one does not go in. A setting for the player is for what a PC needs and the console did not have. The five
-  [above](#how-it-differs-from-the-original-and-why) are the exceptions.
+  another one does not go in. A setting for the player is for what a PC needs and the console did not have.
+  See [the exceptions](#how-it-differs-from-the-original-and-why).
 - **Adding a setting to `settings.txt`.** Follow [the runtime example](runtime/README.md#adding-a-player-setting)
   and [the Android steps](android/README.md#adding-a-setting).
 - **Your copy of the game is only read.** No file of it, and nothing out of one, goes into the repository, a log or a

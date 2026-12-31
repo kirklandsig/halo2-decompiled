@@ -27,7 +27,7 @@ static inline __attribute__((always_inline)) void forget_last_sound(LPDIRECTSOUN
 
 /* Plays the buffer's own samples into MIX for the next FRAMES. With MIX NULL nobody hears
    them, and only the time passes. After the last sample, keep mixing until
-   the filters and both pairs of ears have fallen silent (source_tail). */
+   the filters and the ears have fallen silent (source_tail). */
 void sound_buffer_mix(LPDIRECTSOUNDBUFFER b, struct sound_mix *mix, unsigned frames)
 {
     if ((!b->playing && !b->source_tail) || b->paused || !b->samples.frames || !frames)
@@ -70,7 +70,7 @@ void sound_buffer_mix(LPDIRECTSOUNDBUFFER b, struct sound_mix *mix, unsigned fra
         sound_filter_apply(&b->filter, &b->voice.filter, channels, 0, samples, count);
         sound_route(mix, &b->voice, channels, b, samples, count);
         b->source_tail = !b->playing && (sound_filter_tail(&b->filter) || sound_environment_tail(b->bands) ||
-                                         b->ears[0].tail || b->ears[1].tail);
+                                         b->ears.tail);
     }
 }
 
@@ -211,7 +211,7 @@ void WINAPI IDirectSoundBuffer_StopEx(LPDIRECTSOUNDBUFFER b, __int64 time, DWORD
     memset(b->bus.bands, 0, sizeof(b->bus.bands));
     memset(b->bands, 0, sizeof(b->bands));
     /* A stream can keep feeding this buffer without another Play. */
-    memset(b->ears, 0, sizeof(b->ears));
+    memset(&b->ears, 0, sizeof(b->ears));
     b->glide.known = 0;
     sound_unlock();
 }

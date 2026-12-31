@@ -100,10 +100,10 @@ void PORT_NET_CALL port_net_trace_packet(int event, int s, const struct port_net
 	failed[0] = 0;
 	if (result < 0)
 		snprintf(failed, sizeof(failed), " (failed, %d)", port_net_host_last_reason());
-	fprintf(stderr, "port online: packet %s s=%d %s %d bytes%s %s %s [%s] at %u ms\n",
+	fprintf(stderr, "port online: packet %s s=%d %s %d bytes%s %s %s [%s] at %u ms seq=%u\n",
 		event >= 0 && event <= PORT_NET_TRACE_DROP_AGAIN ? event_names[event] : "?", s, kind, length, failed,
 		event == PORT_NET_TRACE_SEND || event == PORT_NET_TRACE_NO_PEER ? "to" : "from", where, head,
-		port_net_milliseconds() - port_net_trace_start);
+		port_net_milliseconds() - port_net_trace_start, frame ? port_read_le16(frame->sequence) : 0u);
 	fflush(stderr);
 }
 

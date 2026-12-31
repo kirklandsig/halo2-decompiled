@@ -29,18 +29,9 @@ and gives the reason. If the decoder loads but refuses a piece, look for
 `does not take the game's music`. The port plays silence for the duration in
 the header or estimates it from the compressed blocks and byte rate.
 
-On Ubuntu, Mint and Debian, enable 32-bit packages before installing the
-package in the table. Run these commands once:
-
-    sudo dpkg --add-architecture i386
-    sudo apt update
-
-Then install the package for your release. For example, on Ubuntu 24.04:
-
-    sudo apt install libavcodec60:i386
-
-Start the game again. You should hear music at the title screen.
-If the rest of the sound is missing too, see [When something fails](../../docs/trouble.md).
+On Ubuntu, Mint and Debian, [enable 32-bit packages](../../README.md#on-linux) first.
+Use `sudo apt install` with the package for your release. Restart the game and listen at the title screen.
+If the rest of the sound is missing too, see [When something fails](../../docs/trouble.md#while-playing).
 
 | System | Package |
 | --- | --- |

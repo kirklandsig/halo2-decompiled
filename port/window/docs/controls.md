@@ -61,17 +61,12 @@ The game's own look sensitivity also applies. With
 In either mode, `HALO2_PORT_WINDOW_MOUSE_ZOOM=0.5` halves mouse sensitivity
 while zoomed in, on top of the game's own slowdown.
 
-By default the keyboard takes the lowest free gamepad port. While it has
-a port of its own, whoever presses Start or A first at the title becomes
-[player one](../../runtime/docs/gamepads.md).
-On the keyboard that means Escape, Enter, Space or a left click. A press that skips
-the opening film does not count.
+When the keyboard has its own port, press Escape, Enter or Space or click the left mouse button at the title
+to play first. See [how the game assigns ports](../../runtime/docs/gamepads.md#gamepads).
 
-With `HALO2_PORT_WINDOW_PLAYER=first` the keyboard shares the first
-gamepad's port. The Mac app starts this way. Otherwise, if all four ports
-are taken when the window opens, the keyboard shares the fourth. The game reads
-both devices as one player. While they share a port, a press at the
-title does not change the order of the players.
+With `HALO2_PORT_WINDOW_PLAYER=first` the keyboard shares the first gamepad's port.
+See [the Mac app](../../macos/README.md#the-application-halo-2-portapp) and [its gamepads](../../macos/README.md#gamepads). Otherwise, if all four ports are taken when
+the window opens, the keyboard shares the fourth. The game reads both devices as one player.
 
 In split screen the keys follow the player at the keyboard, even as
 player two. You get the menu keys when the game pauses or a menu takes

@@ -4,16 +4,15 @@ The console's paths on each system, the game's copies of its maps, and what a pl
 
 ## Console paths
 
-The [save folders](../../docs/saves.md) under `u:` hold profiles, game types and saved campaigns.
+[Where the saves are](../../docs/saves.md#where-the-saves-are) gives the root for each system and launcher.
+The Mac's [launcher](../../macos/app/launch.sh) sets `HALO2_PORT_ROOT`.
 The two [checkpoints](../../../docs/notes/saving_and_checkpoints.md#the-two-checkpoint-copies) are
 `n:\savegame0.bin` and `n:\savegame1.bin`. The game keeps its preferences in `z:\preferences.dat`.
 
 | Console path | Host path |
 | --- | --- |
-| the root, Linux | `$HALO2_PORT_ROOT`, then `$XDG_DATA_HOME/halo2-port` if the path is absolute, then `$HOME/.local/share/halo2-port`. Without `HOME`, the runtime asks the system for the user's home. If none exists, it uses the program's folder as home and says so |
-| the root, Windows | `%HALO2_PORT_ROOT%`, then `%LOCALAPPDATA%\halo2-port`. Without `LOCALAPPDATA`, the runtime asks Windows for that folder. If Windows gives no answer, the runtime uses `halo2-port` beside the program and says so |
-| the root, Android | the app's private files folder. [Play.java](../../android/app/java/Play.java) passes `getFilesDir()` to [Bridge.java](../../android/app/java/Bridge.java). Uninstalling the app removes its saves |
-| the root, Mac app | `~/Library/Application Support/Halo 2 Port/saves` by default. [The launcher](../../macos/app/launch.sh) sets `HALO2_PORT_ROOT` |
+| Linux without `HOME` when a home folder is needed | ask the system for it. If none exists, use the program's folder as home and say so |
+| Windows without `LOCALAPPDATA` | ask Windows for that folder. If that fails, use `halo2-port` beside the program and say so |
 | drive `X:` | `<root>/x`, or `HALO2_PORT_DRIVE_X` if set. For example, `HALO2_PORT_DRIVE_U` replaces the whole path to `u` |
 | `t:\content\NAME`, with a name the game got from its search for map packs | that map's pack, wherever the player has put it; its `patch.lvl` is that map's part of the pack's file, or a record that the runtime has made for the map ([Map packs](../../docs/map_packs.md)) |
 | a path with no drive | on `d:`, the game's disc drive |
@@ -21,8 +20,6 @@ The two [checkpoints](../../../docs/notes/saving_and_checkpoints.md#the-two-chec
 | a name that is not there as it is written | on Linux the name in that folder that matches it without regard to case; the folder's list serves for a second, since the game asks for 28 missing names in a row at each start. Windows finds it itself |
 | an empty path | nothing: a path that is not found |
 
-- On Linux and Windows the player's start file uses a folder named `drives` beside the program as the default root
-  if that folder exists. See [Where the saves are](../../docs/saves.md).
 - [`port_settings_start`](../settings_written.h) puts `what is in here.txt` beside the settings file on Linux and
   Windows, even if a line in that file moves the drives. When changing the guide, raise `PORT_GUIDE_EDITION`.
   Its last line gives the edition and a checksum of the text so that an update can leave a player's edits alone.

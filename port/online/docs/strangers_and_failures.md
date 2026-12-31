@@ -55,14 +55,13 @@ the failure. The port writes the reason on standard error, for example:
 
     port online: ERROR: cannot bind the game's port 1001 (the host's port 31001): ...
 
-Without `PORT_ONLINE_PORT_BASE` a copy tries the bases 30000, 30100, 30200 and
-30300 in turn and says when it passes over the first. It takes port 1003 plus
+A copy tries the [automatic bases](../../docs/settings.md#network-settings)
+in turn and says when it passes over the first. It takes port 1003 plus
 the base before trying the others and keeps it, so even four copies started
 together take different ports. If another program later takes one of the
 ports while the game has it closed, the copy can choose another base.
 
-With `PORT_ONLINE_PORT_BASE` set to a number from 0 to 64529, the copy
-sticks to that base. An invalid setting leaves the choice to the port.
+With a valid `PORT_ONLINE_PORT_BASE` the copy sticks to that base.
 If a port the game needs there is taken, or all four automatic choices are
 taken, System Link reports no network. The port tries again once a second.
 The game sees the link go down once even if the port is free by then, since it

@@ -83,8 +83,9 @@ can still send to the old address for 2 seconds. A copy leaving a session
 releases its key first and sends word of the closed connections a frame later.
 
 **Datagrams.** The 60-byte header (`port_net_frame` in `online_host.h`) holds
-a version marker, the kind, a flag for repeated sends, the number, the mark,
-the sender's machine address and space for an 8-byte key identifier.
+a version marker, the kind, a flag for repeated sends, the send order, the
+number for recognizing duplicates, the mark, the sender's machine address
+and space for an 8-byte key identifier.
 [What the receiver drops](strangers_and_failures.md#what-a-stranger-on-the-network-can-send)
 includes a datagram with no header or nothing after it. A different header
 version brings a line on standard error naming the sender.
@@ -123,29 +124,55 @@ the state for that peer.
 | 0 | Idle | Before the first request or send, and after this copy closes the channel |
 | 1 | Pending | Waiting for the other copy to answer |
 | 2 | Connected | A matching probe reply or a secure game datagram arrived |
-| 3 | Lost | The other copy closed the channel or 130 seconds passed without an answer |
+| 3 | Lost | A close arrived, the first answer took 10 seconds, or an open channel went quiet for 130 seconds |
 
 The game waits for 2 before sending a join request. So the port sends a
 probe under the session key first. It asks for no data and uses target 255,
 outside the game's lookup table. Older copies already echo the target and
-request number. A late listener or a lost packet costs another try every
-250 ms. The same number stays in use until an answer arrives or the attempt
-ends. An older client can send its join request first. The port records
-the connection before handing that packet to the game.
+request ID. The port asks every 250 ms with the same ID for up to 10 seconds
+from the first request. The console made eleven attempts in those 10 seconds.
+A retry or another call to `XNetConnect` while waiting leaves the deadline
+alone. An incoming game packet can open the channel before either side
+has an answer.
+
+At 3, [the observer](../../../src/network/session_channel_observer.cpp)
+forgets the address and tries the next owner. If both copies call and
+one takes time to load, the other keeps asking while its call is pending.
+A fresh `XNetConnect` after loss starts a new request. Loopback gives 2
+and an unknown address gives 0.
 
 Two clients can go a whole match without sending game packets to each
 other. After 30 seconds of silence the port probes again, at most once
-every 30 seconds. Only an answer to an outstanding probe or an accepted
-secure packet restarts the 130 seconds. The game's startup record has
+every 30 seconds. A timely answer to an outstanding probe or a timely
+secure game packet restarts the 130 seconds. The game's startup record has
 no field for a different timeout. The game also has [shorter limits of
 its own](system_link_game.md#the-games-own-limits).
 
 When the game forgets an address, it flushes its last messages and calls
 `XNetUnregisterInAddr`. The port sends a close notice (kind 6, one zero
-byte) to the peer's probe port. A lost notice or an older sender leaves
-the game and the silence timer to detect the departure. A fresh
-`XNetConnect` after loss starts a new request. Loopback still gives 2
-and an unknown address gives 0.
+byte) to the peer's probe port. The receiver can read that socket before
+the game socket, even when both messages arrived in order.
+
+**Send order.** Each running copy counts secure messages, probes, replies
+and closes together, from 1 through 65535 and back to 1. All routes carry
+the same count in bytes 6 and 7 of the header, low byte first. The packet
+trace shows it as `seq`. An older copy ignores these bytes and sends zero.
+A packet marked zero follows the old rules, including a close ending a pending call.
+
+Each association remembers the count of the last game message or answer that
+opened the channel and of the last close, and when they came. A message sent before the last close still reaches
+the game, which can read a farewell, but it does not open the channel again. An
+answer from before that close doesn't either. A close sent before the last
+message belongs to an earlier visit and ends nothing. A close that is in order
+ends an open channel. A call that still waits for its first answer goes on,
+since the close can belong to the visit before.
+
+Both counts are forgotten after three seconds, so a copy that was started again
+is heard. A packet that takes longer than that can still open a closed channel
+or end a new one, as every such packet could before.
+
+[The two-machine test](../connection_test_search.h) tries over a million orders of
+calls, messages, closes, crashes and late or lost packets, with and without the count.
 
 ## Probes, broadcasts and accounts
 
@@ -167,14 +194,14 @@ the request.
 
 The game broadcasts a search on port 1001 in [`system_link_search_update`](../../../src/network/session_search_lists.cpp).
 The host replies in [`network_message_answer_search`](../../../src/network/session_message_dispatch.cpp).
+`system_link_search_store_reply` puts that reply straight into the menu list.
+The game's [broadcast and list timers](system_link_game.md#the-games-own-limits)
+run independently of the probes.
 [network_messages_connection.cpp](../../../src/network/network_messages_connection.cpp) shows both messages.
 
 [`port_send_broadcast`](../online_sockets.cpp) sends them. [`port_net_broadcast`](../online_host.c)
-chooses the addresses and port bases. By default the port sends both on every card that can
-broadcast. On desktops `PORT_ONLINE_ADDRESS` selects one card and
-`PORT_ONLINE_BROADCAST` gives a list of destinations in place of the
-broadcast addresses. Android ignores both settings. With no local
-broadcast address the phone sends no broadcast.
+chooses the addresses and port bases according to [the network settings](../../docs/settings.md#network-settings).
+With no local broadcast address a phone sends no broadcast.
 
 In [online_machines.cpp](../online_machines.cpp), `port_heard` remembers other copies.
 `port_everybody` adds the addresses and ports of those heard in the last ten minutes.
@@ -193,20 +220,17 @@ member is still at its address. In [online_probes.cpp](../online_probes.cpp),
 The game would retry a failed call every frame while signed in. Here no sign-in
 connects, so only the tests reach the probe. Other calls outside accounts answer as offline.
 
-**Accounts and sign-in.** `PORT_ONLINE_ACCOUNTS` gives the game a list of
-names separated by commas. Each takes 1 to 15 letters, digits or spaces.
-Without the setting the list is empty. A sign-in attempt lasts a second,
+**Accounts and sign-in.** Without [`PORT_ONLINE_ACCOUNTS`](../../docs/settings.md#network-settings)
+the list is empty. A sign-in attempt lasts a second,
 then the game shows its network problems dialog. Nobody signs in. An account's id is made from its name,
 so it is the same in every run.
 
 ## Voice
 
-The Mac has no headset or voice playback. On Linux and Windows, list ports
-0 to 3 in `PORT_ONLINE_HEADSET`, separated by commas. Invalid entries go in the log.
-This alone sets up scripted headsets. Setting `PORT_ONLINE_HEADSET_MICROPHONE` or
-`PORT_ONLINE_HEADSET_EARPIECE` gives the lowest listed port a sound headset,
-or port 0 if none is listed. With no headset settings the game hears others
-on the speakers and has no microphone. [How to use a headset](playing_together.md).
+On Linux and Windows, `PORT_ONLINE_HEADSET` alone sets up scripted headsets.
+Invalid entries go in the log. A microphone or earpiece gives the lowest listed
+port a sound headset, or port 0 if none is listed. See [headset setup](playing_together.md#7-a-headset-on-linux-or-windows)
+and [network play on the Mac](../../macos/README.md#network-play).
 
 The engine gives the game one 10-byte frame for each 20 ms of talk, up to
 8 frames per controller in one call. The game sends them in its own datagrams
@@ -251,9 +275,10 @@ the one a player uses: a microphone and an earpiece, each the host's sound or a
 file. Nothing listens to a microphone unless its setting names the host's sound.
 
 **When a word starts.** In a quiet room a single sample of either sign
-above 600 in magnitude starts speech. Once the microphone has heard speech,
-the threshold is 800. The headset sends up to 40 ms before the word and ten
-20 ms blocks after the last qualifying block.
+above 600 in magnitude starts speech. Right after such a block of 20 ms the
+next one has to pass 800, and after a softer one 600 is enough again. Thus a
+soft voice between the two limits is sent whole. The headset sends up to
+40 ms before the word and ten blocks after the last one that was loud.
 
 Microphones differ in sensitivity. The port keeps measuring the background,
 ignoring a mute switch's silence. Once the estimated floor exceeds 33 dB

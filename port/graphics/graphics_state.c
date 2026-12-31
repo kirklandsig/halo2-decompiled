@@ -23,7 +23,9 @@
    (on the console sprite_set_default_states clears D3DRS_ALPHATESTENABLE's entry
    itself; the port's build of it goes by the calls alone); 0x100 entries, room for
    every state the game names (the highest is 0x9f) */
-DWORD D3D__RenderState[PORT_RENDER_STATE_COUNT];
+DWORD D3D__RenderState[PORT_RENDER_STATE_COUNT] = {
+	[D3DRS_LINEWIDTH] = 0x3f800000u   /* one pixel until the game sets a width */
+};
 
 /* the texture state table: 32 dwords per stage, four stages
    (on the console sprite_set_default_states clears stage 0's D3DTSS_COLORSIGN

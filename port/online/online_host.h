@@ -108,7 +108,7 @@ struct port_net_frame
 	unsigned char magic[4];        /* PORT_NET_MAGIC */
 	unsigned char kind;            /* PORT_NET_FRAME_* */
 	unsigned char again;           /* 1: sent more than once, each time with this number */
-	unsigned char unused[2];
+	unsigned char sequence[2];     /* send order, low byte first, 1 to 65535 then 1 again. Older copies send zero. */
 	unsigned char number[4];       /* zeros in one that is sent once */
 	unsigned char for_whom[4];
 	unsigned char sender[0x24];    /* the sender's title address, as the game stores it; its other addresses in a secure one only */
@@ -413,7 +413,7 @@ void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned 
    port_judge_datagram drops (online_sockets.cpp), and every one
    that the game sends to a secure address that is no peer's:
 
-       port online: packet WHAT s=S KIND LENGTH bytes to|from A.B.C.D:PORT [HEAD] at MS ms
+       port online: packet WHAT s=S KIND LENGTH bytes to|from A.B.C.D:PORT [HEAD] at MS ms seq=N
 
    - WHAT (a PORT_NET_TRACE_* below) is send, recv, "drop (REASON)" or "not
      sent (no such peer)";
@@ -424,7 +424,7 @@ void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned 
      fails says so after it;
    - PORT is the host's port, or the game port when there is no such peer;
    - HEAD is the first 16 of the game's bytes in hex;
-   - MS is the time since either trace first ran.
+   - MS is the time since either trace first ran. N is the sequence number.
    Without the setting nothing is written. */
 #define PORT_NET_TRACE_SEND 0
 #define PORT_NET_TRACE_RECEIVE 1

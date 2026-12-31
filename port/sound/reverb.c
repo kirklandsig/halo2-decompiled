@@ -18,7 +18,7 @@ enum { sides = 2, behind = 1, rows = 2 };
 
 /* The low-pass filter saves the input and six stage outputs separately
    for even and odd frames. */
-enum { low_pass_phases = 2, low_pass_states = 7 };
+enum { low_pass_phases = 2, low_pass_states = 7, room_rate = sound_output_rate / low_pass_phases };
 
 /* These four delays are in frames. When diffusion is on, four all-pass
    filters spread the input out in time after the room filters its highs.
@@ -60,7 +60,7 @@ struct line {
     float past[line_size];
     unsigned length, place[rows];
     struct sound_bands gain; /* low and high gains for one trip through the line */
-    struct sound_split band;
+    struct sound_split band[low_pass_phases];
 };
 
 struct sound_reverb {
@@ -74,8 +74,8 @@ struct sound_reverb {
     float pre[pre_size];    /* input after the all-pass filters, whose delay lines are in SCATTER */
     float scatter[diffusers][diffuser_size];
     struct line line[lines];
-    struct sound_bands input; /* the loss of the input's highs */
-    struct sound_split input_band;
+    int filter_input;
+    double input_step, input_previous, input_low;
     double low_pass[low_pass_phases][low_pass_states];
 };
 
@@ -139,7 +139,16 @@ void sound_room_set(struct sound_image *image, DWORD effect)
         memset(r->scatter, 0, sizeof(r->scatter));
     r->diffusion = diffusion;
     double reference = p->flHFReference > 0 ? bound(p->flHFReference, 30, 20000) : 5000;
-    sound_bands_set(&r->input, 1, sound_level(p->lRoomHF), reference);
+    /* The room input has its own 48 kHz filter, shared by the early
+       reflections and the late echo. It averages two successive inputs. */
+    double ratio = fmax(sound_level(p->lRoomHF), .001);
+    r->filter_input = ratio < .9999;
+    r->input_step = 7. / 8;
+    if (r->filter_input) {
+        double tangent = tan(3.14159265358979323846 * reference / sound_output_rate);
+        tangent *= ratio / sqrt(1 - ratio * ratio);
+        r->input_step = tangent / (1 + tangent);
+    }
 
     /* Higher density shortens the late field's delay lines. Each line loses
        the share of the sound that decays during one trip through it.
@@ -157,7 +166,7 @@ void sound_room_set(struct sound_image *image, DWORD effect)
             l->place[row] = (unsigned)lrint(l->length * line_place[row][k]);
         double seconds = (double)l->length / sound_output_rate;
         sound_bands_set(&l->gain, pow(gain_after_60_db, seconds / decay),
-                        pow(gain_after_60_db, seconds / hf_decay), reference);
+                        pow(gain_after_60_db, seconds / hf_decay), fmin(reference, room_rate / 2), room_rate);
         /* Round the product before adding it, including on hosts with fused multiply-add. */
         double power = l->gain.low * l->gain.low;
         sum_squared_gains += power;
@@ -264,16 +273,18 @@ static double room_low_pass(struct sound_reverb *r, unsigned frame, double input
 static void diffuse_input(struct sound_reverb *r, const struct sound_pair *in, int *sounding, unsigned frames)
 {
     uint32_t start = r->frame;
-    double high = r->input.high, rest = r->input.low - high, step = r->input.step;
+    double step = r->input_step, low = r->input_low, previous = r->input_previous;
     double mono[sound_block_frames];
-    struct sound_split band = r->input_band;
     for (unsigned i = 0; i < frames; ++i) {
         double v = (in[i].left + in[i].right) / 2;
-        mono[i] = room_low_pass(r, start + i, high * v + rest * sound_low_band(&band, v, step));
+        low = step * (v + previous) + (1 - 2 * step) * low;
+        previous = v;
+        mono[i] = room_low_pass(r, start + i, r->filter_input ? low : v);
         sounding[i] = 0;
     }
-    sound_settle(&band.low);
-    r->input_band = band;
+    sound_settle(&low);
+    r->input_low = low;
+    r->input_previous = previous;
     for (unsigned i = 0; i < low_pass_phases; ++i)
         for (unsigned j = 0; j < low_pass_states; ++j)
             sound_settle(&r->low_pass[i][j]);
@@ -306,13 +317,15 @@ static void step_feedback_lines(struct sound_reverb *r, int *sounding, unsigned 
         struct line *l = &r->line[k];
         double high = part * l->gain.high, rest = part * l->gain.low - high, step = l->gain.step;
         uint32_t from = start - l->length;
-        struct sound_split band = l->band;
+        /* At 48 kHz the previous sample of the 24 kHz filter is two
+           frames back. Keep even and odd histories across short blocks. */
+        struct sound_split *band = l->band;
         for (unsigned i = 0; i < frames; ++i) {
             double past = l->past[(from + i) & (line_size - 1)];
-            end[k][i] = past * high + sound_low_band(&band, past, step) * rest;
+            end[k][i] = past * high + sound_low_band(&band[(start + i) & 1], past, step) * rest;
         }
-        sound_settle(&band.low);
-        l->band = band;
+        sound_settle(&band[0].low);
+        sound_settle(&band[1].low);
     }
     mix_ends(end, frames);
     memset(late_input, 0, frames * sizeof(*late_input));
@@ -380,11 +393,6 @@ static void room_block(struct sound_reverb *r, const struct sound_pair *in, stru
     r->frame += frames;
 }
 
-static int split_still(const struct sound_split *s)
-{
-    return s->low == 0 && s->previous == 0;
-}
-
 /* Whether a block of the room can be left out: the room has written only zeros
    for as long as its longest line, its filters hold nothing and nothing comes
    in. It would give zeros and leave its lines as they are. */
@@ -392,14 +400,14 @@ static int room_still(const struct sound_reverb *r, const struct sound_pair *in,
 {
     if (r->quiet < pre_size)
         return 0;
-    if (!split_still(&r->input_band))
+    if (r->input_low != 0 || r->input_previous != 0)
         return 0;
     for (unsigned i = 0; i < low_pass_phases; ++i)
         for (unsigned j = 0; j < low_pass_states; ++j)
             if (r->low_pass[i][j] != 0)
                 return 0;
     for (unsigned k = 0; k < lines; ++k)
-        if (!split_still(&r->line[k].band))
+        if (r->line[k].band[0].low != 0 || r->line[k].band[1].low != 0)
             return 0;
     for (unsigned i = 0; i < frames; ++i) {
         int sounding = 0;

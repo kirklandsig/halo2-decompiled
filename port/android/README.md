@@ -1,9 +1,7 @@
 # Android on 64-bit ARM
 
-This page is for building and testing **Halo 2 (native port)** on Linux. The app runs on Android 11 or later
-on 64-bit ARM. It needs a Vulkan driver and your own copy of the game. The APK contains no game data.
-
-**To play**, see [the player's guide](docs/playing.md).
+This page is for building and testing **Halo 2 (native port)** on Linux. The APK contains no game data.
+**To play**, check [what the phone needs](docs/playing.md#playing-on-a-phone).
 **To change the app**, start with [the touch buttons](#changing-the-touch-buttons) or
 [a setting](#adding-a-setting). You can [test both](#checks-without-a-phone) before building the game.
 
@@ -11,21 +9,18 @@ on 64-bit ARM. It needs a Vulkan driver and your own copy of the game. The APK c
 
 The game, a 32-bit program, is built as 64-bit ARM code whose addresses have 4 bytes
 ([how](../compat/not_x86/docs/arm64.md)), and linked with the port into one library, `libgame.so`. The game runs
-in a separate process of the app. Seven [calls](docs/app_calls.md) start, pause, resume, close and stop the game, read its
-status and fetch the last lines of its log. Android adds six for the window and its timings, gamepads, rumble, films and
-turns of the phone.
-The library finds room below 4 GB for the game's memory.
+in a separate process of the app. [The app's calls](docs/app_calls.md#who-does-what) control the game
+and connect it to Android.
 
 The app reads the player's disc image in place or copies the game's files. It gives Vulkan a surface to draw on,
 draws the touch controls over the picture and reads the gamepads and, if the player asks, the gyroscope.
-[System Link](docs/playing.md#system-link-in-your-wi-fi) starts off. Only with the switch on does the game
-use local Wi-Fi or a hotspot. The app sends no reports by itself.
+The app also supports [System Link](docs/playing.md#system-link-in-your-wi-fi).
 It pauses the game when the app goes to the background and keeps a report of the last run that the player can share.
 
 ## Build
 
 Follow [Building the app](docs/building.md) to make `libgame.so` and sign and install `halo2.apk` from x86-64 Linux.
-The default build uses a test key and leaves out [music and films](docs/building.md#music-and-films).
+The default build uses a test key. See [how to include music and films](docs/building.md#music-and-films).
 To keep the release on your phone, [give your build its own package](docs/building.md#beside-the-release).
 
 ## The files
@@ -131,11 +126,9 @@ in the same order in [game.c](app/test/game.c). Run [both checks](#checks-withou
   needs below 4 GB. Two parts of it [may lend](docs/java_heap.md). The launcher copies files and shares reports in a
   separate process, so that the heap beside the game stays small. If the heap's main space has lent the addresses and
   still grows close to them, the app ends the game.
-- **Pause waits for the end of a frame.** `Play.java` makes the call on a separate thread. The game finishes
-  drawing and waits for saves and for sound writes to finish. The graphics driver and saves get three seconds
-  together from the frame boundary: Android calls an app dead whose main thread stands for about five.
-- **A limit marked `MISSING` in the report need not stop the game.** The renderer checks the formats and
-  sizes it actually uses.
+- **[Pause waits for the end of a frame](docs/app_calls.md#what-each-call-asks-of-you).** `Play.java` makes the call
+  on a separate thread. Android calls an app dead whose main thread stands for about five seconds.
+- **[Driver checks](docs/app_calls.md#driver-checks)** explain why a limit marked `MISSING` need not stop the game.
 
 ## Checks without a phone
 
@@ -172,9 +165,7 @@ keys and triggers and checks Java calls and constants against the minimum Androi
 ### Library and device tests
 
 After the Android build, keep `NDK` set and use the same PC build in `build/port/link`.
-The comparisons need `qemu-aarch64`, `taskset`, the AArch64 Linux headers and libraries
-under `/usr/aarch64-linux-gnu` and those of GCC 13 under
-`/usr/lib/gcc-cross/aarch64-linux-gnu/13`. Run these commands in order. The last test
+The comparisons need [the ARM64 Linux test tools](../compat/not_x86/docs/arm64.md#build-and-run-on-linux). Run these commands in order. The last test
 uses the pictures saved by `family_test.py`. Look for `passes` beside each test in `family_test.py`.
 Both tests and `build_app.py` refuse a library if a file it was made of has changed since.
 They name up to three changed files and give the command to link again.
@@ -186,7 +177,7 @@ They name up to three changed files and give the command to link again.
     python3 port/android/test.py "$NDK"
 
 The last command runs the device stand-ins under AArch64 Linux and checks
-the thirteen exports of `libgame.so`. It starts the Linux `libgame.so` in addresses on loan from a stand-in for the Java heap,
+the exports of `libgame.so`. It starts the Linux library in addresses on loan from a stand-in for the Java heap,
 which keeps dropping its free pages.
 It links a static test with Android's C
 library (Bionic), the game, its import table and the loader. Under
@@ -255,7 +246,7 @@ A virtual network cannot establish whether a phone's radio passes discovery broa
 is named or whether it separates players. Try two phones on a router and then on each other's hotspots,
 with mobile data still on. Check discovery on Android 11 through 16, a new address after reconnecting,
 a call or a locked screen during play, and a second game after **End game**. Try a PC as well and record
-both builds. A mixed match has yet to be tried.
+both builds.
 
 ## Where the rest is
 

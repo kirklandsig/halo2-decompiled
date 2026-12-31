@@ -62,8 +62,9 @@ struct way_loss { struct path_gain gains, step; };
 
 enum { ear_half_turn = 60 };
 /* Delays and filters IN for each ear and writes the result to OUT.
-   ANGLE counts three-degree steps from ahead (from behind for the rear
-   pair), negative to the left, up to ear_half_turn in either direction.
+   ANGLE counts three-degree steps from ahead, negative to the left.
+   Stereo uses the full half-turn on each side. On six speakers both
+   pairs use the same angle, at most a quarter-turn from ahead.
    STARTING clears the history and applies ANGLE immediately. Otherwise
    a new angle glides in over one block. Returns true if ANGLE changed
    and STARTING is false. */

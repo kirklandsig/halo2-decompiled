@@ -24,7 +24,8 @@
    pixel stage accepts that mode on that stage.
 
    A draw that reads a state the game has not set yet is counted apart. The
-   tables start at 0 (but for the color channels, all written), and the
+   tables start at 0 (but for the color channels, all written, and a line's
+   width of one pixel), and the
    console's device starts with values of its own; whether 0 is the same there
    is for the reader of the list to say, state by state.
 
@@ -340,6 +341,15 @@ static void port_passed_not_written(void)
 	port_graphics_note("graphics: the list of what the device passes over (HALO2_PORT_PASSED_OVER) could not be written");
 }
 
+/* Notes that a state has a value of the device's before the game sets one, so
+   a draw that reads it is not one that the game forgot. */
+static void port_passed_set_by_device(unsigned state)
+{
+	port_passed.render[state].sets = 1;
+	port_passed.render[state].sets_by[PASSED_DONE] = 1;
+	port_passed.render_unset--;
+}
+
 /* Initializes the report on the first call and returns 1 if reporting is
    on, 0 otherwise. Each state listed in the tables gets its rule.
    Other states keep a null rule. */
@@ -375,11 +385,11 @@ int port_passed_read(void)
 			port_passed.stage[stage][port_passed_stage_rules[i].state].rule = &port_passed_stage_rules[i];
 			port_passed.stage_unset[stage] += (unsigned)port_passed_reads(&port_passed_stage_rules[i]);
 		}
-	/* the one state the device sets itself when it is made (every color
-	   channel written: graphics_device.c) is not one the game left unset */
-	port_passed.render[D3DRS_COLORWRITEENABLE].sets = 1;
-	port_passed.render[D3DRS_COLORWRITEENABLE].sets_by[PASSED_DONE] = 1;
-	port_passed.render_unset--;
+	/* Two states have a value before the game sets one: the device writes
+	   every color channel (graphics_device.c), and lines are one pixel wide
+	   (graphics_state.c). */
+	port_passed_set_by_device(D3DRS_COLORWRITEENABLE);
+	port_passed_set_by_device(D3DRS_LINEWIDTH);
 	port_passed.ready = 1;
 	port_passed_on = 1;
 	atexit(port_passed_at_exit);
@@ -477,10 +487,6 @@ static DWORD port_passed_switch(DWORD state)
 	}
 }
 
-/* the line primitive between D3DPT_LINELIST (2) and D3DPT_LINESTRIP (4),
-   which D3DPRIMITIVETYPE does not name */
-enum { PASSED_LINE_PRIMITIVE = 3 };
-
 /* Extract the stage's five-bit texture mode from the current pixel program. */
 static inline __attribute__((always_inline)) DWORD port_passed_texture_mode(unsigned stage)
 {
@@ -488,15 +494,13 @@ static inline __attribute__((always_inline)) DWORD port_passed_texture_mode(unsi
 }
 
 /* Decides whether a render state applies to this draw once the caller
-   has checked its switch. Line width counts for lines, point settings
-   for points, blend color for constant blend factors and fog color for
-   programs that read the fog register. The shadow function counts for
-   a depth texture on any stage with a nonzero texture mode. */
+   has checked its switch. Point settings count for points, blend color
+   for constant blend factors and fog color for programs that read the
+   fog register. The shadow function counts for a depth texture on any
+   stage with a nonzero texture mode. */
 static int port_passed_draw_reads(DWORD state, D3DPRIMITIVETYPE primitive)
 {
 	unsigned stage;
-	if (state == D3DRS_LINEWIDTH)
-		return primitive == D3DPT_LINELIST || primitive == D3DPT_LINESTRIP || (DWORD)primitive == PASSED_LINE_PRIMITIVE;
 	if (state == D3DRS_POINTSPRITEENABLE || state == D3DRS_POINTSCALEENABLE)
 		return primitive == D3DPT_POINTLIST;
 	if (state == D3DRS_BLENDCOLOR)

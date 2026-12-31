@@ -20,9 +20,10 @@ The port needs your own copy of the game in one of two forms.
 | 2. What the PC lacks | `check-pc.sh`, right-click, "Run as a Program" | `check-pc.exe`, a double click |
 | 3. Play | a double click on `halo2-port` | a double click on `halo2-port.exe` |
 
-Choose the disc image or `default.xbe` when the game asks. It remembers your choice for the next start. With an image
-it asks once more: **play from the image**, the usual way, or **copy its files**, 4 to 5 GB. Copy when the image is on a
-slow disk or on one that you take out. Once the copy finishes, the game no longer needs the image.
+Choose the disc image or `default.xbe` when asked. The game remembers it.
+For an image, choose whether to **play from it**, the usual way, or to **copy its files**, 4 to 5 GB. Copy when the image is on a
+slow disk or on one that you take out. `HALO2_PORT_COPY_IMAGE` in [settings.txt](settings.md#the-players-settings) changes the choice later.
+Once the copy finishes, the game no longer needs the image.
 If you move the image you play from, choose it again. See [how startup finds your copy](../link/first_start.c)
 and [what it checks in an image](../link/disc_copy.c).
 You can also drop the image or the folder on the program. `play.sh` and
@@ -89,16 +90,11 @@ The game itself never looks for a newer build.
 | crouch (left stick), zoom (right stick) | left Ctrl or C, Z or the middle button |
 | full screen | F11 or Alt+Enter |
 
-See [all controls](../window/docs/controls.md) and [how to change the keys](../window/docs/controls.md#your-own-keys).
-To halve mouse sensitivity only while zoomed in, set `HALO2_PORT_WINDOW_MOUSE_ZOOM=0.5` in [settings.txt](../README.md#settings).
+See [all controls](../window/docs/controls.md#in-play), including mouse sensitivity while zoomed in,
+[who plays first](../runtime/docs/gamepads.md#gamepads) and [how to change the keys](../window/docs/controls.md#your-own-keys).
 
-When the keyboard has its own slot, the first press of Start or A at the title picks player one.
-With four gamepads the keyboard shares the fourth. `HALO2_PORT_WINDOW_PLAYER=first` makes it share the first.
-While sharing, the order stays fixed. The game shows the large gamepad unless you set `HALO2_PORT_GAMEPAD_KIND=slim`.
-
-**To another program and back.** The game goes on behind another program, and no key, mouse or gamepad reaches it
-there. In the campaign press Escape first: the menu stops the level. When you come back, let go of a button that you
-still hold and press it again.
+**To another program and back.** [The game keeps running](../window/docs/controls.md#in-play); in the campaign press Escape first to stop the level.
+When you come back, release any [button still held](../runtime/docs/gamepads.md#a-quick-tap-between-two-reads) and press it again.
 
 ## Several people on one screen
 
@@ -120,11 +116,8 @@ close](../window/docs/closing.md#closed-in-a-campaign-level).
 
 ## With other people
 
-System Link in the main menu finds other PCs that run the port on the same network, but no real consoles: the port has
-its own form of the packets. [Playing together](../online/docs/playing_together.md) has the steps for everybody, the
-firewall's too, and what to do when two PCs do not find each other.
+Choose System Link to [play with other copies of the port](../online/docs/playing_together.md#playing-together-on-a-home-network).
+Real consoles use different packets.
 
-**Over the internet** you can use a VPN to join the PCs into one private network. A tester did it
-with Radmin VPN and no extra setting: make a room, have every PC join it, and follow the same
-System Link steps. If the list stays empty, see `PORT_ONLINE_BROADCAST` in
-[Playing together](../online/docs/playing_together.md).
+**Over the internet**, join the PCs in one private network. A tester used Radmin VPN with no extra settings.
+Make a room, have each PC join it and follow the same steps. See [what to try if the list stays empty](../online/docs/playing_together.md#6-when-it-does-not-work).

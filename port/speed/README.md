@@ -11,15 +11,9 @@ is off unless asked for.
 
 ## In short
 
-The runs used a server with 56 processors at about 3 GHz, with the game limited to fewer for some tests.
-
-- **Drawing on the processor** kept the game's 30 frames a second in all four runs with eight processors to
-  itself. With four it gave 26 to 30, with two 18 to 25. On four processors
-  [drawing fewer pixels](docs/how_a_frame_is_drawn.md#fewer-pixels-when-asked) brought the slowest run close to 30.
-- **With a stand-in graphics card** that accepts the commands and draws nothing, the main thread took
-  12 to 21 ms per frame in the first level. At 30 frames a second it has 33.3 ms.
-- [How fast it is today](docs/numbers.md) gives the figures by scene, number of processors and setting,
-  and the results for split screen, loading and memory.
+[How fast it is today](docs/numbers.md#how-fast-it-is-today) separates the game's work from
+the cost of drawing. See [which setting for which PC](docs/numbers.md#which-setting-for-which-pc)
+for the frame rates by scene and number of processors, and [the split screen runs](docs/numbers.md#split-screen-loading-and-memory).
 
 ## The files
 
@@ -75,16 +69,10 @@ For `--arm` you also need `ld.lld`, `qemu-aarch64`, `taskset` and the headers in
     python3 port/speed/test.py          # this folder's tests: no game data, no graphics device
     python3 port/speed/test.py -k reads --jobs 4  # tests with "reads" in the name, up to four compiles or runs at once
     python3 port/speed/test.py --arm    # the drawing's, as 64-bit ARM programs in the host's emulator
-    python3 port/graphics/test.py       # the graphics tests: frames against known checksums
 
-The speed tests end with a count. Look for `0 fail`. The graphics tests should exit with 0.
-Check `build/port/graphics/summary.txt` for `NOT RUN`. The suite can pass without a Vulkan device.
-[The graphics tests](../graphics/README.md#the-tests) lists the drivers they need and which tests
-must run with `--require-vulkan`. Both suites exit with 1 when a check fails.
+Look for `0 fail`. Run [the graphics tests](../graphics/README.md#the-tests) too and check for skips.
 
-After a change to the drawing, repeat the graphics tests with [each setting listed here](docs/tests.md).
-Use `python3 port/speed/test.py --graphics NAME=VALUE` for each run. At startup the graphics suite keeps only two port
-settings from the environment, `HALO2_PORT_VULKAN_DEVICE` and `HALO2_PORT_SECOND_THREAD`. Frame checksums must match.
+After changing the drawing, [repeat with each setting](docs/tests.md#the-tests-of-the-drawing).
 
 ## Where the rest is
 
@@ -124,11 +112,8 @@ Every setting of the drawing is in [Settings](../docs/settings.md).
   in `graphics_queue.c` first tries to copy the texture. If the read still overlaps
   the target, `port_raster_plan_own` in `graphics_raster.c` turns off drawing
   several pixels at once.
-- *The game's main thread.* Its [6 to 12 ms a frame in play](docs/numbers.md)
-  includes the game's own work, making the draws and writing their vertices
-  into the queue. More drawing threads cannot share that work. On the Vulkan
-  path a second thread can take over the graphics calls (`HALO2_PORT_SECOND_THREAD`,
-  off by default). An eighth of the vertices belong to draws outside the view.
+- *The main thread.* With Vulkan [a second thread](../graphics/docs/device.md#a-second-thread-for-the-drawing)
+  can take over the graphics calls. An eighth of the vertices belong to draws outside the view.
   Testing each draw's bounding box costs nearly what it saves.
 - *Waits for a whole draw.* For about three draws in a hundred the queue
   cannot tell [which rows each band will read](docs/how_a_frame_is_drawn.md#the-bands).

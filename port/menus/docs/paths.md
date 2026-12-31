@@ -5,10 +5,8 @@ a path that visits the menu you are working on. To try `settings.txt` from the p
 
     python3 port/menus/run.py settings --data copy --ready 90
 
-Replace `copy` with [your disc image or game folder](../../README.md#run-it).
-For the commands below that omit `--data`, set `HALO2_PORT_DRIVE_D` to the absolute
-path of the folder containing `maps` and `default.xbe`. The Windows runner needs
-a folder. [Set `HALO2_PORT_XBE`](../README.md#running-it) for paths that start a game.
+Replace `copy` with [your disc image or game folder](../../docs/playing.md#your-copy-of-the-game).
+For Windows or commands without `--data`, see [what to set first](../README.md#running-it).
 Look for `as the script is written: yes` in `build/menus/settings.txt`. For a NO, see [the checks](#when-a-path-is-called-good).
 To add a script, see [Writing a path](writing_a_path.md).
 

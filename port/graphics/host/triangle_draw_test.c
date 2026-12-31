@@ -58,6 +58,8 @@ static void test_line_width(void)
 	test_check("line widths round up at every midpoint between eighths and down just below it", !wrong);
 	test_check("a line stops at 511 eighths even for a width too large for an integer",
 		line_width(63.875f) == 63.875f && line_width(64) == 63.875f && line_width(1.0e30f) == 63.875f);
+	test_check("a line of width zero makes no triangles, a negative width or NaN one pixel",
+		line_width(0.0f) == 0 && line_width(-0.0f) == 0 && line_width(-1.0f) == 1 && line_width(NAN) == 1);
 }
 
 int main(void)

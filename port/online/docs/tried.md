@@ -10,7 +10,7 @@ ran on private networks on one Linux machine. Windows programs ran under Wine.
 networks below. The host makes a game. A "yes" means the client found it
 with the game's own search, kept it on the list and joined it. No map loads.
 Where one PC names the other, it has the other PC's IPv4 address in
-[`PORT_ONLINE_BROADCAST`](playing_together.md).
+[`PORT_ONLINE_BROADCAST`](playing_together.md#6-when-it-does-not-work).
 
 | The network | They meet |
 | --- | --- |
@@ -30,7 +30,7 @@ The results were the same with the Windows program as host or as client.
 
 ## A full house
 
-[The full house test](tests.md#the-full-house-test) fills a session with 16 players.
+[The full house test](tests.md#the-full-house-test) fills a session.
 It uses 16 copies with one player each, eight with two or four with four.
 Everybody runs, jumps, shoots and throws grenades, so players die and come back.
 
@@ -84,7 +84,7 @@ up to 2.3 units a second.
 - **A map pack.** A Windows and a Linux PC with the same pack, in folders of
   different names, played its map to the end, whichever was the host.
 
-[How to join on another gamepad](playing_together.md).
+[How to join on another gamepad](playing_together.md#4-meet).
 [How the tests choose guest profiles](menu_run.md).
 
 ## A network that is not perfect
@@ -101,10 +101,8 @@ with the position on the host, in [game units](#a-full-house).
 | 150 ms | 3 in 100 | 12 of 13 | 0.25 / 0.38 / 0.61 |
 | 150 ms | 10 in 100 | 4 of 5 | 0.26 / 0.38 / 0.52 |
 
-- **Joining was the hard part.** The game allows 8 seconds to open a channel
-  to the host and another 8 to join the session
-  ([the game's own limits](system_link_game.md#the-games-own-limits)). Once in, nobody
-  was thrown out in these tests. If the host misses word that a player left,
+- **Joining was the hard part.** [Opening the channel and joining](system_link_game.md#the-games-own-limits)
+  have separate time limits. Once in, nobody was thrown out in these tests. If the host misses word that a player left,
   it may still have the old connection when the player tries to rejoin.
   If the join times out, wait a few seconds and try again.
 - **When a hit counts.** A client's shot goes to the host, which alone finds

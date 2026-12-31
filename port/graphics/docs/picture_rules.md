@@ -59,6 +59,13 @@ path draws. It keeps z at or above zero. For w the plane gives the slope of
 1/w, so the device multiplies that slope by w² at each corner. It leaves
 a corner in place if the move would take it past the near plane or to the eye.
 
+This is one place where the port leaves the console's picture on purpose. On
+the console the bias and the polygon offset are one thing in the graphics chip,
+and the last write counts. In the shadow map the game sets the offset and then,
+with a new material, a bias of 0, which ends it. About 3 in 100 draws into that
+map lose their offset this way, and such a surface has fine stripes of its own
+shadow. The port keeps the two apart, so the stripes are missing.
+
 **Layers.** Some cards miss pixels when a later layer tests for the same
 depth as the first. The automatic correction in
 [`port_pixel_begin_layer`](../graphics_pixel.c) skips draws with a nonzero
@@ -94,7 +101,7 @@ it, and the later wins; the game uses both ways.
 **Points and lines** normally become two triangles each and skip face culling.
 For rain the game gives the line width in pixels. The device rounds it to
 the nearest eighth, rounding ties up, and stops at 511 eighths (63.875 pixels).
-A positive width below 1/16 pixel rounds to zero and draws nothing.
+A width of zero draws nothing. A positive width below 1/16 pixel rounds to zero too.
 
 The two sides of a triangle may have colors of their own, as the game's plants do.
 
@@ -156,7 +163,7 @@ Both paths follow the same choice.
   and smaller of the horizontal and vertical distances between the ends.
   The rectangle's width is the rounded width times `(long + short / 2) / length`,
   where `length` is the distance along the line. The device uses a width of one pixel
-  for an unset state, a nonpositive width or NaN.
+  for an unset state, a negative width or NaN.
   A pixel center on the right edge counts and one on the left does not. The top edge counts as usual. This matches public pictures
   of the console's lines but for one or two pixels in a thousand.
 - A point with a nonpositive size or NaN disappears. Otherwise it is a square at most

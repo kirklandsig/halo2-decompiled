@@ -1,7 +1,6 @@
 # A library loaded by a running app
 
-This is the Linux build of `libgame.so` and the seven calls an app uses to run the game.
-For the phone build see [Android](../../../android/README.md#build).
+For the phone build of `libgame.so` see [Android](../../../android/README.md#build).
 
 First [make the PC and plain ARM64 programs](arm64.md#build-and-run-on-linux).
 The library build reads the object order and names from `build/port/TAG`. Use the
@@ -14,7 +13,7 @@ library's picture with the plain ARM64 program's.
 Add `--keep-game arm64` to the first command to reuse the plain link's game objects. If a file that the plain link or the
 library was made of has changed, the test stops, names up to three files and gives the command to link again. Load
 `build/port/arm64-app/libgame.so` with `dlopen` and `RTLD_NOW | RTLD_LOCAL`.
-`app.h` declares the seven calls. Make only one of `port_start`, `port_pause`,
+[`app.h`](../app.h) declares the calls. Make only one of `port_start`, `port_pause`,
 `port_resume`, `port_close` and `port_stop` at a time. They return zero on success and -1 on
 failure. You can call `port_status` and `port_last` at any time.
 

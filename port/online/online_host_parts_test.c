@@ -94,6 +94,9 @@ int main(void)
 	check_trace(NULL, bytes, 3, "[01abff]");
 	check_trace(NULL, bytes, 17, "[01abff0000000000000000000000007e]");
 	check_trace(&frame, "\0", 1, "s=0 close 1 bytes");
+	frame.sequence[0] = 1;
+	frame.sequence[1] = 2;
+	check_trace(&frame, "\0", 1, "seq=513");
 	frame.kind = 255;
 	check_trace(&frame, bytes, 1, "s=0 kind 255 1 bytes");
 	puts("port limits and packet trace: pass");

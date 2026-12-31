@@ -220,13 +220,14 @@ static void three_kinds(void)
 static void states_never_set(void)
 {
 	/* Both draws in three_kinds read the unset depth clip control and the
-	   cull mode set by set_scene. Neither uses the depth test, lines or stage 1. */
+	   cull mode set by set_scene. Neither uses the depth test, points or stage 1. */
 	TEST_CHECK("passed", "a read state never set: each draw is counted for it",
 		port_passed_unset_of(-1, D3DRS_DEPTHCLIPCONTROL) == 2);
 	TEST_CHECK("passed", "a state that was set: none", port_passed_unset_of(-1, D3DRS_CULLMODE) == 0 &&
-		port_passed_unset_of(-1, D3DRS_COLORWRITEENABLE) == 0 && port_passed_unset_of(0, D3DTSS_ADDRESSU) == 0);
+		port_passed_unset_of(-1, D3DRS_COLORWRITEENABLE) == 0 && port_passed_unset_of(-1, D3DRS_LINEWIDTH) == 0 &&
+		port_passed_unset_of(0, D3DTSS_ADDRESSU) == 0);
 	TEST_CHECK("passed", "a state read under a switch that is off, or by another kind of draw: none",
-		port_passed_unset_of(-1, D3DRS_ZFUNC) == 0 && port_passed_unset_of(-1, D3DRS_LINEWIDTH) == 0 &&
+		port_passed_unset_of(-1, D3DRS_ZFUNC) == 0 && port_passed_unset_of(-1, D3DRS_POINTSPRITEENABLE) == 0 &&
 		port_passed_unset_of(-1, D3DRS_SHADOWFUNC) == 0);
 	TEST_CHECK("passed", "a state not read: none", port_passed_unset_of(-1, D3DRS_SPECULARENABLE) == 0);
 	TEST_CHECK("passed", "a stage state never set, on the stage the draws read",

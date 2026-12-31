@@ -5,9 +5,8 @@ newer build, and how the same host code can run on Linux and Windows.
 
 ## On Windows: the runtime's own names
 
-Windows's libraries export 41 of the runtime's calls and 5 of `port/online/`'s under the same names. Some do
-different things. For instance, Windows would look for `d:\` on a real drive. Three rules make sure the game
-gets the port's calls.
+Some runtime and network calls share names with Windows libraries but do different things.
+For instance, Windows would look for `d:\` on a real drive. Three rules give the game the port's calls.
 
 1. **Link order.** The port's objects go on the link line as objects, before any import library. A linker takes an
    import library's member only for a name still undefined.
@@ -71,10 +70,9 @@ The launcher returns 0 on success, 1 after reporting an error, or 2 if `play.cmd
 - takes a folder or disc image dropped on the program. `play.cmd` passes the dropped name in `HALO2_PORT_DROPPED`
   because the command interpreter can split a name at `&`. The dropped name replaces `HALO2_PORT_DRIVE_D`
   in the environment before the launcher reads `settings.txt`.
-- asks the game to open a window and sets defaults for its size, the graphics and the sound. If a folder `drives`
-  is beside the program, it is the default place for the saves. The player's settings file overrides these defaults.
-- keeps `log.txt`, the last game's `log-before.txt`, `output.txt` and `window.txt` beside the program. It holds the log
-  open, so a second start from the folder finds the first one and ends.
+- opens a window by default. See [the save root](../../docs/saves.md#where-the-saves-are) and [setting precedence](../../docs/settings.md#how-a-setting-is-read).
+- keeps `output.txt` and `window.txt` beside [the logs](../../link/docs/player_folder.md#after-a-game).
+  It holds the log open, so a second start from the folder finds the first one and ends.
 
 **The text window** goes away with the game after a double click, unless something went wrong or could be better: a
 damaged file, a full or missing disk, no memory addresses left, the processor in the graphics card's place, no sound, no

@@ -1,14 +1,10 @@
 # One command: the game in a window
 
-`port/window/demo.py` builds the game from this source and plays it in a window. This page has its options, what it
-says before and after a game, and how it makes the Windows program. [Building it](../../docs/building.md) has the
-packages it needs.
+[`port/window/demo.py`](../../README.md#on-linux) builds the game and opens a window.
+Here are its options, reports and [Windows builds](#on-a-windows-pc).
 
-    python3 port/window/demo.py --data "/path/to/Halo 2.iso"
-
-Run this from the repository's root in a desktop terminal. Give `--data` or `HALO2_PORT_DRIVE_D` the image of your
-disc, or the folder that has `maps` in it. The game plays from either and only reads it. In a folder it looks for
-`default.xbe` beside `maps`. Use `--xbe FILE` or `HALO2_PORT_XBE` if it is elsewhere.
+Give `--data` or `HALO2_PORT_DRIVE_D` [your disc image or game folder](../../docs/playing.md#your-copy-of-the-game).
+In a folder it looks for `default.xbe` beside `maps`. Use `--xbe FILE` or `HALO2_PORT_XBE` if it is elsewhere.
 
 It says first whether a window can open and what will draw. Then it builds the whole game, some minutes the first time
 and later only what changed, and runs it until you end it, in the largest window whose size is a whole multiple of the
@@ -91,9 +87,8 @@ After the run `demo.py` repeats the graphics device's own line on what drew.
 
 ## Kept between runs
 
-Allow about 2 GB for saves, settings and caches in `build/port/window-drives`
-or `--root DIR`. Use `--fresh` to try a blank console without losing
-[your saves](../../docs/saves.md).
+See [where saves go](../../docs/saves.md#where-the-saves-are) and [how much room to allow](../../docs/building.md#time-and-room).
+Use `--fresh` to try a blank console without losing your saves.
 
 - One run at a time: a second one on the same folder is refused, also when the first
   is a game whose `demo.py` is gone.

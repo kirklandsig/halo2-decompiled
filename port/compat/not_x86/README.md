@@ -3,10 +3,9 @@
 For building the game for an ARM processor. Its source has x86 instructions between the C++ lines, and this folder lets
 another processor's compiler take it without a change in the repository's source. There are two kinds of ARM program:
 
-- **32-bit ARM Linux.** The whole game links and starts, and in an emulator it goes from the menus into the first level.
-- **64-bit ARM code whose addresses have 4 bytes**, for phones and for the Mac. The [Android
-  app](../../android/README.md) and the [Mac's program](../../macos/README.md) are made of it, and it runs as a Linux
-  program in an emulator too.
+- [32-bit ARM Linux](#how-far-it-comes) in an emulator.
+- [64-bit ARM with four-byte addresses](docs/arm64.md#where-the-two-meet) for Linux,
+  [Android](../../android/README.md#build) and [the Mac](../../macos/README.md#how-it-works).
 
 **How it works.** The compiler reads copies of the source files, in which each assembly block is a call of a C body. The
 objects keep Microsoft's layout, so the records have the console's sizes. [Another processor: ARM](../docs/arm.md)
@@ -55,7 +54,7 @@ game data.
 
 | | Step | What it shows | First look when it fails |
 | --- | --- | --- | --- |
-| 1 | `python3 port/compat/x86_in_c_test.py --arm` | that every number is the PC's: the 19 groups of C bodies that stand for the game's blocks, and 125 comparisons of vector calls, a million inputs each at two optimisation levels, by a sum of all answers | the sums' names: each is one body or one call. A difference in "not a number" alone is ARM's other sign for a result there is none of |
+| 1 | `python3 port/compat/x86_in_c_test.py --arm` | [assembly replacements and vector calls](../README.md#the-tests) at two optimization levels, by a sum of all answers | each sum names one body or call. A difference in a NaN alone can be its sign on ARM |
 | 2 | `python3 port/compat/float_unit_test.py --arm` | that a float is rounded where the console rounds it: small functions on both kinds of ARM, held against checksums of what the console's code makes of them | the pattern's name, then what `console_floats.py` makes of its text |
 | 3 | `python3 port/probe.py --compiler clang --target arm --objects` | that every file of the game compiles and keeps Microsoft's sizes | the first error of the file, by kind |
 | 4 | `python3 port/compat/not_x86/same_answers.py --kinds arm` | that the game's own functions answer as on a PC, each by itself ([more](docs/same_answers.md)) | `--show NAME TRIAL` for a function in the list `differ-arm.tsv` |
@@ -128,6 +127,6 @@ ARM's arithmetic does wrong comes at the same tick each time.
 | Page | What it has |
 | --- | --- |
 | [Finding a fault on ARM](docs/finding_faults.md) | a crash report read, a fault without a crash, what to compare with a PC |
-| [The game's functions beside a PC](docs/same_answers.md) | 13,000 functions called one by one, and why some differ |
+| [The game's functions beside a PC](docs/same_answers.md) | functions called one by one, and why some differ |
 | [64-bit ARM](docs/arm64.md) | how the two kinds of code call each other, what lies below 4 GB, build and run |
-| [A library for a running app](docs/app_library.md) | the seven calls that every app has, and where the game finds its memory there. [Android's](../../android/docs/app_calls.md) five more are with the app |
+| [A library for a running app](docs/app_library.md) | memory and calls shared by all apps. See [Android's extra calls](../../android/docs/app_calls.md#the-apps-calls) |

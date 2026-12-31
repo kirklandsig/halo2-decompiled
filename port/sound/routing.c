@@ -283,7 +283,7 @@ struct waiting_corners {
 struct route_block {
     struct sound_mix *mix;
     const struct route_source *input;
-    const struct sound_pair *direct, *room, *front, *rear;
+    const struct sound_pair *direct, *room, *corners_filtered;
     unsigned frames;
     int positional;         /* a 3D source that the port places; the next four are spatial_gains' answers */
     struct sound_pair pan;
@@ -332,11 +332,19 @@ static int spatial_gains(struct route_block *block, const struct source_settings
         angle = (int)(half_turns * ear_half_turn + (half_turns < 0 ? -0.5 : 0.5));
         if (block->mix->rear) {
             /* The rear's fraction of the power goes from zero at 45 degrees
-               to one at 135. Inside half a meter it tends to one half. */
+               to one at 135. The console uses horizontal distance for the
+               close blend and jumps to the full split at half a meter. */
             double rear = fmin(1, fmax(0, 2 * fabs(half_turns) - 0.5));
-            double meters = distance * (ear->distance > 0 ? ear->distance : 1);
+            /* Along the world's ground, as in the original. The game keeps
+               its listener level, so a tilted head makes no difference. */
+            double meters = sqrt(x * x + z * z) * (ear->distance > 0 ? ear->distance : 1);
             if (meters < 0.5)
-                rear = 0.5 + (rear - 0.5) * (2 * meters);
+                rear = ((rear - 0.5) * meters + 1) / 2;
+            /* Both pairs hear the same angle mirrored into the front half. */
+            if (angle > ear_half_turn / 2)
+                angle = ear_half_turn - angle;
+            else if (angle < -ear_half_turn / 2)
+                angle = -ear_half_turn - angle;
             block->split = (struct front_rear){sqrt(1 - rear), sqrt(rear)};
         } else {
             /* Stereo folds two identical copies on each side. */
@@ -446,7 +454,7 @@ static void route_to_speakers(struct route_block *block, unsigned route, enum in
     unsigned frames = block->frames;
     unsigned speaker = speaker_for_bin(bin);
     if (block->positional && is_corner(speaker))
-        direct = is_rear(speaker) ? block->rear : block->front;
+        direct = block->corners_filtered;
     if (block->positional && positional_bin(bin)) {
         double share = is_rear(speaker) ? block->split.rear : block->split.front;
         gain.left *= share;
@@ -570,18 +578,11 @@ void sound_route_paths(struct sound_mix *mix, const struct route_source *input,
         block.direct = shaped[0];
         block.room = shaped[1];
     }
-    /* Filter only what reaches the speakers, after the wall loss.
-       Stereo hears the whole angle once. Both corner routes on a side
-       carry that same signal, with equal shares before the fold. */
-    struct sound_pair front[sound_block_frames], rear[sound_block_frames];
+    /* Each side's two corners share one ear filter, after the wall loss. */
+    struct sound_pair filtered[sound_block_frames];
     if (block.positional) {
-        block.moved |= sound_ear_filter(&source->ears[0], angle, starting, block.direct, front, frames);
-        block.front = block.rear = front;
-        if (mix->center_low) {
-            int mirrored = (angle < 0 ? -ear_half_turn : ear_half_turn) - angle;
-            block.moved |= sound_ear_filter(&source->ears[1], mirrored, starting, block.direct, rear, frames);
-            block.rear = rear;
-        }
+        block.moved |= sound_ear_filter(&source->ears, angle, starting, block.direct, filtered, frames);
+        block.corners_filtered = filtered;
     }
     if (!volume && !glide)
         return;

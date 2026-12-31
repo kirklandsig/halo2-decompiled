@@ -5,12 +5,8 @@ The `evening` plan changes settings, plays two split screen games with different
 types, plays the campaign for 90 seconds, saves and quits, rests in the menu and resumes for 60 seconds.
 It repeats the round while time remains.
 
-It starts an existing program with no visible window. [The build and paths](trouble.md) are the same as for
-`trouble.py`. Use the first command for Linux or the second for Windows under Wine.
-
-    python3 port/longrun/evening.py --image build/port/TAG/image-run.elf --data FOLDER --xbe FILE
-    python3 port/longrun/evening.py --image build/port/TAG/windows/image-ucrtbase.exe \
-        --wine-prefix WINEFOLDER --data FOLDER --xbe FILE
+Use [the first two launch commands for `trouble.py`](trouble.md#what-a-player-and-a-pc-do-to-it)
+with `evening.py` in its place.
 
 Without `--only` the script plays `evening`. To try another plan, add `--only four`, for example.
 Each plan plays at least one round. After `--seconds` (default 5,400) it begins no further round.

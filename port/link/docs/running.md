@@ -108,9 +108,8 @@ If the crash was in a library ("outside the program"), start with the first call
 The address alone cannot tell you what caused the crash. The other threads of a Windows report come last.
 Threads with the same place and callers share a line.
 
-After ten seconds without a new picture, Windows and x86 Linux log the game's thread positions
-([more](../../runtime/docs/crashes.md#a-game-that-shows-no-new-picture)). The report lists these threads after the crashes,
-with the main thread first when present. Where a line says "and then a new picture again" the game went on by itself.
+For [a picture that stops](../../runtime/docs/crashes.md#a-game-that-shows-no-new-picture), look after the crashes
+for the threads, main one first if present. Look for "and then a new picture again" if play resumed.
 
 ## Running under Wine
 

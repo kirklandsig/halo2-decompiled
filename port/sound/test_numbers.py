@@ -226,17 +226,22 @@ def tone_pitch(heard, near, first):
     return near + turned / (2 * math.pi) * intervals_per_second
 
 
-def decay_time(heard, hz):
+def decay_time(heard, hz, neighbors=0):
     """Estimate the time in seconds for energy near HZ to fall by 60 dB.
     Fit a line to 50 ms energy measurements in dB, starting at 100 ms and stopping at a 25 dB drop.
     """
     interval_ms = 50
-    frames_per_measurement = 160
-    measurements_per_interval = interval_ms * FRAMES_PER_MS // frames_per_measurement
-    angles = (2 * math.pi * hz * i / FRAMES_PER_SECOND for i in range(frames_per_measurement))
-    turn = [complex(math.cos(angle), -math.sin(angle)) for angle in angles]
-    starts = range(100 * FRAMES_PER_MS, len(heard) - frames_per_measurement + 1, frames_per_measurement)
-    parts = [abs(sum(map(operator.mul, heard[i:i + frames_per_measurement], turn))) ** 2 for i in starts]
+    size = 160  # frames per measurement
+    measurements_per_interval = interval_ms * FRAMES_PER_MS // size
+    # Far above the reference, the louder low frequencies leak into a
+    # single bin. Use a Hann window and sum neighboring bins in that case.
+    window = [1 - math.cos(2 * math.pi * i / size) if neighbors else 1 for i in range(size)]
+    turns = []
+    for offset in range(-neighbors, neighbors + 1):
+        frequency = hz + offset * FRAMES_PER_SECOND / size
+        turns.append([w * cmath.exp(-2j * math.pi * frequency * i / FRAMES_PER_SECOND) for i, w in enumerate(window)])
+    starts = range(100 * FRAMES_PER_MS, len(heard) - size + 1, size)
+    parts = [sum(abs(sum(map(operator.mul, heard[i:i + size], turn))) ** 2 for turn in turns) for i in starts]
     intervals = range(0, len(parts) - measurements_per_interval + 1, measurements_per_interval)
     steps = [sum(parts[i:i + measurements_per_interval]) for i in intervals]
     levels = []
@@ -398,6 +403,10 @@ def source_highs(numbers):
     unchanged and occlusion applies a quarter of the reduction. Skip the deeper cuts at 100 Hz.
     """
     plain = SourceLevels()
+    whole = numbers.tone("source", 12000, *plain)
+    blocked = numbers.tone("source", 12000, *SourceLevels(obstruction=-900))
+    numbers.compare("a 9 dB wall at 5 kHz, measured at 12 kHz", "dB", WITHIN_DB,
+                    [(12000, -15.4, tone_db(blocked, whole))])
     for name, field, low in (("a blocked source's highs", "obstruction", 0),
                              ("a source's highs through a wall", "occlusion", plain.occlusion_low_ratio_thousandths / 1000)):
         rows = []
@@ -477,6 +486,10 @@ def room(numbers):
         for hz, part in ((0, 1), (reference, ratio / 1000)):
             rows.append((f"{decay} ms, highs {ratio / 1000:g} of it, at {hz} Hz", decay / 1000 * part, decay_time(heard, hz)))
     numbers.compare("a room's decay time", "s", WITHIN_DECAY, rows)
+    heard = numbers.heard("room", 48000, 0, 0, 0, 1500, 800, -10000, 0, 1000, 0, 100, 100, 5000, ms=1200)
+    # Five bins 300 Hz apart, centered on 9 kHz. The console takes 0.95 s.
+    numbers.compare("late echo, 1.5 s room with 1.2 s at 5 kHz", "s", .03,
+                    [("9 kHz", .95, decay_time(heard, 9000, neighbors=2))])
 
 
 def radio(numbers):

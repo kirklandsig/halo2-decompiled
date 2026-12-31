@@ -66,6 +66,12 @@ enum port_connection_status
 	port_lost = 3
 };
 
+/* one of a peer's datagrams: its number in the header and when it came */
+struct port_send_mark
+{
+	unsigned number, time;
+};
+
 /* a peer: a machine that the game sends to by a secure address of the port's */
 struct port_association
 {
@@ -75,6 +81,7 @@ struct port_association
 	BYTE keys;                             /* those still registered that it was used under: a bit for each place in port_keys */
 	bool asked;                            /* the game asked for it, not only a datagram, and has not dropped it */
 	port_connection_status status;
+	port_send_mark last_message, last_close;       /* an answer that opened the channel counts as a message */
 	unsigned contact_time;                 /* first request while pending, last answer once connected */
 	unsigned probe_time;                   /* last connection probe, including retries */
 	DWORD probe_id;                        /* echoed by the peer, zero when no reply is due */
@@ -102,6 +109,8 @@ DWORD port_stored_address(const port_net_address *plain);
 port_association *port_find_secure(DWORD address);
 const port_parting *port_find_parting(DWORD address);
 port_association *port_associate(const XNADDR *address, const port_key *key);
+bool port_sent_before(const port_send_mark *mark, const port_net_frame *frame);
+void port_mark_newest(port_send_mark *mark, const port_net_frame *frame);
 bool port_source_fits(const XNADDR *sender, const unsigned char *source);
 void port_sent_to(port_association *entry);
 void port_connected_to(port_association *entry);

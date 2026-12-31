@@ -36,10 +36,8 @@ A change to one setting can take effect up to 0.7 ms early. Setting a volume, fi
 value renders nothing. Neither does a change of position that waits for `CommitDeferredSettings`
 ([why](docs/mixing.md#what-the-mix-costs)).
 
-**The queue.** The mixer never waits for the sound card. Its frames go into a queue, and one thread hands them to the
-system's sound library in pieces of up to 10 ms. By default the card plays about 0.1 s behind the mixer.
-[From the mixer to the sound card](docs/output.md) explains how the queue covers short delays and what
-happens when it fills or runs dry.
+**[The queue](docs/output.md#from-the-mixer-to-the-sound-card)** covers short delays.
+The mixer never waits for the sound card.
 
 **When a packet ends.** The game's next call to `DirectSoundDoWork` normally delivers the callback.
 [`sound_driver_stream_callback`](../../src/sound/sound_driver_channels.cpp) returns the chunk to the codec
@@ -74,9 +72,7 @@ but the tests'. `waits_game.cpp` is built like the game's own code so it can cal
 
 - **A mix that is too loud is cut flat.** You may hear a rasp where several explosions come together.
   [What is known](docs/mixing.md#what-the-port-knows-and-what-it-chose) explains why the port does this.
-- **The clock thread can keep music playing while the graphics driver makes a shader.** After 60 ms of the
-  same wait it calls the game's own sound routine. It skips this call during campaign cutscenes. The Mac build
-  leaves it out altogether ([how](docs/output.md#the-devices-clock)).
+- **[The clock thread](docs/output.md#the-devices-clock)** can keep music playing while the graphics driver makes a shader.
 - **A change of the PC's speakers counts from the next start on.** The game asks for them once.
 
 ## Build and test
@@ -103,9 +99,8 @@ also runs the Linux `mixer` to make wave files. `--only` skips the individual ca
 Check that the parts you asked for appear in the summary. A word that matches nothing gives
 `0 checks passed, 0 failed`. `--baseline` counts the game's calls without building the device.
 
-Five parts depend on the PC's clock. They are `host outputs`, `device clock`, `device order`, `six speakers`
-and `host speakers`. If one fails and a thread woke up at least 30 ms late, the test repeats that part alone,
-up to five runs in all. A line with `run again` names each check that passed on a later run.
+If a thread wakes at least 30 ms late, [the test can retry](../docs/tests.md#a-check-on-a-busy-pc)
+a failed clock check. Look for `run again` beside a check that passed on a later run.
 
 | Part | What it holds the device to | Files |
 | --- | --- | --- |

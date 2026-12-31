@@ -15,16 +15,11 @@ See [how the names differ on x86 and ARM](docs/calls.md#how-the-games-objects-fi
 The other drives are folders. [`port_drive_folder`](paths.c) maps `u:` to the [profiles and saves](../docs/saves.md). `z:` and `n:` hold the copies of the maps.
 The runtime looks up a path such as `d:\maps\x.map` at each call, ignoring case ([files](docs/files.md)).
 
-**Three places in memory are fixed.** The game's code contains their addresses.
-At start-up the runtime tries to reserve all three. If a library occupies one,
-Windows and standalone Linux builds can restart up to 20 times. Linux retries
-silently ([memory](docs/memory.md)).
+**[The fixed places](docs/memory.md#the-fixed-places).** The game's code contains addresses the runtime
+must reserve. A library in the way can force a restart.
 
-**Saving a game.** Normally the runtime writes a file beside the old one, flushes
-it and renames it. The runtime reserves room for one more campaign.
-If even that leaves too little room for a second file, it may have to write
-over the old one. An interruption then can cost the save
-([saves](docs/saves.md#saved-games)).
+**[Saving a game](docs/saves.md#saved-games).** See how the runtime protects the old save
+and what happens when there is no room for a second file.
 
 ## Another host
 
@@ -122,13 +117,10 @@ for a switch that starts off.
 
 ## Building and testing
 
-Run these from the repository's root on 64-bit x86 Linux. For the PC tests install
-Python 3, clang and the 32-bit build tools in [The tools](../docs/building.md#the-tools).
+Run these from the repository's root on 64-bit x86 Linux with [the build tools](../docs/building.md#the-tools).
 
-- For Windows add `lld-link`, the 32-bit Windows DLLs (`libwine:i386` on Ubuntu)
-  and Wine with 32-bit support. Wine needs an existing, up-to-date prefix
-  (`WINEPREFIX`, by default `~/.wine`). Run `pc_check_test.py` with
-  [ports 31000 to 31006 free](docs/tests.md) and no other Wine program running.
+- For Windows [set up Wine](../link/docs/running.md#running-under-wine).
+  Before `pc_check_test.py`, [check that the ports are free](docs/tests.md#more-on-the-runtimes-tests).
 - For 32-bit ARM on a PC use `lld`, `qemu-arm` or `qemu-arm-static` and the ARM
   C library under `/usr/arm-linux-gnueabihf`.
 
@@ -206,8 +198,7 @@ For `pc_check_test.py` check for `0 not checked`.
 
 ## What is surprising here
 
-- **41 of these calls have the names of Windows's own.** The port's must win at the link, so host code never imports one
-  of them ([the rule](docs/windows.md#on-windows-the-runtimes-own-names)).
+- **Some calls have the names of Windows's own.** See [how the port's calls win](docs/windows.md#on-windows-the-runtimes-own-names).
 - **On Linux a thread started by host code with `pthread_create` must call `port_host_fault_stack()` first** so it has a
   separate stack on which to report a stack overflow. In the linked game the wrapper in `port/link/thread_start.c` calls it
   before the thread routine. A test program is linked without that file. See `host_faults.h`.

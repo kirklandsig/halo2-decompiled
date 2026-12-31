@@ -15,9 +15,8 @@ player](../link/docs/player_folder.md) says what is in it and how to build one.
 
 ## Running it
 
-On Linux install the [Windows build tools](../docs/building.md#the-tools) and Wine with support for 32-bit
-programs. On Debian or Ubuntu with i386 enabled, `sudo apt install wine wine32:i386` installs Wine.
-The harness makes its own Wine prefix.
+Install the [Windows build tools and Wine](../link/docs/running.md#running-under-wine) on Linux.
+Skip the prefix setup. The harness makes its own.
 
 Run the examples from the checkout's root. For the menu runs replace `DATA` with the path of the folder
 containing `maps` and `FILE` with the path of your `default.xbe`. The port reads the physics library's
@@ -100,9 +99,8 @@ in `build/play/map-letters.tsv`. The same letter can mean different things in tw
 
 ## What the player reaches
 
-On easy `port/play`'s driver, with the extra rules here, has finished every level of the campaign, the twelfth in three
-parts. `run.py` has finished the first six and reached part of the seventh and part of the last.
-[Level by level](docs/reached.md) gives the results for both players, what help was given and where they get stuck.
+[Level by level](docs/reached.md#what-the-player-reaches) compares `run.py` with the driver from `port/play`
+under Wine. See [what stopped them](docs/reached.md#open-places).
 
 ## What is surprising here
 

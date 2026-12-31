@@ -40,8 +40,8 @@ SIGNED_IN = 0x10
 SETTING_FLAGS, SETTING_LOOK = 0xfc, 0x102
 SOUND = "sound_device"          # Offsets in port/sound/state.h depend on the host compiler.
 # In a buffer, playing is followed by paused and looping. In a stream, the packet count is followed by paused.
-SOUND_LINUX = {"buffers": 0x104, "streams": 0x108, "gain": 0x18 + 0xa8, "playing": 0x2764, "packets": 0x3e0}
-SOUND_WINDOWS = {"buffers": 0x108, "streams": 0x10c, "gain": 0x18 + 0xa8, "playing": 0x2770, "packets": 0x3e4}
+SOUND_LINUX = {"buffers": 0x104, "streams": 0x108, "gain": 0x18 + 0xa8, "playing": 0x2724, "packets": 0x3e0}
+SOUND_WINDOWS = {"buffers": 0x108, "streams": 0x10c, "gain": 0x18 + 0xa8, "playing": 0x2730, "packets": 0x3e4}
 BUFFER_NEXT, STREAM_NEXT = 0x0, 0x4
 MAX_VOICES_TO_CHECK = 2000       # Limit each linked list in case it changes while being read.
 MENU, CAMPAIGN, SHARED = 3, 1, 2                                          # OPTIONS_STATE values. SHARED means multiplayer.
