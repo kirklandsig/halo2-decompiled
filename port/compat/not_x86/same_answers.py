@@ -35,7 +35,6 @@ minute for each kind. The exit status is 0 when no function is in "other"."""
 import argparse
 import collections
 import concurrent.futures
-import importlib.util
 import math
 import os
 import random
@@ -52,6 +51,9 @@ ROOT = Path(__file__).resolve().parents[3]
 HERE = "port/compat/not_x86"
 OUT = ROOT / "build" / "port" / "same-answers"
 sys.dont_write_bytecode = True
+sys.path.append(str(ROOT / "port"))
+from linker.common import load_file  # noqa: E402
+
 ENV = dict(os.environ, LC_ALL="C", LANG="C")
 # write_answer in same_answers.c follows each header with up to KEPT changed words.
 HEADER = struct.Struct("<7I")
@@ -102,13 +104,6 @@ TYPES = {"float": "f", "double": "d", "__int64": "l", "unsigned __int64": "l", "
 SPELLED = {"f": "float", "d": "double", "l": "long long", "1": "bool", "c": "signed char", "b": "unsigned char", "s": "short",
            "h": "unsigned short", "i": "int", "p": "void *", "v": "void"}
 CONVENTIONS = re.compile(r"\b__(?:fastcall|cdecl|thiscall|stdcall|vectorcall)\b ?")
-
-
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, ROOT / path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def parts(text):
@@ -508,7 +503,7 @@ def main():
     args.objects = dict(pair.split("=", 1) for pair in args.objects)
     os.chdir(ROOT)
     kinds = ["pc", "pc-other"] + args.kinds.split(",")
-    link = load("link_arm", HERE + "/link_arm.py")
+    link = load_file(ROOT / HERE / "link_arm.py", "link_arm")
     if args.show:
         rows = (OUT / "rows.tsv").read_text().splitlines()
         number = next((n for n, row in enumerate(rows) if row.split("\t")[0] == args.show[0]), None)

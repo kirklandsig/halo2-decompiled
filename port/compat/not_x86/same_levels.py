@@ -31,14 +31,19 @@ import states                                   # noqa: E402
 import states_compare                           # noqa: E402
 from same_answers import KINDS                  # noqa: E402
 
-PC = "same-levels"
+PC = "same-levels"                  # the PC program's folder in build/port
 OUT = ROOT / "build" / "port" / PC / "play"
-START, RECORDER = states.states_windows.START, states.SOURCE
-CLOCK = "_GetTickCount@0"           # the one function in front of a system call, which has no letters on ARM
+# Both links take the recorder of the game's state in place of the file that starts the game. It includes that file.
+START_FILE, RECORDER = states.states_windows.START, states.SOURCE
+# The one system call among the functions that the recorder stands in front of (states.NAMES). An ARM object calls it by
+# its plain name, GetTickCount.
+CLOCK = "_GetTickCount@0"
 RUNS = ("pc", "pc-again", "arm")
-# tables that only a drawn picture moves, beside those of states_compare.SEEN: the emulator draws fewer pictures than the PC
+# Tables that change only when a picture is drawn, besides those of states_compare.SEEN. The emulator draws fewer pictures
+# than the PC.
 DRAWN = {"antenna", "liquid"}
-# an ARM program hands its game code's open lists of values over as one address (docs/arm64.md)
+# The recorder's function that writes a line, and the same for ARM, where the game's code passes a variable list of values
+# as one address (docs/arm64.md).
 FORMAT = re.compile(r"^int __cdecl states_format\(.*$", re.M)
 FORMAT_ON_ARM = """int __cdecl _vsnprintf(char *out, unsigned int size, const char *format, __builtin_va_list values);
 static int __cdecl states_format(char *out, unsigned int size, const char *format, ...)
@@ -54,29 +59,32 @@ static int __cdecl states_format(char *out, unsigned int size, const char *forma
 # --------------------------------------------------------------- the programs
 
 def on_arm(name):
-    """The text with the game's names as an ARM object has them: there is one way to call a function."""
+    """Return the text with the game's names as an ARM object has them. The letter after @@Y says how a function is called:
+    G for the stack and I for registers on a PC, A for the one way that ARM has."""
     return re.sub(r"@@Y[IG]", "@@YA", name.replace(CLOCK, CLOCK.strip("_").split("@")[0]))
 
 
 def recorder_on_arm():
-    """The recorder's source as the ARM program gets it: a copy in the build's folder, which includes the original's neighbours."""
+    """Write the recorder's source for the ARM program into the build's folder and return its path. The copy includes the
+    same files as the original."""
     text, count = FORMAT.subn(lambda m: FORMAT_ON_ARM, on_arm((ROOT / RECORDER).read_text()))
     if count != 1:
         sys.exit("same_levels.py: %s has another way to write its lines than this program knows" % RECORDER)
     folder = ROOT / "build" / "port" / PC
     path = folder / "states_on_arm.cpp"
-    path.write_text(re.sub(r'#include "((?:\.\./)*[\w./]*\.(?:cpp|h))"', lambda m: neighbour(m, folder), text))
+    path.write_text(re.sub(r'#include "((?:\.\./)*[\w./]*\.(?:cpp|h))"', lambda m: include_from(m, folder), text))
     return path
 
 
-def neighbour(include, folder):
-    """An include of a file by its way from the recorder, now with the way from the copy's folder; another stays as it is."""
+def include_from(include, folder):
+    """Return an #include line whose path counts from the recorder with the same file's path from folder. A line that names
+    no such file stays as it is."""
     path = (ROOT / RECORDER).parent / include.group(1)
     return '#include "%s"' % os.path.relpath(path, folder) if path.exists() else include.group(0)
 
 
 def built(words, name, **options):
-    """Runs one of the port's two links; its report is in the play's folder. Ends the program where the link fails."""
+    """Run one of the port's two link scripts and keep its report in the play's folder. End the program if it fails."""
     log = OUT / ("link-%s.txt" % name)
     print("same_levels: links the program for %s" % name, flush=True)
     with open(log, "w") as file:
@@ -86,30 +94,32 @@ def built(words, name, **options):
 
 
 def build(args):
-    """Both programs: {run: the words that start it}"""
+    """Build both programs. Return {run: the command that starts it}."""
     jobs = ["--jobs", str(args.jobs)]
     built(["port/link.py", "--compiler", "clang", "--tag", PC, "--game-opt", "2", "--port-opt", "3", "--reuse", "--source",
-           "%s=%s" % (START, RECORDER)] + jobs, "pc", env=states.environment())
+           "%s=%s" % (START_FILE, RECORDER)] + jobs, "pc", env=states.environment())
     tag = "%s-%s" % (PC, args.target)
     words = ["port/compat/not_x86/link_arm.py", "--pc", PC, "--tag", tag, "--source",
-             "%s=%s" % (START, recorder_on_arm().relative_to(ROOT))] + jobs
+             "%s=%s" % (START_FILE, recorder_on_arm().relative_to(ROOT))] + jobs
     words += ["--arm64"] * (args.target != "arm") + ["--keep-game"] * args.keep_game
-    # (an object's names have ~ for @ in an ARM link)
+    # In an ARM link the names of an object have ~ for @.
     words += ["--link-flag=-Wl,--wrap=" + on_arm(name).replace("@", "~") for name in states.NAMES]
     built(words, args.target)
     folder = ROOT / "build" / "port"
     pc = [str(folder / PC / "image-run.elf")]
-    return {"pc": pc, "pc-again": pc, "arm": KINDS[args.target][3] + [str(folder / tag / "game-arm.elf")]}
+    *_, emulator = KINDS[args.target]
+    return {"pc": pc, "pc-again": pc, "arm": emulator + [str(folder / tag / "game-arm.elf")]}
 
 
 # ------------------------------------------------------------------- the play
 
 def settings(args, name, drives):
-    """All that a run is told: nothing of this process's environment but the way to the programs."""
+    """Return a run's whole environment. Only PATH comes from this process."""
     script = ROOT / "port/play/scripts/campaign.txt"
     if args.split_screen:
         script = OUT / "menus.txt"
         script.write_text(states.menus_script(4, split_screen=True))
+    # PLAY is the number of gamepads that play, GAMES the number of matches after which the program ends.
     play = {"PLAY": 4, "GAMES": len(states.MAPS)} if args.split_screen else {"PLAY": 1}
     told = {"HALO2_PORT_CHECKS_STATES_" + key: str(value) for key, value in dict(play, LEVEL=args.ticks).items()}
     return dict(told, PATH=os.environ["PATH"], HOME=str(drives), HALO2_PORT_ROOT=str(drives / "root"),
@@ -117,13 +127,13 @@ def settings(args, name, drives):
                 HALO2_PORT_DRIVE_D=str(args.data.resolve()), HALO2_PORT_XBE=str(args.xbe.resolve()),
                 HALO2_PORT_GAMEPAD_SCRIPT=str(script), HALO2_PORT_CHECKS_STATES=str(OUT / (name + ".tsv")),
                 HALO2_PORT_WINDOW="0", SDL_VIDEODRIVER="dummy", PORT_ONLINE_ADDRESS="off",
-                # few pictures, by the processor; and one table of reciprocals for both, where a PC has its own
+                # Few pictures, drawn by the processor. Both take one table of reciprocals, where a PC has its own.
                 HALO2_PORT_GRAPHICS="software", HALO2_PORT_DRAW_FRAMES="20s", HALO2_PORT_RASTER_THREADS="2",
                 HALO2_PORT_RECIPROCAL="table")
 
 
 def play(args, programs):
-    """The three runs side by side, until each has ended itself or --seconds are over: {run: its lines}"""
+    """Play the three runs side by side until each has ended by itself or --seconds are over. Return {run: its lines}."""
     going = {}
     try:
         for name in RUNS:
@@ -142,12 +152,12 @@ def play(args, programs):
             if run.poll() is None:
                 run.terminate()
                 run.wait()
-            shutil.rmtree(OUT / ("drives-" + name), ignore_errors=True)     # copies of the player's maps, and saves
+            shutil.rmtree(OUT / ("drives-" + name), ignore_errors=True)   # has copies of the player's maps
     return {name: states_compare.read_states(OUT / (name + ".tsv")) for name in RUNS}
 
 
 def summary(runs):
-    """Prints what the runs have to say of each other, and keeps it; 1 when a table parts between the PC and ARM alone."""
+    """Print how the runs compare and keep it in summary.txt. Return 1 if a table differs between the PC and ARM alone."""
     states_compare.SEEN |= DRAWN
     lines, apart = states_compare.compare(runs["pc"], runs["arm"], runs["pc-again"])
     print("\n".join(lines))
@@ -156,6 +166,7 @@ def summary(runs):
 
 
 def command_line():
+    """Read this program's options."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--data", type=Path, required=True, metavar="DIR", help="the folder that holds the player's maps folder")
     ap.add_argument("--xbe", type=Path, required=True, metavar="FILE", help="the player's own default.xbe")
