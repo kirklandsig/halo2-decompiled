@@ -653,7 +653,7 @@ final class TouchTest {
     // The second player's controller keeps its slot meanwhile.
     private static void handoff() {
         Touch touch = phone();
-        Slots slots = new Slots(touch::cancel);
+        Slots slots = new Slots(touch::cancel, () -> 0);
         assert slots.touch();
         for (int trigger : new int[]{GRENADE, FIRE}) {
             press(touch, 5, trigger);
@@ -672,7 +672,8 @@ final class TouchTest {
             assert !touch.needsSample(2);
         }
         slots.remove(10);
-        assert slots.connect(42, "two") == 0 && !slots.touch();
+        assert slots.connect(42, "two") == 1 && slots.touch();
+        assert slots.connect(43, "one") == 0 && !slots.touch();
         System.out.println("PASS aim on either trigger, handoff mid-drag and player two stays put");
     }
 

@@ -2,11 +2,19 @@
    calls that alsa.c makes on a device described by outputs_test_host.h's
    settings. */
 #include "outputs_test_host.h"
+#ifdef SOUND_SEARCH
+extern int reject_write, stop_playing;
+void heard(const int16_t *, unsigned, unsigned, int);
+#endif
 
 struct stand_in_stream { int dry; }; /* dry: it refuses writes until it is recovered */
 static struct stand_in_stream stream;
 static unsigned long buffer_frames;
 static unsigned opened_channels;
+#ifdef SOUND_SEARCH
+static int live;
+int alsa_running(void) { return live; }
+#endif
 
 /* The device the speaker question opens (with the flag that turns the
    library's channel conversion off), and what it answers: the fewest and
@@ -61,6 +69,9 @@ int snd_pcm_open(struct stand_in_stream **out, const char *name, int direction, 
         return gone ? -ENODEV : -EBUSY;
     }
     stream.dry = 0;
+#ifdef SOUND_SEARCH
+    live++;
+#endif
     *out = &stream;
     return 0;
 }
@@ -189,6 +200,13 @@ long snd_pcm_writei(struct stand_in_stream *s, const void *data, unsigned long f
         s->dry = 1;
         return -EPIPE;
     }
+#ifdef SOUND_SEARCH
+    if (reject_write)
+        return -ENODEV;
+    if (stop_playing)
+        return 0;
+    heard(data, frames, opened_channels, 0);
+#endif
     take(data, (unsigned)frames, buffer_frames);
     return (long)frames;
 }
@@ -230,6 +248,9 @@ int snd_pcm_close(struct stand_in_stream *s)
         log_speaker_step("close");
         return 0;
     }
+#ifdef SOUND_SEARCH
+    live--;
+#endif
     finish("close");
     return 0;
 }

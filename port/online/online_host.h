@@ -5,9 +5,9 @@
    share online_host_posix.c for sockets. Android adds online_host_android.c
    and Windows uses online_host_windows.c. The headset is in voice_headset.c.
    On the Mac, port/macos/host/voice_off.c supplies the voice calls
-   with no headset or voice playback. Without
-   PORT_ONLINE_NATIVE the port stays offline and online_offline.cpp answers
-   every call.
+   with no headset or voice playback. Without PORT_ONLINE_NATIVE,
+   online_offline.cpp answers the network and voice calls and
+   online_service_offline.cpp answers the online service calls.
 
    Start with "failures and sockets" for a network call. For the address
    and ports a copy uses, start with "the settings, and this machine",
@@ -383,7 +383,7 @@ void PORT_NET_CALL port_net_lag_counts(struct port_net_lag *counts);
 
 /* The online service trace, for a run of the whole game through its menus.
    With PORT_ONLINE_TRACE set to 1, one line on the standard error tells of
-   each online service call that the stand-ins record (online_offline.cpp's
+   each online service call that the stand-ins record (online_service_offline.cpp's
    PORT_CALLED), and of the native calls that show how far a run came: the
    service's start-up and clean-up (online_native.cpp), accounts and sign-in
    (online_accounts.cpp), the session keys and

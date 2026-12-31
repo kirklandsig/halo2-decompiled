@@ -47,7 +47,9 @@ static const struct sound_library_call calls[] = {
 static void *library;
 static int kept; /* 1 after sound_pulse_speakers has tried to load the library. The next load
                     then takes that result, even a failed one (output_linux.h). */
-static struct pulse_server server;
+/* A silent server can keep its connection after the device stops.
+   Give it as long to make progress as a stalled wave device. */
+static struct pulse_server server = {.patience_ms = 2000};
 /* When the last frame written will have been played, on the steady clock in
    microseconds; 0 until the server has told it. */
 static uint64_t played_at;
@@ -203,7 +205,8 @@ static void pulse_finish(int played)
     if (played) {
         int done = 0;
         struct pa_operation *waiting = pulse_output.drain(server.stream, all_played, &done);
-        while (waiting && !done && pulse_turn(&server, 1) >= 0)
+        struct pulse_patience patience = pulse_patience_begins();
+        while (waiting && !done && pulse_look(&server, &patience) >= 0)
             ;
         if (waiting)
             pulse_output.operation_unref(waiting);

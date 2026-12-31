@@ -25,6 +25,14 @@ Only copies of the port play together.
 **[Voice](docs/how_it_works.md#voice)** travels in the game's own datagrams.
 In a map, `port/sound` can play it at the talker's place.
 
+## A service of your own
+
+The port has no online service and will not get one.
+In a fork, replace [online_service_offline.cpp](online_service_offline.cpp) for the service
+and [online_accounts.cpp](online_accounts.cpp) for accounts and sign-in.
+[online_service_test](online_service_test.cpp) shows the calls in the order the game makes them.
+The fork is responsible for the server, connections through home routers and security.
+
 ## What is surprising here
 
 - **The host's world is the one that counts,** but each client owns its own player's movement. A test that moves a
@@ -38,7 +46,9 @@ In a map, `port/sound` can play it at the talker's place.
 
 | The game's side | |
 | --- | --- |
-| `online_offline.cpp` | Every stand-in. With `PORT_ONLINE_NATIVE` it leaves out the families below and answers the rest. |
+| `online_offline.cpp` | Network and voice stand-ins. Both builds use the byte-order calls, `port_fd_isset`, `XNetRandom` and `XNetTsAddrToInAddr` here. |
+| `online_service_offline.cpp` | The online service's answers in both builds and the record of calls the tests read. |
+| `online_offline.h` | How both sets of stand-ins clear output records. |
 | `online_native.h`, `online_native.cpp` | What the native files ask of each other; start-up, clean-up and the link. |
 | `online_machines.cpp` | Session keys, machine addresses, routes and channel states. [connection_test.cpp](connection_test.cpp) checks them on a made-up network. |
 | `online_sockets.cpp` | The socket calls, the header of a datagram, and what goes to everybody. |

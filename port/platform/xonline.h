@@ -2,7 +2,7 @@
    ids, sign-in, tasks, friends, presence, invitations, mute lists,
    messages, clans (teams), matchmaking, statistics, arbitration, storage,
    feedback and notifications. There is no online service for the port:
-   port/online/online_offline.cpp answers the calls so that the game carries
+   port/online/online_service_offline.cpp answers the calls so that the game carries
    on without one. In a build with PORT_ONLINE_NATIVE, the native network,
    online_native.cpp answers start-up and clean-up, and online_accounts.cpp
    the accounts and sign-in. "Natively" below means that build.
@@ -538,7 +538,7 @@ typedef struct port_xonline_feedback_params
 
    With the transport up and no accounts, the game makes these calls, each
    answered offline (port/online/online_service_test.cpp checks them
-   through the game's own code, and online_offline.cpp names each answer's
+   through the game's own code, and online_service_offline.cpp names each answer's
    readers): its frames make none (online_tasks_update 0x6b4a0 updates the
    online tasks only with a sign-in task); sign-in calls XOnlineLogon once
    per attempt and gets no task; the screens call XOnlineGetUsers,

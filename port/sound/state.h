@@ -251,9 +251,9 @@ struct sound_glide {
 
 /* A placed buffer keeps the last input samples for the delay and the
    delayed samples for the ears' short filters (ears.c). */
-enum { ear_delay = 30, ear_history = 18 };
+enum { ear_delay = 30, ear_history = 30, ear_groups = 10 };
 struct ear_settings {
-    struct sound_pair delay, direct, early, middle, late;
+    struct sound_pair delay, weight[ear_groups + 1]; /* one weight per group boundary */
 };
 
 struct sound_ears {

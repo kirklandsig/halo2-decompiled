@@ -1,4 +1,4 @@
-"""Search save interruptions on 64-bit Linux. Run python3 -B port/runtime/save_order_test.py.
+"""Search writes and save interruptions on 64-bit Linux. Run python3 -B port/runtime/save_order_test.py.
 
 A and B each open, blank the header, write the body, restore the header,
 sign and close. D deletes. A opens first by symmetry. H holds A's numbered
@@ -21,22 +21,30 @@ LEFT = {
     "overlap": "ADB open",         # A still owns the side name, so B can expose an empty campaign.
     "scanner": "AAAAAHABBBBBB",    # A held replacement can win a timestamp tie after the second save.
 }
+# Limits outside the search                       Why they remain
+# No reservation call, seek past EOF, write       The host may allow a hole, and writing zeros would change the fallback.
+# OPEN_ALWAYS checks a missing name, a rival      The success code can be stale. An atomic answer would need both
+# creates it, then the open succeeds              ordinary opens and side-file recovery to report creation.
 folder = Path("u/00000001")
 target = "auxilary.bin"
 campaign = folder / target
 path = bytes(campaign)
 events, broken, checked = [], {}, {}
+reservations, reserve_errors = [], deque()
 old, a, b = [data + hashlib.sha1(b"port save signature\0\0" + data).digest()
              for data in (b"1" * 32, b"2" * 32, b"3" * 32)]
 
 
 @c.CFUNCTYPE(c.c_int, c.c_char_p, c.c_char_p, c.c_char_p, c.c_int, c.c_void_p, c.c_int)
 def host(call, name, to, fd, data, size):
-    """Run each change on disk and record it for power_cut. Return negative errno on failure."""
+    """Simulate reservations and record disk changes for power_cut. Return negative errno on failure."""
     offset = result = 0
     try:
         if held and b".port-" in name and os.path.exists(name):
             return -errno.EPERM
+        if call == b"reserve":
+            reservations.append((name, size))
+            return -reserve_errors.popleft() if reserve_errors else 0
         if call == b"open":
             flags = fd
             side = b".port-new-" in name and flags & os.O_CREAT and os.path.exists(path)
@@ -75,6 +83,8 @@ def restore(files):
         (folder / name).write_bytes(data)
         os.utime(folder / name, (1, 1))  # a file system with coarse timestamps
     events.clear()
+    reservations.clear()
+    reserve_errors.clear()
 
 
 def step(i, at):
@@ -173,6 +183,98 @@ def search(space):
     print("full" if space else "normal", len(seen), "states,", len(checked), "distinct restarts so far")
 
 
+def try_writes(order, refuse):
+    """Replay offsets and resizes. On the second pass refuse the last gap.
+    The host still accepts ordinary writes, as on a disk with room for just the tail.
+    """
+    restore({})
+    assert game.begin(0, path)
+    data = b""
+    gap = False
+    for index, step in enumerate(order):
+        reservations.clear()
+        if isinstance(step, str):
+            length = 3 if step == "size" else 0
+            assert game.resize(length), order
+            data = data[:length].ljust(length, b"\0")
+            gap = False
+            continue
+        gap = step > len(data)
+        if refuse and index == len(order) - 1:
+            reserve_errors.append(errno.ENOSPC)
+            assert not game.piece(0, step, b"x", 1), (order, "gap accepted on full disk")
+            assert reservations == [(b"keep", step + 1)] and game.last_error() == 112, order
+            assert not game.written() and game.position() == step, order
+            assert game.finish(0) and not campaign.exists(), order
+            return
+        assert game.piece(0, step, b"x", 1), order
+        if not gap:
+            assert not reservations, (order, reservations)
+        data = data[:step].ljust(step, b"\0") + b"x" + data[step + 1:]
+    assert game.finish(0) and campaign.read_bytes() == data, order
+    return data, gap
+
+
+def search_writes():
+    """Each step sets its own position, so only the bytes matter at the next step."""
+    pending, seen = deque([()]), set()
+    while pending:
+        order = pending.popleft()
+        data, gap = try_writes(order, False)
+        if gap:
+            try_writes(order, True)
+        if data not in seen and len(order) < 6:
+            seen.add(data)
+            pending.extend(order + (step,) for step in (0, 1, 3, 4, "size", "clear"))
+    print(len(seen), "file states through six steps")
+
+
+def campaign_room():
+    offset, tail = 0x3f6000, bytes(0x8000)
+    end = offset + len(tail)
+    for error in (errno.ENOSPC, errno.EDQUOT, errno.EIO):
+        for before in ({}, {target: old}):
+            restore(before)
+            assert game.begin(0, path)
+            reserve_errors.append(error)
+            assert not game.piece(0, offset, tail, len(tail)) and not game.written()
+            assert game.last_error() == (112 if error != errno.EIO else 0x20000000 | error)
+            assert game.position() == offset and game.finish(0)
+            assert (campaign.read_bytes() if campaign.exists() else None) == before.get(target)
+            assert (folder / "profile").read_bytes() == old
+    for error in (0, errno.EOPNOTSUPP, errno.ENOSYS):
+        restore({})
+        assert game.begin(0, path) and game.last_error() == 0
+        assert game.piece(0, offset, b"", 0) and not reservations
+        reserve_errors.extend([errno.EINTR, error])
+        assert game.piece(0, offset, tail, len(tail)) and reservations == [(b"keep", end)] * 2
+        assert game.finish(0) and campaign.read_bytes() == bytes(end)
+        assert game.begin(0, path) and game.last_error() == 183 and game.finish(0)
+
+    restore({})
+    assert game.begin(0, path)
+    reserve_errors.append(errno.ENOSPC)
+    assert not game.resize(end) and game.last_error() == 112 and reservations == [(b"set", end)]
+    assert game.finish(0) and not campaign.exists()
+
+    # A first refusal gives the campaign the space kept for it.
+    room = Path("u/port~saves.room")
+    restore({})
+    room.touch()
+    assert game.begin(0, path)
+    reserve_errors.append(errno.ENOSPC)
+    assert game.piece(0, offset, tail, len(tail)) and reservations == [(b"keep", end)] * 2 and not room.exists()
+    assert game.finish(0) and campaign.read_bytes() == bytes(end)
+    room.unlink(missing_ok=True)
+
+    for name, size in ((b"n/savegame0.bin", 0x40b000), (b"z/cache000.map", 0x5000000)):
+        restore({})
+        os.mkdir(name[:1])
+        assert game.begin(0, name) and game.resize(size)
+        reservations.clear()
+        assert game.piece(0, size - 1, b"x", 1) and game.finish(0) and not reservations
+
+
 def faults():
     global full, held, failure
     for space in (0, errno.ENOSPC):
@@ -231,6 +333,8 @@ if __name__ == "__main__":
             restore({})
             check("empty", not game.listed(), "empty profile / restart")
             (folder / "profile").write_bytes(old)
+            search_writes()
+            campaign_room()
             search(0)
             search(errno.ENOSPC)
             faults()

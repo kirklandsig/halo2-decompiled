@@ -1,8 +1,8 @@
 /* port: the native networking, accounts and voice: start-up, clean-up and
    the link (docs/how_it_works.md). online_native.h names the
    other files. Built only when PORT_ONLINE_NATIVE is defined:
-   online_offline.cpp then leaves these families out and still answers every
-   other call the offline way. */
+   online_offline.cpp and online_service_offline.cpp then leave out
+   these families and answer the remaining calls. */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -85,10 +85,9 @@ DWORD __stdcall XNetGetEthernetLinkStatus(void)
    nothing to start natively, so XOnlineStartup returns S_OK and
    transport_start_network_libraries can start the transport. With an account
    of this machine's (online_accounts.cpp), sign-in starts a task that ends
-   in failure. The other services still answer offline (online_offline.cpp).
-   Both go to the online
-   service trace (online_host.h, PORT_ONLINE_TRACE) as the stand-ins' recorded
-   calls do. */
+   in failure. The other services still answer offline (online_service_offline.cpp).
+   Both start-up and clean-up go to the online service trace (online_host.h,
+   PORT_ONLINE_TRACE) as the stand-ins' recorded calls do. */
 static unsigned long port_online_startups;
 static unsigned long port_online_cleanups;
 

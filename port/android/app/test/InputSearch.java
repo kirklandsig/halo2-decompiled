@@ -4,6 +4,7 @@
 // focus cancels old presses. A fresh press works when I come back.
 // Losing the pad or pausing stops the motors. I can still press Start.
 // My pad comes back to my free port without displacing another player.
+// After a minute without pads on Android, the first pad plays for player one.
 package io.github.kirklandsig.halo2port;
 
 import android.hardware.input.InputManager;
@@ -21,9 +22,12 @@ final class InputSearch {
     // PICTURE and SECOND let time pass without a game read. LOST
     // closes a device, SILENT leaves the radio receiver plugged in.
     // A and B are whole pads. CABLE brings B back with another bus.
+    // Android has C and D in place of the halves. MINUTE lets time
+    // pass after the last pad leaves.
     enum Step {
         DOWN, UP, READ, PICTURE, SECOND, AWAY, BACK, RUMBLE, PAUSE, LOST, SILENT, RETURN,
-        KEY_DOWN, KEY_UP, DRAG, CANCEL, A_IN, B_IN, LEFT_IN, RIGHT_IN, A_OUT, B_OUT, LEFT_OUT, RIGHT_OUT, CABLE
+        KEY_DOWN, KEY_UP, DRAG, CANCEL, MINUTE,
+        A_IN, B_IN, C_IN, D_IN, LEFT_IN, RIGHT_IN, A_OUT, B_OUT, C_OUT, D_OUT, LEFT_OUT, RIGHT_OUT, CABLE
     }
 
     // Native adapters are in input_test_sources.h. A read includes the
@@ -86,6 +90,7 @@ final class InputSearch {
     int quiet;
     int age, deadline, now;
     int devices, cable;
+    boolean minuteWithoutPads;
     List<Step> current;
     final Set<String> exceptions = new HashSet<>();
     Button hand; // stop comparing the two sampling rules after their first difference
@@ -116,7 +121,8 @@ final class InputSearch {
         hand = new Button();
         open = true;
         if (ports) {
-            slots = new Slots(() -> {});
+            minuteWithoutPads = false;
+            slots = new Slots(() -> {}, () -> now);
             return;
         }
         if (source == Source.ANDROID) {
@@ -141,15 +147,26 @@ final class InputSearch {
         assert read(0) == 0;
     }
 
+    int device(Step s) {
+        return switch (s) {
+            case A_IN, A_OUT -> 0;
+            case B_IN, B_OUT, CABLE -> 1;
+            case C_IN, C_OUT -> source == Source.ANDROID ? 2 : -1;
+            case D_IN, D_OUT -> source == Source.ANDROID ? 3 : -1;
+            case LEFT_IN, LEFT_OUT -> source == Source.EVDEV || source == Source.REPORT ? 2 : -1;
+            case RIGHT_IN, RIGHT_OUT -> source == Source.EVDEV || source == Source.REPORT ? 3 : -1;
+            default -> -1;
+        };
+    }
+
     boolean allowed(Step s) {
         if (ports) {
+            if (s == Step.MINUTE)
+                return source == Source.ANDROID && devices == 0 && last[0] != -1 && !minuteWithoutPads;
             if (s == Step.CABLE)
                 return source == Source.EVDEV && (devices & 2) == 0;
-            if (s.ordinal() < Step.A_IN.ordinal())
-                return false;
-            int id = (s.ordinal() - Step.A_IN.ordinal()) % 4;
-            return (id < 2 || source == Source.EVDEV || source == Source.REPORT) &&
-                    ((devices & (1 << id)) == 0) == (s.ordinal() < Step.A_OUT.ordinal());
+            int id = device(s);
+            return id >= 0 && ((devices & (1 << id)) == 0) == (s.ordinal() < Step.A_OUT.ordinal());
         }
         if (paused)
             return s == Step.BACK || s == Step.PICTURE;
@@ -348,11 +365,19 @@ final class InputSearch {
         return actual < 0 ? "no control" : (actual & expected) != expected ? "missing press" : "extra press";
     }
 
-    // Record the last occupant of each place. A new pad may use a
-    // vacant seat. A returning pad with its old seat free gets it back.
+    // The two halves on a PC belong to one player.
+    int player(int id) { return source == Source.ANDROID ? id : Math.min(id, 2); }
+
+    // Record the last occupant of each place. After a minute with no pads
+    // the first one on Android takes the first free place like a new pad.
     final int[] last = new int[4], at = new int[4];
     String visit(Step s) {
-        int id = s == Step.CABLE ? 1 : (s.ordinal() - Step.A_IN.ordinal()) % 4;
+        if (s == Step.MINUTE) {
+            minuteWithoutPads = true;
+            now += 60_000;
+            return checkPlaces();
+        }
+        int id = device(s);
         boolean joins = (devices & (1 << id)) == 0;
         devices ^= 1 << id;
         if (id == 1)
@@ -364,34 +389,39 @@ final class InputSearch {
                 slots.remove(id);
         } else
             plug(id, joins, cable != 0);
-        int who = Math.min(id, 2);
-        if (joins && (id < 2 || (devices & 12) == 12)) {
+        int who = player(id);
+        if (joins && (source == Source.ANDROID || id < 2 || (devices & 12) == 12)) {
             int free = 0;
             while (at[free] != -1)
                 free++;
             for (int i = 0; i < 4; i++)
-                if (last[i] == who && at[i] == -1)
-                    free = i;
-            // Android offers the touch player's slot first, even to a
-            // returning pad. Report that exception to the common rule.
-            if (source == Source.ANDROID && free != 0 && at[0] == -1 && slots.find(id) == 0) {
-                exception("returning pad gets the touch slot");
-                free = 0;
-            }
+                if (last[i] == who && at[i] == -1) {
+                    if (minuteWithoutPads)
+                        last[i] = -1;
+                    else
+                        free = i;
+                }
             last[free] = at[free] = who;
         } else if (!joins)
             for (int i = 0; i < 4; i++)
                 if (at[i] == who)
                     at[i] = -1;
+        minuteWithoutPads = false;
+        return checkPlaces();
+    }
+
+    String checkPlaces() {
         for (int i = 0; i < 4; i++) {
             int place = source == Source.ANDROID ? slots.find(i) : port(i);
             int expected = -1;
             for (int j = 0; j < at.length; j++)
-                if (at[j] == Math.min(i, 2))
+                if (at[j] == player(i))
                     expected = j;
             if (place != expected)
                 return place < 0 ? "lost player" : expected < 0 ? "phantom player" : "changed player";
         }
+        if (source == Source.ANDROID && slots.touch() != (at[0] == -1))
+            return "touch controls";
         return null;
     }
 
@@ -407,7 +437,7 @@ final class InputSearch {
             return value >= 0 && (value & 1) != 0;
         }
         if (source == Source.ANDROID)
-            return slots.touch() || slots.find(0) == 0 || slots.find(1) == 0;
+            return slots.touch() || slots.find(at[0]) == 0;
         int first = 0;
         while (first < at.length && at[first] == -1)
             first++;
@@ -422,7 +452,7 @@ final class InputSearch {
     String state() {
         String host = new String(memory(source.window(), ports), StandardCharsets.ISO_8859_1);
         if (ports)
-            return devices + "/" + cable + "/" + Arrays.toString(last) + Arrays.toString(at) + host;
+            return devices + "/" + cable + "/" + minuteWithoutPads + "/" + Arrays.toString(last) + Arrays.toString(at) + host;
         int taps = source.window() || hand == null ? -1 : hand.state();
         return quiet + "/" + picture + paused + "/" + pad.state() + "/" + keys.state() + "/" + taps +
                 "/" + away + lost + motor + dragged + "/" + age + "/" + deadline + "/" + host;

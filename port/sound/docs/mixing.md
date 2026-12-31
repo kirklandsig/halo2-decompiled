@@ -62,6 +62,12 @@ check each of them.
 It is not known what the console's analog output did with the lowest tones, nor
 whether it cut a bin before the bins were added up. The port cuts once, at the end.
 
+With the same calls from ten minutes of heavy fighting, 110,000 to 139,000 samples
+at the two front speakers reached full scale in the original mixer and 84,000 to
+113,000 in the port's mixer. Up to that point the port left at least as much
+headroom as the original. What the last program on the console's sound processor
+does with the sum is not known.
+
 **The port's own choices,** where neither the game nor a public description says
 what the hardware did:
 
@@ -162,40 +168,72 @@ to your right is still at 90° if it rises above you. A sound directly overhead,
 underfoot or at your position uses the angle straight ahead. The full distance,
 including height, still counts for the level.
 
-**On two or six speakers** each ear gets the full level after distance loss.
-Straight ahead, low tones reach each ear at the same level as in a sound
-without a place. The ear filters soften the middle and high tones.
-A sound on your right reaches your right ear first. It takes a little longer
-to travel around your head to your left ear. Each ear hears a different mix of
-low, middle and high tones. On stereo a sound directly behind you reaches
-both ears at once, with more bass and less treble than the same sound ahead.
+**On two or six speakers** each ear gets the full level after distance loss,
+then its own delay and filter. A sound to your right reaches your right ear
+first. At 90° the left ear hears it 30 frames later, about 0.6 ms. The right
+ear hears much less bass, but more of the high tones. Straight ahead or
+directly behind, both ears hear the same thing.
 
-The reference for every row is the same sound without a place. Each group
-of three numbers gives the difference in dB for 0.2–1, 1–4 and 4–12 kHz,
-in that order. The last column counts samples at 48,000 per second.
+**What the original library played.** Each number in the eight bands is
+the change in dB from the same noise without a place. The headings give
+the upper edge in Hz, starting at 40 Hz. The delay is in frames at 48 kHz.
 
-| Angle from ahead | Near ear (dB) | Far ear (dB) | Far ear delay |
-| ---: | --- | --- | ---: |
-| 0° | 0.0, −2.4, −3.0 | 0.0, −2.4, −3.0 | 0 |
-| 30° | −1.1, −1.0, −0.8 | +5.2, +0.5, −5.8 | 12 |
-| 60° | −1.3, +0.3, +0.1 | +7.6, 0.0, −8.9 | 22 |
-| 90° | −4.1, −2.6, +0.2 | +6.3, +3.1, −10.6 | 30 |
-| 120° | −1.0, −0.1, +1.9 | +7.5, −0.5, −8.6 | 22 |
-| 150° | +5.6, +4.5, −2.5 | +5.2, +1.3, −6.1 | 13 |
-| 180° | +5.2, +3.1, −5.4 | +5.2, +3.1, −5.4 | 0 |
+| Angle, ear | 125 | 250 | 500 | 1,000 | 2,000 | 4,000 | 8,000 | 12,000 | Delay |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0°, both | +1.2 | +1.0 | +0.5 | −1.5 | −1.9 | −2.5 | −4.5 | −1.9 | 0 |
+| 15°, near | −1.2 | −1.5 | −2.1 | −3.8 | −2.6 | −2.5 | −3.6 | −2.4 | 0 |
+| 15°, far | +4.8 | +4.6 | +4.1 | +1.9 | +1.1 | −1.2 | −5.5 | −2.7 | 4 |
+| 30°, near | −1.8 | −1.6 | −1.3 | −0.6 | −1.2 | −0.8 | −0.8 | −2.9 | 0 |
+| 30°, far | +6.9 | +6.7 | +6.0 | +2.9 | +1.7 | −0.8 | −7.1 | −5.5 | 12 |
+| 45°, near | −1.8 | −1.6 | −0.9 | +1.2 | +2.3 | +0.9 | −0.7 | −1.2 | 0 |
+| 45°, far | +8.4 | +8.2 | +7.6 | +4.4 | −0.9 | −1.8 | −8.1 | −10.6 | 18 |
+| 60°, near | −4.4 | −3.8 | −2.3 | +0.5 | +0.9 | −1.0 | −0.5 | +0.5 | 0 |
+| 60°, far | +8.5 | +8.3 | +8.1 | +6.5 | +0.9 | −4.4 | −10.3 | −13.8 | 22 |
+| 75°, near | −3.7 | −3.1 | −1.7 | +0.9 | +0.5 | −6.9 | +0.5 | +1.1 | 0 |
+| 75°, far | +7.5 | +7.5 | +7.4 | +6.9 | +4.5 | −6.0 | −12.9 | −17.0 | 28 |
+| 90°, near | −15.3 | −10.8 | −6.3 | −1.3 | −0.6 | −11.7 | +0.7 | +1.0 | 0 |
+| 90°, far | +6.5 | +6.5 | +6.5 | +6.2 | +4.7 | −2.7 | −10.7 | −12.3 | 30 |
+| 105°, near | −8.0 | −6.3 | −3.5 | +0.6 | +1.4 | −7.9 | +1.4 | +1.4 | 0 |
+| 105°, far | +7.4 | +7.3 | +7.3 | +6.8 | +4.3 | −6.2 | −11.5 | −14.9 | 27 |
+| 120°, near | −5.0 | −4.1 | −2.3 | +1.1 | +1.8 | −6.6 | +3.1 | +1.7 | 0 |
+| 120°, far | +8.4 | +8.3 | +8.0 | +6.3 | +0.3 | −4.7 | −10.1 | −11.8 | 22 |
+| 135°, near | +0.7 | +1.2 | +2.2 | +4.3 | +3.9 | −2.1 | +2.6 | +0.4 | 0 |
+| 135°, far | +7.9 | +7.7 | +7.1 | +4.0 | −0.3 | −1.9 | −7.4 | −12.2 | 17 |
+| 150°, near | +4.3 | +4.6 | +5.2 | +6.4 | +5.7 | +1.1 | −1.1 | −3.8 | 0 |
+| 150°, far | +6.4 | +6.2 | +5.7 | +3.8 | +2.7 | −1.6 | −6.7 | −11.3 | 13 |
+| 165°, near | +5.2 | +5.2 | +5.4 | +5.8 | +5.3 | +0.2 | −5.3 | −9.9 | 0 |
+| 165°, far | +5.4 | +5.3 | +5.2 | +4.6 | +3.7 | −1.2 | −5.5 | −10.9 | 6 |
+| 180°, both | +5.2 | +5.2 | +5.2 | +5.2 | +4.6 | −0.5 | −5.7 | −12.1 | 0 |
 
-[The ear filters](../ears.c) take the nearest three-degree step and interpolate
-the weights and travel time between rows. At rest the delay is rounded to a
-whole sample. The four weights multiply the current sample and three sums
-of earlier samples, 1–3, 4–8 and every second sample from 10 to 18 back.
-These weights approximate the measured band powers. The measurements alone
-cannot tell us the exact waveform.
+Some sounds also go straight to the speakers. The two copies can reinforce
+or cancel each other. For example, at 30° the far ear gains 1.7 dB between
+1 and 2 kHz with the placed sound alone, but loses 3.4 dB with both copies.
+[The test](../test_positions.py) gives the measurements for both cases.
 
-[The test](../test_positions.py) plays the same noise in each band through
-the mixer with and without a place. At each three-degree step the level in
-each ear must be within 0.7 dB of the table, interpolating in dB between rows.
-On six speakers it adds the power of the two corners on each side. Across
-all directions and bands together it checks the total to within 0.2 dB.
+**How the port comes close.** [The ear filters](../ears.c) take the nearest
+three-degree step. Between rows the weights and delay change in a straight
+line. At rest the delay is rounded to a whole frame. The fit uses slightly
+different delays at 30°, 60°, 75°, 105°, 120° and 135° (11, 24, 29, 28, 23 and 18 frames)
+to match the tone when both copies play.
+
+Count back from the sample due at that ear. The first four samples each
+have their own weight. The remaining weights apply to the sums of samples
+4–5, 6–7, 8–10, 11–14, 15–20 and 21–30. The mixer keeps a running total.
+Subtracting two totals gives a group's sum. Where two groups meet, the
+mixer multiplies the shared total just once by the difference of their weights.
+
+The test plays noise through the mixer and checks each measured row up to
+12 kHz. The mean absolute error must stay within 1 dB and each band within
+4 dB. Across all three-degree steps and bands together, the total power must
+stay within 0.2 dB of the reference, interpolated in dB between rows.
+On six speakers the test adds the powers of both corners on each side.
+
+**Above 12 kHz** the fit is less close. Calculated from the weights, the
+mean absolute errors for the placed sound alone are 1.0 dB at 12–16 kHz
+and 1.4 dB at 16–20 kHz. At 150° the near ear gets 4.9 dB too much in the
+higher band. With both copies the means are 1.2 and 0.5 dB. The largest
+difference is at 15°, where the near ear gets 6.7 dB too little at 12–16 kHz.
+The measured powers alone cannot tell us the original waveform.
 
 As the sound moves, the weights and delays glide to their new values over
 256 frames. A delay partway between samples takes a little of each. Another

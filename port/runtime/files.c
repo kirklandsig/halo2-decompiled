@@ -528,6 +528,7 @@ static HANDLE port_open_file(const char *path, DWORD access, DWORD creation_disp
 	struct port_file *file;
 	HANDLE handle;
 	int tries = 0;
+	struct stat status;
 	if (port_host_path(path, host_path, sizeof(host_path)) != 0)
 	{
 		if (waited && port_copies_waited(port_path_drive(path), PORT_DRIVE_READ))
@@ -553,6 +554,9 @@ static HANDLE port_open_file(const char *path, DWORD access, DWORD creation_disp
 		port_file_close(file);
 		return INVALID_HANDLE_VALUE;
 	}
+	/* OPEN_ALWAYS succeeds either way. Check the name before a save can open a side file. */
+	error = creation_disposition == OPEN_ALWAYS && (port_disc_in_image(host_path) || stat(host_path, &status) == 0) ?
+		183 /* already exists */ : ERROR_SUCCESS;
 	if (port_open_descriptor(file, host_path, open_flags) != 0)
 	{
 		/* (a save's file that is not found may be on a lost disk of which the system remembers the folders) */
@@ -571,7 +575,7 @@ static HANDLE port_open_file(const char *path, DWORD access, DWORD creation_disp
 		return INVALID_HANDLE_VALUE;
 	}
 	port_pack_record_begin(file, path);
-	port_set_error(ERROR_SUCCESS);
+	port_set_error(error);
 	return handle;
 }
 
@@ -668,6 +672,16 @@ BOOL WINAPI port_ReadFile(HANDLE handle, void *buffer, DWORD size, DWORD *bytes_
 	return result;
 }
 
+/* A quota leaves the player just as short of room as a full disk. */
+static DWORD port_write_error(int e)
+{
+#ifdef EDQUOT
+	if (e == EDQUOT)
+		e = ENOSPC;
+#endif
+	return e == ENOSPC ? 112 /* disk full */ : port_error_from_errno(e, 1);
+}
+
 /* Reports a failed write to the game using errno and tells the player about drive faults. */
 static BOOL port_write_fails(struct port_file *file)
 {
@@ -675,7 +689,7 @@ static BOOL port_write_fails(struct port_file *file)
 	if (file->unbuffered)
 		port_behind_abandon(file);
 	port_drive_fault(file->drive, errno, PORT_DRIVE_WRITE);
-	port_set_error(port_error_from_errno(errno, 1));
+	port_set_error(port_write_error(errno));
 	return FALSE;
 }
 
@@ -686,8 +700,37 @@ static BOOL port_write_owes_nothing(struct port_file *file)
 {
 	const int owed = port_behind_owed(file);
 	if (owed)
-		port_set_error(port_error_from_errno(owed, 1));
+		port_set_error(port_write_error(owed));
 	return !owed;
+}
+
+static int port_file_reserve(struct port_file *file, off_t length, int mode);
+
+/* The first campaign write starts at 0x3f6000. Reserve through its end,
+   including the gap, without changing the length before the write.
+   Checkpoints and map copies get their lengths at startup. */
+static int port_write_room(struct port_file *file, DWORD size)
+{
+#ifdef FALLOC_FL_KEEP_SIZE
+	if (file->drive == 'u' || file->is_save_write)
+	{
+		struct stat status;
+		const off_t at = lseek(file->descriptor, 0, SEEK_CUR);
+		if (!at)
+			return 1;
+		if (at < 0 || fstat(file->descriptor, &status) != 0)
+			return 0;
+		if (at <= status.st_size)
+			return 1;
+		if (at > INT64_MAX - (off_t)size)
+		{
+			errno = EFBIG;
+			return 0;
+		}
+		return port_file_reserve(file, at + (off_t)size, FALLOC_FL_KEEP_SIZE) == 0;
+	}
+#endif
+	return 1;
 }
 
 /* Writes the remaining bytes of the buffer to the host file. *TOTAL counts bytes written so far. */
@@ -696,7 +739,7 @@ static BOOL port_write_host(struct port_file *file, const char *buffer, DWORD si
 	int tries = 0;
 	while (*total < size)
 	{
-		const ssize_t n = port_file_usable(file, PORT_DRIVE_WRITE) ?
+		const ssize_t n = port_file_usable(file, PORT_DRIVE_WRITE) && port_write_room(file, size - *total) ?
 			write(file->descriptor, buffer + *total, size - *total) : -1;
 		if (n > 0)
 		{
@@ -819,9 +862,9 @@ DWORD WINAPI port_SetFilePointer(HANDLE handle, LONG distance, LONG *distance_hi
    free space. */
 #define PORT_FILE_ROOM_AT_ONCE 0x800000
 #ifndef _WIN32
-static int port_file_reserve(struct port_file *file, off_t length)
+static int port_file_reserve(struct port_file *file, off_t length, int mode)
 {
-	while (length > 0 && fallocate(file->descriptor, 0, 0, length) != 0)
+	while (length > 0 && fallocate(file->descriptor, mode, 0, length) != 0)
 	{
 		const int e = errno;
 		if (e == EINTR || (e == ENOSPC && port_save_release_room(file)))
@@ -831,10 +874,11 @@ static int port_file_reserve(struct port_file *file, off_t length)
 	return 0;
 }
 #else
-static int port_file_reserve(struct port_file *file, off_t length)
+static int port_file_reserve(struct port_file *file, off_t length, int mode)
 {
 	(void)file;
 	(void)length;
+	(void)mode;
 	return 0;
 }
 #endif
@@ -848,7 +892,7 @@ static int port_length_set(struct port_file *file, off_t length)
 		errno = e;
 	if (e || length < 0 || ftruncate(file->descriptor, length) != 0)
 		return -1;
-	return file->save_target || length <= PORT_FILE_ROOM_AT_ONCE ? port_file_reserve(file, length) : 0;
+	return file->save_target || length <= PORT_FILE_ROOM_AT_ONCE ? port_file_reserve(file, length, 0) : 0;
 }
 
 PORT_EXPORT(SetEndOfFile, "_SetEndOfFile@4");
@@ -874,7 +918,7 @@ BOOL WINAPI port_SetEndOfFile(HANDLE handle)
 	else
 	{
 		port_drive_fault(file->drive, errno, PORT_DRIVE_WRITE);
-		port_set_error(port_error_from_errno(errno, 1));
+		port_set_error(port_write_error(errno));
 		__atomic_store_n(&file->failed, 1, __ATOMIC_RELAXED);
 	}
 	port_position_drop(handle, file);

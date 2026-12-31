@@ -79,7 +79,7 @@ struct pulse_server {
     struct pa_mainloop *loop;
     struct pa_context *connection;
     struct pa_stream *stream;
-    int patience_ms; /* how long a wait goes on while the server says nothing (pulse_wait); 0: without an end */
+    int patience_ms; /* how long a wait goes on without getting what it waits for (pulse_look); 0: without an end */
 };
 
 /* Runs the library's main loop once to send pending data and call the
@@ -95,24 +95,43 @@ static inline int pulse_turn(struct pulse_server *server, int wait)
     return did;
 }
 
-/* Waits until the server gives the loop something to do, and turns the loop.
-   Returns a negative value when the connection or stream is over, or when the
-   server has said nothing for patience_ms. Otherwise returns what pulse_turn
-   gives. Each look at the loop counts for at most 50 ms of the patience, however
-   long it lasted, so a PC that sleeps does not use it up. */
-static inline int pulse_wait(struct pulse_server *server)
+/* The patience that several looks at the server use up together (pulse_look). */
+struct pulse_patience { uint64_t waited_us, before_us; };
+
+static inline struct pulse_patience pulse_patience_begins(void)
+{
+    return (struct pulse_patience){0, port_monotonic_us()};
+}
+
+/* Turns the loop once, and sleeps for a moment if the server gave it nothing to do.
+   Returns what pulse_turn gives, or a negative value when PATIENCE has used up
+   the server's patience_ms. Each call counts for at most 50 ms, however long it
+   lasted, so a PC that sleeps does not use the patience up. */
+static inline int pulse_look(struct pulse_server *server, struct pulse_patience *patience)
 {
     enum { pause_ms = 2, look_us = 50000 };
     const struct timespec pause = {0, pause_ms * 1000000};
-    uint64_t waited_us = 0, before = port_monotonic_us();
-    int did;
     if (!server->patience_ms)
         return pulse_turn(server, 1);
-    while (!(did = pulse_turn(server, 0)) && waited_us < server->patience_ms * 1000ull) {
+    if (patience->waited_us >= server->patience_ms * 1000ull)
+        return -1;
+    int did = pulse_turn(server, 0);
+    if (!did)
         nanosleep(&pause, NULL);
-        waited_us += port_monotonic_spent_us(&before, look_us);
-    }
-    return did ? did : -1;
+    patience->waited_us += port_monotonic_spent_us(&patience->before_us, look_us);
+    return did;
+}
+
+/* Waits until the server gives the loop something to do, and turns the loop.
+   Returns what pulse_turn gives, or a negative value when the server has said
+   nothing for patience_ms. */
+static inline int pulse_wait(struct pulse_server *server)
+{
+    struct pulse_patience patience = pulse_patience_begins();
+    int did;
+    while (!(did = pulse_look(server, &patience)) && server->patience_ms)
+        ;
+    return did;
 }
 
 /* Starts a connection to the user's server. Returns 1 if the attempt
@@ -149,16 +168,18 @@ static inline int pulse_await_stream(struct pulse_server *server)
 
 /* Hands samples to the library as the server makes room for them.
    Returns 1 when the library accepts all BYTES. Returns 0 if a write or
-   the main loop fails, if the connection or stream ends, or if there is no
-   room and the server says nothing for patience_ms (pulse_wait).
+   the main loop fails, if the connection or stream ends, or if the waits for
+   room take patience_ms together. A server can go on sending events while its
+   device makes no room.
    The next turns of the loop send the last samples (pulse_send). */
 static inline int pulse_write(struct pulse_server *server, const void *samples, size_t bytes)
 {
     const char *next = samples;
+    struct pulse_patience patience = pulse_patience_begins();
     while (bytes) {
         size_t room = pulse.stream_room(server->stream), part = room < bytes ? room : bytes;
         if (!part) {
-            if (pulse_wait(server) < 0)
+            if (pulse_look(server, &patience) < 0)
                 return 0;
             continue;
         }

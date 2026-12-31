@@ -27,7 +27,7 @@ from pathlib import Path
 
 from build_test import (
     CARDS_TEST, CARDS_WRAPS, HERE, HOST_SOURCES, NATIVE_FLAG, NATIVE_GAME_SIDE, NATIVE_SOURCES,
-    NATIVE_TEST_HOST, PORT_HOST_SOURCES, SERVER_SOURCE, TEST_CLOCK,
+    NATIVE_TEST_HOST, OFFLINE_GAME_SIDE, PORT_HOST_SOURCES, SERVER_SOURCE, TEST_CLOCK,
     cards_runs, name_rule, nm_lines, without_settings)
 
 # A separate test for Windows socket, network adapter and headset behavior that Wine misses.
@@ -135,7 +135,7 @@ class WindowsBuild:
         if not all(self.compile_host_file(src)
                    for src in HOST_SOURCES + (SERVER_SOURCE, WINDOWS_TEST_SOURCE, CARDS_TEST + ".c")):
             return False
-        self.game_side = [self.built[src] for src in ("online_offline.cpp",) + NATIVE_GAME_SIDE]
+        self.game_side = [self.built[src] for src in OFFLINE_GAME_SIDE + NATIVE_GAME_SIDE]
         self.host_side = [self.built[src] for src in HOST_SOURCES]
         return self.compile_runtime()
 

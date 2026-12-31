@@ -7,9 +7,9 @@ full_house_plans_test.py and system_link_game_parts_test.py also build
 their C++ tests here. Each calls parts_test_options() to select the headers
 and output folder, then run_parts_test() to compile, link and run its test.
 
-The default build compiles online_offline.cpp and online_offline_test.cpp
-as game files. It links them with the host's C library, runs the test and
-lists the names the stand-ins define.
+The default build compiles online_offline.cpp, online_service_offline.cpp
+and online_offline_test.cpp as game files. It links them with the host's
+C library, runs the test and lists the names the stand-ins define.
 
 With --native, compile NATIVE_GAME_SIDE as game files and build the host
 files too. Both sides use PORT_ONLINE_NATIVE. The offline test checks that
@@ -82,11 +82,12 @@ ROOT = Path(HERE).parents[1]
 sys.path.append(os.path.dirname(HERE))
 import test_settings  # noqa: E402  (port/test_settings.py)
 
-SOURCES = ("online_offline.cpp", "online_offline_test.cpp")
+OFFLINE_GAME_SIDE = ("online_offline.cpp", "online_service_offline.cpp")
+SOURCES = OFFLINE_GAME_SIDE + ("online_offline_test.cpp",)
 # the native families' game side (online_native.h)
 NATIVE_GAME_SIDE = ("online_native.cpp", "online_machines.cpp", "online_sockets.cpp", "online_probes.cpp",
                     "online_accounts.cpp", "voice_engine.cpp")
-NATIVE_SOURCES = ("online_offline.cpp",) + NATIVE_GAME_SIDE + ("online_offline_test.cpp", "online_native_test.cpp")
+NATIVE_SOURCES = OFFLINE_GAME_SIDE + NATIVE_GAME_SIDE + ("online_offline_test.cpp", "online_native_test.cpp")
 # Both platforms compile the POSIX and Windows files. The other platform's files produce empty objects.
 # The tests use a stand-in for the sound device's voice source.
 PORT_HOST_SOURCES = ("online_host.c", "online_host_cards.c", "online_host_lag.c", "online_host_trace.c",
@@ -340,7 +341,7 @@ def build_sound_server(build, host_cc):
 def link_and_run(build, built, env):
     """Links the test programs and runs each: true when all of it succeeds."""
     link = (["g++", "-m32"] if build.args.compiler == "gcc" else CLANG_LINK) + ["-pthread"]
-    port, good = [built["online_offline.cpp"]], True
+    port, good = [built[src] for src in OFFLINE_GAME_SIDE], True
     if build.args.native:
         port += [built[src] for src in NATIVE_GAME_SIDE + PORT_HOST_SOURCES] + [built[RUNTIME_FAULTS]]
     programs = [("online_offline_test", port + [built["online_offline_test.cpp"]])]
@@ -452,7 +453,7 @@ def list_names(build, built):
         return names
 
     native = NATIVE_GAME_SIDE if build.args.native else ()
-    names = written("defined.txt", ("online_offline.cpp",) + native)
+    names = written("defined.txt", OFFLINE_GAME_SIDE + native)
     print("defined: %d external names (defined.txt)" % len(names))
     if not native:
         return True

@@ -1,4 +1,4 @@
-/* save_order_test.py supplies the five host calls that change the disk. */
+/* save_order_test.py supplies the host calls that change the disk. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -15,6 +15,8 @@ static int result(int value)
 }
 #define open(path, flags, ...) result(call("open", path, "", flags, NULL, 0))
 #define write(fd, ptr, n) result(call("write", "", "", fd, ptr, n))
+/* A reservation from the start of the file, with its length kept or changed. */
+#define fallocate(fd, mode, at, n) result(call("reserve", (mode) == FALLOC_FL_KEEP_SIZE ? "keep" : "set", "", fd, NULL, (at) ? -1 : (n)))
 #define fsync(fd) result(call("flush", "", "", fd, NULL, 0))
 #define rename(from, to) result(call("rename", from, to, -1, NULL, 0))
 #define unlink(path) result(call("unlink", path, "", -1, NULL, 0))
@@ -64,6 +66,7 @@ void port_work_end(void) {}
 int port_disc_in_image(const char *path) { return 0; }
 unsigned long port_copy_length(const char *path) { return 0; }
 int port_behind_open(const char *path, int file) { return -1; }
+int port_copy_length_promised(struct port_file *file, off_t length) { return 0; }
 void port_copy_promise(struct port_file *file) {}
 void port_behind_abandon(struct port_file *file) {}
 void port_behind_add(HANDLE handle, struct port_file *file, DWORD size) {}
@@ -97,9 +100,18 @@ TEST int begin(int i, const char *path)
 	return writer[i] != INVALID_HANDLE_VALUE;
 }
 
+TEST int last_error(void) { return port_GetLastError(); }
+TEST int position(void) { return port_SetFilePointer(writer[0], 0, NULL, 1); }
+TEST int resize(int size)
+{
+	return port_SetFilePointer(writer[0], size, NULL, FILE_BEGIN) == (DWORD)size && port_SetEndOfFile(writer[0]);
+}
+
+static DWORD done;
+TEST int written(void) { return done; }
 TEST int piece(int i, int offset, const char *bytes, int size)
 {
-	DWORD done;
+	done = 123;
 	return port_SetFilePointer(writer[i], offset, NULL, FILE_BEGIN) != INVALID_SET_FILE_POINTER &&
 		port_WriteFile(writer[i], bytes, size, &done, NULL) && done == (DWORD)size;
 }

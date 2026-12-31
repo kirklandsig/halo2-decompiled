@@ -40,12 +40,9 @@ static uint64_t port_input_picture_ns = PORT_INPUT_PICTURE_60;
    from the gamepad (held_over, port_input_leave_out). */
 #define PORT_INPUT_LONG_GAP_NS 1000000000ull
 
-/* Some PC triggers rest a little above zero. At each map's start the game
-   resets its thresholds to zero, so even a resting trigger can count as a
-   pull and skip a film. input_read_gamepads raises the threshold only after
-   a pull exceeds 32. The port sets its own cutoff at about an eighth of
-   the full range and treats readings up to this value out of 255 as zero. */
-#define PORT_INPUT_TRIGGER_REST 30
+/* The console drops light pressure before the game compares it with
+   the moving threshold. A reading of 32 still reaches the game as 32. */
+#define PORT_INPUT_MIN_PRESSURE 32
 
 #define PORT_INPUT_RELEASE_MARGIN 0x20
 #define PORT_INPUT_PRESS_MARGIN 0x40
@@ -113,10 +110,8 @@ static void port_input_change(struct port_input_presses *presses, int is_real_ga
 	if (is_real_gamepad)
 		port_input_console_looks(presses, pad, when);
 	pad->wButtons = buttons;
-	memcpy(pad->bAnalogButtons, analog, sizeof(pad->bAnalogButtons));
-	for (i = PORT_ANALOG_LEFT_TRIGGER; i <= PORT_ANALOG_RIGHT_TRIGGER; i++)
-		if (analog[i] <= PORT_INPUT_TRIGGER_REST)
-			pad->bAnalogButtons[i] = 0;
+	for (i = 0; i < PORT_ANALOG_COUNT; i++)
+		pad->bAnalogButtons[i] = analog[i] < PORT_INPUT_MIN_PRESSURE ? 0 : analog[i];
 	pad->sThumbLX = left_x;
 	pad->sThumbLY = left_y;
 	pad->sThumbRX = right_x;

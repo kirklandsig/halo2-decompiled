@@ -1,4 +1,4 @@
-/* port: the online service calls recorded by online_offline.cpp's PORT_CALLED
+/* port: the online service calls recorded by online_service_offline.cpp's PORT_CALLED
    and online_accounts.cpp's PORT_NATIVE_CALLED, by address and name, for the tests
    that read the record (online_offline_test.cpp, online_service_test.cpp).
    It is included after xonline.h, which declares all of these calls but two. */
@@ -6,7 +6,7 @@
 #define PORT_ONLINE_SERVICE_CALLS_H
 
 /* The game declares these two in online_result_cache.cpp. Use the return
-   type of their definitions in online_offline.cpp. */
+   type of their definitions in online_service_offline.cpp. */
 extern "C" HRESULT __stdcall XOnlineQuerySearch(DWORD procedure, DWORD query,
 	DWORD flags, DWORD maximum_results, DWORD attribute_count,
 	const void *attributes, DWORD parameter_count, const void *parameters,
@@ -14,7 +14,7 @@ extern "C" HRESULT __stdcall XOnlineQuerySearch(DWORD procedure, DWORD query,
 extern "C" HRESULT __stdcall XOnlineQuerySearchGetResults(void *task,
 	DWORD *returned_size, DWORD *count, DWORD *buffer_size, void *buffer);
 
-enum { RECORD_CAPACITY = 128 };  /* room for every entry in online_offline.cpp's port_call_records */
+enum { RECORD_CAPACITY = 128 };  /* room for every entry in online_service_offline.cpp's port_call_records */
 
 /* the stand-ins' record: up to maximum entries (the functions and their
    counts) in the order of the first calls; returns how many there are in
@@ -28,7 +28,7 @@ struct port_online_service_call
 };
 
 /* every online service stand-in that records its calls, in the order of
-   online_offline.cpp */
+   online_service_offline.cpp */
 #define PORT_SERVICE_CALL(function) { (const void *)&function, #function }
 static const port_online_service_call port_online_service_calls[] =
 {

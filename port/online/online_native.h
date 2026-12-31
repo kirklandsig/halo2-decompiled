@@ -6,7 +6,7 @@
    - online_sockets.cpp: the socket calls, and the header of a datagram;
    - online_probes.cpp: the quality-of-service probes, and the word that a
      copy is here.
-   online_accounts.cpp also needs online_offline.cpp's port_online_note_call,
+   online_accounts.cpp also needs online_service_offline.cpp's port_online_note_call,
    and voice_engine.cpp needs online_bytes.h and port_allowed.
 
    They are built as game files, so each definition has the declaration and

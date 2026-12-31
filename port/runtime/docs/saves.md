@@ -129,8 +129,15 @@ A search sorts saves by folder name, byte by byte, so the profiles appear in the
 - **An uncertain delete.** `port_save_delete_is_sure` refuses to delete a save if two saves share the name
   or another save's name cannot be read. It also refuses the game's request to clean up a save it just failed
   to create. An older save may have that name. The log says why nothing was deleted.
-- **A full disk.** The game's screen says the same thing whether a campaign was saved or not. The runtime tries
-  to keep about 4 MB in `u:\port~saves.room` for a campaign or a replacement of an existing nonempty file.
+- **A full disk.** Before choosing the difficulty, the game checks for room for a campaign. It can write
+  near the end of `auxilary.bin` at offset `0x3f6000` while the file is still short.
+  On Linux and Android [the runtime](../files.c) asks for space through the end of that write, including
+  the gap. If the disk or quota cannot cover it, the write fails with error 112 and the game can show
+  its own dialog. Windows allocates the space on write. On the Mac or a file system without support
+  for reserving space, the write can still succeed without securing the gap.
+
+  When the player quits a level, the game's screen says the same thing whether the save succeeds or fails.
+  The runtime tries to keep about 4 MB in `u:\port~saves.room` for a campaign or a replacement of an existing nonempty file.
   The runtime keeps the reserve only if doing so does not prevent sign-in, which needs 4.6 MB free.
   After using the reserve it tries to make it again.
   If there is no room for a separate file, the runtime may overwrite the old one. For files up to 4 MiB

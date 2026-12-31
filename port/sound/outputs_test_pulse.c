@@ -5,6 +5,10 @@
    default output's speakers or handles playback requests. As in the real
    library, a request gets no answer until the main loop runs. */
 #include "outputs_test_host.h"
+#ifdef SOUND_SEARCH
+extern int reject_write, stop_playing;
+void heard(const int16_t *, unsigned, unsigned, int);
+#endif
 #include "pulse_server.h"
 
 /* A sink is a playback device. The server describes it with these fields first. */
@@ -35,6 +39,9 @@ static struct {
     int state;
     char line[256]; /* what the stream was made with, for the list of calls */
     unsigned long buffer_frames;
+#ifdef SOUND_SEARCH
+    unsigned turns_without_room;
+#endif
     stand_in_told timing, drain; /* the questions that are out */
     void *timing_data, *drain_data;
 } stream;
@@ -203,6 +210,10 @@ size_t pa_stream_writable_size(void *s)
 {
     unsigned long unplayed = ahead(), room = unplayed < stream.buffer_frames ? stream.buffer_frames - unplayed : 0;
     (void)s;
+#ifdef SOUND_SEARCH
+    if (stop_playing)
+        return 0;
+#endif
     return room / asked_frames * asked_frames * frame_bytes;
 }
 
@@ -212,6 +223,11 @@ int pa_stream_write(void *s, const void *data, size_t bytes, void (*release)(voi
     if (s != &stream || release || offset || seek || bytes % frame_bytes || failing() || lost_now())
         return -1;
     ran_dry("dry");
+#ifdef SOUND_SEARCH
+    if (reject_write)
+        return -1;
+    heard(data, bytes / frame_bytes, frame_bytes / 2, 1);
+#endif
     take(data, (unsigned)(bytes / frame_bytes), 0);
     return 0;
 }
@@ -292,6 +308,18 @@ int pa_mainloop_iterate(void *loop, int wait, int *result)
         did = 2;
     } else if (stream.state != stream_none)
         did = stream_step();
+#ifdef SOUND_SEARCH
+    if (stop_playing) {
+        /* A live server can still send events without making room.
+           End even an unbounded wait so the search can report it. */
+        if (wait || ++stream.turns_without_room > 200) {
+            sleep_ms(2100);
+            return -1;
+        }
+        sleep_ms(20);
+        return 1;
+    }
+#endif
     if (wait && !did && stream.state == pulse_ready) {
         while (!pa_stream_writable_size(&stream))
             sleep_frames(ahead() + asked_frames - stream.buffer_frames);
@@ -299,3 +327,7 @@ int pa_mainloop_iterate(void *loop, int wait, int *result)
     }
     return did;
 }
+
+#ifdef SOUND_SEARCH
+int pulse_running(void) { return stream.state != stream_none; }
+#endif

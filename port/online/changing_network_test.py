@@ -67,7 +67,7 @@ def build(online, out):
         return os.path.join(HERE if name.startswith("changing_network") else online, name)
 
     jobs = []
-    for name in ("online_offline.cpp",) + build_test.NATIVE_GAME_SIDE + ("changing_network_test.cpp",):
+    for name in build_test.OFFLINE_GAME_SIDE + build_test.NATIVE_GAME_SIDE + ("changing_network_test.cpp",):
         command = build_test.compile_command(probe, build_test.CLANG_TEST_OPTIONS, source(name))
         jobs.append((name, command[:-1] + ["-I" + online, build_test.NATIVE_FLAG, command[-1]]))
     for name in HOST_SIDE:

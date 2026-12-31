@@ -427,7 +427,12 @@ static void open_errors()
 	TEST_CHECK("CreateFileA", "a folder does not open as a file (access denied)",
 		test_open("z:\\test", GENERIC_READ, OPEN_EXISTING) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_ACCESS_DENIED);
 	file = test_open("z:\\test\\new.bin", GENERIC_READ, OPEN_ALWAYS);
-	TEST_CHECK("CreateFileA", "OPEN_ALWAYS makes a missing file (saved_game_file_tasks.cpp)", file != INVALID_HANDLE_VALUE && GetFileSize(file, NULL) == 0);
+	TEST_CHECK("CreateFileA", "OPEN_ALWAYS makes a missing file (saved_game_file_tasks.cpp)",
+		file != INVALID_HANDLE_VALUE && GetLastError() == 0 && GetFileSize(file, NULL) == 0);
+	CloseHandle(file);
+	file = test_open("z:\\test\\new.bin", GENERIC_READ, OPEN_ALWAYS);
+	TEST_CHECK("CreateFileA", "OPEN_ALWAYS reports an existing file even when empty",
+		file != INVALID_HANDLE_VALUE && GetLastError() == 183);
 	CloseHandle(file);
 }
 

@@ -35,9 +35,12 @@ frame is that far past due. A 40 ms queue gives a 20 ms lead, but covers
 shorter delays. The device can add a delay of its own.
 
 On overflow the mixer drops the oldest frames and keeps the newest half
-of the queue. When the card plays again, `catch_up` checks for a lasting
-backlog and drops excess frames. When another device opens, the thread
-keeps at most the usual lead. The system's library is asked to hold 100 ms of sound itself, since
+of the queue. A card can also stop long enough to fall behind without
+filling the queue. After an overflow or a write that took at least 20 ms
+and a fifth of the lead, `catch_up` checks every 20 writes for two seconds. If even the lowest queue level leaves
+more than a quarter of the lead too much, counting what the card holds, the thread drops the excess.
+Less than that cannot be heard, and `clock_follow.c` takes it back frame by frame. When another device opens,
+the thread keeps at most the usual lead. The system's library is asked to hold 100 ms of sound itself, since
 nothing in the queue can help while the thread that feeds it is held up.
 
 At the end of a run one line gives the dry spells and the
@@ -75,6 +78,11 @@ The queue's thread makes the calls into the system's sound library.
 - With no sound card, with one that another program has to itself, or after a write
   that fails (a headset pulled out, a server started again), the queue looks for one
   every second. The mixer goes on, so the sound comes back where the game is by then.
+  The log announces the first loss and return. The final count includes later stops.
+- Windows gives a block two seconds to come back. PulseAudio gets two seconds
+  to make room for a write even if the server keeps sending other events.
+  It also gets two seconds to acknowledge the final drain. These limits cover
+  the port's waits. A call inside the library can itself take longer.
 - If no output opens or allows a retry, `auto` logs `sound: auto output: silence`.
   A missing library rules out its output. ALSA also needs the component for its
   default device (a 32-bit part for a 32-bit build).
@@ -92,6 +100,31 @@ and counts the way to the headset into its delay.
 is stopped leaves a file that plays. If the game makes the device again in the
 same run, recording continues in the same file provided the path and channel
 count are unchanged. The file stops growing at the format's 4 GB limit.
+
+## Checking a change of devices
+
+The game goes on when the speakers go away. Once a device can play again, the sound is back within
+one retry and the time to fill the device. A second after an interruption it is at most a quarter of
+the lead later than usual, plus the device's own delay. No piece is heard twice. A driver that is stuck
+holds up the end of the game only for the time allowed above.
+
+[The queue test](../host_output_test.c) starts the writer with working
+speakers or an unanswered open. Each step lets one write or retry proceed,
+interrupts it, or quits. Stopping just the card leaves the mixer running.
+Sleeping stops both. The test numbers the frames, counts the log lines and
+checks the time to retry and quit.
+
+[The output test](../outputs_search_test.c) sends numbered six-channel
+sound through each output and its stand-in library. Steps include a new
+speaker layout, a failed write, a driver that stops playing and a close.
+The Android test also tries a stream that answers 44,100 Hz to a request
+for 48,000. The output closes that stream and tries stereo at 48,000 Hz.
+
+Run the commands at the tops of those files on 64-bit Linux. The second
+lists the extra compiler flags for Android. Both try the shortest orders
+first through six steps, extending each state once. Each trial ends with
+working speakers and fresh sound unless it already quit. A failure prints
+the steps that led to it.
 
 ## The device's clock
 
@@ -158,7 +191,8 @@ and the port plays two channels. Use `HALO2_PORT_SOUND_CHANNELS=6` for six.
 
 ALSA's usual device takes six channels for a device of two and plays the front
 pair alone. So with six channels the port first asks the device how many it has
-itself. For one with fewer than six it mixes the six down to two. If a device
+itself. It asks again when it reopens after a loss. For one with fewer
+than six it mixes the six down to two. If a device
 refuses six channels, ALSA, Windows and Android try two. When one of these plays
 the six as two, the log says `the device takes no six channels, playing them as two`.
 Each front channel gets the center and its own rear channel at 181/256 of

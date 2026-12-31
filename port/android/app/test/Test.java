@@ -403,9 +403,9 @@ public class Test {
         assert pad.snapshot()[LEFT_X] == 32767;
     }
 
-    // Check controller slots and return the tested snapshot for the native bridge.
-    private static int[] pads() {
-        Slots slots = new Slots(() -> {});
+    private static void controllerSlots() {
+        long[] now = {0};
+        Slots slots = new Slots(() -> {}, () -> now[0]);
         for (int i = 0; i < 4; i++)
             assert slots.connect(i + 10, "pad" + i) == i;
         assert slots.connect(80, "extra") == -1;
@@ -414,6 +414,28 @@ public class Test {
         assert slots.connect(77, "pad3") == 3;
         assert slots.connect(80, "extra") == 1;
         assert slots.find(12) == 2 && slots.find(11) == -1;
+
+        // While player two stays, even a long absence leaves player four's place free.
+        slots.remove(10);
+        slots.remove(12);
+        slots.remove(77);
+        now[0] += 120_000;
+        assert slots.connect(78, "pad3") == 3 && slots.touch();
+
+        // After a minute without pads, player four's pad takes the first place.
+        // If it loses that place, it takes the next free one. It has left fourth place behind.
+        slots.remove(80);
+        slots.remove(78);
+        now[0] += 60_000;
+        assert slots.connect(79, "pad3") == 0;
+        slots.remove(79);
+        assert slots.connect(81, "new") == 0;
+        assert slots.connect(82, "pad3") == 1;
+    }
+
+    // Check controller slots and return the tested snapshot for the native bridge.
+    private static int[] pads() {
+        controllerSlots();
         Pad pad = new Pad(false);
         stickPlaces(pad);
         pad.stick(0, 0);

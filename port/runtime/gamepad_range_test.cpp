@@ -348,11 +348,10 @@ static void check_round_sticks(const kind *k)
 		push_axis(sticks[i], 1, 0);
 }
 
-/* Returns the trigger value the game should see. A value up to 30 counts as
-   zero (PORT_INPUT_TRIGGER_REST in input_presses.h). */
+/* The console reports zero below 32 and the original pressure from 32 on. */
 static long trigger_place(long place)
 {
-	return place > 30 ? place : 0;
+	return place >= 32 ? place : 0;
 }
 
 static void plug_in()
