@@ -27,11 +27,13 @@ import sys
 sys.dont_write_bytecode = True
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent), str(pathlib.Path(__file__).resolve().parents[1] / "link")]
 import app_icon
+import version_resource
 import pc_check
 
 ROOT = pc_check.ROOT
 OUT = ROOT / "build" / "port" / "settings-window"
 PROGRAM = "halo2-settings.exe"
+PURPOSE = "The settings of the native port of Halo 2"
 PARTS = ("window", "pages", "cards", "keys", "key_lists", "key_page", "folder", "change")
 SOURCES = ["port/runtime/windows/settings_%s.c" % part for part in PARTS] + \
     ["port/runtime/windows/saves_folder.c", pc_check.REPORT_SOURCE, "port/window/window_map.c"]
@@ -56,7 +58,9 @@ class Builder(pc_check.Builder):
         self.add_runtime_compatibility(others)
         # Add a cog to the icon. PORT_START_CONTROLS requests modern controls and tells Windows
         # the program handles display scaling itself (windows/start_image.h).
-        self.start = [self.compile("port/runtime/" + start, ["-DPORT_START_CONTROLS", *app_icon.start_words(self.out, app_icon.cog)]),
+        details = app_icon.start_words(self.out, app_icon.cog) + \
+            version_resource.start_words(self.out, self.build_name, PROGRAM, PURPOSE)
+        self.start = [self.compile("port/runtime/" + start, ["-DPORT_START_CONTROLS", *details]),
                       self.compile("port/runtime/" + library_start)]
         self.archive = self.out / "runtime.lib"
         self.archive.unlink(missing_ok=True)
@@ -85,13 +89,14 @@ def main():
     ap.add_argument("--windows-dlls", help="the folder of 32-bit Windows DLLs whose export lists make the import "
                                            "libraries (default: Wine's)")
     ap.add_argument("--jobs", type=int, default=8, help="compiles at once (default: 8)")
+    ap.add_argument("--build-name", help="this build's name, for the program's details in Windows")
     args = ap.parse_args()
     folder = pathlib.Path(os.path.abspath(args.folder))
     if folder.exists() and not folder.is_dir():
         print("settings_window.py: %s is not a folder" % folder, file=sys.stderr)
         return 2
     try:
-        image = Builder("msvcrt", OUT / "msvcrt", args.windows_dlls, args.jobs).program()
+        image = Builder("msvcrt", OUT / "msvcrt", args.windows_dlls, args.jobs, args.build_name).program()
     except RuntimeError as e:
         print("settings_window.py: %s" % e, file=sys.stderr)
         return 1

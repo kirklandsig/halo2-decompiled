@@ -62,8 +62,9 @@ def main():
     with test_wine_folder.kept_up(wine, env):
         for library in settings_window.pc_check.LIBRARIES:
             print("%s:" % library, flush=True)
-            builder = settings_window.Builder(library, settings_window.OUT / library)
+            builder = settings_window.Builder(library, settings_window.OUT / library, build_name="test build 12")
             program = builder.program()
+            good &= pc_check_test.has_details(program, "test build 12", settings_window.PURPOSE)
             # the player starts with a text window, as the port's other tests do
             player = builder.link_with_runtime("settings_window_test.exe",
                                                [builder.compile("port/runtime/windows/settings_window_test.c")])

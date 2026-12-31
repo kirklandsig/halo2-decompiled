@@ -726,6 +726,16 @@ def wait_for_ports(end):
     return True
 
 
+def has_details(image, build_name, purpose):
+    """Whether a program carries what Windows shows of it under Properties, Details: the build's name and what the
+    program is for (port/link/version_resource.py). Prints what is missing."""
+    data = image.read_bytes()
+    missing = [text for text in ("VS_VERSION_INFO", build_name, purpose) if text.encode("utf-16-le") not in data]
+    if missing:
+        print("  FAIL %s has no details that say: %s" % (image.name, ", ".join(missing)))
+    return not missing
+
+
 def build(library, windows_dlls):
     """Builds the check and its stand-ins for one Windows C library, clearing its output folder first.
     Returns the builder and the images, with the check first."""
@@ -735,8 +745,10 @@ def build(library, windows_dlls):
             os.chmod(folder, 0o755)                     # (a run that was cut off leaves its locked ones so)
         shutil.rmtree(out)
     sound = pc_check.load("port_sound_test_build", "port/sound/test_build.py")
-    builder = pc_check.Builder(library, out, windows_dlls)
+    builder = pc_check.Builder(library, out, windows_dlls, build_name="test build 12")
     image = builder.program()
+    if not has_details(image, "test build 12", pc_check.PURPOSE):
+        raise RuntimeError("%s was built without its details" % image.name)
     sound_flags = ["-Iport/runtime/windows", "-fms-extensions"]
     # (the sound's table of names has the music decoder's one call too)
     wave = builder.compile("port/sound/outputs_test_wave.c", sound_flags, "stand_in_wave")

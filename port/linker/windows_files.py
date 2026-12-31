@@ -341,10 +341,7 @@ class WindowsFiles:
         A build with a name (link/player_folder.py --build-name) says it under Properties, Details."""
         names = [d.split("=", 1)[1].strip('"') for d in self.args.define if d.startswith("PORT_BUILD_NAME=")]
         details = app_icon.start_words(self.out)
-        if names:
-            version = self.out / "version.bin"
-            version.write_bytes(version_resource.version_info(names[-1], "halo2-port.exe"))
-            details.append('-DPORT_VERSION_FILE="%s"' % version.as_posix())
+        details += version_resource.start_words(self.out, names[-1] if names else None, "halo2-port.exe")
         self.start = {}
         for key, file in self.start_sources():
             obj = self.out / ("start_%s.obj" % key)

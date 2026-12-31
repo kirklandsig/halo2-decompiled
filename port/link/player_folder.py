@@ -553,27 +553,28 @@ def write(folder, files, system, when):
     return archive
 
 
-def run_maker(script, folder, jobs, made):
+def run_maker(script, folder, jobs, build_name, made):
     """Has a script of port/runtime make its program in folder. made names the program in the words of a failure.
     jobs is the number of compiles at once, 0 for the usual one. Raises Refused if the script fails."""
-    q = subprocess.run([sys.executable, str(ROOT / "port" / "runtime" / script), str(folder), *(["--jobs", str(jobs)] if jobs else [])],
+    words = (["--jobs", str(jobs)] if jobs else []) + (["--build-name", build_name] if build_name else [])
+    q = subprocess.run([sys.executable, str(ROOT / "port" / "runtime" / script), str(folder), *words],
                        cwd=str(ROOT), capture_output=True, text=True)
     if q.returncode:
         raise Refused("%s was not made (port/runtime/%s ended with status %d): %s" % (
             made, script, q.returncode, (q.stdout + q.stderr).strip()[-1500:]))
 
 
-def pc_check(folder, jobs):
+def pc_check(folder, jobs, build_name):
     """Make check-pc.exe and by-hand.txt in folder. Return the bytes of both.
     by-hand.txt lists what only a person can see. The same run puts make-report.cmd into the folder,
     so call this before windows_scripts reads it there."""
-    run_maker("pc_check.py", folder, jobs, "The check of the PC")
+    run_maker("pc_check.py", folder, jobs, build_name, "The check of the PC")
     return (folder / WINDOWS_CHECK).read_bytes(), (folder / BY_HAND).read_bytes()
 
 
-def settings_window(folder, jobs):
+def settings_window(folder, jobs, build_name):
     """Make halo2-settings.exe, a window for the player's settings.txt, in folder. Return its bytes."""
-    run_maker("settings_window.py", folder, jobs, "The window for the settings")
+    run_maker("settings_window.py", folder, jobs, build_name, "The window for the settings")
     return (folder / WINDOWS_SETTINGS_WINDOW).read_bytes()
 
 
@@ -661,9 +662,9 @@ def folder_files(system, args, settings, commit, command, films, start):
         if system == "linux":
             return linux_files(program.read_bytes(), settings, commit, command, args.build_name, start)
         game = with_settings(program.read_bytes(), settings)
-        check, listed = pc_check(out / "pc-check", args.jobs)
+        check, listed = pc_check(out / "pc-check", args.jobs, args.build_name)
         programs = {WINDOWS_PROGRAM: game, WINDOWS_CHECK: check,
-                    WINDOWS_SETTINGS_WINDOW: settings_window(out / "settings-window", args.jobs)}
+                    WINDOWS_SETTINGS_WINDOW: settings_window(out / "settings-window", args.jobs, args.build_name)}
         return windows_files(programs, listed, commit, command, films, args.build_name, windows_scripts(start, out / "pc-check"))
     except FileNotFoundError as e:
         raise Refused("The build has not made %s, so no folder was made." % e.filename)
