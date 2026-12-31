@@ -1,9 +1,10 @@
 /* Runs the game's music decoder on a file and writes its samples for test_music.py.
 
-     music_test FILE OUT REQUEST [OFFSET]
+     music_test FILE OUT REQUEST [OFFSET [NEXT ...]]
 
    Read up to 4 MiB from FILE starting at OFFSET (default 0). Set OFFSET
    to the first byte of a piece to test it without cutting it out of a larger file.
+   Each NEXT names another file to play from its start into the same output.
    The input callback supplies at most 7,000 bytes per call to exercise short reads.
    Ask the decoder for REQUEST bytes at a time (65,536 in the main menu,
    16,384 during play). REQUEST must be a positive multiple of four,
@@ -67,6 +68,39 @@ static void *prepare(void *unused)
     return NULL;
 }
 
+struct measurements {
+    unsigned long bytes, calls;
+    double longest_ms, all_ms;
+};
+
+static int play(struct file *file, FILE *out, BYTE *buffer, DWORD request, struct measurements *stats)
+{
+    WAVEFORMATEX format;
+    struct XWmaFileMediaObject *decoder = NULL;
+    WmaCreateInMemoryDecoderEx(read_file, file, PORT_WMA_YIELD_RATE, &format, &decoder);
+    if (!decoder)
+        return 2;
+    const struct methods *methods = *(const struct methods *const *)decoder;
+    DWORD done;
+
+    /* Like the game, stop at the first short output packet. */
+    do {
+        XMEDIAPACKET packet = {buffer, request, &done, NULL, NULL, NULL};
+        double start = now_ms();
+        if (methods->process(decoder, NULL, &packet) < 0)
+            return 3;
+        double took = now_ms() - start;
+        stats->all_ms += took;
+        if (took > stats->longest_ms)
+            stats->longest_ms = took;
+        fwrite(buffer, 1, done, out);
+        stats->bytes += done;
+        ++stats->calls;
+    } while (done == request);
+    methods->release(decoder);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 4 || argv[3][0] < '0' || argv[3][0] > '9')
@@ -81,14 +115,13 @@ int main(int argc, char **argv)
         sound_music_sample(-INFINITY) != -32768)
         return 3;
     struct file file = {NULL, 0};
-    FILE *in = fopen(argv[1], "rb"), *out = fopen(argv[2], "wb");
-    if (!in || !out || fseek(in, argc > 4 ? (long)strtoul(argv[4], NULL, 10) : 0, SEEK_SET))
+    FILE *out = fopen(argv[2], "wb");
+    if (!out)
         return 2;
     enum { most = 4 << 20 };
     file.data = getenv("MUSIC_TEST_NO_INPUT_MEMORY") ? NULL : malloc(most);
     if (!file.data)
         return 2;
-    file.size = (DWORD)fread(file.data, 1, most, in);
     BYTE *buffer = malloc(request);
     if (!buffer)
         return 2;
@@ -100,32 +133,28 @@ int main(int argc, char **argv)
     } else {
         sound_music_prepare();
     }
-    double load_ms = now_ms() - began, longest_ms = 0, all_ms = 0;
-    WAVEFORMATEX format;
-    struct XWmaFileMediaObject *decoder = NULL;
-    WmaCreateInMemoryDecoderEx(read_file, &file, PORT_WMA_YIELD_RATE, &format, &decoder);
-    if (!decoder)
-        return 2;
-    const struct methods *methods = *(const struct methods *const *)decoder;
-    unsigned long bytes = 0, calls = 0;
-    DWORD done;
-
-    /* Like the game, stop at the first short output packet. */
-    do {
-        XMEDIAPACKET packet = {buffer, request, &done, NULL, NULL, NULL};
-        double start = now_ms();
-        if (methods->process(decoder, NULL, &packet) < 0)
-            return 3;
-        double took = now_ms() - start;
-        all_ms += took;
-        longest_ms = took > longest_ms ? took : longest_ms;
-        fwrite(buffer, 1, done, out);
-        bytes += done;
-        ++calls;
-    } while (done == request);
-    methods->release(decoder);
+    double load_ms = now_ms() - began;
+    struct measurements stats = {0};
+    const char *path = argv[1];
+    long offset = argc > 4 ? (long)strtoul(argv[4], NULL, 10) : 0;
+    for (int next = 5; ; ++next) {
+        FILE *in = fopen(path, "rb");
+        if (!in || (offset && fseek(in, offset, SEEK_SET)))
+            return 2;
+        file.size = (DWORD)fread(file.data, 1, most, in);
+        fclose(in);
+        int result = play(&file, out, buffer, request, &stats);
+        if (result)
+            return result;
+        if (next >= argc)
+            break;
+        path = argv[next];
+        offset = 0;
+    }
+    free(buffer);
+    free(file.data);
     fclose(out);
     printf("bytes %lu calls %lu longest %.2f ms all %.1f ms load %.1f ms\nDONE\n",
-           bytes, calls, longest_ms, all_ms, load_ms);
+           stats.bytes, stats.calls, stats.longest_ms, stats.all_ms, load_ms);
     return 0;
 }

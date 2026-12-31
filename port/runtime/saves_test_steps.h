@@ -363,8 +363,12 @@ static void ended_between_its_steps()
 	list();
 	TEST_CHECK("CreateFileA", "a save written in place is not replaced by an older one", good && campaign_is(g_number) && !left_over());
 	write_whole_campaign(older);
-	DeleteFileA(g_campaign);
-	TEST_CHECK("DeleteFileA", "a file that is deleted does not come back", list() == 1 &&
+	g_held_suffix = ".port-whole";
+	g_block_rename_and_delete = true;
+	TEST_CHECK("DeleteFileA", "a held replacement stops a delete", !DeleteFileA(g_campaign) &&
+		host_there(g_campaign_host) && host_there(beside(g_campaign_host, ".port-whole")));
+	unwatch();
+	TEST_CHECK("DeleteFileA", "a file that is deleted does not come back", DeleteFileA(g_campaign) && list() == 1 &&
 		!is_there(g_campaign) && !left_over());
 	save_campaign(++g_number);
 }

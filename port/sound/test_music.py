@@ -1,7 +1,7 @@
 """Build ASF files and check the samples that music_test.c reads through the game's decoder interface.
 A stand-in decoder produces known samples, usually one block late (music_test_decoder.h).
 On Linux it produces them immediately if frames cannot cross block boundaries.
-The Linux stand-in gives one frame per block. The console skips only the first frame.
+On Linux the first 2,048 pairs determine how many pairs to skip.
 The tests need neither game files nor an installed decoder. Start at music_part, then music_cases.
 """
 import array
@@ -34,8 +34,8 @@ FIRST_CUT, SECOND_CUT = 300, 500        # where "parts" cuts a block in three
 INTERLEAVED_S16, INTERLEAVED_FLOAT, PLANAR_S16 = "1", "3", "6"
 SETTINGS = bytes.fromhex("00880000170000000000")
 WHOLE_FRAME_SETTINGS = bytes.fromhex("00880000150000000000")  # no frame begins in one block and ends in the next
-# How many blocks the port leaves out at the start of a piece. On Windows it takes what the decoder gives.
-LEAD_IN_BLOCKS = {"linux": 1, "windows": 0}
+# For a nonzero first frame. On Windows the port takes what the decoder gives.
+NONZERO_LEAD_IN = {"linux": 1, "windows": 0}
 SILENT_PAIRS = BLOCK_BYTES * 44100 // BYTES_A_SECOND       # the time of a block that is left out
 LASTS_MS, BEFORE_MS = 1857, 1579        # a length that a header gives, and the time it counts before the start
 ASF_OBJECT_IDS = {name: bytes.fromhex(text) for name, text in {
@@ -201,7 +201,7 @@ class Case:
 
 
 def music_cases(bench):
-    expected = functools.partial(music_pairs, lead_in=LEAD_IN_BLOCKS[bench.system])
+    expected = functools.partial(music_pairs, lead_in=NONZERO_LEAD_IN[bench.system])
     blocks, sound = [music_block(n) for n in range(40)], expected(range(40))
     silent = bytes(4 * (LASTS_MS * 44100 // 1000))
     whole = music_file(blocks, lasts=LASTS_MS)
@@ -270,6 +270,41 @@ def library_cases(folder, whole, sound, opened, silent):
               MUSIC_STAND_IN_ONLY="none", **found)]
 
 
+# Special output sizes from music_test_linux.c. The marked half has just
+# one nonzero sample, the last one on the right.
+SILENCE, HALF_SILENT, HALF_MARKED, THREE_FRAMES, FAINT = range(100, 105)
+
+
+def search_lead_in(check, opened, run):
+    """Try the decoder output sizes in breadth-first order.
+    Append two numbered frames so even a short prefix reveals the cut.
+    After the first frame only the remaining count can affect the next cut.
+    """
+    half = bytes(2 * BLOCK_PAIRS)
+    chunks = {SILENCE: half * 2, HALF_SILENT: half, HALF_MARKED: half[:-2] + b"\x01\x00",
+              THREE_FRAMES: half * 2 + b"\x01\x00" * (4 * BLOCK_PAIRS)}
+    seen, queue = set(), [([], b"")]
+    suffix = music_pairs([1, 2])
+    for path, prefix in queue:
+        for number, data in chunks.items():
+            steps, raw = path + [number], prefix + data
+            pairs = len(raw) // 4
+            all_pairs = raw + suffix
+            first = all_pairs[:4 * BLOCK_PAIRS]
+            skip = BLOCK_PAIRS if any(first) else 2 * BLOCK_PAIRS
+            piece = music_file([music_block(n) for n in steps + [1, 2]])
+            problems = run(("search", Case("lead-in", piece, all_pairs[4 * skip:], opened, request=1000)))
+            if problems:
+                check(f"shortest failing decoder sequence {steps} then [1, 2]", problems)
+                return
+            state = (pairs, any(raw)) if pairs < BLOCK_PAIRS else (max(0, skip - pairs), None)
+            if state not in seen:
+                seen.add(state)
+                if pairs < skip and len(steps) < 4:
+                    queue.append((steps, raw))
+    check(f"lead-in split across up to four decoder outputs, {len(seen)} distinct states")
+
+
 def music_part(bench, check):
     bench.program("music_test", ("music", "music_" + bench.system, "decoder"))
     cases = music_cases(bench)
@@ -303,6 +338,37 @@ def music_part(bench, check):
         source.unlink()
         sound.unlink()
         return case.problems(run, got)
+
+    if bench.system == "linux":
+        opened = cases[0].opened
+        search_lead_in(check, opened, one)
+        quiet = music_file([music_block(n) for n in (SILENCE, 1, 2, 3)])
+        audible = music_file([music_block(n) for n in (0, 4, 5)])
+        for kind in (INTERLEAVED_S16, INTERLEAVED_FLOAT, PLANAR_S16, "8"):
+            cases.append(Case(f"silent first frame, format {kind}", quiet, music_pairs([2, 3]), opened,
+                              MUSIC_STAND_IN_KIND=kind))
+        cases.append(Case("silent first frame in mono", music_file([music_block(n) for n in (SILENCE, 1, 2)], channels=1),
+                          music_pairs([2], 1), opened.replace("open 2", "open 1")))
+        cases.append(Case("a nonzero float that rounds to silence", music_file([music_block(FAINT), music_block(1)]),
+                          music_pairs([1]), opened))
+        cases.append(Case("only the silent frame and the next", music_file([music_block(SILENCE), music_block(1)]),
+                          b"", opened))
+
+        # Reopen the same piece for a loop, then play a different piece.
+        # The final packet of each pass is short. Check both joins exactly.
+        first, second, out = (bench.folder / name for name in ("loop.in", "next.in", "joined.out"))
+        first.write_bytes(quiet)
+        second.write_bytes(audible)
+        args = [first, out, 1000, 0, first, second]
+        result = bench.start("music_test", args).finish()
+        wanted = music_pairs([2, 3, 2, 3, 4, 5])
+        got = out.read_bytes()
+        problems = [] if got == wanted else [f"first difference at pair {first_difference(got, wanted)}"]
+        if result.decoder != [opened, "close"] * 3:
+            problems.append(f"decoder calls {result.decoder}")
+        check("loop and next piece with no gap", problems)
+        for path in (first, second, out):
+            path.unlink()
 
     with ThreadPoolExecutor(bench.jobs) as pool:
         for case, problems in zip(cases, pool.map(one, enumerate(cases))):

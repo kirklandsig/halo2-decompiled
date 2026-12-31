@@ -12,6 +12,7 @@
 #include <stdarg.h>
 #include "app_internal.h"
 #include "app_calls.h"
+#include "../../window/window_test_search.h"
 
 /* Include the window's own sources, so that the test can change their private
    settings, such as the filter, between frames and for the reference drawing.
@@ -37,7 +38,7 @@ int ANativeWindow_setFrameRate(ANativeWindow *window, float rate, int8_t compati
 	return 0;
 }
 
-static int late_driver_lines, reject_submit;
+static int late_driver_lines, reject_submit, fatal_loss;
 int __android_log_print(int priority, const char *tag, const char *format, ...)
 {
 	(void)priority;
@@ -55,6 +56,11 @@ int __android_log_print(int priority, const char *tag, const char *format, ...)
 
 void port_surface_error(const char *what, int code)
 {
+	if (code == VK_ERROR_DEVICE_LOST)
+	{
+		fatal_loss = 1;
+		return;
+	}
 	if (reject_submit && !strcmp(what, "vkQueueSubmit") && code == VK_ERROR_OUT_OF_DEVICE_MEMORY)
 	{
 		reject_submit = 0;
@@ -220,6 +226,9 @@ static VkResult swapchain(VkDevice device, const VkSwapchainCreateInfoKHR *info,
 static uint32_t acquired;
 static VkResult acquire_error, present_error;
 static int fail_once;
+static pthread_mutex_t gate = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t ready = PTHREAD_COND_INITIALIZER;
+static int hold_acquire, entered;
 static VkResult acquire(VkDevice device, VkSwapchainKHR chain, uint64_t timeout, VkSemaphore semaphore,
 	VkFence fence, uint32_t *index)
 {
@@ -227,6 +236,15 @@ static VkResult acquire(VkDevice device, VkSwapchainKHR chain, uint64_t timeout,
 	step = AFTER_ACQUIRE;
 	clock_ns += ACQUIRE_NS;
 	acquired_signal = semaphore;
+	if (hold_acquire)
+	{
+		pthread_mutex_lock(&gate);
+		entered = 1;
+		pthread_cond_signal(&ready);
+		while (hold_acquire)
+			pthread_cond_wait(&ready, &gate);
+		pthread_mutex_unlock(&gate);
+	}
 	if (acquire_error != VK_SUCCESS)
 	{
 		VkResult error = acquire_error;
@@ -442,6 +460,81 @@ static int show_small_frame(const unsigned char *pixels, struct port_window_pict
 	return port_window_library_backend.show(pixels, small_width, small_height, small_pitch, picture);
 }
 
+/* Try loss in either slot and during recovery. A missing image can
+   skip one picture. Losing the device must leave the game running. */
+enum upload_step { normal, timeout, lose_device, lose_surface };
+static const char *const upload_steps[] = {"frame", "timeout", "device-lost", "surface-lost"};
+
+static const char *uploads(struct path p, unsigned *key)
+{
+	ANativeWindow window = {96, 72};
+	unsigned char pixels[small_pitch * small_height] = {0};
+	struct port_window_picture place;
+	port_window(&window);
+	for (int i = 0; i < p.length; i++)
+	{
+		int action = p.steps[i];
+		if (action == timeout)
+			acquire_error = VK_TIMEOUT;
+		if (action == lose_device)
+			acquire_error = VK_ERROR_DEVICE_LOST;
+		if (action == lose_surface)
+			present_error = VK_ERROR_SURFACE_LOST_KHR;
+		int shown = show_small_frame(pixels, &place);
+		acquire_error = VK_SUCCESS;
+		if (fatal_loss)
+			return "device loss ended the game";
+		if (shown != (action == normal) || !!view.chain != (action == normal || action == timeout))
+			return "wrong picture or surface after driver response";
+	}
+	*key = view.chain ? 1 + view.next : 0;
+	if (!show_small_frame(pixels, &place))
+		return "no picture after recovery";
+	port_window(NULL);
+	return window.refs || window.surfaces ? "window still in use" : NULL;
+}
+
+static void *held_picture(void *unused)
+{
+	unsigned char pixels[small_pitch * small_height] = {0};
+	struct port_window_picture place;
+	assert(!show_small_frame(pixels, &place));
+	return unused;
+}
+
+/* The driver will not answer until the callback returns. Until then
+   the old window must stay alive. No submission may follow its removal. */
+static void remove_during_acquire(void)
+{
+	ANativeWindow window = {96, 72};
+	pthread_t thread;
+	port_window(&window);
+	pthread_mutex_lock(&gate);
+	hold_acquire = 1;
+	assert(!pthread_create(&thread, NULL, held_picture, NULL));
+	while (!entered)
+		pthread_cond_wait(&ready, &gate);
+	pthread_mutex_unlock(&gate);
+	port_window(NULL);
+	assert(port_surface_replaced() && window.refs && window.surfaces);
+	pthread_mutex_lock(&gate);
+	hold_acquire = 0;
+	pthread_cond_signal(&ready);
+	pthread_mutex_unlock(&gate);
+	assert(!pthread_join(thread, NULL) && step == AFTER_ACQUIRE);
+
+	ANativeWindow replacement = {72, 96};
+	unsigned char pixels[small_pitch * small_height] = {0};
+	struct port_window_picture place;
+	port_window(&replacement);
+	/* With the driver back, the change must finish even before the next frame. */
+	assert(!port_surface_replaced() && !window.refs && !window.surfaces);
+	assert(show_small_frame(pixels, &place) && replacement.surfaces == 1);
+	port_window(NULL);
+	assert(!replacement.refs && !replacement.surfaces);
+	puts("PASS detach returns before acquire answers and only the replacement gets a picture");
+}
+
 /* Fail acquire while the previous upload is late, or fail present
    while the driver still has the upload it just accepted. */
 static void check_late_upload(int at_present)
@@ -620,6 +713,9 @@ int main(void)
 	unsubmitted = VK_NULL_HANDLE;
 	port_window(NULL);
 	puts("PASS no wait on an upload fence after the queue refuses the submission");
+	remove_during_acquire();
+	if (search(upload_steps, sizeof upload_steps / sizeof *upload_steps, 4, uploads))
+		return 1;
 	check_late_upload(0);
 	check_late_upload(1);
 	puts("PASS a failed acquire or present keeps the surface until the upload finishes, then reopens it");

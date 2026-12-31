@@ -48,9 +48,11 @@ A search sorts saves by folder name, byte by byte, so the profiles appear in the
   limit on rename retries. If the file still waits, the runtime tries again when the game opens the file or lists
   the saves.
 
-  During recovery `port_new_is_last` checks the signature of a numbered file. The `.port-whole` name already
-  marks a complete file. Either can replace a missing file or one with a bad signature. A file with a valid
-  signature keeps its place if its timestamp is later than the replacement's.
+  A failed seek counts as a failed write. At close the runtime discards the side file.
+  A program can stop after signing a numbered file but before flushing it. During recovery
+  `port_new_is_last` checks the signature and the runtime flushes the file before renaming it.
+  The `.port-whole` name already marks a complete file. Either can replace a missing file or one with a bad
+  signature. A signed file keeps its place if its timestamp is later than the replacement's.
 - **A disk removed during a save.** When the player quits a solo campaign, the game tries once to save and goes
   on to the menus even if the write fails. The runtime keeps a copy of the new file in memory until close,
   unless the file exceeds 4 MiB or there is too little memory. If the disk with the
@@ -79,6 +81,9 @@ A search sorts saves by folder name, byte by byte, so the profiles appear in the
   next start can finish it when the marker is there. It removes an unfinished save the same way. If another
   program holds `savename.port` so neither rename nor removal succeeds, the save stays whole and the runtime tells
   the player.
+
+  To delete just the campaign, the runtime first removes any `.port-whole` file and its own numbered file.
+  If either removal fails, it stops. After deleting the campaign it flushes the folder where the system allows it.
 - **Two saves of one name.** The game finds and deletes saves by display name alone. It offers "Halo0001" to the
   first player on every PC. At startup the first folder in name order keeps the name. The runtime tries to add
   a number to the other save's name ("Halo0001 2") and logs the folder (`save_names.c`). If the rename fails
@@ -130,15 +135,20 @@ A search sorts saves by folder name, byte by byte, so the profiles appear in the
   After using the reserve it tries to make it again.
   If there is no room for a separate file, the runtime may overwrite the old one. For files up to 4 MiB
   `port_save_gather` tries to collect the changes in memory and write them at close. If it cannot, writes go
-  straight to the file. An interruption during an overwrite can damage the old save.
+  straight to the file. Even one write can stop halfway and leave neither save whole.
+  The runtime reports a full disk or an exhausted quota when flushing a folder or opening `settings.txt`
+  to add new lines.
+- **Interruptions.** With a separate file and a single writer, an interruption normally leaves the old save
+  or a complete new one. When two saves of the same campaign overlap, the later save can be lost.
+  If a virus scanner holds the first replacement through the next save, the first can win a timestamp tie.
 - **One call at a time.** `port_save_begin` in `save_folders.c` serializes creates, deletes and searches with a
   lock shared by the program's threads. A folder that the game [holds as long as it
   runs](files.md#when-a-drive-fails) needs no further lock. Any other folder is locked for the call. If another
   program has that lock, the call waits up to two seconds, then goes on without it.
 - **Leftovers.** Hiding and cleanup here apply only to folders named with eight uppercase hex digits.
-  A search hides an unfinished save unknown to the game once the folder's time differs from the
-  current time by at least 200 ms (`port_save_half_made`). The name is then free. Cleanup waits a day because a
-  folder shared between PCs can get a save's name long before its files. At startup, with the folder locked,
+  A search immediately hides an unfinished save unknown to the game (`port_save_half_made`).
+  Its name is free to use again. Cleanup waits a day because a folder shared between PCs can get a save's
+  name long before its files. At startup, with the folder locked,
   the runtime removes abandoned save folders that hold only a name, a picture and empty or zero-filled files.
   Such a folder may also hold a copy of another save's campaign, left by a rename, but only beside an empty or
   zero-filled file.

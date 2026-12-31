@@ -80,8 +80,9 @@ or turn the wheel if it does either. The walk key alone and mouse
 motion alone do not answer.
 
 With another program in front the game goes on, as the console would, and nothing the
-player does there reaches it. The keys and buttons are let go, the mouse is free, and the
-window tells the runtime that the player is away from the gamepads (`port_gamepad_away`,
+player does there reaches it. The keys and buttons are let go and the mouse is free. Even
+a click already handed to the runtime loses its turn if the game has yet to read it.
+The window tells the runtime that the player is away from the gamepads (`port_gamepad_away`,
 where the runtime has that call): they stay plugged in with nothing held and their motors
 still. A window that never had the focus, as on a desktop with no keyboard at all, leaves
 them to the game. Scripts play on.

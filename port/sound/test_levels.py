@@ -7,8 +7,8 @@ to its new value in a straight line over many frames (routing.c). Without it the
 import math
 
 from test_positions import (
-    REST, ROOM_DELAY_FRAMES, ROOM_LINE, FACINGS, GlidingVoice, blocks, direct_path, first_wrong, glide_problems, glide_text,
-    known_sound, on_front, position_gains, route_paths, side_gains)
+    REST, ROOM_DELAY_FRAMES, ROOM_LINE, FACINGS, Ear, GlidingVoice, blocks, direct_path, ear_settings, first_wrong,
+    glide_problems, glide_text, known_sound, on_front, position_gains, route_paths, side_gains)
 from test_reference import reflections, wall_step
 from test_speakers import answer_problems, first_nonzero
 
@@ -114,14 +114,13 @@ def level_problems(recording, light, mode):
     return [], voice
 
 
-def ahead_frame(sample, width, light):
-    """Straight ahead, each front speaker gets the sample divided by sqrt(2).
-    Without light processing the rear pair gets the same level too.
-    """
-    value = round(math.sqrt(0.5) * sample)
+def ahead_frames(samples, width, light):
+    """Straight ahead the two ears have the same filter. Plain panning
+    sends the same half-power signal to each of the four speakers."""
     if light:
-        return on_front(value, width)
-    return value, value, 0, 0, value, value
+        return (on_front(round(x), width) for x in Ear().play(samples, ear_settings(0, 0)))
+    values = (round(math.sqrt(0.5) * x) for x in samples)
+    return ((v, v, 0, 0, v, v) for v in values)
 
 
 def room_level_problems(recording, light):
@@ -135,7 +134,7 @@ def room_level_problems(recording, light):
     direct = position_gains((0, 0, 2), FACINGS["ahead"], light)
     sound, at, row = known_sound(ROOM_SOUND_FRAMES), 0, 0
     silence = [0] * (ROOM_DELAY_FRAMES - ROOM_SOUND_FRAMES)
-    problems = first_wrong(recording, first, (ahead_frame(x, width, light) for x in sound + silence),
+    problems = first_wrong(recording, first, ahead_frames(sound + silence, width, light),
                            "the sound")
     room_route = 4  # bin 10 follows the four speaker bins
     _, first_room, _ = route_paths(room_route)
@@ -181,9 +180,9 @@ def loss_problems(recording, light):
             for x, own, rest, step_now in zip(sound[k:k + block], side_gains(states[levels], 0, block),
                                               side_gains(states[levels], 1, block), side_gains(states[steps], 0, block)):
                 low += step_now * (x - low)
-                wanted.append(ahead_frame(own * x + rest * low, width, light))
+                wanted.append(own * x + rest * low)
         at += ms * 48
-    return first_wrong(recording, first, wanted, "the sound"), voice
+    return first_wrong(recording, first, ahead_frames(wanted, width, light), "the sound"), voice
 
 
 # An impulse must reach full volume on its first audible frame, even if the buffer has been playing silence.

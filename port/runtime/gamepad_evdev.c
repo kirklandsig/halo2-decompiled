@@ -112,8 +112,8 @@ void port_evdev_remember(int port, const struct port_evdev_identity *who)
 
    Try remembered ports in increasing order. Match the full identity, including
    the socket. If the pad has an identifier of its own (who->number), try
-   again without the socket so a pad can move. The bus, vendor, product,
-   version and identifier must still match.
+   again without the socket. If bus or version changed too (radio to cable),
+   require a unique match of maker, model and number.
 
    If neither search succeeds, take the lowest free port or, failing
    that, the port lent to the keyboard. */
@@ -125,6 +125,22 @@ int port_evdev_claim(const struct port_evdev_identity *who)
 			if (port_evdev_last[port].known && memcmp(&port_evdev_last[port].who, who,
 				moved ? offsetof(struct port_evdev_identity, where) : sizeof(*who)) == 0)
 				claimed = port_gamepad_claim_port(port);
+	if (claimed < 0 && who && who->number[0])
+	{
+		int matches = 0, match = -1;
+		for (port = 0; port < PORT_EVDEV_PORTS; port++)
+		{
+			const struct port_evdev_identity *old = &port_evdev_last[port].who;
+			if (port_evdev_last[port].known && old->id.vendor == who->id.vendor &&
+				old->id.product == who->id.product && !strcmp(old->number, who->number))
+			{
+				matches++;
+				match = port;
+			}
+		}
+		if (matches == 1)
+			claimed = port_gamepad_claim_port(match);
+	}
 	if (claimed < 0)
 	{
 		claimed = port_gamepad_claim();

@@ -60,7 +60,10 @@ int clock_gettime(clockid_t clock, struct timespec *at)
 
 struct ANativeWindow { int refs, width, height; };
 static struct port_window_picture place;
-static atomic_int drawing, detaching, removed;
+static pthread_mutex_t gate = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t entered = PTHREAD_COND_INITIALIZER;
+static atomic_int drawing;
+static int hold_frame;
 static int closes, presents;
 static int driver_works = 1, frame_stays;     /* what the driver does with its frames */
 
@@ -94,15 +97,19 @@ int port_surface_present(struct ANativeWindow *window, const struct port_frame *
 	assert(frame->pixels[0] == 1 && frame->pixels[12] == 4);
 	unsigned across, down;
 	assert(frame->fit(frame, window->width, window->height, &across, &down) == PORT_WINDOW_NEAREST);
+	pthread_mutex_lock(&gate);
 	drawing = 1;
-	/* Give the other thread time to call port_window(NULL).
-	   It must wait for this frame to finish. */
-	while (!detaching)
-		usleep(1000);
-	usleep(50000);
-	assert(!removed);
+	pthread_cond_signal(&entered);
+	pthread_mutex_unlock(&gate);
+	if (hold_frame)
+	{
+		/* Finish well after detach posts its request but within its second. */
+		while (!port_surface_replaced())
+			sched_yield();
+		usleep(50000);
+	}
 	drawing = 0;
-	return 1;
+	return !hold_frame;
 }
 
 static int picture(void)
@@ -113,7 +120,7 @@ static int picture(void)
 
 static void *draw(void *unused)
 {
-	assert(picture());
+	assert(!picture());
 	return unused;
 }
 
@@ -123,18 +130,20 @@ static void window_test(void)
 	pthread_t thread;
 	assert(!picture());
 	port_window(&wide);
+	hold_frame = 1;
+	pthread_mutex_lock(&gate);
 	assert(!pthread_create(&thread, NULL, draw, NULL));
 	while (!drawing)
-		usleep(1000);
-	detaching = 1;
+		pthread_cond_wait(&entered, &gate);
+	pthread_mutex_unlock(&gate);
 	port_window(NULL);
-	removed = 1;
+	assert(!drawing); /* Detach itself must wait, before the join can help. */
 	assert(!pthread_join(thread, NULL));
 	assert(!wide.refs && closes == 1 && !picture());
 	assert(place.x == 1 && place.y == 0 && place.width == 4 && place.height == 4);
 
 	/* Replace the wide window with a tall one while both exist. */
-	removed = 0;
+	hold_frame = 0;
 	port_window(&wide);
 	port_window(&tall);
 	assert(!wide.refs && tall.refs && picture());

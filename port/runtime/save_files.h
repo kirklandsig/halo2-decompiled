@@ -115,8 +115,8 @@ static inline int port_file_flush(int descriptor)
 	return fsync(descriptor) != 0 && errno != EINVAL && errno != EBADF ? errno : 0;
 }
 
-/* Opens a file of z: or n: that is to be written. One with a mark against
-   writing loses it (port_make_writable). */
+/* Opens a file that is to be written: one of z: or n:, or the side file of
+   a save. One with a mark against writing loses it (port_make_writable). */
 int port_open_own(const char *host_path, int open_flags);
 
 /* ---- what cannot be told just now ----
@@ -194,7 +194,8 @@ int port_save_written_again(struct port_file *file);
 int port_side_finish(struct port_file *file, int error);
 void port_side_forget(struct port_file *file);
 void port_save_file_end(struct port_file *file, int error);
-void port_save_remove_waiting(const char *host_path);
+int port_unlink_file(const char *host_path, char drive);
+void port_save_flush_names(const char *folder, char drive);
 /* forgets the new save that this thread could not make: what it asks to delete
    from here on is what the player chose (save_folders.c) */
 void port_save_not_made_forget(void);

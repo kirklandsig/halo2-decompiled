@@ -183,16 +183,28 @@ static bool a_in(int port, bool down)
 	return right;
 }
 
-/* whether the game's next read of a port has A down and the one after it up:
-   the press was over before the pad had the port */
+/* Whether the game reads A down once in a port and then up. The press was
+   over before the pad had the port. */
 static bool one_press_in(int port)
 {
 	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL);
-	XINPUT_STATE first, second;
-	const bool read = pad && SUCCEEDED(XInputGetState(pad, &first)) && SUCCEEDED(XInputGetState(pad, &second));
+	bool down = false;
+	int presses = 0;
+	/* The driver reports the gamepad first and hands the press over a moment later. */
+	for (int i = 0; pad && i < 100 && !(presses && !down); i++)
+	{
+		XINPUT_STATE state;
+		if (!SUCCEEDED(XInputGetState(pad, &state)))
+			break;
+		const bool now_down = state.Gamepad.bAnalogButtons[0] == 0xff;
+		presses += now_down && !down;
+		down = now_down;
+		if (!presses)
+			Sleep(2);
+	}
 	if (pad)
 		XInputClose(pad);
-	return read && first.Gamepad.bAnalogButtons[0] == 0xff && second.Gamepad.bAnalogButtons[0] == 0;
+	return presses == 1 && !down;
 }
 
 static bool plays(int port)

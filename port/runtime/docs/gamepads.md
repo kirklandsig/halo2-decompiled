@@ -20,7 +20,9 @@ of its sticks the kernel says 0 for them, on many pads the far left and up: such
 The order can change between runs.
 
 During a run a returning pad gets its old port if free. Linux checks the pad's identity and socket. If the pad
-reports an identifier of its own, Linux also looks for it in another socket. Two pads that look alike to the
+reports an identifier of its own, Linux also looks for it in another socket. When a cable replaces a radio link,
+the bus and version can change too. Linux accepts that change if exactly one remembered port matches the maker,
+model and identifier. Two pads that look alike to the
 runtime can trade places. Windows knows an Xbox pad only by its slot in the gamepad library. If several go away,
 the first one back may get the lowest free slot. Windows knows other pads by device path or by model and number.
 
@@ -124,8 +126,21 @@ After a gap of more than a second it keeps one per button.
 
 When the window loses focus it calls `port_gamepad_away`. A real pad stays connected and the runtime keeps reading
 it. The game sees nothing held and the motors stop. A window that has never had focus leaves the pads active.
-When focus returns, the sticks work at once. Release and
-press a held button again before it counts. Starting a film clears queued presses (`port_gamepad_film`).
+When focus returns, the sticks work at once. Release and press a held button again before it counts.
+The release counts even between two console samples. Starting a film clears queued presses (`port_gamepad_film`).
+
+## Trying the orders of input
+
+On 64-bit Linux set `JAVA_HOME` to the JDK 21 used for the Android tests and run
+`python3 -B port/runtime/input_test_search.py`. No phone, pad or display is needed.
+[InputSearch.java](../../android/app/test/InputSearch.java) lists the steps and what the player expects.
+[input_test_sources.h](../input_test_sources.h) feeds events, samples and reports to the drivers and reads
+the results through the game's input calls. The shared case interleaves mouse clicks with a pad's trigger and Start.
+
+The search tries shorter orders first, skipping states already reached. It tries six steps and finishes with
+two reads in the same picture. For arrivals and departures it tries seven steps and checks who can press Start.
+The first failure of each rule gives the shortest order to try again. The run also prints differences between
+the player's rules and the sampling, touch and slot rules. Add `--strict` to count those as failures too.
 
 ## Maps for pads with another layout
 

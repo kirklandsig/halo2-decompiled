@@ -197,6 +197,11 @@ EXPORT void av_frame_free(struct sound **s)
     *s = NULL;
 }
 
+/* Special blocks for the lead-in tests. A mark is a single nonzero
+   sample at the very end of the right channel. The long block crosses
+   both frame boundaries in one call. */
+enum { silence = 100, half_silent, half_marked, three_frames, faint };
+
 EXPORT int avcodec_receive_frame(struct context *c, struct sound *s)
 {
     const char *kind = getenv("MUSIC_STAND_IN_KIND");
@@ -208,18 +213,29 @@ EXPORT int avcodec_receive_frame(struct context *c, struct sound *s)
     if (c->ready < 0)
         return no_sound_yet;
     s->kind = kind ? atoi(kind) : format_float_planar;
-    s->samples = block_pairs;
+    unsigned pairs = block_pairs;
+    if (c->ready == half_silent || c->ready == half_marked)
+        pairs /= 2;
+    if (c->ready == three_frames)
+        pairs *= 3;
+    s->samples = (int)pairs;
     int apart = s->kind >= first_planar_format;
     int floats = s->kind == format_float || s->kind == format_float_planar;
     for (int channel = 0; channel < c->channels; ++channel) {
         uint8_t **data = &s->data[apart ? channel : 0];
         if (!*data)
-            *data = calloc(block_pairs * 2, sizeof(float));
-        for (unsigned k = 0; k < block_pairs; ++k) {
+            *data = calloc(pairs * 2, sizeof(float));
+        for (unsigned k = 0; k < pairs; ++k) {
             unsigned at = apart ? k : k * (unsigned)c->channels + (unsigned)channel;
             int sample = known_sample((unsigned)c->ready, k, channel) / (c->fading ? 2 : 1);
+            if (c->ready == silence || c->ready == half_silent)
+                sample = 0;
+            if (c->ready == half_marked)
+                sample = channel == 1 && k == pairs - 1;
+            if (c->ready == three_frames)
+                sample = k < block_pairs ? 0 : 1;
             if (floats)
-                ((float *)*data)[at] = (float)sample / 32768;
+                ((float *)*data)[at] = c->ready == faint ? 1e-9f : (float)sample / 32768;
             else
                 ((int16_t *)*data)[at] = (int16_t)sample;
         }

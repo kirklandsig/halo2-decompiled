@@ -74,7 +74,7 @@ static struct port_window_device *direct_job;
 
 /* Report a borrowed device's failure to the renderer so it can send
    pixels instead. An upload failure stops the game unless rotation or
-   detachment invalidated the surface. Return zero in either case. */
+   detachment invalidated the surface, or the device was lost. */
 static int log_failed_call(const char *call, VkResult code)
 {
 	if (direct_job)
@@ -83,7 +83,7 @@ static int log_failed_call(const char *call, VkResult code)
 		direct_job->unsupported = code == VK_ERROR_FORMAT_NOT_SUPPORTED || code == VK_ERROR_FEATURE_NOT_PRESENT;
 		return 0;
 	}
-	if (code != VK_ERROR_OUT_OF_DATE_KHR && code != VK_ERROR_SURFACE_LOST_KHR)
+	if (code != VK_ERROR_DEVICE_LOST && code != VK_ERROR_OUT_OF_DATE_KHR && code != VK_ERROR_SURFACE_LOST_KHR)
 	{
 		__android_log_print(ANDROID_LOG_WARN, "halo2-port", "window: %s (%d)", call, code);
 		port_surface_error(call, code);
@@ -604,7 +604,7 @@ static int present(ANativeWindow *window, const struct port_frame *frame, struct
 		if (!port_surface_idle(PORT_APP_PAUSE_MS))
 			return DRIVER_LATE;
 		port_surface_close();
-		if (!attach(window, job))
+		if (port_surface_replaced() || !attach(window, job))
 			return 0;
 	}
 	struct frame_slot *slot = &view.slots[job ? job->slot : view.next];
@@ -618,7 +618,9 @@ static int present(ANativeWindow *window, const struct port_frame *frame, struct
 			return prepared;
 	}
 
-	/* Give a slow surface 50 ms, then let the app take the window lock. */
+	/* Leave acquired images to teardown if the window goes away. */
+	if (port_surface_replaced())
+		return SKIPPED;
 	const uint64_t acquire_ns = 50000000;
 	uint32_t index;
 	start = port_monotonic_ns();
@@ -634,6 +636,8 @@ static int present(ANativeWindow *window, const struct port_frame *frame, struct
 	if (smoothing == PORT_WINDOW_SHARP &&
 		!size_image(&slot->upload.enlarged, frame->width * across, frame->height * down))
 		return 0;
+	if (port_surface_replaced())
+		return SKIPPED;
 	if ((!job && !upload_frame(&slot->upload, frame)) ||
 		!record(slot, view.images[index], frame->picture, smoothing, job))
 		return 0;
@@ -655,7 +659,8 @@ static int present(ANativeWindow *window, const struct port_frame *frame, struct
 			.signalSemaphoreCount = 1, .pSignalSemaphores = &view.ready[index]};
 		TRY(vkResetFences(view.device, 1, &slot->done));
 		start = port_monotonic_ns();
-		VkResult submitted = vkQueueSubmit(view.queue, 1, &submit, slot->done);
+		VkResult submitted = port_surface_replaced() ? VK_ERROR_OUT_OF_DATE_KHR :
+			vkQueueSubmit(view.queue, 1, &submit, slot->done);
 		elapsed(&submit_ns, start);
 		if (submitted != VK_SUCCESS)
 		{
@@ -666,6 +671,8 @@ static int present(ANativeWindow *window, const struct port_frame *frame, struct
 		}
 		view.next = (view.next + 1) % FRAME_SLOT_COUNT;
 	}
+	if (port_surface_replaced())
+		return SKIPPED;
 	VkPresentInfoKHR show = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
 		.waitSemaphoreCount = 1, .pWaitSemaphores = &view.ready[index],
 		.swapchainCount = 1, .pSwapchains = &view.chain, .pImageIndices = &index};

@@ -1,12 +1,6 @@
 /* Share the current native window between the app and the drawing thread.
-   Hold the lock through presentation and teardown so the app can release
-   the window as soon as port_window returns.
-
-   A graphics driver can stop answering. The app must not wait forever.
-   Keep the window reference so the surface stays valid. Do not present
-   another frame or close the surface while the driver is late.
-   Check overdue frames without waiting. A later window takes the
-   current one's place once the driver answers. */
+   Never wait for lock or the driver while holding requests. */
+#define _GNU_SOURCE
 #include "app.h"
 #include "app_calls.h"
 #include "screen.h"
@@ -22,12 +16,21 @@ void ANativeWindow_release(struct ANativeWindow *);
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static struct ANativeWindow *current;     /* the window that the driver draws to */
+
+/* Under requests, keep only the latest change, even during a driver wait. */
+static pthread_mutex_t requests = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t changed = PTHREAD_COND_INITIALIZER;
 static struct ANativeWindow *next;        /* NULL for a pending removal */
-static int replacement_pending;
+static unsigned request_number;
+static struct timespec deadline;
+static int changing;
+
+static atomic_int replacement_pending;
 static int direct_refused; /* Cleared when the app replaces this window. */
 static int frame_late;                    /* the driver has held a frame for too long */
 static atomic_int renderer_waiting_for_driver;
 
+int port_surface_replaced(void) { return replacement_pending; }
 void port_android_screen_driver(int answers)
 {
 	atomic_store(&renderer_waiting_for_driver, !answers);
@@ -55,21 +58,18 @@ static void replace_window(void)
 		port_surface_close();
 		ANativeWindow_release(current);
 	}
+	pthread_mutex_lock(&requests);
 	current = next;
 	direct_refused = 0;
 	next = NULL;
 	replacement_pending = 0;
+	pthread_mutex_unlock(&requests);
 }
 
-void port_window(struct ANativeWindow *window)
+static void try_change_window(const struct timespec *until)
 {
-	pthread_mutex_lock(&lock);
-	if (window)
-		ANativeWindow_acquire(window);
-	if (next)
-		ANativeWindow_release(next);
-	next = window;
-	replacement_pending = 1;
+	if (pthread_mutex_clocklock(&lock, CLOCK_MONOTONIC, until))
+		return;
 	/* The renderer takes its lock first. Never wait for it under the
 	   screen lock. A busy renderer makes the change at the next frame
 	   or when it releases the surface. */
@@ -81,6 +81,56 @@ void port_window(struct ANativeWindow *window)
 			pthread_mutex_unlock(borrowed);
 	}
 	pthread_mutex_unlock(&lock);
+}
+
+/* A resize can time out on the app thread while we still wait for a
+   frame. A removal that follows gets its own turn, even during a pause.
+   replace_window may already have taken that newer request. */
+static void *change_window(void *unused)
+{
+	pthread_mutex_lock(&requests);
+	unsigned number;
+	do
+	{
+		number = request_number;
+		struct timespec until = deadline;
+		pthread_mutex_unlock(&requests);
+		try_change_window(&until);
+		pthread_mutex_lock(&requests);
+	} while (number != request_number && replacement_pending);
+	changing = 0;
+	pthread_cond_broadcast(&changed);
+	pthread_mutex_unlock(&requests);
+	return unused;
+}
+
+/* A resize can hold Play's monitor just before surfaceDestroyed needs
+   it. Allow a second each, even if the driver never returns. */
+void port_window(struct ANativeWindow *window)
+{
+	struct timespec until;
+	clock_gettime(CLOCK_MONOTONIC, &until);
+	until.tv_sec++;
+	if (window)
+		ANativeWindow_acquire(window);
+	pthread_mutex_lock(&requests);
+	struct ANativeWindow *old = next;
+	next = window;
+	request_number++;
+	deadline = until;
+	replacement_pending = 1;
+	pthread_t thread;
+	if (!changing)
+	{
+		changing = !pthread_create(&thread, NULL, change_window, NULL);
+		if (changing) pthread_detach(thread);
+	}
+	while (changing)
+		if (pthread_cond_clockwait(&changed, &requests, CLOCK_MONOTONIC, &until))
+			break;
+	pthread_mutex_unlock(&requests);
+	if (old)
+		ANativeWindow_release(old);
 }
 
 /* Keep the final counts after the game image is unloaded. The report

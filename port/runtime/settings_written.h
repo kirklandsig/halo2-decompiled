@@ -261,10 +261,10 @@ static void port_settings_add(const char *bytes, size_t length)
 		port_text_put(&more, line_end);
 		port_list_mark(&more, line_end);
 		port_letters_put(&ready, more.data, more.length, letters);
-		file = more.failed || ready.failed ? -1 : open(port_settings_path, O_WRONLY | O_CLOEXEC);
-		if (file >= 0)
+		if (!more.failed && !ready.failed)
 		{
-			e = port_settings_write(file, &ready, (off_t)length);
+			file = open(port_settings_path, O_WRONLY | O_CLOEXEC);
+			e = file < 0 ? errno : port_settings_write(file, &ready, (off_t)length);
 			if (e)
 				fprintf(stderr, "port runtime: settings: the settings that are new in this version could not be added to %s (%s)\n",
 					port_settings_path, strerror(e));
