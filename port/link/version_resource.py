@@ -1,9 +1,11 @@
-"""port/link/version_resource.py: builds the version resource that the Windows link uses
-to supply the executable's details under Properties, Details.
+"""port/link/version_resource.py: builds the version resource that gives each Windows
+program of the port its details under Properties, Details.
 
-    version_info(build, program) -> version resource bytes
+    version_info(build, program, what) -> version resource bytes
+    start_words(folder, build, program, what) -> the words for the compiler
 
-build is the build name and program is the executable's file name.
+build is the build name, program the executable's file name and what says in a
+few words what it is for. start_words writes the bytes into a folder.
 port/runtime/windows/start_image.h embeds the resource beside the manifest.
 Writing the bytes here lets the link run without a resource compiler.
 
@@ -20,6 +22,7 @@ FLAG_MASK, PRERELEASE = 0x3F, 0x2
 WINDOWS32, APPLICATION = 0x4, 0x1
 FILE_SUBTYPE, FILE_DATE_HIGH, FILE_DATE_LOW = 0, 0, 0
 SOURCE = "https://github.com/kirklandsig/halo2-decompiled"
+GAME = "Halo 2, a native port made from the project's own source"
 
 
 def padded(data):
@@ -43,13 +46,13 @@ def numbers(build):
     return [0] + found + [0] * (3 - len(found))
 
 
-def version_info(build, program):
+def version_info(build, program, what=GAME):
     a, b, c, d = numbers(build)
     version = a << 16 | b, c << 16 | d
     fixed = struct.pack("<13I", SIGNATURE, STRUCTURE_VERSION, *version, *version,
                         FLAG_MASK, PRERELEASE, WINDOWS32, APPLICATION, FILE_SUBTYPE, FILE_DATE_HIGH, FILE_DATE_LOW)
     texts = (("CompanyName", "the halo2-decompiled project (not affiliated with the game's makers)"),
-             ("FileDescription", "Halo 2, a native port made from the project's own source"),
+             ("FileDescription", what),
              ("FileVersion", build), ("InternalName", program.rsplit(".", 1)[0]),
              ("LegalCopyright", "GNU General Public License, version 3 or later"), ("OriginalFilename", program),
              ("ProductName", "Halo 2 (native port)"), ("ProductVersion", build), ("Comments", SOURCE))
@@ -58,3 +61,13 @@ def version_info(build, program):
     words = block("Translation", struct.pack("<HH", LANGUAGE, CODE_PAGE))
     return block("VS_VERSION_INFO", fixed, [block("StringFileInfo", text=True, children=[table]),
                                             block("VarFileInfo", text=True, children=[words])])
+
+
+def start_words(folder, build, program, what=GAME):
+    """Write the details into a folder and name them to a program's start-up (start_image.h).
+    A build without a name has none."""
+    if not build:
+        return []
+    file = folder / "version.bin"
+    file.write_bytes(version_info(build, program, what))
+    return ['-DPORT_VERSION_FILE="%s"' % file.as_posix()]

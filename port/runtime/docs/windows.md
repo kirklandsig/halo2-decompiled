@@ -37,7 +37,7 @@ through import libraries. In order it:
 
 - **The manifest** is in the start's own assembler lines (`start_image.h`), so no resource compiler is needed: UTF-8
   for the plain calls, long paths, and the caller's rights. `lld-link` takes the resources of one object, so the
-  icon ([app_icon.py](../../link/app_icon.py)) and the details of a build with a name are there too.
+  icon ([app_icon.py](../../link/app_icon.py)) and the details of a build with a name are there too, in all three programs.
 - **A player's start** goes to `launch_windows.c` as soon as the arguments are there ([Started by a
   player](#started-by-a-player)).
 - **`exit` and `on_exit`.** `start_exit.h` defines both: Windows's C libraries have no `on_exit`, and
