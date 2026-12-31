@@ -68,7 +68,7 @@ if by:
 code = bytearray(0x3000)
 code[0x200b:0x2010] = b"\xe8\0\0\0\0"          # a call that returns to 0x403010
 # The image's header. PE is the place of its signature. The other names are those of port/winplay/faults.py: places from the
-# signature, from the optional header, and in a section's entry of the table behind that header
+# signature, from the optional header, and in a section's entry of the table after that header
 PE, OPTIONAL_HEADER_BYTES = 0x80, 0xe0
 PE_OPTIONAL_SIZE, PE_OPTIONAL_HEADER, PE_IMAGE_BASE = 20, 24, 28
 SECTION_SIZE, SECTION_VIRTUAL_SIZE, SECTION_FLAGS = 40, 8, 36

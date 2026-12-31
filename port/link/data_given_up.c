@@ -268,10 +268,10 @@ static void *watch_maps(void *look)
 	return NULL;
 }
 
-/* Starts a detached thread that calls look again and again. look is
-   start.cpp's look_while_it_runs. It checks the game's map table and
-   tells standstill.c how many pictures the game has finished.
-   The thread sleeps for a second before each call.
+/* Starts a detached thread that waits a second before each call to look.
+   Before each picture the game's thread lists the maps it gave up copying.
+   start.cpp's look_while_it_runs checks that list and gives standstill.c
+   the picture count.
    On a phone it waits for a paused game to resume or receive a stop
    request. The thread can exit when the game session ends.
    If the thread cannot start, the check at shutdown still runs. */

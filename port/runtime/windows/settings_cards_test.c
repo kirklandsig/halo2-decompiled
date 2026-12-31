@@ -1,5 +1,5 @@
 /* Test how the settings window and the PC check list the graphics cards, with one made-up Vulkan loader on 64-bit Linux.
-   Check which names the window lists, and which devices and verdict the PC check reports.
+   Check the names the window reads from the pipe, and the devices and verdict the PC check reports.
 
    clang -std=c99 -O1 -fms-extensions -fshort-wchar -Wno-ignored-attributes -Iport/platform \
        -ffunction-sections -fdata-sections -Wl,--gc-sections port/runtime/windows/settings_cards_test.c \
@@ -138,6 +138,71 @@ static void test(const char *what, enum fault failure, VkPhysicalDevice start, u
 	CHECK(verdict == outcome);
 }
 
+/* The child has finished. A read may still give less than PeekNamedPipe saw. */
+static const char *pending;
+static unsigned remaining, first_read;
+
+intptr_t _get_osfhandle(int file) { return file; }
+
+int PeekNamedPipe(void *pipe, void *data, unsigned long size, unsigned long *got, unsigned long *there, unsigned long *left)
+{
+	*there = remaining;
+	return remaining != 0; /* The last writer closed its end. */
+}
+
+int _read(int file, void *data, unsigned size)
+{
+	CHECK(size && size <= remaining);
+	if (first_read && first_read < size)
+		size = first_read;
+	first_read = 0;
+	memcpy(data, pending, size);
+	pending += size;
+	remaining -= size;
+	return (int)size;
+}
+
+int port_host_io_failed(int flush) { return -1; }
+
+static void read_names(const char *what, const char *bytes, unsigned length, unsigned split)
+{
+	trial = what;
+	memset(names, 0, sizeof(names)); /* Each window starts with an empty list. */
+	pending = bytes;
+	remaining = length;
+	first_read = split;
+	names_read();
+}
+
+static void test_pipe(void)
+{
+	const char two[] = "First card\nSecond card\n";
+	char full[NAMES_ROOM + 1];
+	read_names("short first read", two, sizeof(two) - 1, 3);
+	CHECK(!strcmp(port_cards_name(0), "First card"));
+	CHECK(!strcmp(port_cards_name(1), "Second card"));
+	CHECK(!*port_cards_name(2));
+
+	/* The reader keeps even an unfinished last name. Its two spare zeros
+	   end that name and the list. Leave any excess in the pipe. */
+	memcpy(full, "A\n", 2);
+	memset(full + 2, 'B', sizeof(full) - 2);
+	for (unsigned extra = 0; extra <= 1; extra++)
+	{
+		read_names(extra ? "one byte over" : "exact fit", full, NAMES_ROOM + extra, 0);
+		CHECK(remaining == extra);
+		CHECK(!strcmp(port_cards_name(0), "A"));
+		CHECK(!memcmp(port_cards_name(1), full + 2, NAMES_ROOM - 2));
+		CHECK(!names[NAMES_ROOM] && !names[NAMES_ROOM + 1]);
+		CHECK(!*port_cards_name(2));
+	}
+
+	read_names("pipe ends in a name", two, sizeof("First card\nSec") - 1, 0);
+	CHECK(!strcmp(port_cards_name(0), "First card"));
+	CHECK(!strcmp(port_cards_name(1), "Sec"));
+	CHECK(!*port_cards_name(2));
+}
+
 int main(void)
 {
 	test("no loader", NO_LOADER, devices, 1, PORT_CARDS_NO_LOADER, "", FAILED);
@@ -150,5 +215,6 @@ int main(void)
 	test("unnamed card", WORKS, devices + 2, 1, PORT_CARDS_LISTED, "", PASSED);
 	test("partial lists", WORKS, devices, sizeof(devices) / sizeof(devices[0]), PORT_CARDS_LISTED,
 		"A\nB\nC\nD\nE\nF\nG\nH\nI\nJ\nK\nL\nM\nN\n", PASSED);
+	test_pipe();
 	return 0;
 }

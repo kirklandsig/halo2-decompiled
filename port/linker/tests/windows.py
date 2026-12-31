@@ -71,7 +71,7 @@ def resources(program):
     in the section. With the top bit set the offset leads to a further table, without it to the address and the size of the
     data."""
     # The number at 0x3C is the place of the program's header. The header has the number of sections at 6 and the size of its
-    # optional part at 20. That part begins at 24, and the table of the sections, with 40 bytes for each, lies behind it.
+    # optional part at 20. That part begins at 24. The section table follows it, with 40 bytes per section.
     header, = struct.unpack_from("<I", program, 0x3C)
     sections, = struct.unpack_from("<H", program, header + 6)
     optional, = struct.unpack_from("<H", program, header + 20)

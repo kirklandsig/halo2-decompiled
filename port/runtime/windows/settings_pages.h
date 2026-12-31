@@ -41,12 +41,12 @@ struct port_page
 	size_t count;
 };
 
-/* Returns the pages in the table's order, a list of keys behind the page of its group, and puts their number into *COUNT.
+/* Returns the pages in the table's order, each key list after its group's page, and puts their number into *COUNT.
    Each call returns the same ones, and the caller frees nothing. Returns NULL, with 0 in *COUNT, without the memory for
    them. */
 const struct port_page *port_settings_pages(size_t *count);
 
-/* Returns the words for the player of choice INDEX, counted from 0, of a setting with PORT_CONTROL_CHOICE, or NULL behind
+/* Returns the words for the player of choice INDEX, counted from 0, of a setting with PORT_CONTROL_CHOICE, or NULL past
    the last. Puts the choice's value for the file into VALUE, which has room for SIZE bytes. A value without words of its
    own is its words too: the answer is VALUE then. Choices of another system are left out. Where the game works out the
    usual value, the first choice is that, with the value "". */

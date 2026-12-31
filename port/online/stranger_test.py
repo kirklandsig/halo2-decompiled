@@ -279,9 +279,9 @@ def searches(args, work):
 
 def damaged(datagram, inside):
     """Return a copy of the datagram with randomly chosen damage, possibly
-    none. It is cut short, made longer, has some bytes changed behind the
+    none. It is cut short, made longer, has some bytes changed after the
     header (anywhere, or among the first twelve), has a byte of the header
-    changed, or has made-up bytes in place of all behind the header.
+    changed, or has made-up bytes in place of everything after the header.
     With inside, the sender's address and name stay the member's. Without it,
     the stranger's address or a made-up one takes the place of both."""
     d = bytearray(once_more(datagram) if random.random() < 0.8 else datagram)

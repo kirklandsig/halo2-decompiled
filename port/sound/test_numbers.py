@@ -97,6 +97,60 @@ def echo_part(bench, check):
               problems + ([f"over {100 * ECHO_COPY_PART:g}%"] if worst > ECHO_COPY_PART else []))
         if kind == "late":
             check(*late_field_density(speakers, delay))
+    echo_changes(bench, check)
+
+
+def echo_changes(bench, check):
+    """Listen to each return separately. The center speaker carries the original 120 Hz tone."""
+    decay_ms = 300
+    change, restore, repeat = (ms * FRAMES_PER_MS for ms in (100, 130, 800))
+
+    def play(kind):
+        return bench.record("echo_test", [kind, decay_ms], 6)
+
+    plain = play("plain")
+    without = play("no-diffusion")
+    peak = max(map(abs, plain.channel(CENTER[0])))
+    for kind, change_name in (("room", "a smaller room"), ("diffusion", "diffusion off and on"),
+                              ("off", "echo off and on")):
+        wave = play(kind)
+        problems = []
+        if len(wave) != 2 * repeat:
+            check(change_name, [f"expected {2 * repeat} frames, got {len(wave)}"])
+            continue
+        if wave.samples != play(kind).samples:
+            problems.append("different samples on replay")
+        for speaker in FRONT + REAR:
+            heard = wave.channel(speaker)
+            original = plain.channel(speaker)
+            if heard[:change] != original[:change] or not any(heard[change - FRAMES_PER_MS:change]):
+                problems.append(f"speaker {speaker}: no matching echo at the change")
+            tail = heard[change:repeat]
+            # Include the first step into the change and any later jump in the tail.
+            jump = max(abs(a - b) for a, b in zip(heard[change - 1:repeat - 1], tail))
+            if jump > peak:
+                problems.append(f"speaker {speaker}: jump of {jump} exceeds the tone's peak of {peak}")
+            # A decay time is a drop of 60 dB. After two, even full scale rounds to zero.
+            decay = 100 if kind == "room" else decay_ms
+            if any(tail[2 * decay * FRAMES_PER_MS:]):
+                problems.append(f"speaker {speaker}: still sounding after two decay times")
+            if kind == "off":
+                if any(tail):
+                    problems.append(f"speaker {speaker}: the old echo survived switch-off")
+            elif not any(heard[restore:restore + FRAMES_PER_MS]) or tail == original[change:repeat]:
+                problems.append(f"speaker {speaker}: the echo stopped or never changed")
+            # With no new input, turning diffusion back on must sound like leaving it off.
+            if kind == "diffusion" and tail != without.channel(speaker)[change:repeat]:
+                problems.append(f"speaker {speaker}: restoring diffusion replayed old sound")
+            # The new delay is 7 + 12 ms. Allow the same 5 ms for the first return as for clicks.
+            # In the original room only a rounding step may remain from the first burst.
+            again = heard[repeat:]
+            if kind == "room":
+                if not 19 * FRAMES_PER_MS <= first_nonzero(again) <= 24 * FRAMES_PER_MS:
+                    problems.append(f"speaker {speaker}: missing the new room's 19 ms delay")
+            elif any(abs(a - b) > 1 for a, b in zip(again, original[repeat:])):
+                problems.append(f"speaker {speaker}: the next tone did not recover")
+        check(f"{change_name} during a fading tone, every sample repeated on replay", problems)
 
 
 def count_returns(heard, delay):

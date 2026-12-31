@@ -91,6 +91,7 @@ talker's place.
 | Tests of the whole game | |
 | --- | --- |
 | `whole_game.py`, `private_network.py`, `code_addresses.py` | What they share: a test in the place of the game's start-up, starting copies; networks of a test's own; the names of the code addresses in a report. |
+| [code_addresses_test.py](code_addresses_test.py) | A Windows linker map and two reports made up for the test. Check the function and offset of each fault, SSE fix-up and caller after relocation with `python3 -B port/small_tests.py code_addresses`. |
 | `system_link_test_host.h`, `.c` | The host side of every whole-game program: a clock, files, a fault's report (`fault_report_test.c` tries that). |
 | `system_link_test_network.h`, `_streams.h` | The game's network part without a map; a look at the message streams. |
 | `system_link_test.py`, `.cpp` | Copies find each other and join. |

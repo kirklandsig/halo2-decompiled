@@ -52,25 +52,47 @@ def candidates(port):
             yield relative
 
 
-def python_suites(port):
-    """Return the set of script paths to exclude from discovery.
-    Include commands that the compatibility and online test tables abbreviate."""
-    suites = set()
-    for page in [*port.glob("*/README.md"), *port.glob("*/docs/*.md"), *port.glob("docs/*.md")]:
-        if not in_scope(page.relative_to(port)):
-            continue
-        text = page.read_text()
-        for match in re.finditer(r"python3 (?:-B )?port/([\w/]+\.py)", text):
-            suites.add(Path(match[1]))
-        if page == port / "compat/README.md":
-            # This table gives the folder only for the first script of a group.
-            for line in text.splitlines():
-                if line.startswith("| `python3 port/compat/"):
-                    suites.update(Path("compat", name) for name in re.findall(r"`(\w+_test\.py)`", line))
-        if page == port / "online/README.md":
-            table = text.partition("## Testing a change")[2]
-            suites.update(Path("online", name) for name in re.findall(r"(?m)^\| `(\w+\.py)` \|", table))
-    return {name for name in suites if in_scope(name)}
+# Independent suites run by their own commands. Name each one so adding
+# a script or documenting how to run it cannot take it out of this runner.
+# The names below omit the common _test.py ending.
+SEPARATE_SUITES = {
+    # The app builder's compiler, packaging and library checks.
+    "android": "build_app",
+    # Each compiler pass, source check or comparison has its own driver.
+    "compat": """assembly_carry campaign_players compat_tools console_code console_code_helpers
+                 console_code_registers console_code_runner console_results evaluation_order failures
+                 file_limits float_rules float_unit host_differences kept_objects level_limits
+                 msvc_runtime network_limits print_io reciprocal replaced_names start_order tools
+                 two_forms update_rate x86_in_c""",
+    # Separate build, packaging and diagnostic suites for the two PC targets.
+    "link": """first_start library_windows link loops name_report player_folder same_objects
+               saved_state start two_programs whole""",
+    # The simulated player's tests run separately from the long game sessions.
+    "longrun": "evening",
+    # Each network scenario and its stand-in checks run apart from the others.
+    "online": """build changing_network fault_report full_house full_house_compare full_house_plans
+                 headset_server home_network menu_run network_away online_host online_service
+                 poor_network stranger system_link system_link_game system_link_game_parts""",
+    # Other targets, Windows programs, compiler checks and tests of the runners themselves.
+    "runtime": "arm output_checks pc_check runner_checks settings_window unset_values",
+    # Checks the sound test harness without building the device.
+    "sound": "sound_checks",
+}
+
+# Each folder's test.py runs these scripts (graphics uses alone_tests.py
+# for Vulkan). The runtime calls settings_test.check() directly.
+FOLDER_TESTS = {
+    Path("android/host/direct_test.py"),
+    Path("graphics/host/corners_test.py"),
+    Path("graphics/host/model_detail_test.py"),
+    Path("graphics/host/vulkan_test.py"),
+    Path("library/movie_index_test.py"),
+    Path("runtime/settings_test.py"),
+}
+
+
+def separate_suites():
+    return {Path(folder, name + "_test.py") for folder, names in SEPARATE_SUITES.items() for name in names.split()}
 
 
 def first_comment(path):
@@ -102,13 +124,8 @@ def python_command(comment):
 def discover(port):
     """Yield tests outside the suites that give a command in their opening comment.
     Also include Python scripts with a main guard and those with syntax errors so the runner reports them."""
-    suites = python_suites(port)
-    # Two suites start Python scripts by path. The network suite also builds
-    # programs whose opening comments tell how to compile them separately.
-    for script in (port / "graphics/alone_tests.py", port / "library/test.py"):
-        if script.exists():
-            names = re.findall(r'"([\w/]+_test\.py)"', script.read_text())
-            suites.update(Path(script.parent.name, name) for name in names)
+    suites = separate_suites() | FOLDER_TESTS
+    # The network suite also builds programs with standalone commands.
     online = port / "online/build_test.py"
     if online.exists():
         names = re.findall(r'standalone_test\([^)]*?"(\w+_test)"', online.read_text())

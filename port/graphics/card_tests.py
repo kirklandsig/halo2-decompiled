@@ -5,11 +5,13 @@ run_cardless_test checks that the real driver builds enough pipelines without
 drawing. It records how long the slowest pipeline takes to build.
 run_light_test draws the lighter way, on simulated phones too, and checks
 which way the backend takes. run_told_test checks what the player sees when
-Vulkan cannot start. run_layer_test checks validation messages.
+Vulkan cannot start. run_layer_test compares look-key reports on the 64-bit
+device and checks validation messages.
 run_rules_test checks the rules that the stand-in for the Vulkan loader enforces.
 The tables above the runners give the cases and expected results for each test."""
 
 import concurrent.futures
+from difflib import unified_diff
 import os
 import pathlib
 import re
@@ -24,6 +26,7 @@ from graphics_tools import (
 # The checking layer needs 64-bit programs. Build the tests in LAYER_RUNS with 32-bit console words
 # and keep their memory below 4 GB so that the game's addresses still fit.
 # Each run gives its name, source file, command-line arguments and settings.
+LOOK_TEST = "host/look_test.c"
 LAYER_START = "host/layer_start.c"
 LAYER_TARGET = ["--target=x86_64-linux-gnu", "-O1", "-g", "-w", "-fno-pic"]
 LAYER_CC = ["clang", "-std=c99"] + LAYER_TARGET
@@ -492,7 +495,10 @@ def write_layer_headers(folder):
         (folder / words / "stdlib.h").write_text("#pragma once\n")
 
 
-def build_layer_tests(log, tests=tuple(sorted({test for _, test, _, _ in LAYER_RUNS})), place="layer", more=()):
+LAYER_TESTS = tuple(sorted({test for _, test, _, _ in LAYER_RUNS}))
+
+
+def build_layer_tests(log, tests=LAYER_TESTS, place="layer", more=()):
     """Build the device and these tests for 64 bits under OUT/PLACE, with MORE words for the compiler and the linker.
     Remove the platform and obj folders there first.
     Return ({test: executable}, "") on success or (None, reason) on failure."""
@@ -533,7 +539,7 @@ def build_layer_tests(log, tests=tuple(sorted({test for _, test, _, _ in LAYER_R
         obj, exe = folder / (stem + ".o"), folder / stem
         for words in ("words", "more"):
             p = run(LAYER_CXX + [*more] + ["-I" + str(d) for d in (folder / words, platform, GRAPHICS, OUT)] +
-                    ["-c", str((GRAPHICS / test).relative_to(ROOT)), "-o", str(obj)], log)
+                    ["-x", "c++", "-c", str((GRAPHICS / test).relative_to(ROOT)), "-o", str(obj)], log)
             if p.returncode == 0:
                 break
         if p.returncode == 0:
@@ -548,38 +554,72 @@ def build_layer_tests(log, tests=tuple(sorted({test for _, test, _, _ in LAYER_R
     return (None, "%s did not build for 64 bits" % ", ".join(missing)) if missing else (programs, "")
 
 
-def run_layer_test(objs, log, report):
-    """Run the 64-bit tests under the Vulkan checking layer. Return 0 if they pass without reports.
-    Skip with 0 if the compiler cannot build the probe or the layer misses a deliberately invalid call."""
+def compare_look_reports(program, env, log, report):
+    """A fresh device per thread setting. Only the look lines should agree, in full and in order."""
+    captures = []
+    for second in ("0", "1"):
+        settings = dict(env, HALO2_PORT_LOOK_KEY="f9", HALO2_PORT_SECOND_THREAD=second)
+        result = run_built(program, log, settings, "second-" + second)
+        if result["status"] == 77 and not captures:
+            report.append("look key: NOT RUN: no 64-bit Vulkan device")
+            return 0
+        lines = result["output"].splitlines()
+        if result["status"] or f"queued {second}" not in lines:
+            report.append(f"FAIL look key: expected queued {second}, exit {result['status']}, "
+                          f"see {program.name}-second-{second}.out")
+            return 1
+        captures.append([line for line in lines if line.startswith("stderr: look: ")])
+
+    direct, queued = captures
+    # Header, draw, coordinates, four texture stages, combiners and constants.
+    header = "frame 2 640x480 point=320,240 draws=1 covering=1 shown=1"
+    if len(direct) != 9 or header not in direct[0] or "stage 0 mode=1 screen-copy" not in direct[3]:
+        report.append("FAIL look key: expected one frame with one triangle reading the screen copy")
+        return 1
+    if direct != queued:
+        report.append("FAIL look key: different reports with the second thread off and on")
+        report.extend(unified_diff(direct, queued, "off", "on", lineterm=""))
+        return 1
+    report.append("PASS look key: identical screen copy reports with the second thread off and on")
+    return 0
+
+
+def run_layer_test(objs, log, report, look_only=False):
+    """Compare look reports on the 64-bit device before testing under the optional checking layer.
+    Skip validation if the layer misses a deliberately invalid call. Keep any failure of the look test."""
     probe = OUT / "layer-probe"
     if run(LAYER_CC + ["-x", "c", "-", "-o", str(probe)], log, input="#include <stdio.h>\nint main(void) { return 0; }\n").returncode:
-        report.append("the checking layer: NOT RUN: this computer builds no 64-bit programs")
+        report.append("look key and checking layer: NOT RUN: this computer builds no 64-bit programs")
         return 0
-    programs, why = build_layer_tests(log)
+    tests = (LOOK_TEST,) if look_only else (LOOK_TEST, *LAYER_TESTS)
+    programs, why = build_layer_tests(log, tests, "look" if look_only else "layer")
     if programs is None:
-        report.append("the checking layer: %s" % why)
+        report.append("64-bit device: %s" % why)
         return 1
     clean = test_settings.fresh()
     # The 32-bit code writers stay out, as do the port's saved pipelines and shapes.
     # The driver can still use its own shared cache.
     clean.update(MALLOC_ARENA_MAX="1", MALLOC_MMAP_MAX_="0", HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_RASTER_THREADS="2",
                  HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE),
-                 HALO2_PORT_VERTEX_CODE="0", HALO2_PORT_PIXEL_CODE="0", HALO2_PORT_DRIVER_CODE="0",
-                 VK_INSTANCE_LAYERS="VK_LAYER_KHRONOS_validation", VK_KHRONOS_VALIDATION_VALIDATE_SYNC="1",
-                 VK_LAYER_ENABLES="VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT")
+                 HALO2_PORT_VERTEX_CODE="0", HALO2_PORT_PIXEL_CODE="0", HALO2_PORT_DRIVER_CODE="0")
     clean.setdefault("LP_NUM_THREADS", "2")
+    status = compare_look_reports(programs[LOOK_TEST], clean, log, report)
+    if look_only:
+        return status
+    clean.update(VK_INSTANCE_LAYERS="VK_LAYER_KHRONOS_validation", VK_KHRONOS_VALIDATION_VALIDATE_SYNC="1",
+                 VK_LAYER_ENABLES="VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT")
     # one call wrong on purpose: a layer that is there says so
     wrong = run_built(programs["water_test.cpp"], log, dict(clean, PORT_LAYER_WRONG="1"), "layer-wrong")
     if not LAYER_MESSAGE.search(wrong["output"]):
         report.append("the checking layer: NOT RUN: no layer here that reports a wrong call")
-        return 0
+        return status
 
     def one(job):
         name, test, words, settings = job
         return run_built(programs[test], log, dict(clean, **settings), "layer-" + name, words=words)
     with concurrent.futures.ThreadPoolExecutor(LAYER_AT_ONCE) as pool:
         results = list(pool.map(one, LAYER_RUNS))
-    status, checks_pass, told = 0, 0, []
+    checks_pass, told = 0, []
     for (name, test, words, _), result in zip(LAYER_RUNS, results):
         messages = LAYER_MESSAGE.findall(result["output"])
         states = [state for checks in result["checks"].values() for state, _ in checks]

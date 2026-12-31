@@ -1560,7 +1560,7 @@ names_out()
 			at = size + 1
 		}
 		# Each of the next three looks for something that begins at AT. If there is one, it
-		# adds to OUT what stands in its place, moves AT behind it and returns 1. They
+		# adds to OUT what stands in its place, moves AT past it and returns 1. They
 		# use what the main rule has set for the place: its byte c; first and start,
 		# whether a name and whether a number, an address or a folder can begin there;
 		# and rest and hard, the line from there on as flat and strict have it, or

@@ -799,6 +799,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--compat", default=graphics_tools.COMPAT,
                     help="the compiler layer's folder, relative to the root (default %(default)s)")
+    ap.add_argument("--look", action="store_true", help="only compare look-key reports on the 64-bit device")
     ap.add_argument("--require-vulkan", action="store_true",
                     help="fail if the frame, draw or pixel test finds no Vulkan device")
     args = ap.parse_args()
@@ -811,6 +812,11 @@ def main():
     os.environ["XDG_DATA_HOME"] = str(OUT / "home")
     os.environ.setdefault("MESA_SHADER_CACHE_MAX_SIZE", "1G")
     log, report, watch_report = [], [], []
+    if args.look:
+        status = run_layer_test([], log, report, look_only=True)
+        (OUT / "look.log").write_text("\n".join(log))
+        print("\n".join(report))
+        return status
     objs = build_all(log)
     if objs is None:
         (OUT / "test.log").write_text("\n".join(log))

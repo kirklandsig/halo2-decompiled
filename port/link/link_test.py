@@ -24,7 +24,7 @@ from linker.tests.case import Case  # noqa: E402
 
 SUBJECTS = ("faults", "samples", "endings", "linux_names", "agreement", "code_lists", "link_steps",
             "records", "port_files", "runs", "link_needs", "windows", "windows_run", "reuse", "data_folder", "player_command")
-# --only with one of these also takes the subjects behind it.
+# --only also runs the subjects listed for each of these names.
 WITH_SUBJECT = {"agreement": ("code_lists", "link_steps"), "runs": ("link_needs",), "data_folder": ("player_command",)}
 
 

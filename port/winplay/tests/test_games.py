@@ -17,7 +17,7 @@ def load_games():
 
 
 class LobbyLists:
-    """A made-up game that shows the lobby and the lists behind it, and moves by the taps it is sent.
+    """A made-up game that responds to taps in the lobby and the lists it opens.
     The lists are the squad settings, the game options and a setting's values. read() gives what games.Lobby's does.
     Each row of the game options is a setting's number. The score to win has the number of the kind of game. 7 and 9 are
     two settings that games.py must not open."""

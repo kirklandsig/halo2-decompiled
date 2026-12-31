@@ -83,8 +83,8 @@ Check `build/port/graphics/summary.txt` for `NOT RUN`. The suite can pass withou
 must run with `--require-vulkan`. Both suites exit with 1 when a check fails.
 
 After a change to the drawing, repeat the graphics tests with [each setting listed here](docs/tests.md).
-Use `python3 port/speed/test.py --graphics NAME=VALUE` for each run. The graphics suite clears pixel and raster
-settings from the environment at startup. The frame checksums must stay the same in every run.
+Use `python3 port/speed/test.py --graphics NAME=VALUE` for each run. At startup the graphics suite keeps only two port
+settings from the environment, `HALO2_PORT_VULKAN_DEVICE` and `HALO2_PORT_SECOND_THREAD`. Frame checksums must match.
 
 ## Where the rest is
 
