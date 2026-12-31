@@ -18,7 +18,7 @@ says why each part is as it is.
 | `source.py` | Prepares copies for ARM. It replaces inline assembly with C calls, marks shared values volatile and corrects declarations that rely on the x86 calling convention. `source.py OUT --list` prints each change. |
 | `emmintrin.h`, `xmmintrin.h` | the vector calls that the port's own C files make, in plain C. On the include path of a build for another processor only |
 | `x86_names.h` | clang's names of single x86 instructions that the port's C files use, put in front of each of them |
-| `link_arm.py` | the whole game for either kind of ARM, out of a PC link's folder: the folder `build/port/TAG` that `port/link.py --tag TAG` leaves, which has the order and the names of the objects |
+| `link_arm.py` | Start at `ArmLink.run` to see how the ARM Linux programs and app libraries reuse the object names and order from `build/port/TAG`, the folder made by `port/link.py --tag TAG`. |
 | `made_of.py`, `made_of_test.py` | the list of the files that a link was made of. The tests of a link and the builder of the app refuse one if such a file has changed |
 | `same_answers.py`, `same_answers.c` | thousands of the game's own functions called with the same made-up values on a PC and on each kind of ARM, and the answers compared bit for bit |
 | `same_levels.py` | the levels of the campaign, or a game of each type for four on one screen, played on a PC and on ARM by the same made-up presses, and the game's state compared after every tick |
