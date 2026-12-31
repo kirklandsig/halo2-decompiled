@@ -26,13 +26,6 @@
 #define k_move_heading_right_limit_degrees 135.0f
 #define k_vehicle_throttle_speed_threshold 1.5f
 
-// Animation mode string handles used in g_command_script_animation_mode_table.
-enum
-{
-	_animation_mode_retreat = 0x04000089,
-	_animation_mode_impulse_reaction = 0x070000c9
-};
-
 enum
 {
 	k_command_script_animation_mode_count = 7,
@@ -60,6 +53,7 @@ void command_script_start_player_follow(real stop_distance, real acquisition_rad
 	}
 }
 
+// Sets or disables the current script's aim target. Enabling aim cancels the order to lower the weapon.
 inline void command_script_set_aim(bool enable, short target_type, long target_index)
 {
 	long script_index = g_command_script_current_index;
@@ -73,6 +67,7 @@ inline void command_script_set_aim(bool enable, short target_type, long target_i
 	}
 }
 
+// Sets or disables the current script's look target independently of its aim target.
 inline void command_script_set_look(bool enable, short target_type, long target_index)
 {
 	long script_index = g_command_script_current_index;

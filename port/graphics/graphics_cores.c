@@ -394,11 +394,10 @@ void port_cores_picture(int second)
 		count->fast += on_fast;
 	}
 }
+
+#include "graphics_cores_linux.h"
 #else
-void port_cores_second(void) {}
-void port_cores_picture(int second) { (void)second; }
-int port_cores_before_create(void) { return 0; }
-void port_cores_after_create(int restore) { (void)restore; }
+#include "graphics_cores_other.h"
 #endif
 
 void port_cores_game(void)
@@ -407,15 +406,5 @@ void port_cores_game(void)
 	if (started)
 		return;
 	started = 1;
-	int requested = port_setting_on("HALO2_PORT_FAST_CORES");
-#ifdef __linux__
-#ifndef PORT_ANDROID_APP
-	if (!requested)
-		return;
-#endif
-	choose_cores("/sys/devices/system/cpu", "/proc/cpuinfo", requested);
-#else
-	if (requested)
-		port_graphics_note("graphics: fast cores cannot be selected on this system.");
-#endif
+	port_cores_select(port_setting_on("HALO2_PORT_FAST_CORES"));
 }

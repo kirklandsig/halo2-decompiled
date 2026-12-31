@@ -23,8 +23,6 @@
 struct s_effect_owner;
 struct s_object_ai_data;
 
-#define k_swarm_spawn_throw_flag 2
-#define k_swarm_spawn_use_angles_flag 4
 #define k_swarm_half_turn_radians 3.1415927f
 #define k_swarm_throw_minimum_speed 2.0f
 #define k_swarm_throw_maximum_speed 3.0f
@@ -35,12 +33,14 @@ struct s_object_ai_data;
 /* The upper limit is straight up. Double precision preserves the original rounding of the pitch range. */
 static const double k_maximum_launch_pitch = 1.5707964;
 
+// Finds the spawn point in world coordinates. A missing or invalid binding leaves the point as stored.
 __forceinline void swarm_spawn_get_world_position(s_path_node_position const *path_position, point3f *world_position)
 {
 	if (path_position->binding_index == NONE || !path_node_point_to_world(path_position->binding_index, &path_position->point, world_position))
 		*world_position = path_position->point;
 }
 
+// Returns the AI data at the offset in the creature record, or null for a nonzero controller type.
 __forceinline s_object_ai_data *swarm_creature_get_ai_state(s_object_controller_view *object)
 {
 	s_object_ai_data *creature;

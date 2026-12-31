@@ -11,13 +11,13 @@ from .host import HOST_LINK_FILES, HOST_LINK_PACKAGE, host_link_files
 from .port_files import port_link_files
 
 
-# Debian and Ubuntu packages to suggest when a required tool is missing.
+# Debian and Ubuntu packages to suggest when a tool is missing.
 TOOL_PACKAGES = {
-    "clang": "clang", "clang++": "clang", "gcc": "gcc", "g++": "g++",
+    "clang": "clang", "clang++": "clang", "gcc": "gcc", "g++": HOST_LINK_PACKAGE,
     "ld.bfd": "binutils", "ld.lld": "lld", "nm": "binutils", "readelf": "binutils",
     "objcopy": "binutils", "objdump": "binutils", "c++filt": "binutils",
     "lld-link": "lld", "llvm-readobj": "llvm", "llvm-dlltool": "llvm", "llvm-nm": "llvm",
-    "llvm-undname": "llvm", "opt": "llvm", "wine": "wine",
+    "llvm-undname": "llvm", "llvm-objcopy": "llvm", "opt": "llvm", "wine": "wine", "strace": "strace",
 }
 
 
@@ -123,22 +123,23 @@ def tool_report(args, probe):
     width = max(len(r[0]) for r in rows + [("32-bit libraries",)])
     lines, missing = [], []
     for name, path, what, needed in rows:
+        if not path and name in TOOL_PACKAGES:
+            what += " (Debian and Ubuntu package %s)" % TOOL_PACKAGES[name]
         lines.append("  %-*s  %s: %s%s" % (width, name, path or "MISSING", what, "" if needed else " (optional)"))
         if needed and not path:
-            package = TOOL_PACKAGES.get(name)
-            missing.append("  %s: %s%s" % (name, what, "; on Debian and Ubuntu the package %s" % package
-                                           if package else ""))
+            missing.append("  %s: %s" % (name, what))
     compiler = any(name == "g++" and path for name, path, _, _ in rows)
     if getattr(args, "no_host_link", False) or not compiler:
         reason = "--no-host-link" if compiler else "g++ is missing"
         lines.append("  %-*s  not checked (%s)" % (width, "32-bit libraries", reason))
         return lines, missing
     files = host_link_files(args)
-    lines.append("  %-*s  %s" % (width, "32-bit libraries", "MISSING: g++ -m32 does not find " + ", ".join(files)
-                                 if files else "found: " + ", ".join(HOST_LINK_FILES)))
     if files:
-        missing.append("  the host's 32-bit C and C++ libraries: g++ -m32 does not find %s; on Debian and "
-                       "Ubuntu the package %s" % (", ".join(files), HOST_LINK_PACKAGE))
+        why = "g++ -m32 does not find %s (Debian and Ubuntu package %s)" % (", ".join(files), HOST_LINK_PACKAGE)
+        lines.append("  %-*s  MISSING: %s" % (width, "32-bit libraries", why))
+        missing.append("  the host's 32-bit C and C++ libraries: " + why)
+    else:
+        lines.append("  %-*s  found: %s" % (width, "32-bit libraries", ", ".join(HOST_LINK_FILES)))
     return lines, missing
 
 

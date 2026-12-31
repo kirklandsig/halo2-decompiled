@@ -71,8 +71,7 @@ enum
 	k_goal_jump_interval_seconds = 3,
 	k_flinch_dialogue_fallback = 0x10,
 	k_flinch_dialogue_priority = 0xd,
-	k_prepare_jump_dialogue = 0x5a,
-	_animation_mode_retreat = 0x4000089
+	k_prepare_jump_dialogue = 0x5a
 };
 
 #define k_initial_facing_cosine 0.8660254f
@@ -371,6 +370,7 @@ struct s_movement_actor
 };
 
 CHECK_SIZE(s_movement_actor, 0x818);
+CHECK_OFFSET(s_movement_actor, orders.axis_override, offsetof(s_actor_view, axis_override));
 CHECK_OFFSET(s_movement_actor, orders.jump, offsetof(s_actor_view, has_pending_jump));
 CHECK_OFFSET(s_movement_actor, control.path.steps.path_entries, offsetof(s_actor_view, path_entries));
 CHECK_OFFSET(s_movement_actor, control.obstacle, offsetof(s_actor_view, blocking_object_index));

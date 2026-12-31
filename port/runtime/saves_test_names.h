@@ -689,6 +689,56 @@ static void a_windows_copy_gets_a_number()
 	empty_u();
 }
 
+/* Two copies of one profile can arrive together from different PCs.
+   The third name must take account of the second one just assigned. */
+static void two_windows_copies()
+{
+	const s_namesake copies[] = {
+		{"u:\\00000001 - Copy", g_first.copied, g_second.listed},
+		{"u:\\00000002 - Copy", g_first.copied, L"Profile: Halo0001 3"}};
+	const s_namesake listed[] = {g_first,
+		{"u:\\00000002", g_first.copied, copies[0].listed},
+		{"u:\\00000003", g_first.copied, copies[1].listed}};
+	copied_save(g_first, 1);
+	copied_save(copies[0], 2);
+	copied_save(copies[1], 3);
+	watch();
+	port_saves_start();
+	bool good = namesakes_listed(listed, 3) && !is_there(copies[0].folder) && !is_there(copies[1].folder);
+	port_saves_start();
+	good = good && namesakes_listed(listed, 3) && g_moves == 2;
+	unwatch();
+	for (int i = 0; i < 3; i++)
+		good = good && file_agrees(listed[i], i + 1, listed[i].listed);
+	TEST_CHECK("XFindFirstSaveGame", "two Windows copies each get one folder and keep their own profile", good);
+	empty_u();
+}
+
+/* Once the game has seen a path it can write there until the next
+   start, even if the disk now has room or the folder is free again. */
+static void windows_copy_cannot_move(int error)
+{
+	const s_namesake copy = {"u:\\00000001 - Copy", g_first.copied, g_second.listed};
+	const s_namesake held[] = {g_first, copy};
+	const s_namesake moved[] = {g_first, {"u:\\00000002", copy.copied, copy.listed}};
+	copied_save(g_first, 1);
+	port_saves_start();
+	copied_save(copy, 2);
+	watch();
+	g_move_error = error;
+	const bool stayed = namesakes_listed(held, 2) && g_moves == 1;
+	unwatch();
+	TEST_CHECK("XFindFirstSaveGame", error == HOST_NO_ROOM ? "a full disk leaves the copy at its old path" :
+		"a refused folder move leaves the copy at its old path",
+		stayed && namesakes_listed(held, 2) && !is_there(moved[1].folder) &&
+		file_agrees(copy, 2, copy.listed) && file_agrees(g_first, 1, g_first.listed));
+	port_saves_start();
+	TEST_CHECK("XFindFirstSaveGame", "the next start can move the copy without listing it twice",
+		namesakes_listed(moved, 2) && !is_there(copy.folder) && file_agrees(moved[1], 2, copy.listed) &&
+		file_agrees(g_first, 1, g_first.listed));
+	empty_u();
+}
+
 /* Two numbered folders arrive with the same profile name. */
 static const s_namesake g_two_players[2] = {
 	{"u:\\00000001", L"Profile: Halo0001", L"Profile: Halo0001"},
@@ -739,6 +789,9 @@ static void names()
 	separate_campaigns(0);
 	separate_campaigns(1);
 	a_windows_copy_gets_a_number();
+	two_windows_copies();
+	windows_copy_cannot_move(HOST_NO_ROOM);
+	windows_copy_cannot_move(HOST_REFUSED);
 	saves_of_two_players();
 	a_copy_that_comes_late(g_first, g_second);
 	a_copy_that_comes_late(g_own, g_late);

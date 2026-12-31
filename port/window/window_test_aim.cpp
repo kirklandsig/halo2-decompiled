@@ -28,7 +28,7 @@ s_current_game *g_current_game = &g_test_game;
 static s_record_pool g_test_objects;
 static s_unit_record g_test_unit;
 static s_tag_header_globals g_test_globals;
-static s_mouse_look_player_rules g_test_player_rules;
+static s_unit_player_settings g_test_player_rules;
 
 s_record_pool *g_player_records = &g_test_pool;
 s_player_control_globals_view *g_player_control_globals = &g_test_control;
@@ -37,11 +37,13 @@ byte g_input_gamepad_globals[sizeof(s_player_gamepad_storage)];
 s_record_pool *g_object_headers = &g_test_objects;
 s_tag_header_globals *g_globals_tag = &g_test_globals;
 
+/* Every active zoom level in this test uses the same magnification. */
 real unit_zoom_level_scale(long unit_index, short zoom_level)
 {
 	return zoom_level == NONE ? 1.0f : g_test_magnification;
 }
 
+/* All controllers in the fixture share the flight setting. */
 bool input_is_using_flight_controls(long gamepad_index)
 {
 	return g_test_flies;
@@ -93,7 +95,7 @@ void aim_test_player(long port)
 	buttons[_gamepad_action_melee] = _gamepad_button_b;
 	gamepads->mapped[port].dual_fire_action_index = _gamepad_action_throw_grenade;
 	gamepads->mapped[port].b_button_action_index = _gamepad_action_melee;
-	g_test_globals.player_information = (byte *)&g_test_player_rules;
+	g_test_globals.player_settings = &g_test_player_rules;
 	aim_test_stun(0, 0);
 }
 
@@ -134,6 +136,7 @@ void aim_test_change_weapon()
 	g_test_control.entries[g_test_player.user_index].desired_zoom_level = NONE;
 }
 
+/* Puts the player in a vehicle seat with fourfold magnification requested. */
 void aim_test_ride_zoomed()
 {
 	g_test_unit.parent_index = 1;

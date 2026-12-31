@@ -7,6 +7,7 @@
    For vehicle steering, start at actor_has_reached_waypoint. Then see actor_get_path_speed_scale
    and actor_get_turn_adjustment. */
 
+#include "angles.h"
 #include "collision_flags.h"
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -80,12 +81,6 @@ enum
 // after a jump to a perch and in a climb without a vertical surface.
 enum { _perch_variant_2 = 2 };
 
-// The string handle of the animation mode for a retreat.
-enum
-{
-	_animation_mode_retreat = 0x4000089
-};
-
 #define k_minimum_steering_component 0.5f
 #define k_velocity_alignment_bias 2.0f
 #define k_velocity_alignment_scale 0.33333334f
@@ -97,13 +92,11 @@ enum
 #define k_pending_jump_speed_ratio 1.2f
 #define k_minimum_upward_speed 1.2f
 #define k_cover_distance_squared 0.5f /* about 0.7 units */
-#define k_cover_facing_cosine 0.70710677f /* 45 degrees */
 #define k_perch_request_distance 0.5f
 #define k_default_vertical_exit_height 0.92f
 #define k_unmeasured_path_distance k_real_max
 #define k_waypoint_radius_scale 1.2f
 #define k_turn_angle_scale 0.31830987f /* 1 / pi, so that a half turn counts as 1 */
-#define k_climb_alignment 0.8660254f /* cosine of 30 degrees */
 #define k_vault_alignment 0.95f /* cosine of about 18 degrees */
 #define k_transition_reach_scale -1.3f /* negative, for an animation that starts at a negative X */
 #define k_turn_minimum_radii 0.11f
@@ -517,7 +510,7 @@ bool actor_request_cover_pose(long actor_index, short cover_mode, s_path_node_po
 
 				vector3d_from_points3d(&actor->position, prop_position, &direction);
 				direction.k = 0.0f;
-				if (!(vector3f_normalize_get_length(&direction) > 0.0f) || dot3f(facing, &direction) < k_cover_facing_cosine)
+				if (!(vector3f_normalize_get_length(&direction) > 0.0f) || dot3f(facing, &direction) < k_cosine_45_degrees)
 					goto done;
 			}
 
@@ -1279,7 +1272,7 @@ bool __stdcall actor_try_obstacle_transition(long actor_index, short obstacle_ac
 			k_animation_set_is_unused_flag | k_animation_set_tries_default_set_flag, &animation, false) ||
 			!path_choose_climb_marker(actor_index, object_index, movement_settings->radius, &marker, &target))
 			goto failed;
-		minimum_alignment = k_climb_alignment;
+		minimum_alignment = k_cosine_30_degrees;
 		break;
 
 	case _obstacle_vault:

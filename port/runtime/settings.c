@@ -49,13 +49,16 @@
    existing lines alone and never appends to an unmarked file.
 
    Its parts. windows/settings_change.c, which changes the file for a program
-   beside the game, includes all but the last, so both read it alike:
-     settings_rows.h     the table, and a setting's row in it
-     settings_text.h     a text that grows (struct port_text), the file's
-                         bytes as text and back, and its lines
-     settings_values.h   whether a value is one the table allows, and the
-                         words that tell a player what it allows
-     settings_written.h  the file the game makes, and what it adds to it */
+   beside the game, includes the first three, so both read it alike:
+     settings_rows.h          the table, and a setting's row in it
+     settings_text.h          a text that grows (struct port_text), the file's
+                              bytes as text and back, and its lines
+     settings_values.h        whether a value is one the table allows, and the
+                              words that tell a player what it allows
+     settings_path_posix.h,
+     windows/settings_path.h  how each system turns a relative or ~ path into
+                              a whole one
+     settings_written.h       the file the game makes, and what it adds to it */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -339,15 +342,6 @@ void port_settings_tell(void)
 
 /* ---- the load ---- */
 
-#ifdef _WIN32
-static int port_whole_path(const char *path)
-{
-	return path[0] == '\\' || path[0] == '/' || (path[0] && path[1] == ':');
-}
-#else
-static int port_whole_path(const char *path) { return path[0] == '/'; }
-#endif
-
 /* Return the last slash or backslash, or NULL for a bare file name. */
 static char *port_last_separator(char *path)
 {
@@ -358,30 +352,18 @@ static char *port_last_separator(char *path)
 	return last;
 }
 
-/* Appends the path that a file's or folder's name in the settings file stands
-   for. A relative name is looked for beside the settings file. Outside
-   Windows, ~ and ~/ stand for the home folder. */
-static void port_path_put(struct port_text *text, const char *value)
+/* A relative path starts in the folder containing settings.txt. */
+static void port_settings_folder_put(struct port_text *text)
 {
-#ifndef _WIN32
-	if (value[0] == '~' && (value[1] == '/' || !value[1]))
-	{
-		char home[512];
-		if (port_home_path(home, sizeof(home)) == 0)
-		{
-			port_text_put(text, home);
-			value++;
-		}
-	}
-	else
-#endif
-	if (!port_whole_path(value))
-	{
-		const char *slash = port_last_separator(port_settings_path);
-		port_text_add(text, port_settings_path, slash ? (size_t)(slash + 1 - port_settings_path) : 0);
-	}
-	port_text_put(text, value);
+	const char *slash = port_last_separator(port_settings_path);
+	port_text_add(text, port_settings_path, slash ? (size_t)(slash + 1 - port_settings_path) : 0);
 }
+
+#ifdef _WIN32
+#include "windows/settings_path.h"
+#else
+#include "settings_path_posix.h"
+#endif
 
 /* the log's line about a setting: its name and WORDS */
 static void port_complain_of(int number, const char *name, const char *words)

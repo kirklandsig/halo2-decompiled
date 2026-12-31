@@ -21,15 +21,10 @@
 #include "character_tag_accessors.h"
 #include "swarm_creature_spawn.h"
 #include "actor_lifecycle.h"
+#include "swarm_placement.h"
 #include "actor_state_and_controls.h"
 #include "object_velocity_change.h"
 #include "simulation_entity_create.h"
-
-enum
-{
-	k_swarm_spawn_use_angles_flag = 4,
-	k_character_swarm_flag = 1
-};
 
 #define k_swarm_join_distance_squared 25.0f
 #define k_release_speed 0.03f
@@ -52,17 +47,6 @@ static inline s_swarm *actor_creature_release_next_swarm(s_swarm_iterator *itera
 	return entry;
 }
 
-// The start callback in actor_behavior_release_creature.cpp writes this same slot layout.
-struct s_release_creature_slot
-{
-	s_slot_header header;
-	short release_ticks;
-	byte unknown0e[sizeof(s_slot) - 0xe];
-};
-
-CHECK_SIZE(s_release_creature_slot, sizeof(s_slot));
-CHECK_OFFSET(s_release_creature_slot, release_ticks, offsetof(s_slot, local_variables));
-
 /* Bit 6 requests the same silent death as s_swarm_object::is_silent_kill_pending.
    The original code keeps a pointer to the flag word inside the host object.
    The bit field itself has no address, so this view starts at the word. */
@@ -73,9 +57,10 @@ struct s_creature_release_flags
 };
 
 // Counts down to release and returns k_actor_result_continue while time remains.
-// At expiry, tries to spawn the creature named by the unit's tag. It appears at the body's first revival
-// marker, a place where a swarm creature can attach, or, if the marker is missing,
-// at the actor's head. Swarm creatures use the nearest swarm less than 5 units away. Without a selected
+// At expiry, tries to spawn the creature specified by the biped's death_spawn_character.
+// It appears at the body's first revival marker, a place where a swarm creature can attach,
+// or at the actor's head if the marker is missing.
+// Swarm creatures use the nearest swarm less than 5 units away. Without a selected
 // swarm the game tries to create an actor in the same squad.
 // Requests the original unit's or swarm's death and returns NONE even if spawning fails.
 // @retail 0x256bd0

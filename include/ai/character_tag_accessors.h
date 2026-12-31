@@ -13,8 +13,15 @@
 #include <stddef.h>
 #include "layout_checks.h"
 
-/* The general settings can mark a character as flying regardless of its current physics mode. */
-enum { k_character_flying_flag = 2 };
+/* Flags in s_actor_creation_definition, the general settings block of a character tag.
+   The general settings can mark a character as flying regardless of its current physics mode. */
+enum
+{
+	k_character_swarm_flag = 1,
+	_character_flying_bit = 1,
+	k_character_flying_flag = 1 << _character_flying_bit,
+	k_character_try_offhand_flag = 4
+};
 
 /* From this jump_height_class on, path searches skip the jump height mask test for actors other than drivers.
    A jump can still fail the trajectory test. Only class 7 gives unlimited jump speed for judging falls. */

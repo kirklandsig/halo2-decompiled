@@ -1,7 +1,8 @@
 """Test how the matching tools find unfinished functions in a fork.
 
-Run pytest tests/test_ready.py. The sample claims use the old issue #9
-format. Contributors now name files in a draft pull request.
+Run pytest tests/test_ready.py. The samples use the Active claims table
+from issue #9 to test which address ranges the tool skips.
+CONTRIBUTING.md explains how to claim files in a draft pull request.
 """
 from matching.ready import components, covers, line, parse_claims, ready, without_claims
 

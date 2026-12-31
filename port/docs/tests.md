@@ -3,7 +3,8 @@
 Run this selection of tests from the checkout's root with the [Linux build tools](building.md#the-tools).
 Run each script with `python3` unless shown otherwise. A file name alone uses the preceding script's folder.
 Each folder's README lists further tests and what they need. For a report, [try one step without game files](#testing-a-report-without-game-files).
-The tests in the table run without a visible window. Only `same_levels.py` needs your copy of the game.
+The tests in the table run without a visible window. `same_levels.py` needs your copy of the game.
+`console_code_test.py` needs a [full console build](../../README.md#build-and-check).
 
 - `TAG` is the name of a build under `build/port`, such as `work` from
   [First steps for work](../README.md#first-steps-for-work). `COMMIT` is the Git revision to compare with.
@@ -14,8 +15,8 @@ The tests in the table run without a visible window. Only `same_levels.py` needs
 
 | Command, from the checkout's root | What it tests |
 | --- | --- |
-| `python3 -m pytest -q` | [The repository tests](../../tests/README.md) check the tools and source, including [links in the guides](../../tests/test_links.py). The [physics tests](../../tests/test_solver_rows.py) run rebuilt functions and the console's code on the same inputs and compare results, memory and calls. Tests skip when a required program, SDK or emulator is missing. Install with `pip install -r requirements-dev.txt` |
-| `python3 port/probe.py` | which game files GCC reads. For the port's Linux compiler use `--compiler clang --target msvc-elf`. Read the count of files that compile in `build/port/probe/summary.txt` |
+| `python3 -m pytest -q -rs` | [Set up Python first](../../CONTRIBUTING.md#working). On Ubuntu install `python3-venv` for the virtual environment. [The repository tests](../../tests/README.md) check tools, source and [guide links](../../tests/test_links.py). The [physics tests](../../tests/test_solver_rows.py) compare results, memory and calls with the original. `-rs` says why a test was skipped |
+| `python3 port/probe.py` | which game files GCC reads. Expect failures on [Microsoft's assembly](../compat/docs/compiler.md#running-the-probe) even with exit status 0. Add `--compiler clang --target msvc-elf` for the Linux port. Check that `build/port/probe/summary.txt` counts every file as compiled |
 | `python3 port/compat/msvc_runtime_test.py` | the compiler layer's runtime: the C library as the game meets it, `new` and `delete`, the reports, 40,000 random numbers printed; `--target msvc --wine` as Windows programs |
 | `python3 port/runtime/settings_test.py` | checks names, [the guide](settings.md) and the Python and shell readers. When [adding a player setting](../runtime/README.md#adding-a-player-setting), also [test the C reader and writer](../runtime/docs/tests.md#testing-a-setting) |
 | `sh port/android/app/test/run.sh` | the Android app with a stand-in game. [Check the prerequisites](../android/README.md#checks-without-a-phone) to include the [Settings page](../android/README.md#adding-a-setting) |
@@ -45,7 +46,7 @@ The tests in the table run without a visible window. Only `same_levels.py` needs
 | `python3 port/window/test.py` | the window; with `--wine` Windows's too |
 | `python3 port/link/link_test.py`, `whole_test.py`, `two_programs_test.py` there | the link, then whether any function the game can reach is missing. For the third, build with `--windows` and give the test `--tag TAG`. It compares the calls each game function makes on Linux and Windows. `--plant-only` tests the comparison without a build |
 | `python3 port/link/first_start_test.py`, `port/link/player_folder_test.py` | choosing a copy of the game and testing both player folders, including simulated Linux PCs; `player_folder_test.py update`: `update.cmd` under Wine, with made-up builds and no network |
-| `port/play/test.py`, `port/winplay/test.py`, `port/menus/test.py`, `port/speed/test.py` | the Linux and Windows campaign players, the menu runner and the tools that measure drawing time. In `port/speed/test.py`, `-k NAME` selects checks by name. It does not limit parallel work. Even one drawing check can compile many files and run several versions at once. This script has no `--jobs` option. To play a level on Linux, follow [the campaign example](../play/README.md#running-it) with `run.py --script tutorial --drive` |
+| `port/play/test.py`, `port/winplay/test.py`, `port/menus/test.py`, `port/speed/test.py` | the Linux and Windows campaign players, the menu runner and the tools that measure drawing time. In `port/speed/test.py`, `-k NAME` selects checks by name. Use `--jobs 4` to limit [drawing tests](../speed/README.md#the-tests) to four compiles or runs at once. To play a level on Linux, follow [the campaign example](../play/README.md#running-it) with `run.py --script tutorial --drive` |
 | `port/longrun/test.py`, `port/longrun/evening_test.py` | the first: counters that come round. The second, with no game: the made-up player and its scripts, which play an evening, close the window, pull gamepads out and press every key |
 | `python3 port/checks/test.py` (`--windows`: the race detector in a Windows program too, under Wine) | the checkers' marks on the game's pools, page caches, heaps and level data, the race detector, their reports, the table of values at odd addresses and the list of known places, the comparison of two builds, and each fault mended |
 

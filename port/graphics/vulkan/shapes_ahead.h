@@ -189,19 +189,7 @@ static VkPipeline port_vk_shapes_make(struct port_vk_shape_record const *record)
 	info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
 	info.codeSize = count * sizeof(uint32_t);
 	info.pCode = words;
-#ifdef __APPLE__
-	/* Warm Metal's cache with a separate module before compiling with
-	   the shared Vulkan cache locked (driver_code.h). */
-	if (port_vk_mac_warm() && port_vk_code)
-	{
-		VkPipeline warm;
-		port_vk_code_none = 1;
-		warm = port_vk_make_shape_pipeline(record, &info);
-		if (warm)
-			vkDestroyPipeline(port_vk_device, warm, NULL);
-		port_vk_code_none = 0;
-	}
-#endif
+	port_vk_warm_pipeline(record, &info);
 	pipeline = port_vk_make_shape_pipeline(record, &info);
 	free(words);
 	return pipeline;

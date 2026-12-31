@@ -27,6 +27,7 @@
 #include "player_datum.h"
 #include "player_control_gamepad_input.h"
 #include "unit_record.h"
+#include "unit_view_scaling.h"
 
 #include "base_definitions.h"
 #include "biped_platform_contact.h"
@@ -256,6 +257,10 @@ enum
 #define k_untargeted_lunge_distance 0.3f
 #define k_biped_random_fraction 1.5259022e-05f
 #define k_ragdoll_min_hit_distance 0.001f
+/* Extra joint scale at the start of a fall, in addition to the normal scale of one. */
+#define k_ragdoll_joint_extra_low 1.333f
+#define k_ragdoll_joint_extra_high 1.666f
+#define k_ragdoll_joint_extra_maximum 2.0f
 #define k_ragdoll_opposite_side_scale 0.65f
 #define k_minimum_rising_speed 0.001f
 #define k_strong_damage_impulse 1.4f
@@ -326,17 +331,6 @@ PRIVATE inline real biped_tick_length()
 {
 	return g_game_time_globals->seconds_per_tick;
 }
-
-// The globals tag, a record of game settings, has the share of the speed that a fully stunned player loses. The second
-// counts for jumps here and for turning the view in player_control_gamepad_input.cpp.
-struct s_biped_player_information
-{
-	byte unknown00[0x78];
-	real walking_stun_penalty;
-	real turn_and_jump_stun_penalty;
-};
-CHECK_OFFSET(s_biped_player_information, walking_stun_penalty, 0x78);
-CHECK_OFFSET(s_biped_player_information, turn_and_jump_stun_penalty, 0x7c);
 
 // A scenario placement needs a valid palette entry with a biped tag to create a biped.
 // The biped type supplies both block offsets and the placement stride to scenario creation.
@@ -920,7 +914,8 @@ void biped_play_skid_effect(long biped_object_index);
 void biped_play_pivot_effect(long biped_object_index);
 
 // Bits of vitality_flags. body_depleted marks a dead biped throughout this file.
-// The common object exposes that bit too. Fatal falls also test immunity in the same word.
+// The common object exposes that bit too. Fatal falls test bit 7 of the same word, set by
+// object_list_set_damage_enabled when it disables ordinary damage.
 struct s_biped_vitality_flags
 {
 	word : 1;
@@ -1174,6 +1169,7 @@ void __stdcall biped_late_update(long biped_object_index)
 				s_damage_event damage;
 
 				damage.material_index = NONE;
+				// The globals tag holds the fall speeds and damage effects in one block of bytes.
 				damage_event_initialize(&damage, ((s_falling_damage_settings *)g_globals_tag->falling_damage)->fatal_fall_damage_index);
 				// The console stores this damage kind as a bool. True gives 1 (_damage_fatal_fall).
 				damage.damage_kind = true;
@@ -1566,7 +1562,7 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 		if (mode == _biped_physics_walking && field_bit_test(biped_record->physics.flags,
 			_biped_movement_player_speeds_bit) && !scripted_animation)
 		{
-			s_biped_player_information const *settings = (s_biped_player_information const *)g_globals_tag->player_information;
+			s_unit_player_settings const *settings = g_globals_tag->player_settings;
 			real walking_speed = biped_get_speed_scale(biped_object_index);
 			real penalty = biped->stun_strength * settings->walking_stun_penalty;
 
@@ -2019,7 +2015,7 @@ real biped_get_speed_scale(long biped_object_index)
 	{
 		real sprint = 0.0f;
 		// The sprint and rest counters share these settings.
-		s_player_look_settings *globals = (s_player_look_settings *)g_globals_tag->player_control_bytes;
+		s_player_look_settings *globals = g_globals_tag->player_control_settings;
 		s_player_datum *player = PLAYER_DATUM_AT(biped->player_index);
 		long delay = real_to_long(g_game_time_globals->ticks_per_second * globals->sprint_delay);
 		long duration = real_to_long(g_game_time_globals->ticks_per_second * globals->sprint_duration);
@@ -2491,10 +2487,10 @@ void biped_ragdoll_scale_joints(long biped_object_index)
 			long i;
 
 			// These are the amounts added to the normal scale of one before the joints settle.
-			scales[0] = 2.0f;
+			scales[0] = k_ragdoll_joint_extra_maximum;
 			scales[1] = 1.0f;
-			scales[2] = 1.333f;
-			scales[3] = 1.666f;
+			scales[2] = k_ragdoll_joint_extra_low;
+			scales[3] = k_ragdoll_joint_extra_high;
 			scale = (1.0f - biped_ragdoll_get_settle_fraction(&biped->fallen)) *
 				scales[biped_object_index & ((long)NUMBEROF(scales) - 1)] + 1.0f;
 			// The joint loop reads the constraint count by byte offset to match the original's code.
@@ -4279,7 +4275,7 @@ bool __stdcall biped_apply_takeoff_velocity(long biped_object_index)
 	result = true;
 	if (biped->player_index != NONE)
 	{
-		s_biped_player_information *player_settings = (s_biped_player_information *)g_globals_tag->player_information;
+		s_unit_player_settings *player_settings = g_globals_tag->player_settings;
 
 		jump = (1.0f - player_settings->turn_and_jump_stun_penalty * biped->stun_strength) * jump;
 	}

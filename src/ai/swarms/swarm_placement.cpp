@@ -8,8 +8,6 @@
 #include "swarm_creature_spawn.h"
 #include "record_pool.h"
 
-#define k_character_swarm_flag 1
-
 enum
 {
 	k_default_swarm_creature_count = 10

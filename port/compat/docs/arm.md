@@ -24,7 +24,7 @@ Run these from the repository root without game files. The tests that run ARM co
 2. Check that calls between game code and host C pass at `-O0` and `-O2`.
 3. Check that each [runtime family](../../runtime/README.md#another-host) passes.
 4. The PC link gives the ARM link its object order and names. It runs no game code.
-5. The ARM link should compile all game files and report `0 names missing`.
+5. The ARM link should compile all game files and report `0 names missing`. If names are missing, check that the last PC link under `work` used `--game-opt 2`.
 6. Look for `passes` and `build/port/arm64/tests/link-start.bmp`, the disc error screen.
    The window tests here cover ticks and closing. Try [the display](../../graphics/README.md#without-vulkan) on the device.
 

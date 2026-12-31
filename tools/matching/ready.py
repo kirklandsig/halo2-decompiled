@@ -267,6 +267,8 @@ def main():
         print(f'hiding {len(found) - len(kept)} of {len(found)} ready functions '
               f'in {len(claims)} claimed ranges', file=sys.stderr)
         found = kept
+    if not found:
+        print(f'no unwritten functions are ready for {args.owner}', file=sys.stderr)
     for r in found[:args.count]:
         print(line(r))
 

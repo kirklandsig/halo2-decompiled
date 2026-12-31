@@ -12,7 +12,7 @@
 #include "game_engine_globals_update.h"
 #include "multiplayer_mode_classes.h"
 
-// Fills an update with the starting state. build_mode_update later compares them with the match.
+// Fills an update with the starting state. build_mode_update compares this copy with the live match.
 // @retail 0x2bcdd0
 void c_game_engine_shared_updates::initialize_mode_state(long state_size, s_match_state_update *update)
 {
@@ -25,7 +25,7 @@ void c_game_engine_shared_updates::initialize_mode_state(long state_size, s_matc
 // @retail 0x2bce00
 void c_game_engine_shared_updates::build_mode_update(dword *flags, long state_size, long update_address)
 {
-	long decoded_peer_bits = 0;  // The virtual method sets bits through an unsigned pointer.
+	long decoded_peer_bits = 0;  // The virtual method sets one bit per changed group through an unsigned pointer.
 	dword shared_flags = *flags & k_match_update_mask;
 
 	if (shared_flags)

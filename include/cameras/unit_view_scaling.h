@@ -24,7 +24,12 @@ struct s_unit_player_settings
 	real grenade_forward_offset;
 	real grenade_left_offset;
 	real grenade_up_offset;
-	byte unknown6c[0x84 - 0x6c];
+	byte unknown6c[0x78 - 0x6c];
+	/* Each penalty is the fraction of speed lost at full stun. Turning the view and
+	   jumping share a penalty. Walking uses its own. */
+	real walking_stun_penalty;
+	real turn_and_jump_stun_penalty;
+	byte unknown80[4];
 	real minimum_stun_seconds;
 	real maximum_stun_seconds;
 	byte unknown8c[0xb8 - 0x8c];
@@ -45,6 +50,8 @@ CHECK_OFFSET(s_unit_player_settings, crouched_forward, 0x3c);
 CHECK_OFFSET(s_unit_player_settings, grenade_forward_offset, 0x60);
 CHECK_OFFSET(s_unit_player_settings, grenade_left_offset, 0x64);
 CHECK_OFFSET(s_unit_player_settings, grenade_up_offset, 0x68);
+CHECK_OFFSET(s_unit_player_settings, walking_stun_penalty, 0x78);
+CHECK_OFFSET(s_unit_player_settings, turn_and_jump_stun_penalty, 0x7c);
 CHECK_OFFSET(s_unit_player_settings, minimum_stun_seconds, 0x84);
 CHECK_OFFSET(s_unit_player_settings, maximum_stun_seconds, 0x88);
 CHECK_OFFSET(s_unit_player_settings, zoom_level_count, 0xb8);

@@ -1305,8 +1305,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 
 					// Between different bindings the distance changes as objects move. Unless the link sets
 					// k_skip_jump_feasibility_flag, the search tests the jump from the first takeoff vertex to the
-					// first
-					// landing vertex in world space. A vertex whose conversion fails keeps its
+					// first landing vertex in world space. A vertex whose conversion fails keeps its
 					// stored coordinates. The actor's jump heights are tried from the lowest up to the lowest one that the
 					// link allows.
 					if (!(stored_link->transition_flags & k_skip_jump_feasibility_flag) &&
@@ -1544,8 +1543,9 @@ static inline real squared_length_kij(vector3f const *vector)
 // Returns how much the repeller adds to the segment's cost, as a multiple of its length. It is the full weight for a
 // sample at the center and falls linearly to zero at the radius. A zero radius always gives zero.
 // distance_out gets the distance of a sample inside the radius or FLT_MAX otherwise.
-// It picks the sample as path_repeller_sample_segment does, in the coordinates of the start's binding. It converts
-// end as a world point, although the search passes stored coordinates.
+// It picks the sample as path_repeller_sample_segment does, in the coordinates of the start's binding.
+// The search passes stored coordinates, but the original treats end as a world point. When both ends are
+// local to the same moving object node, this converts end to the node's coordinates a second time.
 // @retail 0x272810
 PRIVATE real path_segment_cost_modifier(s_path_search_state const *state, s_path_node_position const *start,
 	point3f const *end, real *distance_out)

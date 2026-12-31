@@ -164,7 +164,7 @@ With `ANDROID_HOME` exported and `platforms/android-35/android.jar` installed, `
 
 **For the Settings page test**, use [JDK 21 and platform 35](docs/building.md#the-library)
 with `android.jar`, `data/api-versions.xml` and Build Tools 35.0.1. Without the XML file the script
-silently skips the page tests. Look for `PASS Settings and Arrange share Tap to crouch`,
+reports the page tests as `Not run`. Look for `PASS Settings and Arrange share Tap to crouch`,
 `PASS tilting, wide and stretched picture` (saved choices)
 and `PASS JNI UTF-8, settings` (the bridge). It also tests Controller buttons with simulated taps,
 keys and triggers and checks Java calls and constants against the minimum Android version and version guards.

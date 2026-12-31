@@ -18,6 +18,8 @@ static bool g_watch;
 static int g_calls, g_last_call;          /* counted, and the one the program ends at (0: none) */
 static bool g_end_in_the_save;            /* it ends in the first write into the save itself, whatever its number */
 static int g_renames;
+static int g_move_error; /* fail a move of a Windows copy folder with this errno */
+static int g_moves;
 static int g_writes_since_flush;          /* write attempts on all save files since the last flush that the test let through */
 static int g_renamed_not_flushed;
 static int g_refuse_name, g_refuse_whole; /* renames left to refuse to other names and to .port-whole, -1 for all */
@@ -80,6 +82,7 @@ static void unwatch()
 	g_lists_left = 0;
 	g_list_ends = -1;
 	g_let_renames = -1;
+	g_move_error = 0;
 	g_room = -1;
 	g_fill_at = g_fail_write = 0;
 	g_filled_room = 0;
@@ -88,7 +91,7 @@ static void unwatch()
 static void watch()
 {
 	unwatch();
-	g_calls = g_renames = g_writes_since_flush = g_renamed_not_flushed = 0;
+	g_calls = g_moves = g_renames = g_writes_since_flush = g_renamed_not_flushed = 0;
 	g_watch = true;
 }
 
@@ -299,6 +302,31 @@ int __cdecl HOST_FLUSH(__wrap_)(int file)
 		recorded("flush", file, 0, 0);
 	return result;
 }
+
+/* Moving a folder must never replace an existing name. It uses a
+   different host call from the renames of individual files below. */
+static bool refuse_move()
+{
+	g_moves++;
+	if (!g_move_error)
+		return false;
+	host_error(g_move_error);
+	return true;
+}
+
+#ifdef __ELF__
+int __cdecl __real_renameat2(int from_dir, const char *from, int to_dir, const char *to, unsigned flags);
+int __cdecl __wrap_renameat2(int from_dir, const char *from, int to_dir, const char *to, unsigned flags)
+{
+	return refuse_move() ? -1 : __real_renameat2(from_dir, from, to_dir, to, flags);
+}
+#else
+int __cdecl __real_port_host_move_folder(const char *from, const char *to);
+int __cdecl __wrap_port_host_move_folder(const char *from, const char *to)
+{
+	return refuse_move() ? -1 : __real_port_host_move_folder(from, to);
+}
+#endif
 
 int __cdecl HOST_RENAME(__real_)(const char *from, const char *to);
 int __cdecl HOST_RENAME(__wrap_)(const char *from, const char *to)

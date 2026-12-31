@@ -59,7 +59,8 @@ describe the original console executable, called retail here.
 The `calls` column in `config/functions.csv` lists the targets of direct calls
 and jumps that pass control to another function instead of returning.
 
-To find a function by part of its name, search for the name before the opening
+The next two searches use ripgrep (`sudo apt install ripgrep` on Ubuntu). To
+find a function by part of its name, search for the name before the opening
 parenthesis. This lists declarations and definitions with `grenade` in the
 name, with file and line:
 

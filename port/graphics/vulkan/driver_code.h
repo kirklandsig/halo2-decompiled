@@ -45,6 +45,13 @@ void port_vulkan_code_counts(unsigned long counts[3])
 	pthread_mutex_unlock(&port_vk_code_lock);
 }
 
+struct port_vk_shape_record;
+#ifdef __APPLE__
+#include "cache_macos.h"
+#else
+#include "cache_default.h"
+#endif
+
 /* the object of a device just opened, with the bytes kept of its card and driver
    where there are any */
 static void port_vk_code_open(void)
@@ -54,19 +61,8 @@ static void port_vk_code_open(void)
 	void *bytes;
 	size_t size;
 	port_vk_code = VK_NULL_HANDLE;
-	if (!port_code_wanted())
+	if (!port_vk_cache_wanted())
 		return;
-#ifdef __APPLE__
-	/* On a Mac, only HALO2_PORT_DRIVER_CODE=1 enables driver-code.bin.
-	   MoltenVK caches Metal source here. Metal keeps the compiled code separately.
-	   MoltenVK holds the cache lock through translation and compilation and
-	   recompiles saved sources one at a time when it opens the cache. */
-	{
-		char const *v = getenv("HALO2_PORT_DRIVER_CODE");
-		if (!v || v[0] != '1' || v[1])
-			return;
-	}
-#endif
 	memset(&properties, 0, sizeof(properties));
 	vkGetPhysicalDeviceProperties(port_vk_physical, &properties);
 	port_vk_code_card.vendor = properties.vendorID;
@@ -326,24 +322,3 @@ static void port_vk_code_close(void)
 		vkDestroyPipelineCache(port_vk_device, port_vk_code, NULL);
 	port_vk_code = VK_NULL_HANDLE;
 }
-
-#ifdef __APPLE__
-/* With the MoltenVK cache enabled, workers first build each pipeline
-   without it. They can compile in parallel and populate Metal's cache.
-   The second build records the source for the file and can reuse Metal's
-   compiled code while holding the MoltenVK lock.
-   HALO2_PORT_MAC_WARM=0 skips the first build. */
-static __thread int port_vk_code_none;
-static int port_vk_mac_warm(void)
-{
-	static int wanted = -1;
-	if (wanted < 0)
-	{
-		char const *v = getenv("HALO2_PORT_MAC_WARM");
-		wanted = !(v && v[0] == '0' && !v[1]);
-	}
-	return wanted;
-}
-#else
-enum { port_vk_code_none = 0 };
-#endif
