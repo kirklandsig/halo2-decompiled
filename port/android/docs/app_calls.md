@@ -164,7 +164,8 @@ port_last(tail, sizeof tail);
     frames, the nanoseconds without the pauses, the live stacks and mappings. At `PORT_ENDED` read `result`.
     `may_look` there says [whether the player can look around](#whether-the-player-can-look-around).
   - `port_pause` waits for a frame and for the sound's writes, and up to three seconds for a save to finish and for the
-    graphics driver, both together. It then goes on without a driver that does not answer, and the log says so.
+    graphics driver, both together. The three seconds apply to the timed waits. Reaching the frame, finishing
+    a write and entering the driver can take longer.
   - `port_close` asks the game to end as [the close of a PC's window](../../window/docs/closing.md#closed-in-a-campaign-level)
     does, and returns at once. It wakes a paused game, which makes no sound from then on. A campaign level that one player
     plays is left first, which saves its last checkpoint. That takes some seconds, 36 at most while pictures come. Poll
@@ -175,12 +176,14 @@ port_last(tail, sizeof tail);
   - After a fatal error of one of the game's threads `port_stop` can return -1 while threads still run. Keep the
     library loaded until it returns zero, and end the activity's callbacks before you unload it.
 * **`port_window`** comes after the start and at each change of the surface or its size.
-  - The port holds a reference until the old window is out of use. If the renderer is busy with a direct picture,
-    the app queues the change and returns. The renderer applies it at the next picture or when it closes the
-    surface. With no window the game goes on unseen.
-  - When the graphics driver does not answer, the call returns after three seconds at most and the port leaves the old
-    surface alone. It keeps its reference and shows no picture until the driver answers.
-  - Take the window away before `surfaceDestroyed` returns, and let no late window come in beside a stop.
+  - Call `port_window(NULL)` before `surfaceDestroyed` returns. Stop sending windows before stopping the game.
+    With no window the game goes on unseen.
+  - The latest request wins. The port keeps its own reference to the old window until the driver finishes with it.
+    A helper can close it even during a pause. The call waits up to one second for the helper. A resize can be in
+    this wait just before removal, so allow for both. The app can return while a driver call is still in progress.
+  - A change during acquisition skips the picture. If the renderer is busy, the next picture or the renderer's
+    release can finish the change. A driver that never returns can still hold up drawing and stopping the game.
+    If the upload device reports that it was lost, the port tries to open it again at the next picture.
   - The picture is fitted to the surface with black bars, as 4:3 or, with `HALO2_PORT_WIDESCREEN=1`, as 16:9. With
     `HALO2_PORT_WINDOW_FIT=stretch` either one fills the surface. It is 640 by 480 dots in each case, and never cut
     off. Vulkan scales it, also when the processor draws the game.

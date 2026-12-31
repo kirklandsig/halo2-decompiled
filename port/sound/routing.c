@@ -285,10 +285,10 @@ struct route_block {
     const struct route_source *input;
     const struct sound_pair *direct, *room, *corners_filtered;
     unsigned frames;
-    int positional;         /* a 3D source that the port places; the next four are spatial_gains' answers */
+    int positional;         /* a 3D source that the port places; the next three are spatial_gains' answers */
     struct sound_pair pan;
     struct front_rear split;
-    double whole, beyond_near;
+    double beyond_near;
     struct sound_pair fold_scale; /* front_and_rear's answer */
     struct sound_glide *glide;
     uint32_t known, routed; /* the paths that the block before had, and this one's: a bit for each */
@@ -296,7 +296,7 @@ struct route_block {
     struct waiting_corners corners;
 };
 
-/* Sets the distance gain (WHOLE) and left and right gains (PAN).
+/* Sets the left and right gains (PAN), including distance loss.
    With positional processing, also sets the front and rear shares
    (SPLIT) and returns the angle from ahead in three-degree steps,
    negative to the left. Otherwise pans left or right and returns zero.
@@ -366,8 +366,12 @@ static int spatial_gains(struct route_block *block, const struct source_settings
         if (far > 0)
             gain *= distance < far ? (far - distance) / (far - near) : 0;
     }
-    block->whole = gain;
-    block->pan = (struct sound_pair){gain * sqrt((1 - pan) / 2), gain * sqrt((1 + pan) / 2)};
+    /* The ear filters set the balance. Each takes the full source,
+       just as the rooms do before filtering. */
+    if (block->positional)
+        block->pan = (struct sound_pair){gain, gain};
+    else
+        block->pan = (struct sound_pair){gain * sqrt((1 - pan) / 2), gain * sqrt((1 + pan) / 2)};
     return angle;
 }
 
@@ -528,10 +532,6 @@ static void route_one(struct route_block *block, unsigned route, DWORD bin, doub
     }
     block->sounded = 1;
     struct sound_pair gain = {block->pan.left * send, block->pan.right * send};
-    /* The room hears the whole source before the two ears, at the same
-       level whichever way the listener faces (sound_driver_channel_update). */
-    if (block->positional && rooms_bin(bin))
-        gain.left = gain.right = block->whole * send;
     /* a sound of two channels gives its left and its right in turn, in the list's order */
     enum input_channel channel = block->input->channels == 2 ? (route % 2 ? right_channel : left_channel) : own_channel;
     if (bin == bin_own_buffer || submix_bin(bin))
@@ -559,7 +559,7 @@ void sound_route_paths(struct sound_mix *mix, const struct route_source *input,
         volume = sound_level((double)v->volume - v->headroom);
     struct route_block block = {
         .mix = mix, .input = input, .direct = direct, .room = room, .frames = frames, .pan = {1, 1}, .split = {1, 1},
-        .whole = 1, .glide = sound_device.places_and_glides ? input->glide : NULL
+        .glide = sound_device.places_and_glides ? input->glide : NULL
     };
     int angle = 0;
     if (source && (source->flags & DSBCAPS_CTRL3D)) {

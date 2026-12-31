@@ -18,7 +18,7 @@ void port_app_files_close(void);
 static int committed;
 int port_parent_exists(const char *path) { return 1; }
 void port_save_file_done(const char *path) { committed++; }
-void port_save_folder_flush(const char *folder) {}
+void port_save_flush_names(const char *folder, char drive) {}
 int port_save_file_signed(const char *path) { return 1; }
 char *port_folder_names(const char *folder) { return calloc(1, 1); }
 void port_save_say(const char *folder, const char *what) { abort(); }

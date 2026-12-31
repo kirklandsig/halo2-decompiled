@@ -49,6 +49,7 @@ The `host_*.h` headers below use plain C types so both host code and game object
 | | `port_gamepad_backend_calls(before_read, send_rumble)` | a call before each read of a port, so the game reads the device as it is then, and one that sends the motor speeds |
 | | `port_gamepad_port_calls(port, before_read)` | a call before the reads of one port alone, for a source that lives beside a backend, such as the window's keyboard |
 | | `port_gamepad_beside(...)`, `port_gamepad_state_read(port)` | a keyboard that plays in a gamepad's port beside it; whether the game has read the port's newest state |
+| | `port_gamepad_release_keys(port)` | clear held and queued keyboard and mouse input when the window loses focus, leaving any gamepad on that port alone |
 | | `port_gamepad_away(ports)` | suspend non-scripted gamepad input and rumble on the selected ports while another program is in front; a `port_gamepad_beside` keyboard handles focus itself. The game sees connected pads with nothing held |
 | | `port_gamepad_device(port)` | the port's gamepad is a real one, read as the console reads its own ([A quick tap between two reads](gamepads.md#a-quick-tap-between-two-reads)) |
 | | `port_gamepad_lend(...)` | the state of a keyboard with a port of its own, which a fourth gamepad comes into |

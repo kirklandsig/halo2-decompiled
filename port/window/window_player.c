@@ -43,6 +43,7 @@
 extern __typeof__(port_gamepad_away) port_gamepad_away __attribute__((weak));
 extern __typeof__(port_gamepad_forgotten) port_gamepad_forgotten __attribute__((weak));
 extern __typeof__(port_gamepad_lend) port_gamepad_lend __attribute__((weak));
+extern __typeof__(port_gamepad_release_keys) port_gamepad_release_keys __attribute__((weak));
 extern __typeof__(port_gamepad_seat) port_gamepad_seat __attribute__((weak));
 
 /* keys the window takes for itself (USB HID usages): F11, which a setting can
@@ -702,6 +703,10 @@ static void port_window_give_state(int from_read)
 	port_window_forget();
 	port_window_refresh_screen(from_read, now);
 	seen = port_window_state_was_read();
+	/* A removed pad cannot read a release before the next press. */
+	if (port_window_player.beside && !port_gamepad_beside_there(port_window_player.port))
+		for (i = 0; i < PORT_WINDOW_PRESSES; i++)
+			port_window_player.presses[i].given = port_window_player.presses[i].shown = 0;
 	port_window_player.given_to_read = from_read;
 	away = port_window_player.game_read_at > 0 && now - port_window_player.game_read_at > PORT_WINDOW_AWAY;
 	if (seen || from_read)
@@ -881,7 +886,12 @@ void port_window_on_focus(int gained)
 		port_window_player.had_focus |= gained != 0;
 		/* keys let go elsewhere never come back up here: nothing stays held */
 		if (!gained)
+		{
 			port_window_let_go();
+			memset(port_window_player.presses, 0, sizeof(port_window_player.presses));
+			if (port_gamepad_release_keys)
+				port_gamepad_release_keys(port_window_player.port);
+		}
 	}
 	pthread_mutex_unlock(&port_window_player_lock);
 	if (ended)

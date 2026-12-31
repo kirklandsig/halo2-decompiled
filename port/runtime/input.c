@@ -220,6 +220,9 @@ void PORT_HOST_CALL port_gamepad_device(int port)
 	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
 		return;
 	pthread_mutex_lock(&port_input_lock);
+	struct port_input_presses *presses = &port_gamepads[port].presses;
+	if (!presses->last_read_ns)
+		presses->last_read_ns = presses->last_look_ns = port_monotonic_ns();
 	port_gamepads[port].is_real_gamepad = 1;
 	pthread_mutex_unlock(&port_input_lock);
 }
@@ -343,6 +346,16 @@ static void port_gamepad_change(int port, uint64_t when, WORD buttons, const BYT
 	}
 	port_input_change(&port_gamepads[port].presses, port_gamepads[port].is_real_gamepad, when ? when : port_monotonic_ns(),
 		&port_gamepads[port].state.Gamepad, buttons, analog, left_x, left_y, right_x, right_y);
+	/* A release ends the hold from before focus returned, even if
+	   the player presses again before the next console sample. */
+	for (int i = 0; i < PORT_INPUT_BUTTONS; i++)
+	{
+		struct port_input_button *button = &port_gamepads[port].presses.button[i];
+		if (button->held_over && (i < PORT_ANALOG_COUNT ?
+			!port_input_analog_down(button, port_gamepads[port].state.Gamepad.bAnalogButtons[i]) :
+			!(buttons & (1u << (i - PORT_ANALOG_COUNT)))))
+			button->held_over = button->down = 0;
+	}
 	/* the first word counts the changes (the port's choice; the game does
 	   not read it) */
 	port_gamepads[port].state.port_change_count++;
@@ -394,7 +407,9 @@ void PORT_HOST_CALL port_gamepad_beside(int port, WORD buttons, const BYTE analo
 			port_gamepad_insertions |= 1u << port;
 		}
 	}
-	port_input_change(&port_gamepad_keyboard[port].presses, 0, 0, &port_gamepad_keyboard[port].state,
+	/* With a window callback, the window itself queues taps until the read. */
+	int at_read = port_gamepad_port_before_read[port] != NULL;
+	port_input_change(&port_gamepad_keyboard[port].presses, at_read, 0, &port_gamepad_keyboard[port].state,
 		buttons, analog, left_x, left_y, right_x, right_y);
 	port_gamepad_changes[port]++;
 	pthread_mutex_unlock(&port_input_lock);
@@ -480,8 +495,23 @@ void PORT_HOST_CALL port_gamepad_rumble(int port, WORD *left, WORD *right)
 		return;
 	away = port_gamepad_is_away(port);
 	pthread_mutex_lock(&port_input_lock);
+	away |= !port_gamepads[port].connected;
 	*left = away ? 0 : port_gamepads[port].rumble_left;
 	*right = away ? 0 : port_gamepads[port].rumble_right;
+	pthread_mutex_unlock(&port_input_lock);
+}
+
+/* Drop the keyboard state a quiet frame handed over before focus was lost. */
+void PORT_HOST_CALL port_gamepad_release_keys(int port)
+{
+	pthread_mutex_lock(&port_input_lock);
+	if (port >= 0 && port == port_gamepad_lent)
+	{
+		memset(&port_gamepads[port].presses, 0, sizeof(port_gamepads[port].presses));
+		memset(&port_gamepads[port].state.Gamepad, 0, sizeof(port_gamepads[port].state.Gamepad));
+	}
+	else if (port >= 0 && port < PORT_GAMEPAD_PORTS && port_gamepad_keyboard[port].there)
+		port_gamepad_keyboard[port] = (__typeof__(port_gamepad_keyboard[port])){.there = 1};
 	pthread_mutex_unlock(&port_input_lock);
 }
 

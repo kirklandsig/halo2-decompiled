@@ -132,6 +132,7 @@ The commands:
     python3 port/runtime/test.py --windows --wine --windows-library ucrtbase   # under Wine with ucrtbase
     python3 port/runtime/arm_test.py             # 32-bit ARM Linux in an emulator (see compat/not_x86)
     python3 port/runtime/settings_test.py        # the table, code, guide and Python and shell readers
+    python3 -B port/runtime/save_order_test.py   # two campaign saves, a delete and interruptions on 64-bit Linux
     python3 port/runtime/settings_window_test.py # the settings window, under Wine
     python3 port/runtime/unset_values_test.py    # a variable that is read before anything set it; a minute or two
     python3 port/runtime/linux/test.py           # play.sh, check-pc.sh and make-report.sh on made-up PCs

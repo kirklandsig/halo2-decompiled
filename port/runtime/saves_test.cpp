@@ -91,10 +91,6 @@ extern "C" char *__cdecl strstr(const char *text, const char *part);
 extern "C" int __cdecl sprintf(char *text, const char *format, ...);
 extern "C" void __cdecl port_saves_start(void); /* save_folders.c: the game's start */
 
-/* Wait longer than PORT_SAVE_MAKING_MS in save_contents.c so the runtime
-   no longer treats an empty save folder as one another program is filling. */
-enum { PAST_MAKING_MS = 250 };
-
 /* A numbered side file left by another program. */
 static const char g_other_suffix[] = ".port-new-00000abc";
 
@@ -148,7 +144,6 @@ static int new_name(const char *host, int step)
 {
 	const bool filled = host && test_same(host, "filled"), end = host && test_same(host, "end");
 	const wchar_t *from = g_name, *to = g_other_name;
-	Sleep(PAST_MAKING_MS); /* (a save made a moment ago may be another program's) */
 	port_saves_start();
 	const int listed = list();
 	if (!open_save(OPEN_EXISTING, from))

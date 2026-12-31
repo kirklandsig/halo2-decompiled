@@ -34,7 +34,7 @@ and sends the result on through its own bins.
 
 Replaying the game's calls through the console library in an emulator
 gave the music's starting point, the radio equalizers' bandwidth, the
-early reflections, the units of voice headroom,
+early reflections, clipping at full scale, the units of voice headroom,
 [how a placed sound reaches each ear](#placed-sounds) and
 [how walls and the echo affect high tones](#rooms). The port uses its
 own short filters to come close to those measurements. A recording from
@@ -162,33 +162,40 @@ to your right is still at 90° if it rises above you. A sound directly overhead,
 underfoot or at your position uses the angle straight ahead. The full distance,
 including height, still counts for the level.
 
-**On two speakers** both ears get the level they would get straight ahead,
-about 0.7071 times the voice's level on each side before the ear filters.
+**On two or six speakers** each ear gets the full level after distance loss.
+Straight ahead, low tones reach each ear at the same level as in a sound
+without a place. The ear filters soften the middle and high tones.
 A sound on your right reaches your right ear first. It takes a little longer
 to travel around your head to your left ear. Each ear hears a different mix of
-low, middle and high tones. A sound directly behind you reaches both ears at
-once, with more bass and less treble than the same sound ahead.
+low, middle and high tones. On stereo a sound directly behind you reaches
+both ears at once, with more bass and less treble than the same sound ahead.
 
-These are the measured changes from straight ahead in dB. Each group of three
-numbers covers 0.2–1, 1–4 and 4–12 kHz, in that order. The last column counts
-samples at 48,000 per second.
+The reference for every row is the same sound without a place. Each group
+of three numbers gives the difference in dB for 0.2–1, 1–4 and 4–12 kHz,
+in that order. The last column counts samples at 48,000 per second.
 
 | Angle from ahead | Near ear (dB) | Far ear (dB) | Far ear delay |
 | ---: | --- | --- | ---: |
-| 0° | 0, 0, 0 | 0, 0, 0 | 0 |
-| 30° | 0, +2, +3 | +5, +3, −3 | 12 |
-| 60° | 0, +2, +3 | +8, +1, −8 | 22 |
-| 90° | −4, −1, +4 | +6, +5, −8 | 30 |
-| 120° | −1, +2, +6 | +7, +1, −8 | 22 |
-| 150° | +6, +7, +2 | +5, +3, −4 | 13 |
-| 180° | +5, +5, −3 | +5, +5, −3 | 0 |
+| 0° | 0.0, −2.4, −3.0 | 0.0, −2.4, −3.0 | 0 |
+| 30° | −1.1, −1.0, −0.8 | +5.2, +0.5, −5.8 | 12 |
+| 60° | −1.3, +0.3, +0.1 | +7.6, 0.0, −8.9 | 22 |
+| 90° | −4.1, −2.6, +0.2 | +6.3, +3.1, −10.6 | 30 |
+| 120° | −1.0, −0.1, +1.9 | +7.5, −0.5, −8.6 | 22 |
+| 150° | +5.6, +4.5, −2.5 | +5.2, +1.3, −6.1 | 13 |
+| 180° | +5.2, +3.1, −5.4 | +5.2, +3.1, −5.4 | 0 |
 
 [The ear filters](../ears.c) take the nearest three-degree step and interpolate
-the dB values and travel time between rows. At rest the delay is rounded to a
-whole sample. Each ear adds six weighted samples, the latest one and five from
-the preceding twelve. Straight ahead the latest sample passes through unchanged.
-The three bands constrain the average power of this filter. They do not tell us
-the exact waveform of the original.
+the weights and travel time between rows. At rest the delay is rounded to a
+whole sample. The four weights multiply the current sample and three sums
+of earlier samples, 1–3, 4–8 and every second sample from 10 to 18 back.
+These weights approximate the measured band powers. The measurements alone
+cannot tell us the exact waveform.
+
+[The test](../test_positions.py) plays the same noise in each band through
+the mixer with and without a place. At each three-degree step the level in
+each ear must be within 0.7 dB of the table, interpolating in dB between rows.
+On six speakers it adds the power of the two corners on each side. Across
+all directions and bands together it checks the total to within 0.2 dB.
 
 As the sound moves, the weights and delays glide to their new values over
 256 frames. A delay partway between samples takes a little of each. Another
@@ -211,7 +218,7 @@ measurements. The center and low speakers get none of these four sends.
 
 **Combining bins on stereo.** Both corner bins on a side carry the same
 filtered samples. The mixer combines their levels as the square root of the
-sum of their squares. The level ahead stays unchanged. The rule holds for
+sum of their squares. Together they give the full filtered level. The rule holds for
 mono sounds the game routes itself, including other players' voices. With a
 front bin on one side, a lone rear bin on the other keeps its level.
 See [the game's levels](../../../src/sound/sound_driver_channel_properties.cpp)

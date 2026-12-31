@@ -41,15 +41,19 @@ If the rest of the sound is missing too, see [When something fails](../../docs/t
 | openSUSE Tumbleweed; Leap 15.6 | `libavcodec62-32bit`; `libavcodec58_134-32bit` |
 | Arch | `lib32-ffmpeg` from the AUR |
 
-**Where a piece begins and ends.** The console skips one WMA frame,
-2,048 stereo pairs or about 0.046 s at 44,100 Hz. For a piece of N frames
-it plays (N − 1) × 2,048 pairs. Some versions of libavcodec skip two frames
-by default. On Linux, Android and the Mac, [music_linux.c](../music_linux.c)
-asks for all frames with `+skip_manual` and skips the first one itself.
-When a frame can span two blocks, the library
-keeps the last frame until another block comes. The port sends an empty
-block at the end to get that frame. With `wmadmod.dll` the port takes
-what Windows gives. How much that decoder skips is unknown.
+**Where a piece begins and ends.** One WMA frame is 2,048 pairs,
+about 46 ms at 44,100 Hz. The console leaves out the first frame.
+If every sample of that frame is zero, it leaves out the second frame too.
+The game's pieces have that silent first frame. Keeping the second frame
+would delay the music by 46 ms at each start, including each turn of a loop.
+
+On Linux, Android and the Mac, [music_linux.c](../music_linux.c) asks
+libavcodec for all frames with `+skip_manual`. It counts decoded pairs
+across calls and checks both channels before rounding to 16 bits.
+When a frame can span compressed blocks, the library holds the last frame
+until another block comes. The port sends an empty block at the end to
+get that frame. [On Windows](../music_windows.c) the port takes what
+`wmadmod.dll` gives. How much that decoder skips is unknown.
 
 **Where the game switches menu music off.** The list of system link games,
 the lobby and the Xbox Live menu ask for silence. So does the campaign

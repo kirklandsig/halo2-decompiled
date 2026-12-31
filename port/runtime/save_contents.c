@@ -328,7 +328,7 @@ int port_save_is_bare(const char *folder)
 	return bare && !port_save_has_files(folder);
 }
 
-/* ---- a save that was being made ---- */
+/* ---- the age of a folder, and a save that was being made ---- */
 
 /* Returns how far the folder's last change is from now, in milliseconds.
    Its time may lie ahead of the PC's clock because a server has a clock
@@ -341,22 +341,11 @@ int64_t port_save_change_apart(const struct stat *status)
 	return apart < 0 ? -apart : apart;
 }
 
-/* The game creates an empty or zero-filled file before writing the save.
-   Hide an unfinished save once the folder's timestamp is at least 200 ms
-   from the current time. Until then another program may still be writing it.
-   Always allow a save that the game has or whose folder name differs from
-   the runtime's eight uppercase hex digits. Cleanup has a separate, much
-   longer delay (PORT_SAVE_BARE_SECONDS). */
-#define PORT_SAVE_MAKING_MS 200
-
+/* Even a brand new folder can be all a killed program left. */
 static int port_save_half_made(const char *folder)
 {
 	const char *own = strrchr(folder, '/') + 1;
-	struct stat status;
-	if (!port_save_folder_named(own) || port_save_known(own))
-		return 0;
-	return stat(folder, &status) == 0 && port_save_change_apart(&status) >= PORT_SAVE_MAKING_MS &&
-		!port_save_has_files(folder);
+	return port_save_folder_named(own) && !port_save_known(own) && !port_save_has_files(folder);
 }
 
 /* ---- the name ---- */

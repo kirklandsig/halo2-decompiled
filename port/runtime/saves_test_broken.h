@@ -42,9 +42,6 @@ static void strange_neighbors()
 			memset(g_back, 'a', sizeof(g_back));
 			make_console_file(entry.file, entry.bytes ? (const void *)entry.bytes : g_back, entry.size);
 		}
-		/* Wait until the runtime can rule out a save still being made by another program. */
-		if (entry.folder)
-			Sleep(PAST_MAKING_MS);
 		before = list();
 		bool good = XCreateSaveGame("u:\\", g_other_name, CREATE_NEW, 0, folder, sizeof(folder)) == ERROR_SUCCESS &&
 			list() == before + 1;
@@ -91,7 +88,7 @@ static void lost_names()
 
 /* Checks which saves are in the list while their profile may still be empty, and that the name of one that is not
    can be used again. size is the profile's length. picture is the suffix added to SaveImage.xbx.
-   made is the folder's timestamp, or zero for a save another program may still be writing. saves is the expected list
+   made is the folder's timestamp, or zero to leave it untouched. saves is the expected list
    size. */
 static void half_made_saves()
 {
@@ -102,7 +99,7 @@ static void half_made_saves()
 		{"the same with its picture still to be put in its place is none", 0, OLD_SAVE_TIME, 0, ".port-whole"},
 		{"the same in a folder whose time is ahead of the PC's clock is none", 0, FUTURE_SAVE_TIME, 0, ""},
 		{"the same with its file written is one", 5, OLD_SAVE_TIME, 1, ""},
-		{"a save another program is making now is one", 0, 0, 1, ""}};
+		{"a fresh empty profile is hidden too", 0, 0, 0, ""}};
 	for (const auto &one : half)
 	{
 		CreateDirectoryA("u:\\00000001", NULL);
@@ -114,26 +111,15 @@ static void half_made_saves()
 		port_host_path("u:\\00000001", host, sizeof(host));
 		if (one.made)
 			host_age(host, one.made);
-#else
-		if (one.made && !one.size)
-			Sleep(PAST_MAKING_MS); /* (Windows's C library sets no folder's time) */
 #endif
-		bool good = list() == one.saves && (!one.made || list() == one.saves);
-		for (int again = 0; !good && !one.made && again < 20; again++)
-		{
-			/* Refresh the folder's timestamp in case the test outlasts the wait for a new profile. */
-			CreateDirectoryA("u:\\00000001\\now", NULL);
-			RemoveDirectoryA("u:\\00000001\\now");
-			good = list() == one.saves;
-		}
+		bool good = list() == one.saves && list() == one.saves;
 		/* The name is free exactly when the old save is absent from the list. */
-		if (one.made)
-			good = good &&
-				(XCreateSaveGame("u:\\", g_other_name, CREATE_NEW, 0, folder, sizeof(folder)) == ERROR_SUCCESS)
-					== !one.saves &&
-				list() == 1;
+		good = good &&
+			(XCreateSaveGame("u:\\", g_other_name, CREATE_NEW, 0, folder, sizeof(folder)) == ERROR_SUCCESS)
+				== !one.saves &&
+			list() == 1;
 		XDeleteSaveGame("u:\\", g_other_name);
-		TEST_CHECK("XFindFirstSaveGame", one.what, good && (!one.made || list() == 0));
+		TEST_CHECK("XFindFirstSaveGame", one.what, good && list() == 0);
 		DeleteFileA("u:\\00000001\\SaveImage.xbx");
 		DeleteFileA("u:\\00000001\\SaveImage.xbx.port-whole");
 		DeleteFileA("u:\\00000001\\savename.port");
@@ -206,8 +192,6 @@ static void waiting_profile()
 #ifdef __ELF__
 	port_host_path("u:\\00000001", host, sizeof(host));
 	host_age(host, OLD_SAVE_TIME);
-#else
-	Sleep(PAST_MAKING_MS);
 #endif
 	g_scanned_until = seconds_now() + SCANNER_HOLD_SECONDS;
 	port_saves_start();

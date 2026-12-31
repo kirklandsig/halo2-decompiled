@@ -778,7 +778,9 @@ DWORD WINAPI port_SetFilePointer(HANDLE handle, LONG distance, LONG *distance_hi
 	if (!file)
 		return INVALID_SET_FILE_POINTER;
 	position = port_move(file, (off_t)offset, whence);
-	if (position < 0)
+	if (position < 0 && file->is_save_write)
+		port_write_fails(file);
+	else if (position < 0)
 		port_set_error(port_error_from_errno(errno, 1));
 	port_position_drop(handle, file);
 	if (position < 0)
@@ -956,18 +958,15 @@ static int port_path_to_change(const char *path, char *host_path)
 	return -1;
 }
 
-/* Deletes a file for the game. Returns FALSE with the last error set if that
-   fails. First try to remove any waiting replacements so the deleted save
-   does not return. Ignore errors from those attempts. Any replacements
-   removed stay gone even if deleting the save fails. */
+/* A failed delete leaves the last error set. Any waiting replacements
+   already removed stay gone. */
 PORT_EXPORT(DeleteFileA, "_DeleteFileA@4");
 BOOL WINAPI port_DeleteFileA(const char *path)
 {
 	char host_path[PORT_PATH_SIZE];
 	if (port_path_to_change(path, host_path) != 0)
 		return FALSE;
-	port_save_remove_waiting(host_path);
-	if (unlink(host_path) != 0)
+	if (port_unlink_file(host_path, port_path_drive(path)) != 0)
 	{
 		port_path_error(host_path, errno);
 		return FALSE;

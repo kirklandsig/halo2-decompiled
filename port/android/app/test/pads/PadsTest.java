@@ -15,7 +15,8 @@ import static io.github.kirklandsig.halo2port.ButtonChoice.*;
 
 // Stand in for the touch controls: whether they are on the screen, and nothing held.
 class Overlay {
-    boolean shown;
+    boolean shown, focused = true;
+    boolean hasWindowFocus() { return focused; }
 
     void enable(boolean on) {
         shown = on;

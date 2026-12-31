@@ -17,9 +17,8 @@ struct av_frame { uint8_t *data[8]; int linesize[8]; uint8_t **extended_data; in
 enum { format_s16 = 1, format_float = 3, format_s16_planar = 6, format_float_planar = 8 };
 /* Bytes of zero padding the library requires after the input data. */
 enum { buffer_padding = 64 };
-/* Skip one decoded WMA frame. The console's output for N frames starts at
-   pair 2,048 of the untrimmed sound and lasts (N - 1) * 2,048 pairs. */
-enum { lead_in_pairs = 2048 };
+/* One WMA frame at 44,100 Hz, regardless of how the library groups its output. */
+enum { frame_pairs = 2048 };
 /* In the fifth byte of the music's settings: a frame may begin in one block and end in the next. */
 enum { settings_options = 4, option_frames_cross_blocks = 2 };
 
@@ -129,7 +128,7 @@ struct decoder {
     struct av_packet *packet;
     struct av_frame *frame;
     unsigned channels, block, lead_in;
-    int holds_frame;
+    int checking_silence, holds_frame;
 };
 
 static void close_decoder(void *made)
@@ -144,8 +143,8 @@ static void close_decoder(void *made)
     free(d);
 }
 
-/* Ask for every frame with skip_manual. Some versions of libavcodec
-   would otherwise drop two frames, including the first one we need. */
+/* Some versions of libavcodec drop two frames by default.
+   Ask for all of them so we can inspect the first. */
 static void *open_decoder(const struct sound_music_form *form)
 {
     const struct av_codec *codec = library.find_decoder_by_name("wmav2");
@@ -160,7 +159,8 @@ static void *open_decoder(const struct sound_music_form *form)
         given->extradata_size = sizeof(form->settings);
         d->channels = form->channels;
         d->block = form->block;
-        d->lead_in = lead_in_pairs;
+        d->lead_in = frame_pairs;
+        d->checking_silence = 1;
         d->holds_frame = form->settings[settings_options] & option_frames_cross_blocks;
         d->context = library.alloc_context(codec);
         d->packet = library.packet_alloc();
@@ -184,16 +184,43 @@ static void *open_decoder(const struct sound_music_form *form)
     return d;
 }
 
-/* One channel's sample of a frame. */
-static int16_t sample(const struct av_frame *frame, unsigned channels, unsigned channel, unsigned i)
+/* Keep each sample in the library's units so a small nonzero float
+   still counts when we test for silence. */
+static double decoded_sample(const struct av_frame *frame, unsigned channels, unsigned channel, unsigned i)
 {
     switch (frame->format) {
     case format_s16: return ((const int16_t *)frame->data[0])[channels * i + channel];
     case format_s16_planar: return ((const int16_t *)frame->data[channel])[i];
-    case format_float: return sound_music_sample(((const float *)frame->data[0])[channels * i + channel]);
-    case format_float_planar: return sound_music_sample(((const float *)frame->data[channel])[i]);
+    case format_float: return ((const float *)frame->data[0])[channels * i + channel];
+    case format_float_planar: return ((const float *)frame->data[channel])[i];
     }
     return 0;
+}
+
+static int16_t sample(const struct av_frame *frame, unsigned channels, unsigned channel, unsigned i)
+{
+    double value = decoded_sample(frame, channels, channel, i);
+    if (frame->format == format_float || frame->format == format_float_planar)
+        return sound_music_sample(value);
+    return (int16_t)value;
+}
+
+/* Always skip the first 2,048 pairs. Only if every sample was zero
+   skip another 2,048. A library call can straddle either boundary. */
+static unsigned skip_lead_in(struct decoder *d, unsigned samples)
+{
+    unsigned skip = samples < d->lead_in ? samples : d->lead_in;
+    for (unsigned i = 0; d->checking_silence && i < skip; ++i)
+        for (unsigned ch = 0; ch < d->channels; ++ch)
+            if (decoded_sample(d->frame, d->channels, ch, i) != 0)
+                d->checking_silence = 0;
+    if (d->checking_silence && skip == d->lead_in) {
+        d->checking_silence = 0;
+        d->lead_in += frame_pairs;
+        skip = samples < d->lead_in ? samples : d->lead_in;
+    }
+    d->lead_in -= skip;
+    return skip;
 }
 
 /* Fills the library's packet with a block of COUNT bytes. If BYTES is NULL, the header signals one
@@ -217,7 +244,7 @@ static int fill_packet(struct decoder *d, const uint8_t *bytes, unsigned count)
 static int append_frame(struct decoder *d, struct sound_music_pairs *sound)
 {
     unsigned samples = d->frame->nb_samples > 0 ? (unsigned)d->frame->nb_samples : 0;
-    unsigned left_out = samples < d->lead_in ? samples : d->lead_in;
+    unsigned left_out = skip_lead_in(d, samples);
     int16_t (*room)[2] = sound_music_room(sound, samples - left_out);
     if (!room)
         return 0;
@@ -225,7 +252,6 @@ static int append_frame(struct decoder *d, struct sound_music_pairs *sound)
         (*room)[0] = sample(d->frame, d->channels, 0, i);
         (*room)[1] = d->channels == 2 ? sample(d->frame, d->channels, 1, i) : (*room)[0];
     }
-    d->lead_in -= left_out;
     sound->count += samples - left_out;
     return 1;
 }

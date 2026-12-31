@@ -32,6 +32,18 @@ names of untested ones. The Windows summaries are under `build/port/runtime/wind
 
 `log_words_faults` in `test.py` checks the log text used by `windows/log_words.h`, `linux/check-pc.sh` and `linux/play.sh`.
 
+## Interrupting a save
+
+Run `python3 -B port/runtime/save_order_test.py` on 64-bit Linux. The test builds
+[`linux/saves_test_calls.c`](../linux/saves_test_calls.c) and runs the runtime on a temporary drive.
+It tries every order of two campaign writes and one delete, skipping states already seen.
+At each disk change [`power_cut.py`](../power_cut.py) supplies the possible contents after a cut.
+The test lists the profile, checks the recovered campaign and tries another save.
+
+[`LEFT`](../save_order_test.py) gives the shortest orders that still fail and explains the letters.
+Any new failure or change to those orders fails the test, including a failure that goes away.
+See [what can survive an interruption](saves.md#how-the-port-protects-a-save).
+
 ## Testing a setting
 
 After [adding a setting](../README.md#adding-a-player-setting), add a `Case` to `cases()` in

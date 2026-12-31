@@ -5,46 +5,34 @@
 #include "routing.h"
 #include "lanes.h"
 
-/* Changes from straight ahead, in dB, at intervals of 30 degrees.
-   Each row gives the low, middle and high bands at the near ear and
-   the far ear, then the extra travel time around the head in samples. */
-struct direction {
-    int near[3], far[3], delay;
-};
-static const struct direction measured[] = {
-    {{ 0,  0,  0}, {0, 0,  0},  0},
-    {{ 0,  2,  3}, {5, 3, -3}, 12},
-    {{ 0,  2,  3}, {8, 1, -8}, 22},
-    {{-4, -1,  4}, {6, 5, -8}, 30},
-    {{-1,  2,  6}, {7, 1, -8}, 22},
-    {{ 6,  7,  2}, {5, 3, -4}, 13},
-    {{ 5,  5, -3}, {5, 5, -3},  0}
-};
-
-static double band(int a, int b, double part)
-{
-    return pow(10, (a + (b - a) * part) / 20);
-}
-
-/* The filter adds six weighted samples. DIRECT weights the current
-   sample, EARLY the ones 2 and 4 samples back, MIDDLE the one 6 back
-   and LATE the ones 9 and 12 back. */
+/* Four weights for the groups of taps in filtered. Fitted to the
+   measured power in three bands relative to an unplaced sound, including
+   the angles between rows (docs/mixing.md). Interpolating the weights
+   keeps that fit out of the mixer. The last column is the far ear's
+   extra travel time in samples. */
 struct weights { double direct, early, middle, late; };
+struct direction {
+    struct weights near, far;
+    int delay;
+};
+static const struct direction directions[] = {
+    /*                  near ear                                      far ear                     delay */
+    {{ 0.717220,  0.018135,  0.056768, -0.011093}, { 0.717220,  0.018135,  0.056768, -0.011093},  0},
+    {{ 0.901186, -0.004594,  0.000093,  0.003815}, { 0.560450,  0.183995,  0.113428,  0.040265}, 12},
+    {{ 1.009460, -0.009030, -0.027690, -0.001643}, { 0.399593,  0.196973,  0.162344,  0.153465}, 22},
+    {{ 0.934770, -0.109593, -0.004852,  0.012983}, { 0.247208,  0.217489,  0.230801,  0.013081}, 30},
+    {{ 1.193554, -0.094332, -0.012197, -0.002786}, { 0.431971,  0.154008,  0.173901,  0.155663}, 22},
+    {{ 0.776671,  0.297316,  0.066734, -0.045707}, { 0.485288,  0.247926,  0.097372,  0.032352}, 13},
+    {{ 0.493507,  0.287324,  0.119597, -0.016019}, { 0.493507,  0.287324,  0.119597, -0.016019},  0},
+};
 
-/* Computes four weights for one ear at fraction PART from row A to B.
-   The constants fit the mean power in each band. Equal gains leave only
-   the current sample, scaled by that gain. A gain of 1 gives an exact
-   copy. The absolute and squared terms let boosts and cuts to the highs
-   have different slopes. */
-static struct weights shape(const int a[3], const int b[3], double part)
+static struct weights interpolate(struct weights a, struct weights b, double part)
 {
-    double low = band(a[0], b[0], part), mid = band(a[1], b[1], part), high = band(a[2], b[2], part);
-    double bass = low - mid, tilt = mid - high, bend = tilt * tilt;
     return (struct weights){
-        .direct = high + 0.41 * tilt - 0.10 * bass - 0.07 * fabs(tilt) - 0.11 * bend,
-        .early = (0.93 * tilt + 0.20 * bass - 0.06 * fabs(tilt) - 0.04 * bend) / 2,
-        .middle = -0.04 * tilt + 0.21 * bass + 0.14 * fabs(tilt) + 0.06 * bend,
-        .late = (-0.29 * tilt + 0.71 * bass + 0.01 * fabs(tilt) + 0.03 * bend) / 2
+        a.direct + (b.direct - a.direct) * part,
+        a.early + (b.early - a.early) * part,
+        a.middle + (b.middle - a.middle) * part,
+        a.late + (b.late - a.late) * part
     };
 }
 
@@ -54,10 +42,10 @@ static struct weights shape(const int a[3], const int b[3], double part)
 static struct ear_settings settings(int angle)
 {
     unsigned step = angle < 0 ? -angle : angle;
-    const struct direction *a = &measured[step / 10], *b = step == ear_half_turn ? a : a + 1;
+    const struct direction *a = &directions[step / 10], *b = step == ear_half_turn ? a : a + 1;
     double part = (step % 10) / 10.0;
     int delay = (a->delay * (10 - step % 10) + b->delay * (step % 10) + 5) / 10;
-    struct weights near = shape(a->near, b->near, part), far = shape(a->far, b->far, part);
+    struct weights near = interpolate(a->near, b->near, part), far = interpolate(a->far, b->far, part);
     struct weights left = angle < 0 ? near : far, right = angle < 0 ? far : near;
     return (struct ear_settings){
         .delay = {angle < 0 ? 0 : delay, angle < 0 ? delay : 0},
@@ -92,7 +80,9 @@ static inline lanes read_pair(const struct sound_pair *in, int left, int right)
 
 static inline lanes filtered(const lanes *p, lanes direct, lanes early, lanes middle, lanes late)
 {
-    return direct * p[0] + early * (p[-2] + p[-4]) + middle * p[-6] + late * (p[-9] + p[-12]);
+    return direct * p[0] + early * (p[-1] + p[-2] + p[-3]) +
+           middle * (p[-4] + p[-5] + p[-6] + p[-7] + p[-8]) +
+           late * (p[-10] + p[-12] + p[-14] + p[-16] + p[-18]);
 }
 
 int sound_ear_filter(struct sound_ears *ears, int angle, int starting,
@@ -109,16 +99,6 @@ int sound_ear_filter(struct sound_ears *ears, int angle, int starting,
     if (starting || moved) {
         ears->angle = angle;
         ears->to = settings(angle);
-    }
-
-    /* Straight ahead is an exact copy. Keep enough history for a move
-       in the next block, even though the filter itself has no tail. */
-    if (!angle && ears->done == sound_block_frames && frames >= ear_delay) {
-        memcpy(out, in, frames * sizeof(*out));
-        memcpy(ears->input, in + frames - ear_delay, sizeof(ears->input));
-        memcpy(ears->delayed, in + frames - ear_history, sizeof(ears->delayed));
-        ears->tail = 0;
-        return moved;
     }
 
     /* Keep the history next to this block so neither loop wraps.

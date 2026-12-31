@@ -302,8 +302,6 @@ static void two_starts(const s_state &state, const char *path, int way, char *te
 		for (int i = 1; i <= 2; i++)
 			if (port_host_path(i == 1 ? g_one.folder : g_two.folder, host, sizeof(host)) == 0)
 				host_age(host, OLD_SAVE_TIME);
-#else
-		Sleep(PAST_MAKING_MS); /* (Windows's C library sets no folder's time) */
 #endif
 	}
 	out_of_reach(path, way);

@@ -338,7 +338,7 @@ final class Pads implements InputManager.InputDeviceListener {
             Vibrator motor = devices[i].getVibrator();
             if (!motor.hasVibrator())
                 continue;
-            int force = Bridge.rumble(i);
+            int force = playing && overlay.hasWindowFocus() ? Bridge.rumble(i) : 0;
             // A 100 ms pulse spans two polls. Map 65535 to Android's 255
             // and send one stop when the game releases the motor.
             if (force != 0)

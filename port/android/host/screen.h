@@ -70,6 +70,8 @@ port_driver_answers port_android_screen_driver;
 /* Shows a frame in the window with Vulkan. Returns what port_show returns, or
    -1 if the driver is late and the surface must stay open. */
 int port_surface_present(struct ANativeWindow *window, const struct port_frame *frame);
+/* A replacement or removal is pending. Stop sending work to the old window. */
+int port_surface_replaced(void);
 /* Under the screen lock, get the borrowed device's lock or NULL for an upload or no device. */
 pthread_mutex_t *port_surface_renderer(void);
 /* Wait up to the given number of milliseconds for the uploads or, on a

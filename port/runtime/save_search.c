@@ -66,8 +66,7 @@ static int port_save_fill(const char *root, const char *host_root, const char *n
 	there = port_is_there(stat(folder, &status));
 	if (!there || (there > 0 && !S_ISDIR(status.st_mode)))
 		return 0;
-	/* Check the name before recovery. Moving a file into place updates the
-	   folder's timestamp and could make an abandoned save look active. */
+	/* Skip missing names and unfinished saves before recovering files. */
 	named = port_save_name(folder, data->szSaveGameName, PORT_SAVE_NAME_LENGTH);
 	if (named < 0)
 		port_save_say(folder, "is not in the game's list, since its name cannot be read now. The save itself stays as it is. The "

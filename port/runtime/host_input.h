@@ -120,6 +120,9 @@ void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *befo
 void PORT_HOST_CALL port_gamepad_beside(int port, unsigned short buttons, const unsigned char analog[8],
 	short left_x, short left_y, short right_x, short right_y);
 int PORT_HOST_CALL port_gamepad_beside_there(int port);
+/* On loss of focus, clear held and queued keyboard and mouse input.
+   Leave any gamepad sharing the port alone. */
+void PORT_HOST_CALL port_gamepad_release_keys(int port);
 /* Suspend gamepad input and rumble on the selected ports while another
    program is in front of the game window and receives the player's input.
    Each bit selects one port, with port 0 in the lowest bit.

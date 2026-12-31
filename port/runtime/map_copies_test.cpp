@@ -564,20 +564,26 @@ static int waited_for(DWORD (WINAPI *work)(void *), HANDLE file, bool *whole)
 }
 
 /* Returns true if kind gets the most recorded wait time on any attempt.
-   The last attempt sets *whole as described in waited_for.
-   Try up to ten times because a busy PC can delay either thread.
+   Sets *whole if that attempt was also counted as described in waited_for.
+   Try up to ten times because a busy PC can delay either thread. A wait
+   that is really counted twice or in part fails every time.
    Finish any earlier flush before each attempt so the next write
    can start a flush of its own to wait for. */
 static bool waited_for_kind(DWORD (WINAPI *work)(void *), HANDLE file, int kind, bool *whole)
 {
+	bool right_kind = false;
 	for (int i = 0; i < 10; i++)
 	{
 		if (file)
 			FlushFileBuffers(file);
-		if (waited_for(work, file, whole) == kind)
+		if (waited_for(work, file, whole) != kind)
+			continue;
+		right_kind = true;
+		if (*whole)
 			return true;
 	}
-	return false;
+	*whole = false;
+	return right_kind;
 }
 
 static void game_waits()

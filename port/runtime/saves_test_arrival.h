@@ -61,24 +61,7 @@ static void file_arrives(const s_namesake &copy, int file, const char *way, bool
 	}
 }
 
-/* Sets the folder's time far back, as if nothing had come for long. When the folder's timestamp differs from
-   the current time by at least 200 ms, a search hides a save with no player data if its folder has eight
-   uppercase hex digits for a name and the game
-   does not already know it (port_save_half_made, save_contents.c). On Windows this does nothing, since the C
-   library there sets no folder's time. LOOK_LATE is the same as LOOK_NOW. */
-static void nothing_came_for_long(const s_namesake &copy)
-{
-#ifdef __ELF__
-	char host[1100];
-	port_host_path(copy.folder, host, sizeof(host));
-	host_age(host, OLD_SAVE_TIME);
-#else
-	(void)copy;
-#endif
-}
-
-/* when the game looks at the saves on the way: in a search right after a step or long after it, or as it starts */
-enum e_look { LOOK_NOW, LOOK_LATE, LOOK_AT_START, LOOKS };
+enum e_look { LOOK_NOW, LOOK_AT_START, LOOKS };
 
 /* Puts a copy beside the player's own save step by step, and has the game look once, after STEP.
    Return true if both saves keep the change that the game makes in each once the copy is there, and both have their
@@ -103,8 +86,6 @@ static bool arrives(const s_namesake &own, const s_namesake &copy, const char *w
 		file_arrives(copy, file, way, whole[file]);
 		if (i != step)
 			continue;
-		if (look == LOOK_LATE)
-			nothing_came_for_long(copy);
 		if (look == LOOK_AT_START)
 		{
 			if (whole[FILE_NAME] && whole[FILE_OWN])
@@ -144,7 +125,7 @@ static void arrival(int number)
 		{FILE_OWN, FILE_NAME, FILE_CAMPAIGN}, {FILE_OWN, FILE_CAMPAIGN, FILE_NAME}, {FILE_CAMPAIGN, FILE_NAME, FILE_OWN},
 		{FILE_CAMPAIGN, FILE_OWN, FILE_NAME}};
 	static const char *const files[SAVE_FILES] = {"name", "profile", "campaign"};
-	static const char *const looks[LOOKS] = {"a search after", "a search long after", "a start after"};
+	static const char *const looks[LOOKS] = {"a search after", "a start after"};
 	const s_arrival &one = g_arrivals[number % ARRIVALS];
 	const char *const way = g_names_until_whole[number / ARRIVALS];
 	int tried = 0, wrong = 0;

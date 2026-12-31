@@ -120,21 +120,22 @@ static int port_file_copy(int from, int to)
 }
 
 /* Tries to flush the file's name to disk after its last rename. Linux
-   flushes the folder. Windows flushes the file. Ignore failures. */
+   flushes the folder. Windows flushes the file. Report a full disk. */
 #ifndef _WIN32
-static void port_name_flush(const char *host_path)
+static void port_name_flush(const char *host_path, char drive)
 {
 	char folder[PORT_PATH_SIZE];
 	port_save_parent(host_path, folder, sizeof(folder));
-	port_save_folder_flush(folder);
+	port_save_flush_names(folder, drive);
 }
 #else
-static void port_name_flush(const char *host_path)
+static void port_name_flush(const char *host_path, char drive)
 {
 	const int file = open(host_path, O_WRONLY | O_CLOEXEC);
 	if (file >= 0)
 	{
-		fsync(file);
+		if (fsync(file) != 0 && errno == ENOSPC)
+			port_drive_fault(drive, errno, PORT_DRIVE_WRITE);
 		close(file);
 	}
 }
@@ -160,13 +161,13 @@ int port_rename_until(const char *from, const char *to, int64_t until)
    game's. It tries to rename the file until the given time. If that fails it
    copies the bytes over the game's file and then removes the whole one.
    Returns 0, or errno's number, and then the whole one is still there. */
-static int port_whole_in_place(const char *whole, const char *host_path, int64_t until)
+static int port_whole_in_place(const char *whole, const char *host_path, char drive, int64_t until)
 {
 	struct stat status;
 	int from, to, e = port_rename_until(whole, host_path, until);
 	if (!e)
 	{
-		port_name_flush(host_path);
+		port_name_flush(host_path, drive);
 		return 0;
 	}
 	/* no whole file any more: another thread, or another copy of the game,
@@ -176,7 +177,7 @@ static int port_whole_in_place(const char *whole, const char *host_path, int64_t
 	/* The whole one must be found under its name after a power cut in the
 	   middle of what follows. Without this flush a disk may keep the new
 	   bytes here and not yet the name there. */
-	port_name_flush(whole);
+	port_name_flush(whole, drive);
 	from = open(whole, O_RDONLY | O_CLOEXEC);
 	to = from < 0 ? -1 : open(host_path, O_WRONLY | O_CREAT | O_CLOEXEC, 0666);
 	if (to >= 0)
@@ -202,12 +203,12 @@ static int port_whole_in_place(const char *whole, const char *host_path, int64_t
    side file to .port-whole. If another program blocks that rename, try
    the replacement directly. Set *named to 1 if the first rename succeeds
    and 0 otherwise. Return 0 on success or an error number on failure. */
-static int port_side_in_place(const char *side, const char *host_path, int64_t until, int *named)
+static int port_side_in_place(const char *side, const char *host_path, char drive, int64_t until, int *named)
 {
 	char whole[PORT_SAVE_PATH_SIZE];
 	port_whole_name(host_path, whole, sizeof(whole));
 	*named = port_rename_until(side, whole, until) == 0;
-	return port_whole_in_place(*named ? whole : side, host_path, until);
+	return port_whole_in_place(*named ? whole : side, host_path, drive, until);
 }
 
 /* ---- the saves being written ---- */
@@ -316,7 +317,7 @@ static int port_new_is_last(const char *path_of_new_file, const char *host_path,
    if the replacement still waits, as when another program holds a file
    open. Return -1 if we cannot tell whether to replace the game's file.
    The .port-whole path is in newest then too. */
-static int port_file_settle(const char *host_path, char *newest, size_t size)
+static int port_file_settle(const char *host_path, char drive, char *newest, size_t size)
 {
 	struct stat status;
 	int last;
@@ -324,7 +325,7 @@ static int port_file_settle(const char *host_path, char *newest, size_t size)
 	last = port_is_there(lstat(newest, &status));
 	if (last > 0)
 		last = port_new_is_last(newest, host_path, 1);
-	if (last > 0 && port_whole_in_place(newest, host_path, 0) == 0)
+	if (last > 0 && port_whole_in_place(newest, host_path, drive, 0) == 0)
 		last = 0;
 	if (!last)
 		snprintf(newest, size, "%s", host_path);
@@ -336,7 +337,7 @@ static int port_file_settle(const char *host_path, char *newest, size_t size)
    Claim the name as a writer does. Even our own side file may be ready
    now if a scanner held it past close. Return -1 while it still waits,
    otherwise 0. */
-static int port_side_settle(const char *side, const char *host_path)
+static int port_side_settle(const char *side, const char *host_path, char drive)
 {
 	char path[PORT_SAVE_PATH_SIZE];
 	struct port_file claim = {0};
@@ -348,8 +349,14 @@ static int port_side_settle(const char *side, const char *host_path)
 	port_whole_name(host_path, path, sizeof(path));
 	if (last > 0 && port_is_there(lstat(path, &status)) != 0)
 		last = port_new_is_last(side, path, 0);
-	if (last > 0 && port_side_in_place(side, host_path, 0, &named) == 0)
-		last = 0;
+	/* A killed writer may have signed the file without flushing it. */
+	if (last > 0)
+	{
+		const int fd = port_open_own(side, O_RDWR | O_CLOEXEC);
+		const int error = fd < 0 ? errno : port_file_flush(fd);
+		if (fd >= 0 && close(fd) == 0 && !error && port_side_in_place(side, host_path, drive, 0, &named) == 0)
+			last = 0;
+	}
 	port_side_forget(&claim);
 	if (!last)
 		return 0;
@@ -381,7 +388,7 @@ int port_save_settle(const char *folder)
 		const char *side = strstr(name, PORT_SAVE_SIDE);
 		if (side && snprintf(path, sizeof(path), "%s/%.*s", folder, (int)(side - name), name) < (int)sizeof(path) &&
 			snprintf(side_path, sizeof(side_path), "%s/%s", folder, name) < (int)sizeof(side_path) &&
-			port_side_settle(side_path, path) != 0)
+			port_side_settle(side_path, path, 'u') != 0)
 			result = -1;
 	}
 	for (name = names; *name; name = port_next_name(name))
@@ -390,7 +397,7 @@ int port_save_settle(const char *folder)
 		if (length <= end || strcmp(name + length - end, PORT_SAVE_WHOLE) != 0 ||
 			snprintf(path, sizeof(path), "%s/%.*s", folder, (int)(length - end), name) >= (int)sizeof(path))
 			continue;
-		if (port_file_settle(path, newest, sizeof(newest)) != 0)
+		if (port_file_settle(path, 'u', newest, sizeof(newest)) != 0)
 			result = -1;
 	}
 	free(names);
@@ -579,11 +586,11 @@ static int port_side_open(struct port_file *file, const char *host_path, const c
    PORT_SAVE_TURNS attempts while the file still has its numbered name.
    Once it is named .port-whole, the game can read the new save even if
    the final replacement fails. */
-static int port_side_commit(const char *side, const char *host_path)
+static int port_side_commit(const char *side, const char *host_path, char drive)
 {
 	int e, named, turn = 0;
 	do
-		e = port_side_in_place(side, host_path, port_monotonic_ms() + PORT_SAVE_HELD_MS, &named);
+		e = port_side_in_place(side, host_path, drive, port_monotonic_ms() + PORT_SAVE_HELD_MS, &named);
 	while (e && !named && ++turn < PORT_SAVE_TURNS);
 	return e;
 }
@@ -635,8 +642,8 @@ int port_save_open(struct port_file *file, const char *host_path, int open_flags
 	struct stat status;
 	int descriptor = -1, whole_status, side_pending;
 	port_side_name(host_path, side, sizeof(side));
-	side_pending = port_is_there(lstat(side, &status)) != 0 && port_side_settle(side, host_path) != 0;
-	whole_status = port_file_settle(host_path, newest, PORT_SAVE_PATH_SIZE);
+	side_pending = port_is_there(lstat(side, &status)) != 0 && port_side_settle(side, host_path, file->drive) != 0;
+	whole_status = port_file_settle(host_path, file->drive, newest, PORT_SAVE_PATH_SIZE);
 	file->is_save_write = write_only;
 	if (write_only && !file->delete_path && (file->save_target = strdup(host_path)) != NULL)
 	{
@@ -655,19 +662,26 @@ int port_save_open(struct port_file *file, const char *host_path, int open_flags
 	return descriptor;
 }
 
-/* Removes what waits beside a file of a save that is to be deleted: its
-   .port-whole file and this program's side file. Otherwise the deleted save
-   would return. */
-void port_save_remove_waiting(const char *host_path)
+/* Deletes a file for the game. If it belongs to a save, what waits beside
+   it goes first: its .port-whole file and this program's side file, or the
+   deleted save would return. Stops at the first that cannot be removed.
+   Flushes the folder of a save. Returns 0, or -1 with errno set. */
+int port_unlink_file(const char *host_path, char drive)
 {
-	if (port_file_of_save(host_path))
-	{
-		char waiting[PORT_SAVE_PATH_SIZE];
-		port_whole_name(host_path, waiting, sizeof(waiting));
-		unlink(waiting);
-		port_side_name(host_path, waiting, sizeof(waiting));
-		unlink(waiting);
-	}
+	char waiting[PORT_SAVE_PATH_SIZE];
+	if (!port_file_of_save(host_path))
+		return unlink(host_path);
+	port_whole_name(host_path, waiting, sizeof(waiting));
+	if (unlink(waiting) != 0 && errno != ENOENT)
+		return -1;
+	port_side_name(host_path, waiting, sizeof(waiting));
+	if (unlink(waiting) != 0 && errno != ENOENT)
+		return -1;
+	if (unlink(host_path) != 0)
+		return -1;
+	port_save_parent(host_path, waiting, sizeof(waiting));
+	port_save_flush_names(waiting, drive);
+	return 0;
 }
 
 /* Puts the side file of a save, flushed and closed, in the place of the game's
@@ -682,7 +696,7 @@ int port_side_finish(struct port_file *file, int error)
 	if (error || file->failed)
 		unlink(side);
 	else
-		error = port_side_commit(side, file->side_target);
+		error = port_side_commit(side, file->side_target, file->drive);
 	return error;
 }
 
