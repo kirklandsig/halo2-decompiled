@@ -93,10 +93,14 @@ CC0 1.0, and copies of those versions stay under CC0.
 - Nothing in this repository grants any licence to Halo 2's game content,
   code, trademarks or other proprietary material. Those remain the property
   of their respective owners.
-- The licence includes one additional permission under section 7 of the GPL,
+- The licence includes an additional permission under section 7 of the GPL,
   for linking or combining with the libraries of the Microsoft Xbox
   Development Kit. Its text is in the README's
   [Additional permission for the Xbox Development Kit](README.md#additional-permission-for-the-xbox-development-kit).
+- A second one covers the libraries of other platforms' development kits, for
+  the work of the contributors who grant it. The README has its text and says
+  who they are:
+  [Additional permission for other development kits](README.md#additional-permission-for-other-development-kits).
 - The project [removed the data from halo-symbol-atlas](PROVENANCE.md#known-issues-under-review)
   that it had used under CC BY 4.0.
 

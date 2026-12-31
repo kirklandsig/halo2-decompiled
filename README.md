@@ -60,6 +60,23 @@ of its original source files. **Read [LEGAL.md](LEGAL.md)** for the project's
 scope, what it does not contain, and its rules for contributions, and
 [PROVENANCE.md](PROVENANCE.md) for where its information comes from.
 
+## Port it anywhere
+
+**Take this code to any console, phone or computer. You don't need to ask us.**
+The [license](#license) lets everybody use, change, port and share it. In return
+it asks you to:
+
+- keep the copyright and license notices
+- share the source of what you pass on, under the same license
+
+The game's own files are not ours to give, so leave them out. Players bring their
+own copy.
+
+Does your platform need its maker's development kit?
+[A permission of its own](#additional-permission-for-other-development-kits) is
+there so that you may share such a build, too. Tell us about your port if you
+like, and we name it in the list below.
+
 ## Projects that build on it
 
 This project was meant to be a foundation: to build on, to look things up in, or
@@ -874,3 +891,34 @@ resulting work.
 
 This permission covers only those libraries. The project's own code stays
 under the GPL.
+
+### Additional permission for other development kits
+
+A port to another platform, such as the Xbox 360, can need the libraries of that
+platform's own kit. As a second additional permission under section 7 of the GPL:
+
+If you modify this program, or any covered work, by linking or combining it
+with the libraries of a platform's software development kit (or modified
+versions of those libraries), containing parts covered by the terms of their
+licenses, the licensors who grant this permission give you additional
+permission to convey the resulting work.
+
+A platform is any game console, phone, computer or operating system. Its
+software development kit is the one that its maker provides for writing programs
+for it.
+
+This permission covers only those libraries. The project's own code stays
+under the GPL. It gives you no rights in anybody's development kit.
+
+These licensors grant it:
+
+- [kirklandsig](https://github.com/kirklandsig), for all of their own work here
+- everybody whose contribution is merged after 31 December 2026
+  ([CONTRIBUTING.md](CONTRIBUTING.md#licence))
+- the contributors who agree to it in
+  [#2591](https://github.com/kirklandsig/halo2-decompiled/issues/2591), for all
+  of their contributions
+
+What was merged before the change to the GPL on 27 October 2026 is CC0 and needs
+no permission. The contributions of everybody else have the permission for the Xbox Development Kit
+alone, until their authors agree.
