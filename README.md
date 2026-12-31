@@ -917,7 +917,8 @@ These licensors grant it:
   ([CONTRIBUTING.md](CONTRIBUTING.md#licence))
 - the contributors who agree to it in
   [#2591](https://github.com/kirklandsig/halo2-decompiled/issues/2591), for all
-  of their contributions
+  of their contributions. So far:
+  - [ultragi-st](https://github.com/ultragi-st)
 
 What was merged before the change to the GPL on 27 October 2026 is CC0 and needs
 no permission. The contributions of everybody else have the permission for the Xbox Development Kit
