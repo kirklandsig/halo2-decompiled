@@ -46,12 +46,12 @@ The `host_*.h` headers below use plain C types so both host code and game object
 | | `port_host_saves_rest()` | milliseconds since the last operation counted as a save. Returns 0 during one and -1 before the first |
 | `disc_files.h` | `port_disc_open`, `_read`, `_close`; `port_disc_look`; `port_disc_folder_open`, `_next`, `_close`; `port_disc_in_image`, `port_app_disc_close` (app) | the files of drive `d:` by their host paths, in a folder or in [the image of the disc](files.md#the-disc-drive-as-a-folder-or-an-image). For host code alone: these calls have no calling convention marked |
 | `host_input.h` | `port_gamepad_connect`, `_disconnect`, `_claim`, `_set_state`, `_rumble` | an input backend: a gamepad in one of the game's four ports, its state in the game's terms, the rumble the game asked for. A claim never gives a port that a script owns |
-| | `port_gamepad_backend_calls(before_read, send_rumble)` | a call before each read of a port, so the game reads the device as it is then, and one that sends the motor speeds |
+| | `port_gamepad_backend_calls(before_read, send_rumble)` | a call before each read and when polling all ports to choose player one, and one to send motor speeds (on Windows only at exit) |
 | | `port_gamepad_port_calls(port, before_read)` | a call before the reads of one port alone, for a source that lives beside a backend, such as the window's keyboard |
 | | `port_gamepad_beside(...)`, `port_gamepad_state_read(port)` | a keyboard that plays in a gamepad's port beside it; whether the game has read the port's newest state |
 | | `port_gamepad_release_keys(port)` | clear held and queued keyboard and mouse input when the window loses focus, leaving any gamepad on that port alone |
 | | `port_gamepad_away(ports)` | suspend non-scripted gamepad input and rumble on the selected ports while another program is in front; a `port_gamepad_beside` keyboard handles focus itself. The game sees connected pads with nothing held |
-| | `port_gamepad_device(port)` | the port's gamepad is a real one, read as the console reads its own ([A quick tap between two reads](gamepads.md#a-quick-tap-between-two-reads)) |
+| | `port_gamepad_device(port)` | mark the port's gamepad as a real one, read as the console reads its own ([A quick tap between two reads](gamepads.md#a-quick-tap-between-two-reads)) |
 | | `port_gamepad_lend(...)` | the state of a keyboard with a port of its own, which a fourth gamepad comes into |
 | | `port_gamepad_beside_there(port)` | whether a keyboard plays beside the port's gamepad now |
 | | `port_gamepad_film(shown)`, `port_gamepad_forgotten()` | a film starts or ends, and its start clears the waiting presses; how often the runtime has cleared them |
@@ -60,7 +60,7 @@ The `host_*.h` headers below use plain C types so both host code and game object
 | | `port_gamepad_stop_rumble()` | set all requested motor speeds to zero. The runtime calls it at `exit` |
 | | `port_evdev_attach(fd)` | Linux: hands the backend an open stream of input events |
 | | `port_windows_gamepad_library()`, `port_windows_gamepads_motors_off()` | Windows: the library that was loaded; the motors off for a crash, which waits only briefly for a lock that the crashed thread may hold |
-| | `port_gamepad_script_check(path)`, `port_gamepad_script_port()` | a script's number of steps, or -1; the port the scripted gamepad has, or -1 |
+| | `port_gamepad_script_check(path)`, `port_gamepad_script_port()` | a script's number of steps, or -1; before startup, 0 if the script file opens. After startup, 0 if it was read, even if the pad is unplugged. Otherwise -1 |
 | `host_memory.h` | `port_host_map_twin`, `port_host_unmap_twin` | [One block at two addresses](memory.md#one-block-at-two-addresses-the-graphics-memory) |
 | | `port_host_places`, `port_host_places_again`, `port_host_place_holder` | [The fixed places](memory.md#the-fixed-places): the list, how often the program started again and why, what sits in a range |
 | | `port_host_physical_protect_call(call)` | a call when part of the game's physical memory has a new user, so host code can drop its copies of what was there. On the game's thread, with no lock held |
@@ -107,7 +107,8 @@ files, saved games and map packs share the table, because the game closes files 
 - **Performance counter** and timed waits use a steady nanosecond clock. The game reads the [processor
   counter](../../compat/docs/c_library.md#the-processors-time-stamp-counter) at the console's rate.
 - **Threads** get 1 MB of stack at least, and their priority from the host.
-- **Errors the game never compares:** bit 29 set, with the host's `errno` in the low bits.
+- **Errors the game never compares:** bit 29 set, with the host's `errno` or a fixed number in the low bits.
+  Too many semaphore posts give 75 in the low bits on both systems.
 - **File sharing modes** are not enforced. A file's attributes are a folder's or a normal file's; setting them changes
   nothing.
 - **File times:** units of 100 ns from 1601-01-01 UTC, cut and never rounded up, the same on both systems: the game

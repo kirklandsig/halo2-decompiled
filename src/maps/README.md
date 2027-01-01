@@ -25,10 +25,11 @@ Changing sections takes a separate request.
    [memory budget](../memory/README.md#how-it-works).
 3. **Loading.** [`main_load_from_options`](map_resource_startup.cpp) waits for the copy if it has to, with a loading screen or a movie.
    [`cache_files_load_map`](map_tags_and_load_progress.cpp) reads the tags and sets `g_tag_instances`, the table of all tags.
-   It sets `g_scenario` and `g_globals_tag` only if the index names a scenario.
+   It sets `g_scenario` and `g_globals_tag` if the scenario index is not `NONE`.
    Textures, sounds and other large data stay on the disk until a cache asks for them.
 4. **The start.** [`main_start_loaded_map`](main_map_transitions.cpp) starts the subsystems, places objects and lights,
-   adds player records and loads the starting section. It then spawns squads unless this machine is a distributed client.
+   adds player records and loads the starting section. In campaign and multiplayer games it then spawns squads
+   unless this machine is a distributed client.
    If the map does not load or start, the game tries the menu once. If that fails too, no map is loaded.
 
 ### Loading as you walk
@@ -45,7 +46,8 @@ It only checks whether sounds are ready. The later frames skip bitmaps in this s
 
 1. Late in a tick, [`players_late_update`](../players/player_lifecycle.cpp) calls
    [`trigger_volume_contains_object`](../scripts/trigger_volumes.cpp). It tests whether the center of the player's body
-   is inside a *trigger volume*, a box marked in the map. [`main_ask_to_change_bsp`](../main/main_requests.cpp) records the destination.
+   is inside a *trigger volume*, a box marked in the map. [`main_ask_to_change_bsp`](../main/main_requests.cpp) records a valid new destination.
+   Asking for the current section cancels a pending switch.
 2. Before the next input, [`main_perform_change_bsp`](../main/main_quit_and_bsp_switch.cpp) calls
    [`structure_change`](scenario_structure_change.cpp). [`object_placement_on_bsp_change`](scenario_object_placement.cpp)
    decides which objects stay before the old section closes.

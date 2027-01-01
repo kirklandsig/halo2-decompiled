@@ -68,8 +68,8 @@ any nearer.
 
 When the renderer accepts the refresh wait, the last number on the frames line counts the whole hand-over.
 It includes any drawing the renderer does then. On [Wayland](picture.md#waiting-for-the-displays-refresh)
-it still counts hand-overs while loss of focus suspends the wait. If the renderer refuses the wait or the
-window has no renderer, this number is zero.
+it still counts hand-overs while loss of focus suspends the wait. This number is zero if no hand-over in the interval
+used a renderer that accepted the wait.
 
 The graphics device's time includes getting the frame ready for the window, such as copying
 a Vulkan picture into memory the host can read, and showing it there. The window's counts
@@ -89,4 +89,5 @@ since the last frame, the next frame can skip asking for messages.
 
 The count `left to the next read` includes those skips when the queue is empty
 and when the window's own thread handles the messages. When the game's thread
-handles them, it still asks at least once a second and while a pointer hold or a press on the window frame is pending.
+handles them, it checks even an empty queue at the next poll after a second or while a
+pointer hold or a press on the window frame is pending.

@@ -106,9 +106,9 @@ comparison found, with the cause where somebody has looked for it.
   clang probe or `--flag=-DPORT_PLAIN_FLOATS` to `python3 port/link.py`. Both are skipped in a
   build that is not optimized, and in a PC build with clang's `-fsanitize=` checks.
 - **To compile less often**: `HALO2_PORT_KEPT_OBJECTS=FOLDER` keeps the optimized PC objects of the game's files in a
-  folder that several checkouts and tests may share. The cache checks the compiler, command, environment,
-  rounding rules and input files. Without the setting there is no shared cache. To trim it
-  to 4 GB, run `HALO2_PORT_KEPT_OBJECTS=FOLDER python3 port/compat/kept_objects.py --trim 4`.
+  folder that several checkouts and tests may share. The cache checks the compiler, command, `CCC_OVERRIDE_OPTIONS`,
+  three include path variables, rounding rules and input files. Without the setting there is no shared cache. To trim
+  it to 4 GB, run `HALO2_PORT_KEPT_OBJECTS=FOLDER python3 port/compat/kept_objects.py --trim 4`.
 - **Float returns.** The rewrite changes a float return to double. On x86 both use the same
   x87 register, so the port's C calls still work. On ARM a C++ function that returns a float
   returns a double even when the rounding pass is off. C code that calls it

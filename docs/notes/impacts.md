@@ -36,7 +36,8 @@ restitution values, which measure bounce. On a biped or creature, a shape withou
 material uses the body's restitution. The game creates these bodies with zero restitution,
 so the new impact speed is zero.
 
-The recorder rounds 0.35 seconds to game ticks. If fewer ticks have passed since the last
+A higher speed replaces the stored one at once. Otherwise the recorder rounds 0.35 seconds
+to game ticks. If fewer ticks have passed since the last
 impact, it keeps the larger speed. Otherwise it stores the new speed. Either way it updates
 the time of the last impact.
 

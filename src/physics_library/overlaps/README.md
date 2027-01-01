@@ -14,7 +14,7 @@ bodies that wake and sleep together.
    [`physlib_world_detect_collisions`](../dynamics/physlib_world_simulation_step.cpp) calls
    [`physlib_island_detect_collisions`](../dynamics/physlib_island_narrow_phase.cpp) for each active island.
 2. **The boxes.** [`physlib_broad_phase_sweep_island`](../dynamics/physlib_island_broad_phase.cpp) asks the
-   shape of each body for its box in world coordinates. Each side grows by half the world's `contact_margin`.
+   shape of each body for its box in world coordinates. It asks for half the world's `contact_margin` on each side.
    [`physlib_sweep_move_boxes`](physlib_sweep_move_boxes.cpp) slides the ends of these boxes through the three
    lists. When a lower end passes an upper end and the boxes overlap on the other two axes, an overlap
    begins or ends.
@@ -29,7 +29,7 @@ bodies that wake and sleep together.
    from step to step. When the boxes part, [`physlib_island_remove_pair`](../dynamics/physlib_pair_cache_removal.cpp)
    ends the agent or cancels the queued pair.
 5. **The contact.** The game normally uses [`physlib_narrow_phase_search_pairs`](../dynamics/physlib_contact_time_search.cpp),
-   which can try earlier moments of the step. With the contact threshold disabled,
+   which can try earlier poses from the last step for selected pairs. With the contact threshold disabled,
    [`physlib_narrow_phase_collide_pairs`](../dynamics/physlib_island_narrow_phase.cpp) tests only the current poses.
    [Where two shapes touch](../contacts/README.md) shows how an agent finds a contact and what the manager does with it.
 
@@ -51,9 +51,9 @@ a part uses the keys of the two whole bodies.
 ### Bodies that come and go
 
 [`physlib_broadphase_insert_entity`](physlib_entity_broadphase_insertion.cpp) puts the box of a new body into
-the sweep and hands its overlaps to the islands.
+the sweep and hands its overlaps to the islands. It skips bodies without shapes and pairs of fixed bodies.
 [`physlib_broadphase_remove_entity`](physlib_entity_broadphase_removal.cpp) does the opposite. Query volumes,
-regions that list the bodies in them, have their boxes in the same sweep.
+regions that track bodies by box overlap, have their boxes in the same sweep.
 
 ## Where to start
 

@@ -23,7 +23,7 @@ For an actor outside a swarm, `actor_run_behavior_tick` calls `actor_update_look
 movement and before weapon fire. Without character looking settings, both directions stay
 forward.
 
-In cover, the actor takes its horizontal aim from the head marker and looks along its aim.
+In cover, the actor takes its horizontal aim from the head marker if available and looks along its aim.
 Otherwise a burst at a target takes priority unless the actor ignores the firing direction.
 Below alert activity (`_activity_alert`, mode 4), a temporary override comes next.
 Otherwise the actor uses its aiming mode.
@@ -37,7 +37,7 @@ include pitch in this test. Free turns, resolved aim overrides and default path 
 it. A missing or rejected aim falls back to `reference_facing`, the direction the body
 should face.
 A peeking actor with a resolved aim in modes 2 through 4 keeps it even outside the 45° cone.
-It then requests an exit from the pose if the animation allows a new action.
+Unless free to turn, it requests an exit if the animation allows a new action.
 
 Airborne actors, bipeds in vertical animation and actors whose animation blocks a new action
 cannot choose idle directions. Neither can moving actors at activity mode 4 or above.

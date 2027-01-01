@@ -41,7 +41,7 @@ need, so OpenHalo 2 became a helper for this project.
 What it brought along was a witness. Its test harness, fecheck, gives a retail
 function and its decompiled version the same captured memory and compares what
 they do. Our first two pull requests with it (#566, #571) corrected 31 functions
-whose source did not behave like retail. That made them behave right, not match.
+whose source did not behave like retail. Those fixes brought the behavior closer but gave no new byte matches.
 We turned to matching in mid-November, with the physics library.
 
 ## The curve
@@ -109,7 +109,7 @@ was 1,964 bytes, against 113 for the whole game. The median score was 304.
 | 2,048 to 4,095 | 91 | 28 | 31% |
 | 4,096 and more | 15 | 11 | 73% |
 
-Four kinds of difference remained, and none of them changes what the code does:
+The four remaining kinds of difference could all leave the behavior unchanged:
 two values in each other's registers, operands or loads in another order, a
 local in another stack slot, and a call expanded that retail kept, or the
 reverse.
@@ -234,7 +234,7 @@ the source, and closed a function.
 | --- | --- | --- |
 | Hands out numbers in blocks of 32, from separate pools for locals and temporaries | Which operand comes first depends on how many values come before it | `0xd37f0`, `0xf8eb0` |
 | Gives a lookup new numbers each time it is written, but computes it once | The original wrote the lookup again instead of keeping a pointer | `0xcd7b0` |
-| Does not remember which registers an `inline` function leaves alone | A value that is not kept across a call means the callee was `inline` | `0x22c0d0` |
+| Does not remember which registers an `inline` function leaves alone | A reload of a register the callee leaves alone suggests `inline` | `0x22c0d0` |
 | Loads a field, tests it, copies it and never uses the copy | There was no local: the field is read again | `0xbd090` |
 | Takes the scratch registers in turn, but not for a value used twice | How often the source uses a value | `0xd7b80` |
 | Treats a constant in a named word as memory, and a literal not | The original used a shared constant | `0x2c0d60` |

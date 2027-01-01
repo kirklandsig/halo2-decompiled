@@ -20,7 +20,7 @@ for the frame rates by scene and number of processors, and [the split screen run
 | File | What it is for |
 | --- | --- |
 | `run.py` | plays the game with the sampler loaded and writes a table: frames a second at each screen, processor time by thread, by stage of the work and by function |
-| `compare_forms.py` | compares two or more forms of the drawing under the same load |
+| `compare_forms.py` | compares two or more forms of the drawing in turns or, with `--beside`, at the same time |
 | `small_pc.py` | plays the game, the Linux or the Windows program, on a few processors, as a small PC has: late frames, the longest part of a frame's work, memory |
 | `measure/` | the parts of these three, a subject each (below) |
 | `test.py`, `tests/` | the tests, with no game data |
@@ -70,7 +70,8 @@ For `--arm` you also need `ld.lld`, `qemu-aarch64`, `taskset` and the headers in
     python3 port/speed/test.py -k reads --jobs 4  # tests with "reads" in the name, up to four compiles or runs at once
     python3 port/speed/test.py --arm    # the drawing's, as 64-bit ARM programs in the host's emulator
 
-Look for `0 fail`. Run [the graphics tests](../graphics/README.md#the-tests) too and check for skips.
+Look for `0 fail` and check for `skipping` and `not compared`.
+Run [the graphics tests](../graphics/README.md#the-tests) too and check for skips.
 
 After changing the drawing, [repeat with each setting](docs/tests.md#the-tests-of-the-drawing).
 

@@ -20,14 +20,15 @@ For some destinations a flyer can go around walls through flight points, places 
    position in the level it can go around through flight points.
 5. **Following.** Each tick [`actor_update_path_following`](actor_path_following.cpp) checks for arrival and points the
    actor at its next step. At the last step of a partial route, `actor_path_advance` stops the actor and marks the
-   route incomplete. Only a complete route counts as arrival there.
+   route incomplete. The separate check for reaching the goal can report arrival even on a partial route.
 6. **Steering.** [`actor_update_movement`](actor_movement.cpp) picks the steering for the body: on foot, up a wall, in
-   flight, in a vehicle that turns or in one that slides sideways. An actor that gets stuck tries another route.
+   flight, in a vehicle that turns or in one that slides sideways. When an actor following a path gets stuck, it
+   changes which links the next search may use.
 
 A new goal can start a path search at once. For a periodic retry,
 [`actor_schedule_periodic_updates`](../actor_lifecycle.cpp) gives at most one actor a turn per tick. Its wait must
 exceed half a second and the longest wait among eligible actors passed over last tick.
-On moving ground, as on a lift, the points of a path move with it
+A lift carries the path points bound to it
 ([path_node_bindings.cpp](path_node_bindings.cpp)).
 
 ## Where to start
@@ -70,7 +71,7 @@ On moving ground, as on a lift, the points of a path move with it
 | --- | --- |
 | [pathfinding_surfaces.cpp](pathfinding_surfaces.cpp) [.h](../../../include/ai/movement/pathfinding_surfaces.h) | Finds the sector at a point of contact, walks around its edges and tells which way it faces |
 | [ai_path_locations.cpp](ai_path_locations.cpp) [.h](../../../include/ai/movement/ai_path_locations.h) | Updates the ground point and sector of each actor and of the objects that it observes |
-| [path_ground_point.cpp](path_ground_point.cpp) [.h](../../../include/ai/movement/path_ground_point.h) | Keeps a path point attached to the object beneath it |
+| [path_ground_point.cpp](path_ground_point.cpp) [.h](../../../include/ai/movement/path_ground_point.h) | Attaches a path point to an object when possible, otherwise keeps it in world coordinates |
 | [path_node_bindings.cpp](path_node_bindings.cpp) [.h](../../../include/ai/movement/path_node_bindings.h) | Ties path points to a moving part of an object, such as a lift |
 | [path_machine_removal.cpp](path_machine_removal.cpp) [.h](../../../include/ai/movement/path_machine_removal.h) | Clears the bindings of path points to the parts of a deleted machine |
 | [pathfinding_object_owners.cpp](pathfinding_object_owners.cpp) [.h](../../../include/ai/movement/pathfinding_object_owners.h) | Connects placed scenery and machines to the pathfinding surfaces that belong to them |

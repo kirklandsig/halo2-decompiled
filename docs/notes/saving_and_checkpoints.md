@@ -36,8 +36,9 @@ To find what else comes back, look for `game_state_reserve_block` and `g_game_st
 | AI actors | [`actor_storage_initialize`](../../src/ai/ai.cpp) |
 | Script threads, including unfinished calls, and global values | [`hs_scheduler_init`](../../src/scripts/hs_scheduler.cpp) |
 
-[`game_state_header_fits_build`](../../src/saves/game_state_memory.cpp) checks the version, base address
-and a CRC of allocation sizes in order. The CRC checks the layout. It cannot detect damage to a player's data.
+[`game_state_header_fits_build`](../../src/saves/game_state_memory.cpp) checks the version, a CRC of
+allocation sizes and the base address. It also checks the map path and session options.
+The CRC checks the layout. It cannot detect damage to a player's data.
 On a revert the game loads the matching section and [rebuilds the physics bodies](#what-a-death-does).
 Outside a cutscene, the [checkpoint sequence](#from-the-request-to-the-file) heals injured players
 before saving. Their shields keep their current charge.
@@ -87,17 +88,17 @@ One bad answer starts the count again.
 
 | What holds the checkpoint back | Function |
 | --- | --- |
-| The last checkpoint is no more than 10 seconds old | `checkpoint_cooldown_is_active` |
+| The sequence asked for a save outside a cutscene at most 10 seconds ago | `checkpoint_cooldown_is_active` |
 | An enemy threatens a player | [`ai_find_actor_threatening_player`](../../src/ai/ai.cpp) |
 | A projectile exists, anywhere | [`projectile_find_first`](../../src/weapons/projectiles.cpp) |
-| The fuse of an item burns | [`items_find_detonating`](../../src/weapons/items.cpp) |
-| An effect with a danger radius reaches a player | [`effects_any_near_player`](../../src/effects/effect_instances.cpp) |
+| An active item's fuse has time left, even if paused | [`items_find_detonating`](../../src/weapons/items.cpp) |
+| A running effect's danger sphere at a third-person marker touches or overlaps a player's bounds | [`effects_any_near_player`](../../src/effects/effect_instances.cpp) |
 | Any active unit throws a grenade, strikes or is still falling dead | [`units_find_attacking_or_dying`](../../src/characters/unit_object_type.cpp) |
 | A player is in the air or outside the level | [`players_find_ungrounded_unit`](../../src/players/player_lifecycle.cpp) |
-| A player's shield is empty and has not begun to fill | `players_find_shield_depleted_unit`, same file |
+| A player's unit still has the `shield_depleted` flag | `players_find_shield_depleted_unit`, same file |
 | A player is dead, or the countdown after a death runs | `any_player_dead`, `is_reverting` |
-| A vehicle within 10 units of a player on foot moves at 1 unit per second or more | [`vehicle_find_moving_near_player`](../../src/vehicles/vehicles.cpp) |
-| A wreck within 10 units of a player is about to go up | `vehicle_find_wreck_pending_damage`, same file |
+| A vehicle less than 10 units from a player on foot moves at 1 unit per second or more | [`vehicle_find_moving_near_player`](../../src/vehicles/vehicles.cpp) |
+| A wreck less than 10 units from a player has a damage region with a delay still running | `vehicle_find_wreck_pending_damage`, same file |
 
 For a rider inside the level, being in the air counts only if the vehicle allows a fall to
 hurt its riders. The wreck check skips the player's own parent vehicle. A death animation
@@ -114,10 +115,11 @@ An awake enemy counts as a threat in any of these cases.
 - The player is less than 12 units away and in neither of those two states, with a
   sighting less than 3 seconds ago. For a target the enemy remembers (`_prop_remembered`)
   or is reacquiring after regaining sight (`_prop_being_reacquired`), the limit is
-  5 seconds.
+  5 seconds. This test counts a missing sighting time as tick -1.
 
 For combat alone, [`checkpoint_is_combat_clear`](../../src/saves/checkpoint_sequence.cpp) checks
-projectiles, burning fuses, dangerous effects, attacking or dying units and enemy threats.
+projectiles, item fuses with time left, dangerous effects, attacking or dying units and
+enemy threats.
 It leaves the pending request alone.
 
 A script can test `checkpoint_can_save` with `hs_checkpoint_can_save`. An AI trigger
@@ -127,8 +129,9 @@ can make the same test with `_condition_can_save` in
 ## From the request to the file
 
 1. The third good answer comes. [`checkpoint_restore_player_vitality`](../../src/saves/checkpoint_sequence.cpp)
-   heals the body of every hurt player, but not the shield. The save therefore holds a healthy player,
-   and so does the game that goes on. A forced save skips the safety checks. A save made
+   sets body vitality to 1 and clears body stun for each player whose vitality is below 1.
+   Shields stay as they were. The save and the running game keep the change.
+   A forced save skips the safety checks. A save made
    while a cutscene plays skips the healing too.
 2. [`main_request_checkpoint_save`](../../src/main/main_requests.cpp) sets `main_globals.save_map`. In a campaign
    it requests the save sound if there is one and shows the message that the game is being saved.
@@ -169,7 +172,7 @@ A new map forgets both copies (`game_state_map_begin`, same file).
 
 `players_update_dead_flags` in [player_interaction.cpp](../../src/players/player_interaction.cpp)
 records whether any player is dead and whether all players are dead. In a campaign
-[`game_revert_countdown_update`](../../src/main/game_loop.cpp) checks both flags each tick.
+[`game_revert_countdown_update`](../../src/main/game_loop.cpp) checks one of the two flags each tick.
 In a distributed game the host runs the countdown.
 
 - When every player is dead, a countdown of 5 seconds begins (`k_game_revert_countdown_seconds`).
@@ -228,9 +231,9 @@ it at once. [How a saved campaign is loaded](../../src/saves/README.md#how-a-sav
 follows the rest of the sequence from the menu to that checkpoint.
 
 When the player chooses a level, [the menu](../../src/menus_and_screens/profile_and_variant_screens.cpp)
-tries to reserve the full size of the campaign file with `game_state_profile_reserve_file`
-in [game_state_profile_file.cpp](../../src/saves/game_state_profile_file.cpp). A failed attempt
-leaves any earlier reservation in place. Solo play needs a reservation.
+tries to reserve the full campaign file only for a lone signed-in player with a stored profile.
+It calls `game_state_profile_reserve_file` in [game_state_profile_file.cpp](../../src/saves/game_state_profile_file.cpp).
+A failed attempt leaves any earlier reservation in place. Solo play needs a reservation.
 
 ## Profiles and game variants
 
@@ -240,7 +243,8 @@ lists the [seven playable types](../../src/saves/saved_game_variant_types.cpp) (
 Read the name inside each [record](#reading-a-save) as UTF-16LE. Stop at zero or 32 code units.
 
 - [`s_player_profile`](../../include/saves/player_profile_storage.h) holds appearance, hints and a name at offset 8.
-  `last_campaign_level` at `0x5c` records the last map started. Read the [state header](#what-a-checkpoint-keeps) for Resume.
+  `last_campaign_level` at `0x5c` records the last map chosen or started.
+  Read the [state header](#what-a-checkpoint-keeps) for Resume.
   At `0xfc`, bit 0 of [`controller_flags`](../../include/menus_and_screens/screen_widgets.h) inverts vertical look.
   Three bytes at `0x100` give the [button layout](../../include/menus_and_screens/settings_menu_rows.h),
   [stick layout](../../include/players/gamepad_preferences.h) and sensitivity (1 to 10).
@@ -287,7 +291,7 @@ Run `build/variant` and expect exit status 0.
 | --- | --- |
 | A new profile or variant does not fit | A dialog that says so, by the code in `e_saved_game_error` ([saved_game_storage.h](../../include/saves/saved_game_storage.h)) |
 | A profile cannot be read | The menu offers to delete it ([profile_selection_callbacks.cpp](../../src/menus_and_screens/profile_selection_callbacks.cpp)) |
-| No room for the campaign file | A dialog at the choice of the level. Solo play does not start |
+| No room for the campaign file | A dialog at the choice of the level. Solo play stops unless the menu already reserved space |
 | The saved campaign has a wrong signature | A dialog in the campaign menu instead of the level |
 | A checkpoint is not written in full | Nothing. The message still says "saved", and the next death starts the level again |
 

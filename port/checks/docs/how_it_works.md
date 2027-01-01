@@ -15,9 +15,9 @@ so every compiler call and the link get them, and the link gets the checkers' li
   the game's is therefore not found; one past a global of the port's own C files is.
 - The port starts every thread through a file of its own that goes round the checker; `host/thread_start.c` is that
   file with the checker's entry put first, given to `link.py` in its place.
-- The game's files are built at the first optimisation level with no function put into its callers. Unoptimised,
-  the address checker drops the functions written in the processor's own instructions; with inlining one function
-  that exists only inline is lost.
+- By default the game's files are built at the first optimization level with no function put into its callers.
+  Unoptimized, the address checker drops the functions written in the processor's own instructions; with inlining one
+  function that exists only inline is lost.
 - The linker is not to drop the globals that it takes for unused under the address checker
   (`-fno-sanitize-address-globals-dead-stripping`): without that word one of two class tables is wrong.
 - For the overflow check the game's files are built with `-fno-wrapv`: where a signed sum may wrap, the checker has
@@ -26,21 +26,21 @@ so every compiler call and the link get them, and the link gets the checkers' li
 The promises are asked by the port itself. The game's source says `__assume(e)` where it promises Microsoft's compiler
 that e holds, most often `__assume(0)` in a switch's default. Where that is not so the console runs one of the cases all
 the same, and the port continues after the switch. With `promises` the macro in `port/compat/msvc.h` asks each one while
-the game runs, and `promises.c` writes a report beside the checkers' own for each place where one is broken, once a
-place.
+the game runs, and `promises.c` reports the first 512 places where one is broken, once each.
 
 ## The game's own memory
 
 The checker knows the host allocator's blocks, which the game's heap is made of here. Most of what the game makes
 lives in memory it cuts up itself, and this folder marks that by hand: the linker puts a function of `checks.c` or of
 one of the four files beside it in front of each game function that hands such memory out or takes it back (`run.py`
-reads their names from those files). What is given back is closed, and a use of it is reported as `use-after-poison`.
+reads their names from those files). All four kinds are marked by default. The `HALO2_PORT_CHECKS_` settings can
+limit or turn off the marks. A use of closed memory is reported as `use-after-poison`.
 
-- **Pools in the game state**, tables of records in 4 MB taken once. A record handed out is opened in its own
-  size, and one given back is closed. The first 8 bytes of a record stay open: they hold its mark of being free,
-  which every walk over a pool reads. The game's passes over the whole state (a save to the disk, a load, a saved
-  game, the state packed for a player who joins) open everything for as long, and the records are closed again by
-  what they hold.
+- **Pools in the game state**, tables of records in 4 MB taken once. Pools with records of 16 bytes or less are
+  skipped. A larger record is opened when handed out and closed when given back. The first 8 bytes of a record stay
+  open: they hold its mark of being free, which every walk over a pool reads. The game's passes over the whole state
+  (a save to the disk, a load, a saved game, the state packed for a player who joins) open everything for as long, and
+  the records are closed again by what they hold.
 - **Pools outside it** are marked the same way where their memory can be followed to its end: a pool in a block of
   the game's page allocator, until the block goes back, with or without a last call for the pool; and a pool over
   the console's memory, the 49 MB the port takes once at the console's own addresses and the game hands from owner
@@ -57,8 +57,8 @@ reads their names from those files). What is given back is closed, and a use of 
   out places in the graphics chip's program store, which is no memory.
 - **The heaps.** The menus, the voices and the objects each cut blocks of any size from one piece of their own. What
   lies between two blocks is closed, with the rest after the bytes a new block was asked for, and the heap's own
-  header in front of each block, but for the objects' heap and one kind of the menus' blocks, whose headers the
-  game reads in its own lines when it gives such a block back.
+  header in front of each block, except in the objects' heap. Headers also stay open for blocks the size of an online
+  message and their immediate neighbors.
 - **A level's own data** is one piece: a table, a room its structures are read into one at a time, and the tags. The
   room is closed but for the structure that is loaded, and so is what lies after the data to the end of its last
   page. After the level is given up the whole piece is closed until it has a new owner.
@@ -77,9 +77,9 @@ Each thread counts its steps and knows how far each other thread had come when t
 - at a flag: a value that both reach with an atomic call, or that one writes as `volatile`, which is how the game's file
   thread says that a piece of a map has arrived.
 
-For every four bytes of memory the detector keeps the last two writes and the last read, each with its thread and step,
-which of the bytes it reached and whether it was atomic. An access by a thread that has not heard of one of them is a race,
-whether or not anything went wrong in this run: so one run finds what goes wrong once in a thousand. An access leaves its
+For every four bytes the detector keeps the last read and write, with the thread, step, bytes reached and whether
+the access was atomic. It saves the old write if the new mark misses any of its bytes. A race needs two accesses in no
+order to the same byte, at least one a write. Two atomic accesses do not count. An access leaves its
 mark first and looks at the marks there after that: so of two threads that come to a value at the same moment, one finds the
 other's. A report is a pair of functions and the variable they met at. When a thread came to the same bytes several times in
 one step, it is the function of the first time, unless another access took the place of that one's mark in between.
@@ -89,24 +89,23 @@ no race when a library that the program loads, such as the films' decoder, takes
 back and hands it to the program: that library's own calls are not seen.
 
 A flag that the reader does not declare `volatile` is reported once for each function that reads it so, and counts as a
-meeting all the same. An x86 keeps the order of such reads, and the compiler may move them; ARM keeps none, which is why
-[the source for ARM](../../compat/docs/arm.md) declares them so.
+meeting all the same. An x86 keeps the order of such reads, and the compiler may move them; ARM can change their order
+too, which is why [the source for ARM](../../compat/docs/arm.md) declares them so.
 
 Assembly blocks and the host's libraries are not looked at, but for the reads of files; nor are the drawing on the
 processor, whose threads have a test of their own in `port/graphics`, and the loops in which the sound's mixing adds up
 samples (`races_left_out.txt`). The drawing by a graphics card is, with the threads that make its shaders ahead of time.
-A race is missed when the earlier access came before the last two writes or before the last read of its four bytes,
-whichever of the bytes those reached; and so is a plain write that the compiler itself moved past a flag. Where the detector
-had no room for something, the summary says so.
+The detector can miss a race once the earlier mark has been replaced, or if the compiler moves a plain write past a
+flag. Where the detector had no room for something, the summary says so.
 
-A log keeps the program it came from beside it (`log-program.PID`) once it has a report, since a test builds one program
-after another at the same place and the reports have numbers for names. A library that the program loads, such as a test's
-stand-in for one of the host's, is looked at with it; what lies there is called "a library".
+On Linux the detector tries to keep the program beside its log (`log-program.PID`) once it has a report, since a test
+builds one program after another at the same place and the reports have numbers for names. A library that the program
+loads, such as a test's stand-in for one of the host's, is looked at with it; what lies there is called "a library".
 
 **No findings where nothing was looked at.** `run.py`, `states.py` and `menus.py` say so in one sentence, and end with 1 or
 with the play's own status when that is not 0,
 
-- when no program wrote a log: then none had the detector in it;
+- when the race detector left no log to show that it ran;
 - when the detector ended a program, or had no room for something. It has numbers for 32 threads at once and ends the
   program at one more;
 - when the game ended before the seconds it was asked for, by a crash or by itself. This holds for the other checkers too.
@@ -128,29 +127,32 @@ one thread hears from another by a message to a window is not followed: only the
 
 ## What a run leaves, and the list
 
-`build/checks/NAME/` holds the checkers' reports (`log.PID`), `findings.tsv` (one row a place), `alignment.tsv` ([values
-at odd addresses](odd_addresses.md)) and `summary.txt`. `known.tsv` lists the places that are known, one line each with
+`build/checks/NAME/` holds the checkers' reports (`log.*`, including `log.promises.PID` for broken promises),
+`findings.tsv` (one row per finding, grouping races by function pair) and `summary.txt`.
+It writes `alignment.tsv` for [values at odd addresses](odd_addresses.md) and negative numbers shifted left,
+or to clear an old table. `known.tsv` lists the places that are known, one line each with
 its reason: `console` (the console does the same), `harmless` (harmless on a PC), `port` (the port's own code) or `open`
-(the port answers differently from the console and nothing is mended; every summary names these first). A row holds for
-one kind of finding in one function; there is no row for a kind or a file. A float that fits 32 bits needs no row: both
-compilers make the same of it. Anything else is new, and the command fails. Most `bounds` rows for the game stand for an array of
-two dimensions that the game walks with one index: the index is past one dimension's size and still inside the array.
-When the source declares such a place whole, or a limit is put in front of it, take its row out: it
-would hide the next fault of that kind in the function.
+(the port answers differently from the console and nothing is mended; the summary names them after any new findings).
+A row matches the checker, kind and function, or pair of functions for a race. For the undefined-behavior checker the
+file must match too. A float that fits 32 bits needs no row: both compilers make the same of it. The findings sent to
+`alignment.tsv` also need no row. Anything else unlisted is new, and the command fails. Most `bounds` rows for the
+game stand for an array of two dimensions that the game walks with one index: the index is past one dimension's size
+and still inside the array. When the source declares such a place whole, or a limit is put in front of it, take its
+row out: it would hide the next fault of that kind in the function.
 
 A bool that holds neither 0 nor 1 always needs its row, written from the code. The console tests the whole byte
-and copies it whole. The port's unoptimised build tests the lowest bit, and where it copies the bool it keeps that
-bit alone; an optimised build copies the byte whole. So 255 that is only tested is the same on both, 2 that is
+and copies it whole. The port's unoptimized build tests the lowest bit, and where it copies the bool it keeps that
+bit alone; an optimized build copies the byte whole. So 255 that is only tested is the same on both, 2 that is
 tested is not, and 3 that is copied arrives as 1. Such a byte is mended by its declaration: in the game build it is
 a byte, as the kind of a damage (`src/characters/unit_object_type.cpp`), of a melee hit (`unit_hit.h`) and a unit's
 aiming mode (`src/characters/bipeds.cpp`) are; `port/compat/console_results_test.py` puts every value through each.
 
 ## The Windows program checked
 
-The compiler has no library of its checkers for a 32-bit Windows program. The undefined-behaviour checker has a small
+The port links the 32-bit Windows program without clang's checker libraries. The undefined-behavior checker has a small
 form that needs none: at a finding it calls a function named after the kind, and says nothing else. `undefined.c` has
-those functions. Each writes the place it was called from once, to the file `HALO2_PORT_CHECKS_REPORTS` names, and
-`reports.py` finds the function in the program's map and sorts it against the same list.
+those functions. They report the first 1,024 distinct places once each, to the file `HALO2_PORT_CHECKS_REPORTS` names
+or to standard error. `reports.py` finds the function in the program's map and sorts it against the same list.
 
     python3 port/checks/states.py --checked --windows --play 2 --levels 900 --data DIR --xbe FILE -- --seconds 1500
 
@@ -158,9 +160,9 @@ It looks for six of the kinds: `shift`, `overflow`, `divide`, `null`, `bounds` a
 number's range is left out, since without its value it cannot be told from the many that fit 32 bits; so are the
 promises, which Linux asks of the same source. What it adds to a run on Linux is the port's own files for Windows.
 
-There is no address checker. In its place the program has the C library look through its heap after every tick, under
-Wine with marked bytes after each block. A `heap` finding says that something was written past a block since the tick
-before; Wine's line in `run.log` names the block. The function is not known, and a read past a block is not found.
+There is no address checker. In its place the program has the C library check its heap after each recorded tick, under
+Wine with marked bytes after each block. A `heap` finding says the heap check failed; Wine's line in `run.log` names
+the block. The function is not known, and a read past a block is not found.
 
 ## The menus
 

@@ -20,11 +20,13 @@ On Linux `test.py` does the following.
 
 1. builds the runtime as `port/link.py` does. Linux needs `-mstackrealign` because the game
    aligns the stack to 4 bytes and host code can expect 16. See [The compiler](../../compat/docs/compiler.md).
-2. checks each [exported name](calls.md#how-the-games-objects-find-the-runtime) against the game's source and objects.
+2. checks each [exported name](calls.md#how-the-games-objects-find-the-runtime) against the game's source and a test
+   object built from its declarations.
 3. builds each family's test, the `.cpp` files as game code and the `.c` files as host code. It links the `.cpp`
    tests and the `.c` tests in `linux/` with the runtime, and runs up to eight families at a time, each with a fresh
    folder under `build/port/runtime/root/`.
-4. lists the calls that pass in each family. A run that ends with the wrong status or before its last line fails.
+4. lists the calls that pass in each family. It checks the exit status and looks for `done` followed by a space
+   at the start of a line.
 
 In `build/port/runtime/summary.txt` look for `all calls:` with the counts of exported and passing calls and the
 names of untested ones. The Windows summaries are under `build/port/runtime/windows/` or
@@ -36,11 +38,12 @@ names of untested ones. The Windows summaries are under `build/port/runtime/wind
 
 Run `python3 -B port/runtime/save_order_test.py` on 64-bit Linux. The test builds
 [`linux/saves_test_calls.c`](../linux/saves_test_calls.c) and runs the runtime on a temporary drive.
-It tries every order of two campaign writes and one delete, skipping states already seen.
+It interleaves two campaign writes and one delete, starting the first write before the second
+and skipping states already seen.
 At each disk change [`power_cut.py`](../power_cut.py) supplies the possible contents after a cut.
 The test lists the profile, checks the recovered campaign and tries another save.
 
-[`LEFT`](../save_order_test.py) gives the shortest orders that still fail and explains the letters.
+[`LEFT`](../save_order_test.py) gives the shortest orders that still fail. The opening comment explains the letters.
 Any new failure or change to those orders fails the test, including a failure that goes away.
 See [what can survive an interruption](saves.md#how-the-port-protects-a-save).
 
@@ -153,4 +156,5 @@ with no keyboard input, so use a copy of the game the program can find without a
     python3 port/runtime/windows/run_program.py --seconds 300 --out OUT --folder GAME -- play.cmd
 
 Read `OUT/output.txt` for the program's output and `OUT/status.txt` for its status when available.
-The runner returns 124 if it had to ask the program to exit, or 125 if processes remain.
+The runner returns 125 if processes remain, 124 after a confirmed close request or Ctrl+C,
+otherwise the low byte of the status (0 if unknown).

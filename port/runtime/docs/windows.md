@@ -17,7 +17,7 @@ For instance, Windows would look for `d:\` on a real drive. Three rules give the
 
 On Linux install the [Windows build tools](../../docs/building.md#the-tools). From the repository's root run
 `python3 port/runtime/test.py --windows`. It makes import libraries from DLL export lists. Look for
-`46 of 46 namesakes defined by the port's objects`, `imported: none` and a line saying that an object importing
+equal counts before `namesakes defined by the port's objects`, `imported: none` and a line saying that an object importing
 `Sleep` stops the link. `built, not run` is expected here. Add `--wine` to [run the tests](tests.md).
 
 ## The program's start on Windows
@@ -60,9 +60,9 @@ that `HALO2_PORT_WINDOW` has no value. It also needs one of the following:
 Otherwise the program goes on without the launcher.
 
 The launcher stays in the text window. It starts a second process to find and check the player's folder or disc
-image. If files are missing, the player can press Enter to start the game anyway. The launcher starts the game
-in a new process. If Windows or the graphics driver ends the game, the launcher can still read the log and say
-what happened.
+image. If some files are missing, Enter can still start the game. A missing copy or an interrupted disc copy stops
+the launch. The launcher starts the game in a new process. If Windows or the graphics driver ends the game,
+the launcher can still read the log and say what happened.
 
 The launcher returns 0 on success, 1 after reporting an error, or 2 if `play.cmd` belongs to another build.
 `play.cmd` reports that last error and can also say when Windows did not let the launcher start. The launcher also
@@ -89,17 +89,17 @@ nothing behind that runs later. The settings window has a button that starts it 
 file may be replaced too. It needs Windows 10 from version 1803 on, which brings `curl`, `findstr`, `tar`
 and `certutil`.
 
-- **What is newest.** It reads the first page of up to 100 releases from GitHub's API and takes the last tag,
-  by name, that begins with `port-test-windows-` and has a ZIP file. To identify the installed build it compares
+- **What is newest.** It reads the first page of up to 100 releases from GitHub's API and takes the last tag
+  by name among ZIP download links matching `/port-test-windows-.*\.zip`. To identify the installed build it compares
   the first ten characters of `target_commitish` with those of `Source` in `version.txt`. If several tags match,
   it takes the last by name. Give a release its full commit as the target and a ZIP file with one folder that
   has no folders in it.
 - **What it trusts.** The ZIP file must have the size and the SHA-256 that the API states. When the API states none for the
   newest build, nothing is fetched, and no older build is taken in its place.
 - **The exchange.** The new files are unpacked in `halo2-port-update`, on the same disk, so putting them in place only
-  renames them. `halo2-port.exe` leaves first and comes last: no game starts from half an update. A start of `update.cmd`
-  that finds the old program there and none in the game's folder puts the old files back. It does not ask before that, only
-  before it fetches a build.
+  renames them. `halo2-port.exe` leaves first and returns last among the game files. A start of
+  `update.cmd` that finds the old program there and none in the game's folder puts the old files back. It does not ask
+  before that, only before it fetches a build.
 - **Itself.** Windows reads a batch file while it runs, so `update.cmd` is replaced last, in a block that ends the run.
 - **Under RecompLauncher** (`RECOMPLAUNCHER` is set) it only says that the launcher does the updates. Started by hand in
   the launcher's folder it cannot know that. Where a folder `game` with `maps` lies beside it, it says to answer no.
@@ -117,7 +117,7 @@ header for each such header they include, and each includes `host_windows.h`. A 
 - files and folders, with `rename` over an existing file, reads and writes at an offset, and times to 100 ns;
 - threads, mutexes, conditions, sleeps on the steady clock, a thread's processor time, and the number of processors
   (`sysconf`);
-- prints to any stream (`snprintf` by C99's rule), the float forms of the maths calls, and the ones that `msvcrt.dll`
+- prints to any stream (`snprintf` by C99's rule), the float forms of the math calls, and the ones that `msvcrt.dll`
   lacks (`log2`, `exp2`, `lrint` and their like);
 - `setenv` and `unsetenv` through the C library's `_putenv`. An empty value removes the variable.
 - `dlopen`, `dlsym`, `dlclose` over the system's loader. The function pointer you give the result of `dlsym`
@@ -132,13 +132,13 @@ Windows in the host layer's test:
 
 | On a Windows PC | What the port does |
 | --- | --- |
-| a folder's name may have letters the system's code page lacks | names go to the system in its own 16-bit form, and the program's code page is UTF-8 |
-| a plain path ends at 260 characters, or 248 when making a folder | the port switches to the longer form (`\\?\`) at 240 characters |
-| `aux`, `nul`, `com1` name devices; a dot or space at a name's end is dropped | such a name goes in the longer form, but for a name alone |
-| an open file cannot be deleted, or its name be taken | the runtime's opens allow both; a rename goes by POSIX's rule, or moves the old file aside first |
-| a deleted file that is open elsewhere keeps its name for a while | told apart by the system's own status, and tried again |
+| a folder's name may have letters the system's code page lacks | names go to the system in its own 16-bit form, and the manifest asks for UTF-8 |
+| plain paths fail at 260 characters, or 248 when making a folder | the port switches to the longer form (`\\?\`) at 240 characters for full drive and network paths |
+| `aux`, `nul`, `com1` name devices; a dot or space at a name's end is dropped | the same full paths take the longer form for these names too |
+| the C library's open blocks deletion and replacement | the runtime allows both. A rename tries POSIX, then a plain move, then moving the old file aside if access was denied |
+| a deleted file still open elsewhere may keep its name | ordinary lookups see a missing file. A call that needs the name for a new file tries again |
 | a scanner or a backup holds a new file for a moment | up to four retries, with waits of 1, 10, 20 and 40 ms. A rename and putting the old file back each get their own retries |
-| a read-only file is not deleted | the mark is taken off first |
+| the older delete call refuses a read-only file | the port tries POSIX deletion first and clears the mark for the older call |
 | the C library has room for so many open files | an open that finds none changes nothing on the disk |
 | a sleep or a timed wait may end one tick early | a sleep and a wait for a lock go on to their end; a wait on a condition does not say that its time is over |
 | an empty drive's top folder lists nothing | it is an empty folder |

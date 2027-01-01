@@ -1,7 +1,7 @@
 # What has been played under the checkers, and what they cost
 
-Under the address checker and the undefined-behavior checker together, unless a row says otherwise. Every finding is in
-the list of known ones, `known.tsv`.
+Under the address checker and the undefined-behavior checker together, unless a row says otherwise. `known.tsv` lists
+known findings. The sorter also recognizes some by value or [sets them aside](odd_addresses.md).
 
 | Played | How far |
 | --- | --- |
@@ -10,10 +10,10 @@ the list of known ones, `known.tsv`.
 | The campaign alone, from the third level on | stretches of each level along its own way, driven by `play/`'s driver with a unit that nothing harms, so that scripts, fights, lifts, doors and checkpoints run as in play; five of the levels with one that can be killed, four of them on the hardest difficulty |
 | The campaign for two on one screen | the third level, the first that two can choose, to its end by its own way, on the hardest difficulty too, where one death sends both back; stretches of the next twelve, by the tick on the hardest difficulty too. The players are killed one at a time and together, come back beside each other or at the last checkpoint, and go on in a later sitting from the level they had come to |
 | The campaign for four on one screen, an experiment of the port's | the third level to its end by its own way, into the fourth; the seventh's first hall, and its flight, which a test's hand starts; stretches of all 13 levels, by the tick, and each level's trigger volumes with the first player put into them (`states.py --tour`), the maps read from a folder and from the image of a disc; each player's pause screen, and the way back to the last save |
-| Games of four on one screen | one of each of the seven types, each on another map; on the Vulkan renderer with the wide picture under the undefined-behaviour checker alone |
+| Games of four on one screen | one of each of the seven types, each on another map; on the Vulkan renderer with the wide picture under the undefined-behavior checker alone |
 | System link, two and three copies | twelve maps, the seven types: both weapons, grenades and blows on foot; a player who joins a game in progress; a host that vanishes, and one that leaves by its pause list; games that end by score, by time and by the host, the results and a second game; voice chat with a made-up headset in the lobby and near and far in the map, a muted player, a team's radio; a bad line that delays, reorders and loses packets; a network that goes away for 1 to 40 seconds, by its cable, by its address or with a PC that sleeps |
 | The menus of two and three copies | every path of `port/menus`: guests who come late, between two games or as two players on one copy, teams, a second game of another type, the lead given away, hosts and leaders that quit or whose program stops in a game, at the results or in the lobby, and the copy that takes over |
-| Map packs | ten of the eleven cases of `port/menus/packs.py`: one map and several, bad records, a pack for each fault, sixty at once, and system link with the pack on both and on one; and packs with a right sum whose names have no end, whose maps have numbers at both ends of what a number holds, and whose pictures are noise |
+| Map packs | ten cases of `port/menus/packs.py` (list all cases with `--help`): one map and several, bad records, a pack for each fault, sixty at once, and system link with the pack on both and on one; and packs with a right sum whose names have no end, whose maps have numbers at both ends of what a number holds, and whose pictures are noise |
 | Vehicles, on one screen and over system link | a driver with a gunner, with a passenger and with both: driven, fired from, blown up with all aboard, and taken over by another player, who may be thrown out in turn |
 | Whole matches of two and three copies, by `port/online/full_house_test.py` | rockets, charged shots, needles, a weapon in each hand, blows and grenades at the other copy's players; players who throw each other out of vehicles, turn over those that lie on their roofs, drive at each other and press a map's switch; the seven types one after another; second weapons and power-ups; a PC that sleeps, a host that leaves in the game, a muted player |
 | What a PC does to the game, by `port/longrun/trouble.py` | the saves' folder closed, marked against writing, closed to new files or on a full disk while a campaign is left; the program ended in the middle of a save |

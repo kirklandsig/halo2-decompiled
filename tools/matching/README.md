@@ -9,16 +9,16 @@ in `config/functions.csv`, grouped by source file. It needs no build.
 
 | Tool | When to use it |
 | --- | --- |
-| [ready.py](ready.py) | Pick a function whose callees are available. Use `--claims FILE` to skip claimed addresses. |
+| [ready.py](ready.py) | Pick a function or recursive group with no unwritten callees of the same owner outside it. Use `--claims FILE` to skip claimed addresses. |
 | [open_work.py](open_work.py) | Find files and functions outside personal claims. Pass `--claims FILE` with a Markdown copy of the Active claims table from issue #9. |
-| [drafts.py](drafts.py) | Check which disabled drafts the work queues omit. |
+| [drafts.py](drafts.py) | See which functions the queues treat as disabled drafts. |
 | [near.py](near.py) | Count near misses by file or list them from the inventory alone. |
-| [ltcg_probe.py](ltcg_probe.py) | Look for signs of link-time code generation by counting functions that read unusual argument registers on entry. |
-| [match.py](match.py) | Compare a small set of sources and symbols in isolation, as in [the first match](first_match/README.md). |
-| [signature_scan.py](signature_scan.py) | Compare stack and register arguments after a full build when a call looks wrong. |
-| [retail_inlines.py](retail_inlines.py) | Look for callees whose bodies might have been inlined into a target. |
+| [ltcg_probe.py](ltcg_probe.py) | Look for signs of link-time code generation by counting direct call targets that read unusual argument registers on entry. |
+| [match.py](match.py) | Compare selected functions in an isolated build, as in [the first match](first_match/README.md). |
+| [signature_scan.py](signature_scan.py) | Compare estimated argument counts for unmatched functions after a full build. Use `--all` for register changes too. |
+| [retail_inlines.py](retail_inlines.py) | Look for inlined functions, skipping known callees. |
 | [flag_sweep.py](flag_sweep.py) | Test the effect of file flags on one or more functions in a clean source file. |
-| [frame_probe.py](frame_probe.py) | Test how a local’s size affects stack layout and register allocation. |
+| [frame_probe.py](frame_probe.py) | Test how unused locals affect the score. Use `--widths` to vary local types too. |
 | [permute.py](permute.py) | Search source variants for a closer match. The [package](permute/) implements the mutations, scoring and search. |
 | [steer_lint.py](steer_lint.py) | Review a diff for changes made only to lower the score. See [the review rules](../../docs/MATCHING_WITH_LANES.md). |
 

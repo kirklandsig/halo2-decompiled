@@ -10,8 +10,8 @@ swizzled, have a page of their own.
 The device's thread looks at each of a draw's vertices once and names its
 triangles by their corners' numbers (`port_assemble_named` in
 `graphics_triangles_named.c`): 12 bytes each, where a triangle written out has
-348. It leaves out those that face away, those with two corners at one place
-(the game joins its strips with them, and they cover no pixels) and those wholly before the near plane.
+348. It leaves out triangles rejected by the draw's cull mode and those with two corners at one place
+(the game joins its strips with them, and they cover no pixels). With depth on w it also drops those wholly before the near plane.
 Only a triangle that may need cutting is written out, by itself. Depending on the depth test, the cut
 can be at the near plane, at the eye's plane or at either end of the depth range. There are also cuts
 far outside the window.
@@ -24,7 +24,7 @@ the vertices needed to cut triangles and those of the triangles left
 three vertices in eight.
 
 The longer way writes the whole draw out first (`port_assemble`), then cuts it
-and drops what faces away (`port_cull`). The device takes this longer way if
+and drops triangles by the same cull rules (`port_cull`). The device takes this longer way if
 the short way fails, for example on a corner that is NaN. It goes straight
 to the longer way for lines and points, draws with separate colors for the
 back, and draws with depth bias, such as marks laid on a wall.
@@ -72,9 +72,10 @@ and the numbers that move the water's texture reads. Later changes to these
 settings cannot reach a draw already queued.
 
 Clears, copies out of a target, and the unpacking and packing of targets
-whose pixels lie in the swizzled order go through the queue too, in their
+whose pixels lie in the swizzled order normally go through the queue too, in their
 place among the draws. So do the pixel counts of the game's visibility tests
-(for lens flares and water), which it reads two frames later.
+(for lens flares and water). Two frames later the game checks for results
+it still needs. A result can be older if a test was pending.
 
 The device's thread waits before the game reads or writes memory that a
 queued draw still uses. For one resource it waits through the last draw
@@ -82,8 +83,8 @@ that uses that memory. Later draws can stay in the queue. A full queue
 also makes it wait, until 32 places are free.
 
 On a 32-bit PC build addresses are scarce. Above 128 MB the queue starts
-shrinking triangle buffers that are too large for their next draw. If growing
-a buffer would take the total past 256 MB, the device waits for the queue
+shrinking triangle buffers that are too large for their next draw. If making room
+for a new draw would take the total past 256 MB, the device waits for the queue
 to empty and frees the other buffers.
 
 If the queue cannot get memory for a draw, the device's thread draws it
@@ -127,9 +128,10 @@ corners and bands ahead of time. A plan can also check a cached texture
 against its source bytes. The cache leaves out memory that queued draws
 may be writing (`port_kept_ask` in `graphics_kept.c`).
 
-While the device's thread waits for the queue, it helps draw.
+While the device's thread waits for the queue, it can help draw. Only one waiting
+thread at a time does so.
 
-There are four bands per drawing thread, with a minimum of 32 and a
+There are four bands per drawing thread requested, with a minimum of 32 and a
 maximum of 64. Even on a PC with few processors, each of the game's
 30 blocks of 16 screen rows gets a band of its own. That keeps the last
 piece of a draw small when another draw has to wait for it.
@@ -147,9 +149,9 @@ the fastest count. A slow processor can hold up a whole draw on its last band.
 *With 2 to 16 drawing threads,* the port leaves one processor free for the
 game to make draws; otherwise the game's thread would wait for its turn and
 the drawing threads would soon run out of draws. From the game's first sleep
-to wait for a vertical blank, the last drawing thread works only during such
+to wait for a vertical blank, the last drawing thread takes new work only during such
 sleeps (`port_raster_device_sleeps`). When the game's thread waits for the
-queue, it helps draw. In the first level, on four processors that nobody else
+queue, it can help draw. In the first level, on four processors that nobody else
 used, the frames that kept all of them busy took 43 ms in place of 47. A lone
 drawing thread stays available throughout.
 
@@ -175,7 +177,7 @@ examples use the form that works on eight pixels at once.
    farthest depth already drawn is nearer than the nearest point the
    triangle can have there, the whole block is hidden. The code trims
    hidden blocks from the four sides of the box or drops the triangle.
-3. *Which pixels?* A pixel is drawn when its center is inside. The corners
+3. *Which pixels?* A triangle covers a pixel if its center is inside or on a top or left edge. The corners
    lie on a grid of 1/256 of a pixel, so the edges are whole numbers and two
    triangles that share an edge never both draw a pixel or both miss one.
    Two in three triangles are no wider than eight pixels, so each of their rows
@@ -187,10 +189,10 @@ examples use the form that works on eight pixels at once.
    hidden pixel keeps its mark. Their walk leaves the stencil test out
    (`stencil_tests` in `graphics_raster_internal.h`). The mark is written with
    the depth, as one word.
-5. *The rest of the set-up* is made at the first pixel that passes: many
+5. *The rest of the set-up* normally waits for the first pixel that passes. Many
    triangles have none.
 6. Pixels that passed go to the pixel stage in groups of eight. Those too few
-   for a group wait for the triangle's next row, or the next triangle's.
+   for a group can wait for the triangle's next row, or the next triangle's.
 
 *The forms.* The same code can work on eight pixels in one register, eight
 in two registers of four (*by halves*), or four at a time. Both eight-pixel
@@ -244,12 +246,12 @@ memory marks just the levels whose bytes or palettes overlap that range
 for another check. Locking a texture also advances the memory counter, so
 every cached level needs a check before reuse.
 
-Draws, clears and frame copies advance the cache's count of use, even on a
-loading screen with no waits. The cache has a limit of 128 MB.
+Draws, queued clears and queued frame copies advance the cache's count of use,
+even on a loading screen with no waits. The cache has a limit of 128 MB.
 
-*Several reads.* A texture seen at a slant is read up to four times along the
-direction it is squeezed in ("the anisotropic filter"), as many as the
-game's materials ask for. The reads of eight pixels share what is the same for
+*Several reads.* By default a flat color texture seen at a slant can be read up to four times
+along the direction it is squeezed in ("the anisotropic filter"). The material sets the limit. On flat textures the reads
+of eight pixels can share what is the same for
 all of them (the level, its size and its rows' start), and their sum is
 divided once at the end (`port_wide8_flat_spread`).
 
@@ -260,8 +262,8 @@ the blend leaves the old color alone. It tests single texels, pairs of
 texels and the corners' colors.
 
 Those inputs are read first. If every pixel in a group passes a zero
-test and the numbers are valid, the group skips the other texture reads,
-the color program and the blend. (Where only the
+test and the numbers are valid, the group skips the remaining optional texture reads,
+the color program and usually the blend. Groups that reuse a single color still blend. (Where only the
 [even rows are drawn](#fewer-pixels-when-asked) it skips the reads and the
 program, but not the blend: the row below gets a copy of the color too.) What
 the draw writes to the depth and the stencil is still written. Such groups lie
@@ -282,9 +284,8 @@ cached texels and either a fixed level over the triangle or level 0 along
 the whole stretch. In the first level's outdoor scenes this saves 3 to 7%
 of the drawing's instructions, in most other scenes 0 to 2%.
 
-A [pass over the whole screen](#passes-over-the-whole-screen) looks at its
-texels as they lie in memory, before it weighs any, and passes over whole
-runs of such groups (`port_wide8_even_unchanged`). If a corner color that
+A [pass over the whole screen](#passes-over-the-whole-screen) can test raw
+texels or use the row cache to skip whole runs of such groups (`port_wide8_even_unchanged`). If a corner color that
 must be 0 is 0 over the whole triangle, as in a panel that has faded out,
 the pass looks at no texel at all (`port_raster_even_dark`).
 
@@ -381,9 +382,10 @@ the scene). Six kinds have a shorter way:
 
 With `HALO2_PORT_RASTER_HALF` unset, the port draws every row and column.
 `HALO2_PORT_RASTER_HALF=1` draws the even rows. For each pixel that passes,
-it copies the words the draw writes (color, depth and stencil) to the row below.
+it copies the whole color word to the row below if the draw writes any color.
+It copies depth and stencil together if the draw writes depth or enables the stencil.
 `2` also skips odd columns, so each such pixel fills a block of two by two.
-The target keeps its size. The pixels actually drawn have their usual bytes.
+The target keeps its size. The pixels actually drawn go through the usual tests and shading.
 
 `port_raster_half_of` in `graphics_raster.c` requires a depth test, an
 even height of at least 400 rows and a depth buffer at least that high.

@@ -16,7 +16,7 @@ Suppose a caller passes the address of a 6-byte variable to a function that writ
 The last two bytes can overwrite whatever the compiler put next to it. Compiling the files
 separately can miss the fault.
 
-`--reach` runs `reach.py` with clang on the game and port files. It follows addresses through
+In a clang build `--reach` runs `reach.py` on the game and port files that compiled. It follows addresses through
 fixed offsets, direct calls and global pointers that no file changes. `reach.tsv` lists accesses
 outside a variable. A negative `reached` is the first offset before the start. A positive one
 is one past the last byte accessed.
@@ -79,8 +79,8 @@ Give `PROGRAM` the program that wrote the save. Look in `build/port/TAG/` for `i
 or in `windows/` below it for the Windows executable and its `.map` file. Keep those two together.
 
 The report lists words in the save that match the start address of a function, variable or class
-table. It gives each name and where it occurs. `saved_known.tsv` explains seven
-names. The game sets five again after each load and never uses the other two old addresses.
+table. It groups matches by name and field, marking matches outside tables `in no table`.
+`saved_known.tsv` says which addresses the game sets again after each load and which it never uses again.
 Status 0 means all names are known. Status 1 lists a new name under `NOT KNOWN`. Check who reads
 it after a load. On Windows a small number can look like an address. Status 2 means the input
 could not be read or the program does not match the save.

@@ -2,7 +2,7 @@
 
 An actor can learn about an object without seeing it. Nearby actors on the same team form
 a group called a clump. The clump shares a record called a prop for each known object or
-swarm. Each actor has its own reference to the prop.
+swarm. Each actor gets its own reference to the prop if the pool has room.
 
 Even with a report from another actor, `actor_update_object_knowledge` needs the listener's
 own prop reference. If the caller supplies none, the function tries to find or create one.

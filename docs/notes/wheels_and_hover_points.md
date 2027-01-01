@@ -2,7 +2,8 @@
 
 `vehicle_compute_ground_forces` adds lift from hover points and support and friction from
 friction points such as wheels. The code calls a friction point a contact.
-Each active hover point casts a ray downward to find the ground.
+Each active hover point casts a ray downward to find the ground if the physics
+component is in the world and has a query volume.
 Banking changes how far the hover points reach on opposite sides.
 
 When `wobble` is positive, noise varies the lift. Its rate depends on the integer quotient

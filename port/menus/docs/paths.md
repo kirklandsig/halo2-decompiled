@@ -18,7 +18,7 @@ To add a script, see [Writing a path](writing_a_path.md).
 The first command plays the whole set. The second plays just the
 [paths for one copy without a game](#one-copy-no-game---part-menus).
 `suite.py` runs up to three copies of the game at once. The copies in one system link game
-run together as a group. The largest groups go first and smaller ones fill the free places.
+run together as a group. The suite tries larger groups first when their cache and saves are ready.
 Only one set can run at a time for each program.
 
 If a path needs saves made by another path, the suite runs that other path first, even when
@@ -28,12 +28,13 @@ you ask for the second path alone.
   cache with the game's map copies; the set copies it for the other two places (about 690 MB each)
   and deletes them at the end unless `--keep-cache` is given. A script can ask for fresh
   preferences with `--preferences reset` even when it uses a kept cache.
-- **A path that goes wrong is played once more**, after all the others and at a pace of 0.25: on a
-  machine full of other work a run can go wrong through no fault of the port's. The table says so
+- **A path that goes wrong goes to the back of the queue** with its group for one more run,
+  at a pace of 0.25 unless you set `--pace`. On a busy machine a run can go wrong through
+  no fault of the port's. The table says so
   (`good, run 2`), and the tables of the run that went wrong stay in `build/menus/set/wrong/`.
 - **The table at the end** has the paths that went wrong first, with the first step that went wrong in
-  the script's own words. The status is 0 when all went as written, 1 when one did not, 2 when
-  nothing could be played (three runs one after another without a table).
+  the script's own words. The status is 0 when all went as written, 1 when one did not, 2 if the suite
+  refuses the run or three groups in a row leave no table.
 - **How long:** two and a half hours to three for the whole set, on 32 processors that others use too.
 - The Linux and Windows sets each keep their state and a log for each group under
   `build/menus/set/`. A set that was stopped ends with status 130.
@@ -133,7 +134,7 @@ Look for `this time 2 of 2 paths went as their scripts are written`.
 | `settings-default`, `settings-changed`, `settings-kept` | a new profile measured in a level; every setting changed; the program started again on it |
 | `variant-kept-a`, `variant-kept-b` | a game on each kept variant |
 | `variant-vehicles`, `variant-vehicles-half` | the seven settings that need a map with vehicles; vehicles that come back in half the time |
-| `end-one`, `end-two`, `end-three`, `end-four` | every way a game ends, with one to four players on one screen; each time every page of the results, the lobby and the next game |
+| `end-one`, `end-two`, `end-three`, `end-four` | games ended by time, score, a quit or the pause menu, with one to four players on one screen, then the results pages and the lobby after each game |
 | `rules-two` | three variants with different lives, shields and weapons, checked in play |
 | `rules-weapons` | six choices of the weapons on the map and of those a life begins with |
 | `rules-teams` | two players on one team: friendly fire on, with the wait for a betrayal, and off |
@@ -224,7 +225,9 @@ presses at these 55. Some of the other 22 still appear in the tables.
 
 ## Map packs
 
-    python3 port/menus/packs.py                 # every case, on the program that port/link.py made
+Set `HALO2_PORT_DRIVE_D` to the folder containing `maps`.
+
+    python3 port/menus/packs.py                 # every case, on the link build by default
     python3 port/menus/packs.py whole faults    # some of them
     python3 port/menus/packs.py --windows       # on the Windows program
 
@@ -258,7 +261,8 @@ in a Wine folder of its own and with no display. The scripts and checks are the 
 The network is off unless the script asks for it. Even a single copy can ask for loopback.
 
 The runner can reuse an image after its source has changed. After a change run the `--relink`
-command above, then the first command to play the path. `suite.py --windows` links at its start.
+command above, then the first command to play the path. `suite.py --windows` links before play
+unless you give `--no-relink`.
 Both programs can read the same kept map copies. The program handles the end of a run as it
 handles Ctrl+C.
 
@@ -282,8 +286,9 @@ bands. `missing` is the largest fraction of those pixels in a band of the first 
 with no writing nearby in the second. `extra` measures the reverse. By default either
 score reaching 0.5 marks the pair DIFFERENT.
 
-It checks up to three pairs per screen. A press in a level with no menu open keeps a
-picture of the level as screen 0x0. Such pairs are on the sheets only.
+By default it checks up to three pairs per screen. Set `--most` to change the limit. A press in a
+level with no menu open keeps a picture of the level as screen 0x0. Such pairs are on the sheets
+only.
 
 The status is 1 if **any** pair is DIFFERENT. A screen with pictures on one side alone is
 reported separately and does not fail the check. Check that there were pairs to compare even on status 0.

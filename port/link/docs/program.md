@@ -64,8 +64,8 @@ Three things are arranged at run time:
   program's end some of them fault. So the port ends the process itself, after its own functions
   for the end have run and before the game's would.
 - **Misaligned vectors.** The game reads some vectors with an instruction that needs a 16-byte
-  boundary, in buffers the port's compiler places elsewhere. The runtime catches the fault, does the
-  instruction itself and goes on. It logs each of the first 64 places once ([how](../../runtime/docs/crashes.md)).
+  boundary, in buffers the port's compiler places elsewhere. By default the runtime handles the fault and runs the
+  instruction itself. `HALO2_PORT_SSE_FIXUP=0` turns this off. It logs each of the first 64 places once ([how](../../runtime/docs/crashes.md)).
 - **Memory with a new user.** When the game lends memory from one part to another it tells the
   console; the runtime passes that on, so that the graphics card's copies of the old contents are
   dropped.
@@ -73,7 +73,7 @@ Three things are arranged at run time:
 ## An optimized game build
 
 `--game-opt 1|2|3|s` optimizes the game's files and the port's C++ files. The player's build uses
-`--game-opt 2 --port-opt 3`. The second option sets the optimization level for the port's C files.
+`--game-opt 2 --port-opt 3`. The second option sets the optimization level for the port's C files, except for the separate Windows commands for `msvc_runtime.c` and startup.
 [What takes time in a frame](../../speed/docs/numbers.md) depends on how the picture is drawn.
 
 Plain `-O2` would hang before the title screen: the game waits in places for memory that another thread writes, plain
@@ -117,8 +117,8 @@ aligns the stack to 4 bytes.
 ## The program's size and its start
 
 `summary.txt` gives the size of `image-run.elf` and the shared libraries it needs. Where available, the Linux
-link takes static copies of the C++ library and the compiler's support library. `objcopy` puts the debug
-information in `image-run.elf.debug` beside the program and leaves a link to it for the debugger.
+link takes static copies of the C++ library and the compiler's support library. Where there is debug information, the link tries `objcopy` to put it
+in `image-run.elf.debug` beside the program and leave a link to it for the debugger.
 
 With `--reuse --run`, `link.py` can start the last Linux program while it checks the objects.
 `START_OPTIONS` in `port/linker/start_again.py` lists the options you can change from their defaults
@@ -133,7 +133,7 @@ If the check rebuilds an object beside the running game, `link.py` warns you. St
 | files under `src/`, `include/` and `port/` | size, modification time and status change time. Additions and deletions count. The walk skips `__pycache__`, `.pyc`, `.md` and `.txt` |
 | compilers and tools | the same for selected tools, libraries `ldd` lists for the compilers and the host's 32-bit libraries and startup objects |
 | the program | the same; another file in its place is not started |
-| the record itself | it is written last and in one step, when the program is on the disk, and deleted before anything is built |
+| the record itself | it is replaced in one step after the program reaches disk. Unless the program starts early, the old record is deleted before compilation |
 | a file changed while the link ran | headers and tools are read before the first compile, a source before its own, and all are looked at again after the last: the objects made from a changed one are not kept for the next build, no record is written, and link.py says so |
 
 ## Stand-ins and missing names
@@ -163,12 +163,12 @@ come from `port/probe.py` and `port/runtime/test.py`.
 3. `runtime/windows/start.c` handles arguments, constructors, Ctrl+C, thread-local variables and crash reports.
    `start_msvcrt.c` or `start_ucrtbase.c` supplies the part for the chosen C library.
 4. The build makes import libraries from the export lists of Wine's 32-bit DLLs or a PC's own DLLs.
-   It adds the argument size to each system call's name.
+   It adds the argument size where a system name in the objects specifies one.
 5. `lld-link` uses `probe.py`'s `WINDOWS_LINK_FLAGS`. By default it makes `windows/image-msvcrt.exe` and
    `windows/image-ucrtbase.exe` where both libraries are available. `--windows-library` selects one.
 
 See [the exit statuses](../README.md#exit-status) for build failures and the options that let the link go on.
-A missing name used by a Windows port file gives status 4 even if the game cannot reach the call.
+By default a missing name used by a Windows port file gives status 4 even if the game cannot reach the call.
 For status 7, look for `no Windows program` in `summary.txt`.
 
 **The two builds must agree for network play.** `two_programs_test.py` compares the game functions in the
@@ -176,8 +176,7 @@ Linux and Windows objects. It checks for different library calls, which may roun
 unoptimized build it also checks the order of calls. For example, if `a()` and `b()` in `memcpy(a(), b(), size)`
 run in different orders, put the calls on separate lines. A full build also warns if fewer than 98% of the
 functions compared have the same instructions. Look for `NOT THE SAME GAME ON BOTH SYSTEMS` in the summary.
-If no other check failed, `link.py` ends with status 8. Both programs are there, but a network game
-between them can drift apart.
+If no other check failed, `link.py` ends with status 8. The comparison is of the objects. A network game between the two builds can drift apart.
 
 The program needs only what every Windows has: one C library, `kernel32`, `ntdll`, `winmm`, and for the window
 `user32`, `gdi32` and `imm32`. It looks for the graphics driver, the sockets, the sound and the gamepads as it runs.

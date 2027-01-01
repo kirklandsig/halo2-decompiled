@@ -19,8 +19,8 @@ nothing. Alongside the [shared modes](../README.md#tests) there are these Window
 | `windows-room`, `windows-map` | the address space check and closes, and the key map, in Windows programs |
 
 Most modes run twice. In the first run the game's thread handles messages. In the
-second (`+own`) the test waits at each frame and gamepad read for the window's
-own thread to handle them.
+second (`+own`), once it finds the window, the test waits for the window's own thread
+before and after showing a test frame and before reading the gamepad.
 
 Programs in one Wine prefix share display information. The test makes a prefix of
 its own in `build/port/window/wine/prefix`. Two copies of the test in the same

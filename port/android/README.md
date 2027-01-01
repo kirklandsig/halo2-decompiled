@@ -127,7 +127,7 @@ in the same order in [game.c](app/test/game.c). Run [both checks](#checks-withou
   separate process, so that the heap beside the game stays small. If the heap's main space has lent the addresses and
   still grows close to them, the app ends the game.
 - **[Pause waits for the end of a frame](docs/app_calls.md#what-each-call-asks-of-you).** `Play.java` makes the call
-  on a separate thread. Android calls an app dead whose main thread stands for about five seconds.
+  on a separate thread. Android can report the app as unresponsive if an input event waits five seconds.
 - **[Driver checks](docs/app_calls.md#driver-checks)** explain why a limit marked `MISSING` need not stop the game.
 
 ## Checks without a phone
@@ -148,7 +148,7 @@ With `ANDROID_HOME` exported and `platforms/android-35/android.jar` installed, `
 
 - A pause releases the controls. The buttons and triggers work as the player chose.
 - A gamepad that Android lists but nobody uses takes neither a player's place nor the touch controls.
-  Using a gamepad hides the touch buttons and a finger brings them back.
+  The first player's gamepad hides the touch buttons. Outside a film a finger brings them back.
 - The hints where to drag appear only when the player can look around.
 - Buttons stay large enough even when the phone reports the wrong screen density.
 - A button moved with a made-up finger appears in the same place in play as in Arrange.
@@ -167,7 +167,7 @@ keys and triggers and checks Java calls and constants against the minimum Androi
 After the Android build, keep `NDK` set and use the same PC build in `build/port/link`.
 The comparisons need [the ARM64 Linux test tools](../compat/not_x86/docs/arm64.md#build-and-run-on-linux). Run these commands in order. The last test
 uses the pictures saved by `family_test.py`. Look for `passes` beside each test in `family_test.py`.
-Both tests and `build_app.py` refuse a library if a file it was made of has changed since.
+Both tests and `build_app.py` refuse a library if a file listed in `made-of.tsv` has changed since.
 They name up to three changed files and give the command to link again.
 
     arm=port/compat/not_x86
@@ -191,11 +191,11 @@ Look for `PASS same BMP sha256` twice. Logs and pictures are in
 
 For the device stand-ins and both window tests, run `python3 port/android/test.py "$NDK" --devices`.
 This needs the NDK and ARM64 test tools above. Skip the game builds and `family_test.py`.
-The surface test compares the swapchain with the CPU filters for normal, wide and stretched pictures
-on 20:9, 16:9 and 4:3 screens. Install the 64-bit Vulkan headers (`libvulkan-dev` on Debian and Ubuntu).
-Both window tests skip without `vulkaninfo` and a headless llvmpipe surface. The surface test uses
-Khronos validation when available. With that layer installed, `host/direct_test.py` also compares direct
-display with uploads, once with validation and once with ThreadSanitizer.
+On 20:9, 16:9 and 4:3 screens the surface test compares the swapchain with the CPU filters for the wide picture and
+for both pictures stretched. It tests the normal picture on other sizes. Install the 64-bit Vulkan headers
+(`libvulkan-dev` on Debian and Ubuntu). Both window tests skip without `vulkaninfo` and a headless llvmpipe surface.
+The surface test uses Khronos validation when available. With that layer installed, `host/direct_test.py` also
+compares direct display with uploads, once with validation and once with ThreadSanitizer.
 
 The device tests cover surface ownership and fitting, a driver that does not
 answer as the app pauses or gives up its surface, sound loss and reopening,

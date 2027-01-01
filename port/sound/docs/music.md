@@ -17,22 +17,23 @@ ASF container and hands blocks to the decoder.
 
 - Android uses the [app's optional libavcodec](../../android/docs/building.md#music-and-films)
   through `music_linux.c`. The films use the same library.
-- Linux: the 32-bit libavcodec, versions 58 to 63, with the `wmav2` decoder
-  (`music_linux.c`). See the packages below.
+- Linux: libavcodec, versions 58 to 63, with the `wmav2` decoder (`music_linux.c`).
+  Use the 64-bit library for ARM64. The packages below are for 32-bit x86.
 - Mac: `music_linux.c` uses libavcodec too. The app includes it. For a build
   without the library, install it with `brew install ffmpeg`.
 - Windows: `wmadmod.dll` (`music_windows.c`). On an N edition, add the Media
   Feature Pack in Settings under Optional features, then restart the PC.
 
-If the port cannot load a decoder, the log says `sound: music: the game's music is silent`
-and gives the reason. If the decoder loads but refuses a piece, look for
-`does not take the game's music`. The port plays silence for the duration in
-the header or estimates it from the compressed blocks and byte rate.
+If output is active but the decoder fails to load, the log says
+`sound: music: the game's music is silent` and gives the reason. If the decoder loads but refuses
+a piece, look for `does not take the game's music`. The port plays silence for the header duration if it gives
+at least one pair and less than six hours. Otherwise it estimates the time from the
+byte rate, up to 65,536 pairs per block.
 
 If the decoder refuses one block, the reader fills its estimated time with
 silence and tries the next block. On Linux, Android and the Mac, libavcodec
 can also accept a block and then fail before returning a frame. The reader
-supplies the same silence in that case. When the library just needs more
+supplies the same silence in that case. When `receive_frame` needs more
 input (`EAGAIN`), the reader goes on without inserting silence.
 
 On Ubuntu, Mint and Debian, [enable 32-bit packages](../../README.md#on-linux) first.
@@ -65,7 +66,7 @@ get that frame. [On Windows](../music_windows.c) the port takes what
 the lobby and the Xbox Live menu ask for silence. So does the campaign
 loading screen once the copy is ready or nearly ready. The idle timer
 also asks for silence before the film starts. [The menu](../../../src/menus_and_screens/main_menu_music.cpp)
-normally waits six seconds between changes, so a brief visit can leave
+normally waits more than six seconds between changes, so a brief visit can leave
 the music playing.
 
 **When the music stops for a moment.** The game can queue two packets of decoded
@@ -76,7 +77,7 @@ about 0.37 s in the main menu (64 KiB) and 0.093 s during play (16 KiB).
 packet per stream update.
 
 There is one WMA channel. [The codec](../../../src/sound/sound_stream_codecs.cpp)
-releases its decoder and cache locks on a short read, including a read of
+releases its decoder and cache locks on a successful short read, even one of
 zero bytes. A short final packet still plays. The mixer owns each packet's
 samples until it writes the completion status. A stop releases the decoder
 immediately, even while queued samples [fade out](mixing.md#when-a-stream-ends).

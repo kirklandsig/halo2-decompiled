@@ -15,14 +15,14 @@ name uses. It puts `@` back in the lists.
 defines a `static` copy for its own use. clang can make that copy visible to other files as a weak definition.
 A weak definition gives way to a strong one of the same name.
 The Linux linkers then discard it in favor of the strong definition in another file. The Windows linker rejects
-the pair. On both systems `port/linker/own_copies.py` makes the weak copy private again. The summary names each.
+the pair. On both systems `port/linker/own_copies.py` makes the weak copy private again. The summary names each Linux copy and counts the Windows objects changed.
 
 Where a strong and a weak definition of one variable meet, the linkers keep the strong one. If the sizes differ,
 `duplicates.tsv` lists the pair and the size the program kept.
 
 ## A name the port and the game both have
 
-When the game and the port both define a name, `whole.py` chooses which definition to keep on both systems.
+For names both define, `whole.py` chooses which definition to keep. The Linux link handles marked replacements and GCC's own thunks separately.
 
 1. A weak definition in the port is a placeholder for tests without the game. It always gives way.
 2. A row marked `port` in `doubled_known.tsv` gives the name to the port.
@@ -31,7 +31,7 @@ When the game and the port both define a name, `whole.py` chooses which definiti
    This is what `port until the game's is whole` means in `doubled_known.tsv`.
 
 The linker itself drops the weak placeholders. For the other pairs `link.py` turns the losing definition into
-a reference to the winner before linking. The Windows link follows the Linux link's choices.
+a reference to the winner before linking. The Windows link follows the Linux link's choices for pairs it also finds, except for weak port placeholders.
 
 The summary and `doubled.tsv` give each choice and its reason. After linking, `link.py` checks what each
 program kept. `NEW` means the name has no row in `doubled_known.tsv`. `CHANGED` means the choice differs
@@ -42,7 +42,7 @@ from the row. Read both definitions before adding or correcting a row.
 | `zlib_pack_buffer`, packs the state of a game for a machine that joins and the report after a game | the port's | yes, until the packing library's own two functions (`0x2cb640`, `0x2cb960`) are written: the game's calls them |
 | `main_time_wait_for_vblank`, the wait for the display | the port's, on purpose | yes: the console's loop keeps the processor busy for most of a picture, the port's sleeps until the same moment |
 | the network page allocator's table of functions | the port's, on purpose | yes: the game calls through five of its fourteen entries, and the game's file gives one |
-| `session_lobby_leave_both`, `session_party_machine_count`, `session_party_player_count`, the session's end and its counts; `level_find_multiplayer_map`, a map in the game's list | the game's | yes: the port's do nothing and answer 0 |
+| `session_lobby_leave_both`, `session_party_machine_count`, `session_party_player_count`, the session's end and its counts; `level_find_multiplayer_map`, a map in the game's list | the game's | yes: the port's leave call does nothing and the others return 0 |
 | `g_window_manager`, `g_render_globals_definition`, `g_render_targets`, `g_level_baked_lighting`, `g_loaded_level_section`, `g_scenario`, `g_tag_instances`, `g_current_game`, `g_game_time_globals`, `g_session_lifecycle_state`, `main_globals` | the game's | yes: the port's are null or zeros, so that its tests link without the game |
 
 **A name the port looks for under an old type.** A variable's Microsoft name includes its type. If the game
@@ -52,7 +52,7 @@ and the new name to write there. The link goes on.
 
 ## A program with a function missing
 
-**A full build with Microsoft names fails with status 4 if it can reach an unaccepted missing function or
+**By default a full build with Microsoft names fails with status 4 if it can reach an unaccepted missing function or
 variable.** `whole.py` follows calls, addresses and tables of functions from the program's entry points.
 `missing.tsv` lists the missing names and, for each one reached, the path back toward the start.
 
@@ -104,7 +104,7 @@ On the console a write to the field changes the variable. A linker would give th
 It can also find a record's address by subtracting a field's offset from its address.
 It uses the sizes in the Linux objects to find overlaps. Where the two names should share storage,
 `link.py` puts the variable at its offset in the record in both systems' object copies.
-After each link it checks the addresses in the linked program.
+It checks the addresses in the last available Linux image and in the Windows programs.
 
 `inside.py` leaves constants apart. It also leaves a record apart if another object begins inside it and ends
 past it. Otherwise it looks for code that uses the record at the inner name's offset or beyond it. For an array
@@ -115,8 +115,8 @@ the rule unless either variable is read-only. An inner variable can supply an in
 the record has zeros.
 
 If a required join would put two different nonzero numbers in the same place or break a required alignment,
-look for `CANNOT BE JOINED`. No program is linked and `link.py` ends with status 6. `--allow-apart` goes on
-past a failed join. `--no-join` leaves every name apart for comparison.
+look for `CANNOT BE JOINED`. By default this stops the runnable links with status 6. `--allow-apart` lets them proceed
+with those names apart. A failure to apply the joins to Windows objects still stops the Windows build. `--no-join` leaves every name apart for comparison.
 
 ## Linux names (the bridge)
 
@@ -130,7 +130,7 @@ it asks the compiler to check the calling convention and the size of the argumen
 from a port name to a game name. For data it changes the name in the object copy. For virtual functions it
 builds a table whose entries jump through the port's table. `linux-names.tsv` records the decisions.
 `member_tables.cpp` replaces two allocators whose tables the game builds by hand. `replaced.tsv` shows which definitions the image kept.
-`game_runtime.c` has 11 more functions for these links (`operator new` and `delete`, the guards of static objects,
+See `PORT_GAME_RUNTIME_LINUX_NAMES` in `game_runtime.c` for the extra functions for these links (`operator new` and `delete`, the guards of static objects,
 64-bit division).
 
 The bridge cannot fix a different class layout. A pointer to a member function takes 8 bytes here and 4 in

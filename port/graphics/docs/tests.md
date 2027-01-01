@@ -15,7 +15,7 @@ that tests the driver's saved code.
 `test.py` builds the device and the [host tests](../host/README.md) as C.
 It builds the usual 32-bit C++ tests with the game's calling conventions. Most picture tests
 compare the software path ("headless") with Vulkan. `HALO2_PORT_GRAPHICS_CHECK=1`
-also compares color and depth at each drawn frame's present. Some runs change one setting
+also compares available color and depth images with memory at present. Some runs change one setting
 that should leave the result unchanged.
 
 On 64-bit Linux, `python3 -B port/graphics/host/vulkan_test.py` runs the
@@ -64,7 +64,7 @@ full buffer with the watch limiting storage to 8 KiB.
 
 | Step | What runs | What it shows |
 | --- | --- | --- |
-| names, settings | the checks in `test.py` | every exported game name occurs in the game's source and has the symbol a game object refers to. The settings read by the graphics files agree with `port/docs/settings.md` |
+| names, settings | the checks in `test.py` | the test looks for the last part of each name in the game's source or headers and checks the full symbol against a compiled reference. The setting names in the graphics files agree with `port/docs/settings.md` |
 | calls | `device_test.cpp` | The test checks all exported names in the game's order of startup, reset and shutdown. After each of 40 resets it checks that the back buffer's data word is nonzero and its width is 640 or 720 as requested. At 200 Hz and 50 Hz, counting starts 40 ms after reset. One 500 ms sample within tolerance in up to five tries suffices at each rate. At shutdown, video memory in use must reach zero. |
 | push record | `record_test.cpp` | the recorder's table for each of the five writers |
 | host programs | `HOST_TESTS` in [test.py](../test.py) and [the standalone tests](../host/README.md), including [bands_test.c](../tests/bands_test.c) | the device's own functions, including the faster paths against the plain ones, the files kept between runs and the wait for the display |

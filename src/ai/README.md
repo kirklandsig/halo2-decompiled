@@ -9,7 +9,8 @@ how much that actor has noticed.
 
 1. **The tick.** [`game_loop_tick_update`](../main/game_loop.cpp) calls [`ai_run_tick`](ai_tick.cpp) in each running tick,
    one step of game time. When the AI is active and enabled, it updates squads, clumps, actors, lines of speech and flocks
-   in this order. In multiplayer the AI stays off. A distributed client gets the actors' controls from the host.
+   in this order. A distributed client skips these updates.
+   In multiplayer the AI stays off. A distributed client gets the actors' controls from the host.
 2. **An actor's life.** [`actor_create_from_placement`](actor_lifecycle.cpp) creates a unit with its weapons, or a
    swarm, at a starting location of a squad. [`actor_create`](ai.cpp) makes the actor and starts its root behavior. When
    the unit dies, [`unit_on_death`](../characters/unit_object_type.cpp) handles the weapons it carries.
@@ -34,7 +35,8 @@ how much that actor has noticed.
    For a swarm, [`swarm_update`](swarms/swarm_update.cpp) steers the creatures. The next step is for units.
 7. **Aim and fire.** After the steering, [`actor_update_looking`](actor_aim_and_gaze.cpp) turns these wishes into
    directions for body, weapon and eyes. [`actor_update_weapon_fire`](actor_firing_update.cpp) checks `allow_fire` for a burst
-   and gives a planned grenade priority. [`actor_apply_unit_controls`](actor_lifecycle.cpp) hands the result to the unit.
+   and gives a planned grenade priority. [`actor_apply_unit_controls`](actor_lifecycle.cpp) hands the result to the unit
+   unless a player has control and player input is enabled.
 
 ### How does an enemy spot you?
 
@@ -46,7 +48,8 @@ how much that actor has noticed.
    and usually the direction the actor looks. `actor_interpolate_sight_ranges` gives two ranges at that
    angle. Inside the longer range the actor can catch a glimpse. A partial view can give no more than that.
    With a clear line inside the shorter range, detection is clear, or high at less than six units.
-3. The strongest of sight, sound and recent events sets `detection_level`. For an unnoticed enemy on foot,
+3. The strongest of sight, sound and recent events sets `detection_level`. For a prop the actor has already perceived,
+   a faint detection becomes clear. For an unnoticed enemy on foot,
    [`actor_get_prop_notice_increment`](actor_threat_assessment.cpp) uses that level and the actor's alertness
    to set the gain per tick. A faint glimpse alone adds nothing at the lowest alert tier.
    With no detection, [`actor_refresh_sight_and_memory`](prop_tracking_and_hazards.cpp)
@@ -83,7 +86,7 @@ how much that actor has noticed.
 
 | File | What it holds |
 | --- | --- |
-| [ai_tick.cpp](ai_tick.cpp) [.h](../../include/ai/ai_tick.h) | Orders AI updates and handles the first tick after AI stops |
+| [ai_tick.cpp](ai_tick.cpp) [.h](../../include/ai/ai_tick.h) | Orders AI updates and idles actors when active AI is disabled |
 | [ai.cpp](ai.cpp) [.h](../../include/ai/ai.h) | Starts and stops map AI, creates actors and checks threats to players |
 | [actor_lifecycle.cpp](actor_lifecycle.cpp) [.h](../../include/ai/actor_lifecycle.h) | Spawns and equips actors, runs their behaviors and adjusts equipment drops on death |
 | [actor_unit_management.cpp](actor_unit_management.cpp) [.h](../../include/ai/actor_unit_management.h) | Assigns controllers and teams, clears controls and releases actors from their commitments |

@@ -72,7 +72,7 @@ level's opening scene and the start of play after that scene.
 | 45, 16 | script 341's waves, behind device 418, a door above the floor; then the game saves |
 | 46 | script 344's waves; devices 415 and 416 are free 900 to 1,300 ticks later |
 | 2 | the switch 2 to 0, down a ramp through device 416, which shuts behind the unit |
-| 43, 42 | the driver fights squads 61 and 62 only within arm's reach until device 445 or 446 is at least 0.3 open |
+| 43, 42, 17 | the driver fights squads 61 and 62 only within arm's reach until device 445 or 446 is at least 0.3 open |
 | 17 | a floor up a stair; its doorway is held against the eleven or twelve that come. Two rows of weapon racks stand there (`ARMS_17`) |
 | 41, 40, 39 | 39 is on a platform 1.5 up. For the jump to the stair's landing, `WAYS[39]` gives the run-up at (31.9, -58.5) and the jump toward (31.9, -60.4) |
 | 18, 24, 19, 20, 32, 34 | the lower floor to a lock (devices 440 and 439) |
@@ -123,13 +123,14 @@ level's opening scene and the start of play after that scene.
   doors on the deck open on global 33.
 - **The bridge** is open on one side. After volume 66 the unit heads back toward
   `PASSAGE` until global 18 says the walking platform has stopped.
-- **The jump onto the platform** starts at `LEDGE` (1077.3, 637.4, -7.17).
-  `at_rim` brings the unit within 0.35 of the rim before the jump. From farther
-  back the jump falls short. A friend in the way can stop the jump too.
-  If the unit is already at the rim west of `LEDGE` and near enough to jump, `free_rim`
-  first checks the rim just there. It then tries `LEDGE` and two spots farther west
-  (`BESIDE_LEDGE`), clear of the crates and the mounted gun there. If the
-  approach to a spot is blocked, the driver skips that spot for 600 ticks.
+- **The jump onto the platform** normally starts at `LEDGE` (1077.3, 637.4, -7.17).
+  If the unit is within 0.5 of the ledge's height, `at_rim` brings it within 0.35 of the
+  chosen spot before the jump. From farther back the jump falls short. A friend in the way can
+  stop the jump too.
+  If the unit is at the rim more than 0.35 and at most 3.9 west of `LEDGE` and near enough to
+  jump, `free_rim` first checks the rim just there. It then tries `LEDGE` and two spots
+  farther west (`BESIDE_LEDGE`), clear of the crates and the mounted gun there. If a push
+  toward a spot moves the unit less than 0.1, the driver skips it in that list for 600 ticks.
   If no spot is clear, `free_rim` returns `LEDGE`.
 - **The platform** is script object 102. Volumes 84, 85, 86 and 116 move with it.
   The unit fights the upper crew, goes down into 85, then returns to the front.
@@ -143,7 +144,7 @@ level's opening scene and the start of play after that scene.
 A tower, gone down from its top floor (z 75) to its lowest (z 26.5). The unit plays for
 the other side here, so other teams are its friends (`FRIENDS`).
 
-- Two opening scenes, each skipped with the A button. The unit begins with a blade in
+- Two opening scenes, each normally skipped with the A button. The unit begins with a blade in
   hand.
 - **A lock** (volume 5) whose first door stays open for whoever is near it: the unit
   stands at its far end.
@@ -198,8 +199,8 @@ The same tower, from the landing's door in.
   it and door 367 has shut again, goes over to another structure, and frees door 356 on
   the south side. So the unit stands clear of the first door, in a corner beside the
   second (`DOOR`): the doorway is seen from 17 away. The squads beyond are of two sides
-  and fight one another. The unit waits at least 300 ticks after the door
-  is free and leaves when its shield has recovered.
+  and fight one another. Unless already past the door, the unit waits at least 300 ticks
+  after the door is free and leaves when its shield has recovered.
 - **Round the core**: a passage (24), then two ways to its south side, by the west (26,
   29, 30) and by the east (25, 27, 28), each with squads that are placed as the player
   comes into its volumes. The driver takes the west one, up a ramp from z 20 to 25, and
@@ -259,15 +260,17 @@ The same tower, from the landing's door in.
   takes the unit out there.
 - **Up through that building** from volume 57 to 83 (`UP`), along the sixth
   level's way in reverse, to the last fight (`boss7`). More enemies come as a
-  fight goes on, so the unit runs through. Before 67 it leaves from within 2 of
-  `RAMP_LEE` after 1,200 ticks including the walk back, or after 120 if squads
-  109 and 110 are gone and its shield has recovered. It fights whoever
+  fight goes on, so the unit runs through. Before 67 it skips the wait if already at world
+  height 28.8 or higher. Otherwise it leaves from within 2 of `RAMP_LEE` after 1,200 ticks
+  including the walk back, or after 120 if squads 109 and 110 are gone and its shield has
+  recovered. It fights whoever
   shoots at it from the first landing, and some twenty small creatures that come
   down from there ([Swarms](driver.md#the-drivers-rules)). Those also bring back
   enemies that the unit has beaten.
-- **The last room**: three as strong as the unit's own kind, and only squad 135 counts
-  (`ONLY`). The others have their shields back a moment after the fire has gone over to
-  another. After the run up the building the unit often has nothing left to fire. Twenty
+- **The last room**: three as strong as the unit's own kind, and the driver picks only members
+  of squad 135 for fights and hunts while it finds any (`ONLY`). The others have their shields
+  back a moment after the fire has gone over to another. After the run up the building the
+  unit often has nothing left to fire. Twenty
   weapons stand in the room, and script 363 puts one of eighteen of them back every 600
   ticks. The unit takes one of the four on the middle floor first (`ARMS_LAST`).
 
@@ -341,12 +344,13 @@ A `fall` step can take it straight across a moving gangway or through a tube.
 
 **Beside a shaft** the walk is careful: it stands still while the view makes a
 wide turn, and a unit pushed off its line goes back onto it before it goes on.
-The driver checks the floor before a fight step or side step. Until the
-planner has told it that floor, it allows only a step back toward the unit's own
-trail. Over a drop of more than 1.5 it goes with half a stick, and so does a
-player who follows it. If a partial route ends near a goal other than an enemy,
-the unit can walk straight toward it for up to 300 ticks. After two blocked routes
-it tries a crouched hop, turning a quarter farther each time from the fifth.
+The driver checks the floor before a fight step or side step. On a car it allows only a step
+back toward the center line. Elsewhere, until the planner has told it that floor, it allows
+only a step back toward the unit's own trail. Over a drop of more than 1.5 it goes with half a
+stick, and so does a player who follows it. If a partial route ends near a goal other than an
+enemy,
+the unit can walk straight toward it for up to 300 ticks. From the second block at that goal
+it tries a crouched hop on such a route if safe, turning a quarter farther each time from the fifth.
 
 **Using a control.** The driver tries to stand between 0.4 and 0.95 away horizontally
 (`step_before` in `later_steps.py`). The game checks the unit's and control's

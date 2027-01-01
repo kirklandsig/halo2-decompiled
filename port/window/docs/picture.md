@@ -35,7 +35,7 @@ place, maximized or not. To start in full screen use `HALO2_PORT_WINDOW_FULLSCRE
   picture and stay. You see a difference wherever the window has another shape than the
   picture. On a desktop it opens at the picture's shape, so that is mostly after a resize or in
   full screen. On Android the system gives the window its size.
-- If the frame size changes, the window follows unless you have resized it or are in full screen.
+- If the frame size changes, the window follows while it still has the old frame's scaled size and is out of full screen.
 - If the window is resized, restored or uncovered while it takes a frame's events,
   it tries that frame again once. This also works when the first attempt
   found the window minimized or the driver refused the picture. If SDL
@@ -50,7 +50,7 @@ The same rule gives the row.
 
 `auto` chooses the largest whole scale up to 16 that fits the desktop after allowing for
 panels, the task bar and the window's frame. It uses 1 if the free room is unknown or
-no scale fits. The opening size is limited to 8,192 window units each way.
+no scale fits. The window reduces the scale to fit within 8,192 units each way, stopping at 1.
 
 ## The wide picture
 
@@ -95,7 +95,7 @@ two or three display columns, and likewise for the rows. `HALO2_PORT_WINDOW_FILT
 
 `sharp` chooses the whole factor separately across and down. Below twice the frame's
 size in both directions it gives `linear`. The SDL renderer uses a second texture for
-the first step of `sharp`. If it cannot draw into one, it uses `linear` and says so.
+the first step of `sharp`. If it lacks that feature or gives up trying to make the texture, it uses `linear` and says so.
 The window surface and Windows's own calls blend on the processor.
 
 ## Two ways to draw
@@ -112,7 +112,8 @@ finished frame. The default, `auto`, tries `accelerated` first and falls back to
   8 MB a frame in full screen at 1920 x 1080, 33 MB at 3840 x 2160.
 
 If the renderer fails on its first frame, the surface takes over at once. After a
-successful frame the window skips failed frames and tries again. The surface takes
+successful frame the window normally skips failed frames and tries again.
+If SDL's software renderer misses a resize, the surface takes over at once. The surface takes
 over after three seconds of consecutive failures while the window has the focus.
 Each failed frame counts for at most a tenth of a second, so a PC's sleep does not
 use up the wait.
@@ -148,7 +149,7 @@ in the titles shown here.
 
 ## While the game loads
 
-The window opens with the game's first frame. The game makes [working copies of
+The window opens with the first valid frame it receives. The game makes [working copies of
 the maps](../../runtime/docs/files.md#the-copies-of-the-maps) as it needs them.
 At later starts it normally copies only the menu again. This happens behind the opening
 film or the loading screen. Then the picture is dark for three seconds before the title
@@ -156,8 +157,9 @@ screen appears.
 
 On a slow PC several seconds may pass without a frame, or with only an occasional
 black frame. The window puts `Halo 2 (native port): loading, please wait` in its title
-after two seconds without a frame, or two seconds of black frames at fewer than ten a
-second. The message goes away when a frame that is not black comes within half a second
+when it checks events between frames after two seconds without one, or after two seconds
+of black frames at fewer than ten a second. It checks every eighth row
+for color. The message goes away when a frame that is not black comes within half a second
 of the previous frame. Once a running level has had 150 updates (five seconds of game
 time), the window leaves the message off however slowly the PC draws.
 

@@ -2,8 +2,8 @@
 
 `g_online_result_cache` holds the list of servers that take [multiplayer
 results](multiplayer_results.md) and the results of finished campaign levels.
-`online_result_cache_start` drops the old registration, marks the list invalid and
-asks for up to eight servers.
+`online_result_cache_start` asks for up to eight servers, drops the old registration
+and marks the list invalid.
 `online_result_query_finish` closes the task and makes the list valid only for a successful,
 nonempty result. It reads the reply only if the user is still signed in and the
 [optional service](sign_in.md) `0x4d530064` is available. It then shuffles a valid

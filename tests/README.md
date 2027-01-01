@@ -1,6 +1,6 @@
 # Running the Python tests
 
-With Git, Python 3 and [pytest and Capstone](../requirements-dev.txt), run
+With Git, Python 3.12 and [pytest and Capstone](../requirements-dev.txt), run
 `python3 -m pytest -q tests` from the repository root. Add `-rs` for skip reasons.
 See [Working](../CONTRIBUTING.md#working) for setup and GitHub's checks. The [port tests](../port/docs/tests.md) run separately.
 
@@ -16,8 +16,8 @@ Most tests use the checkout and made-up inputs. Some lock and process tests need
 | Either of the above | Identifying SDK functions in the game and trying a real permuter search |
 | Python's `unicorn` package | Tests of the x86 emulator helpers and comparisons of physics routines |
 
-The comparisons use the original and a full check's executable, linker map and sometimes its report.
-They compare results, memory and calls on identical inputs. On Windows use `-p no:faulthandler` with Unicorn.
+By default the comparisons use the original and a full check's executable, linker map and sometimes its report.
+They compare results, memory and calls on equivalent inputs. On Windows use `-p no:faulthandler` with Unicorn.
 
 ## Where to add a test
 
@@ -33,12 +33,14 @@ Add a `test_` function beside similar cases. Assert the result on a small input.
 [image_samples.py](image_samples.py) for code and maps, [source_samples.py](source_samples.py) for marked C++
 and [permute_samples.py](permute_samples.py) for searches. [conftest.py](conftest.py) makes tools importable
 and supplies `check_probe_status` for probes that refuse edited files. For real inputs use
-`@pytest.mark.retail` with `retail_xbe` or `@pytest.mark.sdk` with `xdk_dir`. Missing files cause a skip.
+`@pytest.mark.retail` with `retail_xbe` or `@pytest.mark.sdk` with `xdk_dir`.
+The first fixture skips without the XBE, the second without `CL.Exe`.
 
 For physics, see [joint tests](test_constraint_families.py) for heap and call helpers and
 [WorldCall](test_overlap_updates.py) for callbacks and stack alignment. Use `pytest.importorskip('unicorn')`
 before importing the emulator. Import `solver_images`, `symbol` and `run_call` from [test_solver_rows.py](test_solver_rows.py)
-to load both programs, find the rebuilt function and check the calling convention. Start both calls in the same state.
+to load both programs, find the rebuilt function and check the calling convention.
+Start both calls in the same state, using each program's own vtables.
 
 ## Test a game function without game files
 
@@ -56,6 +58,7 @@ static void port_test(void)
 }
 ```
 
-With [Clang and 32-bit libraries on Linux](../port/docs/building.md#the-tools), run `python3 port/compat/console_results_test.py string_limit`.
+On a Linux system that runs 32-bit x86 programs, use [Clang and 32-bit libraries](../port/docs/building.md#the-tools)
+to run `python3 port/compat/console_results_test.py string_limit`.
 Expect `2 of 2 runs pass` at `-O0` and `-O2`. Change `== 2` to `== 3`, check for `FAIL`, then undo it.
 The [runner](../port/compat/console_results_test.py) takes the name without `.cpp`. It checks these inputs and never runs the original.

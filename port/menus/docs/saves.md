@@ -21,7 +21,7 @@ full from that step on.
 can hide a damaged profile. It gives each name a letter, or just counts for more than twelve saves.
 It takes `NAME.port-whole` in place of `NAME`, ignores `NAME.port-new-NUMBER` and
 `port~saves.room`, and counts the old name in `savename.old-FOLDER` until the replacement
-in `FOLDER` is whole.
+in `FOLDER` is whole. It ignores `savename.old-00000000`, the mark of a deletion.
 
 To check each write on Linux, first build the library.
 
@@ -61,7 +61,8 @@ changes the last save folder in name order. `cut`, `empty`, `zero`, `bit` and `g
 file beside `savename.port`, including the campaign. `unnamed` removes the name alone.
 `twin` puts an intact copy of that save beside it. To have the runner make the copy, put `--saves NAME --saves-harm KIND`
 on the script's `# menus:` line. First run the script that [makes the saves](measuring.md#a-players-settings)
-with `--saves-new NAME`. The runner leaves `NAME` alone and makes `NAME-KIND` afresh each time.
+with `--saves-new NAME`. The runner leaves `NAME` alone and makes `NAME-KIND` afresh each time
+(`NAME-windows` and `NAME-KIND-windows` on Windows).
 
 During a rename or edit the runtime normally keeps the old save until the new one is whole.
 If the disk has no room for a second file, a stop during an overwrite can damage the old save.

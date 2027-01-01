@@ -1,6 +1,6 @@
 # Where two shapes touch
 
-When the bounding boxes of two bodies overlap, the physics looks for the places where the shapes inside them meet. This
+When two bodies' boxes overlap and the filter allows the pair, the physics looks for the places where their shapes meet. This
 folder holds the tests for simple shapes (spheres, capsules, boxes, triangles and other *convex* shapes, which have no
 dents) and the table that chooses the test for a pair. A *contact* records a point, a direction called the *normal*
 and a signed gap. The gap is negative when the shapes overlap. A small positive gap can still count as a contact.
@@ -13,13 +13,13 @@ A *collision agent* tests one pair of shapes and keeps its contacts from step to
 1. **The step.** The [broad phase](../overlaps/README.md#how-does-the-physics-find-a-contact) finds pairs of
    bodies whose bounding boxes overlap. The collision filter decides which new pairs go on to the exact tests,
    the *narrow phase*.
-2. **The pairs.** For a new pair [`physlib_island_add_pair`](../dynamics/physlib_overlap_pair_merge.cpp) looks
+2. **The pairs.** When a new pair is ready, [`physlib_island_add_pair`](../dynamics/physlib_overlap_pair_merge.cpp) looks
    up two things. The bodies' [response types](../../../include/physics_library/constraints/physlib_contact_response.h)
    choose a manager that keeps the bodies apart, only reports contacts or ignores them. The shape types choose the agent.
 3. **The question.** [`physlib_island_detect_collisions`](../dynamics/physlib_island_narrow_phase.cpp) can test
    the bodies at their current positions alone. By default the game uses
    [`physlib_narrow_phase_search_pairs`](../dynamics/physlib_contact_time_search.cpp), which can also try earlier
-   moments of the step if the overlap is too deep or the contact threshold listener rejects a point.
+   poses from the last step for some pairs if the overlap is too deep or the contact threshold listener rejects a point.
 4. **The answer.** The agent for two spheres is the simplest.
    [`process_contacts`](physlib_sphere_sphere_contacts.cpp) subtracts the sum of the radii from the distance
    between the centers. The normal points from the second center to the first, or along the positive x axis
@@ -37,7 +37,7 @@ A *collision agent* tests one pair of shapes and keeps its contacts from step to
 
 [`physlib_register_collision_agents`](../../physics/physlib_collision_dispatch.cpp) fills the table when the world is
 created. For each ordered pair of shape types it has four functions: create an agent, test for overlap, find the closest
-points, and a *linear cast*, which moves one shape along a straight path until it hits. A later registration replaces an
+points, and a *linear cast*, which tests for hits along a straight path. A later registration replaces an
 earlier one. [`physlib_register_default_alternate_types`](physlib_dispatcher_type_hierarchy.cpp) lets spheres, boxes
 and capsules use the tests for convex shapes. A box and a capsule therefore need no test of their own.
 
@@ -45,9 +45,9 @@ and capsules use the tests for convex shapes. A box and a capsule therefore need
 
 [`physlib_convex_find_closest_features`](physlib_convex_feature_search.cpp) looks for the nearest vertices, edges
 or faces of the two shapes. An agent saves the vertex IDs for the next search. Queries without an agent
-[start afresh](physlib_convex_search_initialization.cpp). If the search finds no separating direction or the gap
-is too small, [`physlib_shapes_compute_penetration`](physlib_shape_penetration_test.cpp) measures the depth of
-overlap. Queries that only ask whether the shapes overlap skip that measurement.
+[start afresh](physlib_convex_search_initialization.cpp). If the search finds no separating direction or the separation
+without the two radii is too small, [`physlib_shapes_compute_penetration`](physlib_shape_penetration_test.cpp)
+tries to measure the depth of overlap. Queries that only ask whether the shapes overlap skip that measurement.
 
 ## Where to start
 
@@ -59,7 +59,7 @@ overlap. Queries that only ask whether the shapes overlap skip that measurement.
   two boxes. [physlib_box_contact_generation.cpp](physlib_box_contact_generation.cpp) finds a corner against a face
   or two edges that meet. [physlib_box_contact_insertion.cpp](physlib_box_contact_insertion.cpp) adds the point.
 - [physlib_pair_linear_cast.cpp](physlib_pair_linear_cast.cpp) turns a closest point test into a cast.
-- [Shapes made of parts](../compound_contacts/README.md) use these tests for each part.
+- [Shapes made of parts](../compound_contacts/README.md) use these tests for the parts they select.
 - [The world and its islands](../dynamics/README.md) comes before the tests, [the solver](../constraints/README.md)
   after them.
 - [Contact impacts](../../../docs/notes/impacts.md) tells what the game makes of a contact.

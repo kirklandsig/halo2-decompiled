@@ -32,16 +32,18 @@ sound a *voice*. It plays each voice at its pitch, applies its filters and level
 and [the two rooms](docs/mixing.md#rooms).
 
 A call that starts, stops or feeds a sound first renders [the frames due](docs/output.md#the-devices-clock).
-A change to one setting can take effect up to 0.7 ms early. Setting a volume, filter or envelope to its present
-value renders nothing. Neither does a change of position that waits for `CommitDeferredSettings`
+A change to one setting can take effect up to 0.7 ms early. Setting a voice's own volume, filter or envelope to its
+present value renders nothing. Neither does a change of position that waits for `CommitDeferredSettings`
 ([why](docs/mixing.md#what-the-mix-costs)).
 
 **[The queue](docs/output.md#from-the-mixer-to-the-sound-card)** covers short delays.
 The mixer never waits for the sound card.
 
-**When a packet ends.** The game's next call to `DirectSoundDoWork` normally delivers the callback.
+**When a packet ends.** `DirectSoundDoWork` delivers callbacks for packets already finished and those
+that finish during the call. A flush or a stream release can deliver them too.
 [`sound_driver_stream_callback`](../../src/sound/sound_driver_channels.cpp) returns the chunk to the codec
-and can feed the stream again. See [who makes that call during a graphics wait](docs/output.md#the-devices-clock).
+and can feed the stream again. It ignores packets without a chunk, including WMA packets.
+See [who makes that call during a graphics wait](docs/output.md#the-devices-clock).
 
 ## The files
 
@@ -99,7 +101,7 @@ also runs the Linux `mixer` to make wave files. `--only` skips the individual ca
 Check that the parts you asked for appear in the summary. A word that matches nothing gives
 `0 checks passed, 0 failed`. `--baseline` counts the game's calls without building the device.
 
-If a thread wakes at least 30 ms late, [the test can retry](../docs/tests.md#a-check-on-a-busy-pc)
+If the test's timing thread wakes at least 30 ms late, [the test can retry](../docs/tests.md#a-check-on-a-busy-pc)
 a failed clock check. Look for `run again` beside a check that passed on a later run.
 
 | Part | What it holds the device to | Files |

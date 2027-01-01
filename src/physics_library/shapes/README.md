@@ -20,7 +20,7 @@ of others. This folder has the shapes themselves. The tests that compare two of 
 
 3. **Collections** hold many child shapes. A *shape key* is the number that names a child within its parent.
    [`child_count`](physlib_shape_collection_count.cpp) walks from key to key until it gets -1. A list has its
-   children in memory. The level's collection builds a child only when somebody asks for its key, in
+   children in memory. The level's collection takes a key and builds the child it names in
    [`make_shape`](../../physics/physlib_bsp_surface_shapes.cpp).
 
 4. **Trees** find the children near a place. A tree is a stream of byte commands that split space into cells.
@@ -29,10 +29,11 @@ of others. This folder has the shapes themselves. The tests that compare two of 
    too. [physlib_tree_commands.h](../../../include/physics_library/shapes/physlib_tree_commands.h) explains the commands.
 
 5. **Wrappers** stand around other shapes. A transform shape moves and turns its child. A paired shape has two
-   children, and the first is a quick screen for the second. A child wrapper around a tree selects the tests that clean
-   up contacts where two parts meet. A swept shape's [`get_bounds`](physlib_swept_shape_bounds.cpp) extends the box
-   by one step of the body's motion. Contact tests do this only above the speed threshold and when the body may
-   sweep. Rays test the child at its original position.
+   children, and the first is a quick screen for the second. Against a convex shape, a child wrapper around a tree
+   selects the tests that clean up contacts where two parts meet. A swept shape's
+   [`get_bounds`](physlib_swept_shape_bounds.cpp) extends the box by one step of its owner's linear motion if the owner
+   belongs to a world. Contact tests extend the shape along that motion only above the speed threshold and when the body
+   may sweep. Rays test the child at its original position.
 
 6. **Where shapes come from.** When a map loads, [`physics_model_construct_shapes`](../../physics/physics_model_shapes.cpp)
    makes the shapes in the physics models usable where they lie, in the map's data.
@@ -288,7 +289,7 @@ of others. This folder has the shapes themselves. The tests that compare two of 
 | [paired_shape.h](../../../include/physics_library/shapes/paired_shape.h) | Shape with separate children for bounds and detailed collision tests |
 | [physlib_paired_shape_construction.cpp](physlib_paired_shape_construction.cpp) | Builds a paired shape and retains both child shapes |
 | [physlib_paired_shape_kind.cpp](physlib_paired_shape_kind.cpp) | Identifies paired shapes for bounding volume tests before detailed contact checks |
-| [physlib_paired_shape_type.cpp](physlib_paired_shape_type.cpp) | The paired shape's type and bounds, and defaults of every shape |
+| [physlib_paired_shape_type.cpp](physlib_paired_shape_type.cpp) | The paired shape's type and bounds, and the base shape's type descriptor and reach |
 | [physlib_paired_shape_rays.cpp](physlib_paired_shape_rays.cpp) | Directs ray tests and hit collection to the second child shape |
 | [physlib_paired_shape_description.cpp](physlib_paired_shape_description.cpp) [.h](../../../include/physics_library/shapes/physlib_paired_shape_description.h) | Creates an empty description or copies a paired shape's children and user value |
 | [physlib_paired_shape_factory.cpp](physlib_paired_shape_factory.cpp) | Supplies the type system's allocation callback for paired shapes |

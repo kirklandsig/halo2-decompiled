@@ -129,11 +129,11 @@ Keeping up with 30 updates a second takes at least 15 frames a second.
 
 **Loading a level.** While the game copies the map piece by piece, the port
 lets the copy advance between pictures of the progress screen. The next
-picture is due 12 ms after the last one finishes. If the copy cannot get
-a buffer, the game draws again at once (`include/maps/map_copy_pace.h`).
+picture is due 12 ms after the last one finishes. If a pass begins at the step that asks for a piece and ends
+without a buffer, the game draws again at once (`include/maps/map_copy_pace.h`).
 Presenting a picture can also mean waiting for a
 [vertical blank](../../graphics/docs/device.md#a-frames-way-to-the-screen).
-The port supplies 60 blanks a second, or 50 where the settings say so.
+The port aims for 60 blanks a second, or 50 where the settings say so.
 
 From the difficulty screen to the first level took 7 to 10 s while the
 game copied the map to its cache, and 3.6 s on a later load. With software

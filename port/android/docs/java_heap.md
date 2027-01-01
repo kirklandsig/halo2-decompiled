@@ -13,14 +13,15 @@ range, the game may be able to borrow the unused pages until it stops.
 ## Where the heap lies
 
 Look for the two `port app: fixed place` lines in the report. Each gives a start address and a byte count in hex,
-separated by `+`, then what occupied that range before the game started and whether the app could borrow it.
+separated by `+`, then the result of the check. The app lists up to three occupants when it checks the map.
+Without a map it says `unknown` unless the range is still on loan.
 `free` means nothing occupied it. `left to the game's library` means the library still has to check the loan.
 
-The main space holds the app's Java objects. At phone startup the runtime reserves twice the largest heap the phone
-allows any app. It asks for the place at `0x12c00000` (Android 15: `0x14000000`, Android 16: `0x02000000`), and
-takes the first gap that is wide enough when that one is not. An app with a smaller limit keeps only the beginning
-of that space. Where the space fits depends on the position of the boot image, the `boot.art` files of Android's
-own framework near `0x70000000`. Two examples:
+The main space holds the app's Java objects. At phone startup the copying collector reserves twice the largest heap
+the phone allows any app. It usually asks for `0x12c00000` (Android 15: `0x14000000`, Android 16: `0x02000000`). If
+the nonmoving space starts there, the request starts at its end. If the space does not fit, ART looks for a gap. An
+app with a smaller limit keeps only the beginning of that space. Where the space fits depends on the position of the
+boot image, the `boot.art` files of Android's own framework near `0x70000000`. Two examples:
 
 - **512 MB or less.** The main space can fit below the boot image. The space for large objects can then lie above
   the boot image and cover the game's first range. The [game's library](../../compat/not_x86/docs/app_library.md)
@@ -45,8 +46,8 @@ The game needs a part whose far end the runtime leaves alone. The names are thos
 | `main space`, the collector's that works with page faults | 14 to 16, and older ones with an updated runtime | No | Each collection moves the whole space to another address in one call, which fails or takes the game's pages along. | `collector/mark_compact.cc` |
 | `main space`, `main space 1`, older collectors' | 8 to 16 | No | The free end is closed and opens as the heap grows. A trim or a change of collector drops or swaps whole spaces. | `space/malloc_space.cc`, `heap.cc` |
 | `free list large object space` | 8 to 16 | Yes, by the game's library | It fills from the start, and only the pages of a freed object are dropped. | `space/large_object_space.cc` |
-| `zygote space`, `non moving space` | 8 to 16 | No | 64 MB in all with classes and other objects that never move, too short for the game. | `heap.cc` |
-| bitmaps, card tables, mark stacks | 8 to 16 | They never lie there | The runtime asks for them without a limit of 4 GB. | `accounting/` |
+| `zygote space`, `non moving space` | 8 to 16 | No | In the test layout the zygote space takes 64 MB. These spaces hold objects that never move. | `heap.cc` |
+| bitmaps, card tables, mark stacks | 8 to 16 | No | The runtime asks for them without a limit of 4 GB. | `accounting/` |
 | compiled code, app images, files | 8 to 16 | No | All of it can be in use at any time. | `runtime/jit` |
 
 ## How the loan works

@@ -74,16 +74,17 @@ in place of `copy`.
 
 - On the split screen sign-in (0x1e) the A of a gamepad not signed in opens its own profile choice. In
   a lobby it does too, without a new-profile entry. The list leaves out the profiles others play with
-  and opens on the one the gamepad used last. The built-in profile is always available. Up to four
-  local players can share it.
+  and opens on the one the gamepad used last if it is listed. The built-in profile comes last
+  unless saved profiles fill all 4,096 places. Up to four local players can share it.
 - B in a lobby signs out one player while another is signed in on the same machine. For the
   last local player, B can leave the lobby, ask for confirmation or
   [hand on the lead](#the-host-the-leader-and-who-takes-over). A player who quits a game
   can sign in again in the lobby.
-- A gamepad that comes out opens a dialog for its port (0x1c to 0x1f), in the menus, in a lobby and in
-  the game, over that player's own pause screen too. A cannot close it while the gamepad of a
-  signed-in player is out (`controller_reconnect_dialog_accepted`); with two out it names the one with
-  the higher number, and the other once that one is back. It covers the whole screen for everybody,
+- Unplugging a gamepad needed by a signed-in player or a window opens a dialog for its port
+  (0x1c to 0x1f), in the menus, in a lobby and in the game, over that player's own pause screen too.
+  A cannot close it while any gamepad needed by a signed-in player or a window is out
+  (`controller_reconnect_dialog_accepted`); with two out it names the one with the higher number,
+  and the other once that one is back. It covers the whole screen for everybody,
   but a multiplayer game goes on under it, to its end and its results.
 
 ## A game

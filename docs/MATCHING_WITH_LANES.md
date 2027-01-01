@@ -128,10 +128,12 @@ A form is kept only if all of these hold:
 
 Run `python tools/matching/steer_lint.py --base upstream/main` for a first
 review. Replace `upstream/main` with your base branch if it has another name.
-The tool compares the working tree with the point where the branches split.
-It looks in each hunk for orders, moved and one-use locals, written-out
+By default it checks the `.cpp` files under `src/` that `git diff` lists as
+added or changed since the branches split.
+In marked functions it looks for orders, moved and one-use locals, written-out
 helpers, `volatile`, dead stores, unused locals and identical arms, giving
 each group of changed lines a verdict and each function its worst verdict.
+Changes outside those functions get one verdict per file.
 
 - `content` allows a score gain of 8 or more.
 - `control: check the listing` means a new `if` with no new call, such as an
@@ -147,7 +149,7 @@ signature or a second copy of a helper written out inline.
 
 ## What the compiler was seen to do
 
-### A local with a reference bound to it is not folded away
+### A reference can keep a local from being folded away
 
 Binding a reference or pointer to a local can stop the compiler from
 substituting the local's value back into the expressions that use it.
@@ -237,7 +239,7 @@ The following changes can move them.
 | Retail shows | The source had |
 | --- | --- |
 | A member's address formed, then read through (`add reg, N; mov reg, [reg]`) | That member passed by reference to an inline helper (`0x2e3370`, `0x2daae0`) |
-| `dec dword ptr [reg + N]` in place | `long &size = list.size; --size;` (`0x31bc90`) |
+| `dec dword ptr [reg + N]` in place | `long &size = points.size; --size;` (`0x31bc90`) |
 | `fdivr [1.0]; fmulp` | A named reciprocal: `float const inverse = 1.0f / sqrt(x)` |
 | The shared loop step right after the first branch | The step written in each branch; the compiler merges into the first copy (`0x3072f0`) |
 | A fresh `xor reg, reg` on a failure path, result pointer in eax | An inline member returning a literal, in a function that returns the pointer it was given (`0x307f90`) |

@@ -23,8 +23,9 @@ For a point in the world, [`sound_source_get_listener_distance`](../../src/sound
 returns the squared distance. A column extends upward from its base by the given height.
 It uses squared horizontal distance and puts listeners below its base or above its top out of range.
 
-Before starting a positional loop, [`object_looping_sound_update`](../../src/sound/object_looping_sound_playback.cpp)
-calls [`sound_has_listener_in_range`](../../src/sound/sound_spatialization.cpp).
+For an active positional loop with a known position,
+[`object_looping_sound_update`](../../src/sound/object_looping_sound_playback.cpp)
+calls [`sound_has_listener_in_range`](../../src/sound/sound_spatialization.cpp) even after the loop starts.
 It checks straight distance to the source. A listener near the top of a column can
 therefore be too far from its base to start the loop. The occasional
 [detail sounds](sound_tracks.md#detail-sounds) of a loop always use point distance.

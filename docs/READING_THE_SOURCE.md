@@ -19,11 +19,11 @@ In the definition, follow `_response_attach` to see [how a grenade sticks](../sr
 including records (structs and classes that group related fields). Both are divided into
 the same folders by subject: `src/weapons/projectiles.cpp` has its header at
 `include/weapons/projectiles.h`. [The map of the folders](../src/README.md) says what is
-in each. A folder's own page explains the subject and has a line for each file.
+in each. Each subject folder has a page that explains the subject and lists its files.
 
 File names often start with the subsystem, such as `actor_...`, `sound_...`,
 `network_...`, `object_...` or `simulation_...`. `physlib_...` covers both the physics
-library, in `src/physics_library/`, and the game code that uses it, in `src/physics/`.
+library and the game code that uses it. Both occur in `src/physics_library/` and `src/physics/`.
 
 No two source files or headers share a name, so an `#include` gives the name
 without a folder. From the repository root, this prints `include/weapons/weapons.h`:
@@ -32,8 +32,8 @@ without a folder. From the repository root, this prints `include/weapons/weapons
 git ls-files '*/weapons.h'
 ```
 
-`src/stubs/` stands apart. It has stand-ins for code outside the game, which only the
-byte comparison needs.
+`src/stubs/` stands apart. It has stand-ins for code outside the game. The checker uses them,
+as does the whole-game build with `--stubs`.
 
 For functions that other files call, look in the corresponding header or the header
 for that subject. For example, `include/weapons/weapons.h` declares `weapon_has_ammunition`
@@ -54,7 +54,7 @@ describe the original console executable, called retail here.
 | --- | --- |
 | [config/functions.csv](../config/functions.csv) | each retail function's address, size in bytes and source file where available |
 | [config/globals.csv](../config/globals.csv) | named globals, their retail addresses and what they hold |
-| [config/library_versions.csv](../config/library_versions.csv) | library functions and a variable that differ by library version, and how they differ |
+| [config/library_versions.csv](../config/library_versions.csv) | known differences in library code, call targets and a variable, and what accounts for them |
 
 The `calls` column in `config/functions.csv` lists the targets of direct calls
 and jumps that pass control to another function instead of returning.
@@ -163,11 +163,11 @@ An `@retail` address can be followed by `deleting`, `destructor`, `vcall`, `adju
 [Marking functions](DECOMPILING.md#stand-ins-marking-functions) explains each form.
 [`standins.py`](../tools/standins.py) reads the address marks.
 
-The build starts with `/GL /Gr` and adds the options from the first `@flags`
-line it finds in the first 30 lines. If there is none, it uses the file's
-entry in `config/files.json`, or that file's `default` if there is no entry.
+For game sources the checker starts with `/GL /Gr` and adds the options
+from the first `@flags` line in the first 30 lines, except for `/Fo` output overrides.
+Without that line, it uses the file's entry in `config/files.json`, or that file's `default` if there is no entry.
 
-`GAME_BUILD` is defined for the whole-game build and the native port. The checker
+`GAME_BUILD` is 1 for the whole-game build and the default native port build. The checker
 leaves it undefined when it compares functions with retail.
 
 Most differences fit on one line. To read the console version, apply these
@@ -179,7 +179,7 @@ rules from [port_differences.h](../include/base/port_differences.h) and
 - Read `PORT_ROUNDED(x)` and `PORT_UNROUNDED(x)` as `x`.
 - Skip the other `PORT_` macros in these headers, including their arguments.
   For example, `PORT_RETURN_IF(condition, result)` adds an early return
-  only when `GAME_BUILD` is defined.
+  only when `GAME_BUILD` is nonzero.
 
 Some longer changes have their own header with a `#if GAME_BUILD` branch.
 For example, `include/rendering/render_depth_state.h` makes `g_render_state_depth_function`

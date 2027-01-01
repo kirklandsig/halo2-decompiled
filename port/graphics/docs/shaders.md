@@ -48,8 +48,8 @@ a uniform slot of 1,024 bytes.
 
 - **The exact shader follows the software path.** It weighs the pixel from
   the triangle's corners, fetches texels whole and filters them, and runs the
-  game's color program. It blends with the pixel underneath where the card
-  allows [reads in drawing order](vulkan.md). Else the card blends.
+  game's color program. It blends with the pixel underneath when the backend
+  enables [reads in drawing order](vulkan.md). Else the card blends.
   A difference of one step can change an alpha test and hence the depth written.
   Each sum and product is marked as a separate step so the driver's compiler
   cannot combine two and change the last bit.
@@ -67,7 +67,7 @@ a uniform slot of 1,024 bytes.
   work out a reciprocal once and multiply by it wherever the divisor is the
   same. `port_inverse` uses integer arithmetic to correct the card's reciprocal.
   `port_root` does the same for a square root. On `llvmpipe` the processor
-  gives both results directly. `port_over_constant` divides a whole number by
+  normally gives both results directly. `port_over_constant` divides a whole number by
   a known constant with two products and a sum. The triangle carries the
   reciprocal of its area. A polynomial gives the logarithm used to choose a
   texture level.
@@ -82,11 +82,11 @@ a uniform slot of 1,024 bytes.
   The vertex shader finds its corner by the vertex's number. The pixel shader
   reads all three corners to interpolate their values.
 - **The card can skip some hidden pixels before their shader runs.** The shader writes each
-  pixel's depth, which a card sees only at the shader's end. So with the depth on w
-  the corners' z is the nearest depth that any pixel of the triangle can have
-  (`port_vk_nearest`), and the shader says that it never writes a nearer one. The
-  card may test that depth first. Where the shader can read the stored depth, it
-  also discards a pixel early if the test must fail even allowing two steps for
+  pixel's depth, which a card sees only at the shader's end. With depth on w,
+  the corners' z gives a lower bound on the triangle's depths
+  (`port_vk_nearest`). With early tests enabled the shader says that it never writes a nearer one. The
+  card may test that depth first. For some comparisons the shader can also read the stored depth.
+  It can discard a pixel early if failure leaves the stencil alone and is certain even allowing two steps for
   rounding (`PORT_DEPTH_READ_MARGIN`). The card makes the final test.
 - **[Reads along a slant](picture_rules.md) use nested branches.** Each read
   after the first is made only if the pixel needs it. Keep the branches in
@@ -197,8 +197,8 @@ The first rule costs little: 12 of the game's own 220 passes, and in a level's
 list 4 to 6 of some 500 different shaders.
 
 In other programs a value halfway between two steps may go either way; nothing
-adds up there. A PC's driver works out every program in full, so its pictures
-cannot show such a fault. `host/half_test.c` checks which results the shader
+adds up there. A PC driver that uses full precision throughout will not
+show such a fault. `host/half_test.c` checks which results the shader
 marks for half precision and counts the game's own passes that need full
 precision. To test the rounding on a PC, the stand-in for the Vulkan loader
 rounds the marked results to 16-bit floats ([`WATCH_HALF`](../host/README.md#its-settings)).

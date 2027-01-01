@@ -27,8 +27,8 @@ next velocity.
 Each frame with positive elapsed game time, `game_loop_frame_update` calls
 `object_widgets_update_frame`. The antenna handler, `antennas_chains_advance_all`,
 increments each swinging chain's idle count. If the chain has an object index and the
-count is below five, it runs one step of at most 1/15 second. From the fifth update
-onward the count keeps rising but the ordinary step stops.
+count is below five, it runs one step of at most 1/15 second. On the fifth update the step stops
+until the signed 16-bit count wraps to a negative value.
 
 `antenna_catch_up` resets a swinging chain's count. If the count exceeds five, it first
 runs three steps of 1/20 second each. At exactly five it just resets the count. The table

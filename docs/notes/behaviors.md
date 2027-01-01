@@ -1,9 +1,9 @@
 # How a character decides what to do
 
-A character that the game controls has an actor. Everything that an actor can do, such as fight, take
-cover or hold a post, is a behavior. The behaviors stand in a tree. Each tick the actor walks down
-this tree from the root and takes one child at each level. The behavior at the end of the branch moves
-the character, aims and asks to fire. [`actor_update_weapon_fire`](../../src/ai/actor_firing_update.cpp) can refuse.
+A character that the game controls normally has an actor. A swarm shares one. Fighting, taking
+cover and holding a post are behaviors. The behaviors stand in a tree. On a decision tick the actor
+walks down this tree from the root and tries to pick one child at each level. The last behavior can request
+movement, aim and fire. [`actor_update_weapon_fire`](../../src/ai/actor_firing_update.cpp) can refuse.
 See [which file holds what](#which-file-holds-what).
 
 All behaviors are listed in `g_actor_behavior_handler_table` in
@@ -22,9 +22,9 @@ It skips the steps below if `can_update` is false.
 1. The actor looks around, [remembers](actor_memory.md) and rates its enemies.
 2. Its orders from the last tick are cleared, but not the place it walks to.
 3. `actor_behavior_run_decision_step` walks the tree.
-4. The last behavior of the branch gets its tick, and then it sets its wishes: where to aim and look,
-   whether to crouch and whether to fire.
-5. The wishes become movement, [gaze](gaze.md) and [shots](firing.md).
+4. The game calls the last action's tick and then its control update if it has them. It can ask
+   to aim, look, crouch or fire.
+5. For a unit the wishes become movement, [gaze](gaze.md) and [shots](firing.md). A swarm has its own update.
 
 ## Walking the tree
 
@@ -32,10 +32,10 @@ The walk stands in [actor_behavior_choice.cpp](../../src/ai/behaviors/actor_beha
 its branch as a stack of up to four running behaviors (`k_actor_behavior_depth`). A swarm has a root of
 its own.
 
-`actor_behavior_run_decision_step` starts at the root every tick.
+`actor_behavior_run_decision_step` starts at the root each time it runs.
 
-- It asks a group for its choice. If the running child goes on, the walk steps down to it. If another
-  child is chosen, that one starts, and whatever ran at its level and below is stopped.
+- It asks a group for its choice. If the running child goes on, the walk steps down to it. If a new
+  child starts successfully, whatever ran at its level and below is stopped.
 - If a group has nothing to offer, it is barred for the rest of this tick. The walk goes back up one
   level, and the parent chooses again.
 - At the end of a branch it asks the behavior whether it can work now. If not, that one is barred for
@@ -56,7 +56,7 @@ Nearly all groups use `actor_behavior_choose_prioritized`.
    from the start of the list. It stops at the first priority above 1. If none is above 1,
    the first child with 1 wins.
 
-A trigger that names something counts as 3. The joint search goes through its children one after
+A trigger that names an enabled behavior counts as 3. The joint search goes through its children one after
 another instead (`actor_behavior_choose_sequential`), and the search of a single actor starts over at
 the end (`actor_behavior_choose_looping`).
 
@@ -94,7 +94,7 @@ or below a running command script if it finds one first on the way up. This stop
 
 The fields are in `s_slot_handler` and `s_slot_action_handler` in [slot_handler.h](../../include/ai/behaviors/slot_handler.h).
 
-| Field | Name in the source ends with | When | What it does |
+| Field | Usual ending of the name | When | What it does |
 | --- | --- | --- | --- |
 | `priority` | `_priority` | The parent looks for a child | Says how much it wants to run. 0 is no |
 | `start` | `_start` | It was chosen | Prepares its state. False means no, and nothing is stopped yet |
@@ -117,7 +117,7 @@ An actor holds up to three requests. Their timers count down only when an action
 | A projectile sticks to the actor | `flee_projectile`, `threat_aggression` | `actor_update_tracked_hazard` in [prop_tracking_and_hazards.cpp](../../src/ai/prop_tracking_and_hazards.cpp) |
 | A leader or one of its own kind dies | `retreat_leader`, `retreat_casualty`, `lone_aggression` | `actor_on_ally_death` in [actor_props.cpp](../../src/ai/actor_props.cpp) |
 | It is startled, or finds a dead friend | `retreat_surprise`, `ally_body` | `actor_raise_surprise_level`, `actor_on_finding_ally_body`, same file |
-| It is alarmed from one tick to the next | `wait` | `actor_update_alert_state` in [actor_threat_assessment.cpp](../../src/ai/actor_threat_assessment.cpp) |
+| Its alert state jumps from below 2 to at least 3 | `wait` | `actor_update_alert_state` in [actor_threat_assessment.cpp](../../src/ai/actor_threat_assessment.cpp) |
 | Its route is blocked by something it can shoot | `shoot_obstacle` | `path_finalize_actor_route` in [path.cpp](../../src/ai/movement/path.cpp) |
 | Its searches for a place find nothing in reach | `path_recovery` | `actor_update_movement` in [actor_movement.cpp](../../src/ai/movement/actor_movement.cpp) |
 
@@ -133,7 +133,8 @@ Some behaviors are for several actors: `stalk`, `joint_search`, `share_sightings
 2. Each invited actor chooses through its own tree. Some behaviors check invitations
    when setting their priority. Others, such as `joint_rally`, have a fixed priority
    and check invitations when they start. An actor holds up to four invitations.
-3. When all have answered or the time is over, those who came begin. If they are too few, it ends.
+3. When all have answered or the time is over, those who came begin, up to the group's limit.
+   If they are too few, it ends.
 
 ## An example: throwing a grenade
 
@@ -149,7 +150,8 @@ Some behaviors are for several actors: `stalk`, `joint_search`, `share_sightings
    inside the larger of `friend_radius` and `enemy_radius` around that point.
 3. `actor_prepare_grenade_throw`, in the same file, works out the arc and tests it.
 4. [`actor_update_weapon_fire`](../../src/ai/actor_firing_update.cpp) calls `actor_refresh_grenade_throw`
-   to plan the throw again. If that succeeds, it asks the unit to throw. A pending attempt
+   to plan the throw again. It checks for zero `recent_body_damage` and an animation that
+   allows a new action before replanning. If that succeeds, it asks the unit to throw. A pending attempt
    takes priority over [gunfire](firing.md) even if the attempt fails.
 
 ## Which file holds what
@@ -167,7 +169,7 @@ with `_trigger`.
 | **Grenades**, crouching under fire, the way back into a fight | `retreat_wait`, `rally`, `joint_rally` | **`infantry_grenade`, `vehicle_grenade`**, `crouch_trigger`, `squad_area_trigger`, `rally_range`, `rally_attention` | [actor_behavior_rally.cpp](../../src/ai/behaviors/actor_behavior_rally.cpp) |
 | Something stuck to it | `flee_projectile` | | [actor_behavior_flee_projectile.cpp](../../src/ai/behaviors/actor_behavior_flee_projectile.cpp) |
 | Searching together | `joint_search` | | [actor_behavior_joint_search.cpp](../../src/ai/behaviors/actor_behavior_joint_search.cpp) |
-| **All reasons for a retreat** | | `retreat_shield`, `retreat_pressure`, `retreat_proximity`, `retreat_outmatched`, `retreat_overheat`, `retreat_surprise`, `retreat_leader`, `retreat_casualty`, `retreat_rally`, `retreat_grenade` | [actor_behavior_retreat_triggers.cpp](../../src/ai/behaviors/actor_behavior_retreat_triggers.cpp) |
+| Retreat triggers | | `retreat_shield`, `retreat_pressure`, `retreat_proximity`, `retreat_outmatched`, `retreat_overheat`, `retreat_surprise`, `retreat_leader`, `retreat_casualty`, `retreat_rally`, `retreat_grenade` | [actor_behavior_retreat_triggers.cpp](../../src/ai/behaviors/actor_behavior_retreat_triggers.cpp) |
 | The group for retreat | `retreat_group` | | [actor_behavior_retreat_group.cpp](../../src/ai/behaviors/actor_behavior_retreat_group.cpp) |
 | The retreat itself | `retreat` | | [actor_behavior_retreat.cpp](../../src/ai/behaviors/actor_behavior_retreat.cpp), [actor_behavior_retreat_start.cpp](../../src/ai/behaviors/actor_behavior_retreat_start.cpp), [actor_retreat_movement.cpp](../../src/ai/behaviors/actor_retreat_movement.cpp) |
 | **Cover triggers** and [how to choose a place](../../src/ai/fighting_places/README.md#what-makes-a-good-hiding-place), the next place to search | `cover_group`, `search_area` | `cover_pressure`, `cover_proximity`, `cover_outmatched`, `cover_unreachable`, `cover_vehicle`, `cover_rear`, `cover_passenger`, `cover_melee` | [actor_behavior_cover_triggers.cpp](../../src/ai/behaviors/actor_behavior_cover_triggers.cpp) |

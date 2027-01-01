@@ -20,7 +20,7 @@ the port treats it as SDL 2 built on SDL 3. This page says where the two differ.
 - **The display stays on** during play, since a gamepad does not count as the
   user's input for a screen saver.
 - **Scaled displays.** On Windows the program asks to use each display's own scale.
-  If Windows refuses or lacks that call, the program uses the main display's scale.
+  If Windows refuses or lacks that call, the program asks for the main display's scale.
   On a Wayland
   desktop the window's sizes are in the desktop's units, and a graphics card draws the
   picture in the display's own pixels. Where the processor draws, that would take four
@@ -60,10 +60,10 @@ system's calls, and no player has reported yet on most of the cases below.
   with it the keys and gamepads. For its first 30 seconds the game's window takes the front
   back from the text window, three times at most. It stops trying at the first key or mouse
   button pressed in the game's window.
-- *Answering.* The queue is asked at least once a second even when it says it is empty, and the
-  system puts no "not responding" picture over the window. The input method editor is off.
+- *Answering.* When the game handles messages, it checks even an empty queue at the next poll
+  after a second. The system puts no "not responding" picture over the window. The input method editor is off.
 - *Signing out or shutting down Windows* [ends the game](closing.md#closed-in-a-campaign-level) without a
-  save. A session with other machines is left first.
+  save. With its own thread the window waits up to 2 s for the game to leave a session with other machines.
   The window allows up to 4 s for the program's exit-time functions before answering Windows.
 - *Another program's hook* may hold the window's thread for good. The game
   waits as long as it takes for the window to open. When the game sends that thread
@@ -96,8 +96,8 @@ itself.
 
 ## Answered within a long frame
 
-The window checks for events at each presented frame and each time the game reads
-the keyboard's gamepad port. Drawing on the processor or loading can take seconds
+The window checks for events at each presented frame and each time the presenting
+thread reads the keyboard's gamepad port. Drawing on the processor or loading can take seconds
 between checks. The desktop may then offer to end the program.
 
 During drawing, `port_target_window_answer()` in `port/graphics/graphics_present.c`
@@ -142,15 +142,15 @@ The other names are groups of checks. Look for them after PASS or FAIL in
 | --- | --- | --- |
 | the way back from full screen puts an X window lower by its title bar's height each time | the place from before is kept, and a shift of at most 100 pixels undone | `place` |
 | a Wayland desktop holds the pointer only for a mouse that was there when it was taken. Of one that is plugged in later the library tells one motion, hundreds of pixels long, and then none: the view leaps aside and stands still for good | the mouse is taken again at the first motion after the capture, after a new size of the window, or after a display came or went. That motion does not count. On the first motion after a pause of at least 100 ms it also checks `/dev/input` and takes the mouse again if the folder changed | `late-mouse` |
-| the same with an SDL 2 made on SDL 3. It gives no motion at all of a mouse that is plugged in later: the view stands still for good | when the pointer changes place, the window takes the mouse again if there was no motion event or the last attempt failed | `late-mouse` |
-| GNOME 46 crashes, with everything open in it, when the mouse is unplugged within some hundredths of a second of being let go and taken again | the mouse is never taken while the hand rests, only at a motion: then it is there | `late-mouse` |
+| the same with an SDL 2 made on SDL 3. It gives no motion at all of a mouse that is plugged in later: the view stands still for good | when the pointer changes place without a motion event or after a failed attempt, the window tries again at most once a quarter second | `late-mouse` |
+| GNOME 46 crashes, with everything open in it, when the mouse is unplugged within some hundredths of a second of being let go and taken again | the window waits for motion before taking a loose mouse again | `late-mouse` |
 | after a resize, a switch to full screen or back, or a display coming or going, Wayland can report the pointer's new position as a motion of hundreds of pixels. The view leaps aside | the window ignores motion until at least 0.3 s have passed and it has received two frames. It also ignores the first batch of events with mouse motion after both limits | `placed-pointer` |
 | keyboard and mouse were gone and come back together, as behind a switch for two PCs: the library makes a motion of the pointer's new place on a Wayland desktop, and the view leaps aside | the first motion after the mouse was taken does not count there | `placed-pointer` |
 | the click that brings the window back would fire a shot | a press within 50 ms of the focus coming back is left out; Windows is told to drop it | `return-click`, `pc` |
 | a Wayland desktop puts the window back at its old place after full screen, also when that display was unplugged meanwhile: nobody can reach it | if SDL identifies the lost display as the original one or there are fewer displays, the window is hidden and shown once so the desktop gives it a new place. If minimized meanwhile, it waits for a restore | `unplugged`, `restore_test.c` |
 | a display is unplugged or goes to sleep on Wayland. SDL 2.30.0 can read the freed display record and free it again | until the next batch of events, the window collects blocks freed on that thread and ignores duplicates. It keeps the last 256 until newer blocks replace them | `display-gone` |
 | on GNOME, when a window of the X server moves, the pointer it holds moves as far the other way. After F11 the pointer can be outside the window or on another display: the view stands still, and a click goes to another program | the mouse is let go before the change and taken again after it, and meanwhile its pointer is where the small window's middle is | `freed-pointer` |
-| the same, whatever moves the window | a library from version 2.30 on is asked for its Wayland driver first, where the pointer stays (`HALO2_PORT_WINDOW_DRIVER=x11` goes back) | `wayland` |
+| the same, whatever moves the window | on a Wayland desktop a library from version 2.30 on is asked for Wayland first unless `SDL_VIDEODRIVER` or `HALO2_PORT_WINDOW_DRIVER` chooses a driver | `wayland` |
 | the Windows program under Wine: GNOME maximizes a window that gets its frame back while it covers the display, so after full screen it stayed that large | the window gets its old size first, and its frame a quarter of a second later | `system`, `wine` |
 | the same program: GNOME hides the window until the frame is made, and gives the keyboard's focus to the window that was used last before it. That is another program's. No key arrives, and the next F11 does nothing | a window of the game's own, one pixel large, is shown just before, so that it is the one used last. It goes once the frame is made, and GNOME gives the focus to the game's window | `wine` |
 | the same program: a maximized window comes back small, since GNOME forgets that as it makes the frame | the window asks for it again until the frame has been there for most of a second | `wine` |
@@ -159,7 +159,7 @@ The other names are groups of checks. Look for them after PASS or FAIL in
 | Wine on Wayland: the X server can lose its hold on the pointer when the window moves or a mouse is plugged in. The view stops at the display's edge or when the pointer leaves the window | the window confines the pointer, then hides it. After opening, moving, resizing or a change of input devices, it waits for two mouse reports less than 100 ms apart before taking the pointer again | `wine` |
 | the Windows program under Wine: Wine takes a hold as large as the display for none, and in full screen the view stops at the display's edge | the room of the pointer is one pixel narrower than the window | `wine` |
 | Wine on Wayland: the pointer's entry into the window can look like a motion of hundreds of pixels. The view leaps aside | after at least 100 ms without a mouse report, the window ignores a relative motion of more than 50 counts on either axis | `wine` |
-| OpenGL is not there in its 32-bit form, which SDL's package does not ask for. On a Wayland desktop SDL 2.30 then ends the program as the window opens, and one made on SDL 3 can leave the window empty | the library is asked for OpenGL before the window opens. Without it the window is the X server's, which needs none, and one line of the log says so. Where no X server's window opens either, there is no window, and the line names both reasons | `wayland` |
+| OpenGL is not there in its 32-bit form, which SDL's package does not ask for. On a Wayland desktop SDL 2.30 then ends the program as the window opens, and one made on SDL 3 can leave the window empty | on Wayland the window tests for OpenGL before opening if the library has the calls. Without it the window is the X server's, which needs none, and one line of the log says so. Where no X server's window opens either, there is no window, and the line names both reasons | `wayland` |
 
 Known and left:
 

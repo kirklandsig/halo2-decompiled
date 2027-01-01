@@ -11,7 +11,7 @@ following functions.
 
 - **Microsoft's names.** The port supplies length-limited printing, case-insensitive comparisons
   and access to the floating-point control word. For `%e`, `%f` and `%g` it rounds half up twice,
-  first to 17 significant digits, then to the requested precision. It uses three digits in the
+  first to 17 significant digits, then to the requested precision, up to 512. It uses three digits in the
   exponent. At the default precision, positive infinity prints as `1.#INF` with `%g`,
   `1.#INF00` with `%f` and `1.#INF00e+000` with `%e`.
 - **16-bit text.** On Linux `wchar_t` has 32 bits in the host's library and 16 in the game.
@@ -46,11 +46,11 @@ own C code calls the host's library directly, on Windows by way of `port/runtime
 
 ## The sort
 
-All 11 game files that call `qsort` use `port_qsort` in `compat/runtime/sort.h`.
-It bounds each scan even when the comparison
-gives inconsistent answers. For ties it follows the game's own quicksort (`src/base/array_sort.cpp`).
-Four players on the same team appear in slot order 2, 3, 4, 1. With nine or more equal entries,
-the first and the middle entry trade places. The order in a real console's lobby is still unverified.
+The game's `qsort` calls go to `port_qsort` in `compat/runtime/sort.h`. List the callers with
+`git grep -l 'qsort(' -- src`. It bounds each scan even when the comparison gives inconsistent answers. For ties it
+follows the game's own quicksort (`src/base/array_sort.cpp`). Four players on the same team appear in slot order 2, 3,
+4, 1. With nine or more equal entries, the first and the middle entry trade places. The order in a real console's
+lobby is still unverified.
 
 ## Host differences
 
@@ -86,10 +86,10 @@ Here is how the game uses the count.
 
 | Reader | What it does with the count |
 | --- | --- |
-| the waits for memory from the texture cache (`include/rendering/texture_cache_allocation_retry.h`, which 13 files include) | retry a set number of times before checking the elapsed time against a tenth of a second or a whole second. A counter running at 3 GHz would reach either limit in about a quarter of the intended time |
+| the waits for memory from the texture cache (`include/rendering/texture_cache_allocation_retry.h`, find its users with `git grep -l texture_cache_allocation_retry.h -- 'src/*.cpp'`) | retry a set number of times before checking the elapsed time against a tenth of a second or a whole second. A counter running at 3 GHz would reach either limit in about a quarter of the intended time |
 | the game's timing counter (`src/base/timing_counters_and_fixups.cpp`) | gives seconds |
 | the physics library's clock (`src/physics_library/base/physlib_processor_clock.cpp`) | measures the counter's rate against the system performance counter on first use |
-| the physics library's marks (`physlib_timer_marks.h` and five files with a copy) | write the count beside the name of each phase of a step, while the library's own profiler is attached. Nothing in the game attaches it |
+| the physics library's marks (`physlib_timer_marks.h` and the copies in `git grep -l rdtsc -- 'src/physics_library/*.cpp' ':!*/physlib_processor_clock.cpp'`) | write the count beside the name of each phase of a step, while the library's own profiler is attached. Nothing in the game attaches it |
 
 A PC's counter can also reset during sleep. The texture cache treats a negative elapsed time as zero,
 so its wait could then continue until the counter catches up.

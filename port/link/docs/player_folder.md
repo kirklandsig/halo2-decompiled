@@ -20,7 +20,7 @@ the command lists any unrelated files it left there. They stay out of the archiv
 | File | What it is for |
 | --- | --- |
 | `halo2-port.exe`; `halo2-port` | the game, on Windows and on Linux. A double click starts it |
-| `play.cmd`; `play.sh` | start files. `play.cmd` starts the program and keeps the text window open after every game. On Linux the program, started by a double click, hands over to `play.sh`, which starts it again with what a player wants |
+| `play.cmd`; `play.sh` | start files. `play.cmd` pauses after the game unless `RECOMPLAUNCHER` is set. On Linux the program, started by a double click, hands over to `play.sh`, which starts it again with what a player wants |
 | `READ ME FIRST.txt` | the page for the player: the first start, the keys, the way out, where the saves are, a newer version, two games at once, System Link |
 | `check-pc.exe`; `check-pc.sh` | says in plain words what the PC lacks and leaves the same in `pc-check.txt` |
 | `halo2-settings.exe` | on Windows: a window for the player's [settings](../../docs/settings.md) |
@@ -32,16 +32,16 @@ the command lists any unrelated files it left there. They stay out of the archiv
 | `LICENSE.txt` | the GNU General Public License |
 | `built-from.txt` | the source's address, the commit, the command that makes the same folder again, and each program's SHA-256 |
 
-- **What is not in it:** anything of the game's, and anything that names the machine it was built on or its user. Every
-  file is looked through for the source's folder, the home folder, any other user's folder, the user's name and the
-  computer's, in both encodings a program can hold them in. When one is found no folder is made, and the command says
+- **What is not in it:** anything of the game's, and anything that names the machine it was built on or its user. The maker
+  checks file names and contents for build and home paths longer than four characters, patterns for users' folders,
+  the user's name, the home folder's name and the computer's short name. It checks UTF-8 and UTF-16LE. When one is found no folder is made, and the command says
   which file has what. A name that is a word of the source too, as `root` is, counts as the name of a folder only.
 - **The same bytes.** To make the same archive again, use the same commit, tools, build options and
   output folder name. The archive includes that name. The files and the Windows programs carry the
   commit's date. For uncommitted changes that the script checks, `built-from.txt` lists up to 20 files
   and marks the build as one to try, not one to hand on.
 - **Its name.** `--build-name "test build 5"` puts that into the window's title, the first line of `log.txt`, the page
-  and `built-from.txt`, so a tester's words can be held to one build. The start file then starts no other build's
+  and `built-from.txt`. With `--built`, use the name the program was built with. The start file then starts no other build's
   program.
 - **System Link** works by default, between programs of one build: another version of the compiler can round a
   number otherwise, and the two games drift apart. `-- --no-online-native` leaves it out.
@@ -125,10 +125,12 @@ On Windows you can also [update in place](../../docs/playing.md#a-newer-version-
 
 `log.txt` has the last game's messages and `log-before.txt` the previous game's.
 On Windows both files are beside the program. On Linux they are with the saves.
-If the program's folder is writable, `play.sh` puts links to them beside the program.
+With logging on, `play.sh` tries to link the two usual logs beside the program without replacing regular files.
+A second Linux game can use `log-second.txt`.
 
 On Linux the [program keeps its own log](../../runtime/docs/linux.md#the-log) when started from
-the desktop. In a terminal `play.sh` copies the messages to both the terminal and the log.
+the desktop. In a terminal `play.sh` uses `/usr/bin/tee` to copy standard error to the terminal and the log.
+If it cannot set up the copy, the game runs without it.
 The copy stops at 8 MB (16 MB in some shells). Ctrl+C reaches the game and `play.sh` returns
 the game's exit status. `HALO2_PORT_LOG=0` turns off both ways of keeping a log on Linux.
 

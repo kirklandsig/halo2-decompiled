@@ -10,8 +10,9 @@ changes with zero delay can therefore take effect on the same tick.
 duration, before calling the decoder. The decoder spends `unconsumed_ticks`. After the call
 the game adds one to that budget and applies the controls, even on the last tick.
 `recorded_animation_get_frames` uses `remaining_ticks` to report the time left.
-Playback ends when the decoder returns false or a script stops it. The next update
-clears the playback record.
+Playback ends when the decoder returns false, a script stops it or the unit disappears.
+The update frees the record at once for a missing unit. Otherwise the next update
+frees it unless the same unit has reused it.
 
 The control layout and the event format have independent version numbers.
 `recorded_animation_read_unit_control` clears the `0x7c`-byte control and sets

@@ -5,9 +5,10 @@ How a player's folder starts the game on Linux, and what the game says there: it
 ## The start file
 
 From the player's folder run `sh play.sh "/path/to/Halo 2.iso"` with the path of your disc image or game folder.
-The game should open in a window. With no argument the program looks for `HALO2_PORT_DRIVE_D` in the environment,
-then in `settings.txt`. If neither gives a path, it looks for a `maps` folder beside `play.sh`, then uses the last
-copy or asks you to choose one. See [where saves go](../../docs/saves.md#where-the-saves-are).
+The game should open in a window. With no argument, `HALO2_PORT_DRIVE_D` in the environment usually wins.
+`settings.txt` overrides `ask` or a setting on `HALO2_PORT_FILE_FIRST`. With no path, the script tries `maps` beside
+`play.sh`, then in a finished copy under `game files`. Otherwise the game uses the last copy or asks.
+See [where saves go](../../docs/saves.md#where-the-saves-are).
 
 `sh play.sh --menu` adds an entry under Games and exits. It prints where to find the entry. Starting the game
 after moving its folder repairs an entry whose old file has gone. Starting the program directly runs a readable
@@ -49,14 +50,16 @@ message can outlast the game.
 
 The log is what the program writes to the standard error. `player.c` decides where it goes. Where nobody reads the
 standard error (the null device, the system's own log, the file in which older desktops collect every program's lines),
-the lines go to [the player's log](../../link/docs/player_folder.md#after-a-game).
+the lines normally go to [the player's log](../../link/docs/player_folder.md#after-a-game).
+A data check or `HALO2_PORT_LOG=0` leaves standard error alone.
 A second copy that is refused writes `log-second.txt`. A terminal, pipe or other file has a reader
 and is left alone. If the reader goes away, the game continues.
 The test folder made by `linux/folder.py` lacks the player's copy of terminal output and log links.
 If the disk with `z:` or `n:` goes away, the runtime resumes its log at the end of the file when the disk returns.
 
-On Linux and Windows an early log line lists the settings used at startup. It marks those from `settings.txt`
-with `(settings.txt)`. For values the log leaves out, such as paths and network addresses, it prints `(given)`
+On Linux and Windows an early log line lists nonempty port settings that fit and counts the rest.
+It marks those from `settings.txt` with `(settings.txt)`. For values the log leaves out, such as paths and network
+addresses, it prints `(given)`
 (`port_player_settings` in `player.c` and `port_value_shown` in `settings.c`).
 When the runtime's log grows past 8 MB it keeps up to 256 KiB at each end and says how much it left out.
 `HALO2_PORT_LOG_MB` changes the limit. Set it to 0 for no limit. A crash waits up to two seconds for a cut to end.
@@ -66,7 +69,8 @@ The [copy of terminal output](../../link/docs/player_folder.md#after-a-game) has
 
 On Linux a message comes as a window where nobody reads the standard error, by zenity, kdialog, xmessage or a desktop
 notification, on KDE kdialog first. The game does not wait for the player to close it. Windows uses the system's
-message window. For a message shown just before the program ends, Windows waits up to ten minutes (`port_player_say`
+message window with `HALO2_PORT_WINDOW=1`, except during a data check or with `HALO2_PORT_LOG=0`.
+For a message shown just before the program ends, Windows waits up to ten minutes (`port_player_say`
 in `player.c`). Each message says what is wrong and what to do next.
 
 ## No window to open

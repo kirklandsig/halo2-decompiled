@@ -20,15 +20,15 @@ andrewnakas/halo2-decompiled.
 
 ## 1. The cost of a call
 
-c2 expands a callee when its final cost is below the limit (0x8d354). The same test serves plain, `inline`, static,
+A final cost below the limit passes c2's cost test (0x8d354). The same test serves plain, `inline`, static,
 in-class and template functions. Only `__forceinline` skips it.
 
 - **Cost** = bytes of the callee's final out-of-line code, less 4 for each SSE or x87 instruction, less 1, less 2 for
   each argument (5 for a constant or an address), less 10 when it has no branch and no call, plus a part for its
   largest small loop (bytes times the loop's share of the statements).
 - **Final cost** = cost x (1/f + 6) / 7 at a site of frequency f up to 1, and cost x (1/f + 2) / 3 above.
-- Named locals, casts, blocks, `if` against `?:` and accessors do not change the cost. So a callee that matches byte
-  for byte has retail's cost, except for the loop part.
+- Named locals, casts, blocks, `if` against `?:` and accessors have no cost of their own. For a byte-matched callee,
+  the cost can still differ with the arguments and the loop part.
 - **Frequency:** code after a `for` loop counts five times, after a `while` or `do` loop once. The body of a `for`
   counts 5, of a `while` 9, of a `do` 10. A test the compiler folds away still halves it.
 
@@ -40,7 +40,7 @@ in-class and template functions. Only `__forceinline` skips it.
 - Our link sums to 6,821,782, about 2,950,000 of them without the ballast. Retail's program is larger than ours, so it
   is in the same step: 74 - 10 = 64.
 
-To see what retail does, we removed all 454 `inline_depth` and `auto_inline` lines and all 232 `noinline` from the
+To see what retail does, we removed all 454 `inline_depth` and `auto_inline` lines and all `noinline` annotations from the
 sources and listed every site whose callee has a copy of its own in retail and whose caller matches on main:
 
 | Final cost | Called in retail | Expanded in retail |
@@ -97,7 +97,7 @@ c2 records which registers each function writes when it emits it (0xb61d6), and 
 record. It makes no record for a function the linker may take from another object (0xb6205), which is what an `inline`
 function is. Callers of an `inline` function that was not expanded treat EAX, ECX, EDX and all XMM registers as lost.
 
-So retail's call sites show how a callee was declared:
+For callees built with LTCG, retail's call sites give clues to the declaration:
 - A caller keeps a value in EDX, ECX or an XMM register across the call: the callee was **not** `inline`.
 - A caller reloads such a register, or avoids it, although the callee never writes it: the callee was probably
   `inline`.
@@ -118,7 +118,7 @@ function, including operations from calls expanded into it, advances the numberi
 
 - The same lookup written again at each use adds about 7 each time. The compiler folds it, and the code usually stays
   the same.
-- Calling the real function where retail expands it adds its operations.
+- Calling the real function adds its operations when the compiler expands the call.
 - Naming a value adds no operation, because the load's temporary becomes the symbol. But named symbols take numbers
   in groups of 32, so enough new names tip a group.
 

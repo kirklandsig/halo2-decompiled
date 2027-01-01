@@ -17,17 +17,17 @@ Two folders inside this one go further:
 1. **Startup.** [`network_create_subsystems`](network_startup.cpp) connects the parts of the network and sets up three sessions: the
    party, the session that it is moving to and the match. [`transport_update`](transport.cpp) starts and stops the console's network
    libraries as the Ethernet link comes and goes.
-2. **Receiving.** Early in each frame [`network_link_receive`](link_endpoints_and_routes.cpp) reads the packets that have arrived.
+2. **Receiving.** After the menus update, [`network_link_receive`](link_endpoints_and_routes.cpp) reads packets if the network is running.
    A separate socket takes requests to join and other packets sent outside a connection. These go to
    [out_of_band_packets.cpp](out_of_band_packets.cpp). For other packets the link looks up the connection by the receiving socket
    and the sender's address. It drops the packet if it finds no route. Otherwise [`link_connection_read_packet`](link_connection.cpp)
    takes the game data and [`voice_receive_packet`](../sound/network_voice.cpp) takes the voice.
-3. **Messages.** In [network_streams.cpp](network_streams.cpp) the acknowledgement stream tracks which packets arrived.
+3. **Messages.** In [network_streams.cpp](network_streams.cpp) the acknowledgment stream tracks which packets arrived.
    The message stream resends lost fragments and puts messages back together. [`dispatch_connection_message`](session_message_dispatch.cpp)
    sends each message to the code that sets up the connection, runs the session or keeps the game in step.
 4. **The state of the party.** After receiving packets, the game calls [`network_update_services`](network_frame.cpp) to update
-   the transport, searches, voice and online tasks. Then [`network_session_manager_update`](party_and_match_sessions.cpp) calls
-   [`session_owner_update`](session_state_machine.cpp) to run the current state of the session manager.
+   the transport, searches, voice and online tasks. After `simulation_update`, [`network_session_manager_update`](party_and_match_sessions.cpp)
+   calls [`session_owner_update`](session_state_machine.cpp) to run the current state if the session manager is initialized.
    Follow the states from the lobby to play, the results and back in [session_states.cpp](session_states.cpp).
    The matchmaking state runs in [session_state_matchmaking.cpp](online/session_state_matchmaking.cpp).
    [`network_session_start_game`](network_session_start_game.cpp) copies the map choice, [game rules](../game_rules/README.md#from-the-menu-to-the-match)
@@ -43,8 +43,8 @@ Two folders inside this one go further:
 
 The lobby can tell that a copy failed. Two different files can both pass these checks.
 
-1. [`message_parameters_update_encode`](network_messages_parameters.cpp) sends the campaign ID, map ID and scenario path.
-   Each machine checks its own copy against its own header in [`cache_copy_advance`](../maps/cache_copy_state_machine.cpp).
+1. For a map update, [`message_parameters_update_encode`](network_messages_parameters.cpp) sends the campaign ID, map ID and scenario path.
+   While copying a map, each machine checks the data against its own header in [`cache_copy_advance`](../maps/cache_copy_state_machine.cpp).
 2. [`network_session_interface_update_map_status`](network_session_map_status.cpp) reports local progress.
    [`message_peer_properties_encode`](network_messages_membership.cpp) sends the host the load status and percentage.
    Neither message carries a map checksum. The host shares the reports in [`message_membership_update_encode`](network_messages_membership.cpp).
@@ -58,8 +58,8 @@ The lobby can tell that a copy failed. Two different files can both pass these c
 Sessions and the simulation share a channel when they talk to the same machine. Once connected, the joining machine repeats its
 request until the first roster and settings arrive or time runs out. When a party moves, its host first asks for
 places for all its players in [`session_state_joining_reserve_for_party`](network_session_client.cpp). The other machines follow in
-[`session_state_joining_transfer_party`](network_session_client.cpp). The host of a session sends a peer the whole roster or, if the peer
-has the last version, only what has changed. For the objects and scores, follow
+[`session_state_joining_transfer_party`](network_session_client.cpp). For a roster update the host sends only the changes if the peer has
+the version the host keeps for comparison. Otherwise it sends the whole roster. For the objects and scores, follow
 [a machine joining during play](simulation/README.md#joining-during-play).
 
 If the host leaves or the connection breaks, see [who takes over and how play resumes](../../docs/notes/joining_games.md#host-election).

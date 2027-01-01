@@ -17,14 +17,14 @@ which session the datagram belongs to, but cannot prove who sent it.
 | A datagram with a member's address or name, from another machine | dropped while the member is still there, unless it comes from the last address the member used or one of the addresses it listed. See below for how long the port waits |
 | A request that does not come from the machine it names, or a vote from one that is no member | refused |
 | A search or a [hello](how_it_works.md#probes-broadcasts-and-accounts) in a member's name | the port keeps the member's address and records the sender's as another possible address. It uses the member's last address alone for 3 seconds after a session datagram arrives. While the member is still there, [the mark of a run](how_it_works.md#a-program-that-is-back) counts only from the member's own addresses |
-| A datagram with the number of one that a member is about to send, so that the member's own is dropped as a double | the numbers are random |
+| A datagram with the number of one that a member is about to send, so that the member's own is dropped as a double | the port picks the numbers at random when it can |
 | A member's datagram under another registered key | the member stays while any key it was used under is registered |
 | This machine's address, a group's, everybody's on a network or 0.x.y.z, as a sender's or as the address of a session's host | dropped, and nothing is sent there |
 | The port's header with nothing after it | dropped and the next datagram read, since a read of zero bytes would end the game's look at that socket for the frame |
-| Datagrams faster than the game reads them | after at least 64 datagrams and 8 ms without a pause, the socket reads as empty until the next frame or 40 ms, whichever comes first |
+| Datagrams faster than the game reads them | after at least 64 datagrams and 8 ms without an empty read, the game socket reads as empty until the next link poll or 40 ms, whichever comes first |
 | Many searches in one datagram, each answered with a broadcast | at most 32 broadcasts at once, then 20 a second |
-| Probes for a session's data with a made-up sender | per address, 16 replies with data at once and then 10 a second. For all addresses together, 256 at once and then 250 a second. Beyond either limit the reply says "later" |
-| Answers to a lookup's probes | the lookup's number is random, and the key has to be the one asked under |
+| Probes for a session's data with a made-up sender | per remembered address, 16 replies with data at once and then 10 a second. For all addresses together, 256 at once and then 250 a second. Beyond either limit the reply says "later" |
+| Answers to a lookup's probes | the port picks the lookup's number at random when it can, and the key has to be the one asked under |
 | Voice frames made to upset the decoder | the decoder starts again if the sound grows far louder than speech or its level is no longer a number |
 | Voice frames faster than talk, or with gaps between their numbers | each talker may send a burst of 512 frames, then one more every 20 ms. A missing frame counts too |
 
@@ -50,8 +50,8 @@ Play with people on a network you trust.
 ### A port the copy cannot bind
 
 Each copy adds its [port base](how_it_works.md#machines-and-datagrams) to the
-game's port numbers. If the game cannot bind a port, it gets no reason for
-the failure. The port writes the reason on standard error, for example:
+game's port numbers. If the game cannot bind a port, it reads the reason for
+the failure and ignores it. The port writes the reason on standard error, for example:
 
     port online: ERROR: cannot bind the game's port 1001 (the host's port 31001): ...
 
@@ -64,8 +64,9 @@ ports while the game has it closed, the copy can choose another base.
 With a valid `PORT_ONLINE_PORT_BASE` the copy sticks to that base.
 If a port the game needs there is taken, or all four automatic choices are
 taken, System Link reports no network. The port tries again once a second.
-The game sees the link go down once even if the port is free by then, since it
-opens its ports only with a new start of its network.
+After a game socket fails to bind, the first link poll with an address says up
+and the second down, even if the port is free by then. With no free automatic
+base the link stays down from the start.
 
 The error is printed once, then only if the reason or set of ports changes.
 Look for `port online: a set of ports came free` or `port online: the port
@@ -84,14 +85,14 @@ goes on with the cards it knows.
 
 - Outside a session, a better card or a new address can make the port choose
   again. If the old address disappears, the port waits 3 seconds.
-- From the time a copy makes or joins a System Link session until it leaves it, it keeps its
-  address while any card is up. A notebook can go on by wireless when its cable comes out. If all
-  cards go down, the wait is 21 seconds from the first check that finds them down. The game itself
-  gives up a silent machine after [about 22 seconds](system_link_game.md#the-games-own-limits), here and
-  on the other PCs. So a cable that is in again within 20 seconds costs nobody the match. If it stays out,
-  the link goes down first, and the game tells the player that the network is gone. Nobody waits longer
-  than before for a game that is not there: a join gives up by itself after 8 seconds, and outside
-  a session the 3 seconds above count.
+- As long as a session key is registered and any card is up, the copy keeps its address. A
+  notebook can go on by wireless when its cable comes out. If all cards go down, the wait is 21
+  seconds from the first check that finds them down. The game itself gives up a silent machine
+  after [about 22 seconds](system_link_game.md#the-games-own-limits), here and on the other
+  PCs. So a cable that is in again within 20 seconds can save the match. If it stays out, the
+  link normally goes down first, and the game tells the player that the network is gone.
+  A join allows 8 seconds to open the channel and another 8 for membership.
+  Outside a session the 3 seconds above count.
 - When the port gives up an address, the link goes down. The game stops
   its network. The port looks again at once and takes a new address as
   soon as one is available.

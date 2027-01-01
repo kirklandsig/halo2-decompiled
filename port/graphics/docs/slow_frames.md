@@ -11,17 +11,17 @@ limit in milliseconds. Zero turns off both kinds of report on this page.
 
 | Some phrases in the log | What took time |
 | --- | --- |
-| the game worked and drew | the processor time of the game's thread: its own code, vertices, triangles. A loop that waits is not in it |
+| the game worked and drew | the processor time of the game's thread for its own code, vertices and triangles, or the remaining time if there is no processor clock. A loop that waits is not in it |
 | the game waited for (its checkpoint, a level's data, a map's copy on its way to the disk, a save, a file) | the game kept checking whether the work was done. The log names the job the file thread was doing. If it had none, the log says "memory or another thread" |
 | the game held 2 pictures back | after a return to a checkpoint, a cut or a new part of a level, the game can give textures and geometry three frames to load and show only the last. At 30 pictures a second that takes at least 100 ms |
-| waited for the display | the wait for the display took more than half the frame's time: the frame did little else because the previous frame or the PC was late |
-| the game's thread stood still | it had no processor, or it read a file itself |
-| waited for the threads that draw the picture | the software drawing threads were still working |
+| waited for the display | the wait for the display took more than half the frame's time |
+| the game's thread stood still | time left after subtracting processor work and known waits, for example while reading a file |
+| waited for the threads that draw the picture | time spent presenting on the software path, including any wait for drawing threads |
 | the finished picture was handed on | time spent presenting the Vulkan picture |
-| the game waited for the second thread, which drew | with [that thread](device.md#a-second-thread-for-the-drawing) alone: its vertices and draws took longer than the game's own work beside them |
+| the game waited for the second thread, which drew | the part of the wait for [that thread](device.md#a-second-thread-for-the-drawing) left after its separately timed jobs |
 
 With the second thread on, the game can start the next tick before the
-picture is finished. The wait for that picture goes on its own line, even
+picture is finished. The wait counts toward that picture, even
 when the next clear does the waiting. The next tick keeps its own work,
 file waits and wait for a blank. For example, if 12 ms of a 27 ms draw
 pass during the tick, at most 15 ms of the draw can explain a wait.

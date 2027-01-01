@@ -35,8 +35,9 @@ plays only once counts until it stops. At zero, `looping_sound_controllers_synch
 can start the streams together. The fallback has no owner and skips this count.
 
 A controller uses the low bit of the source update count to distinguish phases. On the
-first update of a new phase, a source in the world sets the Doppler shift for each active
-local listener. Other sources clear all four shifts. With definition flag `0x80`, spatial
+first update of a new phase, a pooled controller sets the Doppler shift from a world
+source for each local user with a player. Other sources clear all four shifts.
+With definition flag `0x80`, spatial
 sources of the same definition share one loop. It adds their gains at each of four corner
 speakers and skips Doppler shift.
 

@@ -1,7 +1,7 @@
 # Decal placement
 
 A decal is a picture laid over a surface. `decal_place_at_point` returns immediately if
-placement is disabled. If the caller supplies no hit or supplies an object hit, the
+placement is disabled. If the caller passes a null pointer or an object hit, the
 function traces the full length of the supplied vector. It starts 0.01 units behind the
 requested point. For a vector shorter than 0.0001 units, the starting offset is 0.01
 times the vector's length.
@@ -46,7 +46,8 @@ The test counts live entries with the same tag and a positive radius. It multipl
 radius and compares the square of the sum with squared distance in world space.
 Touching counts. Reaching `nearby_limit` rejects the attempt.
 
-An entry lasts for `lifetime_upper` seconds of game time. Zero means it never expires.
+An entry expires after `lifetime_upper` seconds of game time unless replaced sooner.
+Zero means it never expires.
 At the exact expiry time the entry stops counting, but its slot becomes available
 for reuse as an expired slot only after that time.
 

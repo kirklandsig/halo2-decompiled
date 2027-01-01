@@ -75,7 +75,7 @@ the list. Exempt objects stay off the list. In [object_attachment.cpp](../../src
 or a section of the map unloads.
 
 [`objects_collect_garbage`](../../src/objects/object_memory_and_update.cpp) tries the oldest entries first.
-`garbage_delete_next_object` skips objects whose deadline has yet to pass.
+`garbage_delete_next_object` skips objects whose deadline is after the current tick.
 
 ## Temporary debris
 

@@ -48,19 +48,19 @@ Look for `0 failed` in the last line. The checks include the following rules.
   `--saves-harm`), the list opens on the new-profile entry, so tap down in place of the
   second press and press A 12 s later. `--preferences` needs `--cache` on the same script.
   For [`--saves-harm`](saves.md) only the first press is fixed.
-- **A d-pad move is a `tap`**: down for one of the game's reads, so it moves once at any speed. The
-  next press comes at least 4 s later. Before the level mark, the only other tap allowed is
-  A just after a d-pad move, less than 4 s later. Use it to pick an entry in a list that
-  changes under the focus.
-- **Hold A, B, X, Y and start for at least 6 s** in the menus. The example uses 8 s. Leave at least
-  4 s between release and the next press. Write the holds even for `--ready`, which turns them into
+- **A d-pad move is a `tap`**: down for one of the game's reads, so it moves once at any speed.
+  The next press comes at least 4 s later unless it is a tap of A. Before the level mark, the
+  only other tap allowed is A just after a d-pad move, less than 4 s later. Use it to pick an
+  entry in a list that changes under the focus.
+- **Hold A, B, X, Y and start for at least 6 s** in the menus except for taps. The example uses 8 s.
+  Leave at least 4 s between release and the next press. Write the holds even for `--ready`, which turns them into
   taps at run time. After `level mark`, use taps for every button, even in the menus after
   the game. Leave at least 4 s between taps except for A after a d-pad move. A held A or B
   can act in the game after the screen closes.
 - **Allow time for a screen change.** The example leaves 25 s between presses that open
   the next screen.
-- **Never A or start on the main menu's first entry**: it is the campaign. The menu's entries are
-  the campaign, the online entry, split screen, system link, the settings. Lists wrap, so the
+- **Only a campaign script may press A or start on the main menu's first entry.**
+  The menu's entries are the campaign, the online entry, split screen, system link, the settings. Lists wrap, so the
   settings are one move up and system link two. To take the first entry, put
   `--game-start --campaign` on the `# menus:` line. This switches off
   [the guard](measuring.md#how-the-runner-reads-the-game). Follow the rules for starting
@@ -138,20 +138,21 @@ By default the script makes each press at its second, even if the screen is late
 - While a [film](films.md) plays, the runner pauses the steps and their waits. It tries
   to skip the film as soon as the game allows it, which can be when a map copy finishes.
   It leaves a film alone while a `{film ...}` measurement watches it.
-- With kept preferences the main menu opens on the last run's choice. The runner moves
-  the focus to the first main menu row the script asks for.
+- With kept preferences the main menu can open on the last run's choice. The runner can move
+  the focus to the first main menu row the script asks for if the row counts agree.
 - A game whose answers come more than two seconds apart drops off the games list for a
-  moment. The focus returns to "a new game". The runner moves it down again.
-- Once all copies finish their steps, the runner waits at least 12 s. The expected last screen
-  must have been up for 3 s unless the script says `--ends any`. After 60 s the runner ends the
-  run anyway. The last screen still counts in the verdict.
+  moment. The focus returns to "a new game". The runner taps down to reach the row again, up
+  to 20 times per script.
+- For a normal finish the runner waits at least 12 s after all copies finish their steps. The
+  expected last screen must have been up for 3 s unless the script says `--ends any`. After
+  60 s the runner ends the run anyway. The last screen still counts in the verdict.
 
 `--pace 0.1 --draw-frames 1s` cuts the script's waits to a tenth and draws one frame a second.
 The game still plays every frame. `--pace` takes a factor from 0.05 to 1. A run that skips
 drawing can miss a fault in a frame left out.
 
-**The time limit** set by `--seconds` on the script's `# menus:` line is scaled by
-`--pace`, then given 45 s extra. The default and the command-line limit stay unscaled.
+With `--pace`, **the time limit** set by `--seconds` on the script's `# menus:` line is scaled,
+then given 45 s extra and rounded to whole seconds. The default and the command-line limit stay unscaled.
 With `--ready`, a script with a `{game ...}` reading keeps its unscaled limit. `--ready`
 also gives the run 900 s extra for waits.
 

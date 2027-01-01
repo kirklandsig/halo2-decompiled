@@ -3,8 +3,10 @@
 A *unit* is a character or a vehicle. It carries a *weapon* in one of its slots. The weapon's *triggers* read the pull, its
 *barrels* decide when a shot leaves, and its *magazines* hold the rounds. Every bullet, rocket or thrown grenade is a
 *projectile*, an object of its own with a place and a speed. Weapons, equipment and debris are all *items*.
-A grenade on the ground is equipment. [Picking it up](../characters/unit_object_type.cpp) adds one to the unit's count.
-[Starting a throw](../characters/unit_actions.cpp) creates a projectile in the unit's hand.
+A grenade on the ground is equipment.
+[Picking it up](../characters/unit_object_type.cpp) adds one to the unit's count, up to the limit. Distributed clients skip this step.
+On tick two of an [animated throw](../characters/unit_actions.cpp), the game tries to create a projectile in the unit's hand.
+An immediate throw creates and releases it at once.
 A *tick* is one step of the game's clock. In a distributed network game the
 host decides about damage, and the clients show it.
 
@@ -15,37 +17,41 @@ host decides about damage, and the clients show it.
 1. **Trigger.** [`player_control_read_gamepad`](../players/player_control_gamepad_input.cpp) sets `main_fire_pressure`
    and `_input_primary_fire_held_bit`. [`player_control_build_action`](../players/player_control_action_builder.cpp)
    copies the pressure into `main_weapon_pressure` in the [player's action](../players/README.md#how-it-works).
-   Each tick, [`unit_update_weapon_control`](../characters/unit_object_type.cpp) sends the player's or AI's trigger pull
-   to [`weapon_set_control_input`](weapons.cpp). A throw, a melee attack or a weapon switch blocks it.
+   On a unit's tick, [`unit_update_weapon_control`](../characters/unit_object_type.cpp) sends the player's or AI's trigger pull
+   to [`weapon_set_control_input`](weapons.cpp). A throw or melee attack blocks both hands. A switch blocks only the hand changing weapons.
 2. **Shot.** [`weapon_tick`](weapons.cpp) reads the triggers. What a pull does depends on the kind: fire while held, fire once,
    charge or lock on to a target. [`weapon_barrel_shot_is_due`](weapon_holder.cpp) keeps to the rate of fire, and
    [`weapon_barrel_take_shot`](weapons.cpp) takes a player's rounds from the magazine. If the battery then fails,
-   the rounds are lost. Otherwise the barrel marks the shot as pending.
+   the rounds are lost. Only accepted shots without battery failure become pending.
 3. **Muzzle.** [`weapons_fire_pending_shots`](weapons.cpp) runs [after physics and again after deferred updates](../objects/object_lifecycle.cpp).
    `weapon_fire_pending_barrels` clears each barrel's pending flag as it fires, so the second pass skips shots already fired.
-   [`weapon_barrel_create_projectiles`](weapons.cpp) works out start and direction from the muzzle and the
-   unit's aim, applies [`player_adjust_shot_direction`](../players/aim_assist.cpp) for players, adds spread and creates the projectiles.
-4. **Flight.** [`weapon_barrel_create_projectiles`](weapons.cpp) gives a guided shot its target object and marker.
+   [`weapon_barrel_create_projectiles`](weapons.cpp) uses the muzzle or the unit's aim, adds spread and
+   creates the projectiles. For players, tracking takes precedence over [`player_adjust_shot_direction`](../players/aim_assist.cpp).
+   Only the host creates replicated shots.
+4. **Flight.** [`weapon_barrel_create_projectiles`](weapons.cpp) gives a guided shot a target object. AI shots can lack a marker.
    [`projectile_advance_flight`](projectiles.cpp) steers only if the target still exists and the turn rate is positive.
    Steering toward a point behind the shot also requires `_projectile_guide_behind_bit`. The two seconds in
    [`projectile_compute_guidance_point`](projectiles.cpp) limit prediction. Guidance has no separate countdown.
-   Flight also applies gravity and runs the fuse, which can wait for a bounce. Some shots start in [`projectile_run_launch_tick`](projectiles.cpp).
+   Flight also applies gravity and runs the fuse, which can wait for a floor hit, any hit or near rest.
+   Some shots start in [`projectile_run_launch_tick`](projectiles.cpp).
 5. **Collision.** [`projectile_path_has_collision`](projectiles.cpp) traces a line from the old place to the new one through
-   level and objects, so a fast bullet cannot skip a thin wall. If the line misses and a player fired the shot with a
+   level geometry, fog planes and objects, skipping surfaces marked for shots to pass through.
+   If the line misses and a player fired the shot with a
    `collision_radius` of at least 0.0001, the game tests for objects one radius to either side. It stops at the first hit.
 6. **Hit.** If the shot deals damage on impact, [`projectile_resolve_collision`](projectiles.cpp) applies an
    [`s_damage_event`](../../include/weapons/damage_event.h) to the object it hit. Distributed clients skip this step.
    [`projectile_get_material_response`](projectiles.cpp) looks up the rules for the material hit. The shot can detonate,
-   vanish, pass through, stick or bounce. The response also selects effects and sounds. After a bounce, the flight goes on
-   with the time left in the tick.
+   vanish, pass through, stick or bounce. The response also selects effects and sounds. After a bounce, flight can continue
+   for the rest of the tick. A further step after ten hits requests detonation.
 7. **Damage.** For an ordinary hit, [`damage_apply_to_object`](damage.cpp) begins with the outermost object that carries
    the target, such as its vehicle, because that can protect it. Blasts, outright kills and damage passed to riders
    skip the carriers. Unless the hit bypasses either, [`damage_apply_to_shield`](damage.cpp) takes the shield's share
    first and [`damage_apply_to_body`](damage.cpp) gets the rest.
-8. **Aftermath.** [`damage_apply_aftermath`](damage.cpp) pushes the target, reports a unit's death to the
+8. **Aftermath.** [`damage_apply_aftermath`](damage.cpp) can push the target, reports eligible unit deaths to the
    [score](../game_rules/README.md) and lets the unit react.
 
-On detonation, [`projectile_trigger_explosion`](projectiles.cpp) first applies any direct damage to the object the shot
+Distributed clients skip direct and area damage on detonation.
+Otherwise, [`projectile_trigger_explosion`](projectiles.cpp) first applies any direct damage to the object the shot
 is stuck to. For area damage it calls [`damage_apply_in_radius`](damage.cpp), which finds the objects around the blast.
 Distance and angle can weaken the blast, and cover can stop it.
 
@@ -70,7 +76,7 @@ When boarding, [`unit_action_release_grenade`](../characters/unit_actions.cpp) c
 ### Other ways to do damage, and items
 
 - **Melee.** [`unit_apply_melee_damage`](../characters/unit_object_type.cpp) can break a surface or send a strike
-  to `damage_apply_to_object`, which tests for [a hit from behind](../../docs/notes/damage_and_shields.md#a-melee-hit-from-behind).
+  to `damage_apply_to_object`, which can test for [a hit from behind](../../docs/notes/damage_and_shields.md#a-melee-hit-from-behind).
 - **Collisions.** [impact_damage_events.cpp](impact_damage_events.cpp) turns hard contacts into damage.
   [`impacts_update`](impacts.cpp) gives contacts their sounds and effects.
 - **Breakable surfaces.** [`breakable_surface_try_shatter`](breakable_surface_destruction.cpp) decides if a hit shatters one.

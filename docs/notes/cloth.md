@@ -8,7 +8,8 @@ Before sorting, the six entries of `order` are `{0, 1, 2, 3, 0, 0}`.
 The indices move with the markers during sorting. The vertices paired with the fifth and
 sixth original markers therefore follow the first original marker.
 
-Placement fails if the object lacks the named marker. Otherwise `cloth_place_on_object`
+The marker source can be the object, a parent or a carrier. Placement fails if the source
+lacks the named marker. Otherwise `cloth_place_on_object`
 places the rest shape at the center of the object's bounds. It calls `cloth_solve_links`
 five times to settle the grid. Each link has a target distance between two vertices.
 The solver moves the free vertices toward that distance.
@@ -30,9 +31,9 @@ carry forward the damped difference between those positions and add gravity and 
 
 `cloth_solve_links` adds three times the root speed to `iterations` in the cloth definition.
 It drops the fractional part and limits the initial pass count to 1 through 15.
-A free endpoint takes twice the correction when its partner is pinned. If the magnitude
-of the correction before doubling exceeds two world units, the solver restores the rest
-shape, reattaches the cloth and adds a pass.
+A free endpoint takes twice the correction when its partner is pinned. If the estimated
+correction before doubling exceeds two world units in magnitude, the solver restores the
+rest shape, reattaches the cloth and adds a pass.
 
 All cloths share the wind direction and strength. Once per new render frame, `cloth_get_wind`
 rotates the direction by up to 0.15 radians about a random axis. It then keeps the direction

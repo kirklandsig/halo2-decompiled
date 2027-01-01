@@ -7,7 +7,8 @@ and listens for contacts. Both use [names with `physlib_`](../../docs/READING_TH
 
 1. The game's [`physlib_world_step`](../physics/physlib_world_step.cpp) calls [`physlib_world_simulate_step`](dynamics/physlib_world_step_sequence.cpp).
 2. [overlaps](overlaps/README.md) finds the bodies whose bounding boxes overlap, and filters say which pairs count.
-3. [contacts](contacts/README.md) chooses a test for the two shapes and finds the points where they touch. For shapes
+3. [dynamics](dynamics/physlib_overlap_pair_merge.cpp) chooses a test from the two shape types.
+   [contacts](contacts/README.md) finds contact points, even across a small gap. For shapes
    made of parts, [compound_contacts](compound_contacts/README.md) finds the parts first.
 4. [constraints](constraints/README.md) turns contacts and joints into rows of equations and solves them.
 5. [dynamics](dynamics/README.md) moves the bodies by the velocities that come out.

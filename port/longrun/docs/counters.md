@@ -21,8 +21,8 @@ and starts again at 1.
 The test works on a copy of `port/` in `build/port/longrun/`. It starts each counter just below 2^32. Each run
 that starts near the edge must report that it crossed it. For `merge_test` the exit status, checks
 and picture sums must match a run from zero. For `pace_test` no call to `D3DDevice_Swap` may take
-more than four vertical blanks, the intervals between display refreshes. The test subtracts time
-the calling thread or the display thread spent waiting for a processor. A run that times out fails.
+more than four vertical blanks, the intervals between display refreshes. For longer calls it subtracts whole blanks the calling and display
+threads spent waiting for a processor. A timeout fails a run unless Vulkan is skipped below.
 
 Look for `holds` beside each counter's description and `0 edges failed, 0 not run` at the end.
 The test asks for `llvmpipe` unless you set `HALO2_PORT_VULKAN_DEVICE`. If the run from zero
@@ -50,7 +50,8 @@ the missed blanks. The test fails if more than 60 arrive in the first 0.2 second
 | Counter | When it wraps | Why nothing happens |
 | --- | --- | --- |
 | the game's milliseconds | 49.7 days | the console's own edge; the port only takes differences |
-| the performance counter, file times, the sound device's frames, voice phases, gamepad times | centuries | 64 bits |
+| the performance counter, file times, the sound device's frames, gamepad times | centuries | 64 bits |
+| voice phases | at a loop or packet boundary | the player wraps the phase or subtracts the packet length |
 | the reverberation's frame count | 24.9 hours | used through power-of-two masks alone |
 | the online code's milliseconds | 49.7 days | differences alone |
 | frames handed over | 4.5 years | no session lasts that long |

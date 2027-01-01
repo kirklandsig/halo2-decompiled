@@ -13,7 +13,7 @@ In synchronous play the host sends input for each tick. It omits the flag to run
 The simulation supplies the controls for each [tick](../../main/README.md), even with one machine.
 Once per frame [`simulation_world_submit_local_actions`](simulation_world_and_updates.cpp) hands the
 [player's action](../../players/README.md#how-it-works) to [`simulation_controller_set_action`](simulation_event_queue.cpp).
-It packs the action into bits and unpacks it again. This gives local input the same precision as input sent over the network.
+It packs the action into bits and unpacks it again. This gives local input the same precision as the actions sent in synchronous play.
 
 For each running tick, [`simulation_world_collect_controls`](simulation_world_and_updates.cpp) calls
 [`simulation_controller_get_action`](simulation_controller_action.cpp) to copy the stored action into the tick.
@@ -23,8 +23,8 @@ counts a held button such as the grenade button as one press.
 ## How it works
 
 1. **The role.** At the start of a map [`simulation_world_initialize`](simulation_entity_table.cpp) sets what this machine is: alone, a host
-   or a client. Every frame [`simulation_update`](simulation_world_and_updates.cpp) runs
-   [`simulation_watcher_update`](simulation_session_tracking.cpp), which follows the session's machines and
+   or a client. While the game is running and the simulation has not halted, [`simulation_update`](simulation_world_and_updates.cpp)
+   calls [`simulation_watcher_update`](simulation_session_tracking.cpp) to follow the session's machines and
    [changes of host](../../../docs/notes/joining_games.md#host-election).
 2. **A machine joins.** At the start, [`simulation_world_authority_update_joining`](simulation_world_and_updates.cpp)
    waits for the other machines. In the same file, `simulation_world_client_update_joining` waits for the host.
@@ -44,7 +44,7 @@ counts a held button such as the grenade button as one press.
 - **A player jumps.** From the [button press](../../players/README.md#how-does-a-players-jump-work),
   [`simulation_control_from_player_action`](simulation_control_packets.cpp) sets `k_packet_jump`.
   [`simulation_controller_set_action`](simulation_event_queue.cpp) keeps the action for the client's own tick.
-  It also queues controls and any motion report for the host. [`simulation_controller_get_action`](simulation_controller_action.cpp)
+  It queues controls and any motion report only if it has a view of the host. [`simulation_controller_get_action`](simulation_controller_action.cpp)
   lets the client jump right away. It can reuse a remote player's cached input until it expires.
   [`simulation_write_player_control`](simulation_player_control_encoding.cpp) packs buttons,
   facing and movement. [`simulation_control_to_player_action`](simulation_control_to_action.cpp) restores the jump.
@@ -212,7 +212,7 @@ Only the synchronous path sends a compressed saved game and the ticks after it
 | [game_engine_entity_definitions.cpp](game_engine_entity_definitions.cpp) [.h](../../../include/network/simulation/game_engine_entity_definitions.h) | Packs, reads and applies updates to multiplayer rules, scores and statistics |
 | [game_engine_state_sync.cpp](game_engine_state_sync.cpp) [.h](../../../include/network/simulation/game_engine_state_sync.h) | Writes and reads shared match fields and checks team assignments |
 | [game_engine_shared_updates.cpp](game_engine_shared_updates.cpp) | Builds and applies the match updates shared by Slayer and Oddball |
-| [multiplayer_player_replication.cpp](multiplayer_player_replication.cpp) | Collects player changes and always includes a requested death marker |
+| [multiplayer_player_replication.cpp](multiplayer_player_replication.cpp) | Collects changes for occupied player slots, including a requested death marker even if unchanged |
 
 ### Records and declarations
 

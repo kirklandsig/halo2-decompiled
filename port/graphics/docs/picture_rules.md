@@ -24,8 +24,8 @@ an edge therefore draw each pixel along it once.
 from the same end of an edge, so that triangles that share an edge still meet along it:
 
 - *the near plane*, for draws that use w as depth. The triangle is cut at the
-  near plane. The pixel test uses 1023/1024 of that plane's distance from the
-  eye, since rounding can put a pixel on the cut just short of the plane;
+  near plane. With valid clip planes the pixel test uses 1023/1024 of the near distance,
+  since rounding can put a pixel on the cut just short of the plane;
 - *the depth range*, for draws with the depth on z. Without this cut, casters behind a light
   are drawn through infinity and fill the shadow map. It is not made where the game asks to
   hold a depth at the range's end, as it does for the shadow of an object;
@@ -154,8 +154,8 @@ are drawn whole there. The port puts the pattern on them too.
 ## The visibility tests
 
 The game asks how many pixels of a small draw pass their tests, for the brightness
-of its lens flares and for whether its water is drawn at all, and reads the answer
-two frames later. The software path counts as it draws. Vulkan puts a query
+of its lens flares and for whether its water is drawn at all, and normally checks the answer
+two frames later. A pending test can give an older result. The software path counts as it draws. Vulkan puts a query
 round the draw if the card can give an exact count. Otherwise the software path
 draws it. A read normally waits only for that test's work to finish.
 [When frames are skipped](measuring.md#one-frame-in-n-drawn) the answer may be an earlier count.
@@ -218,11 +218,12 @@ Both paths follow the same choice.
   depth map is already the target, so it gets one sample per texel either way.
 - The flicker filter and the soft display filter the game sets are taken for the
   television signal's, not the picture's: they are kept and not drawn.
-- Frame buffers of an old size live until the device goes or a buffer of that
-  size is made again, as the game keeps views of them.
+- On reset the device tracks up to eight old frame buffer blocks for the game's views.
+  It frees one matching block when making a buffer of that size and all saved blocks at release.
 - `D3DResource_IsBusy` waits for the resource's memory and returns false.
   Each fence gets the next number. A callback between draws runs on the
   calling thread after the [wait for earlier draws](device.md#a-frames-way-to-the-screen).
+  The app can skip it at shutdown or if it cannot allocate a stack.
 - Visibility test indices run from 0 to 2,047. The device refuses 2,048 and above.
 - A shadow map's compare gives 1, lit, where nothing stands before the place.
   The chip's numbers name the two depths the other way round from the game's: the game's
@@ -248,8 +249,8 @@ Both paths follow the same choice.
   On z, keeping pixels past the far plane with 0x10 and cutting them with 0
   [matches a console's picture](https://github.com/abaire/nxdk_pgraph_tests_golden_results/tree/main/results/Depth_Clamp)
   in `huge_z_vertex`. That test shows which pixels survive, not their stored depths.
-- If a texture coordinate is infinite or NaN at any corner, `port_fix_stage_coordinates`
-  replaces that component at all three corners. It uses a position far before
+- For an enabled sampler, if a texture coordinate is infinite or NaN at any corner,
+  `port_fix_stage_coordinates` replaces that component at all three corners. It uses a position far before
   the first texel, or 1 if the bad component is the divisor. The texture's
   address mode then applies as usual. For an object's shadow the white border
   keeps the floor underneath from turning black.

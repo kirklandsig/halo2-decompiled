@@ -61,7 +61,7 @@ For the last command, connect the phone by USB and turn on USB debugging.
 The last line of `build_app.py` is the path of `halo2.apk`, and `adb` prints `Success`. You can also copy the APK to
 the phone and open it there.
 
-**The key.** Android takes an update only when it is signed with the same key. Keep `$out/test.p12`.
+**The key.** Use the same signing key for updates made with this script. Keep `$out/test.p12`.
 The script makes this test key on the first build and uses it again on later builds in the same folder.
 Its password is public. For a package you give to others, use your own keystore with `--key FILE`.
 The signer asks for its password or reads it from the file you name with `--password FILE`.
@@ -69,11 +69,11 @@ The signer asks for its password or reads it from the file you name with `--pass
 The script also accepts `--sdk DIR --jdk DIR --ndk DIR` and `--library FILE`
 (default `build/port/arm64-android/libgame.so`). Keep `made-of.tsv` beside the library.
 The script checks that list against the source tree and asks you to link again if the list is missing
-or a source file has changed. It builds the JNI bridge
+or a listed file has changed. It builds the JNI bridge
 against that library, checks the native libraries and their imports, packages
 only `arm64-v8a`, aligns for 16 KB pages, signs, verifies and reads the
-manifest back. The app targets API 35. Its version name changes with the game's library,
-the app's sources and the decoder files.
+manifest back. The app targets API 35. Its version name covers the game's library,
+`app/` outside `test/`, the C files in `DISC_READER` and the decoder files.
 
 ## Music and films
 

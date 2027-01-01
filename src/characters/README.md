@@ -9,7 +9,8 @@ bipeds. An *actor* is the AI that controls a unit, and a *tick* is one step of t
 
 1. **Controls.** Players, actors and recorded movements all fill an `s_unit_control_input` with movement, buttons and
    directions. [`unit_apply_control_state`](unit_object_type.cpp) copies it into the unit.
-   [`unit_update_control_input`](unit_object_type.cpp) transfers the driver's controls to the [vehicle](../vehicles/README.md#how-it-works).
+   [`unit_update_control_input`](unit_object_type.cpp) passes the driver's facing, throttle and selected buttons
+   to the [vehicle](../vehicles/README.md#how-it-works). The seat animation helps decide when control changes hands.
 2. **Before physics.** [`unit_on_update`](unit_object_type.cpp) passes the triggers to the weapons and turns the aim.
    [`biped_tick_movement_and_animation`](bipeds.cpp) turns the body, and
    [`character_physics_compute_move`](character_physics_move.cpp) computes its velocity. The physics mode decides how:
@@ -28,20 +29,22 @@ bipeds. An *actor* is the AI that controls a unit, and a *tick* is one step of t
 1. **The button.** [Players](../players/README.md#how-does-a-players-jump-work) shows how it reaches the unit as `_input_jump_bit`.
 2. **May it jump?** [`biped_update_jump_control`](bipeds.cpp) runs in `biped_late_update`. The biped must not count as airborne,
    its last takeoff must be more than 0.16 seconds ago, and it must not be recovering from a hard landing.
-   The game tries to jump for the first 0.3 seconds that the button is held. A player can press a little before landing
+   The game allows up to 0.3 seconds, rounded to ticks, for a held press to take effect. A player can press a little before landing
    and hold until takeoff. Each jump needs a new press.
 3. **Takeoff.** [`biped_apply_takeoff_velocity`](bipeds.cpp) measures speed along the biped's up axis relative to the platform
-   underfoot. If that speed is below `jump_velocity` in the biped's definition, the function makes up the difference.
+   underfoot. The target speed starts at `jump_velocity` in the biped's definition. If the biped falls short of the target,
+   the function makes up the difference.
    Stun lowers the target speed for a player. [`biped_mark_airborne`](biped_airborne_and_motion.cpp) makes the biped count as airborne at once.
 4. **In the air.** From the next tick on,
    [`character_physics_compute_walking_velocity`](character_physics_walking.cpp) takes gravity off the vertical speed and limits
    how fast the stick can change the horizontal one. [`biped_manage_fall_and_tumble`](bipeds.cpp) requests the animation.
-   Outside multiplayer, [`biped_check_fatal_descent`](bipeds.cpp) kills a walker that falls too fast unless it is immune to falls
-   or invulnerable. [Falling out of the level](../players/README.md#how-it-works) has a separate timer.
+   Outside multiplayer, [`biped_check_fatal_descent`](bipeds.cpp) can kill a walker that falls too fast unless it is immune to falls
+   or invulnerable. Distributed clients skip this check.
+   [Falling out of the level](../players/README.md#how-it-works) has a separate timer.
 5. **Landing.** The search for ground pauses for 0.16 seconds after takeoff. Then
    [`character_physics_update_ground_contact`](character_physics_walking.cpp) reports the touchdown and its speed.
    [`biped_begin_landing_recovery`](bipeds.cpp) compares the impact speed with the soft and hard landing thresholds in the
-   biped's definition. Below the soft threshold an ordinary jump needs no recovery. A hard landing briefly stops the biped from walking.
+   biped's definition. Below the soft threshold an ordinary jump needs no recovery. During hard landing recovery the biped cannot walk.
 
 A biped that walks off an edge counts as airborne only after a delay of 0.18 seconds rounded to whole ticks
 ([`biped_is_airborne`](biped_airborne.cpp), [biped_airborne.h](../../include/characters/biped_airborne.h)).

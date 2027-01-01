@@ -7,11 +7,11 @@ is the page beside this one.
 ## The game's own wide setting
 
 It is bit 0 (value 1) of the console's video flags. In the port `HALO2_PORT_WIDESCREEN=1` turns it on and has the window
-[show the picture as 16:9](../../window/docs/picture.md#the-wide-picture). The default is off.
-`video_settings_read` copies bit 0 into `g_video_widescreen_enabled` at start-up. (Value 8 is the progressive
-picture, `g_video_480p_enabled` and `g_video_progressive_enabled`; value 0x10 goes into `g_video_letterbox_enabled`,
-which nothing reads; value 0x40 makes the 50 Hz standard 60 Hz.) The game goes on drawing 640 by 480 dots and expects
-the television to stretch them to 16:9. The wide setting affects six places in the game.
+[show the picture as 16:9](../../window/docs/picture.md#the-wide-picture) unless `HALO2_PORT_WINDOW_FIT=stretch`. The
+default is off. `video_settings_read` copies bit 0 into `g_video_widescreen_enabled` at start-up. (Value 8 is the
+progressive picture, `g_video_480p_enabled` and `g_video_progressive_enabled`; value 0x10 goes into
+`g_video_letterbox_enabled`, which nothing reads; value 0x40 makes the 50 Hz standard 60 Hz.) The game goes on drawing
+640 by 480 dots and expects the television to stretch them to 16:9. The wide setting affects six places in the game.
 While the main menu is active and its scenery is loaded, only the first uses the setting.
 
 | Function | File | With the wide setting |
@@ -19,9 +19,9 @@ While the main menu is active and its scenery is loaded, only the first uses the
 | `render_device_create_basic` | render_device.cpp | tells the display that the blank picture at the start is a wide one. The device that the game draws with does not say so |
 | `render_camera_get_projection_terms` | view_projection_and_weather.cpp | the projection's shape times 4/3: the view's height stays, its sides widen. In a cutscene the tangent is also times 3/4: the sides stay, top and bottom are cut |
 | `cutscene_letterbox_get_rectangles` | cutscene_state.cpp | leaves out a cutscene's black bars (an eighth of the height each) |
-| `render_draw_game_views` | render_frame_views.cpp | two players side by side, not one above the other |
+| `render_draw_game_views` | render_frame_views.cpp | two views side by side, not one above the other. In a cutscene all players share one view |
 | `new_hud_get_layout_size` | new_hud_state_and_layouts.cpp | in a window as wide or as high as the picture, but not both, the HUD's bottom right corner takes the smallest of the three sizes, not the middle one |
-| `water_update_transform` | render_queue.cpp | the sheet of water reaches half as far again to the sides, where the level's own sheet is narrower than that (in the port, with either setting, to the view's edges: below) |
+| `water_update_transform` | render_queue.cpp | the calculation uses 1.5 times the aspect ratio. A sheet wide enough keeps its width. A narrower one gets the required width plus 13 percent (see below) |
 
 The game uses the same projection to decide what lies outside the view (`view_compute_projection_matrices`,
 `planar_camera_from_view`, `frustum_build_from_camera`). With three players the first gets the left half
@@ -133,7 +133,7 @@ ratio in both calculations would cut off the top and bottom.
 
 | Function | File | What it does | Wider view |
 |---|---|---|---|
-| `player_control_zoomed_view_angle` | player_control_view.cpp | the player's angle: the unit's from the maps, else `g_camera_default_fov`; divided by the scope's magnification. **The place for a setting of the player's angle** (before the magnification, so that the scope keeps its own) | - |
+| `player_control_zoomed_view_angle` | player_control_view.cpp | the player's angle: the unit's from the maps, else `g_camera_default_fov`; divided by the scope's magnification if the result lies strictly between about 1.8 and 178.2 degrees. **The place for a setting of the player's angle** (before the magnification, so that the scope keeps its own) | - |
 | `camera_observer_build_view`, `camera_apply_player_look` | camera_observer_motion.cpp, unit_cameras.cpp | hold a camera's angle between 1 and 110 degrees, the first by `g_camera_minimum_fov` and `g_camera_maximum_fov`, the second, for the player's own view, by `g_first_person_camera_minimum_fov` and `g_first_person_camera_maximum_fov`. The first has 4:3 as a number | both limits cut the angle |
 | `camera_view_build_from_axes`, `camera_view_update_projection` | camera_observer_motion.cpp | the width's angle into the height's, with 4:3 as a number; the angle over `g_camera_default_fov`, by which distances count (`g_render_view_storage.camera.scale`) | - |
 | `camera_build_first_person_command`, `camera_follow_update`, `camera_free_on_update`, `camera_orbit_on_update`, `camera_spectator_initialize`, `camera_spectator_on_update`, `camera_scripting_on_director_update` | unit_cameras.cpp, camera_free_and_orbit.cpp, camera_director_and_spectator.cpp, cutscene_camera_motion.cpp | the angle that each camera asks for (first person, free, following, dead, cutscene) | leave the cutscene's as it is: the scenes are made for it |
@@ -152,7 +152,7 @@ where the arms end. They need an angle of their own.
 | `visibility_submit_object`, `visibility_submit_instances` | visible_object_submit.cpp, visibility_query.cpp | an object's size in dots, by the projection's scale for the window's height (`g_render_view_storage.projection.scale.y`). A repeated piece of the level fades in as its adjusted diameter grows from 25 to 32 dots. For a radius below 0.13 the game multiplies the diameter by 1.75 first | - | such pieces stay to three times the distance: right for the picture, more to draw | they go sooner |
 | `object_get_distance_fades` | render_lights_shadows_sky.cpp | fades objects by distance times the angle's scale | - | they go where they did, and it shows more | they go sooner |
 | `material_choose_detail_pass`, `render_queue_add_surface` | render_queue.cpp | the shader's detail by size in dots over the window's height (`g_material_detail_scales`). Some callers give 640 for "large": `object_widgets_submit_for_draw`, `assault_queue_site_ring`, `hill_queue_ring` | - | what these callers draw gets coarser shaders, the rest keeps its own | - |
-| `visible_geometry_add` | visible_geometry_add.cpp | keeps the size in dots, a quarter of it, in one byte | - | everything over 1,020 dots counts as equal | - |
+| `visible_geometry_add` | visible_geometry_add.cpp | keeps the size in dots, a quarter of it, in one byte | - | everything from 1,020 dots up counts as equal | - |
 | `object_render_state_update_lighting` | object_lighting_update.cpp | how often an object's light is made new, by its dots (400, 200, 100, 50, 10) | - | more often: more work | - |
 | `weather_particles_render` | view_projection_and_weather.cpp | rain and snow; lines so many dots wide | - | lines a third as wide | - |
 | `render_set_split_screen_detail` | render_lights_shadows_sky.cpp | one view scales surface size by 0.85, two or three by 0.3 and four by 0.25. Split views lose shadows and glow. With `HALO2_PORT_MODEL_DETAIL` set to **three** or **four**, one view uses those rules too. `HALO2_PORT_SPLIT_SCREEN_DETAIL=1` restores the material scale to 0.85 and keeps the simpler models (`console_results/split_screen_detail.cpp`) | - | - | - |

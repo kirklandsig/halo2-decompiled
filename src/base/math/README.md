@@ -25,7 +25,8 @@ A transform places one coordinate system in another: a scale, three axes (forwar
   of an icosahedron a direction crosses and stores the face with a point on a grid of 64 by 64.
   [`direction_unpack_unit_vector`](direction_dequantization.cpp) turns that back into a direction.
 - **Checks.** [`motion_state_is_valid`](real_math_validity.cpp) checks a player's motion received over the network.
-  It requires an entity identifier, finite position and velocities, and two perpendicular unit vectors for forward and up.
+  It requires an entity identifier, a finite position and finite velocities. For forward and up,
+  the squared lengths must differ from 1 by less than 0.001 and the dot product from 0 by less than 0.001.
 
 The console rounds at certain steps of a calculation, and another processor can round elsewhere. Headers such as
 [float_rounding.h](../../../include/base/math/float_rounding.h) mark these places, so that things move alike in the version for the PC.
@@ -38,8 +39,8 @@ The console rounds at certain steps of a calculation, and another processor can 
 - [quaternion_and_segment_math.cpp](quaternion_and_segment_math.cpp) shows distances to segments and whether a segment or ray meets a
   sphere.
 - [polygon2d_geometry.cpp](polygon2d_geometry.cpp) shows hulls, clipping and points inside a polygon.
-- [two_bone_chain.cpp](two_bone_chain.cpp) shows how an arm bends to reach a target. The function pulls the target itself
-  in to at most 98% of the combined length of the two bones.
+- [two_bone_chain.cpp](two_bone_chain.cpp) shows how an arm bends to reach a target. If both bones and the distance from root to target
+  exceed 0.01 units, the function pulls the target in to at most 98% of the combined bone length.
 - Packed numbers travel in the bit streams of [base](../README.md). The shapes for collisions between bodies are in [physics_library/shapes](../../physics_library/shapes/README.md).
 
 ## The files

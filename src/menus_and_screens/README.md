@@ -12,18 +12,18 @@ Two subjects have folders of their own:
 
 ## How it works
 
-1. **Each frame.** Before the game's ticks, [`main_loop_run_frame`](../main/main_loop_frame.cpp) calls
-   [`window_manager_update`](window_manager.cpp). It advances the menus' clock, has
+1. **The frame.** Unless the loop is suspended, [`main_loop_run_frame`](../main/main_loop_frame.cpp) calls
+   [`window_manager_update`](window_manager.cpp) before the game's ticks. It advances the menus' clock, has
    [`player_slots_update`](../players/player_slots_update.cpp) read the controllers and updates every window.
-2. **A button.** [`window_manager_dispatch_controller_event`](window_manager.cpp) offers the press to the first shared window with
-   a current or queued screen. Only if that window leaves it unhandled does the player's own set get a turn.
+2. **A button.** Outside movies, [`window_manager_dispatch_controller_event`](window_manager.cpp) offers the press to the first
+   shared window with a current or queued screen. If the press is still unhandled, the game tries the player's own windows, if any.
    [`channel_window_dispatch_event`](window_channels.cpp) gives the press to the focused widget or the nearest parent that accepts
    this controller. A window that is still opening or closing consumes the press without passing it on.
    Unhandled presses and all presses during a movie go to [`window_manager_handle_event`](window_manager_events.cpp),
    which can open the pause menu for Start and the online menu for Y.
 3. **A choice.** In a list, [`c_ui_item_list::on_event`](ui_list_navigation.cpp) moves the selection. For A or Start it calls the
-   handlers that the screen has attached. In the main menu that is [`c_main_menu_list::handle_item`](main_menu.cpp), which sends each
-   row to its next screen.
+   screen's handlers if a row has focus and no window covers the list.
+   In the main menu that is [`c_main_menu_list::handle_item`](main_menu.cpp), which sends each row to its next screen.
 4. **A new screen.** Most screens have a function that creates them, such as [`settings_screen_load`](menu_screens.cpp). It passes the
    screen to [`screen_queue_in_window`](window_manager.cpp). On its next update the window loads it
    ([window_channels.cpp](window_channels.cpp)), and [`c_ui_screen::build`](screen_widget_builder.cpp) joins the definition's texts and
@@ -35,6 +35,7 @@ Two subjects have folders of their own:
    screen with focus determine which menu or disconnect dialog opens.
 6. **Drawing.** Once a player's view and display are drawn, [`window_manager_render`](window_manager.cpp) draws that player's
    windows from back to front. A last pass over the whole picture draws the shared windows.
+   An open movie hides both sets of windows.
    [`widget_text_draw`](ui_widgets.cpp) draws the texts.
 
 ## Where to start

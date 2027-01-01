@@ -19,9 +19,10 @@ The game copies a translation into a wide string of 16-bit values for display.
 4. **The fonts.** At startup, [`fonts_initialize`](font_table_startup.cpp) copies the fonts from the disc to the hard disk if needed.
    A text file, the font table, names the font of each text style.
 5. **The letters.** Before drawing a string, a menu calls [`text_string_is_ready`](text_layout.cpp). It checks up to 2047 decoded
-   characters and requests missing letters through [`font_cache_predict_character`](font_character_loading.cpp). The menu skips
-   the string if the check returns false. The reads run in the background. Each frame [`font_cache_update`](font_character_loading.cpp)
-   retries requests still waiting for data. Letters not used for a while make room for new ones.
+   characters and requests missing letters through [`font_cache_predict_character`](font_character_loading.cpp).
+   If the font has no header, `text_string_is_ready` returns true without checking any letters.
+   The menu skips the string if the check returns false. The reads run in the background. Each frame [`font_cache_update`](font_character_loading.cpp)
+   retries the requests on its list. A full list leaves new requests out. Letters not used for a while make room for new ones.
 6. **The layout.** [`text_layout_lines`](text_layout.cpp) breaks the text into lines and columns, aligns each line and calls a function
    for each visible letter. One such function draws and another measures.
 7. **Drawing.** [`text_draw_string`](../../rendering/render_device.cpp) calls `text_convert_escapes` and then

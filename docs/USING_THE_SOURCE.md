@@ -15,7 +15,7 @@ to [the weapon definition](notes/weapons.md#a-weapon-in-the-map) and [the mesh](
 [The loader](../src/maps/map_tags_and_load_progress.cpp) puts consecutive file blocks at opposite ends
 of tag memory. See [`s_cache_header`](../include/maps/map_tags_and_load_progress.h) for the two ranges
 and [`port_data_read`](../port/runtime/map_pack_maps.c) for how to find a record in the file.
-The first block starts with `s_cache_tags_header`. Look up its `scenario_index` in the
+The first block starts with `s_cache_tags_header`. Use the low 16 bits of `scenario_index` in the
 [`instances` table](../include/maps/cache_tag_instances.h) to find the scenario.
 
 The game's C++ records assume four-byte pointers and `long`, and two-byte `wchar_t`.

@@ -7,14 +7,18 @@ this machine. Each can have a player, a view and a gamepad. A *tick* is one step
 ## How it works
 
 1. **Who plays.** At the start of a map, [`game_add_players_from_options`](game_players_setup.cpp) calls
-   [`player_create`](player_creation.cpp) for each player in the game's options. New players have no unit yet.
-2. **Spawning.** Each tick, [`players_update_spawns_and_actions`](player_lifecycle.cpp) looks for players without a unit.
+   [`player_create`](player_creation.cpp) for each active slot in the game's options. A map restart keeps the players.
+   New players have no unit yet.
+2. **Spawning.** Each running tick, [`players_update_spawns_and_actions`](player_lifecycle.cpp) looks for connected players
+   who have no unit and have not left.
    [`player_spawn_unit`](player_lifecycle.cpp) can restore a living campaign unit. When it needs a starting place, it calls
-   [`player_choose_spawn_location`](player_lifecycle.cpp). In a match this picks the place with the highest
-   [`spawn_point_score`](player_spawn_influences.cpp) that has room. In the campaign it picks the first place with room.
+   [`player_choose_spawn_location`](player_lifecycle.cpp). In a match it picks the place with room and the highest
+   [`spawn_point_score`](player_spawn_influences.cpp) above -1000. In the campaign it picks the first
+   place with room. If none has room, PC campaigns with extra players can reuse the first start.
    **After a death** in a match, [game_rules](../game_rules/README.md#before-and-between-points) say who may return, and when. In a
    cooperative campaign, [`players_update_respawn_countdown`](player_lifecycle.cpp) tries to bring a player back beside a teammate.
-   If everyone dies, the game [goes back to a checkpoint](../saves/README.md#how-a-revert-works). One death is enough on the
+   If everyone dies, the game starts a countdown to [go back to a checkpoint](../saves/README.md#how-a-revert-works).
+   Without a usable checkpoint it restarts the level. One death is enough on the
    hardest difficulty or when a [campaign modifier disables cooperative respawns](../main/game_loop.cpp).
 3. **Input, once a frame.** [`input_update_all`](input_gamepads.cpp) reads the gamepads.
    [`player_control_submit_local_actions`](player_control_action_submission.cpp) calls
@@ -22,8 +26,10 @@ this machine. Each can have a player, a view and a gamepad. A *tick* is one step
    movement, view angles, buttons, weapons and [the object in reach](player_interaction.cpp) for the [HUD prompt](../menus_and_screens/hud/README.md#how-it-works).
 4. **Actions, once a tick.** [`player_perform_action_requests`](player_lifecycle.cpp) carries out single requests, such as using
    something, a melee attack or a grenade. [`player_apply_unit_controls`](player_interaction.cpp) hands the rest to the unit.
-5. **Falling out of the level.** [`players_late_update`](player_lifecycle.cpp) checks [`object_root_is_outside_world`](../characters/unit_object_type.cpp).
-   After more than half a second outside, it wakes the unit for [`object_advance_timers`](../weapons/damage.cpp) to handle the death request. Distributed clients skip this check.
+5. **Falling out of the level.** [`players_late_update`](player_lifecycle.cpp) checks
+   [`object_root_is_outside_world`](../characters/unit_object_type.cpp) every 16 ticks, then every tick while outside.
+   When consecutive outside checks exceed half a second in ticks, it wakes the unit for
+   [`object_advance_timers`](../weapons/damage.cpp) to handle the death request. Distributed clients skip this check.
 6. **Regrouping.** [`players_late_update`](player_lifecycle.cpp) can request a [section switch](../maps/README.md#loading-as-you-walk)
    when the player enters a region marked in the level.
    [`players_relocate_after_bsp_load`](player_creation.cpp) can then [move partners](player_relocation.cpp) to a flag or near the player who entered it.
@@ -39,11 +45,11 @@ this machine. Each can have a player, a view and a gamepad. A *tick* is one step
    The defaults in [input_gamepad_preferences.cpp](input_gamepad_preferences.cpp) make that button A.
 2. While it is down, [`player_control_read_gamepad`](player_control_gamepad_input.cpp) sets `_input_jump_bit`.
    If the button is down during a cutscene, the player must release it and press it again to jump.
-3. [`player_control_build_action`](player_control_action_builder.cpp) puts the bit into the action, and
-   [`player_control_submit_local_actions`](player_control_action_submission.cpp) passes it to the simulation.
+3. Unless input is blocked, [`player_control_build_action`](player_control_action_builder.cpp) puts the bit into the action.
+   [`player_control_submit_local_actions`](player_control_action_submission.cpp) passes it to the running simulation.
    Follow the action [in solo play](../network/simulation/README.md#from-a-frame-to-a-tick-in-solo-play)
    or [in a distributed game](../network/simulation/README.md#in-a-distributed-game).
-4. In the tick, [`players_update_spawns_and_actions`](player_lifecycle.cpp) passes it through
+4. With full control of an active unit, [`players_update_spawns_and_actions`](player_lifecycle.cpp) passes it through
    [`player_apply_unit_controls`](player_interaction.cpp) to
    [`unit_apply_control_state`](../characters/unit_object_type.cpp), which copies it to the unit's `input_buttons`.
 5. After physics, [`biped_update_jump_control`](../characters/bipeds.cpp) checks the bit and decides whether the biped can jump.
@@ -55,9 +61,9 @@ this machine. Each can have a player, a view and a gamepad. A *tick* is one step
 - [player_lifecycle.cpp](player_lifecycle.cpp) shows what a tick does for each player. Its first comment lists the functions by subject.
 - [player_interaction.cpp](player_interaction.cpp) and [player_interaction.h](../../include/players/player_interaction.h) show what a
   player can use, take or enter.
-- [player_control_gamepad_input.cpp](player_control_gamepad_input.cpp) sets turn speed and applies zoom, aim slowdown and tracking.
+- [player_control_gamepad_input.cpp](player_control_gamepad_input.cpp) adjusts turn speed for zoom and applies aim slowdown and tracking.
 - [aim_assist.cpp](aim_assist.cpp) shows how the game chooses a target, measures its motion and adjusts a shot.
-- [player_datum.h](../../include/players/player_datum.h) shows all that the game keeps about a player.
+- [player_datum.h](../../include/players/player_datum.h) shows what the game keeps in a player's record.
 
 The view goes on in [cameras](../cameras/README.md), the body in [characters](../characters/README.md).
 The note on [player input and unit actions](../../docs/notes/actions.md) explains which request uses up which button.
