@@ -1,4 +1,4 @@
-"""Run the Vulkan table and draw tests on 64-bit Linux without a Vulkan driver."""
+"""Check the device and the Vulkan backend on 64-bit Linux without a Vulkan driver."""
 
 import pathlib
 import subprocess
@@ -22,9 +22,18 @@ def main():
         sys.stderr.write("".join(log))
         sys.exit(why)
 
+    # These host tests normally link the 32-bit device. Run them here too
+    # so a host without 32-bit libraries can check the same draws.
+    device = sorted((folder / "obj").glob("*.o"))
+    env = test_settings.fresh(MALLOC_ARENA_MAX="1", MALLOC_MMAP_MAX_="0", HALO2_PORT_RASTER_THREADS="2")
+    for name in ("boundaries_test", "stream_test", "decode_test"):
+        subprocess.run([*card_tests.LAYER_CC, "-I", folder / "platform", GRAPHICS / "host" / (name + ".c"),
+                        *device, "-no-pie", "-lm", "-ldl", "-lpthread", "-o", folder / name], check=True)
+        subprocess.run([folder / name], env=env, check=True, timeout=60)
+
     # vulkan_test.c includes graphics_vulkan.c itself, so the backend's own object stays out of the link.
     # The test counts calls to the pixel and perspective helpers and can make pthread_create fail.
-    objects = sorted(obj for obj in (folder / "obj").glob("*.o") if obj.name != "graphics_graphics_vulkan.o")
+    objects = [obj for obj in device if obj.name != "graphics_graphics_vulkan.o"]
     program = folder / "vulkan_test"
     subprocess.run([*card_tests.LAYER_CC, "-I", folder / "platform", GRAPHICS / "host/vulkan_test.c",
                     *objects, "-Wl,--wrap=port_pixel_push_words,--wrap=port_triangle_perspective,--wrap=pthread_create",

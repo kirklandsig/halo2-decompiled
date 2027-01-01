@@ -244,5 +244,9 @@ int port_rename_until(const char *from, const char *to, int64_t until);
    and cannot, leave the old save for a later call.
    Takes port_save_lock itself (save_renames.c). */
 void port_save_file_done(const char *host_path);
+/* Record that a save file could not be written. If it is the main file of a
+   new save whose old one waits for it, the old one gets its name back and
+   stays. Takes port_save_lock itself (save_renames.c). */
+void port_save_file_failed(const char *host_path);
 
 #endif

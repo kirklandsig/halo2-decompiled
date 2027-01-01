@@ -131,8 +131,8 @@ def demo_dry_run(log, dry, env, p):
     checks.append(("PASS" if scaled.returncode == 0 and "  HALO2_PORT_WINDOW_SCALE=3" in scaled.stdout.splitlines() and
                    zero_scale.returncode == 2 and "--scale is auto or a whole number" in zero_scale.stderr else "FAIL", "demo",
                    "demo.py's --scale: a whole number is passed on as it is, 0 refused"))
-    checks.append(("PASS" if all(name in taken for name in ("HALO2_PORT_SOUND_OUTPUT", "HALO2_PORT_GAMEPAD_SCRIPT"))
-                   else "FAIL", "demo", "demo.py's dry run: the sound's switch and a scripted gamepad are taken out"))
+    checks.append(("PASS" if "HALO2_PORT_GAMEPAD_SCRIPT" in taken and "  HALO2_PORT_SOUND_OUTPUT=off" in lines
+                   else "FAIL", "demo", "demo.py's dry run: a scripted gamepad is taken out, and the sound said to be off"))
     checks.append(("PASS" if "  SDL_VIDEODRIVER=dummy" in lines and "DISPLAY" in taken else "FAIL", "demo",
                    "demo.py's dry run with --driver dummy: the library's driver set and the display's variable taken out"))
     return checks
@@ -626,15 +626,18 @@ def demo_sound_choice(log, dry, dummy, env):
     shown = dict(loud, DISPLAY=":port-window-test-no-such-display")
     runs = [run(words, log, env=given) for words, given in (
         (dummy, loud), (dry + ["--no-sound"], shown), (dry, dict(shown, HALO2_PORT_SOUND_OUTPUT="off")))]
-    checks.append(("PASS" if all(p.returncode == 0 and not any(name.startswith("HALO2_PORT_SOUND") for name in dry_settings(p)) and
-                                 all(name in dry_taken(p) for name in ("HALO2_PORT_SOUND_OUTPUT", "HALO2_PORT_SOUND_WAV",
-                                                                    "HALO2_PORT_SOUND_QUEUE_MS")) and
+    checks.append(("PASS" if all(p.returncode == 0 and {name: value for name, value in dry_settings(p).items() if "_SOUND_" in name} ==
+                                 {"HALO2_PORT_SOUND_OUTPUT": "off"} and
+                                 all(name in dry_taken(p) for name in ("HALO2_PORT_SOUND_WAV", "HALO2_PORT_SOUND_QUEUE_MS")) and
                                  "  the sound: off (%s)" % why in p.stdout.splitlines() for p, why in zip(runs, (
                                      "a run that shows nothing plays nothing; --sound turns it on", "--no-sound",
                                      "HALO2_PORT_SOUND_OUTPUT=off"))) else "FAIL", "demo",
                    "demo.py is silent in a check that shows nothing, with --no-sound and with the environment's word for "
-                   "it: the sound's switches, its wave file and its queue taken out of the run's environment, the dry run "
-                   "says why"))
+                   "it: the output said to be off, so that the settings file does not turn it on, the wave file and the "
+                   "queue taken out of the run's environment, the dry run says why"))
+    path = dry_settings(run(dummy + ["--graphics", "software"], log, env=env)).get("HALO2_PORT_GRAPHICS")
+    checks.append(("PASS" if path == "software" else "FAIL", "demo",
+                   "demo.py --graphics software names the path, so that the settings file does not choose another"))
     automatic = {k: v for k, v in shown.items() if "SOUND" not in k}
     runs = [dry_settings(run(dry + words, log, env=given)).get("HALO2_PORT_SOUND_OUTPUT")
             for words, given in (([], automatic), ([], shown), (["--sound", "alsa"], shown))]

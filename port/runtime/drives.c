@@ -28,10 +28,11 @@
    - port_drive_fault, as a call on a file fails: a full disk, a folder the
      game may not write in, a file held by another program, a folder that
      has gone (a drive unplugged, a network down), a disk that fails. Each
-     group gets one report per reason. The groups are the game's data,
-     the copies of the maps and the saved games. When the drive of the
-     copies returns, its group can get another report of a folder that
-     disappears after startup or a failing disk.
+     group gets one report per reason, except for a loss or disk failure.
+     The groups are the game's data, the copies of the maps and the saved
+     games. Drives in a group can be on different disks. Each can get
+     another report of a disappearing folder or a failing disk once that
+     drive works again.
    - port_pack_file_fault, the same for a map pack's file. A pack in a folder of
      the player's own counts with the game's data;
    - port_drive_back, when a folder that had gone is there again
@@ -76,6 +77,7 @@
 #include "host_player.h"
 #include "host_paths.h"
 #include "map_copies.h"
+#include "monotonic.h"
 
 #define PREFIX "port runtime: drives: "
 #define PORT_PATH_SIZE 1024
@@ -107,6 +109,7 @@ enum port_drive_kind
    hash of its name. A setting can change the folder while the program
    runs. Zero means no folder yet, so use 1 when the hash is zero. */
 static uint32_t port_drive_found[26];
+static void port_check_return(char drive);
 
 static uint32_t port_folder_number(const char *folder)
 {
@@ -132,7 +135,11 @@ int port_drive_make(char drive, const char *folder)
 	struct port_disc_status status;
 	int e;
 	if (__atomic_load_n(&port_drive_found[drive - 'a'], __ATOMIC_RELAXED) == number)
+	{
+		if (drive == 'u' || drive == 'd')
+			port_check_return(drive);
 		return 0;
+	}
 	errno = 0;
 	if (!named && !port_setting("HALO2_PORT_DATA_CHECK"))
 		port_make_folders(folder);
@@ -153,7 +160,12 @@ static int port_drive_was_there(char drive, const char *folder)
 
 /* ---- the reasons ---- */
 
-static unsigned port_said; /* the reasons said, a bit for each group and kind */
+static unsigned port_said; /* reasons other than a loss or failure, a bit for each group and kind */
+
+/* Losses by drive letter, with one more place for packs outside t:. */
+enum { PORT_EXTERNAL_PACK = 26 };
+static unsigned port_losses[PORT_EXTERNAL_PACK + 1];
+static int port_data_away; /* The map watcher still owes the player a line when it retries a map. */
 
 static enum port_drive_group port_group_of(char drive)
 {
@@ -269,10 +281,29 @@ static enum port_drive_kind port_kind_of(char drive, const char *folder, int e, 
 	}
 }
 
-/* The bit in port_said that stands for this reason and this kind of folder. */
+/* The bit in port_said or port_losses that stands for this reason and this kind of folder. */
 static unsigned port_said_bit(enum port_drive_group group, enum port_drive_kind kind)
 {
 	return 1u << (group * PORT_KINDS + kind);
+}
+
+/* Only these two reasons end when a lost drive comes back. */
+static unsigned port_lost_bits(enum port_drive_group group)
+{
+	return port_said_bit(group, PORT_KIND_GONE) | port_said_bit(group, PORT_KIND_FAILS);
+}
+
+/* A loose contact can let a file through between two failures. For drives
+   the game does not wait for, leave at least ten seconds between warnings
+   of the same kind. Time alone never clears a warning. */
+static int port_warned_recently(int source, enum port_drive_kind kind)
+{
+	static unsigned last[PORT_EXTERNAL_PACK + 1][2];
+	unsigned *stamp = &last[source][kind == PORT_KIND_FAILS];
+	const unsigned now = (unsigned)port_monotonic_ms() | 1;
+	unsigned before = __atomic_load_n(stamp, __ATOMIC_RELAXED);
+	return (before && now - before < 10000) ||
+		!__atomic_compare_exchange_n(stamp, &before, now, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED);
 }
 
 /* what the player reads of a reason that needs only the folder's name (%s), by what the folder holds. A row that has no
@@ -309,18 +340,26 @@ static const char *const port_fault_words[PORT_KINDS][PORT_GROUPS] = {
 static const char port_own_copy_gone_words[] = "the %s, %s, is no longer there: its drive was unplugged, or its network is "
 	"down. Plug it in again, and start the game again if it does not go on.";
 
-/* Tells the player of a reason, the first time it is met for this group. FOLDER_WORDS says in words what the folder is, such
+/* Tells the player of a reason, the first time it is met for this group or drive. FOLDER_WORDS says in words what the folder is, such
    as "folder of a map pack". Only the line for one of the player's own folders that is gone has these words, so they may be
-   NULL for the other groups. */
-static void port_say_fault(enum port_drive_group group, enum port_drive_kind kind, const char *folder,
+   NULL for the other groups. A pack outside t: has no drive letter here (0). */
+static void port_say_fault(char drive, enum port_drive_kind kind, const char *folder,
 	const char *folder_words, int e, enum port_drive_use use)
 {
 	char line[PORT_LINE_SIZE], shown[PORT_PATH_SIZE];
+	const enum port_drive_group group = drive ? port_group_of(drive) : PORT_GROUP_DATA;
+	const int source = drive ? drive - 'a' : PORT_EXTERNAL_PACK;
 	const char *const *const row = port_fault_words[kind];
 	const char *words = row[group] ? row[group] : row[PORT_GROUP_COPIES];
 	const unsigned bit = port_said_bit(group, kind);
-	if (__atomic_fetch_or(&port_said, bit, __ATOMIC_RELAXED) & bit)
+	const int lost = (bit & port_lost_bits(group)) != 0;
+	unsigned *said = lost ? &port_losses[source] : &port_said;
+	if (__atomic_fetch_or(said, bit, __ATOMIC_RELAXED) & bit)
 		return;
+	if (group != PORT_GROUP_COPIES && lost && port_warned_recently(source, kind))
+		return;
+	if (drive == 'd' && lost)
+		__atomic_store_n(&port_data_away, 1, __ATOMIC_RELAXED);
 	port_shown(folder, shown, sizeof(shown));
 	if (kind == PORT_KIND_GONE && group == PORT_GROUP_DATA)
 		snprintf(line, sizeof(line), port_own_copy_gone_words, folder_words, shown);
@@ -347,7 +386,7 @@ void port_drive_fault(char drive, int e, enum port_drive_use use)
 	{
 		enum port_drive_kind kind = port_kind_of(drive, folder, e, use);
 		if (kind != PORT_KIND_NONE)
-			port_say_fault(port_group_of(drive), kind, folder,
+			port_say_fault(drive, kind, folder,
 				port_disc_in_image(folder) ? "image of your disc" : "folder of your copy of the game", e, use);
 	}
 	errno = saved;
@@ -379,7 +418,7 @@ void port_pack_file_fault(const char *host_path, int e)
 	   drives' own folders) */
 	kind = port_disc_look(folder, &status) != 0 ? PORT_KIND_GONE : port_kind_of('t', folder, e, PORT_DRIVE_READ);
 	if (kind != PORT_KIND_NONE)
-		port_say_fault(PORT_GROUP_DATA, kind, folder, "folder of a map pack", e, PORT_DRIVE_READ);
+		port_say_fault(0, kind, folder, "folder of a map pack", e, PORT_DRIVE_READ);
 	errno = saved;
 }
 
@@ -397,7 +436,7 @@ int port_drive_lost(char drive, int e)
 
 /* Returns 1 if the disk of a drive that the game writes on takes a small file now. Also if the file fails for a reason that
    is not the disk's: there is no room, nobody may write there, or the program has too many files open. And if the game has
-   not used the drive yet, since nothing of it can be lost then. */
+   not used the drive yet, since nothing of it can be lost then. A successful trial on u: clears its loss warnings. */
 int port_drive_answers(char drive)
 {
 	char folder[PORT_PATH_SIZE];
@@ -406,8 +445,39 @@ int port_drive_answers(char drive)
 	if (port_drive_folder(drive, folder, sizeof(folder)) != 0 || !port_drive_was_there(drive, folder))
 		return 1;
 	e = port_folder_trial(folder, 1);
+	if (!e && drive == 'u')
+		__atomic_store_n(&port_losses[drive - 'a'], 0, __ATOMIC_RELAXED);
 	errno = saved;
 	return e != ENOENT && !port_disk_error(e);
+}
+
+/* The game need not wait for u: or d:. On the next lookup after a loss,
+   try a flushed write on u: or read a byte of the menu on d:. Resolving
+   the menu name calls port_drive_make again, so allow one menu read at a time.
+   Leave both errors as the caller had them. */
+static void port_check_return(char drive)
+{
+	static int reading;
+	const int saved = errno;
+	if (!__atomic_load_n(&port_losses[drive - 'a'], __ATOMIC_RELAXED) || port_setting("HALO2_PORT_DATA_CHECK"))
+		return;
+	if (drive == 'u')
+		port_drive_answers(drive);
+	else if (!__atomic_exchange_n(&reading, 1, __ATOMIC_ACQUIRE))
+	{
+		const DWORD error = port_GetLastError();
+		char path[PORT_PATH_SIZE], byte;
+		struct port_disc_file file;
+		if (!port_host_path("d:\\maps\\mainmenu.map", path, sizeof(path)) && !port_disc_open(path, &file))
+		{
+			if (port_disc_read(&file, 0, &byte, 1) == 1)
+				__atomic_store_n(&port_losses[drive - 'a'], 0, __ATOMIC_RELAXED);
+			port_disc_close(&file);
+		}
+		port_set_error(error);
+		__atomic_store_n(&reading, 0, __ATOMIC_RELEASE);
+	}
+	errno = saved;
 }
 
 /* ---- the room on the disks ---- */
@@ -769,19 +839,24 @@ static void port_drives_lock_again(void)
 	}
 }
 
-/* Once a lost drive is back: tries to lock the folders again. If the player was told that a drive of its group was away or
+/* Once a lost drive is back: tries to lock the folders again. If the player was told that this drive was away or
    fails, has the log opened again where it is one of the runtime's own files (port_player_log_back) and tells them that
    the folder is back. */
 void port_drive_back(char drive)
 {
 	char folder[PORT_PATH_SIZE], line[PORT_LINE_SIZE], shown[PORT_PATH_SIZE];
-	const enum port_drive_group group = port_group_of(drive);
-	const unsigned lost = port_said_bit(group, PORT_KIND_GONE) | port_said_bit(group, PORT_KIND_FAILS);
 	if (port_drive_folder(drive, folder, sizeof(folder)) != 0)
 		return;
 	port_drives_lock_again();
+	/* The map watcher saw the folder. Only a read can confirm its return. */
+	if (drive == 'd')
+	{
+		if (__atomic_load_n(&port_losses[drive - 'a'], __ATOMIC_RELAXED) ||
+			!__atomic_exchange_n(&port_data_away, 0, __ATOMIC_RELAXED))
+			return;
+	}
 	/* should it go away once more, the player is to hear of it again. Of two calls that waited one tells of the return */
-	if (!(__atomic_fetch_and(&port_said, ~lost, __ATOMIC_RELAXED) & lost))
+	else if (!__atomic_exchange_n(&port_losses[drive - 'a'], 0, __ATOMIC_RELAXED))
 		return;
 	port_player_log_back(); /* the runtime's log is in the root folder */
 	port_shown(folder, shown, sizeof(shown));
@@ -829,7 +904,7 @@ static void port_look_at_drives(int make)
 			e = port_folder_trial(nearest, 0);
 		if (!e)
 			continue;
-		port_say_fault(port_group_of(port_drives_own[i]), e == ENOSPC ? PORT_KIND_FULL : e == EIO ? PORT_KIND_FAILS :
+		port_say_fault(port_drives_own[i], e == ENOSPC ? PORT_KIND_FULL : e == EIO ? PORT_KIND_FAILS :
 			e == ENOENT ? PORT_KIND_MISSING : PORT_KIND_FORBIDDEN, folder, NULL, e, PORT_DRIVE_WRITE);
 		faults++;
 	}

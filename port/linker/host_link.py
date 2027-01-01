@@ -119,8 +119,9 @@ def link_plain(link):
         link.link_note, link.linked = link.early.kept["link_note"], True
         return
     linker = gnu_ld() if link.microsoft else shutil.which("ld.lld") or shutil.which("ld")
+    # This image never runs. The later links supply the host's startup code.
     command = [linker] + (["--error-limit=0"] if os.path.basename(linker) == "ld.lld" else []) + \
-        ["-m", "elf_i386", "--unresolved-symbols=ignore-all", "--allow-multiple-definition", "--noinhibit-exec",
+        ["-m", "elf_i386", "--entry=0", "--unresolved-symbols=ignore-all", "--allow-multiple-definition", "--noinhibit-exec",
          "-o", from_root(image), objects]
     p = run_logged_link(command, link.out / "link.log")
     link.linked = p.returncode == 0 and image.exists()

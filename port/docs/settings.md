@@ -46,13 +46,13 @@ put your value after the `=` and start the game again.
 | --- | --- | --- |
 | **Your files (`runtime/`, `library/`, `link/`)** | | |
 | `HALO2_PORT_DRIVE_D` | the folder that holds your copy's `maps` folder, and beside that `bink`, the films' folder; it is only read. Or the image of your disc, which has to stay where it is. The start files find it themselves: they ask you and remember it |  |
-| `HALO2_PORT_COPY_IMAGE` | where your copy is the image of your disc, `1`: its files are copied once, 4 to 5 GB, into the folder `d` with the saves, and the game plays from those; `0`: it plays straight from the image; unset: the same, and the question after you chose an image has the choice. A copy is better for an image on a slow drive or on one that you unplug |  |
+| `HALO2_PORT_COPY_IMAGE` | where your copy is the image of your disc, `1`: its files are copied once, 4 to 5 GB, into the folder `d` with the saves, and the game plays from those; `0`: it plays straight from the image; unset: the same, and the questions after you chose an image have the choice, `game files` beside the program among the places. A copy is better for an image on a slow drive or on one that you unplug |  |
 | `HALO2_PORT_CONTENT` | the folder with your map packs, where the game plays straight from an image; unset: `d/content` with the saves |  |
 | `HALO2_PORT_XBE` | your copy's executable, where it is not `default.xbe` in that folder |  |
 | `HALO2_PORT_ROOT` | the folder for saves and the copies of the maps. In the settings file it moves those and not the file itself |  |
 | `HALO2_PORT_DRIVE_U`, `HALO2_PORT_DRIVE_Z` | one of the console's drives in a folder of its own: `U` has the profiles and saved games, `Z` the copies of the maps; any other letter goes too |  |
 | **The window and the graphics card (`window/`, `graphics/`, `runtime/`)** | | |
-| `HALO2_PORT_WINDOW_FULLSCREEN` | `1`: full screen from the start; `0`: a window. In the game F11 or Alt+Enter switches | `0` |
+| `HALO2_PORT_WINDOW_FULLSCREEN` | Start in full screen with `1` or in a window with `0`. Alt+Enter toggles full screen, and the other shortcut defaults to F11. | `0` |
 | `HALO2_PORT_WIDESCREEN` | `1`: the wide picture, 16:9, as on a console set to widescreen: a level shows more to the sides, its scenes have no black bars, and two players on one screen sit side by side. The menus, the letters and the films become a third wider. `0`: the normal picture, 4:3 | `0` |
 | `HALO2_PORT_WINDOW_FIT` | how the picture lies in the window or on the whole screen, `any`: in its own shape and as large as fits, with black bars where there is room left over; `whole`: the same, but only whole multiples of the frame, so that its dots stay even; `stretch`: over all of it, whatever its shape, so that no bars stay around the picture and things look wider or taller. The app for Android has `stretch` on its page Settings | `any` |
 | `HALO2_PORT_SPLIT_SCREEN_DETAIL` | `1`: in split screen walls and surfaces are drawn in full detail far away too, and vehicles and machines have their light in every window, as with one player; costs a little speed (with three players 2 in a hundred more work for the pictures of a canyon in the campaign, and 11 where a great machine stood in all three windows). `0`: as on the console, where walls get flat and paler from some way off, and a machine can be one flat shape in the second window | `0` |
@@ -66,9 +66,9 @@ put your value after the `=` and start the game again.
 | `PORT_ONLINE_HEADSET`, `PORT_ONLINE_HEADSET_MICROPHONE`, `PORT_ONLINE_HEADSET_EARPIECE` | who has a headset: controller ports from `0` to `3`, with commas between them; its two ends, `host` for the PC's own sound, or a file. To talk, set both ends to `host`: they belong to the lowest port named, or to `0` |  |
 | **The network (`online/`)** | | |
 | `PORT_ONLINE_ADDRESS` | the one address of this PC that system link uses, such as `192.0.2.7`: for a PC on several networks at once (a VPN, two network cards, a virtual machine) that does not find the others, the one it has on their network; `off`: none; unset: all of its networks |  |
-| `PORT_ONLINE_BROADCAST` | the other PCs' addresses, such as `203.0.113.11`, with commas between them, where the router or a VPN between two homes keeps back what is sent to everybody (the other PC's address in the VPN; one of the two PCs is enough): only these are asked then; unset: everybody on the network |  |
+| `PORT_ONLINE_BROADCAST` | If a router or VPN blocks broadcasts, list the other PCs' IPv4 addresses (such as `203.0.113.11`), separated by commas, to replace the usual broadcast destinations. The game also contacts copies it heard from in the last ten minutes. |  |
 | **The mouse, the keys and the gamepads (`window/`, `runtime/`)** | | |
-| `HALO2_PORT_WINDOW_MOUSE` | the mouse's speed, 0 to 100, such as `1.5`: a higher number turns faster. The look sensitivity in the game's own menu counts on top | `1` |
+| `HALO2_PORT_WINDOW_MOUSE` | Higher mouse speeds (0 to 100, for example `1.5`) turn the view faster. The game's look sensitivity also applies when the mouse acts as the right stick. | `1` |
 | `HALO2_PORT_WINDOW_MOUSE_ZOOM` | Multiply mouse sensitivity by `0.1` to `10` only while zoomed in, for example `0.5` to halve it in either mouse mode. | `1` |
 | `HALO2_PORT_WINDOW_MOUSE_AIM` | `1`: the mouse aims by itself, by an angle for each step of its motion: 20 steps are one degree at a mouse's speed of 1, and the look sensitivity in the game's menu does not count. The game then gives no help with the aim. `0`: the mouse stands for the right stick | `0` |
 | `HALO2_PORT_WINDOW_FULLSCREEN_KEY` | the key for full screen, beside Alt+Enter (`none`: no key) | `f11` |
@@ -289,7 +289,7 @@ The port reads these at the first networking call and each time the secure layer
 | --- | --- |
 | `PORT_ONLINE_ADDRESS` | Without a choice, the first address comes from an active card other than loopback. Preference goes to one that can broadcast, then one the system uses for distant hosts, then one with an assigned address. |
 | `PORT_ONLINE_PORT_BASE` | A number from 0 to 64529, added to the datagram ports 1000 to 1006. Of these, 1002 is the port's own, and the game does not use it. Without it, or with one that is none, 30000, or the first of 30100, 30200 and 30300 whose ports are free. |
-| `PORT_ONLINE_LINK_BASES` | The bases of other copies on the same network, a comma list of up to 16. Each broadcast goes to them too. Needed only for a base that was set and is not 30000. |
+| `PORT_ONLINE_LINK_BASES` | To reach copies with a manually set base other than 30000, list up to 16 extra broadcast bases separated by commas. Use 0 to 64529 so all game ports fit. |
 | `PORT_ONLINE_BROADCAST` | Up to 16 destinations. Without a list, broadcasts go to each card's own broadcast address, 127.255.255.255 (on a Mac 127.0.0.1) for a 127 address, or 255.255.255.255. |
 | `PORT_ONLINE_ACCOUNTS` | The machine's accounts: up to 16 gamertags with commas between them, each of 1 to 15 letters, digits and spaces. One that does not read so is left out. |
 | `PORT_ONLINE_HEADSET` | List controller ports from 0 to 3, separated by commas. See [headset setup](../online/docs/playing_together.md#7-a-headset-on-linux-or-windows). |

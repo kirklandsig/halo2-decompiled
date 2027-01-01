@@ -24,8 +24,9 @@ Changing sections takes a separate request.
    [`game_memory_switch_stage`](main_map_resources.cpp) keeps the subsystems' allocations if the next map uses the same
    [memory budget](../memory/README.md#how-it-works).
 3. **Loading.** [`main_load_from_options`](map_resource_startup.cpp) waits for the copy if it has to, with a loading screen or a movie.
-   [`cache_files_load_map`](map_tags_and_load_progress.cpp) reads the tags and sets `g_tag_instances`, the table of all tags, and
-   `g_scenario`. Textures, sounds and other large data stay on the disk until a cache asks for them.
+   [`cache_files_load_map`](map_tags_and_load_progress.cpp) reads the tags and sets `g_tag_instances`, the table of all tags.
+   It sets `g_scenario` and `g_globals_tag` only if the index names a scenario.
+   Textures, sounds and other large data stay on the disk until a cache asks for them.
 4. **The start.** [`main_start_loaded_map`](main_map_transitions.cpp) starts the subsystems, places objects and lights,
    adds player records and loads the starting section. It then spawns squads unless this machine is a distributed client.
    If the map does not load or start, the game tries the menu once. If that fails too, no map is loaded.

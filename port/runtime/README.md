@@ -109,6 +109,9 @@ for a switch that starts off.
    The Python reader expects each call on its own line, in ASCII, starting in column one.
    The `ROW` supplies both the file comment and the guide text. `GROUP_VARIABLES` is for the environment alone.
 2. Add the name without `HALO2_PORT_` to the space-separated list in `PLAYERS` in [settings_test.py](settings_test.py).
+   The Windows settings window makes a label and help text from the name and `ROW`.
+   To customize them, add an entry to `known[]` in [windows/settings_pages.c](windows/settings_pages.c)
+   and run `python3 port/small_tests.py settings_pages`.
 3. Include [host_settings.h](host_settings.h) where the choice takes effect. See
    `port_setting_on("HALO2_PORT_WIDESCREEN")` in [console.c](console.c). Only `1` turns it on.
    The reader supplies the default. The table never sets it for you.
@@ -133,6 +136,7 @@ The commands:
     python3 port/runtime/arm_test.py             # 32-bit ARM Linux in an emulator (see compat/not_x86)
     python3 port/runtime/settings_test.py        # the table, code, guide and Python and shell readers
     python3 -B port/runtime/save_order_test.py   # two campaign saves, a delete and interruptions on 64-bit Linux
+    python3 -B port/runtime/save_renames_order_test.py  # two players' new names and deletes on a failing disk, the same
     python3 port/runtime/settings_window_test.py # the settings window, under Wine
     python3 port/runtime/unset_values_test.py    # a variable that is read before anything set it; a minute or two
     python3 port/runtime/linux/test.py           # play.sh, check-pc.sh and make-report.sh on made-up PCs

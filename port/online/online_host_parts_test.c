@@ -63,7 +63,7 @@ static void check_trace(const struct port_net_frame *frame, const void *buffer, 
 	port_net_trace_packet(PORT_NET_TRACE_SEND, 0, frame, buffer, length, NULL, 0);
 	fclose(stderr);
 	stderr = errors;
-	assert(strstr(line, expected));
+	assert(strstr(line, expected) && !strstr(line, "(failed"));
 	free(line);
 }
 

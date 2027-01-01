@@ -43,7 +43,9 @@ from the camera's [visibility search](../../src/rendering/visibility_query.cpp) 
    With Vulkan enabled, `port_target_dispatch` offers the draw to [the backend](vulkan/pixel_draw.h),
    which chooses a [pipeline](docs/shaders.md) from the draw's state. If Vulkan is off or declines
    the draw, [`port_raster_list`](graphics_queue.c) sends the triangles to the
-   [software rasterizer](graphics_raster.c).
+   [software rasterizer](graphics_raster.c). For one pixel's color, see the write to `pixels[column]` in
+   [`port_raster_pixel_out`](graphics_raster_plain.c). For the exact Vulkan shader, see the final
+   `OP_STORE` in [`port_shader_fragment`](graphics_shader_fragment.c).
 5. After the views, [`back_buffer_swap`](../../src/rendering/render_device.cpp) draws the last overlay
    and asks for the swap. [The device](graphics_device.c) calls [`port_target_present`](graphics_present.c)
    before exchanging the buffers. `port_window_show` usually applies the brightness curve before

@@ -113,8 +113,10 @@ void PORT_WINDOW_CALL port_window_set_actions(const struct port_window_actions *
    number PORT aims with the mouse (HALO2_PORT_WINDOW_MOUSE_AIM=1,
    docs/mouse_aim.md). Use the controller number that mouse_look.cpp gets
    from the game. It can differ from the port the window claims.
-   port_window_mouse_turn reports zoom for the mouse's controller. In
-   stick mode it remembers the zoom for the next read and returns 0.
+   Use the player's user_index for choices tied to a local player.
+   In window_test_aim.cpp, aim_test_split puts user 1 on controller 0.
+   In stick mode port_window_mouse_turn returns 0. It saves zoom for the
+   next read only for the mouse controller when the zoom factor differs from 1.
    With direct aim it returns 1 and gives the turn between the last two
    reads in radians, right and down positive. Other controllers return 0.
    Each read's turn is available once and expires at the next read. */

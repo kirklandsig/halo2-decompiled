@@ -683,3 +683,75 @@ static void search(int depth)
 	XNetCleanup();
 }
 }
+
+/* Two sessions can hold the same peer. A and B register keys, a and b
+   release them, 1 and 2 look up the peer under each key. Only the last
+   release of every key used for the peer may retire its address. */
+static void registrations()
+{
+	std::unordered_set<std::string> seen;
+	std::vector<std::string> paths(1);
+	XNKID keys[2] = {kid, kid};
+	keys[1].ab[0]++;
+	XNKEY key = {};
+	kept = 0;
+	for (size_t i = 0; i < paths.size(); i++)
+	{
+		std::string path = paths[i];
+		XNetStartup(NULL);
+		int uses[2] = {}, active = 0;
+		bool linked[2] = {}, ok = true;
+		IN_ADDR peer_id = {};
+		for (char action : path)
+		{
+			int k = action == 'B' || action == 'b' || action == '2';
+			if (action == 'A' || action == 'B')
+			{
+				ok &= !XNetRegisterKey(&keys[k], &key);
+				uses[k]++;
+			}
+			else if (action == 'a' || action == 'b')
+			{
+				ok &= !XNetUnregisterKey(&keys[k]);
+				if (!--uses[k])
+				{
+					linked[k] = false;
+					active = 1 - k;
+				}
+			}
+			else
+			{
+				IN_ADDR id = {};
+				ok &= !XNetXnAddrToInAddr(&peer, &keys[k], &id);
+				if (linked[0] || linked[1])
+					ok &= id.s_addr == peer_id.s_addr;
+				peer_id = id;
+				active = k;
+				linked[k] = true;
+			}
+		}
+		XNKID back = {};
+		bool known = !XNetInAddrToXnAddr(peer_id, NULL, &back);
+		ok &= known == (linked[0] || linked[1]) && (!known || back.ab[0] == keys[active].ab[0]);
+		ok &= bool(kept) == (uses[0] || uses[1]);
+		XNetCleanup();
+		if (!ok || kept)
+		{
+			printf("Key registrations: %s then cleanup\n", path.empty() ? "start" : path.c_str());
+			check(false, "an address and the local card stay until their last user leaves");
+			return;
+		}
+		std::string state = {char(uses[0]), char(uses[1]), char(linked[0]), char(linked[1]), char(active)};
+		if (path.size() < 6 && seen.insert(state).second)
+			for (int k = 0; k < 2; k++)
+			{
+				paths.push_back(path + "AB"[k]);
+				if (uses[k])
+				{
+					paths.push_back(path + "ab"[k]);
+					paths.push_back(path + "12"[k]);
+				}
+			}
+	}
+	printf("Key registrations through 6 steps: %zu sequences\n", paths.size());
+}

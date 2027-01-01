@@ -12,15 +12,18 @@ host decides about damage, and the clients show it.
 
 ### How does a bullet hit?
 
-1. **Trigger.** Each tick, [`unit_update_weapon_control`](../characters/unit_object_type.cpp) sends the pull of a trigger, by a
-   [player](../players/README.md#how-it-works) or the AI, to [`weapon_set_control_input`](weapons.cpp). A throw, a melee attack
-   or a weapon switch blocks it.
+1. **Trigger.** [`player_control_read_gamepad`](../players/player_control_gamepad_input.cpp) sets `main_fire_pressure`
+   and `_input_primary_fire_held_bit`. [`player_control_build_action`](../players/player_control_action_builder.cpp)
+   copies the pressure into `main_weapon_pressure` in the [player's action](../players/README.md#how-it-works).
+   Each tick, [`unit_update_weapon_control`](../characters/unit_object_type.cpp) sends the player's or AI's trigger pull
+   to [`weapon_set_control_input`](weapons.cpp). A throw, a melee attack or a weapon switch blocks it.
 2. **Shot.** [`weapon_tick`](weapons.cpp) reads the triggers. What a pull does depends on the kind: fire while held, fire once,
    charge or lock on to a target. [`weapon_barrel_shot_is_due`](weapon_holder.cpp) keeps to the rate of fire, and
    [`weapon_barrel_take_shot`](weapons.cpp) takes a player's rounds from the magazine. If the battery then fails,
    the rounds are lost. Otherwise the barrel marks the shot as pending.
-3. **Muzzle.** After physics, [`weapons_fire_pending_shots`](weapons.cpp) leads to
-   [`weapon_barrel_create_projectiles`](weapons.cpp). It works out start and direction from the muzzle and the
+3. **Muzzle.** [`weapons_fire_pending_shots`](weapons.cpp) runs [after physics and again after deferred updates](../objects/object_lifecycle.cpp).
+   `weapon_fire_pending_barrels` clears each barrel's pending flag as it fires, so the second pass skips shots already fired.
+   [`weapon_barrel_create_projectiles`](weapons.cpp) works out start and direction from the muzzle and the
    unit's aim, applies [`player_adjust_shot_direction`](../players/aim_assist.cpp) for players, adds spread and creates the projectiles.
 4. **Flight.** [`weapon_barrel_create_projectiles`](weapons.cpp) gives a guided shot its target object and marker.
    [`projectile_advance_flight`](projectiles.cpp) steers only if the target still exists and the turn rate is positive.

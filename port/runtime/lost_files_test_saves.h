@@ -116,11 +116,15 @@ static bool campaign_is_copied(const char *from, const char *to)
 	return good;
 }
 
+/* the folder of the save "Old" that a run began with, and whether its campaign is still there */
+static char g_old_folder[256];
+static bool old_one_is_kept() { return GetFileAttributesA(file_of(g_old_folder, "auxilary.bin")) == FILE_ATTRIBUTE_NORMAL; }
+
 /* Renames a profile by creating a new save, reserving space for its profile and copying the campaign
    (saved_game_file_copy_create to saved_game_file_copy_finish). If those steps succeed, it asks the runtime
    to delete the old save and writes the new profile. The runtime keeps the old save until the new profile
    is signed. If the size or copy step fails, it asks to delete the new save instead. Returns true
-   if the setup, campaign copy and profile write succeed. */
+   if the setup, campaign copy and profile write succeed and the old save was there until then. */
 static bool rename_profile()
 {
 	char from[256], to[256];
@@ -134,7 +138,7 @@ static bool rename_profile()
 	good = good && campaign_is_copied(from, to);
 	next_step();
 	XDeleteSaveGame("u:\\", good ? L"Old" : L"New");
-	return good && profile_is_written(to, 'N');
+	return good && old_one_is_kept() && profile_is_written(to, 'N');
 }
 
 static bool delete_profile()
@@ -212,15 +216,14 @@ static bool old_one_was_listed() { return g_listed == 1 && saves_are(L"Old", 'O'
    in its place meanwhile. */
 static void begin_with(bool old)
 {
-	char folder[256];
 	g_pull_before = 0;
 	XDeleteSaveGame("u:\\", L"New");
 	XDeleteSaveGame("u:\\", L"Old");
-	if (!old || !folder_is_made(L"Old", folder))
+	if (!old || !folder_is_made(L"Old", g_old_folder))
 		return;
-	CloseHandle(new_file(file_of(folder, "profile")));
-	profile_is_written(folder, 'O');
-	const HANDLE campaign = new_file(file_of(folder, "auxilary.bin"));
+	CloseHandle(new_file(file_of(g_old_folder, "profile")));
+	profile_is_written(g_old_folder, 'O');
+	const HANDLE campaign = new_file(file_of(g_old_folder, "auxilary.bin"));
 	writes(campaign, 0, 'C');
 	CloseHandle(campaign);
 }
@@ -296,15 +299,33 @@ static bool named_alone(const wchar_t *name)
 	const bool one = list_folders();
 	return name ? one && XCreateSaveGame("u:\\", name, OPEN_EXISTING, 0, folder, sizeof(folder)) == ERROR_SUCCESS : !one;
 }
+/* How many folders of saves there are, and how many there were before a call. What a delete left as the stick went may
+   stay without a name until the next start. */
+static int save_folders()
+{
+	enum { MOST = 32 };
+	char folder[] = "u:\\000000??";
+	int count = 0;
+	for (int number = 1; number <= MOST; number++)
+	{
+		folder[9] = "0123456789ABCDEF"[number >> 4];
+		folder[10] = "0123456789ABCDEF"[number & 15];
+		count += GetFileAttributesA(folder) != (DWORD)-1;
+	}
+	return count;
+}
+static int g_folders_before;
+
 /* (a folder that the call had begun before the stick went is gone too) */
-static bool new_name_alone() { return named_alone(L"New") && GetFileAttributesA("u:\\00000002") == (DWORD)-1; }
+static bool new_name_alone() { return named_alone(L"New") && save_folders() <= g_folders_before + 1; }
 static bool old_name_alone() { return named_alone(L"Old"); }
 static bool no_name() { return named_alone(NULL); }
-/* (the campaign of the old save, which has the first folder) */
-static bool old_one_is_kept() { return GetFileAttributesA("u:\\00000001\\auxilary.bin") == FILE_ATTRIBUTE_NORMAL; }
-
 /* what there is before a call */
-static void begin_with_none() { begin_with(false); }
+static void begin_with_none()
+{
+	begin_with(false);
+	g_folders_before = save_folders();
+}
 static void begin_with_one() { begin_with(true); }
 /* Sets up the old save and an incomplete replacement. The new profile has space for its contents and signature.
    The campaign is still in the old save alone. */

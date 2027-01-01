@@ -27,6 +27,7 @@
 #ifdef _WIN32
 
 #include "host_windows.h"
+#include "game_files.h"
 #include "host_settings.h"
 #include "launch_windows.h"
 #include "windows/log_words.h"
@@ -357,7 +358,8 @@ static void bare_name(char *name)
    environment, which another launcher may have set.
 
    A dropped or typed name takes priority over the environment.
-   Next comes the settings file, then a maps folder beside the program.
+   Next comes the settings file, then a maps folder beside the program and
+   the files of a disc image that were all copied beside it (game_files.h).
    Otherwise the program uses the last copy it remembers or asks. */
 static int choose_copy(int argc, char **argv)
 {
@@ -376,7 +378,11 @@ static int choose_copy(int argc, char **argv)
 	}
 	if (port_setting(DATA_SETTING))
 		return 0;
-	snprintf(asked, sizeof(asked), is_beside("maps", S_IFDIR) ? "ask:%s" : "ask", here);
+	strcpy(asked, "ask");
+	if (is_beside("maps", S_IFDIR))
+		snprintf(asked, sizeof(asked), "ask:%s", here);
+	else if (is_beside(PORT_GAME_FILES "\\maps", S_IFDIR) && !is_beside(PORT_GAME_FILES "\\" PORT_COPY_BEGUN, S_IFREG))
+		snprintf(asked, sizeof(asked), "ask:%s", beside(PORT_GAME_FILES));
 	choose(DATA_SETTING, asked);
 	return 1;
 }

@@ -140,18 +140,6 @@ static void port_vk_code_write(VkDevice device, VkPipelineCache code)
 	free(bytes);
 }
 
-/* Advances a monotonic deadline by the requested milliseconds, carrying any whole second. */
-static void port_vk_add_milliseconds(struct timespec *until, long milliseconds)
-{
-	until->tv_sec += milliseconds / 1000;
-	until->tv_nsec += milliseconds % 1000 * 1000000;
-	if (until->tv_nsec >= 1000000000)
-	{
-		until->tv_nsec -= 1000000000;
-		until->tv_sec++;
-	}
-}
-
 #ifdef PORT_ANDROID_APP
 /* port_android_keep_programs asks the writer to save everything made so
    far and waits for that before the app acknowledges a pause. A paused
@@ -167,9 +155,7 @@ static int port_vk_code_requested, port_vk_code_writing, port_vk_code_late;
 
 void port_android_keep_programs(void)
 {
-	struct timespec until;
-	clock_gettime(CLOCK_MONOTONIC, &until);
-	port_vk_add_milliseconds(&until, PORT_APP_PAUSE_MS);
+	struct timespec const until = port_monotonic_deadline(PORT_APP_PAUSE_MS);
 	pthread_mutex_lock(&port_vk_code_lock);
 	if (port_vk_code_runs == 1 && !port_vk_code_ends && !port_vk_code_late)
 	{
@@ -246,11 +232,9 @@ static void *port_vk_code_main(void *unused)
 	pthread_mutex_lock(&port_vk_code_lock);
 	for (;;)
 	{
-		struct timespec until;
 		while (!port_vk_code_ends && port_vk_code_made == port_vk_code_taken)
 			pthread_cond_wait(&port_vk_code_signal, &port_vk_code_lock);
-		clock_gettime(CLOCK_MONOTONIC, &until);
-		port_vk_add_milliseconds(&until, port_vk_code_delay());
+		struct timespec const until = port_monotonic_deadline(port_vk_code_delay());
 		while (!port_vk_code_ends && !port_vk_code_requested &&
 			pthread_cond_clockwait(&port_vk_code_signal, &port_vk_code_lock, CLOCK_MONOTONIC, &until) == 0)
 		{

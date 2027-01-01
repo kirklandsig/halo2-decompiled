@@ -18,10 +18,10 @@
 
 enum action { minimize, restore, resize, unplug, lost, picture, fullscreen, during_frame,
 	other_scale, replace_display, away, back, click, reset_in_frame, uncover_in_frame, minimize_on_return,
-	unplug_first };
+	unplug_first, twice, switch_in_frame };
 static const char *const names[] = {"minimize", "restore", "resize", "unplug", "reset", "frame", "F11",
 	"restore-in-frame", "scale", "replace-display", "away", "back", "click", "reset-in-frame",
-	"uncover-in-frame", "F11-then-minimize", "unplug-first"};
+	"uncover-in-frame", "F11-then-minimize", "unplug-first", "F11-twice", "F11-in-frame"};
 
 /* The driver refuses one upload. The next poll reports a reset or an uncover. */
 static __typeof__(port_library.update_texture) upload;
@@ -79,7 +79,14 @@ struct desktop
 	int second, both; /* the full-screen window is on the second display; there were two as it began */
 };
 
-static int capture;
+static int capture, destroyed;
+
+/* Count texture releases across a reset, including the scaling pass. */
+static void release_texture(void *texture)
+{
+	destroyed++;
+	my_texture_gone(texture);
+}
 
 /* Full screen starts on the second display if there is one. */
 static int display_at_entry(void *window)
@@ -114,6 +121,8 @@ static const char *check_picture(struct desktop *d)
 		return "wrong handover";
 	if (d->minimized)
 		return NULL;
+	if (library.textures - destroyed != !!port_library_drawing.frame.texture + !!port_library_drawing.sharp.texture)
+		return "kept a replaced texture";
 	if (d->reset && library.textures == textures)
 		return "reused lost texture";
 	d->reset = 0;
@@ -150,6 +159,10 @@ static const char *loading_event(struct desktop *d, enum action action)
 	int shown = library.shown;
 	switch (action)
 	{
+	case twice:
+		tap(KEY_F11);
+		tap(KEY_F11);
+		break;
 	case click:
 		push_button(1, 1);
 		push_button(1, 0);
@@ -235,10 +248,17 @@ static const char *loading_event(struct desktop *d, enum action action)
 		d->reset = 1;
 		queue_event(DEVICE_LOST);
 		break;
-	case fullscreen:
+	case fullscreen: case switch_in_frame:
 		if (!d->away)
 		{
 			tap(KEY_F11);
+			if (action == switch_in_frame)
+			{
+				if (!present() || library.handed != before + 2)
+					return "missing redraw";
+				before = library.handed;
+				d->reset = 0;
+			}
 			d->full = !d->full;
 			d->second = d->both = d->full && library.displays == 2;
 		}
@@ -246,7 +266,7 @@ static const char *loading_event(struct desktop *d, enum action action)
 	case picture:
 		return check_picture(d);
 	}
-	int toggled = action == fullscreen && !d->away;
+	int toggled = (action == fullscreen || action == switch_in_frame) && !d->away;
 	if (!poll_loading(toggled ? 2 : 1))
 		return "unanswered events during load";
 	if (d->minimized && library.shown != shown)
@@ -304,7 +324,24 @@ int main(void)
 	setenv("HALO2_PORT_WINDOW_CAPTURE", "0", 1);
 	if (!present() || !port_window_library_renderer())
 		return 2;
+	struct port_window_status initial;
+	port_window_read_status(&initial);
+	if (!initial.focused)
+	{
+		puts("no focus at open");
+		return 1;
+	}
+	port_library.destroy_texture = release_texture;
 	port_library.next_event = next_event;
+	/* A restore may be the only event between the failed handover
+	   and a second chance to show this frame. */
+	library.flags |= PORT_LIBRARY_MINIMIZED;
+	push_window(RESTORED);
+	if (!present())
+	{
+		puts("no redraw on restore");
+		return 1;
+	}
 	port_library.window_display = display_at_entry;
 	if (search(names, sizeof names / sizeof *names, 10, replay))
 		return 1;
@@ -317,7 +354,7 @@ int main(void)
 		return 1;
 	if (!reset_desktop() || !library.captured)
 		return 2;
-	push_cross();
+	push_window(WINDOW_CLOSE);
 	present();
 	if (interrupts != 1 || library.captured)
 	{

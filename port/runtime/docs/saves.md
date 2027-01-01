@@ -68,8 +68,15 @@ A search sorts saves by folder name, byte by byte, so the profiles appear in the
   would prevent the game from reserving space for a campaign.
 - **A new name.** The game creates a new save with a zero-filled main file, copies the campaign if it can open
   it, deletes the old save and finally writes the new main file (`saved_game_file_copy_update`).
-  The runtime defers the delete. It hides the old save by renaming `savename.port` to `savename.old-` followed
-  by the new folder's number. If another program holds the name, the old save stays listed.
+  The delete gives a name and no more, so the runtime cannot tell this old save from one that the player deletes.
+  `port_save_is_sure_to_go` in `save_renames.c` has the rule: a save goes at once only if no new save, of any player,
+  still waits for its main file. Else the runtime keeps it and hides it by renaming `savename.port` to `savename.old-`
+  followed by the new folder's number. If another program holds the name, the old save stays listed until the new one
+  is whole. If two new saves could be meant, the old one stays listed for good and the log names its folder.
+
+  If the write of the new main file fails, the old save gets its name back at once (`port_save_file_failed`). The
+  broken new save stays listed beside it until the next start, since the game may still write to it. No other save
+  gets a folder number that a `savename.old-` file names, or the old save would go once that other one is whole.
 
   After an interruption the runtime checks the new main file. If it is complete, the runtime finishes the delete.
   Otherwise it restores the old name and removes the unfinished replacement if the old save still holds player data.
@@ -77,10 +84,9 @@ A search sorts saves by folder name, byte by byte, so the profiles appear in the
   files the game does not know, such as the player's own copy of a campaign.
 - **If a new save fails**, the game says so. The runtime tries to remove the unfinished folder.
 - **A delete** first renames `savename.port` to `savename.old-00000000`. The zeros mean there is no replacement.
-  If that rename fails, the runtime tries to remove `savename.port` directly. If the delete stops halfway, the
-  next start can finish it when the marker is there. It removes an unfinished save the same way. If another
-  program holds `savename.port` so neither rename nor removal succeeds, the save stays whole and the runtime tells
-  the player.
+  If the delete stops halfway, the next start can finish it when the marker is there. If that rename fails, a save
+  with a whole main file stays as it is and the runtime tells the player. Only an unfinished save can lose
+  `savename.port` without a marker, for which a full disk may have no room.
 
   To delete just the campaign, the runtime first removes any `.port-whole` file and its own numbered file.
   If either removal fails, it stops. After deleting the campaign it flushes the folder where the system allows it.
@@ -126,7 +132,7 @@ A search sorts saves by folder name, byte by byte, so the profiles appear in the
   `port_save_name_change` writes both new files before replacing either old one. It replaces the main file first.
   If replacing `savename.port` fails, it tries to restore the old main file. If that fails too, or the program
   stops between replacements, the names can still differ. The next start tries again.
-- **An uncertain delete.** `port_save_delete_is_sure` refuses to delete a save if two saves share the name
+- **An uncertain delete.** `port_save_is_the_one_meant` refuses to delete a save if two saves share the name
   or another save's name cannot be read. It also refuses the game's request to clean up a save it just failed
   to create. An older save may have that name. The log says why nothing was deleted.
 - **A full disk.** Before choosing the difficulty, the game checks for room for a campaign. It can write

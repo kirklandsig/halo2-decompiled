@@ -40,7 +40,8 @@ Only a running tick enters `game_loop_tick_update`. Some calls here do work only
 
 ### Back in the frame
 
-1. **After all ticks.** `network_send_frame_updates` sends changes. `game_loop_frame_update` advances effects such as trails.
+1. **After all ticks.** Back in [`main_loop_run_frame`](main_loop_frame.cpp), `network_send_frame_updates` sends what
+   all of them changed. `game_loop_frame_update` advances effects such as trails.
 2. **Camera.** [`camera_modes_update`](../cameras/camera_modes.cpp) chooses the view.
    [`camera_observer_update_all`](../maps/resource_requests.cpp) moves the camera. `rumble_advance_gamepad_effects` updates rumble.
 3. **Picture and sound.** [`render_draw_and_present_frame`](../rendering/render_frame_views.cpp) draws the [views](../rendering/README.md#how-it-works).

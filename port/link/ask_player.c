@@ -1,10 +1,10 @@
 /* port/link/ask_player.c: the program's questions to the player before the
    game starts, and the window that shows how far a copy is.
 
-   first_start.c asks for the player's copy of the game through it, and
-   whether an image's files are to be copied. Start at port_ask_for_copy and
-   port_ask_to_copy. Each is there twice: first for Windows, then for the
-   other systems.
+   first_start.c asks for the player's copy of the game through it, whether
+   an image's files are to be copied, and where to. Start at
+   port_ask_for_copy and port_ask_yes_or_no. Each is there twice: first for
+   Windows, then for the other systems.
 
    How it asks: on Windows with the system's own windows. On Linux with the
    desktop's program for it, zenity or kdialog, which works where the system
@@ -135,9 +135,9 @@ static int message(const char *text, unsigned int kind)
 	return show ? show(NULL, text, TITLE, kind | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST) : MESSAGE_FAILED;
 }
 
-int port_ask_to_copy(const char *text)
+int port_ask_yes_or_no(const struct port_question *question)
 {
-	const int button = message(text, MB_YESNO | MB_SECOND_IS_USUAL);
+	const int button = message(question->text, question->usual ? MB_YESNO : MB_YESNO | MB_SECOND_IS_USUAL);
 	return button == MESSAGE_FAILED ? -1 : button == IDYES;
 }
 
@@ -267,27 +267,28 @@ static int answer_of(const char *const *words, char *output, size_t size)
 	return status_of(child);
 }
 
-/* the question whether to copy, in a window of one of the desktop's programs: PORT_ANSWER_NAME for yes */
-static enum port_answer ask_to_copy_window(int kde, const char *text, char *output, size_t size)
+/* a question with two answers in a window of one of the desktop's programs: PORT_ANSWER_NAME for yes */
+static enum port_answer ask_yes_or_no_window(int kde, const struct port_question *question, char *output, size_t size)
 {
-	const char *const zenity[] = {"zenity", "--question", "--no-markup", "--default-cancel", "--width=560", "--title=" TITLE,
-		"--ok-label=Copy the files", "--cancel-label=Play from the image", "--text", text, NULL};
-	const char *const kdialog[] = {"kdialog", "--title", TITLE, "--yes-label", "Copy the files", "--no-label",
-		"Play from the image", "--yesno", text, NULL};
+	const char *const zenity[] = {"zenity", "--question", "--no-markup", "--width=560", "--title=" TITLE, "--ok-label", question->yes,
+		"--cancel-label", question->no, "--text", question->text, question->usual ? NULL : "--default-cancel", NULL};
+	const char *const kdialog[] = {"kdialog", "--title", TITLE, "--yes-label", question->yes, "--no-label", question->no,
+		"--yesno", question->text, NULL};
 	const int status = answer_of(kde ? kdialog : zenity, output, size);
 	return status == 0 ? PORT_ANSWER_NAME : status == 1 ? PORT_ANSWER_END : PORT_ANSWER_NO_WAY;
 }
 
 /* the text and then the window for a file, by one of the desktop's programs */
-static enum port_answer ask_window(int kde, const char *text, char *name, size_t size)
+static enum port_answer ask_file_window(int kde, const struct port_question *question, char *name, size_t size)
 {
 	const char *home = getenv("HOME");
 	const char *const zenity_words[] = {"zenity", "--question", "--no-markup", "--width=560", "--title=" TITLE, "--ok-label=Choose",
-		"--cancel-label=End", "--text", text, NULL};
+		"--cancel-label=End", "--text", question->text, NULL};
 	const char *const zenity_file[] = {"zenity", "--file-selection", "--title=" FILE_CHOOSER_TITLE,
 		"--file-filter=A disc image, or default.xbe | *.iso *.ISO *.xiso default.xbe DEFAULT.XBE Default.xbe",
 		"--file-filter=Every file | *", NULL};
-	const char *const kde_words[] = {"kdialog", "--title", TITLE, "--yes-label", "Choose", "--no-label", "End", "--yesno", text, NULL};
+	const char *const kde_words[] = {"kdialog", "--title", TITLE, "--yes-label", "Choose", "--no-label", "End", "--yesno",
+		question->text, NULL};
 	const char *const kde_file[] = {"kdialog", "--title", FILE_CHOOSER_TITLE,
 		"--getopenfilename", home ? home : "/", "*.iso *.ISO *.xiso default.xbe DEFAULT.XBE|A disc image, or default.xbe\n*|Every file", NULL};
 	int status = answer_of(kde ? kde_words : zenity_words, name, size);
@@ -325,15 +326,15 @@ static int has_display(void)
 }
 
 /* Asks in a window of the desktop's own program. Tries the other program if the first is absent or fails. */
-static enum port_answer ask_desktop(enum port_answer (*question)(int kde, const char *text, char *name, size_t size),
-	const char *text, char *name, size_t size)
+static enum port_answer ask_desktop(enum port_answer (*ask)(int kde, const struct port_question *question, char *name, size_t size),
+	const struct port_question *question, char *name, size_t size)
 {
 	const char *desktop = getenv("XDG_CURRENT_DESKTOP");
 	int kde = desktop && strstr(desktop, "KDE") != NULL, turn;
 	enum port_answer answer = PORT_ANSWER_NO_WAY;
 	for (turn = 0; has_display() && turn < 2 && answer == PORT_ANSWER_NO_WAY; turn++, kde = !kde)
 		if (is_there(kde ? "kdialog" : "zenity"))
-			answer = question(kde, text, name, size);
+			answer = ask(kde, question, name, size);
 	return answer;
 }
 
@@ -357,19 +358,22 @@ static enum port_answer ask_terminal(const char *text, const char *prompt, char 
 
 enum port_answer port_ask_for_copy(const char *text, char *name, size_t size)
 {
-	const enum port_answer answer = ask_desktop(ask_window, text, name, size);
+	const struct port_question question = {.text = text};
+	const enum port_answer answer = ask_desktop(ask_file_window, &question, name, size);
 	return answer != PORT_ANSWER_NO_WAY ? answer : ask_terminal(text,
 		"The file's name (a file dropped into this window writes it), or nothing to end", name, size);
 }
 
-int port_ask_to_copy(const char *text)
+int port_ask_yes_or_no(const struct port_question *question)
 {
 	char given[NAME];
-	enum port_answer answer = ask_desktop(ask_to_copy_window, text, given, sizeof(given));
+	enum port_answer answer = ask_desktop(ask_yes_or_no_window, question, given, sizeof(given));
 	if (answer != PORT_ANSWER_NO_WAY)
 		return answer == PORT_ANSWER_NAME;
-	answer = ask_terminal(text, "The word copy to copy the files, or nothing to play from the image", given, sizeof(given));
-	return answer == PORT_ANSWER_NO_WAY ? -1 : answer == PORT_ANSWER_NAME && strcasecmp(given, "copy") == 0;
+	answer = ask_terminal(question->text, question->prompt, given, sizeof(given));
+	if (answer == PORT_ANSWER_NO_WAY)
+		return -1;
+	return answer == PORT_ANSWER_NAME && strcasecmp(given, question->word) == 0 ? !question->usual : question->usual;
 }
 
 #define MARKED_AMPERSAND "&amp;"

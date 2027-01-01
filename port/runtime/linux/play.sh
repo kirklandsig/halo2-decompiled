@@ -19,8 +19,9 @@
 #
 # COPY replaces HALO2_PORT_DRIVE_D in the environment. Without COPY,
 # keep a nonempty value from the environment. If there is none, choose
-# this folder when it contains maps. Otherwise ask the program to use
-# the last copy or ask the player for one.
+# this folder when it contains maps, or the folder "game files" in it when
+# the files of a disc image were all copied there. Otherwise ask the
+# program to use the last copy or ask the player for one.
 #
 # The program gives the settings file precedence over HALO2_PORT_DRIVE_D
 # when its value is ask or HALO2_PORT_FILE_FIRST lists its name.
@@ -219,6 +220,10 @@ then
 elif ls "$here" | grep -qi '^maps$'
 then
 	choose HALO2_PORT_DRIVE_D "ask:$here"
+# (a copy that was broken off has the note: port/runtime/game_files.h)
+elif ls "$here/game files" 2> /dev/null | grep -qi '^maps$' && [ ! -e "$here/game files/copy-begun.txt" ]
+then
+	choose HALO2_PORT_DRIVE_D "ask:$here/game files"
 else
 	choose HALO2_PORT_DRIVE_D ask
 fi

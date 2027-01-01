@@ -7,7 +7,7 @@
    the copy's drive had been taken out. With PORT_TEST_RUNS too the copy gets its own name back, and the game gives the maps up
    twice more. main prints those that it is to try again.
 
-   On Linux, PORT_TEST_ROOM sets the free space in bytes. For writes of at least 1024 bytes, PORT_TEST_FULL and
+   On Linux, for writes of at least 1024 bytes, PORT_TEST_FULL and
    PORT_TEST_KILLED set the byte counts after which writes fail or the process dies. PORT_TEST_OPENED (a file) holds the
    first such write until the file is there, but goes on after two minutes. PORT_TEST_CLOSED gives a byte count and a file
    name separated by a space. Once the total exceeds that count, each such write waits for the process named in the file to
@@ -19,7 +19,9 @@
 
    On both systems PORT_TEST_HELD, such as "5 a.map.part", has a number and a part of a name. The first renames of a file or
    a folder whose path has that part in it fail, up to that number, as if another program had it open. With a number alone
-   the part is u.part. */
+   the part is u.part.
+   PORT_TEST_ROOM, such as "5000 the program", sets the free space in bytes of the folders whose path has that part in it. With
+   a number alone it is every folder's. */
 #ifdef _WIN32
 #include "port/runtime/host_windows.h"
 #else
@@ -44,7 +46,23 @@ static int is_held(const char *path)
 	refused++;
 	return 1;
 }
+/* whether PORT_TEST_ROOM sets the free space of this folder, and how much */
+static int test_room(const char *path, long long *bytes)
+{
+	const char *room = getenv("PORT_TEST_ROOM"), *name = room ? strchr(room, ' ') : NULL;
+	*bytes = room ? atoi(room) : 0;
+	return room && (!name || strstr(path, name + 1));
+}
 #ifdef _WIN32
+int __cdecl __real_port_host_statvfs(const char *path, struct statvfs *room);
+int __cdecl __wrap_port_host_statvfs(const char *path, struct statvfs *room)
+{
+	const int status = __real_port_host_statvfs(path, room);
+	long long bytes;
+	if (test_room(path, &bytes))
+		room->f_bavail = (uint64_t)bytes;
+	return status;
+}
 int __cdecl __real_port_host_rename(const char *from, const char *to);
 int __cdecl __wrap_port_host_rename(const char *from, const char *to)
 {
@@ -162,9 +180,23 @@ int __real_statvfs64(const char *path, struct statvfs64 *room);
 int __wrap_statvfs64(const char *path, struct statvfs64 *room)
 {
 	int status = __real_statvfs64(path, room);
-	if (getenv("PORT_TEST_ROOM"))
-		room->f_bavail = atoll(getenv("PORT_TEST_ROOM")) / room->f_frsize;
+	long long bytes;
+	if (test_room(path, &bytes))
+	{
+		room->f_bavail = bytes;
+		room->f_frsize = 1;
+	}
 	return status;
+}
+int port_host_program_folder(char *folder, size_t size);
+int port_host_program_folder(char *folder, size_t size)
+{
+	const ssize_t length = readlink("/proc/self/exe", folder, size - 1);
+	if (length <= 0)
+		return -1;
+	folder[length] = 0;
+	*strrchr(folder, '/') = 0;
+	return 0;
 }
 #endif
 #include "port/runtime/disc_files.h"

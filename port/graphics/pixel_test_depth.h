@@ -229,6 +229,30 @@ static void check_visibility_counts(unsigned long const before[PORT_VISIBILITY_C
 		after[QUERIES_MADE], after[QUERIES_READ], after[COUNTS_LOST]);
 }
 
+/* ZPass_pixel_count on the console leaves 1,024 depth marks for a sprite with half its texels transparent,
+   512 with the alpha test on. Use two solid quads here to test the count independently of sprite sampling.
+   Half of each quad lies beyond the right edge. Color and depth writes are still off. */
+static void test_clipped_alpha_count(void)
+{
+	float const left = (float)g_width - 16, right = left + 32;
+	D3DDevice_SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
+	D3DDevice_SetRenderState(D3DRS_ALPHAREF, 127);
+	for (DWORD enabled = 0; enabled < 2; enabled++)
+	{
+		UINT pixels = 0;
+		ULONGLONG timestamp = 0;
+		D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, enabled);
+		begin_pixel_count(PORT_LOAD(void *, D3D__pDevice));
+		quad(left, 0, right, 32, 1000, 1000, 0x00ffffff);
+		quad(left, 32, right, 64, 1000, 1000, 0xffffffff);
+		bool const read = D3DDevice_EndVisibilityTest(0) == S_OK &&
+			D3DDevice_GetVisibilityTestResult(0, &pixels, &timestamp) == S_OK;
+		TEST_CHECK("pixel", enabled ? "only the opaque half counts after the alpha test" :
+			"the transparent half counts too without the alpha test", read && pixels == (enabled ? 512u : 1024u));
+	}
+	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+}
+
 /* Two visibility tests over this depth buffer, as visibility_slots_draw makes them: the count cleared and begun by two
    words in the push buffer, the slot's draw, the end with the index slot * 3 + set, and the result read later. No draw
    writes a color or a depth.
@@ -237,7 +261,7 @@ static void check_visibility_counts(unsigned long const before[PORT_VISIBILITY_C
    over the 160 x 100 pixels at w 2000: 76,800 - 16,000 = 60,800 pixels.
    The second also uses water_draw_visibility_quad's stencil test (always, replaced by 0) over 100, 60 to 200,
    120 at w 3500. It lies before the quad at w 4000, but behind the one at w 2000 in 120, 80 to 200, 120: 6,000 - 3,200
-   = 2,800 pixels */
+   = 2,800 pixels. Then test_clipped_alpha_count runs two more tests at index 0. */
 static void test_visibility_tests(void)
 {
 	static depth_buffer depth_before;
@@ -263,6 +287,7 @@ static void test_visibility_tests(void)
 	TEST_CHECK("pixel", "the visibility tests' draws (no color, no depth write) leave every pixel and depth word "
 		"as it was", depth_kept && drawn_as_expected());
 	check_visibility_counts(before);
+	test_clipped_alpha_count();
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 }
 

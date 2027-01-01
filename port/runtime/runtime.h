@@ -62,6 +62,7 @@ unsigned long long port_time_stamp(void);
 #define PORT_ERROR_TOO_MANY_POSTS PORT_ERROR_HOST(75)      /* EOVERFLOW on Linux */
 
 void port_set_error(DWORD error);
+PORT_EXPORT(GetLastError, "_GetLastError@0");
 /* the console error for a host errno; directory_exists says whether the
    path's directory exists, which splits "file" from "path not found" */
 DWORD port_error_from_errno(int e, int directory_exists);
@@ -225,7 +226,8 @@ int port_drive_lost(char drive, int e);
    Return 0 if the test reports ENOENT or a disk error. Return 1 for
    other results. Skip the test and return 1 if the drive has not been
    used, the folder path cannot be determined or it does not match the
-   last folder found for this drive.
+   last folder found for this drive. A successful trial on u: clears
+   that drive's loss warnings.
    Use this only after a failure. The system may still answer requests
    for file names from memory after the disk is gone. */
 int port_drive_answers(char drive);

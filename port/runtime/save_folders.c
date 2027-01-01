@@ -200,33 +200,29 @@ static int port_save_move_copy(const char *from, const char *to)
 }
 #endif
 
-/* Make a new folder or move COPY to the first free number. Neither
+/* Make a new folder or move COPY to the first free number that no old save waits for. Neither
    operation may replace a name claimed by another program in the meantime. */
 static int port_save_take_number(const char *host_root, const char *copy, char *folder_name, size_t size,
 	char folder[PORT_PATH_SIZE + 64])
 {
+	char *const saves = port_folder_names(host_root);
 	unsigned int number;
-	for (number = 1; number != 0; number++)
+	int made = -1, fault = saves ? EEXIST : errno;
+	for (number = 1; saves && made != 0 && fault == EEXIST && number != 0; number++)
 	{
+		struct stat status;
 		snprintf(folder_name, size, "%08X", number);
-		if (port_save_known(folder_name))
-			continue; /* The game may still write to a save that disappeared. */
+		if (port_save_known(folder_name)) /* The game may still write to a save that disappeared. */
+			continue;
 		snprintf(folder, PORT_PATH_SIZE + 64, "%s/%s", host_root, folder_name);
-		if (copy)
-		{
-			struct stat status;
-			if (lstat(folder, &status) == 0)
-				continue;
-			if (errno != ENOENT)
-				return -1;
-		}
-		if ((copy ? port_save_move_copy(copy, folder) : mkdir(folder, 0777)) == 0)
-			return 0;
-		if (errno != EEXIST)
-			return -1;
+		if (lstat(folder, &status) == 0 || port_save_is_waited_for(host_root, saves, folder_name))
+			continue;
+		made = copy ? port_save_move_copy(copy, folder) : mkdir(folder, 0777);
+		fault = errno;
 	}
-	errno = EEXIST;
-	return -1;
+	free(saves);
+	errno = fault;
+	return made;
 }
 
 /* Move a newly found copy with a signed main file under the root lock.
@@ -290,7 +286,7 @@ static DWORD port_save_create(const char *root, const WCHAR *name, DWORD creatio
 		return PORT_ERROR_INVALID_PARAMETER;
 	if (port_save_root(root, host_root, sizeof(host_root)) != 0)
 		return ERROR_PATH_NOT_FOUND;
-	if (*unfinished)
+	if (*unfinished && !port_save_has_files(unfinished)) /* (another disk can have a save there) */
 		port_save_delete(unfinished);
 	*unfinished = 0;
 	exists = port_save_find(root, host_root, name, NULL, folder_name, sizeof(folder_name));
@@ -372,17 +368,22 @@ DWORD WINAPI port_XCreateSaveGame(const char *root, const WCHAR *name, DWORD cre
 	return result;
 }
 
-/* Whether a delete of the save in FOLDER_NAME, which has this name, may go on. The game names no folder, so two cases
+/* Whether the game means the save in FOLDER_NAME, which has this name, with its delete. The game names no folder, so two cases
    would cost the player another save than the one it means. It deletes a new save that it could not make, right after that
    (saved_game_file_copy_finish): the one that has the name is an older one. And of two saves of one name it may mean
    either. The player reads in the log why the save is still there. */
-static int port_save_delete_is_sure(const char *root, const char *host_root, const WCHAR *name, const char *folder_name,
-	int not_made)
+static int port_save_is_the_one_meant(const char *root, const char *host_root, const WCHAR *name, const char *folder_name,
+	int not_made, int *fault)
 {
 	char other[64], line[512];
 	const int twin = not_made ? 0 : port_save_find(root, host_root, name, folder_name, other, sizeof(other));
 	if (!not_made && !twin)
 		return 1;
+	if (twin < 0 && port_drive_lost(port_path_drive(root), errno))
+	{
+		*fault = errno; /* Ask for the names again after the disk returns. */
+		return 0;
+	}
 	if (twin < 0)
 		snprintf(line, sizeof(line), "the game asked to delete a save by its name, and the name of the save in the folder %s "
 			"cannot be read now. It could be the same one, so nothing is deleted. Try it again when no other program uses that "
@@ -403,16 +404,24 @@ void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
 	const int not_made = name && *name && port_save_same_name(name, port_save_not_made);
 	int found, fault, tries = 0;
 	port_save_not_made_forget();
+	if (!root || !*root || !name)
+		return;
 	do
 	{
 		fault = 0;
 		port_name_waits(port_path_drive(root));
-		if (!name || port_save_root(root, host_root, sizeof(host_root)) != 0)
+		errno = 0;
+		if (port_save_root(root, host_root, sizeof(host_root)) != 0)
+		{
+			fault = errno;
+			if (!fault)
+				return;
 			continue;
+		}
 		port_writing_begin(1);
 		port_save_begin(root);
 		found = port_save_find(root, host_root, name, NULL, folder_name, sizeof(folder_name));
-		if (found > 0 && port_save_delete_is_sure(root, host_root, name, folder_name, not_made))
+		if (found > 0 && port_save_is_the_one_meant(root, host_root, name, folder_name, not_made, &fault))
 		{
 			snprintf(folder, sizeof(folder), "%s/%s", host_root, folder_name);
 			fault = port_save_put_away(folder);
@@ -422,7 +431,10 @@ void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
 		port_save_end();
 		port_writing_end(1);
 	}
-	while (port_save_again(root, fault ? fault : ENOENT, &tries)); /* a name that is not found passes for one that is gone */
+	/* A failed lookup of the root or a lost drive can give ENOENT.
+	   Retry even if the drive is already back at the next check.
+	   Keep the actual error for the player. With no error, a name that is not found passes for one that is gone. */
+	while (port_save_again(root, fault == ENOENT ? EIO : fault ? fault : ENOENT, &tries));
 	if (fault)
 		port_drive_fault(port_path_drive(root), fault, PORT_DRIVE_WRITE); /* the game does not ask, and the save comes back */
 }
@@ -434,7 +446,7 @@ void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
    An interrupted save can leave a named folder that the game never lists, so the player cannot delete it.
    Only folders named with eight uppercase hex digits and without player data qualify (port_save_is_bare).
    Does none of this if the root's folder cannot be locked. */
-void port_saves_start(void)
+static void port_saves_prepare(void)
 {
 	char host_root[PORT_PATH_SIZE], *names;
 	const char *name;
@@ -456,6 +468,21 @@ void port_saves_start(void)
 		port_save_search_start(host_root);
 	}
 	port_save_end();
+}
+
+/* If the disk went away as the game started, even a successful scan
+   may have missed every marker. Wait outside the save lock. */
+void port_saves_start(void)
+{
+	int tries = 0;
+	port_saves_prepare();
+	while (port_name_again('u', ENOENT, &tries))
+	{
+		pthread_mutex_lock(&port_save_lock);
+		port_save_scan_again();
+		pthread_mutex_unlock(&port_save_lock);
+		port_saves_prepare();
+	}
 }
 
 long port_saves_count(const char *folder, uint64_t *bytes)

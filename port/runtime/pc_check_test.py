@@ -256,6 +256,11 @@ def leave_the_check_alone(made):
     made.program.unlink()
 
 
+def copy_beside(made):
+    """Put the player's files beside the program, where a disc image's files can be copied to, and return their folder."""
+    return pathlib.Path(shutil.copytree(made.data, made.own / "game files"))
+
+
 def rename_the_maps(made):
     for path in (made.data / "maps").glob("*.map"):
         path.rename(path.with_suffix(".bin"))
@@ -281,6 +286,8 @@ FOLDER_CHANGES = {
     "empty image": lambda made: made.program.write_bytes(b""),
     "half image": lambda made: cut(made.program, 600),
     "names left": leave_half_written_files,
+    "image copied": copy_beside,
+    "image half copied": lambda made: (copy_beside(made) / "copy-begun.txt").write_bytes(b"an image"),
     "a pad library": lambda made: shutil.copyfile(made.own / PAD_LIBRARY, made.own / "xinput1_4.dll"),
 }
 

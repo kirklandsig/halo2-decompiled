@@ -13,8 +13,8 @@ Nothing here changes the game's source or is part of the console build.
 On Windows start with [Ubuntu in WSL](../README.md#on-windows-from-the-source).
 On Linux follow [the build steps](../README.md#on-linux) through `--tag play`.
 
-`--tag play` puts the build in `build/port/play/`. See [exit status](#exit-status) and `summary.txt` there. The first link can warn that it cannot find
-`_start`. It links the objects alone. [Later steps](docs/program.md) add the host libraries
+`--tag play` puts the build in `build/port/play/`. See [exit status](#exit-status) and `summary.txt` there.
+The first link checks the objects alone. [Later steps](docs/program.md) add the host libraries
 and make `image-run.elf`. The report also lists [missing names](docs/program.md#stand-ins-and-missing-names)
 the game can never reach.
 

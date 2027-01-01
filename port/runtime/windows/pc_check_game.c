@@ -705,7 +705,6 @@ static int take_image(const char *path)
 static int choose_copy(char *folder, size_t size)
 {
 	const char *set = port_setting("HALO2_PORT_DRIVE_D");
-	char own[PATH_ROOM], path[PATH_ROOM + 800];
 	int remembered = 0;
 	size_t length;
 	if (set && *set)
@@ -717,12 +716,10 @@ static int choose_copy(char *folder, size_t size)
 			return 0;
 		}
 	}
-	else
+	else if (!copy_beside(folder, size))
 	{
-		snprintf(folder, size, "%s", port_host_program_folder(own, sizeof(own)) == 0 ? own : ".");
-		snprintf(path, sizeof(path), "%s\\maps", folder);
-		remembered = !is_folder(path) && remembered_copy(folder, size);
-		if (!remembered && !is_folder(path))
+		remembered = remembered_copy(folder, size);
+		if (!remembered)
 		{
 			result(NOT_CHECKED, saves_folder(folder, size) != SAVES_BESIDE ? "No folder with the game's files was "
 				"given. The game asks for your copy at its first start; start this program again after that, and it looks at "

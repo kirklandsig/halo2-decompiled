@@ -1,8 +1,8 @@
 /* This standalone host test checks two subjects. The first is how the present
    step grows its gamma correction buffer and prepares pictures for the frame writer. The second is
    how the software renderer's pixel plan predicts zero alpha, wraps texture
-   coordinates and reports pixel comparisons (graphics_plan.c and
-   graphics_plan_unchanged.c). port/graphics/alone_tests.py builds and runs it. */
+   coordinates, reports pixel comparisons and retires cached texels
+   (graphics_plan.c, graphics_plan_unchanged.c and graphics_kept.c). port/graphics/alone_tests.py builds and runs it. */
 
 #define _GNU_SOURCE
 #include <stdlib.h>
@@ -218,6 +218,74 @@ static FILE *reports;
 #include "../graphics_plan.c"
 #undef fprintf
 
+/* Count releases of the retired level even if the cache clears its pointer. */
+static uint32_t texel;
+static unsigned releases;
+
+static void release_level(void *memory)
+{
+	if (memory == &texel)
+		releases++;
+	else
+		free(memory);
+}
+
+#define free release_level
+#include "../graphics_kept.c"
+#undef free
+
+/* Retire with two readers outstanding across the queue counter's wrap.
+   Try every order of queuing another draw and finishing one, up to three
+   steps. Only the two counters distinguish states after each cleanup. */
+static void test_retirement(void)
+{
+	struct port_kept_level *level = &port_kept_levels[0];
+	enum { limit = 3 };
+	struct path { unsigned length, queue[limit]; } paths[16] = {0};
+	int seen[limit + 1][limit + 1] = {0};
+	unsigned count = 1;
+	for (unsigned i = 0; i < count; i++)
+	{
+		struct path path = paths[i];
+		unsigned queued = 0, drawn = 0;
+		releases = 0;
+		*level = (struct port_kept_level){ .memory = &texel, .texels = &texel, .room = sizeof(texel) };
+		port_kept_bytes = sizeof(texel);
+		port_kept_beats += PORT_KEPT_UNREAD + 1;
+		port_kept_crowded = 1;
+		port_pixel_kept_tidy(0, 0ul - 2);
+		for (unsigned j = 0; j < path.length; j++)
+		{
+			if (path.queue[j])
+				queued++;
+			else
+				drawn++;
+			port_pixel_kept_tidy(queued, (unsigned long)drawn - 2);
+		}
+		unsigned done = drawn >= 2;
+		if (releases != done || level->memory != (done ? NULL : &texel) ||
+			level->texels != level->memory || port_kept_bytes != (done ? 0 : sizeof(texel)))
+		{
+			printf("FAIL pixel checks retire with two readers");
+			for (unsigned j = 0; j < path.length; j++)
+				printf(" -> %s", path.queue[j] ? "queue" : "finish");
+			printf(" (%u releases)\n", releases);
+			test_failures++;
+			return;
+		}
+		port_pixel_kept_tidy(queued, queued);
+		if (path.length < limit && !seen[queued][drawn]++)
+		{
+			path.length++;
+			if (drawn < queued + 2)
+				paths[count++] = path;
+			path.queue[path.length - 1] = 1;
+			paths[count++] = path;
+		}
+	}
+	test_check("cleanup releases a retired level exactly once after its last reader", seen[0][2] && releases == 1);
+}
+
 /* Select check mode (2) so the report includes generated pixel code comparisons. */
 int port_pixel_code_mode(void)
 {
@@ -354,5 +422,6 @@ int main(void)
 	test_border();
 	test_reports();
 	test_report_intervals();
+	test_retirement();
 	return test_done();
 }

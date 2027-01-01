@@ -20,7 +20,7 @@
 
 /* Leaves the function when the condition is true, with a result or without one.
    PORT_RETURN_WITH_NOTE_IF also calls port_game_note to report what the player will miss.
-   When logging is enabled, the message appears once per run. */
+   Each run logs up to 64 messages, counting each string address only once. */
 #define PORT_RETURN_IF(condition, result) if (condition) return result
 #define PORT_RETURN_WITH_NOTE_IF(condition, result, note) if (condition) { port_game_note(note); return result; }
 #define PORT_LEAVE_IF(condition) if (condition) return

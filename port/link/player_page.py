@@ -31,8 +31,10 @@ To play
    files. Playing from it is the usual way: nothing is copied, and the image has
    to stay where it is. Copy when the image is on a slow disk or on one that you
    take out: that is 4 to 5 GB and some minutes, and you can delete the image after
-   it. A folder is used where it is. The game only reads your copy. Its own files
-   and your saves take 2 GB beside that.
+   it. Then the game asks where to: into the folder "game files" beside the program,
+   which moves along with this folder, or to your saves. A folder is used where it
+   is. The game only reads your copy. Its own files and your saves take 2 GB beside
+   that.
 4. The next time the game starts at once.
 
 The game begins with a film of about 19 seconds. A key that is a button of the
@@ -69,23 +71,28 @@ Where things are
 @PLACES@
 
 In it, u has the profiles and saved games: the folder to keep a copy of. d has
-the files copied from your disc's image, if any. When you need room: the files
+the files copied from your disc's image, if you had them copied there and not into
+"game files" beside the program. When you need room: the files
 cache000 to cache005 in z and n, 1.5 GB together, are made again when you delete
 them. Open "what is in here.txt" in the saves folder for the exact names.
 
 @FOLDER_ACTIONS@
 A newer version
 @UPDATE@
-Unpack it into a new folder, anywhere, and start it there. It finds your copy of
-the game and your saved games by itself. Then you can delete this folder. (When
-you made a folder named drives here, move it into the new one first.)
+Unpack it into a new folder, anywhere. When this folder has a folder named "game
+files" or drives, move both into the new one: the files of your disc's image are in
+the first, your saved games in the second. Then start the game there. It finds your
+copy of the game and your saved games by itself, and you can delete this folder.
 @OLD_SAVES@
 Everything in one folder
 
 Make an empty folder named drives in this one before you start the game. Your
 profiles, your saved games, settings.txt and the game's cache are then in it and
 no longer in the place named above. What you have there already you can move into
-it while no game runs. Your copy of the game may lie in this folder too.
+it while no game runs. Your copy of the game may lie in this folder too: as the
+folders maps and bink with default.xbe, or as "game files", where the game puts the
+files of your disc's image when you choose that. Such a folder can be carried to
+another disk or PC and plays there at once.
 
 Two games at once on this PC
 
@@ -98,10 +105,10 @@ knows the settings can give HALO2_PORT_ROOT another folder instead.)
 Map packs
 
 The game's downloaded map packs work here too, from your own console. Make a folder
-named content beside the maps folder of your copy. If you gave the game an image,
-make it in the folder d of your saves instead (make d too where there is none). Put
-each pack into it as a folder of its own, with all its files as they are. Then start
-the game: the maps are in the list of a custom game. In a system link game everybody
+named content beside the maps folder of your copy, in "game files" for example. If
+you play straight from an image, make it in the folder d of your saves instead (make
+d too where there is none). Put each pack into it as a folder of its own, with all
+its files as they are. Then start the game: the maps are in the list of a custom game. In a system link game everybody
 needs the same pack.
 
 Playing with others at home
@@ -250,7 +257,7 @@ not have: add the Media Feature Pack, one of Windows's optional features.
 """,
     "PLACES": """\
 Your profiles, your saved games, the game's cache and the files copied from an
-image, if you had them copied, are in the folder
+image, if you had them copied there, are in the folder
 
     %LOCALAPPDATA%\\halo2-port
 
@@ -260,7 +267,8 @@ To remove everything, delete that folder and this one.
 
 To play from another copy of the game, or from an image that you moved, drop the
 image or the folder on halo2-port.exe, or delete data-folder.txt in that folder, and
-you are asked again.
+you are asked again. While "game files" is beside the program, every start without
+such a drop plays from it: give it another name first.
 """,
     "OLD_SAVES": """\
 
@@ -278,9 +286,10 @@ If you downloaded a release, you can use the updater or unpack a new release by 
 Double-click update.cmd. If Windows says that it cannot verify the publisher, choose
 "Run" when you have the folder from this project's releases page, else "Cancel". The
 file says which build this folder has and which one is the newest, and asks. If you
-type yes, it fetches the newest and puts it in this folder, where your saves, settings
-and map packs stay as they are. If an update was stopped in the middle, start
-update.cmd again: it first puts the build from before back, without a question.
+type yes, it fetches the newest and puts it in this folder, where "game files",
+your saves, settings and map packs stay as they are. If an update was stopped in the
+middle, start update.cmd again: it first puts the build from before back, without a
+question.
 The game itself never looks for a newer build.
 
 To install a new build by hand
@@ -321,7 +330,7 @@ films over.
 """,
     "PLACES": """\
 Your profiles, your saved games, the game's cache, the files copied from an image,
-if you had them copied, and log.txt, what the game said the last time, are in a
+if you had them copied there, and log.txt, what the game said the last time, are in a
 hidden folder of your home folder. Beside play.sh is a link to log.txt, and one to log-before.txt, the game
 before that.
 
@@ -333,7 +342,8 @@ To remove everything, delete that folder and this one, and the entry in the
 desktop's menu, if you made one: .local/share/applications/halo2-port.desktop
 
 To play from another copy of the game, or from an image that you moved, delete
-data-folder.txt in that folder, and you are asked again.
+data-folder.txt in that folder, and you are asked again. While "game files" is beside
+the program, every start plays from it: give it another name first.
 
 To put the game into the desktop's menu, type sh play.sh --menu in a terminal in
 this folder. If you move the folder later, start the game once from its new place,

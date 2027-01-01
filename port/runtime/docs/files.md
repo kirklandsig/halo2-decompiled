@@ -104,6 +104,7 @@ in the Windows terminal or a Linux message when nobody reads the log.
 | the profiles' folder may not be written to | too many profiles | the folder, and that the game's reason is not the true one |
 | the profiles' folder is not there at the start and cannot be made, as when its drive is away | too many profiles | that it is not there, and to plug the drive in and start again |
 | the profiles' folder may not be listed | no profile and no saved game | that your account has no right to it, or that another program holds it |
+| the saves folder goes away during play | a save can fail while the game goes on | that the folder is gone, and to plug the drive in and save again |
 | the folder of the game's files, or the disc image, goes away | nothing, as long as it plays from its own copies. The next level's map is copied once the drive is back ([how](../../link/docs/first_start.md#what-the-program-says-of-the-games-data)). A map that it wants to play before that gives problems reading the disc | that the folder or the image is no longer there |
 | the folder of the maps' copies goes away | the game itself, while all it needs is in memory; then the last picture, until the folder is back | that the game waits for it, and that it is there again |
 | too little room for a save, and the player takes the game's offer to make some (its first choice) | nothing more: the program ends | which folder's disk is full, how much the game wants, how much is free and missing, and how many saves lie there and their size |
@@ -111,9 +112,15 @@ in the Windows terminal or a Linux message when nobody reads the log.
 | another copy of the game has one of the folders | nothing: this copy ends with status 2 | which folder, and which setting gives this copy another one |
 
 Each reason is said once for the game's files (`d:`), once for the copies of the maps and the settings (`z:`, `n:`),
-and once for the rest, with what to do. The game waits for the disk of the maps' copies: when that one comes back and
-goes away again, it is named again. A missing file is no fault. Reporting a failed file call leaves its result
+and once for the rest, with what to do. A missing file is no fault. Reporting a failed file call leaves its result
 unchanged.
+
+**A second loss.** After a drive works again, the port can warn again that its folder has gone or its disk fails.
+For `z:` and `n:` the game waits and reports the return. For the saves (`u:`) and the game's files (`d:`), the
+next lookup after a warning tests the drive. The system can still list a folder on a disconnected drive, so the
+port writes and flushes a small temporary file for `u:` or reads a byte of the menu map for `d:`. Even if a loose
+connection lets that through, the same warning for that group appears at most once in ten seconds.
+Warnings about a full disk or access rights still appear only once per group.
 
 **Room for the checkpoints.** At startup the game tries to [reserve space](../../../src/saves/game_state_cache.cpp)
 for both files. Each gets `0x40b000` bytes, of which a checkpoint uses `0x3fe000`.

@@ -170,18 +170,27 @@ void port_save_known_forget_all(void);
 /* Asks the system to flush the folder's entries to the disk. Does nothing on
    Windows, which has no such call. */
 void port_save_folder_flush(const char *folder);
-/* Remove a save from the game's list before removing its files.
-   Return 0 once the name is gone, even if some files remain. A delete
-   marker lets the next start retry cleanup if another program holds a file.
-   If the marker cannot be made, try removing the name directly. Return
-   errno's number if the name cannot be removed. The save stays whole then. */
+/* Delete a save. Its name goes before its files, and a marker in the
+   place of the name lets the next start finish if another program holds a file.
+   Return 0 once the name is gone, even if some files remain. Return errno's
+   number if the name cannot go. The save stays whole then, and so does a
+   whole save whose marker cannot be made. */
 int port_save_delete(const char *folder);
 /* Register a newly created folder as a possible replacement for an old save. */
 void port_save_pair_begin(const char *folder);
-/* Delete the save or defer deletion until its replacement is complete.
-   Return 0 for either case. Return errno if an immediate deletion cannot
-   remove the display name. */
+/* Do what the game asks with a delete. The save goes at once only if it
+   is certain that the player wants that (port_save_is_sure_to_go). Else it
+   stays until the new save that takes its place is whole, out of the list if
+   its name can be put away, or for good where that one cannot be told.
+   Return 0, or errno's number if the name cannot be changed or a new save
+   cannot be read. The caller can ask again after a lost disk. */
 int port_save_put_away(const char *folder);
+/* Whether one of these SAVES (port_folder_names) still waits for a save in
+   the folder of this number. That folder can be gone. No other save may have
+   its number then, or the old save would go once that one is whole. */
+int port_save_is_waited_for(const char *host_root, const char *saves, const char *number);
+/* Forget a recovery scan made while only the folders were visible. */
+void port_save_scan_again(void);
 /* Recover interrupted deletes and renames. Retry deferred work on a later
    call. When locked is zero, another program may still be changing the saves. */
 void port_save_put_right(const char *host_root, int locked);

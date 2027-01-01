@@ -46,7 +46,7 @@ Leave the `WATCH_` variables unset. From the repository's root run
 | `slow_test.c` | the log's lines about slow frames |
 | `blank_test.c` | the wait for a vertical blank ends at the requested count and the thread sleeps meanwhile |
 | `vulkan_test.c`, [vulkan_order_test.h](vulkan_order_test.h) | the backend's tables, device setup and draw settings, plus a search for unsafe reuse of memory while the card finishes earlier draws |
-| `vulkan_test.py` | builds the rest of the device and runs `vulkan_test.c` on 64-bit Linux. Also checks the report of a difference in the stencil byte |
+| `vulkan_test.py` | builds the rest of the device and runs `boundaries_test.c`, `stream_test.c`, `decode_test.c` and `vulkan_test.c` on 64-bit Linux. Also checks the report of a difference in the stencil byte |
 | `watch_limits_test.c` | checks the stand-in's limits and reports with driver calls supplied by the test |
 | `threads_test.c` | which workers the drawing queue wakes, when it wakes the device and how many blanks reach the game while the window shows a picture |
 | `cores_test.c` | which cores count as fast, that only the game's two threads are held to them, and that the threads they start get all cores |

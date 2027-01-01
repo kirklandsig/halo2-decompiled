@@ -42,7 +42,7 @@ right stick, unless the player asks for [aiming with the mouse itself](docs/mous
 | `window_test.cpp`, `window_test_windows.c` | the two test programs, for Linux and for Windows: what each of their modes needs; the modes are in the parts `window_test_*.h` and `window_test_windows_*.h`, one subject each |
 | `window_test_library.c`, `window_test_system.c`, `window_test_room.c`, `window_test_lost.c`, `window_test_vulkan.c` | made-up surroundings: the library and the clock; Windows; the game and its addresses; a renderer that fails; a Vulkan loader |
 | `window_test_walk.c`, `window_test_library_walk.c` | random walks over the two backends |
-| `window_test_map.c`, `window_test_aim.cpp` | a player's lines under `window_map.c` alone; one player's made-up records under `mouse_look.cpp` |
+| `window_test_map.c`, `window_test_aim.cpp` | The map tests check how `window_map.c` reads a player's key map. The aim tests run `mouse_look.cpp` with one player or two local players on different controllers. |
 | `window_test_calls.c`, `window_test_clock.h`, `window_events_test.c` | advance the test clock, count clock reads and lock takings, and check event counts and timings |
 
 `port/link.py` takes the `.c` and `.cpp` files directly in this folder except `*_test.*` and `*_test_*.*`.

@@ -5,6 +5,7 @@
 
 #include "pc_check.h"
 #include "../disc_files.h"
+#include "../game_files.h"
 
 /* ---- results ---- */
 
@@ -177,6 +178,26 @@ const char *saves_words(int kind)
 	return kind == SAVES_BESIDE ? "\"drives\" beside the game's program" : kind == SAVES_USERS ?
 		"\"halo2-port\" in your programs' data (type %LOCALAPPDATA% into the Explorer's address line)" :
 		kind == SAVES_NAMED ? "the folder that HALO2_PORT_ROOT names" : "its folder for saves and settings";
+}
+
+/* The copy beside this program, where a start looks first (launch_windows.c): the program's folder itself when it holds
+   the maps folder, else the folder that the files of a disc's image were all copied to. 1, or 0 when there is none */
+int copy_beside(char *folder, size_t size)
+{
+	static const char *const places[] = {"", "\\" PORT_GAME_FILES};
+	char own[PATH_ROOM], maps[PATH_ROOM + 32], begun[PATH_ROOM + 32];
+	size_t i;
+	if (port_host_program_folder(own, sizeof(own)) != 0)
+		strcpy(own, ".");
+	for (i = 0; i < sizeof(places) / sizeof(places[0]); i++)
+	{
+		snprintf(folder, size, "%s%s", own, places[i]);
+		snprintf(maps, sizeof(maps), "%s\\maps", folder);
+		snprintf(begun, sizeof(begun), "%s\\" PORT_COPY_BEGUN, folder);
+		if (is_folder(maps) && !is_file(begun))
+			return 1;
+	}
+	return 0;
 }
 
 /* the copy the program wrote down beside the saves

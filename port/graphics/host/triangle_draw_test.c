@@ -62,9 +62,29 @@ static void test_line_width(void)
 		line_width(0.0f) == 0 && line_width(-0.0f) == 0 && line_width(-1.0f) == 1 && line_width(NAN) == 1);
 }
 
+/* Both ends round down to sixteenths. For a run of 4 and a rise of 2,
+   width 2 puts each side one pixel up or down and half a pixel across. */
+static void test_corners(void)
+{
+	struct port_vertex_out a = { .x = 0.01f, .y = 0.01f }, b = { .x = 4, .y = 2 };
+	struct port_triangle t[2];
+	float const step = 1.0f / PORT_RASTER_STEP;
+	test_check("a sloping line has two parallel sides and square ends",
+		port_line_triangles(t, &a, &b, 2) == 2 &&
+		t[0].x[0] == 0.5f + step && t[0].y[0] == -1 &&
+		t[0].x[1] == 4.5f + step && t[0].y[1] == 1 &&
+		t[1].x[1] == 3.5f + step && t[1].y[1] == 3 &&
+		t[1].x[2] == -0.5f + step && t[1].y[2] == 1);
+	b.point_size = 3;
+	test_check("a sprite includes the far edges and supplies a fourth texture component of one",
+		port_point_triangles(t, &b, 1) == 2 && t[0].x[2] == 5.5f + step &&
+		t[0].y[2] == 3.5f + step && t[0].texture[2][3][3] == 1);
+}
+
 int main(void)
 {
 	test_depth_bias();
 	test_line_width();
+	test_corners();
 	return test_done();
 }

@@ -11,6 +11,7 @@
 
 #include "../graphics_draw_internal.h"
 #include "../graphics_plan.h"
+#include "../graphics_combiners.h"
 #include "../graphics_queue.h"
 #include "../graphics_visibility.h"
 #include "../graphics_frames.h"
@@ -26,6 +27,27 @@ PORT_GFX_CALL(D3DDevice_CreateTexture2);
 PORT_GFX_CALL(D3DTexture_GetSurfaceLevel2);
 PORT_GFX_CALL(D3DResource_Release);
 PORT_GFX_CALL(D3DResource_BlockUntilNotBusy);
+PORT_GFX_CALL(D3DDevice_SetPixelShader);
+PORT_GFX_CALL(D3DDevice_SetPixelShaderProgram);
+PORT_GFX_CALL(D3DDevice_SetVertexShaderConstant);
+
+/* The game reuses the source of both sets of constants after the call. */
+static void shader_constants_set(void)
+{
+	D3DPIXELSHADERDEF program = {0};
+	float row[4] = { 1, 2, 3, 4 };
+	port_D3DDevice_SetVertexShaderConstant(-96, row, 1);
+	row[3] = 0;
+	test_check("the first vertex constant keeps all four parts", port_graphics.vertex_constants[0][3] == 4);
+	program.PSFinalCombinerConstant0 = 1;
+	program.PSFinalCombinerConstant1 = 2;
+	port_D3DDevice_SetPixelShaderProgram(&program);
+	program.PSFinalCombinerConstant1 = 3;
+	test_check("the program sets both final constants", port_graphics.has_pixel_shader_program &&
+		port_graphics.final_constants[0] == 1 && port_graphics.final_constants[1] == 2);
+	port_D3DDevice_SetPixelShader(0);
+	test_check("a zero handle unbinds the program", !port_graphics.has_pixel_shader_program);
+}
 
 /* A small request still leaves room for two segments and the slack past the limit. */
 static void push_capacity(void)
@@ -50,34 +72,53 @@ static void push_vertices(void)
 	enum { words = 4 * PORT_VERTEX_REGISTERS };
 	struct port_attribute_entry table[PORT_VERTEX_REGISTERS] = {0};
 	DWORD const registers[] = {
-		D3DPUSH_ENCODE(PUSH_VERTEX_4F, 4), 0, 0, 0, 0,
-		D3DPUSH_ENCODE(PUSH_VERTEX_2F, 2), 0, 0,
-		D3DPUSH_ENCODE(PUSH_VERTEX_4UB, 2), 0, 0xff807f01u
+		D3DPUSH_ENCODE(PUSH_VERTEX_4F, 3), 0, 0, 0x40000000,
+		D3DPUSH_ENCODE(PUSH_VERTEX_4F + 12, 1), 0x40800000,
+		D3DPUSH_ENCODE(PUSH_VERTEX_2F, 1), 0x40000000,
+		D3DPUSH_ENCODE(PUSH_VERTEX_2F + 4, 1), 0x40400000,
+		D3DPUSH_ENCODE(PUSH_VERTEX_4UB, 2), 0, 0x40807f01u
 	};
+	DWORD const packed[] = { D3DPUSH_ENCODE(D3DPUSH_INLINE_ARRAY, 2) | D3DPUSH_NOINCREMENT_FLAG, 255, 7 };
 	DWORD array[words] = { D3DPUSH_ENCODE(D3DPUSH_INLINE_ARRAY, words - 1) | D3DPUSH_NOINCREMENT_FLAG };
 	DWORD const last[] = { D3DPUSH_ENCODE(D3DPUSH_INLINE_ARRAY, 1), 0x3f800000 };
 	DWORD const end[] = { D3DPUSH_ENCODE(D3DPUSH_SET_BEGIN_END, 1), 0 };
 	unsigned long before = port_graphics.vertices;
 	unsigned i;
-	port_push_words(registers, sizeof(registers) / sizeof(registers[0]));
+	float const *position = port_graphics.vertex_registers[0];
+	port_push_words(registers, 4);
+	test_check("xyz alone leaves a four-part vertex open", port_graphics.vertices == before && position[2] == 2);
+	port_push_words(registers + 4, 4);
+	test_check("w ends the first vertex and x starts the next", port_graphics.vertices == before + 1 &&
+		position[3] == 4 && position[0] == 2);
+	port_push_words(registers + 8, 2);
+	test_check("y ends the pair and resets z and w", port_graphics.vertices == before + 2 &&
+		position[1] == 3 && position[2] == 0 && position[3] == 1);
+	port_push_words(registers + 10, 3);
 	test_check("three register methods end three vertices", port_graphics.vertices == before + 3);
 	test_check("packed bytes fill the next register low byte first",
 		port_graphics.vertex_registers[1][0] == 1.0f / 255.0f && port_graphics.vertex_registers[1][1] == 127.0f / 255.0f &&
-		port_graphics.vertex_registers[1][2] == 128.0f / 255.0f && port_graphics.vertex_registers[1][3] == 1.0f);
+		port_graphics.vertex_registers[1][2] == 128.0f / 255.0f && port_graphics.vertex_registers[1][3] == 64.0f / 255.0f);
+	table[0].format = (1 << 4) | PORT_ATTRIBUTE_BYTES;
+	table[1].format = (1 << 4) | PORT_ATTRIBUTE_SHORTS;
+	port_inline_attributes(table);
+	port_push_words(packed, 3);
+	test_check("one byte and one short each take a whole word", port_graphics.vertices == before + 4 &&
+		position[0] == 1 && port_graphics.vertex_registers[1][0] == 7);
+	before = port_graphics.vertices;
 	for (i = 0; i < PORT_VERTEX_REGISTERS; i++)
 		table[i].format = (4 << 4) | PORT_ATTRIBUTE_FLOATS;
 	port_inline_attributes(table);
 	port_push_words(array, words);
-	test_check("one word short of a full vertex", port_graphics.vertices == before + 3);
+	test_check("one word short of a full vertex", port_graphics.vertices == before);
 	port_push_words(last, 2);
-	test_check("the last word completes the vertex", port_graphics.vertices == before + 4 &&
+	test_check("the last word completes the vertex", port_graphics.vertices == before + 1 &&
 		port_graphics.vertex_registers[PORT_VERTEX_REGISTERS - 1][3] == 1.0f);
 	port_push_words(array, words);
 	port_push_words(end, 2);
 	port_push_words(last, 2);
-	test_check("ending the draw discards an incomplete vertex", port_graphics.vertices == before + 4);
+	test_check("ending the draw discards an incomplete vertex", port_graphics.vertices == before + 1);
 	port_push_words(array, words);
-	test_check("a new vertex starts with the first word after the end", port_graphics.vertices == before + 5);
+	test_check("a new vertex starts with the first word after the end", port_graphics.vertices == before + 2);
 	port_attributes = NULL;
 }
 
@@ -118,6 +159,14 @@ static void packed_levels(void)
 	test_check("all three packed levels fit", s.on && s.mip_levels == 3 && s.mips[1].offset == 64 &&
 		s.mips[2].offset == 80 && s.mips[2].size == 4);
 	test_check("the sampler keeps the header format", s.format == D3DFMT_A8R8G8B8);
+	test_check("format 0x0f uses interpolated alpha", port_sampler_kind_of(0x0f) == PORT_TEXEL_DXT5);
+	texture.Format += 1u << 20;
+	texture.Data = PORT_VIDEO_PHYSICAL_END - 168;
+	port_sampler_setup(0, &s, 0);
+	test_check("the second level of an eight by four texture is four by two",
+		s.on && s.mip_levels == 3 && s.mips[1].width == 4 && s.mips[1].height == 2);
+	texture.Format -= 1u << 20;
+	texture.Data = PORT_VIDEO_PHYSICAL_END - 84;
 	port_sampler_setup(0, &s, PORT_IMAGE_CUBE);
 	test_check("a cube read repeats the flat image on all six faces",
 		s.on && s.cube && !s.face_bytes && s.mip_levels == 3);
@@ -296,6 +345,22 @@ static void strip_corners(void)
 	test_check("a nonfinite coordinate at any corner gives depth on w back to ordinary assembly", fallback);
 }
 
+/* The plane cuts both sloping edges halfway. Depth returns to window
+   coordinates after the cut, while fog travels with the new corner. */
+static void clipped_corners(void)
+{
+	struct port_triangle t = { .x = {0, 8, 0}, .y = {0, 0, 8}, .z = {-2, 2, 2}, .w = {1, 1, 1}, .fog = {0, 1, 1} };
+	struct port_triangle pieces[8], between[4];
+	float scale[] = {1, 1, 1, 0}, center[] = {0, 0, 1, 0};
+	port_D3DDevice_SetVertexShaderConstant(-86, scale, 1);
+	port_D3DDevice_SetVertexShaderConstant(-85, center, 1);
+	test_check("a new corner on the depth plane gets half the fog",
+		port_clip_depth_range(&t, 1, pieces, between, 4) == 2 &&
+		pieces[0].x[0] == 4 && pieces[0].z[0] == 0 && pieces[0].fog[0] == 0.5f);
+	t.z[0] = t.z[1] = t.z[2] = 0;
+	test_check("a triangle on the depth plane survives", port_clip_depth_range(&t, 1, pieces, between, 4) == 1);
+}
+
 /* End a counted draw and a skipped one. Read the count and frame independently. */
 static void visibility_results(void)
 {
@@ -354,6 +419,177 @@ static void visibility_indices(void)
 		port_D3DDevice_EndVisibilityTest(last) == S_OK && port_visibility_counted(last, &pixels, NULL) && !pixels);
 }
 
+/* Both slots start with two queries at index zero. A drawn test owns its
+   answer. Skipping keeps the slot's last complete count available, even
+   when it comes from an earlier owner of the same index. */
+enum visibility_step { reply, reuse, flare, water, slot_steps, advance = 2 * slot_steps };
+enum { first_index = 6, visibility_limit = 9 };
+struct visibility_slot
+{
+	unsigned char pending, known, result[3];
+};
+
+struct visibility_state
+{
+	struct visibility_slot slots[2];
+	unsigned char frame;
+};
+struct visibility_path
+{
+	struct visibility_state state;
+	unsigned char length, step[visibility_limit];
+};
+
+/* End a skipped test, a software draw or a test with two queries still out. */
+static unsigned long visibility_end(int index, int step, UINT pixels)
+{
+	port_frame_left_out = step == flare || step == water;
+	port_visibility_clear(1);
+	port_visibility_enable(1);
+	unsigned long serial = port_visibility_serial();
+	D3D__RenderState[D3DRS_STENCILENABLE] = step == water;
+	port_visibility_mark_water();
+	if (step == reply)
+	{
+		port_visibility_query_made(serial);
+		port_visibility_query_made(serial);
+	}
+	else if (step == reuse)
+		port_visibility_software(pixels, 1);
+	port_D3DDevice_EndVisibilityTest(index);
+	port_frame_left_out = 0;
+	return serial;
+}
+
+/* Read all six indices, including those the last step should have left alone. */
+static int visibility_answers(struct visibility_slot const slots[2])
+{
+	for (int s = 0; s < 2; s++)
+		for (int i = 0; i < 3; i++)
+		{
+			int index = first_index + 3 * s + i;
+			int result = slots[s].result[i];
+			int ready = result == reuse || (result == reply && !slots[s].pending);
+			UINT expected = slots[s].known;
+			if (ready)
+				expected = result == reply ? 6 + 2 * s : index + 10;
+			else if (result == water && !expected)
+				expected = 1;
+			UINT fast = ~0u, pixels = ~0u;
+			int counted = port_visibility_counted(index, &fast, NULL);
+			HRESULT read = port_D3DDevice_GetVisibilityTestResult(index, &pixels, NULL);
+			if (counted != ready || (ready && fast != expected) || read != S_OK || pixels != expected)
+			{
+				printf("FAIL boundaries slot %d index %d expected ready %d pixels %u, got %d fast %u regular %u",
+					s, i, ready, expected, counted, fast, pixels);
+				return 0;
+			}
+		}
+	return 1;
+}
+
+/* Start both slots with no known pixels. The game rotates the index each
+   frame and can leave either slot alone. Replies follow their serials. */
+static void visibility_replay(struct visibility_path *p)
+{
+	unsigned long serial[2];
+	struct visibility_state *state = &p->state;
+	state->frame = 0;
+	for (int s = 0; s < 2; s++)
+	{
+		int base = first_index + 3 * s;
+		state->slots[s] = (struct visibility_slot){ 2, 0, { reply, flare, flare } };
+		visibility_end(base + 1, flare, 0);
+		visibility_end(base + 2, flare, 0);
+		visibility_end(base, reuse, 0);
+		serial[s] = visibility_end(base, reply, 0);
+	}
+	for (int j = 0; j < p->length; j++)
+	{
+		if (p->step[j] == advance)
+		{
+			state->frame = (state->frame + 1) % 3;
+			continue;
+		}
+		int s = p->step[j] / slot_steps, step = p->step[j] % slot_steps;
+		struct visibility_slot *slot = &state->slots[s];
+		if (step == reply)
+		{
+			port_visibility_query_read(serial[s], 3 + s);
+			if (!--slot->pending)
+				slot->known = 6 + 2 * s;
+			continue;
+		}
+		int index = first_index + 3 * s + state->frame;
+		visibility_end(index, step, index + 10);
+		slot->result[state->frame] = step;
+		if (step == reuse)
+			slot->known = index + 10;
+	}
+}
+
+/* Two counts of three pixels can arrive before or after the game skips a
+   frame or reuses the index. Search breadth first, clearing both slots for
+   each replay. Skip states with the same outstanding work and answers. */
+static void visibility_orders(void)
+{
+	enum { room = 65536 };
+	char const *const names[] = { "reply A", "reuse A", "skip flare A", "skip water A",
+		"reply B", "reuse B", "skip flare B", "skip water B", "next frame" };
+	static struct visibility_path paths[room];
+	static int seen[2 * room];
+	int count = 1, tried = 0, rotated = 0, interleaved = 0;
+	D3D__RenderState[D3DRS_STENCILFUNC] = D3DCMP_ALWAYS;
+	D3D__RenderState[D3DRS_STENCILPASS] = D3DSTENCILOP_REPLACE;
+	visibility_replay(&paths[0]);
+	if (!visibility_answers(paths[0].state.slots))
+	{
+		printf(" at the start\n");
+		test_failures++;
+		return;
+	}
+	seen[port_hash32(PORT_HASH32, &paths[0].state, sizeof(paths[0].state)) % (2 * room)] = 1;
+	for (int i = 0; i < count; i++)
+		for (int next = 0; next <= advance; next++)
+		{
+			struct visibility_path p = paths[i];
+			if (next < advance && next % slot_steps == reply && !p.state.slots[next / slot_steps].pending)
+				continue;
+			p.step[p.length++] = next;
+			visibility_replay(&p);
+			tried++;
+			struct visibility_slot const *a = &p.state.slots[0], *b = &p.state.slots[1];
+			rotated |= a->result[0] == reuse && a->result[1] == reuse && a->result[2] == reuse && a->known == 6;
+			interleaved |= next == slot_steps + reply && a->pending == 1 && b->known == 8 && b->result[0] == water;
+			if (!visibility_answers(p.state.slots))
+			{
+				for (int j = 0; j < p.length; j++)
+					printf(" -> %s", names[p.step[j]]);
+				printf("\n");
+				test_failures++;
+				return;
+			}
+			if (p.length == visibility_limit)
+				continue;
+			unsigned at = port_hash32(PORT_HASH32, &p.state, sizeof(p.state)) % (2 * room);
+			while (seen[at] && memcmp(&paths[seen[at] - 1].state, &p.state, sizeof(p.state)))
+				at = (at + 1) % (2 * room);
+			if (!seen[at])
+			{
+				if (count == room)
+				{
+					test_check("room for the visibility search", 0);
+					return;
+				}
+				seen[at] = count + 1;
+				paths[count++] = p;
+			}
+		}
+	D3D__RenderState[D3DRS_STENCILENABLE] = 0;
+	printf("PASS boundaries %d visibility orders through %d steps, %d states expanded\n", tried, visibility_limit, count);
+	test_check("only a complete count replaces the slot's last answer, even after reuse", rotated && interleaved);
+}
+
 /* A negative slope can rule out level zero just as a positive one can. */
 static void level_magnitudes(void)
 {
@@ -378,6 +614,28 @@ static void level_magnitudes(void)
 			planes.p[0][0][axis] = planes.p[1][0][axis] = 0.0f;
 		}
 	test_check("flat and cube level bounds use the magnitude on both axes", good);
+}
+
+/* With no plan the band finishes one pixel at a time. Replace the stencil
+   and write just the green byte of a yellow triangle. */
+static void masked_pixel(void)
+{
+	DWORD color = 0x44331122, depth = 0x12345678;
+	struct port_target target = { .bits = (BYTE *)&color, .width = 1, .height = 1, .pitch = 4 };
+	struct port_band_vertex const vertices[] = {
+		{ .x = -1, .y = -1, .color = {1, 1, 0, 1} },
+		{ .x = 4, .color = {1, 1, 0, 1} },
+		{ .y = 4, .color = {1, 1, 0, 1} }
+	};
+	unsigned const corners[][3] = { {0, 1, 2} };
+	struct port_band_triangles triangles = { vertices, corners, 1 };
+	struct port_pixel_state pixel = { .on = 1, .counts = &port_pixel_counts,
+		.depth_bits = (BYTE *)&depth, .depth_width = 1, .depth_height = 1, .depth_pitch = 4,
+		.stencil = 1, .stencil_function = D3DCMP_ALWAYS, .stencil_pass = D3DSTENCILOP_REPLACE,
+		.stencil_reference = 7, .stencil_write_mask = 255 };
+	test_check("a passing pixel changes just green and stencil",
+		port_raster_band(&target, &triangles, 0, 0, 1, 1, 0xff00, &pixel, NULL, 0, 1, NULL) == 1 &&
+		color == 0x4433ff22 && depth == 0x12345607);
 }
 
 /* One depth word of 0x80000000 among nearer ones must keep its block visible,
@@ -425,6 +683,10 @@ static void final_sum(void)
 	float combined[4];
 	unsigned flags;
 	int good = 1;
+	test_check("queued and immediate plans have separate color programs",
+		port_plan_place(&port_plan_pool[0]) == 0 &&
+		port_plan_place(&port_plan_pool[PORT_PLAN_POOL - 1]) == PORT_PLAN_POOL - 1 &&
+		port_plan_place(&plan) == PORT_PLAN_POOL);
 	state.definition.PSFinalCombinerInputsABCD = (DWORD)A << 24 | B << 16 | C << 8 | D;
 	pixel[PORT_REG_V1] = span[PORT_REG_V1][0] = port_vsplat(0.75f);
 	pixel[PORT_REG_R0] = span[PORT_REG_R0][0] = port_vsplat(0.375f);
@@ -478,19 +740,24 @@ static void shader_constants(void)
 
 int main(void)
 {
+	setenv("HALO2_PORT_VISIBILITY_WAIT", "0", 1);
 	setenv("HALO2_PORT_RASTER_THREADS", "2", 1);
 	setenv("HALO2_PORT_RASTER_QUEUE", "check", 1);
 	setenv("HALO2_PORT_PIXEL_LEVELS", "check", 1);
 	push_capacity();
+	shader_constants_set();
 	queued_ranges();
 	push_vertices();
 	dimensions();
 	packed_levels();
 	queued_inputs();
 	strip_corners();
+	clipped_corners();
 	visibility_results();
 	visibility_indices();
+	visibility_orders();
 	level_magnitudes();
+	masked_pixel();
 	depth_blocks();
 	final_sum();
 	shader_constants();

@@ -25,10 +25,11 @@ LEFT = {
 # No reservation call, seek past EOF, write       The host may allow a hole, and writing zeros would change the fallback.
 # OPEN_ALWAYS checks a missing name, a rival      The success code can be stale. An atomic answer would need both
 # creates it, then the open succeeds              ordinary opens and side-file recovery to report creation.
-folder = Path("u/00000001")
+folder = Path("u/00000009")
 target = "auxilary.bin"
 campaign = folder / target
 path = bytes(campaign)
+number = folder.name.encode()
 events, broken, checked = [], {}, {}
 reservations, reserve_errors = [], deque()
 old, a, b = [data + hashlib.sha1(b"port save signature\0\0" + data).digest()
@@ -38,8 +39,11 @@ old, a, b = [data + hashlib.sha1(b"port save signature\0\0" + data).digest()
 @c.CFUNCTYPE(c.c_int, c.c_char_p, c.c_char_p, c.c_char_p, c.c_int, c.c_void_p, c.c_int)
 def host(call, name, to, fd, data, size):
     """Simulate reservations and record disk changes for power_cut. Return negative errno on failure."""
+    global failure, full
     offset = result = 0
     try:
+        if held and name.endswith(b"/profile") and call == b"open":
+            return -errno.EACCES
         if held and b".port-" in name and os.path.exists(name):
             return -errno.EPERM
         if call == b"reserve":
@@ -59,11 +63,16 @@ def host(call, name, to, fd, data, size):
             size = result = os.write(fd, c.string_at(data, size))
         elif call == b"flush":
             if failure:
-                return -failure
+                error = failure
+                if error == errno.ENODEV:
+                    failure = 0
+                return -error
         elif call == b"rename":
             os.rename(name, to)
         else:
             os.unlink(name)
+            if name == b"u/port~saves.room":
+                full = 0
     except OSError as e:
         return -e.errno
     # Model just the campaign's folder, with its own flush order.
@@ -107,7 +116,7 @@ def cuts(disk, order, allowed, rule):
         key = frozenset(left.items())
         if key not in checked:
             restore(left)
-            assert game.listed() == 1, order
+            assert game.listed(number) == 1, order
             checked[key] = campaign.read_bytes() if campaign.exists() else None
             assert all(step(0, i) for i in range(6)) and campaign.read_bytes() == a, order
         if rule == "full":
@@ -160,7 +169,7 @@ def replay(order, space):
     cuts(disk, order, want, "delete" if order.endswith("D") else rule)
     if order == "AAAAA":  # killed after the signature, then power lost during recovery
         restore(live)
-        assert game.listed() == 1 and campaign.read_bytes() == (old if space else a), order
+        assert game.listed(number) == 1 and campaign.read_bytes() == (old if space else a), order
         for event in events.copy():
             disk.take(*event)
             cuts(disk, order + " kill / list / " + event.call, want, "recovery")
@@ -183,10 +192,12 @@ def search(space):
     print("full" if space else "normal", len(seen), "states,", len(checked), "distinct restarts so far")
 
 
-def try_writes(order, refuse):
+def try_writes(order, refuse=False, lost=False):
     """Replay offsets and resizes. On the second pass refuse the last gap.
     The host still accepts ordinary writes, as on a disk with room for just the tail.
+    Also try losing the disk on the first flush to check the copy kept in memory.
     """
+    global failure
     restore({})
     assert game.begin(0, path)
     data = b""
@@ -211,7 +222,9 @@ def try_writes(order, refuse):
         if not gap:
             assert not reservations, (order, reservations)
         data = data[:step].ljust(step, b"\0") + b"x" + data[step + 1:]
-    assert game.finish(0) and campaign.read_bytes() == data, order
+    if lost:
+        failure = errno.ENODEV
+    assert game.finish(0) and not failure and campaign.is_file() and campaign.read_bytes() == data, (order, lost)
     return data, gap
 
 
@@ -220,9 +233,10 @@ def search_writes():
     pending, seen = deque([()]), set()
     while pending:
         order = pending.popleft()
-        data, gap = try_writes(order, False)
+        data, gap = try_writes(order)
+        try_writes(order, lost=True)
         if gap:
-            try_writes(order, True)
+            try_writes(order, refuse=True)
         if data not in seen and len(order) < 6:
             seen.add(data)
             pending.extend(order + (step,) for step in (0, 1, 3, 4, "size", "clear"))
@@ -271,6 +285,7 @@ def campaign_room():
         restore({})
         os.mkdir(name[:1])
         assert game.begin(0, name) and game.resize(size)
+        assert reservations == ([(b"set", size)] if name.startswith(b"n/") else [])
         reservations.clear()
         assert game.piece(0, size - 1, b"x", 1) and game.finish(0) and not reservations
 
@@ -285,6 +300,29 @@ def faults():
             assert not game.piece(0, -1, b"x", 1)
             game.finish(0)
             check("seek", campaign.read_bytes() == old, "A" * count + " seek / close")
+    # A waiting replacement survives a restart. A partial edit keeps the rest of it.
+    restore({target: old, target + ".port-whole": a})
+    assert game.listed(number) == 1 and campaign.read_bytes() == a
+    assert game.begin(0, path) and game.piece(0, 1, b"x", 1) and game.finish(0)
+    assert campaign.read_bytes() == a[:1] + b"x" + a[2:]
+
+    # An older waiting file must not replace today's save during a list or a partial edit.
+    restore({target: old, target + ".port-whole": b})
+    os.utime(campaign, (2, 2))
+    assert game.listed(number) == 1 and campaign.read_bytes() == old
+    assert game.begin(0, path) and game.piece(0, 1, b"x", 1) and game.finish(0)
+    assert campaign.read_bytes() == old[:1] + b"x" + old[2:]
+    assert not (folder / (target + ".port-whole")).exists()
+
+    # The reserve must buy a second file before we risk writing in place.
+    restore({target: old})
+    room = Path("u/port~saves.room")
+    room.touch()
+    full = errno.ENOSPC
+    assert game.begin(0, path) and not room.exists()
+    assert next(folder.glob(target + ".port-new-*")).read_bytes() == old
+    assert game.finish(0)
+    room.unlink(missing_ok=True)
     for i in range(7):
         replay("AAAAAHA" + "B" * i, 0)
     for suffix in (".port-whole", ".port-new-"):
@@ -297,9 +335,9 @@ def faults():
         check("held " + suffix, not game.erase(path) and campaign.exists(), "hold " + suffix + " / delete")
     restore({target: old, target + ".port-new-00000001": a})
     failure = errno.EIO
-    check("flush", game.listed() == 1 and campaign.read_bytes() == old, "list / failed flush")
+    check("flush", game.listed(number) == 1 and campaign.read_bytes() == old, "list / failed flush")
     failure = 0
-    assert game.listed() == 1 and campaign.read_bytes() == a, "list / failed flush / retry"
+    assert game.listed(number) == 1 and campaign.read_bytes() == a, "list / failed flush / retry"
     Path("v").symlink_to("u")  # The warning belongs to the drive the game used.
     for error in (errno.ENOSPC, errno.EDQUOT):
         restore({target: old})
@@ -331,7 +369,14 @@ if __name__ == "__main__":
             (folder / "savename.port").write_bytes(b"P\0")
             (folder / "profile").write_bytes(b"")
             restore({})
-            check("empty", not game.listed(), "empty profile / restart")
+            check("empty", not game.listed(number), "empty profile / restart")
+            held = True  # A known zero length rules out data even if the file cannot be opened.
+            assert game.listed(number) == 0
+            held = False
+            unfinished = folder / "playlist.port-new-00000009"
+            unfinished.write_bytes(b"partial")
+            assert game.listed(number) == 0
+            unfinished.unlink()
             (folder / "profile").write_bytes(old)
             search_writes()
             campaign_room()

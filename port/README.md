@@ -254,7 +254,7 @@ The host is the system running the port. Work down this list in your fork.
 | Start without devices | Supply [memory, threads, clocks and files](runtime/README.md#another-host). Run the runtime tests, then draw the disc error screen on an empty drive. |
 | Show the frame | Linux uses SDL 2. For another display implement [`port_window_backend`](window/window_backend.h). See how [window.c](window/window.c) selects it and how [Android](android/host/window.c) supplies it. Check [how the renderer gets a surface](android/host/surface.c) too. |
 | Read a controller | [input.c](runtime/input.c) starts [evdev](runtime/gamepad_evdev.c) on Linux. For other devices use [host_input.h](runtime/host_input.h) to claim a port, send button and stick changes and take rumble requests. |
-| Play sound | Try `HALO2_PORT_SOUND_OUTPUT=auto` for PulseAudio or ALSA on Linux. For another output supply [`sound_host`](sound/host_output.h) and register it in [output.c](sound/output.c). Keep the [mixer](sound/README.md#how-it-works). |
+| Play sound | Try `HALO2_PORT_SOUND_OUTPUT=auto` for PulseAudio or ALSA on Linux. To use a new output with the [mixer](sound/README.md#how-it-works), put `play` and `finish` in [`sound_host`](sound/host_output.h). In [output.c](sound/output.c), register the host, `open` and the optional `speakers` query in `outputs[]`. |
 | Connect players | For system link, supply sockets, network interfaces and random bytes through [online_host_system.h](online/online_host_system.h). See [the offline answers](online/docs/how_it_works.md#how-the-stand-ins-answer-offline) and [voice](online/voice_sound.h). |
 | Start and stop the game | Choose where settings, saves and reports go. Compare the [Linux start files](link/docs/player_folder.md), the [Android app's calls](android/docs/app_calls.md#the-calls-in-their-order) for loading, pause and stop, and the [Mac loader and bundle](macos/README.md#how-it-works). |
 
@@ -282,7 +282,7 @@ link command. Replace `FILE` with the path of your C file. The other
 | [Map packs](docs/map_packs.md) | how to add your own, and what the log says of them |
 | [When something fails](docs/trouble.md) | what you see and what it is, exit statuses, virus scanners |
 | [The tests](docs/tests.md) | where to find each folder's tests and [which test to run first](#which-port-test-to-run-first) |
-| `python3 port/small_tests.py` | runs small tests outside those suites from the repository root on Linux. Add `runtime` to select paths containing that word. Give the build and run command in a C or C++ test's opening comment. Python tests need a command in the docstring only if they take arguments |
+| `python3 port/small_tests.py` | Runs [small tests](small_tests.py) outside those suites from the repository root on Linux. Add a word like `runtime` to select paths containing it. No match gives exit status 1. Look for `PASS` beside your file and read its results in `build/port/small/<path below port>/test.log`. |
 | [For another game of the same console](docs/another_game.md) | what it needs, and which files know this game |
 | [What only a Windows PC can show](docs/windows_by_hand.md) | what `check-pc.exe` looks at, and [what a person looks at](docs/windows_by_hand.md#what-a-person-looks-at) |
 | [The compiler](compat/docs/compiler.md) | which compiler, each flag and why, what other compilers do |
@@ -379,9 +379,9 @@ Play it and report what you saw in
 - **Keep the matching build intact.** Change `src/` or `include/` only where the game would not run, where a player would
   notice the difference, or where a processor cannot run the original's form. A last digit is no reason, except in what
   moves bodies, vehicles and players.
-- **One line in the game's source for each such place.** It uses a name of `include/base/port_differences.h` or
-  `float_rounding.h`, which is nothing at all, or the plain expression, in the matching build. Longer code of the
-  port's goes into a header of its own under `include/`, inside `#if GAME_BUILD`.
+- **One line in the game's source for each such place.** Use [`include/base/port_differences.h`](../include/base/port_differences.h)
+  or [`include/base/math/float_rounding.h`](../include/base/math/float_rounding.h) to keep the original code in the matching build.
+  Put longer helpers in their own header under `include/`, inside `#if GAME_BUILD`.
 - **The platform layer declares only what the game uses.** Take each name, field and number solely from the game's
   own calls or from the console program's bytes.
 - **Libraries are replaced, not decompiled.** Where the port's own differs, a page here says so.

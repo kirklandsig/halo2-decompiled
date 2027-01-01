@@ -74,6 +74,7 @@ def check_linux(check):
     (p.folder / "drives").mkdir()
     got = p.play(iso, HALO2_PORT_ROOT="", **first.COPIED)
     check("play.sh: a folder drives beside it", first.ran(got, p.folder / "drives" / "d") and not p.root.exists(), got)
+    check_carried(check, image, iso, files)
     # a question in a terminal, with the start file between the program and the player, for the log
     p = Player("linux terminal", image)
     status, seen = p.in_terminal(b"%s\r" % str(whole).encode())
@@ -100,3 +101,23 @@ def check_linux(check):
     check("play.sh: a program that does not start", got[0] in (126, 127) and got[1] == "the check [] [%s]\n" % (p.folder / "halo2-port"), got)
     got = p.play(setting=whole)
     check("play.sh: the same with the setting", got[1] == "the check [%s] [%s]\n" % (whole, p.folder / "halo2-port"), got)
+
+
+def check_carried(check, image, iso, files):
+    """An image's files are copied beside the program. The whole folder is then carried to another place, for a user who has no
+    saves, and plays there at once."""
+    p = Player("linux carried", image)
+
+    def play(data, answers):
+        """A start without a setting for the saves' place, by a user whose data lies in this folder"""
+        return p.play(**p.desktop(answers), HALO2_PORT_ROOT="", LOCALAPPDATA=str(p.base / data), XDG_DATA_HOME=str(p.base / data))
+    got = play("first user", ["0", "0 %s" % iso, "0", "0"])
+    check("play.sh: an image's files beside it", first.ran(got, p.folder / "game files") and
+          first.image_files(p.folder / "game files") == taken(files), got, p.asked())
+    p.folder = p.folder.rename(p.base / "another disk")
+    got = play("second user", [])
+    check("play.sh: and the folder carried to another disk or PC", first.ran(got, p.folder / "game files") and not p.asked(), got, p.asked())
+    (p.folder / "game files" / first.COPY_BEGUN).write_text("an image\n")
+    got = play("third user", [])
+    check("play.sh: a copy that was broken off there", first.ended(got) and "game files are files of a copy that was begun earlier" in p.asked()[0],
+          got, p.asked())

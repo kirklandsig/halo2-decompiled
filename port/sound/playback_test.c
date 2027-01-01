@@ -19,6 +19,9 @@
      -lm -pthread -ldl -o build/playback_test && build/playback_test */
 #include "checks.h"
 #include "stream.c"
+#include "routing.h"
+#include <assert.h>
+#include <math.h>
 #include "../window/window_test_search.h"
 
 ENTRY(DirectSoundCreate, 12);
@@ -296,8 +299,9 @@ static const char *replay(struct path path, unsigned *key)
         if (submitted != returned)
             fault = "the wait for the last packet never ended";
     }
+    test_watch_free(stream);
     IDirectSound_Release(device);
-    if (test_buffer_count() || test_stream_count() || submitted != returned)
+    if (!test_freed() || test_buffer_count() || test_stream_count() || submitted != returned)
         return fault ? fault : "the device kept a voice or a packet";
     return fault;
 }
@@ -326,7 +330,7 @@ static const char *menu(struct path path, unsigned *key)
     IDirectSoundStream_SetHeadroom(stream, 0);
     IDirectSoundStream_SetPitch(stream, 0);
     int16_t pairs[2][4] = {{1, 1, 2, 2}, {3, 3, 4, 4}};
-    DWORD state[2] = {0};
+    DWORD state[2] = {0}, untouched = 123;
     unsigned paused = 0, cursor = 0, left = 0, at = 0, first = 0;
     fault = NULL;
     now = 0;
@@ -351,6 +355,10 @@ static const char *menu(struct path path, unsigned *key)
                     fault = "lost music packet";
                 discontinuity(stream);
                 ++left;
+            } else {
+                XMEDIAPACKET extra = {pairs[0], sizeof(pairs[0]), NULL, &untouched, NULL, NULL};
+                if (submit(stream, &extra, NULL) != E_FAIL || untouched != 123)
+                    fault = "accepted a third music packet";
             }
             break;
         case mix_one: case mix_late: {
@@ -392,7 +400,10 @@ static const char *menu(struct path path, unsigned *key)
                 fault = "wrong music slot returned";
     }
     *key = (((left * 2 + first) * 2 + at) * 2 + paused) * 2 + cursor;
+    test_watch_free(stream->first);
     flush(stream);
+    if (left && !test_freed())
+        fault = "flush kept a music packet";
     IDirectSound_Release(device);
     return fault;
 }
@@ -680,6 +691,7 @@ static int deadline(unsigned ticks, unsigned extra)
     IDirectSound_CreateSoundStream(device, &desc, &stream, NULL);
     IDirectSoundStream_SetEG(stream, &env);
     submit(stream, &p, NULL);
+    test_watch_free(stream->first);
     IDirectSoundStream_FlushEx(stream, 0, DSSTREAMFLUSHEX_ASYNC | DSSTREAMFLUSHEX_ENVELOPE);
     test_at_frame(length - 1);
     DirectSoundDoWork();
@@ -693,12 +705,56 @@ static int deadline(unsigned ticks, unsigned extra)
         c->status != (extra ? (DWORD)E_FAIL : XMEDIAPACKET_STATUS_SUCCESS))
         fault = "wrong status or byte count at release";
     DirectSoundDoWork();
-    if (returned != 1)
-        fault = "missing release callback";
+    if (returned != 1 || !test_freed())
+        fault = "missing callback or packet release";
     IDirectSound_Release(device);
     if (fault)
         printf("%s after submit %u, release %u, wait %u\n", fault, length + extra, ticks, length);
     return fault != NULL;
+}
+
+/* At step 1 and Q = 1 a click of 8 gives successive bands 8 and -4.
+   The driver writes 0xd000 for half level. Signed, that is -12288,
+   so the output adds -3/2 times half the preceding band. */
+static int half_level(void)
+{
+    struct sound_filter filter = {0};
+    DSFILTERDESC cut = {DSFILTER_MODE_PARAMEQ, 1, {0, 0xd000}};
+    struct sound_pair click[3] = {{8, 8}};
+    sound_filter_apply(&filter, &cut, 1, 0, click, 3);
+    if (click[0].left != 8 || click[1].left != -6 || click[2].left != 3) {
+        printf("half level click gave %g %g %g, expected 8 -6 3\n", click[0].left, click[1].left, click[2].left);
+        return 1;
+    }
+    return 0;
+}
+
+/* At step 1 and Q = 0 the low output is the input. The last two
+   inputs therefore give the band, even across a change of gain.
+   Try every order of clicks, gain changes and switching off. */
+static const char *peak_changes(struct path path, unsigned *key)
+{
+    static const DWORD words[] = {0, 0xd000, 0x2000};
+    static const double gains[] = {0, -1.5, 1};
+    struct sound_filter filter = {0};
+    int last = 0, older = 0;
+    *key = 0;
+    for (int i = 0; i < path.length; ++i) {
+        unsigned action = path.steps[i];
+        int off = action == 6;
+        unsigned setting = off ? 0 : action / 2;
+        DSFILTERDESC desc = {off ? DSFILTER_MODE_BYPASS : DSFILTER_MODE_PARAMEQ, 0, {0, words[setting]}};
+        int x = action % 2;
+        struct sound_pair sample = {x, -x};
+        sound_filter_apply(&filter, &desc, 1, 0, &sample, 1);
+        double expected = x + gains[setting] * (last - older);
+        if (sample.left != expected || sample.right != -expected)
+            return "wrong band or gain";
+        older = off ? 0 : last;
+        last = x;
+        *key = off ? 0 : 1 + 4 * setting + 2 * older + last;
+    }
+    return NULL;
 }
 
 /* A change of gain must not discard the band the voice has built up.
@@ -707,21 +763,21 @@ static int deadline(unsigned ticks, unsigned extra)
 static int peaks(void)
 {
     struct sound_filter filter = {0};
-    const int gains[] = {8192, -4096, 0, 32767};
+    const int gains[] = {8192, -12288, 0, 32767};
     double low = 0, band = 0;
     for (unsigned quality = 0; quality <= 7; ++quality) {
         double q = exp2(-(double)quality);
         for (unsigned part = 0; part < 4; ++part) {
             int gain = gains[part];
-            DWORD word = gain < 0 ? 0xc000 - gain : gain;
+            DWORD word = gain & 0xffff;
             DSFILTERDESC desc = {DSFILTER_MODE_PARAMEQ, quality, {0xf000, word}};
             struct sound_pair block[37] = {{8000, -8000}};
             sound_filter_apply(&filter, &desc, 1, 0, block, 37);
             for (unsigned i = 0; i < 37; ++i) {
                 double x = i ? 0 : 8000;
+                double y = x + gain / 8192.0 * q * band;
                 band += .5 * (x - low - q * band);
                 low += .5 * band;
-                double y = x + gain / 8192.0 * q * band;
                 if (fabs(block[i].left - y) > 1e-7 || fabs(block[i].right + y) > 1e-7) {
                     printf("wrong peak at quality %u gain %d frame %u\n", quality, gain, i);
                     return 1;
@@ -733,10 +789,92 @@ static int peaks(void)
     return 0;
 }
 
+/* The low nibble clips the predictor. The high one then subtracts
+   30 using the larger step. Stereo PCM must keep the two sides apart. */
+static void samples(void)
+{
+    BYTE codes[block] = {0xf8, 0x7f, 0, 0, 0xf7};
+    struct sound_format packed = {{WAVE_FORMAT_XBOX_ADPCM, 1, 44100, 689 * block, block, 4, 2}, 64};
+    struct sound_block cache = {0};
+    struct sound_span span = sound_span(&packed, codes, block);
+    int16_t out[3][2];
+    sound_samples(&packed, &span, 0, 3, &cache, out);
+    assert(out[0][0] == 32760 && out[1][0] == 32767 && out[2][0] == 32737);
+    struct sound_format stereo = {{WAVE_FORMAT_PCM, 2, 48000, 192000, 4, 16, 0}};
+    BYTE pair[] = {1, 0, 2, 0};
+    span = sound_span(&stereo, pair, sizeof(pair));
+    sound_sample(&stereo, &span, 0, &cache, out[0]);
+    assert(out[0][0] == 1 && out[0][1] == 2);
+    sound_sample(&stereo, &span, 1, &cache, out[0]);
+    assert(!out[0][0] && !out[0][1]);
+}
+
+/* A click 21 degrees to the right reaches the left ear 7.8 frames
+   later, rounded to eight. Split the block before it gets there. */
+static void direction(void)
+{
+    struct sound_ears ears;
+    struct sound_pair click[sound_block_frames] = {{1, 1}}, out[sound_block_frames];
+    sound_ear_filter(&ears, 7, 1, click, out, 1);
+    assert(!out[0].left && fabs(out[0].right - 0.139433) < 1e-6);
+    sound_ear_filter(&ears, 7, 0, click + 1, out, 8);
+    assert(!out[6].left && fabs(out[7].left - 0.0376814) < 1e-6);
+
+    sound_ear_filter(&ears, -7, 1, click, out, 1);
+    assert(!out[0].right && fabs(out[0].left - 0.139433) < 1e-6);
+}
+
+/* A move takes two half blocks. Turning back midway starts from the
+   gain reached so far. A click on the last frame measures the right
+   ear's first tap without any delay or echo from the preceding block. */
+static const char *turn(struct path path, unsigned *key)
+{
+    enum { half = sound_block_frames / 2 };
+    struct sound_ears ears;
+    struct sound_pair click[half] = {0}, out[half];
+    unsigned side = 0, position = 0;
+    sound_ear_filter(&ears, 0, 1, click, out, 1);
+    click[half - 1].right = 1;
+    for (int i = 0; i < path.length; ++i) {
+        unsigned next = path.steps[i];
+        int moved = sound_ear_filter(&ears, next * 30, 0, click, out, half);
+        if (moved != (next != side))
+            return "wrong movement reported";
+        /* Eight halvings are exact in units of 1/256 of a turn to the side. */
+        position = moved ? (position + next * 256) / 2 : next * 256;
+        double gain = 0.001754 + (0.357039 - 0.001754) * position / 256;
+        if (fabs(out[half - 1].right - gain) > 1e-6)
+            return "jump in the right ear";
+        side = next;
+    }
+    *key = 2 * position + side;
+    return NULL;
+}
+
+/* Only a level envelope in attack mode may change the gain. */
+static void attack(void)
+{
+    start();
+    DSENVELOPEDESC env = {.dwEG = DSEG_AMPLITUDE, .dwAttack = 1, .dwSustain = 255};
+    IDirectSoundStream_SetEG(stream, &env);
+    assert(sound_attack_gain(stream, 0) == 1);
+    env.dwMode = DSEG_MODE_ATTACK;
+    IDirectSoundStream_SetEG(stream, &env);
+    assert(sound_attack_gain(stream, 256) == 0.5);
+    flush(stream);
+    assert(!stream->player.phase && stream->empty_at != sound_device.frame);
+    IDirectSound_Release(device);
+}
+
 int main(void)
 {
+    samples();
+    direction();
+    attack();
+    static const char *const directions[] = {"front", "right"};
+    int failed = search(directions, 2, 8, turn);
     unit = 1;
-    int failed = search(names, halt + 1, 10, replay);
+    failed |= search(names, halt + 1, 10, replay);
     unit = sound_attack_frames;
     failed |= search(names, halt + 1, 8, replay);
     static const char *const actions[] = {"pause", "resume", "rewind", "music", "frame", "late", "halt"};
@@ -752,5 +890,7 @@ int main(void)
         failed |= deadline(9, extra);
         failed |= deadline(23, extra);
     }
-    return failed | peaks() | crowd();
+    static const char *const changes[] = {"flat", "flat-click", "cut", "cut-click", "boost", "boost-click", "off"};
+    failed |= search(changes, 7, 6, peak_changes);
+    return failed | half_level() | peaks() | crowd();
 }

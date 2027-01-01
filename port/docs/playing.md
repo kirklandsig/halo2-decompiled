@@ -22,8 +22,9 @@ The port needs your own copy of the game in one of two forms.
 
 Choose the disc image or `default.xbe` when asked. The game remembers it.
 For an image, choose whether to **play from it**, the usual way, or to **copy its files**, 4 to 5 GB. Copy when the image is on a
-slow disk or on one that you take out. `HALO2_PORT_COPY_IMAGE` in [settings.txt](settings.md#the-players-settings) changes the choice later.
-Once the copy finishes, the game no longer needs the image.
+slow disk or on one that you take out. Then choose the place: the folder `game files` beside the program, which you can carry to
+another disk or PC with the rest, or [your saves' folder](saves.md). `HALO2_PORT_COPY_IMAGE` in
+[settings.txt](settings.md#the-players-settings) changes the first choice later. Once the copy finishes, the game no longer needs the image.
 If you move the image you play from, choose it again. See [how startup finds your copy](../link/first_start.c)
 and [what it checks in an image](../link/disc_copy.c).
 You can also drop the image or the folder on the program. `play.sh` and
@@ -71,7 +72,8 @@ If you built a mod, [update your fork](../../docs/MODDING.md) and rebuild it.
 For a release build, close `halo2-port.exe`, `halo2-settings.exe` and `check-pc.exe`. If you used RecompLauncher, update through it.
 Otherwise double-click `update.cmd` in the game's folder. If Windows says that it cannot verify the publisher, choose "Run" when
 you have the folder from this project's releases page, else "Cancel". The file asks before it fetches the newest build
-from the releases page and puts it in the place of the old one. Your saves, settings and map packs stay.
+from the releases page and puts it in the place of the old one. Your saves, settings, map packs and `game files` stay.
+If you unpack a new version by hand, move `game files` into its folder before you delete the old one.
 When you see `Done`, start the game as before. If an interrupted update left `halo2-port.exe` in the
 backup folder alone, the next start of `update.cmd` puts the old files back without asking.
 The game itself never looks for a newer build.

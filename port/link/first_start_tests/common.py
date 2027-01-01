@@ -35,6 +35,7 @@ START_WITH_COPY = "Put the name of your disc image or game folder after the star
 SOURCES = ("link/first_start.c", "link/ask_player.c", "link/disc_copy.c", "link/map_file.c", "link/data_folder.c", "link/data_looks.c",
            "link/data_maps.c", "link/data_fonts.c", "link/data_given_up.c", "runtime/disc_image.c", "runtime/disc_files.c")
 
+COPY_BEGUN = "copy-begun.txt"       # beside an image's files until they are all there
 COPIED_FROM = "copied-from.txt"     # beside an image's files, once they are all there: which image they are from
 COPIED = {"HALO2_PORT_COPY_IMAGE": "1"}     # a start that copies an image's files and does not play from the image
 

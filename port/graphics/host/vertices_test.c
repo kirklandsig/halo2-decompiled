@@ -62,13 +62,14 @@ static int names(unsigned round, int plant)
 	port_stream_order = order;
 	port_stream_different = different;
 	port_graphics.index_base = test_next() & 65535;
-	/* Round 0 uses every index, then repeats the first eight. Round 1 wraps the stamp. */
+	/* Round 0 uses every index, then repeats four at each end. Round 1 wraps the stamp. */
 	if (!round)
 		port_stream_named_draw = PORT_STREAM_INDICES - 2;
 	generation++;
 	for (unsigned i = 0; i < count; i++)
 	{
-		WORD const index = round ? (WORD)(test_next() % POOL * POOL_STEP) : (WORD)i;
+		WORD const index = round ? (WORD)(test_next() % POOL * POOL_STEP) :
+			(WORD)(i < PORT_STREAM_INDICES ? i : i - 4);
 		input[i] = index;
 		if (seen[index] != generation)
 		{
