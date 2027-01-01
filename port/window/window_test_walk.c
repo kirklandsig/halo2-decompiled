@@ -739,8 +739,10 @@ void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *befo
 {
 	before_read = before;
 }
+static unsigned interrupts;
 void PORT_HOST_CALL port_host_interrupt(void)
 {
+	interrupts++;
 }
 int PORT_HOST_CALL port_host_fault_stack(void)
 {

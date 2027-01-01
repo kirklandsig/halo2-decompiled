@@ -58,7 +58,7 @@ static int tail_sample(const int16_t *s, unsigned count, unsigned index)
 }
 
 /* Expected value of an 8 kHz mono voice at output frame FRAME.
-   Interpolate as sound_mix_span does, hold the last sample to its end,
+   Interpolate in a straight line, hold the last sample to its end,
    then fade the last 10 ms backwards. A silent ending gives a silent fade. */
 static double expected(const int16_t *s, unsigned count, unsigned frame)
 {
@@ -727,7 +727,7 @@ static int16_t quantized(double value)
     return (int16_t)lrint(value);
 }
 
-/* The whole device on the test clock: a game buffer of 8 kHz one-channel
+/* The whole device on the test clock: a game buffer of 48 kHz one-channel
    samples on bin 1 and the talker with the same samples on bin 0, started
    at the same moment between two of the mixer's updates. */
 static void device(const char *capture)
@@ -739,7 +739,12 @@ static void device(const char *capture)
     test_clock(0);
     LPDIRECTSOUND sound = NULL;
     check("device_created", DirectSoundCreate(NULL, &sound, NULL) == S_OK && sound, NULL);
-    WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, sound_voice_rate, 2 * sound_voice_rate, 2, 16, 0};
+    /* A talker uses straight lines. Give the game buffer those exact
+       samples at the output rate so both sides still check every frame. */
+    static int16_t reference[lead_frames];
+    for (unsigned i = 0; i < lead_frames; ++i)
+        reference[i] = quantized(expected(samples, lead_samples, i));
+    WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, sound_output_rate, 2 * sound_output_rate, 2, 16, 0};
     DSMIXBINVOLUMEPAIR to_right = {1, 0};
     DSMIXBINS right_only = {1, &to_right};
     DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), 0, 0, &format, &right_only, 0};
@@ -749,7 +754,7 @@ static void device(const char *capture)
     if (!sound || !buffer)
         return;
     IDirectSoundBuffer_SetHeadroom(buffer, 0);
-    IDirectSoundBuffer_SetBufferData(buffer, samples, sizeof(samples));
+    IDirectSoundBuffer_SetBufferData(buffer, reference, sizeof(reference));
     route(0, 1, &front_left, NULL);
     sound_voice_enable(0, 1);
     test_advance(before_play_ms);

@@ -12,11 +12,19 @@
 #include "graphics_cores.h"
 #include "graphics_target.h"
 
+/* Finish even the commands the game wrote without calling EndPush.
+   A lock can immediately overwrite memory those commands read. */
+static void port_calls_sync(void)
+{
+	port_calls_finish();
+	port_push_catch_up();
+}
+
 #define PORT_CALL_AFTER(type, name, symbol, parameters, arguments) \
 	PORT_CALL_NAMED(name, symbol); \
 	type WINAPI port_game_##name parameters \
 	{ \
-		port_calls_finish(); \
+		port_calls_sync(); \
 		return port_##name arguments; \
 	}
 
@@ -82,7 +90,7 @@ PORT_CALL_NAMED(D3DDevice_SetBackBufferScale, "_D3DDevice_SetBackBufferScale@8")
 void WINAPI port_game_D3DDevice_SetBackBufferScale(float x, float y)
 {
 	if (x != 1.0f || y != 1.0f)
-		port_calls_finish();
+		port_calls_sync();
 	port_D3DDevice_SetBackBufferScale(x, y);
 }
 PORT_CALL_AFTER(void, D3DDevice_SetGammaRamp, "_D3DDevice_SetGammaRamp@8", (DWORD flags, D3DGAMMARAMP const *ramp),
@@ -95,7 +103,7 @@ void __stdcall port_game_BlockOnResource(struct D3DResource *resource)
 	__asm__("?BlockOnResource@D3D@@Y" PORT_CC("G") "XPAUD3DResource@@@Z");
 void __stdcall port_game_BlockOnResource(struct D3DResource *resource)
 {
-	port_calls_finish();
+	port_calls_sync();
 	port_BlockOnResource(resource);
 }
 
@@ -105,14 +113,14 @@ void __stdcall port_game_FindSurfaceWithinTexture(struct D3DPixelContainer *cont
 void __stdcall port_game_FindSurfaceWithinTexture(struct D3DPixelContainer *container, DWORD face, UINT level,
 	PORT_ADDRESS(BYTE *) *bits, DWORD *pitch, DWORD *width, DWORD *height, DWORD *slice)
 {
-	port_calls_finish();
+	port_calls_sync();
 	port_FindSurfaceWithinTexture(container, face, level, bits, pitch, width, height, slice);
 }
 
 /* Drain the queue and keep calls on the game thread until a clear opens it again. */
 static void port_calls_close(void)
 {
-	port_calls_finish();
+	port_calls_sync();
 	port_calls_open = 0;
 }
 
@@ -177,6 +185,6 @@ PORT_CALL_NAMED(D3DSurface_GetDesc, "_D3DSurface_GetDesc@8");
 void WINAPI port_game_D3DSurface_GetDesc(struct D3DSurface *surface, D3DSURFACE_DESC *description)
 {
 	if (!port_calls_open)
-		port_calls_finish();
+		port_calls_sync();
 	port_D3DSurface_GetDesc(surface, description);
 }

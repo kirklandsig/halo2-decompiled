@@ -131,13 +131,29 @@ static void port_library_place_back(void)
 static struct
 {
 	int displays; /* how many there were as full screen began */
+	int original, gone; /* the index of the display it began on (-1: not known), and whether that one went away */
 	int wanted;   /* the window is to be shown again after a short wait */
 	double at;
-} port_library_anew;
+} port_library_anew = {.original = -1};
+
+/* A different monitor can take the old one's place in the count. The displays
+   behind one that goes away move up by one. */
+void port_library_disconnected(unsigned display)
+{
+	if (port_library_anew.original < 0 || port_library_anew.gone)
+		return;
+	if (display == (unsigned)port_library_anew.original)
+		port_library_anew.gone = 1;
+	else if (display < (unsigned)port_library_anew.original)
+		port_library_anew.original--;
+}
 
 static void port_library_show_anew(void)
 {
 	if (!port_library_anew.wanted || port_window_clock() < port_library_anew.at)
+		return;
+	/* The player may have minimized the window during the wait. */
+	if (port_library.window_flags(port_library_window) & (PORT_LIBRARY_MINIMIZED | PORT_LIBRARY_HIDDEN))
 		return;
 	port_library_anew.wanted = 0;
 	port_library.hide_window(port_library_window);
@@ -191,9 +207,16 @@ int port_library_fullscreen(int on)
 	if (done && port_library.displays && port_library.hide_window && port_library.show_window)
 	{
 		if (on)
+		{
 			port_library_anew.displays = port_library.displays();
-		port_library_anew.wanted = !on && port_library_on_wayland() && port_library.displays() < port_library_anew.displays;
+			port_library_anew.original = port_library.window_display ? port_library.window_display(port_library_window) : -1;
+			port_library_anew.gone = 0;
+		}
+		port_library_anew.wanted = !on && port_library_on_wayland() &&
+			(port_library_anew.gone || port_library.displays() < port_library_anew.displays);
 		port_library_anew.at = port_window_clock() + PORT_LIBRARY_BACK_FROM;
+		if (!on)
+			port_library_anew.original = -1;
 	}
 	return done;
 }
@@ -219,7 +242,6 @@ int port_library_is_full(void)
    The next batch stops this collection. The saved blocks stay in memory,
    a few hundred bytes per display. Once the list is full, each new block
    replaces and frees the oldest one. */
-#define PORT_LIBRARY_DISPLAY_GONE 3       /* SDL_DISPLAYEVENT_DISCONNECTED */
 #define PORT_LIBRARY_BLOCKS 256
 static struct
 {
@@ -253,7 +275,7 @@ static void port_library_keep_or_give_back(void *block)
 static int port_library_display_went(void *data, union port_library_event *event)
 {
 	(void)data;
-	if (event->kind == PORT_LIBRARY_DISPLAY_EVENT && event->window.what == PORT_LIBRARY_DISPLAY_GONE)
+	if (event->kind == PORT_LIBRARY_DISPLAY_EVENT && event->display.what == PORT_LIBRARY_DISPLAY_GONE)
 	{
 		port_library_gone.thread = pthread_self();
 		__atomic_store_n(&port_library_gone.holding, 1, __ATOMIC_RELEASE);

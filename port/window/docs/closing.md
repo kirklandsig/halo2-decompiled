@@ -1,7 +1,8 @@
 # When the game is closed, and when it closes itself
 
-Close the game's window once and wait. On Windows leave the text window
-open: closing it ends the game at once.
+Close the game's window once and wait. The title says what the game is
+still doing. On Windows leave the text window open: closing it ends the
+game at once.
 Here is when the game saves a checkpoint, when it tells other players
 it is leaving, and what it does if it runs short of memory addresses.
 
@@ -49,7 +50,8 @@ For a player's close, the wait for the level or session to end starts
 when a frame handles the first close. The waits for a level, the menus
 or a session count at most one second between frames. A PC that sleeps for an hour cannot use up the wait
 in its sleep. The time between two close requests uses the clock
-directly.
+directly. A minimized window still takes the game's frames for these
+checks even when it has no picture to draw.
 
 When the wait is over, `port_window_end` hides the window, frees the
 pointer and leaves the keyboard's gamepad plugged in with nothing held.

@@ -53,3 +53,9 @@ void port_code_folder(void)
 		return;
 	port_code_settings(folder, most);
 }
+
+/* Ask the disk for errors before replacing the previous cache. */
+static int port_code_sync(FILE *file)
+{
+	return fsync(fileno(file)) == 0 || errno == EINVAL || errno == EBADF || errno == ENOSYS;
+}

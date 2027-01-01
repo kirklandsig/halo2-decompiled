@@ -706,7 +706,8 @@ static int port_window_frame(const struct port_window_frame *frame)
 	/* the window's size changed in these events (the player, or the full-screen key), or a
 	   part of it was uncovered: the same frame again, so the window does not wait for the
 	   next one */
-	again = port_window_changed() && shown && !closed;
+	/* A restore or a device reset can make the first attempt possible only now. */
+	again = port_window_changed() && !closed;
 	if (again)
 	{
 		shown = port_window_show_frame(frame, &picture);

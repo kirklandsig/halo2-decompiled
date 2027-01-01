@@ -86,6 +86,7 @@ static struct
 	   press on the window's frame made it active, and hold_waits: the hold that was
 	   asked for waits for the end of that press or of the system's loop */
 	int hidden, frame_press, hold_waits;
+	int capturing; /* the latest request, including any made during the wait for Wine */
 	uint32_t hold_seen;
 	/* under Wine: a change to full screen or back is under way, or the desktop still has PORT_SYSTEM_CHANGE_MS for
 	   it. A hold waits for that too. CHANGED_AT: when the change ended, 0 while it goes on */
@@ -448,6 +449,7 @@ int port_system_hold(int on)
 	/* Return 1 even when capture must wait for a frame press, a Windows loop
 	   or a change of the window under Wine to end. Clipping the pointer during
 	   a drag would move the window. */
+	port_system_input.capturing = on;
 	port_system_input.hold_waits = on && (port_system_input.frame_press || port_system_input.looping ||
 		port_system_input.changing);
 	if (port_system_input.hold_waits)
@@ -460,6 +462,16 @@ int port_system_hold(int on)
 			/* the X server under Wine locks the pointer in its place only if it is hidden once it has been confined */
 			if (port_system.wine_version)
 				port_system_wait(PORT_SYSTEM_CLIP_MS);
+			/* Sent messages in the wait can release the mouse or finish another capture. */
+			if (!port_system_input.capturing || port_system_input.hidden)
+				return 1;
+			/* They can also begin what the pointer must be free for. */
+			if (port_system_input.frame_press || port_system_input.looping || port_system_input.changing)
+			{
+				port_system.clip(NULL);
+				port_system_input.hold_waits = 1;
+				return 1;
+			}
 			port_system.show_cursor(0);
 		}
 		port_system_input.hidden = 1;

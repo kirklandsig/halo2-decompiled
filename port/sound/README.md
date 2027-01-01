@@ -70,7 +70,7 @@ but the tests'. `waits_game.cpp` is built like the game's own code so it can cal
 
 ## What is surprising here
 
-- **A mix that is too loud is cut flat.** You may hear a rasp where several explosions come together.
+- **A mix that is too loud is cut flat.** Several explosions together can rasp.
   [What is known](docs/mixing.md#what-the-port-knows-and-what-it-chose) explains why the port does this.
 - **[The clock thread](docs/output.md#the-devices-clock)** can keep music playing while the graphics driver makes a shader.
 - **A change of the PC's speakers counts from the next start on.** The game asks for them once.
@@ -135,8 +135,8 @@ The device's settings begin with `HALO2_PORT_SOUND_` and are in [Settings](../do
 ## Not done
 
 - We compared the port with the [console library in an emulator](docs/mixing.md#what-the-port-knows-and-what-it-chose)
-  to check when music starts, the radio equalizers' bandwidth, the units of voice headroom,
-  early reflections and the sound at each ear.
+  to check when music starts, the radio equalizers' bandwidth, the units of voice headroom
+  and early reflections.
   We have no recording from a real console. The opening scene would help check clipping, the lowest tones
   and the [late echo](docs/mixing.md#rooms). Radio speech would help check [how much to distort it](docs/mixing.md#speech-by-radio).
 - The outputs were tried with a real sound server and made-up speakers, six too, and the Windows output through Wine. No

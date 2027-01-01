@@ -105,6 +105,7 @@ static void restart_voice(LPDIRECTSOUNDSTREAM s)
     /* A refill on the frame of a flush starts a new sound even if a
        packet ended on that frame. Only play_packets marks a continuation. */
     s->empty_at = UINT64_MAX;
+    memset(s->player.past, 0, sizeof(s->player.past));
     s->player.phase = 0;
     s->age = s->envelope_start = s->lfo_start[0] = s->lfo_start[1] = 0;
     s->source_tail = 0;
@@ -175,6 +176,13 @@ static unsigned play_packets(LPDIRECTSOUNDSTREAM s, struct sound_pair *samples, 
         struct sound_packet *p = s->first;
         uint64_t end = p->samples.frames * frame_unit;
         if (s->player.phase >= end) {
+            /* Save the three preceding samples before the game can
+               reuse these bytes, even when a fast step skipped them. */
+            unsigned n = p->samples.frames < 3 ? (unsigned)p->samples.frames : 3;
+            if (n) {
+                memmove(s->player.past, s->player.past + n, (3 - n) * sizeof(*s->player.past));
+                sound_samples(&s->format, &p->samples, p->samples.frames - n, n, &s->player.block, s->player.past + 3 - n);
+            }
             s->player.phase -= end;
             finish_first(s, XMEDIAPACKET_STATUS_SUCCESS, p->samples.bytes);
             s->player.block.data = NULL;
@@ -365,9 +373,10 @@ static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACK
         *PORT_LOAD(DWORD *, in->pdwCompletedSize) = 0;
     if (PORT_LOAD(DWORD *, in->pdwStatus))
         __atomic_store_n(PORT_LOAD(DWORD *, in->pdwStatus), XMEDIAPACKET_STATUS_PENDING, __ATOMIC_RELEASE);
-    if (s->last)
+    if (s->last) {
+        s->last->samples.following = &p->samples;
         s->last->next = p;
-    else {
+    } else {
         /* At the very frame where the last packet ended this one goes on from it, with the part of a frame
            that was left over. Later than that it is a new start. */
         if (s->empty_at != sound_device.frame) {
@@ -473,7 +482,7 @@ HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREA
     }
     s->pitch = sound_format_pitch(&s->format);
     s->player.step = sound_rate(s->pitch);
-    s->amplitude = 1;
+    s->previous_amplitude = s->amplitude = 1;
     s->callback = PORT_LOAD(port_dsstream_callback, desc->lpfnCallback);
     s->context = PORT_LOAD(LPVOID, desc->lpvContext);
     s->flags = desc->dwFlags;
@@ -510,8 +519,9 @@ void WINAPI IDirectSoundStream_Pause(LPDIRECTSOUNDSTREAM s, DWORD pause)
    when the queue empties or the fall ends, whichever comes first.
    Any packets left at the end of the fall come back as failed. With
    no fall, the next mix returns them. The game's work call delivers
-   pending callbacks. The release uses the same time step as the attack
-   in modulation.c (sound_stream_set_envelope). */
+   pending callbacks. A release of R units holds the initial level
+   in chip frame zero. The gain glides in each following frame until
+   the flush cuts the sound at 15 R (sound_stream_set_envelope, modulation.c). */
 ENTRY(IDirectSoundStream_FlushEx, 16);
 void WINAPI IDirectSoundStream_FlushEx(LPDIRECTSOUNDSTREAM s, __int64 time, DWORD flags)
 {
@@ -520,7 +530,7 @@ void WINAPI IDirectSoundStream_FlushEx(LPDIRECTSOUNDSTREAM s, __int64 time, DWOR
     if (s->first && !s->flushing) {
         uint64_t ticks = flags & DSSTREAMFLUSHEX_ENVELOPE ? s->envelope.dwRelease : 0;
         s->release_gain = sound_attack_gain(s, s->age);
-        s->release_frames = ticks * sound_envelope_frames;
+        s->release_frames = ticks * sound_release_frames;
         s->flush_at = sound_device.frame + s->release_frames;
         s->flushing = 1;
         if (!ticks)

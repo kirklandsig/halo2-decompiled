@@ -296,6 +296,7 @@ void WINAPI port_D3DDevice_SetVertexShaderInputDirect(D3DVERTEXATTRIBUTEFORMAT *
 PORT_GFX_CALL(D3DDevice_SetStipple);
 void WINAPI port_D3DDevice_SetStipple(DWORD *pattern)
 {
+	port_push_run(); /* a draw that the game has written already keeps its pattern */
 	port_graphics.stipple = pattern;
 }
 

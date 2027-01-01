@@ -229,7 +229,7 @@ gets the whole band, and a receiver keeps what it plays of it.
 - The campaign's pause screen requests a 0.25 s fade for streams that allow a pause.
   On resume the game requests a 0.1 s rise. [`sound_stream_set_envelope`](../../../src/sound/sound_stream_codecs.cpp)
   rounds both down to whole [envelope steps](mixing.md#filters-oscillators-and-envelopes).
-  The fade takes 23 steps (about 245 ms) and the rise takes 9 (96 ms).
+  The fade takes 23 steps (230 ms) and the rise takes 9 (96 ms).
   A sound's class can let it play through a pause.
 - [`sound_voice_restart_stream`](../../../src/sound/sound_playback.cpp) works out
   the byte in the current chunk at which a sound goes on. ADPCM starts a little

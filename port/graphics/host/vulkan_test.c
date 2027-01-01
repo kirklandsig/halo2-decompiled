@@ -10,7 +10,8 @@
    backend so the tests can supply driver calls and inspect its private state.
    Every function marked PORT_VKAPI stands in for a driver call. main calls the
    tests and makes a few checks itself. With the word orders behind it
-   the built program runs the order search alone. */
+   the built program runs the order search alone. The word cache selects
+   the search of saved files and workers in cache_order_test.h. */
 #define PORT_VK_CLOCK test_vk_clock
 /* Build the backend as a phone's. With no setting and no subgroup size it then shades the lighter way
    (../docs/shaders.md), which test_device_setup expects. */
@@ -1431,7 +1432,7 @@ static void test_code_of_a_hung_card(void)
 	vkGetPipelineCacheData = test_code_data;
 	port_vk_device = (VkDevice)TEST_CODE_DEVICE;
 	port_vk_code = TEST_CODE_CACHE;
-	port_vk_code_write();
+	port_vk_code_write(port_vk_device, port_vk_code);
 	test_check("both questions for the driver's code name the card that hung, though it was given up between them",
 		calls_for_hung_card == 2);
 }
@@ -1706,9 +1707,12 @@ static void test_open_records(void)
 }
 
 #include "vulkan_order_test.h"
+#include "cache_order_test.h"
 
 int main(int argc, char **argv)
 {
+	if (argc == 2 && !strcmp(argv[1], "cache"))
+		return test_cache_orders();
 	orders = argc == 2 && !strcmp(argv[1], "orders");
 	if (orders)
 		return test_orders();

@@ -130,16 +130,16 @@ static inline __attribute__((always_inline)) int port_pixel_groups_used(struct p
    bit is 0 is not drawn: it is out before the depth and stencil tests, so
    it writes nothing and counts for nothing.
 
-   Which bit is whose: a pixel of the target at COLUMN and ROW has the word
-   ROW modulo 32 and in it bit 31 - COLUMN modulo 32, whatever triangle or
-   draw it is in (docs/picture_rules.md says how that is known). The
-   words are kept here turned round, so a column's bit is its number.
+   Which bit is whose: with COLUMN and ROW a pixel's place in the target
+   modulo 32, it has the word 31 - ROW and in it the bit COLUMN ^ 7,
+   whatever triangle or draw it is in (docs/picture_rules.md says how that
+   is known). The rows are kept here from the top, and a column's bit is its number.
 
    A draw's pattern is read when the device draws or queues it, and only
    one with a hole goes further; the thread that draws a band holds it the
    way it holds the fog's color. The pattern is applied to every triangle
-   the stage gets, those made from points and lines too (whether the
-   hardware does that is not known). */
+   the stage gets, those made from points and lines too. The console draws
+   points and lines whole. */
 static __thread DWORD const *port_raster_holes_held;   /* the rows of the draw this thread draws, or none */
 
 void port_raster_holes_hold(struct port_raster_holes const *holes)

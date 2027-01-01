@@ -136,8 +136,8 @@ static void flush_at_once(queue *q)
     CHECK(stream.Flush, q->log.count == 4 && stream_status(s) == DSSTREAMSTATUS_READY);
 }
 
-/* A flush with the envelope plays the release first: 3 steps of 512 frames,
-   which are 32 ms. */
+/* A flush with the envelope plays the release first: 3 units of 15 chip
+   frames, which are 30 ms. */
 static void flush_with_release(queue *q)
 {
     LPDIRECTSOUNDSTREAM s = q->stream;
@@ -152,10 +152,10 @@ static void flush_with_release(queue *q)
     s->Process(&q->packet, NULL);
     IDirectSoundStream_FlushEx(s, 0, DSSTREAMFLUSHEX_ASYNC | DSSTREAMFLUSHEX_ENVELOPE);
     CHECK(IDirectSoundStream_FlushEx, state[0] == XMEDIAPACKET_STATUS_PENDING && q->log.count == 4);
-    work_after(31);
+    work_after(29);
     CHECK(IDirectSoundStream_FlushEx, !(stream_status(s) & DSSTREAMSTATUS_READY) && q->log.count == 4);
     work_after(1);
-    CHECK(IDirectSoundStream_FlushEx, q->log.count == 5 && done[0] == 128 && (LONG)state[0] < 0 &&
+    CHECK(IDirectSoundStream_FlushEx, q->log.count == 5 && done[0] == 120 && (LONG)state[0] < 0 &&
           state[0] != XMEDIAPACKET_STATUS_PENDING && stream_status(s) == DSSTREAMSTATUS_READY);
 }
 

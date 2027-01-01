@@ -496,11 +496,12 @@ static int port_vk_pipeline_open(struct port_vk_shape_record const *record)
 {
 	struct port_vk_shape_record open = *record;
 	struct port_vulkan_pipeline_key key = record->pipeline;
-	int i, state;
+	int i, state, had_shader;
 	if (!(port_vk_level_now.levels || port_vk_own_done) || !port_vk_open_shape(&open.shape))
 		return -1;
 	key.shader = port_vk_shader_find(&open.shape, port_vk_key_hash(&open.shape, sizeof(open.shape)));
-	i = key.shader < 0 ? -1 : port_vk_pipeline_find(&key, port_vk_key_hash(&key, sizeof(key)));
+	had_shader = key.shader >= 0;
+	i = had_shader ? port_vk_pipeline_find(&key, port_vk_key_hash(&key, sizeof(key))) : -1;
 	if (i >= 0)
 		return port_vk_pipeline_table[i].made ? i : -1;
 	state = port_vk_shapes_state(port_vk_shapes_find(&open));
@@ -515,7 +516,14 @@ static int port_vk_pipeline_open(struct port_vk_shape_record const *record)
 	port_vk_pipeline_table[i].made = port_vk_shapes_take(&open, &port_vk_pipeline_table[i].pipeline);
 	if (!port_vk_pipeline_table[i].made)
 	{
-		/* The worker failed to make the pipeline. The entry stays and records the failure. */
+		/* On a wait timeout, the worker still owns the shape. Drop the unused entry
+		   so a later draw can claim it and a direct draw does not see a refusal. */
+		if (port_vk_shapes_state(port_vk_shapes_find(&open)) != PORT_VK_SHAPE_GONE)
+		{
+			port_vk_pipeline_remove(i);
+			if (!had_shader && !port_vk_shaders[key.shader].pipelines)
+				port_vk_shader_destroy(key.shader);
+		}
 		return -1;
 	}
 	port_vk_shaders[key.shader].pipelines++;

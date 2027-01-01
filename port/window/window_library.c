@@ -461,7 +461,9 @@ static void port_library_window_event(int what, uint32_t time, double now)
 		break;
 	case PORT_LIBRARY_PUT_AWAY:
 	case PORT_LIBRARY_RESTORED:
-		port_library_let_rest(what == PORT_LIBRARY_PUT_AWAY);
+		if (what == PORT_LIBRARY_RESTORED)
+			port_window_on_resize();
+		port_library_let_rest(what == PORT_LIBRARY_PUT_AWAY || (port_library_on_wayland() && !port_library_has_focus()));
 		break;
 	case PORT_LIBRARY_CLOSE:
 		port_window_on_close();
@@ -502,6 +504,8 @@ static void port_library_event_came(const union port_library_event *event, doubl
 		port_library_window_event(event->window.what, event->window.time, now);
 		break;
 	case PORT_LIBRARY_DISPLAY_EVENT:
+		if (event->display.what == PORT_LIBRARY_DISPLAY_GONE && port_library_is_full())
+			port_library_disconnected(event->display.index);
 		port_library_pointer_displaced(now);
 		break;
 	case PORT_LIBRARY_KEY_DOWN:

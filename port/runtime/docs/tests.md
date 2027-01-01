@@ -44,6 +44,40 @@ The test lists the profile, checks the recovered campaign and tries another save
 Any new failure or change to those orders fails the test, including a failure that goes away.
 See [what can survive an interruption](saves.md#how-the-port-protects-a-save).
 
+## Interrupting a map copy
+
+On 64-bit Linux, `python3 -B port/runtime/map_copies_order_test.py` builds the game's copy requests,
+slot choice, copy worker and loading loop with the runtime's file calls. The test gives the worker two
+small pieces per background copy. The file operations finish one at a time. [The search](../map_copies_test_search.h)
+can stop the worker after a transfer, before it checks the count.
+
+The search starts with campaign levels A and B and pack map X on disk. C needs a campaign slot.
+X and Y have the same file name in different packs and share one slot. The search tries shorter orders first and
+skips states it has seen. Lowercase letters request copies ahead of time. Capitals load levels or return to the menu (`M`).
+A dot advances the copy, a dash stops it and `|` restarts the program. `R`, `W` and `D` fail a read, write
+or flush. `F` fills the disk. For example, `c....A` asks for C, reads its header, clears the slot, flushes it,
+copies a piece and then loads A.
+
+[Startup](files.md#the-copies-of-the-maps) reads only headers. When both can be read and differ outside
+the path and copy time, the old copy must give way to a fresh one. A partial copy must never count as
+complete, even after a restart. The worker must leave the player's files and the level in play alone.
+The player's level gets the disk first. A single error costs a retry and the wait must end.
+
+The test compares the shortest orders it finds with `left` in [the search](../map_copies_test_search.h).
+It prints the shortest order for a new failure. A changed order or a failure that goes away also fails the test.
+
+| Shortest order | What remains and why |
+| --- | --- |
+| Change the body of A or X, restart | The old copy stays if the header, length and checksum still match. Comparing every byte could read 3 GB at each start. |
+| Change the last byte of a long X, restart | The stored checksum is unchanged and the port does not read that far. |
+| Remove X, restart | The copy stays off the player's list. Loading Y overwrites it. |
+| Replace X, restart with one failed read of the copy or source header | The old copy stays if a read fails just when the player has changed the map. |
+| Replace X, block clearing and removal at restart, release the slot, load X | The game trusts the saved path without checking again. |
+| `c..\|` | The cleared slot keeps its space so the game can keep later slots. |
+| Shorten X's copy, restart | The short file still takes space, but the length check keeps it out of use. |
+| Shorten C by two equal words, load C | The game's checksum still matches, so it accepts a short source. |
+| Load C with persistent read errors, repair the disk, load C | After three failures the game refuses C until it forgets the record. The test also tries writes, flushes and a full disk, then checks that a restart allows C again. |
+
 ## Testing a setting
 
 After [adding a setting](../README.md#adding-a-player-setting), add a `Case` to `cases()` in

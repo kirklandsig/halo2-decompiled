@@ -165,7 +165,7 @@ static uint32_t port_shader_depth_word(struct port_fragment *f)
 }
 
 /* Discard pixels whose bit in the repeating 32 by 32 stipple pattern is zero.
-   port_stipple_rows reverses each row's bits so bit 0 is column 0.
+   port_stipple_rows puts the top row first and column 0 at bit 0.
    Discarded pixels write nothing and do not count toward visibility.
    Return the label of the block where the remaining pixels continue. */
 uint32_t port_shader_stipple(struct port_fragment *f, uint32_t frag_coord)

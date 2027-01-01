@@ -63,9 +63,9 @@ void port_present_complete(void);
 
 /* ---- the game's calls (graphics_calls.c) ---- */
 
-/* A nonzero value lets the game queue calls for this picture.
-   The first clear is done, Vulkan is on, push recording is off
-   and the second thread is ready. */
+/* A nonzero value means the first clear opened this picture to queuing.
+   Vulkan was on, push recording was off, no film was on screen
+   and the second thread was ready. */
 extern int port_calls_open;
 /* graphics_test_calls.h declares two more, as the tests use them too. port_calls_away is nonzero while the
    device is the second thread's. port_calls_finish waits until every queued call has run and gives the

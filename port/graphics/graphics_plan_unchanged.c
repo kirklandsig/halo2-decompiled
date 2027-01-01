@@ -45,17 +45,13 @@
 #include <string.h>
 
 #include "graphics_plan.h"
+#include "graphics_settings.h"
 
 static int port_pixel_dark_value = -1;
 
 static int port_pixel_dark_mode(void)
 {
-	if (port_pixel_dark_value < 0)
-	{
-		char const *asked = getenv("HALO2_PORT_PIXEL_DARK");
-		port_pixel_dark_value = !(asked && strcmp(asked, "0") == 0);
-	}
-	return port_pixel_dark_value;
+	return port_graphics_enabled(&port_pixel_dark_value, "HALO2_PORT_PIXEL_DARK");
 }
 
 /* Return a mask of output channels that must be zero if the channels

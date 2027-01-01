@@ -340,7 +340,8 @@ static void port_qos_record(const port_net_frame *frame, const BYTE *body, int s
 {
 	port_lookup *lookup = port_find_lookup(port_read_le32(body));
 	int target = body[port_qos_target_index], probe = body[port_qos_probe_index];
-	if (!lookup || target >= lookup->count || probe >= lookup->rounds_started || lookup->done[target] ||
+	if (!lookup || now - lookup->start >= port_qos_wait || target >= lookup->count ||
+		probe >= lookup->rounds_started || lookup->done[target] ||
 		lookup->answered[target][probe] || memcmp(&lookup->kids[target], frame->kid, sizeof(XNKID)) != 0)
 		return;
 	XNQOSINFO *info = &lookup->qos->axnqosinfo[target];
@@ -409,14 +410,17 @@ static void port_qos_send(port_lookup *lookup)
    copy that asks. So a search can miss a session on a second copy of one PC
    or one behind a router that hands no broadcast on to it. A copy with a
    session, or one that chose a different base because the usual ports were
-   taken, therefore sends a hello to everybody every port_hello_time (one
-   byte after the header): whoever reads it knows where that copy is, and
+   taken, therefore sends a periodic hello to everybody (one byte after
+   the header). Whoever reads it knows where that copy is, and
    sends its searches there too. The port answers a new neighbor's hello
    request only if the rate limit allows it. The answer goes to its sender
    alone, so that both know each other. A copy without a session on the
    default base sends one hello as its network starts and then only answers.
    The one tells the others at once that its last run fell over (port_note_run). */
 const unsigned port_hello_time = 5000;            /* milliseconds */
+/* A browser that just started cannot reach a second copy until its
+   hello arrives. Leave time for the next search (every 1.5 seconds). */
+const unsigned port_second_copy_time = 3000;
 const BYTE port_hello_asks = 0, port_hello_answers = 1;
 static unsigned port_hello_sent;                         /* the host's clock at the last; 0: none yet */
 static port_allowance port_hello_answer_allowance;
@@ -425,8 +429,13 @@ void port_hello(void)
 {
 	static port_net_address ways[port_everybody_room];
 	unsigned now = port_net_milliseconds(), base = 0;
-	if (port_net_title(NULL, &base) || (port_hello_sent && (now - port_hello_sent < port_hello_time ||
-		!(port_key_in_use() || (port_net_base_chosen() && base != PORT_NET_PORT_BASE_DEFAULT)))) || !port_qos_open())
+	if (port_net_title(NULL, &base))
+		return;
+	bool second = port_net_base_chosen() && base != PORT_NET_PORT_BASE_DEFAULT;
+	if (port_hello_sent && ((!second && !port_key_in_use()) ||
+		now - port_hello_sent < (second ? port_second_copy_time : port_hello_time)))
+		return;
+	if (!port_qos_open())
 		return;
 	port_net_frame frame;
 	port_frame_start(&frame, PORT_NET_FRAME_HELLO, NULL, NULL);
@@ -483,7 +492,7 @@ void port_probes_run(void)
 			if (body[port_qos_target_index] == port_connection_target && !body[port_qos_probe_index])
 				port_connection_message(&frame, &from, port_read_le32(body));
 			else
-				port_qos_record(&frame, body, read, now);
+				port_qos_record(&frame, body, read, port_net_milliseconds());
 		}
 	}
 	for (int i = 0; i < port_qos_lookup_room; i++)
@@ -491,6 +500,7 @@ void port_probes_run(void)
 		port_lookup *lookup = port_lookups[i];
 		if (!lookup)
 			continue;
+		now = port_net_milliseconds();
 		for (int target = 0; target < lookup->count; target++)
 		{
 			if (lookup->done[target])

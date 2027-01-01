@@ -30,6 +30,25 @@ skips states it has already expanded. Each replay ends with device cleanup,
 including replays where a wait or allocation fails. The failure report
 lists the steps, the ring arrangement and whether the second thread ran.
 
+The same command runs the [cache search](../host/cache_order_test.h) in a
+temporary folder. Two searches try up to nine steps. One follows the
+driver file through starts, device changes, driver refusals, failed writes
+and saves on a file system without sync. The other follows a saved pipeline
+through requests, level changes, worker turns and draws, including a draw
+whose wait expires. A third tries up to five steps of
+appending shapes, breaking writes and repairing the list at the next start.
+Each checks every step before skipping repeated states and keeps the
+shortest path to each state. Child writers also stop twice at each boundary
+from opening the file through closing it, then a save must succeed. Separate
+checks cover 400 starts with an oversized cache, a late pipeline
+and a slow writer at shutdown. The runner allows 20 seconds for this part.
+
+`python3 -B port/small_tests.py second_order_test` runs the
+[drawing queue search](../host/second_order_test.c). It compares up to
+six steps with and without the second thread, then releases the device.
+It checks call order, answers, rounding, the last picture and when the game
+can reuse memory, including push words written without `EndPush`.
+
 Run `python3 port/graphics/host/corners_test.py` on 64-bit Linux with llvmpipe
 and the validation layer. In each mode it captures the lighter vertex shader's
 outputs for all 128 subsets of the two colors, four sets of coordinates and

@@ -27,7 +27,7 @@
 struct port_window_sums
 {
 	/* the frames whose last drawing attempt succeeded, those whose last attempt
-	   failed (even if the first succeeded), those shown twice as the window had changed,
+	   failed (even if the first succeeded), those tried twice as the window had changed,
 	   the full screen's switches, and the times it was put over its display again */
 	unsigned long frames, undrawn, redraws, switches, refits;
 	/* the system's events, the game's reads of the window's port, and the answers

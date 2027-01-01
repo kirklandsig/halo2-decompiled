@@ -41,9 +41,9 @@ int sound_output_active(void) { return 1; }
 int sound_output_live(void) { return 0; }
 unsigned sound_output_channels(void) { return 2; }
 
-enum { release_ticks = 9, fade_frames = release_ticks * sound_envelope_frames,
-       longest = 10 * sound_envelope_frames, block = adpcm_bytes_per_channel };
-static int16_t heard[2 * longest + 1];
+enum { release_ticks = 9, fade_frames = 15 * release_ticks * 32,
+       longest = 10 * sound_attack_frames, block = adpcm_bytes_per_channel };
+static int16_t heard[23 * 15 * 32 + 1];
 static int16_t expected[2 * longest + 1];
 static unsigned written;
 static const char *fault;
@@ -139,6 +139,21 @@ static void check(int callbacks)
     }
 }
 
+/* The straight tail starts at chip frame 11 R. */
+static double fade_target(unsigned t)
+{
+    double line = 2.0 * (15 * release_ticks - t) / (2048 * release_ticks);
+    return t >= 11 * release_ticks ? line : fmax(line, exp(-(double)t / (2 * release_ticks)));
+}
+
+/* The first chip frame holds. Each later one joins two targets. */
+static double fade_level(unsigned left)
+{
+    unsigned elapsed = fade_frames - left, frame = elapsed / 32, k = elapsed % 32;
+    double from = frame ? fade_target(frame - 1) : 1;
+    return from + (fade_target(frame) - from) * k / 32;
+}
+
 static void advance(unsigned frames, int work)
 {
     unsigned before = returned;
@@ -154,7 +169,7 @@ static void advance(unsigned frames, int work)
         if (!held && finished < submitted) {
             sample = (finished + 1) * 1024;
             if (fading)
-                sample = lrint((double)sample * fading / fade_frames);
+                sample = lrint(sample * fade_level(fading));
             ++chunks[finished].played;
             end_chunks(0);
             if (fading && !--fading)
@@ -263,12 +278,12 @@ static const char *replay(struct path path, unsigned *key)
     start();
     for (int i = 0; i < path.length && !fault; ++i)
         step(path.steps[i]);
-    /* The fade has nine possible ticks, plus a stopped and a running
-       state. Each packet has zero to ten ticks left or is absent.
+    /* The fade spans nine possible remaining lengths plus the
+       stopped and running states. Each packet has zero to ten ticks left or is absent.
        Empty queues use the four end states instead of packet lengths. */
     enum { lengths = 12, empty_base = 3 * 2 * 11 * lengths * lengths };
     *key = (finished - returned) * 2 + held;
-    *key = *key * 11 + stopped + (unit == 1 ? !!fading : fading / unit);
+    *key = *key * 11 + stopped + (unit == 1 ? !!fading : (fading + unit - 1) / unit);
     if (finished == submitted)
         *key = empty_base + *key * 4 + latest_end;
     else
@@ -443,13 +458,299 @@ static int crowd(void)
     return fault != NULL;
 }
 
+/* A packet boundary must sound like the middle of the recording. Returning
+   the bytes lets the game reuse them at once. A halt or a gap must not
+   leave a trace of the previous sound in the new one.
+
+   Queue one or four samples, play one frame or a block, or halt. The
+   reference keeps the whole recording so far. At half a sample it uses
+   the eight measured weights, with silence outside what has arrived. */
+enum edge_action { single, four, frame, block_mix, stop };
+static unsigned half_steps;
+
+static const char *edges(struct path path, unsigned *key)
+{
+    WAVEFORMATEX wave = {WAVE_FORMAT_PCM, 1, 24000 * half_steps, 48000 * half_steps, 2, 16, 0};
+    DSSTREAMDESC desc = {.dwMaxAttachedPackets = 2, .lpwfxFormat = &wave};
+    int16_t data[max_steps][4], tape[4 * max_steps + 8] = {0};
+    DWORD result[max_steps];
+    unsigned ends[max_steps], first = 0, queued = 0, end = 3, phase = 6;
+    test_clock(0);
+    DirectSoundCreate(NULL, &device, NULL);
+    IDirectSound_CreateSoundStream(device, &desc, &stream, NULL);
+    IDirectSoundStream_SetHeadroom(stream, 0);
+    now = 0;
+    fault = NULL;
+    for (int i = 0; i < path.length && !fault; ++i) {
+        unsigned action = path.steps[i];
+        if (action <= four && queued - first < 2) {
+            unsigned length = action == single ? 1 : 4;
+            for (unsigned j = 0; j < length; ++j)
+                tape[end++] = data[queued][j] = length == 1 ? 2048 : -4096;
+            ends[queued] = end;
+            XMEDIAPACKET p = {data[queued], 2 * length, NULL, result + queued, NULL, NULL};
+            if (submit(stream, &p, NULL) != S_OK)
+                fault = "refused a free packet slot";
+            ++queued;
+        } else if (action == stop) {
+            flush(stream);
+            first = queued;
+            memset(tape, 0, sizeof(tape));
+            end = 3;
+            phase = 6;
+        } else if (action == frame || action == block_mix) {
+            unsigned frames = action == frame ? 1 : 5;
+            written = 0;
+            now += frames;
+            test_at_frame(now);
+            DirectSoundDoWork();
+            for (unsigned j = 0; j < frames; ++j) {
+                int sample = 0;
+                if (phase < 2 * end) {
+                    int16_t *p = tape + phase / 2;
+                    sample = phase % 2 ? (1225 * (p[0] + p[1]) - 245 * (p[-1] + p[2]) +
+                                          49 * (p[-2] + p[3]) - 5 * (p[-3] + p[4])) / 2048 : *p;
+                    phase += half_steps;
+                } else {
+                    memset(tape, 0, sizeof(tape));
+                    end = 3;
+                    phase = 6;
+                    first = queued;
+                }
+                if (written != frames || heard[j] != sample)
+                    fault = "wrong sample at a packet edge";
+            }
+        }
+        while (first < queued && phase >= 2 * ends[first]) {
+            if (result[first] != XMEDIAPACKET_STATUS_SUCCESS)
+                fault = "late packet return";
+            memset(data[first++], 0, sizeof(data[0]));
+        }
+        if (stream->count != queued - first)
+            fault = "wrong number of packets";
+    }
+    /* The last three samples, the half sample and the two lengths left
+       determine every future output. The next packet has one or four samples. */
+    *key = phase % 2;
+    for (unsigned j = 1; j <= 3; ++j)
+        *key = *key * 3 + (tape[phase / 2 - j] > 0) + 2 * (tape[phase / 2 - j] < 0);
+    *key = *key * 9 + (first == queued ? phase / 2 - end : 4 + ends[first] - phase / 2);
+    *key = *key * 3 + (first == queued ? 0 : 1 + (tape[phase / 2] > 0));
+    *key = *key * 5 + (first == queued ? 0 : end - ends[first]);
+    IDirectSound_Release(device);
+    return fault;
+}
+
+/* A pause keeps the voice at the same point of its pitch and level
+   swings. Moving the corner changes its tone at that point. Changing
+   the size of a mix must leave the result alone.
+
+   Move one sample, one step or a quarter turn, pause, resume, or
+   change the depths. Compare both oscillators with the four straight
+   sides, including the delay. Only the phase and settings matter. */
+enum wave_action { sample, step_wave, quarter, hold_wave, resume_wave, reverse };
+
+static const char *waves(struct path path, unsigned *key)
+{
+    static int16_t data[32 * 32 * 2 * max_steps + 1];
+    WAVEFORMATEX wave = {WAVE_FORMAT_PCM, 1, 48000, 96000, 2, 16, 0};
+    DSSTREAMDESC desc = {.dwMaxAttachedPackets = 1, .lpwfxFormat = &wave};
+    XMEDIAPACKET packet = {data, sizeof(data), NULL, NULL, NULL, NULL};
+    unsigned age = 0, start = 0, paused = 0;
+    int sign = 1;
+    test_clock(0);
+    DirectSoundCreate(NULL, &device, NULL);
+    IDirectSound_CreateSoundStream(device, &desc, &stream, NULL);
+    IDirectSoundStream_SetPitch(stream, 0);
+    submit(stream, &packet, NULL);
+    now = 0;
+    fault = NULL;
+    for (int i = -1; i < path.length && !fault; ++i) {
+        unsigned action = i < 0 ? reverse : path.steps[i];
+        if (action == reverse) {
+            start = age;
+            if (i >= 0)
+                sign = -sign;
+            DSLFODESC pitch = {.dwLFO = 1, .dwDelay = 1, .dwDelta = 512, .lPitchModulation = sign * 8};
+            DSLFODESC level = {.dwDelta = 512, .lAmplitudeModulation = sign * 8, .lFilterCutOffRange = sign * 16};
+            IDirectSoundStream_SetLFO(stream, &pitch);
+            IDirectSoundStream_SetLFO(stream, &level);
+        } else if (action == hold_wave || action == resume_wave) {
+            paused = action == hold_wave;
+            IDirectSoundStream_Pause(stream, paused ? DSSTREAMPAUSE_PAUSE : DSSTREAMPAUSE_RESUME);
+        } else {
+            unsigned frames = action == sample ? 1 : action == step_wave ? 32 : 1024;
+            written = 0;
+            test_at_frame(now += frames);
+            DirectSoundDoWork();
+            if (!paused)
+                age += frames;
+        }
+        if (stream->age != age)
+            fault = "a pause moved the oscillator";
+        if (paused)
+            continue;
+        unsigned tick = (age - start) / 32;
+        double level = sign * (1 - abs((int)((tick + 32) % 128) - 64) / 32.0);
+        double pitch = tick ? sign * (1 - abs((int)((tick + 31) % 128) - 64) / 32.0) : 0;
+        if (sound_modulate(stream, 256) != 32 - (age - start) % 32 ||
+            stream->player.step != sound_rate(256 * pitch) || stream->cutoff_shift != level ||
+            fabs(20 * log10(stream->amplitude) - level) > 1e-10)
+            fault = "wrong pitch, level or corner";
+        /* Probe every sample still to play in this step,
+           even when a pause or a change of depth divided the block. */
+        unsigned offset = (age - start) % 32;
+        /* The pitch wave lags the level by exactly one step. */
+        double from = pow(10, pitch / 20), to = pow(10, level / 20);
+        struct sound_pair probe[32];
+        for (unsigned j = 0; j < 32; ++j)
+            probe[j] = (struct sound_pair){1, -1};
+        sound_shape(stream, probe, 32 - offset, now);
+        for (unsigned j = offset; j < 32; ++j) {
+            double expected = ((32 - j) * from + j * to) / 32;
+            if (fabs(probe[j - offset].left - expected) > 1e-12 || probe[j - offset].right != -probe[j - offset].left)
+                fault = "wrong glide of oscillator level";
+        }
+    }
+    age -= start;
+    *key = (age % 4096 + (age < 32 ? 4096 : 0)) * 4 + 2 * paused + (sign < 0);
+    IDirectSound_Release(device);
+    return fault;
+}
+
+/* Start a release 13 samples into the level oscillator's first step.
+   A pause holds the oscillator while the fade continues. The two
+   clocks and the pause flag determine all future samples. */
+enum glide_action { one_sample, chip_frame, pause_glide, resume_glide };
+
+static const char *glides(struct path path, unsigned *key)
+{
+    start();
+    IDirectSoundStream_SetLFO(stream, &(DSLFODESC){.dwDelta = 512, .lAmplitudeModulation = 64});
+    feed(longest);
+    test_at_frame(13);
+    DirectSoundDoWork();
+    IDirectSoundStream_FlushEx(stream, 0, DSSTREAMFLUSHEX_ASYNC | DSSTREAMFLUSHEX_ENVELOPE);
+    unsigned elapsed = 0, played = 0;
+    for (int i = 0; i < path.length && !fault; ++i) {
+        unsigned action = path.steps[i];
+        if (action == pause_glide || action == resume_glide) {
+            held = action == pause_glide;
+            IDirectSoundStream_Pause(stream, held ? DSSTREAMPAUSE_PAUSE : DSSTREAMPAUSE_RESUME);
+            continue;
+        }
+        unsigned frames = action == one_sample ? 1 : 32;
+        written = 0;
+        test_at_frame(13 + elapsed + frames);
+        DirectSoundDoWork();
+        for (unsigned j = 0; j < frames; ++j, ++elapsed) {
+            /* Nine steps stay on the rising side, a quarter dB per step. */
+            unsigned age = 13 + played, tick = age / 32, k = age % 32;
+            double from = tick ? pow(10, (tick - 1) / 80.0) : 1;
+            double to = pow(10, tick / 80.0);
+            double gain = (from + (to - from) * k / 32) * fade_level(fade_frames - elapsed);
+            if (written != frames || heard[j] != (held ? 0 : lrint(1024 * gain)))
+                fault = "wrong gain across a split or paused release";
+            played += !held;
+        }
+    }
+    /* Each clock counts at most nine whole steps and nine singles. */
+    *key = ((elapsed / 32 * 10 + elapsed % 32) * 100 + played / 32 * 10 + played % 32) * 2 + held;
+    IDirectSound_Release(device);
+    return fault;
+}
+
+/* The driver uses 0.1 s on a channel and 0.25 s on reset. At the
+   deadline a packet ending exactly there succeeds, a longer one gives
+   back just the played bytes, and the work call delivers both results. */
+static int deadline(unsigned ticks, unsigned extra)
+{
+    unsigned length = 15 * ticks * 32;
+    static int16_t data[23 * 15 * 32 + 1];
+    WAVEFORMATEX wave = {WAVE_FORMAT_PCM, 1, 48000, 96000, 2, 16, 0};
+    DSSTREAMDESC desc = {.dwMaxAttachedPackets = 1, .lpwfxFormat = &wave, .lpfnCallback = completed};
+    DSENVELOPEDESC env = {.dwEG = DSEG_AMPLITUDE, .dwMode = DSEG_MODE_ATTACK, .dwSustain = 255, .dwRelease = ticks};
+    struct chunk *c = chunks;
+    XMEDIAPACKET p = {data, 2 * (length + extra), &c->done, &c->status, c, NULL};
+    written = returned = 0;
+    submitted = 1;
+    fault = NULL;
+    test_clock(0);
+    DirectSoundCreate(NULL, &device, NULL);
+    IDirectSound_CreateSoundStream(device, &desc, &stream, NULL);
+    IDirectSoundStream_SetEG(stream, &env);
+    submit(stream, &p, NULL);
+    IDirectSoundStream_FlushEx(stream, 0, DSSTREAMFLUSHEX_ASYNC | DSSTREAMFLUSHEX_ENVELOPE);
+    test_at_frame(length - 1);
+    DirectSoundDoWork();
+    if (returned || c->status != XMEDIAPACKET_STATUS_PENDING)
+        fault = "early release";
+    written = 0;
+    test_at_frame(length);
+    DWORD flags;
+    status(stream, &flags);
+    if (returned || flags != DSSTREAMSTATUS_READY || c->done != 2 * length ||
+        c->status != (extra ? (DWORD)E_FAIL : XMEDIAPACKET_STATUS_SUCCESS))
+        fault = "wrong status or byte count at release";
+    DirectSoundDoWork();
+    if (returned != 1)
+        fault = "missing release callback";
+    IDirectSound_Release(device);
+    if (fault)
+        printf("%s after submit %u, release %u, wait %u\n", fault, length + extra, ticks, length);
+    return fault != NULL;
+}
+
+/* A change of gain must not discard the band the voice has built up.
+   Follow the integrators directly, including a cut and a zero gain,
+   over the eight quality settings the driver can write. */
+static int peaks(void)
+{
+    struct sound_filter filter = {0};
+    const int gains[] = {8192, -4096, 0, 32767};
+    double low = 0, band = 0;
+    for (unsigned quality = 0; quality <= 7; ++quality) {
+        double q = exp2(-(double)quality);
+        for (unsigned part = 0; part < 4; ++part) {
+            int gain = gains[part];
+            DWORD word = gain < 0 ? 0xc000 - gain : gain;
+            DSFILTERDESC desc = {DSFILTER_MODE_PARAMEQ, quality, {0xf000, word}};
+            struct sound_pair block[37] = {{8000, -8000}};
+            sound_filter_apply(&filter, &desc, 1, 0, block, 37);
+            for (unsigned i = 0; i < 37; ++i) {
+                double x = i ? 0 : 8000;
+                band += .5 * (x - low - q * band);
+                low += .5 * band;
+                double y = x + gain / 8192.0 * q * band;
+                if (fabs(block[i].left - y) > 1e-7 || fabs(block[i].right + y) > 1e-7) {
+                    printf("wrong peak at quality %u gain %d frame %u\n", quality, gain, i);
+                    return 1;
+                }
+            }
+        }
+    }
+    puts("PASS voice peaks at all eight quality settings");
+    return 0;
+}
+
 int main(void)
 {
     unit = 1;
     int failed = search(names, halt + 1, 10, replay);
-    unit = sound_envelope_frames;
+    unit = sound_attack_frames;
     failed |= search(names, halt + 1, 8, replay);
     static const char *const actions[] = {"pause", "resume", "rewind", "music", "frame", "late", "halt"};
     failed |= search(actions, new_level + 1, 10, menu);
-    return failed | crowd();
+    static const char *const packets[] = {"single", "four", "frame", "block", "halt"};
+    for (half_steps = 1; half_steps <= 7; half_steps += 6)
+        failed |= search(packets, stop + 1, 10, edges);
+    static const char *const controls[] = {"sample", "step", "quarter", "pause", "resume", "reverse"};
+    failed |= search(controls, reverse + 1, 9, waves);
+    static const char *const fade_steps[] = {"sample", "step", "pause", "resume"};
+    failed |= search(fade_steps, resume_glide + 1, 9, glides);
+    for (unsigned extra = 0; extra <= 1; ++extra) {
+        failed |= deadline(9, extra);
+        failed |= deadline(23, extra);
+    }
+    return failed | peaks() | crowd();
 }

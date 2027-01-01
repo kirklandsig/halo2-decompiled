@@ -16,6 +16,7 @@ POSITIONS = ((0, 0, 2), (-3, 0, 0), (3, 0, 0), (0, 0, -1), (-1, 0, 1), (1.5, 0, 
 SOUND_FRAMES = 100 * FRAMES_PER_MS
 ROOM_GAP_FRAMES = 200 * FRAMES_PER_MS
 EAR_TAIL_FRAMES = 30 + 30  # the far ear's delay and its filter
+WALK_LEVEL = 24000  # play_walk in positions_test.c
 # Label, speakers, light positional processing and listener direction for each fixed sound.
 FIXED_CASES = (
     ("six speakers, the listener facing +Z", 6, True, "ahead"),
@@ -81,90 +82,91 @@ def first_wrong(recording, start, wanted, what):
     return []
 
 
-# Original library, relative to the same noise without a place. Each row
-# gives the eight bands in dB, alone and with the same sound sent directly.
-EDGES = (40, 125, 250, 500, 1000, 2000, 4000, 8000, 12000)
+# What the console plays, relative to the same noise without a place (docs/mixing.md says where it comes from).
+# Each row gives the ten bands in dB, alone and with an equal direct copy.
+EDGES = (40, 125, 250, 500, 1000, 2000, 4000, 8000, 12000, 16000, 20000)
+FAR_DELAY = (0, 5, 12, 18, 22, 28, 30, 28, 22, 17, 13, 6, 0)  # frames at 48 kHz
 MEASURED = {
-    (  0, "both"): ((  1.2,   1.0,   0.5,  -1.5,  -1.9,  -2.5,  -4.5,  -1.9),
-                     (  6.6,   6.5,   6.2,   5.1,   4.9,   4.1,   1.9,   2.8)),
-    ( 15, "near"): (( -1.2,  -1.5,  -2.1,  -3.8,  -2.6,  -2.5,  -3.6,  -2.4),
-                     (  5.4,   5.3,   5.0,   4.3,   4.8,   4.8,   3.4,   3.6)),
-    ( 15, "far"):  ((  4.8,   4.6,   4.1,   1.9,   1.1,  -1.2,  -5.5,  -2.7),
-                     (  8.8,   8.6,   8.0,   6.1,   4.2,  -3.3,  -0.4,   3.6)),
-    ( 30, "near"): (( -1.8,  -1.6,  -1.3,  -0.6,  -1.2,  -0.8,  -0.8,  -2.9),
-                     (  5.2,   5.2,   5.4,   5.7,   5.4,   5.4,   4.4,   2.4)),
-    ( 30, "far"):  ((  6.9,   6.7,   6.0,   2.9,   1.7,  -0.8,  -7.1,  -5.5),
-                     ( 10.1,   9.7,   8.6,   3.8,  -3.4,   3.8,   0.1,   0.9)),
-    ( 45, "near"): (( -1.8,  -1.6,  -0.9,   1.2,   2.3,   0.9,  -0.7,  -1.2),
-                     (  5.1,   5.3,   5.6,   6.6,   7.1,   6.1,   3.5,   0.9)),
-    ( 45, "far"):  ((  8.4,   8.2,   7.6,   4.4,  -0.9,  -1.8,  -8.1, -10.6),
-                     ( 11.2,  10.6,   8.8,   0.5,   1.2,   2.4,   1.3,  -0.2)),
-    ( 60, "near"): (( -4.4,  -3.8,  -2.3,   0.5,   0.9,  -1.0,  -0.5,   0.5),
-                     (  4.1,   4.3,   4.8,   6.2,   6.4,   5.4,   5.0,   4.6)),
-    ( 60, "far"):  ((  8.5,   8.3,   8.1,   6.5,   0.9,  -4.4, -10.3, -13.8),
-                     ( 11.2,  10.5,   8.6,   3.1,   5.2,   1.5,   0.0,   0.2)),
-    ( 75, "near"): (( -3.7,  -3.1,  -1.7,   0.9,   0.5,  -6.9,   0.5,   1.1),
-                     (  4.3,   4.6,   5.2,   6.5,   5.7,   2.8,   5.8,   4.2)),
-    ( 75, "far"):  ((  7.5,   7.5,   7.4,   6.9,   4.5,  -6.0, -12.9, -17.0),
-                     ( 10.5,   9.7,   7.6,   4.5,   6.7,   0.7,   0.4,   0.1)),
-    ( 90, "near"): ((-15.3, -10.8,  -6.3,  -1.3,  -0.6, -11.7,   0.7,   1.0),
-                     (  1.2,   1.7,   2.8,   5.2,   5.2,   0.6,   5.8,   6.2)),
-    ( 90, "far"):  ((  6.5,   6.5,   6.5,   6.2,   4.7,  -2.7, -10.7, -12.3),
-                     (  9.8,   9.0,   6.8,   3.7,   6.8,   1.6,   0.6,  -0.1)),
-    (105, "near"): (( -8.0,  -6.3,  -3.5,   0.6,   1.4,  -7.9,   1.4,   1.4),
-                     (  2.9,   3.3,   4.2,   6.2,   6.1,  -0.2,   5.8,   6.3)),
-    (105, "far"):  ((  7.4,   7.3,   7.3,   6.8,   4.3,  -6.2, -11.5, -14.9),
-                     ( 10.4,   9.7,   7.7,   4.0,   6.8,   0.5,   0.3,   0.3)),
-    (120, "near"): (( -5.0,  -4.1,  -2.3,   1.1,   1.8,  -6.6,   3.1,   1.7),
-                     (  3.9,   4.2,   4.9,   6.5,   6.2,  -0.2,   6.7,   6.2)),
-    (120, "far"):  ((  8.4,   8.3,   8.0,   6.3,   0.3,  -4.7, -10.1, -11.8),
-                     ( 11.1,  10.4,   8.5,   2.9,   4.9,   1.5,   0.0,   0.4)),
-    (135, "near"): ((  0.7,   1.2,   2.2,   4.3,   3.9,  -2.1,   2.6,   0.4),
-                     (  6.4,   6.6,   7.2,   8.4,   7.5,   2.9,   6.4,   4.0)),
-    (135, "far"):  ((  7.9,   7.7,   7.1,   4.0,  -0.3,  -1.9,  -7.4, -12.2),
-                     ( 10.8,  10.2,   8.5,   0.1,   1.4,   2.4,   1.3,   0.0)),
-    (150, "near"): ((  4.3,   4.6,   5.2,   6.4,   5.7,   1.1,  -1.1,  -3.8),
-                     (  8.5,   8.6,   9.0,   9.7,   8.5,   3.5,   2.6,  -0.3)),
-    (150, "far"):  ((  6.4,   6.2,   5.7,   3.8,   2.7,  -1.6,  -6.7, -11.3),
-                     (  9.7,   9.4,   8.5,   4.5,  -2.4,   4.1,   0.3,   0.1)),
-    (165, "near"): ((  5.2,   5.2,   5.4,   5.8,   5.3,   0.2,  -5.3,  -9.9),
-                     (  9.0,   9.0,   9.1,   9.2,   8.1,   3.0,  -0.2,  -1.3)),
-    (165, "far"):  ((  5.4,   5.3,   5.2,   4.6,   3.7,  -1.2,  -5.5, -10.9),
-                     (  9.1,   9.0,   8.7,   7.5,   3.6,  -5.9,   2.5,  -0.5)),
-    (180, "both"): ((  5.2,   5.2,   5.2,   5.2,   4.6,  -0.5,  -5.7, -12.1),
-                     (  9.0,   9.0,   9.0,   8.8,   7.6,   2.8,  -1.4,  -1.5)),
+    (  0, "both"):  (( -7.5,  -7.6,  -7.8,  -8.4,  -8.7,  -9.3, -11.9, -11.9,  -9.9, -17.0),
+                     (  3.1,   3.0,   2.9,   2.7,   2.6,   2.1,   0.9,   0.1,  -2.1,  -0.9)),
+    ( 15, "near"):  (( -6.8,  -6.8,  -7.0,  -7.2,  -7.3,  -7.3,  -9.6, -10.1,  -6.7, -12.1),
+                     (  3.3,   3.3,   3.2,   3.1,   3.1,   3.1,   2.3,   2.2,   2.8,   1.1)),
+    ( 15, "far"):   (( -8.0,  -8.1,  -8.5,  -9.6, -10.3, -12.0, -15.1, -15.2, -15.4, -23.9),
+                     (  2.9,   2.8,   2.6,   1.9,   0.5,  -1.9,   0.5,  -0.3,   0.5,  -0.2)),
+    ( 30, "near"):  (( -6.2,  -6.2,  -6.1,  -5.9,  -6.0,  -6.0,  -7.7,  -9.3,  -9.6, -11.6),
+                     (  3.4,   3.5,   3.5,   3.6,   3.5,   3.3,   2.2,   0.8,  -0.3,  -1.8)),
+    ( 30, "far"):   (( -8.2,  -8.3,  -9.0, -11.3, -12.3, -14.5, -19.6, -20.1, -20.5, -28.9),
+                     (  2.8,   2.6,   1.9,   0.1,  -1.8,   0.7,  -0.0,   0.1,  -0.0,  -0.0)),
+    ( 45, "near"):  (( -5.7,  -5.7,  -5.6,  -5.2,  -5.1,  -5.6,  -7.0,  -7.8, -11.8, -10.2),
+                     (  3.6,   3.6,   3.7,   3.8,   3.7,   3.4,   2.1,   0.1,  -0.5,  -1.7)),
+    ( 45, "far"):   (( -8.2,  -8.4,  -9.1, -11.7, -15.7, -16.7, -22.8, -24.5, -26.2, -34.4),
+                     (  2.8,   2.4,   1.1,  -1.6,  -0.5,   0.1,   0.2,  -0.1,   0.1,  -0.0)),
+    ( 60, "near"):  (( -5.5,  -5.4,  -5.3,  -4.8,  -4.9,  -6.1,  -6.7,  -6.8, -12.5, -11.5),
+                     (  3.7,   3.7,   3.8,   3.9,   3.8,   3.4,   3.1,   2.5,   1.1,   0.7)),
+    ( 60, "far"):   (( -8.5,  -8.7,  -9.1, -10.7, -16.7, -18.9, -25.8, -28.8, -30.5, -39.1),
+                     (  2.6,   2.2,   0.6,  -2.2,   0.5,   0.1,  -0.0,  -0.0,   0.0,   0.0)),
+    ( 75, "near"):  (( -5.4,  -5.3,  -5.1,  -4.6,  -5.1,  -7.6,  -6.0,  -5.1, -10.8,  -7.1),
+                     (  3.7,   3.8,   3.8,   4.0,   3.7,   2.8,   3.0,   1.6,  -1.0,  -2.4)),
+    ( 75, "far"):   (( -9.0,  -9.0,  -9.1,  -9.7, -12.4, -23.6, -27.7, -31.1, -35.3, -42.2),
+                     (  2.5,   2.0,   0.1,  -2.2,   0.9,  -0.0,  -0.0,   0.0,  -0.0,  -0.0)),
+    ( 90, "near"):  (( -5.2,  -5.1,  -4.9,  -4.4,  -4.9,  -9.1,  -5.4,  -4.4,  -7.6,  -6.9),
+                     (  3.8,   3.8,   3.9,   4.1,   3.8,   2.6,   3.7,   4.0,   2.4,   2.9)),
+    ( 90, "far"):   (( -9.1,  -9.1,  -9.2,  -9.4, -10.7, -17.1, -26.2, -28.1, -30.5, -38.4),
+                     (  2.5,   1.9,   0.0,  -2.1,   0.9,  -0.0,   0.1,  -0.0,   0.0,   0.0)),
+    (105, "near"):  (( -5.5,  -5.4,  -5.1,  -4.5,  -5.2, -10.7,  -5.8,  -4.7,  -7.5,  -9.4),
+                     (  3.7,   3.7,   3.8,   4.0,   3.5,   1.8,   3.2,   1.6,  -2.4,  -2.4)),
+    (105, "far"):   (( -9.0,  -9.0,  -9.2,  -9.8, -12.7, -23.7, -25.7, -28.7, -35.1, -39.4),
+                     (  2.5,   2.0,   0.1,  -2.1,   0.8,  -0.0,  -0.0,   0.0,  -0.0,  -0.0)),
+    (120, "near"):  (( -5.9,  -5.9,  -5.6,  -4.9,  -5.4, -11.3,  -6.9,  -6.8, -12.6, -14.3),
+                     (  3.5,   3.6,   3.7,   3.9,   3.5,   1.7,   3.0,   2.9,   1.0,   1.3)),
+    (120, "far"):   (( -8.8,  -8.9,  -9.4, -11.1, -17.6, -19.8, -26.7, -27.6, -36.7, -38.9),
+                     (  2.6,   2.1,   0.5,  -2.1,   0.5,   0.1,  -0.0,   0.0,  -0.0,   0.0)),
+    (135, "near"):  (( -6.7,  -6.6,  -6.2,  -5.5,  -6.1, -11.1,  -9.6, -10.4, -18.7, -20.7),
+                     (  3.3,   3.3,   3.5,   3.7,   3.2,   1.5,   2.2,   1.5,   0.1,   0.6)),
+    (135, "far"):   (( -8.8,  -8.9,  -9.6, -12.1, -15.5, -17.3, -22.5, -26.7, -34.6, -38.3),
+                     (  2.6,   2.3,   1.1,  -1.5,  -0.5,   0.1,   0.1,  -0.0,   0.0,  -0.0)),
+    (150, "near"):  (( -7.2,  -7.1,  -6.7,  -6.1,  -6.8, -10.7, -14.0, -15.7, -24.0, -29.1),
+                     (  3.2,   3.2,   3.3,   3.4,   2.7,   0.8,   0.5,  -0.8,  -0.4,  -0.3)),
+    (150, "far"):   (( -9.0,  -9.1,  -9.7, -11.4, -12.2, -15.4, -20.1, -24.6, -32.9, -38.5),
+                     (  2.6,   2.4,   1.7,  -0.1,  -1.8,   0.8,  -0.1,  -0.1,   0.0,  -0.0)),
+    (165, "near"):  (( -7.8,  -7.7,  -7.6,  -7.3,  -7.8, -11.3, -17.0, -21.8, -32.0, -33.3),
+                     (  3.0,   3.0,   3.0,   3.1,   2.6,   1.2,   0.3,  -0.1,  -0.1,   0.1)),
+    (165, "far"):   (( -9.1,  -9.1,  -9.3,  -9.7, -10.5, -13.8, -17.7, -23.3, -33.9, -41.0),
+                     (  2.6,   2.6,   2.3,   1.6,  -0.5,  -1.4,   0.5,  -0.1,  -0.0,   0.0)),
+    (180, "both"):  (( -8.3,  -8.3,  -8.3,  -8.4,  -8.9, -12.2, -16.5, -23.0, -33.8, -40.7),
+                     (  2.8,   2.8,   2.8,   2.7,   2.1,   0.6,  -0.7,  -0.6,  -0.1,  -0.1)),
 }
 
 # Independent of the band check, the scalar player adds the taps in each
 # group directly. Each row holds the delay, near weights and far weights.
-GROUPS = ((0, 1), (1, 2), (2, 3), (3, 4), (4, 6), (6, 8), (8, 11), (11, 15), (15, 21), (21, 31))
+GROUPS = ((0, 1), (1, 2), (2, 3), (3, 5), (5, 6), (6, 7), (7, 9), (9, 14), (14, 20), (20, 31))
 WEIGHTS = (
-    ( 0, ( 0.051547,  0.432294,  0.206629, -0.127472,  0.260604, -0.174518,  0.085514, -0.021809,  0.015285,  0.015547),
-         ( 0.051547,  0.432294,  0.206629, -0.127472,  0.260604, -0.174518,  0.085514, -0.021809,  0.015285,  0.015547)),
-    ( 4, ( 0.099479,  0.361043,  0.392722, -0.349842,  0.269954, -0.245787,  0.054642,  0.012457, -0.008348,  0.014961),
-         ( 0.254476,  0.289767,  0.070838,  0.013886,  0.345233, -0.016033, -0.005568,  0.057783, -0.010128,  0.031176)),
-    (11, ( 0.076120,  0.509115,  0.371738, -0.173110,  0.175549, -0.228884,  0.072028,  0.005786, -0.005548, -0.007335),
-         ( 0.209927,  0.218285,  0.125752,  0.103130,  0.316054,  0.032302,  0.046786,  0.050893, -0.009631,  0.059676)),
-    (18, ( 0.211396,  0.318722,  0.506714, -0.161293,  0.262986, -0.217157,  0.111213, -0.114993,  0.010797, -0.011383),
-         ( 0.137018,  0.232348,  0.199153,  0.120643,  0.200932,  0.123820,  0.022659,  0.084113,  0.037499,  0.070626)),
-    (24, ( 0.494750,  0.132575,  0.495296, -0.340843,  0.230470, -0.277942,  0.139734, -0.086306, -0.004198, -0.015318),
-         ( 0.109372,  0.188716,  0.192568,  0.155561,  0.171436,  0.139275,  0.075622,  0.124730,  0.093685,  0.011761)),
-    (29, ( 0.516886, -0.042687,  0.452790, -0.345419,  0.180322, -0.214772,  0.268653, -0.097289, -0.015656, -0.020467),
-         ( 0.061219,  0.138414,  0.172427,  0.182773,  0.175986,  0.169073,  0.170781,  0.113024,  0.037507, -0.002607)),
-    (30, ( 0.319980, -0.121540,  0.367007, -0.269186,  0.213616, -0.323584,  0.295223, -0.107389, -0.015703, -0.034210),
-         ( 0.050094,  0.193020,  0.241190,  0.210532,  0.169588,  0.204177,  0.152800,  0.074283,  0.000743, -0.009000)),
-    (28, ( 0.308303,  0.133489,  0.232134, -0.311085,  0.216003, -0.249229,  0.335250, -0.121314, -0.021380, -0.033515),
-         ( 0.076895,  0.159819,  0.202177,  0.187920,  0.161964,  0.167138,  0.155412,  0.115814,  0.042336, -0.011993)),
-    (23, ( 0.282137,  0.254851,  0.063975, -0.083614,  0.130357, -0.233876,  0.389925, -0.137246, -0.014181, -0.032349),
-         ( 0.077882,  0.163377,  0.215878,  0.177094,  0.131964,  0.144360,  0.069503,  0.126104,  0.100731,  0.014762)),
-    (18, ( 0.295967,  0.350404,  0.153067,  0.011188,  0.056341, -0.127277,  0.377986, -0.014122, -0.079869, -0.019285),
-         ( 0.124753,  0.189272,  0.265629,  0.185741,  0.149636,  0.118774,  0.039746,  0.077148,  0.021671,  0.066430)),
-    (13, ( 0.014143,  0.231136,  0.253385,  0.413710,  0.228272,  0.030402,  0.263501, -0.014884, -0.073113, -0.004313),
-         ( 0.189731,  0.232384,  0.288650,  0.181951,  0.154818,  0.125799,  0.056779,  0.058280, -0.015999,  0.032727)),
-    ( 6, ( 0.019404,  0.188406,  0.234151,  0.375337,  0.243627,  0.099029,  0.164256,  0.015689, -0.028091, -0.007965),
-         ( 0.169647,  0.244682,  0.306396,  0.236721,  0.164467,  0.129999,  0.034333,  0.068283, -0.024035,  0.007811)),
-    ( 0, (-0.003047,  0.181608,  0.232878,  0.360819,  0.227015,  0.113289,  0.127582,  0.026099, -0.011584, -0.006349),
-         (-0.003047,  0.181608,  0.232878,  0.360819,  0.227015,  0.113289,  0.127582,  0.026099, -0.011584, -0.006349)),
+    ( 0, ( 0.001754,  0.221436,  0.102518, -0.000147,  0.094344, -0.043513,  0.010517, -0.001576,  0.001916,  0.001881),
+         ( 0.001754,  0.221436,  0.102518, -0.000147,  0.094344, -0.043513,  0.010517, -0.001576,  0.001916,  0.001881)),
+    ( 5, ( 0.207175,  0.229478, -0.087439,  0.072087, -0.013629, -0.067578,  0.019951, -0.004507,  0.003009,  0.000984),
+         ( 0.037635,  0.045208,  0.156510,  0.019788,  0.011719,  0.069880, -0.022138,  0.010599, -0.001437,  0.003440)),
+    (12, ( 0.037820,  0.346711,  0.078342,  0.020845,  0.008148, -0.007568,  0.011221, -0.009658,  0.004297, -0.001528),
+         ( 0.037751,  0.084659,  0.049886,  0.017669,  0.051445,  0.002798,  0.015302,  0.003794,  0.001150,  0.006658)),
+    (18, ( 0.028547,  0.341264,  0.126140,  0.022807, -0.043291,  0.058499,  0.016441, -0.015932,  0.003656, -0.001411),
+         ( 0.026109,  0.053141,  0.045011,  0.020659,  0.035752,  0.010777,  0.011165,  0.007049,  0.007203,  0.006967)),
+    (22, ( 0.237148,  0.262738,  0.036360,  0.000889, -0.021422,  0.083653, -0.041229,  0.017417, -0.011831, -0.000235),
+         ( 0.011880,  0.033260,  0.022749,  0.027377,  0.038487,  0.013702,  0.008973,  0.011791,  0.016013,  0.002376)),
+    (28, ( 0.025644,  0.402322,  0.103438, -0.017935, -0.063874,  0.129341, -0.012747,  0.017835, -0.011666, -0.001606),
+         ( 0.011870,  0.018630,  0.031853,  0.024815,  0.020282,  0.029297,  0.022369,  0.023596,  0.007718, -0.001397)),
+    (30, ( 0.357039,  0.219353, -0.143743, -0.005971,  0.047115,  0.129029,  0.007370,  0.000000, -0.007264, -0.001667),
+         ( 0.003731,  0.015769,  0.039033,  0.032220,  0.031806,  0.044267,  0.029054,  0.022149, -0.002756, -0.000090)),
+    (28, ( 0.001879,  0.426284,  0.062066, -0.065178,  0.037463,  0.070516,  0.056540,  0.009183, -0.010940, -0.002831),
+         ( 0.015386,  0.015511,  0.038239,  0.026541,  0.010656,  0.024908,  0.024435,  0.023506,  0.006335, -0.000650)),
+    (22, ( 0.226135,  0.202323, -0.022836, -0.041279,  0.097827,  0.073993,  0.051518, -0.003602, -0.008970, -0.002079),
+         ( 0.011877,  0.018353,  0.037258,  0.022274,  0.010304,  0.028171,  0.021661,  0.007421,  0.016004,  0.003368)),
+    (17, ( 0.144631,  0.151134,  0.064509, -0.021397,  0.059902,  0.078191,  0.054414, -0.008251, -0.002967, -0.004071),
+         ( 0.013419,  0.012127,  0.047096,  0.042478,  0.012029,  0.017155,  0.017273,  0.008510,  0.004082,  0.006989)),
+    (13, ( 0.047278,  0.089666,  0.114096,  0.038289,  0.007679,  0.047473,  0.067657, -0.007345,  0.000911, -0.004608),
+         ( 0.031923,  0.034558,  0.065510,  0.041393, -0.000574,  0.025065,  0.020170,  0.006073, -0.002283,  0.005458)),
+    ( 6, ( 0.043066,  0.059742,  0.109092,  0.053602,  0.025140,  0.042327,  0.018597,  0.004491, -0.003985, -0.001256),
+         ( 0.008719,  0.018016,  0.058497,  0.069989,  0.026565,  0.021460,  0.017609,  0.008525, -0.002345,  0.001346)),
+    ( 0, ( 0.006391,  0.019269,  0.071722,  0.078979,  0.034007,  0.034901,  0.019116,  0.008622, -0.003517,  0.000000),
+         ( 0.006391,  0.019269,  0.071722,  0.078979,  0.034007,  0.034901,  0.019116,  0.008622, -0.003517,  0.000000)),
 )
 
 
@@ -271,6 +273,14 @@ def ear_checks(bench, check):
     problems = []
     for step, pair in enumerate(stereo[:61]):
         for side, click in enumerate(pair):
+            if step % 5 == 0:
+                delay = 0 if side else FAR_DELAY[step // 5]
+                if any(click[:delay]) or not click[delay]:
+                    problems.append(f"{3 * step} degrees, ear {side}, expected onset at frame {delay}")
+            # Even if every input sample has the sign of its tap, a single
+            # voice at this angle must stay below the input's peak.
+            if sum(map(abs, click)) >= impulse:
+                problems.append(f"{3 * step} degrees, ear {side}, the filter can raise the peak")
             expected = Ear().play([impulse] + [0] * 63, ear_settings(step, side))
             wrong = next((i for i, (x, y) in enumerate(zip(click, expected)) if x != round(y)), None)
             if wrong is not None:
@@ -299,7 +309,7 @@ def ear_checks(bench, check):
 
 
 def noise_checks(bench, check):
-    """Measure the mixer's output against the original library, without using WEIGHTS."""
+    """Compare the mixer's output with what the console plays, without using WEIGHTS."""
     period = 960
     bands = len(EDGES) - 1
 
@@ -328,21 +338,22 @@ def noise_checks(bench, check):
                 for band, (a, b) in enumerate(zip(low, high)):
                     reference = power(0, side, band)
                     heard = power(step + 1, side, band)
-                    # Between two measured directions a placed sound's level
-                    # lies between theirs. With a direct copy it need not: the
-                    # tone at which the two cancel moves with the delay.
+                    # Allow a dip as neighboring filters blend. With a direct
+                    # copy the tone at which the two cancel moves with the
+                    # delay, so compare individual bands only at measured angles.
                     total += heard
                     expected += reference * 10 ** ((a + (b - a) * part / 15) / 10)
                     level = 10 * math.log10(heard / reference) if heard and reference else -math.inf
                     error = max(min(a, b) - level, level - max(a, b))
-                    if error > 4 and not (part and mode == "both"):
+                    limit = .3 if EDGES[band + 1] <= 500 else 3
+                    if error >= limit and not (part and mode == "both"):
                         problems.append(f"{3 * step} degrees, {ear} ear, {EDGES[band]}–{EDGES[band + 1]} Hz, "
                                         f"{level:.2f} dB, expected {a:.2f} to {b:.2f} dB")
                     if not part:
                         row_errors.append(error)
                 if row_errors:
-                    mean = sum(row_errors) / bands
-                    if mean > 1:
+                    mean = sum(row_errors) / len(row_errors)
+                    if mean >= 1:
                         problems.append(f"{3 * step} degrees, {ear} ear, mean absolute error {mean:.2f} dB")
                     errors.extend(row_errors)
         mean = sum(errors) / len(errors)
@@ -350,7 +361,7 @@ def noise_checks(bench, check):
         if abs(difference) > .2:
             problems.append(f"combined power differs by {difference:.2f} dB")
         path = "placed and direct" if mode == "both" else "placed"
-        check(f"{width} speakers, {path}, eight bands through 12 kHz, mean error {mean:.2f} dB, "
+        check(f"{width} speakers, {path}, ten bands through 20 kHz, mean absolute error {mean:.2f} dB, "
               f"largest {max(errors):.2f} dB, combined {difference:+.2f} dB", problems)
 
 
@@ -361,27 +372,31 @@ def pass_checks(bench, check):
         recording, problems = capture_places(bench, width, True, "ahead", "pass")
         for side in range(width):
             levels = recording.channel(side)
-            # Ahead the filter raises a steady level by about 1.2 dB.
+            # Ahead the filter lowers a steady level by about 7.5 dB.
             # Both handoffs must follow the glide all the way to its end.
             if side < 2:
                 for fade, start, end in ((levels[BLOCK - 1:2 * BLOCK], 8000 + .001 * ahead, ahead),
                                          (levels[-BLOCK - 1:], ahead, 8000)):
                     if any(abs(x - (start + (end - start) * i / BLOCK)) > 1 for i, x in enumerate(fade)):
                         problems.append(f"channel {side} stepped during a handoff")
-            # The largest ear gain is below three. Even a full swing
+            # The largest ear gain is below one. Even a full swing
             # through that range takes at least a block.
             jump = max(abs(x - y) for x, y in zip(levels, levels[1:]))
-            if jump > 3 * 8000 / BLOCK + 1:
+            if jump > 8000 / BLOCK + 1:
                 problems.append(f"channel {side} jumped by {jump} in one frame")
         check(f"{width} speakers, a steady sound gains a place, crosses ahead, turns back and loses its place", problems)
 
 
 def search_turns(bench, check):
-    """On stereo a turn can interrupt either ear's glide. After the
+    """One steady voice must stay clear of full scale. The nearer ear
+    hears it first and louder. Even if the player turns back mid-turn,
+    each ear must glide smoothly from the level it reached.
+
+    L and R interrupt a glide. F and B let it finish. After the
     shortest step (64 frames) both histories hold only the steady input.
     Only the current setting, target and time left can affect the next step.
     """
-    moves = {"L": (-30, BLOCK // 4), "R": (30, BLOCK // 4), "F": (0, BLOCK)}
+    moves = {"L": (-30, BLOCK // 4), "R": (30, BLOCK // 4), "F": (0, BLOCK), "B": (60, BLOCK)}
     seen, queue = set(), [""]
     for path in queue:
         if len(path) == 4:
@@ -389,11 +404,20 @@ def search_turns(bench, check):
         for move in moves:
             steps = path + move
             recording, problems = capture_places(bench, 2, True, "ahead", "walk:" + steps)
+            if any(x in (-32768, 32767) for x in recording.samples):
+                problems.append(f"walk:{steps} reached full scale with one voice")
+            length = sum(moves[step][1] for step in steps)
+            if len(recording) != length:
+                problems.append(f"walk:{steps} played {len(recording)} frames, expected {length}")
+            elif len(steps) == 1 and move in "LR":
+                near, far = (recording.channel(i) for i in ((0, 1) if move == "L" else (1, 0)))
+                if not near[0] or any(far[:30]) or not far[30] or not near[-1] > far[-1] > 0:
+                    problems.append(f"walk:{steps} wrong onset or balance at the side")
             ears = Ear(), Ear()
             wanted = []
             for step in steps:
                 angle, length = moves[step]
-                samples = heard(ears, [12000] * length, angle, True)
+                samples = heard(ears, [WALK_LEVEL] * length, angle, True)
                 wanted.extend((round(left), round(right)) for left, right, *_ in samples)
             problems += first_wrong(recording, 0, wanted, "walk:" + steps)
             if problems:
@@ -414,7 +438,7 @@ def search_moves(bench, check):
     """
     power = {"U": .5, "N": .6225, "F": 0, "B": 1}
     targets = {step: (math.sqrt(1 - rear), math.sqrt(rear)) for step, rear in power.items()}
-    steady = list(Ear().play([12000] * BLOCK, ear_settings(0, 0)))
+    steady = list(Ear().play([WALK_LEVEL] * BLOCK, ear_settings(0, 0)))
     seen, queue = set(), [("", (), 0, 0)]
     for path, current, age, left in queue:
         if len(path) == 5:
@@ -787,7 +811,7 @@ def inherited_voice_problems(recording):
         return ["no second sound"]
     before = [recording.frame(i) for i in range(start - 480, start)]
     frames = [recording.frame(i) for i in range(start, start + SOUND_FRAMES)]
-    problems = [] if all(left > right > 0 for left, right in before) else ["the first sound does not die away at the right"]
+    problems = [] if all(right > left > 0 for left, right in before) else ["the first sound does not die away at the right"]
     wrong = next((i for i, (left, right) in enumerate(frames) if left <= 0 or (right != 0 if i < 30 else right <= 0)), None)
     return problems + ([] if wrong is None else [f"frame {wrong} of the second sound is {frames[wrong]}"])
 

@@ -754,6 +754,7 @@ void port_span_combine(struct port_pixel_plan const *plan, port_vec (*s)[4], por
 /* graphics_wide.c */
 void port_plan_wide_of(struct port_pixel_plan *plan, struct port_pixel_state const *state);
 void port_plan_alike_of(struct port_pixel_plan *plan, struct port_pixel_state const *state);
+int port_pixel_alike(void);   /* whether HALO2_PORT_PIXEL_ALIKE leaves it on */
 void port_wide_band_begin(struct port_pixel_plan const *plan, unsigned band, struct port_pixel_state const *state);
 
 /* ---- a level's words (graphics_wide.c and graphics_kept.c read them) ---- */

@@ -224,12 +224,8 @@ static int port_pixel_kill_value = -1;
 static int port_plan_kill_of(struct port_pixel_state const *state)
 {
 	DWORD stage;
-	if (port_pixel_kill_value < 0)
-	{
-		char const *asked = getenv("HALO2_PORT_PIXEL_KILL");
-		port_pixel_kill_value = !(asked && strcmp(asked, "0") == 0);
-	}
-	if (!port_pixel_kill_value || !state->program || !port_pixel_wide_mode())
+	if (!port_graphics_enabled(&port_pixel_kill_value, "HALO2_PORT_PIXEL_KILL") ||
+		!state->program || !port_pixel_wide_mode())
 		return 0;
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		if ((state->kill >> stage & 1) && ((state->texture_modes[stage] != PORT_MODE_FLAT &&

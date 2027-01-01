@@ -23,6 +23,7 @@
    these checks. A new file replaces the old one only after a successful
    write and close, so an interrupted write leaves the old cache intact. */
 
+#define _GNU_SOURCE
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -74,14 +75,14 @@ int port_code_whole(struct port_code_card const *card, void const *bytes, size_t
 	if (size <= PORT_CODE_DRIVER_HEAD || size > PORT_CODE_BYTES)
 		return 0;
 	memcpy(&head, bytes, sizeof(head));
-	return head.bytes >= PORT_CODE_DRIVER_HEAD && head.bytes < size && head.version == PORT_CODE_DRIVER_VERSION &&
+	return head.bytes == PORT_CODE_DRIVER_HEAD && head.version == PORT_CODE_DRIVER_VERSION &&
 		head.vendor == card->vendor && head.device == card->device &&
 		!memcmp((unsigned char const *)bytes + sizeof(head), card->mark, sizeof(card->mark));
 }
 
 /* Returns the saved cache bytes for this card and driver and sets *SIZE to their length.
    The caller frees them. On failure it returns NULL with *SIZE zero.
-   Discards invalid files and short reads, but keeps the file if allocation fails. */
+   Discards invalid files and short reads, but keeps the file on a read error or if allocation fails. */
 void *port_code_read(struct port_code_card const *card, size_t *size)
 {
 	char path[PORT_CODE_PATH];
@@ -106,14 +107,15 @@ void *port_code_read(struct port_code_card const *card, size_t *size)
 			kept = !memcmp(hash, head.hash, sizeof(hash)) && port_code_whole(card, bytes, head.bytes);
 		}
 	}
+	int const read_failed = ferror(file);
 	fclose(file);
-	if (kept)
+	if (kept && !read_failed)
 	{
 		*size = head.bytes;
 		return bytes;
 	}
 	free(bytes);
-	if (!allocation_failed)
+	if (!allocation_failed && !read_failed)
 		remove(path);
 	return NULL;
 }
@@ -126,6 +128,8 @@ void port_code_forget(void)
 	if (port_code_wanted() && port_own_file(path, sizeof(path), PORT_CODE_FILE))
 		remove(path);
 }
+
+static int port_code_sync(FILE *file);
 
 /* Saves the pipeline cache for this card and driver. Returns 1 if the new
    file replaces the old one. Returns 0 on failure and leaves the old file intact. */
@@ -147,7 +151,8 @@ int port_code_write(struct port_code_card const *card, void const *bytes, size_t
 	file = fopen(beside, "wb");
 	if (!file)
 		return 0;
-	put = fwrite(&head, 1, sizeof(head), file) == sizeof(head) && fwrite(bytes, 1, size, file) == size;
+	put = fwrite(&head, 1, sizeof(head), file) == sizeof(head) && fwrite(bytes, 1, size, file) == size &&
+		!ferror(file) && !fflush(file) && port_code_sync(file);
 	if (fclose(file) == 0 && put)
 		return port_file_replace(beside, path);
 	remove(beside);

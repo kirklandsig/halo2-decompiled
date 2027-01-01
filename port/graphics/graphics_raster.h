@@ -61,8 +61,8 @@ static inline void port_triangle_of_places(struct port_triangle *out, struct por
 
 /* Returns 1 and fills ROWS if a draw made now goes through the stipple pattern the game has set: the
    stipple is on and the pattern has a hole. Returns 0 otherwise and leaves ROWS as it is.
-   The pattern is 32 rows of 32 pixels. ROWS has each row's bits turned round, so that a column's bit is
-   its number. The game keeps the stipple on for all of its objects' draws, nearly all of them under a
+   The pattern is 32 rows of 32 pixels, the lowest row first. In each word the lowest byte is the leftmost,
+   and in each byte the highest bit. ROWS begins with the top row, and a column's bit is its number. The game keeps the stipple on for all of its objects' draws, nearly all of them under a
    pattern with no hole. Those are drawn as without it. */
 static inline int port_stipple_rows(DWORD rows[32])
 {
@@ -77,11 +77,11 @@ static inline int port_stipple_rows(DWORD rows[32])
 		return 0;
 	for (k = 0; k < 32; k++)
 	{
-		DWORD word = pattern[k];
+		DWORD word = pattern[31 - k];
 		word = (word >> 1 & 0x55555555u) | (word & 0x55555555u) << 1;
 		word = (word >> 2 & 0x33333333u) | (word & 0x33333333u) << 2;
 		word = (word >> 4 & 0x0f0f0f0fu) | (word & 0x0f0f0f0fu) << 4;
-		rows[k] = __builtin_bswap32(word);
+		rows[k] = word;
 	}
 	return 1;
 }

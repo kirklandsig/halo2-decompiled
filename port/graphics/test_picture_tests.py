@@ -44,7 +44,7 @@ class PictureTests(unittest.TestCase):
                  "triangles outside the draw's rectangle left out (outside_test.cpp, %s): "
                  "9 triangles and 4 whole draws; 12 checks pass, 0 fail", pictures.OUTSIDE_CHECKS, pictures.OUTSIDE_FRAMES),
                 ("stipple", pictures.run_stipple_test, "the stipple's holes", "stipple 12 holes",
-                 "the stipple's holes (stipple_test.cpp, %s): 6 checks pass, 0 fail; 12 holes", pictures.STIPPLE_CHECKS,
+                 "the stipple's holes (stipple_test.cpp, %s): 7 checks pass, 0 fail; 12 holes", pictures.STIPPLE_CHECKS,
                  pictures.STIPPLE_FRAMES)):
             for compared, status in ((frames - 1, 1), (frames, 0)):
                 def run(test, objs, log, env, tag):

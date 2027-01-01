@@ -848,7 +848,8 @@ static void port_window_capture(int on)
 	pthread_mutex_unlock(&port_window_player_lock);
 	done = port_window_backend_used()->capture(on);
 	pthread_mutex_lock(&port_window_player_lock);
-	port_window_player.captured = on && done;
+	if (port_window_player.capture_wanted == on) /* else the focus went or came during the call */
+		port_window_player.captured = on && done;
 	pthread_mutex_unlock(&port_window_player_lock);
 	if (on && !done)
 		port_window_note("the window library cannot capture the mouse here; its motion still reaches the "

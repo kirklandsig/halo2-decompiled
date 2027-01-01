@@ -133,15 +133,20 @@ The game fades an object in or out through a pattern of 32 words, not with a
 blend. For a pixel at a column and a row of the target, counted from the
 target's first pixel in memory whatever the viewport is:
 
-    drawn = (pattern[row & 31] << (column & 31)) & 0x80000000
+    drawn = pattern[31 - (row & 31)] >> ((column & 31) ^ 7) & 1
 
 A hole is left out before the alpha, stencil and depth tests, so it changes no
 stencil and counts in no visibility test. The pattern is the one set when the
 draw is made.
 
-The game's code says that words are rows and a 1 is drawn (`stipple_patterns_build`,
-`stipple_pattern_for_opacity`), not which end is column 0: open drivers for related chips
-put the leftmost column at the highest bit.
+So the first word is the lowest row, the lowest byte of a word its leftmost
+eight pixels, and the highest bit of a byte the leftmost of these. The game's code
+says only that words are rows and a 1 is drawn (`stipple_patterns_build`,
+`stipple_pattern_for_opacity`). The rest comes from
+[pictures of a console](https://github.com/abaire/nxdk_pgraph_tests_golden_results/tree/main/results/Stipple_tests)
+that draws [five patterns](https://github.com/abaire/nxdk_pgraph_tests/blob/main/src/tests/stipple_tests.cpp):
+all 24,000 pixels of their triangles, strips, fans and polygons follow this rule. Points and lines
+are drawn whole there. The port puts the pattern on them too.
 
 ## The visibility tests
 

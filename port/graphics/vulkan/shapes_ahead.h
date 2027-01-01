@@ -450,6 +450,11 @@ static int port_vk_shapes_ask(struct port_vk_shape_record const *record, int ind
 	if (!port_vk_shapes_started || !port_vk_level_records)
 		return 0;
 	pthread_mutex_lock(&port_vk_shapes_lock);
+	if (port_vk_shapes_end)
+	{
+		pthread_mutex_unlock(&port_vk_shapes_lock);
+		return 0;
+	}
 	if (index >= 0)
 	{
 		if (port_vk_shapes[index].state >= PORT_VK_SHAPE_GONE)
@@ -490,7 +495,8 @@ static int port_vk_shapes_ask(struct port_vk_shape_record const *record, int ind
 /* Takes the pipeline that a thread made for this shape, at a draw's first use of it. Returns 1
    with it in *OUT, the caller's from here on, or 0 where there is none. It waits while a thread
    has the shape in hand. The entry is gone afterwards: one that no thread has begun is canceled,
-   even on 0 */
+   even on 0. If the worker takes more than two seconds, its entry stays in hand
+   and the draw can make its own pipeline. */
 static int port_vk_shapes_take(struct port_vk_shape_record const *record, VkPipeline *out)
 {
 	int i = port_vk_shapes_find(record), taken = 0;
@@ -498,9 +504,18 @@ static int port_vk_shapes_take(struct port_vk_shape_record const *record, VkPipe
 		return 0;
 	pthread_mutex_lock(&port_vk_shapes_lock);
 	if (port_vk_shapes[i].state == PORT_VK_SHAPE_IN_HAND)
+	{
+		struct timespec const until = port_monotonic_deadline(2000);
 		port_vk_shapes_counts[3]++;
-	while (port_vk_shapes[i].state == PORT_VK_SHAPE_IN_HAND)
-		pthread_cond_wait(&port_vk_shapes_put_down, &port_vk_shapes_lock);
+		while (port_vk_shapes[i].state == PORT_VK_SHAPE_IN_HAND)
+			if (pthread_cond_clockwait(&port_vk_shapes_put_down, &port_vk_shapes_lock, CLOCK_MONOTONIC, &until))
+				break;
+		if (port_vk_shapes[i].state == PORT_VK_SHAPE_IN_HAND)
+		{
+			pthread_mutex_unlock(&port_vk_shapes_lock);
+			return 0;
+		}
+	}
 	if (port_vk_shapes[i].state == PORT_VK_SHAPE_MADE)
 	{
 		*out = port_vk_shapes[i].pipeline;

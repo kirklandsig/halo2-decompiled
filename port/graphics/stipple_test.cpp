@@ -2,8 +2,10 @@
    counts on the drawing paths run by picture_tests.py. The game
    fades an object in or out with a pattern of holes: it turns the stipple
    on (D3DRS_STIPPLEENABLE) and hands the device 32 rows of 32 bits
-   (D3DDevice_SetStipple). At target pixel (x, y), use word y % 32
-   and bit 31 - (x % 32). The pattern starts at the target's origin,
+   (D3DDevice_SetStipple). As in a console's pictures (docs/picture_rules.md),
+   target pixel (x, y) uses word 31 - (y % 32) and bit (x % 32) ^ 7: the
+   first word is the lowest row, and the highest bit of each byte is its
+   leftmost pixel. The pattern starts at the target's origin,
    regardless of the viewport. A zero bit leaves a hole.
 
    Draw the same overlapping triangles twice on a cleared target, first
@@ -151,8 +153,8 @@ static result scene_checked(DWORD number, DWORD const rows[STIPPLE_SIDE], D3DSur
 	for (int y = 0; y < HEIGHT; y++)
 		for (int x = 0; x < WIDTH; x++)
 		{
-			int const bit = STIPPLE_SIDE - 1 - x % STIPPLE_SIDE;
-			bool const kept = (rows[y % STIPPLE_SIDE] >> bit & 1) != 0;
+			DWORD const row = rows[STIPPLE_SIDE - 1 - y % STIPPLE_SIDE];
+			bool const kept = (row >> (x % STIPPLE_SIDE ^ 7) & 1) != 0;
 			/* Pixel (0, 0) lies outside the viewport and gives both clear values. */
 			DWORD const color = kept ? colors[0][y][x] : colors[0][0][0];
 			DWORD const word = kept ? depths[0][y][x] : depths[0][0][0];
@@ -176,6 +178,37 @@ static result scene_checked(DWORD number, DWORD const rows[STIPPLE_SIDE], D3DSur
 				(unsigned long)whole, (unsigned long)all, (unsigned long)through, (unsigned long)expected);
 	}
 	return r;
+}
+
+/* The game ends an immediate draw with two words of its own (immediate_primitive_end)
+   and can set the next object's pattern right after them. The draw must keep its own.
+   Here that one has no hole and the next one has nothing else. */
+static bool earlier_draw_keeps_pattern(D3DSurface *depth)
+{
+	static DWORD whole[STIPPLE_SIDE], none[STIPPLE_SIDE];
+	struct port_device_words *device = (struct port_device_words *)PORT_LOAD(void *, D3D__pDevice);
+	D3DSurface *back = NULL;
+	memset(whole, 0xff, sizeof(whole));
+	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
+	D3DDevice_SetRenderTarget(back, depth);
+	set_viewport(0, 0, WIDTH, HEIGHT);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0, 1.0f, INITIAL_STENCIL);
+	D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 1);
+	D3DDevice_SetStipple(whole);
+	D3DDevice_Begin(D3DPT_TRIANGLELIST);
+	vertex(0, 0, 0.5f, 1, 0xffffffff);
+	vertex(2 * WIDTH, 0, 0.5f, 1, 0xffffffff);
+	vertex(0, 2 * HEIGHT, 0.5f, 1, 0xffffffff);
+	DWORD *push = D3DDevice_MakeSpace();
+	push[0] = D3DPUSH_ENCODE(D3DPUSH_SET_BEGIN_END, 1);
+	push[1] = 0;
+	device->push = PORT_STORE(push + 2);
+	D3DDevice_SetStipple(none);
+	keep(back, colors[0][0], WIDTH, HEIGHT);
+	D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 0);
+	D3DDevice_Swap(0);
+	D3DResource_Release(back);
+	return colors[0][TOP][LEFT] != 0 && colors[0][HEIGHT - 1][WIDTH - 1] != 0;
 }
 
 int main()
@@ -233,6 +266,7 @@ int main()
 	result const plain = scene_checked(PLAIN, rows, depth);
 	TEST_CHECK("stipple", "a draw with no pixel stage goes through the pattern too",
 		!plain.wrong_colors && !plain.wrong_depths && plain.holes > 1000);
+	TEST_CHECK("stipple", "a draw keeps its pattern when the next one is set right after it", earlier_draw_keeps_pattern(depth));
 	printf("stipple %lu pixels kept, %lu in holes\n", kept, holes);
 	TEST_CHECK("stipple", "the scenes drew over pixels kept and holes", kept > 100000 && holes > 100000);
 	{

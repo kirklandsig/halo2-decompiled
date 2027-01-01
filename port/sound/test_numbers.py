@@ -185,7 +185,6 @@ def late_field_density(speakers, delay):
 # sound's own rate; a level is in hundredths of a decibel, silent from -6,400 on; a level for highs holds at 5,000 Hz.
 # CORNERS are the low-pass filter's cutoff words: signed 16-bit numbers, 4,096 steps an octave, with 0 for the highest cutoff.
 NUMBER_MS = 400
-RELEASE_STEP_FRAMES = 512
 OSCILLATOR_TURN_UNITS = 65536
 OSCILLATOR_STEP_FRAMES = 32
 PITCH_DEPTH_PER_OCTAVE = 128
@@ -216,9 +215,8 @@ def tone_level(heard, hz, first=9600, count=9600):
     return 2 * total / count
 
 
-def tone_pitch(heard, near, first):
-    """Estimate the frequency near NEAR from the phase change between two 0.1 s intervals."""
-    frames = 4800
+def tone_pitch(heard, near, first, frames=4800):
+    """Estimate the frequency near NEAR from the phase change between two intervals of FRAMES samples."""
     intervals_per_second = 48000 / frames
     a, b = (tone_level(heard, near, start, frames) for start in (first, first + frames))
     expected = 2 * math.pi * near / intervals_per_second
@@ -330,12 +328,26 @@ def numbers_part(bench, check):
     source_highs(numbers)
     room(numbers)
     radio(numbers)
-    rows = []
+    rows, late = [], []
     for release in (9, 23):
         heard = numbers.heard("envelope", 48000, 1000, 0, release, 100, ms=600)
-        end = max(i for i, v in enumerate(heard) if v) + 1
-        rows.append((release, 100 + release * RELEASE_STEP_FRAMES / FRAMES_PER_MS, end / FRAMES_PER_MS))
-    numbers.compare("an envelope's release, from the flush at 100 ms to silence", "ms", 1, rows)
+        # Hold the first frame, join each pair of targets, then cut to
+        # silence at the deadline, including the last fraction of a step.
+        targets = [math.exp(-t / (2 * release)) if t < 11 * release else (15 * release - t) / (1024 * release)
+                   for t in range(15 * release)]
+        for t, level in enumerate(targets):
+            previous = targets[t - 1] if t else level
+            at = 100 * FRAMES_PER_MS + t * OSCILLATOR_STEP_FRAMES
+            for k in range(OSCILLATOR_STEP_FRAMES):
+                i = at + k
+                gain = previous + (level - previous) * k / OSCILLATOR_STEP_FRAMES
+                tone = round(TONE_AMPLITUDE * math.sin(math.pi * i / 24))
+                rows.append((f"R={release} sample {i}", round(tone * gain), heard[i]))
+        end = 100 * FRAMES_PER_MS + len(targets) * OSCILLATOR_STEP_FRAMES
+        if any(heard[end:]):
+            late.append(f"R={release}: nonzero after frame {end}")
+    numbers.compare("an envelope's release, from the flush at 100 ms to silence", "sample units", 1, rows)
+    numbers.check("an envelope's release stays silent after the deadline", late)
 
 
 def pitches(numbers):
@@ -346,11 +358,11 @@ def pitches(numbers):
     numbers.compare("a stream's pitch", "Hz", WITHIN_PITCH, rows)
     rows = []
     for delta, depth in ((8, 25), (4, 25)):
-        # the wave's top, a quarter of a turn in, where the pitch stands still for a while
+        # A triangle peaks for just one step. Measure only the steps nearest the turn.
         quarter = OSCILLATOR_TURN_UNITS // delta // 4 * OSCILLATOR_STEP_FRAMES
         wanted = 1000 * 2 ** (depth / PITCH_DEPTH_PER_OCTAVE)
         heard = numbers.heard("vibrato", 48000, 1000, 0, delta, depth, ms=quarter // FRAMES_PER_MS + 300)
-        rows.append((f"{depth} at {delta}", wanted, tone_pitch(heard, wanted, quarter - 4800)))
+        rows.append((f"{depth} at {delta}", wanted, tone_pitch(heard, wanted, quarter - 144, 160)))
     numbers.compare("an oscillator's highest pitch, a quarter of its turn in", "Hz", WITHIN_PITCH, rows)
 
 

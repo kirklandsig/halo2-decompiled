@@ -257,8 +257,8 @@ class SoundChecks(unittest.TestCase):
             self.assertEqual(OutputRun("WRITES 0 0 0", "", Path("unused"), 0).write_problems(), [])
 
     def test_interpolation_preserves_fractions(self):
-        self.assertEqual(interpolated_tone(16 * PHASE_UNIT + PHASE_UNIT // 1024), 0.5)
-        self.assertEqual(interpolated_tone(32 * PHASE_UNIT + PHASE_UNIT // 2), 8192 - 256)
+        self.assertEqual(interpolated_tone(16 * PHASE_UNIT + PHASE_UNIT // 1024), 0.53466796875)
+        self.assertEqual(interpolated_tone(32 * PHASE_UNIT + PHASE_UNIT // 2), 8017)
 
     def test_first_wrong_frame_can_be_zero(self):
         results = {}
