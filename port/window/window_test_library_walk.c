@@ -11,8 +11,8 @@
 
        made_up_library_walk SEED STEPS surface|renderer [v]
 
-   A seed always gives the same steps. The program prints the first
-   broken rule and the last 16 steps, including the step that breaks it.
+   Repeat a seed with the same build and C library to replay the steps.
+   A failure prints the broken rule and up to 16 steps ending there.
    Use v to print every step as it happens. */
 #define main library_checks
 #include "window_test_library.c"
@@ -246,15 +246,15 @@ static void toggle_left_button(void)
 		did("no click");
 		return;
 	}
-	/* Let window timers run, including the position check 0.15 seconds
-	   after leaving full screen. The click itself has no timestamp. */
+	/* Advance past the 150 ms delay so the next turn can check the
+	   position after full screen. The click itself has no timestamp. */
 	advance_test_clock(0.2);
 	left_is_pressed = !left_is_pressed;
 	did("the left button %s", left_is_pressed ? "down" : "up");
 	push_button(1, left_is_pressed);
 }
 
-/* Turn the wheel and allow time for the mouse to settle. */
+/* If focused, send between -2 and 2 notches. Let the mouse settle. */
 static void turn_wheel(void)
 {
 	did("the wheel");

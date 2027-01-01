@@ -12,7 +12,7 @@ INDEXED_DIFFICULTIES = tuple(enumerate(script_copy.DIFFICULTIES))
 
 
 def for_difficulty(text):
-    """The lines of a script that are for the difficulty screen."""
+    """The lines of a script with "choose difficulty" in the comment."""
     return [l for l in text.split("\n") if script_copy.DIFFICULTY_LINE in l.partition("#")[2]]
 
 
@@ -132,7 +132,7 @@ def dry(out, name, *words):
 
 @check
 def difficulty_in_a_dry_run():
-    """The run plays its own copy of the script, with a driver or without one; a dry run writes none."""
+    """Check both dry runs' difficulty settings and the unwritten script path for the run without a driver."""
     out = os.path.join(scratch(), "difficulty-dry")
     settings, words = dry(out, "plain", "--script", "campaign", "--difficulty", "legendary")
     copy = os.path.join(out, "plain", "script.txt")
@@ -158,8 +158,8 @@ def difficulty_told_in_the_report():
 
 @check
 def difficulty_the_game_played():
-    """outcome.played_difficulty gives the difficulty that the driver read last before a level's play began: not the
-    menus' (normal), nor one read during play. It gives None where no play began."""
+    """The chosen difficulty replaces the menu reading before "the play begins". A later reading alone
+    does not change the result. Without a start marker the result is None."""
     log = os.path.join(scratch(), "difficulty.log")
     reads = "%s: the game's difficulty reads %d (0 easy, ...)"
     menus, chosen = reads % ("0.2 s tick 0", 1), reads % ("189.0 s tick 4", 3)

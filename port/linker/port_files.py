@@ -171,7 +171,7 @@ def build_port_sources(args, compile_cmd, objdir, compiles=None):
 
 
 def scratch_lines(port_results):
-    """One summary line for each --source replacement, whether it compiles or fails."""
+    """One summary line per port file built from a different path, whether it compiles or fails."""
     return ["  %s %s %s in its place (%s)" % (r["file"], "built from" if r["status"] == "built" else
                                               "NOT built: its form does not compile:", r["built_from"], SOURCE_FLAG)
             for r in port_results if r.get("built_from")]

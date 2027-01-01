@@ -25,7 +25,7 @@ def path_faults(table):
     if table.get("fonts") and table["fonts"][-1][1] == 0:
         faults.append("the game showed no text: it did not find its fonts")
 
-    # Check the last screen the watch saw unless the script explicitly stopped the program.
+    # Check a numeric end screen unless the script explicitly stopped the program.
     ends = table["settings"].get("ends")
     if isinstance(ends, int) and not (table.get("ended") or {}).get("stopped"):
         last = table["screens"][-1] if table["screens"] else {"top": None, "screens": "no screen read"}
@@ -45,7 +45,7 @@ def end_faults(table):
         reason = ends[len(ENDS_DASHBOARD):]
         return [] if (table.get("dashboard") or {}).get("reason") == int(reason) else [
             "the run did not end by asking for the dashboard with reason %s: %s" % (reason, stop)]
-    if ended.get("stopped"):            # (the script's own last step stopped the program)
+    if ended.get("stopped"):            # The script requested a stop.
         return []
     if stop.startswith(STILL_ENDED) and ended:
         return [] if ended.get("whole") else ["the runner ended the run early: %s" % ended["why"]]

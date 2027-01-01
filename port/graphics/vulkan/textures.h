@@ -1,10 +1,10 @@
 /* port/graphics/vulkan/textures.h supplies texture images to each stage of a draw.
    Start at port_vk_texture_of. It tries a render target or a copy on the card first.
    Otherwise it makes an image from game memory on the first read and looks it up on later draws.
-   The game can change a texture without notice. The port keeps a copy of the source bytes
-   and refills the image when they change (docs/vulkan.md, "Textures").
+   The game can change a texture without notice. When space permits, the port keeps a copy
+   of the source bytes and refills the image when they change (../docs/vulkan.md, "Textures").
    In the exact way the shaders get the software path's texel values. In the lighter way
-   (port_vk_light, docs/shaders.md) the card usually filters, and the texels may be rounded to bytes.
+   (port_vk_light, ../docs/shaders.md) the card usually filters, and the texels may be rounded to bytes.
    The shader still filters shadow comparisons and the reads selected by port_vk_light_by_hand.
    Part of graphics_vulkan.c. */
 
@@ -355,8 +355,8 @@ static int port_vk_texture_to_staging(struct port_vulkan_texture const *texture,
    the old pixels, the upload can run before the current commands (port_vk_ahead).
    Equality is not enough because a draw can span submissions.
    Otherwise end the current render pass and record the upload after the earlier reads.
-   An upload cannot run inside a pass. Recording uploads ahead keeps each new
-   texture in a frame from ending a pass. */
+   An upload cannot run inside a pass. Even a new texture goes in the current
+   buffer while the last submission's draw count is zero. */
 static VkCommandBuffer port_vk_fill_commands(uint64_t last_reading_draw)
 {
 	if (last_reading_draw < port_vk_draws_given_last)

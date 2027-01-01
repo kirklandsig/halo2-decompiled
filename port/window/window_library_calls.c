@@ -119,8 +119,8 @@ static int port_library_load(char *why, size_t room)
 	port_library_loaded = dlopen(port_library_file, RTLD_NOW | RTLD_LOCAL);
 	if (port_library_loaded)
 		return 1;
-	/* A file that is there and cannot be loaded most often needs another library that has no 32-bit form here: the
-	   loader's own words name that one, and "not there" would send the player after the wrong file */
+	/* The loader may name a missing dependency first. Keep its words so the player
+	   knows which file to look for. */
 	said = dlerror();
 	if (said && strncmp(said, port_library_file, strlen(port_library_file)) != 0)
 		snprintf(why, room, "the window library %s cannot be loaded, as a library it needs is not there or not "

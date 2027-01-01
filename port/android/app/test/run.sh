@@ -80,5 +80,5 @@ if test -f "$sdk"; then
 else
     echo "Not run: gamepads, overlay, arrangement and tilt need platforms/android-35/android.jar under ANDROID_HOME."
 fi
-# Try the players' steps in every order, with the app's gamepads and controls and the port's own input code.
+# Search orders of the players' steps with the app's gamepads and controls and the port's own input code.
 python3 -B ../../runtime/input_test_search.py

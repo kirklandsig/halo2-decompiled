@@ -72,7 +72,7 @@ def with_difficulty(text, name, opens_on=DIFFICULTY_DEFAULT):
 
 
 def film_files(data):
-    """Whether the player's copy of the game has films, in a folder beside its maps."""
+    """Whether any file one folder deep in the game copy has a .bik extension."""
     return bool(data) and any(name.lower().endswith(FILM_ENDING) for name in game_copy.files_one_folder_deep(data))
 
 

@@ -141,7 +141,7 @@ static void test_random_depth_and_stencil(void)
 	}
 }
 
-/* any texture in STAGE, by any address modes and filters */
+/* a texture in STAGE, random U and V modes, point or linear filtering */
 static struct port_sampler *test_random_sampler(unsigned stage)
 {
 	static DWORD const address[] = { D3DTADDRESS_WRAP, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP,
@@ -238,14 +238,14 @@ static DWORD test_outputs(int alpha)
 {
 	static unsigned char const to[] = { 0, 12, 12, 13, 13, 8, 9, 4 };
 	DWORD ab = to[test_next(8)], cd = to[test_next(8)], sum = test_next(3) ? 12 : 0, out;
-	/* (each result a register of its own) */
+	/* (discard results that would share a register) */
 	if (cd == ab)
 		cd = 0;
 	if (sum == ab || sum == cd)
 		sum = 0;
 	out = cd | ab << 4 | sum << 8;
 	if (test_next(5) == 0)
-		out |= test_next(6) << 15;              /* scaled, or half taken off */
+		out |= test_next(6) << 15;              /* scale and bias, if any */
 	if (!alpha && test_next(6) == 0 && !sum)
 		out |= 1u << (12 + test_next(2));       /* one of the products a dot product */
 	if (test_next(8) == 0)

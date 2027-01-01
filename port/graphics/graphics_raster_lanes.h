@@ -109,14 +109,13 @@ static __attribute__((noinline)) unsigned PORT_W(covered)(struct port_raster_cor
    What stays the same over the triangle is worked out first (edges_of). Each
    row then finds its columns (row_near, or row_far where the edges' values
    are too large for 32 bits), and each group of them loses lanes to the
-   edges, the pattern of holes, the depth and the stencil. A whole group goes
-   straight to the pixel stage (whole_out). For a partial group, wait appends
+   edges, the pattern of holes, depth clipping, the stencil and the depth
+   test. A whole group goes to whole_out. For a partial group, wait appends
    the surviving lanes to the waiting pixels. Once a span is full, part_out
-   draws it and moves any remaining pixels to the front. One kind of group is not
-   shaded: where the texels of a group before it have shown that the row
-   keeps its colors, leave_group writes only its depths and stencils. Every
-   step is a part of rows_of's loop, so each form has them all in one
-   function. */
+   draws it and moves any remaining pixels to the front. Where the texels
+   of a group before it have shown that the row keeps its colors,
+   leave_group can skip shading and write only depths and stencils.
+   rows_of calls these steps through take_group. */
 
 /* These fields describe the triangle's three edges in w->order.
    START is the edge value at the box's first pixel. Each column to the
@@ -179,11 +178,11 @@ PORT_W_INLINE int PORT_W(edges_fit)(struct PORT_W(edges) const *e, long across_c
 }
 
 /* 1 if the triangle is so small that its edges' values surely fit 32 bits
-   anywhere in its box (64 are two or more instructions each here). Its
-   corners lie within PORT_RASTER_NARROW steps of the box's corner, and the
-   box is no larger. An edge's value is then a sum of two products of at
-   most 2^27 and two steps' under 2^28 (32 columns and two groups across,
-   32 rows down) */
+   anywhere in its box. Its corners lie within PORT_RASTER_NARROW steps
+   of the box's corner, and the box is no larger. An edge's starting value
+   is a difference of two products of at most 2^27 in magnitude. Stepping
+   across 32 columns and two groups changes it by at most 2^28, stepping
+   down 32 rows by at most 2^27. */
 PORT_W_INLINE int PORT_W(near)(struct port_raster_wide const *w)
 {
 	unsigned long const over = PORT_RASTER_NARROW, twice = 2ul * PORT_RASTER_NARROW;
@@ -507,7 +506,6 @@ PORT_W_INLINE void PORT_W(words_back)(struct port_raster_wide const *w, DWORD *d
 	int lane;
 	if (apart == 2)
 	{
-		/* (a word that changed, in two columns of two rows) */
 		for (lane = 0; lane < PORT_WIDE_LANES; lane++)
 			if (after[lane] != words[lane])
 			{
@@ -576,9 +574,9 @@ PORT_W_INLINE int PORT_W(groups_to)(struct PORT_W(edges) const *e, struct PORT_W
 }
 
 #if PORT_WIDE_LANES == 8
-/* The texels of the group P, whose inputs are IN, have just shown that its colors stay as they are. Return the column where
-   this ends in the row: every group that begins between P and that column keeps its colors too. P's own column says that
-   nothing is known of the next groups. GROUPS counts the row's whole groups from P on.
+/* The texels of the group P, whose inputs are IN, have just shown that its colors stay as they are. Return a column limit:
+   following groups that start before it keep their colors too. The limit can fall at or before P if no further group
+   is known to qualify. GROUPS counts whole groups to check from P on.
    This also writes to the triangle's NUMBERS: how far its coordinates reach, and how long no group asks this again. */
 static __attribute__((noinline)) long PORT_W(dark_end)(struct port_raster_wide const *numbers, struct PORT_W(edges) const *e,
 	struct PORT_W(row) const *r, struct PORT_W(waiting) const *p, wide_vec const in[25], int groups)
@@ -615,8 +613,8 @@ static __attribute__((noinline)) long PORT_W(dark_end)(struct port_raster_wide c
 	}
 	PORT_W(inputs_of)(w, &last, to, PORT_COORDINATE_GROUPS & ~coordinates);
 	way = PORT_W(dark_way)(w->plan, w->band, left, left + pixels, p->row[0], in, to, w->dark_reach);
-	/* WAY is a share of the texels between the row's two ends. Make it a share of the pixels, by 1/w at the left and at the
-	   right end, and take one pixel off for the rounding. */
+	/* WAY is a share of the texels between the row's two ends. For a partial share, convert it to a share of
+	   the pixels by 1/w at the two ends and take one pixel off for rounding. */
 	if (way < 1.0f)
 		way = way * left_over_w / (right_over_w + way * (left_over_w - right_over_w)) - 1.0f / (float)pixels;
 	if (way <= 0.0f)
@@ -630,9 +628,9 @@ static __attribute__((noinline)) long PORT_W(dark_end)(struct port_raster_wide c
 
 /* Draw the whole group P as PORT_W(out) does and return the number
    of pixels that count toward visibility. If PORT_W(span) reports
-   unchanged colors and at least PORT_DARK_GROUPS_LEAST whole groups
-   remain, including P,
-   set *UNTIL to the limit from PORT_W(dark_end), at most END.
+   unchanged colors and groups_to finds at least PORT_DARK_GROUPS_LEAST
+   whole groups including P, set *UNTIL to the limit from PORT_W(dark_end),
+   at most END.
    Following groups that start before *UNTIL keep their colors.
    Otherwise leave *UNTIL unchanged. */
 static __attribute__((noinline)) unsigned long PORT_W(out_dark)(struct port_raster_wide const *w,
@@ -663,9 +661,9 @@ PORT_W_INLINE unsigned long PORT_W(out_dark)(struct port_raster_wide const *w, s
    occupy different places from the waiting pixels, so either order gives
    the same bytes.
    The caller sets *RUN to 1. FREE means there is no stipple pattern,
-   no possible overlap with waiting pixels from earlier triangles and
-   no depth or stencil test. A single-color triangle or a screen pass
-   can then draw several full groups together, up to column END.
+   no possible overlap with waiting pixels from earlier triangles
+   and no depth or stencil test in the loop. A single-color triangle
+   or a screen pass can then draw several full groups together, up to column END.
    *RUN gives the number of groups drawn. With DARK_TEXELS, *DARK_UNTIL
    is set if the row's next groups are known to keep their colors. */
 PORT_W_INLINE unsigned long PORT_W(whole_out)(struct port_raster_wide const *w, struct PORT_W(edges) const *e,
@@ -676,7 +674,6 @@ PORT_W_INLINE unsigned long PORT_W(whole_out)(struct port_raster_wide const *w, 
 		return PORT_W(out_apart)(w, whole);
 	if (w->still)
 	{
-		/* one color */
 		if (w->still == PORT_STILL_WANTED)
 			PORT_W(still_begin)(w, whole);
 		if (w->still != PORT_STILL_BLEND_READY)
@@ -895,7 +892,6 @@ PORT_W_INLINE void PORT_W(spans_begin)(struct port_raster_wide const *w, struct 
 	s->holes = holes;
 	s->tested = tested;
 	s->perspective = w->perspective;
-	/* A waiting pixel of an earlier triangle may cover the same spot. */
 	s->meets = carry->pending && w->left <= carry->right && w->right >= carry->left && w->top <= carry->bottom &&
 		w->bottom >= carry->top;
 }
@@ -969,7 +965,7 @@ PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DW
 
 /* PORT_W(rows_of) for a triangle no wider than a group and with PORT_W(near)'s numbers, in a draw that tests a depth on w
    alone. Two in three of the triangles that come this far are so narrow: figures, plants, things to pick up. Every row is one
-   group from the box's left side, so the edges' values go down from row to row, and no row is asked where it begins and ends. */
+   group from the box's left side, so each row adds the edge steps without finding the row's ends. */
 PORT_W_INLINE unsigned long PORT_W(rows_one_group_of)(struct port_raster_wide const *w, unsigned test)
 {
 	struct port_pixel_state const *pixel = w->pixel;

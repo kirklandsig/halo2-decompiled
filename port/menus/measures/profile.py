@@ -10,14 +10,14 @@ from measures.variant import values_of
 from runner.gamepads import BUTTONS, PADS
 from runner.memory import read_word
 
-KEPT_FILE = "settings.json"  # in a folder of kept saves: the profile as the last run left it
+KEPT_FILE = "settings.json"  # profiles and named variants in a folder of kept saves
 FLAGS_AT, BUTTONS_AT, STICKS_AT, SPEED_AT = 0xfc, 0x100, 0x101, 0x102
 MASK_AT, OUTPUT_AT, OFFLINE_AT, SUBTITLES_AT = 0x148, 0x14c, 0x150, 0x151
 # player_slot_apply_gamepad_settings: the ten speeds, degrees a second
 SPEEDS_ACROSS = tuple(80.0 + 20.0 * i for i in range(10))
 SPEEDS_UP = tuple(40.0 + 10.0 * i for i in range(10))
-# input_preferences_set_defaults: the button each of the sixteen actions reads, as an index in BUTTONS, and what each
-# button layout changes of that, as {action: button}
+# input_preferences_set_defaults gives each of the sixteen actions a button by index in BUTTONS.
+# LAYOUTS gives the changes made by player_slot_apply_gamepad_settings as {action: button}.
 ACTIONS = (0, 4, 2, 3, 1, 5, 6, 7, 12, 13, 14, 15, 10, 11, 0, 1)
 ACTION_COUNT = len(ACTIONS)
 JUMP, INTERACT, MELEE, GRENADE, FIRE, ZOOM = 0, 2, 4, 6, 7, 11
@@ -150,10 +150,10 @@ def judge_buttons(got):
 
 
 def judge_walk(got):
-    """Whether the view levels itself in a walk when the setting is on, and only then. It comes back faster or slower with
-    the ground and the walls: the game's own flag says that it can begin.
+    """Whether the view levels itself in a walk when the setting is on, and only then.
+    The game's flag must appear during the walk with auto level on and stay clear with it off.
     The walk must begin more than 5 degrees off level. With the setting on, the view must come back by more than 0.2
-    degrees. With it off, it must change by less than 2."""
+    degrees. With it off, the distance from level must change by less than 2 degrees."""
     on = got["profile"]["auto level"]
     walk = got.get("walk") or {"pitch before": 0, "pitch after": 0, "levelling seen": False}
     before, after, began = walk["pitch before"], walk["pitch after"], walk["levelling seen"]
@@ -166,7 +166,7 @@ def judge_walk(got):
 
 
 def judge_vibration_looks_and_voice(got):
-    """The motors as the player fires, its colors and emblem, its voice, and the subtitles."""
+    """The motors as the player fires, its colors and emblem, its voice, and the expected subtitles."""
     profile, motors, voice = got["profile"], got.get("motors", 0), got.get("voice") or {}
     return [
         ("vibration", "off" if profile["vibration off"] else "on", "motors at %d of 65535 as it fired" % motors,
@@ -198,7 +198,7 @@ def speed_matches(value, wanted, quickest):
 
 
 def axis_drives(axis):
-    """What one stick axis moved the most, in a word."""
+    """The strongest scaled response to one stick axis, or "nothing" below MIN_RESPONSE."""
     parts = {"turn": abs(axis["turn"]) / ANGULAR_SPEED_SCALE, "look": abs(axis["look"]) / ANGULAR_SPEED_SCALE,
              "ahead": abs(axis["ahead"]) * MOVEMENT_SCALE, "side": abs(axis["side"]) * MOVEMENT_SCALE}
     name = max(parts, key=parts.get)

@@ -6,37 +6,33 @@ from measures.layout import WALK_MOST
 from runner.ready import READY_END, READY_END_MOST
 from runner.screens import GAMES_LIST, MAIN_MENU, POSTGAME_RESULTS, SESSION_LOBBY, SIGN_IN, TITLE_SCREEN
 
-# A press waits until its screen is on top for READY_SCREEN seconds and its row in focus for READY_ROW seconds.
-# The runner must also see the tick count change READY_OPEN times since that screen came and READY_TURNS times since the
-# last step: a dialog takes no press while it opens. Until the first tick reading, skip the tick checks.
+# A press naming a screen waits for it to be on top for READY_SCREEN seconds and any named row in focus
+# for READY_ROW seconds. Look for READY_OPEN tick changes since that screen came and, except for level marks,
+# READY_TURNS since the last step. A dialog takes no press while it opens. Skip tick checks until a tick is read.
 # After that, READY_BLIND seconds suffice even if too few tick changes have come.
 # On the campaign's pause screen (its id is CAMPAIGN_PAUSE), which stops the ticks, READY_PAUSED seconds do.
 READY_SCREEN, READY_ROW = 0.7, 0.15
 READY_END_SCREEN = READY_END / 4    # minimum seconds on the expected final screen
 READY_OPEN, READY_TURNS = 20, 10
 READY_BLIND, READY_PAUSED, CAMPAIGN_PAUSE = 30.0, 3.0, 0x12
-# The first step in a level waits for so many of its frames, since its first pictures are black, and for so many seconds
-# after them, or after the newest picture stopped being black (a player who changed teams comes back over a black one):
-# the harness keeps a picture every 3 s by default, and the path is judged by those.
+# With a picture at the start of a level, wait for READY_FRAMES more frames, then READY_SHOWN seconds.
+# Also wait READY_SHOWN seconds from the last sight of a black picture, even later in the level.
+# The harness keeps a picture every 3 s by default, and the path is judged by those.
 READY_FRAMES, READY_SHOWN = 60, 5.0
 READY_LEVEL = 300.0                 # the longest wait for a level mark, in seconds
-# A start in the game names no screen to wait for. The level mark holds a first game's; in a second one the game's own
-# countdown and the load come before it, so it waits until a level has begun since one of these screens was on top: the
-# main menu, the title, the games list, a lobby, the statistics and the sign-in. The last of them may still be there for
-# READY_GOES changes of the new level's tick count seen by the runner. And it waits until no screen is left:
-# a system link game opens behind the joining
-# screen (0xe7: 1 to 23 s of it), and a pause screen or a dialog that the step before closed takes the press for itself
-# for a moment.
+# For Start without a named screen, wait READY_SCREEN seconds with no screen on top.
+# After seeing ticks and a menu, allow the last menu up to READY_GOES tick changes into this level.
+# A system link game can open behind the joining screen (0xe7, seen for 1 to 23 s), and a pause screen
+# or a dialog that the step before closed can take the press for itself for a moment.
 READY_MENUS = (MAIN_MENU, TITLE_SCREEN, GAMES_LIST, SESSION_LOBBY, POSTGAME_RESULTS, SIGN_IN)
 READY_GOES = 30
-# With --pictures a press also waits for a picture that starts at least READY_STILL seconds after both the screen
-# appears and the previous step runs. Screens and lists slide and fade in. Several pictures can be on their way to
-# the file at once, so use the frame number. With N frames presented when the wait ends, N + 1 is already being
-# drawn. The first frame that starts after the wait is N + 2.
+# With --pictures a press also waits for a picture of the settled screen. Screens and lists slide and fade in.
+# After READY_STILL seconds since both the screen change and the last step or focus tap, read the frame count N.
+# N + 1 may already be underway. Wait for a picture numbered N + 2 or later.
 READY_STILL = 1.2
-# The games list puts its focus back on its first entry, a new game, when a game goes off it, as one does whose answers
-# come two seconds apart (port/online/docs/system_link_game.md). The runner moves it down again, as a person
-# would, so many times at the most.
+# The games list can return to its first entry, a new game, when a game drops off the list after more than
+# two seconds without a reply (port/online/docs/system_link_game.md). The runner moves the focus down again,
+# as a person would, so many times at the most.
 FINDS_MOST = 20
 
 
@@ -67,7 +63,7 @@ class StepDriver:
         # the level whose first frames are counted, the frame to count from, when READY_FRAMES of them had come, and
         # when a black picture was last seen
         self.levels_shown, self.frame_from, self.frames_at, self.dark_at = 0, 0, None, None
-        # whether the script has its level mark's line, and whether the campaign's pause screen stops the ticks
+        # whether the mark has been sent and whether to use the shorter wait for a campaign pause
         self.marked = self.stands = False
         # the tick changes seen when the newest level began, and when a menu was last on top
         self.turns_level = self.turns_menus = None
@@ -82,15 +78,15 @@ class StepDriver:
 
     def see(self, now, top, row, tick):
         """Record when the top screen and focused row change and count observed tick changes.
-        The first tick and each drop in the tick count start a level. Remember the last menu observation
-        and whether the campaign pause screen stops the ticks. Resume normal waits when the ticks advance."""
+        Count the first tick and each drop in ticks as a level start. Remember the last menu observation.
+        Use the shorter wait on the campaign pause screen and until the tick changes off that screen."""
         if top != self.top:
             self.top, self.top_at, self.turns_top = top, now, self.turns
         if row != self.row:
             self.row, self.row_at = row, now
         if tick is not None:
             if self.tick is None or tick < self.tick:
-                self.levels += 1        # the tick count gone back: a level began
+                self.levels += 1
                 self.turns_level = self.turns
             self.turns += tick != self.tick
             self.stands = top == CAMPAIGN_PAUSE or self.stands and tick == self.tick
@@ -107,8 +103,8 @@ class StepDriver:
 
     def ran(self, now, since, turns, most):
         """Return True after MOST observed tick changes beyond TURNS or when the wait since SINCE expires.
-        The wait lasts READY_BLIND seconds. A campaign pause stops the ticks, so the shorter READY_PAUSED
-        wait applies until they resume. Return True immediately if the runner has no tick count."""
+        The wait lasts READY_BLIND seconds. Use READY_PAUSED during a campaign pause and until the tick
+        changes off the pause screen. Return True immediately if the runner has no tick count."""
         return self.tick is None or self.turns - turns >= most or now - since >= (
             READY_PAUSED if self.stands else READY_BLIND)
 
@@ -193,7 +189,7 @@ class StepDriver:
         return True
 
     def end_film(self):
-        """The tap that ends a film, but for one that a measurement watches."""
+        """Ask to skip a film unless a film measurement is active."""
         if self.prober is None or not (self.prober.active and self.prober.name.startswith("film ")):
             self.put({"text": "+0 tap " + BUTTON, "line": None})
 
@@ -222,7 +218,8 @@ class StepDriver:
             self.kept_from = presented + 2
 
     def poll(self, now, second, picture=None, presented=None):
-        """Make the next step if its time has come and it is ready or its wait has run out. Return the step, or None.
+        """Make the next step if it is due and ready or its wait has run out. Return the step, or None.
+        If a level mark times out, fail the group and return None.
         NOW is the time on the clock that the copies share their looks by, SECOND the same moment in seconds of the run.
         PICTURE and PRESENTED are as for shown."""
         self.shown(now, picture, presented)

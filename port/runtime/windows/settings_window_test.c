@@ -107,7 +107,7 @@ static int __stdcall look_at_child(void *candidate, intptr_t data)
 	return !search->found;
 }
 
-/* Wait up to WAIT_MS for a visible top-level window of class KIND belonging to PROGRAM.
+/* Poll for PROGRAM's visible top-level window of class KIND, allowing WAIT_MS in pauses.
    Return NULL on timeout or if the program ends or its status cannot be read. */
 static void *top_window(const wide *kind)
 {
@@ -165,7 +165,7 @@ static void cards_are(const char *cards)
 	setenv("PORT_PC_CHECK_CARD", cards, 1);
 }
 
-/* Wait up to WAIT_MS for the program to exit on its own. Return 1 only for exit status 0. */
+/* Poll for the program to exit, allowing WAIT_MS in pauses. Return 1 only for exit status 0. */
 static int program_ended(void)
 {
 	unsigned long status = STILL_RUNS;
@@ -187,8 +187,8 @@ static void press(void *parent, int id)
 	PostMessageW(parent, WM_COMMAND, (uintptr_t)id, (intptr_t)child(parent, id));
 }
 
-/* Wait up to WAIT_MS for a dialog, press button ID and wait up to WAIT_MS for it to close.
-   Return 1 if it appears and closes, or 0 otherwise. */
+/* Poll for a dialog, press button ID and poll until the dialog is hidden. Allow WAIT_MS in pauses each time.
+   Return 1 if it appears and becomes invisible, or 0 otherwise. */
 static int answer(int id)
 {
 	void *box = top_window(MESSAGE_BOX_KIND);
@@ -216,7 +216,7 @@ static void save(void)
 
 /* ---- the controls ---- */
 
-/* Return the control for setting NAME or NULL if missing. Controls are numbered in page order. */
+/* Return the control for NAME, or NULL for key lists and missing settings. IDs follow page order. */
 static void *control(const char *name)
 {
 	size_t count, i, k;
@@ -242,7 +242,7 @@ static int says(const char *name, const wide *text)
 }
 
 /* Return 1 once the card list has COUNT entries. COUNT 0 asks for a text field instead.
-   Return 0 if the expected control has not appeared after WAIT_MS. */
+   Return 0 after WAIT_MS in pauses without a match. */
 static int card_is(intptr_t count)
 {
 	int waited;
@@ -326,7 +326,7 @@ static void test_values(void)
 	check("the window closes without prompting after the changes are saved", program_ended());
 }
 
-/* Check that saving and reloading preserve edits made in a separate editor. */
+/* Check that saving and reloading preserve outside edits to fields the player left alone. */
 static void test_edited_beside(void)
 {
 	file_put("#" FULL " = 0\r\n#" MOUSE " = 1\r\n#" CARD " =\r\n");
@@ -425,7 +425,7 @@ static void key(void *button, struct key_codes codes, intptr_t more)
 
 enum { TEXT_GONE, SHOWS_TEXT };
 
-/* Wait up to KEY_WAIT_MS for the button to show TEXT or to stop showing it. */
+/* Poll for the button to show TEXT or stop showing it. Allow KEY_WAIT_MS in pauses. */
 static int wait_says(const char *name, const wide *text, int want)
 {
 	int waited;
@@ -504,8 +504,8 @@ static void page_choose(int index)
 	SendMessageW(window, WM_COMMAND, ID_PAGES | LBN_SELCHANGE << 16, (intptr_t)list);
 }
 
-/* Wait up to KEY_WAIT_MS for a visible control with TEXT, or a hidden or missing control if TEXT is NULL.
-   Return 1 on success and 0 on timeout. */
+/* Poll for a visible control with TEXT, or a hidden or missing control if TEXT is NULL.
+   Allow KEY_WAIT_MS in pauses. Return 1 on success and 0 on timeout. */
 static int shows(int id, const wide *text)
 {
 	int waited;
@@ -768,7 +768,7 @@ static char started_path[1300];
 
 /* Record the mouse speed inherited from the settings window and whether the current folder contains halo2-settings.exe.
    settings_window_test.py copies this test to halo2-port.exe beside the settings program.
-   STARTED names the environment variable that gives the output path. Without it, a manual start writes nothing. */
+   STARTED names the variable that gives the output path. Without it a manual start writes no file. */
 static int stand_in_game(void)
 {
 	const char *path = getenv(STARTED), *speed = getenv(MOUSE);
@@ -786,9 +786,9 @@ static int stand_in_game(void)
 	return file < 0 || port_write_whole(file, line, strlen(line)) != 0;
 }
 
-/* Wait up to WAIT_MS for the stand-in to write exactly LINE to the test file.
-   Return 1 if the contents match or 0 on timeout. The stand-in runs separately.
-   Allow up to another WAIT_MS to remove the file. The result depends only on the contents. */
+/* Poll for the stand-in to write exactly LINE to the test file, then try to remove it.
+   Allow WAIT_MS in pauses for each step. The stand-in runs separately.
+   Return 1 if the contents match or 0 on timeout, regardless of removal. */
 static int has_started(const char *line)
 {
 	int waited, there = 0;
@@ -858,7 +858,7 @@ static void test_version(const char *program_name)
 }
 
 /* Check that Cancel keeps the window open without starting the update and No starts it without saving.
-   settings_window_test.py puts a copy of update.cmd beside the program that records its start in the test file. */
+   settings_window_test.py writes a stand-in update.cmd that records its start in the test file. */
 static void test_update(void)
 {
 	struct stat status;

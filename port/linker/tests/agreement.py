@@ -6,6 +6,7 @@ port/link/link_test.py runs these checks."""
 import re
 import shutil
 
+from . import skipped
 from .case import failed, fresh, options_with, passed, read_test_symbols, rel, small_link, verdict
 
 
@@ -41,7 +42,7 @@ int PORT_TEST_USE(int a)
 }
 """
 
-# The made-up files that share names. bodies.tsv must list port_test_constant, port_test_deep, port_test_own,
+# With Microsoft names and no --game-opt, bodies.tsv must list port_test_constant, port_test_deep, port_test_own,
 # port_test_strong, port_test_text and the function table of s_port_test_table (check_bodies). signatures.tsv must
 # list port_test_result, port_test_kept, port_test_given and port_test_long (NAMES_SIGNATURES).
 # The other names they share must stay off both lists.
@@ -186,8 +187,9 @@ class NamesFiles:
 def check_bodies(case, link, ms_names):
     """Check that bodies.tsv lists names that files define differently and identifies the definition the linker keeps.
     The comparison skips a strong definition if all weak copies are port fallbacks.
-    An optimized build or a build with Linux names skips the comparison and says why."""
+    With --game-opt or Linux names the linker skips the comparison and says why."""
     files, faults = NamesFiles(case, "bodies"), []
+    reported = []
     for optimized in (None, "2"):
         step = small_link(files.folder, files.sources.items(), args=options_with(link, game_opt=optimized), tables=files.tables,
                           microsoft=ms_names)
@@ -196,7 +198,8 @@ def check_bodies(case, link, ms_names):
         if optimized or not ms_names:
             right = "not looked for" in line and not rows and not new
         else:
-            right = len(rows) == len(new) and all("new: not in" in row for row in rows)
+            reported = [row.split("\t")[1] for row in rows]
+            right = sorted(reported) == sorted(new) and all("new: not in" in row for row in rows)
         if not right:
             faults.append("bodies.tsv (optimized: %s): %d rows, %d new: %r" % (optimized, len(rows), len(new), line))
     if not ms_names:
@@ -206,6 +209,8 @@ def check_bodies(case, link, ms_names):
     got = {re.sub(r"^\?\??_?7?(\w+?)@.*$", r"\1", row[0]): row for row in rows}
     want = ["port_test_constant", "port_test_deep", "port_test_own", "port_test_strong", "port_test_text", "s_port_test_table"]
     (first, _), (second, _), (third, _) = files.pairs
+    if sorted(reported) != sorted(row[0] for row in rows):
+        faults.append("bodies.tsv lists %s instead of the differing definitions" % reported)
     if sorted(got) != want or any(len(r[2]) != 2 for r in rows):
         faults.append("the names listed: %s, expected %s with two forms "
                       "each" % (dict((n, len(r[2])) for n, r in got.items()), want))
@@ -223,7 +228,7 @@ def check_bodies_of_c(link, out, ms_names):
     """Check that the linker compares strings and numbers in C objects by value.
     Equal constants can have different offsets in the two files' constant pools."""
     if not ms_names:
-        return passed("bodies of C files: no part of a link with Linux names")
+        return skipped("bodies of C files: no part of a link with Linux names")
     folder, objects = fresh(out / "bodies-c"), {}
     for i, defines in enumerate(NAMES_C_DEFINES):
         file, obj = folder / ("pool%d.c" % i), folder / ("pool%d.o" % i)
@@ -248,7 +253,7 @@ def check_bodies_of_c(link, out, ms_names):
 def check_body_kept(case, link, ms_names):
     """What bodies.tsv says the linker keeps is what the program has: the first object's, with either file first."""
     if not ms_names:
-        return passed("body kept: no part of a link with Linux names")
+        return skipped("body kept: no part of a link with Linux names")
     files, faults = NamesFiles(case, "body-kept"), []
     main = files.folder / "main.c"
     main.write_text(NAMES_MAIN)
@@ -277,7 +282,7 @@ def check_signatures(case, link, ms_names):
     The caller passes arguments or expects a result in a different form from the definition.
     One file declares a global larger than its definition. Names that agree must stay off the list."""
     if not ms_names:
-        return passed("signatures: no part of a link with Linux names")
+        return skipped("signatures: no part of a link with Linux names")
     files, faults = NamesFiles(case, "signatures"), []
     found, note = link.reach_rows([(source, list(case.compile_cmd)) for source in files.sources.values()], files.folder, 2)
     listed = files.folder / link.NAMES_FOUND_FILE

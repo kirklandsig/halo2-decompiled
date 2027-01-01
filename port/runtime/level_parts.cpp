@@ -3,9 +3,9 @@
 
    A level is read in parts, and each has its own rooms, walls and sounds. The
    game calls a part a structure (BSP). It is cut into clusters, about a room each,
-   and the openings between them are portals. The game rejects a part with more
+   and the openings between them are portals. The port rejects a part with more
    than 512 clusters. For the other lists checked here, the port leaves out what
-   does not fit and logs it once, as level_data.cpp does for the rest of the level.
+   does not fit. Bad portal numbers in a cluster are dropped silently.
 
    src/maps/map_tags_and_load_progress.cpp calls port_level_part_fits before it reads a
    part and port_level_part_data_fits after that (include/maps/level_limits.h).
@@ -102,7 +102,6 @@ static void structure_fit(s_level_memory const *memory, s_structure_bsp_tag *str
 	doors_fit(memory, structure);
 }
 
-/* Returns the memory of the level that is loaded. */
 static s_level_memory loaded_level_memory(void)
 {
 	s_level_memory const memory = { (dword)cache_file_globals.tag_memory, (dword)cache_file_globals.header.tag_memory_size,
@@ -110,9 +109,9 @@ static s_level_memory loaded_level_memory(void)
 	return memory;
 }
 
-/* Returns true if the part fits between the two data blocks and its tag is in the level's list, where the
-   part's address is kept. The console reads the part over the list or the
-   data of the tags, and uses what is left of them. */
+/* Returns true if the reference is in memory, the part's stated size fits between the two data blocks
+   and its tag index selects a slot for the part's address. The slot can be empty.
+   The console skips this check, so an overlapping part can overwrite the level's data. */
 bool __fastcall port_level_part_fits(s_structure_bsp_reference const *part)
 {
 	s_level_memory const memory = loaded_level_memory();
@@ -128,11 +127,10 @@ bool __fastcall port_level_part_fits(s_structure_bsp_reference const *part)
 		port_level_tell_why(k_damaged_words);
 }
 
-/* Returns true if the game can play the part of the level that was read. Fits its data to the game's tables. The part needs
-   its list of clusters, about a room each, and at most 512 of them. With more the console writes past its marks for the
-   clusters in every running tick (game_clusters_update) and mixes up its lists of the objects in them.
-   No cluster can be left out,
-   because the tables of what is seen and heard from where have a row for each. */
+/* Returns true if the structure and its cluster list fit in memory, with at most 512 clusters, about a room each.
+   Fits its data to the game's tables. With more clusters game_clusters_update can write past the cluster masks.
+   No cluster can be left out, because the tables of what is seen and heard from where have a row for each.
+   A missing lightmap is left out. */
 bool __fastcall port_level_part_data_fits(s_structure_bsp_reference *part)
 {
 	s_level_memory const memory = loaded_level_memory();

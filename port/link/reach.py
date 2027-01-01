@@ -9,9 +9,9 @@ unoptimized build, while the next build puts the return address or a saved
 register there (port/link/docs/program.md, "An optimized game build").
 
 Start at main. It sends each file to text_form, which compiles it to LLVM
-text with its own flags. File reads two versions of that text. One uses
-mem2reg to turn local memory operations into register operations. The other
-uses additional passes that unroll small loops.
+text with its own flags. A separate File reads each version of that text.
+One uses mem2reg to turn local memory operations into register operations.
+The other uses a different set of passes that can unroll small loops.
 
 Program combines the files for each version. For each pointer parameter,
 Program.reach finds the range of bytes read and written at fixed offsets,
@@ -415,7 +415,8 @@ class File:
         self.functions[unquote(head.group(2))] = (internal, function.variables, function.accesses, function.calls)
 
     def parameters(self, args):
-        """(variables, values) as a function begins: the pointers it is given, and the structures passed by value."""
+        """Return (variables, values). Sized by-value parameters are locals in variables.
+        values tracks their addresses and the other pointer parameters."""
         variables, values = {}, {}
         for i, a in enumerate(args):
             m = re.match(r"ptr\b(.*) %%(%s)$" % NAME, a)
@@ -602,7 +603,7 @@ def stack_bytes(signature):
 
 def same_call(name, defined, other):
     """Can a caller using other call a function with signature defined?
-    Accept UNTOLD for Microsoft names and allow a caller to ignore a register result.
+    Accept UNTOLD for Microsoft names. Allow ignored pointer and integer results.
     If either signature uses inalloca, compare total stack bytes and register
     arguments. One file may construct an argument on the stack where another
     copies it by value."""
@@ -734,7 +735,7 @@ class Program:
         self.memo = {}
 
     def find(self, source, name):
-        """Return the function key and definition, preferring a definition private to this file."""
+        """Return the key and definition, preferring a private one, or (None, None) if absent."""
         key = (source, name)
         if key in self.own:
             return key, self.own[key]
@@ -781,7 +782,7 @@ class Program:
         return ranges
 
     def global_size(self, source, name):
-        """Return the size and defining file, looking for a private global in source first."""
+        """Return size and file, preferring a private global, or (None, "") if absent."""
         if (source, name) in self.own_sizes:
             return self.own_sizes[source, name], source
         return self.sizes.get(name, (None, ""))

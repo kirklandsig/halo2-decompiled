@@ -13,7 +13,7 @@
 
    An entry with zero bytes records a draw that needs the four-pixel
    combiners. HALO2_PORT_PIXEL_WIDE=check rebuilds each cache hit and
-   compares both the program bytes and the description in port_mix_made. */
+   compares the program bytes if the descriptions in port_mix_made agree. */
 #define PORT_MIX_KEPT_SETS 128
 #define PORT_MIX_KEPT_WAYS 2   /* entries in a set. It must stay 2: the code finds the other entry as 1 - i */
 #define PORT_MIX_KEY_WORDS 1022
@@ -237,7 +237,6 @@ static void port_mix_remember(struct port_mix_set *set, struct port_mix_key cons
 	__atomic_store_n(&into->busy, 0, __ATOMIC_RELEASE);
 }
 
-/* so many checked programs go by between two lines of the check in the log */
 enum { PORT_MIX_CHECKS_PER_REPORT = 65536 };
 
 /* the check: a kept program written again and compared, leaving the new

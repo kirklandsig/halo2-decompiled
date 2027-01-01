@@ -15,10 +15,10 @@ FIGHT_HIGH = 1.6                # maximum height difference for an enemy to coun
 # Beyond that, the enemy must have been seen recently. The height difference must be at most
 # FIGHT_SEEN and at most FIGHT_STEEP times the horizontal distance.
 FIGHT_SEEN, FIGHT_STEEP = 5.0, 1.5
-FIGHT_WIDE = 0.3                # half the width of a unit
+FIGHT_WIDE = 0.3                # assumed half width for allies and enemies seen with a shield
 SIGHT_MIN_DISTANCE = 0.2        # minimum range for the line of fire and angular width calculations
 FIGHT_LINE = 8.0                # a unit at peace within at least this many degrees of the line of fire counts as in it
-RIDER_NEAR = 5.0                # a rider further off is let be: what is fired at it goes into the vehicle
+RIDER_NEAR = 5.0                # enemy() ignores more distant riders
 SIGHT_EVERY = 0.4               # seconds between two questions to the planner
 SIGHT_FAR, SIGHT_MOST = 12.0, 8     # a question names enemies this near, and so many at most
 SIGHT_HEAD = 0.25               # it asks for each enemy's middle and for a point this much over it
@@ -38,7 +38,7 @@ class Sight:
         self.sight_counts = [0, 0, 0]               # questions asked, enemies seen, enemies hidden
 
     def enemy(self, o):
-        """Whether the fight may take on the unit O by all but its height."""
+        """Whether O qualifies by type, team, strength, rider distance and time left alone."""
         return o["kind"] == OBJECT_BIPED and not o["peace"] and \
             (o["body"] >= LEVEL_FIGHT_LEAST or o["index"] in self.finish) and \
             not (o.get("rides") and o["distance"] > RIDER_NEAR) and \

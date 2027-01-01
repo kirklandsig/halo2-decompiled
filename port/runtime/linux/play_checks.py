@@ -86,7 +86,7 @@ class Play:
         status, output and said are the exit status, the standard output and the standard error.
         settings are those the game recorded, or None. given are those passed here.
         window_text is what the message window was given. shown_at_exit tells whether
-        the window had appeared when play.sh ended.
+        its record existed when the command returned.
         """
         for file in (self.started, self.shown):
             if file.exists():
@@ -94,9 +94,9 @@ class Play:
         env = {"HOME": str(self.home), "PATH": "%s:/usr/bin:/bin" % self.tools, "PORT_TEST_STARTED": str(self.started),
                "PORT_TEST_SHOWN": str(self.shown), "LANG": "C.UTF-8", "DISPLAY": ":port-test"}
         # The pipe lets the test wait for the message window even when play.sh
-        # exits without waiting for it. Record whether the window has appeared
-        # when play.sh exits. Then close our write end and wait up to 60 seconds
-        # for the last process that inherits it to close its end.
+        # exits without waiting for it. Look for the stand-in's file after
+        # the command returns. Then close our write end and wait up to 60
+        # seconds for the last process that inherits it to close its end.
         open_until, kept_open = os.pipe()
         p = subprocess.run((command or [shutil.which(self.shell), str(self.folder / "play.sh")]) + list(words),
                            env=dict(env, **settings), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, text=True,
@@ -229,7 +229,7 @@ def status_checks(shell):
     play.game(137)
     check("nor by the last game's log, where this one kept none", play.start().status == 137 and play.said.startswith(by_force), play)
     log.unlink()
-    # the desktop asks the start file to end too, as systemd does with all of a start when one of its programs lacked memory
+    # The desktop can ask the start file to end too when the game runs out of memory.
     script(play.folder / "halo2-port", "kill -TERM $PPID\nkill -KILL $$\n")
     apart = play.base / "apart.txt"
     script(play.tools / "systemd-run", "while case $1 in --*) ;; *) false ;; esac; do shift; done\necho \"$1\" >> '%s'\nexec \"$@\"\n" % apart)
@@ -270,7 +270,7 @@ AFTER = (
     ("a file of keys", ["port window: map: the file /a b/keys.txt cannot be read, so its keys do not count."],
      ["What was wrong with your file of keys:", "the file /a b/keys.txt cannot be read, so its keys do not count."]),
 )
-# what 720 pixels hold above the message's button: 30 lines of 75 letters (after_game in play.sh)
+# How much text play.sh expects to fit above the button on a small display at normal text size.
 SMALL_DISPLAY_LINES, SMALL_DISPLAY_LETTERS = 30, 75
 GOOD_GAME = ["port runtime: this game's settings: HALO2_PORT_GRAPHICS=vulkan", "graphics: Vulkan backend on (a card)",
              "port runtime: map packs: 1 found with 1 map, 1 of them good.",
@@ -309,8 +309,8 @@ def after_checks(shell):
     play.window("exit 1")
 
     def fits(larger=1):
-        """whether the message shown has every heading and room for its button on a small display with letters so much larger"""
-        # the lines are counted with a log where a player's lies: this test's own path is long, and as long as its folder's name
+        """whether every heading is present and the wrapped text fits the estimated space above the button"""
+        # Count lines with a typical log path in place of the test's long one.
         shown = play.window_text.rpartition("--text=")[2].replace(str(log), "/srv/player/.local/share/halo2-port/log.txt")
         lines = [row for line in shown.splitlines() for row in textwrap.wrap(line, int(SMALL_DISPLAY_LETTERS / larger)) or [""]]
         return all(said[0] in shown for _, _, said in AFTER) and len(lines) <= SMALL_DISPLAY_LINES / larger

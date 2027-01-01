@@ -75,7 +75,7 @@ class OutputChecks(unittest.TestCase):
             image.assert_called_once_with()
 
     def test_port_ranges(self):
-        # Cases run in parallel with the ones that deliberately hold a port.
+        # Cases using alternate ranges can run alongside those that deliberately hold a port.
         held = {changes["hold port"] for _, changes, _, _ in pc.CASES if "hold port" in changes}
         for first in pc.Suite({}, None, 1).free:
             self.assertTrue(held.isdisjoint(range(first, pc.last_port(first) + 1)), first)
@@ -204,7 +204,7 @@ class OutputChecks(unittest.TestCase):
             extra.chmod(0o700)
 
     def test_omitted_log_bytes(self):
-        # log_test.cpp writes 60010 lines in its mode long, each with a letter, seven digits and 90 more letters.
+        # In long mode log_test.cpp numbers 60010 lines with a letter, seven digits, a space and 90 letters.
         # log_file_checks accepts more than 2000 and fewer than 2700 of them before the cut, and more than 2000 after it.
         written, kept_at_each_end = 60010, 2100
 

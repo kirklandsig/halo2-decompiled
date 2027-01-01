@@ -126,12 +126,11 @@ static int look_at_memory(void)
 	return 0;
 }
 
-/* ends the process with the result of the check */
 void part_memory(void) { exit(look_at_memory()); }
 
 /* ---- the folder of the saves ---- */
 
-/* the letters of three languages and a space, in UTF-8 */
+/* letters from three languages and spaces, in UTF-8 */
 #define LETTERS "pc-check \xc3\xa9 \xd0\x98\xd0\xb3\xd1\x80\xd1\x8b \xe6\x97\xa5\xe6\x9c\xac"
 #define PLAIN_LETTERS "pc-check plain"
 
@@ -197,7 +196,7 @@ static void look_at_files(const char *folder)
 	if (count_temporary_names(folder))
 		result(FAILED, "The files' second names (port~...) stayed behind. "
 			"With no game running they can be deleted.");
-	/* many small files: a virus scanner looks at each */
+	/* many small files: a virus scanner may look at each */
 	for (i = 0; i < SMALL_FILE_COUNT; i++)
 	{
 		clock_gettime(CLOCK_MONOTONIC, &start);
@@ -220,7 +219,7 @@ static void look_at_files(const char *folder)
 	unlink(two);
 }
 
-/* how many bytes the game's copies of its maps have that are there already:
+/* bytes of map copies already in the usual folders under ROOT,
    two on z and four on n (port/runtime/map_copies.c) */
 static uint64_t bytes_of_copies(const char *root)
 {
@@ -237,9 +236,9 @@ static uint64_t bytes_of_copies(const char *root)
 	return bytes;
 }
 
-/* The room, in MB, that the game's copies of its maps want, 1500 at the most
-   and 200 to spare, and the room for the files of a disc's image when the
-   player has them copied. linux/check-pc.sh has the same numbers. */
+/* The six map copies total 1420 MiB. Allow 1500 plus 200 to spare, and
+   another 5000 for the files copied from a disc image.
+   linux/check-pc.sh uses the same allowances. */
 #define COPIES_MB 1700
 #define IMAGE_MB 5000
 
@@ -327,10 +326,9 @@ static int folders_protected(void)
 	"address line; error %d), so it can keep no saves there. Make an empty folder named drives beside halo2-port.exe: the game " \
 	"then keeps them in that one."
 
-/* Counts the names beginning with port~ in a folder and in the folders inside
-   it: an earlier game left them or a running game still uses them. The room
-   kept for a save does not count. DEPTH is 0 for the first folder and grows by
-   one with each folder further in. At 12 the search goes no deeper */
+/* Counts names beginning with port~ without descending into those folders.
+   The room kept for a save does not count. DEPTH is 0 for the first folder
+   and grows by one with each folder further in. At 12 the search goes no deeper. */
 static unsigned long names_left(const char *folder, int depth)
 {
 	char path[PATH_ROOM + 300];
@@ -424,7 +422,7 @@ static void check_folder_name(const char *root, const char *letters, int utf8)
 
 enum { DRIVE_ROOT = 3 }; /* the length of a drive's root, as C:\ */
 
-/* Cuts the last name off a path of AT letters, with the separator in front of it, but leaves LEAST letters. Returns the new
+/* Cuts the last name off a path of AT bytes with its separator, leaving at least LEAST bytes. Returns the new
    length. */
 static size_t cut_last_name(char *path, size_t at, size_t least)
 {
@@ -438,7 +436,7 @@ static size_t cut_last_name(char *path, size_t at, size_t least)
 
 /* Makes the folder for the saves, ROOT, and those above it that are not there yet, as the game does (port_make_folders).
    Returns 0, or -1 with errno set. *THERE becomes the length of the part of ROOT that was there before.
-   The caller gives it to remove_made, after a failure too: the folders made by then stay. */
+   The caller gives it to remove_made to clean up even after a failure. */
 static int make_saves_folder(const char *root, size_t *there)
 {
 	char path[PATH_ROOM];
@@ -452,6 +450,8 @@ static int make_saves_folder(const char *root, size_t *there)
 	{
 		for (at++; root[at] && root[at] != '\\' && root[at] != '/'; at++)
 			;
+		if (root[at - 1] == '\\' || root[at - 1] == '/')
+			continue; /* no name between two separators, or after the last one */
 		snprintf(path, sizeof(path), "%.*s", (int)at, root);
 		if (mkdir(path, 0777) != 0)
 			return -1;
@@ -546,8 +546,8 @@ static unsigned long pc_time(void)
 #define LOCK_RELEASE_TIMEOUT_MS 5000
 #define LOCK_ATTEMPTS 3
 
-/* Take the lock, report when it was acquired and terminate half a second
-   later without releasing it, as if stopped from the task list. */
+/* Take the lock, report the time and terminate half a second later without
+   releasing it. The "no-lock" test only pretends to take it. */
 void part_lock_holder(void)
 {
 	char folder[PATH_ROOM], line[40];
@@ -583,10 +583,12 @@ void part_lock(void)
 {
 	char root[PATH_ROOM], folder[PATH_ROOM];
 	struct holder holder;
+	const char *since = NULL; /* where its text says that it holds the lock */
 	struct timespec start;
 	pthread_t thread;
 	intptr_t lock = -1;
-	int was_there, answer = 0, refused = 0, not_seen = 0, reported = 1, turn;
+	int was_there, started = 1, answer = 0, refused = 0, not_seen = 0, reported = 1, turn;
+	unsigned long taken = 0; /* the PC's time when this process had the lock */
 	long waited = 0;
 	size_t there = 0;
 	if (saves_folder(root, sizeof(root)) < 0 || lock_folder(folder, sizeof(folder)) != 0)
@@ -607,13 +609,14 @@ void part_lock(void)
 	{
 		memset(&holder, 0, sizeof(holder));
 		answer = refused = not_seen = 0;
-		if (pthread_create(&thread, NULL, run_holder, &holder) != 0)
-			return;
+		started = !stands_in("no-thread") && pthread_create(&thread, NULL, run_holder, &holder) == 0;
+		if (!started)
+			break;
 		clock_gettime(CLOCK_MONOTONIC, &start);
-		/* until the other process has it; then until it is gone */
-		while (milliseconds_since(&start) < HOLDER_START_TIMEOUT_MS && !strstr(holder.text, "."))
+		/* Wait up to ten seconds for the report, then try the lock. */
+		while (milliseconds_since(&start) < HOLDER_START_TIMEOUT_MS && !part_has_said(holder.text, "."))
 			pause_ms(5);
-		reported = strstr(holder.text, ".") != NULL;
+		reported = part_has_said(holder.text, ".");
 		if (stands_in("busy"))
 			pause_ms(2 * LOCK_HELD_MS);
 		clock_gettime(CLOCK_MONOTONIC, &start);
@@ -623,16 +626,16 @@ void part_lock(void)
 			pause_ms(1);
 		}
 		waited = milliseconds_since(&start);
+		taken = pc_time();
 		if (answer == 1)
-		{
-			const char *since = strstr(holder.text, "held ");
-			not_seen = !refused && since && pc_time() - strtoul(since + 5, NULL, 10) >= LOCK_HELD_MS;
 			port_host_folder_let_go(lock);
-		}
 		pthread_join(thread, NULL);
-		not_seen |= !reported && !refused;
+		since = strstr(holder.text, "held ");
+		not_seen = !refused && (!reported || (answer == 1 && since && taken - strtoul(since + 5, NULL, 10) >= LOCK_HELD_MS));
 	}
-	if (!strstr(holder.text, "held"))
+	if (!started)
+		result(NOT_CHECKED, "Two copies on one folder were not tried: a second thread of this program could not start.");
+	else if (!since)
 		result(FAILED, "The folder for the saves could not be locked (error %d), so two copies on it could make a save twice. "
 			"Play with one copy of the game at a time, or copy its folder to a disk inside the PC.",
 			errno);
@@ -714,9 +717,9 @@ void part_clock(void)
 	else
 		result(FAILED, "200 waits of a millisecond took %ld ms (up to 600 is right), the longest %ld ms: the game would run "
 			"unevenly. End programs that keep the PC busy, take a notebook off its battery saver, and try again.", took, worst);
-	/* the same with a window nobody sees, as the game's is while another
-	   one covers it: Windows 11 then takes short waits from a program that
-	   has not said it needs them (the start-up does, start.c) */
+	/* Repeat with a hidden window. Windows 11 may ignore a request for
+	   short waits while the window is hidden. The startup code in start.c
+	   asks Windows to keep honoring it. */
 	if (user)
 	{
 		*(void **)&create = dlsym(user, "CreateWindowExA");
@@ -730,8 +733,7 @@ void part_clock(void)
 		return;
 	}
 	pause_ms(300);
-	/* a PC busy for a moment is no reason to speak: Windows's rule lengthens
-	   every try, a burst of other work seldom three */
+	/* Try up to three times so a brief delay alone need not fail the check. */
 	for (tries = 0; tries < 3; tries++)
 	{
 		long once = wait_often(&worst) + (stands_in("covered") ? 2900 : 0);

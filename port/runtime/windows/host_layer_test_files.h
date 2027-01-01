@@ -4,7 +4,7 @@
 
    Begin at test_files in host_layer_test.c, which calls the tests in order. The
    helpers come first here. The parts for names and for the strict system use
-   make_file, holds, count_names and is_listed too. */
+   make_file, holds and count_names too. The strict tests also use is_listed. */
 
 /* Return true if the folder lists the name exactly once, byte for byte. */
 static int is_listed(const char *folder, const char *name)
@@ -119,7 +119,7 @@ static void test_long_text(const char *path)
 	remove(path);
 }
 
-/* bytes of every kind, as a sound file's samples are written; the value given back is the byte written */
+/* fputc returns the byte written, even for 0xff and values larger than a byte */
 static void test_bytes(const char *path)
 {
 	unsigned char bytes[8];
@@ -379,14 +379,13 @@ static void test_file_length(const char *root)
 	static char path[1100];
 	char bytes[8] = {0};
 	struct stat status;
-	int fd, good, i;
+	int fd, good;
 	snprintf(path, sizeof(path), "%s/open_file.bin", root);
 	fd = open(path, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
 	good = fd >= 0 && write(fd, "abcde", 5) == 5 && ftruncate(fd, 3 << 20) == 0 && lseek(fd, 0, SEEK_CUR) == 5 &&
 		fstat(fd, &status) == 0 && status.st_size == 3 << 20 && pread(fd, bytes, 8, 0) == 8;
-	for (i = 5; i < 8; i++)
-		good = good && bytes[i] == 0;
-	good = good && pread(fd, bytes, 8, (3 << 20) - 4) == 4 && bytes[0] == 0 && bytes[3] == 0;
+	good = good && memcmp(bytes, "abcde\0\0", 8) == 0;
+	good = good && pread(fd, bytes, 8, (3 << 20) - 4) == 4 && memcmp(bytes, "\0\0\0", 4) == 0;
 	TEST_CHECK("ftruncate", "makes a file longer with zeros and leaves the position", good);
 	TEST_CHECK("ftruncate", "makes it shorter", fd >= 0 && ftruncate(fd, 2) == 0 && fstat(fd, &status) == 0 && status.st_size == 2);
 	if (fd >= 0)

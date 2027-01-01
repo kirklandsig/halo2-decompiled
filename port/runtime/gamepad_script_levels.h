@@ -52,7 +52,7 @@ static double port_script_last_look;
 /* Estimate the most ticks the game can run in SECONDS of host time.
    Follow game_time_compute_frame_ticks in src/main/game_time.cpp.
    - Multiply the elapsed time by the game's ticks per second and speed
-     scale. Use 30 ticks per second if either value is missing or zero.
+     scale. Use 30 ticks per second unless both are positive.
    - Add one tick for the fraction a frame carries into the next.
    - Allow one extra frame because it may begin before the last look.
      Its limit is twice the speed scale clamped to the range 1 to 5.
@@ -76,8 +76,8 @@ enum port_script_beginning
 	PORT_SCRIPT_START_RESTORED    /* a state saved at the level's start restored */
 };
 
-/* A level began, seen at its tick TICK: its ticks so far count, but not those
-   of a level that ran before the script started. SINCE: the seconds since the
+/* A level began, seen at its tick TICK. Count its positive ticks so far
+   unless this is the first look. SINCE: the seconds since the
    last look. The caller holds port_script_lock (gamepad_script.c). */
 static void port_script_level_begins(enum port_script_beginning how, long tick, double now, double since)
 {
@@ -102,16 +102,14 @@ static void port_script_level_begins(enum port_script_beginning how, long tick, 
 			port_script_ticks);
 }
 
-/* the game's ticks and levels brought up to NOW. A level begins:
+/* the game's ticks and levels brought up to NOW. Count a new level:
    - when a level runs and none did at the last look;
-   - when the last level's end and this one's start both came between two
-     looks: the tick count goes back to no more than the game can have run
-     since the last look;
-   - when the game restores the state it saved at the level's start, as it
-     does after an opening scene: the tick count goes back to no more than
-     PORT_SCRIPT_LEVEL_START_TICKS above that.
-   A tick count that grows adds to the ticks. One that goes back to a later
-   place is a checkpoint restored: it adds nothing, and the log says so. The
+   - when the tick count goes back to no more than the estimated ticks
+     since the last look, as if the last level's end went unseen;
+   - when it goes back to no more than PORT_SCRIPT_LEVEL_START_TICKS
+     above that, as after a restore at the end of an opening scene.
+   A tick count that grows adds to the ticks. Treat a jump back to a later
+   place as a checkpoint restore. It adds nothing, and the log says so. The
    caller holds port_script_lock (gamepad_script.c). */
 static void port_script_game_look(double now)
 {

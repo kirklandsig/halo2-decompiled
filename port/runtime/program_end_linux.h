@@ -65,8 +65,8 @@ static void *port_end_limit(void *unused)
 
 /* Start a thread that limits shutdown to PORT_END_SECONDS. Only the
    first call sets the status and tries to start the thread. The thread
-   blocks all signals except the fault signals so the program's other
-   threads receive signals sent to the process. */
+   starts with blockable signals other than the fault signals masked.
+   It unblocks SIGINT before raising it on an interrupt timeout. */
 void PORT_HOST_CALL port_host_end_limit(int status)
 {
 	static int begun;
@@ -94,8 +94,8 @@ void PORT_HOST_CALL port_host_end_limit(int status)
    shell without job control can start a background program that way.
 
    The default action ends the process without running exit functions.
-   Wait for a save in progress before sending the signal. Normally the
-   process ends before kill returns. If it still runs after two seconds,
+   If linked, port_files_finish waits up to three seconds for writes
+   before the signal. If the process still runs two seconds after kill,
    exit with 130, the shell's status for this signal.
 
    If the program has its own handler, as in port/link/time_limit.c,

@@ -1,20 +1,21 @@
 /* Tests eight-pixel color programs against the plan's individual steps
    in port_span_combine. The test includes all of graphics_combiners_eight.c.
-   On 32-bit x86, port_mix_make builds code for eight pixels at once or
-   four twice, depending on the processor and HALO2_PORT_PIXEL_WIDE.
+   The test skips draws without an eight-pixel program. On 32-bit x86,
+   port_mix_make can build code for eight pixels at once or four twice,
+   depending on the processor and HALO2_PORT_PIXEL_WIDE.
    It builds a list of steps on other processors,
    with HALO2_PORT_PIXEL_CODE=0 or when executable memory is unavailable.
 
-   The programs come from test_random_draws.h. Most also choose between two
-   products using the high or low bit of R0's alpha. The drawing tests
-   seldom exercise that choice.
+   The programs come from test_random_draws.h. The test can set a bit
+   to choose between two products by the high or low bit of R0's alpha.
+   The count includes outputs with no destination.
 
    The test fills registers with random values, including 0, 1 and 0.5.
    Signed components of a pair start at -256/255. Registers start with NaN.
    The test then fills the inputs the plan holds, including some the program does not read.
 
-   For a draw with an active pair texture, the test chooses a new random
-   mask of signed components and tries the draw again. If the signs change
+   With an eight-pixel program and an active pair texture, it tries a random
+   mask of signed components on a second pass. If the signs change
    the calculation, the previously saved program must not replace the new one.
 
    Prints "color_program: <programs> programs, <high> that choose by the
@@ -138,8 +139,8 @@ static int test_reads_signed(struct port_pixel_plan const *plan)
 }
 
 PORT_BUILT_FOR("sse4.1")
-/* the draw's program run on random registers, eight lanes at once and by the plan's own steps: the lanes that
-   differ; -1 where the draw has no such program */
+/* Compare eight pixels on random registers with the plan's own steps.
+   Return the number of lanes that differ, or -1 if there is no eight-pixel program. */
 static int test_program_of_draw(struct port_pixel_plan *plan)
 {
 	static struct port_wide_register __attribute__((aligned(64))) registers;

@@ -28,7 +28,6 @@ NATIVE_LIB_DIR = "lib/arm64-v8a/"
 
 
 def parse_options(parser):
-    """Read the build options."""
     parser.add_argument("out", type=Path, help="build directory outside the repository")
     parser.add_argument("--sdk", type=Path, default=os.getenv("ANDROID_HOME"))
     parser.add_argument("--jdk", type=Path, default=os.getenv("JAVA_HOME"))

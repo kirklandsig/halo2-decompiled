@@ -4,8 +4,8 @@
    passes). That holds only while every program, the clear and the copies
    from and to the game's memory make the same depth word of the same
    pixel, bit for bit. A card need not round a division as the processor
-   does, nor two programs of one card alike, so no depth word may depend on
-   a card's division.
+   does, nor two programs of one card alike, so the exact path must
+   allow for differences in rounding.
 
    Start at main for the order of the checks. In drawn_then_equal, the
    first frame shows how many pixels the second pass must cover.
@@ -17,8 +17,8 @@
    - Clear each cell to a different depth. A red rectangle at that depth
      must appear. A blue rectangle two steps away must disappear.
    - Repeat with the same depths written through a lock. Pass "equal" to
-     stop here. The lighter path interpolates offset w at the corners
-     and does not promise the exact per-pixel offset checked below.
+     stop here. The lighter path interpolates the reciprocal of offset w
+     from the corners, so the per-pixel offset below can differ.
    - Apply the game's decal offset of -200 to each pixel's w, with zero
      slope scale (decal_layer_set_render_state). Check the change in depth
      steps, allowing for rounding at 2^23. Run with and without a pixel
@@ -382,8 +382,8 @@ int main(int argc, char **argv)
 	drawn_then_equal(ON_W);
 	if (argc != 2 || strcmp(argv[1], "layers"))
 	{
-		/* Partial clears keep the preceding w draw's reciprocal encoding on the
-		   lighter path. The lock lets the next z draw use fractions instead. */
+		/* With float depth on the lighter path, partial clears keep the w
+		   draw's encoding of 1/w. The lock lets z use fractions again. */
 		cleared_then_equal();
 		written_then_equal();
 		if (argc != 2 || strcmp(argv[1], "equal"))

@@ -47,10 +47,10 @@ extern void const *port_game_piece_addresses[PORT_PIECES];
    drawing thread */
 extern DWORD port_looked_streams[PORT_CALL_STREAMS][PORT_STREAM_WORDS];
 
-/* Records checksums for a queued draw when the check is on.
+/* Requests checksums for a queued draw when the check is on.
    It checks the textures and palettes set on the draw's stages.
-   It also checks the vertex range given by START and COUNT or spanned
-   by INDICES. A COUNT of zero skips the vertex check. */
+   With a layout and a nonzero COUNT it also checks the vertex range
+   given by START and COUNT or spanned by INDICES. */
 void port_calls_check_draw(UINT start, UINT count, WORD const *indices);
 /* Records the memory range of a color or depth target, if there is room.
    The check skips reports for ranges that overlap it because the device

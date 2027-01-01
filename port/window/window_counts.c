@@ -27,7 +27,7 @@
 struct port_window_sums
 {
 	/* the frames whose last drawing attempt succeeded, those whose last attempt
-	   failed (even if the first succeeded), those tried twice as the window had changed,
+	   failed (even if the first succeeded), those redrawn successfully,
 	   the full screen's switches, and the times it was put over its display again */
 	unsigned long frames, undrawn, redraws, switches, refits;
 	/* the system's events, the game's reads of the window's port, and the answers
@@ -393,7 +393,7 @@ static void port_window_line_picture(const struct port_window_picture *picture, 
 }
 
 /* the frame itself: its pixels that are not black (LIT) and the checksum of its colors
-   (port_window_frame_sum), which tell what screen the game is at */
+   (port_window_frame_sum), which help identify the screen */
 static void port_window_line_frame(const struct port_window_frame *frame, unsigned long lit, unsigned long sum, double at)
 {
 	fprintf(stderr, "port window: frame %lu, %.2f s after the window opened: %u x %u, %lu of %lu pixels not black, "

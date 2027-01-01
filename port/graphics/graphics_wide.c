@@ -10,8 +10,8 @@
    coordinates and weights. port_wide_edges handles address modes the
    lanes cannot handle directly.
 
-   Each color texel fits in one 32-bit ARGB word. Its components are
-   multiples of 1/255 (a four-bit value n gives 17*n/255). A compressed
+   The word readers pack color texels into 32-bit ARGB words. Each part
+   is a multiple of 1/255 (a four-bit value n gives 17*n/255). A compressed
    block expands to sixteen words in a stage's tile. The lanes filter the
    components the combiners need, along each row and then between rows,
    as in port_sample. A volume needs two such slices.
@@ -81,7 +81,7 @@ static enum port_form port_form_best(int without_avx2)
 {
 #if PORT_WIDE_AVX2
 	unsigned a, b, c, d, low, high;
-	unsigned const wide = 1u << 12 | 1u << 23 | 1u << 27 | 1u << 28;   /* FMA, POPCNT, XGETBV, AVX */
+	unsigned const wide = 1u << 12 | 1u << 23 | 1u << 27 | 1u << 28;  /* FMA, POPCNT, OSXSAVE, AVX */
 	int steps;
 	if (!__get_cpuid(1, &a, &b, &c, &d))
 		return PORT_FORM_FOUR;
@@ -373,8 +373,8 @@ static int port_wide_edges_of(struct port_plan_level const *l, int volume)
 		(volume && s->address_w == D3DTADDRESS_BORDER ? PORT_EDGE_BORDER_W : 0);
 }
 
-/* Returns how many of a texel's parts, from red on, equal its red: 4, 3 (not
-   the alpha) or 0 (they differ). GRAY is that count by the format alone.
+/* Returns how many parts can share red's value. 4 includes alpha, 3 covers
+   RGB and 0 promises no copies. GRAY is that count by the format alone.
    Where BORDERS is set, the border's color WORD may stand for a texel, so
    the count must hold for it too. */
 static int port_wide_gray_of(int gray, int borders, DWORD word)
@@ -544,8 +544,8 @@ static void port_wide_feeds(struct port_pixel_plan *plan, struct port_pixel_stat
 }
 
 /* Returns the parts of a texel of S that are signed numbers (SIGNS), a bit each: red 1, green 2,
-   blue 4, alpha 8. Only a pair has any. Its kind is PORT_TEXEL_PAIR plus the color sign's four
-   bits, where the alpha's is the lowest, then the red's, the green's and the blue's. */
+   blue 4, alpha 8. The plan rejects signed parts outside a pair. A pair's kind is PORT_TEXEL_PAIR
+   plus the color sign's four bits, lowest first in the order alpha, red, green, blue. */
 static int port_wide_signs_of(struct port_sampler const *s)
 {
 	int const bits = port_wide_kind(s->kind) == PORT_TEXEL_PAIR ? s->kind - PORT_TEXEL_PAIR : 0;
@@ -616,7 +616,7 @@ static enum port_flat_read port_wide_flat_of(struct port_plan_texture const *t, 
 
 /* Chooses how a stage that sets its register reads texels during wide shading.
    Returns 1 if the stage can take part, even if it reads each lane separately.
-   Returns 0 if the whole draw must run one pixel at a time. */
+   Returns 0 if the draw cannot use wide shading. */
 static int port_wide_texture_of(struct port_pixel_plan *plan, struct port_pixel_state const *state, DWORD stage)
 {
 	struct port_plan_texture *t = &plan->textures[stage];
@@ -630,7 +630,6 @@ static int port_wide_texture_of(struct port_pixel_plan *plan, struct port_pixel_
 	t->shadow = 0;
 	t->flat = PORT_FLAT_NONE;
 	t->together = t->most > 1 && port_pixel_spread_together();
-	t->parts = t->held = 15;
 	t->edges = 0;
 	t->any_level = port_level_free(s) && t->most < 2;
 	if (mode > PORT_MODE_BUMP && s->on && !t->any_level)
@@ -682,7 +681,7 @@ static void port_wide_like_of(struct port_pixel_plan *plan, struct port_pixel_st
 
 /* Chooses how to shade this draw's spans and records the inputs for wide shading in plan->wide_reads when enabled.
    A stage can read its lanes separately and still use wide shading.
-   If port_wide_texture_of returns 0, the whole draw runs one pixel at a time. */
+   If port_wide_texture_of returns 0, the draw cannot use wide shading. */
 void port_plan_wide_of(struct port_pixel_plan *plan, struct port_pixel_state const *state)
 {
 	DWORD u;
@@ -731,6 +730,7 @@ void port_plan_wide_of(struct port_pixel_plan *plan, struct port_pixel_state con
 			continue;
 		}
 		plan->wide_zero &= ~(1u << (PORT_REG_T0 + stage));
+		t->parts = t->held = 15;
 		if (mode != PORT_MODE_COORDINATES && !port_wide_texture_of(plan, state, stage))
 		{
 			plan->wide = PORT_WIDE_NONE;
@@ -756,7 +756,7 @@ unsigned port_pixel_plan_wide(struct port_pixel_plan const *plan)
 	return plan->wide ? 1u | plan->wide_reads : 0;
 }
 
-/* Makes a draw go one pixel at a time (graphics_raster.c's port_raster_plan_own
+/* Turns off wide shading for the draw (graphics_raster.c's port_raster_plan_own
    asks for it). Also tries to make four-pixel code if the plan has none. A plan
    with a program for eight pixels may have been begun without it. */
 void port_pixel_plan_walk_alone(struct port_pixel_plan *plan)

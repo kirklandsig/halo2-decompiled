@@ -43,7 +43,7 @@ class NextWorld(BackWorld):
 @check
 def level_next():
     """Check how --answer-level distinguishes a new level from a return to a checkpoint when game time falls.
-    A change in the trigger volume count identifies a new level, even if the new count arrives first.
+    A new trigger volume count needs two readings unless the clock is over REVERT_BACK ticks below its high.
     With the same count and a wait already passed, the player treats the drop as a return to a checkpoint.
 
     A new level clears the previous level's history. The run no longer counts as resumed from a save,
@@ -144,8 +144,8 @@ def level_pace_learned():
 
 @check
 def level_rest_grows():
-    """Check that the player rests longer after each consecutive return to the same checkpoint.
-    The scheduled rest lasts at most BACK_REST_MOST seconds. A different checkpoint starts the count over.
+    """Check that the player rests longer after consecutive returns to game times within LEVEL_BACK_SAME ticks.
+    The scheduled rest lasts at most BACK_REST_MOST seconds. A larger difference starts the count over.
     The player remembers structure changes made before the checkpoint and forgets later ones."""
     lv = still_answer()
 

@@ -36,7 +36,7 @@ class MadeUpRoad:
     """Simulate one player and one vehicle. The runner's stick commands move the player or the vehicle.
     VARIANT holds the settings that the runner reads. The other arguments say what the simulated game does, so a
     case can break the rule that the settings ask for. The map gives the vehicle's place a delay of 20 seconds.
-    WAIT is the replacement delay in seconds. A negative value disables replacement. STAYS keeps the old vehicle
+    WAIT sets the normal countdown in seconds. A negative value disables replacement. STAYS keeps the old vehicle
     when its replacement arrives. BARS prevents boarding. WALL keeps the player too far from the vehicle to board.
     A positive LEFT selects abandonment instead and gives its expected delay in seconds. GOES_AFTER lets the
     simulation use a different delay."""
@@ -164,7 +164,8 @@ class MadeUpRoad:
 class BoardingTrial:
     """Simulate one approach to a vehicle at the origin, with another vehicle on the floor below.
     DRIVER_SIDE and PASSENGER_SIDE are the directions from the vehicle, in radians, in which each seat is offered.
-    None means that the vehicle has no such seat. LOW lets the player walk onto the vehicle, where no seat is offered."""
+    None means that the vehicle has no such seat. LOW lets the player walk onto the vehicle.
+    On a low vehicle no seat is offered less than 0.9 units from the center."""
 
     BELOW = (9.0, 9.0, -2.5)
 
@@ -241,9 +242,9 @@ class BoardingTrial:
 
     def run(self, total):
         """Run the boarding search and check that the player ends in the driver's seat exactly when there is one.
-        TOTAL is the search's limit on all its tries, or None. The search must end within BOARD_SIMULATION_TICKS
-        and make at most ATTEMPTS_PER_VEHICLE tries. It must stay away from the vehicle downstairs. Without a TOTAL
-        it must never board as a passenger."""
+        TOTAL limits the search attempts, or is None. The trial counts button releases except passenger boardings.
+        The search must end within BOARD_SIMULATION_TICKS with at most ATTEMPTS_PER_VEHICLE such releases.
+        It must stay away from the vehicle downstairs. Without a TOTAL it must never board as a passenger."""
         probe = Probe(None, lambda name: None, lambda mem: None)
         probe.pad_line, probe.control = self.handle_input, lambda pad=None: (1, self.yaw, 0.0)
         probe.tick, probe.now, wait, drives = 0, 0.0, lambda: True, None
@@ -288,14 +289,14 @@ def a_vehicle_is_tried_from_every_side():
             [(None, None), (math.radians(120), math.radians(24)), (None, math.radians(24))])
     for low, total, (driver_side, passenger_side) in itertools.product((False, True), (ATTEMPTS_PER_VEHICLE, None), ways):
         if driver_side is None and total is None:
-            continue  # Without a driver seat or a try limit the search runs until time expires.
+            continue  # With no driver seat and no total limit the search runs until time expires.
         BoardingTrial(low, driver_side, passenger_side).run(total)
 
 
 @check
 def the_seat_a_player_is_offered_is_read():
     """Check that offered() distinguishes a driver's seat from a seat that cannot steer.
-    It must return None for a different interaction or a missing vehicle.
+    It must return None for a different interaction or a vehicle index of -1.
     Check the interaction record, seat list and can_steer bit against the game's source."""
     game = PlayedGame(SLAYER, {})
     game.names.update({CONTROL: 0x110, OBJECTS: 0x114, TAGS: 0x118, PLAYER_SLOTS: 0x200})

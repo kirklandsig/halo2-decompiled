@@ -9,10 +9,10 @@
 
 #include "pixel_test.h"
 
-/* Clear the frame and set the states of the game's 3D draws, with the depth test on w. A depth word then holds w itself,
-   as the clip planes reach to its last step (16777215, as depth_range_apply_parameters sets them). The vertex program is the
-   test's own and ends as the game's do (own_program_tail). Each corner is given before the division, with the w the
-   test wants there */
+/* Clear the frame and set the states of the game's 3D draws, with the depth test on w. The high 24 bits
+   hold the rounded w. Set the far plane to the last step (16777215).
+   The vertex program is the test's own and ends as the game's do (own_program_tail).
+   Each corner is given before the division, with the w the test wants there. */
 static void set_depth_states(void)
 {
 	set_viewport(0, 0, g_width, g_height);
@@ -254,8 +254,8 @@ static void test_clipped_alpha_count(void)
 }
 
 /* Two visibility tests over this depth buffer, as visibility_slots_draw makes them: the count cleared and begun by two
-   words in the push buffer, the slot's draw, the end with the index slot * 3 + set, and the result read later. No draw
-   writes a color or a depth.
+   data words after a push header, the slot's draw, the end with the index slot * 3 + set, and the result read later.
+   No draw writes a color or a depth.
 
    The first uses lens_flare_draw_test_quad's depth test over 0, 0 to 320, 240 at w 3000. It passes everywhere but
    over the 160 x 100 pixels at w 2000: 76,800 - 16,000 = 60,800 pixels.
@@ -409,7 +409,7 @@ static void test_stencils_drawn_as_colors(void)
 	D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
 	quad(250, 100, 300, 200, 3000, 3000, 0xffffff33);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
-	/* the stencil test on the picture, where those bytes are 0x80 and not 0 */
+	/* the stencil test on the picture, where those bytes are 0x80 (the clear left 7) */
 	select_color_target();
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_ALWAYS);
 	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 1);
@@ -500,9 +500,9 @@ static unsigned missed_layer_pixels(void)
 }
 
 /* Return true if the readback is complete and every pixel in the rectangle
-   turned red. After a draw on z the lighter shader converts the interpolated
-   reciprocal to a fraction for both w layers. Disable the offset so a difference
-   between the two programs cannot hide behind a looser comparison. */
+   has a red byte of at least 128. After a draw on z the lighter shader converts
+   the interpolated reciprocal to a fraction for both w layers. Disable the offset
+   so a difference between the two programs cannot hide behind a looser comparison. */
 static bool converted_layer_matches(void)
 {
 	float const before = port_pixel_layers_nearer_choose(0.0f);
@@ -529,10 +529,10 @@ static bool converted_layer_matches(void)
 
 /* Checks that the sky fills both views of a split screen when each view clears its own part of the shared depth
    buffer. The left sky crosses the largest depth the buffer can store. The right sky lies entirely beyond it.
-   D3DRS_DEPTHCLIPCONTROL 0x10 disables the far plane, as in render_model_draw_with_nodes. Pixels beyond the
-   limit get the largest depth word. It equals the cleared depth, so they pass the test.
-   The initial draw on z makes the lighter shading path store depth words as fractions of the maximum instead
-   of storing their reciprocals (port_vk_depth_kind). */
+   D3DRS_DEPTHCLIPCONTROL 0x10 raises the far limit, as in render_model_draw_with_nodes. Pixels beyond the
+   depth range test at the largest depth word. It equals the cleared depth, so they pass the test.
+   The initial draw on z selects fractions for the lighter path's floating-point buffer (port_vk_depth_kind).
+   A fixed-point buffer already uses fractions. */
 static void test_sky_in_views(void)
 {
 	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff000000, 1.0f, 0);

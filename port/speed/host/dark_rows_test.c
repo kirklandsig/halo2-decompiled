@@ -11,10 +11,10 @@
    because a thread can use the shortcut only when the texture level is in the cache.
 
    A draw is a few triangles, mostly much larger than the target, weighed through 1/w or not, over one or two textures that are
-   0 but for dots, from one in sixty texels to a single one. Each level has dots of its own, so that a wrong level shows. The
+   0 but for dots. Each texel has up to one chance in sixty of a dot. Each level also gets a dot at a random texel. The
    program adds the texels or blends the first texel multiplied by the vertex color, including alpha.
-   Texels are from a tenth of a pixel to twenty pixels wide,
-   the rows cross them at any angle, and the textures wrap or stop at the edge. For each texture stage, the triangle has
+   Before perspective, a step across is about 0.05 to 10 texels per pixel. A step down can be six times as long.
+   The rows cross them at any angle, and the textures wrap or stop at the edge. For each texture stage, the triangle has
    a one-in-eight chance of a starting offset of up to 60 million texels. At large offsets a float has little precision
    left for the position within a texel. Some draws have a depth test, write
    the depth or mark the stencil, take several reads a pixel, or have corners that may not take part: a number that is NaN or
@@ -252,9 +252,9 @@ static void test_make_draw(void)
 }
 
 /* Draw the current triangles into PASS's target and depth buffer with color
-   write MASK and rounding mode ROUNDING, then wait for the rasterizer to
-   finish. Each pass has its own target, depth buffer and counts. Each call
-   starts from test_before with cleared counts and restores FE_TONEAREST. */
+   write MASK and rounding mode ROUNDING. Restore FE_TONEAREST before waiting
+   for the rasterizer to finish. Each pass starts from test_before with
+   its own target, depth buffer and cleared counts. */
 static void test_make(int pass, DWORD mask, int rounding)
 {
 	struct port_target target = test_target_of(test_after[pass][0], TEST_WIDTH, TEST_HEIGHT);

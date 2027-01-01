@@ -12,7 +12,7 @@ from winplay.tests.support import capture, check, put_back, scratch_folder
 from winplay.tests.stage import Stage
 from winplay.tests.worlds import DEFAULT_BOXES, last_rows, level_report_text, stand_in_ways
 from winplay.tests.level_worlds import LevelWorld, StandWorld, StructureWorld, level_world_run, still_answer
-from winplay.tests.fight_worlds import FightWatcher, SquadWorld, fire_world_run
+from winplay.tests.fight_worlds import FightWatcher, SquadWorld, at_east, fire_world_run, quiet_answer
 
 
 GOAL_BOXES = {9: DEFAULT_BOXES[9], 7: ((1.5, -1.0, 0.8), 0.0, (0.6, 0.6, 2.0), common.VOLUME_NONE),
@@ -253,6 +253,58 @@ def after_run(limit=200.0, most=300.0, kind=LateWorld, **more):
     return w, a.level, a.level.summary()
 
 
+class MovingStart(LateWorld):
+    """Keep turning the unit's view until after the player gives up waiting for its start."""
+    def settle(self):
+        if self.t < 33:
+            self.yaw += 1
+
+
+@check
+def level_start_samples():
+    """Read either position at the start, halfway to the deadline and on it.
+    Only the most recent position matters while the player is still waiting."""
+    pending, seen = [()], set()
+    for path in pending:
+        for position in (0, 1):
+            steps = (*path, position)
+            lv = quiet_answer()
+            lv.ways = stand_in_ways({}, uses={9: [[1, 0, 0]]}, looks={9: [1, 0, 0]})
+            lv.index = 9
+            for i, x in enumerate(steps):
+                second = i * level.FRAME_WAIT / 2
+                reading = dict(at_east(x), second=second)
+                waiting = lv.no_frame_yet(second, reading)
+            settled = len(steps) > 1 and position == path[-1]
+            assert (lv.frame is not None) == settled and waiting == (not settled and len(steps) < 3), steps
+            if lv.frame_over:
+                args = None, None, second, second, reading
+                try:
+                    assert not lv.use_step(*args) and not lv.look_there(*args, [9])
+                except Exception as error:
+                    raise AssertionError(f"no starting frame after positions {steps}") from error
+            key = second, position
+            if waiting and key not in seen:
+                seen.add(key)
+                pending.append(steps)
+
+
+@check
+def level_unsettled_use():
+    """A switch without a known position cannot interrupt a walk."""
+    _, lv, _ = after_run(45, kind=MovingStart, uses={9: [[1, 0, 0]]})
+    assert lv.frame_over and lv.frame is None and lv.problem is None, lv.problem
+
+
+@check
+def level_unsettled_look():
+    """An after wait with no starting frame cannot aim at a point in that frame."""
+    ways = stand_in_ways({}, looks={12: [1, 0, 0]}, afters={12: {"tests": [(3, "not", 0)], "most": 90}})
+    _, answer = level_world_run(limit=45, boxes=AFTER_BOXES, waits=(12,), kind=MovingStart, ways=ways)
+    lv = answer.level
+    assert lv.frame_over and lv.frame is None and lv.problem is None, lv.problem
+
+
 @check
 def level_after():
     """Check that an "after" rule delays pursuit of a volume even when its box is the nearest.
@@ -295,7 +347,7 @@ def level_after_look():
 @check
 def level_after_structure():
     """Check when the player can pursue a structure change while the wait for volume 12 is delayed.
-    The structure change comes after the volume waits. The player postpones the trip to volume 15
+    The structure change ranks after the volume waits. The player postpones the trip to volume 15
     if its route passes the delayed wait. It can go to 15 first if the route to 12 is behind it."""
     to_12, to_15 = [[3.0, 2.0, 0.0], [1.5, 0.0, 0.0], [0.5, -1.5, 0.0]], [[1.5, -1.8, 0.0], [3.0, -2.0, 0.0]]
     with put_back():

@@ -207,9 +207,9 @@ static void cached_adpcm(s_sound_stream *channel, unsigned channels, bool captur
         printf("CACHED %u %lu %lu\n", channels, begin, test_mix_frame());
 }
 
-/* As in sound_voice_restart_stream, requeue the current chunk while
-   the pause fade is still running. From block three there are seven
-   blocks left, 448 samples at 44,100 Hz, between 10 and 11 ms. */
+/* As in sound_voice_restart_stream, halt the pause fade before requeuing
+   the current chunk. From block three there are seven blocks left,
+   448 samples at 44,100 Hz, between 10 and 11 ms. */
 static void resume_chunk(s_sound_stream *channel)
 {
     s_sound_chunk chunk = {0, 10 * adpcm_bytes_per_channel, 0};

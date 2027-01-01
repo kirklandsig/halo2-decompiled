@@ -161,7 +161,8 @@ class Top:
     def named(self, tick, reads, names):
         """Return each requested script object's world position, remaining body and protection from damage.
         The result maps script numbers to place, body and proof. Scripts set or clear the invulnerability bit.
-        Scan the pool every 60 ticks and recheck each cached script number on every call.
+        With a readable pool pointer, rescan after 60 ticks, a clock reset or a change of names.
+        Recheck each cached script number on every such call.
         The first node gives the world position even for attached objects. Use the floor's second node
         for its movement in swung."""
         cache = self.s.setdefault("named", {})
@@ -246,7 +247,7 @@ class Top:
     def cut7(self, seconds, tick, reads, pos, fw):
         """Cut the three parts one at a time with a blade at each part's mark.
         Wait until the core's lift, device 372, has brought the unit up.
-        Wait too if the part is invulnerable or if global 36 is set while global 30 is clear.
+        Wait too if the part is invulnerable or if global 36 is set while global 30 is clear or unread.
         Global 3 signals that all three cuts are complete."""
         s = self.s
         if self.script_global(3):
@@ -305,9 +306,9 @@ class Top:
         self.send(["+0 press %s 6t" % button])
 
     def awaits_crew(self, name, place, seconds, tick, pos, fw):
-        """Move to a wide place and wait for nearby enemies before the first cut and after the last.
+        """While nearby enemies remain, move to a wide place and wait before the first cut or after the last.
         They could push the unit off a narrow crossing. Return True during the walk and the wait,
-        for up to 900 ticks in all."""
+        for up to 900 ticks per attempt. The same wait can restart after 3,000 ticks."""
         s = self.s
         where, since = s.get("crew7") or (None, tick)
         if where != name or not 0 <= tick - since < TIMER_RESET_TICKS:
@@ -341,8 +342,8 @@ class Top:
 
     def strike(self, tick, pos, fw, ready):
         """With a blade the unit turns to the nearest enemy within STRIKE that stands on its own level and strikes.
-        The blade stays in hand all the while, for a change of weapon takes 60 ticks. True while there is an enemy to
-        strike."""
+        If the blade is put away, try to switch to it at least 60 ticks after the last change.
+        True while there is an enemy to strike."""
         s, near = self.s, self.foes(pos, STRIKE, 0.6)
         s["cutting"] = tick
         if not near:
@@ -418,7 +419,7 @@ class Top:
 
     def down7(self, seconds, tick, reads, pos, fw):
         """Return to the center plate and use its control to ride the lift down.
-        Strike nearby enemies first because they can push the unit off narrow crossings.
+        With a blade, strike nearby enemies first because they can push the unit off narrow crossings.
         The control works once the lift hangs from the falling part and device 393 reads 1.
         The driver logs that reading and keeps trying the control without waiting for it to reach 1."""
         s, (x, y, z) = self.s, level7.CORE_LIFT

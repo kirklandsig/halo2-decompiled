@@ -242,7 +242,7 @@ enum patch_lvl { OF_THE_FIRST_MAP, WITH_WRONG_SUM, OF_OTHER_KIND, OLD_DISC_MAP, 
 enum list_change
 {
 	NO_CHANGE,
-	WORDS_OF_THE_MAPS,     /* each entry has the words of its map's own file, and only the picture is another */
+	WORDS_OF_THE_MAPS,     /* from the names on, only the picture differs from the map's own menu data */
 	BYTES_BEFORE_THE_LAST, /* four more */
 	LONGER_ENTRIES,
 	NUMBERS_CHANGED_OVER,
@@ -320,7 +320,7 @@ static int maps_of(const pack_case &pack)
 	return (int)test_length(pack.made_of);
 }
 
-/* Give each test pack ten consecutive map numbers, as in map_pack_form_checks.py. */
+/* Start each pack ten map numbers after the last, as in map_pack_form_checks.py. */
 static DWORD map_number(int pack, int map)
 {
 	enum { FIRST_TEST_MAP = 72000, PACK_NUMBER_STEP = 10 };
@@ -604,7 +604,7 @@ static const wrong_map wrong_maps[] = {
 static void test_wrong_maps()
 {
 	enum { COUNT = sizeof(wrong_maps) / sizeof(wrong_maps[0]) };
-	enum { FIRST = 72900, CUT = 72980, WITH_A_DOT = 72981, FROM_THE_MENU = 72990 }; /* the maps' numbers */
+	enum { FIRST = 72900, CUT = 72980, WITH_A_DOT = 72981, FROM_THE_MENU = 72990 };
 	static const char folder[] = "d:\\content\\wrong maps";
 	char name[] = "map_00", path[MAX_PATH];
 	CreateDirectoryA(folder, NULL);

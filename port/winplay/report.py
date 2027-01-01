@@ -1,8 +1,8 @@
 """port/winplay/report.py: a run's report.txt, from what its report.json holds.
 
-report_text() puts the sections together, one function each: the settings, how the gamepad was played, what was reached,
-where it stopped, the gamepad's steps, the threads, the frames, and what the run left behind. What the answers did is in
-player_report.py. report_again() writes a finished run's report again."""
+report_text() puts the sections together, from the settings and gamepad through the frames and files,
+then the answers, watches and scripts when present. What the answers did is in player_report.py and
+level_report.py. report_again() writes a finished run's report again."""
 
 import json
 import os
@@ -96,7 +96,7 @@ def settings_text(settings):
 
 
 def pad_text(settings, summary):
-    """How the gamepad was played, when the runtime followed the run's script."""
+    """How the gamepad was played, when the run asked the runtime to follow its script."""
     if settings.get("pad") == "follow":
         fp = summary.get("followed script") or {}
         if fp.get("found at run second") is None:
@@ -227,7 +227,7 @@ def steps_text(settings, summary):
         return []
     lines = ["", "gamepad (script second, line, step, run second, the line's note; for a press, the frames drawn while it was "
              "down; the first press: from when the title screen was ready):"]
-    later, more = (settings.get("then") or {}).get("later_line"), []     # (a second script's later rounds are only counted)
+    later, more = (settings.get("then") or {}).get("later_line"), []     # (later rounds get a count and last time)
     for p in summary["gamepad"]:
         if "line" not in p:
             lines.append("  %s" % p["what"])

@@ -30,8 +30,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     static final int STOP_FAILED = -1, LOAD_FAILED = -2, IMAGE_LOST = -3, HEAP_TOO_NEAR = -4;
     private static final int POLL_MS = 50;
     // How long the app waits for the game to start shutting down after the player chooses End game.
-    // The game allows 30 seconds to leave a solo campaign level and 6 more seconds in the menus.
-    // If the level does not end in time, the game closes without a save (port/window/window_room.c).
+    // Normally a solo campaign gets 30 seconds to leave the level and 6 more in the menus, counting up to a second
+    // per frame. If the level stays open, it stops waiting for a save (port/window/window_room.c).
     private static final int CLOSE_MOST_MS = 45000;
 
     // The library belongs to the process. Queue the new activity's start
@@ -56,7 +56,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     private boolean attached;
     private boolean audible, runRequested, leaving, filmTouch;
     private boolean heapTooNear;
-    // Only the control thread uses these. Even a failed start has a log to save.
+    // Only the control thread uses these. Save the log even if Bridge.start fails.
     private boolean started, attempted, failed;
     private final Runnable poll = this::tick;
 
@@ -81,7 +81,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
             }
             return insets;
         });
-        // Independent of the touch controls, which disappear while a gamepad plays.
+        // Independent of the touch controls, which disappear while a gamepad plays in slot zero.
         message = new TextView(this);
         message.setText(R.string.preparing);
         message.setGravity(Gravity.CENTER);
@@ -126,7 +126,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         super.onPause();
     }
 
-    // Takes whether the game's sound may play, and runs or pauses the game by that.
+    // Takes whether the game's sound may play. The request to run also depends on the surface.
     // The game can also run silently while it closes. message is a string resource, or 0 for no message.
     // A message stays until the player resumes or ends the game.
     void sound(boolean allowed, int message) {
@@ -219,7 +219,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         }
     }
 
-    // Starts the game, or resumes it if it was started before, and gives it the surface. Runs on the control thread.
+    // On the control thread, attach any available surface after starting the game or before resuming it.
     // The UI thread then begins to listen to the controllers and to poll the game.
     // After a start that failed the activity ends, so one that still waits here does nothing.
     private void start() {
@@ -274,8 +274,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     }
 
     // Poll the game, the motors and the gyroscope's use every 50 ms while the activity can play.
-    // End the game as well when the Java heap may be growing toward its memory. The heap's last pages before that memory
-    // are closed (heap_loan.h), so no Java object can lie in it until then.
+    // End the game if the Java heap may be growing toward its memory. During a main space loan, the pages just
+    // before the lent addresses are closed to the heap (heap_loan.h).
     private void tick() {
         heapTooNear = Bridge.heapTooNear();
         if (heapTooNear || Bridge.stoppingOrEnded()) {
@@ -288,8 +288,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         ui.postDelayed(poll, POLL_MS);
     }
 
-    // A film takes the whole gesture, also while a controller plays.
-    // Any other finger brings the touch controls back before the event looks for the view under it.
+    // A gesture that starts during a film goes to the film alone, even while a controller plays.
+    // Otherwise give the touch controls a chance to come back before looking for the view under the finger.
     public boolean dispatchTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
         // The call also tells the game of the tap, which asks to skip the film.

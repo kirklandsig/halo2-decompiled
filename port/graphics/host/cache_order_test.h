@@ -1,24 +1,22 @@
 /* Included by vulkan_test.c. Run python3 -B port/graphics/host/vulkan_test.py.
 
-   The same draw gets the same pipeline with either file missing or damaged.
-   The driver gets only its own complete bytes. A failed write leaves the last
-   good copy and a working disk gets another try. Quitting has a time limit.
-   A level can use work in progress and a draw can continue without a worker.
+   A missing or damaged driver file lets the device start with an empty cache.
+   Only intact, matching files reach the driver. A failed write leaves the last
+   good copy and a working disk gets another try. Closing the cache limits the
+   wait for its writer. A draw can stop waiting for a worker.
 
    Start, refuse a file, change cards, write, break a write, lose the device
    or start again. Append complete or damaged shapes and try to repair
    the list at the next start. Separately, put a saved shape on a level's
    list, start or finish work, draw, leave or stop.
-   Breadth first, restore each distinct state once and check every outgoing
-   step before merging. Print the first path to each broken rule. */
+   Search breadth first through the step limit. Try each step from a copy
+   of the state before merging. Print the first path to each broken rule. */
 /* Shortest orders left for a decision                         Why
-   Open .new, second copy writes, first copy finishes          The next start rejects any damage from sharing one name.
    Read bad file, rival publishes, delete by name              Removing only the file read needs coordination across processes.
    Driver refuses saved and empty caches, restart              Both calls can fail for lack of memory even with good bytes.
    Read matching header and hash, driver fails inside open     Only the driver knows the body.
    Worker hangs in compiler, leave level or quit               Reclaiming a worker's live slot or device is unsafe.
    Load huge shapes file                                      The reader in graphics_shapes.c sets no file size limit.
-   Repair shapes, second copy repairs at once                  Both repairs use the same temporary file in graphics_shapes.c.
    Fill the 4096 slots, then repeat another shape              The append filter in pipelines.h can no longer remember it.
    Load a shape with a valid hash but impossible fields        The reader trusts records written by this program.
 */
@@ -29,18 +27,18 @@
 enum cache_action
 {
 	start_cache, refuse_cache, change_card, cut_cache, zero_tail,
-	save_cache, save_small, sync_invalid, sync_bad_fd, sync_missing,
+	save_cache, rival_save, save_small, sync_invalid, sync_bad_fd, sync_missing,
 	fail_open, fail_head, fail_body, fail_sync, fail_close, fail_replace, empty_cache, long_header, lose_cache, quit_cache,
 	shape_for_list, ask_shape, worker_begins, worker_finishes, take_shape, leave_level, stop_workers,
-	append_one, append_two, torn_entry, zero_entry, repair, short_repair, close_repair, replace_repair, action_count
+	append_one, append_two, torn_entry, zero_entry, repair, rival_repair, short_repair, close_repair, replace_repair, action_count
 };
 static char const *const cache_words[] = {
 	"start", "refuse", "change card", "cut", "zero tail",
-	"save", "save one word", "sync EINVAL", "sync EBADF", "sync ENOSYS",
+	"save", "save / rival opens and stops", "save one word", "sync EINVAL", "sync EBADF", "sync ENOSYS",
 	"open fails", "header fails", "half written", "sync fails", "close fails", "replace fails",
 	"empty", "33-byte header", "lose card", "quit",
 	"level", "ask", "worker starts", "worker finishes", "draw", "leave", "stop workers",
-	"append 1", "append 2", "short append", "zero append", "repair", "short repair", "repair close fails",
+	"append 1", "append 2", "short append", "zero append", "repair", "repair / rival opens and stops", "short repair", "repair close fails",
 	"repair rename fails"
 };
 enum { cache_depth = 9 };
@@ -66,8 +64,8 @@ static void cache_check(int good, char const *rule)
 	test_failures++;
 }
 
-/* The device properties stand-in gives zero for all three IDs and the UUID.
-   A one-word cache can grow, so a failed save has an old file to preserve. */
+/* The IDs and UUID start at zero. Changing cards sets deviceID to 1.
+   A one-word payload can grow, so a failed save has an old file to preserve. */
 static struct port_code_card const cache_card;
 static uint32_t const cache_old[] = { 32, 1, 0, 0, 0, 0, 0, 0, 77 };
 static uint32_t const cache_new[] = { 32, 1, 0, 0, 0, 0, 0, 0, 88, 99 };
@@ -123,7 +121,7 @@ int __real_port_file_replace(char const *, char const *);
 static int interrupted, reached;
 static void interrupt_write(void)
 {
-	if (interrupted && ++reached == interrupted)
+	if (interrupted > 0 && ++reached == interrupted)
 		_exit(7);
 }
 
@@ -135,6 +133,8 @@ FILE *__wrap_fopen(char const *name, char const *mode)
 		return NULL;
 	}
 	FILE *f = __real_fopen(name, mode);
+	if (f && *mode == 'w' && interrupted < 0)
+		_exit(7);
 	if (f && *mode == 'w')
 		interrupt_write();
 	return f;
@@ -177,6 +177,24 @@ int __wrap_fclose(FILE *f)
 
 int __wrap_port_file_replace(char const *from, char const *to)
 {
+	/* Interrupt another process just as it opens its work file. The closed
+	   file we are about to publish must still contain our own bytes. */
+	if (cache_fault == rival_save || cache_fault == rival_repair)
+	{
+		int status;
+		pid_t child = fork();
+		assert(child >= 0);
+		if (!child)
+		{
+			interrupted = -1;
+			if (cache_fault == rival_save)
+				port_code_write(&cache_card, cache_old, sizeof(cache_old));
+			else
+				port_shapes_open(sizeof(int), 2);
+			_exit(1);
+		}
+		assert(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 7);
+	}
 	if (cache_fault != fail_replace)
 		return __real_port_file_replace(from, to);
 	remove(from);
@@ -292,7 +310,7 @@ int __wrap_pthread_cond_wait(pthread_cond_t *condition, pthread_mutex_t *lock)
 	return __real_pthread_cond_wait(condition, lock);
 }
 
-/* The worker holds the shape for the whole two seconds. */
+/* Simulate a timeout while the worker still holds the shape. */
 int __wrap_pthread_cond_clockwait(pthread_cond_t *condition, pthread_mutex_t *lock, clockid_t clock,
 	struct timespec const *until)
 {
@@ -385,7 +403,7 @@ static int list_step(struct cache_state *s, enum cache_action action)
 		assert(f && fwrite(s->file, 1, s->length, f) == s->length && !fclose(f));
 	}
 	cache_part = 0;
-	cache_fault = action == short_repair ? fail_head : action == close_repair ? fail_close :
+	cache_fault = action == rival_repair ? rival_repair : action == short_repair ? fail_head : action == close_repair ? fail_close :
 		action == replace_repair ? fail_replace : start_cache;
 	port_shapes_open(sizeof(number), 2);
 	if (action < repair)
@@ -412,7 +430,7 @@ static int list_step(struct cache_state *s, enum cache_action action)
 	unsigned char file[sizeof(s->file)] = { 0 };
 	int length = (int)fread(file, 1, sizeof(file), f);
 	assert(feof(f) && !fclose(f));
-	if (action > repair)
+	if (action > rival_repair)
 		cache_check(length == s->length && !memcmp(file, s->file, sizeof(file)), "a failed repair keeps the file");
 	else
 		s->torn = action == torn_entry || action == zero_entry;
@@ -456,6 +474,7 @@ static void cache_search(char const *name, int first, int end, int depth,
 			}
 		}
 	}
+	cache_check(tried > 0, "search exercised cache transitions");
 	printf("vulkan %s through %d steps, %d transitions, %d states\n", name, depth, tried, count);
 }
 
@@ -482,7 +501,7 @@ static void interrupted_writes(void)
 		good && port_code_write(&cache_card, cache_new, sizeof(cache_new)) && cache_saved() == newer);
 }
 
-/* Give the driver an enormous size whose sixteenth would wrap the sum.
+/* Report a size that would wrap if increased by a sixteenth.
    As in the watch, the driver can return just the records that fit. */
 static VkResult PORT_VKAPI large_cache(VkDevice device, VkPipelineCache cache, size_t *size, void *out)
 {

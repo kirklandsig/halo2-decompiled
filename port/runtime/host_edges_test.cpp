@@ -10,8 +10,8 @@
 
    On Linux a named pipe in the game's folder keeps a call under way.
    A read waits for more bytes and a write waits for room. The tests
-   poll the pipe before closing the handle. If polling fails or times
-   out, they proceed without knowing whether the call is waiting. */
+   poll the pipe before closing the handle. A failed poll fails the
+   check, but the test still finishes the transfer to release the worker. */
 
 #include "test.h"
 #include "test_root.h"
@@ -51,7 +51,7 @@ static void wait_and_close_threads(const HANDLE *threads, int count, DWORD timeo
 
 enum { WAIT_LIMIT_MS = 20000 };
 
-/* Poll once a millisecond until the flag is set or time runs out.
+/* Poll until the flag is set or time runs out, sleeping 1 ms between checks.
    Return true if the flag is set on the final check. */
 static bool wait_for_flag(volatile long *flag, long milliseconds)
 {
@@ -61,8 +61,8 @@ static bool wait_for_flag(volatile long *flag, long milliseconds)
 	return *flag != 0;
 }
 
-/* long enough, on a busy machine, for a thread that has said it is about
-   to wait to be waiting (used where nothing shows the wait itself) */
+/* time to give a thread a chance to begin waiting after it says it is
+   about to wait (used where nothing shows the wait itself) */
 enum { SETTLE = 300 };
 
 static char g_bytes[0x40000];
@@ -102,7 +102,7 @@ static unsigned long __stdcall pipe_thread(void *parameter)
 	return 0;
 }
 
-/* whether the pipe holds the wanted number of bytes before time is up */
+/* whether the pipe holds the wanted number of bytes within 20,000 polls */
 static bool pipe_holds(int descriptor, int wanted)
 {
 	enum { PIPE_POLL_ATTEMPTS = 20000 };
@@ -118,8 +118,8 @@ static bool pipe_holds(int descriptor, int wanted)
 }
 
 /* Checks that a read under way when its file is closed still ends with its
-   own file's bytes. The read has half of its bytes when the file is closed
-   and another file is opened. The other file's position must not move. */
+   own file's bytes. The test tries to close the file halfway through
+   the read and opens another file. The other file's position must not move. */
 static void a_read_in_flight(int descriptor)
 {
 	HANDLE other, thread;
@@ -129,18 +129,17 @@ static void a_read_in_flight(int descriptor)
 	pipe_call call = make_pipe_call(false, 8);
 	write(descriptor, "abcd", 4);
 	thread = start(pipe_thread, &call);
-	pipe_holds(descriptor, 0); /* the call has the first four and waits for more */
-	TEST_CHECK("CloseHandle", "closes a file a read is under way on", CloseHandle(call.file) != 0);
+	bool started = pipe_holds(descriptor, 0); /* wait for the call to take the first four */
+	TEST_CHECK("CloseHandle", "closes a file a read is under way on", CloseHandle(call.file) != 0 && started);
 	TEST_CHECK("ReadFile", "a new call on the closed file fails at once", !ReadFile(call.file, g_bytes, 1, &count, NULL) && count == 0);
 	other = test_open("z:\\flight\\other.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS);
 	WriteFile(other, "XXXXXXXX", 8, &count, NULL);
 	SetFilePointer(other, 0, NULL, FILE_BEGIN);
 	write(descriptor, "ef", 2);
-	pipe_holds(descriptor, 0); /* taken: the call goes on to the last two */
+	bool continued = pipe_holds(descriptor, 0); /* wait for the call to take these two */
 	Sleep(SETTLE);
 	write(descriptor, "gh", 2);
-	wait_for_flag(&call.done, WAIT_LIMIT_MS);
-	bool same = call.done && call.result && call.count == 8;
+	bool same = wait_for_flag(&call.done, WAIT_LIMIT_MS) && continued && call.result && call.count == 8;
 	for (long i = 0; i < 8; i++)
 		same = same && g_back[i] == "abcdefgh"[i];
 	TEST_CHECK("ReadFile", "a read under way when its file is closed ends with its own file's bytes", same);
@@ -149,16 +148,15 @@ static void a_read_in_flight(int descriptor)
 	wait_and_close_threads(&thread, 1, WAIT_LIMIT_MS);
 }
 
-/* a write that has filled the pipe when the file is closed and another file is opened: the rest must not go to that
-   file */
+/* Try to fill the pipe before closing the file and opening another. The rest of the write must not go to that file. */
 static void a_write_in_flight(int descriptor)
 {
 	HANDLE other, thread;
 
 	pipe_call call = make_pipe_call(true, PAST_THE_PIPE);
 	thread = start(pipe_thread, &call);
-	pipe_holds(descriptor, fcntl(descriptor, HOST_PIPE_SIZE)); /* the pipe is full: the call waits for room */
-	CloseHandle(call.file);
+	bool full = pipe_holds(descriptor, fcntl(descriptor, HOST_PIPE_SIZE));
+	bool closed = CloseHandle(call.file) != 0;
 	other = test_open("z:\\flight\\other.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS);
 	long got = 0;
 	DWORD begin = GetTickCount();
@@ -172,8 +170,8 @@ static void a_write_in_flight(int descriptor)
 		else
 			Sleep(1);
 	}
-	wait_for_flag(&call.done, WAIT_LIMIT_MS);
-	bool same = call.done && call.result && call.count == PAST_THE_PIPE && got == PAST_THE_PIPE;
+	bool same = wait_for_flag(&call.done, WAIT_LIMIT_MS) && full && closed && call.result &&
+		call.count == PAST_THE_PIPE && got == PAST_THE_PIPE;
 	for (long i = 0; i < got; i++)
 		same = same && g_back[i] == g_bytes[i];
 	TEST_CHECK("WriteFile", "a write under way when its file is closed goes to its own file whole", same);
@@ -242,8 +240,10 @@ static void stale_handles()
 			made++;
 		bool refused = made < 4200 && GetLastError() != 0;
 		bool apart = true;
-		for (long i = 1; i < made; i++)
-			apart = apart && held[i] != held[i - 1] && held[i] != held[0];
+		for (long i = 1; i < made && apart; i++)
+			for (long j = 0; j < i; j++)
+				if (held[i] == held[j])
+					apart = false;
 		TEST_CHECK("CreateSemaphoreA", "a full table refuses the next, and gives no handle twice", refused && made > 4000 && apart);
 		bool freed = made > 0 && CloseHandle(held[made / 2]);
 		HANDLE again = CreateSemaphoreA(NULL, 0, 1, NULL);
@@ -301,7 +301,8 @@ static HANDLE start_wait(wait_call *call, HANDLE object, DWORD milliseconds)
 	call->error = 0;
 	call->started = call->done = 0;
 	HANDLE thread = start(waiting_thread, call);
-	wait_for_flag(&call->started, WAIT_LIMIT_MS);
+	if (!wait_for_flag(&call->started, WAIT_LIMIT_MS))
+		TEST_CHECK("WaitForSingleObject", "the waiting thread starts before the timeout", false);
 	Sleep(SETTLE);
 	return thread;
 }
@@ -393,8 +394,12 @@ static void waits_on_a_semaphore()
 	SetLastError(0);
 	ReleaseSemaphore(semaphore, 4, &previous);
 	TEST_CHECK("ReleaseSemaphore", "a release that would pass the maximum changes nothing", previous == 2 && GetLastError() != 0);
+	SetLastError(0);
 	ReleaseSemaphore(semaphore, 3, &previous);
-	TEST_CHECK("ReleaseSemaphore", "one that reaches it does", previous == 2);
+	bool filled = previous == 2 && GetLastError() == 0;
+	WaitForSingleObject(semaphore, 0);
+	ReleaseSemaphore(semaphore, 1, &previous);
+	TEST_CHECK("ReleaseSemaphore", "one that reaches it does", filled && previous == 4);
 	SetLastError(0);
 	ReleaseSemaphore(semaphore, 0, NULL);
 	TEST_CHECK("ReleaseSemaphore", "a release of nothing is refused", GetLastError() != 0);
@@ -453,8 +458,8 @@ static void many_releases()
 }
 
 /* Checks that a thread's end wakes every thread that waits on it, and that
-   a wait that begins after the end returns. Also checks that a wait of 60 ms
-   on a running thread ends after that time. Leaves g_release at 1. */
+   a wait that begins after the end returns. Also times a poll and a 60 ms wait
+   together on a running thread. Leaves g_release at 1. */
 static void a_threads_end()
 {
 	g_release = 0;
@@ -837,7 +842,7 @@ static void clocks()
 	TEST_CHECK("GetTickCount", "never moves back in any of four threads", g_clock_faults == 0);
 
 	/* file times: the parts of a known time, and the local time
-	   within a day of it */
+	   within about a day of it */
 	FILETIME time, local;
 	SYSTEMTIME parts;
 	/* 2004-11-09 00:00:00 UTC is 1099958400 seconds after 1970: from 1601,

@@ -42,7 +42,7 @@ typedef struct port_device_prealloc
 } XDEVICE_PREALLOC_TYPE;
 
 /* A gamepad's sub-type, the byte at +0 of its capabilities: the big gamepad,
-   or the slim one (_ALT). The game only chooses its pictures by it. */
+   or the slim one (_ALT). It selects pictures and settings panes. */
 #define XINPUT_DEVSUBTYPE_GC_GAMEPAD 0x01
 #define XINPUT_DEVSUBTYPE_GC_GAMEPAD_ALT 0x02
 
@@ -73,9 +73,9 @@ typedef struct port_input_state
 	struct port_input_gamepad Gamepad;
 } XINPUT_STATE;
 
-/* a rumble request: its status first (ERROR_IO_PENDING while the device is
-   busy with it), the two motor speeds at +0x42 and +0x44; 0x46 bytes, so
-   packed */
+/* a rumble request: its status first, the two motor speeds at +0x42
+   and +0x44. The game checks for ERROR_IO_PENDING. The port completes
+   valid requests at once. Packed to 0x46 bytes */
 #pragma pack(push, 1)
 struct port_input_feedback_header
 {

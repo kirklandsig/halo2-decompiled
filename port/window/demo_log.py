@@ -42,8 +42,8 @@ WINDOWS_STREAMS = (("--- standard output\n", "\n--- standard error\n", "stdout.t
 # them that are printed, the first and the last
 STRETCH_BLACK, STRETCH_SAME, STRETCH_CHANGING = "black", "the same picture", "changing pictures"
 STRETCH_ROWS_FIRST, STRETCH_ROWS_LAST = 20, 20
-# a stretch of new pictures ends where the share of pixels that are not black moves by more than so many points: the
-# menus, a load's screen and an opening scene are then stretches of their own
+# A change of more than this many percentage points in the share of pixels not black splits a stretch of new pictures.
+# This can separate a menu, a loading screen and an opening scene.
 STRETCH_SHARE_STEP = 10.0
 # the whole table, beside the run's log
 FRAMES_FILE = "frames.tsv"
@@ -143,8 +143,8 @@ def frame_rows(text):
 
 
 def row_kind(row, before):
-    """what a row of the frames' table shows: black (no pixel lit), the
-    same picture as the row before (its checksum), or a changing picture"""
+    """Classify a row as black (no pixel lit), the same as the row before
+    (matching checksum), or changing (including the first row if lit)."""
     if row.lit == 0:
         return STRETCH_BLACK
     if before is not None and before.checksum == row.checksum:
@@ -268,7 +268,7 @@ def stretch_table(rows):
 def frames_file_text(rows):
     """Returns the full frame table as tab-separated text with a heading
     and a final column for row_kind. Leaves the rate blank for a frame
-    without a matching counts line."""
+    without a preceding counts line for the same frame."""
     lines = ["frame\tseconds\ta second\twidth\theight\tnot black\tchecksum\twhat"]
     for row, kind in classified_frames(rows):
         fields = format_frame_fields(row, "")
@@ -331,7 +331,7 @@ def run_end_lines(end, log):
     """Return the run_end note and any explanation the log supports.
     Missing physics values can explain a memory fault at the first level,
     but only the link can identify where the fault occurred. Also recognize
-    a window close followed by SIGINT and a run stopped by its time limit."""
+    a SIGINT exit with a window close in the log and a run stopped by its time limit."""
     if not end:
         return []
     lines = [end]

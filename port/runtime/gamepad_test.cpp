@@ -1,15 +1,15 @@
 /* port/runtime/gamepad_test.cpp: tests of the Linux event-device backend
-   (gamepad_evdev.c) through the calls the game makes. Nobody but root can make
-   an event device, so a pipe carries the kernel's input events in
-   (port_evdev_attach), and the rumble goes to the stand-in device of
-   test_rumble.h. test.py names an empty folder for the search
-   (HALO2_PORT_INPUT_DIR), so that it finds nothing of the PC's own.
+   (gamepad_evdev.c) through the calls the game makes. A pipe carries the
+   kernel's input events in (port_evdev_attach), and the rumble goes to the
+   stand-in device of test_rumble.h. test.py names an empty folder for the
+   search (HALO2_PORT_INPUT_DIR), so that it finds nothing of the PC's own.
 
    A second run ("unreadable", HALO2_PORT_TEST_MODE) checks which unreadable
-   devices the backend names in the log. It supplies a gamepad, a keyboard
-   that also claims a gamepad button, and forty other devices. On ARM64
-   these are files with mode 000. test.py checks that the log names the
-   gamepad once and names none of the others.
+   devices the backend names in the log. It sets up paths for a gamepad, a
+   keyboard that also claims a gamepad button, and forty other devices. On
+   ARM64 these are files with mode 000. Elsewhere the check needs /dev/mem
+   and /dev/port present and unreadable. The runner checks that the warning
+   names the gamepad once and none of the others unless the test skips it.
 
    A third ("no-files") starts the backend while the program can open no more
    files. test.py reads that the log says why no gamepad plays.
@@ -120,8 +120,8 @@ static void make_input_device(const char *root, const char *names, const char *t
 	make_capability_file(path, "/abs", axes);
 }
 
-/* Adds forty unreadable devices that are not gamepads. A PC's keyboard,
-   lid switch and audio jacks can appear as such devices. */
+/* Adds forty other event paths. Outside ARM64 these link to
+   /dev/tty10 through /dev/tty49, which need not exist. */
 static void make_other_devices(const char *input)
 {
 	char path[1024], target[] = "/dev/tty00";
@@ -537,8 +537,8 @@ static int check_effects(HANDLE rumbler, XINPUT_FEEDBACK *feedback)
 	TEST_CHECK("XInputSetState", "both speeds 0 stop the effect (EV_FF, 0) with no upload",
 		sent && code == first_id && value == 0 && g_device.uploads == 2);
 
-	/* the kernel erases an effect when a copy of its stream is closed:
-	   the next change uploads a new one */
+	/* The stand-in rejects an update of the old effect, so the backend
+	   uploads a new one. */
 	g_device.forgotten = true;
 	feedback->Rumble.wLeftMotorSpeed = 0x4000;
 	XInputSetState(rumbler, feedback);

@@ -56,7 +56,7 @@ extern "C" void __cdecl window_test_calls(unsigned long *clock_reads, unsigned l
 
 /* Calls of window_backend.h that the tests use: a notch of the wheel as a backend hands it on, the name of the
    library backend's 2-D renderer, and the read-back of the frames it drew. They are written out here with __cdecl
-   because that header names no calling convention, and this file's default is fast call (test.py). */
+   because those declarations omit it and this file's default is fast call (test.py). */
 extern "C" void __cdecl port_window_on_wheel(int steps);
 extern "C" const char *__cdecl port_window_library_renderer(void);
 extern "C" void __cdecl port_window_library_keep_drawn(int on);
@@ -224,8 +224,8 @@ static void push_motion(int dx, int dy)
 }
 
 /* turns the wheel by Y notches. A layer over SDL 3 gives a wheel's event that a program puts in its queue back with
-   no notch in it, whatever its fields say. So there the notches go straight to the window, and only
-   window_test_library.c tries their way through the events */
+   no notch in it, whatever its fields say. So there the notches go straight to the window, and the
+   simulated library tests try their way through the events */
 static void push_wheel(int y)
 {
 	library_event event;

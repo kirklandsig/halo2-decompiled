@@ -13,9 +13,9 @@ four programs. Each is run
 - under Wine's trace of calls, for what the start asks of Windows before the program's own first call (TRACE);
 - by the system's command shell, which has to see its whole status.
 
-The two with _main are also run by windows/run_program.py (RUNNER_RUNS), and, linked once more with a player's start
-in it (launch_windows.c), by a double click and in the other ways a player may start the program (ALONE_RUNS), twice
-from one folder, and through play.cmd in the player's folder (PLAY_RUNS)."""
+The two with _main are also run by windows/run_program.py (RUNNER_RUNS). With launch_windows.c linked in,
+they simulate player starts (ALONE_RUNS) and a second start from one folder. The play.cmd tests (PLAY_RUNS)
+use both versions, with and without the launcher."""
 
 import collections
 import concurrent.futures
@@ -59,7 +59,7 @@ REQUEST_THREADS_HEAD = re.compile(r"^port windows: the threads at request (\d+):
 # the line after them, and the one in its place when they took too long
 THREADS_END = re.compile(r"^port windows: the threads' places end \(lines written: (\d+)\)$")
 PLACES_LATE_LINE = "port windows: the threads' places were not done in 10 s; the process ends at once"
-# the callers of a crash along its frames (start_crash.h), innermost first: group 1
+# A crash report with at least four callers, innermost first. Group 1 holds the first address.
 FRAMES_LINE = re.compile(r"^port windows: the frames at the crash: (0x[0-9a-f]{8})(?: 0x[0-9a-f]{8}){3,}$")
 # a thread of a game that shows no new picture (start_watch.h): group 1 is there for the main thread, group 2 where it is
 STANDSTILL_LINE = re.compile(r"^port windows: at the standstill thread 0x[0-9a-f]{8}( \(the main thread\))? was at 0x[0-9a-f]{8} "
@@ -127,15 +127,13 @@ RUNS = [
      ["the time limit did not come"],
      ["port windows: still running after 1 s; the program ends itself through exit",
       "port windows: the threads at the time limit: ", "port windows: crash: exception 0xc0000005 at "]),
-    # the callers past the first 4096 words: three more calls of port_deep,
-    # mode_crash_deep, main and the start-up; and at least
-    # the first four of them along the frame pointers
+    # Each port_deep frame exceeds the first 4096 words. Check for at least
+    # five candidate addresses on the stack and four in the frames line.
     ("crash-deep", {}, 3, [], [], [re.compile(r"^port windows: crash: exception 0xc0000005 at .*; stack: "
                                               r"0x[0-9a-f]{8}(?: 0x[0-9a-f]{8}){4,}$"),
                                    FRAMES_LINE]),
-    # a stack overflow of the main thread: the line with its callers, once
-    # (by the report's own thread; checked below), and the threads' places
-    # after it
+    # A main thread stack overflow must give one crash line with its callers,
+    # followed by the thread list. A fallback warning would count as another crash line.
     ("overflow", {}, 3, [], [], [output_checks.OVERFLOW_LINE_RE, "port windows: the threads at the crash: 1 ("]),
     ("abort", {}, 3, [], [], None),
     ("timed", {"HALO2_PORT_WINDOWS_SECONDS": "1"}, 5,
@@ -144,9 +142,8 @@ RUNS = [
      ["port windows: still running after 1 s; the program ends itself through exit",
       re.compile(r"^port windows: the main thread at 0x[0-9a-f]{8} \(image base 0x[0-9a-f]{8}\); stack: "
                  r"0x[0-9a-f]{8}(?: 0x[0-9a-f]{8})+$")]),
-    # every thread's place at the limit: the
-    # main thread's line and the waiting thread's with its word (and the
-    # lines' count and form, below)
+    # The time limit's list omits the two reporting threads. Check the main
+    # thread's line, the waiting thread's word, the count and the line format.
     ("timed-threads", {"HALO2_PORT_WINDOWS_SECONDS": "1"}, 5,
      ["ok the marked thread waits", "exit-time thread: another", "exit-time atexit registered after on_exit",
       "exit-time on_exit status 5 data ok", "exit-time atexit registered before on_exit"],
@@ -184,21 +181,21 @@ RUNS = [
     # the lines themselves checked below, new_thread_problems
     ("new-threads", {"HALO2_PORT_WINDOWS_NEW_THREADS": "1"}, 0, ["ok a thread of the test's begins"], [],
      [NEW_THREAD_LINE, ENDED_THREAD_LINE]),
-    # an exit-time function that outlasts the 15 s limit, by exit or the window's close
+    # an exit function outlasts the 15 s limit after exit or a simulated window close
     ("exit-hang", {}, 15, ["exit-time function begins and does not finish"],
      ["exit-time function done", "exit-time on_exit status 15 data ok"],
      "port windows: the exit-time functions did not finish in 15 s; the process ends at once"),
     ("window-hang", {}, CONSOLE_EVENT_STATUS, ["exit-time function begins and does not finish"],
      ["exit-time function done", "no end came"],
      "port windows: the exit-time functions did not finish in 15 s; the process ends at once"),
-    # a library whose last call must not be waited for (LAST_CALL)
+    # The library's last call must never run. Its message (LAST_CALL) fails the test.
     ("library-exit", {}, 16, ["ok the library is loaded"], [], None),
     ("library-end", {}, 17, ["ok the library is loaded", "exit-time end status 17 data ok"], [], None),
     ("library-window", {}, CONSOLE_EVENT_STATUS, ["ok the library is loaded"], ["no end came"], None),
     ("library-crash", {}, 3, ["ok the library is loaded"], [], ["port windows: crash: exception 0xc0000005 at "]),
     # a crash in a library's code, and one that is no bad address
     ("crash-library", {}, 3, [], [], ["port windows: crash: exception 0xc0000005 at "]),
-    # the same in one that uses the frame pointer's register for something else
+    # The caller repurposes the frame pointer register before calling the same DLL.
     ("crash-driver", {}, 3, [], [], ["port windows: crash: exception 0xc0000005 at ", FRAMES_LINE]),
     ("crash-divide", {}, 3, [], [], ["port windows: crash: exception 0xc0000094 at "]),
     ("two-exits", {}, 11,
@@ -277,7 +274,7 @@ LIBRARY_LINES = {
                  "ok ucrtbase.dll's abort still writes its message"],
 }
 ARGUMENTS = ["first", "two words"]
-# what the start reads of the environment: only the run's own reaches it
+# Remove any inherited test mode and watcher settings before applying each run's values.
 SETTINGS = ("HALO2_PORT_TEST_MODE", "HALO2_PORT_WINDOWS_SECONDS", "HALO2_PORT_WINDOWS_STACK_WORDS",
             "HALO2_PORT_WINDOWS_PLACES_FILE", "HALO2_PORT_WINDOWS_NEW_THREADS")
 
@@ -298,7 +295,7 @@ def crash_words_problems(errors, mode, library):
 
 
 def check_thread_list(places, count, ended, before, main_error):
-    """Return the problems in one thread list and the stack word counts on its valid lines.
+    """Return problems in one thread list and counts for valid lines with a stack words field.
     The caller supplies the words after the first count and the message
     for a missing or repeated main thread."""
     problems, bad, stack_sizes = [], [], []
@@ -556,7 +553,7 @@ TRACE_ARGUMENTS = {
     ],
 }
 TRACE_END = [
-    # Ctrl+C is answered before any constructor runs
+    # Register the Ctrl+C handler before any constructor runs.
     ("SetConsoleCtrlHandler", r"[0-9a-f]{8},00000001", "00000001"),
     # the program's folder, for the file that a crash's last line names
     ("memcpy", r"[0-9a-f]{8},[0-9a-f]{8},[0-9a-f]{8}", None),
@@ -580,7 +577,7 @@ PE_SIZE_OF_IMAGE = 0x50
 
 
 def image_span(exe):
-    """a 32-bit Windows image's load address and size, from its PE header"""
+    """a 32-bit Windows image's preferred load address and size, from its PE header"""
     data = pathlib.Path(exe).read_bytes()
 
     def read_u32(offset):
@@ -595,7 +592,7 @@ def traced_calls(text, exe):
     """the calls an image makes into DLLs on the first thread that makes
     one, in Wine's trace of calls (WINEDEBUG=+relay): [name, arguments,
     returned value or None, return address], in order. A call counts as
-    the image's when its return address is inside the image."""
+    the image's when its return address falls in the preferred range from the PE header."""
     base, size = image_span(exe)
     calls, thread = [], None
     for line in text.splitlines():
@@ -770,10 +767,10 @@ PLAY_RUNS = [
 # (windows/run_program.py), with the start-up test as the program, side by
 # side: (what it is, the mode, by a start file, how long it may run, the
 # seconds each request to end gets, what it takes to end it, the program's
-# status, words its output must have). The first two are programs of one
-# name at one time: the second is asked to close and the first is not. The
-# last has an exit-time function that hangs: it must be named as left
-# unless the start-up's 15 s run out while the helper asks and waits
+# status, words its output must have). The first two programs share a
+# name. Only the second should get a close request. The last hangs at exit.
+# Expect it to be left running, or to end by interrupt if more than 15 s
+# elapsed outside the measured run.
 RUNNER = "windows/run_program.py"
 RUNNER_RUNS = [
     ("a program of the same name beside it", "window-short", False, 600, 120, "itself", 21, ["ok the window is open"]),
@@ -790,8 +787,8 @@ SHELL_MODE = "break"
 
 
 def wide_lines():
-    """the lines of the start's own words that a text window of 80 letters would break (an end at the 80th letter counts: the
-    window goes to the next line by itself, and then once more)"""
+    """Find lines of 80 or more characters in string literals in launch_windows.c.
+    At column 80 a text window can wrap before the program writes its newline."""
     source = (tools.ROOT / "port/runtime/launch_windows.c").read_text()
     words = re.sub(r'\\n"\s*"', "\\\\n", source)
     return [line for text in re.findall(r'"((?:[^"\\\n]|\\.)*)"', words) for line in text.replace('\\"', '"').split("\\n") if len(line) > 79]
@@ -918,8 +915,8 @@ def runner_problems(exe, library, env):
     said = []
 
     def running(number):
-        """whether the process is there and has not ended (one that has, and
-        nobody asked for its status yet, has no command line)"""
+        """Whether this process has a readable, nonempty command line.
+        A zombie has an empty command line."""
         try:
             return bool(pathlib.Path("/proc/%d/cmdline" % number).read_bytes())
         except OSError:
@@ -947,7 +944,7 @@ def runner_problems(exe, library, env):
             text = (folder / "out" / "output.txt").read_text(errors="replace")
         said.append("$ (under Wine) run_program.py, %s: %s\n%s" % (name, result, text))
         if how == "left" and not result.left and time.monotonic() - begun - result.seconds > 15:
-            # on a busy host the asking and waiting took longer than the start-up gives a program that hangs
+            # Allow an interrupt exit if the time outside the run exceeded the exit watchdog's delay.
             how, status = "interrupt", CONSOLE_EVENT_STATUS
         wrong = [] if (result.how, result.status) == (how, status) else ["ended by %s, status %s" % result[:2]]
         wrong += ["no '%s'" % words for words in has if words not in text]
@@ -955,7 +952,7 @@ def runner_problems(exe, library, env):
             wrong.append("it was asked to close with the other one")
         if bool(result.left) != (how == "left"):
             wrong.append("left: %s" % result.left)
-        # the start-up's own time limit ends what was left
+        # Wait for any remaining processes to end on their own.
         end = time.monotonic() + 600
         while any(running(number) for number, _ in result.left) and time.monotonic() < end:
             time.sleep(0.2)
@@ -1114,8 +1111,8 @@ class StartProgram:
 
 
 def programs(build, part):
-    """Builds and returns the four programs. What does not build is said in the part, and so is each line of
-    launch_windows.c that is too wide for a text window. The library of the "library-" runs lies beside them."""
+    """Build up to four programs and their test DLL. Return the programs from completed pairs.
+    Report wide lines from launch_windows.c and the first build failure in part."""
     made = []
     for line in wide_lines():
         part.say("  FAIL the start-up, launch_windows.c: too wide for a text window: %s" % line, True)

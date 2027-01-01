@@ -2,8 +2,8 @@
    libraries on Linux. Start with the PORT_GAME macros below. They show how
    each function prepares a call from the game's stack.
 
-   For a plain C library name, port/link.py directs the game's calls to
-   port_game_NAME, which calls the PC's NAME. The port's own code calls
+   For an unresolved C library name, port/link.py directs the game's calls
+   to port_game_NAME if the port defines it. The port's own code calls
    the PC's library directly (port/link/docs/names.md, "The game's C runtime
    calls"). port/compat handles functions whose behavior differs on the
    console, including rand, fopen, qsort and the wide text functions.
@@ -45,9 +45,10 @@
 #define PORT_GAME_CALLED() __asm__ __volatile__("" : : : "memory")
 /* NAME_read: the argument NAME, read by a load of its own, which the compiler
    cannot join with the next one. Even after stack realignment, clang assumes
-   16-byte alignment for incoming arguments. On a misaligned stack each
-   combined load faults. port/runtime/sse_fixup.c carries it out instead, which
-   costs a signal and usually two system calls. The pipe fallback costs more. */
+   16-byte alignment for incoming arguments. A combined load that needs
+   that alignment can fault. When enabled, port/runtime/sse_fixup.c can
+   handle it at the cost of a signal and usually two system calls. The
+   pipe fallback costs more. */
 #define PORT_GAME_READ(type, name) type volatile name##_read = name
 
 /* ---------------------------------------------------------------- memory
@@ -87,10 +88,9 @@ PORT_GAME int port_game_memcmp(const void *a, const void *b, size_t count)
 	return result;
 }
 
-/* calloc and free: what the game's zlib takes its memory with where a stream
-   brings no allocator (src/base/zlib_inflate_streams.cpp). Zeroed, or null when there
-   is no room. Nothing else in the game calls the two, so what is freed here came
-   from this calloc. */
+/* calloc and free: the game's zlib supplies each missing callback separately
+   (src/base/zlib_inflate_streams.cpp). The default allocator gives back
+   zeroed memory, or null when there is no room. */
 
 PORT_GAME void *port_game_calloc(size_t count, size_t size)
 {
@@ -202,8 +202,8 @@ PORT_GAME int port_game_atoi(const char *text)
 
 /* ------------------------------------------------------------------ math
 
-   The C standard's functions of doubles; port/compat/math.h makes the game's float
-   forms of them. The last bits of a result are the PC's (port/compat/docs/c_library.md, "Host
+   The C standard's functions of doubles. port/compat/math.h makes float forms of
+   some. The last bits of a result are the PC's (port/compat/docs/c_library.md, "Host
    differences"). Sines, arc tangents and logarithms are not here: math.h there
    writes the processor's instructions for them. No game file calls exp2: clang
    writes it for pow(2.0, x) unless a flag of port/probe.py stops it, and a link
@@ -247,9 +247,9 @@ PORT_GAME_MATH2(fmod)
      up to 254 characters, stopping after a newline or at the end of the file.
      If no text remains, the game gets no script name whatever fscanf returns.
    - the physics library's debug files (src/physics_library/base/physlib_stdio_reader.cpp,
-     src/physics_library/base/physlib_stdio_writer.cpp): single bytes, where a count of 0 is the end, and
-     fseek from the start, the place and the end, whose numbers are the same in
-     both libraries. */
+     src/physics_library/base/physlib_stdio_writer.cpp): a read of zero bytes clears the reader's
+     status and a write of zero bytes detaches the file. fseek counts from the start, the current
+     position or the end, whose numbers are the same in both libraries. */
 
 PORT_GAME int port_game_fclose(FILE *file)
 {
@@ -364,9 +364,9 @@ PORT_GAME int port_game_vsprintf(char *buffer, const char *format, va_list argum
    The console's time_t is a long; the PC's may be wider and is cut to one.
    The game always passes null for the pointer (port/compat/time.h).
 
-   atexit: the compiler writes it for each static object of the game that has a
-   destructor, before main starts. port/link/start.cpp relies on that order to
-   leave them unrun. */
+   atexit: with Microsoft names the compiler uses this to register destructors
+   of global objects before main starts. port/link/start.cpp relies on that
+   order to leave them unrun. */
 
 PORT_GAME long port_game_time(long *now)
 {
@@ -391,8 +391,8 @@ PORT_GAME int port_game_atexit(void (*function)(void))
 
    Only in a link whose game objects carry Linux names: GCC's, or that of clang's
    linux target. port/link.py defines the macro for this file there. Such objects
-   call a few functions more. For the port's own compiler those have Microsoft
-   names and are in port/compat/msvc_runtime.c, or no call is made at all.
+   call a few functions more. The Microsoft target can use other names
+   or omit the call.
 
    floorf: clang's linux target calls it where the others take the float form of
    floor in port/compat/math.h. A floor is a whole number, so both give the same
@@ -448,8 +448,8 @@ PORT_GAME void port_game__ZdaPv(void *block)
    atexit (above). A nonzero result from __cxa_guard_acquire tells the
    caller to initialize a function's static variable. __cxa_guard_release
    marks that initialization complete so it runs only once.
-   __cxa_pure_virtual fills the slot of a function that a class only
-   declares. If called, it reports the problem and ends the program. */
+   __cxa_pure_virtual fills a pure virtual slot. If called, it reports
+   the problem and ends the program. */
 
 int __cxa_atexit(void (*function)(void *), void *object, void *image);
 int __cxa_guard_acquire(void *guard);

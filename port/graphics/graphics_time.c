@@ -13,17 +13,16 @@
    is the game's own (its code, and the device's calls too small to have a
    part). Each timed part gets its own time. A nested part takes time
    from the enclosing part only when the nested part is timed. A frame runs
-   between pace waits, the first from the first part entered.
-   A queued frame also pays for the wait to take
-   the device back, excluding the next tick that ran before that wait.
+   until port_time_frame, including the wait to take the device back after
+   a queued swap. Time under GAME and PACE after pacing goes to the next frame.
 
-   The thread measured is the first to enter a part (the game's main
-   thread, which creates the device and draws every frame). With a second
-   thread for the drawing (graphics_second.h) its parts are timed as well:
+   The first caller of port_time_on_game_thread claims that role and starts
+   the first frame. With a second thread for the drawing (graphics_second.h)
+   its parts are timed as well:
    they join the same sums, and once more those of what ran beside the
    game, so a frame's parts may add up to more than the frame. Another
    thread's parts are counted, not timed. The notes (graphics_frame_notes.c) give the totals;
-   with HALO2_PORT_GRAPHICS_TIMES naming a file, a row per presented frame is
+   with HALO2_PORT_GRAPHICS_TIMES naming a file, a row per frame, even a skipped one, is
    written to it (a header line first, then each frame's number, its time and
    each part's, in microseconds, its waits for the host device, its draws and
    triangles, and what the backend recorded: render passes, framebuffer switches
@@ -36,8 +35,8 @@
    Two clock reads for each part of each draw are 4% of the Vulkan path's main
    thread, so all parts are timed only when something reads their times: the
    Android report, the log for a rate that stays low, the frame times file or
-   the frame notes (HALO2_PORT_FRAME_FILE, whose "time:" lines give the totals). Else only the
-   rare and long steps are (port_time_is_rare: a shader made, a texture made ready,
+   the frame notes (HALO2_PORT_FRAME_FILE, whose "time:" lines give the totals). Else only GAME
+   and the rare and long steps are timed (port_time_is_rare: a shader made, a texture made ready,
    a wait for the card), some tens of clock reads in a frame, for the log's
    lines about slow frames (graphics_slow.c). An untimed part counts toward
    the innermost timed part around it. Outside all timed parts, time on the
@@ -95,8 +94,8 @@ static struct port_time_totals port_time_all;
 static struct port_time_totals port_time_at_frame;
 
 /* While the reader can still write frame notes, only it updates the totals.
-   The game keeps its pace and later wait here. Time under GAME after the
-   pace and any new blank waits belong to the next picture. */
+   The game keeps its pace and later wait here. Time under GAME and PACE
+   after pacing and any new blank waits belong to the next picture. */
 static struct
 {
 	int queued;
@@ -184,8 +183,8 @@ static int port_time_part_now(struct port_time_thread const *thread)
    return the new reading in nanoseconds. Always advance the thread's clock.
    Outside timed parts the second thread runs small calls or has nothing
    to do, so that time does not count toward a frame.
-   The two threads never add to the same sum at once because only one
-   thread owns the device at a time. */
+   While a swap is queued the game adds to separate sums so the two
+   threads do not add to the same sum at once. */
 static uint64_t port_time_look(struct port_time_thread *thread)
 {
 	uint64_t const now = port_monotonic_ns(), took = now - thread->last;
@@ -315,8 +314,8 @@ void port_time_leave(void)
 	}
 }
 
-/* the game's waits for another thread since the last frame (port/runtime;
-   this folder's tests have none) */
+/* the game's waits for another thread since the last frame, from
+   port/runtime when linked. Tests can omit it. */
 extern __typeof__(port_host_game_waits) port_host_game_waits __attribute__((weak));
 
 static void port_time_waits(struct port_game_waits *out, struct port_game_waits *at_frame)

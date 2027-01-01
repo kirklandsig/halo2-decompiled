@@ -138,11 +138,11 @@ unsigned sound_pulse_speakers(void)
 }
 
 /* ---- The output. The server is asked to hold the outputs' 100 ms
-   (sound_host_reserve), so the queue's own idle time tells when the
-   server ran dry. */
+   (sound_host_reserve). The queue uses its own idle time to estimate
+   when the server ran dry. */
 
-/* Takes the server's answer to ask_timing. If the query succeeded, sets
-   PLAYED_AT, the time at which the last frame will have been played.
+/* Takes the server's answer to ask_timing. If the update and latency
+   calls succeed, sets PLAYED_AT, when the last frame should finish.
    Clears ASKED_AT either way, so the next query can go out.
    PLAYED_AT is the time of the request plus the reported delay.
    A negative delay counts as zero. The delay

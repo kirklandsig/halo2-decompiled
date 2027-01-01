@@ -139,8 +139,8 @@ static void LOD_FN(cube_place)(LOD_PARAM LOD_T const d[3], LOD_T *index, LOD_T *
    in level 0 texels for one screen pixel in x or y.
    d[0] is the direction. d[1] and d[2] are its changes in x and y.
    On the chosen face, divide the component across or down by the
-   component along the face's axis. To find the change in this ratio,
-   subtract the ratio times the change in the denominator from the
+   component along the face's axis, using 1 for a zero denominator.
+   Subtract the ratio times the change in the denominator from the
    change in the numerator. Divide by the denominator. Multiply by
    half the face's width or height to get the change in texels. */
 static LOD_T LOD_FN(cube_rho)(LOD_PARAM LOD_T const d[3][3], LOD_T width, LOD_T height)
@@ -166,7 +166,7 @@ static LOD_T LOD_FN(cube_rho)(LOD_PARAM LOD_T const d[3][3], LOD_T width, LOD_T 
    the vector times its product with the eye over its own length squared,
    less the eye), with its changes: n and e are the vector and the eye,
    each with its change across one pixel in x and in y; out the same
-   three of the reflection */
+   three of the reflection. For zero length squared the result is -e. */
 static void LOD_FN(reflection)(LOD_PARAM LOD_T const n[3][3], LOD_T const e[3][3], LOD_T out[3][3])
 {
 	LOD_T zero = LOD_CONST(0.0f), two = LOD_CONST(2.0f);

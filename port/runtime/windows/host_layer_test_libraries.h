@@ -92,8 +92,8 @@ static void test_own_library(void)
 }
 
 /* Check the wave loader (host_wave.h) with the system's library, of which no device is opened, with one that is not there,
-   and with the test's own, which has one call. That stand-in (port_library_wave_open in host_layer_test.c) gives the
-   device 0x1234 and the result 7. */
+   and with the test's own, which has one wave call. That stand-in (port_library_wave_open in host_layer_test.c)
+   gives the device 0x1234 and the result 7. */
 static void test_wave_calls(void)
 {
 	const struct port_wave_calls *system = port_host_wave_calls(NULL);

@@ -10,8 +10,8 @@ from driver.look import LET_GO
 from driver.planned_walk import ARRIVED
 from driver.watches import middle_specs, triple
 
-# ANSWERS: a control answers from so near at most, some that are larger from farther, and most from their front only
-# (control_is_usable_from_direction). REACH: from farther than this the unit first goes nearer along a planned way
+# Beyond ANSWERS try up to six steps closer before pressing. The game checks aim and direction
+# (control_is_usable_from_direction). Beyond REACH plan a way closer unless taking a direct step on a lift.
 ANSWERS, REACH = 0.95, 1.35
 SIDES = 45.0                # degrees from one side of a control to the next that is tried
 # a way to one of these sides may be so much longer than the straight line: most sides lie in a wall, where no way leads
@@ -46,17 +46,16 @@ class LaterSteps:
     # ---- a control
 
     def use_control(self, seconds, tick, reads, pos, fw, key, about, front, on_plate):
-        """Approach a control and hold the action button in front of it.
+        """Approach a control and hold the action button. Try other sides if its front is unknown.
         about gives either a position or a list of script object numbers. For a list of numbers,
-        choose the nearest control. With on_plate, the unit uses the control from a lift platform
-        it stands on."""
+        choose the nearest readable control. With on_plate, treat the control as being on a lift."""
         s, place = self.s, self.nearest_control(seconds, tick, reads, pos, key.goal,
                                                 about) if isinstance(about[0], int) else about
         if place is None:
             return
         u = self.use_so_far(tick, key)
         if not -0.6 < place[2] - pos[2] < 1.4:
-            # (from another floor up to it first, by whichever side: its middle is up to 0.6 over its own floor)
+            # (from another height first approach the floor at the control, from whichever side)
             self.later_go(seconds, tick, reads, pos, fw, key.goal,
                           {"point": (place[0], place[1], place[2] - 0.4), "near": 0.9})
             return
@@ -151,10 +150,10 @@ class LaterSteps:
             self.over_the_edge(tick, pos, fw, key, place)
 
     def over_the_edge(self, tick, pos, fw, key, place):
-        """Walk straight toward the hole. After 60 ticks without progress, step aside and try again.
+        """Walk straight toward the hole. After 60 ticks without gaining more than 0.2, step aside and try again.
         Alternate sides and make each pair of steps longer: 24 ticks each for the first two, 48 for the next two and
         so on, with 40 ticks straight ahead after each. If sidestepping fails, try jumping over a rim or wreck that
-        the floor map misses. Start straight ahead again after progress or a break of 60 ticks."""
+        the floor map misses. Start straight ahead again after such a gain or a break of 60 ticks."""
         s, d, fall = self.s, flat(pos, place), self.s.get("later_fall")
         if not fall or fall["key"] != key or d < fall["best"] - 0.2 or not 0 <= tick - fall["seen"] < 60:
             fall = s["later_fall"] = {"key": key, "best": d, "tick": tick, "hops": 0}
@@ -177,8 +176,8 @@ class LaterSteps:
 
     def waits_at_edge(self, tick, pos, key):
         """Return True while the unit should wait at the hole for another player in a shared campaign.
-        Wait up to WAITS_FOR_OTHER ticks for a player still approaching the edge. Ignore players too far
-        away to join the group, already close enough or already down."""
+        Wait up to WAITS_FOR_OTHER ticks for a player more than 3 and less than 25 units away
+        and no more than 1.5 below the unit."""
         places = [other.own for other in self.followers if other.own is not None]
         coming = any(3.0 < math.dist(at, pos) < 25.0 and at[2] >= pos[2] - 1.5 for at in places)
         if not coming or not self.o["menus"].startswith("shared"):
@@ -218,7 +217,7 @@ class LaterSteps:
             self.keep_to(seconds, tick, reads, pos, fw, key.goal, place)
 
     def keep_to(self, seconds, tick, reads, pos, fw, goal, place):
-        """To a place and no farther: whoever comes is fought from there, and nobody gone after."""
+        """Stay near a place without starting a hunt. A fight can still move the unit."""
         if flat(pos, place) > 1.0 or abs(pos[2] - place[2]) > 2.0:
             self.later_go(seconds, tick, reads, pos, fw, goal, {"point": place, "near": 0.75})
         else:
@@ -254,8 +253,8 @@ class LaterSteps:
 
     def later_hunt(self, seconds, tick, reads, pos, fw, reach=60.0):
         """Approach an enemy along a planned route or turn to face it at close range.
-        Favor nearby enemies on the same floor. If bursts from a distance do no harm and the fight
-        ignores the enemy, move within step_away so the fight can target it again.
+        Favor nearby enemies on the same floor. If the fight ignores the enemy, approach its recorded position.
+        Once within step_away of the enemy, let the fight target it again.
         Return True if there is an enemy to pursue, False otherwise."""
         s = self.s
         foe = self.hunted(tick, pos, reach)

@@ -1,6 +1,6 @@
-/* Reserve the fixed ranges before the game starts. If a library occupies
-   one, run the program again with a different address layout. Pass the
-   retry count and the first occupant's name through the environment. */
+/* Reserve the fixed ranges before the game starts. If any reservation
+   fails, try to run the program again with a different address layout.
+   Pass the count and what blocked the first start through the environment. */
 #ifndef _WIN32
 #define _GNU_SOURCE
 #include <limits.h>
@@ -52,22 +52,22 @@ void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, cha
 #define PORT_PERSONALITY_QUERY 0xfffffffful
 /* The usual stack limit. Linux puts libraries below the space reserved
    for the stack. With address randomization off, a limit of about 200 MB
-   puts them in the range for the second mapping of graphics memory at
-   every start. host_memory.h lists the ranges. */
+   can put them in the range for the second mapping of graphics memory.
+   host_memory.h lists the ranges. */
 #define PORT_STACK_USUAL ((rlim_t)8 << 20)
 
 /* Restarts the program with the same arguments to move the libraries
    out of the game's fixed ranges. It tries at most PORT_AGAIN_MOST times.
-   It lowers a large finite stack limit to PORT_STACK_USUAL.
+   It tries to lower a large finite stack limit to PORT_STACK_USUAL.
    On the first retry it tries to turn address randomization off if it
-   is on, so the libraries lie above 0xf4000000. If it is already off,
-   the program tries to turn it on unless it just lowered the stack limit.
-   A container may forbid either change.
+   is on, to move the libraries above 0xf4000000. On any retry with
+   randomization off, it tries to turn it on unless it just lowered
+   the stack limit. A container may forbid either change.
    attempts is the number of new starts made so far. holder says what sat in
    the way of the first start. If it is empty, this function fills it from the
    first place that is lacking. PORT_AGAIN_SETTING hands both to the next start.
-   This function returns only if it cannot restart the program. It then
-   restores the previous stack limit and address layout settings. */
+   If the restart fails after a change, it tries to restore the previous
+   stack limit and address layout settings. */
 static void port_start_again(char **argv, int attempts, char *holder)
 {
 	int count;
@@ -88,7 +88,7 @@ static void port_start_again(char **argv, int attempts, char *holder)
 	if (persona != -1 && !attempts && !(persona & ADDR_NO_RANDOMIZE))
 		personality((unsigned long)persona | ADDR_NO_RANDOMIZE);
 	else if (persona != -1 && (persona & ADDR_NO_RANDOMIZE) && !lower)
-		personality((unsigned long)persona & ~(unsigned long)ADDR_NO_RANDOMIZE); /* it did not help */
+		personality((unsigned long)persona & ~(unsigned long)ADDR_NO_RANDOMIZE);
 	for (i = 0; !holder[0] && i < count; i++)
 		if (!places[i].held)
 			port_host_place_holder(places[i].start, places[i].length, holder, PORT_PLACE_HOLDER);
@@ -99,15 +99,14 @@ static void port_start_again(char **argv, int attempts, char *holder)
 		execve("/proc/self/exe", argv, environ);
 		unsetenv(PORT_AGAIN_SETTING);
 	}
-	/* no new start: the run goes on as it was */
 	if (lower)
 		setrlimit(RLIMIT_STACK, &stack);
 	if (persona != -1)
 		personality((unsigned long)persona);
 }
 
-/* Restore the program's name before any thread can inherit the process
-   name. A restart through /proc/self/exe gives the process the name "exe". */
+/* Restore the executable's name for threads started after this call.
+   A restart through /proc/self/exe gives the process the name "exe". */
 static void port_name_again(void)
 {
 	char place[1024];
@@ -117,13 +116,12 @@ static void port_name_again(void)
 		return;
 	place[length] = 0;
 	name = strrchr(place, '/');
-	prctl(PR_SET_NAME, (unsigned long)(uintptr_t)(name ? name + 1 : place), 0, 0, 0); /* 15 letters of it, as at a first start */
+	prctl(PR_SET_NAME, (unsigned long)(uintptr_t)(name ? name + 1 : place), 0, 0, 0); /* up to 15 bytes */
 }
 
-/* Holds the fixed places at the program's start. If something sits in one,
-   it starts the program again and does not come back. If no new start is to
-   be had, it returns without the place, and memory.c reports that when the
-   place is needed.
+/* Try to hold the fixed places at the program's start. If any are
+   missing, try to restart the program. If that fails, memory.c can
+   still try to map the range when it is needed.
    argv is the program's own list of arguments. holder must be memory.c's
    port_again_holder, with room for PORT_PLACE_HOLDER characters. After a new
    start port_places_before has filled it already. */

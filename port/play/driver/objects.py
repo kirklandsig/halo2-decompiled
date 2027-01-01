@@ -24,7 +24,7 @@ POSITION_SIZE = struct.calcsize("<3f")      # a position, direction or box exten
 WORLD_MIDDLE = 0x30         # offset of the object's center in world coordinates, even when seated
 INDEX_MASK = 0xffff         # a handle's low half selects a pool entry
 NONE = INDEX_MASK           # all ones in that half means no object
-UNIT, VEHICLE, WEAPON = 0, 1, 2             # sorts of an object
+UNIT, VEHICLE, WEAPON = 0, 1, 2
 STANDING = (0, 1, 6, 7, 11)                 # units, vehicles, scenery, machines and crates
 PLACE, PARENT, CHILD, NEXT, SEAT = 0x64, 0x14, 0x10, 0xc, 0x1fc             # fields of an object's record
 WRECK, CLOSED = (0x10a, 4), (0x135, 0x10)   # a wreck, or closed to players (vehicle_seat_can_take_unit)
@@ -48,9 +48,9 @@ PULL_LEAST = 6              # ticks from pull to pull of the trigger at the leas
 
 # (up: how much of its upward axis is up, 1 as it stands)
 Vehicle = collections.namedtuple("Vehicle", "handle kind place up speed sitting heading")
-# (fires: not a blade; charged: from a charge, not a magazine; pull: the ticks from one pull of the trigger to the next
-# for a weapon that fires once a pull, else None; pairs: the other hand may hold a second one; overheats_at: the heat at
-# which it stops firing, 0 for one that never does; shot_heat: the share of that which a shot adds)
+# (fires: has triggers and barrels. charged: count charge instead of rounds. pull: ticks between pulls for a
+# weapon the driver fires once a pull, else None. pairs: the other hand may hold a second one.
+# overheats_at: heat that stops firing, 0 if absent or unread. shot_heat: the first barrel's share per shot.)
 Make = collections.namedtuple("Make", "fires charged pull pairs overheats_at shot_heat", defaults=(False, 0.0, 0.0))
 
 
@@ -114,10 +114,10 @@ class Objects:
         return 1.0 if raw[0] & OVERHEATED else heat / make.overheats_at
 
     def vehicles(self, reads, every=False):
-        """Return the level's vehicles that the unit could drive, as a list of Vehicle.
-        These are of the kinds in the level's RIDES, with nobody in the driver's seat. Wrecks and vehicles closed to
-        players are left out and kept in s["barred"] as (handle, kind, place, why).
-        With every, return all vehicles of the kinds in RIDE_SIZE instead: driven, wrecked or closed ones too.
+        """Return a list of active vehicles of the kinds in the level's RIDES, skipping those with a known driver.
+        Of the rest, leave out wrecks and vehicles closed to players and keep them in s["barred"] as
+        (handle, kind, place, why).
+        With every, include driven, wrecked and closed vehicles and use the kinds in RIDE_SIZE.
         A vehicle that another object carries is never returned."""
         pool, types = self.pool(reads), reads.get(watches.VEHICLE_TYPES)
         used = [sort for _, object_active, sort, _ in pool if object_active]
@@ -210,7 +210,7 @@ class Objects:
         return {struct.unpack("<I", tag)[0]: kind for kind, tag in tags.items() if tag}
 
     def seats_taken(self, pool, child):
-        """The seats of those who sit in a vehicle, from the first of the objects it carries on."""
+        """Seat numbers of units found among the first MAX_CHILDREN objects the vehicle carries."""
         seats, n = [], 0
         while child & INDEX_MASK < len(pool) and n < MAX_CHILDREN:
             _, _, sort, at = pool[child & INDEX_MASK]

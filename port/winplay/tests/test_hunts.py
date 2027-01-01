@@ -61,7 +61,7 @@ def level_hunt():
     assert "a walk to the enemies a script waits for" in text and "to the nearest enemy" in text, text
 
     class StrengthWorld(SquadWorld):
-        """The wait is for the group's vitality at 0.35 or under: function 18 on function 328."""
+        """The script tests for vitality at or below 0.35 (function 18 on 328). The world waits for the kill."""
 
         def threads(self):
             vitality = script_call(common.LEVEL_LIVING[1], ("value", HS_AI, 0x25))
@@ -170,7 +170,7 @@ class HuntPlanner:
 
 
 class EarlyWorld(FightWorld):
-    """FightWorld whose second wait is too early all the time, by a script global."""
+    """FightWorld that keeps global 3 at zero so the second wait is delayed until the rule times out."""
     script_globals = {3: lambda t: 0}
 
 
@@ -204,8 +204,8 @@ def early_run(short, limit, kind=EarlyWorld, **lines):
 def level_early_hunt():
     """Check how the player hunts a distant enemy while its only remaining script wait is delayed.
     When direct pushes cannot reach the enemy, the player follows a planned route to its end, as it
-    does while waiting for a squad to die. It accepts a route if the planner reports at most PLAN_HUNT_SHORT
-    left to the enemy and rejects one with more left. After two unsuccessful routes, the player waits
+    does while waiting for a squad to die. For this partial route the planner must report at most
+    PLAN_HUNT_SHORT left to the enemy. After two counted requests or one rejected route, the player waits
     at least PLAN_HUNT_AGAIN seconds between requests for that enemy."""
     _, lv, planner, rows = early_run(3.0, 260.0)
     assert planner.requests and planner.requests[0]["to"][:2] == [-3.0, 26.0] and planner.requests[0]["near"] and \

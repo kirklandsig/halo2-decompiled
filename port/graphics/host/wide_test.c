@@ -13,9 +13,9 @@
    Each draw has a random pixel state (stages on and off, their texture modes with the
    cube map's and the dot-product reads' among them, sizes, linear or not,
    mip filters, level counts, largest levels and level biases, the depth
-   off, on z with and without the depth offset, or on w) and up to 60
-   random triangles: most as a level's draws have them, others with one w,
-   a w of 0 or below, no area, corners far outside the window, texture
+   off, on z or on w, with or without the depth offset) and up to 60
+   random triangles. Special cases include a common w, a w of 0 or
+   below, no area, corners far outside the window, texture
    changes close to where a stage's level passes level 0, and numbers that
    are infinite, huge, tiny or not numbers. The record made one number at a
    time (corners.h's port_vk_record_one) is the reference: every float a shader reads
@@ -26,7 +26,7 @@
    Then the corners' own depth, with the depth on w (port_vk_nearest). It is
    one depth for all three corners, a lower bound on the depth of every pixel. No
    pixel of a triangle may lie before it, however thin the triangle is or
-   however far it goes away from the eye, or the card leaves out pixels it
+   however far it goes away from the eye, or the card may leave out pixels it
    should draw.
 
    Each check prints "PASS wide <what>" or "FAIL wide <what>"; the counts
@@ -54,7 +54,6 @@
 enum { TEST_SCALAR, TEST_WIDE, TEST_RECORD_WAYS };
 enum { PAST_LEVEL_ZERO, WIDE_TRIANGLES, SCALAR_TRIANGLES, ACTIVE_STAGES, PERSPECTIVE_PLANES, TEST_RECORD_COUNTS };
 
-/* from low to high */
 static float test_between(float low, float high)
 {
 	return low + (high - low) * ((float)(test_next() & 0xffffffu) / 16777216.0f);
@@ -518,7 +517,7 @@ struct test_tally
 	unsigned long total, wide, scalar_triangles, past;   /* triangles: all, written wide, one at a time, past level 0 */
 	unsigned long different, past_different;   /* triangles whose floats differ, draws whose count past level 0 does */
 	unsigned long placed, placed_counts;       /* draw comparisons with different records or counts, respectively */
-	unsigned long light, light_different;      /* the lighter way's triangles within the planes, and draws with a wrong one */
+	unsigned long light, light_different;      /* triangles eligible for sharing, and draws that failed the comparison */
 	unsigned long meshed, meshed_different;    /* the same where triangles share vertices */
 	unsigned long meshed_corners;              /* and the corners that these triangles took */
 };
@@ -565,8 +564,8 @@ static unsigned long test_light_draw(struct test_draw const *draw, unsigned cons
 	return written;
 }
 
-/* Compare the lighter path's shared and full rules between the clip planes, for the draw's triangles as they are and for
-   others that name the same vertices at random, so that most are named several times. */
+/* Compare the lighter path's shared and full rules for eligible triangles. Try the draw's own indices,
+   then pick from the first draw->count + 1 vertices so that many corners share a vertex. */
 static void test_light_corners(struct test_draw *draw, float depth_far, struct test_tally *tally)
 {
 	unsigned mesh[TEST_MOST][3], t;
@@ -638,7 +637,7 @@ static void test_random_draws(void)
 	test_check("the lighter corners within the planes have the same bits as by the full rule",
 		tally.light > tally.total / 3 && tally.light_different == 0);
 	test_check("and so have the corners that triangles share", tally.meshed > tally.total / 6 && tally.meshed_different == 0);
-	/* (Without sharing there would be three corners a triangle. A draw's triangles name at most one vertex more than there
+	/* (Without sharing there would be three corners a triangle. A mesh names at most one vertex more than there
 	   are triangles (test_light_corners). A vertex may take two corners, one with its own w and one with a w of 1.
 	   Only triangles that can share count in the tally. We expect fewer than two corners per such triangle
 	   on average.) */

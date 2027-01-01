@@ -1,8 +1,8 @@
 """port/winplay/driver_rules/stretches.py: choose when to run, fight or wait in the later levels.
 
-The choice depends on how the level's scripts bring in enemies. Run past them when reaching the next volume
-stops reinforcements (PAST). Elsewhere, clear nearby enemies before moving on (CLEAR). At some of those
-goals, wait a step back before pursuing them (AWAIT). Where a level's step tells the unit to keep to a place, it
+The choice depends on how the level's scripts bring in enemies. At PAST goals the unit usually runs
+past them. At CLEAR goals it tries to clear nearby enemies before moving on. At some of those goals
+it waits a step back before pursuing them (AWAIT). Where a level's step tells the unit to keep to a place, it
 normally runs back when more than BACK away."""
 
 import math
@@ -67,7 +67,7 @@ def arms_first(driver, tick):
 
 
 def no_way_yet(driver, tick):
-    """Whether the unit has stood for a while because the planner still works at its way, as it does on a busy machine."""
+    """Whether a route has been pending for at least HELD ticks with no answer from the planner."""
     way = driver.s.get("later_way")
     return bool(way) and way.get("way") is None and tick - way.get("asked_at", tick) >= HELD and \
         way.get("ask") not in driver.s["planner"].answers
@@ -114,7 +114,7 @@ def cleared(driver, tick, pos, goal):
 
 def waiting_place(driver, tick, goal):
     """The place a step back at which the unit waits before this goal, or None: there is none, it has waited long enough, or
-    armored enemies are there, who do not go away again."""
+    armored enemies are within TAKEN of the waiting place."""
     at, s = AWAIT.get(goal), driver.s
     if at is None or tick - s["clearing"]["since"] >= AWAIT_MOST or any(
             a.squad in s.get("armored", ()) and math.dist(a.place, at) <= TAKEN for a in s.get("actors") or ()):
@@ -130,9 +130,8 @@ class Stretches(Rule):
     NEEDS = ("enemies.SWARM", "later_steps.LEFT_FOR")
 
     def later_walk(self, seconds, tick, reads, pos, fw, goal):
-        # Walk toward the goal once the area is clear. Until then, wait at the
-        # assigned position or hunt nearby enemies. A run already underway,
-        # such as a run past armored enemies, continues without stopping.
+        # At CLEAR goals, wait at the assigned position or hunt nearby enemies until the area is clear.
+        # An active rush skips that wait.
         if runs(self, tick, pos):
             # A run does not turn back for a weapon: without this, Arms.later_walk could go to the one it found.
             # At a goal of PAST, runs() is False while arms_first wants that weapon.

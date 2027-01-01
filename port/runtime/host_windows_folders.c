@@ -72,8 +72,8 @@ int port_host_folder_take(const char *folder, intptr_t *lock)
 		error = port_name_error();
 		denied_but_there = error == PORT_DENIED && GetFileAttributesExW(wide, 0, &data);
 		/* A backup made while the game ran can bring the lock file back
-		   read-only. Nobody could ever have the lock then, so take the mark
-		   off and try again. */
+		   read-only. We need write access to take the lock, so clear
+		   the mark if possible and try again. */
 		if (!denied_but_there || !(data.attributes & PORT_FILE_READ_ONLY) ||
 			!SetFileAttributesW(wide, data.attributes & ~PORT_FILE_READ_ONLY))
 			break;

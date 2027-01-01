@@ -7,7 +7,7 @@
    port_link_threads_signal sends a signal to the program's own threads, for
    standstill.c.
 
-   Each thread that runs port_link_thread_begin unblocks its fault signals.
+   Each thread that runs port_link_thread_begin tries to unblock its fault signals.
    The runtime tries to give it a separate signal stack so it can report a
    stack overflow. We count these threads and record the first ones in a
    table that port/link.py reads for its reports.
@@ -31,8 +31,8 @@
 
 #include "../runtime/host_faults.h"
 
-/* weak: some of link_test.py's small programs have no runtime, and their threads
-   get no stack for signals */
+/* weak so small programs such as start_test.py's can link without the runtime
+   that supplies the signal stack */
 #pragma weak port_host_fault_stack
 
 /* weak too: the small programs draw nothing */
@@ -40,10 +40,10 @@
 #pragma weak port_cores_before_create
 #pragma weak port_cores_after_create
 
-/* What a thread gets with no attributes supplied. The C library would give it the limit of
-   the terminal the game was started from, 8 MB on most systems, out of the 4 GB of
-   addresses a 32-bit program has; and the software graphics driver starts a thread
-   for each processor. Measurements across six game runs show 21 to 24 such
+/* What we request with no attributes supplied. The C library's default can
+   depend on the process's stack limit at startup. An 8 MB stack takes space
+   out of the 4 GB of addresses a 32-bit program has, and the software graphics
+   driver starts many threads. Measurements across six game runs show 21 to 24 such
    threads per run, each using at most 64 KB of stack. */
 #define PORT_LINK_THREAD_STACK (2u << 20)
 
@@ -57,8 +57,9 @@ struct port_link_thread_start
 	int library; /* started by a library, not by the program's own code */
 };
 
-/* the threads started here, and how many of them the runtime gave a stack for
-   signals: first the program's own, then the libraries' (port/link.py reads them) */
+/* threads that ran port_link_thread_begin and those for which the runtime
+   installed or kept a signal stack, first the program's own, then the libraries'
+   (port/link.py reads them) */
 volatile unsigned long port_link_threads_started, port_link_threads_given;
 volatile unsigned long port_link_library_threads_started, port_link_library_threads_given;
 
@@ -69,8 +70,8 @@ volatile unsigned long port_link_library_threads_started, port_link_library_thre
    A thread has no row if the table was full. Other threads also have no row
    if they start without port_link_thread_begin, or if the C library starts them inside itself, for a
    timer for example, by a name that nothing here can take the place of.
-   The C library's timer and asynchronous I/O helpers block every signal, so
-   sending them one, for its handler to install an alternate stack, fails too. */
+   A timer or asynchronous I/O helper may block the signal that would ask
+   it to install an alternate stack. */
 #define PORT_LINK_THREAD_ROWS 4096
 enum
 {
@@ -139,9 +140,9 @@ void port_link_thread_main(void)
 	port_link_thread_write(PORT_LINK_THREAD_MAIN | (given ? PORT_LINK_THREAD_GIVEN : 0));
 }
 
-/* Sends a signal to the main thread and the program's own threads recorded in the table.
-   Skips the caller and any thread without a row.
-   Leaves library threads alone because they may take an interrupted system call for a failure. */
+/* Sends a signal to the recorded ids of the main thread and the program's own threads.
+   Skips the caller and library rows. A library may take an interrupted system call for a failure.
+   Rows outlive their threads, so an id may have been reused. */
 void port_link_threads_signal(int signal_number);
 void port_link_threads_signal(int signal_number)
 {
@@ -150,15 +151,13 @@ void port_link_threads_signal(int signal_number)
 	for (row = 0; row < PORT_LINK_THREAD_ROWS && row < port_link_thread_rows_taken; row++)
 	{
 		const int thread = port_link_thread_rows[row].thread;
-		/* (one that has ended is not there to take it) */
 		if (thread && thread != self && !(port_link_thread_rows[row].flags & PORT_LINK_THREAD_LIBRARY))
 			syscall(SYS_tgkill, process, thread, signal_number);
 	}
 }
 
-/* The C library's own pthread_create: the next one after the program's, or NULL. The
-   linker's name for it, __real_pthread_create, would be the one at the end of this
-   file. */
+/* The next pthread_create after the program's, or NULL. The linker's name
+   __real_pthread_create would give us the one at the end of this file. */
 static port_link_create port_link_real_create(void)
 {
 	static port_link_create volatile found;
@@ -184,8 +183,8 @@ int port_link_real_thread(pthread_t *thread, const pthread_attr_t *attributes, v
 }
 #endif
 
-/* what a thread started here runs first; frees data, then calls the routine it was
-   started for, whose result is the thread's */
+/* With a startup record, free it, try to set up signals and record the thread
+   before calling the requested routine, whose result is the thread's. */
 static void *port_link_thread_begin(void *data)
 {
 	struct port_link_thread_start start = *(struct port_link_thread_start *)data;
@@ -264,7 +263,7 @@ extern char etext[] __attribute__((weak));
 
 /* Starts threads for host libraries. port/link.py exports this name so the dynamic
    loader finds it in the program first. Without --wrap the program's own calls come
-   here too, and the return address tells them apart. */
+   here too. Recognize them by return address if the linker supplied both bounds. */
 int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*routine)(void *), void *argument)
 {
 	char *caller = (char *)__builtin_return_address(0);

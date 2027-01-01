@@ -11,7 +11,7 @@
 #include "test_target.h"
 
 #define TEST_WORDS (TEST_WIDTH * TEST_HEIGHT)
-#define TEST_WAITING 24      /* the queued draws between two waits */
+#define TEST_WAITING 24      /* most cases per queued batch */
 #define TEST_TRIANGLES 40
 
 static struct port_triangle test_triangles[TEST_TRIANGLES];

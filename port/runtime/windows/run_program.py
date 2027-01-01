@@ -34,6 +34,7 @@ Wine can leave the status unknown.
 """
 import argparse
 import collections
+import contextlib
 import os
 import pathlib
 import re
@@ -51,8 +52,7 @@ PATIENCE = 20
 # Add at least this many seconds to this script's limit and round down to whole seconds,
 # unless the program's own limit is set already. It ends the program in case this script is stopped.
 LIMIT_AFTER = 3 * PATIENCE
-# Wine's own programs, which serve every program of the Wine folder and stay
-# after the one that made Wine start them
+# Wine programs to leave out of the process list. Some serve other runs too.
 SERVICES = {"services.exe", "winedevice.exe", "plugplay.exe", "svchost.exe", "rpcss.exe", "wineserver",
             "wineserver64", "explorer.exe", "tabtip.exe", "wineboot.exe"}
 
@@ -60,14 +60,14 @@ SERVICES = {"services.exe", "winedevice.exe", "plugplay.exe", "svchost.exe", "rp
 # status is the 32-bit Windows exit status, or None if unknown.
 # seconds excludes time spent asking the program to exit.
 # left lists remaining processes as (id, name) pairs.
-# In Process, files holds the paths of the files the process has mapped.
+# In Process, files holds the names in /proc maps, including entries like [heap].
 # They show whether it runs one of the port's programs.
 Result = collections.namedtuple("Result", "how status seconds left")
 Process = collections.namedtuple("Process", "id name files")
 
 
 def processes(mark):
-    """this user's processes with the run's mark, Wine's services left out"""
+    """Readable processes with the run's mark and a name outside SERVICES, excluding this script."""
     found = []
     for entry in os.listdir("/proc"):
         if not entry.isdigit() or int(entry) == os.getpid():
@@ -79,7 +79,7 @@ def processes(mark):
             words = (place / "cmdline").read_bytes().split(b"\0")
             maps = (place / "maps").read_text(errors="replace")
         except OSError:
-            continue        # it has ended, or is another user's
+            continue
         name = re.split(r"[\\/]", words[0].decode(errors="replace"))[-1] if words[0] else ""
         if not name or name.lower() in SERVICES:
             continue
@@ -231,8 +231,8 @@ def finish(desktop, env, mark, images, ended, patience, out, said):
             time.sleep(0.05)
         return answer.read_text(errors="replace") if answer.exists() else ""
 
-    # Retry until the program appears in tasklist and its window gets
-    # the close request. Wine's commands can take seconds, so this loop
+    # Retry until taskkill reports sending a close request for a matching
+    # name. Wine's commands can take seconds, so this loop
     # has a separate deadline from the wait for the program to exit.
     end = time.monotonic() + PATIENCE
     asked = False
@@ -250,7 +250,8 @@ def finish(desktop, env, mark, images, ended, patience, out, said):
     if asked and ended(patience):
         return "window"
     for p in own(mark, images):
-        os.kill(p.id, signal.SIGINT)        # to Wine: a Ctrl+C typed at the program
+        with contextlib.suppress(ProcessLookupError):   # it may have ended since the look
+            os.kill(p.id, signal.SIGINT)    # to Wine: a Ctrl+C typed at the program
     return "interrupt" if ended(patience) else "left"
 
 

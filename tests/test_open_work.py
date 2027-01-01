@@ -91,6 +91,8 @@ def test_cli_accepts_powershell_redirected_claims(command, tmp_path, monkeypatch
             0x2100: row(0x2100, 10, 'todo', 'src/open.cpp'),
             0x1150: row(0x1150, 8, 'todo', ''),
             0x4000: row(0x4000, 10, 'todo', '')}
+    rows[0x4000]['calls'] = '00004010'
+    rows[0x4010] = dict(row(0x4010, 8, 'todo', ''), calls='00004000')
     monkeypatch.setattr(command, 'read_rows', lambda path: rows)
     monkeypatch.setattr(command, 'disabled_addresses', set)
     path = tmp_path / 'claims.md'
@@ -102,6 +104,7 @@ def test_cli_accepts_powershell_redirected_claims(command, tmp_path, monkeypatch
     assert '00004000' in expected
     assert '00001150' not in expected
     if command is open_work:
+        assert '00004010' in expected and 'recursive group' in expected and 'every callee done' not in expected
         assert 'src/open.cpp' in expected
         assert 'src/claimed.cpp' not in expected
 

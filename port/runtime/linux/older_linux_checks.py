@@ -1,5 +1,5 @@
 """Check that a program linked with the C files directly under port/runtime
-needs at most glibc 2.34 and that the number readers in older_linux.c work."""
+needs at most glibc 2.34 and that its number readers work."""
 
 import concurrent.futures
 import re
@@ -41,7 +41,8 @@ def with_runtime(source, program):
     return p.stderr if p.returncode else ""
 
 
-# Exercise the number readers that glibc 2.38 headers redirect to __isoc23_ names, except for wide text.
+# Exercise the number readers that glibc 2.38 headers redirect to __isoc23_ names,
+# except for wide text and calls with a locale.
 OLDER_PROGRAM = """#define _GNU_SOURCE
 #include <errno.h>
 #include <inttypes.h>
@@ -108,7 +109,7 @@ def check_library_version(image):
 def older_linux_checks():
     """Check the glibc version required by a program linked with the C files directly under port/runtime.
     Check that its dynamic symbol table has no __isoc23_ names and that
-    the number and text readers in port/runtime/older_linux.c work.
+    its number and text readers work with the installed headers.
     Return pairs of a check description and True if the check passes.
     If the build fails, return just the failed build check."""
     folder = OUT / "older"

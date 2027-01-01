@@ -19,7 +19,7 @@ class SecondTests(unittest.TestCase):
             thread = env.get("HALO2_PORT_SECOND_THREAD")
             if words:
                 self.assertEqual((thread, tag, words), ("check", "broken", ("broken",)))
-                return {"output": "kept 1 changed 1\na vertex buffer"}
+                return dict(output="kept 1 changed 1\na vertex buffer", status=0, done=True)
             queued = int(bool(thread and env.get("HALO2_PORT_GRAPHICS")))
             kept = int(thread == "check")
             checks = [("PASS", "row")] * second_tests.SECOND_CHECKS
@@ -41,6 +41,25 @@ class SecondTests(unittest.TestCase):
         for mode, line in zip(second_tests.SECOND_MODES, lines):
             self.assertIn(f", {mode}):", line)
         self.assertTrue(report[-1].endswith("found by the check"))
+
+    @patch.dict(os.environ, HALO2_PORT_ROOT="build")
+    def test_thread_unavailable_still_checks_pictures(self):
+        """Dropping a picture must fail even when the thread could not start."""
+        def run(exe, log, env, tag, words):
+            """Return the synchronous result when a requested worker could not start."""
+            output = "backend vulkan\nqueued 0 waits 0\nkept 0 changed 0\n"
+            if env.get("HALO2_PORT_SECOND_THREAD") and env.get("HALO2_PORT_GRAPHICS"):
+                output += "second thread unavailable\n"
+            output += "picture a\n" * (second_tests.SECOND_PICTURES - (missing and tag == "late"))
+            checks = [("PASS", "row")] * second_tests.SECOND_CHECKS
+            return dict(output=output, checks={"second": checks}, status=0, done=True)
+
+        for missing in (False, True):
+            report = []
+            with patch.object(second_tests, "build_test", return_value="test"), \
+                    patch.object(second_tests, "run_built", run), patch.dict(second_tests.WATCHED, folder=True):
+                self.assertEqual(second_tests.run_second_test([], [], report), int(missing), report)
+            self.assertTrue(any("NOT RUN" in line for line in report))
 
     @patch.dict(os.environ, clear=True)
     def test_device_default_and_overrides(self):

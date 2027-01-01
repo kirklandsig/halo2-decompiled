@@ -29,10 +29,10 @@ BASE_SIDES, MARKERS, MARKER_SIZE = 0x10, 0x11c, 0x20
 REACH = 0xd8
 # the number of a type's setting for the seconds until a flag or a bomb that lies about goes home, and of that for extra time
 RETURN_SETTING, EXTRA_SETTING = {CTF: 0x36, ASSAULT: 0x3d}, {CTF: 0x33, ASSAULT: 0x3c}
-# c_ctf_assault_engine::get_round_ticks_remaining: what is left, for as long as somebody has a thing
+# c_ctf_assault_engine::get_round_ticks_remaining resets the clock to this many seconds when extending a round.
 EXTRA_SECONDS = 5
-IN_THE_OPEN = 22.0         # how far from the place where it was taken a thing is let fall
-WALK_CLEAR = 3             # how far beyond a thing's reach a player walks who has let it fall
+IN_THE_OPEN = 22.0         # horizontal distance to aim for from the start of walk_out
+WALK_CLEAR = 3             # extra distance beyond reach to aim for after dropping a bomb or in extra time
 
 
 def taken_by_team(engine, side, own):
@@ -90,7 +90,7 @@ def walk_and_take(probe):
 
 def pick_up(probe, seconds):
     """Guide the player at this step's gamepad to the nearest flag, bomb or ball the player may take.
-    Check that the player picks it up, still carries it after SECONDS and has camouflage
+    Check that the player picks up an objective, carries one after SECONDS and has camouflage
     only when the game type enables it for carriers.
     After this step, {game runs N} tests the carrier's speed. Another player's {game hits N}
     tests how much damage the carrier takes."""
@@ -201,8 +201,8 @@ def way_home(values, engine, seconds):
 
 
 def walk_out(probe, me, start):
-    """The player ME, who carries something, walks out of the base in which it stands at START, whichever way leads
-    out."""
+    """Try to guide the carrier ME out of the base.
+    Measure horizontal distance from START to decide when to stop."""
     level = Level(probe)
 
     def out():
@@ -233,8 +233,8 @@ def set_out(probe, me, places):
 
 
 def drop_thing(probe, units):
-    """The player at the step's gamepad, who carries a flag or a bomb, takes it out of the base it stood in, lets it
-    fall and walks so many UNITS away: it lies there, and has its setting's seconds until it goes home by itself."""
+    """Try to get the flag or bomb into the open, drop it and walk at least UNITS away.
+    Check the drop, the return timer and the distance the player reached."""
     got, me = read_game_and_player(probe)
     walker, level = Walker(probe, probe.pad), Level(probe)
     values, engine = settings_of(got)
@@ -344,8 +344,8 @@ class HeldRound:
 
 
 def outlast_round(probe, seconds):
-    """The player at the step's gamepad, who carries a flag or a bomb, keeps it until the round's time is over and
-    SECONDS more, then lets it fall and walks off. With setting 0x33 or 0x3c, the game resets the clock to five
+    """Try to hold a flag or bomb for SECONDS past the round limit. If play continues, let it fall and walk off.
+    With extra time enabled by setting 0x33 or 0x3c, the game resets the clock to five
     seconds in the last five seconds of the round while somebody carries a thing, an eligible player stands
     near it or a bomb is planted. Otherwise the clock counts down. A winning score can still end the round.
     Without extra time the clock runs out at the time limit."""

@@ -21,11 +21,11 @@ enum { format_float = 3, first_planar_format = 5, format_float_planar = 8 };
 enum { no_sound_yet = -11, no_memory = -12, wrong_form = -22 };
 enum { music_kind = 0x161 }; /* the format's number in the music's header */
 
-/* An open decoder, whose record music_linux.c does not look into. HELD is the
-   number of the block that waits for the next one. READY is the number of the
-   block whose sound can be taken. Each is -1 for none. LEAVES_OUT counts the
-   blocks at the start whose sound it keeps to itself. After a drain FADING
-   says that READY is not whole. */
+/* An open decoder, whose record music_linux.c does not look into. HELD is
+   the last block number accepted, even if ready at once. An empty block
+   or NULL clears it. READY gives the block to take. Each is -1 for none.
+   LEAVES_OUT counts the blocks at the start whose sound it keeps to itself.
+   FADING marks a drain with NULL. */
 struct context {
     int channels, rate, bits_a_second, block, opened, leaves_out, fading;
     uint8_t settings[settings_bytes];

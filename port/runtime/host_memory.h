@@ -25,17 +25,17 @@ extern "C" {
 
    A place begins and ends where the system can begin a mapping: at a page on
    Linux, at a multiple of 64 KB on Windows. So there the game's last 0x5000
-   bytes lie in the second place. (The app for phones maps in units of 16 KB:
-   there its last 0x1000 do.) The standalone ARM64 build also asks for
+   bytes lie in the second place. (With PORT_LOW_IMAGE the unit is 16 KB and
+   the last 0x1000 do.) The standalone ARM64 build also asks for
    specific addresses for its heap and thread stacks.
 
-   The runtime holds all three from the program's start, with nothing behind
-   them, until the calls below and the game's own ask for them. Where
-   something of the host sits in one already, the program starts itself again
-   until none does (places_linux.c, places_windows.c). If no start helps it
-   goes on without the place: port_host_map_twin says what sits there, and
-   the game's call for its memory ends the program with status 2. (An app
-   cannot start itself again, and ends at once.) */
+   At startup the runtime tries to reserve all three, with nothing behind
+   them, until the calls below and the game's own ask for them. If a place
+   is taken, the program may restart a limited number of times (places_linux.c,
+   places_windows.c). It can go on without a reservation and try to map
+   the memory when asked. If the game cannot get its memory then, the
+   program ends with status 2. An app cannot restart and ends at once
+   if a reservation fails. */
 struct port_host_place
 {
 	void *start;
@@ -48,10 +48,10 @@ const struct port_host_place *PORT_HOST_CALL port_host_places(int *count);
 /* Returns the number of restart attempts to get the places, usually 0.
    On Windows this includes children that never run. In *holder (NULL:
    not wanted) it gives what sat in the way the first time, in words,
-   "" when nothing did. */
+   "" when no description was recorded. */
 int PORT_HOST_CALL port_host_places_again(const char **holder);
-/* what sits in a range now, in words that name a library or a file without
-   its folder ("the library NAME sits there") */
+/* what sits in a range now, in words that name a library or file
+   without its folder when known ("the library NAME sits there") */
 void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, char *words, size_t size);
 
 /* ---- one block at two addresses ----
@@ -64,13 +64,13 @@ void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, cha
 
    On Linux the block is a file in memory mapped twice. On Windows it is
    part of the page file's memory with two views. Each view starts on a
-   mapping boundary, every 64 KB on Windows, 16 KB on phones and 4 KB
+   mapping boundary, every 64 KB on Windows, 16 KB with PORT_LOW_IMAGE and 4 KB
    on other Linux builds. The two addresses must have the same offset
    from the boundary below them. The block includes that many extra bytes
    at the front. For graphics memory these are the game's last 0x5000
-   bytes on Windows and 0x1000 bytes on phones. When the two share memory,
-   a startup function must map the block before the game asks for its own
-   memory. Any thread may make the two calls. */
+   bytes on Windows and 0x1000 bytes with PORT_LOW_IMAGE. When the two share
+   memory, a startup function must map the block before the game asks for
+   its own memory. Any thread may make the two calls. */
 
 /* what port_host_map_twin returns when an address it needs is in use */
 #define PORT_HOST_TWIN_TAKEN 1
@@ -88,14 +88,14 @@ void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, cha
    - 0: the views are in place;
    - PORT_HOST_TWIN_TAKEN means that something occupies part of a view.
      This includes the bytes before the requested address back to the
-     mapping boundary, every 64 KB on Windows and 16 KB on phones.
+     mapping boundary, every 64 KB on Windows and 16 KB with PORT_LOW_IMAGE.
      Nothing is mapped.
    - -1 with errno set: EINVAL for the arguments, else the host's reason.
    For two views, the runtime reports what occupies a missing fixed
    address or why the host refuses the mapping. It reports the first
    such failure and allows another report after a successful mapping
-   of two views. Invalid arguments and conflicts with the game's own
-   allocation can return without a message. */
+   of two views. Invalid arguments and conflicts with an existing view
+   or the game's own allocation can return without a message. */
 int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length);
 
 /* On Linux and Windows, remove the views and try to reserve their fixed
@@ -133,7 +133,7 @@ int PORT_HOST_CALL port_host_unmap_twin(void *first, void *second, size_t length
    new user writes there next, and a copy written back later would undo that. */
 
 /* The call gives the range rounded out to whole pages and the game's
-   PAGE_ word as it is. It runs on the game's thread with no runtime lock
+   PAGE_ word as it is. It runs on the calling thread with no runtime lock
    held. On Linux and Windows it uses host pages and the game's addresses
    (physical address | 0x80000000). It runs if the protection request
    succeeds. On pages larger
@@ -166,13 +166,14 @@ void PORT_HOST_CALL port_host_physical_protect_call(port_host_physical_protected
    name is a short label for port_host_code_memory_name (NULL or "": none).
    Where the Linux kernel keeps names for such memory the process's map shows
    it too, as "[anon:NAME]", which tells a profile this code from the rest: so
-   it has under 80 characters, and no backslash, backquote, dollar sign or
+   it has under 80 bytes, and no backslash, backquote, dollar sign or
    square bracket.
 
    NULL with errno set where there is none, and the caller goes on without
-   written code: EINVAL for a length of 0; ENOMEM where the host has no memory
-   or the 32 blocks are out; on Linux EACCES or EPERM where a rule of the
-   system's forbids memory that is writable and runnable at once. */
+   written code: EINVAL for zero length or overflow in rounding up,
+   ENOMEM where the host has no memory or the 32 blocks are out. On Linux
+   EACCES or EPERM can mean the system forbids memory that is writable and
+   runnable at once. */
 void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name);
 
 /* A block that is never writable and runnable at once. It can be written and
@@ -188,7 +189,7 @@ void *PORT_HOST_CALL port_host_code_pages(size_t length, const char *name);
    10 to 30 millionths of a second while other threads run: code that is
    written anew for each draw uses port_host_code_memory. On ARM64 the
    instruction cache is cleared for a part that becomes runnable. 0, or -1 with
-   errno set: EINVAL for a part outside a block of this kind. */
+   errno set: EINVAL for zero length or a part outside a block of this kind. */
 int PORT_HOST_CALL port_host_code_pages_run(void *at, size_t length, int run);
 
 /* Takes a whole block of either kind away, by the address it was given at. No
@@ -197,7 +198,7 @@ int PORT_HOST_CALL port_host_code_pages_run(void *at, size_t length, int run);
 int PORT_HOST_CALL port_host_code_memory_free(void *address);
 
 /* The name of the block that an address is in: "" for one without, its first
-   79 characters when it is longer, and NULL for an address in no block. The
+   79 bytes when it is longer, and NULL for an address in no block. The
    address's place in the block goes into *offset (NULL: not wanted). The text
    is the runtime's, and good until the block is freed. The call takes no lock
    and allocates nothing, so the report of a crash in written code can make it

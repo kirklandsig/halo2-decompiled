@@ -5,10 +5,11 @@
    The end. A console restarts when its game ends, so the destructors of the game's
    static objects never run there, and some of them crash: the network observer's
    does once a system link game was joined. A PC's C library runs all that was registered for
-   the end, the latest first. The destructors were registered before main. So main
-   registers port_link_end before anything else, and that ends the process: what the
-   port registers later (the sound's end, the stop of the gamepads' motors) runs
-   before it, and the destructors never do.
+   the end, the latest first. On Linux and Windows, main registers port_link_end
+   after the global destructors are registered and before port_link_begin. What
+   the port registers later (the sound's end, the stop of the gamepads' motors)
+   runs before port_link_end ends the process. The phone app uses the call to
+   mark entry to main instead (port/compat/not_x86/app_image.c).
 
    On Linux time_limit.c has the ways to end a run from outside, and an exit of its
    own that lets one thread alone end the program. thread_start.c lists the threads.
@@ -26,8 +27,8 @@
    Each file slot before those records takes 0x804 bytes for a handle and a
    map header (include/maps/cache_file_record.h). We need the size to locate the
    records but never read the slots.
-   Use the game's table header so a change to its name or layout stops the
-   build. A weak declaration alone could leave the table missing. */
+   Use the game's table header to check the table's name, size and offset
+   of current. A weak declaration alone could leave the table missing. */
 struct s_cache_file
 {
 	unsigned char unread[0x804];
@@ -40,7 +41,7 @@ extern "C" void __cdecl port_link_maps_watch(void (__cdecl *look)(void)) __attri
 /* the graphics device's: has call called on the game's thread before each picture */
 extern "C" void __cdecl port_graphics_before_picture(void (__cdecl *call)(void)) __attribute__((weak));
 
-/* standstill.c: is told once a second how many pictures the game has finished */
+/* standstill.c: gets the picture count after each pass over the maps */
 #include "shader_pass_parameters.h"
 extern __typeof__(g_render_frame_count) g_render_frame_count __attribute__((weak));
 extern "C" void __cdecl port_link_pictures(unsigned long drawn) __attribute__((weak));
@@ -57,8 +58,8 @@ extern "C" int __cdecl port_link_main(int argc, char **argv) __asm__("main");
 extern "C" int __cdecl port_link_main(int argc, char **argv) __asm__("_main");
 #endif
 
-/* the C library's: on_exit registers a function for the end that is given the
-   status, and _exit ends the process at once, with none of them run */
+/* On Linux and Windows, on_exit registers a function that gets the exit
+   status. _exit ends the process at once, with none of them run. */
 extern "C" int __cdecl on_exit(void (__cdecl *function)(int status, void *data), void *data);
 extern "C" void __cdecl _exit(int status);
 #ifdef __ELF__
@@ -125,7 +126,7 @@ static void port_link_finish()
 
 static int port_link_return()
 {
-	/* Use time_limit.c's exit. Returning would call the C library's own exit. */
+	/* On Linux use time_limit.c's exit. Returning would use libc's. */
 	exit(0);
 	return 0;
 }
@@ -135,11 +136,11 @@ static void port_link_finish() { fflush(0); }
 static int port_link_return() { return 0; }
 #endif
 
-/* The maps that the game gave up. The game's own thread writes this list once a picture (hand_over_maps), and the
-   thread that reports them (look_at_maps) reads the list and none of the game's records, which may be half written then.
-   Neither thread ever waits for the other. A map gets its place when it is given up for the first time and keeps it. Its
-   path is written before given_up_count has the place and never again. From then on only the state changes, and only the
-   thread named beside a state may end it. */
+/* The maps that the game gave up. During play the game's own thread updates the list before each picture
+   (hand_over_maps). The watch (look_at_maps) reads the list and none of the game's records, which may be half written.
+   The game need not wait for the watch. Given room, a map gets its place when it is first given up and keeps it.
+   Its path is written before given_up_count has the place and never again. From then on only the state changes, and
+   only the side named beside a state may end it. */
 enum e_given_up_state
 {
 	_given_up_not_now = 0, /* the game's: the map is not given up, or not any more */
@@ -153,7 +154,7 @@ struct s_given_up_map
 	long state; /* e_given_up_state */
 };
 
-/* Far more than a run gives up: the report itself keeps 8 in mind (data_given_up.c). A map without a place is not reported. */
+/* The report itself keeps 8 in mind (data_given_up.c). A map without a place is not reported. */
 enum { k_given_up_map_count = 64 };
 static s_given_up_map given_up_maps[k_given_up_map_count];
 static long given_up_count;
@@ -196,10 +197,9 @@ static s_given_up_map *given_up_place(char const *path)
 }
 
 /* The graphics device calls this on the game's thread before each picture (port_graphics_before_picture).
-   First it does what the report asked for: it clears the count of a map that the game is to try again. The game checks
-   which map to request every frame, so it tries that one then. If another map has the record by now, the game does so with
-   nothing to clear. Then it puts the maps that are given up into the list. The game itself stops retrying at the limit in
-   map_location_get and names no file. While no map is given up this only reads the eight records. */
+   First it clears the failure count for each requested retry that still has a record. This lets the game try the
+   map again if it requests it. Then it puts the maps that are given up into the list. The game itself stops retrying
+   at the limit in map_location_get and names no file. */
 static void __cdecl hand_over_maps(void)
 {
 	if (!&g_cache_file_table)
@@ -224,9 +224,9 @@ static void __cdecl hand_over_maps(void)
 	}
 }
 
-/* Report each map the game gave up copying, by the list of its last picture. Pass ends through so the report can
-   distinguish shutdown. The report reads the file and can take seconds. Where its answer is that the game should try
-   again, the game's thread hears of it with its next picture, and the map is not reported again before that. */
+/* Check the states in the shared list, passing ends through so the report can distinguish shutdown.
+   Checking a file can take seconds. A retry request stays in the list until the game's thread takes it,
+   and the map is not reported again before that. */
 static void look_at_maps(int ends)
 {
 	if (!port_link_map_given_up)
@@ -251,9 +251,9 @@ static void __cdecl look_while_it_runs(void)
 static unsigned long game_thread; /* the thread that runs main, which is the game's own */
 
 /* Ends the process with STATUS, or on Linux by the signal that asked for the end. It runs after what the port
-   registered and before the game's destructors, which never run (the head of this file). First it reports the maps
-   that the game gave up: if the game's own thread ends the run, all of them, else those of its last picture, since the
-   game may still be running then. On ELF builds it also reports the SSE fix-up's counts if available. It flushes the
+   registered later and before the global destructors, which never run (the head of this file). It checks the
+   shared list for maps the game gave up, refreshing it first only if it can tell this is the game's own thread.
+   On ELF builds it also reports the SSE fix-up's counts if available. It flushes the
    streams and does not return. */
 static void __cdecl port_link_end(int status, void *data)
 {

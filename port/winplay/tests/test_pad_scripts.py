@@ -145,8 +145,8 @@ def script_delay_relative_start():
 
 @check
 def script_hold():
-    """--script-hold: each press of the first script is held at least so many seconds.
-    This changes presses with no pad number whose hold is a number or left out. Longer holds and other steps stay."""
+    """--script-hold sets a minimum in seconds for first-script presses without a pad number
+    whose hold is in seconds or left out. Longer holds and other steps stay."""
     for line in ("1 pad 2 press a-button 1", "1 press a-button 3r"):
         assert pad_scripts.held_longer(line.split(), 8) == line.split()
     got = script_copied("1 press start-button 3 # a\n5 press a-button # b\n9 press a-button 12 # c\n"
@@ -169,8 +169,8 @@ def script_hold():
 def difficulty_taps():
     """--difficulty: taps of the direction pad that choose the difficulty are added to the run's copy of the script.
     There is one up for easy, one down for heroic, two down for legendary and none for normal.
-    They start DIFFICULTY_LEAD seconds before the press whose comment names the difficulty screen, moved by the
-    script's delay. They stand after the lines of port/play's campaign script, which all keep their own numbers.
+    They start DIFFICULTY_LEAD seconds before the first absolute time on a line naming the screen in its comment,
+    shifted by the delay. They stand after the lines of port/play's campaign script, which all keep their own numbers.
     The settings name the difficulty. When a tap is needed, a script with no such line is refused before Wine runs."""
     with Stage() as stage:
         play = paths.load_play()
@@ -284,9 +284,10 @@ def second_script_options():
 
 @check
 def second_script():
-    """A run with --then: a second script's steps follow the first's from --then-at, and with --then-repeat round after round
-    to the time limit. The report lists the first round and counts the steps in later rounds. The second script's presses are not
-    counted among the menus' presses. Without a first script it starts at zero unless --then-at sets another time."""
+    """A run with --then: a second script's steps follow the first's from --then-at plus the script delay.
+    With --then-repeat, round starts run up to the time limit or THEN_ROUNDS. The report lists the first round
+    and counts the steps in later rounds. The second script's presses are not counted among the menus' presses.
+    Without a first script, --then-at defaults to zero."""
     _, steps, first_lines = campaign_script(paths.load_play())
     with Stage() as stage:
         second = written(stage.dir, "second.txt", SECOND)
@@ -487,7 +488,7 @@ def first_press_and_title():
 
 
 def title_run(stage, name, lines, seconds, *arguments, earlier=0.6, **env):
-    """A run against the stand-in whose title screen comes at 5 s, with LINES as its script and an earlier run's title time
+    """A run against the stand-in (title usually at 5 s), with LINES as its script and an earlier run's title time
     in the table: (its report, its text, the starts of the program)."""
     script = written(stage.dir, name + ".txt", lines)
     table = os.path.join(stage.out, title_times.TITLE_TIMES_NAME)
@@ -542,7 +543,6 @@ def early_press_started_again():
         assert "the first press began" in text and "after it" in text and "BEFORE" not in text, text
         assert "the title screen can have taken it" in text and "NOT taken" not in text, text
         assert title["lost"] is None and 0.75 <= title["ready"] <= 1.5, title
-        # the press of the second run was down while a frame was drawn
         done = report["summary"]["presses"]
         assert len(done) == 1 and done[0]["line"] == 2 and done[0]["frames while down"] >= 1, done
         assert "presses the game cannot have taken (it reads the gamepad once a frame and takes a press as it " \
@@ -575,8 +575,8 @@ def early_press_with_a_given_delay():
 
 @check
 def press_held_across_the_title():
-    """A press that goes down in the pause before the title screen and is still down at its first frame is that screen's: the
-    run is not started again."""
+    """A press that goes down in the pause before the title screen and is still down at its first frame may reach that
+    screen. The run is not started again."""
     with Stage() as stage:
         report, text, runs = title_run(
             stage, "held", "2.2 press start-button 4.0   # the title: start, held across its first frame\n", 8,
@@ -630,7 +630,7 @@ def pause_after_the_second_press():
 
 @check
 def started_again_with_a_followed_script():
-    """The run started again reads the new copy of a followed script, and still follows it."""
+    """Both starts request script following and name the same copy."""
     with Stage() as stage:
         source = write_follow_source(stage.dir)
         _, _, runs = title_run(stage, "early-follow", EARLY, 7, "--title-margin", "0", "--pad", "follow", "--script-source",
@@ -662,3 +662,16 @@ def pad_events_in_order():
     assert [(second, action, words[:1]) for second, _, _, action, words in events] == [
         (1.0, "down", ["start-button"]), (1.0, "stick", ["right"]), (1.5, "up", ["start-button"]),
         (2.0, "down", ["a-button"]), (2.0, "down", ["left-trigger"]), (3.0, "release", []), (5.0, "up", ["a-button"])], events
+
+
+@check
+def numbered_press_end():
+    """The copied line holds for one second even with a longer minimum on plain presses."""
+    args = options.parser("").parse_args(["--then", "walk", "--script-hold", "8"])
+    args.then_steps = [{"time": 3.0, "action": "release"}]
+    with scratch_folder() as folder:
+        for pad in ("pad 1 ", "pad 2 ", ""):
+            script = written(folder, "one.txt", "0 %spress a-button 1\n" % pad)
+            steps, problems = paths.load_play().read_script(script)
+            plan = pad_scripts.then_plan(args, script, steps, 0)
+            assert not problems and plan["at"] == (11 if pad else 18), plan

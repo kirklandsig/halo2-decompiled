@@ -6,8 +6,9 @@
 #include "routing.h"
 #include <math.h>
 
-/* Set the gains and the step of a one-pole low-pass. At HZ the power
-   relative to the lows is (HIGH / LOW) squared. For step s = 1 - pole,
+/* Set the gains and the step of a one-pole low-pass. For an active filter
+   the relative power at HZ is the squared gain ratio, limited to 60 dB
+   of loss. For step s = 1 - pole,
    that power is s² / (s² + 4 (1 - s) sin²(pi * Hz / rate)). Solve for
    the positive step without subtracting nearly equal numbers. */
 void sound_bands_set(struct sound_bands *bands, double low, double high, double hz, unsigned rate)

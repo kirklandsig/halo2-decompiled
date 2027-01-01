@@ -10,11 +10,11 @@
    setting works on. The test draws a group with the setting off, then
    the same group with it on. Draws can be queued after the first group.
 
-   A fourth of the draws are lights: a texture, half of it black, added to the
-   picture, so that many spans leave the colors as they were.
+   Each draw has a one-in-four chance of being a light. Half the texture is
+   black, so adding it to the picture can leave whole spans unchanged.
 
-   The setting applies to draws with a pixel stage and a depth test unless
-   the run uses "whole". In row mode the even rows must match the first draw
+   Expect the setting to apply to draws with a pixel stage and a depth test
+   unless the run uses "whole". In row mode the even rows must match the first draw
    in color, depth and stencil. Each odd row must match the even row above it.
    With "columns" the same rule also applies to pairs of columns.
    Draws outside these modes must match the first draw everywhere.
@@ -174,7 +174,7 @@ static inline __attribute__((always_inline)) void test_prepare_draw(struct test_
 	memcpy(m->half, m->before, sizeof(m->half));
 }
 
-/* Queue a full-resolution draw for each set of buffers. */
+/* Draw at full resolution for each set of buffers. */
 static void test_draw_group(void)
 {
 	unsigned k;
@@ -186,7 +186,7 @@ static void test_draw_group(void)
 	}
 }
 
-/* Replay the draw at the requested resolution and check immediate pixel counts against the stipple pattern. */
+/* Replay at the requested resolution. With "count", check draws with a pixel stage and depth test. */
 static inline __attribute__((always_inline)) void test_replay_draw(struct test_memory *m)
 {
 	unsigned long made, even;

@@ -2,9 +2,9 @@
    for a Windows build (_WIN32). On Linux those files call POSIX directly;
    on Windows they include this header instead, which gives the same names
    (open, read, stat, opendir, the pthread mutexes and conditions,
-   clock_gettime and the rest) over the C library (msvcrt.dll's
-   underscore calls) and over Windows calls whose names the game does not
-   use. The host layer holds the parts that are more than a rename:
+   clock_gettime and the rest) over the C library's underscore calls
+   (msvcrt.dll or ucrtbase.dll) and over Windows calls whose names the game
+   does not use. The host layer holds the parts that are more than a rename:
    host_windows_files.c the files, host_windows_folders.c the folders,
    host_windows_names.c the names of both, host_windows_threads.c the clocks
    and threads, host_windows.c all else.
@@ -80,8 +80,8 @@ char *__cdecl getenv(const char *name);
 /* a variable set for this program and those it starts: "NAME=value", or
    "NAME=" to take it away */
 int __cdecl _putenv(const char *setting);
-/* POSIX's two calls for the same, made of _putenv. Windows keeps no empty
-   variable: an empty value takes the variable away */
+/* POSIX's two calls for the same, made of _putenv. With _putenv an
+   empty value takes the variable away */
 int port_host_setenv(const char *name, const char *value, int overwrite);
 #define setenv port_host_setenv
 #define unsetenv(name) port_host_setenv(name, "", 1)
@@ -94,7 +94,6 @@ int __cdecl strcmp(const char *a, const char *b);
 int __cdecl strncmp(const char *a, const char *b, size_t size);
 char *__cdecl strcpy(char *to, const char *from);
 char *__cdecl strchr(const char *text, int c);
-/* the C library's own */
 void *__cdecl memchr(const void *block, int value, size_t size);
 char *__cdecl strrchr(const char *text, int c);
 char *__cdecl _strdup(const char *text);
@@ -208,6 +207,7 @@ int *__cdecl _errno(void);
 #define ESPIPE 29
 #define EROFS 30
 #define ENAMETOOLONG 38
+#define ELOOP 114 /* (no call here gives it) */
 #define ENOTEMPTY 41
 #define ETIMEDOUT 138
 #define EOVERFLOW 132
@@ -238,7 +238,7 @@ typedef unsigned short mode_t;
 #define O_CREAT 0x0100
 #define O_TRUNC 0x0200
 #define O_EXCL 0x0400
-#define O_CLOEXEC 0x0080 /* not inherited by a child process */
+#define O_CLOEXEC 0x0080 /* handles here are noninheritable either way */
 /* an open that may not wait: the flag has no effect here. The port
    opens the NUL device without this flag. An open may still wait
    to try again when another program holds the file */
@@ -253,7 +253,7 @@ typedef unsigned short mode_t;
    manifest (windows/start_image.h) selects UTF-8 on Windows 10 version
    1903 and later.
    The plain Windows form allows 260 characters including the end of
-   the string, or 248 for a folder. The port leaves extra room and uses
+   the string, or 248 when making a folder. The port leaves room and uses
    the "\\?\" prefix for full drive and network paths of 240 characters
    or more. It also uses the prefix for parts Windows would otherwise
    read differently, such as "aux", "nul.map" or a name that ends in
@@ -276,26 +276,26 @@ int port_host_letter_size(const char *letter);
    one that is no UTF-8 or has a letter that page lacks */
 char *port_host_from_utf8(const char *text);
 
-/* open always in binary mode; the file may be deleted, or another put at
-   its name, while it is open, as on Linux; an open that fails makes no
-   file and empties none. A file opened with O_TRUNC can be written to,
-   O_RDONLY or not. The mode given for a new file is ignored.
+/* open always in binary mode. The file may be deleted or replaced while
+   open. If the C library has no room, open tries to remove a new file
+   and leaves an existing file intact. O_TRUNC allows writes even with
+   O_RDONLY. The mode given for a new file is ignored.
    The save tests wrap this call with the same three arguments on both systems. */
 int port_host_open(const char *path, int flags, int mode);
 int __cdecl _close(int handle);
 int __cdecl _read(int handle, void *data, unsigned int size);
 long long __cdecl _lseeki64(int handle, long long offset, int origin);
 int __cdecl _commit(int handle);
-unsigned long *__cdecl __doserrno(void); /* the system's error behind the last errno */
+unsigned long *__cdecl __doserrno(void); /* system error, or 0 for a C library error */
 int port_host_ftruncate(int handle, long long size);
-/* Return 1 if extending the open file requires writing the added bytes.
-   The test uses the file system's name. FAT and FAT32 require those
-   writes. NTFS and exFAT can record the new length without them. */
+/* Return 1 for a file system whose name starts with FAT, 0 otherwise
+   or if the name cannot be read. map_copies.c allows for the cost of
+   writing the added bytes on FAT and FAT32. */
 int port_host_disk_fills_room(int handle);
 /* Locks the folder against other programs that use the same lock.
    Returns 1 with the lock in *lock. Returns 0 if the lock file is
    already held, even by this program, if its deletion is pending,
-   or if it exists but access stays denied. Returns -1 for other failures.
+   or if access stays denied but its attributes can be read. Otherwise -1.
    The lock file is port~saves.lock. Windows deletes it when the handle
    closes, however the program ends. */
 int port_host_folder_take(const char *folder, intptr_t *lock);
@@ -327,9 +327,9 @@ int port_host_mkdir(const char *path);
 int port_host_rmdir(const char *path);
 /* how much was written, less than SIZE where the disk filled up, or -1 */
 ssize_t port_host_write(int handle, const void *data, size_t size);
-/* a write or a read at an offset: the file's position is moved and put
-   back, one such call at a time, so the file must have no other user of
-   its position meanwhile */
+/* a write or a read at an offset: one such call at a time moves the
+   file's position and tries to put it back, so the file must have no
+   other user of its position meanwhile */
 ssize_t port_host_pwrite(int handle, const void *data, size_t size, off_t offset);
 ssize_t port_host_pread(int handle, void *data, size_t size, off_t offset);
 /* a read at an offset for a file whose position nobody uses: it leaves the
@@ -341,9 +341,9 @@ ssize_t port_host_read_at(int handle, void *data, size_t size, off_t offset);
    read) is left alone */
 static inline int open(const char *path, int flags, ...) { return port_host_open(path, flags, 0); }
 static inline int close(int handle) { return _close(handle); }
-/* -1, with errno as the system's own error has it: the C library calls a
-   disk that fails "access denied" or "invalid argument", and any failure of
-   _commit a bad handle */
+/* Returns -1. Use the system error if present, except when a read or
+   write reports EBADF with access denied. On a flush use the system
+   error in that case too. */
 int port_host_io_failed(int flush);
 static inline ssize_t read(int handle, void *data, size_t size)
 {
@@ -386,7 +386,6 @@ struct stat
 #define S_IFREG 0x8000
 #define S_IFLNK 0xA000 /* a link's own entry (lstat) */
 #define S_ISDIR(mode) (((mode) & S_IFMT) == S_IFDIR)
-/* a regular file */
 #define S_ISREG(mode) (((mode) & S_IFMT) == S_IFREG)
 int port_host_stat(const char *path, struct stat *status);
 int port_host_fstat(int handle, struct stat *status);
@@ -406,8 +405,8 @@ struct statvfs
 int port_host_statvfs(const char *path, struct statvfs *status);
 #define statvfs(path, status) port_host_statvfs(path, status)
 
-/* folder listings, on the C library's _wfindfirst64; a name of the most
-   characters Windows has (255) takes up to three bytes for each in UTF-8 */
+/* folder listings, on the C library's _wfindfirst64. Allow up to three
+   UTF-8 bytes per 16-bit word of the name. */
 struct dirent
 {
 	char d_name[780];
@@ -530,18 +529,18 @@ int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*
 int pthread_join(pthread_t thread, void **result);
 int pthread_detach(pthread_t thread);
 int sched_yield(void);
-/* a thread's processor-time clock, for clock_gettime: for a thread made by
-   pthread_create, while it runs, joined or detached (ESRCH for one made
-   with the detached attribute, which has no pthread_t). A detached
-   thread keeps its handle until it ends, so its clock can be read until
-   then, as POSIX has it */
+/* a thread's processor-time clock, for clock_gettime. A thread made
+   detached has no pthread_t and gives ESRCH. A joinable thread keeps
+   its clock until pthread_join takes its record away. If detached later,
+   it keeps the clock until its routine returns or it is detached,
+   whichever comes last. */
 int pthread_getcpuclockid(pthread_t thread, clockid_t *clock);
 
 /* the calling thread's id: the system's current-thread-id call, looked
-   up by name once (it reads the id in user mode; GetThreadId of the
-   current thread, the fallback, asks the system, under Wine the Wine
-   server). port_host_thread_id_source says which one answers: 1 for the
-   system's call, 0 for the fallback */
+   up by name and cached. It reads the id in user mode. GetThreadId of
+   the current thread, the fallback, asks the system, under Wine the Wine
+   server. port_host_thread_id_source gives 1 if the address is cached,
+   0 otherwise. */
 unsigned long port_host_thread_id(void);
 int port_host_thread_id_source(void);
 
@@ -554,8 +553,8 @@ void port_host_set_thread_value(long slot, void *value);
 
 /* the system's numbers by name, as POSIX's sysconf gives them: the page
    (4096 on every Windows for x86) and the logical processors the system
-   reports to this 32-bit program (32 at most); -1 with errno EINVAL for any other
-   name (Linux's numbers for the two names) */
+   reports to this program, or 1 for a count of zero. Any other name
+   gives -1 with errno EINVAL (Linux's numbers for the two names) */
 #define _SC_PAGESIZE 30
 #define _SC_NPROCESSORS_ONLN 84
 long port_host_sysconf(int name);
@@ -575,7 +574,7 @@ int port_host_virtual_protect(void *address, size_t size, unsigned long protecti
 #define PORT_HOST_MEM_RESERVE 0x2000
 #define PORT_HOST_MEM_DECOMMIT 0x4000
 #define PORT_HOST_MEM_RELEASE 0x8000
-/* the free physical memory, in bytes */
+/* the free physical memory in bytes, or 0 if the query fails */
 uint64_t port_host_free_memory(void);
 /* the highest address the system gives this program: 0xfffeffff on a
    64-bit Windows with /LARGEADDRESSAWARE, 0x7ffeffff without it */
@@ -639,13 +638,12 @@ static inline int fesetenv(const fenv_t *environment)
      program, in the system's folders and along PATH) or a path; the flags
      are not used. A library that is not there or cannot be loaded gives
      NULL, and no error window (the loader's are off during the call).
-     Each dlopen of a library needs its dlclose. NULL as the name, POSIX's
-     way to the program itself, is not given, and there is no dlerror.
+     Each dlopen of a library needs its dlclose. A NULL name gives NULL.
+     There is no dlerror.
    - dlsym finds a call by its name in the library's export list; NULL
-     when the library has none of that name. A Windows library's calls
-     are usually standard calls, exported under their plain names: the
-     pointer type dlsym's result is given must then say __stdcall, where
-     the Linux library's are plain C calls. ---- */
+     when the library has none of that name. The pointer type must use
+     the library's calling convention, usually __stdcall for Windows
+     system calls. ---- */
 
 #define RTLD_NOW 2
 #define RTLD_LOCAL 0
@@ -662,11 +660,10 @@ unsigned long port_host_last_error(void);
 
 /* ---- gamepads that Windows has and its gamepad library does not ----
 
-   The library (gamepad_windows.c) presents the kinds it knows and says
-   nothing of any other pad, so a player whose pad is plugged in and does
-   nothing would be told that there is none. Windows's own list of input
-   devices has them: this counts the gamepads and joysticks in it that the
-   library leaves out, and gives the first MOST of them. LIBRARY: where the
+   The Windows gamepad backend (gamepad_windows.c) also looks for pads
+   outside the gamepad library. This counts the joysticks and gamepads
+   in the raw input list whose device names can be read and lack the
+   library's IG_ mark, and gives the first MOST of them. LIBRARY: where the
    list's two calls are looked for first, for a test's stand-in; NULL: only
    in the system. */
 #define PORT_HOST_PADS 16 /* room for four players' gamepads in two halves, and as many others */
@@ -711,8 +708,7 @@ double __cdecl ldexp(double x, int power);
 
 /* C99's that msvcrt.dll does not export on 32-bit Windows, built here on
    the ones above and on the compiler: most float forms go through double
-   (exact for floor, ceil, fmax and sqrt; within float's last digit for
-   the others), lrint rounds in the current rounding mode (to nearest,
+   and round to float on return. lrint rounds in the current mode (to nearest,
    ties to even, unless changed) with SSE2's conversion, and fmin and
    fmax give the other value when one is NaN */
 #define INFINITY (__builtin_inff())
@@ -736,9 +732,9 @@ static inline float port_host_sinf(float x) { return (float)sin(x); }
 static inline float port_host_cosf(float x) { return (float)cos(x); }
 static inline float port_host_asinf(float x) { return (float)asin(x); }
 static inline float port_host_log10f(float x) { return (float)log10(x); }
-/* 2 to a power, exact for a whole power (host_windows.c; not written as
-   pow(2, x), which the compiler turns into a call of the C library's
-   exp2, and msvcrt.dll has none) */
+/* 2 to a power, exact for a whole power that fits in a double
+   (host_windows.c). The compiler can turn pow(2, x) into a call of
+   the C library's exp2, and msvcrt.dll has none. */
 double port_host_exp2(double x);
 static inline float port_host_exp2f(float x) { return (float)port_host_exp2(x); }
 static inline double port_host_log2(double x) { return log(x) * 1.44269504088896340736; }

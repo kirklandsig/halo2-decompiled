@@ -349,7 +349,7 @@ class WatchFile(object):
 
     def look(self, whole=False):
         """Return all specs in file order on a reread, or [] if the file is unchanged or unreadable.
-        Unless whole is true, accept a final line without a newline only after two identical reads.
+        Unless whole is true, accept a final line without a newline only after reading the same last line twice.
         A pending final line forces a reread even when the file is unchanged."""
         try:
             st = os.stat(self.path)
@@ -393,7 +393,7 @@ class WatchList(object):
 
     def add_watches(self, specs, seconds=None):
         """More watches, read from the next sample on. One that is watched already is passed over, so a caller can give its
-        whole list again. Returns {spec: why} for those that cannot be read."""
+        whole list again. Returns {spec: why} for rejected specs."""
         with self.watch_lock:
             have, new = set(w[0] for w in self.watches), []
             for spec in (s.strip() for s in specs):
@@ -424,7 +424,7 @@ class WatchList(object):
                         f.write("seconds\twatch\tread\n")
                     for spec in new:
                         if spec in why and told.get(spec) == why[spec]:
-                            continue                    # said when it first came
+                            continue
                         f.write("%s\t%s\t%s\n" % ("" if seconds is None else "%.2f" % seconds, spec,
                                                  "no: " + why[spec] if spec in why else "from the next sample"))
             return why

@@ -1,7 +1,7 @@
 /* This program tests stand-ins for missing functions, fault handling and sampling
    (../faults.py, ../samples.py). Start at port_test_main to see how it selects a test.
-   With no arguments and returning stand-ins, it calls a missing function of each kind
-   the game uses. It checks the stack pointer around the first call of each kind to catch
+   With no arguments and returning stand-ins, it calls 14 missing functions.
+   It checks the stack pointer around the first call of each to catch
    a stand-in that removes too many or too few bytes. It then calls port_test_c again so
    check_calls in faults.py can verify that the stand-in reports only its first call.
    With stopping stand-ins, the first call to port_test_c ends the program.
@@ -10,8 +10,8 @@
    In "deep" mode, port_test_scripts sets up a script thread and three scripts.
    The sampler reads them, the call chain and the globals set up for --watch.
 
-   faults.py sets two macros. PORT_TEST_SAME_STATUS is the exit status for two classes'
-   functions linked as one. PORT_TEST_FLOAT_RESULT is 1 if the objects have Microsoft
+   faults.py sets two macros. PORT_TEST_SAME_STATUS is the exit status if either
+   same() gives a wrong result. PORT_TEST_FLOAT_RESULT is 1 if the objects have Microsoft
    names. Only those say that port_test_cpp_float returns a float, so only then must its
    stand-in give 0.0.
 
@@ -228,9 +228,9 @@ static int __attribute__((noinline)) port_test_chain_outer(int n)
 	return port_test_chain_inner(n) + block[0];
 }
 
-/* a stack overflow: the main thread's stack is limited to 1 MB and gets a stack for
-   signals, as the runtime gives each thread one (none with "plain"). Then a function with
-   1,000 bytes of local storage calls itself until the stack is used up */
+/* a stack overflow: try to cap the main thread's stack at 1 MB. Ask for a signal
+   stack unless a second argument is given. Then a function with 1,000 bytes of local
+   storage calls itself until the stack is used up */
 struct port_test_alt_stack
 {
 	void *base;
@@ -278,10 +278,10 @@ enum
 	does_spin,              /* goes on until the time limit */
 	does_null_write,
 	does_wait,              /* waits in a system call until the time limit */
-	does_unreachable,       /* the compiler's trap for a place that is never reached */
+	does_unreachable,       /* the ud2 trap used for unreachable code */
 	does_misaligned_store,
 	does_refused_release,   /* imitates the runtime's refusal to release an address */
-	does_deep,              /* goes on until the time limit, three frames deeper */
+	does_deep,              /* goes on until the time limit, three calls below main */
 	does_chain              /* writes through a null pointer under a large frame */
 };
 
@@ -369,7 +369,7 @@ extern "C" int __cdecl port_test_main(int argc, char **argv)
 	port_test_left left;
 	port_test_right right;
 	if (left.same() != 2 || right.same() != 3)
-		return PORT_TEST_SAME_STATUS;    /* the two functions became one */
+		return PORT_TEST_SAME_STATUS;
 	if (argc > 1)
 	{
 		switch (argv[1][0])

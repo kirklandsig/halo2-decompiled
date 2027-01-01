@@ -1,40 +1,39 @@
 /* port/runtime/lost_files.c: a file whose disk went away while the game had
    it open: a stick that was pulled out, a network that was down for a while.
-   Start at port_file_found_again, which a read or a write calls when it has
-   failed. port_file_wrote keeps what tells later whether a file is whole.
+   Start at port_file_found_again, which decides whether to retry a failed
+   read or write. port_file_wrote keeps a checksum of the written prefix.
 
    The game opens its copies of the maps, its settings and its two files for
    checkpoints once, as it starts, and reads textures, shapes, sounds and
-   movements out of the copies for as long as it runs. On the console that disk
-   is always there, so the game does not ask whether such a read went well: it
-   would take whatever lay in memory for the data and crash some seconds later.
-   And a file that was open when its disk went stays dead when the disk is back.
-   It takes a new opening, which is a new descriptor from the file's name.
+   movements out of the copies for as long as it runs. Some reads during
+   play go unchecked. If they fail, the game can use whatever lay in
+   memory and crash. A file that was open when its disk went may still
+   be dead when the disk is back. It can take a new opening, which is a
+   new descriptor from the file's name.
 
-   So a call on a file of z: or n: that fails for this reason waits until the
-   disk is there again, however long that takes, and opens the file anew. The
-   player is told what the game waits for (drives.c). The player's own maps on
-   d: and in a map pack are opened anew too, but not waited for by themselves:
-   the game reads them to copy a map or check a cached map's header,
-   and plays on without. So is a map in
-   the image of the player's disc, by the image's name. Where the disk of
-   the copies is away with them, as when one stick holds everything, the game
-   stands still in any case. Then their calls wait too: the game gives up a map
-   whose copying failed three times, and would be through with that in no time.
+   So a failed read or write on z: or n: can wait for a missing disk
+   and try to open the file anew. drives.c decides when to tell the
+   player. The player's own maps on d: and in a map pack are opened
+   anew too, but not waited for by themselves. The game reads them
+   to copy a map or check a cached map's header. A failed copy can
+   keep the map from loading. For a map in a disc image the runtime
+   opens the image again by name. If the disk of the copies is away
+   too, as when one stick holds everything, these calls can wait for
+   it. The game gives up a map whose copying failed three times.
 
    The film player reads its files by itself. It asks port_host_disc_wait what
    to do about a read that failed, and by the same rules.
 
-   A call that names a file, a folder or a save waits in the same way before it
-   looks (port_name_waits). It would find nothing there, and the game would
-   show the player an empty list of profiles, or say that there is no room for
-   a new one. A call for a save takes a while on a slow stick, so it is made
-   up to twice more if the disk goes away during it (port_name_again).
+   Before some searches and other calls by name the runtime waits for
+   a missing disk (port_name_waits). Otherwise the game could show the
+   player an empty list of profiles, or say that there is no room for
+   a new one. A save call can take a while on a slow stick, so it may
+   be tried up to twice more if the disk goes away (port_name_again).
 
-   No frame is made during the wait, and the window takes its events with the
-   frames. So the game's thread has the window answer meanwhile, wherever it
-   waits (port_away_turn). Else the desktop would call the game hung, and its
-   window could not be closed.
+   A wait can stop new frames and the window normally takes events
+   with the frames. The thread that presents them can take events
+   during a wait too (port_away_pause and port_away_turn), so the
+   player can still close the window.
 
    On some disks a write to a dead file seems to work, and only a flush of it
    fails. The next read or write that checks the file tries to reopen it.
@@ -43,24 +42,24 @@
    A system can go on answering for the names of a disk that is gone, out of
    its memory: for a stick until it is unmounted, for a network folder ten
    seconds and more. So the folder alone does not tell whether the disk is
-   there. After a call that failed a small file is written there and flushed
-   (port_disk_is_away). The game waits if the names remain but the trial
+   there. For a visible drive on z: or n: the runtime tries a small write
+   and flush (port_disk_is_away). It waits if the names remain but the trial
    indicates a lost disk. A read of a map's copy waits until the disk answers.
    A full disk or denied access counts as an answer. For other calls the
    wait for a visible disk to answer ends after PORT_SILENT_MOST_MS,
    since the disk may be there and fail. Attempts to reopen the file
    can continue after that.
 
-   What was written shortly before may have gone with the disk. A copy of a map
-   is flushed before the game reads it (map_copies.c), so its reads go on. A
-   file that is open for reading alone is read on too. Of any other file that
-   can be opened anew, such as a checkpoint, a sum is kept of what the game
-   wrote, as long as it writes on from the beginning in words of 8 bytes. The
-   file is used on when the disk that is back has these same bytes at its
-   beginning. Else, and for one without a sum, every read of it, and a write in
-   its middle, fails until it is written from its beginning again. The same
-   holds for a write to a copy of a map. The game then makes the whole copy or
-   the next checkpoint anew.
+   What was written shortly before may have gone with the disk. The game
+   queues a flush of a map's data before writing its final header without
+   a flush. Reads of the copy and of read-only files can go on.
+   For other files that can be opened anew, such as checkpoints, the
+   runtime keeps a sum of what the game wrote, as long as it writes on
+   from the beginning in words of 8 bytes. If the sum is missing or
+   differs on reopening, reads and writes fail until a write starts at
+   the beginning. A map copy reopened for writing also needs a write at
+   the beginning, but it may still be read. The game can make a new
+   copy or checkpoint.
 
    A call can fail for other reasons on a disk that is there. A file that is no
    map's copy therefore keeps its old opening unless the new one works where
@@ -93,12 +92,12 @@
 #define PORT_AWAY_LOOK_MS 100 /* between two looks for the disk */
 #define PORT_HELD_MOST_MS 5000 /* how long a file may be refused after its disk is back */
 #define PORT_AWAY_TURN_MS 5   /* a turn of the game's own loop, which asks for the file without a pause */
-/* How long a disk that has names and takes no file is taken for a lost one. Windows remembers the names of a network folder
-   for ten seconds after the last answer. A disk that is still so after this time may be there and fail. */
+/* How long to wait after a trial indicates a lost disk with its folder still visible, except on a map copy read.
+   A disk that stays silent may be there and fail. */
 #define PORT_SILENT_MOST_MS 12000
 
-/* How often a lost disk was seen to come back, of all drives together. A file that was opened before the last time may be
-   dead: if a call on it then fails for its disk, the new opening is taken without a look at whether the old one works. */
+/* Counts waits that ended with a disk answering, across all drives. Several waits may end on one return.
+   If this count has changed since a file was opened, take a new opening without testing the old one. */
 static int port_returns;
 static int port_away_waits; /* the calls that wait for a disk now */
 
@@ -108,8 +107,8 @@ int PORT_HOST_CALL port_host_disk_away(void)
 	return __atomic_load_n(&port_away_waits, __ATOMIC_RELAXED) > 0;
 }
 
-/* When the disks of z: and n: were first found to have names and take no file, by port_silent_now; 0 for no such disk. It
-   stays so until the disk takes a file again. */
+/* When each of z: and n: first failed a trial with its folder visible, by port_silent_now.
+   A trial that counts as an answer clears the time to 0, even on a full disk. */
 static unsigned int port_silent_since[2];
 #define PORT_SILENT_PLACE(drive) (&port_silent_since[(drive) == 'n'])
 
@@ -119,15 +118,15 @@ static unsigned int port_silent_now(void)
 	return (unsigned int)port_monotonic_ms() | 1;
 }
 
-/* Whether the disk of z: or n: has had names and taken no file for longer than a system remembers them. */
+/* Whether the timeout for a silent disk on z: or n: has expired. */
 static int port_disk_is_silent_long(char drive)
 {
 	const unsigned int since = __atomic_load_n(PORT_SILENT_PLACE(drive), __ATOMIC_RELAXED);
 	return since && (int)(port_silent_now() - since) >= PORT_SILENT_MOST_MS;
 }
 
-/* Whether the disk of z: or n: is away, after a call has failed. NEEDED: the game cannot go on without what it asked for, so
-   a disk that takes no file counts as away for as long as that lasts. */
+/* Whether the disk of z: or n: is away after a failure. With NEEDED set a failed trial that indicates
+   a lost disk counts as a loss even after the timeout. */
 static int port_disk_is_away(char drive, int needed)
 {
 	unsigned int none = 0;
@@ -142,7 +141,7 @@ static int port_disk_is_away(char drive, int needed)
 	return needed || !port_disk_is_silent_long(drive);
 }
 
-/* Rests for a while in a wait. If this is the thread that makes the frames, the window answers first. */
+/* Rests for a while in a wait. The presenting thread can handle window events first if they are due. */
 static void port_away_pause(int milliseconds)
 {
 	if (port_window_answer)
@@ -150,14 +149,13 @@ static void port_away_pause(int milliseconds)
 	port_writing_pause(milliseconds);
 }
 
-/* Has the window answer in the game's own loop while a disk is away. */
+/* Gives the window a chance to answer in the game's own loop while a disk is away. */
 void port_away_turn(void)
 {
 	if (port_host_disk_away())
 		port_away_pause(PORT_AWAY_TURN_MS);
 }
 
-/* Begins the wait for a disk. */
 static void port_away_begins(void)
 {
 	__atomic_add_fetch(&port_away_waits, 1, __ATOMIC_RELAXED);
@@ -177,7 +175,7 @@ static void port_away_ends(char drive)
 /* what a file's sum is multiplied by at each word: the prime of the 64-bit FNV hash, which takes bytes instead */
 #define PORT_SUM_MULTIPLIER 0x100000001b3ull
 
-/* Notes the flags that open the file again, and how often a disk had come back by now. */
+/* Saves the access mode for reopening and the current count of waits that saw a disk return. */
 void port_file_lasts(struct port_file *file, int open_flags)
 {
 	file->lasting_flags = (open_flags & (O_RDONLY | O_WRONLY | O_RDWR)) | O_CLOEXEC;
@@ -284,8 +282,8 @@ static int port_drive_waits(char drive)
 	return drive == 'z' || drive == 'n';
 }
 
-/* Rests between two looks for a disk that is away. The player hears of it here, if its names are gone or it has them for
-   longer than a system remembers those of a lost disk. */
+/* Rests between two looks for a disk that is away. Report a missing name until the timeout for a silent
+   disk expires, then report an I/O error. drives.c decides whether to warn the player. */
 static void port_away_rest(char drive, enum port_drive_use use)
 {
 	port_drive_fault(drive, port_disk_is_silent_long(drive) ? EIO : ENOENT, use);
@@ -374,7 +372,7 @@ static int port_open_once(const struct port_file *file)
 	return port_disc_open(file->lasting_path, &disc) == 0 ? disc.descriptor : -1;
 }
 
-/* Waits for the disk before a call that names something on it. */
+/* Before a lookup, wait for a missing disk on z: or n:. On other drives, wait only if a cache drive is away too. */
 void port_name_waits(char drive)
 {
 	const int error = errno;
@@ -400,7 +398,7 @@ int port_name_again(char drive, int error, int *tries)
 		port_away_until_back(drive, PORT_DRIVE_READ, 0);
 		return 1;
 	}
-	errno = EIO; /* the disk is lost, whatever the call's own error was */
+	errno = EIO; /* ask port_copies_waited to check for a loss even if the call gave another error */
 	return port_copies_waited(drive, PORT_DRIVE_READ);
 }
 
@@ -440,8 +438,8 @@ static int port_open_again(const struct port_file *file, enum port_drive_use use
 	}
 }
 
-/* whether a new opening works where the file's own does not. Where both do, or neither, the call has failed for another
-   reason than a dead file */
+/* Whether a flush or a one-byte read works on the new opening and fails on the old.
+   If both give the same result, this test cannot tell whether the old opening is dead. */
 static int port_works_better(int descriptor, const struct port_file *file, enum port_drive_use use)
 {
 	const off_t place = file->disc.in_image ? file->disc.start + file->disc_position : lseek(file->descriptor, 0, SEEK_CUR);
@@ -485,8 +483,8 @@ int port_file_found_again(struct port_file *file, enum port_drive_use use)
 		descriptor = port_open_again(file, use);
 		returned = port_disk_returned_since(file);
 	}
-	/* (a map's copy is made anew after any write that failed, so a new opening always suits it. And a dead file may seem to
-	   work: the system still has parts of some in its memory) */
+	/* A new opening suits a map copy even if the old one seems to work. The game can request another copy
+	   after a failed write, and the system may still have parts of a dead file in memory. */
 	if (descriptor >= 0 && !returned && !file->copy_length && !port_works_better(descriptor, file, use))
 	{
 		const int only_a_flush = file->flush_failed;
@@ -503,7 +501,7 @@ int port_file_found_again(struct port_file *file, enum port_drive_use use)
 	port_file_replace(file, descriptor);
 	if (port_file_usable(file, use))
 		return 1;
-	/* the player has heard of a disk that was away, and not yet of one that is there and fails */
+	/* After a wait recorded a return, let the caller see why the replacement cannot be used. */
 	if (!returned)
 		errno = error;
 	return 0;

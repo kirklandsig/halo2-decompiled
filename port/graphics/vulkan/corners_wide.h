@@ -452,7 +452,7 @@ PORT_VK_WIDE int port_vk_record_wide(struct port_vk_recording const *draw, struc
 }
 
 /* Prefetch one 64-byte cache line at a time. Distances of 3 to 12 triangles took
-   the same time. Beyond this draw the lines belong to the next draw or fall outside the buffer. */
+   the same time. Stop before the lines ahead could fall outside the buffer. */
 enum { PORT_VK_RECORD_AHEAD = 6, PORT_VK_CACHE_LINE_FLOATS = 64 / sizeof(float) };
 
 /* Write count triangles at corners, 160 floats each. first_float is the offset
@@ -467,8 +467,9 @@ PORT_VK_WIDE void port_vk_record_each(struct port_vk_recording *draw,
 	{
 		float const first_corner = (float)(first_float + (size_t)t * PORT_PIXEL_TRIANGLE_FLOATS);
 		int line, wrote_wide = 0, is_past = 0;
-		for (line = 0; line < PORT_PIXEL_TRIANGLE_FLOATS; line += PORT_VK_CACHE_LINE_FLOATS)
-			_mm_prefetch((char const *)(corners + PORT_VK_RECORD_AHEAD * PORT_PIXEL_TRIANGLE_FLOATS + line), _MM_HINT_T0);
+		if (count - t > PORT_VK_RECORD_AHEAD)
+			for (line = 0; line < PORT_PIXEL_TRIANGLE_FLOATS; line += PORT_VK_CACHE_LINE_FLOATS)
+				_mm_prefetch((char const *)(corners + PORT_VK_RECORD_AHEAD * PORT_PIXEL_TRIANGLE_FLOATS + line), _MM_HINT_T0);
 		if (draw->wide)
 		{
 			struct port_vk_corners from;

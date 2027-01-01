@@ -19,8 +19,8 @@ struct sound_music *sound_music_start(port_wma_read_callback read, void *context
 unsigned sound_music_read(struct sound_music *music, BYTE *out, unsigned bytes);
 void sound_music_end(struct sound_music *music);
 
-/* The host's decoder found and loaded, once, so the first piece does not
-   wait for the disk (mixer.c calls it as an output opens). */
+/* Try to load the host decoder once. mixer.c calls this after opening
+   an active output, before starting the sound clock. */
 void sound_music_prepare(void);
 
 /* ---- the host's side ---- */

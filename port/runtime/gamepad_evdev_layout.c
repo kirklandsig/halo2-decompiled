@@ -241,8 +241,8 @@ void port_evdev_state(const struct port_evdev_pad *pad, unsigned short *buttons,
 	memcpy(sticks, pad->sticks, sizeof(pad->sticks));
 }
 
-/* whether an axis is a stick's; on a mapped pad, whether it is bound to
-   anything but a trigger */
+/* Which axes count as sticks for the silence check. On a mapped pad,
+   count any axis bound to something other than a trigger. */
 static int port_evdev_stick(const struct port_evdev_pad *pad, int code)
 {
 	int i;
@@ -280,7 +280,7 @@ static int port_evdev_is_silent(const struct port_evdev_pad *pad)
    returns 1 only when it first corrects their ranges. On such a pad the
    right stick uses ABS_Z and ABS_RZ, and the triggers use ABS_RX and ABS_RY.
    At rest a stick is near the middle and a trigger near its minimum.
-   A negative minimum on ABS_RX means the driver identifies it as a stick.
+   A negative minimum on ABS_RX leaves it assigned to the right stick.
    Skip this check for a mapped pad, a stream without a device description
    or a pad already known to use ABS_Z and ABS_RZ for its right stick.
    Stop checking if any of the four axes is missing, cannot be read, has
@@ -390,8 +390,8 @@ void port_evdev_sync(struct port_evdev_pad *pad)
 	port_evdev_sync_axes(pad);
 }
 
-/* Builds the state up; a report hands what there is to the game. Returns 1 if the event was the report after lost ones
-   (SYN_DROPPED), at which the device was asked for its keys and axes, else 0. */
+/* Builds the state up and publishes it on each report. Returns 1 on the first report after SYN_DROPPED,
+   when port_evdev_sync runs, else 0. */
 int port_evdev_event(struct port_evdev_pad *pad, const struct input_event *event)
 {
 	int asked = 0;

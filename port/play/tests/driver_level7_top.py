@@ -96,9 +96,9 @@ def web_of_the_top_floor():
 
 @check
 def parts_are_cut_from_outside():
-    """Check that the unit can reach each stand and strike the part from there.
+    """Check that a route reaches each stand on the floor, 0.8 to 1.1 units from the part horizontally.
     Assume the part jumps 0.9 units toward the center. From that point the direction to the stand
-    must be within 60 degrees of straight out toward the wall, so the throw sends the unit outward."""
+    must be less than 60 degrees from straight out toward the wall."""
     d = Waits("cut7").d
     for part, (x, y) in ((378, (0.0, -14.95)), (379, (-12.95, 7.48)), (380, (12.95, 7.48))):
         scale = 1 - 0.9 / math.hypot(x, y)
@@ -160,11 +160,14 @@ def floor_that_swings():
         assert tick < 9000 and len(steps) > 15 and max(ticks for _, ticks in steps) <= 14, (swings, tick, at, steps)
         assert not any("under or over" in l for l in logs), logs
         d.reset_walk()
-        d.s.update(known_fails=1, known_point=1)
+        # Start the new route, then stay put until the first push has failed.
+        at = middle
+        target = d.swung((0.0, -14.95, 94.3))
+        d.walk_web("part 378", target, 1.3, 1.0, tick, at, NORTH)
         jumps.clear()
-        d.walk_web("part 378", d.swung((0.0, -14.95, 94.3)), 1.3, 1.0, tick + 100, at, NORTH)
-        assert not any(jumps), jumps
-        # (so on the landing under the core; on the core's own floor a jump is made)
+        d.walk_web("part 378", target, 1.3, 1.0, tick + 100, at, NORTH)
+        assert d.s.get("known_fails") and jumps and not any(jumps), jumps
+        # (the landing under the core also counts as a brink, but the core's own floor does not)
         assert [d.brink(q) for q in ((9.9, -2.9, 13.5), (0.0, 0.7, 24.5), middle)] == [True, False, True]
 
 
@@ -227,7 +230,7 @@ def blade_is_fetched_and_a_part_is_struck():
 
 @check
 def crew_is_awaited():
-    """Before the first cut the unit stays in the middle, or goes back there, while one of the crew is about.
+    """Before the first cut the unit can wait in the middle for an enemy within 30 units and 2 in height.
     It waits for up to 900 ticks. The timer restarts if the game goes back before the wait began
     or 3,000 ticks pass from its start."""
     w = Top("cut7", Objects())
@@ -243,7 +246,7 @@ def crew_is_awaited():
 
 @check
 def blows_at_the_crew():
-    """With the blade whoever stands at arm's length on the unit's own level is turned to and struck, once in 30 ticks,
+    """With the blade the unit turns to the nearest enemy in reach and strikes at most once in 30 ticks,
     by the button: never by the trigger, whose blow is a leap. No blow at one farther off or on another level. A gun is
     changed for the blade first, however many rounds it has, and the blade stays in hand when nobody is near.
     For a blow the view may be up to 40 degrees off an enemy that is very near, and 14 degrees off one farther away.
@@ -272,8 +275,8 @@ def blows_at_the_crew():
 
 @check
 def landing_is_cleared():
-    """Under the core those near that see the unit are shot at from where it stands, 600 ticks at most; nobody who
-    does not, nor one farther off, nor with a blade or an empty gun in the hand."""
+    """Under the core the unit can fire from where it stands for 600 ticks at the nearest enemy that sees it
+    within 4 units and 0.6 in height. No shots with a blade or an empty gun. The timer resets after 3,000 ticks."""
     at = (0.1, 12.9, 15.0)
     for y, sight, rounds, weapon, tick, shoots in ((9.9, 3, 60, 1, 2000, True), (9.9, 3, 60, 1, 2590, False),
                                                    (9.9, 3, 60, 1, 2650, False), (9.9, 3, 60, 1, 4989, False),
@@ -304,8 +307,8 @@ def parts_come_before_all_else():
 @check
 def down_from_the_top_floor():
     """The unit returns to the lift plate and presses the action button at its control until the lift descends.
-    The floor hangs lower after the third cut, which does not count as a descent. The unit strikes nearby enemies
-    first and waits for the others at the last stand."""
+    The floor hangs lower after the third cut, which does not count as a descent. With a blade the unit first
+    strikes nearby enemies and can wait for the others at the last stand."""
     objects = Objects((93, 0x100, 0), (378, 0x101, 1), (5, 0x102, 1))
     w = Top("down7", objects, globals={ALL_PARTS_CUT: 1}, devices={CORE_LIFT_DEVICE: 1.0})
     plate = level7.CORE_LIFT[:2]
@@ -342,7 +345,7 @@ def down_from_the_top_floor():
 @check
 def core_once_more():
     """The unit crosses the core to its north door even with enemies there. It takes the drop from the brink
-    and presses A to skip the scene that takes it out of the vehicle and into the hall."""
+    and, with skipping enabled, presses A during the scene that takes it out of the vehicle and into the hall."""
     w = Waits("core8", actors=[Actor(5, 0, 6, (3.0, 3.0, 25.0), 2, 1.0)])
     pushed = []
     w.d.push, w.d.hunt = lambda pos, fw, to, *_, **__: pushed.append(to), lambda *_: False
@@ -381,7 +384,7 @@ def down_the_cores_ramp():
             low = here[2] < 26.0 or y < 5.95
             off = off or (here if low else None)
             here = (x, y, 24.7 if low else 28.65 + (min(max(y, 6.05), 6.9) - 6.05) / 0.85 * 1.35)
-        else:                                           # (the view first: turned here as the push asks)
+        else:                                           # (face the route point or the door)
             i = d.s.get("known_point", 9)
             to = lead[i] if i < len(lead) else level7.CORE_INSIDE
             way = geometry.heading(here, to)
@@ -394,7 +397,7 @@ def down_the_cores_ramp():
 
 @check
 def landing_under_the_core():
-    """Check that route points at height 11 or above lie on the landing under the core.
+    """Check that route points at least 11 above the driver's origin lie on the landing under the core.
     Allow 0.2 units either way on each horizontal axis. During a fight the driver accepts a step
     along the landing and rejects one over its inner edge."""
     near = [(i, j) for i in (-0.2, 0.0, 0.2) for j in (-0.2, 0.0, 0.2)]
@@ -410,7 +413,7 @@ def landing_under_the_core():
 
 @check
 def flight_of_the_seventh_level():
-    """Check that the flight ends in the hall and that two stops make the driver turn back a waypoint.
+    """Check that the flight ends in the hall and two stalls less than 400 ticks apart turn it back.
     The simulation moves the vehicle toward the current waypoint and turns it toward that waypoint
     horizontally. The pitch stays at zero."""
     d, _, logs = driver_at_goal("scene7")
@@ -452,8 +455,8 @@ def place_ahead_on_a_line():
 
 @check
 def last_room():
-    """The last room's scenes are skipped once nobody has been near for 300 ticks. The level's end is seen by the count of
-    volumes, which is 121 on the eighth level. The play of that level then begins by itself."""
+    """With skipping enabled, try to skip the last room's scenes after 300 ticks without an enemy within 40 units.
+    The eighth level's volume count of 121 ends the seventh level and starts the eighth."""
     w = Waits("boss7", since=5900)
     w.d.hunt = lambda *_: False
     for tick, there, presses in ((6000, True, 0), (6200, False, 0), (6310, False, 1), (6400, False, 1),

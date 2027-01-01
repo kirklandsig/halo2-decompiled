@@ -53,8 +53,8 @@ int port_window_setting_is_on(const char *name, const char *otherwise);
 /* Reads the picture's settings. window.c calls this and each other ..._ask below once,
    before the window opens. */
 void port_window_draw_ask(void);
-/* the window's size for frames of a size while the player has given it no
-   other: SCALE times the frame, in the picture's shape */
+/* the window's natural size. SCALE multiplies the frame height.
+   The picture's shape gives the width. */
 void port_window_natural_size(unsigned frame_width, unsigned frame_height, unsigned scale, unsigned *width,
 	unsigned *height);
 
@@ -113,8 +113,9 @@ struct port_window_map
 
 /* Builds the player's map from the default map, HALO2_PORT_WINDOW_MAP_FILE
    and HALO2_PORT_WINDOW_MAP, in that order. Each can change or replace the
-   map before it. The menu has its own defaults and takes the player's
-   button bindings unless HALO2_PORT_WINDOW_MENU_MAP gives it its own line.
+   map before it. The menu has its own defaults. Unless HALO2_PORT_WINDOW_MENU_MAP
+   gives it a line for this system's keyboard, the menu also takes the player's
+   bindings except for actions.
    own_key is the full-screen key, or PORT_WINDOW_KEYS if none is set.
    The player's lines cannot bind that key. A default binding can remain
    in the map, but the window takes the key before it reaches the gamepad.
@@ -145,8 +146,8 @@ void port_window_script_read(void);
    to port_window_before_read. Returns 1 if the script is running and at
    least one step has been read, even after the last step runs. */
 int port_window_script_run(double seconds, unsigned long reads);
-/* the steps read (-1: the file could not be read), those made, and the lines left
-   out. Any thread may ask */
+/* the steps read (-1 if opening the file or allocating the steps failed),
+   those made, and the lines left out. Any thread may ask */
 struct port_window_script_counts
 {
 	int steps;
@@ -166,19 +167,20 @@ void port_window_player_open(void);
 void port_window_player_words(char *text, size_t room);
 /* Call after the window's events are taken at SOURCE (PORT_WINDOW_AT_...). It measures
    the mouse's speed at intervals of at least 8 milliseconds. It skips the measurement
-   at an answer within a long frame. It gives the runtime the
-   gamepad's state now where the game does not read the port, or where the gamepad that
-   shares the port was pulled out. */
+   at an answer within a long frame. Outside a read it tries to give
+   the runtime the state if the last read was over half a second ago
+   or the keyboard is missing from a shared port. */
 void port_window_player_taken(int source, double now);
 /* The runtime calls port_window_before_read (window.c) just before the game reads the
    window's port. It also calls it when checking the ports for the first player's seat.
-   On the presenting thread it takes the events first if the window is open.
-   It then calls port_window_player_read, which gives the runtime the current state. */
+   On the presenting thread it processes events first if the window is open.
+   A dedicated window thread takes its own messages. In either case the callback
+   calls port_window_player_read, which gives the runtime the current state. */
 void PORT_HOST_CALL port_window_before_read(int port);
 void port_window_player_read(void);
 /* the window's gamepad port; -1: none */
 int port_window_player_port(void);
-/* how often the full screen's key was pressed since this was last asked */
+/* full-screen requests from keys since this was last asked, including Alt+Enter */
 int port_window_player_switches(void);
 /* the window is closed: nothing is held any more, the mouse is let go, and no key
    or focus changes that */
@@ -203,11 +205,10 @@ void port_window_all_up(void);
 /* the setting, read once, and whether the title has the game's frame rate */
 void port_window_title_ask(void);
 int port_window_title_has_rate(void);
-/* the window is open */
 void port_window_title_opened(double now);
 /* Updates the title after a frame was handed to the window and its events were taken.
-   shown_at: when the showing of the frame was over. port_window_title_answer updates
-   it after an answer within a long frame. */
+   shown_at marks the end of the first attempt, even if the frame was skipped.
+   port_window_title_answer updates it after an answer within a long frame. */
 void port_window_title_frame(const struct port_window_frame *frame, double shown_at);
 void port_window_title_answer(void);
 void port_window_title_status(struct port_window_status *status);
@@ -227,7 +228,7 @@ void port_window_count_refit(void);
    seconds of its showing and of its events */
 void port_window_count_frame(int shown, int again, double show, double events);
 /* port_window_count_source says where the events are taken from now on
-   (PORT_WINDOW_AT_...). What the system's calls tell of them counts for that place.
+   (PORT_WINDOW_AT_...). The window's own thread counts its messages separately.
    port_window_count_taking counts one taking of the events.
    port_window_count_left_to_read counts a frame that left them to the game's next
    read. */
@@ -253,8 +254,8 @@ void port_window_counts_lines(const struct port_window_frame *frame, const struc
 void port_window_counts_status(struct port_window_status *status);
 /* a sum of seconds for the status, as a whole number of microseconds (1e6) or
    nanoseconds (1e9). Where a long has 32 bits it goes round at 2 to the 32nd, for
-   microseconds after 71 minutes, so the difference of two readings stays right. (The
-   compiler's own conversion of so large a sum gives the same number at every reading) */
+   microseconds after about 71 minutes. Unsigned subtraction gives the elapsed
+   units if the interval is shorter than one full turn. */
 unsigned long port_window_seconds_to_units(double seconds, double units_per_second);
 
 #endif

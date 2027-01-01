@@ -55,8 +55,8 @@ unsigned long port_queued_bytes, port_queued_bytes_most;
 /* The list at hand, as port_number_vertices leaves it. CORNERS has its
    triangles by the new numbers, and USED is how many vertices they have.
    FROM has, for each of these vertices in turn, its number among the list's
-   own vertices. FROM is not filled for triangles written out: there, vertex I
-   is corner I % 3 of triangle I / 3. */
+   own vertices. FROM is not filled for triangles written out. Corner I % 3
+   of triangle I / 3 gets vertex number FIRST + I. */
 static struct
 {
 	unsigned (*corners)[3];

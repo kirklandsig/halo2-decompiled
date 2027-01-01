@@ -19,13 +19,13 @@ USE_NEAR, USE_RISE = 1.6, 1.0   # horizontal and vertical reach of a switch
 USE_MARGIN = 0.1                # aim this far inside USE_AT when stepping closer
 USE_TRIES, USE_REST = 4, 60.0   # presses per switch, and steps nearer in a round; seconds from the last press to a new round
 # For a "press" line, look within PRESS_ROUND for a switch or a machine other than a door.
-# A change greater than PRESS_MOVED in its position counts as a response.
+# A change greater than PRESS_MOVED in its travel fraction counts as a response.
 PRESS_ROUND, PRESS_MOVED = 14.0, 0.01
 TRAVEL_FRACTION = struct.Struct("<f")
 TRAVEL_LIMIT = 1e3              # reject travel fractions of this magnitude or greater as invalid readings
 PRESS_MOVES_KEPT = 4            # first objects whose movement the report and log describe
 PRESS_BACK = 1.0                # on a repeated miss, go back if farther than this from the waypoint
-OTHER_WAYS = 12                 # so often in a life the way to a volume is changed for another at a shut door
+OTHER_WAYS = 12                 # maximum attempts per volume to change ways at a shut door between resets
 
 
 class Switches:
@@ -42,19 +42,21 @@ class Switches:
 
     def use_step(self, view, pad, now, second, r):
         """One step at the switches of the wait gone for; False when there is none in reach, or nothing to do."""
+        if self.frame is None:
+            return False
         u = r["unit center"]
         near = [q for q in (frame_to_world(self.frame, p) for p in self.rules("uses").get(self.index, ()))
                 if flat(u, q) <= USE_NEAR and abs(u[2] - q[2]) <= USE_RISE]
         return bool(near) and self.work_switch(view, pad, now, second, r, near, self.trip.setdefault(
             "uses", {"presses": 0, "nearer": 0, "last": None}))
 
-    def work_switch(self, view, pad, now, second, r, near, note):
+    def work_switch(self, view, pad, now, second, r, near, note, repeat=True):
         """Try the switch positions in NEAR in order, recording attempts in NOTE.
         Return True while acting or waiting for a response. Return False during the rest before another round."""
         if note["last"] is not None and second - note["last"] < USE_WAIT:
             return True
         if note["presses"] >= USE_TRIES * len(near):
-            if second - note["last"] < USE_REST:
+            if not repeat or second - note["last"] < USE_REST:
                 return False
             note["presses"] = note["nearer"] = 0
         at = near[note["presses"] // USE_TRIES]
@@ -98,10 +100,9 @@ class Switches:
         for j, at in sorted((k.get("presses") or {}).items()):
             if at in self.pressed or j >= k["at"]:
                 continue
-            # This asks whether the switch is out of reach, the reverse of the test in use_step(). An unreadable distance
-            # (NaN) fails either test, so here the unit works the switch and does not walk back.
+            # Unlike use_step(), this tests for being out of reach. A NaN distance alone cannot
+            # send the unit back, but the other distance still can.
             if flat(u, at) > USE_NEAR or abs(u[2] - at[2]) > USE_RISE:
-                # (a fight or a weapon took the unit from it, or the way was joined past it)
                 if j != k.get("press back"):
                     k["press back"], k["at"], k["fails"] = j, j, 0
                     self._row(second, "back to place %d of the way, for the switch beside it" % (j + 1), r)
@@ -113,19 +114,17 @@ class Switches:
             travel = self.travel_near(at)
             before = note.setdefault("was", travel)
             moved = [i for i, share in travel.items() if i in before and abs(share - before[i]) > PRESS_MOVED]
-            if note["presses"] and moved or note["over"]:
-                note["moved"] = moved[:PRESS_MOVES_KEPT]
-                self.pressed.add(at)
-                k["fails"] = k["stuck"] = k["tries"] = 0
-                self._row(second, "the switch beside the way was used %d time%s: %s" % (
-                    note["presses"], "" if note["presses"] == 1 else "s", "; ".join("object %d went from %.2f to %.2f" % (
-                        i, before[i], travel[i]) for i in note["moved"]) or
-                    "nothing near it has moved, the way goes on"), r)
-                continue
-            if self.work_switch(view, pad, now, second, r, [at], note):
-                return True
-            # A roadside switch gets one round of attempts. The next check completes it.
-            note["over"] = True
+            if not (note["presses"] and moved):
+                if self.work_switch(view, pad, now, second, r, [at], note, repeat=False):
+                    return True
+                note["over"] = True
+            note["moved"] = moved[:PRESS_MOVES_KEPT]
+            self.pressed.add(at)
+            k["fails"] = k["stuck"] = k["tries"] = 0
+            self._row(second, "the switch beside the way was used %d time%s: %s" % (
+                note["presses"], "" if note["presses"] == 1 else "s", "; ".join("object %d went from %.2f to %.2f" % (
+                    i, before[i], travel[i]) for i in note["moved"]) or
+                "nothing near it has moved, the way goes on"), r)
         return False
 
     def press_note(self, k, at, second):

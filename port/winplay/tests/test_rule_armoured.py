@@ -1,4 +1,4 @@
-"""Test how driver_rules/armoured.py recognizes enemies that take little damage from frontal attacks.
+"""Test how driver_rules/armoured.py recognizes enemies that take little damage from blows at close range.
 Check when the driver fights them, runs past them, throws grenades or goes looking for more."""
 
 from winplay.driver_rules import armoured as armored
@@ -42,7 +42,7 @@ def armored_grenades():
 @check
 def armored_stocks_up():
     """In the quiet before a place that sends in the next enemies the unit fetches grenades with nobody armored about, until
-    it has enough. It leaves them with somebody near, after a hit, and before any other place."""
+    it has enough. It leaves them with an enemy too near, after a hit, and before any other place."""
     field, before = Field(), min(goal for goal in armored.CLEAR if isinstance(goal, int))
     near, far = (Actor(5, 62, 3, (0.0, 3.0 * (armored.MUCH_NEARER + more), 0.0), 0, 1.0) for more in (-0.1, 0.1))
     field.lay(20, (3.0, 0.0, 0.0), sort=armored.EQUIPMENT_KIND)
@@ -62,8 +62,8 @@ def armored_stocks_up():
 
 @check
 def armored_grenade_given_up():
-    """A straight walk to a grenade behind a rim is given up once it comes no nearer, and the grenade is left there. One that
-    comes nearer goes on, and so does one that a fight on the way has held up."""
+    """The unit gives up a straight walk to a grenade after more than 90 ticks without gaining 0.25.
+    A gap of more than LOOK_EVERY ticks between checks restarts the count."""
     field = Field()
     for name, steps, given_up in (
             ("behind a rim", ((100, 0.0), (130, 0.5), (160, 0.6), (190, 0.6), (222, 0.6)), 222),
@@ -91,10 +91,10 @@ def armored_missing():
 @check
 def armored_fight():
     """Check how the driver recognizes an armored squad and changes how it fights.
-    Repeated blows that do no damage at close range mark the squad as armored.
-    The unit ignores that enemy when out of ammunition. With ammunition it fires at the usual
-    range and backs away farther. On the way to a volume it can run past, with a pause between runs.
-    A third squad member or enough damage to a member clears the mark because the blows may have missed."""
+    Repeated close blows that do little damage can mark a small squad as armored.
+    The unit ignores that enemy when out of ammunition. With ammunition it backs away farther
+    if that enemy is nearest. On the way to a volume it can run past, with a pause between runs.
+    A third member or enough damage clears the mark unless the squad is known to be armored at this goal."""
     f = Fight()
     d, table, n = f.unit, f.table, armored.BLOWS + 1
     d.fight(0.0, 3000, (-0.5, 0.0, 0.0), HERE)      # (from too far off to count)
@@ -111,7 +111,7 @@ def armored_fight():
     d.s["rounds"] = (0, 0)
     f.go(3090 + armored.BLOWS_KEPT)
     assert f.seen[-1] == [6] and d.s["armored"] == {62}, "forgotten"
-    # On the way to volume 9001 the unit runs past the enemy, and again only after RUN_PAUSE.
+    # On the way to volume 9001 the unit runs past the enemy, with at least RUN_TICKS + RUN_PAUSE ticks between starts.
     d.s["goal"], n, d.calls[:] = 2, len(f.seen), []
     got = f.go(6000, 6010, 6000 + armored.RUN_TICKS + armored.RUN_PAUSE)
     assert got == [False, True, False] and d.calls == ["run", "run"] and len(f.seen) == n + 1 and table[9001] == (62,), (got, d.calls)
@@ -147,7 +147,7 @@ def armored_is_no_creature():
 @check
 def armored_passed():
     """Check that a unit with ammunition runs past an armored enemy on its way to a volume
-    once no other enemy is nearby. At the goals in the last hall of level 12, the driver
+    once no unarmored enemy is nearby. At the goals in the last hall of level 12, the driver
     recognizes the armored pair and keeps that designation even after they take damage."""
     f = Fight()
     d, goal = f.unit, min(armored.KNOWN)

@@ -4,8 +4,8 @@ How the program finds the player's copy, and what it says of one that is not who
 `ask_player.c`, `disc_copy.c`, `map_file.c` and the files `data_*.c` in `port/link/`, and on `disc_image.c` in
 `port/runtime/`; a player finds the steps in [Playing](../../docs/playing.md).
 
-The start files (`play.sh`, `play.cmd`, `halo2-port.exe`) set `HALO2_PORT_DRIVE_D` to a word in the place of a folder,
-and `first_start.c` finds the copy, before anything else of the program wants it:
+Where no setting names the copy, the start files (`play.sh`, `play.cmd`, `halo2-port.exe`) set `HALO2_PORT_DRIVE_D` to
+a word in the place of a folder, and `first_start.c` finds the copy, before anything else of the program wants it:
 
 | The setting | What happens |
 | --- | --- |

@@ -10,7 +10,7 @@ This script adapts test.py's build commands for ARM Linux. It compiles the C++ t
 to check that the game and the runtime agree on how to pass data and call functions.
 It compiles the C tests as host programs.
 The default target is 32-bit ARM. --arm64 keeps four-byte game addresses on 64-bit ARM.
-The tests run under an emulator unless the host runs the 32-bit programs directly.
+The 32-bit tests run directly on hosts identified as ARM and under an emulator elsewhere. --arm64 uses qemu-aarch64.
 
 LEFT_OUT lists the skipped families and the reasons. The script also skips individual runs of some families.
 See port/compat/not_x86/README.md for prerequisites.
@@ -55,7 +55,7 @@ def load(name, path):
 class ArmTools:
     """The commands of a PC's tests, turned to ARM: run stands in the place of test_tools.run.
     cc has the compiler's flags for the port's own C files, and link_words the linker's. start has the words in front of
-    a program: the emulator's command, or nothing where the host runs the 32-bit programs directly."""
+    a program: the emulator's command, or nothing for the 32-bit tests on an ARM host."""
 
     def __init__(self, arm64, out):
         x86 = load("x86_in_c_test", "port/compat/x86_in_c_test.py")
@@ -77,7 +77,7 @@ class ArmTools:
 
     def run(self, cmd, log, **more):
         cmd = [str(word) for word in cmd]
-        # (ahead of clang a PC's game object has port/compat/float_unit.py)
+        # (a PC game build can put port/compat/float_unit.py ahead of clang)
         at = next((i for i, word in enumerate(cmd[:4]) if word in ("clang", "clang++")), None)
         if at is None:
             return self.plain_run(cmd, log, **more)
@@ -108,8 +108,8 @@ class ArmTools:
 
     def link(self, cmd, log, more):
         """Link the ARM program, rename it with a .arm suffix and leave a link to the launcher at the path test.py runs.
-        A 64-bit program needs more objects. low_memory.o keeps its heap and stacks below 4 GB, for which it takes the
-        place of pthread_create. host_test.o passes on calls with a variable number of arguments. For gamepad_test,
+        A 64-bit program needs more objects. low_memory.o keeps the game's heap and stacks below 4 GB.
+        It wraps pthread_create. host_test.o passes on calls with a variable number of arguments. For gamepad_test,
         gamepad_test_host.c takes the place of stat64 and shows event files as devices."""
         program = os.path.abspath(cmd[cmd.index("-o") + 1])
         Path(program).unlink(missing_ok=True)       # (a link of an earlier run: the linker would write to the launcher)
@@ -134,8 +134,8 @@ class ArmTools:
     def renamed(self, obj):
         """Prepare an object for the ARM linker and return its path, making a copy only if needed.
         Replace @ with ~ so the linker cannot read part of an overloaded function's name as a version.
-        ARM64 game objects also need the constructor changes in GAME_COPY."""
-        text = subprocess.run([self.link_arm.tool("llvm-nm"), "-P", obj], capture_output=True, text=True).stdout
+        ARM64 game objects also need GAME_COPY to rename the constructor section and main."""
+        text = subprocess.run([self.link_arm.tool("llvm-nm"), "-P", obj], capture_output=True, text=True, check=True).stdout
         names = sorted({line.split()[0] for line in text.splitlines() if "@" in line.split()[0]})
         # (a game object's list of constructors has entries of 4 bytes, the C library's its own)
         flags = self.link_arm.GAME_COPY if self.arm64 and obj in self.game_objects else []
@@ -158,7 +158,7 @@ class ArmTools:
                 sys.exit(done.stderr)
 
     def console_runtime(self, level, log):
-        """Build and run the C runtime tests at the requested optimization level.
+        """Compile the test at the requested optimization level and the C runtime at -O1, then run the test.
         -O0 exercises casts at run time. -O2 lets the compiler combine vector moves.
         Return (checks passed, error message), with an empty message on success."""
         stem = str(self.out / ("msvc_runtime_test" + level))
@@ -172,9 +172,11 @@ class ArmTools:
             return 0, "does not build:\n" + done.stderr[-600:]
         done = subprocess.run([stem], capture_output=True, text=True, timeout=120)
         log.append(done.stdout + done.stderr)
-        last = re.search(r"(\d+) of (\d+) runtime checks pass", done.stdout)
-        if last and done.returncode == 0:
-            return int(last.group(1)), ""
+        totals = re.findall(r"^(\d+) of (\d+) runtime checks pass$", done.stdout, re.M)
+        if len(totals) == 1 and done.returncode == 0:
+            passed, count = map(int, totals[0])
+            if passed == count and count:
+                return count, ""
         return 0, "status %d\n%s" % (done.returncode, "\n".join(done.stdout.splitlines()[-6:]))
 
 
@@ -218,9 +220,9 @@ def main():
     chosen = [(name, test) for name, test in tests.FAMILIES
               if not args.families or Path(test).stem.removesuffix("_test") in args.families]
     levels = ["-O0", "-O2"] if not args.families or "msvc_runtime" in args.families else []
-    if not chosen and not levels:
-        ap.error("no such family; there are: msvc_runtime, " + ", ".join(
-            Path(test).stem.removesuffix("_test") for _, test in tests.FAMILIES))
+    unknown = set(args.families) - {"msvc_runtime"} - {Path(test).stem.removesuffix("_test") for _, test in chosen}
+    if unknown:
+        ap.error("unknown families: " + ", ".join(sorted(unknown)))
     if args.arm64:
         LEFT_OUT["linux/program_end_test.c"] = "a test in C has a main of its own, and so has low_memory.c"
     if not args.arm64 and not args.families:
@@ -231,6 +233,8 @@ def main():
         print("settings: left out the program that starts itself again, which a program in the emulator cannot")
         leave_out_second_starts()
 
+    if not levels and all(test in LEFT_OUT for _, test in chosen):
+        ap.error("no runnable family: " + ", ".join("%s (%s)" % (name, LEFT_OUT[test]) for name, test in chosen))
     arm = ArmTools(args.arm64, tools.OUT)
     tools.run = arm.run
     arm.common_objects(log)

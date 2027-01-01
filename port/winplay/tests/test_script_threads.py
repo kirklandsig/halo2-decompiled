@@ -48,7 +48,7 @@ def set_game_tick(link, mem, tick):
 
 def script_world(link, mem, base, waiting=True):
     """Populate mem with the script runtime of a simulated image loaded at base, using port/link.py's layout.
-    The scenario has two script bodies. The single thread runs script 7 at tick 900.
+    The scenario has bodies for scripts 0 and 1. At tick 900 the single thread reports script 7.
     With waiting=True it calls function 34 with short 3 and global 5. Otherwise it calls function 12
     with long 60 and sleeps until tick 960."""
     delta = base - image.IMAGE_BASE

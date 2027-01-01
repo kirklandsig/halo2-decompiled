@@ -29,6 +29,7 @@ ATTR_RE = re.compile(r"__declspec\s*\([^()]*(?:\([^()]*\)[^()]*)*\)|__attribute_
 # A function's name at the end of the text before its '(': with or without scopes, an operator or a destructor too.
 FUNC_NAME_RE = re.compile(r"((?:~?[A-Za-z_]\w*(?:<[^<>]*>)?\s*::\s*)*"
                           r"(?:operator\s*(?:\(\s*\)|[^\s\w(][^\s(]*|[A-Za-z_][\w\s\*&]*?)|~?[A-Za-z_]\w*))\s*$")
+FUNCTION_POINTER_RE = re.compile(r"\(\s*(?:\*\s*(?:(?:const|volatile)\s+)*)+(\w+)\s*(?:\[[^\]]*\]\s*)*\)(?=\s*\()")
 DECLARATOR_NAME_RE = re.compile(r"(\w+)\s*(?:\[[^\]]*\]\s*)*$")
 TYPE_HEAD_RE = re.compile(r"^(?:typedef\s+)?(?:struct|class|union|enum)\b")
 NON_TYPE_WORDS = {"extern", "static", "inline", "__inline", "__forceinline", "typedef",
@@ -103,10 +104,10 @@ def collapse_braces(s):
 
 
 # One definition. kind is "function" or "variable". linkage is one of
-#   "internal"  static, or a const global without extern or volatile
-#               If the declarator contains '*', only qualifiers after its last '*' count.
+#   "internal"  a static variable, a static function without '::' or a const global without extern or volatile
+#               If the declarator contains '*', check const and volatile only after its last '*'.
 #               Otherwise the scanner checks the shared type and the declarator together.
-#   "weak"      an inline function
+#   "weak"      an inline function unless already counted as internal
 #   "header"    external, but written in a header; a function with a scope in its name stays "external"
 #   "external"  every other
 # The last field is a function's qualified name, or a variable's type and declarator, such as "int *pointer".
@@ -120,7 +121,7 @@ def scanner_hash():
     return hashlib.sha1(Path(__file__).read_bytes()).hexdigest()
 
 
-# Branch values stored in the source index. None means the condition is unknown.
+# Branch values stored in the source index. The stack uses None for unknown conditions.
 GAME_BUILD_ONLY = 1
 MATCHING_BUILD_ONLY = 0
 NEVER_BUILT = "never"
@@ -166,7 +167,7 @@ class SourceIndex:
                 self.kept_files += 1
             else:
                 one = SourceIndex()
-                # (as read_text gives it: undecodable bytes replaced, one form of line end)
+                # Use the same line endings and replacement characters as read_text(errors="replace").
                 one.scan_file(rel, io.TextIOWrapper(io.BytesIO(data), errors="replace").read())
                 now[rel] = [digest, one.facts(rel)]
             self.add_facts(rel, now[rel][1])
@@ -220,7 +221,7 @@ class SourceIndex:
             return {}
 
     def facts(self, rel):
-        """What this index has, in lists that JSON keeps. The index must cover only the one file rel.
+        """The index's lists and tuples become arrays in JSON. The index must cover only the one file rel.
         add_facts puts the facts into another index."""
         return {"defs": [[k, [list(d[1:]) for d in v]] for k, v in self.defs.items()],
                 "decls": [[k, [x[1:] for x in v]] for k, v in self.decls.items()],
@@ -278,9 +279,9 @@ class SourceIndex:
             self.cond_ranges[rel] = ranges
 
     def branch_at(self, rel, line):
-        """Return which build compiles a line: 1 for the game build alone (GAME_BUILD defined), 0 for the checker's build
-        alone (GAME_BUILD not defined), 'never' inside #if 0, or None if conditions found no such branch around it.
-        The innermost branch decides, but 'never' always wins."""
+        """Return the recorded branch around a line. 1 means the game build alone, 0 the checker's build alone.
+        'never' means a line inside #if 0. None means no recorded branch.
+        The innermost recorded branch decides, but 'never' always wins."""
         best = None
         for lo, hi, val in self.cond_ranges.get(rel, ()):
             if lo <= line <= hi:
@@ -369,7 +370,7 @@ class SourceIndex:
         self.conditions(rel, raw)
         text = strip_source(raw)
         is_header = rel.endswith(".h")
-        # A namespace or extern "C" block is transparent. Its declarations still count as top-level.
+        # In an unnamed or single-name namespace or an extern "C" block, declarations still count as top-level.
         stack = []
         start = 0         # start of the current top-level item
         pending = None    # function name and prefix, line of the definition and offset of its opening brace
@@ -418,7 +419,7 @@ class SourceIndex:
 
     @staticmethod
     def function_head(hs):
-        """Return the qualified function name and the text before it, or None for another kind of body."""
+        """After stripping attributes, return the qualified name and its prefix, or None for an unrecognized head."""
         h = ATTR_RE.sub(" ", hs)
         if TYPE_HEAD_RE.match(h) or h.startswith("template") or h.startswith("typedef"):
             return None
@@ -454,7 +455,7 @@ class SourceIndex:
         if ident != qual:
             self.defs[ident].append(d)
         self.note_decl(rel, line, ident, "function")
-        # the nearest @retail mark before this definition's opening brace, unless a definition before this one has it
+        # Outside headers, take the nearest unused @retail mark before the brace. Keep the first address per name.
         k = bisect.bisect_right([p for p, _ in retail_marks], brace) - 1
         if k >= 0 and not is_header:
             self.retail.setdefault(qual, retail_marks[k][1])
@@ -494,16 +495,11 @@ class SourceIndex:
         """Record a function declaration or the variables that share a type in a comma-separated list."""
         parts = split_top(s)
         first = parts[0]
-        # a function declaration: the first declarator's name is followed by '('
+        # A '(' before any '=' can introduce a function declaration or a function pointer.
         i = top_paren(first)
         eq = first.find("=")
-        if i >= 0 and (eq < 0 or i < eq):
+        if i >= 0 and (eq < 0 or i < eq) and not FUNCTION_POINTER_RE.match(first, i):
             before = first[:i]
-            if re.search(r"\(\s*\*", first[i:i + 4]):   # a pointer to a function: a variable
-                m = re.search(r"\(\s*\*\s*(\w+)", first[i:])
-                if m:
-                    self.variable(rel, line, m.group(1), first, is_header, extern, first)
-                return
             m = FUNC_NAME_RE.search(before)
             if m:
                 ident = re.sub(r"\s+", "", m.group(1)).split("::")[-1]
@@ -512,22 +508,23 @@ class SourceIndex:
         decls = [part.partition("=")[0] for part in parts]
         if spec is None:
             head = decls[0].strip()
-            m = DECLARATOR_NAME_RE.search(head)
+            m = FUNCTION_POINTER_RE.search(head) or DECLARATOR_NAME_RE.search(head)
             if not m:
                 return
-            spec = head[:m.start()].rstrip(" *&")
+            spec = re.sub(r"(?:[*&]\s*(?:(?:const|volatile)\s*)*)+$", "", head[:m.start()]).rstrip()
             decls[0] = head[len(spec):]
         words = words_of(spec)
         if not words - NON_TYPE_WORDS:
             return     # no type: not a declaration this scanner understands
         for decl, part in zip(decls, parts):
             dtext = decl.strip()
-            m = DECLARATOR_NAME_RE.search(dtext)
+            pointer = FUNCTION_POINTER_RE.search(dtext)
+            m = pointer or DECLARATOR_NAME_RE.search(dtext)
             if not m or m.group(1) in ("const", "volatile"):
                 continue
             name = m.group(1)
             self.variable(rel, line, name, spec, is_header, extern or "extern" in words,
-                          spec + " " + dtext, words, dtext, init="=" in part)
+                          spec + " " + dtext, words, pointer[0] if pointer else dtext, init="=" in part)
 
     def variable(self, rel, line, name, spec, is_header, extern, typetext, words=None, decl="",
                  init=False):

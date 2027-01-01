@@ -349,6 +349,10 @@ CASES = [
       "not checked:Two copies on one folder were not tried"],
      ["drives", "replaced", "files", "room", "lock"]),
     ("a folder for the saves two folders deep, neither of them made yet", {"HALO2_PORT_ROOT": "@FOLDER@\\not there\\saves"}, [], ["left"]),
+    ("the same with two separators in a row and one at the end", {"HALO2_PORT_ROOT": "@FOLDER@\\not there\\\\saves\\"}, [], ["left"]),
+    ("no second thread for the other copy, and no folder for the saves yet", {
+        "HALO2_PORT_ROOT": "@FOLDER@\\not there\\saves", "PORT_PC_CHECK_PC": "no-thread"},
+     ["not checked:Two copies on one folder were not tried: a second thread"], ["lock", "left"]),
     ("a missing relative folder for the saves", {"layout": "player", "HALO2_PORT_ROOT": "abc"}, [], ["left"]),
     ("another copy that comes too late to be seen", {"PORT_PC_CHECK_PC": "slow-holder"},
      ["not checked:Whether two copies on one folder take turns was not seen"], ["lock"]),

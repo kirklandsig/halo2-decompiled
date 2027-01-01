@@ -21,7 +21,7 @@ FILE *port_windows_c_library_stdout(void) { return stdout; }
 
 #define CHECK(condition) do { if (!(condition)) return __LINE__; } while (0)
 
-/* On the first poll the child is running. Its last bytes arrive with its exit status.
+/* On the first poll the child is running. Unless stuck, its last bytes arrive with its exit status.
    Supply them one at a time so a full buffer still has to drain the pipe. */
 static const char *pending;
 static int polls, elapsed_ms, stuck;

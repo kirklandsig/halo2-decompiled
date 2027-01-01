@@ -460,7 +460,6 @@ static HANDLE test_unplug(HANDLE pad)
 	return pad;
 }
 
-/* the taps */
 static void test_taps(HANDLE pad)
 {
 	wait_until(5.2);
@@ -590,9 +589,8 @@ static void test_delayed_group(HANDLE pad)
 	TEST_CHECK("XInputGetState", "then X goes up", nothing_down(pad));
 }
 
-/* Checks that a script's gamepad plays on while another program is in front of the game's window. The window then says that
-   the player is away from every port but its own (window_player.c). 13 has the bits of ports 0, 2 and 3, and 0 says that the
-   player is back. Nobody is away from a script's gamepad, so it keeps its held button and its unread tap. */
+/* Checks a script's held button and unread tap after the window loses and regains focus. With the window alone on
+   port 1, window_player.c marks ports 0, 2 and 3 away (13), then none (0). The runtime leaves scripted ports out. */
 static void test_other_program_in_front(HANDLE pad)
 {
 	append_and_wait("+0 down a-button\n+0 tap b-button\n", 0.3);

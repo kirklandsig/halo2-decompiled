@@ -10,7 +10,7 @@ from winplay.player.common import LEVEL_GO_ON, LEVEL_SLEEP_UNTIL, LEVEL_VOLUME_T
 # to be true, and NOT negates its argument.
 LEVEL_BLOCK, LEVEL_ALL, LEVEL_NOT = 0, 5, 25
 LEVEL_BOOLEAN = 5               # the script type of a boolean constant
-GLOBAL_VALUE_OFFSET = 0x20ec    # first value in the script globals' data
+GLOBAL_VALUE_OFFSET = 0x20ec    # value of scenario global zero, after the engine slots
 GLOBAL_SLOT_SIZE = 8            # bytes between values
 SCRIPT_GLOBAL = "g_hs_global_values->0x44->0x%x:i32"
 
@@ -48,8 +48,7 @@ def is_structure_wait(chain, expr):
 
 
 def structure_wanted(expr):
-    """The index a wait compares the level's structure index with: the constant beside a call of a LEVEL_GO_ON function; or
-    None."""
+    """Return the low 16 bits of the first integer constant beside a LEVEL_GO_ON call, or None."""
     kind, _, args = parts(expr)
     if kind != "call":
         return None

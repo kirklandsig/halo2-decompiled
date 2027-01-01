@@ -28,7 +28,7 @@ def build():
                                                     more=("-DPORT_TEST_CORNERS",))
     if error:
         sys.exit("".join(line for line in log if "error:" in line) + error)
-    # The test includes the backend so it can switch methods between two passes.
+    # The test includes the backend so it can switch methods between draws in one pass.
     objects = sorted(o for o in (OUT / "obj").glob("*.o") if o.name != "graphics_graphics_vulkan.o")
     subprocess.run([*card_tests.LAYER_CC, "-I", OUT / "platform", GRAPHICS / "host/corners_test.c", *objects,
                     "-Wl,--wrap=port_shader_end,--wrap=port_spirv_head,--wrap=port_declare_corners",
@@ -67,6 +67,8 @@ def run(program, mode, *args, watch=None, **settings):
     output = result["output"]
     if "PORT_LAYER_WRONG" in settings:
         if not card_tests.LAYER_MESSAGE.search(output):
+            if result["status"] not in (0, card_tests.LAYER_NO_CARD):
+                sys.exit(f"Validation probe exited with {result['status']} without a layer report")
             print("NOT RUN: no layer here that reports a wrong call")
             sys.exit(graphics_tests.NOT_RUN)
         print("PASS the validation layer detected the invalid call")

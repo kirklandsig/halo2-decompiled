@@ -388,7 +388,7 @@ static inline __attribute__((always_inline)) int port_cube_near(float const p[4]
 	int i;
 	far = _mm_add_ps(_mm_add_ps(_mm_and_ps(p0, absolute_value_mask), _mm_mul_ps(size1, _mm_set1_ps(box->far_x))),
 		_mm_mul_ps(size2, _mm_set1_ps(box->far_y)));
-	/* each part's least size over w, less what rounding can take */
+	/* a lower bound on each part's size over w, less a rounding margin */
 	part = _mm_sub_ps(_mm_max_ps(low, _mm_sub_ps(_mm_setzero_ps(), high)), _mm_mul_ps(far, _mm_set1_ps(2e-6f)));
 	_mm_store_ps(minimum_magnitudes, part);
 	least = port_most(port_most(minimum_magnitudes[0], minimum_magnitudes[1]), minimum_magnitudes[2]);
@@ -470,7 +470,7 @@ static inline __attribute__((always_inline)) int port_flat_near(float const p[4]
 /* Return a mask of stages that can use level 0 throughout the box,
    inclusive of its edges. Either the level makes no difference
    (any_level) or the bound rules out minification. Flat stages use
-   bit stage and cube maps use bit stage + PORT_LOD_NEAR_CUBES.
+   bit stage and direct cube reads use bit stage + PORT_LOD_NEAR_CUBES.
    A clear bit leaves the decision to the per-pixel calculation.
 
    How the changes are bounded: a texture coordinate is P/Q, where Q is

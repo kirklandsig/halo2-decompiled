@@ -4,7 +4,7 @@
    Included by graphics_program_code.c, as vertex_code_x86.h is for 32-bit x86.
 
    The code is straight-line code for one group of four vertices, run for each group of the block in turn. The
-   program is first put into a list of values, each made once (a register's part is a name for a value, so moves,
+   program is first put into a list with one entry per value (a register's part names a value, so moves,
    swizzles and repeated operands cost nothing, and a value nothing reads is not made). The host has 32 vector registers:
    30 hold values, the one needed furthest ahead giving up its place first. The code writes back the output parts
    a vertex's result can read, including back colors even when two-sided lighting is off.
@@ -13,8 +13,8 @@
    single-precision operations. It can swap the operands of a product to multiply by one lane of a constant.
    It uses fdiv and fsqrt, with no estimates or fused multiply-add. It compares and selects for minimum and maximum.
 
-   The loops give 0 for 0 times a NaN or infinity and keep x86's NaN bits. The loops must run the block
-   again when the generated arithmetic may give a different result. Each product or sum used outside a chain
+   The loops give 0 for 0 times a NaN or infinity and keep x86's NaN bits. If the generated code sets the
+   invalid-operation flag, the caller uses the loops' results. Each product or sum used outside a chain
    of products, sums and negations goes into one of two running maxima. A NaN stays in the maximum.
    A signaling comparison of each maximum at the end sets the processor's invalid-operation flag for a NaN.
    port_row_code_run checks that flag, as on x86.
@@ -103,7 +103,7 @@ static int port_value_operands(struct port_value const *v, int operands[4])
 }
 
 /* Returns the number of the value that op makes from a, b, c, d and imm. An equal value already in the list
-   is used again, so each is made once. If the list is full, sets refused and returns 0.
+   is used again. Only a new value needs room. If it will not fit, sets refused and returns 0.
    port_v0, port_v1 and port_v2 do the same for operations on no, one and two values. */
 static int port_value_make(int op, int a, int b, int c, int d, int imm)
 {
@@ -322,8 +322,8 @@ static void port_step_scalar(struct port_row_step const *step, int const c[4], i
 		scalar[i] = value;
 }
 
-/* Records the step's writes in the same order as the loops.
-   For each part, the scalar write follows the vector write. Output writes come last.
+/* Records the step's writes to each part in the same order as the loops.
+   The scalar write follows the vector write. Explicit output writes come last.
    Temporary 12 shares its rows with output 0, so an explicit write to output 0 wins for that part. */
 static void port_step_writes(struct port_state *s, struct port_row_step const *step, int const vector[4],
 	int const scalar[4])
@@ -389,7 +389,7 @@ static inline void port_value_store_row(struct port_state const *s, int row)
    Take all four parts of the whole outputs in register order, then fog and point size.
    This order determines the order of stores for outputs that share a value.
    The ARM64 writer selects rows by value availability, including initial values.
-   The x86 writer checks the position and the outputs that the program writes for NaNs. */
+   The x86 NaN check covers position except in REST and other written results except in PLACE. */
 static void port_values_stores(struct port_state const *s)
 {
 	static unsigned char const whole[] = { 0, 3, 4, PORT_OUTPUT_BACK_COLOR, PORT_OUTPUT_BACK_SPECULAR, 9, 10, 11, 12 };
@@ -519,7 +519,7 @@ static void port_a64_bases(void)
 	port_a64_address(PORT_A64_NOTHING, port_row_code_nothing);
 }
 
-/* a scalar operation that calls the C library: the group's scratch rows hold C's parts, and take the
+/* a scalar operation that may call the C library: the group's scratch rows hold C's parts, and take the
    result's, each lane by port_program_scalar, as the loops have it */
 static void port_row_code_library(float *group, unsigned op)
 {
@@ -860,7 +860,7 @@ static int port_row_code_write(unsigned char *at, size_t room, int count, unsign
 	loop = p->at;
 	for (k = 0; k < p->count && !p->refused; k++)
 	{
-		/* Only inputs are loaded. Each result can go straight to
+		/* No output row is read. Each result can go straight to
 		   its row as soon as its value is made. */
 		if (p->v[k].live && !port_value_again(&p->v[k]))
 			port_value_emit(k);

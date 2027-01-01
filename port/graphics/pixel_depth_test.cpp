@@ -5,11 +5,13 @@
 
 extern "C" int __cdecl snprintf(char *to, size_t size, char const *format, ...);
 static char diagnostic[128];
-#define printf(...) snprintf(diagnostic, sizeof(diagnostic), __VA_ARGS__)
+static int reports;
+#define printf(...) (++reports, snprintf(diagnostic, sizeof(diagnostic), __VA_ARGS__))
 #include "pixel_test_depth.h"
 #undef printf
 
 static unsigned waits, reads, missing;
+static bool first_matches;
 extern "C" void __cdecl port_calls_finish(void) { waits++; }
 
 /* Leave zeroes in the buffer so several samples disagree. A short read must report none of them.
@@ -20,6 +22,8 @@ extern "C" unsigned __cdecl port_backend_read_depth_buffer(unsigned char *words,
 {
 	reads++;
 	memset(words, 0, room);
+	if (first_matches)
+		((DWORD *)words)[10 * g_width + 10] = CLEARED_DEPTH;
 	return room - missing;
 }
 
@@ -39,11 +43,16 @@ int main()
 {
 	missing = sizeof(DWORD);
 	TEST_CHECK("depth", "a short read stops before comparing samples",
-		!depth_samples_match() && waits == 1 && reads == 1 && !diagnostic[0]);
+		!depth_samples_match() && waits == 1 && reads == 1 && !reports);
 	missing = 0;
 	TEST_CHECK("depth", "only the first mismatched sample is reported",
-		!depth_samples_match() && waits == 2 && reads == 2 &&
+		!depth_samples_match() && waits == 2 && reads == 2 && reports == 1 &&
 		!strcmp(diagnostic, "depth word at 10 10: 00000000, not ffffff00\n"));
+	first_matches = true;
+	reports = 0;
+	TEST_CHECK("depth", "a matching first sample leaves the second sample to check",
+		!depth_samples_match() && waits == 3 && reads == 3 && reports == 1 &&
+		!strcmp(diagnostic, "depth word at 30 30: 00000000, not 00177000\n"));
 
 	static DWORD pixels[g_width * g_height];
 	g_read = (unsigned char *)pixels;

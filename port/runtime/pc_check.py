@@ -13,7 +13,7 @@ has this one's files in it already): the check then looks at the game's program
 beside it too. The player starts check-pc.exe with a double
 click, or drags the folder that holds the game's maps folder onto it, and
 sends pc-check.txt, which it writes beside itself if possible. Otherwise
-it tries the temporary folder.
+it tries the folder named by TEMP if set.
 
 pc_check_test.py is its test. The build needs clang, the LLVM tools and
 32-bit Windows DLLs (Wine's by default). Running the test also needs Wine
@@ -174,9 +174,8 @@ class Builder:
         return self.out / name
 
 
-# a double click that makes the file to send (windows/report.c). Its window
-# stays open; the start with the folder's own name in quotes holds for every
-# folder a batch file can name
+# A double click runs the report in windows/report.c. Quote the script's
+# folder so spaces in the path work. Pause for a key on success or failure.
 MAKE_REPORT, REPORT_WHOLE = "make-report.cmd", "report.txt"
 MAKE_REPORT_TEXT = """@echo off
 rem Makes report.txt, the one file to send when you ask for help.

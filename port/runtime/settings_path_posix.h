@@ -1,5 +1,5 @@
-/* Expand a leading ~ or ~/ in settings.txt. If the home folder
-   is unavailable, keep the spelling as given. */
+/* Expand a leading ~ or ~/ using port_home_path and its fallbacks.
+   Keep the spelling as given if the path does not fit. */
 static void port_path_put(struct port_text *text, const char *value)
 {
 	if (value[0] == '~' && (value[1] == '/' || !value[1]))

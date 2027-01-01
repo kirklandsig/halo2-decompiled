@@ -14,9 +14,8 @@ from test_reference import PLUG_IN
 from test_runs import FRAMES_PER_MS, FRAMES_PER_SECOND, OUTPUT_RESERVE_US, hold_up_problems
 from test_speakers import SERVER_SILENT
 
-# Every call into a host's library is made on the outputs' own thread, and the game waits for it only so long:
-# HOST_PATIENCE_MS for the question and the open together, HOST_GRACE_MS and the sound still to play for the close. A busy
-# machine may add HOST_LATE_MS.
+# Calls into the host library run on the output thread. Allow HOST_PATIENCE_MS for the question and the open together.
+# With a host, allow HOST_GRACE_MS and the sound still to play for the close. A busy machine may add HOST_LATE_MS.
 HOST_PATIENCE_MS = 5000
 HOST_GRACE_MS = 3000
 HOST_LATE_MS = 3000
@@ -88,7 +87,7 @@ class Steps:
         """Record a problem if playback starts before FIRST or fails to end at PAST_LAST - 1.
         If WHOLE is true, also require consecutive frame numbers from the first frame taken to the last.
         """
-        if self.numbers[-1:] != [past_last - 1] or self.numbers[0] < first or whole and set(self.steps) != {1}:
+        if self.numbers[-1:] != [past_last - 1] or self.numbers[0] < first or whole and any(step != 1 for step in self.steps):
             self.problems.append(f"{len(self.numbers)} frames, from {self.numbers[:1]} to {self.numbers[-1:]} of {past_last}, "
                                  f"steps {sorted(set(self.steps))[:4]}")
 
@@ -107,7 +106,7 @@ def last_sound_hangs(s):
 
 def opens_late(s):
     """Check that playback resumes in stereo after the host opens late.
-    The host reports six speakers before it stalls. The game chooses stereo when its wait ends
+    The host reports six speakers before it stalls. The port chooses stereo when its wait ends
     and keeps that choice when the host responds.
     """
     s.expect("said", s.said, [UNANSWERED_YET, found_line(s.kind)])
@@ -242,12 +241,13 @@ def asleep(s):
             f"{s.closes[0]} ms), all {len(s.numbers)} frames")
 
 
-def wall_clock_set_back(s):
+def wall_clock_ahead(s):
+    """Check that a fixed wall-clock offset leaves playback on time."""
     s.expect("said", s.said, [])
     s.expect("frames taken", len(s.numbers), s.wrote[0][1])
     s.expect("frames dropped", s.dropped, 0)
     s.problems += hold_up_problems(s.run.spells(s.kind))
-    return f"the wall clock set back 20 s in the middle: all {len(s.numbers)} frames on time"
+    return f"wall clock readings 20 s ahead throughout: all {len(s.numbers)} frames on time"
 
 
 def judged(judge, run, kind):
@@ -287,7 +287,7 @@ def failing_host_runs(kind):
         case(takes_no_write, "open", "write:4500", "close", FAIL_AFTER="all"),
         case(asleep, f"nap:{NAP_MS}", "open", "write:1000", f"nap:{NAP_MS}", "close",
              STALL=f"open:{4 * NAP_MS},drain:{4 * NAP_MS}"),
-        case(wall_clock_set_back, "wall:20", "open", "write:1000", "close")]
+        case(wall_clock_ahead, "wall:20", "open", "write:1000", "close")]
 
 
 def late_card_run(settings):
@@ -312,10 +312,9 @@ def silent_server_run():
 
 
 # A device that goes away (a headset pulled out) or is not there at the start, for LOST_MS while numbered frames come every
-# 20 ms. The output asks for one every second, so one plays again about a second after it can. The frames taken are in
-# order, with one gap. The gap holds what came meanwhile, without the newest frames, which the queue kept. For a device
-# that only stopped it also holds the output's patience of two seconds (STUCK_PATIENCE_MS). LOST_SLACK_MS is a busy
-# machine's.
+# 20 ms. Allow a second for the next try and LOST_SLACK_MS for a busy machine. Expect one gap in the frames taken.
+# The queue can save the newest frames. For a device that only stopped, allow up to STUCK_PATIENCE_MS more and
+# set no minimum gap.
 RUN_FRAMES = 7 * FRAMES_PER_SECOND
 LOST_DEVICE_ARGS = ("passes", RUN_FRAMES, "20")
 LOST_MS = 1500
@@ -327,8 +326,8 @@ LOST_HOW = {"write": "the next write refused", "stuck": "nothing given back, the
 FROM_THE_START = ("absent", "taken", "halfway")
 LOST_BY = {"windows": ("write", "stuck", "absent", "taken", "halfway"), "alsa": ("write", "shape", "absent"),
            "pulse": ("write", "absent")}
-# A Windows PC's timer ticks every 15.6 ms unless a program asks for finer ticks, and a sleep lasts to the end of a tick. The
-# output looks for a stuck device's blocks between sleeps of 1 ms: a patience counted in sleeps would last 31 s, not 2.
+# Simulate a coarse Windows timer by rounding sleeps up to whole ticks of 15.625 ms. The output looks for a stuck
+# device's blocks between sleeps of 1 ms. Counting 2,000 sleeps would let it wait over 31 s.
 COARSE_TICK_US = "15625"
 
 
@@ -380,7 +379,7 @@ def lost_settings(kind, how):
     writes = 0 if how in FROM_THE_START else WRITES_BEFORE_FAILURE
     settings = {"SOUND_STAND_IN_LOSE": f"{writes}:{LOST_MS}:{how}",
                 "SOUND_STAND_IN_APPEND": "1"}
-    # The Linux libraries are loaded again at each look, and keep the time here.
+    # The Linux stand-ins keep the deadline here so it survives a library reload.
     # saved_deadline_text in outputs_test_host.h accepts only a field exactly 20 characters long.
     if kind != "windows":
         settings["SOUND_STAND_IN_LOST"] = "0" * 20

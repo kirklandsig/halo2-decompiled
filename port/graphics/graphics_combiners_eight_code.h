@@ -225,8 +225,8 @@ static int port_mix_write_arithmetic(struct port_mix *m, struct port_mix_step co
 			o->held = -1;
 		}
 	}
-	/* (four lanes: the first operand is moved there before the other
-	   is read) */
+	/* In four lanes keep the copy of the first operand, if needed,
+	   from overwriting the second before it is read. */
 	if (m->twice && before >= 0 && before != first)
 		keep |= 1u << before;
 	into = port_mix_register(m, keep);

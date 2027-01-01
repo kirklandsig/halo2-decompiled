@@ -33,7 +33,8 @@ CLEARED = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SDL_VIDEODRIVER", "S
 # the watch on the program's addresses (window_room.c)
 # with a made-up game: a program a case, each with its setting
 TEST_ROOM = "window_test_room.c"
-ROOM_CASES = (("off", "0"), ("bad", "x"), ("campaign", ""), ("stuck", ""), ("shared", ""), ("shared-end", ""),
+ROOM_CASES = (("off", "0"), ("bad", "x"), ("missing-fits", ",48"), ("missing-held", "48,"),
+              ("campaign", ""), ("stuck", ""), ("shared", ""), ("shared-end", ""),
               ("menu", ""), ("refused", ""), ("driver", ""), ("driver-room", ""), ("driver-gone", ""), ("sleep", ""),
               # the player's close: in a solo campaign level it normally waits for the save
               ("close", ""), ("close-again", ""), ("close-menu", ""), ("close-stuck", ""), ("close-now", ""),
@@ -342,7 +343,7 @@ def environment(mode, extra):
 # HALO2_PORT_WINDOW_STATE_FILE names (window.c, port_window_state_write;
 # demo_run.py reads it while the run goes)
 STATE_SETTING = "HALO2_PORT_WINDOW_STATE_FILE"
-NO_WINDOW_RE = re.compile(r"^port window: no window \((.*)\); the run goes on without one$")
+NO_WINDOW_RE = re.compile(r"^port window: no window \((.*)\)$")
 
 
 def state_said(path, lines, kind):

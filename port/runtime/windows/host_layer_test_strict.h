@@ -203,10 +203,10 @@ static void test_strict_text_window(void)
 	port_strict_selecting = 1;
 	held = say_seconds();
 	printf("NOTE port_host_console_say: %.2f s with a selection in the window\n", held);
-	/* (the call gives its writer 500 sleeps of 1 ms and then returns; the
+	/* (the call gives its writer half a second and then returns; the
 	   write itself would wait a minute for the player) */
 	TEST_CHECK("port_host_console_say", "does not wait for a player who has a selection there",
-		held >= 0.4 && port_strict_lines == before + 1);
+		held >= 0.4 && held < 2 && port_strict_lines == before + 1);
 	port_strict_selecting = 0;
 	TEST_CHECK("port_host_console_say", "and the line comes when the selection is gone",
 		count_becomes(&port_strict_lines, before + 2, A_MINUTE));
@@ -403,7 +403,7 @@ static void test_synced_files(const char *root)
 #define LETTER_OF_TWO_BYTES "\x94\x5c"
 
 /* Check that a letter whose second byte has the backslash's number stays whole, as in the code pages of older Japanese and
-   Chinese Windows: at the end of a folder's name, where separators are taken off, and in front of a name.
+   Chinese Windows. Try it at the end of a folder's name and before the extension of a file in it.
    The letter here is 94 5C. The stand-in says that the program is a.exe in the folder C:\(that letter). */
 static void test_letters_of_two_bytes(const char *root)
 {

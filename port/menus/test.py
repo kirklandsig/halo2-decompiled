@@ -45,7 +45,7 @@ def run_check(name):
         outcome, why = "skipped", str(e)
     except AssertionError as e:
         outcome, why = "FAILED", str(e) or traceback.format_exc()
-    except Exception:           # (a check that breaks is one check failed, not the end of the others)
+    except (Exception, SystemExit):           # (a check that breaks is one check failed, not the end of the others)
         outcome, why = "FAILED", traceback.format_exc()
     print("%-7s %s%s" % (outcome, name, ": " + why if why else ""), flush=True)
     sys.exit(OUTCOMES.index(outcome))
@@ -55,6 +55,8 @@ def side_by_side(names, most):
     """Run the checks, MOST at a time, and return their outcomes. Each has a process of its own: what one changes of the
     runner or the environment never reaches another. This process forks them all, so give it no second thread: a lock
     that such a thread holds at the fork, the output's while it prints, would stay shut in the new process for good."""
+    if len(set(names)) != len(names):
+        raise ValueError("duplicate menu check name")
     fork, waiting, going, outcomes = multiprocessing.get_context("fork"), list(names), [], []
     while waiting or going:
         while waiting and len(going) < most:

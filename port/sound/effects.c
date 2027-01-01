@@ -114,9 +114,9 @@ void WINAPI IDirectSound_SetEffectData(LPDIRECTSOUND sound, DWORD effect, DWORD 
 /* Saves the description of an effect. If the effect controls a room or
    distorts the radio, that changes immediately. sound_driver_set_reverb
    builds type 12 and its reverb values on the stack.
-   sound_driver_apply_effect_blocks sends the radio's distortion, once a
-   frame while such a line plays. DESC has to be a whole description for
-   either: all of it is saved. */
+   sound_driver_apply_effect_blocks sends the radio's distortion for
+   a whole effect block that selects it and is not skipped.
+   DESC has to be a whole description for either. All of it is saved. */
 ENTRY(XAudioSetEffectData, 12);
 void WINAPI XAudioSetEffectData(DWORD effect, LPCDSFX_HIGH_LEVEL_EFFECT_DESCRIPTION desc, void *reserved)
 {

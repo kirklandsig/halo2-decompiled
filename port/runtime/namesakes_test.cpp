@@ -10,14 +10,14 @@
    Start at main for the behavior tests. Its last test, test_owners,
    checks the addresses of the functions listed in g_calls.
 
-   Each name gets two checks:
+   Each name gets two kinds of checks:
    - where the call lands: the address the game's declaration resolves to
      is inside the program's own image and is not an import stub (a jump
      through an import pointer, FF 25, which is what a Windows link makes
      for a name it takes from a system library, and a Linux link for one
      from a shared library);
    - what it does: the console's behavior where Windows's namesake behaves
-     otherwise: console paths land under HALO2_PORT_ROOT (Windows would
+     otherwise. In this test y: maps under HALO2_PORT_ROOT (Windows would
      open a real drive), CloseHandle closes a search (Windows's needs
      FindClose), the tick count starts at the first GetTickCount call and the
      counter runs at 1 GHz (Windows's count from the machine's start, at
@@ -312,7 +312,7 @@ static void test_missing()
 		GetLastError() == ERROR_PATH_NOT_FOUND);
 }
 
-/* files: console paths land under HALO2_PORT_ROOT, never on a host drive */
+/* The test uses the default folder for y: under HALO2_PORT_ROOT. */
 static void test_files()
 {
 	const DWORD invalid_attributes = 0xffffffff;

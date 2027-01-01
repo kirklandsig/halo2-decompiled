@@ -209,8 +209,8 @@ static uint32_t port_shader_fetch(struct port_fragment *f, struct port_shader_re
    Each channel's value is its byte k divided by the channel's divisor.
    The software tables (port_over_255 and the others) hold this quotient
    in single precision. The shader multiplies k by the two parts of the
-   reciprocal and adds the products. The first part has eight bits, so
-   its product with k is exact and the sum rounds once.
+   reciprocal and adds the products. The first part has at most seven
+   significant bits, so its product with k is exact and the sum rounds once.
 
    The result matches the division bit for bit for every k from zero to
    the divisor. host/fraction_test.c checks all four divisors. Runs of
@@ -343,8 +343,8 @@ struct port_shader_places
 };
 
 /* Emit both ways of finding each place's two remainders (port_shader_place_remainders).
-   When both base sizes are powers of two, every level can use the low bits. Otherwise the shader
-   divides. The labels name the two branches in that order and the block where they join. */
+   Use the low bits at every level if both base sizes are powers of two below 65536 or zero.
+   Otherwise the shader divides. The labels name those branches in order and the block where they join. */
 static void port_shader_remainders(struct port_spirv *s, uint32_t const labels[3], uint32_t powers,
 	struct port_shader_level_coords const *coords, uint32_t remainders[2][2][2])
 {
@@ -713,8 +713,8 @@ static uint32_t port_shader_level(struct port_fragment *f, DWORD stage, struct p
    Linear filtering weighs the eight surrounding texels in the software path's
    order: the four of each slice, then the two slices. Nearest filtering uses
    the first texel. Use the border color where any of the three coordinates
-   lands on the border. A volume is never a render target's own image, so there
-   is no image of bytes to convert. */
+   lands on the border. The exact path uses float images for volumes,
+   so there are no bytes to convert. */
 static uint32_t port_shader_volume_level(struct port_fragment *f, DWORD stage, struct port_shader_read read,
 	uint32_t u, uint32_t v, uint32_t w)
 {

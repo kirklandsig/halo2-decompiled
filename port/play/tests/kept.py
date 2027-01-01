@@ -143,7 +143,7 @@ def preferences_of_any_letter_case():
 
 @check
 def preferences_frozen():
-    """The first run with --freeze-preferences saves the current preferences. Each later run with the option
+    """The first run with --freeze-preferences that finds preferences saves them. Each later run with the option
     restores that copy before launch. The map copies stay.
     QUICK_LINK writes "y" to the live preferences file on each run. The saved copy stays "first"."""
     r = CacheRuns("cache-freeze")

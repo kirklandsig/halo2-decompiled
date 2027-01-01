@@ -34,7 +34,7 @@ put your value after the `=` and start the game again.
 - The file can hold up to 1 MiB. The game reads UTF-8 with or without a byte order mark and UTF-16
   with a mark in either byte order. Lines can end in LF, CRLF or CR. The last line needs no line ending.
 - A line that cannot be read, a name that is none of these and a value out of range give one line
-  each in the log, and the game's own value counts.
+  each in the log, 20 at most and then their number, and the game's own value counts.
 - For the start files and `demo.py`, see [which value counts](#how-a-setting-is-read).
 - An environment variable of the same name goes before the file, for one start:
   `HALO2_PORT_WINDOW_FULLSCREEN=1 sh play.sh`, or on Windows `set HALO2_PORT_WINDOW_FULLSCREEN=1`
@@ -283,7 +283,7 @@ and [how a frame is drawn](../speed/docs/how_a_frame_is_drawn.md#how-a-frame-is-
 
 ### Network settings
 
-The port reads these at the first networking call and each time the secure layer starts up.
+The port reads most of these at the first networking call and each time the secure layer starts up.
 
 | Setting | In full |
 | --- | --- |
@@ -320,8 +320,8 @@ the app handles itself. **Automatic** for drawing leaves the file's value in eff
 ## How a setting is read
 
 A nonempty environment value normally comes first, then the file, then the built-in value.
-`port/window/demo.py` chooses drawing and sound in the environment. With `--graphics software`
-or `--no-sound` it leaves that setting out, and the file counts.
+`port/window/demo.py` sets drawing and sound in the environment, for `--graphics software`
+and `--no-sound` too, so the file's lines for those two do not count.
 
 The Linux and Windows launchers list their own defaults in `HALO2_PORT_FILE_FIRST`.
 For those names and for `HALO2_PORT_DRIVE_D=ask`, the file comes first. The program adds
@@ -345,8 +345,9 @@ prevents an update. The game can still start with the old settings.
 **Three readers** follow the same rules, held against each other by `settings_test.py`: `settings.c` (`check-pc.exe`
 has it too, and `halo2-settings.exe` has parts of it), `settings.py`, and the lines `play.sh` and `check-pc.sh` share.
 
-With no language set the game follows the system. On Linux and in a Mac's terminal it checks `LANGUAGE`, then
-`LC_ALL`, `LC_MESSAGES` and `LANG`. On Windows it takes the language of its own windows. Started from a Mac's Finder
+With no language set the game follows the system. On Linux and in a Mac's terminal it takes the first of `LC_ALL`,
+`LC_MESSAGES` and `LANG` that is set, and `LANGUAGE` before it unless that one is `C` or `POSIX`. On Windows
+it takes the language of its own windows. Started from a Mac's Finder
 it takes the first of the system's preferred languages that the game has. On Android it follows the phone unless
 you [choose a language in Settings](../android/docs/playing.md#the-games-language). If the game does not know
 the system's language, it uses English.

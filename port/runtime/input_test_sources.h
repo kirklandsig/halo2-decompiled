@@ -143,8 +143,9 @@ static void report_sample(struct port_report_pad *pad)
 	port_report_take(pad, &state);
 }
 
-/* The three devices in the port search are two whole pads and one
-   pair of halves. Names survive unplugging. Device 1 can change bus. */
+/* The event and HID port searches use two whole pads and two halves
+   that play as one. Names survive unplugging. Only the event search
+   offers a cable step for device 1. */
 static struct port_report_pad *port_report_place_by_id(int id)
 {
 	for (int i = 0; i < 4; i++)

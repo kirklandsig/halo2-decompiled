@@ -54,8 +54,8 @@ def node_matrix(watcher, tags, obj, name):
 
 
 def carried_box(watcher, index, box):
-    """Copy BOX for volume INDEX with its position, forward and up in world coordinates.
-    "carried by" is the live object's index. "carrier" holds the object and tag table addresses and the node matrix.
+    """Copy BOX for volume INDEX with its position, axes and extents in world coordinates.
+    "carried by" is the handle's slot. "carrier" holds the object and tag table addresses and the node matrix.
     Return None if the object or the data needed to place the box is unavailable."""
     name_index = box.get("volume object")
     if name_index is None or name_index >= NAMED_MOST or \
@@ -76,7 +76,9 @@ def carried_box(watcher, index, box):
     if m is None:
         return None
 
-    # Only the position takes the node's scale and translation.
+    # The axes rotate without scaling. Only the position takes the translation.
+    if box.get("volume extents") is not None:
+        box = {**box, "volume extents": [m[0] * side for side in box["volume extents"]]}
     return dict(box, **{"volume position": from_node(m, box["volume position"]),
                         "volume forward": rotate_from_node(m, box["volume forward"]),
                         "volume up": rotate_from_node(m, box["volume up"]),

@@ -38,13 +38,17 @@ static int test_time(clockid_t clock, struct timespec *time)
 #define PORT_SYMBOL(name, symbol)
 #include "../errors.c"
 #include "../paths.c"
+#include <sys/statvfs.h>
+static int unknown_space;
+#define statvfs(path, disk) (unknown_space ? (errno = EIO, -1) : statvfs(path, disk))
 #include "../drives.c"
+#undef statvfs
 #define nanosleep(delay, left) ((void)0)
 #include "../lost_files.c"
 #include "../../window/window_test_search.h"
 
-/* Use the real paths and file calls, with a switch for a lost folder
-   and another for a file that opens but cannot be read. */
+/* Use the real path code. Stand in for folder lookups, and let a
+   file open even when its reads will fail. */
 const struct port_map_copy port_map_copies[PORT_MAP_COPIES];
 int port_disc_in_image(const char *path) { return 0; }
 int port_disc_look(const char *path, struct port_disc_status *status)
@@ -67,7 +71,20 @@ void port_disc_close(struct port_disc_file *file) { close(file->descriptor); }
 void port_host_player_say(const char *prefix, const char *text) { warnings++; }
 void port_host_player_note(const char *prefix, const char *text) { notes++; }
 void port_player_log_back(void) {}
-void port_player_say_end(const char *prefix, const char *text) { abort(); }
+
+/* The trial folder has no saves to count. */
+long port_saves_count(const char *folder, uint64_t *bytes)
+{
+	*bytes = 0;
+	return 0;
+}
+
+/* A successful trial write says nothing about the free space. */
+void port_player_say_end(const char *prefix, const char *text)
+{
+	assert(unknown_space && strstr(text, "could not check") && !strstr(text, "There is room"));
+	unknown_space = 0;
+}
 
 static char drive;
 
@@ -164,7 +181,7 @@ static const char *replay(struct path path, unsigned *key)
 	return NULL;
 }
 
-/* Two losses an hour apart, then ten brief interruptions in three seconds. */
+/* Two losses an hour apart. On u: and d: add ten brief interruptions in three seconds. */
 static void twice(void)
 {
 	reset();
@@ -316,6 +333,9 @@ int main(void)
 		else
 			twice();
 	}
+	unknown_space = 1;
+	port_drives_want_room('u', 1);
+	assert(!unknown_space);
 	copies_return();
 	gone = silent = 0;
 	const int errors[] = {EIO, ENXIO, ENODEV, ESTALE, ETIMEDOUT, EHOSTDOWN, EHOSTUNREACH, ENETDOWN, ENETUNREACH,

@@ -5,7 +5,7 @@ from driver.geometry import flat
 from driver.levels import level3, level4, level5, level6, level7
 from driver.levels.level4 import RESET_DROP
 
-# seconds without a scene after the button that skips the third level's opening one: the play is on
+# Minimum seconds without a scene after trying to skip the third level's opening. Also require three samples.
 SCENE_OVER = 4.0
 LEVEL5_OPENING_END = 2400    # last tick that can still belong to the opening scene (Level5.opening5)
 MIN_PREVIOUS_TICK, MAX_TICK_GAP = 200, 300  # exclusive bounds after a load
@@ -61,8 +61,8 @@ class LevelChanges:
 
     def after_level(self, seconds, tick, count, pos):
         """One sample between a level's last goal and the next level's play, which begins once the opening scene of that
-        one is over (opening4 to opening7 give the reason). With the skip option the A button is pressed through the
-        closing scene, from 300 to 9,000 ticks after the last goal."""
+        one is over (opening4 to opening7 give the reason). With skip, try A while the old volume count remains,
+        from 300 ticks after the last goal until just before 9,000."""
         s, level = self.s, levels.BY_NUMBER[self.level]
         last, over = s.get("after"), self.passed_at()
         last_count, last_tick = last or (None, None)
@@ -81,7 +81,7 @@ class LevelChanges:
             self.press_through(seconds, tick, CLOSING)
 
     def press_through(self, seconds, tick, scene):
-        """The A button through a scene that plays, every 150 ticks; told to the log where the scene has a name."""
+        """Try A at least 150 ticks apart unless the tick goes back. Log a change to a named scene."""
         s = self.s
         if 0 <= tick - s.get("pressed_at", -10000) < 150:
             return
@@ -91,9 +91,9 @@ class LevelChanges:
         self.send(["+0 press a-button 4t"])
 
     def first_scenes(self, seconds, tick, count, pos):
-        """The A button through the first level, which is one scene of 5,732 ticks, and through the third's opening
-        scene, some 5,900 ticks long. Only with the menus by their screens, whose presses are over by then; a timed
-        script has its own spare ones."""
+        """With skip and screen menus, try A from tick 60 through the first level's scene of 5,732 ticks and
+        the third's opening scene, some 5,900 ticks long. The first needs menus_done, the third over two seconds
+        since the level was seen. A timed script has its own spare presses."""
         s = self.s
         if not (self.o["skip"] and self.o["menus"]) or pos is None or tick is None or tick < 60 or "play" in s or \
                 not self.through_opening():
@@ -108,13 +108,13 @@ class LevelChanges:
         return self.o["resume"] in (-1, level3.GOALS[0])
 
     def begin_after_scene(self, seconds, tick, prev_tick, count, reads):
-        """The third level's play, once its opening scene is over: the tick goes back then. Skipped in its first ticks,
-        the scene leaves a tick that has gone back by too little to tell. After the A button is pressed, play begins
-        once at least three samples show no scene and SCENE_OVER seconds pass without one."""
+        """A drop greater than RESET_DROP can start the third level's play more than a second after loading.
+        A scene skipped early may leave too small a drop. After an opening skip press, three samples and
+        SCENE_OVER seconds without a scene also suffice if the previous tick is known."""
         s = self.s
         if prev_tick is not None and tick < prev_tick - RESET_DROP and (s.get("level_seen_tick") or 0) > 1000:
-            # (the new level's volumes were read while the tick was still the level before's: this drop is
-            # the opening scene's start)
+            # Treat a drop after a first reading above 1,000 as the start of the scene. The first tick
+            # may still belong to the previous level.
             self.log("%.1f s: the tick goes from %d to %d as the opening scene begins" % (seconds, prev_tick, tick))
             s["level_seen_tick"] = tick
             return

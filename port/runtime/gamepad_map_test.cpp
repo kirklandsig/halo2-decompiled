@@ -4,15 +4,13 @@
    no line follow: the layouts that the kernel's own drivers have beside the
    usual one, and what a second look at the device gives.
 
-   No event device can be made without privileges, so the devices are
-   stand-ins whose ioctl calls this test answers (test_event.h):
-   - Those for the search are links named event0 to event3 in its folder
+   The test answers ioctl calls for two kinds of stand-in (test_event.h).
+   - The main run uses links named event0 to event3 in the search folder
      ($HALO2_PORT_INPUT_DIR, which test.py makes empty) to /dev/ptmx,
-     /dev/null, /dev/fuse and /dev/net/tun, character devices that any user
-     may open. The test knows each by the file its descriptor names. A
-     terminal's master gives no events, so the one that the search must plug
-     in stays. A read of the other three ends at once, so one that is plugged
-     in by mistake goes again, and the game sees at least the removal.
+     /dev/null, /dev/zero and /dev/full. The other runs use only the
+     first two. The test knows each by the file its descriptor names.
+     The search skips missing or inaccessible devices. The terminal's
+     master stays open without sending events.
    - Those for port_evdev_attach are one end of a socket pair, which carries
      the kernel's input events in.
    The lines, the device lists and a condition's variable are set before
@@ -70,6 +68,7 @@ struct stand_in
 	unsigned char axes[ABS_BYTES];
 	unsigned char held[KEY_BYTES];  /* the keys down now (EVIOCGKEY) */
 	host_absinfo abs[ABS_COUNT];
+	bool identified;      /* the scanner asked this device for its ID */
 	int asked_keys;       /* EVIOCGKEY calls answered (at plug-in and after SYN_DROPPED) */
 	bool could_block;     /* one of them came while a read of the stream could still wait */
 };
@@ -141,6 +140,7 @@ extern "C" int __cdecl HOST_IOCTL_ANSWER(int fd, unsigned long request, void *ar
 	unsigned char *bytes = (unsigned char *)argument;
 	if (number == HOST_IOCTL_GET_ID)
 	{
+		__atomic_store_n(&pad->identified, true, __ATOMIC_RELAXED);
 		*(host_input_id *)argument = pad->id;
 		return 0;
 	}
@@ -441,8 +441,8 @@ static void write_lines(const char *root)
 		/* an axis whose device sends values far outside its range */
 		"030000005a5500000100000000000000,Range pad,leftx:a0,platform:Linux,\n", 1);
 	setenv("HALO2_TEST_HINT", "1", 1);
-	/* the library's device lists: one left out, every other but three. A start script that adds to a list that is not there
-	   leaves an empty place in front */
+	/* one ignored model also appears among the three on the allow list.
+	   A start script that adds to a list that is not there leaves an empty place in front */
 	setenv("SDL_GAMECONTROLLER_IGNORE_DEVICES", ",0x1234/0x0001", 1);
 	setenv("SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", ",0x0079/0x0006,, 0x1234/0x0001,0x7777/0x0001", 1);
 	setenv("HALO2_PORT_GAMEPAD_SWAP_XY", "1", 1);
@@ -462,21 +462,26 @@ static void test_search(const char *input)
 	set_bit(searched->held, BTN_THUMB2);
 	stand_in *ignored = new_pad("/dev/null", 0x1234, 0x0001, 0, "Ignored pad");
 	add_key(ignored, BTN_A);
-	stand_in *unlisted = new_pad("/dev/fuse", 0x7778, 0x0001, 0, "Unlisted pad");
+	add_axis(ignored, ABS_X, 0, 255, 0);
+	stand_in *unlisted = new_pad("/dev/zero", 0x7778, 0x0001, 0, "Unlisted pad");
 	add_key(unlisted, BTN_A);
-	stand_in *unmapped = new_pad("/dev/net/tun", 0x7777, 0x0001, 0, "Unmapped pad");
+	add_axis(unlisted, ABS_X, 0, 255, 0);
+	stand_in *unmapped = new_pad("/dev/full", 0x7777, 0x0001, 0, "Unmapped pad");
 	add_key(unmapped, BTN_TRIGGER);
 	add_key(unmapped, BTN_THUMB);
 	symlink("/dev/ptmx", join(path, input, "event0"));
 	symlink("/dev/null", join(path, input, "event1"));
-	symlink("/dev/fuse", join(path, input, "event2"));
-	symlink("/dev/net/tun", join(path, input, "event3"));
+	symlink("/dev/zero", join(path, input, "event2"));
+	symlink("/dev/full", join(path, input, "event3"));
 
 	XInitDevices(1, device_types);
 	bool changed = device_change(&insertions, &removals);
 	TEST_CHECK("XGetDeviceChanges", "the search plugs in a pad with no BTN_A that has a line (port 0)",
 		changed && insertions == 1 && removals == 0);
 	Sleep(1500); /* Watch for an unwanted insertion across the next search. */
+	TEST_CHECK("XGetDeviceChanges", "the scanner saw all three rejected devices",
+		__atomic_load_n(&ignored->identified, __ATOMIC_RELAXED) && __atomic_load_n(&unlisted->identified, __ATOMIC_RELAXED) &&
+		__atomic_load_n(&unmapped->identified, __ATOMIC_RELAXED));
 	TEST_CHECK("XGetDeviceChanges",
 		"and no other: not one the library's list leaves out, not one its except list does not name, not one with "
 		"neither BTN_A nor a line",
@@ -492,6 +497,8 @@ static void plain_buttons(int plain_end, HANDLE pad, DWORD *counter)
 	send_event(plain_end, EV_KEY, BTN_THUMB2, 1);
 	send_event(plain_end, EV_KEY, BTN_THUMB, 1);
 	send_event(plain_end, EV_KEY, BTN_TOP, 1);
+	TEST_CHECK("port_evdev_attach", "b3 presses X while Y stays up",
+		report(plain_end, pad, counter) && analog_only(0xff, 0xff, 0xff, 0, 0, 0, 0, 0));
 	send_event(plain_end, EV_KEY, BTN_TRIGGER, 1);
 	bool seen = report(plain_end, pad, counter);
 	TEST_CHECK("port_evdev_attach", "b2, b1, b3, b0 are A, B, X, Y as the line says (and HALO2_PORT_GAMEPAD_SWAP_XY does not swap them)",
@@ -896,8 +903,8 @@ static bool only_x_or_y(bool y_held)
 	return y_held ? analog_only(0, 0, 0, 0xff, 0, 0, 0, 0) : analog_only(0, 0, 0xff, 0, 0, 0, 0, 0);
 }
 
-/* pads of the kernel's layout whose drivers name X and Y by position: the left button (0x134) is X there; the setting
-   still rules */
+/* By default BTN_Y (0x134) gives the game's X on Sony and Nintendo pads and Y on Xbox pads.
+   The setting still rules. */
 static void test_buttons_by_position()
 {
 	static const struct { unsigned short vendor, product; const char *swap; bool swap_xy; const char *name; } kinds[] = {

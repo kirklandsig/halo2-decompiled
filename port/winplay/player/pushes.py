@@ -37,12 +37,12 @@ def reads_for(way, rate, most, least=1):
 
 
 class Pushes:
-    """The base of the answers: cols has the watch column of each role, the camera's "point" and "direction" among them.
-    A subclass supplies cols and two methods. read(samples, after) gives its newest read not older than AFTER, or None.
-    judge(view, push, r, second) learns from the read R what the push did."""
+    """Shared camera and push checks for the answers. cols maps roles such as "point" and "direction" to columns.
+    Answers using judge_push() supply read(samples, after) and judge(view, push, r, second).
+    The look tests use newest() and tap_over() instead."""
 
     keeper = None               # view_keeper.ViewKeeper: which reads are the player's own view
-    # The push that is out: {"kind", "line", "notes", "began", "ended", "before", "note", ...}. "line" is its last line in the
+    # A device, volume or level push has "kind", "began", "ended" and the fields below. "line" is the last line in the
     # script. "notes" is how many of the runtime's notes on that line end it: 1 for a stick, 2 for a press, down and up.
     # "before" is the read it began from, and "note" its words for the report.
     push = None

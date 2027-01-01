@@ -53,7 +53,7 @@ class Vehicles:
         return candidates, guns
 
     def approach_vehicle(self, place, stopping_distance, seconds, offered):
-        """Try a direct walk, then follow the floors if still too far away and the offer has not appeared."""
+        """Try a direct walk, then follow the floors if the walk failed and there is no offer."""
         if not (yield from self.go_to(place, stopping_distance, seconds, until=offered)) and not offered():
             yield from self.by_the_floors(place, until=offered)
 
@@ -69,8 +69,8 @@ class Vehicles:
         return offers, offered
 
     def sit(self, candidates, wanted, presses):
-        """Run PRESSES at the first free seat offered by a vehicle in CANDIDATES
-        for which WANTED(reading) is true.
+        """Run PRESSES at the first steady free seat offer that satisfies WANTED(reading)
+        while approaching the vehicles in CANDIDATES.
         The offer depends on position and view. Try eight points around each vehicle, then the gaps between them.
         Return whether the player gets a steady offer and tries the presses."""
         offers, offered = self.offer_checks(FREE_SEAT, wanted)
@@ -125,7 +125,7 @@ class Vehicles:
     def push_until_overturned(self, vehicle):
         """Push the vehicle upward and spin it about its forward axis.
         Wait up to eight seconds for motion before each push. Try the push even if the wait expires.
-        A body at rest ignores the push. Return True if the vehicle stays upside down for 1.5 game seconds."""
+        Return True if the roof vector has z below -0.3 at every reading for 1.5 game seconds."""
         m = self.game.memory
 
         def moving(velocity):

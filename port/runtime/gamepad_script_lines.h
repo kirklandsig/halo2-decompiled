@@ -112,8 +112,8 @@ struct port_script_step
 	double at;       /* seconds after the script's start, reads, ticks or
 	                    levels */
 	int anchor;      /* Index of the earlier step, or -1 for none.
-	                    A relative time uses its scheduled time on the
-	                    same clock or its completion time on another.
+	                    Use its scheduled time if known on the same clock,
+	                    otherwise its recorded time once complete.
 	                    A screen or player wait can start once it finishes. */
 	double offset;
 	/* A step that waits for a screen or for players takes its time from
@@ -140,7 +140,7 @@ struct port_script
 	/* the first step of the line before, which a +TIME counts from; -1 for
 	   the first of the lines read together, whose +TIME counts from base */
 	int previous;
-	/* each clock's count when these lines were read: a now counts from it */
+	/* base for now: zero at startup, each clock's count for an added batch */
 	double base[PORT_SCRIPT_CLOCKS];
 	int quiet;       /* say nothing of lines it cannot read (port_gamepad_script_ports) */
 	unsigned pads;   /* the ports its steps name, by bit */
@@ -276,7 +276,7 @@ static int port_script_when(const char *word, struct port_script_time *time)
 		time->clock = PORT_SCRIPT_LEVELS;
 		if (!word[5])
 		{
-			/* the next level: one level after the line before */
+			/* one level after the previous line, or after the batch's base */
 			time->from = PORT_SCRIPT_FROM_LINE;
 			time->value = 1;
 			return 1;
@@ -467,7 +467,7 @@ static int port_script_parse_line(char *text, struct port_script_step *steps, st
 	*problem = NULL;
 	*word_at = NULL;
 	if (count == 0)
-		return -1; /* nothing on the line */
+		return -1;
 	if (word)
 	{
 		*problem = "too many words";
@@ -639,7 +639,7 @@ static int port_script_take_text(struct port_script *script, const char *path, c
 		const char *end = (const char *)memchr(data + start, '\n', (size_t)(size - start));
 		long length = end ? (long)(end - (data + start)) : size - start;
 		if (!end && following)
-			break; /* its end of line is still to come */
+			break;
 		(*line)++;
 		if (length >= (long)sizeof(text) - 1)
 			port_script_report(script, path, *line, "longer than the script reads", NULL);

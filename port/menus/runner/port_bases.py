@@ -5,7 +5,7 @@ import os
 import tempfile
 
 LOOPBACK = "--online-loopback"      # a script's own port base first, then the other copies'
-# Script bases are at least 100 apart. Each copy uses ports base + 1000 through base + 1006
+# The bundled scripts use bases at least 100 apart. Each copy uses ports base + 1000 through base + 1006
 # (port/play/harness/network.py). Shifts of 10 leave room for all seven ports.
 SHIFTS = range(0, 100, 10)
 

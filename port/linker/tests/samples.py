@@ -19,6 +19,7 @@ from collections import namedtuple
 from pathlib import Path
 from unittest.mock import patch
 
+from . import skipped
 from .case import failed, fresh, passed, plain_c_command, refusals_missed, rel, verdict
 from .windows_run import SampledProcess
 
@@ -100,8 +101,8 @@ def matches_script_thread(code, thread):
 
 
 def script_faults(code, seconds, scripts):
-    """What is wrong with a sample's script threads: game time 40 and one thread, of script 5 until tick 100, which evaluates
-    function 3 (port_test_evaluate) with the expression that nested_calls describes."""
+    """What is wrong with a sample's script threads: game time 40 and one thread, of script 5 until tick 100, whose frame
+    holds the call of function 3 (port_test_evaluate) that nested_calls describes."""
     game_time, threads = scripts or (None, [])
     if game_time == 40 and len(threads) == 1 and matches_script_thread(code, threads[0]):
         return []
@@ -122,7 +123,7 @@ def lists_of(link, folder, sampler):
 
 
 def check_sample(link, out, image, unlink):
-    """--sample: each sample stops the run and finds the main thread with its callers, and the script runtime's clock and
+    """--sample: stop the run if possible. Find the main thread and its callers and the script runtime's clock and
     thread, whose expression is a call of function 3 in a call of function 3, six deep, the last with the value 7; and the
     samples' files are written and run.txt's lines returned."""
     folder = fresh(out / "sample")
@@ -228,7 +229,7 @@ BODY_WANT = [r"== script 0 of 3, read at [0-9.]+ s \(game time 40\): type 0, ret
 
 class MadeUpScripts:
     """A made-up process memory with a scenario of two scripts, laid out as hs_scheduler.h says: script 0 calls function 9
-    with a real 2.5 and a long -70000, script 1 calls script 0. read is as a run's: None where nothing lies."""
+    with a real 2.5 and a long -70000, script 1 calls script 0. read returns None if any byte is missing."""
 
     ADDRESSES = {"g_hs_threads": 0x1000, "g_hs_expression_nodes": 0x1004, "g_game_time_globals": 0x1008, "g_hs_functions_table": 0x1100}
     SCENARIO, NODES, NODE_DATA, EVALUATOR = 0x2000, 0x3000, 0x4000, 0x7700
@@ -252,7 +253,7 @@ class MadeUpScripts:
         return bytes(got) if None not in got else None
 
     def load(self):
-        """Load the two scripts, their expression nodes and function 9's evaluator into the simulated memory."""
+        """Load the two scripts, their expression nodes and the address of function 9's evaluator into memory."""
         link = self.link
         self.word(self.addresses["g_hs_expression_nodes"], self.NODES)
         # each node: its function, script or type, its flags, the next node, its value (a call's value names its name node)
@@ -480,7 +481,7 @@ def check_module_loader(link, out):
         faults += refusals_missed("link-test-module-refused", (
             (["--run", "5", "--sample", "1", "--sample-module", ""], "--sample-module: no file named"),
             (["--run", "5", "--sample-module", str(good)], "--sample-module goes with --run and --sample")))
-        # a module with no sample function is not called for it
+        # Pass the path in place of a module to exercise the missing sample hook.
         only = bare_sampler(link, (bare, bare, []), None)
         only.run_module("sample", 1, 0.0)
         if only.module_runs:
@@ -551,7 +552,7 @@ def check_module_views(link, out, image, unlink):
     Compare sample times, watched values and game time with what a wrapper around Sampler.take records.
     Check that the wrapper around StreamLines.__init__ sees both streams."""
     if image is None:
-        return passed("module views: left out (no test program)")
+        return skipped("module views: left out (no test program)")
     with module_files(out, "module-views") as (folder, file):
         log, calls = folder / link.SAMPLE_MODULE_LOG, folder / "calls.txt"
         words = [str(calls), "two words"]
@@ -689,7 +690,7 @@ def check_watch_file(link, out):
 
 # The watches of check_watch_growth in the order they are added, each with the text it must read: one at the run's start, one
 # by the module's begin, one by the --watch-file's first look and four by the module's later calls (WATCH_GROWTH_FILE).
-# GROWTH_WHY has those that cannot be read, with why.
+# GROWTH_WHY gives the reasons for rejected specs.
 GROWTH_WANT = [("g_game_time_globals->8:4", "0x28"), ("port_test_double:double", "2.25"), ("unit=port_test_place_index", "0x56780001"),
                ("port_test_places+[port_test_none_index&0xffff]*12:float", ""),
                ("port_test_places_at->4+[unit&0xffff]*12:float2", "5 6.75"),
@@ -745,9 +746,9 @@ def growth_lists(link, sampler, folder, log, added):
 
 def check_watch_growth(link, out, image, unlink):
     """Watches added while the test program's 'deep' run goes, by a module and by the --watch-file that it makes grow
-    (WATCH_GROWTH_FILE): each is read from the next sample on, and one that cannot be read is named once."""
+    (WATCH_GROWTH_FILE): each accepted watch is read from the next sample on. Each refusal is logged once."""
     if image is None:
-        return passed("watch growth: left out (no test program)")
+        return skipped("watch growth: left out (no test program)")
     folder = fresh(out / "watch-growth")
     module, listed = folder / "module.py", folder / "watches.txt"
     module.write_text(WATCH_GROWTH_FILE)
@@ -759,8 +760,7 @@ def check_watch_growth(link, out, image, unlink):
                            module_log=log, watch_file=link.WatchFile(str(listed)), watch_log=added)
     status = link.Run(image, out, 3.0, ["deep"], sampler=sampler).go().status
     faults = growth_values(link, sampler) or growth_lists(link, sampler, folder, log, added)
-    # What cannot be read is said once, however often it comes again. Its one line holds the name twice: as the watch
-    # and in the reason.
+    # The same refusal is logged once. The missing global's name occurs in both the watch and the reason.
     again = sampler.add_watches(["port_test_absent", first])
     if again != {"port_test_absent": GROWTH_WHY["port_test_absent"]} or added.read_text().count("port_test_absent") != 2 or \
             len(sampler.watches) != len(GROWTH_WANT) or len(sampler.watch_bad) != len(GROWTH_WHY):
@@ -847,7 +847,7 @@ WAITING_FRAMES = 20 + 1             # port_test_down(20, 0) has one frame for ea
 
 class ChainRun:
     """The program of CHAINS_SOURCE sampled every 0.1 s with one of the sampler's three ways: the call chains of all threads, of
-    the main one or of none. worked has (the main thread's state in /proc, the bytes searched) of each chain worked out."""
+    the main one or of none. worked has (the main thread's state in /proc, the buffer size) of each chain worked out."""
 
     def __init__(self, link, image, folder, chains):
         self.link, self.chains, self.worked, self.pid = link, chains, [], None
@@ -856,7 +856,6 @@ class ChainRun:
         self.take, self.call_chain = self.sampler.take, self.sampler.code.call_chain
         self.sampler.take, self.sampler.code.call_chain = self.noted_take, self.noted_chain
         link.Run(image, folder, 1.2, sampler=self.sampler).go()
-        # keep samples with all the threads, leaving out the first such sample
         self.samples = [rows for _, rows, _, _ in self.sampler.samples if len(rows) == CHAIN_THREADS][1:]
 
     def noted_take(self, pid, seconds, may_stop):
@@ -870,7 +869,7 @@ class ChainRun:
 
     def work_faults(self):
         """Return a list of faults in how the sampler computes call chains.
-        Check when and how often it computes them, how many stack bytes it searches
+        Check when and how often it computes them, the initial stack buffer size
         and whether it times every stop."""
         faults, still = [], [work for work in self.worked if work[0] in STOPPED_STATES]
         if still:
@@ -879,9 +878,8 @@ class ChainRun:
             faults.append("more than SAMPLE_STACK_BYTES searched for a chain's start")
         if len(self.sampler.held) != self.sampler.stops or not self.sampler.stops:
             faults.append("%d stops, %d timed" % (self.sampler.stops, len(self.sampler.held)))
-        # a waiting thread's stack stays the same, so most samples work out the main thread's chain alone. Not every one: a
-        # thread is now and then caught as it goes back to its wait after the last stop, more often on a loaded machine (27
-        # chains in 11 samples)
+        # A waiting thread can reuse its chain if its place and stack are unchanged. Allow for threads caught returning
+        # to their wait after a stop (27 chains in 11 samples on a loaded machine).
         if self.chains == "all" and len(self.worked) > CHAIN_THREADS * len(self.sampler.samples) / 2:
             faults.append("%d chains worked out in %d samples of %d threads" % (
                 len(self.worked), len(self.sampler.samples), CHAIN_THREADS))
@@ -906,10 +904,10 @@ class ChainRun:
 
 
 def check_sample_chains(link, out, cc):
-    """The samples' call chains: a program with 6 waiting threads and a busy main thread 300 calls deep. No chain is worked out
-    while the run stands still; the main thread's goes on past the bytes that are searched for its start, up to
-    SAMPLE_CHAIN_LINKS, each link the same function; a waiting thread's is worked out once and kept while its stack is the same;
-    and the sampler's `chains` leaves out the other threads' or every one, each keeping its place."""
+    """The samples' call chains: a program with 6 waiting threads and a busy main thread with 301 port_test_down frames.
+    Check chains after the run resumes. The main thread's reaches past the initial buffer to SAMPLE_CHAIN_LINKS,
+    each link the same function. A waiting thread keeps its chain while its place and stack are the same.
+    The sampler's `chains` can leave out the other threads' chains or every chain, each thread keeping its place."""
     folder, faults, said = fresh(out / "chains"), [], []
     (folder / "chains.c").write_text(CHAINS_SOURCE)
     image = folder / "chains.elf"
@@ -1096,7 +1094,7 @@ def check_script_links(link):
     def expression():
         return memory.body(0).expression
 
-    first_argument, missing_node = 2, 8     # places in the list of nodes that load() makes, which has six
+    first_argument, missing_node = 2, 8     # node 2 is in the six-node list, node 8 is past it
     first_argument_address = memory.NODE_DATA + first_argument * link.HS_NODE_SIZE
     first_value = ("value", 6, 0x40200000)
     memory.word(first_argument_address + link.HS_NODE_NEXT, first_argument)

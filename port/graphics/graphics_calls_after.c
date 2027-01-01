@@ -4,7 +4,7 @@
    With a second drawing thread, the game's main thread waits for every
    queued call before using the device itself. Swap can instead close
    the picture with one last queued call.
-   Only the main thread can wait. If another game thread tries to wait,
+   Only the thread that opened the queue can wait. If another tries,
    port_calls_finish reports it and returns without waiting (graphics_calls.c). */
 
 #define _GNU_SOURCE
@@ -124,10 +124,10 @@ static void port_calls_close(void)
 	port_calls_open = 0;
 }
 
-/* What the game's thread does before each picture. The program's start gives it
-   (port/link/start.cpp); this folder's tests have none. It is not called by its
+/* A hook at the start of Swap, set when the map table is linked
+   (port/link/start.cpp). This folder's tests have none. It is not called by its
    name: on the Mac the game is an image of its own, in which this side finds no
-   names. Before the picture, since the phone's app can pause the game in it. */
+   names. The phone's app can pause the game at port_swap_finish. */
 static void (*before_picture)(void);
 
 void port_graphics_before_picture(void (*call)(void));

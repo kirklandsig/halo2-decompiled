@@ -130,7 +130,7 @@ static bool plain_name(const char *directory)
 }
 
 /* Each search returns the packages from earlier checks too.
-   The first search gives the game eight distinct maps and four packages
+   After make_packs the game gets eight distinct maps and four packages
    to refuse for the empty folder, wrong kind, short patch and wrong sum.
    The seven terms in LATER_MAPS count the maps from z1 through z7 in order.
    A pack can supply usable records and still give the game a package to

@@ -141,7 +141,7 @@ static void answer_long_frame()
 
 static void answer_taps()
 {
-	/* Queue complete taps, two wheel notches and mouse motion before a
+	/* Send complete taps, two wheel notches and mouse motion before a
 	   1.2 s pause in gamepad reads. After half a second, repeated answers
 	   update the gamepad state. The next read must still see the taps. */
 	push_window(LIBRARY_FOCUS_GAINED);
@@ -188,7 +188,7 @@ static void answer_late()
 {
 	struct port_window_status status;
 	const unsigned long gap_us = 700000;
-	/* Conversion from seconds can round the gap by a microsecond. */
+	/* Converting seconds to whole microseconds discards the fractional part. */
 	/* 0.7 s with no frame, read or answer: one stretch of half
 	   a second or more, counted at the next taking */
 	port_window_read_status(&status);

@@ -182,7 +182,7 @@ public class SettingsPageTest {
         System.out.println("PASS Simpler models starts off, selects four-player detail and restores full detail");
     }
 
-    // Try each switch alone and the two together, then clear both.
+    // Try both switches together, then each alone, then clear both.
     private static void secondCore(Map<String, Object> values) {
         List<String> others = Arrays.asList(forGame(values));
         String words = reopened(values).forReport();
@@ -345,6 +345,27 @@ public class SettingsPageTest {
         System.out.println("PASS Settings and Arrange share Tap to crouch and keep the old layout readable");
     }
 
+    // Only Play gets this choice. Opening Arrange and saving a hold must leave it alone.
+    private static void fireBoth() {
+        Map<String, Object> values = new HashMap<>();
+        TouchChoice choice = new TouchChoice();
+        assert !choice.fireBoth && reopened(values).touchForPlay().isEmpty();
+        choice.fireBoth = true;
+        reopened(values).keep(choice);
+        SettingsPage page = reopened(values);
+        assert page.touchLayout().isEmpty() && page.forReport().contains("fire both weapons with one button");
+        TouchLayout buttons = TouchLayout.read(page.touchLayout());
+        buttons.setTapToHold(Touch.FIRE, true);
+        page.keep(buttons);
+        TouchLayout play = TouchLayout.read(reopened(values).touchForPlay());
+        assert play.fireBoth && play.tapToHold(Touch.FIRE) && forGame(values).length == 0;
+        choice.fireBoth = false;
+        reopened(values).keep(choice);
+        assert reopened(values).touchForPlay().equals("HOLD=FIRE");
+        assert !reopened(values).forReport().contains("fire both");
+        System.out.println("PASS Fire both starts off, survives Arrange, reaches only touch and turns off again");
+    }
+
     // Follow both choices through preferences and the text Main sends to Play. An arrangement reset leaves
     // them alone and a hidden button can still be chosen for a double tap.
     private static void doubleTaps() {
@@ -436,6 +457,7 @@ public class SettingsPageTest {
         controllerPictures(values);
         cameraSpeed(values);
         touchLayout(values);
+        fireBoth();
         tapToCrouch();
         doubleTaps();
         buttons(values);

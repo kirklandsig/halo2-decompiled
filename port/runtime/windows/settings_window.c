@@ -7,7 +7,7 @@
    file_show reads the settings into the fields and save writes the changes.
 
    - A field is one setting with its control. FILE_VALUE holds the last value read from the file in the form used by
-     field_value. Saving takes only fields whose controls differ from that value (field_changed).
+     field_value. Saving takes only fields whose controls differ from that value.
    - Each time the window comes to the front it reads the file again: what the player has changed in an editor shows, and a
      changed field keeps what was put into it here.
    - A page is a window of its own that scrolls, and only the chosen one shows.
@@ -32,8 +32,8 @@
 #include "settings_pages.h"
 #include "settings_window_calls.h"
 
-/* settings_window_test.c uses these numbers too. Add the index in fields to ID_FIELD, ID_BROWSE and ID_IMAGE
-   for the control and its two possible buttons. */
+/* settings_window_test.c shares several of these numbers. Add the index in fields to ID_FIELD, ID_BROWSE
+   and ID_IMAGE for the control and its two possible buttons. */
 enum { ID_PAGES = 100, ID_HELP = 101, ID_KEYS_UNDO = 102, ID_KEYS_RESET = 103, ID_KEYS_LINE = 104, ID_VERSION = 105, ID_UPDATE = 106,
 	ID_PLAY = 107, ID_SAVE = IDOK, ID_CLOSE = IDCANCEL, ID_FIELD = 1000, ID_BROWSE = 2000, ID_IMAGE = 3000 };
 enum { PATH_IS_STRING = 1, SHOW_WHEN_FOCUSED = 1, REDRAW_BAR = 1, ERASE_BACKGROUND = 1, BST_CHECKED = 1 };
@@ -49,7 +49,7 @@ struct field
 	int list; /* This control is a drop-down list. */
 	char *file_value;
 	char *last; /* An unlisted value from the file goes last in the list. */
-	char *key; /* The button shows the Windows label for this key name. */
+	char *key; /* The button uses the Windows label when available. */
 };
 
 struct page
@@ -66,7 +66,7 @@ static size_t page_count, field_count, shown_page;
 static void *main_window, *page_list, *file_line, *play_button, *save_button, *close_button;
 static void *version_line, *update_button; /* These stand below the list of pages. Each is NULL if there is none. */
 static void *keys_line, *keys_undo, *keys_reset; /* Only key pages show these controls. */
-static void *focus; /* This control gets keyboard focus again when the window returns. */
+static void *focus; /* Restore focus when the window returns if this control is still visible. */
 static struct field *waiting; /* This field is waiting for a key, or NULL if none is. */
 static void *instance, *plain_font, *bold_font;
 static int dots = 96; /* Use 96 dots per inch until fonts_make reads the display resolution. */
@@ -79,7 +79,7 @@ int scaled(int size)
 /* ---- texts ---- */
 
 /* Allocate SIZE zeroed bytes or end the program if allocation fails.
-   The caller frees the blocks returned by room, widened, narrowed and copied. */
+   The caller owns the blocks returned by room, widened, narrowed and copied. */
 static void *room(size_t size)
 {
 	void *block = calloc(1, size);
@@ -206,7 +206,7 @@ static void key_show(struct field *field, const char *name)
 	field->key = key;
 	port_key_words(key, words);
 	SetWindowTextW(field->control, words);
-	/* Reserve the full screen key on both pages. The file of keys comes from the environment at startup. */
+	/* Reserve the full screen key on both pages. Read the key file's name from the environment each time. */
 	port_key_lists_set_full_screen_and_file(key, getenv("HALO2_PORT_WINDOW_MAP_FILE"));
 	port_key_pages_show();
 	port_key_page_said("");
@@ -298,7 +298,8 @@ static void field_show(struct field *field, const char *value)
 		show_text(field->control, value);
 }
 
-/* Return the value to write for this control, or an empty string for the default. The caller frees it. */
+/* Return the value to write. Checks, choices and the full screen key use "" for the default.
+   Text fields keep their contents. The caller frees the result. */
 static char *field_value(const struct field *field)
 {
 	const struct port_page_setting *setting = field->setting;
@@ -384,7 +385,7 @@ static int file_show(const char *said)
 		const int found = port_settings_find(file, setting->name, &value);
 		if (found == PORT_FOUND_UNUSABLE && !unusable++)
 			snprintf(words, sizeof(words), "The game cannot use \"%s\" for \"%s\"", value, setting->label);
-		/* Treat an explicit default as unset. A checkbox cannot display an invalid value. */
+		/* Default checks, choices and the full screen key count as unset. A check cannot show a bad value. */
 		if ((setting->control == PORT_CONTROL_CHECK && found == PORT_FOUND_UNUSABLE) ||
 			((setting->control == PORT_CONTROL_CHECK || setting->control == PORT_CONTROL_CHOICE ||
 				setting->control == PORT_CONTROL_KEY) && strcmp(value, setting->usual) == 0))
@@ -516,7 +517,7 @@ static void file_choose(struct field *field, int image)
 	question.flags = OFN_HIDEREADONLY | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST;
 	if (!GetOpenFileNameW(&question))
 	{
-		/* No error means the player canceled. On error retry without the initial name, which may be invalid. */
+		/* No error means the player canceled. Retry on error only if there is a name to clear. */
 		if (!*path)
 			return;
 		*path = 0;
@@ -748,7 +749,7 @@ static intptr_t __stdcall page_procedure(void *window, unsigned message, uintptr
 		if (!page || !lparam || port_key_page_command(id, what, (void *)lparam))
 			return 0;
 		if (waiting && lparam == (intptr_t)waiting->control && what == BN_KILLFOCUS)
-			key_wait_end(); /* The player moved focus elsewhere. */
+			key_wait_end();
 		else if (id >= ID_FIELD && id < ID_FIELD + field_count && what == BN_CLICKED &&
 			fields[id - ID_FIELD].setting->control == PORT_CONTROL_KEY)
 			key_wait(&fields[id - ID_FIELD]);
@@ -969,7 +970,8 @@ static int may_close(void)
 	return answer == IDNO || (answer == IDYES && save());
 }
 
-/* Ask about unsaved changes, start the game or the update in a text window of its own, and close this one. */
+/* Ask about unsaved changes. If allowed to leave, start the game or update in its own text window.
+   Close this window only if the start succeeds. */
 static void leave_for(int (*start)(void), const char *else_words)
 {
 	if (!may_close())
@@ -1053,7 +1055,7 @@ static int wheel_taken(const struct window_message *message)
 	return 1;
 }
 
-/* Read the display's dots per inch for scaled() and make plain and bold versions of the Windows message font. */
+/* Read the display's dots per inch for scaled() and make the Windows message font and a semibold version. */
 static void fonts_make(void)
 {
 	struct usual_fonts usual;
@@ -1103,7 +1105,7 @@ int main(int argc, char **argv)
 		say("There is no settings file: HALO2_PORT_SETTINGS_FILE is 0, or the folder for it cannot be told.", MB_ICONERROR);
 		return 1;
 	}
-	port_settings_start(); /* Create the file if needed and add settings new to this version. */
+	port_settings_start(); /* Create the file or add missing examples if its list mark differs. */
 	fonts_make();
 	main_window = CreateWindowExW(WS_EX_CONTROLPARENT, L"Halo2PortSettings", TITLE, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
 		CW_USEDEFAULT, CW_USEDEFAULT, scaled(780), scaled(600), NULL, NULL, instance, NULL);

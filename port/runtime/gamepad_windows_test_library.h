@@ -105,8 +105,8 @@ long port_fake_keyboards;
 #define FAKE_FIRST_HALF 17
 fake_report_pad port_fake_report_pads[FAKE_REPORT_PADS];
 fake_switch_pad port_fake_switch_pads[FAKE_SWITCH_PADS];
-/* set by the test in its "playstation-crash" way: called after each report
-   for a pad's motors */
+/* set by the test in its "playstation-crash" way: called after each
+   PlayStation motor write that succeeds without waiting */
 void (__cdecl *port_fake_report_motor_hook)(int pad, int strong, int weak);
 /* and in its "switch-crash" way: after each report a Switch pad was sent */
 void (__cdecl *port_fake_switch_hook)(int pad);
@@ -551,8 +551,9 @@ static int fake_switch_write(int which, const unsigned char *data, unsigned long
    Each stick axis uses 16 bits. Down is positive.
    The first eight entries in numbers map the bits of keys[0] to button
    masks in report[1]. The next eight map the bits of keys[2]. A zero
-   leaves that bit out. report[2] takes keys[1] with the two stick presses
-   exchanged. The low four bits of keys[2] index ways, which
+   leaves that bit out. On a whole pad report[2] takes the low six bits
+   of keys[1] with the two stick presses exchanged.
+   The low four bits of keys[2] index ways, which
    gives the direction clockwise from up, or 8 for no direction.
    A single half acts like a small pad held sideways. It has four buttons
    and two more on its edge. Its stick values stay at center. */
@@ -905,7 +906,7 @@ static long fake_check_report(int kind, unsigned short page, unsigned short grou
 	const unsigned long index = (unsigned long)preparsed_data - FAKE_PREPARSED;
 	if (kind || page != expected_page || group || index >= FAKE_REPORT_PADS || length != fake_length((int)index))
 		return FAKE_WRONG;
-	if (page == FAKE_GENERIC_DESKTOP && report[0] == 0x11 && !(report[1] & 0x80))
+	if (report[0] == 0x11 && !(report[1] & 0x80))
 		port_fake_report_pads[index].sound_lookups++;
 	return report[0] == 1 ? 0 : FAKE_OTHER_REPORT;
 }

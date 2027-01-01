@@ -11,7 +11,7 @@ from measures.layout import ENGINE, PROBE_MOST, SCENARIO, TICKS
 from measures.level_things import VEHICLE, header_offset
 from measures.places import CHOICES, PLACES, PLACE_SIZE, STATES_AT, STATE_SIZE, respawn_seconds
 from measures.profile import INTERACT, angle_between
-from measures.walking import Walker, button_for
+from measures.walking import Walker, button_for, push_sticks
 from runner.memory import read_block, read_word
 
 OBJECT_KIND_AT = 3  # Byte offset of the kind in level_things.OBJECT_HEADER.
@@ -118,8 +118,8 @@ class Boarding:
     steps because the seat offered depends on the approach and facing (vehicle_seat_accepts_approach).
 
     Normally press the button only for the driver's seat. With a TOTAL attempt limit, also press when blocked
-    beside the vehicle and leave any other seat. Switch vehicles after TRIES_MOST attempts or NO_NEARER
-    seconds without progress."""
+    beside the vehicle and try to leave any other seat. Leave this vehicle after TRIES_MOST attempts
+    or when the approach times out (come_nearer)."""
 
     def __init__(self, probe, level, walker, unit, tries_most=8, total=None):
         self.probe, self.level, self.walker, self.unit = probe, level, walker, unit
@@ -191,7 +191,8 @@ class Boarding:
         """Guide the player from MINE toward the vehicle at THERE for one step.
         Try the driver's seat when the game offers it. A blocked approach also counts as an attempt,
         but the player presses the button then only with a TOTAL attempt limit.
-        Give up on the vehicle if the player makes no progress for NO_NEARER seconds."""
+        On a direct approach, check the timeout only when no seat is tried. Give up if the last progress
+        or seat attempt was more than NO_NEARER seconds ago."""
         probe, walker = self.probe, self.walker
         far, bearing = math.dist(there[:2], mine[:2]), math.atan2(mine[1] - there[1], mine[0] - there[0])
         self.nearest = min(self.nearest, math.dist(there, mine))
@@ -210,7 +211,7 @@ class Boarding:
             steers = offered(probe, self.level) == (self.vehicle.first, True)
             stopped = (far < BLOCKED_HORIZONTAL_LIMIT and abs(there[2] - mine[2]) < LEVEL_WITH
                        and probe.tick - self.closest[1] > BLOCKED_TICK_LIMIT)
-            if steers or stopped:           # (up to it, and it stands in the way)
+            if steers or stopped:
                 yield from self.try_seat(steers)
             elif probe.now - self.near[1] > NO_NEARER:
                 self.leave()
@@ -306,7 +307,7 @@ class DrivenAway:
         # and the first change of object index (tick, index).
         # An empty place (-1) counts as a change even before another vehicle appears.
         self.wait_began = self.wait_asked = self.first_change = None
-        self.free_since = probe.tick                            # since when nobody is near the old one
+        self.free_since = probe.tick        # updated when the test player is in or near the old vehicle
 
     def unit(self):
         return unit_of(self.probe, self.me)
@@ -339,8 +340,7 @@ class DrivenAway:
             last = (last + [at])[-8:]
             if len(last) == 8 and math.dist(last[0], at) < 0.4:
                 back, last = not back, []
-                probe.pad_line("stick %s %.2f 0" % (axes["turn"][0], 0.8 if back else 0.0))
-            probe.pad_line("stick %s 0 %d" % (axes["ahead"][0], -1 if back else 1))
+            push_sticks(probe.pad_line, axes, 0.8 if back else 0, 0, -1 if back else 1)
             yield probe.ticks(5)
         self.walker.stop()
 
@@ -392,7 +392,7 @@ class DrivenAway:
 
     def since(self, tick):
         """Return TICK in words for a verdict: the seconds since the wait began, if it did, and the seconds since
-        somebody was last near the old vehicle."""
+        the test player was last seen in or near the old vehicle."""
         return "%safter %.1f s with nobody near" % (
             "" if self.wait_began is None else "%.1f s after the wait began, " % ((tick - self.wait_began) / TICKS),
             (tick - self.free_since) / TICKS)
@@ -410,7 +410,7 @@ class DrivenAway:
                         "none" if asked in (None, -1) else "%d s" % asked,
                         asked in (None, -1) if wait < 0 else
                         asked is not None and wait - COUNTDOWN_SHORTFALL_SECONDS <= asked <= wait))
-        # (a wait that never began, and should have, has no tick to hold the next one to)
+        # Abandonment can give a replacement tick even without an observed countdown.
         asks = (self.since(wanted) if wanted is not None else "never" if wait < 0 or one.respawn_on_destruction
                 else "%d s after the wait begins" % wait)
         if first_change is None:
@@ -424,7 +424,7 @@ class DrivenAway:
         return out
 
     def place_verdict(self):
-        """Where the next one stands, and whether the old one is still there."""
+        """Where the next one stands, and whether the old one's index still names it."""
         one = self.vehicle
         new, kept = Level(self.probe).position_of(self.first_change[1]), is_there(self.level, one.first)
         expected = "gone" if one.remove_old_vehicle else "where it was left"

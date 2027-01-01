@@ -1,9 +1,9 @@
-"""With --windows, link one Windows executable per C library after the preliminary Linux links.
+"""With --windows, link one executable per selected C library after the preliminary Linux links.
 The link step for the runnable Linux program comes afterward, unless skipped.
 Reuse its generated inline units, symbol groups and choices between duplicate definitions.
 Start at link_windows. WindowsLink.make shows the build order. compare_programs checks the
 Linux and Windows game objects for differences that can make a network game drift apart.
-windows_work_call puts a counter in front of the game's calls to the port's sound update."""
+windows_work_call can put a counter in front of the game's calls to the port's sound update."""
 
 import collections
 import os
@@ -194,7 +194,7 @@ class WindowsLink:
     # ---- the lists
 
     def group_missing(self):
-        """windows/undefined.tsv: every name a program lacks, by where it is or is not defined, as the Linux link groups them."""
+        """Group missing names for windows/undefined.tsv. Check Linux definitions before using the Linux grouping."""
         self.missing = collections.OrderedDict((name, [i for i in self.images if name in i.missing])
                                                for name in sorted(set(n for i in self.images for n in i.missing)))
         self.plain = demangle_all(sorted(set(self.missing) | set(n for i in self.images for n in i.twice)))
@@ -320,8 +320,8 @@ class WindowsLink:
 def compare_programs(link, pairs):
     """Compare pairs of Linux and Windows game objects with port/link/two_programs_test.py.
     Different library calls can change rounding. Unoptimized builds also reveal changes in call order.
-    Either difference can make a network game drift apart. Record the differences in link.differ, from which
-    report.end_status takes the link's status, and return the summary lines."""
+    Either difference can make a network game drift apart. Record the differences in link.differ
+    for report.end_status and return the summary lines."""
     pairs = [(str(a), str(b)) for a, b in pairs if a.exists() and b.exists()]
     if not pairs:
         return []
@@ -372,7 +372,7 @@ def why_not_run(windows):
 
 def link_windows(link):
     """Builds a Windows executable for each selected C library and writes the linker's lists.
-    With --windows-run, it relinks for the first C library with stand-ins and runs the program under Wine."""
+    With --windows-run, try to relink for the first C library with stand-ins and run it under Wine."""
     if not link.args.windows:
         return
     delete(*(link.out / "windows").glob("image-*.exe"))             # an earlier link's

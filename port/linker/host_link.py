@@ -1,9 +1,9 @@
 """Link three Linux images. Start with link_plain, which makes image.elf to show what the objects define.
-link_with_libraries adds the host libraries to make image-host.elf and find unresolved names.
-link_program adds stand-ins to make the runnable image-run.elf.
+Unless --no-host-link is set, link_with_libraries adds the host libraries to make image-host.elf
+and find unresolved names. If the build is allowed, link_program adds stand-ins to make image-run.elf.
 
-link.early is set when start_again.py has already started the last link's program because nothing changed.
-The three steps then link nothing and take their results from that link's record, link.early.kept."""
+link.early is set when start_again.py starts the last link's program from a matching record.
+The three steps then skip relinking. They use link.early.kept unless link_program refuses the build."""
 
 import collections
 import os
@@ -222,7 +222,7 @@ def program_refused(link):
 
 def missing_functions(link):
     """Return a map from missing names to function flags and a list of function records for standins_text.
-    Use the symbol spelling or signature where possible. For plain C names, look for direct calls in the objects."""
+    Use the symbol spelling or signature where possible. For plain C names, take PC-relative relocations as calls."""
     kinds, unsure = {}, []
     for name in sorted(link.host_missing):
         plain = link.plain.get(name, name)

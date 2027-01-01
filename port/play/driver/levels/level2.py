@@ -1,11 +1,11 @@
 """Play the second campaign level with a saved gamepad script and help from the driver.
 
-The level has 7 trigger volumes, three control tests, a lift and the floor above.
+The level has 7 trigger volumes, look, walk, place and device tests, a lift and the floor above.
 Start with Level2.second_level, which handles each sample. Level2.level2 chooses what to do in the current phase.
 
-The script times its steps in ticks. The driver takes over where the timing or position depends on the run.
-It answers the look tests as they come and walks into the device test's box (volume 5), onto the lift (0)
-and back off it (3). In between, it gives the script its held lines one part at a time."""
+The script times its steps in seconds and ticks. The driver can take over where timing or position varies.
+With level2 enabled and lines held back, it can answer the look tests and walk into the device test's box
+(volume 5), onto the lift (0) and back off it (3). It gives the script its held lines one part at a time."""
 import math
 import re
 
@@ -18,7 +18,7 @@ VOLUMES = 7
 START_UP = 76               # the number of the script that the level begins with
 LOOK_UP, LOOK_DOWN, WALK_TEST, LIFT_WAIT = 61, 62, 69, 72     # scripts called by START_UP
 WAIT_FUNCTION = 21          # a call to this function means the script is waiting
-WAIT_LIMIT = 6000           # ticks before the driver gives the gamepad script back control
+WAIT_LIMIT = 6000           # tick limit for the look tests and the walks and wait at the lift
 FIRST_LOOK_TICKS, NEXT_LOOK_TICKS = 8, 12
 LOOK_RETRY_TICKS = 60       # delay before answering the same look test again
 STILL_DISTANCE = 0.05       # maximum horizontal movement between still samples
@@ -53,9 +53,9 @@ def step_ticks(text):
 
 def look_part(text):
     """Return (first_look_line, remaining_lines, first_look_second) for the script's look tests.
-    The first right-stick command timed in seconds supplies the line number, starting at 1, and the time.
-    The remaining lines start at the last command timed in seconds, with its time changed to +0.
-    Return None if there is no such right-stick command or the last timed command uses no left stick.
+    The first right-stick command at an absolute time supplies the line number, starting at 1, and the time.
+    The remaining lines start at the last command at an absolute time, with its time changed to +0.
+    Return None if there is no such right-stick command or that last command is not a left-stick command.
     Ignore the driver's lines from the first `now mark` onward."""
     lines = text.split("\n")
     first_look = None
@@ -91,8 +91,8 @@ class Level2:
     "looks" (the look tests), "walk" (to the device test's box), "wait0" and "walk0" (the lift), "wait3" and
     "walk3" (off it again), "done". The other keys, by the phase that uses them:
     "wait": "secs", the second of the script's last step timed in seconds, or of the end of the look tests; "ticks", the
-    ticks of the steps after it; "rest", the unit's place before that step; "moved_at", the tick it left that place;
-    "looked", True once the look tests are over.
+    ticks of the steps after it; "rest", the base position; "moved_at", first tick 0.3 or more away horizontally;
+    "looked", True once the driver resumes the script after handling the look tests.
     "looks": "looks_from", the tick the driver took the tests over; "rest_lines", the script's lines for afterward;
     "looks", how many pushes were made; "look_in" and "look_at", the script and the tick of the last one.
     "walk": "walks", how many pushes were made; "round", the places of CONTROL_ROUND still to come by.
@@ -101,8 +101,8 @@ class Level2:
     lines left over were dropped.
     "walk0" and "walk3": "center0", how many pushes were made toward volume 0's middle; "z0", the unit's height there;
     "seen3", True once it was in volume 3.
-    "last" and "last0" are the unit's place at the sample before. "walk0_from", "wait3_from" and "walk3_from" are the
-    ticks from which give_back_late counts."""
+    "last" and "last0" are the latest places checked by script_has_run and count_still_samples. "walk0_from",
+    "wait3_from" and "walk3_from" are the ticks from which give_back_late counts."""
 
     def second_level(self, seconds, tick, count, reads, pos, fw, scripts):
         """Start or advance level 2 on each sample with a readable position, facing and tick.
@@ -162,7 +162,7 @@ class Level2:
         """Answer the look tests as the level requests them.
         Return True if this method handles the sample, including the sample that resumes the gamepad script.
         Return False to let the caller continue.
-        Drop the script's look commands before the first push scheduled in seconds. While the startup thread
+        Drop the look commands before the first right-stick push at an absolute time. While the startup thread
         (script 76) waits in script 61, push the right stick fully up. In script 62, push it fully down.
         Repeat after 60 ticks if the same test still waits. Resume the rest of the gamepad script when
         the thread waits in script 69 for the walk test or when more than 6,000 ticks have passed."""
@@ -186,7 +186,7 @@ class Level2:
         if inner == WALK_TEST and waits or late:
             _, ticks, _ = step_ticks("\n".join(l2["rest_lines"]))
             l2.update(phase="wait", looked=True, secs=seconds, rest=pos, ticks=ticks)
-            # (the facing had not settled at the level's first sample)
+            # The facing may still be settling at the level's first sample.
             self.record_start_frame(pos, fw)
             self.log("%.1f s t%d: %s after %d look pushes: the script goes on" % (
                 seconds, tick, f"no walk test in {WAIT_LIMIT:,} ticks" if late else "the walk test waits", l2["looks"]))
@@ -201,8 +201,8 @@ class Level2:
         return True
 
     def script_has_run(self, seconds, tick, pos, fw):
-        """Whether the script's steps up to its hand-over are made: their ticks after the walk test's step, which is
-        seen as the unit's first move from its start, are over, and the unit stands."""
+        """Allow the script's tick delays plus 20 ticks from the first move of at least 0.3 horizontally.
+        Return True once that time is up and the unit is still horizontally."""
         l2 = self.s["l2"]
         last, l2["last"] = l2.get("last"), pos
         if "moved_at" not in l2:
@@ -290,7 +290,7 @@ class Level2:
         """Return the reason the driver can leave the device test, or None to keep waiting.
         The unit must be still. The runtime's line count shows when the returned commands are complete.
         Without that count, accept five consecutive still samples if the last reading puts the thread in script 72.
-        After 20 ticks in script 72, drop any unfinished commands because the device test is over."""
+        If script 72 is seen at least 20 ticks after its first reading here, drop any unfinished commands."""
         l2 = self.s["l2"]
         self.count_still_samples(pos)
         over = self.s.get("l2_script") == LIFT_WAIT

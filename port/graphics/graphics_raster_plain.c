@@ -13,8 +13,8 @@
    depth or stencil test is on and its box extends past the depth buffer.
    It also comes here if a texture of one color may not give that color
    (port_raster_alike_holds).
-   HALO2_PORT_PIXEL_WIDE=check draws a band this way too and compares the
-   wide walk with it.
+   HALO2_PORT_PIXEL_WIDE=check compares the two walks for eligible bands
+   when it can save the rows.
 
    HALO2_PORT_RASTER_BAND selects the mode in this file. Set it to 0 for the
    plain calculations, 1 for the faster ones or check for both, compared.
@@ -28,10 +28,10 @@
 
 /* ---- a pixel's steps after its color ---- */
 
-/* Convert a color part from 0 to 1 to the nearest byte. PORT_RASTER_NUDGE
-   (graphics_raster.h) is subtracted first, so a value halfway between two
-   bytes goes to the lower one. After that, a value at or below 0 or a NaN
-   gives 0, and a value at or above 1 gives 255. */
+/* Convert a color part from 0 to 1 to a byte in the current rounding mode.
+   With rounding to nearest, subtracting PORT_RASTER_NUDGE (graphics_raster.h)
+   sends a halfway value to the lower byte. After the subtraction, a value
+   at or below 0 or a NaN gives 0, and a value at or above 1 gives 255. */
 static DWORD port_byte(float value)
 {
 	value -= PORT_RASTER_NUDGE;
@@ -108,9 +108,9 @@ static inline DWORD port_word_nearest(float const value[4])
    the alpha test and the blend, the stencil and depth tests if they wait
    for the alpha test (stencil_late), the depth and stencil writes, then the
    bytes of the color word that MASK covers. NEAREST packs the color with
-   port_word_nearest. CHECKING is set under the plan's check, which then
-   also compares the two ways to pack. A pixel of a span comes here after
-   the span is shaded. */
+   port_word_nearest. Under the plan's check, CHECKING also asks for a
+   comparison with port_word when NEAREST is set. A pixel of a span comes
+   here after the span is shaded. */
 static inline __attribute__((always_inline)) int port_raster_pixel_out(struct port_pixel_state *pixel,
 	struct port_pixel_plan *plan, unsigned band, long column, long row, DWORD *pixels, DWORD mask, DWORD *depth_word,
 	DWORD depth, float value[4], int nearest, int checking)
@@ -600,9 +600,9 @@ static unsigned long port_raster_plain_span_out(struct port_raster_walk *k, stru
 /* Draw one pixel immediately or add it to the current span.
    Return the number of pixels written during this call. A queued pixel
    returns 0 unless it fills the span. Then the count covers the span.
-   When WAITING is set, the span computes each pixel's level of detail
-   and reads its textures together with the other pixels' textures.
-   Otherwise the pixel's texture reads take place as it joins the span. */
+   When WAITING is set, the span works out the levels of detail and
+   reads each pixel's textures in turn. Otherwise the pixel's texture
+   reads take place as it joins the span. */
 static inline unsigned long port_raster_plain_pixel(struct port_raster_walk *k, struct port_raster_plain *p, long column,
 	long row, DWORD *pixels, DWORD *depth_word, DWORD depth)
 {
@@ -663,7 +663,6 @@ unsigned long port_raster_triangle_plain(struct port_raster_walk *k, int first)
 				edge[i] -= p.edge_step[i];
 			if (!port_raster_plain_inside(k, &p, edge))
 				continue;
-			/* a hole of the stipple pattern */
 			if (w->holes && !(w->holes[row & 31] >> (column & 31) & 1))
 				continue;
 			if (!port_raster_plain_tests(k, column, row, &depth_word, &depth))

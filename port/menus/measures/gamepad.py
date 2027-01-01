@@ -16,7 +16,7 @@ from runner.memory import read_block, read_word
 from runner.session import PLAYER_SLOTS, SLOT_SIZE
 
 # A sweep is one full push of a stick axis. Retry a turn or tilt with fewer than this many readings,
-# counting the first view and each change after it. A machine that keeps up gives 15 to 90.
+# counting the first view and each change after it.
 VIEWS_LEAST = 12
 SWEEPS_MOST = 3             # the most tries to get that many readings
 RUMBLE_AT = 0x19c                                       # s_input_globals::rumble, two words a gamepad
@@ -74,7 +74,7 @@ def controlled_unit(probe):
 
 
 def read_without_hands(probe, got, profile):
-    """Add the level contents, voice, subtitles, appearance and variant to GOT without moving the controls."""
+    """Add level contents, voice, expected subtitles, appearance and variant to GOT without moving the controls."""
     got["level"] = level_census(probe)
     voice, engine = probe.at(VOICE), probe.at(VOICE_ENGINE)
     raw = read_block(probe.mem, voice and voice + VOICE_PORTS, VOICE_READ_SIZE)
@@ -117,7 +117,7 @@ def sweep_axis(probe, axis, drives, look, likely):
                 view = control.yaw, control.pitch
                 if not path or view != path[-1][1:]:
                     path.append((probe.now, *view))
-        # (the turn goes on for longer, past its run-up; the look comes to its limit)
+        # Allow extra time for the turn to reach full speed. Pitch can reach its limit sooner.
         yield probe.seconds(3.0 if drives == "turn" else 1.5, sample)
         probe.pad_line("stick %s 0 0" % stick)
         sweeps.append((round(view_speed(path, 1, likely), 1), round(view_speed(path, 2, 0.0), 1)))
@@ -161,7 +161,7 @@ def try_button(probe, button):
         if raw:
             pressed.update(i for i in range(ACTION_COUNT) if raw[i])
         return pressed
-    # (the game reads the gamepad once a frame, and a slow frame is many ticks)
+    # The game reads the gamepad once a frame, which can span more than one tick.
     yield probe.until(held, 30)
     yield probe.ticks(3, held)
     probe.pad_line("up %s" % button)
@@ -172,11 +172,10 @@ def try_button(probe, button):
 
 
 def fire_weapon(probe, button):
-    """Fire the weapon with BUTTON and return the highest speed either gamepad motor reaches."""
+    """Hold BUTTON to fire and return the highest speed sampled from either gamepad motor."""
     fastest = 0
 
     def sample():
-        """Keep the highest speed either motor reaches during the shot."""
         nonlocal fastest
         fastest = max(fastest, motor_speed(probe))
 

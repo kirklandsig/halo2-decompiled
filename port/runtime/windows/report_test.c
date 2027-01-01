@@ -167,7 +167,7 @@ int main(void)
 	CHECK(bytes[first] == 'x' && bytes[first + last - 1] == '\n');
 	free(bytes);
 
-	/* A failed read keeps every byte already obtained, in either part. */
+	/* A read error keeps the bytes read so far, subject to the usual trimming. */
 	last_read = -1;
 	stop -= unread;
 	bytes = file_parts("", &first, &last, &omitted, &age);

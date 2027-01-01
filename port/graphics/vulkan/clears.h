@@ -31,7 +31,6 @@ static void port_vk_shadow_clear(struct port_vulkan_image *image, DWORD x, DWORD
 	}
 }
 
-/* Does this rectangle cover the entire image? */
 PORT_VK_INLINE int port_vk_whole_image(struct port_vulkan_image const *image, DWORD x, DWORD y, DWORD width, DWORD height)
 {
 	return x == 0 && y == 0 && width == image->width && height == image->height;

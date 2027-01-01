@@ -122,7 +122,7 @@ struct made_map
 {
 	DWORD version, declared_size;
 	const char *build;
-	BYTE needs_shared; /* it goes with a shared.map made on this day; 0: with none */
+	BYTE needs_shared; /* sixth byte of the required shared.map time, or 0 for no dependency */
 	DWORD file_size;
 };
 
@@ -132,7 +132,7 @@ static made_map usual_map()
 	return map;
 }
 
-/* Puts into the zeros at MAP the header of a map as MADE describes it, made on the day MADE_ON. */
+/* Puts the header MADE describes into the zeros at MAP. MADE_ON supplies the sixth byte of the map's timestamp. */
 static void put_map_header(BYTE *map, const made_map &made, BYTE made_on)
 {
 	test_copy((char *)map, "daeh");

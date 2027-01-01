@@ -21,6 +21,7 @@ import signal
 import struct
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import mock_open, patch
@@ -440,6 +441,10 @@ def check_output(link, out):
         long_line = (folder * link.RUN_LOG_KEEP).encode("utf-8")[:2 * link.RUN_LOG_KEEP - more]
         long_line = long_line.decode("utf-8", "ignore").encode("utf-8") + b"x" * more
         tail = link.log_tail(long_line.decode("latin-1")).encode("latin-1")
+        link.write_run_log(root, "head", long_line.decode("latin-1"), "")
+        heading = "its last %d characters" % len(tail)
+        if heading.encode() not in (root / "run.log").read_bytes():
+            fails.append("the heading did not give the saved tail length of %d" % len(tail))
         try:
             tail.decode("utf-8")
         except UnicodeDecodeError as e:
@@ -620,7 +625,7 @@ def check_trace_totals(link, out):
                      '1 openat(AT_FDCWD, "%s", O_RDONLY) = 5\n'
                      '1 openat2(AT_FDCWD, "%s/one", {flags=O_RDWR|O_CLOEXEC, resolve=0}, 24) = 6\n'
                      '1 openat2(AT_FDCWD, "%s/missing", {flags=O_WRONLY, resolve=0}, 24) = -1 EACCES\n'
-                     % (drive, rel(drive), drive, drive, drive))
+                     % (drive, os.path.relpath(drive, folder / "run"), drive, drive, drive))
     with patch.dict(os.environ, {}, clear=True):
         rows, other = link.traced_files(trace, folder)
         if [row[2:5] for row in rows] != [(3, 1, 2), (1, 0, 0), (1, 1, 1)]:
@@ -693,6 +698,29 @@ def check_failed_start(link, out):
     if "ended\tstart failed\t" not in text or any("start refused" not in s for s in (step.run_note, text, log)):
         return failed("failed start: %s" % text)
     return passed("failed start: the report gives the start error")
+
+
+def check_late_interrupt(link, out):
+    """The time limit has passed and the program does not end. One Ctrl+C then ends the wait for it: the run counts as
+    interrupted, and the report speaks of one Ctrl+C and not of a second."""
+    folder = fresh(out / "late-interrupt")
+    step = small_link(folder, args=link.read_options(["--run", "0.2"]), program_file=folder / "program")
+    step.program_file.write_text("#!/bin/sh\ntrap '' TERM\nexec sleep 60\n")
+    step.program_file.chmod(0o755)
+    names = SimpleNamespace(where=hex, host_frames=[])
+    press = threading.Timer(1, os.kill, (os.getpid(), signal.SIGINT))
+    press.start()
+    with default_interrupt(), patch("linker.run_report.RunNames", lambda *args: names), \
+            link.replaced(progress_fields=lambda *args: ([], ""), thread_table=lambda image: None):
+        link.run_program(step)
+    press.join()
+    text = (folder / "run.txt").read_text()
+    faults = []
+    if step.interrupted != ["the run (Ctrl+C after the time limit)"]:
+        faults.append("link.py's exit status comes from %s" % step.interrupted)
+    if "second Ctrl+C" in text or "Ctrl+C killed it" not in text:
+        faults.append(text)
+    return verdict("late interrupt", faults, "one Ctrl+C after the time limit is reported as one, and link.py exits with its status")
 
 
 def check_report_rows(link, out):

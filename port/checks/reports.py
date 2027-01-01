@@ -413,12 +413,7 @@ def write_findings(path, found, known):
 
 
 def read_logs(paths):
-    text = []
-    for p in paths:
-        try:
-            text.append(Path(p).read_text(errors="replace"))
-        except OSError:
-            pass
+    text = [Path(p).read_text(errors="replace") for p in paths]
     return "\n".join(text), len(text)
 
 

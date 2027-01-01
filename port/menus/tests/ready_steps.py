@@ -68,7 +68,7 @@ def ready_drivers(texts, most=20.0):
         paths = [write_ready_script(d, name, text) for name, text in texts]
         clock = ReadyClock(len(paths))
         out = []
-        for path, times in zip(paths, ready_times(PLAY, paths)):
+        for path, times in zip(paths, ready_times(PLAY, paths), strict=True):
             steps, problems = ready_steps(PLAY, path)
             assert not problems, problems
             name = os.path.basename(path)[:-4]
@@ -162,8 +162,8 @@ def ready_presses_wait_for_their_screen_and_row():
 @check
 def ready_steps_count_from_the_levels_own_start():
     """--ready: the level mark goes to the runtime with the step before it, and the steps after it count from the moment
-    the last copy's tick count goes back (a level begins), the first press in each copy only once its level has
-    presented some frames; with every step made, the run ends on the screen its path ends on. A level that never begins
+    the last copy's level begins. With picture data, the first press waits for frames up to the step's time limit.
+    After the last step the runner waits up to 60 s for the final screen. A level that never begins
     ends the run."""
     texts = [("host", """\
         1     press start-button 2    # title screen [0x9]: start
@@ -240,8 +240,8 @@ def ready_steps_count_from_the_levels_own_start():
 
 @check
 def ready_holds_a_second_games_start_until_its_level():
-    """--ready: a start in a second game of one lobby names no screen to wait for, and the game's countdown is 10 s
-    whatever the pace. In the copy that starts it and in the one that only waits, the start comes once a level has begun
+    """--ready: a start in a second game of one lobby names no screen to wait for. The leader requests a 10 s
+    countdown that players can ask to shorten. In both copies the start comes once a level has begun
     since the menus were on top, though the lobby is still there for a moment of it, and not in the level behind the
     lobby; and not while the joining screen is up."""
     texts = [("host", """\
@@ -340,7 +340,7 @@ def ready_plays_every_script_in_its_groups_order():
         group = [paths[n] for n in group]
         times = ready_times(PLAY, group)
         starts, levels = [], []
-        for path, at in zip(group, times):
+        for path, at in zip(group, times, strict=True):
             steps, problems = ready_steps(PLAY, path)
             assert not problems, (path, problems)
             notes = dict((s["line"], s) for s in steps_of(path))
@@ -368,7 +368,7 @@ def ready_plays_every_script_in_its_groups_order():
 
 
 def make_press_driver(button, screens, times=None, *, clock=None, fields=None, **settings):
-    """Return a driver and its output lines for one tap of BUTTON per screen, timed from zero.
+    """Return a driver and its lines for one tap of BUTTON per screen. TIMES defaults to zero for each step.
     FIELDS supplies extra values for each step. SETTINGS overrides the driver's defaults for these checks."""
     steps = [{"line": n, "level": False, "press": True, "pad": 0, "button": button, "screen": screen,
               "row": None, "text": "+0 tap " + button} for n, screen in enumerate(screens, 1)]
@@ -509,7 +509,7 @@ def a_measurement_asked_for_twice_is_made_twice():
 
 @check
 def a_menu_on_its_last_choice_is_brought_to_the_scripts_row():
-    """The main menu opens on the choice made last, which the game keeps in its preferences: in a run on a kept cache's
+    """The main menu can open on the last choice saved in the game's preferences. In a run on a kept cache's
     preferences the runner brings the focus to the row the script's first step there names, the shorter way, with moves
     of its own that are no steps of the script's and that the table names. A run on fresh preferences gets none, and
     neither does the menu when it shows again: a wrong row there is the script's to find."""
@@ -533,7 +533,7 @@ def a_menu_on_its_last_choice_is_brought_to_the_scripts_row():
             """Move the made-up menu by the taps added since the last look.
             Record what the runner would have read: each tap in READS, each change of screen or row in WATCH and FOCUS.
             The screen is in window "5.4", a label of runner/screens.py.
-            Each tap is down at 20 ms and up at 40 ms. The last look before the press is at 10 ms."""
+            Each tap is read down at 20 ms and up at 40 ms. The last look before the read is at 10 ms."""
             for at, _, line in added[state["seen"]:]:
                 button = line.split()[-1]
                 reads.append({"button": button, "gamepad": 0, "second": at + 0.02, "before": at + 0.01, "most": 1,
@@ -581,9 +581,9 @@ def a_menu_on_its_last_choice_is_brought_to_the_scripts_row():
 
 @check
 def a_game_that_went_off_the_list_is_found_again():
-    """A game that drops off the games list for a moment comes back with the focus on the first entry, a new game: the
-    runner moves down again, by a tap of its own that the table names, and joins it. With no such drop it makes no move,
-    and while the list has no second entry it makes none either."""
+    """When the game returns to this list, the focus is on the first entry, a new game. The runner taps down
+    again before A, and the table names that tap. No extra move is needed if the focus stays on the second entry.
+    While the list has no second entry the runner makes no move."""
     text = """\
         1     tap dpad-down           # system link games [0xd 1/?]: down to the other copy's game
         2     tap a-button            # system link games [0xd 2/?]: A joins it
@@ -630,8 +630,8 @@ def a_game_that_went_off_the_list_is_found_again():
 
 @check
 def a_program_that_stops_ends_its_path():
-    """The step {program stops} puts no press in the script: the runner ends that copy's program there, its path is good
-    wherever it was, and the other copy of the group goes on."""
+    """With {program stops} as the last step the runner sends no press and skips the final screen check.
+    It ends that copy. Other checks still apply and the other copy of the group goes on."""
     clock = ReadyClock(2)
     driver, lines = make_press_driver("a-button", [TITLE_SCREEN, TITLE_SCREEN], [0.0, 10.0],
                                       clock=clock, ends=TITLE_SCREEN,

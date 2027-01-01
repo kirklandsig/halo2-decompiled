@@ -40,7 +40,7 @@
 #define PORT_SECOND_LARGEST (PORT_SECOND_ROOM / 4)
 /* how often a thread looks again before it sleeps */
 #define PORT_SECOND_LOOKS 1000
-/* a wait takes the window's events this often */
+/* the writer checks window events when this many milliseconds expire */
 #define PORT_SECOND_ANSWER_MS 20
 
 struct port_second_head
@@ -195,8 +195,8 @@ void port_second_end(void)
 }
 
 /* The window takes events when it shows a picture. Lend the game's
-   thread the pixels while the reader still holds the backend's copy. Wake
-   either wait it can be in. Never take the blank lock under the queue lock. */
+   thread the pixels or target until SHOW returns. Wake either wait
+   it can be in. Never take the blank lock under the queue lock. */
 static void (*port_second_window)(void *);
 static void *port_second_picture;
 /* During SHOW this thread stands in for the reader if the display is
@@ -317,14 +317,15 @@ void port_second_wait(void)
 
 static void port_second_room_for(unsigned bytes)
 {
-	unsigned const held = port_second_filled + bytes - __atomic_load_n(&port_second_read, __ATOMIC_ACQUIRE);
+	unsigned held = port_second_filled + bytes - __atomic_load_n(&port_second_read, __ATOMIC_ACQUIRE);
 	if (held > PORT_SECOND_ROOM)
 	{
-		/* (a quarter of the ring at once, so that the next calls do not each wait) */
+		/* Wait until at least a quarter of the ring is free, to spare the next calls a wait. */
 		port_second_counted.full++;
 		port_second_run_to(port_second_filled + PORT_SECOND_LARGEST - PORT_SECOND_ROOM);
+		held = port_second_filled + bytes - __atomic_load_n(&port_second_read, __ATOMIC_ACQUIRE);
 	}
-	else if (held > port_second_counted.most)
+	if (held > port_second_counted.most)
 		port_second_counted.most = held;
 }
 

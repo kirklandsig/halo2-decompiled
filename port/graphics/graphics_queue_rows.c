@@ -112,16 +112,16 @@ void port_raster_copy_wait(unsigned long ticket)
    pixels in rows, made before the draw and put back after it
    (graphics_target.c's port_swizzled_open and port_swizzled_close). Done by
    the device itself, each of the two waits for every queued draw, and a
-   level's frame has several. So both go into the queue, where each band
+   level's frame has several. By default both can go into the queue, where each band
    copies its own rows' pixels in its turn; a band that copies out what it
    put back itself waits for no other (port_pipe_banded), and a later draw
    that reads the target as a texture waits for the copy back, as for any
    draw it meets (graphics_meets.c).
 
-   The rows stay this file's: one memory for each size met, used again for
-   the next draw of that size without a wait, since each band uses it in the
-   queue's order. Where the copy back cannot be queued after an open that
-   was, the device waits and copies it itself from those rows. */
+   The queue keeps one buffer per size, up to eight. Each band uses it in
+   queue order, so the next draw of that size can reuse it. The check waits
+   after each copy. If only the first copy can be queued, the device waits
+   and copies the rows back itself. */
 #define PORT_RASTER_SWIZZLED_SIZES 8
 static struct port_raster_swizzled
 {

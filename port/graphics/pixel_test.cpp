@@ -5,18 +5,34 @@
    test.py runs it as it runs draw_test.cpp: on the headless device, on the Vulkan backend, there with the backend's
    check, and with the settings selected for this test that must change nothing. The frames, each in the header named:
 
-       1 to 3    cleared alone, the device's first ones
+       1 to 3    cleared, with an optional stippled quad before the first clear
        4, 5      text, textures of a few texels, blend modes and tests, every pixel known; text off the pixel
                  grid (pixel_test_text.h)
        6         draws over memory other draws have used (pixel_test_memory.h), then the depth test (pixel_test_depth.h)
        7         the texture stages (pixel_test_stages.h), shadow maps (pixel_test_shadow.h)
        8 to 11   random draws, the same from both paths except for host blend rounding (pixel_test_random.h) */
 
+#include "test_drawing.h"
+
+/* Some draws inspect only a few pixels. Check the size even when those pixels still match.
+   Call through test_looks.h here so the read still waits for queued draws. */
+static unsigned short_reads;
+static unsigned read_pixel_frame(unsigned char *pixels, unsigned room)
+{
+	unsigned const got = port_backend_read_back_buffer(pixels, room);
+	if (got != room)
+		short_reads++;
+	return got;
+}
+
+#undef port_backend_read_back_buffer
+#define port_backend_read_back_buffer read_pixel_frame
 #include "pixel_test_text.h"
 #include "pixel_test_memory.h"
 #include "pixel_test_depth.h"
 #include "pixel_test_stages.h"
 #include "pixel_test_random.h"
+#undef port_backend_read_back_buffer
 
 static bool open_device(void)
 {
@@ -83,8 +99,8 @@ static void draw_a_shape_of_its_own(void)
 	D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 0);
 }
 
-/* Three frames with a clear alone: the back buffer is the other of the device's two after each present, so each has
-   been cleared before the first check */
+/* Present three cleared frames. Each present exchanges the buffers' memory,
+   so both have been cleared before the text draws. */
 static void present_first_frames(void)
 {
 	for (int i = 0; i < 3; i++)
@@ -94,7 +110,7 @@ static void present_first_frames(void)
 	}
 }
 
-static void check_counts(void)
+static void check_counts(unsigned long blend_differences)
 {
 	unsigned long counts[PORT_BACKEND_COUNTS];
 	port_backend_counts(counts);
@@ -102,7 +118,7 @@ static void check_counts(void)
 	TEST_CHECK("pixel", "with the check, every presented frame's image was compared with the memory: none differed "
 		"by more than one step in a byte (but frame 10 where the host device blends)",
 		counts[PORT_BACKEND_FRAMES_CHECKED] == (g_checking ? (unsigned long)g_frames : 0) &&
-		counts[PORT_BACKEND_FRAMES_DIFFERENT] <= (g_checking && !port_vulkan_blending_shapes() ? 1u : 0u));
+		counts[PORT_BACKEND_FRAMES_DIFFERENT] <= (g_checking && !port_vulkan_blending_shapes() ? blend_differences : 0u));
 }
 
 /* Checks which draws the backend's pixel stage handles and how closely its frames match the software path's.
@@ -143,8 +159,8 @@ static void check_pixel_stage(void)
 
 /* Check that every shape of the pixel stage drawn has room in the backend's table and that no draw fails to
    generate or create its own shader module. A shape is what a draw's shaders depend on: the program's words,
-   the texture modes, the alpha test, the depth
-   on w. Each has a place in the table, and a shader where a draw made its pipeline itself. */
+   the texture modes, the alpha test, the depth mode. Each has a place in the table,
+   and a shader where a draw made its pipeline itself. */
 static void check_host_shaders(void)
 {
 	enum { SHAPES_DRAWN, SHADERS_REFUSED, SHAPES_OVER_CAPACITY, SHADER_COUNTS };
@@ -163,7 +179,6 @@ static void print_counts(void)
 {
 	unsigned long counts[5] = {0, 0, 0, 0, 0};
 	unsigned long long textures[4] = {0, 0, 0, 0};
-	/* the shapes with the early depth test */
 	printf("early depth shapes %lu\n", port_vulkan_depth_reading_shapes());
 	/* the copies made in the software path's queue: of swizzled targets into rows, of frames for the frame file;
 	   and with HALO2_PORT_SWIZZLED_QUEUE=check, those compared and those that differ */
@@ -187,7 +202,7 @@ static void print_counts(void)
 	printf("texture bytes %llu %llu %llu %llu\n", textures[0], textures[1], textures[2], textures[3]);
 	port_vulkan_texture_four_counts(textures);
 	printf("texture fours %llu %llu\n", textures[0], textures[1]);
-	/* whether the shaders read a triangle's flat numbers from their subgroup's first lane, and its lanes if so */
+	/* whether first-lane reads are enabled for exact shaders, and the subgroup size if so */
 	printf("first lane %d %lu\n", port_vulkan_first_lane(), port_vulkan_subgroup_lanes());
 }
 
@@ -216,9 +231,13 @@ int main()
 	draw_stage_frame();
 	draw_large_triangles();
 	draw_filtered_texels();
+	unsigned long before[PORT_BACKEND_COUNTS], after[PORT_BACKEND_COUNTS];
+	port_backend_counts(before);
 	draw_blends();
+	port_backend_counts(after);
 	draw_texture_formats();
-	check_counts();
+	TEST_CHECK("pixel", "every back buffer read returned a complete frame", short_reads == 0);
+	check_counts(after[PORT_BACKEND_FRAMES_DIFFERENT] - before[PORT_BACKEND_FRAMES_DIFFERENT]);
 	check_pixel_stage();
 	check_host_shaders();
 	D3DResource_Release(g_font);

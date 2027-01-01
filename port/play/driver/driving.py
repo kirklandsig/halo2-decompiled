@@ -11,9 +11,9 @@ from driver.levels import level4, level5, volume_number
 from driver.look import LET_GO, move_stick
 
 # Release the stick when the vehicle starts to tip. Watch the vertical component of its upward axis.
-# Below 0.8, watch for a fall below TIP, a reading below TIP_LOST or a fall that reaches TIP_LOST
-# within six ticks at the current rate. About half the vehicles below TIP_LOST hit the ground
-# some 10 ticks later. Release the stick for at most TIP_LONG ticks because a slope can keep the axis low.
+# Below 0.8, watch for a reading below TIP falling by more than 0.004 per tick, or a reading below TIP_LOST
+# now or projected six ticks ahead. About half the vehicles below TIP_LOST hit the ground
+# some 10 ticks later. Check for release timeout at TIP_LONG because a slope can keep the axis low.
 TIP, TIP_LOST, TIP_LONG = 0.7, 0.4, 45
 # Below STANDS world units per tick the vehicle counts as stationary.
 # After STANDS_FOR ticks at that speed with the stick pushed, the driver treats it as stuck.
@@ -23,13 +23,13 @@ BACK_TICKS = (30, 40, 50, 60)  # Reverse for 40 ticks on the first hold, cycling
 HELD_MOST = 7               # so often held in one place it is left
 SIGHT, SHOT = 25.0, 22.0    # how near an enemy the view goes up or down to, and how near one is fired at
 MAX_STEER = 60.0           # degrees of yaw or pitch to correct in one sample before scaling by the gain
-SHOT_EVERY = 40             # ticks from shot to shot of the fifth level's vehicle, whose gun fires once a pull
+SHOT_EVERY = 40             # minimum ticks between pulls on the fifth level, where the gun fires once a pull
 SHOT_NEAR = 5.5             # and no nearer than this: the burst reaches back to the unit
 SHOT_LEAD = 6               # ticks ahead to predict the target's position
 MAX_LEAD_SAMPLE_TICKS = 30  # two looks at a target farther apart than this do not tell where it goes
 MAX_TARGET_HEIGHT_DIFFERENCE = 4.0
 # The fifth level's vehicle stops for a group ahead of it: so many that see the unit, within GROUP_REACH and GROUP_ASIDE
-# degrees of its way. It backs off from one nearer than GROUP_NEAR, and stands so many ticks at the most
+# degrees of its way. It backs off from one nearer than GROUP_NEAR. GROUP_FOR counts from first sighting in the area.
 GROUP, GROUP_REACH, GROUP_ASIDE, GROUP_NEAR, GROUP_FOR = 3, 16.0, 60.0, 10.0, 900
 # How far beside its target a gun may point as it is fired: in degrees, or as a distance at the target if that is more.
 # First for a gun that keeps firing, then for the fifth level's vehicle.
@@ -82,7 +82,7 @@ class Driving:
             return True
         ticks, moved = tick - r["tick"], flat(pos, r["last"])
         if not ticks:
-            return True                     # (the game stands: the last lines let go by themselves)
+            return True                     # (the move stick has a timed release, the trigger does not)
         r.update(went=r["went"] + moved, last=pos, tick=tick)
         road, at = ROADS[self.level], self.frame(pos)
         off, along = self.on_the_road(r, at, road)
@@ -171,8 +171,8 @@ class Driving:
             self.run_for(seconds, tick, pos, "on foot before the last volume", 900)
 
     def ride_goals(self, seconds, tick, reads, pos):
-        """Of the next twelve goals, every one up to the last whose volume the vehicle is in counts as passed:
-        some are a short walk from the road, and no script needs them."""
+        """Of the current goal and the next eleven, all up to the last whose volume the vehicle is in count
+        as passed, even a goal without a volume."""
         s = self.s
         for k in range(min(len(self.goals), s["goal"] + 12) - 1, s["goal"] - 1, -1):
             goal = self.goals[k]
@@ -390,9 +390,9 @@ class Driving:
         return foe._replace(place=tuple(b + lead_fraction * (b - a) for a, b in zip(was, foe.place)))
 
     def gun(self, pos, yaw, pitch, foe=None):
-        """Return how many degrees to turn the view up, less than 0 for down, and whether to fire. The view goes to the
-        height of foe, or without one to that of the nearest enemy within SIGHT, if it is at most 25 degrees to the side.
-        Else it goes to 4 degrees under level, along the road. Fire at an enemy in range once the view is within AIMED
+        """Return how many degrees to turn the view up, less than 0 for down, and whether to fire. Use foe or,
+        without one, the nearest enemy within SIGHT. Aim 0.2 below it if it is at most 25 degrees to the side.
+        Else go to 4 degrees under level, along the road. Fire at an enemy in range once the view is within AIMED
         or AIMED_SHOT of it sideways."""
         foe = foe or min(self.foes(pos, SIGHT), key=lambda a: math.dist(a.place, pos), default=None)
         if foe is None:
@@ -404,8 +404,8 @@ class Driving:
         return up - pitch, aside <= allowed and near <= far <= SHOT
 
     def gun_lines(self, tick, r, fire):
-        """The trigger held while the gun is to fire, told again at each sample, or its lines would let it go; pulled
-        once every SHOT_EVERY ticks in the fifth level."""
+        """Hold the trigger while the gun is to fire. In the fifth level, release between pulls and leave
+        at least SHOT_EVERY ticks between them."""
         held = bool(self.s.get("trigger"))
         if self.level == 5:
             fire = fire and not held and not 0 <= tick - r.get("shot", -1000) < SHOT_EVERY

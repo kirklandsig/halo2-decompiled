@@ -11,8 +11,8 @@
    setup and drawing across all threads.
 
    HALO2_PORT_RASTER_CENSUS names the output file. When a draw retires
-   at least two seconds after the last report, write the cumulative
-   totals again, costliest first. A stopped run leaves its latest report. */
+   at least two seconds after the last attempt, try to write the
+   cumulative totals again, costliest first. A stopped run leaves its latest report. */
 
 #define _GNU_SOURCE
 

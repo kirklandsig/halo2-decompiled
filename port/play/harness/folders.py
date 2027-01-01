@@ -12,10 +12,10 @@ from harness.script_copy import DIFFICULTIES, DIFFICULTY_DEFAULT
 
 # the game's copies of the maps on both, and on z: its preferences and fonts (src/maps/cache_file_cleanup.cpp)
 CACHE_DRIVES = ("z", "n")
-SAVES_DRIVES = ("u", "t")   # the player's profile, with the campaign's state once the player has saved and quit
+SAVES_DRIVES = ("u", "t")   # the player's profile, with the campaign state after a solo save and quit
 LOCKS = "locks"
 CACHE_PREFERENCES, CACHE_PREFERENCES_KEPT = "preferences.dat", "preferences.kept"
-# the preferences file's size, and the place of the campaign difficulty chosen last (s_global_preferences,
+# the preferences file's size, and the place of the solo campaign difficulty chosen last (s_global_preferences,
 # include/saves/saved_preferences.h)
 PREFERENCES_SIZE, PREFERENCES_DIFFICULTY = 0x1fc, 0x174
 
@@ -122,7 +122,7 @@ def run_is_live(out_root, name):
 
 
 class Held:
-    """The locks of one run, given back however it ends."""
+    """The locks of one run, released on leaving the with block."""
 
     def __init__(self, out_root, name, tag, cache):
         self.run_lock_args = out_root, name, tag
@@ -166,7 +166,7 @@ def kept_preferences(folder):
 
 
 def remembered_difficulty(args):
-    """Estimate the difficulty row the menu opens on without checking the signature or version.
+    """Estimate the opening row of the solo difficulty menu without checking the signature or version.
     Use the default when preferences are absent,
     discarded or the wrong size. With frozen preferences, read the saved copy first."""
     folder = cache_folder(args)
@@ -196,7 +196,7 @@ def forget_preferences(folder):
 def freeze_preferences(folder):
     """Restore the saved preferences to drive z, or save the live file if no copy exists.
     Return ("put back", bytes), ("saved", bytes) or ("none", 0).
-    A file from a run that started a game includes the language and version needed to keep cached maps."""
+    To keep cached maps, the copy needs the current language and cache version."""
     saved, live = os.path.join(folder, CACHE_PREFERENCES_KEPT), kept_preferences(folder)
     if usable_preferences(saved):
         target = live[0] if live else os.path.join(folder, "z", CACHE_PREFERENCES)

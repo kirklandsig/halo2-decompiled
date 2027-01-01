@@ -67,7 +67,7 @@ static void expect_rectangle(long x0, long y0, long x1, long y1, DWORD mask, DWO
 static bool light_asked_for(void)
 {
 	char const *light = getenv("HALO2_PORT_VULKAN_LIGHT");
-	return light && *light == '1';
+	return g_drawing && light && *light == '1';
 }
 
 /* Return true if each channel is within the allowed steps, normally one for blending or filtering. */

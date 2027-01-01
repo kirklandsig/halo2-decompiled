@@ -116,7 +116,7 @@ def callee_pops(mangled, demangled, ms_names, cdecl_default):
     if conv == "cdecl":
         return 0, float_result
 
-    # Each pair gives the argument's size and whether it must stay on the stack under __fastcall.
+    # Each pair gives the stack slot size and whether the fastcall estimate rules out a register.
     sizes = []
     for a in ([] if params.strip() in ("", "void") else split_top(params)):
         a = a.strip()

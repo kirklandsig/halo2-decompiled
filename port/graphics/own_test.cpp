@@ -10,12 +10,12 @@
    draws whose counts are listed below.
 
    Save each pass's states and draw a rectangle with them. shape_tests.py
-   compares the pixels with the software path's and checks when Vulkan
-   makes each pipeline, with and without a list from an earlier run.
+   compares cell checksums with the software path's except in light mode.
+   It checks pipeline counts with and without a list from an earlier run.
 
-     own RANK [few | turn]
+     own [RANK [few | turn]]
 
-   Include passes up to RANK. Rank 0 covers the usual passes that most
+   Include passes up to RANK (default 1). Rank 0 covers the usual passes that most
    levels or the menus draw. Rank 1 adds passes that few levels draw
    or that are known from the code alone.
    The output gives these counts in order.
@@ -24,13 +24,13 @@
      own    Passes, shapes added to the list, made ahead, used by a draw,
             attempts to make pipelines at draws.
      again  Passes used in levels, unused pipelines released before the
-            first draws, used pipelines released after them, attempts to
-            make pipelines at the second draws (after a level loads) and at the third.
+            first draws, draw table entries released during and after those draws,
+            attempts to make pipelines at the second draws (after a level loads) and at the third.
      still  Attempts to make pipelines at draws after another level loads while the
             previous level's pipelines are still available.
 
-   Between rounds of draws, present enough frames for unused pipelines
-   to be released. "few" skips the extra draws in those frames.
+   Between rounds of draws, present frames to let pipelines age.
+   "few" skips the extra draws in those frames.
    "turn" skips the pass draws and reports how far the earlier run's list
    has progressed when the game's own shapes are ready or the wait ends.
    Its four counts are passes, shapes made for them, shapes on the file's
@@ -363,7 +363,7 @@ static unsigned long draw_all(DWORD sums[MOST], unsigned long made[MOST])
 			cell_origin(i - first, x, y);
 			if (saves_coverage(passes[i]))
 			{
-				/* (each cell starts with stencils of its own, as each has other colors behind it) */
+				/* Give each coverage cell its own starting stencil value. */
 				set_viewport(x, y, CELL_WIDTH, CELL_HEIGHT);
 				D3DDevice_Clear(0, NULL, 2, 0, 1.0f, (DWORD)(i - first + 1));
 			}
@@ -392,9 +392,9 @@ static unsigned long draw_all(DWORD sums[MOST], unsigned long made[MOST])
 static int few;
 
 /* Let the passes' pipelines age without using them. Unless "few" is set,
-   each frame draws 156 other shapes (13 channel masks and 12 blends).
-   These fill the smaller pipeline tables and stay in use, so the passes'
-   pipelines are the ones eligible for release. */
+   each frame draws 156 other combinations (13 channel masks and 12 blends).
+   These keep pipelines in use and can put the table over its limit,
+   leaving older pipelines eligible for release. */
 static void quiet(int presents)
 {
 	static DWORD const channel_masks[] = { 0x1, 0x100, 0x101, 0x10000, 0x10001, 0x10100, 0x1000000, 0x1000001, 0x1000100,

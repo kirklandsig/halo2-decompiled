@@ -16,9 +16,9 @@
    The backend checks for data beyond the cache header after each of the first
    PORT_VK_CODE_TRIES graphics pipelines it successfully creates with the cache,
    until it finds some. It then tries once to start the writer, even if the attempt fails.
-   The driver that draws on the processor keeps its code in a folder of its own
-   and puts nothing in the cache (port_code_folder). In that case the backend
-   starts no writer and writes no file. */
+   A driver may keep code in a folder of its own (port_code_folder). If the
+   checks find no data beyond the header, the backend starts no writer
+   and writes no file. */
 #include "../../runtime/monotonic.h"
 
 #ifndef PORT_VK_CODE_REST                /* (a test's build has shorter ones) */
@@ -31,8 +31,8 @@ static pthread_mutex_t port_vk_code_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t port_vk_code_signal = PTHREAD_COND_INITIALIZER;
 static pthread_t port_vk_code_thread;
 static int port_vk_code_runs;            /* the thread: 0 none, 1 begun, 2 none to be had */
-static int port_vk_code_ends;            /* it is to end: 1 once it has written what is left, 2 at once */
-static int port_vk_code_alive;           /* the thread has not ended yet */
+static int port_vk_code_ends;            /* stop: 1 try to save pending changes, 2 skip the next save */
+static int port_vk_code_alive;           /* while runs == 1, whether the writer has yet to exit */
 static int port_vk_gone;                 /* the open device was lost, also where it is not opened again (port_vk_broke) */
 /* pipelines made, and how many there were when the thread last began to write (also where the writing failed) */
 static unsigned long port_vk_code_made, port_vk_code_taken;
@@ -93,11 +93,11 @@ static void port_vk_code_open(void)
 	port_vk_code_runs = port_vk_code_ends = 0;
 }
 
-/* Saves the pipeline cache when its size changes. The cache only grows and can
-   still contain entries from earlier versions of the port and other settings.
-   If a cache loaded from disk exceeds PORT_CODE_BYTES, delete the file so the
-   next run starts with an empty cache. If a cache that starts empty exceeds
-   the same limit, save as much as fits. Vulkan guarantees that the driver can
+/* Saves the pipeline cache when its size changes. The cache can still
+   contain entries from earlier versions of the port and other settings.
+   If it began with data from disk and now exceeds PORT_CODE_BYTES, delete
+   the file so the next run starts with an empty cache. If a cache that starts
+   empty exceeds the limit, save as much as fits. Vulkan guarantees that the driver can
    use the partial data too.
    Both calls of vkGetPipelineCacheData get the device and the cache as they were when this
    function began. A driver that hangs may hold the first call for so long that the game's thread
@@ -110,7 +110,6 @@ static void port_vk_code_write(VkDevice device, VkPipelineCache code)
 	VkResult got;
 	if (vkGetPipelineCacheData(device, code, &requested, NULL) != VK_SUCCESS || !requested)
 		return;
-	/* Use a change in cache size as the signal to write. */
 	if (requested == port_vk_code_size)
 		return;
 	if (requested > PORT_CODE_BYTES && port_vk_code_counts[0])
@@ -130,7 +129,7 @@ static void port_vk_code_write(VkDevice device, VkPipelineCache code)
 	got = vkGetPipelineCacheData(device, code, &size, bytes);
 	if ((got == VK_SUCCESS || got == VK_INCOMPLETE) && size <= capacity && port_code_write(&port_vk_code_card, bytes, size))
 	{
-		/* Only a successful save can suppress a later attempt of the same size. */
+		/* Failed writes can be retried even if the size stays the same. */
 		port_vk_code_size = requested;
 		pthread_mutex_lock(&port_vk_code_lock);
 		port_vk_code_counts[1] = (unsigned long)size;
@@ -141,9 +140,9 @@ static void port_vk_code_write(VkDevice device, VkPipelineCache code)
 }
 
 #ifdef PORT_ANDROID_APP
-/* port_android_keep_programs asks the writer to save everything made so
-   far and waits for that before the app acknowledges a pause. A paused
-   app can disappear without a normal device close.
+/* Before the app acknowledges a pause, port_android_keep_programs asks
+   an active writer to save pending changes and waits for it to answer.
+   A paused app can disappear without a normal device close.
    The writer waits for the driver, and one that does not answer would
    keep the app from pausing. After PORT_APP_PAUSE_MS the pause goes
    on without it, and the app leaves its screen alone until it answers.
@@ -176,7 +175,7 @@ void port_android_keep_programs(void)
 	pthread_mutex_unlock(&port_vk_code_lock);
 }
 
-/* The writer is back from the driver (with the lock). */
+/* The writer finished a save attempt or canceled a request (with the lock). */
 static void port_vk_code_answered(void)
 {
 	if (port_vk_code_late)
@@ -186,7 +185,7 @@ static void port_vk_code_answered(void)
 }
 
 /* The writer holds port_vk_code_lock when it checks or answers a pause.
-   Shorten the first wait and any wait while the app prepares a picture.
+   Shorten waits until the first successful save and while the app prepares a picture.
    Keep the fractional part of the configured delay. */
 static long port_vk_code_delay(void)
 {

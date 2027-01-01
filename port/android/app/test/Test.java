@@ -357,7 +357,7 @@ public class Test {
         return GameFiles.packs(folder, "");
     }
 
-    // The app takes the packs that the game finds and says why it leaves a folder out.
+    // Check the pack search depth and which skipped folders the app reports.
     private static void placesOfPacks() throws IOException {
         String source = new String(Files.readAllBytes(new File("../../runtime/map_packs.c").toPath()), "UTF-8");
         assert source.contains("PACK_DEPTH = " + GameFiles.packDepth + ",");
@@ -493,7 +493,7 @@ public class Test {
 
     // Check the defaults, then return the changed settings in the order game.c expects.
     // These cover tilt, a wide picture stretched over the screen, exact shading, simpler models,
-    // a second core, finishing triangles and showing the picture on the graphics chip, and the slim controller.
+    // a second core, fast cores, finishing triangles and showing pictures on the chip, and the slim controller.
     private static String[] playersSettings() {
         PictureChoice picture = new PictureChoice();
         assert Arrays.equals(picture.settings(), new String[] {"HALO2_PORT_WIDESCREEN", "0", "HALO2_PORT_WINDOW_FIT", "any"});
@@ -535,9 +535,17 @@ public class Test {
     private static void checkBridge(int[] snapshot) {
         startGame(true, playersSettings());
         assert Bridge.tilt(0, 0) && Bridge.tilt(.25f, -.5f) && Bridge.mayLook();
+        assert Bridge.twoWeapons();
+        TouchLayout layout = new TouchLayout();
+        layout.fireBoth = true;
+        Touch touch = TouchTest.SCREENS.get(0).touch(layout);
+        Touch.Place fire = touch.places[Touch.FIRE];
+        touch.down(0, fire.x, fire.y, 100);
+        Bridge.pad(0, touch.snapshot(100));
         Bridge.pad(2, snapshot);
         assert !Bridge.stoppingOrEnded() && !Bridge.preparing();
         assert !Bridge.film(true) && Bridge.preparing();
+        assert !Bridge.twoWeapons() && Bridge.mayLook();
         assert Bridge.film(true) && !Bridge.preparing();
         assert Bridge.rumble(2) == 65535;
         Bridge.pad(2, null);
@@ -549,7 +557,7 @@ public class Test {
         // The game then refuses another close. Bridge.stop() takes it to the ended state.
         assert Bridge.close() == 0 && !Bridge.closeAndWait(0) && Bridge.closeAndWait(10000) && !Bridge.closeAndWait(10000);
         assert Bridge.stop() == 0 && Bridge.stoppingOrEnded() && Bridge.result() == ADDRESS_IN_USE;
-        assert !Bridge.tilt(.25f, -.5f) && !Bridge.mayLook();
+        assert !Bridge.tilt(.25f, -.5f) && !Bridge.mayLook() && !Bridge.twoWeapons();
     }
 
     // Two results of the game's end that Report.tail tells apart (docs/app_calls.md, Play.java).
@@ -676,7 +684,7 @@ public class Test {
         String line = "gamepads: uinput-part_of_phone 0000:0000, not used; Wireless Controller 054c:0ce6, not used; " +
                 "Wireless Controller 054c:0ce6, used as player 1";
         assert list.line().equals(line);
-        // It goes twice and comes back under another number, and is there once.
+        // The same pad is gone under two numbers. List it as gone only once.
         listed.remove(9);
         list.use(10, pad, 1);
         list.update(listed);
@@ -695,7 +703,7 @@ public class Test {
     }
 
     // Check the saved report of a run from its start to its end: how the run ended, the gamepads, the times, the way of
-    // shading once, and no name of a file. Then a file that somebody has changed gives only lines of the report's own kinds.
+    // shading once, and no private path. Then a file that somebody has changed gives only lines of the report's own kinds.
     private static void reports(File folder) throws IOException {
         startGame(false);
         String gamepads = "gamepads: Wireless Controller 054c:0ce6, used as player 1";

@@ -443,7 +443,7 @@ static constexpr bool rate_in_range(DWORD actual, DWORD expected, DWORD toleranc
 static_assert(rate_in_range(99, 100, 1) && rate_in_range(101, 100, 1) &&
               !rate_in_range(98, 100, 1) && !rate_in_range(102, 100, 1), "rate tolerance includes both endpoints");
 
-/* A sound the game leaves at its own pitch plays at its own rate, whichever of the three it has. */
+/* The initial rate is exact. At the game's own pitch, allow one part in 10,000. */
 static void game_rates()
 {
     static const DWORD rates[] = {22050, 44100, 32000};
@@ -481,7 +481,6 @@ static void velocities()
     }
 }
 
-/* Sends a buffer to the left speaker and to the room. */
 static void route_to_left_and_room(LPDIRECTSOUNDBUFFER b)
 {
     DSMIXBINVOLUMEPAIR pair[] = {{_mixbin_direct_front_left, 0}, {_mixbin_reverb, 0}};

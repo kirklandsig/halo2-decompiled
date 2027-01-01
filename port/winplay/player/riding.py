@@ -1,7 +1,7 @@
 """Board a vehicle and fly the route in the way file's "board" and "fly" lines.
 
-Start with board_step() on foot. The unit approaches an upright, intact, stationary vehicle
-that has no driver and is open to the player. It first tries to board from behind.
+Start with board_step() on foot. The unit looks for a nearly upright, slow or stationary vehicle
+with no driver found and neither the dead nor closed flag set. It first tries to board from behind.
 Some scripts wait for a flight destination only after the unit boards. air_step() handles
 boarding before such a request.
 
@@ -26,7 +26,7 @@ FLY_SIDES = (180.0, 140.0, -140.0, 110.0, -110.0)   # from these sides in turn, 
 FLY_HOLD, FLY_TRIES = 12, 10    # reads per hold, converted to ticks on fast frames, and maximum boarding presses
                                 # per vehicle for this flight
 FLY_PRESS_EVERY = USE_WAIT / 2.0    # seconds between attempts to board or get out
-FLY_WALKS, FLY_THERE = 40, 0.3  # the pushes to a seat, and how near its spot they bring the unit
+FLY_WALKS, FLY_THERE = 40, 0.3  # walk limit before a boarding attempt and horizontal tolerance at the seat
 FLY_DIRECT = 1.6                # approach the seat directly within this distance
 FLY_ROUND, FLY_BESIDE, FLY_ASIDE = 1.0, 2.2, 50.0   # a vehicle this near the straight way is gone round, by a place so far
                                                     # beside it and so many degrees further round
@@ -43,10 +43,10 @@ FLY_STILL, FLY_BACK = 2.0, 1.5  # one that has not moved for so many seconds goe
 FLY_OUT = 2.0                   # it is got out of this near the way's end
 FLY_EXIT_RADIUS_FACTOR = 1.5    # allow a wider horizontal approach when low enough
 FLY_EXIT_HEIGHT = 1.1           # maximum height above the last waypoint for that approach
-FLY_ASK = 6.0                   # seconds in a seat with nothing asked for until a flight of the way file's is begun
+FLY_ASK = 6.0                   # seconds to wait before trying an onward destination without a request or boarding target
 # Within this horizontal distance of the end, skip boarding if the start lies outside that radius.
 # After getting out, count the flight as complete within this distance if the last waypoint is current.
-# The unit continues on foot along the route in the way file.
+# The unit can continue on foot.
 FLY_AWAY = 20.0
 FLY_TOLD = 2.0                  # seconds between two rows about a flight
 FLY_FAR, FLY_MID = 20.0, 8.0    # at the last two places, full ahead this far off, then less, and less again
@@ -299,7 +299,7 @@ class Riding:
         self.end_way("in a vehicle", second, r)
         self.push = None
         #   volume, way, whole, at      where it leads, its places, whether they are the way file's, and the index of the next one
-        #   was, still, back            the unit's place at the last read that it had moved at, when, and until when it goes back
+        #   was, still, back            the vehicle's reference point, when the stall timer starts and when backing ends
         #   out, till, told             when the button to get out was held, until when the last turn lasts, and when the log was
         #                               last told
         self.flight = {"volume": vol, "way": way or [at], "at": begins, "note": note, "whole": bool(way), "was": at,

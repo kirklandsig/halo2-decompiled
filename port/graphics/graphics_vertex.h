@@ -19,8 +19,8 @@ struct port_vertex_out
 	float back[2][4];            /* the two colors of a triangle's back: written only while port_two_sided */
 };
 /* 1 while two-sided lighting is on: a triangle's back then has colors of its own (back, above).
-   The game turns it on for the small plants alone (placement_draw_models), whose
-   program writes output 7 */
+   The game turns it on for placed models (placement_draw_models).
+   Output 7 supplies the back color. */
 #define port_two_sided() (D3D__RenderState[D3DRS_TWOSIDEDLIGHTING] != 0)
 /* the bytes of a vertex a check compares: the back's colors only while
    they are written */
@@ -80,13 +80,13 @@ int port_program_run_block(float const (*const inputs[])[4], struct port_vertex_
 int port_program_block_lanes(void);
 
 /* The program's results in two parts: where a vertex lies (x, y, z and w), and all the others. A draw can run the
-   first for each of its vertices, see which triangles are left, and run the second for their vertices alone. Together
-   the two write what the whole program writes, bit for bit. PORT_PROGRAM_WHOLE asks for both at once.
+   first for each vertex, then the second for vertices needed for clipping or drawing.
+   Together the two write what the whole program writes, bit for bit. PORT_PROGRAM_WHOLE asks for both at once.
    PORT_PROGRAM_PARTS is how many choices there are */
 enum port_program_part { PORT_PROGRAM_WHOLE, PORT_PROGRAM_PLACE, PORT_PROGRAM_REST, PORT_PROGRAM_PARTS };
 /* Returns 1 if machine code is available for the whole program and both
-   parts and running the two parts costs less. The estimate assumes that
-   the surviving triangles use two in five vertices, as in a level.
+   parts and the two parts are estimated to cost less. The estimate assumes
+   two in five vertices need the second part, as in a level.
    Both parts repeat any work they share, such as computing a figure's
    bone positions. Enough repeated work makes the whole program cheaper.
    port_program_four_ready and port_program_rows_ready must both return 1 first. */

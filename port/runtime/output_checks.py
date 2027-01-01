@@ -71,8 +71,8 @@ def stack_overflow_checks(output, errors):
 
 
 def thread_place_checks(output, errors):
-    """On Linux: a thread that is asked where it is says so in one line, the function that called the library it is in
-    first (its place is the test's NOTE line)."""
+    """On Linux, check for one report of the main thread's location.
+    The first caller must be 1 to 0x1ff bytes past the address in the test's NOTE line."""
     asked = re.search(r"^NOTE the place is asked for in 0x([0-9a-f]{8})$", output, re.M)
     lines = [line for line in errors.splitlines() if line.startswith("port runtime: at the standstill ")]
     said = re.match(r"port runtime: at the standstill thread \d+ \(the main thread\) was at 0x[0-9a-f]{8} in .*?"
@@ -82,8 +82,8 @@ def thread_place_checks(output, errors):
 
 
 def call_to_nowhere_checks(output, errors):
-    """A call to address 0 on Windows: the crash report names that address and the function that made the call (its place
-    is the test's NOTE line), and not the fix-up's handler."""
+    """For a call to address 0 on Windows, check the fault address and the caller's
+    offset from the address in the test's NOTE line in both crash messages."""
     caller = re.search(r"^NOTE the call to nowhere is made in 0x([0-9a-f]{8})$", output, re.M)
     first = re.search(r"^port windows: crash: exception 0xc0000005 at 0x00000000 \(image base 0x[0-9a-f]{8}\); running 0x00000000; "
                       r"stack: 0x([0-9a-f]{8})", errors, re.M)
@@ -98,11 +98,11 @@ def call_to_nowhere_checks(output, errors):
 
 
 def fixup_report_checks(output, errors, mode):
-    """The fix-up's report on the test's standard error: every line of it
-    whole, and a line for each place the test counted (its NOTE line; the
-    Linux run's child adds one of its own); in the ways that crash, the
-    start-up's crash report of the fault the fix-up left; on Linux the
-    stack overflows' reports (stack_overflow_checks)."""
+    """Check the fix-up's place and count lines on standard error.
+    Each reported address must appear once. A count in the NOTE line is
+    a lower bound on the number of places. In the crash modes check the
+    Windows crash report. When stack overflow counts or reports appear,
+    check those reports and the main thread's location too."""
     lines = [line for line in errors.replace("\r", "").splitlines() if line.startswith("port runtime: sse fix-up: 0x")]
     matched = [FIXUP_LINE_RE.match(line) for line in lines]
     places = set(m.group(1) for m in matched if m)
@@ -172,10 +172,10 @@ def console_line_checks(output, errors, mode):
 
 # what to do, in the lines of DRIVES_LINES that drives.c writes
 DRIVES_NEXT = r"\. (Make room|Give your account|End programs|Plug it in|Close the other)|until it is back: plug it in"
-# the lines, by drives_test.cpp's mode and in its order: the
-# folder under the test's root, and how the line begins and goes on after the
-# folder's name (None: a line the test writes between them). The two sizes
-# are the room the copies of the maps may take.
+# the lines, by drives_test.cpp's mode and in its order. Each row gives
+# a folder under the test's root or SMALL for a separate test folder,
+# and how the line begins and goes on after the folder's name.
+# None marks a line the test writes. The sizes are for copies of maps.
 DRIVES_LINES = {
     None: [
         ("full", "the disk of ", " is full: the game could not write its copy of a map, its settings or a level's checkpoint there."),
@@ -303,8 +303,8 @@ MIN_SHORTFALL_MB = 1.5
 
 
 def room_line_checks(output, lines, mode):
-    """the last line says which folder it is, and the sizes in it agree with
-    each other and with the blocks the test asked for"""
+    """Check the folder in the last drive message. In room mode also check
+    that the sizes agree with each other and with the blocks the test asked for."""
     line = lines[-1] if lines else ""
     m = re.fullmatch(DRIVES_ROOM_LINES[mode].replace("FOLDER", r"(?P<folder>\S.*?)"), line)
     folder = m.group("folder") if m else ""
@@ -324,8 +324,8 @@ def room_line_checks(output, lines, mode):
 
 
 def drives_line_checks(output, errors, mode):
-    """drives.c says each reason once, in the order the test meets them, with
-    the folder's name, apart from warnings about the host's own disk"""
+    """Check the room messages separately. Otherwise expect each reason once
+    in order. Ignore low space warnings outside the two small disk modes."""
     root = re.search(r"^ROOT (.*)$", output.replace("\r", ""), re.M)
     root = root.group(1).replace("\\", "/") if root else ""
     lines = [line[len(DRIVES_PREFIX):].replace("\\", "/") for line in errors.replace("\r", "").splitlines()
@@ -409,7 +409,7 @@ def lost_disk_line_checks(output, errors, mode):
         "save fails",             # the end of the same function
         "fails"]                  # failing_disk
     if "this copy's own again" in output:
-        want += waited            # folder_is_locked_again, which Linux alone has
+        want += waited            # folder_is_locked_again tests a lost lock only on Linux
     good = said == want
     return [("PASS" if good else "FAIL", "port_drive_back", "the player hears each time that the disk is away and that it is back, "
              "and once each of the player's own files, of a save and of a disk that fails%s" % ("" if good else " (it says: %s)" % "; ".join(said)))]
@@ -431,8 +431,8 @@ def user_folder_line_checks(output, errors, mode):
 # the first line of the Windows start-up's report of a crash
 CRASH_AT = re.compile(r"^port windows: crash: exception 0x[0-9a-f]{8} at (0x[0-9a-f]{8}) ")
 # the crash report's line after a stack overflow (windows/start_crash.h, written
-# by the filter's own thread): the exception, its address and twelve
-# callers (a function that calls itself fills the stack with them)
+# by the report thread): the exception, its address and twelve possible
+# return addresses (a function that calls itself fills the stack with them)
 OVERFLOW_LINE_RE = re.compile(r"^port windows: crash: exception 0xc00000fd at 0x[0-9a-f]{8} \(image base "
                               r"0x[0-9a-f]{8}\); stack: 0x[0-9a-f]{8}(?: 0x[0-9a-f]{8}){11}$")
 
@@ -440,8 +440,7 @@ OVERFLOW_LINE_RE = re.compile(r"^port windows: crash: exception 0xc00000fd at 0x
 def overflow_report_checks(output, errors, mode):
     """In the gamepad test's stack overflow ways: one line beginning with
     "port windows: crash: " on the standard error, the exception's with its
-    callers, and nothing of the filter's fallback (the filter's own thread
-    wrote it and ended the program)."""
+    possible return addresses, and nothing of the filter's fallback."""
     if mode not in ("overflow", "overflow-thread"):
         return []
     lines = [line for line in errors.replace("\r", "").splitlines() if line.startswith("port windows: crash: ")]
@@ -512,7 +511,7 @@ def joypad_line_checks(errors):
 
 # SwitchCounts, HalvesCounts and PlayStationCounts say how often a run has to say each thing about its gamepads.
 # Their fields stand in the order of the patterns in switch_checks, halves_checks and playstation_checks, which
-# compare them by place alone. A field "total" is for the last pattern, an empty one that takes every line.
+# compare them by place alone. Where present, "total" counts all lines matching the common prefix.
 class SwitchCounts(NamedTuple):
     playing: int
     silent: int = 0
@@ -616,9 +615,11 @@ def playstation_checks(errors, mode):
 def gamepad_line_checks(output, errors, mode):
     """Check the Windows gamepad test's messages for the selected mode.
     The controller tests count reports about connections, button mappings and motors.
-    The two unknown models in the test each get one warning unless another gamepad
-    is playing. The two PlayStation pads held by another program get a message each
-    in either case. The stack overflow tests check the crash report."""
+    In others mode check the two unknown models' mapping hints. If a mapping
+    warning appears for HALO2_PORT_GAMEPAD_MAP, check those messages and
+    return. Otherwise expect two warnings about unknown models and two about
+    held PlayStation pads. In others-playing expect only the latter.
+    The overflow tests check the crash report."""
     if mode == "joypads-sticks":
         return guessed_order_checks(errors)
     for family, checks in (("switch", switch_checks), ("halves", halves_checks), ("playstation", playstation_checks)):
@@ -650,8 +651,8 @@ def written_code_report_checks(output, errors, mode):
     which repeats the instruction's address. The final Windows message
     also names the block and gives the instruction's offset in it.
     In low mode the system provides no addresses above 2 GB. Expect one
-    message explaining what the game needs. In all remaining modes,
-    expect no memory warnings."""
+    message explaining what the game needs. In the default run expect no
+    warnings about the game's memory or the fixed graphics addresses."""
     if mode == "low":
         said = [line for line in errors.replace("\r", "").splitlines()
                 if line.startswith(("port runtime: the game", "port runtime: the graphics memory"))]
@@ -685,8 +686,8 @@ def written_code_report_checks(output, errors, mode):
 
 # places_test.cpp's runs: (what the run shows, its extra environment).
 # PORT_TEST_SITS is where something of the host's sits and in how many of the
-# program's first starts. On Linux what sits there in each start stays; on Windows a new process has its places before
-# anything else is in it.
+# program's first starts. Linux tries the mapping again on each such start.
+# On Windows the parent tries to reserve the places before the child's test callback runs.
 # PORT_TEST_AGAIN is how often the program has to start again: "3" is exactly three times, "3+" three times or more.
 # PORT_TEST_STOPPED is the number of new processes in which the runtime cannot reserve its places
 PLACES_SITS = "the second view's place taken as the program starts"
@@ -738,9 +739,9 @@ PLACES_RUNS_WINDOWS = [
         "HALO2_PORT_TEST_MODE": "lacking", "PORT_TEST_SITS": "f3140000 1000", "PORT_TEST_AGAIN": "20",
         "HALO2_PORT_START_AGAIN": "20 other memory of the program sits there"}),
 ]
-# the stack's room a run is given (its soft limit, in bytes), by mode, with
-# the host's address randomization off: the libraries then lie in the second
-# view's place every time, until the runtime lowers the limit
+# Stack limits requested for these modes, in bytes. With randomization
+# off the test expects a library in the second view's place until the
+# runtime lowers the limit.
 PLACES_STACK = {"stack": 200 << 20, "no-start": 200 << 20}
 # the exit status of a run, by mode: 2 is the runtime's own (memory.c, PORT_PLACES_STATUS), 37 is what places_test.cpp
 # returns, and 41 and 42 are what it ends the first process with
@@ -753,7 +754,6 @@ TEST_WORDS = {"places_test.cpp": ["a word", 'a "quoted\\ one\\', ""]}
 PLACES_HOLDER = r"\S.* sits there"
 PLACES_AGAIN_RE = re.compile(r"^port runtime: a fixed place of the program was taken as it started \((%s)\), so it started "
                              r"again by itself and has it now \((\d+) more starts?\)$" % PLACES_HOLDER, re.M)
-# (by the mode of the run)
 PLACES_LACKING_RE = {mode: re.compile(r"^port runtime: %s; the game cannot run without it\. \S.*\.$" % words, re.M) for mode, words in (
     ("lacking", r"the graphics memory's fixed place \(0xf314[05]000 to 0xf4000000\) is taken: %s, after 20 more starts" % PLACES_HOLDER),
     ("lacking-first",
@@ -763,10 +763,10 @@ PLACES_LACKING_RE = {mode: re.compile(r"^port runtime: %s; the game cannot run w
 
 
 def places_line_checks(output, errors, mode):
-    """the runtime's words on its fixed places: on Windows one line when the
-    program had to start again, on Linux, where a start in some dozen does,
-    none; one that says what sits there and that the game cannot run when no
-    start helped, or why there is no memory for a place; and nothing else"""
+    """Expect one restart message after a successful Windows retry and none
+    on Linux. Expect one message about a missing range or refused memory in
+    the failure modes. Count only lines starting with "port runtime: " here.
+    Check the Windows interrupt, termination, close and crash modes separately."""
     errors = errors.replace("\r", "")
     said = [line for line in errors.splitlines() if line.startswith("port runtime: ")]
     host = re.search(r"^on (Linux|Windows), (\d+) more starts$", output, re.M)
@@ -825,7 +825,8 @@ FINISH_RUNS = [
 # (windows_start_tests.CONSOLE_EVENT_STATUS; test.py has another for Linux), 38 is finish_test.cpp's TEST_EXIT_STATUS
 FINISH_STATUS = {"window": 0xC000013A, "exit": 38, "again": 38, "copy": 38, "stuck": 38, "late": 38}
 # how long the end may wait, by mode, in milliseconds: the least and the most
-# (files.c: 250 quiet after a save, no new one after 1,000, 3,000 at most),
+# (files.c uses 250 ms of quiet after a save, 1,000 ms to shut out new
+# writes from other threads and 3,000 ms for the whole wait),
 # with room for a busy host above and for the clocks' rounding below
 FINISH_WAITS = {"exit": (240, 3000), "again": (990, 3000), "copy": (0, 990), "stuck": (2990, 9000)}
 # a save as finish_test.cpp writes it: 16 pieces of 64 words of 4 bytes, each word the save's number, and then the mark
@@ -915,17 +916,17 @@ LOG_CUT = re.compile(r"port runtime: the log had grown past 1 MB: (\d+) KB of li
 
 
 def log_file_checks(root, output, mode):
-    """the log log_test.cpp left: its length; whole lines alone; the first
-    ones and the last ones, with nothing missing in either part; one line
-    between them that says how much is; and the lines on the sound's device,
-    which went once more than it came back in the crash's run, else as often"""
+    """Check the log left by log_test.cpp. In endless mode check only the crash lines.
+    Otherwise check line formats, numbering within each part and startup settings.
+    For a shortened log also check its size, the lines kept and the amount omitted.
+    In long and memory modes sound losses and returns balance. In crash mode
+    expect one more loss than return."""
     whole = (root / "log.txt").read_bytes()
     text = whole.replace(b"\r\n", b"\n").decode(errors="replace")
     cuts = list(LOG_CUT.finditer(text))
     begin, end = (text[:cuts[0].start()], text[cuts[0].end():]) if cuts else (text, "")
     numbers = [[(m.group(1), int(m.group(2))) for m in LOG_LINE.finditer(part)] for part in (begin, end)]
-    # what is left of a part when its own lines are taken out: the runtime's
-    # others, whole
+    # The other lines can come from the runtime, the test, Windows or sound.
     others = [line for part in (begin, end) for line in LOG_LINE.sub("", part).split("\n") if line]
     strange = [line[:60] for line in others if not line.startswith(("port runtime: ", "port test: ", "port windows: ", "sound: "))]
     follow = [all(b == a + 1 for a, b in zip(row, row[1:]))
@@ -1035,7 +1036,7 @@ SETTINGS_TEST = "settings_file_test.cpp"
 
 
 class SettingsRun:
-    """one run of the settings file's test: its file is put into the root, and what it said and left is looked at"""
+    """Set up one settings test, with a file if needed, and check its output and files."""
 
     def __init__(self, extra, root, prefix=""):
         import settings_test

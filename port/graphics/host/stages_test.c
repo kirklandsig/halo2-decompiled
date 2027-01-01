@@ -219,8 +219,8 @@ static void queued_copy_ranges(void)
 }
 
 /* Check the list of texture bands that each screen band reads (draw.sources). Two triangles in screen band zero read
-   texture bands zero and two. With a divisor that varies over a triangle, the rows cannot be bounded in advance, so
-   the stage must have no list. */
+   texture bands zero and two. If the divisor varies over a triangle, the queue declines to bound the rows
+   and leaves the stage without a list. */
 static void source_bands(void)
 {
 	struct port_raster_queued q = {0};

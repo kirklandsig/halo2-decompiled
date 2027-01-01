@@ -1,7 +1,7 @@
 """port/winplay/player/planner.py: plan.py in a process of its own, asked for ways over the loaded level's collision mesh and
 for what can be seen from a place.
 
-A question is a line of JSON with a number; its answer comes on a line with the same number, some seconds later."""
+A question is a line of JSON with a number. Its answer carries the same number."""
 
 import json
 import os
@@ -26,7 +26,7 @@ class WayPlanner:
         self.proc, self.answers, self.asked, self.problem = None, [], 0, None
 
     def start(self):
-        """Start the planner and return True if the initial request goes through.
+        """Start the planner and return True if writing the setup line succeeds.
         Open the game's memory for reading here and pass the file descriptor to the planner.
         The host may allow only the game's parent to open it."""
         w = self.watcher

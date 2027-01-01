@@ -6,11 +6,11 @@
     python3 port/longrun/evening.py --list
 
 The plans are in docs/evening.md, "An evening, played by a program", with the tables that each start's folder gets. The player reads
-the screens from the running game. When a press meant to bring up a screen leaves the display unchanged, the player counts it as lost
-and tries again. Without --only the plan "evening" is played. After it the game is started once more on the same drives, as on the next
-day.
+the screens from the running game. When a press meant to bring up a screen times out with the display unchanged, the player
+counts it as lost and retries if it has attempts left. Without --only the plan "evening" is played. If its player asks to close
+the window, the game is started once more on the same drives, as on the next day.
 
-Maps are named by letters, in the order seen. No name out of a map or a profile is printed or kept.
+The player's tables give maps letters in order of first use and omit profile names. Pictures and drives can be kept.
 """
 
 import functools
@@ -27,17 +27,17 @@ from starts import command                                                      
 
 PLANS = ("evening", "maps", "four", "two", "row4", "row2", "level4", "level2")
 DEFAULT_SESSION_SECONDS = 90 * 60
-LAST_ROUND_SECONDS = 40 * 60        # how long a plan's last round may take, on a busy machine too, before the game is ended
+LAST_ROUND_SECONDS = 40 * 60        # extra time to finish the plan and close the window after --seconds
 NEXT_DAY_SECONDS = 40 * 60          # and the whole next day
 NAMES = reading.NAMES + (progress.STORE,)                               # the game's records that the player reads
 
 
 class Evening(command.Case):
-    """One plan of an evening, named by self.name. The plan "evening" has a second start, the next day's."""
+    """One plan of an evening, named by self.name. Only "evening" can have a second start, the next day's."""
 
     def play(self):
-        """Play the plan until its player closes the window.
-        Only the "evening" plan then plays the next day on the same drives."""
+        """Play the plan. If the player asks to close the window in the "evening" plan,
+        play the next day on the same drives."""
         kept, person = Kept(), functools.partial(Plans, self.args.seconds)
         run = self.start(person, lambda player: player.steps(self.name, kept), self.args.seconds + LAST_ROUND_SECONDS)
         self.judge_end(run, "")

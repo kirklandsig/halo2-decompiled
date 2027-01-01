@@ -34,7 +34,7 @@ static volatile unsigned long port_exit_thread;
    closed, the player sees nothing, but the program, left running, keeps its
    folders: the next start would say that another copy of the game runs.
    When a timed run reaches its limit, port_time_fallback (start_watch.h)
-   allows exit less time and ends the process first. */
+   can end the process sooner if its thread starts. */
 #define PORT_EXIT_SECONDS 15
 
 static volatile int port_exit_limit_begun, port_exit_limit_running;
@@ -66,15 +66,15 @@ void __cdecl exit(int status)
 	/* one thread ends the program. Another that calls exit meanwhile (the
 	   main thread returning from main while a console event's thread runs
 	   the exit-time functions, or the other way round) waits here for the
-	   process to end: the C library would hand it an empty list at once,
-	   and it would end the process under the first one's exit-time
-	   functions. An exit-time function that calls exit itself goes on */
+	   process to end. Otherwise it could end the process under the first
+	   one's exit-time functions. An exit-time function that calls exit
+	   itself goes on */
 	if (!__atomic_compare_exchange_n(&port_exit_thread, &first, me, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST) && first != me)
 		for (;;)
 			SleepEx(0xfffffffful, 0);
 	port_exit_status = status;
-	/* Nested exits share one watchdog. If it starts, wait up to two
-	   seconds for it to signal that it runs. Wine can fault if the
+	/* Nested exits share one watchdog. If it starts, poll for its signal
+	   with up to 2,000 one-millisecond sleeps. Wine can fault if the
 	   process exits while a thread is starting. */
 	if (!__atomic_exchange_n(&port_exit_limit_begun, 1, __ATOMIC_SEQ_CST))
 		port_begin_and_wait(port_exit_limit, 0, &port_exit_limit_running);
@@ -188,9 +188,9 @@ static int __stdcall port_console_event(unsigned long event)
 	char text[80], *at = text;
 	if (__atomic_fetch_add(&port_console_events, 1, __ATOMIC_SEQ_CST) != 0)
 	{
-		/* a second event while the first is still ending the program: the
-		   system's own handler, which ends the process there and then,
-		   with no exit-time function, so the motors are stopped here */
+		/* A console event during an earlier event or program interrupt.
+		   Stop the motors before passing the event to the next handler,
+		   which may end the process without running exit-time functions. */
 		port_motors_off();
 		return 0;
 	}
@@ -213,10 +213,10 @@ static int __stdcall port_console_event(unsigned long event)
 		if (self)
 			NtClose(self);
 	}
-	/* the other events: the system ends the process when the handler
-	   returns (and after a few seconds whatever it does), so the
-	   exit-time functions run here, on the event's own thread, once the
-	   motors are stopped: those functions may not be done in time */
+	/* A close, logoff or shutdown can end the process when the handler
+	   returns or times out. Stop the motors before calling exit here.
+	   This thread also calls exit if it could not start another thread
+	   for Ctrl+C or Ctrl+Break. */
 	port_motors_off();
 	exit((int)PORT_STATUS_CONSOLE_EVENT);
 }

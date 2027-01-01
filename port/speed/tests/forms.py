@@ -1,5 +1,5 @@
 """Tests of compare_forms.py and the parts of measure/ that it uses, without the game.
-A form is a name with settings of the drawing. A turn is a stretch of a run drawn by one form.
+A form has a name and can specify a program and drawing settings. A turn is a stretch of a run drawn by one form.
 The checks cover a form's settings, the order and averages of turns, a run's processors and its way of drawing, and
 access to a running program's memory."""
 import argparse
@@ -95,8 +95,8 @@ def names_of_a_program():
 def memory_of_a_run():
     """Check that compare_forms.Game can read a variable across a program restart and write it afterward.
     The program restarts itself as the port does to set up its memory layout.
-    It waits for a byte from the test before calling execv. It signals after
-    setting port_own to 5. The same signal can occur if execv fails.
+    It waits for a byte from the test before calling execv. Only the new
+    process image sets port_own to 5 and signals the test.
     After the program exits, a read must raise GameEnded and ending it again must be harmless."""
     program = compiled("again", r"""
 #include <unistd.h>
@@ -105,8 +105,12 @@ int main(int argc, char **argv)
 {
 	char *again[] = { argv[0], "again", 0 };
 	char word;
-	if (argc == 1 && read(0, &word, 1) == 1)
-		execv("/proc/self/exe", again);
+	if (argc == 1)
+	{
+		if (read(0, &word, 1) == 1)
+			execv("/proc/self/exe", again);
+		return 1;
+	}
 	port_own = 5;
 	int sent = write(1, "5", 1);
 	int received = read(0, &word, 1);
@@ -119,7 +123,11 @@ int main(int argc, char **argv)
     game = compare_forms.Game(os.path.dirname(program), process, symbols.addresses_of(program, {"port_own"}))
     got = [game.read_number("port_own")]
     process.stdin.write(b"1")
-    process.stdout.read(1)
+    if process.stdout.read(1) != b"5":
+        process.stdin.close()
+        process.stdout.close()
+        check("turns: the program restarts", False, "exit %d" % process.wait(timeout=10))
+        return
     got.append(game.read_number("port_own"))
     game.set({"port_own": 7})
     got.append(game.read_number("port_own"))
@@ -170,4 +178,5 @@ def way_of_drawing():
 
 def place_of_the_count():
     place = processes.swaps_offset()
-    check("turns: the frame count's place in its structure", place > 0 and place % 4 == 0, place)
+    # i686 record layout of port_graphics_state in graphics_core.h, just after back_buffer_scale[2].
+    check("turns: the frame count's place in its structure", place == 928, place)

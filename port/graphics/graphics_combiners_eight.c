@@ -18,7 +18,7 @@
      vertex colors and fog start in [0, 1], a pair's signed parts in
      [PORT_MIX_LEAST_SIGNED, 1]. Bounds pass NaNs through.
    - evaluates constant expressions, drops additions of 0 and products
-     with 1, and turns addition of a negated value into subtraction.
+     with 1, and can turn addition of a negated value into subtraction.
 
    These shortcuts can change the sign of zero or the sign and payload
    of a NaN. Neither affects the remaining arithmetic, the alpha test,
@@ -287,7 +287,6 @@ static int port_mix_clamp(struct port_mix *m, int x, float low, float high)
 	return x;
 }
 
-/* 1 - x */
 static int port_mix_one_minus(struct port_mix *m, int x)
 {
 	return port_mix_add(m, port_mix_negate(m, x), port_mix_number(m, 1.0f));
@@ -601,7 +600,7 @@ static int port_mix_keep(struct port_mix *m)
 /* Sets the next reader of each of STEP's operands.
    The list writer calls this function before writing a calculation
    and after writing an output instruction. The machine code writer
-   calls it after each instruction.
+   calls it after each step, which can take several instructions.
    An operand that no later step reads gives up its register and its kept
    slot. */
 static void port_mix_let_go(struct port_mix *m, struct port_mix_step const *step,
@@ -676,7 +675,6 @@ static void port_mix_inputs(struct port_mix_program *p, DWORD const *modes)
 				p->s[slot][part] = port_mix_value_of(m, PORT_MIX_INPUT, 4 * slot + read, 0, 0, 0.0f, low, 1.0f);
 		}
 	}
-	/* R0 starts with stage 0's alpha */
 	p->s[PORT_REG_R0][3] = p->s[PORT_REG_T0][3];
 }
 
@@ -776,7 +774,7 @@ static void port_mix_make(struct port_pixel_plan const *plan, DWORD const *modes
 enum { PORT_MIX_RGB = 7, PORT_MIX_ALPHA = 8, PORT_MIX_RGBA = PORT_MIX_RGB | PORT_MIX_ALPHA };
 
 /* Tells the plan which parts of the textures and which vertex colors the
-   program reads, so that the plan's reads leave the others out. */
+   program reads. Keep texture parts needed by other stages or alpha kill too. */
 static void port_mix_reads(struct port_pixel_plan *plan, struct port_mix_made const *made)
 {
 	DWORD stage;

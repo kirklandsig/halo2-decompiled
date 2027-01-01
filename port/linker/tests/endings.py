@@ -346,8 +346,8 @@ def check_thread_census(link, thread_stacks):
     """Check which threads have rows at the time limit and which fault signals they block.
     Expect a signal stack for main, a port thread, time_limit.c's thread and a library thread.
     The two port threads share a key in by, so the stack check covers only the last of those two.
-    The library starts its thread with all signals blocked. Its four fault signals must be open by then.
-    The C library's timer helper has no row and blocks fault signals."""
+    The library blocks signals before starting its thread. Its four fault signals must be open by the census.
+    The C library's timer helper has no row and must block SIGSEGV."""
     run = thread_stacks.run("wrapped", limit=3, library=True, PORT_TEST_CENSUS="1")
     main, library = link.THREAD_MAIN, link.THREAD_LIBRARY
     given, opened = link.THREAD_GIVEN, link.THREAD_OPENED
@@ -407,14 +407,14 @@ def check_exit_faults(link, thread_stacks):
     return verdict("exit faults", faults, "a null write: %s; a stack overflow: %s" % tuple(notes))
 
 
-INTERRUPT_AFTER = 1.5       # seconds into the run the check's Ctrl+C comes
+INTERRUPT_AFTER = 1.5       # seconds on the Ctrl+C timer started just before run.go()
 
-INTERRUPT_LIMIT = 60        # the run's time limit then (never reached)
+INTERRUPT_LIMIT = 60        # the run's time limit, well after the planned interrupt
 
 
 def press_ctrl_c(link):
-    """Ctrl+C as a terminal gives it: SIGINT to the run (each child of the main thread) and to this process's main thread,
-    which waits in run_image. Says whether a run was there to get it."""
+    """If run_children finds children of the main thread, send SIGINT to each and to the main thread itself.
+    Return whether any children were found."""
     kids = link.run_children(os.getpid())
     for k in kids:
         try:
@@ -533,7 +533,7 @@ def signal_end_run(image, cwd, err_path, sends, ignore_interrupt=False, env=None
 
 
 # Each case names a program and pairs each signal with the line to wait for before sending it.
-# Expect the exit status, the signal number the exit thread reports (None for no report),
+# Expect the exit status, the signal number in the exit thread's signal line (None for no such line),
 # whether the time limit line appears and whether the exit function runs.
 # ignored starts the program with Ctrl+C ignored as in link.py. settings supplies its environment.
 # told gives the shortest and longest time, in seconds, that the end may take when other machines are told first.

@@ -76,7 +76,7 @@ def mix_reference():
     expected["return"] = [(501, 0)] * 2
     flush_level = round(4000 * 10 ** ((-2000 - 1) / 2000))
     # The refill arrives at the callback. Only the first three samples
-    # are available when the mixer plays halfway through the second packet.
+    # are available halfway between the second packet's two samples.
     short = half_speed([1000, 2000, 6000])
     expected.update(short_refills=stereo([1000, short[3], -500, half_speed([1000, 2000, 6000, -500, -1500])[9]]), starved=stereo([0, 0]),
                     after_starvation=stereo([2000, half_speed([2000, 6000])[3]]), flush_deadline=stereo([flush_level] * 480 + [0] * 4),
@@ -191,7 +191,7 @@ def half_speed(samples):
 
 
 def interpolated_tone(phase):
-    """Interpolate the test tone at an integer phase before any filtering or rounding."""
+    """Interpolate the test tone at an integer phase before filtering or rounding to a whole sample."""
     return resample(lambda k: tone(k) if k >= 0 else 0, phase)
 
 
@@ -326,8 +326,8 @@ LINE_MIX = (2, 4, 7, 6, 1, 0, 3, 5)
 
 
 def late_level(lengths, decay):
-    """Return the gain that keeps the four lines per speaker equally loud across DECAY times in seconds.
-    Each line receives the click and an eighth of the total feedback power."""
+    """Estimate the gain for four lines per speaker with DECAY in seconds.
+    Assume each line receives the click and an eighth of the total feedback power."""
     kept = sum(.001 ** (2 * length / (48000 * decay)) for length in lengths) / 8
     return (4 * (1 + kept / (1 - kept))) ** -.5
 
@@ -416,7 +416,7 @@ def check_impulse(samples, markers):
     if not 0 <= start <= stop <= len(samples) or stop - start < 48000:
         raise RuntimeError("game capture lacks a full second of the impulse")
     curve = [round(single(single(i * single(0.001)) * 255)) for i in range(1000)]
-    # The last two frames at the 255-to-0 wrap identify the start of a turn.
+    # The last frame of one turn and the first of the next identify the 255-to-0 wrap.
     turn = [round(resample(lambda k: 128 * (curve[k % 1000] - 128), i * PHASE_UNIT // 48)) for i in range(48000)]
     cycle = next((i for i in range(start + 1, stop) if samples[i] == (turn[0], turn[0]) and
                   samples[i - 1] == (turn[-1], turn[-1])), None)
@@ -458,6 +458,11 @@ def check_spans(check, lines, samples, expected, tolerance=0, exact=()):
     spans = [line.split()[1:] for line in lines if line.startswith("SPAN ")]
     if sorted(name for name, _, _ in spans) != sorted(expected):
         raise RuntimeError("the program's spans are not the reference's")
+    if not spans:
+        raise RuntimeError("no reference spans")
+    unknown = set(exact) - expected.keys()
+    if unknown:
+        raise RuntimeError(f"unknown exact spans: {sorted(unknown)}")
     end = 0
     for name, start, count in spans:
         start, count, wanted = int(start), int(count), expected[name]
@@ -473,7 +478,7 @@ def check_spans(check, lines, samples, expected, tolerance=0, exact=()):
         else:
             most = 0 if name in exact else tolerance
             wrong = next((i for i, (a, b) in enumerate(zip(heard, wanted))
-                          if any(abs(x - y) > most for x, y in zip(a, b))), None)
+                          if len(a) != len(b) or any(abs(x - y) > most for x, y in zip(a, b))), None)
             problems = [] if wrong is None else [f"frame {wrong} is {heard[wrong]}, not {wanted[wrong]}"]
         check(name, problems)
         end = start + count
@@ -522,9 +527,11 @@ def mixer_part(bench, check):
               [] if said == [silence] and "HOST 1 0" in lines else [str(said)])
         lines, said = captured("mixer_test", ["host"], **server)
         waits = "sound: pulse output: no sound device now, silence until one opens" + PLUG_IN
-        check("the PC's own library opens and closes, or waits for a server",
-              [] if "HOST 1 1" in lines and said in ([], [waits]) or
-              "HOST 1 0" in lines and said == [silence] else [str(said)])
+        if "NO libpulse.so.0" in lines:
+            ok = "HOST 1 0" in lines and said == [silence]
+        else:
+            ok = "HOST 1 1" in lines and said in ([], [waits])
+        check("the PC's own library opens or waits, with silence if absent", [] if ok else [str((lines, said))])
 
 
 def check_game_capture(check, text, samples):
@@ -545,7 +552,7 @@ def check_game_capture(check, text, samples):
 
 
 def processing_part(bench, check):
-    """Filters, oscillators, envelopes, sources and rooms, and that nothing depends on how often the device is called"""
+    """Filters, oscillators, envelopes, sources and rooms, and whether splitting the calls changes the wave file."""
     expected = {**filter_cases(), **modulation_cases(), **environment_cases(), **room_cases(), **velocity_cases()}
     with tempfile.TemporaryDirectory(dir=OUT) as folder:
         folder = Path(folder)

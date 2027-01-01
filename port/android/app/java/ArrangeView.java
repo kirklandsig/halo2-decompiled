@@ -44,7 +44,7 @@ final class ArrangeView extends View {
     // Return the control that the keys change, by its number in Touch, or -1 before the first touch.
     int marked() { return marked; }
 
-    // Return for each button and the stick whether it overlaps another by more than one layout unit.
+    // Return which controls overlap by more than one layout unit. Ignore hidden buttons.
     // A unit is about a millimeter on a phone and shrinks to fit small screens (TouchLayout.Area).
     boolean[] covered() {
         return area == null ? new boolean[MOVE + 1] : TouchLayout.covered(layout.spots(area), area);
@@ -102,7 +102,7 @@ final class ArrangeView extends View {
     }
 
     // Follow the first finger on a control. Return true for every event while the controls have room.
-    // Other fingers can use the page's keys meanwhile.
+    // Other fingers can use the page's keys until the drag hides them.
     public boolean onTouchEvent(MotionEvent event) {
         if (area == null)
             return false;
@@ -178,7 +178,7 @@ final class ArrangeView extends View {
     }
 
     // Draw the picture's place between its black bars and the game's counters in it, then the controls. A ring in white is
-    // round the marked one, and one in red round each that overlaps another by more than one layout unit.
+    // round the marked one. Red rings show overlaps of more than one layout unit between visible controls.
     protected void onDraw(Canvas canvas) {
         canvas.drawColor(BARS);
         if (area == null)

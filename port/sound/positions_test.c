@@ -1,10 +1,10 @@
 /* Tests placed sounds, how much sound reaches the rooms and how the gains
    change as a sound moves or begins in the voice of another. These are
    test.py's "positions", "room sends", "gliding gains" and "a voice taken
-   over" tests. test_positions.py checks the level in each of ten bands
-   for "noise" and "both", the onset of the second sound for "inherited"
-   and the level and largest step for "pass". Elsewhere it works out each
-   sample, skipping the first three sounds and their reflections in "lost".
+   over" tests. test_positions.py measures ten bands for "noise" and
+   "both", checks the first sound's tail and the second sound for
+   "inherited", and checks levels and the largest step for "pass".
+   It skips the first three sounds and their reflections in "lost".
 
    Start at run to see how each test sets up the device. play_at plays
    one sound at a fixed position. play_moving moves the sound or turns
@@ -13,13 +13,14 @@
 
      positions_test light|plain ahead|turned [MODE]
 
-   "light" selects the game's four-channel positional processing, "plain"
-   leaves it out. The listener faces +Z ("ahead") or +X ("turned"), with +Y up.
+   "light" selects the game's four-channel positional processing and gain
+   glides. "plain" leaves them out. The listener starts facing +Z ("ahead")
+   or +X ("turned"), with +Y up.
    The device is on the test clock, with the output and the channels that the
    environment names. Placed voices use the bins the game gives its 3D buffers.
-   "noise", "both" and "pass" also play a plain voice at full level. Distance does
-   not reduce the level except in the test with an infinite maximum distance
-   and one click in "ears".
+   "noise" starts with a plain voice at full level. "both" repeats it at
+   each angle. "pass" turns it down to silence and back up. Distance does
+   not reduce the level except with an infinite maximum or one click in "ears".
 
    With no MODE a sound of 0.1 s plays at each of the positions below in turn,
    with 0.1 s of silence after it. MODE is one of these:
@@ -28,12 +29,12 @@
      pass        a steady sound gains a place, crosses ahead, turns back and loses its place.
      noise       ten bands of noise without a place and at each angle step.
      both        the same with a second copy playing straight to the speakers.
-     walk:STEPS  a block per move ahead or behind, a quarter block to either side.
+     walk:STEPS  a block ahead, behind or below, a quarter block to either side.
      endings     sounds of 200 to 300 frames on each side of the listener.
      stop_input  a stream keeps feeding a voice as it stops and moves straight ahead.
      flush       the stream is flushed and refilled just as a packet ends.
      refill      the next packet continues the same sound without a flush.
-     room        the same with the first room on and 0.2 s between sounds. The room
+     room        the fixed positions with the first room on and 0.2 s gaps. The room
                  returns its early reflections together 0.15 s after its input and
                  nothing else, so what its bin took is heard by itself.
      lost        the same after three sounds that each have an infinity: in
@@ -128,7 +129,7 @@ static const struct { unsigned short ms, move; } pace[] = {
     REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST,
     REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, {5, 0},
     {20, 1},                                        /* the game's pace, under a block */
-    {600, 0},                                       /* one frame of the game of 600 ms */
+    {600, 0},
     {20, 1}, REST, REST, REST, REST,                /* the game's pace, over half a second: 500 ms to arrive */
     REST, REST, REST, REST, REST, REST, REST, REST, REST, REST,
     REST, REST, REST, REST, REST, REST, REST, REST, REST, REST,
@@ -207,8 +208,8 @@ static enum play_mode parse_mode(const char *name)
    the run, or 0 if the buffer cannot be created.
    In "turning" the voice stays at (1, 0, 2).
    The other modes start playback at positions[0].
-   Moves occur between work calls, so a glide begins with the next work
-   call's first block of 256 frames. */
+   Moves occur between work calls. With glides enabled, a continuing
+   sound begins its glide in the next call's first block of 256 frames. */
 static int play_moving(LPDIRECTSOUND device, enum play_mode kind)
 {
     LPDIRECTSOUNDBUFFER b = test_create_placed_voice(&mono, FLT_MAX);

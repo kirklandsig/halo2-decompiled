@@ -248,7 +248,7 @@ class Walk:
         s, c = self.s, center(b)
         away = flat(pos, c)
         if away < 0.5:
-            s["straight_fail"] = STRAIGHT_FAILURE_LIMIT  # (at the box's middle and not inside: above or below it)
+            s["straight_fail"] = STRAIGHT_FAILURE_LIMIT  # (near the middle but outside, possibly above or below)
         if s.get("straight_fail", 0) >= STRAIGHT_FAILURE_LIMIT:
             return False
         if not self.face(c, pos, fw, tick):
@@ -264,7 +264,7 @@ class Walk:
         """Return the main route and any alternatives that join it. Each LEADS entry gives an approach
         and the index where it joins the main route. When no route is under way, put the nearest one in
         s["known_line"]. Keep it unless the unit falls to the height of another route or rejoin changes it.
-        After SEARCH_FOR ticks of a search, first put the search aside so that the known route is tried again."""
+        With hints and no override in ways, retry a known route after SEARCH_FOR ticks of search."""
         s, own = self.s, ways is None
         way = (self.ways if own else ways).get(goal)
         if way and self.o["hints"] and own and "search" in s and \
@@ -355,17 +355,17 @@ class Walk:
     def push_on(self, goal, way, pos, fw, tick):
         """Move toward the next waypoint. Return True if the unit waits for the view to turn or starts a push.
         Return False if neither happens. Jump up to marked landings. After a failed push, try a hop
-        unless the unit is at an edge or the goal is in NO_HOP."""
+        unless brink warns of an edge, the goal is in NO_HOP or the push lines up a jump."""
         s, w = self.s, way[self.s["known_point"]]
         spot, away, up = self.unframe(w), self.away_from(way, pos), len(w) > 3
         if (up or "rush" not in s) and self.face(spot, pos, fw, tick, up):
-            return True                     # (a run goes sideways or backward rather than stand while the view turns)
+            return True                     # (in a run only a jump up calls for a turn here)
         self.log("t%d known way to volume %s: point %d of %d, %.2f away, from %s" % (
             tick, goal, s["known_point"] + 1, len(way), away, self.where(pos)))
         # (a landing about 1.0 up is jumped up to in one push, crouched in the air: that reaches 1.3 and not 1.08)
         jump = "crouched" if up else s["known_fails"] > 0 and not self.brink(pos) and goal not in levels.NO_HOP
-        # (long pushes where the unit runs through under fire; short ones on the top floor of the seventh level, whose
-        # walks are narrow and tilt)
+        # (long pushes for two-coordinate points, jump landings and goals in level7.UP, except on the
+        # seventh level's narrow, tilting walks at "web")
         if goal != "web" and (len(w) != 3 or goal in level7.UP):
             most = PUSH
         else:

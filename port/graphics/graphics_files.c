@@ -7,6 +7,9 @@
 #include <string.h>
 
 #include "graphics_core.h"
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 /* port/runtime/paths.c returns 0 when the folder path fits. */
 int port_root_folder(char *folder, size_t size);
@@ -19,6 +22,18 @@ int port_own_file(char *out, size_t room, char const *name)
 		return 0;
 	length = strlen(out);
 	return (size_t)snprintf(out + length, room - length, "/%s", name) < room - length;
+}
+
+/* Each process has one writer per cache. Another process must never truncate
+   the file between our close and rename. */
+int port_cache_path(char *out, size_t room, char const *path)
+{
+#ifdef _WIN32
+	unsigned long id = port_host_process_id();
+#else
+	unsigned long id = (unsigned long)getpid();
+#endif
+	return (size_t)snprintf(out, room, "%s.new.%lu", path, id) < room;
 }
 
 /* Rename the completed temporary file to path. Return 1 on success.

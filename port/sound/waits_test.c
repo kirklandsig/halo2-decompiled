@@ -16,8 +16,8 @@ enum { patience_ms = 10000 }; /* how long the test waits for a routine that is n
 /* CALLS counts the calls of the routine. INSIDE is set while it is at work. TOGETHER is set if it was ever
    at work while the game played. PLAYING is 0 while the game waits for the driver. */
 static int calls, inside, together, playing = 1;
-/* SLOW makes the routine take 60 ms. CAME_BACK is set once sound_game_back has returned meanwhile.
-   WORK_CALL_INSIDE makes the routine make the work call too. */
+/* SLOW asks the routine to sleep for 60 ms. CAME_BACK is set after sound_game_back returns.
+   WORK_CALL_INSIDE makes the routine call sound_waits_here as the work call would. */
 static int slow, came_back, work_call_inside;
 
 void sound_game_update_waiting(void)
@@ -136,26 +136,30 @@ int main(void)
     int still = ticks(1);
     back();
     check("pairs in one another count as one", still == 1 && ticks(20) == 0);
-    pthread_create(&thread, NULL, wait_off_game_thread, NULL);
-    pthread_join(thread, NULL);
+    if (pthread_create(&thread, NULL, wait_off_game_thread, NULL) || pthread_join(thread, NULL))
+        return 1;
     check("a wait of another thread's is none of the game's", ticks(20) == 0);
     int ten = 10, one = 1;
     wait_for_driver();
     work_call_inside = 1;
-    pthread_create(&thread, NULL, advance_clock, &ten);
-    pthread_join(thread, NULL);
+    int before = calls;
+    if (pthread_create(&thread, NULL, advance_clock, &ten) || pthread_join(thread, NULL))
+        return 1;
+    int updated = calls > before;
     work_call_inside = 0;
     back();
     int alone = ticks(20);
     wait_for_driver();
     int again = ticks(10);
     back();
-    check("the routine's own work call, on the clock's thread, does not make that the game's", !alone && again > 0);
-    /* the game comes back while the routine is at work */
+    check("the routine's own work call, on the clock's thread, does not make that the game's",
+          updated && !alone && again > 0);
+    /* The game tries to come back while the routine is at work. */
     wait_for_driver();
     ticks(10);
     slow = 1;
-    pthread_create(&thread, NULL, advance_clock, &one);
+    if (pthread_create(&thread, NULL, advance_clock, &one))
+        return 1;
     int64_t late = port_monotonic_ms() + patience_ms;
     int began;
     while (!(began = __atomic_load_n(&inside, __ATOMIC_SEQ_CST)) && port_monotonic_ms() < late)
@@ -164,7 +168,8 @@ int main(void)
     __atomic_store_n(&came_back, 1, __ATOMIC_SEQ_CST);
     int waited = !__atomic_load_n(&inside, __ATOMIC_SEQ_CST);
     __atomic_store_n(&playing, 1, __ATOMIC_SEQ_CST);
-    pthread_join(thread, NULL);
+    if (pthread_join(thread, NULL))
+        return 1;
     check("the game's thread waits for the routine's end, the two never run together", began && waited && !together);
     check("each call is counted", sound_waits_kept() == (unsigned long)calls);
     printf("DONE\n");

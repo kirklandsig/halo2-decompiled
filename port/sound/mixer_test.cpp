@@ -310,7 +310,7 @@ static void short_packets()
 /* Tests when a timed flush returns the packet. One release step delays
    the return by 480 frames. The volume stays steady because the amplitude
    envelope is off. A flush without a release returns the packet at the
-   next call. */
+   next mix, here in the status call. */
 static void timed_flush()
 {
     WAVEFORMATEX wave = pcm_format(16, 1);

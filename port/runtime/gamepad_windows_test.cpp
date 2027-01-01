@@ -89,8 +89,8 @@ static XDEVICE_PREALLOC_TYPE g_device_types[] =
 	{ XDEVICE_TYPE_VOICE_HEADPHONE, 4 }
 };
 
-/* What has to happen is waited for this long, in milliseconds: a wait ends when
-   it has happened, and only a test that stands still comes to the end of the time */
+/* timeout in milliseconds for a change the test expects, even if some
+   of the requested changes have already happened */
 enum { TEST_STANDS_STILL = 60000 };
 
 /* Collects insertions and removals in *seen_in and *seen_out until all
@@ -214,7 +214,7 @@ static void rumble(HANDLE pad, WORD left, WORD right, XINPUT_FEEDBACK *feedback)
 	XInputSetState(pad, feedback);
 }
 
-/* waits until a stand-in gamepad's motors are at the speeds */
+/* waits for the stand-in's motor speeds to match or for the timeout */
 static bool motors_reach(int number, WORD left, WORD right)
 {
 	DWORD start = GetTickCount();
@@ -241,7 +241,6 @@ static int trigger_place(long place)
 	return place >= 32 ? (int)place : 0;
 }
 
-/* Compare the game's four stick values against an exact expectation. */
 static bool stick_values_are(short left_x, short left_y, short right_x, short right_y)
 {
 	return g_state.Gamepad.sThumbLX == left_x && g_state.Gamepad.sThumbLY == left_y && g_state.Gamepad.sThumbRX == right_x &&
@@ -345,7 +344,7 @@ static int run_with_script(const char *, void *)
 }
 
 /* "system": no stand-in; the backend loads the system's own library, and the test
-   passes on whatever gamepads the host has (usually none) */
+   tries to read each port with an insertion and no removal */
 static int run_with_system_library(const char *, void *)
 {
 	DWORD seen_in, seen_out;
@@ -379,10 +378,11 @@ static int run_with_system_library(const char *, void *)
 }
 
 /* "others" and "others-playing": pads that Windows has and the gamepad library
-   does not present, two nobody knows and two PlayStation pads that another
-   program keeps. No port gets one, for longer than two searches take. output_checks.py
-   reads what the program said of them: one line for each, once, and only the
-   two kept ones while a gamepad plays ("others-playing") */
+   does not present, three pads of two unknown models and two
+   PlayStation pads that another program keeps. No port gets one, for longer
+   than two searches take. output_checks.py checks for one line per unknown
+   model and per kept pad, and only the two kept ones while a gamepad plays
+   ("others-playing") */
 static int run_with_others(const char *mode, void *library)
 {
 	const bool playing = test_same(mode, "others-playing");
@@ -467,9 +467,9 @@ static void __cdecl slow_library(int call)
 
 enum { TAPS = 20, TAP_NUMBER = 2 };
 
-/* Sets the pad's buttons, waits until the backend has read them, and then waits
-   MILLISECONDS more. Returns true if the backend has read them. It has when its
-   second read from now on begins, since the first one is over then. (The game
+/* Sets the pad's buttons, waits for a read or a timeout, then waits
+   MILLISECONDS more. Returns true if the backend has read them by then.
+   The second read tells us the first has finished. (The game
    sees a press that lasts a frame of the console or longer, counted from that
    read: port_input_console_looks in input_presses.h) */
 static bool buttons_until_read(unsigned short buttons, DWORD milliseconds)
@@ -510,8 +510,8 @@ static int taps_kept(HANDLE pad, int held)
 	return kept;
 }
 
-/* A driver can stall on any of its calls, so the game's own thread makes none:
-   the backend's threads read the state and send the motor speeds. */
+/* A driver can stall on any of its calls. During play the backend's threads
+   read the state and send the motor speeds, even on a change of focus. */
 static void check_game_calls_no_driver(HANDLE pad)
 {
 	static XINPUT_FEEDBACK running;
@@ -803,7 +803,7 @@ static void check_more_gamepads()
 /* unplugged and plugged in again, until all four ports are taken */
 static void check_unplugged()
 {
-	/* unplugged while the game reads it: the read fails at once, and the
+	/* unplugged before the next sample: the read fails, and the
 	   port shows a removal */
 	g_fake[1].plugged_in = 0;
 	TEST_CHECK("XInputGetState", "fails on the first sample after unplugging", !sample_and_read(g_first));

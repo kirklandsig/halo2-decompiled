@@ -1,5 +1,5 @@
-/* port/runtime/memory_test.cpp: tests of the memory calls through the game's
-   declarations (memory.c), of the block that is seen at two addresses, and of the
+/* port/runtime/memory_test.cpp: tests of memory.c through the game's declarations
+   (port/platform/system_memory.h), of the block seen at two addresses, and of the
    memory for instructions written at run time (code_memory.c; host_memory.h has
    both). places_test.cpp checks how the program gets its fixed addresses.
 
@@ -10,8 +10,8 @@
    On a PC it runs again, by HALO2_PORT_TEST_MODE:
    - crash: a function written at run time reads address 0x10, and the crash
      report names the block it is in (output_checks.py);
-   - low, as a Windows program: the system gives no address above 2 GB, as a 32-bit Windows
-     (windows/strict_system.c). The runtime says that the game cannot run there,
+   - low, as a Windows program: the link limits the program to 2 GB and
+     windows/strict_system.c checks addresses. The runtime says why the game cannot run
      and ends the program with status 2. */
 
 #include "test.h"
@@ -110,7 +110,8 @@ static bool host_can_map(DWORD address)
 	if (!result)
 		return false;
 	VirtualFreeEx(GetCurrentProcess(), result, 0, HOST_MEM_RELEASE);
-	return result == (void *)address;
+	/* Reservation succeeded even if Windows rounded the base down to 64 KB. */
+	return true;
 }
 #endif
 
@@ -137,8 +138,8 @@ static void write_number(BYTE *at, DWORD number)
 }
 
 /* writes a function that doubles every float of count rows of four, each
-   row on a 16-byte boundary: a loop of the kind the graphics folder
-   writes (24 bytes) */
+   row on a 16-byte boundary. A loop of the kind the graphics folder
+   writes (24 bytes). The count must be positive. */
 static void write_doubler(BYTE *at)
 {
 	static const BYTE code[] = {
@@ -387,8 +388,8 @@ static void test_full_below()
 	for (int i = 0; i < LARGE; i++)
 		if (large[i])
 			VirtualFree(large[i], 0, MEM_RELEASE);
-	/* (none of this size fits under the last one: the runtime
-	   has to look from the top again) */
+	/* The search can start again from the top if there is no room
+	   below the last low block. */
 	BYTE *last = (BYTE *)VirtualAlloc(NULL, LARGE_SIZE, MEM_COMMIT, PAGE_READWRITE);
 	TEST_CHECK("VirtualAlloc", "and below again once there is room", (long)last > 0 && VirtualFree(last, 0, MEM_RELEASE));
 }
@@ -419,7 +420,7 @@ static void test_virtual_memory()
 	BYTE *small = (BYTE *)VirtualAlloc(NULL, 12, MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
 	BYTE *pool = (BYTE *)VirtualAlloc(0, 0x23000, MEM_COMMIT, PAGE_READWRITE);
 	TEST_CHECK("VirtualAlloc", "small blocks and MEM_COMMIT alone", small != NULL && pool != NULL && small != pool);
-	/* the game's block allocator compares such an address as a signed number (physical_memory_allocator_reserve) */
+	/* At ages 8 and up physical_memory_allocator_reserve reads the blocks pointer as a signed limit. */
 	TEST_CHECK("VirtualAlloc", "memory asked for without an address lies below 0x80000000",
 		(long)block > 0 && (long)small > 0 && (long)pool > 0);
 	TEST_CHECK("VirtualFree", "frees each", VirtualFree(small, 0, MEM_RELEASE) && VirtualFree(pool, 0, MEM_RELEASE));
@@ -551,9 +552,9 @@ static void test_twin_protection()
 #endif
 }
 
-/* Checks that the game's physical memory maps whole right below the twin block (the one
-   block seen at two addresses) while that is in place, and that neither overwrites the
-   other. test_two_views has written 0x11 to the twin block's first byte. */
+/* Checks that the game's physical memory maps whole right below the graphics
+   data while both views are in place, and that neither overwrites the other.
+   test_two_views has written 0x11 to the first byte of graphics data. */
 static void test_game_below_twin()
 {
 	SetLastError(0);
@@ -812,7 +813,7 @@ static void test_code_freed(BYTE *code)
 	TEST_CHECK("port_host_code_memory_free", "takes a whole block away: the host can map its first page again",
 		held && port_host_code_memory_free(code) == 0 && host_can_map((DWORD)code));
 	TEST_CHECK("port_host_code_memory_name", "NULL for an address of a block freed", port_host_code_memory_name(code, NULL) == NULL);
-	test_code_long_name();	/* (it takes the place again) */
+	test_code_long_name();	/* reuse the free slot on the list */
 	TEST_CHECK("port_host_code_memory_free", "refuses a block freed already (errno EINVAL)",
 		port_host_code_memory_free(code) == -1 && host_errno() == HOST_EINVAL);
 }
@@ -903,7 +904,7 @@ static __declspec(noinline) int crash_in_written_code()
 
 #endif
 
-/* Checks that GlobalMemoryStatus reports free physical memory and the length of its structure.
+/* Checks for nonzero free physical memory and an unchanged structure length.
    bink_update_memory_available reads dwAvailPhys to track free memory for movie playback. */
 static void test_status()
 {

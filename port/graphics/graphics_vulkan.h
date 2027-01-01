@@ -1,8 +1,8 @@
 /* port/graphics/graphics_vulkan.h: the Vulkan backend as the rest of the device calls it (graphics_vulkan.c
    and vulkan/). It needs a Vulkan device and HALO2_PORT_GRAPHICS set to "vulkan", the default on Android.
 
-   graphics_test_calls.h declares the calls to begin with: port_vulkan_on, which starts the backend at its first
-   call, port_vulkan_checking and port_vulkan_end.
+   graphics_test_calls.h declares the calls to begin with: port_vulkan_on, which checks the setting and
+   tries to start the requested backend at its first call, port_vulkan_checking and port_vulkan_end.
 
    The words used below. The check is HALO2_PORT_GRAPHICS_CHECK: the software path draws everything in the memory
    too, and the two are compared. An image is parked while another target is over its memory: it holds no pixels
@@ -117,7 +117,7 @@ unsigned port_vulkan_memory_marked(void const *bits, size_t bytes);
    of the ring buffer. The writer stores offsets relative to that start.
    If triangles is NULL, places gives the three vertex numbers for each
    triangle. With wide set to 0, the function always uses port_vk_record_one.
-   counts[0] counts triangles past texture level 0.
+   counts[0] counts triangles with a stage whose triangle level exceeds 0.25.
    counts[1] counts triangles written by port_vk_record_wide.
    counts[2] counts triangles written by port_vk_record_one.
    counts[3] is the mask of active texture stages.
@@ -134,8 +134,8 @@ void port_vulkan_record_test(struct port_pixel_state const *pixel, int wide, str
    corners has room for three corners a triangle. numbers has room for three
    numbers a triangle, which name its corners there. A triangle with a
    vertex that cannot be shared is left out of both.
-   Returns how many triangles shared their vertices, or -1 for a difference
-   or where there is no memory. */
+   Returns how many triangles it compared, even if none reused a vertex,
+   or -1 for a difference or where there is no memory. */
 long port_vulkan_light_test(struct port_pixel_state const *pixel, struct port_vertex_out const *vertices, unsigned used,
 	unsigned const (*places)[3], unsigned count, float *corners, uint32_t *numbers);
 /* Decodes one face of a texture level into out. Returns 1 on success.
@@ -210,15 +210,16 @@ unsigned long port_vulkan_stipple_draws(void);
    (vulkan/driver_code.h): the bytes the open device's cache began with, those
    written last, how often they were written */
 void port_vulkan_code_counts(unsigned long counts[3]);
-/* Starts preparing shapes from a new level's materials before its first
-   frame (vulkan/level_shapes.h). The device calls this at each clear.
-   Three pointers tell whether a new level has arrived. The game waits
-   only up to the configured time. Remaining shapes can finish while
+/* Starts preparing shapes from a new level's materials when enabled
+   (vulkan/level_shapes.h). The device calls this at clears on the game
+   thread. Three pointers tell whether a new level has arrived. The game
+   limits the wait for priority shapes. Remaining shapes can finish while
    the game runs or at their first draw. */
 void port_vulkan_level(void);
 /* Returns 1 while the game shows a film (graphics_present.c). */
 int port_film_on_screen(void);
-/* 1 from a film's last picture to the first clear with a new level. That clear sets it back. */
+/* Set at a game-thread present during a film.
+   port_vk_level_beside clears it during level preparation. */
 extern int port_film_came_last;
 /* the check: the software path drew the same draw in memory, within the
    rectangle (and on the depth buffer's memory): the kept copies follow,
@@ -226,7 +227,7 @@ extern int port_film_came_last;
 void port_vulkan_software_drew(struct port_target const *target, DWORD x0, DWORD y0, DWORD x1, DWORD y1,
 	struct port_pixel_state const *pixel);
 /* the backend reads the queries of the test with this serial, waiting for
-   the host device if it must (graphics_vulkan.c; nothing when it is off
+   the host device if it must (vulkan/queries.h, nothing when it is off
    or has none). What is finished is read first, then the test's last
    submission is waited for, or all commands if still recording the test */
 void port_vulkan_queries_settle(unsigned long serial);

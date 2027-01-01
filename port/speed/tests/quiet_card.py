@@ -83,26 +83,27 @@ def vulkan_calls():
 
 
 def quiet_card():
-    """The card that takes no time and draws nothing builds, and has every call the Vulkan path needs."""
+    """Check that the quiet card builds and exports every required Vulkan call."""
     try:
         folder = builds.build_quiet_card(scratch("quiet-card"))
     except SystemExit as e:
         check("the quiet card builds", False, str(e)[-300:])
         return
-    said = subprocess.run(["nm", "-D", "--defined-only", os.path.join(folder, "libvulkan.so.1")], capture_output=True,
-                          text=True).stdout
+    exports = subprocess.run(["nm", "-D", "--defined-only", os.path.join(folder, "libvulkan.so.1")], capture_output=True,
+                             text=True)
     calls = vulkan_calls()
-    missing = sorted(calls - set(line.split()[-1] for line in said.splitlines() if line.strip()))
-    check("the quiet card builds, and has every call the Vulkan path asks its loader for", len(calls) > 80 and not missing,
-          "%d calls; not there: %s" % (len(calls), missing[:8]))
+    missing = sorted(calls - set(line.split()[-1] for line in exports.stdout.splitlines() if line.strip()))
+    check("the quiet card builds, and has every call the Vulkan path asks its loader for",
+          exports.returncode == 0 and len(calls) > 80 and not missing,
+          "exit %d, %d calls, missing %s" % (exports.returncode, len(calls), missing[:8]))
     program = compiled("speed_card", CARD_PROGRAM, *FIXED_32, "-I" + os.path.join(folders.ROOT, "port"), "-ldl")
     if not program:
         return
     log = os.path.join(folder, "calls.tsv")
-    said = [subprocess.run([program, os.path.join(folder, "libvulkan.so.1")], env=dict(os.environ, QUIET_LOG=log, **more),
-                           capture_output=True, text=True).stdout.strip() for more in ({}, {"QUIET_ORDER": "1"})]
+    runs = [subprocess.run([program, os.path.join(folder, "libvulkan.so.1")], env=dict(os.environ, QUIET_LOG=log, **more),
+                           capture_output=True, text=True) for more in ({}, {"QUIET_ORDER": "1"})]
     check("the quiet card: no ordered reads, and with QUIET_ORDER the way the Vulkan path asks for them",
-          said == ["ordered 0 0", "ordered 1 1"], said)
+          [(p.returncode, p.stdout.strip()) for p in runs] == [(0, "ordered 0 0"), (0, "ordered 1 1")], runs)
     # a texel of the texture has 16 bytes, a depth 4 and a stencil 1
     given = re.search(r"^bytes copied to images\t(\d+)$", read(log), re.M)
     check("the quiet card's log: the bytes of a texture, a depth and a stencil",
@@ -122,9 +123,10 @@ def quiet_card_windows():
     except SystemExit as e:
         check("the quiet card builds for Windows", False, str(e)[-300:])
         return
-    said = subprocess.run([builds.llvm_tool("llvm-readobj"), "--coff-exports", os.path.join(folder, "vulkan-1.dll")],
-                          capture_output=True, text=True).stdout
+    exports = subprocess.run([builds.llvm_tool("llvm-readobj"), "--coff-exports", os.path.join(folder, "vulkan-1.dll")],
+                             capture_output=True, text=True)
     calls = vulkan_calls()
-    missing = sorted(calls - set(re.findall(r"^\s*Name: (vk\w+)$", said, re.M)))
-    check("the quiet card builds for Windows, with every call under its plain name", len(calls) > 80 and not missing,
-          "%d calls; not there: %s" % (len(calls), missing[:8]))
+    missing = sorted(calls - set(re.findall(r"^\s*Name: (vk\w+)$", exports.stdout, re.M)))
+    check("the quiet card builds for Windows, with every call under its plain name",
+          exports.returncode == 0 and len(calls) > 80 and not missing,
+          "exit %d, %d calls, missing %s" % (exports.returncode, len(calls), missing[:8]))

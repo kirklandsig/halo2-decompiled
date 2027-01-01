@@ -12,7 +12,7 @@
    - driver-code is a private cache folder for Mesa drivers. Other
      programs can evict the game's code from Mesa's shared cache.
      Before the driver loads, port_code_folder requests a separate folder
-     unless the player has already set a cache option.
+     unless the player has set a cache folder, size limit or disable flag.
 
    The port's own folder must already exist. HALO2_PORT_DRIVER_CODE=0
    leaves the file untouched and the driver's cache settings alone.
@@ -135,12 +135,12 @@ static int port_code_sync(FILE *file);
    file replaces the old one. Returns 0 on failure and leaves the old file intact. */
 int port_code_write(struct port_code_card const *card, void const *bytes, size_t size)
 {
-	char path[PORT_CODE_PATH], beside[PORT_CODE_PATH];
+	char path[PORT_CODE_PATH], beside[PORT_CODE_PATH + 24];
 	struct port_code_head head;
 	FILE *file;
 	int put;
 	if (!port_code_wanted() || !port_code_whole(card, bytes, size) || !port_own_file(path, sizeof(path), PORT_CODE_FILE) ||
-		!port_own_file(beside, sizeof(beside), PORT_CODE_FILE ".new"))
+		!port_cache_path(beside, sizeof(beside), path))
 		return 0;
 	memset(&head, 0, sizeof(head));
 	memcpy(head.name, PORT_CODE_NAME, sizeof(PORT_CODE_NAME));
@@ -166,9 +166,7 @@ int port_code_write(struct port_code_card const *card, void const *bytes, size_t
    settings when it loads. Leave the settings alone if the player
    sets a cache folder, a size limit or an option to disable the cache.
 
-   The Windows build skips this step. It encounters no such driver
-   on Windows. Under Wine the host's driver reads the host's settings
-   instead of the program's. */
+   The Windows build skips this step, including under Wine. */
 #ifdef _WIN32
 #include "graphics_code_windows.h"
 #else

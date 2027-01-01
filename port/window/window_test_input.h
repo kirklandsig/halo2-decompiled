@@ -186,8 +186,8 @@ static void input_film()
 {
 	bool all_released = true;
 	/* An analog button, Start or Back can skip a film. Discard completed presses
-	   when the film starts or reads resume after more than a second without a read
-	   during the film, but keep buttons still held. */
+	   when the film starts or a port is read more than a second after both the
+	   start of the film and its last read. Keep buttons still held. */
 	push_key_tap(KEY_Q);
 	push_left_click();
 	push_wheel(1);
@@ -323,8 +323,8 @@ static void mode_input()
 }
 
 /* Check that keyboard and mouse input still reaches the game when the
-   first frame opens the window before the game starts input. The event
-   device backend then installs the runtime's callback before a read.
+   first frame opens the window before the game starts input. If the event
+   device thread starts, the backend installs a callback before reads.
    The window keeps a separate callback for its own port through
    port_gamepad_port_calls. Every read of that port must still call it.
    Check a held key, a tap shorter than a frame and a wheel notch. */
@@ -1010,8 +1010,8 @@ static bool wait_for_both_buttons()
 /* Check that a key restores the keyboard's port after a fourth gamepad
    briefly shares it. Two more gamepads take the last free ports. The
    fourth connects and disconnects before the next key press, as a
-   gamepad with a loose connection can do while a level loads. The game
-   asks for the missing gamepad and the key answers. */
+   gamepad with a loose connection can do while a level loads. The test
+   waits for the removal and reads the port again after a key press. */
 static void beside_passing()
 {
 	int fds[3][2], taken = 0;
@@ -1106,7 +1106,7 @@ static void mode_beside_four()
 /* Check that HALO2_PORT_WINDOW_PLAYER=first lets the keyboard and the
    first gamepad control one player when the keyboard connects first.
    A wheel notch must last two reads even when the gamepad changes
-   between reads. When the gamepad disconnects, the game asks for it.
+   between reads. When the gamepad disconnects, a read fails.
    A key reconnects the port. Moving the mouse alone leaves it empty. */
 static void mode_beside_first()
 {

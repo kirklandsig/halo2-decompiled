@@ -51,9 +51,9 @@ static unsigned long count_lit_pixels(void)
 	return lit;
 }
 
-/* Draws 300 large triangles, checks that the backend and the software path cover the same pixels, and presents the
-   frame. The corners lie on sixteenths of a pixel, up to 2,600 pixels outside the window, each at its own w. Each
-   triangle adds 6 to one color channel, so a pixel that one path covers and the other does not is 6 apart. */
+/* Draws 300 large triangles, compares the frame with memory and presents it.
+   The corners lie on sixteenths of a pixel, up to 2,600 pixels outside the window, each at its own w.
+   Each triangle adds 6 to one color channel, up to 255. */
 static void draw_large_triangles(void)
 {
 	clear_random_frame();
@@ -115,10 +115,10 @@ static void fill_filter_textures(D3DTexture *levels, D3DTexture *linear)
 
 enum { FILTER_LEFT = 20, FILTER_TOP = 16, FILTER_STEP = 76, FILTER_SIDE = 64 };
 
-/* A row of draw_filtered_texels, a quad for each address mode. Rows 0 and 1 are magnified, 2 and 3 minified (levels 1 and
-   2 weighed), all through the linear filters; row 4 is read through the point filters, magnified and minified in turns;
-   row 5 reads the linear texture, whose texels lie in rows, through the linear filters. The alpha test is on in every
-   second row */
+/* A row of draw_filtered_texels, two quads per address mode in row 4 and one elsewhere. Rows 0 and 1 are magnified,
+   2 and 3 minified (levels 1 and 2 weighed), all through the linear filters. Row 4 uses point filters, magnified
+   and minified in turns. Row 5 reads the linear texture, whose texels lie in rows, through the linear filters.
+   The alpha test is on in every second row. */
 static void draw_filtered_row(int row, D3DTexture *levels, D3DTexture *linear)
 {
 	float const y = (float)(FILTER_TOP + FILTER_STEP * row);
@@ -287,7 +287,7 @@ static void draw_blends(void)
 	keep_frame_and_present();
 }
 
-/* Whether each texel of a quad read through the point filter covers four pixels each way, and the texels differ */
+/* Whether each 4 x 4 block has one color and at least two blocks differ. */
 static bool texels_four_pixels_wide(int quad)
 {
 	long const left = (long)grid_quad_x(quad), top = (long)grid_quad_y(quad);
@@ -403,8 +403,8 @@ static void check_format_frame(void)
    Both draws wrap the texture. Point filtering at four pixels per texel isolates each texel. Linear filtering
    off the texel grid checks how neighboring texels are weighted.
 
-   With HALO2_PORT_VULKAN_TEXTURE_BYTES=1 the backend keeps these as images of bytes, and its shaders divide each
-   channel by its own divisor (255, 63, 31 or 15) */
+   With HALO2_PORT_VULKAN_TEXTURE_BYTES=1 the exact path tries images of bytes. Its shaders recover
+   each channel with the reciprocal of its divisor (255, 63, 31 or 15). */
 static void draw_texture_formats(void)
 {
 	begin_plain_frame();

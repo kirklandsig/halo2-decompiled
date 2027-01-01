@@ -12,9 +12,9 @@ sends when a user signs out. Check which save survives.
 What each case does and must show is in docs/trouble.md. The game runs with the player's own files and shows no window.
 The Linux program has its window on SDL's dummy video driver. The Windows program (an image that ends in .exe, its map file
 beside it) runs under Wine with the system's own window calls, on a desktop of its own with no display driver. The finished
-image is started as a player's start file does it, and nothing is linked first. Two cases run at a time (--jobs).
-Every start has a time limit that ends the game. Under Wine the game ends itself then, and nothing of Wine's is ever
-stopped from here.
+image needs no relinking. The script builds stand-ins first and runs up to two cases at once by default (--jobs).
+Every start has a time limit. Under Wine the game has its own exit timer. The sleep and cutscene tests can stop
+and resume the game process.
 
 --out gets a folder for each start: what the program wrote, the player's events.tsv and, when asked for (--pictures), pictures of
 some places. The pictures are the player's data: look, then delete. The drives each case makes go with it unless --keep.

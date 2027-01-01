@@ -166,7 +166,6 @@ static bool switch_key_matches(HANDLE pad, int i)
 	return false;
 }
 
-/* Return true if the game sees every button released. */
 static bool switch_keys_released(HANDLE pad)
 {
 	return read_state(pad) && buttons_are(0, -1, 0);
@@ -427,7 +426,7 @@ static void check_silent_pad_waits_for_a_port()
 		greetings == 6 && spaced && one.asked == 0 && one.wrong == 0);
 }
 
-/* Check that the wired pad gets a port as soon as it answers. */
+/* Check that the wired pad gets a port after it starts answering. */
 static void check_answering_pad_gets_a_port()
 {
 	fake_switch_pad &one = g_switch_pads[0];
@@ -466,7 +465,6 @@ static void check_short_reports_give_buttons(HANDLE pad)
 	TEST_CHECK("XInputGetState", "its keys, by the short reports", switch_buttons(pad, 1, true));
 }
 
-/* Check that the lamp command also stops after three attempts. */
 static void check_lamp_commands_stop_after_three_attempts()
 {
 	fake_switch_pad &two = g_switch_pads[1];
@@ -475,7 +473,6 @@ static void check_lamp_commands_stop_after_three_attempts()
 	TEST_CHECK("WriteFile", "its lamps are asked for three times too, and no more", two.lamp_orders == 3 && two.wrong == 0);
 }
 
-/* Check that the motors run even when the pad answers no commands. */
 static void check_motors_run_without_replies(HANDLE pad)
 {
 	static XINPUT_FEEDBACK feedback;
@@ -555,7 +552,6 @@ static HANDLE check_read_only_pad_uses_common_measures()
 	return pad;
 }
 
-/* Check that a rumble request sends nothing to a read-only pad. */
 static void check_read_only_pad_gets_no_rumble(HANDLE pad)
 {
 	static XINPUT_FEEDBACK feedback;

@@ -1,6 +1,6 @@
 /* Check gradient colors, shadow scans and texture fills on padded rows, and the first mismatch in depth or color data.
    Build on 64-bit Linux with the command in pixel_read_test.cpp, replacing pixel_read_test
-   with pixel_scan_test throughout. */
+   with pixel_scan_test throughout. The lock needs x86_64 for a native pointer in pBits. */
 #include "test_drawing.h"
 
 extern "C" int __cdecl snprintf(char *to, size_t size, char const *format, ...);
@@ -35,11 +35,20 @@ void WINAPI D3DTexture_UnlockRect(D3DTexture *, UINT)
 	unlocks++;
 }
 
+static bool padding_intact()
+{
+	for (int y = 0; y < SHADOW_HEIGHT; y++)
+		if (rows[y][SHADOW_WIDTH] != 1)
+			return false;
+	return true;
+}
+
 int main()
 {
 	TEST_CHECK("scan", "the tolerance includes its limit in either direction and in alpha",
-		words_near(0x01000100, 0x00010001) && !words_near(0x02000000, 0) &&
-		words_near(0, LIGHT_STEPS, LIGHT_STEPS) && !words_near(LIGHT_STEPS + 1, 0, LIGHT_STEPS));
+		words_near(0x01000100, 0x00010001) && !words_near(0x02000000, 0) && !words_near(0, 0x02000000) &&
+		words_near(0, LIGHT_STEPS, LIGHT_STEPS) && !words_near(LIGHT_STEPS + 1, 0, LIGHT_STEPS) &&
+		!words_near(0, LIGHT_STEPS + 1, LIGHT_STEPS));
 	DWORD gradient[] = { 0xff81807fu, 0xfe808080u, 0xff808082u };
 	DWORD expected[3] = {};
 	g_read = (BYTE *)gradient;
@@ -73,13 +82,15 @@ int main()
 	TEST_CHECK("scan", "the fill returns the same rows and leaves their padding alone",
 		filled.pBits == rows[0] && filled.Pitch == sizeof(rows[0]) && locks == 5 && unlocks == 5 &&
 		rows[0][0] == 0xff000040u && rows[SHADOW_HEIGHT - 1][SHADOW_WIDTH - 1] == 0xfffcf840u &&
-		rows[SHADOW_HEIGHT - 1][SHADOW_WIDTH] == 1);
+		padding_intact());
 	fill_pattern_texture(&texture, yx_texel, 0x80);
+	bool const reversed = rows[SHADOW_HEIGHT - 1][0] == 0xfff80080u &&
+		rows[SHADOW_HEIGHT - 1][SHADOW_WIDTH - 1] == 0xfff8fc80u && padding_intact();
 	write_row(filled, SHADOW_HEIGHT - 1, 0xff10c040u);
 	TEST_CHECK("scan", "the reversed pattern and the last row use the same pitch and preserve padding",
-		locks == 6 && unlocks == 6 && rows[1][2] == 0xff080880u && rows[2][1] == 0xff100480u &&
+		reversed && locks == 6 && unlocks == 6 && rows[1][2] == 0xff080880u && rows[2][1] == 0xff100480u &&
 		rows[SHADOW_HEIGHT - 1][0] == 0xff10c040u && rows[SHADOW_HEIGHT - 1][SHADOW_WIDTH - 1] == 0xff10c07fu &&
-		rows[SHADOW_HEIGHT - 1][SHADOW_WIDTH] == 1);
+		padding_intact());
 	print_locked_words(&texture, "padded");
 	char original[sizeof(diagnostic)];
 	memcpy(original, diagnostic, sizeof(original));

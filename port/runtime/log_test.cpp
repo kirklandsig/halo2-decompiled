@@ -15,12 +15,11 @@
    - two: two threads that write at once, over several cuts;
    - whole: lines past 1 MB where no limit of 1 MB is set;
    - wrong: the same with a setting that is no number;
-   - crash: the end by a fault while the middle is taken out (its line
-     waits for that). The first lines have one on the sound that tells of
-     neither a loss nor a return. The sound's device goes in the middle and
-     stays away;
-   - endless (Windows): the same with a cut that never ends: the line waits two
-     seconds and is written all the same;
+   - crash: try to cause a fault during a cut. The first lines have one
+     on the sound that tells of neither a loss nor a return. The sound's
+     device goes in the middle and stays away;
+   - endless (Windows): hold up the cut of a shorter log with no sound
+     lines. The crash report waits two seconds and is written all the same;
    - memory (Linux): the root may not be written to, so the lines stay in
      memory, which has the same limit; then it may, and they go to the log. */
 
@@ -139,7 +138,7 @@ static void lines(char who, long from, long to)
 	}
 }
 
-/* the lines on the sound's device (port/sound/host_output.c) that the programs that read the log look for (log_words.h) */
+/* Short stand-ins for the sound device messages in port/sound/host_output.c (windows/log_words.h). */
 static const char g_sound_goes[] = "sound: test output: no sound device now, silence until one opens\n",
 	g_sound_comes[] = "sound: test output: a sound device opened, playing on it\n";
 
@@ -166,8 +165,8 @@ static DWORD WINAPI one_of_two(void *who)
 	return 0;
 }
 
-/* Announce completion and fault during the cut. A normal cut may finish
-   before we see g_cutting, so stop waiting if the log is short again. */
+/* Announce completion and try to fault during the cut. A normal cut may
+   finish before we see g_cutting, so stop waiting if the log is short again. */
 static void crash_during_cut(bool can_finish)
 {
 	printf("done ok\n");

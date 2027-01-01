@@ -1,7 +1,7 @@
 """A weapon in each hand: when the unit takes a second one beside the first, and the left hand's trigger.
 
-The game lets go of the left weapon at a blow, and with one in that hand the left trigger fires it and throws no
-grenade (player_control_gamepad_input.cpp). So the driver strikes with both hands full only once they are empty."""
+The game lets go of the left weapon at a blow. By default the left trigger fires that weapon and throws no grenade
+(player_control_gamepad_input.cpp). With two weapons the driver avoids blows while it sees rounds in hand."""
 from driver import watches
 from driver.geometry import flat
 
@@ -30,8 +30,8 @@ class BothHands:
         return bool(right and make and right.pairs and make.pairs and right.pull == make.pull)
 
     def wants_left(self, tick):
-        """Whether the unit, unhurt and with rounds in a weapon that leaves the left hand free, may look for a second
-        one. Not on the fifth level's platform, where it needs its grenades."""
+        """Whether the unit passes calm() and has rounds in a weapon it can pair with a second one in its free
+        left hand. Not on the fifth level's platform, where it needs its grenades."""
         s = self.s
         right = s.get("in_hand")
         return bool(right and right.pairs and not s.get("left") and (s.get("rounds") or (0,))[0] and self.calm(tick)
@@ -57,7 +57,7 @@ class BothHands:
     def with_both_triggers(self, lines):
         """Return the right trigger commands and copy them to the left trigger while both hands hold weapons.
         When the left hand loses its weapon, release its trigger once if it was in use.
-        Sending new commands cancels any pending release."""
+        A drop can cancel a scheduled trigger release."""
         if not self.s.get("left"):
             return lines + [(0, "up left-trigger")] * self.s.pop("left_trigger", False)
         self.s["left_trigger"] = True

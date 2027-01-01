@@ -115,8 +115,8 @@ def only_the_last_loopback_setting_supplies_port_bases():
 def pace_shortens_every_wait_alike():
     """Check that --pace scales waits in seconds and preserves the order of steps across copies.
     This includes times after the level mark. A hold can shrink to PACE_HOLD, and a shorter hold stays
-    as it is. Times in game reads or ticks stay the same. The scaled time limit includes PACE_ROOM
-    for the game's own waits. A script that walks in the game keeps its full time limit only when
+    as it is before rounding. Times in game reads or ticks stay the same. The scaled limit includes PACE_ROOM
+    for the game's own waits. A script with a timed {game ...} step keeps its full time limit when
     the runner makes the readings. Every copy must pass the format check and keep the original
     steps, comments, rows and level mark."""
     assert pace_line("8  pad\t2   press   a-button  6 # A\n", 0.5) == "4     pad 2 press a-button 3  # A\n"
@@ -182,9 +182,9 @@ def pace_shortens_every_wait_alike():
 @check
 def a_kept_cache_is_held_for_a_windows_run():
     """The Windows program gets port/play's kept cache by port/play's own functions: its lock is held while the run
-    goes, and its preferences file is deleted ('reset': the game keeps the last variant's name there, so a kept one
-    opens the next lobby on the last game's type), saved or put back from the saved copy ('frozen') or left alone
-    ('kept'). HeldCache leaves the map copies in place. After a reset, the game deletes them at startup."""
+    goes, and its preferences file is deleted ('reset'), saved or restored ('frozen') or left alone ('kept').
+    The game looks up the last variant by its saved name and uses Slayer defaults if the lookup fails.
+    HeldCache leaves the map copies in place. After a reset, the game deletes them at startup."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         folder = os.path.join(d, "cache", "test-game")
         for drive in ("z", "n"):
@@ -262,6 +262,7 @@ def kept_cache_preferences_through_port_play():
 def every_path_plays_what_a_player_gets():
     """The options with which port/link/player_folder.py links a player's programs, in the commands for both systems."""
     players = " ".join(player_folder.LINK)
+    assert set(PLAYERS_GAME) == {"--game-opt=2", "--no-loops"}, PLAYERS_GAME
     assert all(word.replace("=", " ") in players for word in PLAYERS_GAME), (PLAYERS_GAME, players)
     for system in ((), ("--windows",)):
         lines = dry_run("--ready", "90", *system)
@@ -277,7 +278,7 @@ def a_call_moves_its_copies_to_free_ports():
     """Check that the copies started by one run of run.py keep the port bases of their scripts while the ports are free.
     Where another program uses one of the ports, or another runner plays there, all the bases move up together. A run
     that ends frees its ports for others, and one that finds no free ports is told so."""
-    # (two bases that are free with every move, looked for from another place in each run)
+    # Look for two bases free at every shift, starting at a point chosen from the process ID.
     base = next(base for base in range(10000 + os.getpid() % 150 * 100, 60000, 100) if not any(
         PLAY.network.ports_in_use(base + more + shift) for more in (0, 100) for shift in SHIFTS))
     own = {"--online-loopback": ["%d,%d" % (base, base + 100)], "--tag": ["t"]}

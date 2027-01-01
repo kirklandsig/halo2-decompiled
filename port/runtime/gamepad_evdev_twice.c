@@ -20,7 +20,7 @@
    it (nanoseconds) */
 #define PORT_EVDEV_COPY_AFTER 150000000ull
 #define PORT_EVDEV_COPY_BEFORE 40000000ull
-/* so long says the link that plays nothing before the gamepad's other link may take over (milliseconds) */
+/* how long the newer link must be quiet before the older one may take over (milliseconds) */
 #define PORT_EVDEV_LINK_QUIET_MS 2000
 /* A program's pad that plays is found to be a copy after so many presses in a row
    that a real pad shares, at distances that differ by no more than the spread
@@ -48,12 +48,12 @@ unsigned port_evdev_down(const struct port_evdev_pad *pad, unsigned short *butto
 }
 
 /* Finds a port for a pad that has none and gives the game the pad's state,
-   after the press that waited, if there is one. The pad stays without a port
-   if none is free. The caller holds the lock.
+   after any buttons saved from the press that waited. The pad stays without
+   a port if no claim succeeds. The caller holds the lock.
 
-   A virtual pad first takes the lowest port whose real pad has sent nothing.
-   That real pad then has no port. The flag "spoke" in port_evdev_last says
-   that a port's real pad has sent something. A real pad that reclaims its
+   A virtual pad first tries the lowest port whose real pad has "spoke"
+   clear in port_evdev_last. That real pad then has no port. A non-sync
+   event outside a gap sets the flag. A real pad that reclaims its
    remembered port keeps the flag. A new claimant that gets a port through
    port_gamepad_claim clears it. */
 static void port_evdev_play(struct port_evdev_pad *pad)

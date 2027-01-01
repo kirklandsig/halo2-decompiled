@@ -189,7 +189,7 @@ def a_players_appearance_follows_the_controller_between_lives():
     level = PlayedLevel(pad=0)
     probe = Probe(None, level.names.get, lambda mem: level.session)
     probe.mem = level
-    # Pad zero owns the last player record. The first belongs to someone else.
+    # Pad zero owns the fourth player record. The first belongs to someone else.
     player = level.data + (PADS - 1) * PLAYER_SIZE
     level.put(player + PLAYER_UNIT, "<i", -1)
     level.put(level.control + CONTROL_FIRST + (PADS - 1) * CONTROL_SIZE, "<i", -1)
@@ -203,7 +203,7 @@ def a_players_appearance_follows_the_controller_between_lives():
 
 @check
 def automatic_subtitles_use_the_loaded_maps_language():
-    """Check that automatic subtitles appear when the map's spoken language differs from the player's language.
+    """Check that the runner expects automatic subtitles when the map and game languages differ.
     The game uses zero for the spoken language when there is no scenario or the language is unknown.
     The explicit on and off settings apply regardless of language."""
     game = PlayedLevel()
@@ -226,7 +226,7 @@ def a_variant_is_held_to_the_one_that_was_kept():
     """Check which variant settings change and whether the running game uses the saved variant.
     The runner accepts changes to every offered setting or to every setting outside the shared pages
     with all shared settings unchanged.
-    Check the saved variant in the same run and in a later run that uses the same saves and settings.json."""
+    Check the saved variant again in this run and in a simulated later run with the same settings.json."""
     def variant(engine, change=()):
         raw = bytearray(VARIANT_SIZE)
         struct.pack_into("<i", raw, VARIANT_ENGINE, engine)
@@ -424,7 +424,7 @@ def choose_object_for_place(kind, choices, faults):
     """Return the object tag for this kind of place, or None for an empty place."""
     asked = CHOICES[kind].get(choices[kind - 1]) if kind else None
     if asked is None:
-        stands = 0x50       # The map's own object, including the non-vehicle at place 0.
+        stands = 0x50       # The map's own object, including the one at place 0.
     elif asked == NOTHING:
         stands = None
     else:
@@ -527,7 +527,7 @@ def measure_places(choices, respawn=0, faults=(), comes=None):
     RESPAWN is the value of setting 0x4b. 0 keeps the map's delay, 1 lets nothing return, 2 halves the delay
     and 3 doubles it. FAULTS change the level. "another" puts a different object at the place of kind 1 and "there"
     puts one at the place of kind 2. "wait" doubles the waits, "cut" restarts them halfway, and "used" gives the
-    extra place to this game type. COMES is the second at which an object appears at every empty place."""
+    extra place to this game type. If COMES is positive, places with recorded waits fill at that second."""
     game = make_level_with_places(choices, respawn, faults)
     probe = Probe(game.line, game.names.get, lambda mem: game.session)
     name = "variant places here"
@@ -559,7 +559,7 @@ def the_requested_objects_and_waits_are_accepted():
 
 
 def a_wrong_vehicle_is_reported():
-    """Check that a different vehicle at the first place is the only fault reported."""
+    """Check that a different vehicle at the place of kind 1 is the only fault reported."""
     wrong = measure_places([1] * 7, 0, ("another",)).faults
     assert len(wrong) == 1 and wrong[0].startswith("places 1, ") and "1 not as asked" in wrong[0], wrong
 

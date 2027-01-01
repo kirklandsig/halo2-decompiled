@@ -3,8 +3,8 @@
    standard streams closed, on the null device, on the system's log, on a
    pipe whose reader has ended; with and without a desktop to show a
    message on. player_checks.py has the runs, and looks at what the player
-   finds after each (the log, the saved games, the message), since most of
-   them have nowhere to print to.
+   finds after each (the log, the saved games, the message). It also
+   collects standard output unless the streams are closed.
 
    HALO2_PORT_TEST_MODE says what the program does:
 

@@ -94,7 +94,7 @@ static void port_heap_free(void *block)
 	_aligned_free(block);
 }
 
-/* A 32-bit Windows can give the game only the lower half of the address space. */
+/* Check the last byte of the view against the program's address limit. */
 static int port_twin_out_of_range(uintptr_t from, uintptr_t to, char *line, size_t size)
 {
 	if (port_host_highest_address() >= to - 1)
@@ -111,7 +111,7 @@ static int port_twin_map_views(uintptr_t first, uintptr_t second, size_t size, i
 {
 	void *block = port_host_shared_new(size);
 	int result = 0;
-	(void)first_held; /* Windows maps nothing over a reservation: the caller has let the places go */
+	(void)first_held; /* Windows maps nothing over a reservation. The caller tries to release it first. */
 	(void)second_held;
 	if (!block)
 		return -1;

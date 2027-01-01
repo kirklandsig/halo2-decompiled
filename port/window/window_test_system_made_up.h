@@ -254,7 +254,7 @@ static int PORT_SYSTEM_CALL my_no_editor(uint32_t thread)
 {
 	return 1;
 }
-/* always something new, so that every frame's events are taken */
+/* Report pending messages whenever the presenting thread checks the queue. */
 static uint32_t PORT_SYSTEM_CALL my_queue_status(uint32_t kinds)
 {
 	return 0xffffffffu;

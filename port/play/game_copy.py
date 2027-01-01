@@ -15,8 +15,8 @@ Place = collections.namedtuple("Place", "path start size")
 
 
 def files_one_folder_deep(copy):
-    """{name below the copy's top, such as "maps/x": its Place} for each file one folder deep. ValueError where the copy is a
-    file and no disc image."""
+    """{name below the copy's top, such as "maps/x": its Place} for files one folder deep.
+    The folder search skips names starting with a dot. ValueError for an unrecognized disc image."""
     if not os.path.isfile(copy):
         found = glob.glob(os.path.join(glob.escape(copy), "*", "*"))
         return {os.path.relpath(path, copy): Place(path, 0, os.path.getsize(path)) for path in found if os.path.isfile(path)}

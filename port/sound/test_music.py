@@ -58,7 +58,7 @@ def music_block(number, refused=False):
 def music_packets(blocks, layout, size):
     """Pack BLOCKS into packets of SIZE bytes.
     "whole" puts one block in each packet, "several" up to three.
-    "parts" splits each block into three pieces and packs two pieces per packet.
+    "parts" splits each block into three pieces and packs up to two pieces per packet.
     "streams" alternates music packets with packets from another stream.
     """
     parts = []
@@ -127,7 +127,7 @@ def music_with_lost_parts(blocks):
     """Return an ASF file of blocks in parts with two faults, and the numbers of the blocks that are still whole.
     Two blocks have six parts in three packets. The packet in the middle of the pair at CUT is missing, with the end of the
     one block and the start of the next. The second part of block MISPLACED says that it begins a byte later than it does."""
-    cut, misplaced, packets_a_pair = 6, 14, 3           # (even numbers: each is the first block of its pair)
+    cut, misplaced, packets_a_pair = 6, 14, 3           # CUT and MISPLACED each start a pair of blocks
     data, size = bytearray(music_file(blocks, "parts")), PACKET_BYTES["parts"]
     start = len(data) - (len(blocks) * packets_a_pair + 1) // 2 * size
     missing_packet, misplaced_packet = cut // 2 * packets_a_pair + 1, misplaced // 2 * packets_a_pair
@@ -138,7 +138,7 @@ def music_with_lost_parts(blocks):
 
 
 def music_with_wrong_ends(blocks):
-    """Return an ASF file with three blocks in a packet, in which three packets give a false length for their padding, and
+    """Return an ASF file with up to three blocks per packet, three packets giving false lengths for their padding, and
     the numbers of the blocks that are still whole: those that lie before the end which that length gives the packet."""
     size = PACKET_BYTES["several"]
     data = bytearray(music_file(blocks, "several"))
@@ -172,8 +172,8 @@ def music_pairs(numbers, channels=2, lead_in=0):
     return out.tobytes()
 
 
-# Where the host cannot play the music a piece must last as long in silence, or the game's next one would come too soon, and
-# one line names what a player has to install.
+# Where the host cannot play the music a piece must last as long in silence, or the game's next one would come too soon.
+# For a missing or incompatible decoder one line suggests what to install or update.
 MISSING = {"linux": "libavcodec60:i386 on Ubuntu 24.04", "windows": "add the Media Feature Pack in Settings"}
 REFUSED = {"linux": "the music is silent. Install your system's newest one", "windows": "the music is silent. Let Windows Update"}
 NOT_READ = ("sound: music: a piece in a form the port does not read, left out. Copy the maps folder of your own copy of the game "
@@ -273,7 +273,7 @@ def library_cases(folder, whole, sound, opened, silent):
               MUSIC_STAND_IN_ONLY="none", **found)]
 
 
-# Special output sizes from music_test_linux.c. The marked half has just
+# Special outputs from music_test_linux.c. The marked half has just
 # one nonzero sample, the last one on the right.
 SILENCE, HALF_SILENT, HALF_MARKED, THREE_FRAMES, FAINT = range(100, 105)
 
@@ -317,7 +317,6 @@ def music_part(bench, check):
         source.write_bytes(cases[0].data)
         started = bench.start("music_test", [f"{bench.drive}{source}", f"{bench.drive}{sound}", request], **settings)
         # A setup failure exits before DONE, so finish() rejects the expected exit.
-        # A zero request used to loop forever.
         try:
             status = started.process.wait(timeout=60 if bench.system == "windows" else 10)
             check(name, [] if status == 2 else [f"exit {status}, expected 2"])
@@ -342,8 +341,8 @@ def music_part(bench, check):
         sound.unlink()
         return case.problems(run, got)
 
-    # Stop with part of a piece still in the decoder. Reopening it must
-    # give the whole piece, including the first packet again.
+    # Stop after one output request. Reopening the piece must give
+    # the whole piece, including those first samples again.
     piece, joined = bench.folder / "restart.in", bench.folder / "restart.out"
     first = cases[0]
     piece.write_bytes(first.data)

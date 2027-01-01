@@ -91,7 +91,7 @@ def throws(before, seen, after):
 
 def lights(before, seen, after):
     """Checks whether the player's light changes state at any reading during or after the press.
-    With the global light switch off, the light goes out after four seconds."""
+    With the global switch off, the light has a four-second grace period."""
     return None if any(r.light != before.light for r in seen + [after]) else \
         "the light stays %s" % ("on" if before.light else "off")
 
@@ -131,7 +131,7 @@ def puts_down(before, seen, after):
 
 
 def swaps(before, seen, after):
-    """The weapon that the game had as the thing in reach is in the hand, and was not there before."""
+    """The weapon in reach must be new to the inventory and end up in the right hand."""
     if before.target == -1 or before.target in before.weapons:
         return "no weapon was in reach as the press began"
     taken = after.right >= 0 and after.weapons[after.right] == before.target

@@ -1,7 +1,8 @@
 /* Which cores finish pictures, and the optional restriction to fast cores.
    Call port_cores_game on the game thread before it can send a picture to the
-   second drawing thread. Each thread counts its own pictures. Read both counts
-   only after the queued swap has finished, while the game owns the device. */
+   second drawing thread. When sampling, each thread counts its own pictures.
+   Read both counts only after the queued swap has finished, while the game
+   owns the device. */
 #ifndef PORT_GRAPHICS_CORES_H
 #define PORT_GRAPHICS_CORES_H
 
@@ -14,7 +15,7 @@ struct port_core_count
 
 struct port_core_report
 {
-	char names[128]; /* CPU list or "all alike", then the method on a new line, or "pace unknown" */
+	char names[128]; /* empty, "pace unknown", or CPU list or "all alike" with method on next line */
 	struct port_core_count game, second;
 };
 

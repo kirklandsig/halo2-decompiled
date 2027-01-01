@@ -106,7 +106,7 @@ class Progress:
 
     def goes_on(self, was, now):
         """Check two samples of the same level for a restart, a return to a save or a new save."""
-        earliest_save = was.tick            # the first tick that a save made since the last look can be of
+        earliest_save = was.tick            # before allowing for a setback and one tick of slack
         if now.tick < was.tick:
             if not now.saved:               # (a level read anew has no save: g_game_state_globals's has_selected_save)
                 self.tell("BEGUN AGAIN", "map %s from tick %s to %s, with no save" % (now.where, was.tick, now.tick))

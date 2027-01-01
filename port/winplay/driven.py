@@ -167,7 +167,7 @@ class Record:
 
 
 class Harm:
-    """Counts the ticks of play, and those of them in which nothing could hurt the player's unit. The game keeps that mark
+    """Counts ticks of play and those credited to the unit's invulnerability mark. The game keeps that mark
     in its checkpoints, so a save made by a run that had set it brings it into the next run, whose wins then prove nothing."""
 
     def __init__(self, watches):
@@ -185,7 +185,7 @@ class Harm:
 
     def words(self):
         if self.unhurt:
-            return "nothing could hurt the unit in %d of its %d ticks: what it won then proves nothing" % (
+            return "the unit had the invulnerability mark in %d of its %d ticks. Wins then prove nothing" % (
                 self.unhurt, self.ticks)
         return "the unit could be hurt in all of its %d ticks" % self.ticks
 

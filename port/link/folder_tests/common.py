@@ -82,7 +82,7 @@ def linux_program(turn=1, libraries=("libc.so.6", "libm.so.6"), version=34, code
 
 def marks(text):
     """Return two sets of a batch file's marks, which are its labels: (those it goes to or calls, those it has).
-    The names are in small letters. Lines that begin with rem or echo are not read."""
+    The names are in small letters. Skip lines starting with lowercase rem or echo followed by a space."""
     lines = [line for line in text.splitlines() if not line.lstrip().startswith(("rem ", "echo "))]
     return {name.lower() for line in lines for name in re.findall(r"(?:goto :?|call :)(\w+)", line)}, \
         {line[1:].lower() for line in lines if line.startswith(":")}

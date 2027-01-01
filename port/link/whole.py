@@ -13,7 +13,7 @@ port/link.py asks two questions about both Linux (ELF) and Windows (COFF) object
   copy of the object. The linker resolves port placeholders itself.
 
 The file also holds the readers of both object formats: the constants and records, elf_sections,
-read_elf_symbols, Elf and Coff. inside.py, past.py, saved_state.py, player_folder.py, port/linker/objects.py
+read_elf_symbols, Elf and Coff. object_files.py, past.py, saved_state.py, player_folder.py, port/linker/objects.py
 and several tests use them too, so some constants have no use here.
 
 Begin with Program and choose for the two questions, and with elf_pieces and coff_pieces for the formats.
@@ -201,7 +201,7 @@ class Elf:
 
     def references(self, table):
         """Yield (offset, symbol index, relocation type, addend) for each reference.
-        Read the addend from the table if present, otherwise from the referenced field."""
+        Use the table's addend if present, else the field's value or zero for ELF_NO_BYTES."""
         body = self.sections[table.of]
         record = ELF_RELA if table.kind == ELF_WITH_ADDED else ELF_REL
         for i in range(table.length // record.size):
@@ -279,7 +279,7 @@ class Coff:
         return (self.string(int(name[1:])) if name.startswith(b"/") else name).decode("latin-1")
 
     def read_symbols(self, encoding):
-        """Yield (index, symbol) pairs, skipping auxiliary records in the index.
+        """Yield (index, symbol) pairs. Count auxiliary records in the index without yielding them.
         A weak symbol's first auxiliary record names its fallback by index."""
         i = 0
         while i < self.symbol_count:
@@ -555,9 +555,9 @@ def choose(program, starts, doubles, missing, known, settled=None):
 
 
 def set_aside(rows, copies, read, write, load, spell=lambda name: name):
-    """The definition each row does not keep becomes a reference to the other one, in a copy of its object. copies:
-    {key: the object the link would take}; read(path) gives its bytes and write(key, path, bytes) the new path; load
-    is object_files.py's Elf or Coff. Returns {key: the new path}."""
+    """In each available object copy, turn discarded definitions that load can locate into references.
+    copies maps keys to paths. read(path) gives the bytes and write(key, path, bytes) the new path.
+    load is object_files.py's Elf or Coff. Return {key: new path} for the changed objects."""
     changes = collections.defaultdict(list)
     for r in rows:
         loser = r.port if r.kept == GAME else r.game

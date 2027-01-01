@@ -50,7 +50,7 @@ struct made_card
 	char const *word, *name;             /* in WATCH_CARD, and as the card calls itself */
 	uint32_t vendor, device, type;
 	char const *families;                /* its queue families, as WATCH_FAMILIES has them */
-	uint32_t lanes;                      /* how many pixels its shaders work on at once; 0: as the host's own device */
+	uint32_t lanes;                      /* subgroup size unless WATCH_LANES overrides it, 0 for the host's own */
 };
 struct memory_kind { VkFlags flags; uint32_t heap; };
 /* features, by their place in the specification's list. What uses one that was not asked for when the device was opened
@@ -200,7 +200,7 @@ enum { COMMANDS_BEGUN = 1, COMMANDS_ENDED = 2 };
 
 /* The missing-state report prints these bits, so keep their values stable. */
 enum { S_VIEWPORT = 1, S_SCISSOR = 2, S_PIPELINE = 64, S_SET = 128 };
-/* Keep the index binding and vertex binding zero separately. A clear replaces the latter. */
+/* Keep the index binding and vertex binding zero separately. A channel clear draw replaces the latter. */
 struct bound_state
 {
 	struct object *pipeline, *set;
@@ -239,9 +239,9 @@ extern VkResult (*real_version)(uint32_t *);
 extern VkResult (*real_layers)(uint32_t *, VkLayerProperties *);
 extern void (*real_props2)(VkPhysicalDevice, port_vk_physical_device_properties2 *);
 extern void (*real_features2)(VkPhysicalDevice, port_vk_physical_device_features2 *);
-extern int no_loader;                    /* the host has none */
+extern int no_loader;                    /* watch_start could not open the host loader */
 /* watch_lock protects object reads and changes except during device teardown and replacement.
-   The thread that records or submits takes commands_lock (ENTER), first where it takes both locks. */
+   Calls that use ENTER or ENTER_BUFFER take commands_lock first. Some bindings take only watch_lock. */
 extern pthread_mutex_t watch_lock;
 extern pthread_mutex_t commands_lock;
 
@@ -255,7 +255,7 @@ extern double option_memory_mb, option_seen_mb;    /* WATCH_MB, WATCH_SEEN */
 extern uint32_t option_layers, option_lanes;       /* WATCH_LAYERS, WATCH_LANES */
 extern int card_played;                  /* WATCH_CARD */
 extern char const *families_played;      /* WATCH_FAMILIES, or the card's own */
-extern int family_computes[FAMILY_LIMIT], family_open;        /* which of them run compute shaders; the last vkCreateDevice's */
+extern int family_computes[FAMILY_LIMIT], family_open;        /* compute support and last requested simulated family */
 
 /* the kinds of memory played (WATCH_KINDS, WATCH_CARD, WATCH_STALE): each
    one's properties and heap, and which of them an image and a buffer may lie
@@ -281,15 +281,15 @@ extern VkPhysicalDevice open_card, last_card;
 extern unsigned long serials_given, samplers_live;
 extern unsigned long calls_failed, allocations_most, allocations_live, allocations_made, submissions_made;
 extern double megabytes_live, megabytes_most;
-extern long seen_buffers;   /* buffers put into the card's memory that the processor writes too */
+extern long seen_buffers;   /* simulated device-local, host-visible bindings counted before the driver call */
 extern unsigned long driver_pipelines;   /* the calls to the driver's pipeline compiler, and the milliseconds they took */
 extern double driver_time, driver_longest;
 /* WATCH_CODE counts misses and hits in the simulated graphics pipeline cache.
-   It also records the bytes the first device was given and how often the program requests code. */
+   It also records the last initial data size on the first device and counts requests for bytes. */
 extern unsigned long codes_compiled, codes_found, code_bytes_given, code_requests;
 
-extern pthread_t drawing_thread;   /* the thread of the last submission */
-extern int has_submitted;          /* there was one */
+extern pthread_t drawing_thread;   /* last vkQueueSubmit thread past FAIL_IF_ASKED, even on loss or refusal */
+extern int has_submitted;          /* such a call has occurred */
 /* the devices opened so far, without those that no queue was asked of; the submissions of the one open now */
 extern int devices_opened;
 extern long device_submits;
@@ -304,11 +304,11 @@ extern double device_hangs_from;
 /* a wait for it ended without an answer: the thread that draws is to make nothing more on it */
 extern int device_given_up;
 extern long waits_unanswered;            /* such waits in the whole run */
-/* the threads that make a pipeline now, those that ask for memory, and the graphics pipelines asked for so far */
+/* threads making pipelines or allocating memory now, and graphics pipeline creation calls so far */
 extern int threads_in_driver, threads_allocating;
 extern long pipelines_asked;
-/* the backend's end is over (watch_ended): from then on no instance is asked
-   for, and no thread is still inside the making of one */
+/* watch_ended sets the flag and checks the count of vkCreateInstance calls in progress.
+   Calls that see the flag are reported. */
 extern int backend_ended, instances_making;
 
 void write_log(void);
@@ -346,7 +346,7 @@ extern VkDevice open_device;   /* the one that a queue was asked of */
 extern int pass_number, in_pass;
 /* A submission may have two command buffers: the frame's, and one that runs
    before it. The one begun while the frame's is being recorded is the one that
-   runs first; some of it is recorded while the frame's pass is open.
+   runs first. It may be recorded while the frame's pass is open.
    into_buffer_ahead is set while a command goes into it. Commands are followed
    in the order they are recorded, so what goes ahead may touch no image that
    the frame's commands used before */
@@ -359,7 +359,7 @@ void object_use(struct object *o);
 void object_drop(int kind, uint64_t handle);
 /* a call names an object: 1 when it is there (or no object is named); else
    reported, and the caller does not pass the call on: the host's driver
-   would read memory it has given back */
+   could read memory it has given back */
 int check_there(int kind, uint64_t handle, char const *what);
 /* the object that an older one named, or NULL without a report if its own
    number no longer matches the one kept when it was named */
@@ -384,8 +384,7 @@ void access_order(struct object *o, uint32_t src, uint32_t sa, uint32_t dst, uin
    The destination masks say which stages and accesses can see it. */
 void image_change_layout(struct object *o, uint32_t src, uint32_t sa, uint32_t dst, uint32_t da, uint32_t to,
 	char const *what);
-/* the submissions up to this one are finished (a fence says so): what they
-   did can meet nothing given from now on */
+/* Retire accesses through this submission on a fence check, an idle wait or a discard. */
 void submissions_end(unsigned long submission);
 
 /* ---- vulkan_watch_submit.c ---- */
@@ -403,7 +402,7 @@ VkResult submissions_let_go(void);
 /* ---- vulkan_watch_shaders.c and vulkan_watch_half.c ---- */
 
 /* The SPIR-V header gives an exclusive upper bound on result IDs.
-   Both shader readers skip per-ID tracking when that bound reaches RESULT_ID_LIMIT. */
+   At RESULT_ID_LIMIT the watch skips rounding and the per-ID NoContraction check. */
 enum { WORDS_HEAD = 5, ID_BOUND_WORD = 3, RESULT_ID_LIMIT = 0x400000, OP_VARIABLE = 59, OP_DECORATE = 71 };
 
 /* ---- vulkan_watch_half.c ---- */
@@ -420,7 +419,7 @@ VkResult own_bytes(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDeviceSize n
 
 extern struct bound_state bound;
 extern struct object *compute_pipeline, *compute_set;
-/* a pipeline, index buffer, pass or framebuffer goes: the command buffer's state
+/* a pipeline, vertex or index buffer, pass or framebuffer goes: the command buffer's state
    forgets it (a draw after its pipeline goes finds it never set, and so does an
    indexed draw after its index buffer goes) */
 void state_forget(struct object *o);

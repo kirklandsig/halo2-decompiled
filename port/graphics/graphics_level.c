@@ -3,30 +3,30 @@
 
    Start with port_level_passes. port_level_walk collects distinct passes
    and trails. port_level_turns_of ranks the combinations of passes and
-   layer states. port_level_tell sets the device state for each combination
-   and calls the backend. port_level_passes restores the original state.
+   layer states. port_level_tell calls the backend for the combinations it
+   can set up. port_level_passes restores the original state.
 
    The list a run leaves behind (graphics_shapes.c) helps with a level this computer has drawn
    before. A level never seen has its materials in memory all the same once the game has loaded it,
    and a material's passes say nearly everything a draw's shape is made of: its pixel program, its
    render states (the blend, the depth test, the alpha test, the color mask), its stages' filters
-   and address modes, and which of its bitmaps a stage reads. So before a level's first frame this
-   file goes through the materials it finds in shader and particle tags, sets the device's states as the game would
-   for each pass (and puts them back), and calls the drawing backend for each different one
-   (vulkan/level_shapes.h, port_vk_level_pass), which makes the shape's key as at a draw.
+   and address modes, and which of its bitmaps a stage reads. When Vulkan prepares a level at a clear,
+   this file goes through the materials it finds in shader and particle tags, sets representative
+   device states for each pass (and puts them back), and calls the drawing backend for the turns it
+   can set up. port_vk_level_pass in vulkan/level_shapes.h can then record the shape's key.
 
    What is read is the player's own data, where the game has it in memory. The backend keeps shape
    keys that include pixel program words and can save them for later runs.
    How it lies there is read from the game's own code: shader_pass_apply (a pass
-   set up), shader_pass_set (the states under every pass), shader_state_apply_render_states and
+   set up), shader_pass_set (defaults when dirty), shader_state_apply_render_states and
    shader_state_apply_samplers (a pass's render and stage states), shader_state_build_combiners (a
    program put together from parts), shader_state_load_bitmaps and shader_load_textures (the stages'
    textures), texture_cache_level_build_texture (a bitmap's texture header).
 
    What the materials do not say is taken as the game's drawing has it most often, with the other
    ways after it: the stencil and the stipple of the layer a pass is drawn in, the textures the game
-   sets itself, and the light settings that select blocks in a program built from parts. The passes come in the
-   order of how likely a draw is: those wanted least last, for a backend that stops at some number.
+   sets itself, and the light settings that select blocks in a program built from parts. Within each
+   of two rank groups the passes come in order of estimated chance of a draw.
 
    The game's tables are read through graphics_level_tables.c, which looks at every address first: a
    table outside the game's memory can cost a pass or a texture. The trails of shots and
@@ -217,7 +217,7 @@ static unsigned port_level_stage_place(struct port_level_use const *use, unsigne
 }
 
 /* Fills in the texture formats, sizes and surface mask in e for the
-   requested variant. Returns a mask of other variants to try, with
+   requested variant. Returns a mask of suggested variants, with
    one PORT_LEVEL_BIT per variant, or -1 if a stage entry is missing. */
 static int port_level_stages(struct port_level_use const *use, unsigned char const *t, unsigned char const *record, int way,
 	struct port_level_entry *e)
@@ -522,8 +522,8 @@ static int port_level_program(unsigned char const *t, unsigned char const *recor
 	return 1;
 }
 
-/* Sets the device state for a pass. Starts with the common settings
-   from shader_pass_set and applies the pass's own settings.
+/* Sets the device state for a pass. Starts with common settings,
+   including defaults from shader_pass_set, then applies the pass's own.
    Returns 1 on success. Returns 0 if a required entry is missing or
    the pixel program cannot be built. Some states may already be set. */
 static int port_level_states(struct port_level_entry const *e, struct D3DBaseTexture *headers)
@@ -628,7 +628,7 @@ static int port_level_ways(int layer, struct port_level_way out[4])
 		memcpy(out, casters, sizeof(casters));
 		return 2;
 	}
-	/* A fading object sets its stipple pattern in each layer. The render
+	/* A fading object can reuse the current stipple pattern. The render
 	   mode controls whether the pattern takes effect. */
 	memcpy(out, clear, sizeof(clear));
 	if (layer == PORT_LAYER_TRANSPARENT)
@@ -646,7 +646,7 @@ static int port_level_ways(int layer, struct port_level_way out[4])
    The best clues are the layer and the states it adds to the pass.
    On the light map layer (3), the first implementation draws the ground
    and walls. The third draws objects. The second and fourth see little use.
-   On the offscreen layer (1), a pass that disables the depth test never marks the stencil.
+   On the offscreen layer (1), a stencil pass with depth testing off gets a score of 0.
 
    The entry's rank also matters. A higher rank can mean less detail,
    another bitmap variant or a program part the material does not select.
@@ -759,7 +759,7 @@ int port_level_arrived(void)
 	now[0] = port_level_tags;
 	now[1] = port_level_structure;
 	now[2] = port_level_scenario;
-	/* (between two levels the game has none of the three) */
+	/* A section change alone can clear the structure pointer. */
 	if (!now[0] || !now[1] || !now[2])
 	{
 		had[0] = 0;
@@ -789,7 +789,7 @@ static void port_level_walk(void)
 		if (handle == PORT_LEVEL_NONE)
 			continue;
 		if ((handle & 0xffff) != i)
-			break;                       /* (past the table's end) */
+			break;                       /* treat a mismatched index as the table's end */
 		if (group == PORT_LEVEL_SHADER && (at = port_level_at(data, 0x4c)))
 		{
 			/* a material, and its values of shader switches 4 and 5 (shader_pass_set) */
@@ -804,8 +804,8 @@ static void port_level_walk(void)
 	}
 }
 
-/* Fill turns with pairs of material passes and layer states, most likely
-   first. The caller supplies room for four pairs per pass.
+/* Fill turns with pairs of material passes and layer states, far ranks
+   last, likeliest first in each group. Allow four pairs per pass.
    Return the number of pairs kept after dropping ranks at or above
    PORT_LEVEL_FARTHEST. Trails are separate. */
 static unsigned port_level_turns_of(struct port_level_turn *turns)
@@ -862,8 +862,8 @@ static void port_level_way_states(int layer, struct port_level_way const *way)
 	}
 }
 
-/* each trail and each turn told to PASS, with the device's states set as the game's would be, until it wants no more.
-   The trails first: they are few, and every fight has some */
+/* Tell PASS the trails first, then the turns whose states we can set,
+   until it wants no more. */
 static void port_level_tell(struct port_level_turn const *turns, unsigned count,
 	int (*pass)(struct port_level_pass const *, void *), void *context)
 {
@@ -900,9 +900,10 @@ static void port_level_tell(struct port_level_turn const *turns, unsigned count,
 	}
 }
 
-/* Calls pass for trails first, then for material passes in order of
-   likelihood. Each material turn pairs a pass with one combination
-   of layer states. The device has those states set during the call.
+/* Calls pass for trails first, then for material turns in the order
+   port_level_turns gives, skipping failed setups. Each turn pairs a
+   pass with one combination of layer states. port_level_pass carries
+   the stipple flag separately.
    Calls stop when pass returns 0. The original device state is restored.
    Returns the number of material turns prepared, excluding trails,
    even if pass stops early. */

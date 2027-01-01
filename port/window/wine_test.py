@@ -43,7 +43,7 @@ WINE_MODES = ("no-display", "frames", "input", "resize", "wide", "stretch", "sca
               "events", "keys", "changes", "walk", "walk-quarter", "pc", "pc-old", "pc-refused",
               "session-end", "text-window-front", "text-window-owner", "text-window-key", "text-window-late")
 # Run each mode above twice, except for no-display and answer.
-# A mode posts a message and checks the response at the next frame or read.
+# For input checks the test can post a message and check the next frame or read.
 # First the presenting thread handles events (HALO2_PORT_WINDOW_THREAD=0).
 # In the second run, marked OWN, the test waits for the window's own thread
 # (PORT_WINDOW_TEST_SETTLE in window_test_windows.c).
@@ -63,9 +63,8 @@ PICTURE_RESIZE_HOLD = 1  # held_new_size needs the window's own thread
 THREAD_RE = re.compile(r"^port window: (the window's own thread|no thread of the window's own): (\d+) messages since the "
                        r"last line, ([\d.]+) ms in them; held by its title bar, a border or its menu (\d+) times so far, "
                        r"([\d.]+) s, (\d+) frames shown meanwhile( \(held now\))?$")
-# the pc modes: a map whose bindings show
-# the keys two of which share a code, one only European keyboards have,
-# the walk key and the wheel
+# The pc modes bind Pause and Num Lock, the extra key beside left Shift,
+# the walk key and the wheel.
 PC_MAP = ("keyboard,pc,a:pause,b:numlock,x:lctrl,y:wheelup,start:key100,dpup:up,"
           "dpdown:key135,dpleft:key104,dpright:key137,back:key115,-lefty:w,+lefty:s,walk:lshift,"
           "rightx:mousex,righty:mousey,lefttrigger:mouseright,righttrigger:mouseleft,platform:Windows,")
@@ -442,7 +441,7 @@ def wine_keys(r):
 
 
 def wine_changes(r):
-    """a player's line of changes to the map, with a slip"""
+    """Check the play and menu map changes, each with a misspelling."""
     return [changes_check(r.lines, "windows")]
 
 
@@ -470,7 +469,8 @@ def wait_until(ready, step):
 
 
 class WineModes:
-    """the modes of the Windows test under Wine, one after another: each a program on a desktop of Wine's own"""
+    """Run requested modes in order. The full-screen test can start a second program on another desktop.
+    The no-display mode uses Wine's ordinary desktop."""
 
     def __init__(self, wine, exe, out, env, log, linux_done):
         self.wine, self.exe, self.out, self.env, self.log, self.linux_done = wine, exe, out, env, log, linux_done
@@ -513,7 +513,6 @@ class WineModes:
         elif mode in ("title", "answer"):
             more = {"HALO2_PORT_WINDOW_TITLE_RATE": "1"}
         elif mode == "events":
-            # the title's rate on, a line of counts every 40 frames
             more = {"HALO2_PORT_WINDOW_TITLE_RATE": "1", "HALO2_PORT_WINDOW_COUNTS": "40"}
         elif mode == "frames" or mode in HELD_MODES:
             # (frames: 103 of them, with a line of counts every 50, the frame rate
@@ -551,7 +550,7 @@ class WineModes:
         Some held modes use that thread without OWN.
         where holds the words of Wine's command that put the program on a desktop, or none.
         Returns (given, the mode without OWN, the command, the process) for finish.
-        The program ends itself (its watchdog at the latest), and finish waits for it"""
+        The program tries to start a watchdog. finish limits its waits for status and for Wine's command."""
         own = given.endswith(OWN)
         mode = given[:-len(OWN)] if own else given
         batch = self.file_path(given, ".bat")
@@ -645,8 +644,8 @@ class WineModes:
     def every(self):
         """Runs each requested Wine mode and retries failed checks only if the main program logs a MOMENT.
         For fullscreen-display, a check in either program can fail, but only the first program's MOMENT lines count.
-        While another program in the same Wine prefix starts, the shared display can report no size for
-        30 to 150 ms. Wine can shrink a window it places then to nothing (docs/desktops.md, "Full screen
+        While another program in the same Wine prefix starts, the shared display can report no size.
+        Wine can shrink a window it places then to nothing (docs/desktops.md, "Full screen
         and the display's size"). The test program logs a MOMENT when it starts without a size
         or loses a size. If it starts without one, it also logs the first size it gets.
         The display polling thread writes at most 50 such lines.
@@ -672,7 +671,7 @@ def wine_checks(probe, win_objs, log, linux_done):
     """Builds the Windows test and runs its modes under Wine with no display (--wine).
     Returns (checks, notes, why skipped or None).
     probe is the module port/probe.py. win_objs lists the window's objects compiled for Windows.
-    log takes each command and its output. linux_done is an event, set once the Linux runs are over."""
+    log takes the build commands and mode results. linux_done is an event, set once the Linux runs are over."""
     wine, why_not = probe.wine_ready()
     tools = probe.windows_tools()
     dll_dir = probe.windows_dll_dir(argparse.Namespace(windows_dlls=None))

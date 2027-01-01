@@ -28,7 +28,7 @@ SUBTITLE_TIMEOUT_SECONDS = 120
 SKIP_TIMEOUT_SECONDS = 230
 CHECKPOINT_TIMEOUT_SECONDS = 220
 LEVEL_TIMEOUT_SECONDS = 200
-# The color of a subtitle as it is drawn. Where all three parts of a color are above 0.68, text_set_color scales them
+# The color of a subtitle as it is drawn. For this color, text_set_color scales the three components
 # until the smallest is 0.68.
 LINE_COLOR = tuple(x * 0.68 / 0.76078433 for x in (0.76078433, 0.92941177, 1.0))
 
@@ -100,9 +100,9 @@ def spoken_lines(probe, _):
 
 
 def scene_skipped(probe, _):
-    """{campaign skips} checks that tapping A skips the opening scene. A skip changes the map or ends the scene
-    and turns the game clock back, unlike a scene that runs to its end. The game can refuse the revert while
-    the next map is pending (main_start_player_revert)."""
+    """{campaign skips} taps A during the opening scene. Count a map change as a skip. On the same map,
+    require a scene followed by a scene-free reading and a tick below the starting tick during the check.
+    The game can refuse the revert while the next map is pending (main_start_player_revert)."""
     kept, began, least = probe.kept, probe.tick, probe.tick
     deadline, quiet, ran = probe.now + SKIP_TIMEOUT_SECONDS, None, False
 
@@ -169,6 +169,8 @@ def level_plays(probe, difficulty):
     """{campaign plays N}: a level runs at difficulty N (0 to 3), and is remembered."""
     yield from level_runs(probe)
     state = campaign_state(probe.mem, probe.at)
+    if state is None or probe.tick is None:
+        return probe.said([("difficulty", difficulty, "no level runs", False)])
     remember(probe.kept, state, probe.tick)
     played = str(state[LEVEL_DIFFICULTY])
     probe.said([("difficulty", difficulty, played, played == difficulty)])
@@ -187,12 +189,15 @@ def level_walked(probe, _):
 
 
 def level_past_its_save(probe, _):
-    """{campaign saved}: waits until the time has gone on past the level's last save (game_state_write_next_copy made
-    it), or without one past the level's beginning, and remembers both."""
+    """{campaign saved} waits until more than five game seconds past the last checkpoint or, without one,
+    the start of the level. Use the level deadline and record the campaign state and tick."""
     wait_ticks = 5 * TICKS
     deadline = yield from level_runs(probe)
-    yield lambda: probe.tick > saved_at(campaign_state(probe.mem, probe.at)) + wait_ticks or probe.now > deadline
+    yield lambda: probe.now > deadline or (probe.tick is not None and (state := campaign_state(probe.mem, probe.at))
+                                            and probe.tick > saved_at(state) + wait_ticks)
     state = campaign_state(probe.mem, probe.at)
+    if state is None or probe.tick is None:
+        return probe.said([("the time", "five seconds past the last save", "no level runs", False)])
     remember_left(probe.kept, state, probe.tick)
     probe.said([("the time", "five seconds past the last save",
                  "tick %d, %s" % (probe.tick, "a save at %d" % state[SAVE_TICK] if state[HAS_SAVE]

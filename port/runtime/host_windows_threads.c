@@ -474,8 +474,8 @@ struct port_thread_record
 
 static void *port_threads_lock;    /* SRWLOCK */
 static void *port_threads_changed; /* CONDITION_VARIABLE */
-/* every record that is not freed, so that a clock's record can be
-   looked up by address (port_host_clock_gettime) */
+/* records on the list from insertion at thread creation until
+   port_thread_forget removes them, for lookup by clock address */
 static struct port_thread_record *port_threads_first;
 
 /* takes a record out of the list and frees it, under the lock */
@@ -548,10 +548,9 @@ int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*
 {
 	struct port_thread_record *record = (struct port_thread_record *)calloc(1, sizeof(*record));
 	int detached = attributes && attributes->detached;
-	/* 1 MB for a thread that names no size: 0 would be the program's own
-	   main stack's (the link's /STACK, 8 MB), out of the program's 4 GB of
-	   addresses. The flag below makes the size the room kept; without it the
-	   size is what is committed at once, in a room of 8 MB still */
+	/* Reserve 1 MB for a thread that names no size. Zero would use the
+	   program's stack reservation (8 MB for the game). Without the flag
+	   below the size would specify how much to commit at once. */
 	unsigned int stack_size = attributes && attributes->stack_size ? (unsigned int)attributes->stack_size : 1u << 20;
 	uintptr_t handle;
 	if (!record)

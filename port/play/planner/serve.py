@@ -17,7 +17,7 @@ def serve(floors):
         q = json.loads(line)
         try:
             got = floors.answer(q)
-        except Exception as e:              # (told to the driver's log: a plan that fails must not end the run)
+        except Exception as e:              # Return the error so a failed plan need not end the run.
             got = {"way": [], "end": "failed", "why": repr(e)[:300]}
         sys.stdout.write(json.dumps(dict(got, id=q["id"])) + "\n")
         sys.stdout.flush()

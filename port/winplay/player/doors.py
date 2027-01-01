@@ -4,9 +4,9 @@ Start with read_doors for the door states and things_on for loose objects. door_
 to stop at a shut door. leave_door and door_hunt handle a script that may be waiting for a door
 behind the player to close.
 
-The game checks every few ticks for a living unit allowed to open a door. The door takes about
-a second to open and stays open while such a unit is in reach. Some doors do not open when a unit
-approaches (DOOR_NOT_ITSELF). Others open from one side only. To let a door close, the player moves farther
+Automatic doors check for eligible units every fourth tick except on distributed clients.
+An eligible unit resets the closing timer and can trigger an opening request. DOOR_NOT_ITSELF skips the check.
+Some shut doors restrict which side can open them. To let a door close, the player moves farther
 into the trigger volume or hunts enemies near the door.
 
 self.current_way, called K here, is the way the unit walks. walking.py lists its fields. turn_to_way is about
@@ -34,9 +34,9 @@ MACHINE_SIZE = 0x1d4            # the bytes of a machine that are read
 MACHINE_DEFINITION = (("type", 0x11c, "<h"), ("radius", 0x118, "<f"), ("seconds", 0x120, "<f"))     # fields of its definition
 MACHINE_DOOR = 0                # a door's type there
 DOOR_NOT_ITSELF, DOOR_STAYS, DOOR_ONE_SIDE, DOOR_ONE_SIDE_PLAYER = 1, 2, 4, 8   # a door's flags: does not open by itself,
-                                # stays open, shut to units on its front side, shut to a player's unit there
+                                # no automatic closing, front blocked when shut for all units or only for players
 DOOR_EVERY = 0.5                # seconds between two reads of the doors
-DOOR_NEAR = 6.0                 # those this near the unit are kept
+DOOR_NEAR = 6.0                 # horizontal and vertical range for nearby doors
 DOOR_RADIUS_LEAST = 0.0001      # a kind of door with a smaller radius has none of its own
 DOOR_ROWS, DOOR_NOTES = 60, 200     # the rows the report keeps of a door, and the doors
 STAY_MOST = 300.0               # seconds a "stay" line keeps the unit back from a shut door
@@ -185,7 +185,6 @@ class Doors:
     # ---- the shut doors on a way
 
     def is_shut(self, index):
-        """Return True for a closed door or one moving shut at the last reading."""
         return self.door_states.get(index) in ("shut", "shutting")
 
     @staticmethod
@@ -195,7 +194,7 @@ class Doors:
                    for a, b in zip(places, places[1:]))
 
     def door_ahead(self, u, goal):
-        """The nearest shut door across the straight walk from U to GOAL, or None."""
+        """The shut door first along the direction from U to GOAL, possibly just beyond GOAL, or None."""
         dx, dy = goal[0] - u[0], goal[1] - u[1]
         n, got = math.hypot(dx, dy), []
         for d in self.doors_near.values():
@@ -224,7 +223,8 @@ class Doors:
 
     def turn_to_way(self, tests, second, r):
         """Drop a wait chosen without a nearby way when another wait has a nearby way now.
-        The other script may only have been asleep when the wait was chosen. Each ordered pair can prompt one drop."""
+        The other script may only have been asleep when the wait was chosen.
+        Each ordered pair can prompt one drop between resets."""
         if self.target is None or not self.trip.get("no way near") or self.state not in ("scene", "walk") or \
                 self.retreat is not None or self.current_way is not None and "through" in self.current_way or \
                 self.hold is not None and self.hold["to"] is None:
@@ -321,7 +321,7 @@ class Doors:
     def open_way(self, vol, second, r):
         """Swap the file's way to volume VOL for another when a shut door on it does not open by itself.
         Take the first of the file's "or" ways with no such door. Return True if the way was changed.
-        A level may let one of two doors open by itself, by chance."""
+        Use the last flags read for each door."""
         u, others = r["unit center"], self.rules("ors").get(vol)
         shut = self.script_only_doors(self.ways["ways"][vol], u) if others and self.ways["ways"].get(vol) else None
         free = next((k for k, way in enumerate(others) if not self.script_only_doors(way, u)), None) if shut else None
@@ -335,8 +335,8 @@ class Doors:
     # ---- the doors held open
 
     def door_holders(self, door):
-        """The units that may keep DOOR open, but for the player's: every one whose own sphere meets the door's and that
-        is not marked dead. [{index, kind, body, peace, from door}], the nearest first."""
+        """List possible holders whose spheres meet the door's and who are not marked dead.
+        Skip the player if known. Return [{index, kind, body, peace, from door}], nearest first."""
         w, got, mine = self.watcher, [], self.watch_value(PLAYER_UNIT_HANDLE)
         own_team = (self.vital or {}).get("team")
         # Door holders include units with no body strength, which read_others can skip.
@@ -393,8 +393,8 @@ class Doors:
         return True
 
     def way_into_box(self, u, holds):
-        """The last places of the way file's way, from the nearest on, to the first in the box where the unit HOLDS no door.
-        The box's middle is tried last; [] if none will do."""
+        """Try the file's way from the nearest place, then the box center, all at the unit's height.
+        Stop at the first point inside where the unit HOLDS no door. Return [] if none will do."""
         places = [[q[0], q[1], u[2]] for q in self.way_places(self.index)] \
             if self.ways and not self.ways_off and self.frame is not None else []
         if places:
@@ -406,9 +406,9 @@ class Doors:
 
     def door_hunt(self, view, pad, now, second, r):
         """Return True while a hunt by an open door takes the player's turn.
-        The hunt starts if another unit holds a nearby door open during a long wait in the box.
+        With fighting enabled, a possible holder of a nearby open door can start the hunt after a long wait.
         Once it starts, the hunt uses time and recent activity to decide when to stop.
-        The player may leave the box for the hunt and returns to it afterward."""
+        When it ends, the caller checks whether the unit is still in the box."""
         if self.door_hunted is not None and self.door_hunted["target"] != self.target:
             self.door_hunted, self.finish = None, set()
         if self.door_hunted is None and not self.begin_door_hunt(second, r):
@@ -430,8 +430,8 @@ class Doors:
         return False
 
     def begin_door_hunt(self, second, r):
-        """Whether the hunt begins after a long wait in the box, with somebody now holding a nearby door open. An enemy
-        with next to nothing left of its body may only seem dead, and is fought all the same."""
+        """Try to start a hunt after a long wait with a possible holder at a nearby open door.
+        Mark weak enemy bipeds at the first such door as eligible for fighting."""
         if not self.fight_on or self.inside_since is None or r["second"] - self.inside_since < DOOR_HUNT_AFTER:
             return False
         held = [(x, self.door_holders(x)) for x in self.doors_near.values() if x["open"] > 0.0]

@@ -40,7 +40,7 @@ static int port_vk_both_framebuffer(struct port_vulkan_image *image, struct port
 	return 1;
 }
 
-/* Only snap coordinates strictly inside this range, in both scalar and vector code. */
+/* Only snap the card's window coordinates strictly inside this range, in both scalar and vector code. */
 #define PORT_VK_SNAP_LIMIT 32768.0f
 
 /* Snaps a window coordinate to the software rasterizer's grid of PORT_RASTER_STEP steps per pixel,
@@ -73,7 +73,7 @@ static int port_vk_texture_of_bytes(struct port_vulkan_texture const *texture)
 }
 
 
-/* Fills one uniform slot with the draw's shader constants. Each PORT_U_ offset in graphics_shader.h
+/* Fills the base block of the draw's uniform slot. Each PORT_U_ offset in graphics_shader.h
    counts vectors of four floats. It uses the texture images' channel divisors when available and 255 otherwise. */
 static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct port_vulkan_texture *const textures[],
 	float *uniforms)

@@ -93,7 +93,7 @@ static struct
 	void *renderer; /* NULL: the window's surface draws */
 	char name[24];
 	int software; /* it draws on the processor */
-	int targets;  /* it draws into textures, as the sharp filter needs it */
+	int targets;  /* the renderer can draw into textures for the sharp filter */
 	int waits;    /* the renderer accepts the refresh wait, even if it is temporarily off */
 	struct port_library_texture frame, sharp;
 	int frame_linear; /* how the frame's texture is scaled */
@@ -116,9 +116,10 @@ static struct port_library_renderer_info port_library_renderer_tells(void)
    as suspect. The rate never controls whether the renderer waits. */
 #define PORT_LIBRARY_REFRESH_LIMIT 1000
 
-/* Turns on the wait for the display's refresh after the renderer is made. Keeps
-   in port_library_drawing.waits whether the renderer accepts it. If it does,
-   port_window_on_refresh_wait is told the display's rate.
+/* Asks for the refresh wait, or checks the flag requested at creation if
+   SDL cannot change it. Keeps in port_library_drawing.waits whether the
+   renderer accepts it. If it does, port_window_on_refresh_wait gets
+   the display's rate or 0 if unknown.
    If the renderer cannot wait, a note says so.
    On Wayland, if the window opens without focus and SDL can change the wait,
    port_library_switch_refresh_wait turns it off until the window gains focus. */
@@ -150,10 +151,9 @@ static void port_library_set_up_refresh_wait(void)
 }
 
 /* Turns the refresh wait on or off if the renderer accepts it and the
-   library can change it. Wayland sends no refresh signal to a window
-   that nobody sees. The library then waits a twentieth of a second per
-   frame. Behind another window the game would run at 18 frames a second,
-   too slowly for the other players in a shared game. */
+   library can change it. Wayland can withhold the refresh signal from
+   a window that nobody sees. Waiting for it can slow the game for
+   the other players in a shared game. */
 void port_library_switch_refresh_wait(int on)
 {
 	if (port_library_drawing.waits && port_library.refresh_wait)
@@ -185,8 +185,8 @@ static int port_library_make_renderer(const char *how)
 			port_window_note("the window library has no 2-D renderer; the window's surface draws the frames");
 		return 0;
 	}
-	/* The wait for the display's refresh is set once the renderer is made, since the library's software renderer takes it
-	   only so; a version without that call takes it here */
+	/* Ask for the wait after creation where the library can set it then.
+	   A version without that call gets the request here. */
 	port_library_drawing.renderer = port_library.create_renderer(port_library_window, -1,
 		(software ? PORT_LIBRARY_RENDER_SOFTWARE : PORT_LIBRARY_RENDER_ACCELERATED) |
 		(port_window_refresh_wanted() && !port_library.refresh_wait ? PORT_LIBRARY_RENDER_REFRESH : 0u));
@@ -350,7 +350,7 @@ static struct
 	double failed_at, failed_seconds;
 } port_library_trouble;
 
-/* whether a renderer that failed a frame may yet draw the next; marks its textures for making again */
+/* Can the renderer try again? If it has drawn before, mark its textures for replacement. */
 static int port_library_try_later(void)
 {
 	const double now = port_window_clock(), step = now - port_library_trouble.failed_at;
@@ -505,7 +505,8 @@ static int port_library_draw_picture(void *texture, const struct port_window_pic
 	return to.width <= 0 || to.height <= 0 || port_library.copy(renderer, texture, NULL, &to) == 0;
 }
 
-/* the hand-over to the display. With the wait for its refresh its time is counted apart as well */
+/* Count the hand-over separately too if the renderer accepted the refresh wait,
+   even while the wait is off. */
 static void port_library_hand_over(void)
 {
 	const double began = port_window_clock();

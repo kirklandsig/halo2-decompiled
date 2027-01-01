@@ -159,12 +159,13 @@ def steps(part, mode="steps", step=0, **settings):
 def long_path(part):
     """Run the mode long path with the saves in nested folders, whose path is as long as it can be (LONGEST_ROOT).
     Each folder's name has 200 letters, and the last one has what is left. A single character is never left
-    over, since it would hold the slash and no name."""
+    over, since it would hold the slash and no name. The player's own folder beside the saves makes the path of anything in
+    it longer than Windows or the runtime takes."""
     folder = part.prefix + str(part.root)
     while len(folder) < LONGEST_ROOT:
         rest = LONGEST_ROOT - len(folder)
         folder += "/" + "d" * (200 if rest > 202 else rest - 1)
-    os.makedirs(folder[len(part.prefix):])
+    os.makedirs(folder[len(part.prefix):] + "/" + "a folder of the player's own, with quite a long name " * 2)
     steps(part, "long path", HALO2_PORT_DRIVE_U=folder)
 
 

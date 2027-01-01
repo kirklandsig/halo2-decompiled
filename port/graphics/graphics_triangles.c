@@ -15,7 +15,8 @@
    the cull mode selects. It also removes triangles with two corners at
    the same position. Lines and points skip this step.
 
-   The device then clips triangles that reach far past the window.
+   The device then clips triangles that reach far past the window
+   if all positions are finite and every w is positive.
    Both clipping steps use graphics_triangles_cut.c. The device sends
    the list to the software drawing code (graphics_queue.c) or to the
    graphics card (graphics_vulkan.c).

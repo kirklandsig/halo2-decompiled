@@ -8,7 +8,7 @@
 
    A depth word here is the depth alone, a whole number from 0 to
    PORT_DEPTH_MAX (24 bits), without the stencil byte.
-   A depth buffer of the card holds a word as a fraction. The shaders, the
+   In the exact path a depth word is stored as a fraction. The shaders, the
    clear and the copies from and to the game's memory must make the same
    fraction of the same word, bit for bit, on every card, or a pass that
    asks for an equal depth misses. A card may round a division some steps
@@ -19,7 +19,7 @@
      the largest word, made of two products and their sum, the first product exact.
    Each is held here against the plain division. So is what a card would
    make of that division if it multiplied by the reciprocal: the count of
-   words that go wrong is printed, and is why no shader divides here.
+   words that go wrong is printed. The exact shader avoids this division.
 
    The inverse in exact steps (graphics_shader_spirv.c's port_nearest_inverse, the
    same steps here in C) corrects a nearby quotient to the nearest float
@@ -27,8 +27,8 @@
    limits it keeps the first quotient. It is held against the processor's
    own division for each of the 8,388,608 fractions a number can have,
    with the first quotient pushed up to three steps below the true one
-   and four above it, and with that of a card's reciprocal, which is a
-   step up at times (port_card_inverse); then for random numbers of both
+   and four above it, and with port_card_inverse's simulated error of
+   one step up on odd fraction fields. Then it checks random numbers of both
    signs with biased exponents from 1 through 252.
    The square root (port_nearest_root) is held against the processor's for the
    same fractions at an odd and an even exponent, from ten steps below to ten
@@ -172,7 +172,7 @@ static void other_floats(void)
 	test_check("the shift and the processor agree on floats that are no word's fraction", !wrong);
 }
 
-/* the inverse in exact steps, for every fraction at one exponent and for numbers of all sizes */
+/* the inverse in exact steps, for every fraction at one exponent and a sample at others */
 static void inverses(void)
 {
 	unsigned long tried = 0, wrong = 0, moved = 0;
@@ -307,7 +307,7 @@ static void depth_ends(void)
 		float const z = (float)word * PORT_DEPTH_STEP;
 		float const over = port_vulkan_depth_over(word);
 		float const draw = z < farthest ? PORT_DEPTH_STEP * (1.0f / fmaxf(z, PORT_DEPTH_STEP)) : 0.0f;
-		/* A reciprocal cannot distinguish 0 from 1. A w draw starts at 1. */
+		/* Words 0 and 1 both map to 1. The reverse conversion gives word 1. */
 		DWORD const w = word ? word : 1;
 		float const back = over > 0.0f ? PORT_DEPTH_STEP * (1.0f / over) : farthest;
 		fractions &= z == port_vulkan_depth_fraction(word, 1) &&

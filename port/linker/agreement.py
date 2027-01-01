@@ -113,7 +113,7 @@ class ObjectBodies:
         return off, self.holds(shndx, start, length, way + ((shndx, start),))
 
     def text_at(self, section, at):
-        """The bytes of the string that starts there, without its end. Sections of wide strings have a 2 in their names."""
+        """Read up to MAX_STRING_BYTES, stopping before the terminator. Treat .rodata.str2 as wide text."""
         text = self.bytes_at(section, at, MAX_STRING_BYTES)
         if self.names[section].startswith(".rodata.str2"):
             end = next((i for i in range(0, len(text), 2) if text[i:i + 2] == b"\0\0"), len(text))

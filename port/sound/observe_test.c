@@ -3,6 +3,7 @@
    that they set, a count of the tries to load PulseAudio's library, and a watch
    on one block of memory until it is freed. */
 #include "checks.h"
+#include <stdio.h>
 #include <stdlib.h>
 
 static int pulse_attempts;
@@ -17,6 +18,10 @@ void *__wrap_dlopen(const char *name, int flags)
         ++pulse_attempts;
         if (getenv("SOUND_TEST_HIDE_PULSE"))
             return NULL;
+        void *library = __real_dlopen(name, flags);
+        if (!library)
+            puts("NO libpulse.so.0");
+        return library;
     }
     return __real_dlopen(name, flags);
 }
@@ -35,7 +40,7 @@ uint64_t __wrap_sound_now(void)
     return __atomic_load_n(&use_test_clock, __ATOMIC_ACQUIRE) ? __atomic_load_n(&current, __ATOMIC_ACQUIRE) : __real_sound_now();
 }
 
-/* Sets the test clock to NS, and has the device go by it from now on. */
+/* Sets the test clock to NS and selects it until test_real_clock is called. */
 static void set_test_clock(uint64_t ns)
 {
     __atomic_store_n(&current, ns, __ATOMIC_RELEASE);

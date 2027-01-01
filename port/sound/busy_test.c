@@ -126,7 +126,7 @@ static int start_loop(unsigned i, WAVEFORMATEX *wave)
     return 1;
 }
 
-/* A callback makes the work call stop at this packet's last frame. */
+/* A callback makes the mixer end a block at the packet boundary during a work call. */
 static void WINAPI completed(void *context, void *packet, DWORD status)
 {
     (void)context;

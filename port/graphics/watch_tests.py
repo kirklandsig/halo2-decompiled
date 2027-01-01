@@ -1,7 +1,7 @@
 """Test how the graphics backend handles failures, long runs and delays in drawing.
 
 Start with the four functions that test.py calls.
-run_watch_test checks command order, device loss and recovery, and counters that wrap.
+run_watch_test checks command order, device loss and recovery, and counters crossing 2^32.
 run_room_test checks timing, texture storage and shortages of device memory.
 run_frames_test checks skipped frames and visibility results.
 run_behind_test checks the frames sent to a file or window while drawing falls behind.
@@ -21,7 +21,7 @@ import test_settings
 from graphics_tools import (
     GRAPHICS, LINK, LINK_LIBS, OUT, ROOM_256, ROOT, RUNTIME_CC, SOFTWARE_VULKAN_DEVICE, WATCH_FILE,
     WINDOW_CLEARED, WINDOW_DRIVER, build_test, build_watch, checksum, frame_file_known, picture_rows, run,
-    run_built, run_test_program)
+    headless_fallback, run_built, run_test_program)
 from shape_tests import LEVELS_DRAWN, LEVELS_OWN, LEVELS_SHAPES, LEVELS_TEST, OWN_PASSES, OWN_TEST, OWN_USUAL
 
 # behind_test.cpp checks the frames handed off while one drawing thread falls behind on the headless device.
@@ -42,7 +42,7 @@ WATCH_DRAWS_FROM = 0xffffff00    # the hours part's count of draws starts here
 WATCH_BLANKS = 360               # the days part: the blanks before their count comes round (six seconds)
 WATCH_LATE = ["-DPORT_VK_DRAWS_FROM=%du" % WATCH_DRAWS_FROM, "-DPORT_VK_GIVEN_FROM=0xffffffa0u",
               "-DPORT_BLANKS_FROM=%du" % (2 ** 32 - WATCH_BLANKS)]     # (the submissions' number, the blanks' count)
-WATCH_IMAGES = 400               # the most allocations the hours part makes: its 296 textures and the backend's own
+WATCH_IMAGES = 400               # allocation limit checked for the hours part, including the backend's own
 WATCH_WORK = ((1, 120), (2, 120), (7, 120))    # the work part's seeds and operations
 WATCH_ORDER = ((3, 400), (11, 400))            # two longer ones, for the order alone
 # the work part again with less device memory than the backend took: parts of the most it had at once, in MB less or as
@@ -53,7 +53,7 @@ WATCH_CARDS = (("software,integrated,discrete", "watch discrete"), ("software,in
                ("software,other", "watch other"), ("integrated,discrete,discrete", "watch discrete"),
                ("software", "watch software"))
 WATCH_FULL = (1.0, 8.0, 12.2, 12.7, 20.2, 20.7)     # the full part's room, in MB less than it takes at most
-# the stop part's waits that take long: a lock's, a present's two submissions back, a new pipeline's
+# the stop part's long waits: a lock, a command buffer from two submissions back, a new pipeline
 WATCH_STOPS = (("lock", "vkWaitForFences:1200"), ("fence", "vkWaitForFences:1200"), ("make", "vkCreateGraphicsPipelines:1200"))
 WATCH_LOST = (2, 5, 9)           # the submission the device is lost at
 # Each case gives a name, arguments for the again test, watch settings and required log messages.
@@ -76,8 +76,8 @@ WATCH_AGAIN = (
     ("made", "1 1 1", {"WATCH_FAIL": "vkCreateGraphicsPipelines:3:1:-4"}, ("driver is open again",)),
     ("begun", "1 1 1", {"WATCH_FAIL": "vkBeginCommandBuffer:6:1:-4"}, ("driver is open again",)),
     ("ended", "1 1 1", {"WATCH_FAIL": "vkEndCommandBuffer:5:1:-4"}, ("driver is open again",)),
-    # (by the thread that makes the game's own passes ahead, while the first clear with depth waits for them: this one keeps
-    # a file of shapes, as those passes are made only with one)
+    # (while the first clear with depth waits for the game's own passes to be made ahead.
+    # This run enables the shape list so those passes can be made.)
     ("waited", "1 1 1", {"WATCH_FAIL": "vkCreateGraphicsPipelines:3:1:-4", "HALO2_PORT_SHAPES_WAIT": "1"},
      ("driver is open again",)),
     ("off", "1 0 0", {"WATCH_LOST": "9", "HALO2_PORT_VULKAN_AGAIN": "0"}, ("HALO2_PORT_VULKAN_AGAIN is 0",)))
@@ -114,20 +114,20 @@ WATCH_SOON = (
      ("the graphics card was lost (watch integrated", "another graphics card draws (watch integrated)"), ("(watch software)",)))
 # Test shutdown at three points while the backend tries to reopen a lost card.
 # Each entry gives the run name, arguments for watch_test.cpp and watch settings.
-# The unusable case opens a card that refuses every render pass after the first card's nine.
+# The unusable case refuses 100000 render pass calls starting at call 10 (after nine passes with depth support).
 # At most eight attempts to reopen the card may fail in the first 6,000 milliseconds.
 WATCH_ENDS = tuple(("soon-ends-%d" % ms, ["ends", ms], {"WATCH_LOST": "9", "WATCH_CARDS": "software,discrete",
                                                         "WATCH_CARDS_LOST": "software", "WATCH_SLOW": "vkCreateInstance:300"})
                    for ms in (60, 400, 900)) + (
     ("soon-unusable", ["unusable", 6000, 8], {"WATCH_LOST": "9", "WATCH_CARDS": "software,discrete",
                                               "WATCH_FAIL": "vkCreateRenderPass:10:100000:-3"}),)
-# the program's end in the frame the driver first compiles a shader of a kind (a kept shader hides it, so none is
-# kept): without the backend's end before the exit-time functions, about three runs of four crash or never end
+# Run the short work case with Mesa's shader cache disabled to test shutdown
+# while the driver may still be compiling.
 WATCH_QUITS = 6
 # levels_test.cpp's parts that want a slow or refusing host device
 WATCH_THREADS = 8                # the most threads that make a level's shapes
 WATCH_REFUSED = 6                # refused calls past one for each of the level's shapes
-# In levels_test.cpp, late_part pauses before each search for unused pipelines (LOOK).
+# In its loop, late_part pauses before each LOOK-th present, when the backend checks for unused pipelines.
 FRAMES_PER_SEARCH = 16
 LATE_SEARCH_INTERVALS = 3
 WATCH_LEVELS = (
@@ -146,7 +146,7 @@ WATCH_LEVELS = (
 # drawing thread, so that no pipeline is being made and no command is out when the driver's own end comes
 WATCH_AWAY = (150, 400, 700, 1100)
 WATCH_AWAY_SLOW = {"WATCH_SLOW": "vkCreateGraphicsPipelines:60", "HALO2_PORT_LEVEL_SHAPES": "0.1"}
-# levels_test.cpp built with places for a level's shapes and 28 more, which its draws ask for one after another
+# levels_test.cpp with 28 places beyond a level's shapes, to be reused for 49 distinct requests
 WATCH_PLACES = ["-DPORT_VK_LEVEL_ROOM=66", "-DPORT_VK_ASKED_ROOM=24", "-DPORT_VK_LEVEL_BESIDE=3", "-DPORT_VK_LEVEL_STAYED=1",
                 "-DPORT_VK_LEVELS_SEEN=4"]
 # The same program for a level that comes again after WATCH_BACK of its materials were drawn. WATCH_BACK_MOST sets
@@ -171,9 +171,9 @@ ROOM_PLAIN = {"HALO2_PORT_LEVEL_SHAPES": "0", "HALO2_PORT_OWN_SHAPES": "0"}     
 ROOM_GOES = dict(ROOM_HANGS, HALO2_PORT_VULKAN_WAIT="3", WATCH_CARDS="discrete", **ROOM_PLAIN)
 ROOM_ASKS = 200                  # the megabytes the device has while the window asks
 WATCH_SHORT = 3
-ROOM_TOLD = 700                  # the milliseconds a shader takes in a run whose log has to name it
+ROOM_TOLD = 700                  # delay per pipeline call in ms. The log gives the total time and shader count.
 ROOM_RUNS = (("ahead", "ahead", ROOM_CARD), ("ahead-software", "ahead", {}),
-             # (the driver keeps no code: the program ends while it still compiles what was drawn last)
+             # (disable Mesa's shader cache so the driver may still be compiling at exit)
              ("ahead-compiling", "ahead", {"MESA_SHADER_CACHE_DISABLE": "true"}), ("twice", "twice", ROOM_CARD),
              ("twice-software", "twice", {}), ("small-enough", "small", ROOM_KINDS), ("small", "small", ROOM_KINDS),
              # (off for good: with another try at the card its memory goes back only at that try)
@@ -181,7 +181,7 @@ ROOM_RUNS = (("ahead", "ahead", ROOM_CARD), ("ahead-software", "ahead", {}),
              ("second", "second", {"WATCH_CARDS": "discrete,integrated", "WATCH_BROKEN": "discrete"}),
              ("submit", "submit", ROOM_CARD), ("submit-software", "submit", {}), ("image", "image", ROOM_CARD),
              ("again", "again", ROOM_CARD),
-             # WATCH_HANG makes the device stop answering at the specified submission.
+             # WATCH_HANG stops the device at the numbered vkQueueSubmit call, counting only calls with n > 0.
              # The first argument to hang gives the expected number of hangs.
              # The second is 1 if the backend must draw again by the end, 0 if it must be off at the end.
              # Later cases test memory without addresses, the window's request for memory,
@@ -245,10 +245,10 @@ WATCH_PROGRAMS = ("frame_test.cpp", "draw_test.cpp", "pixel_test.cpp", "merge_te
 
 # frames_test.cpp checks skipped frames and visibility results returned without waiting.
 # Run its parts on the headless device, on Vulkan and on Vulkan with the software comparison enabled.
-# On both paths, draw one frame in FRAMES_EVERY for the file, numbered frame and window tests.
+# On both paths, normally draw one frame in FRAMES_EVERY for the file, numbered frame and window tests.
 # The writer takes every drawn frame it can. The last file must match the size and checksum of a drawn
-# frame after the first. FRAMES_NUMBER would normally be skipped. It falls an even number of presents
-# after the last drawn frame. FRAMES_WINDOW is a drawn frame.
+# frame after the first. FRAMES_NUMBER is four presents after frame 6, so the numbered test draws
+# frames 9 and 10 too. FRAMES_WINDOW is a normally drawn frame.
 FRAMES_TEST = "frames_test.cpp"
 FRAMES_EVERY = 5
 FRAMES_NUMBER = 10
@@ -325,7 +325,11 @@ def run_room_jobs(folder, exe, log):
         jobs = [job for job in ROOM_RUNS if job[0] not in limited and ("HALO2_PORT_VULKAN_WAIT" in job[2]) == short]
         with concurrent.futures.ThreadPoolExecutor(WATCH_AT_ONCE) as pool:
             got.update(zip([job[0] for job in jobs], pool.map(one, jobs)))
-    if "\nbackend vulkan" not in "\n" + got["submit"]["output"]:
+    # Without Vulkan the picture still matches but the recovery check must fail.
+    submit = got["submit"]
+    if headless_fallback(submit) or (submit["status"] == 1 and "backend headless" in submit["output"].splitlines()
+                                     and "done 1" in submit["output"].splitlines() and
+                                     "FAIL submit the backend draws again after one refusal for want of memory" in submit["output"]):
         return None
     for name, enough in ROOM_SMALL:
         got[name] = one(by_name[name], got[enough]["most"] - WATCH_SHORT)
@@ -478,14 +482,14 @@ def run_watched(folder, programs, job):
 def watch_jobs(listed, waited, lost):
     """Return the runs whose settings are known before any test runs.
     Each entry gives the run name, command arguments and watch settings.
-    Three runs save shapes for the game's own passes. "own" uses the file listed,
+    Three runs set separate paths for shapes. "own" uses the file listed,
     "again-waited" uses waited and "listed-lost" uses lost.
     """
     jobs = [("inside", ["inside"], {}), ("carry", ["carry"], {}), ("two", ["two"], {}), ("hours", ["hours"], dict(ROOM_256)),
             ("days", ["days", WATCH_BLANKS], {}), ("days-headless", ["days", WATCH_BLANKS], None),
             ("kill", ["kill"], {}), ("kill-headless", ["kill"], None), ("full", ["full"], {}), ("room", ["room"], {}),
             ("room-300", ["room"], {"HALO2_PORT_VULKAN_TEXTURE_ROOM": "300"}), ("room-256", ["room"], dict(ROOM_256))]
-    # a driver with one lock: no view is made while it draws
+    # a driver with one lock: report a view made while it draws
     jobs += [("fresh-headless", ["fresh"], None), ("fresh", ["fresh"], {"WATCH_LOCK": "1"})]
     jobs += [("stop-headless", ["stop", "marks"], None)]
     jobs += [("stop-%s" % what, ["stop", what], {"WATCH_SLOW": slow}) for what, slow in WATCH_STOPS]
@@ -532,8 +536,8 @@ def watch_jobs(listed, waited, lost):
     jobs += [("listed-lost", [LEVELS_TEST, "part", 1],
               {"WATCH_FAIL": "vkCreateGraphicsPipelines:5:1:-4", "HALO2_PORT_SHAPES_WAIT": "1", "HALO2_PORT_OWN_SHAPES": "1",
                "HALO2_PORT_SHAPES": str(lost)})]
-    # a wait for a level's shapes with time for some 100 pipelines: the game's own passes alone are twice as many.
-    # (They are made ahead only where there is a list. This one is empty, and as its folder does not exist, none is left.)
+    # A 1.5 second wait with 120 ms added per pipeline. Even eight threads have time for only about 100
+    # during the wait. Enable the list for the game's own passes without giving it a folder to write to.
     order = {"HALO2_PORT_OWN_SHAPES": "2", "HALO2_PORT_VULKAN_PIPELINES": "0",
              "HALO2_PORT_SHAPES": str(OUT / "no-folder" / "order.shapes")}
     jobs += [("levels-order", [LEVELS_TEST, "order"],
@@ -574,10 +578,10 @@ def check_watch_levels(got, check):
     """levels whose pipelines come late, are refused, or are cut short: the lines levels_test.cpp prints"""
     def numbers(name, word):
         return [[int(n) for n in line.split()[1:]] for line in got["levels-" + name]["lines"] if line.startswith(word + " ")]
-    # The late line gives the frame count, the number of shapes that first use
-    # a fallback pipeline, the number still using one at the end, the number
-    # made during a draw, and the number of pipelines released without a draw.
-    # Only shapes the level never draws may lose their pipelines unused.
+    # The late line gives the loop count, the number of entries that first use
+    # a fallback pipeline, the number still using one at the end, the number of
+    # build attempts at draws, and the number of pipelines released without a draw.
+    # Allow as many unused releases as there are shapes the level never draws.
     late = numbers("late", "late")
     pauses = numbers("late", "pause")
     # One loading present and three drawn frames precede the loop.
@@ -586,7 +590,7 @@ def check_watch_levels(got, check):
     check(late and late[0][0] > LATE_SEARCH_INTERVALS * FRAMES_PER_SEARCH and late[0][1] >= LEVELS_DRAWN and
           late[0][2] == late[0][3] == 0 and late[0][4] <= LEVELS_SHAPES - LEVELS_DRAWN,
           "levels-late: a shape made at its draw, or given back before it, or never made: %s" % late)
-    # The searches of a frame whose draws have all been drawn before, and the entries they skipped. That is about two for
+    # The searches of a repeated frame and the entries whose hashes did not match. That is about two for
     # each search, as a pipeline given back meanwhile is looked for in the whole table. Without the hints, the places where
     # keys were last found (PORT_VK_HINTS in vulkan/shaders.h), it is some 27. The limit of 8 lies between the two.
     searches = numbers("late", "searches")
@@ -597,8 +601,8 @@ def check_watch_levels(got, check):
     left = numbers("left", "left")
     check(left and left[0][1] < 2 * left[0][0] - 2 * WATCH_THREADS and left[0][2] <= left[0][1] + 2 * WATCH_THREADS,
           "levels-left: more made of levels that were left than what was in hand: %s" % left)
-    # (the level's shapes made in time, and the game's own passes made. Until all of the level's are made, only the usual
-    # passes may be, and one more for each thread that had it in hand)
+    # Count both groups when the wait ends. If the level is short, allow the usual passes
+    # and one more per possible worker.
     order = numbers("order", "order")
     ready = numbers("order-ready", "order")
     check(ready == [[LEVELS_SHAPES, OWN_PASSES]], "levels-order-ready: counts after all builds finished: %s" % ready)
@@ -612,11 +616,11 @@ def check_watch_levels(got, check):
     stood = numbers("stood", "stood")
     check(stood and stood[0][0] == LEVELS_DRAWN and stood[0][1] > 0,
           "levels-stood: a draw whose own pipeline was refused is not drawn with the open one: %s" % stood)
-    # (the level's shapes, the draws' own asked for beside the game, made at a draw)
+    # (the level's list size, entries that used a fallback, build attempts at draws)
     asked = numbers("asked", "asked")
     check(asked == [[LEVELS_SHAPES, LEVELS_OWN, 0]], "levels-asked: places on the list not used again: %s" % asked)
 
-    # back_part prints two list sizes, then counts pipelines made at draw time for three groups of materials.
+    # back_part prints two list sizes, then counts build attempts at draws for three groups of materials.
     first_list, return_list, same_materials, other_level, remaining = range(5)
     back = {name: numbers("back-" + name, "back") for name, _ in WATCH_BACK_KINDS}
     check(all(back.values()) and all(rows[0][first_list] == WATCH_BACK_MOST and
@@ -630,10 +634,10 @@ def check_watch_levels(got, check):
                                      back[name][0][remaining] <= LEVELS_SHAPES - WATCH_BACK_MOST
                                      for name in ("campaign", "shared")),
           "levels-back: a level gone on with at a later place has not its whole list: %s" % back)
-    # (one pipeline is always kept, and may be one of those)
+    # (with the pipeline limit set to one, one of those may still be held)
     check(all(back.values()) and WATCH_BACK + 2 <= back["menus"][0][return_list] <= WATCH_BACK + 3,
           "levels-back: more made for the menus come again than what they drew and three beside it: %s" % back["menus"])
-    # (each time the menus come: the whole list first, and never again, though more levels came than have places)
+    # The menus start at the list limit, then keep a shorter list even as more levels come than have places.
     menus = numbers("menus", "menus")
     check(menus and menus[0][0] == WATCH_BACK_MOST and len(menus[0]) == 5 and max(menus[0][1:]) <= WATCH_BACK + 3,
           "levels-menus: the menus' short list lost after many levels: %s" % menus)
@@ -706,9 +710,13 @@ def run_watch_test(objs, log, report):
     remove_watch_shapes()
     got = runs(watch_jobs(*listed))
     remove_watch_shapes()
-    if not any(line.startswith("backend vulkan") for line in got["inside"]["lines"]):
+    inside = got["inside"]
+    if inside["status"] == 0 and "backend headless" in inside["lines"] and "done 0" in inside["lines"]:
         report.append("the backend in trouble (%s): NOT RUN: no Vulkan here" % WATCH_TEST)
         return 0
+    if not any(line.startswith("backend vulkan") for line in inside["lines"]):
+        report.append("FAIL inside: no backend reported (exit %s)" % inside["status"])
+        return 1
     got.update(runs(watch_jobs_with_less(got)))
     wrong = []
 
@@ -862,8 +870,8 @@ def check_saved_frame(run, lines, fine):
     fine = fine and held
     if held:
         # Both paths compare dimensions and a checksum. Neither reads a second copy of the pixels.
-        said = "%s frame %d, a drawn one, byte for byte" % (
-            "the file left is" if run.kind != "window" else "the window got", number)
+        said = "%s matches drawn frame %d in size and checksum" % (
+            "the file" if run.kind != "window" else "the window picture", number)
     elif how.startswith("FAILS"):
         said = how
     else:
@@ -874,7 +882,7 @@ def check_saved_frame(run, lines, fine):
 # Report one run's checks and remove its picture after comparison.
 def report_frame_run(run, result, title, report):
     lines = result["output"].splitlines()
-    if skip_unavailable_frame_run(run, lines, title, report):
+    if result["status"] == 0 and result["done"] and skip_unavailable_frame_run(run, lines, title, report):
         return 0
     checks, good, fine = check_all_frame_tests_passed(run, result)
     if run.kind == "parts":
@@ -939,7 +947,7 @@ def run_behind_test(objs, log, report):
             prepare_frame_window(env, "behind_test", frame_file, BEHIND_WINDOW_FRAME)
         result = run_built(exe, log, env, mode)
         lines = result["output"].splitlines()
-        if mode == "window" and window_unavailable(lines):
+        if mode == "window" and result["status"] == 0 and result["done"] and window_unavailable(lines):
             report.append("frames handed on while the drawing is behind (%s, window): NOT RUN: no window here" %
                           BEHIND_TEST)
             continue
@@ -959,7 +967,7 @@ def run_behind_test(objs, log, report):
         fine = held and good == len(checks) == BEHIND_CHECKS and result["status"] == 0 and result["done"]
         report.append("frames handed on while the drawing is behind (%s, %s): %s; %d checks pass, %d fail (%s)" % (
             BEHIND_TEST, "the frame file" if mode == "file" else "the window",
-            "the file left is frame %d, byte for byte" % number if held else
+            "size and checksum match frame %d" % number if held else
             how if how.startswith("FAILS") else "FAILS (frame %d, before the second pass)" % number,
             good, len(checks) - good, waited))
         for state, what in checks:

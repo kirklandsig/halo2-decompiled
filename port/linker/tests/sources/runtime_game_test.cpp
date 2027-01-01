@@ -16,7 +16,7 @@
    and a stack check. For compiler-generated calls, the tests supply the expected
    counts. They check the stack around the calls to the guarded function, but not
    around destructor registration. The pure virtual call runs in a child process.
-   The parent reports zero calls and checks the child's exit status instead.
+   The parent reports zero calls and checks the child's wait status instead.
    The tests also try edge cases for functions the game seldom or never calls
    and compare the results with the PC's own library (runtime_host_test.c). The math functions that port/compat/math.h
    writes as instructions are not here: port/compat/msvc_runtime_test.cpp has them. */
@@ -81,7 +81,7 @@ static unsigned long long off_boundary_call(unsigned long function, const unsign
 	return ((unsigned long long)edx << 32) | eax;
 }
 
-/* the arguments come through volatile objects, so the compiler folds no call */
+/* Volatile inputs keep these values from being treated as constants. */
 static volatile double v_half = 0.5, v_one = 1.0, v_two = 2.0, v_three = 3.0, v_ten = 10.0;
 static volatile long v_count = 37;
 static const char *volatile v_version = "version", *volatile v_version2 = "versioN", *volatile v_halo = "halo";
@@ -280,7 +280,7 @@ static void t_atexit(void)
 
 /* ---- compared with the PC's own ----
 
-   Each function below is called as the game calls it. Some also get edge cases. Many calls
+   These tests cover calls the game makes and additional edge cases. Many calls
    are repeated through port_test_host_NAME (runtime_host_test.c). For each name three
    things are kept: how often it was called, whether a call moved the stack pointer, and
    the line of the first check that failed. The comparisons read through volatile
@@ -777,7 +777,7 @@ static bool same_float(float a, float b)
 
 /* floorf: the same as the PC's own, and as floor in double cut to a float, which is what
    port/compat/math.h makes of it (the PC's code works that out, since the calls of floor
-   are counted here). GCC takes that form and never calls floorf, so this is for clang. */
+   are counted here). Only clang builds include the calls in this test. */
 static void t_floorf(void)
 {
 #if defined(__clang__)
@@ -836,7 +836,7 @@ static void t_new_delete(void)
 	LINUX_CHECK(l_new_array, huge == 0 && port_test_host_new_array(v_huge) == 0);
 	LINUX_CALL(l_new, b = operator new(v_huge));
 	LINUX_CHECK(l_new, b == 0 && port_test_host_new(v_huge) == 0);
-	/* null: nothing to release */
+
 	LINUX_CALL(l_delete, operator delete(v_nothing));
 	LINUX_CALL(l_delete_array, operator delete[](v_nothing));
 	/* the host's own pair still works beside them */
@@ -878,8 +878,8 @@ static void t_guard(void)
 }
 
 /* a function that a class only declares, called from that class's constructor, in a child
-   process: it must end as the PC's own __cxa_pure_virtual ends one, by an abort. No core
-   file is written: the limit for one is 0 in both children */
+   process: it must end as the PC's own __cxa_pure_virtual ends one, by an abort. Both
+   children ask for a core file size limit of 0. */
 struct port_test_pure
 {
 	port_test_pure() { call(); }
@@ -958,8 +958,8 @@ static void t_divide(void)
 	LINUX_CHECK(l_udivdi3, u == 0x5555555555555555ULL);
 }
 
-/* Whether the report has a line for this name of Linux's. floorf has one with clang alone, since GCC writes the function out
-   in place and never calls it (t_floorf). */
+/* Whether the report has a line for this name of Linux's. floorf has one with clang alone, as the calls in
+   t_floorf are compiled only there. */
 static bool linux_name_is_reported(int n)
 {
 #if defined(__clang__)

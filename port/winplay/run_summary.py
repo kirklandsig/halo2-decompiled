@@ -12,7 +12,7 @@ from winplay.pad_notes import PAD_LINE, timed_steps
 from winplay.paths import ROOT, tidy
 
 SAID_RE = re.compile(r"^(port [a-z]+|graphics|sound|online|window): ")   # prefixes of the port's log lines
-SAID_KEPT, SAID_LONG = 60, 300  # maximum lines in the report and characters per line
+SAID_KEPT, SAID_LONG = 60, 300  # maximum port log lines in the report and characters per line
 THREAD_LINE_RE = re.compile(r"^port windows: (new|ended) thread 0x([0-9a-f]{8})( \(the main thread\))?"
                             r"(?:; stack 0x([0-9a-f]{8}) to 0x([0-9a-f]{8}))?\s*$")
 THREAD_ROWS_KEPT = 80

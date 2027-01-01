@@ -21,7 +21,7 @@ def header_offset(index):
 
 def object_address(mem, objects, index):
     """Read the object address from the live header table, or return None for an empty index or failed read."""
-    if index == -1:
+    if not objects or index == -1:
         return None
     return read_word(mem, objects + header_offset(index) + OBJECT_ADDRESS_AT)
 
@@ -49,7 +49,9 @@ def level_census(probe):
     for i, (kind, at) in enumerate(OBJECT_HEADER.iter_unpack(raw)):
         if at and kind in KINDS:
             tag = read_word(probe.mem, at)
-            number = tag & 0xffff if tag is not None else None
+            if tag is None:
+                return None
+            number = tag & 0xffff
             tags[i] = number
             counts = kinds[KINDS[kind]]
             counts[number] = counts.get(number, 0) + 1

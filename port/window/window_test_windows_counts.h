@@ -191,12 +191,12 @@ static void mode_answer(void)
    The title has one decimal place, so a rate may be off by half a step
    (0.05). The check allows 0.001 more.
    wine_test.py enables HALO2_PORT_WINDOW_TITLE_RATE for this mode.
-   Present 160 frames 10 ms apart and minimize the window for the last 50.
+   Present 220 frames 10 ms apart and minimize halfway through, before the second update.
    Count every frame since the previous update, including undrawn frames.
    The first interval starts when the window opens. */
 static void mode_title(void)
 {
-	enum { FRAMES = 160, MINIMIZE_AT = 110 };
+	enum { FRAMES = 220, MINIMIZE_AT = 110 };
 	struct port_window_status status;
 	unsigned long seen = 0;
 	int last = -1, updates = 0, minimized = 0, i;
@@ -243,12 +243,12 @@ static void mode_title(void)
 		test_window != NULL && status.title_rate == 1);
 	test_check("title", "every frame was handed to the window; those while it was minimized were not drawn",
 		status.frames + status.undrawn == FRAMES && (!minimized || status.undrawn == FRAMES - MINIMIZE_AT));
-	test_check("title", "the title was given a rate at least once (160 frames 10 ms apart)", updates >= 1);
+	test_check("title", "the title was given a rate at least twice (220 frames 10 ms apart)", updates >= 2);
 	test_check("title", "each title reads \"Halo 2 (native port), R frames a second\", R with one decimal the "
 		"window's frames over its seconds", updates >= 1 && forms);
 	test_check("title", "the system reads the title the window set", updates >= 1 && same);
 	test_check("title", "each rate counts the frames handed over since the one before (the first since the window "
-		"opened), the minimized window's too", updates >= 1 && counted);
+		"opened), the minimized window's too", minimized && last >= MINIMIZE_AT && counted);
 }
 
 /* The events mode checks message counts and timings, first with an empty
@@ -303,15 +303,15 @@ static void events_title(void)
 		test_check("events", "the title's call handed to the test's counting stand-in", 0);
 		return;
 	}
-	/* Record when the loading message first appears. Keep answering for
-	   another 1.5 s to check that no rate update replaces it. */
+	/* Record when the loading message first appears. Check that it stays
+	   for another 1.5 s, with a 9 s limit on the whole pause. */
 	port_window_read_status(&before);
 	asked = test_titles_asked;
 	began = port_window_clock();
 	do
 	{
 		port_window_answer();
-		settle(); /* The window's own thread sets the title, and the test's clock gives it no time. */
+		settle(); /* In +own mode, let the window thread set the title before advancing time. */
 		test_sleep(20);
 		port_window_read_status(&after);
 		if (!said && strstr(after.title, "): loading, please wait") != NULL)

@@ -112,11 +112,11 @@ void port_evdev_remember(int port, const struct port_evdev_identity *who)
 
    Try remembered ports in increasing order. Match the full identity, including
    the socket. If the pad has an identifier of its own (who->number), try
-   again without the socket. If bus or version changed too (radio to cable),
-   require a unique match of maker, model and number.
+   again without the socket. Then try a unique match of maker,
+   model and number, ignoring bus, version and case in the number.
 
-   If neither search succeeds, take the lowest free port or, failing
-   that, the port lent to the keyboard. */
+   If all searches fail, try the lowest free port and then the port lent
+   to the keyboard. Skip ports reserved for a script throughout. */
 int port_evdev_claim(const struct port_evdev_identity *who)
 {
 	int port, moved, claimed = -1;
@@ -190,7 +190,6 @@ static int port_evdev_readable(int fd, int flags)
 	return flags >= 0 && (flags & O_ACCMODE) != O_WRONLY && ((flags & O_NONBLOCK) || fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0);
 }
 
-/* what the log says of a new pad */
 static void port_evdev_tell_added(const struct port_evdev_pad *pad, const char *map, int port)
 {
 	if (port == PORT_EVDEV_WAITS)
@@ -272,7 +271,7 @@ int port_evdev_add(int fd, dev_t device, int is_virtual)
 	{
 		pthread_mutex_unlock(&port_evdev_lock);
 		if (flags >= 0)
-			fcntl(fd, F_SETFL, flags); /* the caller has it back as it was */
+			fcntl(fd, F_SETFL, flags); /* try to restore the caller's flags */
 		return -1;
 	}
 	port_evdev_set_up(pad, fd, half, described ? &description : NULL, map, given);
@@ -300,7 +299,8 @@ int PORT_HOST_CALL port_evdev_attach(int fd)
 	return port_evdev_add(fd, device, 0);
 }
 
-/* takes a gamepad out (its stream ended or failed), or leaves its port to its other link; called with the lock */
+/* On stream failure, end of input or app shutdown, remove the pad and pass its port to its other link
+   if present. The caller holds the lock. */
 static void port_evdev_remove(struct port_evdev_pad *pad)
 {
 	struct port_evdev_pad *const link = pad->port >= 0 && !pad->half && !pad->is_virtual ? port_evdev_link(&pad->who) : NULL;
@@ -352,9 +352,9 @@ static int port_evdev_read(struct port_evdev_pad *pad)
 		}
 		if (older_events)
 		{
-			/* The first report after lost events made port_evdev_event query the keys partway through this buffer.
-			   The kernel discards queued key events on a query, and the remaining events in this buffer predate the reply.
-			   Query the keys again after processing the last event in the buffer. */
+			/* The first report after lost events made port_evdev_event call port_evdev_sync partway through this buffer.
+			   A key query discards queued key events in the kernel, but events here may predate the reply.
+			   Sync again after processing the last event in the buffer. */
 			port_evdev_sync(pad);
 			port_evdev_publish(pad);
 		}
@@ -387,10 +387,9 @@ static void PORT_HOST_CALL port_evdev_before_read(int port)
 /* The watch and the periodic search use the same folder (gamepad_evdev_search.c). */
 extern const char *port_evdev_folder(void);
 
-/* A watch on the devices' folder: it tells of new entries and of a change of
-   their rights (the desktop gives its user the right to a pad a moment after the
-   entry is there). -1 where the kernel gives none: then the search each second
-   is all there is */
+/* A watch on the devices' folder tells of new entries and changes to their
+   rights (the desktop may grant access after the entry appears). Returns -1
+   without a watch, leaving only the periodic search if enabled. */
 static int port_evdev_watch(void)
 {
 	const char *folder = port_evdev_folder();

@@ -371,7 +371,8 @@ static int port_change_once(const char *path, const struct port_setting_change *
 		e = ENOMEM;
 	else
 		e = bytes.length != file->length || memcmp(bytes.data, file->bytes, file->length) != 0 ? EINVAL : 0;
-	/* zeros that a power cut has left at the end would hide a line appended after them (port_settings_drop_zeros) */
+	/* Drop trailing zeros before applying changes. Leave earlier zeros alone.
+	   The game's port_settings_drop_zeros rejects a file with text after a zero. */
 	while (file->text.length && !file->text.data[file->text.length - 1])
 		file->text.length--;
 	for (i = 0; i < count && !e; i++)

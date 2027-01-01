@@ -57,7 +57,7 @@ public class TiltTest {
         System.out.println("PASS no sensor is looked for while the setting is off, and it rests outside a level");
     }
 
-    // The first event after a start or a change of display rotation only sets the time.
+    // The first event after a start or a change of display rotation records both time and rotation.
     private static void startAtRest(SensorManager phone, int displayRotation) {
         rotation = displayRotation;
         turn(phone, 10, 10, 0, 0, 0);

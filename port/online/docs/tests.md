@@ -66,9 +66,9 @@ client has it walk.
   host puts each living player that has no seat beside a vehicle of its own, if the map has one that nobody rides, near its
   first place and low. Each takes a seat with X, drives and leaves again.
 - `--actions 4`: a turn takes thirty seconds of game time. The shooter is put beside a vehicle with a weapon until X gives it
-  the gunner's seat, the host puts the others 8 from that vehicle on a clear line, and the shooter aims at the nearest and
-  holds the right trigger. Some shooter must hurt another player from its seat, and every client must see each hurt that the
-  host saw. With `--kill-edge` the host first moves the first vehicle to the edge of a kill volume.
+  the gunner's seat, the host puts the others 8, 12 or 16 from that vehicle, on a clear line if there is one, and the shooter
+  aims at the nearest and holds the right trigger. Some shooter must hurt another player from its seat, and every client
+  must see each hurt that the host saw. With `--kill-edge` the host first moves the first vehicle to the edge of a kill volume.
 - In every cycle a copy presses X only while its own player lives.
 
 **The end.** The host ends the game as its pause menu does. Both copies run frames until the session's states have left the

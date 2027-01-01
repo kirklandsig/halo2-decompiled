@@ -21,9 +21,9 @@
 #define PORT_MAPPED 1224ul /* another program has it mapped, so it cannot be cut */
 
 /* three more of the layer's own, in numbers the system does not use: a name
-   whose file is deleted and not gone yet (port_name_error); a file that is to
-   take a folder's name; a rename that has to move the old file aside
-   (port_rename_once) */
+   whose file is deleted and not gone yet (port_name_error), access denied
+   with a folder at the new name, and a rename that has to move the old
+   file aside (port_rename_once) */
 #define PORT_NAME_GOING 0x20000056ul
 #define PORT_NAME_IS_FOLDER 0x20000010ul
 #define PORT_NAME_ASIDE 0x20000011ul

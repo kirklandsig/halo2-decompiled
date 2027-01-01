@@ -245,11 +245,14 @@ static HANDLE connect_and_open_pad(const kind *k)
 
 static void disconnect_and_wait_for_change(HANDLE game)
 {
-	DWORD in, out;
+	DWORD in = 0, out = 0;
 	XInputClose(game);
 	pull_out(g_pad);
-	for (long i = 0; i < DEFAULT_MAX_READS && !XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &in, &out); i++)
+	long i = 0;
+	for (; i < DEFAULT_MAX_READS && !XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &in, &out); i++)
 		Sleep(PAD_POLL_MS);
+	TEST_CHECK("XGetDeviceChanges", "unplugging the pad removes it from the first port",
+		i < DEFAULT_MAX_READS && !in && out == 1);
 }
 
 /* Sends the device's first axis report. The axis whose code is held
@@ -282,7 +285,7 @@ static void check_kind(const kind *k)
 	HANDLE game = connect_and_open_pad(k);
 	snprintf(what, sizeof(what), "%s: nothing is pushed or pressed before the pad has said anything", k->name);
 	TEST_CHECK(g_call, what, game && stays(game, 0));
-	/* Wait until the game has the button down, and only then let it go. Before the press arrives the game still
+	/* Wait for the press or a timeout before releasing the button. Before the press arrives the game still
 	   has the pad at rest, and the check for rest after the button would pass too soon. */
 	report(g_pad, EV_KEY, k->keys[0], 1);
 	const bool pressed_alone = wait_for_act(game, act_of_key(k, k->keys[0]));
@@ -335,6 +338,8 @@ int main()
 #ifdef HOST_IOCTL
 	for (int i = 0; i < PLUGGED; i++)
 		check_kind(&g_kinds[i]);
+#else
+	TEST_CHECK(g_call, "test.py names the backend's ioctl (HOST_IOCTL), so the stand-ins answer", false);
 #endif
 	setenv("HALO2_PORT_GAMEPADS", "", 1);
 	XInitDevices(0, NULL);

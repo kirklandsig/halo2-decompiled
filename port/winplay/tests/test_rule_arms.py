@@ -28,8 +28,8 @@ def arms_join():
 
 @check
 def arms_dry():
-    """A unit is dry when it has nothing left to fire. On the later levels the readings of its weapons decide that, also with
-    one just picked up; before them the driver's own answer holds."""
+    """On later levels the unit is dry if the weapon in hand reads empty and the other has no known rounds, even after
+    a pickup. On earlier levels or without a reading for the weapon in hand, the driver's own answer holds."""
     d = Field().unit(fresh=5)
     for later, have, spent in ((112, (0, 0), True), (112, (0, None), True), (112, (0, 9), False), (None, (0, 0), False)):
         d.s.update({"later": later, "rounds": have})
@@ -40,8 +40,8 @@ def arms_dry():
 def arms_loose():
     """Check how the driver finds a weapon when ammunition runs low.
     It searches the game's list of uncarried weapons instead of relying on where it remembers
-    weapons falling. It chooses the nearest worthwhile weapon and skips recent attempts.
-    An empty-handed unit postpones a fight for a nearby weapon. With plenty of ammunition
+    weapons falling. It skips recent attempts and favors its current choice when comparing
+    distances. A unit out of ammunition postpones a fight for a nearby weapon. With plenty of ammunition
     or on an earlier level, the driver keeps its usual behavior."""
     field = Field()
     field.lay_ten()
@@ -88,7 +88,7 @@ def arms_loose():
 
 @check
 def arms_after_a_set_back():
-    """A weapon gone to a short while ago is left out. One gone to in the life before lies there again after the set back."""
+    """A weapon gone to a short while ago is left out. A set back clears visits made after the restored tick."""
     field = Field()
     field.lay(9, (3.0, 0.0, 0.1), spent=0.4, kind=CHARGE)
     handle, = (handle for handle, listed, *_ in field.unit().pool(field.reads) if listed)
@@ -101,7 +101,7 @@ def arms_after_a_set_back():
 @check
 def arms_given_up():
     """Check when the unit gives up walking straight to a weapon and when it skips a new choice.
-    A rim can block the walk. The unit keeps trying while it gets closer or is within reach.
+    Outside pickup range, gaining less than NEARER_BY for more than NO_NEARER ticks ends the walk.
     With no ammunition, it skips new choices once it has chosen VAIN_MOST different weapons.
     A search with ammunition clears the record. Each choice expires after GO_AGAIN ticks."""
     field = Field()
@@ -128,14 +128,14 @@ def arms_given_up():
 @check
 def arms_choice():
     """Check which weapon the unit chooses and how it locates an enemy riding in a vehicle.
-    The current choice gets a distance advantage of KEEP_CHOICE. The unit can climb farther
-    than it can safely descend. A weapon must offer at least WORTH_MORE extra rounds.
+    The current choice gets a distance advantage of KEEP_CHOICE. The search reaches farther
+    above the unit than below it. A weapon must offer at least WORTH_MORE extra rounds.
     With 50 rounds available, 38 rounds in hand qualify and 39 do not.
     For a rider whose body is far from its recorded position, the driver uses the body's position."""
     two = [arms.Weapon(1, (2.0, 0.0, 0.0), 50), arms.Weapon(2, (-2.5, 0.0, 0.0), 50)]
     assert [arms.choice(two, (x, 0.0, 0.0), {}, 10, last).handle for x, last in (
         (0.0, None), (-0.5, 1), (-1.5, 1), (0.2, 2), (1.0, 2))] == [1, 1, 2, 2, 1]
-    deep = [arms.Weapon(1, (2.0, 0.0, z), 50) for z in (-1.4, 1.4)]     # (up 1.4 is a way; out of a trench as deep there may be none)
+    deep = [arms.Weapon(1, (2.0, 0.0, z), 50) for z in (-1.4, 1.4)]
     assert not arms.choice(deep[:1], HERE, {}, 10) and arms.choice(deep[1:], HERE, {}, 10)
     assert arms.choice(two, HERE, {}, 10, None, 38).handle == 1 and arms.choice(two, HERE, {}, 10, None, 39) is None, "for the same again"
     g = Field().unit(actors=[Actor(1, 137, 4, (2.0, 0.0, 4.0), 3, 2.0), Actor(2, 137, 4, (3.0, 0.0, 4.0), 3, 1.0)])
@@ -170,7 +170,7 @@ def arms_few_rounds():
 
 
 def looked_and_walked(d, field, goal):
-    """Has the unit look for weapons and then walk toward the goal. Only the calls of the walk stay in d.calls."""
+    """Look for weapons, then walk to one or the goal. Only the calls of the walk stay in d.calls."""
     d.later_sample(0.0, 100, field.reads, None, HERE, HERE)
     d.calls[:] = []
     d.later_walk(0.0, 101, field.reads, HERE, HERE, goal)
@@ -178,9 +178,9 @@ def looked_and_walked(d, field, goal):
 
 @check
 def arms_one_only():
-    """With rounds in one weapon only, 60 or fewer, the unit fetches another while it has the peace for it: nobody near and
-    no hit of late. A room full of enemies may lie ahead, and 38 rounds do not last there. The empty weapon goes into the
-    hand first, for the button changes that one. A unit without a second weapon only takes the new one up."""
+    """With up to 60 rounds in hand and an empty or missing second weapon, the unit can fetch another when no enemy
+    is near and it has taken no recent hit. The empty weapon goes into the hand first, for the button changes that one.
+    A unit without a second weapon only takes the new one up."""
     field = Field()
     field.lay(3, (3.0, 0.0, 0.0), (15, 30))         # (nearer, but with next to nothing more in it than the unit has)
     field.lay(4, (8.0, 0.0, 0.0), (90, 30))
@@ -200,8 +200,8 @@ def arms_one_only():
 
 @check
 def arms_on_a_car():
-    """On a car the unit fetches a weapon from the car's own deck, along the line that the car's middle goes, and none from
-    beside it, however near. The place it goes to comes on with the car. On a ship, where no such line is known, it fetches
+    """On a car the unit looks for weapons near the car's center line and at about the unit's height.
+    The place it goes to comes on with the car. On a ship, where no such line is known, it fetches
     none."""
     # each: the car's middle line as Driver.middle_line gives it (y stays, at 0.0), and the x of the weapon gone to
     for car_line, weapon_x in (((1, 0.0), 8.0), (None, None)):
@@ -286,8 +286,8 @@ def arms_kinds():
 
 @check
 def arms_held_still():
-    """Where a level's step holds the unit still it fires as far as it can, strikes only at arm's length, and does not go back
-    along its trail. At a FIRM_FLOOR goal a "hold" counts as a "stand", at which the unit may walk to a weapon."""
+    """When held still the unit fights out to at least HELD_RANGE with ammunition and to STRIKE_RANGE without it.
+    It gives up its trail. At a FIRM_FLOOR goal a "hold" counts as a "stand", at which the unit may walk to a weapon."""
     f = Fight()
     d = f.unit
     assert d.shield(0.0, 8990, HERE, HERE) is True, "it goes back anywhere else"

@@ -25,10 +25,10 @@ enum
 
    When another program starts in the same Wine prefix, the display can
    briefly report zero size. The cursor's clipping rectangle can then stay
-   empty even after a successful release. Record each ClipCursor call and
-   read the rectangle immediately afterward. If the hold took effect and
-   the exit read succeeds, an empty rectangle counts as a release and
-   the test reports a MOMENT. */
+   empty even after a successful release. Count the ClipCursor calls
+   and keep the last result and the rectangle read just after it.
+   If the hold took effect and the exit read succeeds, an empty
+   rectangle gives a MOMENT line. The last call must release the pointer. */
 static int (TEST_SYSTEM_CALL *system_clip_now)(struct test_rect *rect);
 static int (TEST_SYSTEM_CALL *system_clip)(const struct test_rect *rect);
 static struct test_rect test_clip_held, test_clip_free;
@@ -72,10 +72,9 @@ static void close_exit_checks(void)
 	test_check("close", "at the exit after the close: the window closed and hidden at the close (its style; the "
 		"status says so)", status.state == PORT_WINDOW_CLOSED && !(style & TEST_STYLE_VISIBLE) && status.hidden_at_close == 1);
 	read = read_room(&clip);
-	/* The new rectangle must contain the old one and extend beyond it
-	   on at least one side. Wine's display size can change during the test.
-	   An empty one is no hold of the window's either: a release cut while the
-	   display read no size leaves it so. */
+	/* If the hold took effect, the exit read must succeed. Its rectangle
+	   must contain the old one and extend beyond it on at least one side,
+	   or be empty. Wine's display size can change during the test. */
 	clip_expanded = !same_rect(&clip, &test_clip_held) && clip.left <= test_clip_held.left &&
 		clip.top <= test_clip_held.top && clip.right >= test_clip_held.right && clip.bottom >= test_clip_held.bottom;
 	test_check("close", "at the exit after the close: the mouse let go (the window's last call for the pointer a "
@@ -104,8 +103,8 @@ static void close_exit_checks(void)
 	test_line("NOTE", "close", text);
 }
 
-/* These two are in window_test_windows_held.h: the stand-in for the move loop,
-   and a close halfway through a hold of the title bar. */
+/* window_test_windows_held.h supplies the left button state for Wine's
+   move loop and requests a close halfway through a hold of the title bar. */
 static void held_stand_in(void);
 static void held_close(void);
 /* Open the window, press W and the left button, then close the window.
@@ -134,7 +133,7 @@ static void mode_close(int in_hold)
 	focus_test_window(NULL);
 	post_key(SCAN_W, 1, 0);
 	system_post(test_window, PORT_SYSTEM_LEFT_DOWN, 0, 0);
-	/* (the window's own thread takes the input when it comes to it) */
+	/* With a separate window thread the input may still be waiting. */
 	i = 0;
 	do
 	{
@@ -157,7 +156,6 @@ static void mode_close(int in_hold)
 	}
 	system_post(test_window, PORT_SYSTEM_CLOSE, 0, 0);
 	present_test_frame();
-	/* the run must be over before this ends */
 	test_sleep(NORMAL_EXIT_WAIT_MS);
 	test_check("close", "the program ended at the close", 0);
 }

@@ -1,6 +1,6 @@
 /* port/runtime/windows/report_numbers.h: part of report.c: finds the numbers and addresses in
    a line that name a device, an account or a place in a network. Start at identifier_length and
-   address_length. Each gives the length of what begins at a place in the line, or 0.
+   address_length. Each gives the length to hide, or 0.
 
    put_replacement comes first in the file. It writes the label that stands for an item, such as
    (number 2). report_lines.h uses it for the names of maps and films too. */

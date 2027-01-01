@@ -16,7 +16,7 @@ from tests.driver_levels import at4
 @check
 def retreat_along_the_trail():
     """Check that the unit retraces its trail to a point where its shield was full, at least
-    4 units from where the shield dropped. Further damage at that point sends it farther back."""
+    4 units from where the shield dropped. Losing over 0.15 of body and shield together sends it farther back."""
     d, out, _ = a_driver()
     for x in range(0, 11):
         d.s["vitality"] = Vitality(1.0, 1.0, 1.0, 1.0)
@@ -43,7 +43,7 @@ def retreat_along_the_trail():
         d.s.pop("pending", None)
         d.s["vitality"] = Vitality(1.0, 1.0, 0.6, shield)
         assert d.shield(3.1, tick, (5.0, 0.0, 0.0), AHEAD) and trail[d.s["retreat_i"]][0] == to, (shield, to)
-    # a shield full again on the way back ends the retreat there, places left or not
+    # Once the push ends, a shield of at least 0.95 ends the retreat even with places left.
     d.s.pop("pending", None)
     d.s["vitality"] = Vitality(1.0, 1.0, 1.0, 1.0)
     assert not d.shield(3.2, 320, (5.6, 0.0, 0.0), AHEAD) and "retreat" not in d.s and (
@@ -105,8 +105,8 @@ def retreat_after_a_lift():
 
 @check
 def retreat_away_from_enemies():
-    """A retreat goes to the latest place of the trail that is farther from the enemies, not merely back; none where the
-    way back leads to the only enemy near: the fight goes on."""
+    """Favor the latest safe point that increases the distance to the nearest enemy. With no separate cover,
+    decline a retreat along a full-shield trail if the only route leads too close to the enemy."""
     trail = [(5.0, 0.0, 0.0), (0.0, 1.0, 0.0), (-5.0, 0.0, 0.0), (-1.0, 0.0, 0.0)]
     for foe, back_to in (((-6.0, 0.0, 0.0), (5.0, 0.0, 0.0)), (None, (-5.0, 0.0, 0.0))):
         d, _ = low_on_shield(16, [Actor(0, 62, 3, foe, 1)] if foe else [], trail, hit_at=0)
@@ -127,7 +127,7 @@ def in_play(d, passed, **more):
 @check
 def retreat_with_one_at_its_side():
     """On a retreat the driver tries to fight an enemy within 1.5 if the unit has taken a hit in the last 100 ticks.
-    For a fight already under way it uses step_away, 2.2, with the same limit on the time since the hit."""
+    For a fight already under way it uses step_away, 2.2 by default, with the same time limit since the hit."""
     for away, on, fights in ((1.4, False, True), (2.1, False, False), (2.1, True, True), (2.6, True, False)):
         d, log = low_on_shield(16, [Actor(0, 62, 3, (away, 0.0, 0.25), 1)], [], vitality=Vitality(1.0, 1.0, 1.0, 0.1))
         in_play(d, 46, retreat=900, hit_at=990, fight={"on": on, "since": 950, "bursts": 0, "pushes": 0, "blows": 0,
@@ -140,7 +140,7 @@ def retreat_with_one_at_its_side():
 
 @check
 def no_retreat_beside_the_goal():
-    """Beside the goal's box the unit goes on in, whatever its shield, but not from under the box."""
+    """Beside volume 16 the unit skips the shield check even with a low shield. Three units below, it checks."""
     for box_bottom_z, expected_shield_calls in ((0.0, 0), (3.0, 1)):
         d, log = low_on_shield(16, [], [], vitality=Vitality(1.0, 1.0, 1.0, 0.1))
         in_play(d, 46)
@@ -223,7 +223,7 @@ def retreat_to_cover():
 
 @check
 def cover_above_the_unit():
-    """Up the ramp before volume 21, its cover 2 over the unit: a place of the trail that high would be dropped."""
+    """Up the ramp before volume 21, its cover 2.2 above the unit. A trail point that high would be dropped."""
     d, log = low_on_shield(21, [], [])
     at = in_world(framed(d), (8.4, -79.8, -6.2))
     d.s["trail"], d.s["trail_healed"] = [at], [True]
@@ -267,7 +267,7 @@ def blocked_trail_in_both_directions():
 
 @check
 def blocked_retreat_fights():
-    """A unit that gains no ground on its way back stays where it is after a while and fights from there, though the enemy is
+    """A unit blocked on its way back and still taking hits tries to fight from there, though the enemy is
     farther off than one it would stop for. One that gets on goes on walking."""
     for speed, fights in ((0.0, True), (-0.05, False)):
         d, _, logs = fighter([])
@@ -316,7 +316,8 @@ def retreat_from_those_that_cannot_die():
 
 @check
 def retreat_that_is_no_use():
-    """With the body falling at a retreat's end and the bursts doing no harm: a run along the way."""
+    """After 60 ticks at a retreat's end, a recent hit, a body loss of at least 0.15 and no recent harm to the
+    enemy can start a run toward the volume."""
     for body, hit, harm, starts_run in ((0.7, 1060, 0, True), (0.9, 1060, 0, False), (0.7, 990, 0, False),
                                         (0.7, 1060, 1040, False)):
         d, log = low_on_shield(35, NEAR_ONE, [ORIGIN], vitality=Vitality(30.0, 70.0, 0.9, 0.0), retreat=950, retreat_path=[],
@@ -331,7 +332,7 @@ def retreat_that_is_no_use():
     assert d.rush(1.6, 2100, ORIGIN, 35, None)
     d.s["vitality"] = Vitality(30.0, 70.0, 0.5, 1.0)
     assert not d.rush(1.7, 2150, ORIGIN, 35, None) and "the shield full again" in log[-1], log
-    # (the last fight of the seventh level is no way to anywhere: no run, but the fight again and no turning back)
+    # (in the last fight there is nowhere to run, so the unit can fight without turning back for 500 ticks)
     d, log = low_on_shield(35, NEAR_ONE, [ORIGIN], vitality=Vitality(30.0, 70.0, 0.9, 0.0), retreat=950, retreat_path=[])
     d.s.update(level=7, goal=level7.GOALS.index("boss7"))
     assert d.shield(1.0, 1000, ORIGIN, AHEAD)
@@ -411,8 +412,8 @@ def run_that_rests():
 
 @check
 def run_over():
-    """A run ends where its goal's box is farther off than the run may be; where the box is not read it goes on. Begun
-    from a retreat it ends that, and the way is taken up again."""
+    """A run to volume 4 ends at 13 horizontal units from the center. It can continue when the box is unread.
+    Begun from a retreat it ends that, and the way is taken up again."""
     d, _, log = fighter([])
     d.s.update(goal=level3.GOALS.index(4), rush=1000, known_point=3)
     assert d.rush(1.0, 1100, ORIGIN, 4, ahead(12.0)) and d.rush(1.0, 1110, ORIGIN, 4, None)
@@ -464,7 +465,7 @@ def run_goes_on():
 
 @check
 def retreat_push_limits():
-    """Trail pushes get an extra tick. The driver waits five ticks after either kind of push."""
+    """Trail pushes allow one extra tick before applying the limits. Both directions allow five ticks to finish."""
     d, _, _ = fighter([])
     assert not d.pending_push(0)
     d.s["pending"] = {"t0": 100, "n": 7}
@@ -475,7 +476,7 @@ def retreat_push_limits():
 
 @check
 def return_lost_on_run_or_restore():
-    """A run and a return to a checkpoint both discard the old route and its progress."""
+    """A run and a return to a checkpoint both discard the return path and its progress."""
     d, _, _ = fighter([])
     keys = {"return", "return_last", "return_stuck", "return_from"}
     d.s.update(dict.fromkeys(keys, 1))

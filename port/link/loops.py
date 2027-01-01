@@ -10,8 +10,8 @@ or drop an endless loop and let execution run into the next function.
 
 This file looks for two kinds of repeating path in the compiled code.
 
-  wait     A test on the repeating path depends on a value the path
-           reads from outside the stack. Another thread can change it.
+  wait     A test on the repeating path depends on a read outside the
+           stack that the walk could not supply from a previous store.
   endless  No test on the repeating path depends on such a read. This
            includes waits whose flag the compiler reads only once,
            before the loop.
@@ -35,16 +35,18 @@ Start at scan for a set of objects. object_loops reads objdump's listing
 and needs no list of functions to check. function_loops finds the loops
 and their entries. Walk.run follows the paths from one entry.
 
-port/link.py writes the results to loops.tsv and compares two builds
-with --compare. To run this file alone:
+port/link.py requests loops.tsv with --loops or, unless --no-loops is set,
+with --game-opt. --compare compares available lists. To run this file alone:
 
-    python3 port/link/loops.py [--jobs N] [--list FILE] [--kept FILE] OBJECT-OR-FOLDER [...]
+    python3 port/link/loops.py [--jobs N] [--list FILE] [--kept FILE] [OBJECT-OR-FOLDER ...]
+
+Give objects or folders on the command line, a list of objects with --list, or both.
 
 --kept FILE caches the rows by the object's contents. An unchanged object
 is still read to compute its hash, but need not be disassembled again.
 A change to this script invalidates the cache. For the disassembler, the
 check uses its resolved path and, when available, its size and modification time.
-port/link.py --reuse uses this option.
+port/link.py uses --kept and clears the cache first unless given --reuse.
 """
 import argparse
 import concurrent.futures
@@ -372,8 +374,8 @@ def mentions(value, wanted):
 
 
 def constants_before(code, loop):
-    """The registers the loop never writes whose last write before it (in the
-    listing's order) puts a known number there: {register: value}."""
+    """Estimate {register: value} from the last recognized writes before the
+    loop in listing order, excluding registers the loop appears to write."""
     written = set()
     for i in loop:
         written |= registers_written(code[i][1], code[i][2])

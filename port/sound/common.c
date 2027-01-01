@@ -114,8 +114,8 @@ void sound_set_levels(struct voice_settings *voice, const DSMIXBINS *bins)
 }
 
 /* Stores the voice's volume and the gain it represents (state.h).
-   A new voice has zero in both fields. When the volume is zero,
-   routing.c uses a gain of 1 regardless of the stored gain. */
+   A new voice has zero in both fields. At zero volume, routing.c starts
+   with a gain of 1 and still accounts for headroom. */
 void sound_set_volume(struct voice_settings *voice, LONG volume)
 {
     sound_lock_without_mixing();

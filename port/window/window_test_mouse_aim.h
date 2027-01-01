@@ -379,10 +379,18 @@ static void mode_aim(bool on)
 	TEST_CHECK("aim", "the mouse's turn and a phone's add up", aim_turned(15, 7));
 }
 
+/* The same turn but for its last binary digit: the compiler may round a product once or twice. */
+static bool turned(float turn, double expected)
+{
+	const double off = turn - expected;
+	return expected * expected * 1e-12 >= off * off;
+}
+
 /* The game takes the stick before it asks for the mouse's own turn.
    Report both players first, with the other controller last. Then move
    7 counts right and 4 up in an eighth of a second at sensitivity 1.5.
-   Compare the nonzero floats exactly, including with the factor unset or 1. */
+   Compare turns exactly in direct mode and stick counts otherwise,
+   including with the factor unset or 1. */
 static bool aim_zoom_motion(bool direct, double factor, float magnification)
 {
 	aim_frame();
@@ -399,8 +407,8 @@ static bool aim_zoom_motion(bool direct, double factor, float magnification)
 	if (direct)
 	{
 		const float scale = 1.0f / magnification;
-		return sticks_are(0, 0, 0, 0) && yaw == (float)(-7 * speed * AIM_PIXEL) * scale &&
-			pitch == (float)(4 * speed * AIM_PIXEL) * scale;
+		return sticks_are(0, 0, 0, 0) && turned(yaw, -7 * speed * AIM_PIXEL * scale) &&
+			turned(pitch, 4 * speed * AIM_PIXEL * scale);
 	}
 	const double travel = speed * (32767 - STICK_DEAD_ZONE) / 125;
 	return yaw == 0 && pitch == 0 && sticks_are(0, 0, STICK_DEAD_ZONE + (int)(7 * travel),

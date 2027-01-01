@@ -3,8 +3,8 @@
    Each image has a transfer buffer that the processor can access. An upload can also take pixels directly
    from the carry buffer. See port_vk_depth_kind for the choice of depth encoding.
    shared_memory.h chooses the image for a target and handles other targets that share its memory.
-   The port_vk_back_kind functions count copies from render targets back to game memory
-   and group them by reason for the diagnostic notes.
+   The port_vk_back_kind functions group requests to copy pixels back for texture reads,
+   partial color clears and overlapping targets for the diagnostic notes.
    Part of graphics_vulkan.c. */
 
 static void port_vk_textures_forget(struct port_vulkan_image const *image);
@@ -98,8 +98,8 @@ PORT_VK_INLINE VkImageViewCreateInfo port_vk_describe_view(VkImage image, uint32
    VK_ERROR_DEVICE_LOST if the wait fails.
    The driver holds its lock while it draws. On the first visit to a level,
    waiting for that lock inside the driver can take many seconds. Waiting here
-   lets the program answer the window so the desktop does not ask the player
-   whether to end the program. */
+   on the game thread lets it answer the window so the desktop need not
+   ask the player whether to end the program. */
 static VkResult port_vk_create_view(VkImageViewCreateInfo const *info, VkImageView *view)
 {
 	uint64_t last = 0;
@@ -249,8 +249,8 @@ DWORD port_vulkan_depth_word(float fraction)
 	return steps >= (double)PORT_DEPTH_MAX ? PORT_DEPTH_MAX : (DWORD)steps;
 }
 
-/* Match port_light_depth and the w corners in light_corners.h. Words 0 and 1
-   share the nearest depth. The largest word and everything beyond it share 0. */
+/* Match port_light_depth and the w corners in light_corners.h. Use the low
+   24 bits. Words 0 and 1 share the nearest depth. The largest word maps to 0. */
 float port_vulkan_depth_over(DWORD depth)
 {
 	depth &= PORT_DEPTH_MAX;
@@ -386,7 +386,7 @@ static int port_vk_order_ready(struct port_vulkan_image const *image);
 static int port_vk_swizzled_fill(struct port_vulkan_image *image);
 static int port_vk_carry_settle(DWORD start, DWORD end, int outside);
 
-/* Record the staging buffer copies and keep the buffer busy until the card finishes reading it. */
+/* Record the staging buffer copies and keep the buffer marked busy until the next flush. */
 PORT_VK_INLINE void port_vk_upload_regions(struct port_vulkan_image *image, uint32_t count,
 	VkBufferImageCopy const *regions)
 {
@@ -462,7 +462,6 @@ static int port_vk_upload_changes(struct port_vulkan_image *image)
 	if (!memory)
 		return 0;
 	port_vk_memory_compares[PORT_COMPARED_TARGETS]++;
-	/* the depth buffer goes whole when anything in it changed */
 	if (image->depth)
 	{
 		port_vk_memory_compares[PORT_COMPARED_DEPTHS]++;
@@ -596,7 +595,7 @@ static int port_vk_download_memory(struct port_vulkan_image *image)
 	return done;
 }
 
-/* Discard every target image on device release or shutdown. The caller holds the backend lock. */
+/* Discard every target image on request or at device release. The caller holds the backend lock. */
 static void port_vk_destroy_target_images(void)
 {
 	int i;
@@ -673,7 +672,7 @@ PORT_VK_INLINE void port_vk_back_kind_init(struct port_vk_back_kind *kind,
 	kind->target_swizzled = image->swizzled;
 }
 
-/* Counts a copy of the image's pixels back to memory by its kind, for the notes.
+/* Counts a request to copy pixels back to memory by kind, for the notes.
    what is the PORT_DOWNLOAD_ reason. A texture read passes its sampler in s.
    A clear passes NULL and the mask of the bytes it writes, which goes into format. */
 static void port_vk_back_kind_count(int what, struct port_vulkan_image const *held, struct port_sampler const *s,
@@ -700,7 +699,7 @@ static void port_vk_back_kind_count(int what, struct port_vulkan_image const *he
 	port_vk_back_kind_add(&kind);
 }
 
-/* Records a copy back to memory for the notes when another target overlaps the image's memory. */
+/* Records a request to copy back to memory when another target overlaps the image's memory. */
 static void port_vk_back_kind_retired(struct port_vulkan_image const *image, struct port_target const *target)
 {
 	struct port_vk_back_kind kind;

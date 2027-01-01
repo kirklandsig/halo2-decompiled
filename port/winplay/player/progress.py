@@ -7,10 +7,10 @@ from winplay.geometry import flat
 from winplay.player.common import DOOR_KEPT, DOOR_KEPT_MOST, STAND_NOBODY, STUCK_DROP
 from winplay.player.way_files import way_name
 
-STUCK_DROPPED = 12.0            # seconds after a fall off a way in which a way up again may still be planned
+STUCK_DROPPED = 12.0            # minimum seconds after a fall before considering a checkpoint reload
 STUCK_AFTER = 240.0             # seconds without getting on
 STUCK_BACKS = 3                 # so often in a row it is gone back to one checkpoint
-STUCK_STEP = 1.5                # a place this far from every place stood in since is a new one
+STUCK_STEP = 1.5                # minimum horizontal or vertical distance from each recorded place
 STUCK_PLACES = 60               # so many new places count; further along a way counts besides
 
 
@@ -31,7 +31,7 @@ class Progress:
         self.dropped = None                     # the fall off a way: {"second", "height", "volume", "passed"}
 
     def playing(self):
-        """Return True once the run pursues or passes a wait, waits for a script or resumes from a save.
+        """Return True after a trip begins, while standing for a script, after a recorded pass or on a resumed level.
         The record of earlier walks carries over to later levels.
         During the opening scene before play begins, nearby units may have no team yet."""
         return bool(self.hops or self.passed) or self.resumed or self.stand_for is not None

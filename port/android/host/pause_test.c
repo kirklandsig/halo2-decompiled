@@ -33,8 +33,8 @@ void port_app_drain(void)
 }
 #include "../../compat/not_x86/app_clock.h"
 
-/* Stand in for the level loader, then run a real frame each time the
-   control thread asks for a pause or stop. */
+/* Stand in for the level loader, then call the game's frame boundary
+   on a pause or stop. A repeated pause needs no new frame. */
 static int game(struct port_session *host, port_init *starts, size_t count)
 {
 	if (setjmp(ended))
@@ -79,8 +79,8 @@ static void *two_pauses(void *unused)
 }
 
 /* Request a pause before loading ends. Keep a write in flight until
-   the game reaches the drain. The UI queues another pause on the same
-   control thread, just as Play serializes control calls. */
+   the game reaches the drain. Make both calls on one control thread,
+   as Play serializes control calls. */
 static void pause_during_load(void)
 {
 	pthread_t control;

@@ -7,11 +7,11 @@
    graphics_pixel_colors.c runs the color program.
    port_pixel_finish tests alpha and blends the color with the target pixel.
    This file also compares depth and stencil values. The rasterizer
-   interpolates the depth (graphics_raster.c).
+   interpolates the depth (graphics_raster_plain.c and graphics_raster_lanes.h).
 
    graphics_plan.c and the files it names run the same steps for several
    pixels at once. The checks compare their results with this path.
-   Draws the backend declines come here too (graphics_target_draw.c).
+   Draws the backend declines go to the software rasterizer (graphics_target_draw.c).
    The backend's exact shaders use the same arithmetic (graphics_shader_*.c).
    The lighter shaders can use lower precision and let the card choose texture levels.
 
@@ -57,8 +57,8 @@
 /* the device's near and far clip planes as the depth test reads them
    (port_pixel_begin below: depth_range_apply_parameters sets them); 1 when they are a
    pair it takes (the far one past the near one, the near one not below 0),
-   0 when it keeps its own (no near plane, the largest depth word as the
-   far one) */
+   0 when it keeps its own (0 to the largest depth word for pixels,
+   with triangles cut at w = 1 in w mode) */
 static int port_pixel_clip_planes(float *near_plane, float *far_plane)
 {
 	if (!port_graphics.device)
@@ -89,10 +89,10 @@ static void port_pixel_begin_stage(struct port_pixel_state *state, DWORD stage)
 	DWORD mode = (state->definition.PSTextureModes >> (5 * stage)) & 31;
 	int known = 1;
 	state->texture_modes[stage] = mode;
-	/* the mapping of the texel a dot-product mode reads: 4 bits a stage from
-	   stage 1 (fullscreen_passes.cpp's 0x11: stages 1 and 2); the
-	   stage it reads: stage 2's choice in bits 16 to 19 and stage 3's in bits
-	   20 to 23 of PSInputTexture, stage 1 always stage 0 */
+	/* The dot mapping uses the low three bits of each four-bit field from
+	   stage 1 (fullscreen_passes.cpp's 0x11 for stages 1 and 2).
+	   PSInputTexture bits 16 to 19 for stage 2 and 20 to 23 for stage 3
+	   select an earlier stage. Use stage 0 otherwise. */
 	state->dot_mappings[stage] = stage ? (state->definition.PSDotMapping >> (4 * (stage - 1))) & 7 : 0;
 	state->input_textures[stage] = stage == 2 ? (state->definition.PSInputTexture >> 16) & 15 :
 		stage == 3 ? (state->definition.PSInputTexture >> 20) & 15 : 0;
@@ -122,7 +122,6 @@ static void port_pixel_begin_stage(struct port_pixel_state *state, DWORD stage)
 			port_sampler_setup(stage, &state->samplers[stage], PORT_IMAGE_FLAT);
 		break;
 	case PORT_MODE_DOT:
-		/* a dot product alone: stages 1 and 2 */
 		known = stage == 1 || stage == 2;
 		break;
 	case PORT_MODE_DOT_FLAT:
@@ -201,13 +200,10 @@ static void port_pixel_begin_kill(struct port_pixel_state *state)
    own shadow. With the depth test on w the pass that draws what is laid on a
    surface sets it (decal_layer_set_render_state: for every mode but 6 the
    depth test on w, less or equal, not written, and the offset on at -200.0
-   with the slope 0.0): a mark lies in its surface's own plane, its depth
-   worked out from other triangles than the surface's and so a last bit apart
-   from it at every other pixel, and the offset brings it 200 steps of the
-   depth word nearer, before the surface everywhere. There the depth word is
-   the pixel's w, and the offset is added to that w as it is tested and written
-   (graphics_raster.c's loops and the backend's shader, the depth clip planes
-   tested on the pixel's own w). The game sets the slope to 0 for w. */
+	   with the slope 0.0). A mark and its surface can differ in depth
+	   because their triangles differ. The rasterizer tests the clip
+	   planes on the pixel's own w, then moves it 200 depth steps nearer
+	   for the depth test (graphics_raster_plain.c and graphics_raster_lanes.h). */
 static void port_pixel_begin_offset(struct port_pixel_state *state)
 {
 	float units, slope;
@@ -226,7 +222,7 @@ static void port_pixel_begin_offset(struct port_pixel_state *state)
 /* ---- Equal depths across pixel programs ----
 
    With automatic correction the drawing thread checks the active shading
-   path once per device with floating-point depth, and on Intel's cards
+   path at most once per device with floating-point depth, and on Intel's cards
    with either format. Either path can miss equal pixels. The exact path
    writes whole depth steps and the lighter path can keep fractions of a
    step. */
@@ -251,7 +247,7 @@ void port_pixel_layers_least(int steps)
 	port_layer_least = steps;
 }
 
-/* Override the setting for a test. The caller restores the returned value. */
+/* Override the setting for a test and return the previous value. */
 float port_pixel_layers_nearer_choose(float steps)
 {
 	float const before = port_pixel_layers_nearer;
@@ -336,7 +332,7 @@ static void port_pixel_begin_layer(struct port_pixel_state *state)
 		}
 		/* (the least counts while the check is pending too, so that shapes made ahead are those that the draws need) */
 		steps = (float)(port_layer_steps > port_layer_least ? port_layer_steps : port_layer_least);
-		/* A separate ZBIAS already moves the corners in port_target_bias. */
+		/* port_target_bias handles ZBIAS separately at the corners. */
 		if (steps <= 0.0f || D3D__RenderState[D3DRS_ZBIAS] || !port_layer_device_on())
 			return;
 	}
@@ -363,19 +359,16 @@ static void port_pixel_begin_depth(struct port_pixel_state *state)
 	{
 		state->depth_near = near_plane;
 		state->depth_far = far_plane;
-		/* with the clamp set (D3DRS_DEPTHCLIPCONTROL 0x10) a pixel past the far
-		   plane is held at the end, not left out: the sky's model
-		   (render_model_draw_with_nodes) lies far past it */
+		/* With the clamp set (D3DRS_DEPTHCLIPCONTROL 0x10), raise the far
+		   limit on w for distant geometry such as the sky. Depth still
+		   stops at the largest 24-bit word. */
 		if (state->depth == D3DZB_USEW && !port_depth_culled())
 			state->depth_far = 3.0e38f;
-		/* the triangles are cut at the near plane before they are drawn
-		   (port_clip_near), so no pixel of theirs lies before it; but a pixel's
+		/* On w, port_clip_near cuts triangles at the near plane. A pixel's
 		   own w, from the triangle's plane, can come out a last bit before it
-		   right at the cut, and not the same bit in both paths. The pixels are
-		   tested against a plane a 1024th nearer, which none of them reaches
-		   either way. The far plane needs no such adjustment because no
-		   triangle is cut there. The clamp on w can still raise the far
-		   limit as shown above. */
+		   right at the cut, and not the same bit in both paths. Test against
+		   a plane a 1024th nearer to allow for rounding. No triangle is cut
+		   at the far plane on w. */
 		state->depth_near_test = near_plane - near_plane * (1.0f / 1024.0f);
 	}
 }
@@ -779,8 +772,8 @@ static inline __attribute__((always_inline)) void port_pixel_load_colors(struct 
 	/* the fog register: the fog color (D3DRS_FOGCOLOR: render_queue.cpp
 	   sets it from the scene's fog) and, in its alpha, the fog factor: the
 	   vertex program's fog output weighed across the triangle, within 0 to
-	   1, where 1 leaves the pixel as it is (the program's final combiner
-	   mixes by it); 1 without fog */
+	   1. Without fog the factor is 1. The pixel program decides how
+	   to use it. */
 	port_word_color(port_pixel_fog_word() | 0xff000000u, registers[PORT_REG_FOG]);
 	if (state->fog)
 		registers[PORT_REG_FOG][3] = port_clamp(fog, 0.0f, 1.0f);
@@ -830,7 +823,6 @@ static inline __attribute__((always_inline)) void port_pixel_run_stage(struct po
 		}
 		break;
 	case PORT_MODE_CUBE:
-		/* a cube map at the direction the coordinates give */
 		if (s->on)
 			port_sample_cube(state, stage, texture[stage],
 				port_lookup_lod(state, stage, mode, (float const (*)[3])dots->vector), t);
@@ -896,7 +888,6 @@ int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4
 	float registers[16][4];
 	if (!state->program)
 	{
-		/* no program: the vertex color alone */
 		memcpy(out, diffuse, 4 * sizeof(float));
 		return 1;
 	}
@@ -905,7 +896,6 @@ int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4
 	port_pixel_textures(state, texture, registers);
 	if (!port_pixel_survives_kill(state, (float const (*)[4])registers))
 		return 0;
-	/* R0 starts with stage 0's alpha */
 	registers[PORT_REG_R0][3] = registers[PORT_REG_T0][3];
 	port_combine(state, registers, out);
 	state->counts->shaded++;
@@ -988,7 +978,7 @@ int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWOR
 			float const weighted_source = color[c] * source_factor[c];
 			float const weighted_destination = destination_color[c] * destination_factor[c];
 			float result;
-			/* Min and max compare the original channels before weighting. */
+			/* Min and max ignore the weights and compare the original channels. */
 			switch (state->operation)
 			{
 			case PORT_BLEND_OP_MIN: result = color[c] < destination_color[c] ? color[c] : destination_color[c]; break;
@@ -1022,8 +1012,9 @@ void port_stage_lod_numbers(struct port_sampler const *s, float numbers[PORT_LOD
 }
 
 /* Calculates the texture level and selects the filter for one stage.
-   The level is log2 of the larger coordinate change across or down one
-   pixel, in level 0 texels, plus the stage's bias. RHO is that change squared.
+   RHO is the squared length in level 0 texels, usually the larger change
+   across or down one pixel. Anisotropic filtering can use a shorter length.
+   Add the stage's bias to HALF_LOG before selecting a level.
    HALF_LOG is half the base 2 logarithm of RHO. port_lookup_lod works this out
    per pixel for cube maps and dot-product reads.
 

@@ -1,10 +1,10 @@
 """Format LevelAnswer.summary() from player/level.py as the level section of the run report.
 
 Start with level_text(). It calls the functions below to describe the player's unit, its errands,
-the routes it takes, the scripts it waits for and the changes to the level. It ends with the
-recorded waits and a table of the walk.
+the routes it takes, the scripts it waits for and the changes to the level. Recorded waits and
+walk rows come last when present.
 
-A set back is the level loaded again from a checkpoint. The harness knows it by the game time going back."""
+The harness infers a return to a checkpoint from a drop in game time during play."""
 
 from winplay.player.common import LEVEL_VITALS_EVERY
 from winplay.player.doors import DOOR_NOT_ITSELF, DOOR_ONE_SIDE, DOOR_ONE_SIDE_PLAYER, DOOR_STAYS
@@ -282,7 +282,7 @@ def way_file_text(wf):
 
 
 def walked_line(n):
-    """One way that was walked."""
+    """One route attempt, even if the unit never joined the route."""
     linked, again = n.get("with the ways to"), n.get("rejoined")
     return "The %sway to %s%s from %.0f s: %s; %d places reached of %d, %d pushes (%d failed), %d steps back; %s.%s" % (
         "planned " if n.get("planned") else "", way_name(n["volume"], n.get("aim")),

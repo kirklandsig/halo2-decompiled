@@ -34,9 +34,9 @@
      from the same edge values that decide the pixel, so a pixel never
      gets a value from outside the triangle. With one w at all three
      corners (the text, the screen rectangles) the planes above are used.
-   - A triangle with a corner far outside the window is cut at the guard
-     lines first, for both paths (port_clip_guard, graphics_triangles_cut.c), so
-     the backend's device is never given one it would cut itself.
+   - Both paths cut triangles at the guard lines when a corner lies beyond
+     them and every corner has finite coordinates and positive w
+     (port_clip_guard, graphics_triangles_cut.c).
    Without the pixel stage each pixel gets the color; with it (a pixel
    program, a blend, the alpha test, the depth or the stencil test set:
    graphics_pixel.c) the stencil and depth tests normally come first.
@@ -223,8 +223,8 @@ static unsigned port_raster_compare_bits(DWORD function)
 /* Returns 1 if the stages in ALIKE (a bit each: their texture is one color,
    port_plan_alike_of) read that color at each pixel of the triangle. A
    coordinate that is NaN would give none.
-   For a 1, the first two coordinates of each corner must be numbers no larger
-   than 2^40, and q must lie between 2^-40 and 2^40. Weighed through 1/w, each
+   For a 1, the first two coordinates of each corner must have magnitude
+   at most 2^40, and q must lie between 2^-40 and 2^40. Weighed through 1/w, each
    w must also lie between 1e-20 and 1e20, so that the shares are 0 or more and
    add up to 1. Otherwise q must be the same at the three corners. */
 static __attribute__((noinline)) int port_raster_alike_holds(struct port_triangle const *triangle, int perspective,
@@ -506,22 +506,23 @@ static __attribute__((noinline)) void port_raster_count_triangle(struct port_tri
 		pixel->counts->lod_per_pixel++;
 }
 
-/* the wide walk makes a triangle's pixel numbers at its first pixel in the
-   band past the depth and stencil tests: many of the triangles a band goes
-   through have none there, hidden or between the pixels' centers.
+/* By default the wide walk makes a triangle's pixel numbers at its first
+   pixel in the band past the depth and stencil tests. Many triangles have
+   none there, hidden or between the pixels' centers.
 
    Weighed through 1/w, as nearly every mesh is, a pixel takes the corners'
-   own numbers and each flat stage has its level at each pixel, so no plane
-   but those of the levels is needed; the others serve only the count of
-   triangles past level 0 (port_raster_count_triangle makes it, when the
-   counts are asked for). */
+   own numbers. Flat stages can choose a level at each pixel unless one
+   color or level 0 suffices. Only the level planes are needed here. The
+   others serve only the count of triangles past level 0, made on request
+   by port_raster_count_triangle. */
 static int port_raster_late_value = -1;   /* HALO2_PORT_RASTER_LATE: 0, before its rows (for a comparison) */
 
 /* ---- a triangle of one color ----
 
    The menus lay panels of one color over the screen, and the game fades
    it, with a texture of one color (port_plan_alike_of), or none, and the
-   same color at the three corners. Where every part the pixels read is
+   same color at the three corners. The shortcut is off with perspective,
+   reduced resolution or pixel kill. Where every part the pixels read is
    the same at the corners (its changes across and down worked out as 0, so
    each pixel's sum is the first corner's number to the last bit), every
    stage's texture is one color, and nothing asks for a level or a place
@@ -594,9 +595,9 @@ static enum port_raster_dark port_raster_even_dark(struct port_raster_wide const
 }
 #endif
 
-/* How far out the triangle's texture coordinates lie, for PORT_W(dark_way), or -1 where a corner's q is not 1: then a
-   coordinate need not go one way along a row. (A corner with a number that is NaN or infinite is no matter here. Every
-   pixel of the triangle has it from there, so none is left as it is by its texels.) */
+/* How far out the weighed texture coordinates lie, for PORT_W(dark_way).
+   Return -1 if any of their corners has q other than 1. Then a coordinate
+   need not go one way along a row. */
 static __attribute__((noinline)) float port_raster_dark_reach(struct port_raster_wide const *w)
 {
 	float reach = 0.0f;
@@ -735,9 +736,9 @@ static __attribute__((noinline)) void port_raster_set_up(struct port_raster_wide
 #endif
 }
 
-/* Prefetches the depth word and the pixel at column LEFT, the box's first, for
-   each of the box's rows in the band's first block. Another thread may have
-   written them last. TOP and BOTTOM are the box's first and last row. */
+/* For each of the box's rows in the band's first block, prefetch the pixel
+   at column LEFT and, for depth or stencil tests, its depth word. Another
+   thread may have written them last. TOP and BOTTOM bound the box's rows. */
 static inline __attribute__((always_inline)) void port_raster_rows_ahead(struct port_target const *target,
 	struct port_pixel_state const *pixel, unsigned band, unsigned bands, long left, long top, long bottom)
 {
@@ -831,7 +832,7 @@ static void port_raster_walk_begin(struct port_raster_walk *k, struct port_targe
    With masks it skips triangles without reading them. It also looks ahead
    up to 63 more entries for the next triangle in this band. If it finds
    one, it prefetches its corner record and its three vertices because
-   other threads wrote them. */
+   other threads may have written them. */
 static inline unsigned port_raster_walk_next(struct port_raster_walk *k, unsigned t)
 {
 	struct port_band_triangles const *triangles = k->w.triangles;
@@ -874,7 +875,7 @@ static inline int port_raster_walk_corners(struct port_raster_walk *k, unsigned 
 	w->inputs_loaded = 0;
 	port_band_triangle_places(w->triangle, w->triangles, t);
 	w->perspective = port_triangle_perspective(triangle);
-	/* with the depth test on w every corner is past the near plane
+	/* with the depth test on w every corner is on or past the near plane
 	   (port_clip_near); a corner at or behind the eye has no place */
 	if (w->pixel && w->pixel->depth == 2 &&
 		!(triangle->w[0] > 0.0f && triangle->w[1] > 0.0f && triangle->w[2] > 0.0f))
@@ -940,7 +941,7 @@ static inline void port_raster_walk_distances(struct port_raster_wide *w)
 	if (pixel->depth == 1)
 	{
 		/* the five numbers the backend's shader works from too, with the depth
-		   offset (graphics_pixel.c) once for the whole triangle */
+		   offset (graphics_planes.c) once for the whole triangle */
 		float plane[5];
 		port_triangle_z_plane(triangle, pixel, plane);
 		w->depth0 = plane[0];
@@ -1018,8 +1019,8 @@ static unsigned long port_raster_band_walk(struct port_band_draw const *draw, un
 		int first;
 		if (!port_raster_walk_corners(&walk, t))
 			continue;
-		/* a triangle's counts are made by the band of its first row, so each
-		   one with pixels is counted once */
+		/* When counting triangles, only the band of the box's first row
+		   counts this one, even if no pixel passes. */
 		first = port_raster_owns_row(w->top, band, bands);
 		/* the first of the band's rows of the box, their depth words and
 		   pixels on their way while the planes are worked out */
@@ -1028,8 +1029,8 @@ static unsigned long port_raster_band_walk(struct port_band_draw const *draw, un
 		port_raster_walk_distances(w);
 		if (w->alike || walk.counts)
 			port_raster_corner_inputs(w);
-		/* several columns at a time, where the triangle's pixels all have
-		   their depth words; else a column after another */
+		/* The wide walk needs room for any depth or stencil tests and
+		   valid coordinates for each stage treated as one color. */
 		if (!wide || ((pixel->depth || pixel->stencil) &&
 				(w->right >= (long)pixel->depth_width || w->bottom >= (long)pixel->depth_height)) ||
 			(w->alike && !port_raster_alike_holds(w->triangle, w->perspective, w->alike)))

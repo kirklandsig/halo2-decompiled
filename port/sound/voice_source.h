@@ -49,20 +49,20 @@ void SOUND_VOICE_CALL sound_voice_enable(unsigned talker, int on);
    and drops the oldest samples first. Playback starts when the queue holds
    its lead (initially 120 ms) or the first sample has waited that long.
    A mid-word break fades over 10 ms and adds to the next talk's lead.
-   Speech arriving within half a second resumes with a 60 ms lead.
+   If speech arrives less than 500 ms from the start of the block
+   that ran dry mid-word, it resumes with a 60 ms lead.
    About every six seconds of uninterrupted playback, a live talker
    checks for excess sound to trim from later pauses. With more than
-   600 ms queued it can skip a block even
-   during speech (voice_source.c). Voice mail skips both cuts.
-   New samples play after the sound the device has rendered so far. */
+   600 ms queued it can skip a block even during speech (voice_source.c).
+   Voice mail skips both cuts. New samples follow sound already mixed. */
 void SOUND_VOICE_CALL sound_voice_feed(unsigned talker, const int16_t *samples, unsigned count);
 
 /* The samples the talker holds and has not played. */
 unsigned SOUND_VOICE_CALL sound_voice_held(unsigned talker);
 
 /* Estimates the milliseconds of sound left to play, including the wait
-   before playback starts. For half a second after a mid-word break,
-   it returns 0 until playback resumes, even if new samples arrive.
+   before playback starts. For half a second from the start of the
+   block that ran dry mid-word, it returns 0 until playback resumes.
    After that, it estimates the wait using the normal lead even if
    samples that arrived during that half second get the shorter lead.
    Otherwise an empty queue gives -1. A disabled or invalid talker
@@ -72,10 +72,10 @@ int SOUND_VOICE_CALL sound_voice_left(unsigned talker);
 
 /* Adds every playing talker to a block of FRAMES frames. The mixer calls
    it under the device's lock, once for every block it renders, after the
-   game's voices and streams and before the input buffers' mix. MIX is NULL
-   for the silent output: the talkers only move on, and FRAMES may be any
-   number. With a MIX, FRAMES is at most sound_block_frames (state.h). A
-   longer block is ignored. */
+   game's voices and streams and before the input buffers' mix. MIX is
+   NULL without output or for zero frames. In silence the mixer can
+   advance a second at once. With a MIX, FRAMES is at most
+   sound_block_frames (state.h). A longer block is ignored. */
 void SOUND_VOICE_CALL sound_voice_mix(struct sound_mix *mix, unsigned frames);
 
 #ifdef __cplusplus

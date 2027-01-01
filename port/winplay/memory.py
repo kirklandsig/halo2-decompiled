@@ -88,7 +88,8 @@ def watch_specs(specs):
             if kind not in WATCH_KINDS:
                 bad.append(raw)
                 continue
-            steps = [(operator, int(offset, 0)) for operator, offset in WATCH_STEP_RE.findall(path)]
+            steps = [(operator, int(offset, 16 if offset.startswith("0x") else 10))
+                     for operator, offset in WATCH_STEP_RE.findall(path)]
             got.append((spec, name, steps, kind))
     return got, bad
 
@@ -296,7 +297,7 @@ class Watcher:
         return self.object_address(struct.unpack("<i", raw)[0]) if raw else None
 
     def objects(self, types=OBJECT_UNIT_TYPES, most=OBJECT_MOST):
-        """The objects of these types that there are now: [(index, type, address)]."""
+        """Return (index, type, address) for matching objects in the first MOST slots, or [] on a failed read."""
         pool = self.chase(OBJECT_HEADERS, 0)
         head = self._read(self.mem, pool, POOL_DATA + 4) if pool else None
         if head is None:

@@ -13,8 +13,8 @@ from tests.common import AHEAD, ORIGIN, Waits, a_driver, check, in_world
 from tests.driver_levels import level_reads
 
 ROOM, ON_LIFT = (0.3, 109.5, 52.0), (0.5, 83.0, 40.0)
-# A script's calls as level_state.py records them: functions by number, the innermost first. f21 is the wait function.
-# RUNS represents a running script. WAITING represents one waiting for its own condition.
+# A script's calls as level_state.py records them, functions by number, innermost first. f21 waits for a condition.
+# RUNS and WAITING both give nonempty call strings.
 # An empty string means the driver has no recorded calls for the script.
 # The waits of this level only ask whether a script is there and whether its string is empty.
 RUNS, WAITING = "f33,f21,f0", "f13,f21,f0"
@@ -105,8 +105,8 @@ def seventh_level_has_its_own_rules():
 
 @check
 def first_room_is_won():
-    """The unit waits for the first room's far door to clear and goes back to the stand if it goes on too early.
-    It can hunt while it waits. The wait ends when script 171 ends, script 168 runs or the door is half open."""
+    """The unit can hunt while waiting for the far door. At 4016 it returns if 171 still runs without 168.
+    The wait ends if 171 disappears less than 3,000 ticks after a reading, 168 runs or the door is half open."""
     w = Waits("hall7")
     d = w.d
     for tick, threads in ((500, {}), (550, {168: "", 171: ""}), (600, {168: "", 171: RUNS})):
@@ -248,7 +248,7 @@ def nothing_left_to_fire():
 @check
 def weapon_in_the_last_fight():
     """With nothing left to fire, the unit goes to one of the last room's weapons even under fire, from where the game
-    sets it back to. With rounds left it does not."""
+    sets it back to. With 40 rounds left it does not."""
     for rounds, goes in (((0, 0), True), ((40, 0), False)):
         d, _, log = a_driver()
         d.begin_level(1.0, 100, ORIGIN, "boss7", "a check")
@@ -263,7 +263,7 @@ def weapon_in_the_last_fight():
 
 @check
 def hall_under_the_ledge():
-    """Check that the unit waits for its shield to recover and for script 221 to signal that the south door is free.
+    """Check that the unit waits for its shield to recover and accepts script 221 as a sign the south door is free.
     The driver remembers the tick of the first signal even when the script's string becomes empty.
     Restoring a save from before that tick sends the unit back to the stand until the door is free again."""
     w, full, low = Waits("yard7"), Vitality(30.0, 70.0, 1.0, 1.0), Vitality(30.0, 70.0, 1.0, 0.4)
@@ -318,8 +318,8 @@ def room_between_two_doors():
 
 @check
 def core_is_won():
-    """The unit visits the core door and can then hunt until a script signals the end of the scene. After a spell
-    without nearby enemies it presses A to skip the scene. The driver clears the trail because the scene moves the unit."""
+    """The unit visits the core door and can then hunt. With skipping enabled it tries A after 300 ticks
+    without nearby enemies. The driver clears the trail when a script signals the end of the scene."""
     w, foe = Waits("core7", left_alone={}, trail=[ORIGIN], trail_healed=[True]), [Actor(5, 59, 6, (8.3, 3.0, 25.0), 2, 1.0)]
     for tick, who, runs, presses, done in ((2000, foe, "", 0, False), (2290, [], "", 0, False),
                                            (2310, [], "", 1, False), (2400, [], "", 1, False),
@@ -349,7 +349,7 @@ def enemies_of_the_core():
 @check
 def places_that_are_run_through():
     """Run past the flying enemies and hold fire on the way to the core lift. In the last building a push
-    can last up to 60 ticks. On the route to 4030 the limit is 14."""
+    can last up to 60 ticks. On the walk to 4030 the limit is 14 unless running."""
     max_enemy_height, retreat_shield = levels.DASH[4035]
     assert max_enemy_height == 1.2 and retreat_shield == 0.25
     assert 4053 not in levels.DASH and "ride7" in levels.NO_PASSING_SHOTS
@@ -409,8 +409,8 @@ def way_back_to_the_ramps_corner():
 @check
 def scene_before_the_flight():
     """Check that the driver starts the flight even if the scene begins before the driver counts volume 53 as reached.
-    The scene puts the unit in the flying vehicle high above open space. The unit stays aboard because no road
-    from another level leads anywhere here. The driver passes goals 4053 and scene7 and starts fly7.
+    The scene puts the unit in the flying vehicle high above open space. The driver accepts that seat at 4053,
+    passes goals 4053 and scene7 and starts fly7.
     After the flight the driver stops steering even if the seat reading remains."""
     d, lines_sent, _ = a_driver()
     d.begin_level(1.0, 100, ORIGIN, 4053, "a check")
@@ -432,8 +432,8 @@ def scene_before_the_flight():
 def lift_in_the_core():
     """Check how the unit boards and starts the core lift.
     It waits beside the lift until it comes down, then moves onto the plate and looks at the control.
-    It presses the action button every 120 ticks until the lift rises. It steps toward the control
-    before the second press. If the unit is back below the lift, the driver returns to the approach route."""
+    It waits at least 120 ticks between presses while the lift is down. It steps closer before a retry less than
+    240 ticks after a press. If the unit is back below the lift, the driver returns to the approach route."""
     w = Waits("ride7")
     w.slow_look(looks=1)
     at = level7.CORE_LIFT
@@ -447,7 +447,7 @@ def lift_in_the_core():
         w.stood.clear()
     first, step = w.lines_sent.index("+2t press x-button 30t"), "+0 stick left 0 0.6"
     assert w.lines_sent.count(step) == 1 and w.lines_sent.index(step) > first, w.lines_sent
-    # After stepping toward the control, allow 240 ticks before returning to the middle of the plate.
+    # For 240 ticks after a press the unit can stay within 1.0 of the middle instead of 0.4.
     beside = (0.0, 1.2, 32.4)
     assert w.wait("ride7", beside, 3350) and not w.stood and w.stands("ride7", beside, 3600)
     assert w.passes("ride7", (0.0, 0.5, 38.0), 3400) and set(w.looks) == {level7.CORE_LIFT_CONTROL}

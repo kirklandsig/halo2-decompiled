@@ -11,8 +11,8 @@ from winplay.player.common import (
 from winplay.player.pushes import reads_for
 from winplay.player.riding import OBJECT_VEHICLE
 
-BLIND_JUMP_UP = 0.15            # beside an edge a held push jumps only at a place this much higher than the unit
-# Clearance, seconds to closest approach and maximum reading age in seconds for wary() and coming().
+BLIND_JUMP_UP = 0.15            # beside an edge the goal must be more than this much higher for a blind jump
+# Clearance and time to closest approach for coming(), then the reading age limit it shares with wary().
 MOVER_WIDE, MOVER_SOON, MOVER_OLD = 1.8, 2.0, 1.0
 # During a dash, dodge only closer, more imminent passes. Turn halfway toward the dodge direction
 # unless it differs from the way ahead by more than DASH_AGAINST degrees.
@@ -33,7 +33,7 @@ class Movers:
         self.dodges, self.dodged = [], 0        # the notes of the steps aside, and how many there were
 
     def note_movers(self, second):
-        """The way and the speed of each vehicle, whoever is in it: an ally's runs a unit over too."""
+        """Estimate each vehicle's direction and speed regardless of team."""
         got = {}
         for o in self.others:
             if o["kind"] != OBJECT_VEHICLE:
@@ -126,7 +126,6 @@ class Movers:
         when, aside, m = coming
         left = aside > 0.0
         if abs(aside) < DODGE_HEAD_ON and place is not None:
-            # (right before it: to the side the way goes on)
             left = m["v"][0] * (place[1] - u[1]) - m["v"][1] * (place[0] - u[0]) > 0.0
         side = math.degrees(math.atan2(m["v"][1] - own[1], m["v"][0] - own[0])) + (90.0 if left else -90.0)
         if dash:

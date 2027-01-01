@@ -22,10 +22,10 @@
 #include "monotonic.h"
 
 /* The devices that a search met and the game does not have. A device is known by
-   its number and its node's inode: the kernel gives the number of an unplugged
-   device to the next one and creates a new node. At the end of each search,
-   the list drops devices the search did not find. It then has at most one
-   record per folder entry. Only the backend's thread uses it. */
+   its number and its node's inode. The kernel may reuse a number for a new
+   node. At the end of each successful scan, the list drops devices the search
+   did not find. It then has at most one record per folder entry. Only the
+   backend's thread uses it. */
 enum port_evdev_met_state
 {
 	PORT_EVDEV_NO_GAMEPAD,  /* it was opened, and needs no other look */
@@ -54,8 +54,8 @@ static struct port_evdev_met *port_evdev_find_met(const struct stat *status)
 }
 
 /* Returns 1 if a device needs no look: the backend has it already, or it is
-   known to be no gamepad. Also marks a device on the list as met by this
-   search, so that port_evdev_drop_unmet keeps it */
+   known to be no gamepad. Unless it is attached, mark its list entry
+   as seen so that port_evdev_drop_unmet keeps it. */
 static int port_evdev_known(const struct stat *status)
 {
 	struct port_evdev_met *met;
@@ -215,13 +215,11 @@ struct port_evdev_controls
 	const char *folder, *entry;
 };
 
-/* Does the device report this button? */
 static int port_evdev_has_key(const struct port_evdev_controls *pad, int code)
 {
 	return pad->description ? port_bit(pad->description->keys, code) : port_evdev_told_bit(pad->folder, pad->entry, "key", code);
 }
 
-/* Does the device report this absolute axis? */
 static int port_evdev_has_axis(const struct port_evdev_controls *pad, int code)
 {
 	return pad->description ? port_bit(pad->description->axes, code) : port_evdev_told_bit(pad->folder, pad->entry, "abs", code);
@@ -292,7 +290,8 @@ static int port_evdev_is_virtual(const char *folder, const char *entry)
 }
 
 /* Try to attach the gamepad at this directory entry. If want_virtual is 1,
-   consider only virtual devices. If it is 0, consider only other devices. */
+   consider only entries that port_evdev_is_virtual recognizes. Otherwise
+   consider the rest. */
 static void port_evdev_try(const char *folder, const char *entry, int want_virtual)
 {
 	char path[1024];
@@ -327,9 +326,9 @@ const char *port_evdev_folder(void)
 	return folder ? folder : "/dev/input";
 }
 
-/* looks for gamepads not yet attached, virtual devices last, and by their
-   numbers (event2 before event10): the folder itself lists the newest
-   first, which would give the first port to the pad plugged in last */
+/* Unless HALO2_PORT_GAMEPADS starts with 0, look for unattached pads by
+   number (event2 before event10), with devices under /devices/virtual/input/
+   last. The order of entries in the folder need not match their numbers. */
 void port_evdev_search(void)
 {
 	const char *folder = port_evdev_folder();

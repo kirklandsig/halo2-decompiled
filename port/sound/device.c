@@ -53,8 +53,8 @@ HRESULT WINAPI IDirectSound_GetSpeakerConfig(LPDIRECTSOUND sound, DWORD *config)
 }
 
 /* Sets meters per world unit immediately or at the next commit.
-   On six speakers, the mixer uses this scale to blend the front and rear
-   pairs within half a meter of the listener.
+   With four-channel processing on six speakers, the mixer uses this scale
+   to blend the front and rear pairs within half a meter horizontally.
    Returns S_OK. sound_driver_initialize sets the scale to 3.048 and checks success. */
 ENTRY(IDirectSound_SetDistanceFactor, 12);
 HRESULT WINAPI IDirectSound_SetDistanceFactor(LPDIRECTSOUND sound, float factor, DWORD apply)
@@ -139,8 +139,8 @@ void WINAPI DirectSoundDoWork(void)
 /* Applies all pending listener and source settings together.
    sound_driver_end_frame calls this after updating the environment.
    The game also runs sound updates during waits. The mixer counts the audio frames between commits.
-   A voice without a pace of its own uses that count to time its gradual
-   changes in gain (routing.c). */
+   After a long time without a change in gain, routing.c uses that
+   count to time the next glide. */
 ENTRY(IDirectSound_CommitDeferredSettings, 4);
 void WINAPI IDirectSound_CommitDeferredSettings(LPDIRECTSOUND sound)
 {

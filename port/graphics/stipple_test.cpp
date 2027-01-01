@@ -169,7 +169,7 @@ static result scene_checked(DWORD number, DWORD const rows[STIPPLE_SIDE], D3DSur
 				expected += increments;
 		}
 	/* the stencil went up by one for each triangle drawn at a pixel, which
-	   is what the visibility test counts (a plain scene has no stencil) */
+	   is what the visibility test counts (a plain scene leaves the stencil at 7) */
 	if (number < PLAIN)
 	{
 		r.counted = whole == all && through == expected;

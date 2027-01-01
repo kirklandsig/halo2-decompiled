@@ -21,10 +21,10 @@ The game's thread hands their names over with each picture, and the report has t
 The program reports a stop when 10 consecutive checks see no change in the picture count.
 It reports where the game's threads are, excluding library threads. It reports at most 20 stops per run
 and says when the pictures resume after each reported stop.
-A thread with default attributes gets a 2 MB stack. A thread that requests 512 KB gets that size.
+The test expects 2 MB with no attributes and 512 KB when requested, allowing up to 64 KB extra for each.
 
-The linker says nothing when no file has a weak name that start.cpp asks for: the call is left out. So each of these
-names must be a function in a C file of the port.
+The linker says nothing when a weak name is missing. Check that each weak port_ function in start.cpp
+has a definition in a C file under link, graphics or runtime.
 
 Compile the C files separately with the Windows compiler flags and the stand-in headers in
 port/runtime/windows.
@@ -79,7 +79,7 @@ void program_run()
 {
 	port_test_game();
 }
-/* The full table's place of map three goes to another map, whose copy has failed twice */
+/* Map three's record goes to another map, whose copy has failed twice */
 extern "C" void __cdecl port_test_take_over(void)
 {
 	s_cache_copy_failure *failure = &g_cache_file_table.failures[7];
@@ -253,7 +253,7 @@ static void stacks(void)
 	if (pthread_create(&thread, &named, measured, "named") == 0)
 		pthread_join(thread, 0);
 	pthread_attr_destroy(&named);
-	/* (second: the C library gives an ended thread's stack to the next one it is large enough for) */
+	/* Request the larger stack second so the C library cannot reuse it for the smaller one. */
 	if (pthread_create(&thread, 0, measured, "unnamed") == 0)
 		pthread_join(thread, 0);
 }
@@ -289,8 +289,8 @@ static void *looks(void *data)
 	test_look();
 	return 0;
 }
-/* In "whole names" the game's thread is held still again and again, wherever it is in its record or in the list. The
-   report has to look on all the same. A hold ends by itself after 10 s: by then the report waits for that thread. */
+/* In "whole names" the game's thread can be held anywhere in its record or in the list. The report has to
+   look on all the same. If the hold lasts 100,000 sleeps, the test treats the report as stuck. */
 #define HOLDS 200
 #define LOOKS_IN_A_HOLD 200
 static pthread_t game;
@@ -568,7 +568,7 @@ def stops_case(image):
 
 
 def names_case(port):
-    """Each of the port's functions that start.cpp calls by a weak name is in one of the port's C files."""
+    """Check the weak port_ functions from start.cpp against the C files directly in link, graphics and runtime."""
     calls = re.findall(r'^extern "C" ([^;]*?\b(port_\w+)\([^;]*)__attribute__\(\(weak\)\);', (port / "link" / "start.cpp").read_text(), re.M)
     asked = [re.search(r'__asm__\("(\w+)"\)|$', call)[1] or name for call, name in calls]     # (some have another name in the C file)
     sources = [f.read_text() for folder in ("link", "graphics", "runtime") for f in (port / folder).glob("*.c")]

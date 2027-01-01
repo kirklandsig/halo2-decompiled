@@ -18,12 +18,12 @@ Begin with test_checkers: what run.py gives the compiler, the link and the run f
   (undefined.c): a line for each place once, and the function its map has there."""
 
 import os
-import contextlib
-import io
 import re
 import signal
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 from unittest import mock
 
 from testing import (
@@ -134,19 +134,38 @@ def test_checkers(checks):
           "UBSAN_OPTIONS" in promises["run"] and promises["tag"] == "u-promises" and
           "PORT_CHECKS_PROMISES" in undefined["link_args"] and "None" not in undefined["override"],
           "command: the source's promises are asked by a macro and no option of the compiler's", str(promises))
+
+    # Other tests print from their own threads while we capture the command's output.
+    def run_checks(*words, env=None):
+        return subprocess.run([sys.executable, CHECKS / "run.py", *words], cwd=ROOT, env=env,
+                              capture_output=True, text=True, timeout=60)
+
+    # A preview must leave no compiled helpers or reports, even when the
+    # working folder does not exist yet.
+    with tempfile.TemporaryDirectory(dir=OUT) as name:
+        folder = Path(name) / "preview"
+        good, missing = Path(name) / "clean", Path(name) / "missing"
+        good.write_text("")
+        for checker, helper in (("--address", "command_clock.o"), ("--threads", "races.o")):
+            p = run_checks("--name", folder, checker, "--command", "--dry-run", "--", "true",
+                           env=dict(os.environ, PATH=""))
+            check(p.returncode == 0 and not folder.exists() and helper in p.stdout,
+                  "command: preview " + checker + " without compiling a helper", p.stderr)
+        for dry, inputs in ((True, [good]), (True, [missing]), (False, [good, missing])):
+            p = run_checks("--name", folder, *(["--dry-run"] if dry else []), "--sort", *inputs)
+            said = p.stdout + p.stderr
+            check(p.returncode == (1 if missing in inputs else 0) and not folder.exists() and str(inputs[-1]) in said,
+                  "command: %s with %s writes no report and names the input" %
+                  ("preview" if dry else "sort", inputs[-1].name), said[-300:])
+
     command = checks.command_environment(True, ["bounds", "bool"], OUT)
     check(all(word in command["CCC_OVERRIDE_OPTIONS"] for word in ("+-fsanitize=address,array-bounds ",
                                                                "+-asan-mapping-offset=")) and "--wrap=" not in command["CCC_OVERRIDE_OPTIONS"] and "log_path=%s/log" % OUT in command["ASAN_OPTIONS"],
           "command: --command gives another command the checkers, without the pools and the kinds the runtime answers itself")
     check(refuses(checks.undefined_words, "everything"), "command: a word --undefined does not know is refused")
-    said = io.StringIO()
-    with contextlib.redirect_stderr(said):
-        try:
-            checks.main(["--undefined=bool", "--command", "--", "true"])
-        except SystemExit as end:
-            said.write("exit %s" % end)
-    check("--command needs a checker" in said.getvalue() and said.getvalue().endswith("exit 2"),
-          "command: --command with none but the checks that it leaves out is refused", said.getvalue()[-300:])
+    p = run_checks("--undefined=bool", "--command", "--", "true")
+    check(p.returncode == 2 and "--command needs a checker" in p.stderr,
+          "command: --command with none but the checks that it leaves out is refused", p.stderr[-300:])
 
 
 def test_reports(reports):

@@ -1,4 +1,4 @@
-// Whether the graphics chip puts each finished picture on the screen. Off, the game copies the picture there.
+// Ask the graphics chip to show pictures directly when it can. Otherwise the game sends a copy.
 package io.github.kirklandsig.halo2port;
 
 final class DirectWindowChoice {

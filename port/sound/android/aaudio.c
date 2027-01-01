@@ -1,6 +1,6 @@
 /* Plays the sound queue's mix through Android's AAudio. The queue's writer owns the
    stream and writes directly, so no callback can outlive the game image.
-   The queue reopens the stream if a write fails or makes no progress. */
+   The queue tries to reopen the stream if a write fails or makes no progress. */
 #include "../host_output.h"
 #include <aaudio/AAudio.h>
 #include <time.h>
@@ -8,8 +8,8 @@
 static AAudioStream *stream;
 static unsigned device_channels;
 enum { ns_per_us = 1000, us_per_second = 1000000, ns_per_second = ns_per_us * us_per_second };
-/* A write that finds no room for so long has lost its device. A wireless
-   headset can take some hundreds of milliseconds until it plays. */
+/* Treat a write that makes no progress in this time as a device loss.
+   A wireless headset can take some hundreds of milliseconds until it plays. */
 static const int64_t patience_ns = 2 * ns_per_second;
 static const int64_t max_timestamp_age_ns = ns_per_second;
 static const int64_t max_delay_frames = 2 * sound_output_rate;

@@ -106,7 +106,7 @@ typedef struct port_systemtime
 #define SUCCEEDED(status) (((HRESULT)(status)) >= 0)
 #define FAILED(status) (((HRESULT)(status)) < 0)
 
-/* error codes (file_ref_open's switch on GetLastError) */
+/* error codes, including those in file_ref_open's switch on GetLastError */
 #define ERROR_SUCCESS 0
 #define ERROR_FILE_NOT_FOUND 2
 #define ERROR_PATH_NOT_FOUND 3

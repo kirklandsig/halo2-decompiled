@@ -19,8 +19,7 @@
    How one is read. The system's list of input devices has the pad's path
    (port_host_other_gamepads, host_windows.h). The path opens like a file,
    and each read of it waits for the pad's next report. A thread for each pad
-   waits in the read, so a change is in the pad's port the moment the pad has
-   told of it.
+   waits in the read and passes changes on once the pad has a port.
 
    One pad can have two paths, its cable and Bluetooth. They share its port
    (port_report_link_speaks).
@@ -47,10 +46,10 @@
 #include "gamepad_maps.h"
 #include "host_settings.h"
 
-#define PORT_REPORT_UNREAD 500       /* reports in another form before a word about it */
+#define PORT_REPORT_UNREAD 500       /* consecutive unreadable reports before a warning */
 #define PORT_REPORT_FINE 0x00110000l /* hid.dll's status for success */
 #define PORT_REPORT_BEGINS_MS 5000   /* how long a new pad is waited for by those that came with it */
-#define PORT_REPORT_SILENT_MS 2000   /* so long without a report from one that has many a second: it is gone */
+#define PORT_REPORT_SILENT_MS 2000   /* silence limit for a pad that sends steady reports */
 #define PORT_HID_GENERIC_DESKTOP 1   /* usage page for axes and the direction pad */
 #define PORT_HID_BUTTON 9            /* usage page for numbered buttons */
 #define PORT_SHARE_READ_WRITE 3ul    /* other programs may read and write the pad */
@@ -191,7 +190,6 @@ static int port_report_is_early(const struct port_report_pad *pad)
 	return 0;
 }
 
-/* hands a state to the pad's port */
 static void port_report_give(const struct port_report_pad *pad, const struct port_report_state *state)
 {
 	port_gamepad_set_state(pad->port, state->buttons, state->analog, state->stick[0], state->stick[1], state->stick[2],
@@ -224,7 +222,7 @@ static uint64_t port_report_number(const struct port_report_pad *pad)
 	return number;
 }
 
-/* Whether OTHER is, or was, another path of this pad. */
+/* Whether OTHER has spoken and matches this pad's model and nonzero number on another path. */
 static int port_report_is_same(const struct port_report_pad *pad, const struct port_report_pad *other)
 {
 	return other != pad && other->spoke && pad->number && other->number == pad->number && other->model == pad->model;
@@ -320,7 +318,7 @@ static int port_report_claim(struct port_report_pad *pad)
 	return 1;
 }
 
-/* Send the pad's state to the game when it gets a port or its state
+/* Send the pad's state to the game on a new claim or when the state
    changes. If it has no port, try to claim one only when the duplicate
    check allows it. Send nothing if it still has no port. Forget the
    press that was to bring it in, except while the pad waits in line. */
@@ -357,7 +355,7 @@ static void port_report_publish(struct port_report_pad *pad, const struct port_r
 }
 
 /* Take the pad out of its port, if it has one, and record when it left.
-   Its other link takes the port over if it has one. Otherwise the pad is
+   An open, active second link can take over. Otherwise the pad is
    disconnected and keeps last_port to ask for the same port again.
    The caller holds the turn lock and the table's. */
 static void port_report_leaves(struct port_report_pad *pad)
@@ -398,8 +396,8 @@ void port_report_judge_press(struct port_report_pad *pad)
 		port_report_compare_and_publish(front, &front->compared);
 }
 
-/* a pad out of its port, and a half apart from its other one. CLOSED: it was
-   pulled out or switched off, and its place in the table is free. The turn lock held */
+/* a pad out of its port, and a half apart from its other one. CLOSED frees
+   its place in the table after a read fails. The turn lock held */
 static void port_report_out(struct port_report_pad *pad, int closed)
 {
 	struct port_report_pad *front, *other;
@@ -448,7 +446,7 @@ int port_report_is_silent(struct port_report_pad *pad, long long now)
 
 /* ---- the pad's thread ---- */
 
-/* Close a pad that was pulled out or switched off: stop sending to it, close
+/* Close a pad after a read fails: stop sending to it, close
    its file, take it out of its port and free its place in the table. The pad's
    own thread calls this as its last step. */
 static void port_report_close(struct port_report_pad *pad)
@@ -464,8 +462,8 @@ static void port_report_close(struct port_report_pad *pad)
 /* Note that a report has come, so the pad is within reach. NUMBER is the
    report's first byte. A steady report has to be followed by more, so its time
    goes into heard. The lowest bit of that time is set, since 0 means that no
-   steady report is due. A short report after steady ones means that the pad
-   has started anew. The caller holds the turn lock. */
+   steady report is due. Treat a short report after steady ones as a sign
+   of a restart. The caller holds the turn lock. */
 static void port_report_heard(struct port_report_pad *pad, unsigned char number)
 {
 	if (number == pad->kind->steady[0] || number == pad->kind->steady[1])
@@ -479,7 +477,7 @@ static void port_report_heard(struct port_report_pad *pad, unsigned char number)
 	}
 }
 
-/* A pad's reader: waits for each report, has its kind decode it and hands the state on, until the pad is gone. */
+/* A pad's reader: waits for each report, has its kind decode it and hands the state on, until a read fails. */
 static void *port_report_thread(void *argument)
 {
 	struct port_report_pad *pad = argument;

@@ -124,8 +124,7 @@ def tutorial_way_to_the_console():
 @check
 def tutorial_device_test():
     """Checks the wait, look adjustments and X presses for the device test. Each look axis stays within half
-    deflection, and adjustments before the first press use seconds. Each press lasts long enough for the game
-    to see it across several reads."""
+    deflection, and adjustments before the first press use seconds. Each press lasts at least four ticks."""
     t = Tutorial()
     assert not pushed(t.wait) and t.ticks(t.wait) >= 200, line_of(t.wait)
     assert t.presses and all(s["line"] > t.wait["line"] for s in t.presses), "X before the route's end"

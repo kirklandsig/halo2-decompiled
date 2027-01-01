@@ -20,15 +20,15 @@ enum port_time_part
 	PORT_TIME_PUSH,     /* the push words the game wrote itself, run (their draws apart) */
 	PORT_TIME_VERTEX,   /* the vertex stage: the streams read, the game's vertex programs run */
 	PORT_TIME_DRAW,     /* a draw's triangles: put together, cut and culled (graphics_target_draw.c) */
-	PORT_TIME_RECORD,   /* the backend's recording of a draw (its corners, its commands) */
+	PORT_TIME_RECORD,   /* the backend's recording of draws and masked clears */
 	PORT_TIME_COMPARE,  /* checking whether a texture changed and saving its source bytes for later checks */
 	PORT_TIME_TEXTURE,  /* a texture's texels decoded into the staging ring for the backend */
-	PORT_TIME_PIPELINE, /* the backend's shaders and pipelines made (the host device compiles them) */
+	PORT_TIME_PIPELINE, /* preparing shaders and pipelines, including waits for the workers */
 	PORT_TIME_MEMORY,   /* the game's memory to the backend's images and back */
 	PORT_TIME_WAIT,     /* waits for the host device's commands, including earlier submissions */
-	PORT_TIME_RASTER,   /* the software rasterizer (headless, draws the backend declines, or the check's twin of a draw) */
+	PORT_TIME_RASTER,   /* the caller's software rasterizer time, including queueing work for the workers */
 	PORT_TIME_CLEAR,    /* clears */
-	PORT_TIME_PRESENT,  /* the present: the back buffer's image brought up to date */
+	PORT_TIME_PRESENT,  /* the present, including the handling of skipped frames */
 	PORT_TIME_CHECK,    /* the check's comparisons at a present */
 	PORT_TIME_FILE,     /* the frame file and its notes, and the frame for the window */
 	PORT_TIME_PACE,     /* D3DDevice_Swap's wait for the presentation interval, and the game's own for a blank (blank_wait.cpp) */
@@ -100,14 +100,14 @@ char const *port_time_part_name(int part);
    The backend counts what it does in the rare and long steps of a frame,
    and says before a wait for the card what the wait is for. A frame that
    exceeds the time limit and takes far longer than those before it gets
-   a line in the log if the line limit allows it. All of it
-   on the thread that has the device: the game's, or the second one while the
-   game goes on beside it. */
+   a line in the log if the line limit allows it. The thread with the device
+   counts the steps and gives the wait reasons. The game's thread judges
+   the frame and writes the line. */
 enum port_slow_counted
 {
 	PORT_SLOW_SHADERS,         /* attempts to make a pipeline on the drawing thread */
-	PORT_SLOW_SHADERS_IN_HAND, /* and those a thread of the port was still making */
-	PORT_SLOW_LEVELS,          /* levels that came, with their shaders asked for before their first picture */
+	PORT_SLOW_SHADERS_IN_HAND, /* pipelines found still being made by a worker */
+	PORT_SLOW_LEVELS,          /* calls to prepare a level's pipelines, even if none are requested */
 	PORT_SLOW_TEXTURES,        /* attempts to create and fill texture images */
 	PORT_SLOW_TEXTURES_AGAIN,  /* attempts to refill existing images because the texture's bytes may have changed */
 	PORT_SLOW_TEXTURE_BYTES,   /* the initial staging space requested in bytes for both */
@@ -131,16 +131,16 @@ struct port_slow_frame
 	uint64_t beside_ns[PORT_TIME_PARTS]; /* of them, on the second thread, beside the game */
 	uint64_t worked_ns;                  /* processor time outside the rare parts, or the frame's time without a processor clock */
 	struct port_game_waits waits;        /* elapsed and processor time waiting for another thread */
-	unsigned long held;                  /* pictures the game made and did not show before this one */
-	unsigned long second;                /* whole seconds from the first frame's start to this one's end */
+	unsigned long held;                  /* calls to port_blank_wait after the first in this frame */
+	unsigned long second;                /* whole seconds from the first frame's start to this report */
 	unsigned long draws, triangles;
 	int on_card;                         /* the Vulkan backend is on */
-	unsigned long left_out;              /* slow frames before it that got no line */
+	unsigned long left_out;              /* slow frames omitted since the preceding line */
 	unsigned long counts[PORT_SLOW_COUNTS];
 	struct port_slow_why whys[PORT_SLOW_WHYS];
 };
-/* How the game's thread spent a frame's time outside the rare parts, in nanoseconds: it worked, it waited for
-   another thread, or it stood still because it had no processor. */
+/* How the game's thread spent a frame's time outside the rare parts, in nanoseconds:
+   processor time outside waits, time waiting for another thread and the time left over. */
 struct port_slow_rest
 {
 	uint64_t worked, waited, still;

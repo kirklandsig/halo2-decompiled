@@ -1,4 +1,4 @@
-"""Replace map names in reports with map A, map B and so on. Runs share a key under build/play: a file with a line
+"""Replace map names in reports with map A, map B and so on. The default key under build/play has a line
 for each map, which has its letter, a tab and its file name in lower case.
 Each new name gets the next letter when a report first needs it."""
 import os
@@ -56,7 +56,7 @@ class LettersLock:
                         os.rmdir(self.path)
                         continue
                 except OSError:
-                    continue                # Retry if checking or removing the lock fails.
+                    continue
                 if time.time() - start > LETTERS_LOCK_WAIT:
                     raise SystemExit("run.py: the map letters' key is locked (%s): remove the folder if no other run "
                                      "is going" % self.path)

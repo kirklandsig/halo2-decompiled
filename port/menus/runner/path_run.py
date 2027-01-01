@@ -132,7 +132,7 @@ class PathRun:
                 held.close()
 
     def table_again(self, names):
-        """Writes the last run's table again (--table-only) and leaves its frames alone.
+        """Rebuilds the last run's table from saved readings (--table-only) and leaves its frames alone.
         Returns the table's data, or None if there is no run."""
         table = kept_table(os.path.join(self.args.menus_out, self.name + ".json"))
         watched, ran = kept_readings(table), table.get("settings") or {}

@@ -97,7 +97,7 @@ class RunNames:
         self.dsyms = None
 
     def code_at(self, addr):
-        """Return the nearest preceding program symbol and byte offset, or None if too far away."""
+        """Return the program symbol at or nearest below addr and its byte offset, or None if too far away."""
         name, offset = symbol_at(self.syms, addr)
         return (name, offset) if name is not None and offset < SYMBOL_DISTANCE_LIMIT else None
 

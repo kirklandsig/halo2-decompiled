@@ -16,8 +16,8 @@ from planner.client import Planner
 
 ARRIVED = 0.3               # so near a place of the way counts as come to
 RUN = 0.07                  # a unit's way in a tick at a run
-OFF_THE_WAY, UNDER_IT = 2.5, 1.6            # so far beside its line, or under it, the way is planned again
-# ticks without getting nearer after which: a jump, another, a step to each side, and the way is shut
+OFF_THE_WAY, UNDER_IT = 2.5, 1.6            # replan if farther off the line or below its lower end
+# ticks without progress before two jump attempts, two possible steps aside and giving up the way
 JUMP_AFTER, JUMP_AGAIN_AFTER, ASIDE_AFTER, GIVEN_UP_AFTER = 35, 75, 110, 200
 NO_PLAN_AFTER = 240.0       # seconds after which a question to the planner is asked again
 CARRIED_OFF = 1.0           # and so far from where it was asked, for the answer leads back there
@@ -34,7 +34,7 @@ Nearest = collections.namedtuple("Nearest", "point away tick")
 
 
 class PlannedWalk:
-    """s["later_way"] is the way asked for or followed: "key" the goal it is for, "st" the structure it was planned in,
+    """s["later_way"] is the way asked for or followed: "key" its target, "st" the structure it was planned in,
     "aim" the place it leads to, "way" its places as WayPlace, None before the answer, "end" how the plan ends
     (Floors.answer in planner/floors.py), "i" the place gone to now, "best" the Nearest so far, "until" the tick a jump
     or a step aside is over, "shut" the tick the way proved shut.
@@ -53,7 +53,7 @@ class PlannedWalk:
     # ---- the plan
 
     def later_planner(self, tick):
-        """The planner's process, begun with its first question; None without the data's folder."""
+        """The planner for the game folder or disc image, or None without a data path."""
         s, folder = self.s, os.environ.get("HALO2_PORT_DRIVE_D")
         if s.get("planner") is None and folder:
             s["planner"] = Planner(folder, s["later"])
@@ -78,7 +78,7 @@ class PlannedWalk:
             return
         if w["end"] == "no floor":
             self.no_floor(seconds, tick, reads, pos, w)
-        elif w.get("until") is None or not w["until"] - 80 < tick < w["until"]:         # (a jump goes on to its end)
+        elif w.get("until") is None or tick >= w["until"]:         # (a jump goes on to its end)
             self.later_follow(seconds, tick, pos, fw, key, w)
 
     def ask_way(self, seconds, tick, reads, pos, key, to, structure):
@@ -137,8 +137,8 @@ class PlannedWalk:
         The unit may be in the air or a scene may hold it there. If it stays within half a unit
         of the same spot for more than 900 ticks, try the last checkpoint. This can happen beside
         a ship or a wreck with no way out.
-        Restart the timer after a gap of more than 200 ticks, during a scene or while seeking an
-        enemy, as the unit may be waiting on a car."""
+        Restart the timer after a gap of more than 200 ticks, during a scene or for a "foe" route,
+        as the unit may be waiting on a car."""
         s, at = self.s, self.s.get("floorless")
         if not at or at[1] > tick or math.dist(at[0], pos) > 0.5 or tick - at[2] > 200 or self.scene_plays(reads) or \
                 is_foe(w["key"]):
@@ -254,10 +254,10 @@ class PlannedWalk:
         return False
 
     def way_done(self, seconds, tick, pos, fw, key, w):
-        """At the way's end, and not where it was to lead: the last steps straight on, since a car, a lift or a bridge
-        is not among the structure's floors; a hop where the volume begins above the floor; or another plan."""
+        """At the way's end, and not where it was to lead, try the last steps straight on, a hop at the end of
+        a very short route or another plan. A car, lift or bridge may be missing from the structure's floors."""
         way = w["way"]
-        # (never toward an enemy: one on a ship that comes in is over the water)
+        # (skip the straight approach for "foe" routes, since an enemy on an incoming ship may be over water)
         aim = None if is_foe(key) else w["aim"]
         if w["end"] == "near" and aim and 0.6 < flat(pos, aim) < 9.0 and abs(pos[2] - aim[2]) < 3.5 and \
                 tick - w.setdefault("straight", tick) < 300:
@@ -324,7 +324,7 @@ class PlannedWalk:
 
     @staticmethod
     def deep_drop(pos, w):
-        """Whether the unit is at the rim of a deep drop of the way, or in the air over its foot."""
+        """Whether the unit is near the rim of a deep drop to the current or next waypoint, seen from above."""
         way = w["way"]
         return any(0 < i < len(way) and way[i].how == "drop" and way[i - 1][2] - way[i][2] > DEEP and
                    flat(pos, way[i - 1]) < TO_THE_RIM for i in (w["i"], w["i"] + 1))
@@ -332,8 +332,8 @@ class PlannedWalk:
     # ---- where it is shut
 
     def later_blocked(self, seconds, tick, pos, fw, key, w, why):
-        """The way is shut: the machines near to the log, a wait unless the way is to an enemy, and then
-        another plan round that place."""
+        """Ask about nearby machines when the way is shut. Wait before replanning unless the route
+        uses a "foe" key. Repeated blocks can send the unit back to the checkpoint."""
         s, way = self.s, w["way"]
         to = way[min(w["i"], len(way) - 1)] if way else pos + ("walk",)
         if not w.get("shut"):
@@ -355,7 +355,7 @@ class PlannedWalk:
             s.pop("later_pit")
         elif foe or tick - w["shut"] > (60 if times % 3 else 300):
             self.hold_place(pos, key, w, to)
-            if foe and times % 3 == 0:      # (twice round what held it, then another enemy first)
+            if foe and times % 3 == 0:      # (set this target aside every third time)
                 _, record = key
                 s.setdefault("later_left", {})[record] = tick
             s["later_way"] = None
@@ -403,7 +403,7 @@ class PlannedWalk:
 
     def hold_place(self, pos, key, w, to):
         """Keep the place just ahead of the unit as shut for the next plans.
-        Skip it if the route ends "near" and the target is within 1.0 horizontally."""
+        Skip it if the route ends "near" and the point being approached is within 1.0 horizontally."""
         d = max(flat(pos, to), 0.01)
         step = min(0.6, d)
         if w["end"] != "near" or d > 1.0:
@@ -435,10 +435,10 @@ class PlannedWalk:
 
     def later_footing(self, pos, way, reach):
         """Return True if the unit can try a step in direction way without walking into a fall.
-        Check for falls within 0.4 of the line up to 0.5 past its end. A wall ends the check and allows
-        the step unless it marks a floor's rim. Reject the step if a fall comes before any floor
-        in the next RIM cells. Without a current floor map, allow only a step toward a place
-        where the unit has stood. On a car, allow only a step straight back toward its centerline.
+        Check the line and points two cells to either side up to 0.5 past its end. A wall ends the check and
+        allows the step unless it marks a floor's rim. Reject the step if a fall comes before any floor
+        in the next RIM cells. Without a current floor map, check the trail at STEP_WIDE.
+        On a car, allow a step within about 18 degrees of the way to its centerline from at least half a step away.
         The floor map does not show where the car ends."""
         if self.middle_line():
             back = self.back_to_middle(pos)
@@ -515,5 +515,5 @@ def floor_letter(ground, x, y):
 
 
 def is_foe(key):
-    """Whether a way is for an enemy, not for a goal."""
+    """Whether the route uses a "foe" key, also used for weapons in port/winplay."""
     return isinstance(key, tuple) and key[0] == "foe"

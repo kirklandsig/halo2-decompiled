@@ -2,6 +2,7 @@
    become a and b. C belongs to somebody else. The first free number
    changes during the search. Only the initial saves have fixed paths. */
 #include "save_renames_test_host.h"
+#include <limits.h>
 #define TEST __attribute__((visibility("default")))
 
 static const char root[] = "u:\\";
@@ -12,7 +13,8 @@ static char folders[2][32];
 static HANDLE writer;
 static int written;
 static int erased; /* the originals that their players asked to delete, a bit for each, */
-static int given_up; /* and the new saves, after a failed write */
+static int waiting; /* and the new saves that have their length and await their bytes */
+static int fills; /* The disk is full as soon as the last write has its file. */
 
 /* A profile has its own name inside. The campaign has a different
    pattern for each player, so even a signed mix-up fails the check. */
@@ -81,13 +83,14 @@ static void forget(void)
 	*port_save_all_right = 0;
 	port_saves_all_seen = 0;
 	port_returns = 0;
+	waiting = 0;
 }
 
 /* Start with three complete saves and gaps between their numbers. */
 static void seed_disk(void)
 {
 	forget();
-	full = written = shut = erased = given_up = 0;
+	full = written = erased = 0;
 	held = NULL;
 	memset(folders, 0, sizeof(folders));
 	memset(disk, 0, sizeof(disk));
@@ -204,25 +207,17 @@ static int lost(void)
 	return result;
 }
 
-/* Does the runtime still wait for the main file of any new save? */
-static int some_wait(void)
-{
-	for (int i = 0; i < PORT_SAVE_PAIRS; i++)
-		if (*port_save_pairs[i].next)
-			return 1;
-	return 0;
-}
-
 /* Delete an original and return whether it is gone. It may stay, or only
-   leave the list (1), while a new save waits, its files are held or the
-   disk is full or fails. Without such a reason the answer is -1. */
+   leave the list (1), while a new save waits, another program holds its files
+   or the disk is full or fails. Without such a reason the answer is -1. The
+   reasons come from the steps played, never from what the runtime noted. */
 static int delete_original(int i)
 {
 	int listed = !!find(path(originals[i], PORT_SAVE_NAME_FILE));
 	port_XDeleteSaveGame(root, names[i]);
 	if (!find(originals[i]))
 		return 1;
-	if (!full && !held && !pull && !disk_error && !some_wait())
+	if (!full && held != originals[i] && !pull && !disk_error && !waiting)
 		return -1;
 	return listed && !find(path(originals[i], PORT_SAVE_NAME_FILE));
 }
@@ -239,21 +234,26 @@ static int step(char action, int i)
 			return 0;
 		snprintf(folders[i], sizeof(folders[i]), "u/%.8s", directory + 3);
 		return 1;
-	case 'L': return length(folders[i]);
+	case 'L':
+		waiting |= length(folders[i]) << i;
+		return waiting >> i & 1;
 	case 'C': return copy(i);
 	case 'D': return delete_original(i);
 	case 'X':
 		port_XDeleteSaveGame(root, names[i + 3]);
+		waiting &= ~(1 << i);
 		*folders[i] = 0; /* The number can be reused by the other player. */
 		break;
 	case 'W':
 		writer = file_in(folders[i], "profile", GENERIC_WRITE, OPEN_EXISTING);
+		full |= fills;
 		written = port_WriteFile(writer, profiles[i + 3], BODY, &put, NULL) && put == BODY &&
 			port_WriteFile(writer, profiles[i + 3] + BODY, SIZE - BODY, &put, NULL) && put == SIZE - BODY;
 		return written;
 	case 'F':
 		port_handle_close(writer);
 		writer = NULL;
+		waiting &= ~(1 << i); /* Whole or failed, it waits no more. */
 		return written;
 	case '?': return list();
 	case 'I':
@@ -294,7 +294,7 @@ static int state(unsigned char *key)
 		p += strlen((char *)p) + 1;
 	}
 	*p++ = held ? held[9] : 0;
-	*p++ = erased | given_up << 4;
+	*p++ = erased | waiting << 2;
 	*p++ = *port_save_all_right;
 	*p++ = *port_save_not_made;
 	*p++ = port_saves_all_seen;
@@ -329,7 +329,7 @@ static struct entry before[ENTRIES];
 static struct port_save_pair pairs[PORT_SAVE_PAIRS];
 static struct port_known_save known[6];
 static struct port_kept_save copies[6];
-static int count, all_right, all_seen, not_made, prefix, was_full, was_erased, was_given_up;
+static int count, all_right, all_seen, not_made, prefix, was_full, was_erased, was_waiting;
 static const char *was_held;
 static char made[2][32];
 
@@ -371,7 +371,7 @@ static int wrong_player(void)
 	for (int i = 0; i < 2; i++)
 	{
 		const struct entry *campaign = find(path(folders[i], PORT_SAVE_CAMPAIGN_FILE));
-		if (campaign && !matches(campaign, campaigns[i]) && !((erased | given_up) & (1 << (1 - i))))
+		if (campaign && !matches(campaign, campaigns[i]) && !(erased & (1 << (1 - i))))
 			return 1;
 		for (int j = 0; j < PORT_SAVE_PAIRS; j++)
 		{
@@ -408,24 +408,36 @@ static int play(const short *move)
 		full = before_it;
 		return result;
 	}
+	if (move[0] == 'O')
+	{
+		/* Another program has the new main file, so the last write cannot even open it. */
+		scanned = folders[move[1]];
+		scan_again = 0;
+		step('W', move[1]);
+		int result = step('F', move[1]);
+		scanned = NULL;
+		return result;
+	}
+	if (move[0] == 'N')
+	{
+		/* The disk does not answer one look for an old save that waits. */
+		fail_look = 1;
+		int result = step('M', move[1]), looked = !fail_look;
+		fail_look = 0;
+		return looked ? result : -1;
+	}
 	if (move[0] == 'K')
 	{
 		/* Another program takes hold of the original's files, or lets go. */
 		if (!held && !matches(find(path(originals[move[1]], "profile")), profiles[move[1]]))
 			return -1;
 		held = held ? NULL : originals[move[1]];
-		shut = 1; /* Its campaign cannot be opened either. */
 		return 1;
 	}
 	if (move[0] == 'E' || move[0] == 'Q')
 	{
 		erased |= 1 << move[1];
 		return delete_original(move[1]);
-	}
-	if (move[0] == 'Y')
-	{
-		given_up |= 1 << move[1];
-		return step('X', move[1]);
 	}
 	pull = abs(move[2]);
 	slow = move[2] < 0;
@@ -467,7 +479,7 @@ TEST void prepare(const short *order, int length)
 	was_full = full;
 	was_held = held;
 	was_erased = erased;
-	was_given_up = given_up;
+	was_waiting = waiting;
 	memcpy(pairs, port_save_pairs, sizeof(pairs));
 	all_right = *port_save_all_right;
 	all_seen = port_saves_all_seen;
@@ -514,7 +526,7 @@ TEST int advance(const short *order, int length, int *out, unsigned char *key)
 	full = was_full;
 	held = was_held;
 	erased = was_erased;
-	given_up = was_given_up;
+	waiting = was_waiting;
 	restore();
 	for (int i = prefix; i < length; i++)
 		play(order + 3 * i);
@@ -640,6 +652,23 @@ TEST int give_up(int error, int at, int extra)
 	return !at ? calls : !lost() && !interrupted && (fault || !find(path(folders[0], PORT_SAVE_NAME_FILE)));
 }
 
+/* The empty main file of a new save cannot be flushed, as on a full disk, and
+   the game does not hear of it. A save that the player then deletes to make
+   room goes at once, since the game has set no length for a rename yet. */
+TEST int empty_file_fails(int error)
+{
+	seed_disk();
+	assert(step('M', 0));
+	scanned = folders[0];
+	scan_from = 0;
+	scan_until = INT_MAX;
+	flush_fault = error;
+	port_handle_close(file_in(folders[0], "profile", GENERIC_WRITE, CREATE_ALWAYS));
+	scanned = NULL;
+	flush_fault = 0;
+	return !find(path(folders[0], "profile")) && delete_original(1) > 0;
+}
+
 /* Lose the disk in the middle of a create, and have another one back in
    its place, with a whole save in the folder that was only begun. */
 TEST int other_disk(int at)
@@ -652,4 +681,58 @@ TEST int other_disk(int at)
 	int result = at ? swapped || matches(find(path("u/00000001", "profile")), profiles[2]) : calls;
 	pull = slow = swapped = away = 0;
 	return result;
+}
+
+/* Play a step of A's. If it is the one that HOLD names, another program has
+   the main file of A's new save for itself from host call FROM up to UNTIL
+   and from AGAIN on. With a FAULT the disk fails that file's flushes then. */
+static int scanned_step(char action, const int hold[5])
+{
+	calls = 0;
+	scanned = action == hold[0] ? folders[0] : NULL;
+	flush_fault = hold[4];
+	scan_from = hold[1];
+	scan_until = hold[2];
+	scan_again = hold[3];
+	int result = step(action, 0);
+	scanned = NULL;
+	flush_fault = 0;
+	scan_calls = action == hold[0] ? calls : scan_calls;
+	return result;
+}
+
+/* Hold the new main file as the game sets its length (ACTION L), opens it for
+   the last write (W) or closes it (F). With NO_ROOM the disk is full once that
+   write has its file. BESIDE: B renames a save at the same time, so that the
+   delete of A's original names no new save and the old one stays. Let go, the
+   list has to show the new save, alone or with BESIDE the old one too, or the
+   old one whole beside what is left of the new. B's rename may cost A nothing.
+   And once A's player asks for it, the old one has to go at once. */
+TEST int held_write(char action, int from, int until, int again, int fault, int no_room, int beside)
+{
+	const int hold[5] = {action, from, until, again, fault};
+	seed_disk();
+	assert(!beside || (step('M', 1) && step('L', 1) && step('C', 1)));
+	assert(step('M', 0));
+	interrupted = 0;
+	if (!scanned_step('L', hold) || !step('C', 0))
+		step('X', 0);
+	else
+	{
+		step('D', 0);
+		fills = no_room;
+		scanned_step('W', hold);
+		scanned_step('F', hold);
+		fills = full = 0;
+	}
+	if (!until)
+		return scan_calls;
+	int shown = list() & (1 | 8);
+	int good = !lost() && !interrupted && (shown == 1 || shown == (beside ? 1 | 8 : 8));
+	if (beside)
+	{
+		step('D', 1);
+		good &= step('W', 1) && step('F', 1) && !lost();
+	}
+	return good && delete_original(0) > 0 && !find(originals[0]) && !(lost() & ~1);
 }

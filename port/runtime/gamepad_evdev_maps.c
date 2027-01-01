@@ -146,16 +146,15 @@ static void port_evdev_maps_add_file(const char *name)
 /* SDL, the library that opens the window (port/window/window_library.c),
    stores mappings for some 250 kinds of pad as plain text in its file,
    with a zero byte after each line. A pad that only a line can explain
-   is looked for there, so that its player has nothing to set. SDL has a call
-   that gives a pad's line, but only once it has opened all gamepads itself,
-   beside this backend; so its text is read. On newer systems SDL 2 is a thin
-   layer over SDL 3, and the list is in that one. */
+   is looked for there, so that its player has nothing to set. Reading the
+   text lets the backend use the list without starting SDL's gamepad
+   subsystem. Where SDL 2 is a layer over SDL 3, the list is in SDL 3. */
 #define PORT_EVDEV_LIBRARY "libSDL2-2.0.so.0"
 
-/* Keeps one line of the library's list. A pad with Nintendo's letters has two
-   lines there, by the letters and by the places. The port goes by the places:
-   it skips the first line and cuts the condition off the second, so that the
-   line holds whatever the setting says */
+/* Keeps one line of the library's list. A pad with Nintendo's letters may
+   have lines by the letters and by the places, in either order. Skip lines
+   with the button label hint and cut off the opposite hint and what follows
+   it, so the line by place holds whatever the setting says. */
 static void port_evdev_library_line(const char *line, const char *end)
 {
 	static const char by_letters[] = "hint:SDL_GAMECONTROLLER_USE_BUTTON_LABELS:";
@@ -346,7 +345,7 @@ static const char *port_evdev_find_map(const struct port_evdev_maps *maps, const
 
 /* Returns the last button code if the codes run from BTN_A without a gap.
    Returns 0 otherwise. Also returns 0 for a pad with ABS_GAS or ABS_BRAKE.
-   Those pads follow Android's button order, which agrees with the kernel's.
+   Assume those pads follow Android's button order, which agrees with the kernel's.
 
    The kernel has drivers for a few makers' pads. For other pads it simply
    numbers the buttons. Button n gets BTN_A + n - 1, or BTN_JOYSTICK + n - 1

@@ -11,7 +11,7 @@ activities = {a.get(android + "name"): a for a in manifest.iter("activity")}
 assert activities[".Play"].get(android + "process") == ":game"
 print("PASS game process separate from file import")
 for activity in (".Play", ".Main", ".ArrangePage"):
-    # With a change that is not in this list Android puts a new activity in the place of the old one. The player can make
+    # Android can recreate the activity for a change outside this list. The player can make
     # some of these changes in the phone's settings while the game is paused.
     changes = set(activities[activity].get(android + "configChanges").split("|"))
     required = {"orientation", "screenSize", "screenLayout", "smallestScreenSize", "uiMode", "density", "fontScale",
@@ -45,6 +45,9 @@ texts = ElementTree.parse("res/values/strings.xml")
 cores = controls["@+id/fast_cores"]
 assert cores.tag == "CheckBox" and cores.get(android + "text") == "@string/fast_cores"
 assert texts.findtext("string[@name='fast_cores']") == "Keep the game on the fast processor cores (a try-out)"
+both = controls["@+id/fire_both"]
+assert both.tag == "CheckBox" and both.get(android + "text") == "@string/fire_both"
+assert texts.findtext("string[@name='fire_both']") == "Fire both weapons with one button"
 link = controls["@+id/system_link"]
 assert link.tag == "CheckBox" and link.get(android + "text") == "@string/system_link"
 assert texts.findtext("string[@name='system_link']") == "System Link in your Wi-Fi"

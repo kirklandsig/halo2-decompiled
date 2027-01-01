@@ -73,7 +73,7 @@ class Conditions:
         return "%d ticks waited" % (at.tick - at.since) if at.tick - at.since >= n else None
 
     def until_presses(self, at, n):
-        """Whether the button was held at least n times at this step's control, the last time more than 45 ticks ago."""
+        """Look for a use record since the step began with at least n requests and over 45 ticks since used_at."""
         use = self.s.get("later_use") or {}
         return "%d presses" % use["all"] if use.get("t", -1) >= at.since and use["all"] >= n and \
                 at.tick - self.s.get("used_at", at.tick) > 45 else None

@@ -43,11 +43,11 @@ from winplay.report_words import plural
 from winplay.run_summary import kept_frames, summarize
 from winplay.title_times import TITLE_TIMES_NAME, auto_delay, first_press, note_title_time, read_title_times
 
-TITLE_RESTARTS = 2                  # so often a run is started again whose first press the title screen cannot have taken
+TITLE_RESTARTS = 2                  # maximum restarts for a lost first press with automatic delay
 PLACES_REQUEST = "places-request"   # --script-places: the request file, in the run's folder
 PASS_MOST = 0.25                    # seconds to sleep between two passes of the loop, at most
-PACE_FRAMES = 4                     # the pace of the frames is taken from so many of the newest frame notes
-# The folders of a run that go at its end: copies of the user's maps are in them. root holds the program's writable drives,
+PACE_FRAMES = 4                     # the pace of the frames is taken from up to this many of the newest frame notes
+# The folders of a run that go at its end. root holds the program's writable drives,
 # live its newest frame, and work is the folder the program runs in
 SCRATCH = tuple(name for name in SCRATCH_FOLDERS if name != "frames")
 # what a run before may have left in the folder
@@ -80,7 +80,7 @@ class Attempt:
             self.make_pad()
         self.progress = []              # (run second, the number of the newest frame), as it changes
         self.title = None               # the TitleFrame, once it is seen
-        self.title_over = False         # no title screen can be found any more
+        self.title_over = False         # stop looking for the title during play
         self.first_press_judged = False
         self.lost_press_at = None       # when the first press began, if the title screen cannot have taken it
         self.lost_why = None
@@ -109,8 +109,7 @@ class Attempt:
         return presses(self.reader.lines, self.origin)
 
     def menu_presses(self):
-        """The first script's presses, which the title screen and the menus take: not a second script's, nor those the
-        harness adds as the run goes."""
+        """Button presses from the opening script, excluding the second script and later additions."""
         return first_script_presses(self.pressed(), self.run.then, self.script_line_count)
 
     def play(self):
@@ -246,7 +245,7 @@ class Run:
         self.auto_delay = args.script_delay == "auto"
         self.delay, self.delay_why = self.script_delay()
         self.then = then_plan(args, script, steps, self.delay) if args.then else None
-        # the script the run reads: port/play's own file, or a copy where its lines are moved or added to
+        # the script the run reads: the original file or a copy the harness can change
         self.run_script = self.path("gamepad-script.txt") if self.then or self.follow or script and (
             self.delay or args.script_hold or args.difficulty) else script
         self.wine = args.wine or "wine"
@@ -506,7 +505,7 @@ class Run:
 
     def go(self):
         """Prepare the run, play the game and return the report written to the run's folder.
-        Check whether the supplied game data and executable changed and remove the scratch folders."""
+        Compare the executable's size and time and the data's totals and latest file time. Remove scratch folders."""
         args = self.args
         self.make_folders()
         self.fill_folders()

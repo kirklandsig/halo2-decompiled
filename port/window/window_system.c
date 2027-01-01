@@ -3,13 +3,13 @@
    port_system_run takes messages on a dedicated thread. Without that thread,
    port_system_pump takes them through port_system_take_messages.
    Both paths dispatch messages to port_system_procedure.
-   window_system.h lists the other files. On Linux all of them are empty.
+   window_system.h lists the other files. The Linux window uses SDL instead.
 
    The thread. While a player holds the window by its title bar or a border, or
-   has its system menu open, the system keeps the window's messages in a loop of
-   its own until the button is up, and the thread that took them stands still
-   that long. So the window has a thread that does nothing but open it and take
-   its messages, and the game's thread goes on. That one draws each frame straight
+   has its system menu open, the system runs a message loop of its own.
+   The thread stays in that loop until the move, sizing or menu ends.
+   By default a separate thread opens the window and takes its messages,
+   and the game's thread goes on. That one draws each frame straight
    into the window, and what else it asks (a size, full screen, the title) goes to
    the window's thread as a message, which the system's loops hand on as well.
    With HALO2_PORT_WINDOW_THREAD=0 the game's thread opens the window and takes
@@ -49,16 +49,16 @@
 #define PORT_SYSTEM_MOUSE_USAGE 2
 #define PORT_SYSTEM_EACH_DISPLAY ((void *)(intptr_t)-4) /* aware of each display's density, the frame drawn for it */
 /* times, in milliseconds */
-#define PORT_SYSTEM_ASK_MS 1000u         /* the queue is asked at least this often */
+#define PORT_SYSTEM_ASK_MS 1000u         /* poll after this long even if the queue looks empty */
 #define PORT_SYSTEM_END_MS 4000u         /* the end of the session waits this long for the program's own */
 #define PORT_SYSTEM_TELL_MS 2000u        /* and before that this long at most for the other machines to be told */
-#define PORT_SYSTEM_TURN_MS 50u          /* the window's own thread looks after the window this often */
+#define PORT_SYSTEM_TURN_MS 50u          /* requested timer interval outside the system's own loops */
 #define PORT_SYSTEM_CALL_MS 2000u        /* another thread waits this long at most for that one's answer */
-#define PORT_SYSTEM_FRONT_MS 30000u      /* for this long after the opening, the program's text window in front is not the player's doing, */
-#define PORT_SYSTEM_FRONT_AGAIN_MS 250u  /* it is looked for this often, */
-#define PORT_SYSTEM_FRONT_TURNS 3        /* and put behind so many times */
+#define PORT_SYSTEM_FRONT_MS 30000u      /* look for the text window for up to this long after opening */
+#define PORT_SYSTEM_FRONT_AGAIN_MS 250u  /* minimum time between checks */
+#define PORT_SYSTEM_FRONT_TURNS 3        /* at most this many successful returns to the front */
 
-/* the program's own messages to the window's thread (from 0x8000 on they are the program's to give a meaning) */
+/* the program's own messages to the window's thread (0x8000 through 0xbfff are for applications) */
 enum
 {
 	PORT_SYSTEM_DO_GO = 0x8001, PORT_SYSTEM_DO_RESIZE, PORT_SYSTEM_DO_CAPTURE, PORT_SYSTEM_DO_FULL,
@@ -95,9 +95,8 @@ static struct
 /* ---- after the messages ---- */
 
 /* Ask Windows to keep the display on (1) or let it rest again (0).
-   It stays on while the window is open, because a gamepad's input does not
-   count as the user's. It may rest while the window is minimized. Otherwise
-   the PC of a player who left would never rest or lock itself.
+   Gamepad input alone can leave the display idle. Drop the request
+   while the window is minimized.
    Call on the window's thread: the state belongs to the thread that asks. */
 static void port_system_keep_display(int on)
 {
@@ -118,7 +117,7 @@ void port_system_player_is_here(void)
    so check the owner too. Leave other programs alone.
    On a busy PC the text window can appear late or more than once.
    If it takes focus from the game, the game loses keyboard input and
-   stops taking input from other gamepad ports until it regains focus.
+   asks the runtime to silence the PC's gamepads until it regains focus.
    Before the game first gets focus, gamepads still work. See
    port_window_pads_away in window_player.c.
    Take the front back at most three times in the first 30 seconds.
@@ -156,10 +155,11 @@ static void port_system_turn(void)
 
 /* ---- the messages ---- */
 
-/* Start the program's exit when Windows shuts down or the user logs off, once
-   the game has left a session with other machines. Skip the wait for a save that a
-   player's close can request. Windows may end the program as soon as we answer,
-   so give the exit functions time to run before returning.
+/* Start the program's exit when Windows shuts down or the user logs off.
+   With a dedicated window thread, allow up to PORT_SYSTEM_TELL_MS for
+   the game to leave a session. Skip the wait for a save.
+   Windows may end the program as soon as we answer, so give the exit
+   functions time to run before returning.
    Keep checking the queue to answer requests from other threads.
    The game's thread may itself be closing the window. */
 static void port_system_session_ends(void)
@@ -270,7 +270,8 @@ enum
 
 /* a message's kind for the events' parts (window.h): input (the keys'
    messages, the mouse's, the raw input), the window's own (its size,
-   place, focus, a repaint, the close, the display's change) or other */
+   place, focus, a repaint, the close, a system command or the display's
+   change) or other */
 static int port_system_kind(uint32_t message)
 {
 	if (message == PORT_SYSTEM_INPUT ||
@@ -477,6 +478,17 @@ static void port_system_resize(unsigned width, unsigned height)
 		port_system_resize_here(width, height);
 }
 
+/* Handle one queued message on the window thread and charge it to the same
+   counts whether it came from the normal wait or made room for the wake. */
+static void port_system_thread_message(struct port_system_message *message)
+{
+	double got = port_window_clock();
+	port_system_message_from(message->time);
+	port_system.dispatch(message);
+	port_window_on_thread_message(port_system_kind(message->message), port_window_clock() - got);
+	port_window_on_switch(); /* handle any pending full-screen switch even while the game is busy */
+}
+
 /* the program's own messages, on the window's thread; inside one of the
    system's loops too, which hand them on like any other */
 static intptr_t port_system_do(uint32_t message, uintptr_t wparam, intptr_t lparam)
@@ -486,6 +498,15 @@ static intptr_t port_system_do(uint32_t message, uintptr_t wparam, intptr_t lpar
 		return 0;
 	switch (message)
 	{
+	case PORT_SYSTEM_DO_GO:
+	{
+		/* A full queue cannot accept the wake message. The filtered wait still
+		   delivers sent requests, so handle one queued message to make room. */
+		struct port_system_message next;
+		if (port_system.peek(&next, NULL, 0, 0, PORT_SYSTEM_REMOVE))
+			port_system_thread_message(&next);
+		return 1;
+	}
 	case PORT_SYSTEM_DO_RESIZE:
 		port_system_resize_here((unsigned)wparam, (unsigned)lparam);
 		return 1;
@@ -507,11 +528,11 @@ static intptr_t port_system_do(uint32_t message, uintptr_t wparam, intptr_t lpar
 	}
 }
 
-/* The window's own thread: opens the window, tells the presenting thread
-   how that went, and takes the window's messages for as long as the
-   program lives (the program's end ends it, as it does the game's). Until
-   the first frame's events it takes only what others ask of it. Meanwhile
-   window_player.c reads the map and tries to connect the gamepad. */
+/* The window's own thread opens the window and tells the presenting
+   thread how that went. On success it waits for the first pump to post
+   PORT_SYSTEM_DO_GO before taking ordinary queued messages. It can handle
+   sent requests meanwhile. window_player.c reads the map and tries to
+   connect the gamepad before that first pump. */
 static void *port_system_run(void *unused)
 {
 	struct port_system_message message;
@@ -533,14 +554,9 @@ static void *port_system_run(void *unused)
 	port_system.set_timer(port_system_window, 1, PORT_SYSTEM_TURN_MS, NULL);
 	for (;;)
 	{
-		double got;
 		if (port_system.wait_message(&message, NULL, 0, 0) <= 0)
 			continue; /* no one asks this thread to end */
-		got = port_window_clock();
-		port_system_message_from(message.time);
-		port_system.dispatch(&message);
-		port_window_on_thread_message(port_system_kind(message.message), port_window_clock() - got);
-		port_window_on_switch(); /* handle any pending full-screen switch even while the game is busy */
+		port_system_thread_message(&message);
 	}
 	return NULL;
 }
@@ -597,18 +613,22 @@ static void port_system_pump(void)
 		port_system_take_messages();
 		return;
 	}
-	if (!port_system_thread.going)
+	if (port_system_thread.going)
+		return;
+	if (!port_system.post(port_system_window, PORT_SYSTEM_DO_GO, 0, 0))
 	{
-		port_system_thread.going = 1;
-		port_system.post(port_system_window, PORT_SYSTEM_DO_GO, 0, 0);
+		if (!port_system_call(PORT_SYSTEM_DO_GO, 0, 0) ||
+			!port_system.post(port_system_window, PORT_SYSTEM_DO_GO, 0, 0))
+			return;
 	}
+	port_system_thread.going = 1;
 }
 
 /* Return 1 if the caller should check the message queue.
    Return 0 if the window's own thread handles messages elsewhere.
    Otherwise check while a frame press or pointer hold is pending and
-   at least once a second. Checking the queue tells Windows the program
-   still answers and gives us a chance to check the pointer's hold.
+   on the first test after a second without a poll. Checking the queue
+   tells Windows the program still answers and lets us check the pointer's hold.
    Between checks, the high half of the queue status tells us which
    kinds of messages are waiting without a call to Wine's server.
    See docs/scripts_and_counts.md, "Where the events' time goes". */

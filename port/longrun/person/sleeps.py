@@ -8,7 +8,7 @@ MAX_GAME_SECONDS_DURING_SLEEP = 8
 
 class Sleeps:
     def sleeps(self, kept):
-        """Simulate PC sleep in the menus, in a loading screen, in a level and in a split screen game."""
+        """Simulate PC sleep in the menus, during a campaign start, in a level and in a split screen game."""
         yield from self.begin(kept)
         yield from self.wait(3)
         yield from self.sleep("main menu")
@@ -43,7 +43,7 @@ class Sleeps:
         self.run.told.append(words)
 
     def sleep(self, place, stands=False, loading=False):
-        """Compare ticks before sleep, on waking and eight seconds later.
+        """Check ticks across sleep and record them again eight seconds after waking.
         STANDS expects a paused level. LOADING skips the checks on the game's pace and state after waking."""
         state = self.game.state
         heard = self.game.sounds()[0]

@@ -132,7 +132,7 @@ static int port_map_parse_output(const char *key, size_t key_length, struct port
 
 /* Fills in what BIND reads, from a field's VALUE: bN a button, aN an axis
    (+aN and -aN a half of it, aN~ reversed), hN.M a hat's directions. Returns 1,
-   or 0 when the device has no such part or SDL would not read the value. */
+   or 0 when the device has no such part or the value fails the checks below. */
 static int port_map_parse_input(const char *value, size_t value_length,
 	const struct port_evdev_description *description, struct port_evdev_bind *bind)
 {
@@ -185,8 +185,8 @@ static int port_map_parse_input(const char *value, size_t value_length,
 }
 
 /* Binds a line's controls to the device's codes. Writes the bindings to BINDS
-   and returns how many there are. A control that the device lacks, or that SDL
-   would not read, is left out. */
+   and returns how many it kept, up to PORT_MAP_BINDS_MAX. Skip fields the
+   parser cannot read and controls the device lacks. */
 static int port_map_binds(const char *line, const struct port_evdev_description *description, struct port_evdev_bind *binds)
 {
 	const char *end = line + strlen(line), *field;

@@ -1,7 +1,7 @@
 /* port/runtime/windows/settings_key_lists.c turns the player's lists of keys into rows and edits them.
 
    Start at read_all. The game's own reader in port/window/window_map.c fills maps with the keys in use and
-   bases with the keys before the two lists in settings.txt apply. port_key_of_row finds a row's keys in maps.
+   bases with the keys before either list or inheritance from play. port_key_of_row finds a row's keys in maps.
    port_key_give, port_key_take and port_key_row_reset edit a copy. write_list turns that copy back into text. */
 
 #ifdef _WIN32
@@ -151,8 +151,8 @@ const char *port_key_list(enum port_key_list list)
 	return texts[list] ? texts[list] : "";
 }
 
-/* Read the maps with both lists and the base maps without either. Read each list in isolation to count
-   only the notes it adds to those from the player's separate file of keys. */
+/* Read the base maps without either list or menu inheritance. Check each nonempty list for notes
+   beyond those from the player's separate file of keys, then read both lists together. */
 static void read_all(void)
 {
 	const char *play = port_key_list(PORT_KEYS_PLAY), *menu = port_key_list(PORT_KEYS_MENU);
@@ -313,8 +313,8 @@ static void read_list(enum port_key_list list, const char *text, struct port_win
 	*map = read[list];
 }
 
-/* Find a short list that the game reads as MAP. Start with the rows that differ from the base map,
-   add any rows that need to keep a shared key, then drop each row the reader can reconstruct. */
+/* Find a short list that the game reads as MAP. Try an empty list, then rows that differ from the base.
+   Add any rows that need to keep a shared key, then drop each row the reader can reconstruct. */
 static void write_list(enum port_key_list list, const struct port_window_map *map)
 {
 	char named[PORT_WINDOW_ELEMENTS], text[LIST_ROOM];

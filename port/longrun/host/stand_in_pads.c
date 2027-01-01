@@ -8,8 +8,8 @@
 
    pads.py makes the terminals, links them into the folder the backend searches (HALO2_PORT_INPUT_DIR) and writes the
    events. A file there called "who-N" holds the address of the pad on terminal N, so that a pad put back is known, and
-   when the terminal was made. The host gives a terminal's number again once it is closed, to another program's pad or to
-   somebody's text window: a terminal made at another time is not ours, and no question of it is answered, so the
+   its last status change time. The host can give a terminal's number to another program's pad or to somebody's text
+   window. A terminal with a different change time is not ours, and no question of it is answered, so the
    backend leaves it alone. (Two readers of one terminal would each get a part of what is written.) */
 
 #define _GNU_SOURCE
@@ -33,7 +33,7 @@ static int terminal(int fd, struct stat *status)
 }
 
 /* reads the address of the pad on a terminal from its file, into line; 0 when there is no file, or when it was written
-   for a terminal made at another time */
+   for a terminal with a different change time */
 static int read_address(const struct stat *status, char *line, int size)
 {
 	char path[1024];

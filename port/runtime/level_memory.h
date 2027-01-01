@@ -108,8 +108,8 @@ struct s_level_memory
 	}
 };
 
-/* Returns the size of the second block of a level's data, or 0 if the game reads none. The game rounds the size up to
-   whole sectors. A size in the last sector below 4 GB wraps around to 0 there, so nothing is read. */
+/* Returns the second block's original size unless rounding the read up to whole sectors gives zero.
+   Sizes above 0xfffffe00 wrap to zero when rounded up to a 512-byte boundary. */
 static inline dword second_block_size(s_cache_header const *header)
 {
 	dword size = header->trailing_tag_size;

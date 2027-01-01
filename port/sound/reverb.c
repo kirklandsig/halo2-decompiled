@@ -139,8 +139,8 @@ void sound_room_set(struct sound_image *image, DWORD effect)
         memset(r->scatter, 0, sizeof(r->scatter));
     r->diffusion = diffusion;
     double reference = p->flHFReference > 0 ? bound(p->flHFReference, 30, 20000) : 5000;
-    /* The room input has its own 48 kHz filter, shared by the early
-       reflections and the late echo. It averages two successive inputs. */
+    /* The optional 48 kHz filter for the room's highs feeds both the early
+       reflections and the late echo. It uses two inputs and the previous output. */
     double ratio = fmax(sound_level(p->lRoomHF), .001);
     r->filter_input = ratio < .9999;
     r->input_step = 7. / 8;
@@ -393,9 +393,9 @@ static void room_block(struct sound_reverb *r, const struct sound_pair *in, stru
     r->frame += frames;
 }
 
-/* Whether a block of the room can be left out: the room has written only zeros
-   for as long as its longest line, its filters hold nothing and nothing comes
-   in. It would give zeros and leave its lines as they are. */
+/* Skip a block when the room has written only zeros for as long as its
+   longest line, its filters are empty and line_value gives zero for
+   every new mono sample. */
 static int room_still(const struct sound_reverb *r, const struct sound_pair *in, unsigned frames)
 {
     if (r->quiet < pre_size)

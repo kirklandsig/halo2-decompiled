@@ -49,7 +49,7 @@ static struct { int kind; int bytes; float over[4]; } const test_kinds[] = {
 	{ PORT_TEXEL_DXT3, 0, { 255, 255, 255, 255 } }, { PORT_TEXEL_DXT5, 0, { 255, 255, 255, 255 } } };
 #define TEST_KINDS (sizeof(test_kinds) / sizeof(test_kinds[0]))
 
-/* Set up a WIDTH by HEIGHT texture sampler of kind WHICH. A smaller mip level
+/* Set up a WIDTH by HEIGHT texture sampler of kind WHICH. A second mip level
    follows the first unless the texture is stored in rows. */
 static void test_sampler(struct port_sampler *s, unsigned which, int swizzled, DWORD width, DWORD height)
 {
@@ -123,7 +123,7 @@ static int test_guard_broken(BYTE const *past)
 
 /* Checks that dividing each output byte by its channel's divisor gives
    the exact float from port_sampler_decode. Returns true if conversion
-   fails, a float differs in any bit, or the bytes past the output change. */
+   fails, a float differs in any bit, or any of 16 guard bytes changes. */
 static int test_bytes_wrong(struct port_sampler const *s, unsigned which, DWORD level, DWORD face, size_t texels)
 {
 	int wrong;
@@ -139,7 +139,7 @@ static int test_bytes_wrong(struct port_sampler const *s, unsigned which, DWORD 
 	return wrong | test_guard_broken(test_out + 4 * texels);
 }
 
-/* Returns true if a group of four texels is wrong or the bytes past the output change.
+/* Returns true if a group of four texels is wrong or any of 16 guard bytes changes.
    Each group contains the texel, its right neighbor, the one below it and the
    one diagonally below and to the right. Both coordinates wrap at the edges. */
 static int test_fours_wrong(DWORD width, DWORD height)

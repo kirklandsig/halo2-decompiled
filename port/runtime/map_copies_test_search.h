@@ -241,8 +241,8 @@ static void reset()
 		"unchanged copies lost");
 }
 
-/* One turn through the next disk operation. The check of the count
-   belongs to the next turn, so a stop can still come between the two. */
+/* Stop after a transfer or flush step, or at idle. A piece can include
+   both a read and a write. A stop can come before the count is checked. */
 static void advance()
 {
 	for (int i = 0; i < 24; i++)
@@ -261,8 +261,8 @@ static void advance()
 	check(false, "worker stuck");
 }
 
-/* Run the loading loop without its movie or screen. A worker operation
-   returns with done set. A signal for another task cannot finish this one. */
+/* Run the loading loop without its movie or screen. A delayed piece
+   clears done. A signal for another task cannot finish this one. */
 #define GAME_BUILD 1
 #define PORT_ONLY(code) code
 #define PORT_OR_CONSOLE(port, console) port
@@ -315,9 +315,9 @@ static void load(int id)
 }
 
 /* A, B and C are campaign maps. X and Y are namesakes in two packs. M is the menu.
-   Lowercase requests run ahead, uppercase ones block. A dot advances
-   through one operation. R, W and D fail its read, write or disk flush.
-   A dash stops work and | quits and restarts. The error search also
+   Lowercase requests run ahead, uppercase ones block. A dot calls advance.
+   R, W and D fail a read, write or disk flush if that turn reaches one.
+   A dash stops an active copy and | quits and restarts. The error search also
    tries source changes at restart and failures during required loads. */
 static void step(char action)
 {
@@ -431,7 +431,7 @@ static const std::map<std::string, std::string> left = {
 	{"old campaign map", "change A body / restart"}, // Reading all copies and sources can cost 3 GB per start.
 	{"old pack map", "change X body / restart"}, // An exchanged pack map would have to match even the checksum.
 	{"last byte differs", "change last byte of long X / restart"}, // Startup stops at the header even on a long map.
-	{"removed pack", "remove X / restart"}, // X is off the list and Y can take its slot.
+	{"removed pack", "remove X / restart"}, // X's file is gone and Y can take its slot.
 	{"copy read failed", "replace X and miss copy header / restart"}, // This needs a replacement and a read error together.
 	{"source read failed", "replace X and miss source header / restart"}, // The same coincidence can affect the source.
 	{"held slot", "replace X / hold slot / restart / release / load X"}, // The game does not check again after release.
@@ -541,7 +541,6 @@ static void starts(const std::string &prefix)
 	for (auto &test : cases)
 	{
 		play(prefix);
-		/* A request for Y may already have cleared X's header. */
 		if (test.fail_read && cache_file_find(names[test.id]) == NONE)
 			continue;
 		extra = {test.change, "restart"};
@@ -567,7 +566,7 @@ static void starts(const std::string &prefix)
 		if (test.what == shorten)
 			check(disk_size(3) <= (long)sizeof(s_cache_header), "short copy still occupies space");
 		inspect(kept ? id : NONE, &previous);
-		/* A removed pack is no longer offered. Its namesake needs the same slot. */
+		/* After removing X's file, load its namesake into the same slot. */
 		int wanted = test.what == remove_file ? 4 : id;
 		extra.push_back(std::string("load ") + "ABCXYM"[wanted]);
 		load(wanted);

@@ -9,13 +9,13 @@ or a wait told in its "waits":
   ("wait", condition...)            stand, or go to the enemies that are left, until one of the conditions holds
   ("hold", condition...)            hold position on a moving ship or carrier
                                     On a car with a middle line, step back toward it if more than 0.5 away.
-  ("use", target, condition...)     go to a control and hold the action button until a condition holds
+  ("use", target, condition...)     at the control, press the action button for 30 ticks at a time
                                     Give (x, y, z) with a floating-point x for a fixed position.
                                     An integer first item makes the target a list of script object numbers.
                                     The driver uses the nearest control at its current position.
                                     An optional (x, y) before the conditions gives the offset from the
                                     control's center to the side from which to use it.
-  ("stand", (x, y, z), condition...)  go there and wait there, or go to the enemies near it
+  ("stand", (x, y, z), condition...)  go there and wait there, or pursue enemies within 25 of the unit
   ("keep", (x, y, z), condition...)   the same without going to anybody: for a place that is safer than any other near
   ("aboard", (n, r), condition...)  keep r from the middle of the object n, which moves, away from the enemies
   ("fall", (x, y, z), condition...)   approach the target, then walk straight toward it even over an edge
@@ -26,7 +26,7 @@ or a wait told in its "waits":
   ("spring", (x, y, z), (x, y, z), (x, y, z), condition...)  the same with a run-up from the second place, off the
                                     edge at the third
   ("board", (n, ...), condition...)   board a vehicle whose crew belongs to one of the listed enemy squads
-  ("take", (n, ...), condition...)    take the last parked vehicle the driver can read in this list of script objects
+  ("take", (n, ...), condition...)    approach the last readable vehicle in the list and accept an offered seat 0
   ("fly", ((x, y, z), ...), condition...)  in it along these places, and to and fro at their end
   ("land", ((x, y, z), ...), condition...)  along these, down at the last one and out of it
 
@@ -52,13 +52,13 @@ has changed by less than 0.02 between successive samples for at least 10 ticks (
   ("afoot",)     the unit is out of the vehicle and more than 30 ticks have passed since the step began
   ("dropped",)   the same test as "afoot", but the wait starts again at its first step
 
-"carried": from where to where a column carries whoever stands in it, by structure. "at once": volumes that count as
-soon as the unit is in them. "middle": the line a car goes along, by the goal that is a stand on it: which of x and y
+"carried": from where to where a column carries whoever stands in it, by structure. "at once": volume goals with
+no dwell outside a scene. "middle": the line a car goes along, by the goal that is a stand on it: which of x and y
 stays, and at what; a fight steps only back toward it. "machines": by structure, the script objects that are floors too
 though the structure's own do not have them. The planner uses fixed positions even for moving machines.
 A number alone is one where it was placed, (number, (x, y, z)) one that far from there.
 Each entry in "switches" gives the trigger volume, the structure the unit leaves and the structure it enters.
-"both" lists the volumes where a script waits for every player to be inside.
+"both" lists the goals for volumes where a script waits for every player to be inside.
 "cover": by goal, places out of sight for a unit with a low shield, each with the way there and the area it starts in, as
 the third level's COVER.
 "near" lists the trigger volumes that bound the planner's grid for each structure.
@@ -225,7 +225,7 @@ LEVELS = {
                    8014, 8017, "car11", "land11", 8015, "over11"),
          "waits": {
             # (guns far off fire at whoever stands in volume 42. After the unit enters volume 45, the script keeps asking
-            # for a checkpoint. The game makes none while a shot is in the air anywhere (checkpoint_can_save). So the
+            # for a checkpoint. Any projectile blocks the ordinary safety check (checkpoint_can_save). So the
             # unit goes back into cover and waits there, for 3,600 ticks at most: it can take 2,100)
             "back11": (("fall", (287.96, -36.15, -197.47, 14.0), ("near", (287.96, -36.15, -197.47), 1.0),
                         ("ticks", 900)),),
@@ -243,7 +243,7 @@ LEVELS = {
     },
     143: {
           "name": "twelfth", "thousand": 9000, "friends": (2,),
-          # (two columns that carry upwards, from each of the round room's floors to the next)
+          # (two columns up through the round room's floors in structure 2 and one ascent in structure 5)
           "carried": {2: (((-185.1, -142.6, -88.85), (-184.2, -141.6, -85.85)),
                           ((-186.0, -144.1, -85.85), (-185.2, -143.2, -82.85))),
                       5: (((350.5, -172.0, -9.4), (350.5, -170.5, -7.0)),)},

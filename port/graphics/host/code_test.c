@@ -9,9 +9,9 @@
    a new one cannot be written. With the setting at 0 nothing is read,
    written or deleted.
 
-   The folder: the driver is told of it only where the port's own folder is
-   there and the player has set nothing about the driver's store; and threads
-   that read the environment meanwhile miss nothing.
+   The folder: the driver is told of it only under an absolute path
+   with a usable cache folder and none of the six Mesa settings below.
+   Readers check that CODE_TEST_FOLDER stays nonempty and CODE_TEST_NOWHERE absent.
 
    Start at main. It sets up the paths and runs file_checks followed by
    folder_checks. Each file check uses what the previous one leaves behind.
@@ -35,7 +35,8 @@
 #include "host_test.h"
 
 /* the port's own folder, the kept file, the file that a new one is written to before it takes the kept
-   file's place, and the driver's folder; then the reads and child processes so far, for the last line */
+   file's place, and the driver's folder. The reads and child processes are counted for the line
+   before test_done. */
 static char root[600], path[700], beside[720], folder[700];
 static unsigned long tries;
 
@@ -167,7 +168,7 @@ static void test_cache_limits(void)
 	free(large);
 }
 
-/* A full disk or a directory in the temporary file's place must leave the old file intact. */
+/* A size limit or a directory at the temporary path must leave the old file intact. */
 static void test_failed_writes(void)
 {
 	static unsigned char newer[1000];
@@ -176,8 +177,8 @@ static void test_failed_writes(void)
 	int wrong = 0;
 	port_code_write(&card, small, sizeof(small));
 	bytes_of(newer, sizeof(newer), &card, 11);
-	/* Let the system take the first half and refuse the rest, even when
-	   the actual write happens only as the stream is flushed. */
+	/* Limit the whole file, header included, to half the payload size,
+	   even when the actual write happens only as the stream is flushed. */
 	handler = signal(SIGXFSZ, SIG_IGN);
 	if (getrlimit(RLIMIT_FSIZE, &before) == 0)
 	{
@@ -196,7 +197,6 @@ static void test_failed_writes(void)
 	test_check("the next save reuses the interrupted file",
 		file && fwrite(newer, sizeof(newer), 1, file) == 1 && !fclose(file) &&
 		port_code_write(&card, small, sizeof(small)) && reads(&card, small, sizeof(small)) && size_of(beside) < 0);
-	/* the new file's place is taken by a folder */
 	mkdir(beside, 0700);
 	test_check("the old one stays when a new one cannot be written", !port_code_write(&card, NULL, 0) &&
 		!port_code_write(&card, newer, sizeof(newer)) && reads(&card, small, sizeof(small)));
@@ -262,10 +262,10 @@ static void *reader(void *missed)
 /* Checks whether the driver gets the expected cache folder and size limit.
    The child sets name to value first if name is not NULL. It starts THREADS readers of
    the environment, at most four, that run meanwhile. It calls port_code_folder
-   twice in either case. Each case needs its own process because the port chooses
-   the folder once per run.
+   twice in either case. Each case needs its own process because the port
+   checks the folder only on the first enabled call.
    Returns 1 if the settings match and CODE_TEST_FOLDER remains present, or 0 otherwise.
-   Returns 2 if a reader reports an unexpected environment value and -1 if the child
+   Returns 2 if a reader fails or reports an unexpected environment value and -1 if the child
    ends abnormally. */
 static int told(char const *name, char const *value, int threads)
 {
@@ -279,7 +279,8 @@ static int told(char const *name, char const *value, int threads)
 		if (name)
 			setenv(name, value, 1);
 		for (i = 0; i < threads; i++)
-			pthread_create(&thread[i], NULL, reader, &missed);
+			if (pthread_create(&thread[i], NULL, reader, &missed))
+				_exit(2);
 		if (threads)
 			usleep(20000);
 		port_code_folder();
@@ -288,15 +289,17 @@ static int told(char const *name, char const *value, int threads)
 			usleep(20000);
 		__atomic_store_n(&readers_end, 1, __ATOMIC_RELEASE);
 		for (i = 0; i < threads; i++)
-			pthread_join(thread[i], NULL);
+			if (pthread_join(thread[i], NULL))
+				_exit(2);
 		got = getenv("MESA_SHADER_CACHE_DIR");
 		most = getenv("MESA_SHADER_CACHE_MAX_SIZE");
 		answer = got && !strcmp(got, folder) && most && !strcmp(most, PORT_CODE_FOLDER_MOST) &&
 			getenv("CODE_TEST_FOLDER");
 		_exit(missed ? 2 : answer);
 	}
-	waitpid(child, &status, 0);
 	tries++;
+	if (child < 0 || waitpid(child, &status, 0) != child)
+		return -1;
 	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 
@@ -347,7 +350,7 @@ int main(void)
 	mkdir(root, 0700);
 	setenv("HALO2_PORT_ROOT", root, 1);
 	snprintf(path, sizeof(path), "%s/" PORT_CODE_FILE, root);
-	snprintf(beside, sizeof(beside), "%s.new", path);
+	port_cache_path(beside, sizeof(beside), path);
 	snprintf(folder, sizeof(folder), "%s/" PORT_CODE_FOLDER, root);
 	remove(path);
 	rmdir(folder);

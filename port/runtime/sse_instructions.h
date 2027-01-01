@@ -11,7 +11,7 @@ struct port_sse_instruction
 	uint32_t address;      /* the memory operand */
 	unsigned int length;   /* the instruction's bytes */
 	unsigned int xmm;      /* the XMM register, 0 to 7 */
-	int store;             /* 1: register to memory; 0: memory to register */
+	int store;             /* 1 writes memory, 0 reads it for a load or computation */
 	unsigned int packed;   /* 0: a move; else the PORT_SSE_KEY of one that computes */
 	unsigned int number;   /* the immediate byte following the operand, if present */
 	const char *name;      /* the instruction, for the report */
@@ -54,7 +54,7 @@ struct port_sse_instruction
 	EACH(0, 0xc2, "cmpps") EACH(0x66, 0xc2, "cmppd") EACH(0, 0xc6, "shufps") EACH(0x66, 0xc6, "shufpd") \
 	EACH(0x66, 0x70, "pshufd") EACH(0xf3, 0x70, "pshufhw") EACH(0xf2, 0x70, "pshuflw")
 
-/* two registers' bytes through an instruction written in the text: TO op= FROM */
+/* Run the instruction in text with FROM in xmm1 and the destination TO in xmm0. */
 #define PORT_SSE_RUN(text, to, from) \
 	__asm__ __volatile__("movups (%0), %%xmm0\n\tmovups (%1), %%xmm1\n\t" text " %%xmm1, %%xmm0\n\tmovups %%xmm0, (%0)" \
 		: : "r"(to), "r"(from) : "xmm0", "xmm1", "memory")

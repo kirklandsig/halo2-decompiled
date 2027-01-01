@@ -1,12 +1,12 @@
 /* port/graphics/graphics_wide_passes.h: what a pass over the screen keeps from one group of eight pixels to the next.
    Start with port_wide_even below and PORT_W(even_begin) in graphics_pixel_lanes_passes.h.
-   When every stage steps one texel per pixel on a grid of 1/256 (PORT_W(even_on_grid)), the stages
-   share a list of texels. Otherwise each stage keeps two texture rows filtered along the row.
+   When the flat stages step one texel per pixel on a grid of 1/256 (PORT_W(even_on_grid)), they
+   can share a list of texels. Scaled passes cache two horizontally filtered rows per such stage.
    Both forms of eight pixels in graphics_wide.c use these records, one vector or two halves. */
 
 #include "graphics_settings.h"
 
-#define PORT_EVEN_TEXELS 16      /* texels a pass's stages read at a pixel, four a stage */
+#define PORT_EVEN_TEXELS 16      /* at most four texels per stage at a pixel, shared where possible */
 #define PORT_EVEN_FAR 4096.0f    /* maximum scale and limit on positions for the grid test */
 #define PORT_EVEN_COLUMNS 640    /* the most columns, from a multiple of eight on, of a pass that goes by rows */
 static int port_pixel_even_value = -1;
@@ -62,7 +62,7 @@ static struct __attribute__((aligned(64))) port_wide_even
    (PORT_W(even_stage_of)). A unit is a group of eight columns. The
    first one starts at a multiple of eight. */
 #define PORT_EVEN_UNITS (PORT_EVEN_COLUMNS / 8 + 1)
-enum { PORT_EVEN_LIT = 1, PORT_EVEN_DARK };    /* eight columns worked out: some texel counts, or all leave a pixel as it is */
+enum { PORT_EVEN_LIT = 1, PORT_EVEN_DARK };    /* eight columns filtered, DARK if the mask proves they change nothing */
 struct port_even_rows
 {
 	struct port_even_stage

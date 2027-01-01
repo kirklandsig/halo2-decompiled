@@ -15,7 +15,7 @@
    the test has a copy of each and exchanges them at every Swap.
 
    For each presented frame it prints "frame <number> <width> <height> <checksum>", the checksum of its
-   copy, against which test.py holds the frame file the run wrote. */
+   copy, which frame_tests.py can compare with a saved picture of that frame. */
 
 #include "test_scenes.h"
 #include "graphics_core.h"   /* the two views of video memory */
@@ -372,7 +372,7 @@ static void third_frame(void)
 	TEST_CHECK("frame", "the third frame, byte for byte", shown_holds_expected());
 }
 
-/* frame 4: every byte value in every channel, at the host's floating-point precision and at the game's */
+/* frame 4: every byte value in every channel, before and after requesting 53-bit x87 precision */
 static void fourth_frame(void)
 {
 	clear_whole_picture();
@@ -407,7 +407,7 @@ static void fifth_frame(void)
 	TEST_CHECK("depth", "both parts; a viewport past the edges stops at them, one outside or empty clears nothing",
 		depth_holds_expected());
 	/* Both rows cover every stencil byte. Depth runs from 0 to 1 in steps
-	   of 1/255 at host precision, then from 1 down in steps of 1/300 at game precision. */
+	   of 1/255, then from 1 down in steps of 1/300 after requesting 53-bit x87 precision. */
 	for (DWORD i = 0; i < 256; i++)
 		clear_depth(i * 2, 300, 2, 8, CLEAR_DEPTH | CLEAR_STENCIL, (float)i / 255.0f, i);
 	TEST_CHECK("depth", "256 clears: every stencil byte and 256 depths come back as the nearest 24-bit step",

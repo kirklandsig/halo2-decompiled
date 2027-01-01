@@ -68,5 +68,5 @@ def put_back(*classes):
             for name in [n for n in vars(owner) if n not in names]:
                 delattr(owner, name)
             for name, value in names.items():
-                if vars(owner).get(name) is not value:
+                if name not in vars(owner) or vars(owner)[name] is not value:
                     setattr(owner, name, value)

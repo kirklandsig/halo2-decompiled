@@ -70,8 +70,8 @@ DWORD WINAPI port_GetTickCount(void)
 	return (DWORD)((port_monotonic_ns() - port_tick_base) / 1000000u);
 }
 
-/* the counter: the host's monotonic clock in nanoseconds (the port's
-   choice of rate, given by the frequency) */
+/* the counter: the port's monotonic clock in nanoseconds, with time
+   spent paused left out in the app */
 #define PORT_COUNTER_FREQUENCY 1000000000LL
 
 int __stdcall port_QueryPerformanceCounter(long long *count)
@@ -170,8 +170,9 @@ void __stdcall port_OutputDebugStringA(char const *text)
 
 /* SwitchToThread: one turn of a loop in which the game waits. port_wait_turn
    yields the processor and measures the game thread's waits once counting
-   starts (game_waits.h). While a disk is away, port_away_turn rests a little
-   and lets the presenting thread answer window events when due (lost_files.h). */
+   starts (game_waits.h). While a disk is away, port_away_turn lets the
+   presenting thread answer window events when due, then rests a little
+   (lost_files.h). */
 
 PORT_EXPORT(SwitchToThread, "_SwitchToThread@0");
 void WINAPI port_SwitchToThread(void)
@@ -243,9 +244,9 @@ static void port_thread_release(struct port_thread *thread)
 static void *port_thread_start(void *argument)
 {
 	struct port_thread *thread = (struct port_thread *)argument;
-	/* an alternate signal stack, so a stack overflow on the game's thread
-	   is reported (host_faults.h; nothing to do on Windows, where the host
-	   layer's thread start keeps the start-up's room) */
+	/* Ask for an alternate signal stack to report a stack overflow on this
+	   worker (host_faults.h). On Windows the host layer calls the startup's
+	   stack routine if present. */
 	port_host_fault_stack();
 #ifdef PORT_APP
 	PORT_APP_WORD(thread->parameter);
@@ -334,7 +335,6 @@ void WINAPI port_SetThreadPriority(HANDLE handle, int priority)
 
 /* ---- mutexes ---- */
 
-/* Destroy the mutex and free its memory. */
 static void port_mutex_close(void *object)
 {
 	pthread_mutex_destroy((pthread_mutex_t *)object);
@@ -535,10 +535,11 @@ static void port_wait_thread(struct port_thread *thread, const struct timespec *
 }
 
 /* waits for a mutex (taking it), a semaphore (taking one count) or a
-   thread (until it ends); the game always passes INFINITE and reads no
-   result, but a finite wait gives up at its deadline. The object is held
-   for the wait, so a close by another thread meanwhile leaves the wait as
-   it is (the console's kernel keeps a waited-on object too) */
+   thread (until its routine returns). The game always passes INFINITE
+   and reads no result. A finite wait uses a deadline for the mutex or
+   condition variable. The object is held for the wait, so a close by
+   another thread meanwhile leaves the wait as it is
+   (the console's kernel keeps a waited-on object too) */
 PORT_EXPORT(WaitForSingleObject, "_WaitForSingleObject@8");
 void WINAPI port_WaitForSingleObject(HANDLE handle, DWORD milliseconds)
 {

@@ -14,7 +14,7 @@ OUT_AGAIN = 60              # ticks from one press to get out to the next
 
 def reverse_if_stalled(flight, tick, ticks, moved, ahead):
     """Count slow ticks under forward thrust and return True when the aircraft starts reversing."""
-    # The first sample that puts the stick forward again still measures motion in reverse.
+    # The interval that ends when the stick goes forward again can include time in reverse.
     forward = ahead > 0 and tick - ticks >= flight["back"]
     flight["slow"] = flight["slow"] + ticks if forward and moved < MIN_FLIGHT_SPEED * ticks else 0
     if flight["slow"] >= STANDS_FOR:
@@ -25,9 +25,9 @@ def reverse_if_stalled(flight, tick, ticks, moved, ahead):
 
 class Flying:
     """A flight's state: "line" its places, "i" the one it goes to, "tick" and "last" when and where it was last seen,
-    "slow" how long it has stood, "back" the tick until which it goes backward, "out" the tick of the last press to get
-    out. In the seventh level "sag" is how far under the line it aims, "stood" the tick of its last stall, and "away"
-    the tick until which it heads for an earlier place."""
+    "slow" the slow ticks counted toward a reversal, "back" the tick until which it goes backward, "out" the tick of
+    the last press to get out. In the seventh level "sag" is the signed distance to aim below the line, "stood" the
+    tick of its last stall, and "away" the tick until which it heads for an earlier place."""
 
     # ---- for every flight
 
@@ -48,7 +48,7 @@ class Flying:
 
     @staticmethod
     def is_past(line, i, pos):
-        """Whether pos lies past the line's place i, seen from the one before it."""
+        """Whether pos projects to or past the line's place i, seen from the one before it."""
         a, b = line[i - 1], line[i]
         return sum((p - q) * (e - q) for p, q, e in zip(pos, a, b)) >= math.dist(a, b) ** 2
 
@@ -73,8 +73,8 @@ class Flying:
             self.press_seat_action()
 
     def steer(self, tick, pos, r, to, speed, ticks, moved):
-        """Turn toward the next point and push forward once it is in view. Return True on the sample
-        that starts a reversal after a stall."""
+        """Turn toward the next point and allow forward thrust within 70 degrees of its bearing.
+        Return True on the sample that starts a reversal after a stall."""
         yaw, pitch = self.s.get("view") or self.view(self.s["facing"])
         side = half_turn(bearing(pos, to) - yaw)
         up = math.degrees(math.atan2(to[2] - pos[2], max(flat(to, pos), 0.5))) - pitch
@@ -94,8 +94,8 @@ class Flying:
     # ---- the sixth and the seventh level's
 
     def peeked(self):
-        """Whether the unit has been in the sixth level's volume 80 since the save it goes on from, which begins the
-        waits before global 27."""
+        """Whether the sixth level's flight has reached the x and y limits used to estimate entry into volume 80
+        by the current tick. The driver uses this to wait for global 27."""
         return 0 <= (self.s.get("newest_tick") or 0) - self.s.get("peek6", 1 << 30)
 
     def fly(self, seconds, tick, pos):

@@ -1,5 +1,5 @@
 /* How many views' drawing rules to use for one player. Read the setting once
-   on the render thread. The game chooses all the limits and passes itself.
+   at the first single view. The game chooses all the limits and passes itself.
    With "three" or "four", even a single view uses the split-screen rules.
    HALO2_PORT_SPLIT_SCREEN_DETAIL=1 then restores full material detail
    while keeping the simpler models and the same drawing passes. */

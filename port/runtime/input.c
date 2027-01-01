@@ -3,8 +3,8 @@
    states and reads the requested motor speeds through port_gamepad_*
    (host_input.h). The game uses its usual device calls.
 
-   Start with XInitDevices. It starts the host's gamepad backend or
-   replays a script (gamepad_script.c, HALO2_PORT_GAMEPAD_SCRIPT).
+   Start with XInitDevices. With HALO2_PORT_GAMEPAD_SCRIPT set it tries
+   the script (gamepad_script.c). Otherwise it starts the host backend.
    A seat is a port number as the game knows it. port_input_take_seat
    can swap two backend ports so the first player to press Start or A
    gets the first seat. XInputGetState reads the device in a seat and
@@ -12,19 +12,19 @@
    decides which presses reach each read.
 
    What the callers rely on (input_gamepads.cpp):
-   - XGetDeviceChanges returns nonzero when gamepads came or went since the
-     last call, with one bit per port in the insertion and removal masks
-     (input_update_device_changes); for memory units only the result is
-     used (the game keeps no memory units on the port: always none).
+   - XGetDeviceChanges returns nonzero for changes to the game's ports,
+     with one bit per port in the insertion and removal masks
+     (input_update_device_changes). For memory units only the result is
+     used. The port reports no changes. The game counts its built-in drive.
    - XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL) returns a
-     handle or NULL; XInputGetCapabilities returns ERROR_SUCCESS with
+     handle or NULL. On ERROR_SUCCESS XInputGetCapabilities gives the game
      SubType XINPUT_DEVSUBTYPE_GC_GAMEPAD (1) or _ALT (2), which the game
      only chooses pictures with (HALO2_PORT_GAMEPAD_KIND).
    - input_read_gamepads tests XInputGetState with SUCCEEDED, so a failure must
      have the top bit set: the port returns E_FAIL then.
    - input_send_rumble sends rumble again only when the request's status is
      ERROR_SUCCESS. It skips the gamepad while the status is ERROR_IO_PENDING.
-     The port takes a request at once and marks it ERROR_SUCCESS. */
+     For a valid handle the port marks the request ERROR_SUCCESS at once. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -104,22 +104,22 @@ static void (PORT_HOST_CALL *port_gamepad_send_rumble)(void);
 /* the call before a read kept for each port (port_gamepad_port_calls);
    lock held */
 static void (PORT_HOST_CALL *port_gamepad_port_before_read[PORT_GAMEPAD_PORTS])(int port);
-/* each port's changes of state (port_gamepad_set_state) since the program
-   started, and the change the game's last read of the port gave it: the
-   scripted gamepad's tap waits for a read of its press
-   (port_gamepad_state_read). Kept apart from the slots, which a plug-in
-   clears, so the numbers only grow; lock held */
+/* each port's state updates, including the keyboard's, and the count
+   at the last read that took input. The scripted gamepad's tap waits
+   for a read of its press (port_gamepad_state_read). A plug-in clears
+   the slots but leaves these counts alone. Lock held. */
 static unsigned long port_gamepad_changes[PORT_GAMEPAD_PORTS];
 static unsigned long port_gamepad_read_change[PORT_GAMEPAD_PORTS];
 /* Film playback and the states the game has read. Lock held. */
 static int port_input_film; /* a film is playing */
 static uint64_t port_input_film_from; /* last call to port_gamepad_film, in monotonic nanoseconds */
 static unsigned port_input_forgets; /* how often port_input_forget has cleared pending presses */
+static int port_fire_both[PORT_GAMEPAD_PORTS]; /* Touch setting on each seat's last read. */
 static struct port_input_gamepad port_input_given[PORT_GAMEPAD_PORTS][2]; /* last two reads per seat apart from port_input_read_still, newest first */
 
 /* A seat is the game's port number. port_input_seats[seat] is the port
-   the backend supplies. The numbers match until the first Start or A
-   press chooses player one. port_input_seated fixes the order. Lock held. */
+   the backend supplies. Start or A can choose player one while the
+   keyboard offers its port. port_input_seated fixes the order. Lock held. */
 static int port_input_seats[PORT_GAMEPAD_PORTS] = {0, 1, 2, 3};
 static int port_input_seated;
 
@@ -154,8 +154,8 @@ void PORT_HOST_CALL port_gamepad_disconnect(int port)
 	if (port_gamepads[port].connected)
 	{
 		port_gamepads[port].connected = 0;
-		/* a keyboard beside it goes too, until its next key: the player is
-		   not at it, and the game pauses and asks as it would have */
+		/* A keyboard beside it goes too. A held key or mouse button can
+		   bring it back when the window next supplies its state. */
 		port_gamepad_keyboard[port].there = 0;
 		port_gamepad_removals |= 1u << port;
 		port_gamepad_insertions &= ~(1u << port);
@@ -587,19 +587,19 @@ void PORT_HOST_CALL port_gamepad_stop_rumble(void)
 		send();
 }
 
-/* port_input_at_exit stops every motor when the program ends through exit. A
+/* port_input_at_exit requests a stop for every motor at exit. A
    host may leave a gamepad's motors running after the program that
    started them has ended, where the console stops them with its power.
    The first XInitDevices registers it, so it runs before every exit-time
    function registered earlier: the port's end of a run (port/link/
-   start.cpp's on_exit, registered before the game's main function runs)
+   start.cpp's on_exit, registered in port_link_main before program_run)
    ends the process at once, and would otherwise come first.
 
-   From here on the motors stay stopped (port_input_ending): the thread
-   that runs the exit-time functions need not be the game's. After Ctrl+C
-   on Windows it is one the start-up made, and the game's own thread goes
-   on with its frames until the process ends; a speed it asked for after
-   this stop would be sent by the backend and left running. */
+   From here on the requested speeds stay zero (port_input_ending).
+   The thread that runs the exit-time functions need not be the game's.
+   After Ctrl+C on Windows the startup normally starts one for this.
+   If that fails, the event thread calls exit. The game may still be
+   asking for new speeds on its own thread. */
 static int port_input_ending;
 
 int port_gamepad_ending(void)
@@ -628,22 +628,23 @@ static void port_input_register_exit(void)
 
 /* ---- who is player one ----
 
-   The game remembers the last profile used on each port and offers it first.
+   The game offers the last profile used on each port if it can find it.
    Either the keyboard or a gamepad can get the first port. A player who
    switches between them could lose the offer of that profile.
 
-   On the console the player chooses the port. Here a press of Start
-   or A outside a film can choose player one. If several presses are
-   waiting, the lowest seat number wins. If that seat is not the first
+   On the console the player chooses the port. While the keyboard offers
+   its port, Start or A outside a film can choose player one. Among
+   known gamepads with the player present, the lowest seat with a
+   waiting press wins. If that seat is not the first
    and the game knows the first gamepad, the two trade places.
    If the first gamepad is gone, the player keeps the current seat.
    The new order stays in effect.
 
-   Until then the game reads the others as still while the first gamepad is
-   connected and no film is playing. It must not see the press where it came.
-   Any other button chooses nothing (a click into the window
-   is one), nor does a press that ends a film. A gamepad script has its own order,
-   and so has a program in which the keyboard has no port to itself. */
+   Until then, while a choice is possible and the first gamepad is
+   connected, the game reads the other connected gamepads as still.
+   It must not see the press where it came. Any other button chooses
+   nothing (a click into the window is one), nor does a press read
+   during a film. A gamepad script has its own order. */
 
 /* Digital buttons follow the analog buttons in the record of presses. */
 #define PORT_INPUT_START_BIT 4 /* PORT_PAD_START is 1 << 4 */
@@ -662,6 +663,12 @@ static int port_input_seat_of(int port)
 	while (port_input_seats[seat] != port)
 		seat++;
 	return seat;
+}
+
+/* Report the source of the sample being mapped. A newer pad update can already be waiting. */
+int PORT_HOST_CALL port_gamepad_fire_both(int seat)
+{
+	return (unsigned)seat < PORT_GAMEPAD_PORTS && __atomic_load_n(&port_fire_both[seat], __ATOMIC_RELAXED);
 }
 
 int PORT_HOST_CALL port_gamepad_seat(int port)
@@ -805,8 +812,8 @@ static void port_input_start(void) { port_evdev_start(); }
 static void port_input_poll(void) {}
 #endif
 
-/* Starts the gamepad script or the host's gamepad backend.
-   A script chooses its own ports. Otherwise the Android, Windows, Linux
+/* With a gamepad script setting, try the script alone. A script
+   chooses its own ports. Otherwise the Android, Windows, Linux
    or Mac backend finds the gamepads. The Mac supplies its own
    port_evdev_start (port/macos/host/gamepad_mac.c).
    XGetDeviceChanges reports a new gamepad if it is still connected
@@ -965,6 +972,7 @@ DWORD WINAPI port_XInputGetState(HANDLE device, XINPUT_STATE *state)
 				0, &port_gamepad_keyboard[port].state);
 			port_gamepad_join(&state->Gamepad, &keyboard);
 		}
+		__atomic_store_n(&port_fire_both[seat], port == 0 && port_gamepads[port].touch == 2, __ATOMIC_RELAXED);
 		port_input_given[seat][1] = port_input_given[seat][0];
 		port_input_given[seat][0] = state->Gamepad;
 		port_gamepad_read_change[port] = port_gamepad_changes[port];
@@ -994,8 +1002,8 @@ void WINAPI port_XInputSetState(HANDLE device, XINPUT_FEEDBACK *feedback)
 	if (port < 0)
 		return;
 	pthread_mutex_lock(&port_input_lock);
-	/* once the program is on its way out the motors stay stopped (see
-	   port_input_at_exit); the game is still told the speeds were taken */
+	/* Once the program is on its way out the requested speeds stay zero
+	   (port_input_at_exit). The game is still told the speeds were taken. */
 	if (!port_input_ending)
 	{
 		port_gamepads[port].rumble_left = feedback->Rumble.wLeftMotorSpeed;

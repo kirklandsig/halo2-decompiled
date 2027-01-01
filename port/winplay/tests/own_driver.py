@@ -23,7 +23,7 @@ def even_look(look):
 
 
 def driver_with(rules, goal, foe, **state):
-    """Return the driver with RULES before its own and the index of GOAL in the sixth level's goals.
+    """Return the driver with RULES before its own. Set its goal index from the sixth level's goals.
     One enemy stands at FOE and sees the unit. STATE overrides the initial state. Setting later selects another
     level's list of goals."""
     if not os.path.isfile(DRIVER):

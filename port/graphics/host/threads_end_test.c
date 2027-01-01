@@ -86,30 +86,49 @@ int pthread_cond_wait(pthread_cond_t *condition, pthread_mutex_t *lock)
 	return 0;
 }
 
-/* Ask the queue to check worker processor time. First wait longer than
-   PORT_PIPE_FOLLOW_NS, the minimum interval between checks. */
-static void look_after_a_while(void)
+/* Linux gives each worker a negative CPU clock ID. Count attempts even
+   when the thread has ended and the clock can no longer be read. */
+static __thread int worker_reads;
+
+int clock_gettime(clockid_t clock, struct timespec *now)
+{
+#ifdef __USE_TIME_BITS64
+	int (*read_clock)(clockid_t, struct timespec *) = dlsym(RTLD_NEXT, "__clock_gettime64");
+#else
+	int (*read_clock)(clockid_t, struct timespec *) = dlsym(RTLD_NEXT, "clock_gettime");
+#endif
+	if (clock < 0)
+		worker_reads++;
+	return read_clock(clock, now);
+}
+
+/* Wait longer than PORT_PIPE_FOLLOW_NS before asking for a new sample. */
+static int look_after_a_while(void)
 {
 	struct timespec const wait = { 0, LOOK_EVERY_NS };
 	nanosleep(&wait, NULL);
+	worker_reads = 0;
 	port_pipe_follow_look(DRAW_THAT_LOOKS);
+	return worker_reads == PROCESSORS;
 }
 
 int main(void)
 {
-	int i;
+	int i, looks = 0;
 	test_check("a thread starts for each processor", port_pipe_start() && port_pipe_threads == PROCESSORS && made_count == PROCESSORS);
-	look_after_a_while();
-	test_check("their processor time is looked at", 1);
+	test_check("their processor time is looked at", look_after_a_while());
 	__atomic_store_n(&ending, 1, __ATOMIC_RELEASE);
 	for (i = 0; i < made_count; i++)
 	{
-		pthread_join(made[i].thread, NULL);
-		munmap(made[i].stack, STACK_BYTES);
+		if (pthread_join(made[i].thread, NULL) || munmap(made[i].stack, STACK_BYTES))
+		{
+			test_check("join the worker and remove its stack", 0);
+			return test_done();
+		}
 		if (i == 0 || i == made_count - 1)
-			look_after_a_while();
+			looks += look_after_a_while();
 	}
-	test_check("the look goes on while they end and after the last", 1);
+	test_check("the look goes on while they end and after the last", looks == 2);
 	printf("threads ended %d\n", made_count);
 	return test_done();
 }

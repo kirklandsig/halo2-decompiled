@@ -1,13 +1,11 @@
 /* The loan of the game's fixed addresses from the Java heap.
 
    The game's memory has to stand at fixed addresses (app_space.h), since the game's files hold pointers into it.
-   Android reserves far more room for the Java heap of an app than most apps use, and on phones with a large heap its
-   main space covers these addresses. This process has few Java objects, and the runtime fills the main space from its
-   beginning, so the far end stays empty: the app takes the game's addresses out of it before the start and gives them
-   back afterwards.
+   On some phones the Java heap's main space covers these addresses. The copying collector fills it from the beginning,
+   so the far end may be empty. The app checks before borrowing and tries to return the pages after the game stops.
 
    docs/java_heap.md says which of the heap's spaces may lend, and why. This code borrows from the main space. The space for
-   large objects lends too, but the game's library borrows from that one by itself.
+   large objects can lend to the game's library for the first fixed place only.
    Make the calls one after another. */
 #ifndef PORT_HEAP_LOAN_H
 #define PORT_HEAP_LOAN_H

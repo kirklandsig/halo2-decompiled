@@ -62,8 +62,8 @@ final class LastRun {
         return save(ending, result);
     }
 
-    // Returns the tail with the game's line on its way of shading. The game writes that line once, when it opens the graphics
-    // chip, and the lines on slow pictures soon push it out of the short log. It then goes in front.
+    // Keep the game's line on its way of shading if a snapshot catches it. Once it drops out of the short log,
+    // put the last such line in front.
     private String withShading(String tail) {
         String line = Report.shading(tail);
         if (!line.isEmpty())

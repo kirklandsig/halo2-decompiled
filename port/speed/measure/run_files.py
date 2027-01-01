@@ -53,7 +53,7 @@ def read_threads(path):
     """Return each thread's name and rows in a dictionary keyed by thread ID.
     Each row gives milliseconds since sampling began, total processor ticks so far
     and total milliseconds spent waiting for a processor so far.
-    The wait is None if the host keeps no count of it or the sampler writes none."""
+    The wait is None unless the file gives a count in decimal digits."""
     out = {}
     if not os.path.exists(path):
         return out
@@ -141,10 +141,10 @@ class KeptRun:
         # The last progress reading can come after the frame count stops changing.
         self.last_progress_second = max([row.seconds for row in self.progress] + [0.0])
         self.by_time = sorted(self.samples)
-        self.times = [sample[0] for sample in self.by_time]
+        self.times = [sample[0] / 1000 for sample in self.by_time]
 
     def report(self):
-        """What the play harness wrote of the run: its settings, and its gamepad's presses."""
+        """The run's report from the play harness or run.py, or {} if absent."""
         path = os.path.join(self.folder, "report.json")
         if not os.path.exists(path):
             return {}
@@ -152,7 +152,7 @@ class KeptRun:
             return json.load(f)
 
     def counts_at(self, second):
-        """The run's counts at SECOND: those of the last row at or before it."""
+        """Counts from the last row at or before SECOND, or all zeros if none."""
         i = bisect.bisect_right(self.progress, (second, float("inf"))) - 1
         return self.progress[i] if i >= 0 else Counts(0.0, 0, 0, 0)
 
@@ -162,7 +162,7 @@ class KeptRun:
 
     def between(self, a, b):
         """Return samples in time order from A seconds up to but excluding B seconds."""
-        return self.by_time[bisect.bisect_left(self.times, a * 1000):bisect.bisect_left(self.times, b * 1000)]
+        return self.by_time[bisect.bisect_left(self.times, a):bisect.bisect_left(self.times, b)]
 
     def names(self, samples):
         """({address: (stage, function, file)} of SAMPLES, {function: its readable name})."""

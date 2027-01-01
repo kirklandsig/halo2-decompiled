@@ -351,14 +351,14 @@ def say_not_clean(logs, came, ended=None):
     return bool(why)
 
 
-def command_environment(address, undefined, folder, threads=False):
+def command_environment(address, undefined, folder, threads=False, dry_run=False):
     """The environment that puts the checkers into every compiler call of a command, and their reports into the folder. The
     caller sees to it that a checker is left when those of COMMAND_LEAVES_OUT are taken away. What the command's links need
-    beside the checkers' library (command_clock.c, races.c) is compiled into the folder here."""
+    beside the checkers' library (command_clock.c, races.c) is compiled into the folder here unless this is a dry run."""
     kinds = [w for w in undefined or () if w not in COMMAND_LEAVES_OUT]
     found = settings(address, kinds, pools=False, threads=threads)
-    added = ADDRESS_GAME_FLAGS + clock_for_command(folder) if address else []
-    added += (races_for_command(folder) if threads else []) + COMMAND_WORDS
+    added = ADDRESS_GAME_FLAGS + clock_for_command(folder, dry_run) if address else []
+    added += (races_for_command(folder, dry_run) if threads else []) + COMMAND_WORDS
     env = dict(os.environ, **{OVERRIDE_SETTING: " ".join([found["override"]] + ["+" + word for word in added])})
     if threads:
         env[WINDOWS_LINK_SETTING] = "%s /MAP" % (folder / "races.obj")  # (the map has the names for the reports)
@@ -367,27 +367,29 @@ def command_environment(address, undefined, folder, threads=False):
     return env
 
 
-def clock_for_command(folder):
+def clock_for_command(folder, dry_run):
     """host/command_clock.c made ready for the programs of a command, and the word by which each link takes it in."""
     made = folder / "command_clock.o"
-    folder.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["clang", "--target=i686-linux-gnu", "-O2", "-fPIC", "-c", str(COMMAND_CLOCK), "-o", str(made)], check=True)
+    if not dry_run:
+        folder.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["clang", "--target=i686-linux-gnu", "-O2", "-fPIC", "-c", str(COMMAND_CLOCK), "-o", str(made)], check=True)
     return ["-Wl,%s" % made]
 
 
-def races_for_command(folder):
+def races_for_command(folder, dry_run):
     """races.c made ready for the programs of a command, which do not have the port's files, and the words by which each link
     takes it in: the linker's own, which a call that only compiles leaves alone. A library that such a program loads gets it
     too, and uses the program's (races_linux.h), but for dlsym: what that finds depends on who asks. A Windows program's link
     is told by WINDOWS_LINK_SETTING."""
     made = folder / "races.o"
-    folder.mkdir(parents=True, exist_ok=True)
-    common = ["-O2", "-w", *RACES_WORDS, "-c", str(RACES), "-o"]
-    linux = ["clang", "--target=i686-linux-gnu", "-fPIC", "-ftls-model=initial-exec", "-mstackrealign", *common, str(made)]
-    windows = ["clang", "--target=i686-pc-windows-msvc", *common, str(made.with_suffix(".obj"))]
-    for command, compiling in [(command, subprocess.Popen(command)) for command in (linux, windows)]:
-        if compiling.wait():
-            raise subprocess.CalledProcessError(compiling.returncode, command)
+    if not dry_run:
+        folder.mkdir(parents=True, exist_ok=True)
+        common = ["-O2", "-w", *RACES_WORDS, "-c", str(RACES), "-o"]
+        linux = ["clang", "--target=i686-linux-gnu", "-fPIC", "-ftls-model=initial-exec", "-mstackrealign", *common, str(made)]
+        windows = ["clang", "--target=i686-pc-windows-msvc", *common, str(made.with_suffix(".obj"))]
+        for command, compiling in [(command, subprocess.Popen(command)) for command in (linux, windows)]:
+            if compiling.wait():
+                raise subprocess.CalledProcessError(compiling.returncode, command)
     shared = ["__tsan_*"] + ["__wrap_" + name for name in host_calls() if name != "dlsym"]
     return ["-D" + RACES_GIVEN, "-Wl,%s" % made, *("-Wl,--export-dynamic-symbol=" + name for name in shared), "-ldl", "-lpthread"]
 
@@ -429,8 +431,17 @@ def main(argv=None):
     ap, rest = command_line(), argv[end + 1:]
     args = ap.parse_args(argv[:end])
     if args.sort:
-        new = reports.report(OUT / (args.name or "sorted"), args.sort, args.known)
-        return 1 if say_not_clean(args.sort, "the logs do not say how far their programs came") or new else 0
+        folder = OUT / (args.name or "sorted")
+        try:
+            if args.dry_run:
+                reports.read_logs(args.sort)
+                print("Sort %s against %s into %s" % (shlex.join(args.sort), args.known, folder))
+                return 0
+            new = reports.report(folder, args.sort, args.known)
+            return 1 if say_not_clean(args.sort, "the logs do not say how far their programs came") or new else 0
+        except OSError as error:
+            print("checks: %s" % error, file=sys.stderr)
+            return 1
     try:
         undefined = undefined_words(args.undefined)
     except ValueError as e:
@@ -446,7 +457,7 @@ def main(argv=None):
         env[OVERRIDE_SETTING] = found["override"]
     if args.command:
         folder, cmd = OUT / (args.name or "command"), rest
-        env = command_environment(args.address, undefined, folder, args.threads)
+        env = command_environment(args.address, undefined, folder, args.threads, args.dry_run)
     else:
         folder = OUT / (args.name or build_tag(args, found))
         cmd = link_command(args, found) if args.build_only else play_command(args, found, folder, rest)

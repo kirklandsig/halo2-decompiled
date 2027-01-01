@@ -63,8 +63,8 @@ DWORD WINAPI XGetVideoStandard(void);
 DWORD WINAPI XGetVideoFlags(void);
 DWORD WINAPI XGetGameRegion(void);
 
-/* Launching (narrow-character form). XGetLaunchInfo returns ERROR_SUCCESS if
-   the program was started with launch data, else an error code.
+/* Launching (narrow-character form). XGetLaunchInfo returns ERROR_SUCCESS
+   when HALO2_PORT_LAUNCH_DATA supplies the text, else an error code.
    XLaunchNewImage starts the program at path, or the dashboard if path is
    NULL. The port rejects a path: it sets ERROR_FILE_NOT_FOUND and returns.
    For the dashboard it ends the program. */
@@ -72,7 +72,7 @@ DWORD WINAPI XGetLaunchInfo(DWORD *type, LAUNCH_DATA *data);
 void WINAPI XLaunchNewImage(const char *path, PLAUNCH_DATA data);
 
 /* loadable code and data sections, by name (narrow-character forms in the
-   game's build). The port returns a stand-in and frees nothing. */
+   game's build). Only nonempty names get stand-ins. Nothing is freed. */
 void *WINAPI XLoadSection(const char *name);
 void WINAPI XFreeSection(const char *name);
 

@@ -1,15 +1,15 @@
 /* port/graphics/vulkan/light_corners.h writes a draw's triangles for the lighter way.
    Start at port_vk_record_lights. In chip mode the card finishes a vertex
    from the program results and a number carrying the triangle's flags.
-   Shared mode writes a finished vertex once per form (own w or 1) and
-   uses an index buffer. Own mode gives each triangle finished corners.
+   Shared mode uses an index buffer and can reuse a named vertex
+   with its own w or 1. Own mode gives each triangle finished corners.
    All three use port_vk_light_alone for cuts and other special cases.
    Part of graphics_vulkan.c. */
 
 /* Where a triangle with the depth on w lies, by its three w (the fourth lane is
-   not read). OUTSIDE the depth clip planes it is not drawn; one that CROSSES the
-   far one is cut there (the sea ends at it, and with it the horizon). FARTHEST:
-   past the largest word all depths are that word, whose place in the buffer is 0 */
+   not read). OUTSIDE the depth clip planes it is moved off screen. One that
+   CROSSES the far plane is cut there if it uses its own w. FARTHEST means
+   all three reach the largest word and get 0 for the reciprocal depth. */
 enum { PORT_VK_WITHIN, PORT_VK_OUTSIDE, PORT_VK_CROSSES, PORT_VK_FARTHEST };
 static inline int port_vk_light_end(struct port_pixel_state const *pixel, __m128 w)
 {
@@ -31,8 +31,8 @@ static inline __m128 port_vk_light_depth_w(struct port_pixel_state const *pixel,
 }
 
 /* Returns the corners' depths as the card gets them. With the depth on w that is one
-   over the word (graphics_vulkan.h, port_vulkan_depth_over). A depth buffer without
-   floats gets the same, and the shader turns it round. With the depth on z it is the
+   over the larger of 1 and the word with its offset (port_vulkan_depth_over).
+   For a buffer without floats the shader turns it round. With the depth on z it is the
    word's fraction, with the depth offset, which port_triangle_z_plane adds to the first
    corner's z in plane[0]. Without a depth test it is the middle of the range. The console holds a
    depth past the range at the range's end, pixel by pixel. So does the card where
@@ -58,7 +58,7 @@ static inline __m128 port_vk_light_depths(struct port_pixel_state const *pixel, 
 }
 
 /* Each input number is also its vector offset from color in port_vertex_out
-   (port_vk_vertex_layout). Choose a fixed length copy once for the draw.
+   (port_vk_vertex_layout). The two hot loops select a copy length per batch.
    Fog is a scalar at the end, so never read the following point size or
    the back colors, which need not be initialized. */
 struct port_vk_light_writer
@@ -147,29 +147,29 @@ PORT_VK_WIDE void port_vk_light_store(struct port_vk_corners const *from, __m128
 	}
 }
 
-/* Writes one triangle and returns its depth classification from port_vk_light_end.
+/* Writes one triangle and returns its classification from port_vk_light_end with one exception.
    Each corner holds its position multiplied by w for the card to divide,
    followed by the inputs selected by the pixel program.
    If all w values are equal or any is nonpositive, the card gets a w of 1
    at each corner. The depth of a draw with depth on w still comes from the
    corners' own, except that a triangle classified as PORT_VK_FARTHEST gets a
    depth of 0 at all three. A triangle that crosses the far plane can only be
-   clipped by corners recorded with their own w (port_vk_light_cut), so one
-   that got a w of 1 returns PORT_VK_WITHIN. */
+   clipped by corners recorded with their own w (port_vk_light_cut). Only a
+   crossing that got a w of 1 changes from PORT_VK_CROSSES to PORT_VK_WITHIN. */
 static inline int port_vk_record_light(struct port_pixel_state const *pixel, struct port_vk_corners const *from,
 	struct port_vk_light_writer const *writer, float *out, float *before_cut)
 {
 	__m128 const w = from->w;
 	int const through_w = port_vk_all_corners(_mm_cmpgt_ps(w, _mm_setzero_ps())) && !port_vk_equal_w(w);
 	int const end = port_vk_light_end(pixel, w);
-	/* Both lists arrive on the raster grid (port_corner_look and port_corner_add for named corners,
-	   port_target_step_corners for whole triangles). The layer trial uses whole pixels.
+	/* Both lists round coordinates in range to the grid (port_corner_look and port_corner_add
+	   for named corners, port_target_step_corners for triangles). The layer trial uses whole pixels.
 	   Put triangles outside the depth range on one line beside the window. */
 	__m128 const scale = _mm_set1_ps(1.0f / (float)PORT_HOST_VIEWPORT_HALF);
 	__m128 const x = end == PORT_VK_OUTSIDE ? _mm_set1_ps(-4.0f) : _mm_mul_ps(from->x, scale);
 	__m128 const y = _mm_mul_ps(from->y, scale);
 	__m128 z = end == PORT_VK_FARTHEST ? _mm_setzero_ps() : port_vk_light_depths(pixel, from);
-	/* Only a crossing needs a readable copy. Never write it to the ring first. */
+	/* Keep a crossing with its own w in readable memory until the cut. */
 	if (end == PORT_VK_CROSSES && through_w)
 		out = before_cut;
 	port_vk_light_store(from, x, y, z, through_w ? w : _mm_set1_ps(1.0f), writer, out);
@@ -286,7 +286,7 @@ PORT_VK_WIDE __m128 port_vk_light_regular(struct port_pixel_state const *pixel, 
 }
 
 /* Writes a regular vertex (port_vk_light_regular), with its own w or, for a triangle whose corners all have the same,
-   with 1. Its x and y are on the rasterizer's grid already. The bits are those of port_vk_record_light. */
+   with 1. Its x and y are on the grid if in range. The bits are those of port_vk_record_light. */
 PORT_VK_WIDE void port_vk_light_vertex(struct port_pixel_state const *pixel, struct port_vertex_out const *vertex,
 	int equal_w, struct port_vk_light_writer const *writer, float *corner, unsigned rows, int fog)
 {
@@ -373,7 +373,7 @@ static __attribute__((noinline)) void port_vk_light_alone(struct port_pixel_stat
 /* ---- corners finished by the vertex shader ---- */
 
 /* Store the rounded depth in place of window z, which this path never uses. The
-   assembly pass has rounded x and y and may have added vertices at cuts.
+   assembly pass has rounded x and y in range and may have added vertices at cuts.
    Keep the division here. Shader division can miss by a bit even when
    the following product is correctly rounded. Return the lanes that need
    only a choice of w. The sparse path ignores this mask. */
@@ -398,7 +398,7 @@ PORT_VK_WIDE __m128 port_vk_chip_four(struct port_pixel_state const *pixel, stru
 		to[i][2] = depth[i];
 		to[i][3] = v[i]->w;
 	}
-	/* For sparse lists the lengths vary. Select each row once for the group. */
+	/* Sparse lists can end in a partial group. Copy each row across its n vertices. */
 	for (unsigned k = 0; k < rows; k++)
 		for (i = 0; i < n; i++)
 			port_vk_light_row(writer, v[i], to[i], k);
@@ -410,7 +410,7 @@ PORT_VK_WIDE __m128 port_vk_chip_four(struct port_pixel_state const *pixel, stru
 
 /* A whole list fits. The original numbers still name the vertices, relative
    to the start of this draw. Repeat the first input in unused lanes.
-   Return 1 if every vertex passed the depth tests while we copied it. */
+   Return 1 if every vertex needs only a choice of w (port_vk_light_regular). */
 PORT_VK_WIDE int port_vk_chip_vertices(struct port_pixel_state const *pixel, struct port_vertex_out const *v,
 	unsigned used, struct port_vk_light_out *out, unsigned rows, int fog)
 {
@@ -446,7 +446,7 @@ static int port_vk_chip_batch(struct port_pixel_state const *pixel, struct port_
 #undef PORT_VK_ROWS
 #undef PORT_VK_ROW_CASE
 
-/* A list larger than the remaining space, or mostly culled. Number only
+/* The list needs too much room or has more vertices than corners. Number only
    vertices actually needed in this piece. Reserve each slot immediately
    so a far cut can put finished corners between groups of four. */
 struct port_vk_chip_group

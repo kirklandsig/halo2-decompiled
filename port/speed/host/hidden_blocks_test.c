@@ -58,9 +58,9 @@ static float test_far(float least, float most)
 }
 
 /* Fills D with a random draw: the box of depth words to set before it, the depth test, now and then an alpha
-   test and the stencil, then the triangles. A draw has one to three triangles about 400 pixels wide, or a mesh of
-   triangles of about 60 or 14 pixels. NEAR is the distance from the eye that all of them lie around. STEEP lets one
-   triangle in four run far into the depth, and THIN makes one in six nearly a line. */
+   test and the stencil, then the triangles. A draw has one to three triangles up to 400 pixels wide, or a mesh of
+   triangles up to 60 or 14 pixels wide. NEAR sets the base distance from the eye. STEEP gives each triangle a
+   one-in-four chance to run far into the depth, and THIN a one-in-six chance to be nearly a line. */
 static void test_make_draw(struct test_draw *d)
 {
 	static DWORD const compare[] = { D3DCMP_LESSEQUAL, D3DCMP_LESSEQUAL, D3DCMP_LESSEQUAL, TEST_CMP_LESS,

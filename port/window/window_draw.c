@@ -263,8 +263,8 @@ static struct
 	unsigned line_room, line_row[2];
 } port_window_smooth;
 
-/* an axis's taps, made again where the sizes are not those of the last frame; NULL when there
-   is no memory for them */
+/* an axis's taps, made again when a size or the factor differs from the cached one.
+   NULL when there is no memory for them */
 static const struct port_window_tap *port_window_smooth_taps(struct port_window_tap_table *table,
 	unsigned size, unsigned factor, unsigned count)
 {
@@ -438,8 +438,8 @@ static const unsigned *port_window_columns(unsigned frame_width, unsigned pictur
 }
 
 /* a row of the frame with each pixel FACTOR times. 1 to 4 are written out (4: a
-   4K display's scale for the game's frame), in about two thirds of the general
-   loop's time */
+   whole scale for 640 x 480 on a 4K display), in about two thirds of the
+   general loop's time */
 static void port_window_repeat(unsigned *to, const unsigned char *from, unsigned width, unsigned factor)
 {
 	unsigned x, k;

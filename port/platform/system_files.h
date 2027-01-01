@@ -107,7 +107,8 @@ extern "C" {
 /* Files. A BOOL result is TRUE on success. On failure CreateFileA returns
    INVALID_HANDLE_VALUE, SetFilePointer INVALID_SET_FILE_POINTER, GetFileSize
    INVALID_FILE_SIZE and GetFileAttributesA 0xffffffff. GetLastError then has
-   the reason. At the end of a file ReadFile returns TRUE with a short count.
+   the reason. At EOF ReadFile returns TRUE. It can fill with zeros
+   up to a map copy's promised length.
    CloseHandle (system_threads.h) closes a file.
    The port ignores sharing, and SetFileAttributesA only checks existence. */
 HANDLE WINAPI CreateFileA(const char *path, DWORD access, DWORD share_mode, void *security,

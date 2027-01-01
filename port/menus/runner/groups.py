@@ -36,7 +36,7 @@ def starts_game(step):
 
 
 def last_join(script, group_start):
-    """Return the last join time on the group clock before this copy's level mark, or None."""
+    """Return the latest timed join outside the level offsets, relative to GROUP_START, or None."""
     return max((step["time"] - group_start for step in script["steps"]
                 if step["line"] not in script["offsets"] and step["time"] is not None
                 and is_press_on(step, GAMES_LIST) and "joins" in step["note"]), default=None)
@@ -45,9 +45,9 @@ def last_join(script, group_start):
 def group_clocks(scripts):
     """Return (level start, {line: second}) for each copy on a clock starting at the group's first level.
     If no copy has a timed lobby start press outside its level offsets, return (0.0, {}) for each copy.
-    Each script supplies steps from read_steps and offsets from level_offsets. Before the level mark,
-    subtract the group's start from script time. After the mark, count from this copy's own level start,
-    which can be later if it joined after the first press of A on the lobby's start entry."""
+    Each script supplies steps from read_steps and offsets from level_offsets. Count offsets from this copy's
+    own level start, which can be later if it joined after the first press of A on the lobby's start entry.
+    For other timed steps, subtract the group's start from script time."""
     before = [s["time"] for x in scripts for s in x["steps"]
               if starts_game(s) and s["line"] not in x["offsets"] and s["time"] is not None]
     if not before:
@@ -63,7 +63,7 @@ def group_clocks(scripts):
     for i in sorted(range(len(scripts)), key=lambda i: late[i]):
         steps, offsets, level = scripts[i]["steps"], scripts[i]["offsets"], 0.0
         if late[i]:
-            # A late copy joins the game in progress unless the results show it must wait for the next game.
+            # After a results press, use the next known level start if there is one.
             level = joined[i] + LEVEL_START_AFTER
             if any(end <= joined[i] for end in ends):
                 level = next((second for second in starts if second > joined[i]), level)

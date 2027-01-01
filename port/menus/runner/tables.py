@@ -81,9 +81,11 @@ READINGS = ("guard", "reads", "reads known", "saves", "sessions", "slots", "taps
 def kept_readings(table):
     """Recover the readings listed in READINGS and the screen history from a saved TABLE.
     This lets --table-only rebuild a table even when the run's files are gone.
-    The recovered readings omit the probe results stored under 'settings in the level'."""
+    The run's settings and the probe results have separate keys in the saved table."""
     watched = dict((key, table[key]) for key in READINGS if table.get(key) is not None)
     watched["seen"] = [(second, dict(screens), dict(dialogs)) for second, screens, dialogs in table.get("seen") or []]
+    if "settings in the level" in table:
+        watched["settings"] = table["settings in the level"]
     return watched
 
 
@@ -115,7 +117,7 @@ def table_data(name, run_dir, out_dir, steps, settings, names, since, watched):
     """What a path's table holds, by the names in its .json."""
     guard, seen = watched.get("guard"), [tuple(row) for row in watched.get("seen") or []]
     reads = list(watched.get("reads") or [])
-    # (a stopped run leaves no report of its own: any in the folder is older)
+    # Use the guard's own reason for a stop. A report in the folder may belong to an earlier run.
     report = {} if guard else run_report(run_dir, settings, since)
     no_report = not guard and not report
     if guard:
@@ -149,7 +151,7 @@ def table_data(name, run_dir, out_dir, steps, settings, names, since, watched):
             "fonts": watched.get("fonts"),
             "frame rate": frame_rate(progress, FRAME_RATE_START),
             "no films": None if guard else why_no_films(run_dir, since),
-            # (what a press's time to its picture is counted by, which only a run that draws every frame has)
+            # Omit picture timings with --draw-frames, since the device can skip pictures.
             "pictures": None if settings.get("draw frames") else watched.get("pictures"),
             "runtime levels": runtime_levels(report) or watched.get("runtime levels") or None,
             "mark": script_mark(report, taps) or watched.get("mark"), "settings in the level": watched.get("settings"),

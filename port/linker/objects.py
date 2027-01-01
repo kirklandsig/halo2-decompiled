@@ -1,7 +1,7 @@
 """Read symbols and sections from object files and linked programs.
 
 Start with read_symbols for one object and Symbols for the definitions and references across a link.
-alignment_check compares the alignment each object requests with the addresses in the program.
+alignment_check compares the smallest alignment requested for each global with its address in the program.
 Use text_symbols and symbol_at to look up code addresses, or data_symbols and data_at for variables.
 Use image_reader to read a program's bytes at an address, and load_segments for its program headers."""
 
@@ -15,7 +15,7 @@ from pathlib import Path
 
 from saved_state import ELF_PROGRAM_STRIDE_OFFSET, ELF_PROGRAM_TABLE_OFFSET
 from whole import (
-    ELF_REL, ELF_RELA, ELF_SECTION_HEADER, ELF_SECTION_STRIDE_OFFSET, ELF_SECTION_TABLE_OFFSET,
+    ELF_HEADER_SIZE, ELF_REL, ELF_RELA, ELF_SECTION_HEADER, ELF_SECTION_STRIDE_OFFSET, ELF_SECTION_TABLE_OFFSET,
     ELF_SYMBOL as ELF_SYMBOL_ENTRY, ELF_TITLE_TABLE_OFFSET, ElfSection
 )
 
@@ -30,7 +30,7 @@ NM_TEXT_TYPES = "TtWw"               # nm: text and weak symbols in a code looku
 NM_EXPORT_TYPES = NM_TEXT_TYPES + "Ii"  # Also accept indirect symbols when looking up library exports.
 NM_DATA_TYPES = "BbDdRrGgSsV"       # nm: data symbols, including local and weak definitions
 NM_WRITABLE_DATA_TYPES = "BbDdGgSs"  # nm: of those, the ones that a program can write to, but for the weak ones
-OWN_TYPES = {"W": "t", "V": "d"}     # nm: a weak definition once it is a file's own; a strong one takes the small letter
+OWN_TYPES = {"W": "t", "V": "d"}     # Report localized weak definitions as t or d and strong ones in lowercase.
 
 GROUP_RE = re.compile(r"^COMDAT group section \[\s*\d+\] `[^']*' \[([^\]]+)\]", re.M)
 
@@ -151,13 +151,12 @@ def symbol_letter(bind, kind, section, letters):
 
 
 def source_by_object(results):
-    """Map each built object to the source file named in its build record."""
     return {result["object"]: result["file"] for result in results}
 
 
 def read_symbols(obj):
     """Return (name, nm letter, size or None) for each symbol in an object.
-    Treat COMDAT group signatures as weak because the linker keeps one copy of each group.
+    Treat strong COMDAT group signatures as weak because the linker keeps one copy of each group.
     Read ELF directly to avoid starting nm and readelf for every object. Use them as a fallback."""
     got = own_symbols(obj)
     return got if got is not None else tool_symbols(obj)
@@ -256,7 +255,7 @@ def read_elf_object(path):
             data = file.read()
     except OSError:
         return None
-    if data[:4] != b"\x7fELF" or data[4] != 1 or data[5] != 1:
+    if len(data) < ELF_HEADER_SIZE or data[:6] != b"\x7fELF\x01\x01":
         return None
     return data
 
@@ -488,6 +487,7 @@ class Symbols:
         name the linker uses in its place."""
         self.strong = collections.defaultdict(list)     # name -> [(object, size)]
         self.weak = collections.defaultdict(list)
+        self.weak_data = set()                         # nm marks weak objects with V
         self.code = set()                               # defined strongly as code: a function
         self.asked_by = collections.defaultdict(set)    # name -> objects
         asked_strongly = set()
@@ -502,6 +502,8 @@ class Symbols:
                 elif kind in STRONG_TYPES or kind in WEAK_TYPES:
                     (self.strong if kind in STRONG_TYPES else self.weak)[name].append((obj, size))
                     self.defined_in[name].add(obj)
+                    if kind == "V":
+                        self.weak_data.add(name)
                     if kind == "T":
                         self.code.add(name)
         self.asked_weakly = self.asked_by.keys() - asked_strongly

@@ -1,4 +1,4 @@
-"""Use the control required by the first level's tutorial (--answer-device).
+"""Use the control required by the second level's tutorial (--answer-device).
 
 Start with DeviceAnswer.poll(). It decides when to walk, face the control, wait or press the button.
 DeviceAnswer.judge() measures the result of a push and adjusts the steering.
@@ -23,12 +23,11 @@ from winplay.player.look_tests import PUSH_RATE_MIN, TURN_MIN_DEGREES
 from winplay.player.pushes import Pushes, held, reads_for
 from winplay.player.view import release_sticks
 
-DEVICE_OBJECT = 79              # the control's object index in the first level
+DEVICE_OBJECT = 79              # the control's object index in the second level
 DEVICE_GROUP = 6                # the device group it sets
 GROUP_BLOCKING_FLAGS = 0x03     # both flags must be set to prevent use
 DEVICE_BLOCKING_FLAG = 0x02     # this bit alone prevents use
-DEVICE_NEAR = 6.0               # the spiral hands over once the camera is this near the flag (flat); the flag is about 5.4 from
-                                # the player's start, so it does so as the walk begins
+DEVICE_NEAR = 6.0               # the spiral can hand over when the camera is this near the flag, flat
 DEVICE_STAND = (0.75, 0.6, 0.45)    # the stand points' distance from the control's center (flat), one after another,
 DEVICE_SIDES = (0.0, 25.0, -25.0, 90.0, -90.0, 180.0)   # then the same, turned so many degrees about it
 DEVICE_FORWARD_FLAT = 0.3       # a forward vector shorter than this when laid flat says nothing of the control's front
@@ -87,7 +86,7 @@ def device_specs(obj=DEVICE_OBJECT, group=DEVICE_GROUP, flag=DEVICE_FLAG):
             "radius": thing + "->0x3c:f32", "place": thing + "->0x64:f32x3",
             "forward": thing + "->0x70:f32x3", "device flags": thing + "->0x12c:u32",
             "power group": thing + "->0x130:i32", "position group": thing + "->0x13c:i32",
-            "control flags": thing + "->0x1cc:u32",
+            "control flags": thing + "->0x1cc:u8",
             "group flags": group_watch(group, 2, "u16"), "group": group_watch(group)}
 
 
@@ -131,7 +130,7 @@ class DeviceAnswer(Pushes):
         self.state = "waiting"      # waiting, go, face, done, gave up, not a control
         self.push = None
         # First guesses, which judge() corrects. The rates are degrees a read, and distance a read for the walk.
-        # A sign becomes -1 when the view turns against the stick.
+        # Reverse the sign when a measured turn goes against the requested direction.
         self.turn_rate, self.turn_sign, self.turn_deflect = 8.0, 1.0, DEVICE_DEFLECT
         self.pitch_rate, self.pitch_sign, self.pitch_deflect = 6.0, 1.0, DEVICE_DEFLECT
         self.walk_rate = 0.1
@@ -368,14 +367,14 @@ class DeviceAnswer(Pushes):
         return reads, y
 
     def tilt(self, view, pad, now, second, r, want):
-        """Tilt the view by WANT degrees, up when positive."""
+        """Try to tilt by WANT degrees in one push, up when positive."""
         reads, y = self.tilt_settings(view, want, DEVICE_TURN_READS)
         self._push(view, pad, now, second, r, "tilt", held("right", ["0", "%.2f" % y], reads),
                    "the %s: the view %s %d reads (%.0f degrees)" % (self.name, "up" if want > 0 else "down", reads, want),
                    reads=reads, want=want)
 
     def _turn(self, view, pad, now, second, r, want, why):
-        """Turn the view by WANT degrees, to the left when positive. WHY goes into the note."""
+        """Try to turn by WANT degrees in one push, to the left when positive. WHY goes into the note."""
         reads = reads_for(abs(want), max(self.turn_rate, PUSH_RATE_MIN), DEVICE_TURN_READS)
         x = (-1 if want > 0 else 1) * self.turn_sign * self.turn_deflect
         self._push(view, pad, now, second, r, "turn", held("right", ["%.2f" % x, "0"], reads),

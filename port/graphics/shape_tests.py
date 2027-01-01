@@ -26,16 +26,17 @@ LEVELS_TEST = "levels_test.cpp"
 LEVELS = 7
 LEVELS_DRAWN = 28       # passes actually drawn out of LEVELS_SHAPES
 LEVELS_OWN = 49         # distinct shapes those passes use across both small and full bitmaps
-LEVELS_ROOM = 96        # pipelines kept, less than two levels have
+LEVELS_ROOM = 96        # target pipeline count, less than two levels have
 LEVELS_PLACES = 24      # a list cut short: fewer than a level's shapes,
 LEVELS_FEW = 8          # and than those its first frame draws with
 LEVELS_AGAIN, LEVELS_KEPT = 10, 20     # materials drawn before their level comes again, and the room then
-LEVELS_SETTLED = 3      # from this many levels on the memory stays
-LEVELS_GROWN = 100      # MB: less than one level's pipelines take
+LEVELS_SETTLED = 3      # measure memory growth from this level on
+LEVELS_GROWN = 100      # MB of growth allowed with pipeline releases
 # The runs of levels_test.cpp: a name, the program's arguments and the settings. None selects the headless device.
 # HALO2_PORT_VULKAN_PIPELINES gives the target pipeline count and, after a comma, the idle time in seconds
-# for releasing excess pipelines. The idle time is capped at 600 seconds. At least 30 idle presents are also required.
-# 0 keeps them all. The check_levels functions below say what the runs must show.
+# for releasing excess pipelines. Eligible pipelines can go after 600 seconds even with a longer setting.
+# They also need 30 idle presents. A target of 0 disables periodic releases.
+# The check_levels functions below say what the runs must show.
 LEVELS_RUNS = (("damage", ["damage", 4000], None), ("headless", ["levels", LEVELS], None),
                ("ahead", ["levels", LEVELS], {"HALO2_PORT_VULKAN_PIPELINES": "%d,0" % LEVELS_ROOM}),
                ("short", ["levels", 4], {"HALO2_PORT_LEVEL_SHAPES": "0.02", "HALO2_PORT_VULKAN_PIPELINES": "%d,0" % LEVELS_ROOM}),
@@ -67,7 +68,7 @@ OWN_RUNS = (("headless", [1], None), ("first", [0], {"HALO2_PORT_VULKAN_PIPELINE
             ("seed", [1, "few"], {"HALO2_PORT_OWN_SHAPES": "2", "HALO2_PORT_VULKAN_PIPELINES": "0"}),
             ("check", [1], {"HALO2_PORT_OWN_SHAPES": "2", "HALO2_PORT_VULKAN_PIPELINES": "0", "HALO2_PORT_GRAPHICS_CHECK": "1"}),
             ("off", [1], {"HALO2_PORT_OWN_SHAPES": "0"}),
-            # (its colors may differ from the exact way's, as far as pixel_test.h allows, so its pictures are not compared)
+            # skip the comparison with software for the lighter path. own_test.cpp still compares redraws.
             ("light", [1], {"HALO2_PORT_VULKAN_PIPELINES": "%d,0" % OWN_PASSES, "HALO2_PORT_OWN_SHAPES": "2",
                             "HALO2_PORT_VULKAN_LIGHT": "1"}),
             # (a level's shapes not wanted: these have a setting of their own)
@@ -125,9 +126,9 @@ def run_shapes_test(objs, log, report):
     remove_lists(lists.values())
     clean = test_settings.fresh()
     clean.update(shape_vulkan_settings(), HALO2_PORT_RASTER_THREADS="4",
-                 # (the whole list made, none of it given back: more shapes than the software device keeps)
+                 # (disable periodic pipeline releases so all the shapes can stay)
                  HALO2_PORT_VULKAN_PIPELINES="0",
-                 # (nor the game's own passes, one of which has a shape of this test's)
+                 # (skip the game's own passes, one of which has a shape of this test's)
                  HALO2_PORT_OWN_SHAPES="0")
 
     def run_shape_case(tag):
@@ -145,6 +146,9 @@ def run_shapes_test(objs, log, report):
                 "vulkan": any(line.startswith("backend vulkan") for line in lines), "checks": len(checks)}
 
     runs = {"first": run_shape_case("first")}
+    if not runs["first"]["fine"]:
+        report.append("%s: first run failed or incomplete" % SHAPES_TEST)
+        return 1
     if not runs["first"]["vulkan"]:
         report.append("the shapes kept from run to run (%s): NOT RUN: no Vulkan here" % SHAPES_TEST)
         return 0
@@ -203,11 +207,13 @@ def run_levels(exe, tag, words, settings):
             "hash": [line for line in lines if line.startswith("hash ")]}
 
 
-def run_levels_with_lists(exe):
+def run_levels_with_lists(exe, preparation=None):
     """Run groups of levels_test.cpp tests that share saved shapes.
     Each group runs its tests in order so later tests can read the list an
     earlier test writes. The groups run in parallel with separate files.
-    Return a dictionary of results keyed by test name."""
+    Return results by test name. Keep list preparation separate from the reported run count."""
+    if preparation is None:
+        preparation = {}
     def on_list(kept, **settings):
         return dict({"HALO2_PORT_SHAPES": str(kept), "HALO2_PORT_OWN_SHAPES": "0"},
                     **{"HALO2_PORT_" + name: value for name, value in settings.items()})
@@ -246,7 +252,7 @@ def run_levels_with_lists(exe):
         build with and without that list. Making both the open and settled forms of each saved
         shape first would leave no room for the rest."""
         few = on_list(kept, LEVEL_SHAPES_MOST=str(LEVELS_PLACES))
-        run_levels(exe, "knowing", ["part", LEVELS_PLACES // 2], few)
+        preparation["knowing"] = run_levels(exe, "knowing", ["part", LEVELS_PLACES // 2], few)
         got = {"known": run_levels(exe, "known", ["part"], few),
                "unknown": run_levels(exe, "unknown", ["part"], dict(few, HALO2_PORT_SHAPES="0"))}
         # "known" saves the first program of each material with full bitmaps.
@@ -390,8 +396,8 @@ def check_levels_other(got, check):
 
 
 def levels_memory(got, check):
-    """Return memory growth in MB since LEVELS_SETTLED. Use the peak with pipeline releases and the last
-    new level with every pipeline kept."""
+    """Return both growth figures in MB since LEVELS_SETTLED, or "unknown" for a short series.
+    Use the peak over later new levels with pipeline releases and the last new level with every pipeline kept."""
     ahead, off = got["ahead"]["memory"], got["off"]["memory"]
     # Both runs print one sample per level and one more on the return to the first.
     grown = grown_off = "unknown"
@@ -432,10 +438,11 @@ def run_levels_test(objs, log, report):
         report.append("%s: did not build" % LEVELS_TEST)
         return 1
     with concurrent.futures.ThreadPoolExecutor(len(LEVELS_RUNS) + 1) as pool:
-        listed = pool.submit(run_levels_with_lists, exe)
+        preparation = {}
+        listed = pool.submit(run_levels_with_lists, exe, preparation)
         got = dict(zip([job[0] for job in LEVELS_RUNS], pool.map(lambda job: run_levels(exe, *job), LEVELS_RUNS)))
         got.update(listed.result())
-    wrong, check = check_runs(got)
+    wrong, check = check_runs({**preparation, **got})
     want = got["headless"]["hash"]
     # Expect LEVELS distinct first-picture hashes in LEVELS + 1 samples, including the return visit.
     check(len(want) == LEVELS + 1 and len(set(line.split()[2] for line in want)) == LEVELS, "the levels' pictures differ")
@@ -443,9 +450,14 @@ def run_levels_test(objs, log, report):
         report.append("levels one after another (%s): the walk through a level's materials %s; the rest NOT RUN: no Vulkan "
                       "here" % (LEVELS_TEST, "FAILS" if wrong else "passes"))
         return 1 if wrong else 0
-    for name in ("ahead", "short", "off", "young", "listed", "halved", "filling", "open", "settled"):
+    visits = {name: args[1] for name, args, _ in LEVELS_RUNS if args[0] == "levels" and name != "headless"}
+    visits.update(listing=1, listed=LEVELS, halved=3, filling=3, settled=1)
+    for name, count in visits.items():
+        # The final visit draws the first pair again, under the next visit number.
         have = got[name]["hash"]
-        check(have and have[:-1] == want[:len(have) - 1], "%s: not the headless device's pictures" % name)
+        check(len(have) == count + 1 and have[:-1] == want[:count] and
+              have[-1].split() == ["hash", str(count), *want[0].split()[2:]],
+              "%s: not the headless device's pictures" % name)
     check_levels_made(got, check)
     check_levels_listed(got, want, check)
     check_levels_other(got, check)
@@ -488,19 +500,19 @@ def fill_own_list(filler, full):
     env = settings_for_shapes()
     env.update(shape_vulkan_settings(), HALO2_PORT_SHAPES=str(full), HALO2_PORT_OWN_SHAPES="0",
                HALO2_PORT_VULKAN_OPEN_SHAPES="0", LP_NUM_THREADS="2")
-    run_test_program([filler, "levels", "3"], env)
+    output, _, status = run_test_program([filler, "levels", "3"], env)
+    return {"status": status, "lines": output.splitlines()}
 
 
 def run_own_all(exe, filler):
-    """OWN_RUNS side by side, then the runs that begin with the list "seed" left or with a list of other shapes:
-    {name: result}"""
+    """Run OWN_RUNS side by side, then the runs that start with the seed list or a list of other shapes.
+    Return separate dictionaries of runs and preparation results by name."""
     full = OUT / "own-full.shapes"
     full.unlink(missing_ok=True)
     with concurrent.futures.ThreadPoolExecutor(len(OWN_RUNS) + 1) as pool:
         filled = pool.submit(fill_own_list, filler, full) if filler else None
         got = dict(zip([job[0] for job in OWN_RUNS], pool.map(lambda job: run_own(exe, job), OWN_RUNS)))
-    if filled:
-        filled.result()
+    preparation = {"full": filled.result()} if filled else {}
     jobs = [("later", [1], {"HALO2_PORT_OWN_SHAPES": "2", "HALO2_PORT_VULKAN_PIPELINES": str(3 * OWN_PASSES)}, "seed"),
             ("late", [1], {"HALO2_PORT_VULKAN_PIPELINES": "%d,0" % OWN_PASSES, "HALO2_PORT_OWN_SHAPES": "2"}, "seed")]
     if full.exists():
@@ -511,7 +523,7 @@ def run_own_all(exe, filler):
     with concurrent.futures.ThreadPoolExecutor(len(jobs)) as pool:
         got.update(zip([job[0] for job in jobs], pool.map(lambda job: run_own(exe, job), jobs)))
     remove_lists(OUT / ("own-%s.shapes" % tag) for tag in [*got, "full"])
-    return got
+    return got, preparation
 
 
 def check_own_made(got, check):
@@ -543,9 +555,10 @@ def check_own_made(got, check):
 
 def check_own_again(got, check):
     """Checks how many pipelines the device releases and rebuilds when the game's passes are drawn again after a level loads.
-    The "again" columns count passes used in levels, unused pipelines released before the first draws, used ones released
-    afterward, and attempts to build pipelines at the second and third draws. The third draws must make no attempts."""
-    # ("late" has them from the list "seed" left, which fills its room: those go before the first draws)
+    The "again" columns count level passes, unused pipelines released before the first draws, draw table entries
+    released during and after those draws, and build attempts at the second and third draws. The third draws must
+    make no attempts."""
+    # "late" must release at least one unused pipeline before the first draws. The other two must release none.
     records = {}
     for name, passes in (("first", OWN_USUAL), ("every", OWN_PASSES), ("late", OWN_PASSES)):
         rows = numeric_rows(got[name]["lines"], "again")
@@ -558,13 +571,13 @@ def check_own_again(got, check):
         check((again.unused_released == 0) == (name != "late") and again.used_released >= passes
               and again.level_passes > 0 and 0 < again.second_draw <= passes - again.level_passes and again.third_draw == 0,
               failure + str(rows[0]))
-    # ("still": what was there when a level came stays for the next 16 presents, except for the menus' passes)
+    # "still" counts build attempts at the draws after 16 presents. Allow at most the number of menu-only passes.
     for name, passes in (("first", OWN_USUAL), ("every", OWN_PASSES)):
         again = records.get(name)
         still = [row[0] for row in numeric_rows(got[name]["lines"], "still") if row]
         check(len(still) == 1 and again and still[0] <= passes - again.level_passes,
               "%s: pipelines that were there when a level came went before its draws: %s" % (name, still))
-    # (nothing given back: a level's arrival costs a draw nothing, also one whose own pipeline was just being made)
+    # (check for no build attempts on either redraw, regardless of how many pipelines were released)
     for name in ("seed", "check", "later"):
         again_lines = [line for line in got[name]["lines"] if line.startswith("again ")]
         # Only the two draw counts matter here. Keep the full lines in the failure message.
@@ -575,13 +588,13 @@ def check_own_again(got, check):
 def run_own_test(objs, log, report):
     """Compare the game's own passes with the software path, with and without saved shapes.
     Check which pipelines are ready before the first draws and which are rebuilt when a level loads.
-    With preparation disabled, every pass must make its pipeline at its first draw."""
+    With preparation disabled, compare the total build attempts at the first draws with the pass count."""
     exe = build_test(OWN_TEST, objs, log)
     if exe is None:
         report.append("%s: did not build" % OWN_TEST)
         return 1
-    got = run_own_all(exe, build_test(LEVELS_TEST, objs, log))
-    wrong, check = check_runs(got)
+    got, preparation = run_own_all(exe, build_test(LEVELS_TEST, objs, log))
+    wrong, check = check_runs({**preparation, **got})
     want = got["headless"]["pictures"]
     check(len(want) == OWN_PASSES and len(set(want)) == OWN_PASSES, "headless: %d pictures, %d different, not %d" % (
         len(want), len(set(want)), OWN_PASSES))
@@ -590,7 +603,10 @@ def run_own_test(objs, log, report):
             OWN_TEST, "FAILS" if wrong else "passes"))
         return 1 if wrong else 0
     for name, result in got.items():
-        check(name == "light" or result["pictures"] == want[:len(result["pictures"])],
+        if name == "turn":  # Reports pipeline order without drawing the passes.
+            continue
+        count = OWN_USUAL if name == "first" else OWN_PASSES
+        check(len(result["pictures"]) == count and (name == "light" or result["pictures"] == want[:count]),
               "%s: not the headless device's pictures" % name)
     check_own_made(got, check)
     check_own_again(got, check)

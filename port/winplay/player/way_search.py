@@ -46,8 +46,8 @@ class WaySearch:
         self.shut = set()           # failed steps and their reverses: (from place, to cell)
         self.fails = {}             # a place: where steps into it failed before the unit stood there or nearby in height
         self.known = {}             # a step that worked: the place it led to
-        self.not_goal = set()       # the places in the footprint that turned out not to be in the box
-        self.tries = {}             # the pushes at a step so far
+        self.not_goal = set()       # candidate goals reached while still outside the box
+        self.tries = {}             # pushes that missed the target cell of a step
         self.forgiven, self.plans, self.failed, self.steps = 0, 0, 0, 0
         self.low = self.high = 0.0  # the unit's height below and above the first floor's, at most
         self.goals = self.goal_cells()
@@ -69,7 +69,7 @@ class WaySearch:
 
     def within(self, cell):
         """Whether CELL is one of the grid's."""
-        if cell not in self.cells:          # (a plan asks thousands of times, and every step plans again)
+        if cell not in self.cells:          # (many steps can ask about the same cell)
             middle = self.middle_of(cell)
             self.cells[cell] = abs(cell[0]) <= self.reach and abs(cell[1]) <= self.reach and \
                 not any(flat(middle, place) <= radius for *place, radius in self.avoid) and \

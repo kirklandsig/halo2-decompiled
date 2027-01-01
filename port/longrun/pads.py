@@ -28,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # The game reads a gamepad once a frame, and the runtime forgets a press that began and ended in a frame of more than a
 # second. A busy machine has such frames.
 TAP_SECONDS = 0.9
-DIRECTION_TAP_SECONDS = 0.2     # the game takes a longer one for two steps in a list
+DIRECTION_TAP_SECONDS = 0.2     # shorter than the menu's 250 ms delay before a repeat
 UNREAD_SECONDS = 5              # how much longer a button stays down that the game does not read
 DEFAULT_PRESS_SECONDS = 0.5
 RELEASE_RETRY_SECONDS = 0.02
@@ -149,7 +149,7 @@ class LinuxPads(Pads):
     STICKS = {"left": (0, 1), "right": (3, 4)}
     AXIS_CODES = sorted({code for pair in STICKS.values() for code in pair} | {code for code, _ in AXES.values()})
     KEY, AXIS, REPORT = 1, 3, 0             # the kinds of event; a report ends the ones that belong together
-    FIRST_DEVICE = 101                      # the first gamepad's eventN, above the PC's own
+    FIRST_DEVICE = 101                      # first event number in the test's own input folder
 
     def __init__(self, folder):
         self.folder, self.plugged = folder, 0

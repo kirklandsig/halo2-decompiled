@@ -189,7 +189,7 @@ static void report_frame_cost(frame_cost &cost)
 {
 	const port_window_status &after = cost.after;
 	double *took = cost.took;
-	for (int i = 1; i < COST_FRAMES; i++) /* in order, for the middle one */
+	for (int i = 1; i < COST_FRAMES; i++)
 		for (int k = i; k > 0 && took[k] < took[k - 1]; k--)
 		{
 			double swap = took[k];
@@ -341,7 +341,8 @@ static void events_at_a_read()
 }
 
 /* Check that a frame takes the releases of W, D and the left button, which
-   events_at_a_read left held, and that the next read has nothing held. */
+   events_at_a_read left held, and that the next read has all buttons up
+   and the left stick centered. */
 static void events_at_a_frame()
 {
 	struct port_window_status before, after;
@@ -495,7 +496,7 @@ static void record_title_update(title_run &run, const port_window_status &status
 		rate - window_rate < 0.051 && window_rate - rate < 0.051;
 	run.library_agrees = run.library_agrees && read && test_same(read, status.title);
 	run.frames_match = run.frames_match && status.title_frames == expected;
-	/* The status rounds elapsed seconds to whole microseconds. */
+	/* The status drops fractional microseconds. */
 	run.rates_agree = run.rates_agree && window_rate >= own - 0.001 && window_rate <= own + 0.001;
 	if (run.last_update_frame < 0)
 		run.waited = since >= 1.0;

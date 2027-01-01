@@ -65,13 +65,13 @@ def weapon_trigger(watcher, obj):
 
 
 def weapon_barred(watcher, obj):
-    """Whether no player may take the weapon at OBJ."""
+    """Whether the weapon's flags were read and bar players from taking it."""
     flags = definition_field(watcher, weapon_kind(watcher, obj), DEFINITION_FLAGS, "<I")
     return flags is not None and bool(flags[0] & BARRED)
 
 
 def lies_free(watcher, obj):
-    """Whether the item at OBJ lies about, for the unit to take."""
+    """Whether the item is uncarried and either has no parent or is on a machine or crate."""
     parent, flags = watcher.read_at(obj + OBJECT_PARENT, 4), watcher.read_at(obj + ITEM_FLAGS, 4)
     if parent is None or flags is None or struct.unpack("<I", flags)[0] & ITEM_KEPT:
         return False

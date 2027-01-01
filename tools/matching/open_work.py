@@ -90,7 +90,7 @@ def main():
         print('\nTo claim the first, open a draft pull request whose description says:\n  ' + claim_text(rows, files[0]))
 
     fresh = without_claims(ready(rows, disabled=disabled), claimed)
-    print(f'\nNot decompiled yet, every callee done: {len(fresh)} functions outside every person\'s claim.')
+    print(f'\nNot decompiled yet, callees done or in the same recursive group: {len(fresh)} functions outside every person\'s claim.')
     print(f'Smallest first: va, size, calls. Claim one, or a range of up to {MAX_CLAIM_SPAN:#x} bytes around it.')
     for r in fresh[:args.count]:
         print(f'  {r["va"]} {r["size"]:>5}  {r["calls"] or "-"}')

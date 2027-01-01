@@ -7,8 +7,8 @@
 
 struct port_file; /* save_files.h */
 
-/* Notes what it takes to open the file anew later: these flags, and how often a disk had come back by now. Call it each time
-   the file has been opened. */
+/* Records the flags for reopening and the current count of waits that saw a disk return.
+   Call it each time the file has been opened. */
 void port_file_lasts(struct port_file *file, int open_flags);
 /* Returns whether the file's descriptor may be of no use any more: some disk, its own or another, has come back since it was
    opened, or the file cannot be flushed. */
@@ -24,11 +24,12 @@ void port_file_wrote(struct port_file *file, const void *bytes, DWORD size);
    indicate a disk fault. */
 int port_file_usable(struct port_file *file, enum port_drive_use use);
 /* Marks a file that can be reopened if this flush error indicates a lost disk.
-   The last writes may be lost too. The next read or write that reaches port_file_usable
-   tries to reopen the file. An unbuffered write first reports any outstanding flush error and fails. */
+   The last writes may be lost too. port_file_usable gives EIO so the caller can try to reopen the file.
+   An unbuffered write first reports any outstanding flush error and fails. */
 void port_file_flush_failed(struct port_file *file, int error);
-/* Opens the file anew if its disk is lost. Call it after a read or a write that failed with errno.
-   On z: or n: it waits for the disk. If the folder remains visible but the disk does not answer,
+/* After a failed file operation, tries to reopen the saved path if the drive's folder
+   has disappeared or the call reported a disk error.
+   On z: or n: it waits for a missing disk. If the folder remains visible but the disk does not answer,
    only a map copy read keeps treating the disk as lost after PORT_SILENT_MOST_MS.
    On another drive it tries once after port_copies_waited.
    Returns 1 when the call may be tried again, else 0 with the original errno or EBADF. */
@@ -46,10 +47,9 @@ void port_name_waits(char drive);
    waits as port_name_waits does. Returns 1 if the call may be made once more. *TRIES, 0 at first, counts these questions
    within one call of the game's. */
 int port_name_again(char drive, int error, int *tries);
-/* a turn of a loop in which the game waits for a file: while a disk is away, has the window answer and rests a little */
+/* During a disk wait, rests a little and lets the presenting thread handle window events when due. */
 void port_away_turn(void);
-/* so often a call of the game's that failed may be made once more. A disk that is there and fails gives the same error each
-   time */
+/* Maximum retries for a failed call. A disk that still answers may keep failing. */
 #define PORT_FOUND_AGAIN_MOST 2
 
 #endif

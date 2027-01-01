@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """port/winplay/run.py: play the whole game's Windows image under Wine.
 
-Build or reuse a Windows image and run it under Wine without a window or sound. The gamepad can follow a script
+Build or reuse a Windows image. By default Wine runs it without a window or sound. The gamepad can follow a script
 or respond to values the harness reads from the running game's memory.
 
 By default, build/winplay/NAME/report.txt records elapsed time, gamepad steps and where the run stopped,
@@ -9,7 +9,7 @@ with frames and file opens when requested. port/link.py builds the image.
 
     python3 port/winplay/run.py --script campaign --seconds 420 --every 10 --name first
     python3 port/winplay/run.py --library both --script campaign --seconds 420 --every 10
-    python3 port/winplay/run.py --no-data --seconds 20        # start-up and the frame loop only
+    python3 port/winplay/run.py --no-data --seconds 20        # leave the game data off drive d
     python3 port/winplay/run.py --script campaign --dry-run   # the commands and settings, no run
     python3 port/winplay/run.py --compare first other         # compare frame numbers and pictures in two reports
     python3 port/winplay/run.py --clean                       # delete kept frames, scratch folders and kept saves

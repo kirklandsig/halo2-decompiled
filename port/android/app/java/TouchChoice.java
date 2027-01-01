@@ -1,4 +1,5 @@
-// Touch uses these choices for looking around, crouching and double tapping. The game gets ordinary pad input.
+// Touch uses these choices for looking around, firing both weapons, crouching and double tapping.
+// Fire both sends a touch flag in the pad snapshot so mouse_look.cpp copies Fire onto the offhand weapon.
 package io.github.kirklandsig.halo2port;
 
 import java.util.StringJoiner;
@@ -11,7 +12,7 @@ final class TouchChoice {
     static final int USUAL = 10;
 
     int speed = USUAL;
-    boolean tapToCrouch;
+    boolean tapToCrouch, fireBoth;
     Action left = Action.NOTHING, right = Action.NOTHING;
 
     // Returns the index of the first speed in SPEEDS at least as fast as the saved speed.
@@ -33,6 +34,7 @@ final class TouchChoice {
         StringJoiner lines = new StringJoiner("\n");
         if (speed != USUAL)
             lines.add("camera speed by touch " + speedText());
+        if (fireBoth) lines.add("fire both weapons with one button");
         if (tapToCrouch)
             lines.add("tap to crouch");
         if (left != Action.NOTHING)

@@ -1,5 +1,5 @@
 /* port/runtime/gamepad_windows.c finds and reads gamepads on Windows
-   and sends motor speeds to them. It assigns each pad a free port
+   and sends motor speeds to them. It tries to find each pad a port
    among the four in input.c. It translates the library's state for
    the game's XInputGetState and sends the speeds the game requests
    with XInputSetState.
@@ -39,13 +39,13 @@
    sticks go as they are, A, B, X and Y become analog buttons that are
    fully down or up, and the port's choices are the Linux backend's: the
    left bumper is the white button and the right bumper the black one;
-   HALO2_PORT_GAMEPAD_SWAP_XY=1 (read when a gamepad claims a port) swaps
-   X and Y.
+   HALO2_PORT_GAMEPAD_SWAP_XY=1 swaps X and Y. Library and mapped pads
+   read it at a claim. Report pads read it during the search.
 
    Reading. The game reads the latest sample without waiting for a driver.
-   A reader polls library and mapped pads every 8 ms. This catches
-   disconnects even when the game stops reading and lets input.c sample
-   presses at the console's usual times during a long frame.
+   A reader sleeps 8 ms between polls of library and mapped pads. This
+   catches disconnects even when the game stops reading and lets input.c
+   sample presses at the console's usual times during a long frame.
 
    Checking an empty slot or sending motor speeds can delay a read long
    enough to miss a press. A separate thread handles both jobs. It looks
@@ -55,9 +55,9 @@
    missing or a report pad that had a port is closed. If the reader
    thread cannot start, the search thread also polls the pads.
 
-   Ports. A gamepad found gets the port its number had when it was last
-   plugged in, when that is free, and otherwise the lowest free one, so two
-   that went together do not change places when they come back.
+   Ports. A library pad tries the last port of its number. A mapped pad
+   tries the last port of a matching slot (port_winpad_place). Then each
+   tries the lowest free port, or the keyboard's if lent.
 
    Rumble. The searching thread sends a gamepad's two motor speeds when the
    game has changed them (the game's speeds and the library's are both 0 to
@@ -147,7 +147,7 @@ struct port_winpad
 	int port; /* assigned port, or -1 while disconnected or waiting for a port */
 	int last_port; /* last port assigned, or -1 if none */
 	int swap_xy; /* HALO2_PORT_GAMEPAD_SWAP_XY when the pad claims a port */
-	struct port_winpad_state last; /* latest sample, even while waiting for a port */
+	struct port_winpad_state last; /* latest controls, even while waiting for a port */
 	long long pressed; /* when a button last went down, in milliseconds */
 	unsigned presses;  /* and how often one has */
 	/* the motor speeds last sent (changed only with the send lock held) */
@@ -177,8 +177,8 @@ static port_winpad_set_call port_winpad_set; /* NULL: a library without motors *
 
 /* ---- the mapping ---- */
 
-/* whether two states differ in what the game sees (the packet number is
-   left out: a stand-in library may not keep one) */
+/* whether any button bit, trigger or stick differs (the packet number
+   is left out: a stand-in library may not keep one) */
 static int port_winpad_changed(const struct port_winpad_state *a, const struct port_winpad_state *b)
 {
 	return a->buttons != b->buttons || a->left_trigger != b->left_trigger || a->right_trigger != b->right_trigger ||
@@ -233,12 +233,11 @@ static void port_winpad_tell_joypad(unsigned long model, int port)
 			PORT_MAP_DIGITS " in its first word.\n", PORT_MAP_DIGITS_OF(model >> 16, model & 0xffff));
 }
 
-/* Puts a gamepad into a port: the one it had last when that is free, and
-   otherwise the lowest free one. So two gamepads that went together do not
-   change places when they come back one by one. The press that brought a
-   waiting gamepad in goes to the game before its present state. With no free
-   port a waiting gamepad goes on waiting, and any other is tried again by the
-   next search. The caller holds the table lock. */
+/* Tries the last port, then the lowest free one and finally the keyboard's
+   if lent. The buttons that brought a waiting gamepad in go to the game
+   with the current state first, then the current state alone. With no
+   free port a waiting gamepad goes on waiting. Others can try again
+   when the search next checks them. The caller holds the table lock. */
 static void port_winpad_claim(int number)
 {
 	const char *swap = port_setting("HALO2_PORT_GAMEPAD_SWAP_XY");
@@ -269,10 +268,10 @@ static void port_winpad_claim(int number)
 		port_winpad_tell_joypad(pad->joypad.model, port);
 }
 
-/* Takes in a gamepad that a search has found, with its first state, and puts it
-   into a port. One that never had a port waits instead while a gamepad of the
+/* Takes in a gamepad and its first state and tries to get it a port.
+   One that never had a port waits instead while a gamepad of the
    other kind plays, since it may be that one, shown a second time. A press of
-   its own brings it in ("Two kinds" above). The caller holds the table lock. */
+   its own lets it try ("Two kinds" above). The caller holds the table lock. */
 static void port_winpad_found(int number, const struct port_winpad_state *state)
 {
 	struct port_winpad *pad = &port_winpads[number];
@@ -291,7 +290,7 @@ static void port_winpad_found(int number, const struct port_winpad_state *state)
 
 /* Reads a plugged-in gamepad once. Its state goes to its port when it changed.
    The gamepad comes out of its port when the library or the joystick calls can
-   no longer read it. A waiting gamepad gets its port here, after a press of its
+   no longer read it. A waiting gamepad tries for a port here after a press of its
    own or when no gamepad of the other kind plays any more. The caller holds the
    table lock. */
 static void port_winpad_read(int number)
@@ -333,7 +332,7 @@ static void port_winpad_read(int number)
 	else if (pad->asked && now - pad->asked >= PORT_WINPAD_TWIN_MS)
 	{
 		if (port_winpad_other_plays(number, pad->asked - PORT_WINPAD_TWIN_MS))
-			pad->asked = 0; /* one press, seen twice */
+			pad->asked = 0; /* possibly one press seen twice */
 		else
 			port_winpad_claim(number);
 	}
@@ -423,8 +422,7 @@ static void port_winpad_search(int lost_only)
 		memset(&state, 0, sizeof(state));
 		if (port_winpad_get((unsigned long)number, &state) != 0)
 			continue;
-		/* its motors off before the game sees it, whatever an earlier
-		   program left them at */
+		/* Ask for a stop before the game sees the pad, if the library can. */
 		if (port_winpad_set)
 		{
 			struct port_winpad_motors still = {0, 0};
@@ -476,9 +474,9 @@ static int port_winpad_place(const struct port_joypad *joypad)
 	return free_one;
 }
 
-/* Finds new pads for the joystick reader and gives each a slot of the table.
-   MODELS are the pads that Windows has, that the library does not present and
-   that are not left to gamepad_reports.c (port_winpad_others). */
+/* Looks for new mapped pads while there are table slots for them.
+   MODELS lists the devices left to the joystick search (port_winpad_others).
+   It can include unmapped or excluded models. */
 static void port_winpad_search_others(const unsigned long *models, int count)
 {
 	static unsigned long before[PORT_HOST_PADS];
@@ -505,7 +503,6 @@ static void port_winpad_search_others(const unsigned long *models, int count)
 			wanted--;
 		}
 	pthread_mutex_unlock(&port_winpad_lock);
-	/* (the numbers are asked about only while a pad is still to be found) */
 	for (id = 0; id < PORT_JOYPAD_IDS && wanted > 0; id++)
 	{
 		struct port_joypad joypad;
@@ -669,8 +666,8 @@ static void port_winpad_step(void)
 	nanosleep(&step, NULL);
 }
 
-/* Reads every gamepad that has a port or waits for one, once. It is not static
-   because gamepad_windows_test.cpp calls it to step the reader. */
+/* Reads each library or mapped pad that has a port or waits for one, once.
+   It is not static because gamepad_windows_test.cpp calls it to step the reader. */
 void port_winpad_read_all(void)
 {
 	int number;

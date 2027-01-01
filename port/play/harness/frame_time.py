@@ -4,7 +4,7 @@ import collections
 from harness.outcome import frames_column, place
 
 CALLS = "calls (innermost first; ? a return address that may be stale)"
-TOP = 12                    # the rows of each table
+TOP = 12                    # maximum rows per table
 
 
 def chain_places(text):
@@ -83,7 +83,7 @@ def frame_time(samples, progress, start, end=None):
         return [{"name": k, "samples": v, "share": round(100.0 * v / n, 1), "ms per frame": round(a_frame * v / n, 1)}
                 for k, v in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:TOP]]
 
-    # List functions present in at least 95% of samples separately, outermost first.
+    # List functions present in at least 95% of samples separately, by increasing maximum depth.
     nearly_always = sorted((k for k, v in under.items() if v >= 0.95 * n), key=lambda k: depth[k])
     for k in nearly_always:
         del under[k]
@@ -127,7 +127,7 @@ def note_counts(path):
 
 def work_per_frame(notes, start, end=None):
     """Estimate the increase per frame for counters that change between the first and last notes in the interval.
-    Include only counters with a single all-digit value in both notes.
+    Use the last all-digit value for each counter present in both notes.
     notes contains (run second, path) pairs. Return None without two readable frame numbers in increasing order."""
     inside = sorted((s, p) for s, p in notes if s >= start and (end is None or s <= end))
     if len(inside) < 2:

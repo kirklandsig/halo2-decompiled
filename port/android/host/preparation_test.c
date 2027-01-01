@@ -52,7 +52,7 @@ static void pictures(void)
 	port_android_begin_picture();
 	assert(!p->waiting_since);
 
-	/* Frame 2 predates the menu and frame 3 is black. Only frame 4 ends the wait. */
+	/* Frame 2 predates the wait and frame 3 is black. Only frame 4 ends the wait. */
 	host.film = 0;
 	port_graphics.swaps = 2;
 	port_android_begin_picture();
@@ -99,7 +99,7 @@ static VkDevice port_vk_device;
 static VkPhysicalDevice port_vk_physical;
 static int port_vk_lost, port_vk_hung;
 /* The simulated cache has a driver header followed by four words of code.
-   Each save adds one word. */
+   The test adds one word before each save. */
 static const struct
 {
 	uint32_t header_bytes, version, vendor, device;
@@ -207,7 +207,7 @@ int main(int argc, char **argv)
 			break;
 		usleep(poll_interval_us);
 	}
-	assert(counts[1] == cache_bytes);
+	assert(counts[2] && counts[1] == cache_bytes);
 	cache_bytes += sizeof(cache_data.code[0]);
 	port_vk_code_more();
 	port_android_keep_programs();

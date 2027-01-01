@@ -66,8 +66,9 @@ static inline void begin_pixel_count(void *device)
 
 /* ---- a vertex program of the test's own ----
 
-   The game's programs end with the same steps (g_vertex_shader_builtin_code), so these do: the
-   corner's place times constant 10 over its w, plus constant 11. An instruction is four words.
+   These programs end like the game's built-in program (g_vertex_shader_builtin_code). The scale and center
+   at indices 10 and 11 are registers -86 and -85. Multiply the corner's place by the scale, divide by w
+   and add the center. An instruction is four words.
    The first comment of graphics_program.c lists the fields of those words by their bits. */
 
 enum
@@ -378,7 +379,7 @@ static inline __attribute__((always_inline)) void set_sampler_filters(DWORD stag
 	D3DDevice_SetTextureStageState(stage, D3DTSS_MIPFILTER, mip);
 }
 
-/* Set one stage's filters and address modes, resetting bias, maximum mip level, color sign and alpha kill.
+/* Set one stage's filters and U and V address modes, resetting bias, maximum mip level, color sign and alpha kill.
    With anisotropic filtering, most limits the number of reads per pixel. */
 static inline __attribute__((always_inline)) void set_sampler_states(DWORD stage, DWORD filter, DWORD most,
 	DWORD mip, DWORD address_u, DWORD address_v)

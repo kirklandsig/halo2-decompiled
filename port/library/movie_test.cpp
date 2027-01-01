@@ -101,8 +101,9 @@ int main()
 		CHECK("select bins", bink_track_set_mix_bins(0, 0, bins, n) == 0);
 		CHECK("set levels", bink_track_set_bin_volumes(0, 0, bins, volumes, n) == 0);
 	}
-	CHECK("routing arrays intact", bins[0] == speaker_front_left && bins[3] == speaker_rear_right &&
-		volumes[0] == 12 && volumes[3] == 15);
+	CHECK("routing arrays intact", bins[0] == speaker_front_left && bins[1] == speaker_front_right &&
+		bins[2] == speaker_rear_left && bins[3] == speaker_rear_right &&
+		volumes[0] == 12 && volumes[1] == 13 && volumes[2] == 14 && volumes[3] == 15);
 	bink_close_decoder(0);
 
 	/* the game's clean-up after a film that did not open */

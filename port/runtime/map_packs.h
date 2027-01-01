@@ -173,8 +173,8 @@ static inline unsigned long port_word_at(const unsigned char *bytes)
    FILES: the names in its FOLDER. FAULT: what is known to be wrong with the folder already, or PACK_IS_GOOD. */
 void port_pack_look(struct port_packs *found, const char *folder, const struct port_names *files,
 	enum port_pack_fault fault);
-/* Checks the words and the numbers of a record that the port makes: the map's number, the names and descriptions, the
-   flags and the teams. Returns NULL if all are as the game has them, else which is not, for the log. */
+/* Checks the map number, names, descriptions, flags and team limits of a record the port makes.
+   Returns NULL if they pass the port's checks, or the first failed check for the log. */
 const char *port_record_wrong(const unsigned char *record);
 /* gives such a record the type, the kind and the sum that the game checks */
 void port_record_finish(unsigned char *record);
@@ -209,7 +209,7 @@ struct port_pack_map
    its selected path is at the expected offset and the list ends before the record is complete. Otherwise returns 0. */
 int port_entries_find(struct port_packs *found, const struct port_pack_list *list, struct port_pack_map *maps, int count);
 /* How many bytes of a map's entry in the list are those of the map's own RECORD, from the names on up to the first that
-   differs. A whole record has PATCH_BYTES - PATCH_NAMES of them. -1 without an entry. For the log. */
+   differs. At most PATCH_BYTES - PATCH_NAMES bytes. Returns -1 if the path or nearby map number is missing. For the log. */
 long port_entry_same(const struct port_pack_list *list, const struct port_pack_map *map, const unsigned char *record);
 /* Makes a record from the list entry for the map at the given array index.
    Call port_entries_find first. RECORD has room for PATCH_BYTES.

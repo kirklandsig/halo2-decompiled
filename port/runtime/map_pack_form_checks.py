@@ -31,7 +31,7 @@ FORMS = {"front": (REPORTED_ENTRY, 16), "end": (REPORTED_ENTRY, 12), "after_head
 PATCH_NAMES, PATCH_PICTURE = 0x114, 0xc6c
 FROM_NAME = RECORD - PATCH_NAMES
 WORDS = PATCH_PICTURE - PATCH_NAMES
-# map_number in map_pack_forms_test.cpp gives each test pack ten consecutive numbers.
+# map_number in map_pack_forms_test.cpp starts each pack ten numbers after the last.
 FIRST_TEST_MAP, PACK_NUMBER_STEP = 72000, 10
 # In the default run this pack's entries have the words of the maps' own files. In all other packs with entries
 # the first letter of the name is different.
@@ -47,7 +47,7 @@ OLD_LIST = "Left out: its file is not in the pack."
 # Each pack gives the folder, list form, length override, patch.lvl, source of each record and fault.
 # An old patch.lvl is "old" during the check and "disc" when the game recognizes the number.
 # A record comes from patch.lvl ("p"), the map file ("m") or the later list ("e"). Otherwise
-# give the reason the entry failed, or None if the list is damaged and the log gives no reason.
+# give the reason the entry failed, or None if the damaged list rules out trying the entry.
 OWN_WORDS = [
     ("a in front", "front", None, "right", "pm", None),
     ("b at the end", "end", None, "right", "pmmmm", None),
@@ -146,7 +146,7 @@ def place_lines(folder, form, records):
 
 
 def record_lines(folder, form, records, first_number):
-    """what the log says of each map that patch.lvl does not name"""
+    """what the log says of each map that gets no usable record from patch.lvl"""
     lines = []
     for i, record in enumerate(records):
         says = NO_RECORD % (i + 1) + FACTS
@@ -232,7 +232,7 @@ def form_line_checks(output, errors, mode):
     said = [re.sub(r"( The folder: ).*[/\\]d[/\\]content[/\\]", r"\1{root}/d/content/", line) for line in said]
     # Replace the first four values with one marker if they fit an expected form.
     # They can include the first entry's checksum, which varies with the record.
-    # The sum covers the record with its four checksum bytes set to zero. Some forms put another
+    # The game form deliberately has a wrong sum. Some forms put another
     # number or four printable bytes in the fourth position.
     said = [re.sub(r"(first numbers: )(?:2, \d+, 1, letters|%s(?:\d+|letters))\.$" % FIRST_NUMBERS, r"\1{first}.", line)
             for line in said]

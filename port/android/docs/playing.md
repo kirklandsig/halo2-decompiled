@@ -118,6 +118,9 @@ can only be skipped once the menu has loaded, and the credits not at all.
   stick there. Drag on the right to look. You can also drag while holding
   **Fire** or **Grenade** with the same finger. **Next grenade** changes
   the type. With two weapons, **Grenade** fires the left one.
+  To fire both with **Fire**, turn on **Fire both weapons with one button** in **Settings**.
+  You can still drag to aim or use **Tap to hold**. If you lose one weapon, **Fire** keeps
+  firing the other without throwing a grenade.
   In a level the labels **Drag to move** and **Drag to look** show the two
   places. Both disappear when you first touch either place. You see them only
   while you can look around, and never in a menu.
@@ -153,6 +156,10 @@ On the app's first page, tap **Settings**. This is where you choose a wide pictu
 that use [`settings.txt` on a PC](../../docs/settings.md#the-players-file). Tap **OK** to keep your changes.
 **Controller buttons** and **Arrange the touch buttons** save their own changes. All changes take effect
 the next time you start the game. A controller here means a gamepad.
+
+| Touch setting | At first | What it does |
+| --- | --- | --- |
+| Fire both weapons with one button | Off | With a weapon in each hand, **Fire** fires both and **Grenade** fires just the left one. Only the touch buttons change. A guest who joins a game keeps separate triggers. |
 
 ### System Link in your Wi-Fi
 

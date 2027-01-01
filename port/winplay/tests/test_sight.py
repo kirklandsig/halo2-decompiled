@@ -1,7 +1,7 @@
 """Test how the player deals with enemies it cannot see: behind a wall, round a corner or on another floor.
 
 Start with level_sight, where the player asks the planner for a way to a hidden enemy. In level_ambush the player
-stops near a hidden enemy and lets it come out. level_sight_height covers enemies above and below the player."""
+waits near a hidden enemy for it to become visible. level_sight_height covers enemies above and below the player."""
 
 from winplay.player import level, stands
 from winplay.tests.support import change, check, put_back
@@ -39,8 +39,8 @@ AMBUSH_OVERSHOOT = 2.2
 
 
 class AmbushPlanner(SightPlanner):
-    """SightPlanner with a way of three places to every enemy. With OUT the enemy comes out, and is seen, once the unit's
-    report says that it waits for it."""
+    """SightPlanner with a way of three places to every enemy. With OUT the enemy becomes visible
+    once the unit's report says that it waits for it."""
     def __init__(self, out):
         super().__init__(1e9)
         self.out, self.level = out, None
@@ -57,7 +57,7 @@ class AmbushPlanner(SightPlanner):
 
 
 def ambush_run(out, times=stands.AMBUSH_TIMES):
-    """Run an encounter in which the player approaches a hidden enemy and waits for it to come out.
+    """Approach a hidden enemy, with up to TIMES waits for it to become visible.
     Return the world, the (run second, enemy distance) samples along the approach, the run seconds when
     each wait begins and the run seconds when the player gives up waiting."""
     planner, near = AmbushPlanner(out), []
@@ -86,9 +86,9 @@ def ambush_run(out, times=stands.AMBUSH_TIMES):
 
 @check
 def level_ambush():
-    """A way to an enemy behind something is stopped within AMBUSH_NEAR of it and the view turned to it. One that comes out is
-    fought from there; one that does not ends the way after AMBUSH_FOR seconds, AMBUSH_TIMES in all, and only then is it
-    walked up to. Without the rule the first way leads on, to where it strikes."""
+    """A way to an enemy behind something is stopped within AMBUSH_NEAR of it and the view turned to it. An enemy
+    that becomes visible is fought from there. If it stays hidden, the way ends after AMBUSH_FOR seconds, AMBUSH_TIMES
+    in all, and only then is it walked up to. Without the rule the first way leads on, to where it strikes."""
     least = stands.AMBUSH_NEAR - AMBUSH_OVERSHOOT
     w, near, waits, ends = ambush_run(True)
     came = min(d for _, d in near)
@@ -100,7 +100,7 @@ def level_ambush():
     assert len(waits) == stands.AMBUSH_TIMES == len(ends) and kept_off >= least and all(
         stands.AMBUSH_FOR - 0.5 <= b - a <= stands.AMBUSH_FOR + 2.5 for a, b in zip(waits, ends)), (waits, ends, kept_off)
     _, near, none, _ = ambush_run(False, times=0)
-    # (the made-up enemy strikes from 3.6 on: the unit turns back there)
+    # without the wait the unit gets inside the enemy's reach of 3.6
     without = min(d for _, d in near)
     assert not none and without < kept_off - 0.5, (none, without, kept_off)
     return "let come from %.1f away, gone at %.0f s; one that stays hidden: %d waits of %g s, no nearer than %.1f; without the " \
@@ -139,9 +139,9 @@ def level_sight():
 
 @check
 def level_sight_height():
-    """An enemy well above the unit's floor is fought when the planner says it is seen, and only then. One at touching distance
-    counts as seen even when called hidden if its height differs by at most 0.6. One the planner has said nothing of
-    counts as seen. enemies() leaves out one on another floor that is not seen, too steep to aim at or too far in height."""
+    """An enemy well above the unit's floor is fought only with a recent sighting. One at touching distance
+    counts as seen even when called hidden if its height differs by at most 0.6. Here in_sight() accepts an enemy
+    the planner has said nothing of. enemies() also checks sight, slope and height on another floor."""
     (seen, _), (hidden, _), (untold, lv) = (sight_run(p, 4.0, 150.0) for p in (SightPlanner(0), SightPlanner(1e9), None))
     assert seen.foe_gone is not None and hidden.foe_gone is None and untold.foe_gone is None and not lv.fights, (
         seen.foe_gone, hidden.foe_gone, untold.foe_gone)

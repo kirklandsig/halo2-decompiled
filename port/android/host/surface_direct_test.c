@@ -58,7 +58,7 @@ static unsigned char blue[256], green[256], red[256];
    Return 1 for a direct picture, upload or skip, and -1 after device loss. */
 static int draw(int apply_gamma)
 {
-	step = AFTER_FENCE; /* port_vk_begin already reclaimed this slot */
+	step = AFTER_FENCE; /* The renderer handles the fence before handoff. */
 	return direct_picture(apply_gamma ? blue : NULL, green, red);
 }
 
@@ -219,8 +219,8 @@ static void check_pictures(ANativeWindow *wide, ANativeWindow *turned)
 	preferred = VK_FORMAT_R8G8B8A8_UNORM;
 	compare_window(turned);
 	assert(!wide->refs && turned->refs == 1);
-	/* A direct picture adds no fence wait. The test clock advances 3 ns
-	   on acquire, 5 ns on submission and 7 ns on presentation. */
+	/* A direct picture adds no upload fence wait. The test clock advances
+	   3 ns on acquire, 5 ns on submission and 7 ns on presentation. */
 	struct port_surface_times before = port_surface_times();
 	enum { pictures = 12 };
 	for (int i = 0; i < pictures; i++)
@@ -280,7 +280,7 @@ int main(void)
 	refuse_queue = !!getenv("TEST_QUEUE");
 	if (getenv("TEST_TEMPORARY"))
 	{
-		upload_picture(); /* The opening film precedes renderer selection. */
+		upload_picture(); /* Stand in for a film before renderer selection. */
 		queue_error = VK_ERROR_SURFACE_LOST_KHR;
 	}
 	direct_start(width, height, pattern);

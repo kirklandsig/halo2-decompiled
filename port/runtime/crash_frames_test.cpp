@@ -1,5 +1,5 @@
 /* port/runtime/crash_frames_test.cpp: the callers of a crash (crash_frames.h), read from a made-up stack of a made-up
-   program. Each case lays out the frames and the calls it needs; the memory beside them is not there. */
+   program. Each case lays out the frames and the calls it needs. The rest of the arrays is still readable. */
 
 #include "test.h"
 #include "test_root.h"
@@ -12,14 +12,13 @@
 enum { STUB, DRAWS, SHOWS, PLAYS, STARTS, OTHER, FUNCTIONS, WORDS = 48, FUNCTION_SIZE = 0x40 };
 static unsigned char code[FUNCTIONS * FUNCTION_SIZE];
 static uint32_t stack[WORDS];
+static int zero_reads;
 
-/* where a made-up function begins */
 static uint32_t function(int which)
 {
 	return CODE + which * FUNCTION_SIZE;
 }
 
-/* the address of a word of the made-up stack */
 static uint32_t word(int which)
 {
 	return STACK + which * 4;
@@ -31,6 +30,8 @@ static int made_read(uint32_t address, void *bytes, size_t length)
 	const uint32_t end = address >= STACK ? STACK + sizeof(stack) : CODE + sizeof(code);
 	const unsigned char *from;
 	size_t i;
+	if (!address)
+		zero_reads++;
 	if (address < CODE || address >= end || length > end - address)
 		return 0;
 	from = address >= STACK ? (const unsigned char *)stack + (address - STACK) : code + (address - CODE);
@@ -108,7 +109,7 @@ static void test_callers()
 	frame(8, 0, function(OTHER));
 	TEST_CHECK("port_crash_callers", "the address of a function is no caller", found_all(word(0), word(8)));
 	TEST_CHECK("port_crash_callers", "no search without the stack pointer", port_crash_callers(&program, 0, 0x10, callers, 8) == 0 &&
-		found_all(0, word(20)));
+		port_crash_callers(&program, 0, 0, callers, 8) == 0 && found_all(0, word(20)) && !zero_reads);
 	TEST_CHECK("port_crash_callers", "no more than are asked for", port_crash_callers(&program, word(0), word(20), callers, 2) == 2);
 	frame(4, word(6), LIBRARY);
 	frame(6, word(20), LIBRARY);

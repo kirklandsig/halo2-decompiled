@@ -1,5 +1,5 @@
-"""port/link/version_resource.py: builds the version resource that gives each Windows
-program of the port its details under Properties, Details.
+"""port/link/version_resource.py: builds the version resource that gives a named Windows
+build its details under Properties, Details.
 
     version_info(build, program, what) -> version resource bytes
     start_words(folder, build, program, what) -> the words for the compiler

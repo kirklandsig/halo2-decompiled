@@ -322,7 +322,7 @@ def needs(args):
         if wanted and not there:
             refuse(words)
 
-    # Report range and gamepad errors before missing volume or script watches.
+    # Check ranges and gamepad options before the final --answer-level requirements.
     check_ranges(args)
     if args.answer_view and args.pad != "follow":
         refuse("--answer-view needs --pad follow (the harness chooses the presses as the run goes)")

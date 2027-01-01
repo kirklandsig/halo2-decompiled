@@ -1,5 +1,7 @@
 """Tests of how the drawing reads its textures.
 Each builds a C program of host/ and runs it in several forms (tests/programs.py)."""
+import re
+
 from tests.common import check
 from tests.programs import PC, host_test, right
 
@@ -25,7 +27,7 @@ def level_as_bytes():
 
 def level_bound():
     """Check that every sampled pixel uses texture level 0 when the bound predicts it for the whole band.
-    Test ordinary textures and cube maps at the largest scale the bound accepts."""
+    Test ordinary textures and cube maps near the largest scale the bound accepts."""
     what = "the levels' bound"
     runs = host_test(what, "level_bound_test.c", [
         (40000, "as set"), (40000, "cubes", "as set"), (40000, "eight by halves"), (40000, "cubes", "eight by halves")])
@@ -53,19 +55,22 @@ def wide_reads(halves=False):
     if not runs:
         return
     lines = [r.line for r in runs]
-    here = lines[0] != "wide_reads: no eight lanes here"
+    if all(r.code == 0 and r.line == "wide_reads: no eight lanes here" for r in runs):
+        print(what + ": not run, no eight lanes here")
+        return
     # Totals across four runs in output order
     # draws, spans, blocks, swizzled, rows, pairs, cube maps,
     # spans with cached texels at the first lane's integer level index,
     # changes detected in cached levels, stale levels, volume spans, pixels past a border, wrong
-    sums = [sum(x) for x in zip(*(r.numbers for r in runs))]
+    complete = len(runs) == 4 and all(len(r.numbers) == 13 and r.numbers[0] == 5000 for r in runs)
+    sums = [sum(x) for x in zip(*(r.numbers for r in runs))] if complete else []
     check(what + ": the same bits and counts as the reads that take any lanes",
-          all(r.code == 0 for r in runs) and (not here or (sums[0] == 20000 and sums[-1] == 0)), lines)
-    check(what + ": blocks, swizzled texels, rows, pairs and cube maps each taken often", not here or min(sums[2:7]) > 3000, sums)
+          complete and all(r.code == 0 for r in runs) and sums[-1] == 0, lines)
+    check(what + ": blocks, swizzled texels, rows, pairs and cube maps each taken often", complete and min(sums[2:7]) > 3000, sums)
     check(what + ": volumes in every address mode, many of their pixels past a border",
-          not here or (len(sums) == 13 and sums[10] > 100000 and sums[11] > 500000), sums)
+          complete and sums[10] > 100000 and sums[11] > 500000, sums)
     check("the kept levels" + how + ": read often, worked out again when their bytes changed, never stale",
-          not here or (sums[7] > 50000 and sums[8] > 200 and sums[9] == 0), sums)
+          complete and sums[7] > 50000 and sums[8] > 200 and sums[9] == 0, sums)
 
 
 def wide_reads_by_halves():
@@ -110,16 +115,18 @@ def several_reads():
         return
     *runs, single = runs
     check(what + " and a moved stage's alpha state: every pixel by the rule, in ten forms", *right(runs, "210 draws, "))
-    check(what + ": the same bits in every form", len(set(r.line for r in runs)) == 1)
-    # draws, pixels, passed over, of several reads, left out, wrong
+    check(what + ": the same bits in every form", len(set(r.line for r in runs)) == 1 and
+          re.search(r", sum [0-9a-f]{16}$", runs[0].line), runs[0].line)
+    # The line gives draws, pixels, passed over, of several reads, left out, errors and a hexadecimal checksum.
     numbers = runs[0].numbers
     check(what + ": many of them, and many pixels the alpha state leaves out",
           len(numbers) >= 6 and numbers[3] > 500000 and numbers[4] > 40000, runs[0].line)
-    check(what + ": one read each is told apart", single.code != 0 and single.line, single.line)
+    check(what + ": one read each is told apart", single.code == 1 and
+          re.search(r" [1-9]\d* wrong, sum [0-9a-f]{16}$", single.line), (single.code, single.line))
 
 
 def water():
-    """Check the water's draws against a double-precision calculation, on every way that a processor draws.
+    """Check the water's draws against a double-precision calculation in eight forms.
     A stage of texture mode 6 moves the place it reads by the two parts of another stage's texel. Textures of byte pairs
     are checked as that texel and as a color. Each queued draw must retain its original stage settings."""
     what = "the water"
@@ -148,9 +155,10 @@ def shadow_maps():
         "one thread")])
     if not runs:
         return
-    check(what + ": every compare, filter and edge, every pixel by the rule, in eight forms", *right(runs, "400 draws, "))
+    check(what + ": every compare, filter and edge, every pixel by the rule, in eight forms", *right(runs, "400 draws, ", 8))
     lines = sorted(set(r.line for r in runs))
-    check(what + ": the same bits and the same number of reads in every form, wild places too", len(lines) == 1, lines)
+    check(what + ": the same bits and the same number of reads in every form, wild places too",
+          len(lines) == 1 and re.search(r" \d+ reads, checksum \d+$", lines[0]), lines)
     # draws, pixels, passed over, partly lit, past an edge with a border, wrong, reads, checksum
     numbers = runs[0].numbers
     check(what + ": many pixels partly lit, and many past an edge with a border",

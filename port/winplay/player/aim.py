@@ -1,7 +1,7 @@
 """Aim at one enemy and control the trigger using the game's look stick rule (look.py).
 
-Start with Aim.track_step(). Each time the player reads the view, it replaces the pending
-commands. It turns both axes toward the enemy's predicted position.
+Start with Aim.track_step(). On each tracking step it replaces the pending commands
+and aims both axes toward the enemy's predicted position.
 The prediction stops at MAX_LEAD_SECONDS and covers less time at close range.
 It subtracts the turn still due from the previous push and holds or taps the trigger.
 
@@ -41,11 +41,11 @@ LOOK_LET_GO = 1.5               # after this long, release a held trigger for on
                                 # Releasing the trigger can fire a charged shot.
 LOOK_TOLD = 1.0                 # seconds between two rows of the report about it
 PULL_QUICK = 8                  # one pull in so many ticks for a weapon that fires at each
-PULLS_AHEAD = 3                 # the pulls written ahead
+PULLS_AHEAD = 3                 # pulls considered, including any already under way
 ENEMY_FAST = 8.0                # omit a step if any velocity component reaches this magnitude
-# Throw a grenade at an enemy that has much of its shield, or another enemy within THROW_CROWD of it. It has to be at
-# least THROW_NEAR away, on board THROW_DECK, with no unit at peace within THROW_ALLY of it. Throw at most THROWS a
-# fight, THROW_EVERY seconds apart.
+# Consider a grenade only when AIMED is false. Require enough shield on the target or another foe within THROW_CROWD.
+# Stay at least THROW_NEAR away, THROW_DECK on board, with no unit at peace within THROW_ALLY of the target.
+# Allow at most THROWS a fight, at least THROW_EVERY seconds apart and within LEVEL_THROW_FAR.
 THROWS, THROW_EVERY = 3, 5.0
 THROW_NEAR, THROW_DECK, THROW_CROWD, THROW_ALLY = 2.8, 4.5, 2.0, 3.0
 
@@ -132,12 +132,12 @@ class Aim:
         """Replace the pending aim and trigger commands for the shot (fight.py).
         Predict where the enemy moves during the push and subtract the turn still due
         from the previous push. Schedule fire if the aim and weapon allow it.
-        NOW is the host's clock, by which the pad's lines are timed. SECOND is the run's second, by which readings are.
+        NOW is the host time of this push. SECOND is the run time in seconds.
         Return True because this step handles the fight for this reading."""
         fight, enemy, eye, rule = self.fight, shot.enemy, reading["point"], self.rule
         (pitch, yaw), seen = angles(reading["direction"]), now - max(0.0, second - reading["second"])
         own = self.look_now()
-        if own is not None:                     # (the camera's way is as old as the last frame drawn)
+        if own is not None:                     # the reading may already use the unit's yaw
             (pitch, yaw), seen = own, now
 
         frame = min(MAX_FRAME_SECONDS, max(view.frame_time, MIN_FRAME_SECONDS))
@@ -155,14 +155,14 @@ class Aim:
             target = [a + ahead * v for a, v in zip(enemy["at"], speed)]
             x, y = aim_offsets(eye, target, yaw, pitch)
             requested_turn = angle_change(0.0, x - remaining_turn[0]), y - remaining_turn[1]
-            # Compensate for aim assistance only inside the cone.
+            # Adjust up to LOOK_CONE degrees of each turn for aim assistance.
             adjusted = [math.copysign(max(0.0, abs(e) - LOOK_CONE) + min(abs(e), LOOK_CONE) / slow[k], e)
                         for k, e in enumerate(requested_turn)]
             v, push_seconds = rule.push(*adjusted, least, held)
         side, up = aim_offsets(eye, enemy["at"], yaw, pitch)
         on = abs(side) <= math.degrees(math.atan2(LOOK_WIDE, shot.away)) + LOOK_OVER and \
             abs(up) <= math.degrees(math.atan2(LOOK_HIGH, shot.away)) + LOOK_OVER
-        # Fire now if on target, or at the end of a short turn.
+        # Request fire on target or after a short turn unless out of rounds, unarmed, striking or too hot.
         begin = push_seconds if push_seconds <= max(LOOK_SOON, least) else None
         if on:
             begin = 0.0
@@ -246,7 +246,7 @@ class Aim:
 
     def trigger_lines(self, s, now, begin):
         """The trigger's lines of one read. BEGIN gives the delay for a new pull or hold, None for letting go.
-        Pulls already begun keep their timing."""
+        Keep the previous pull timing if the saved time is at most three intervals past or one ahead."""
         f, down, up = self.fight, ("down", ["right-trigger", "1"]), ("up", ["right-trigger"])
         if begin is None:
             f.pop("tap", None)
@@ -258,7 +258,7 @@ class Aim:
                 return [(0.0, 0) + up]
             f.setdefault("held from", now + begin)
             return [(begin, 0) + down]
-        # (a pull goes on over the drop: the next one's time is kept)
+        # A drop cancels the pending steps, so rebuild the pull sequence.
         every, pulled = (PULL_QUICK if f.get("quick") else LEVEL_PULL_EVERY) / GAME_TICKS_PER_SECOND, \
             LEVEL_PULL_TICKS / GAME_TICKS_PER_SECOND
         tap = f.get("tap")

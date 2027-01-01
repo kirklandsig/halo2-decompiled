@@ -5,38 +5,38 @@ from driver.menus import MENU_DIFFICULTIES, MENU_WAYS
 
 DEFAULTS = {
     # ---- where the run begins
-    # the way through the menus, each press made once its screen is up: one of MENU_WAYS, with a difficulty after a
-    # colon
+    # the way through the menus, each press made once its screen is up: one of MENU_WAYS, optionally followed
+    # by a colon and a difficulty
     "menus": "",
-    "players": 2,           # how many go the way "shared", each on a gamepad of its own: 2, 3 or 4
-    "resume": -1,           # a run that begins from a kept save: the goal that it stands before (-1: none)
+    "players": 2,           # how many go by "shared" or "shared-kept", each on a gamepad of its own: 2, 3 or 4
+    "resume": -1,           # goal to start at from a save or the level list (-1 for the usual start)
     "skip": 1,              # press A to skip closing scenes through level seven, level six's opening scenes,
                             # level seven's core and flight scenes and, with menus, the first scenes (0: watched)
-    # the driver does the second level's tests, lift and volume 3 itself. It holds the script's lines that come after
-    # each of these parts until the part is done (0: it sends them all at once and does none of the parts)
+    # With held script lines and a timed start the driver can answer the look tests and walk to the control,
+    # the lift and volume 3. With 0 it sends all the held lines as the second level begins.
     "level2": 1,
     # ---- saves
-    # at each of these goals or soon after, once: pause, quit, save the last checkpoint and go on from it
+    # try to pause, quit, save the last checkpoint and go on from it once per goal, at that goal or soon after
     "save_at": "",
-    "save_by": 0.0,         # and at this many seconds of the run, wherever it is (0: never)
+    "save_by": 0.0,         # try to save during play from this second of the run on (0 disables it)
     # ---- the way
-    "hints": 1,             # walk the levels' known ways (0: the search finds each way by itself)
+    "hints": 1,             # follow known routes (0 tries a straight walk before a grid search)
     "ways": "",             # a file of ways that replaces the known ways for the volumes it names (read_ways)
     "cell": 1.0,            # width of a search grid cell in world units
     "avoid": ((20.7, -13.9, 2.5),),         # (x, y, radius) from the start. Avoid these cells unless they are goals.
-    "jump": 43,             # from this goal on a blocked step is made again with a jump
-    "face": 46,             # from this goal on the view is turned the way the walk goes
+    "jump": 43,             # allow a jump retry on a blocked grid step from this goal on (0 disables it)
+    "face": 46,             # from this goal on the walk may turn the view toward the next step
     "ride": 1,              # drive the vehicles on the way (0: skip the road's boarding rules)
-    "take": 1,              # go for another weapon when the rounds run out
+    "take": 1,              # allow trips for weapons when low on rounds or with a free left hand
     # ---- the fight; port/winplay's rule for the weapons sets those of distance and count by the weapon in hand
-    "fight": 1,             # (0: walk on)
-    "fight_range": 9.0,     # an enemy this near is fought once the unit is hit
-    "fight_near": 4.0,      # and one this near at once
-    "step_away": 2.2,       # a step back from one nearer than this
+    "fight": 1,             # 0 skips fights but still allows shots in passing
+    "fight_range": 9.0,     # usual range to consider enemies for a fight after a recent hit
+    "fight_near": 4.0,      # usual range to start a fight even without a hit
+    "step_away": 2.2,       # may step back from one this close or closer
     "melee": 1.5,           # a blow at one this near
     "charge": 4,            # full bursts without much damage before the unit may close for a blow
                             # Empty weapons can bypass the count. Zero disables the charge.
-    "dry": 4,               # full bursts that take nothing from a target before it is left alone (0: skip this test)
+    "dry": 4,               # full bursts without damage before the unit may pass a target (0 skips this test)
 }
 
 

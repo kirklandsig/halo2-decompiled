@@ -10,6 +10,7 @@ import time
 import loops
 import reach
 import source_tree
+from . import skipped
 from .case import failed, passed, rel, small_link, source
 
 
@@ -207,15 +208,15 @@ def check_reach_bytes():
 
 def check_game_reach(link, probe, args, out):
     """Check the game's accesses against port/link/reach_known.tsv and its signature disagreements against the known names.
-    Use the linker's game source list and its command for this compiler and target.
+    Use the linker's source list and command. Run only for clang with an msvc target and without --no-game-reach.
     This is the --reach list without the port's own files or the check of neighbors in the linked image.
     Every game file must be read.
     A new variable or an access farther than listed fails the check. Report missing and resized variables too.
     The signature report must be present. A new disagreement or more forms than listed fails the check."""
     if args.no_game_reach:
-        return passed("gamereach: not run (--no-game-reach)")
+        return skipped("gamereach: not run (--no-game-reach)")
     if args.compiler != "clang" or "msvc" not in args.target:
-        return passed("gamereach: checked with the port's compiler (clang, an msvc target) only, whose list "
+        return skipped("gamereach: checked with the port's compiler (clang, an msvc target) only, whose list "
                       "port/link/reach_known.tsv is; not with %s" % (
                           "GCC" if args.compiler != "clang" else "clang's target " + args.target))
     known = link.read_reach_known()
@@ -234,6 +235,8 @@ def check_game_reach(link, probe, args, out):
         return failed("gamereach: port/link/reach.py gave no list (%s)" % note)
     drows = link.reach_demangled(rows)
     words, state = link.reach_against_known(drows, known, set(files))
+    if len(words) != len(drows):
+        return failed("gamereach: %d verdicts for %d accesses" % (len(words), len(drows)))
     with open(rdir / "reach.tsv", "w") as f:
         f.write("kind\taccess\tfile\tfunction\tvariable\tsize\treached\tat\tcalls\tin the known list\n")
         for row, word in zip(drows, words):

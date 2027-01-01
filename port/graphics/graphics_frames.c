@@ -37,7 +37,7 @@ int port_frames_fewer;
 
 enum { PORT_FRAMES_ALL, PORT_FRAMES_EVERY_N, PORT_FRAMES_TIMED };
 static int port_frames_mode = -1;                 /* -1 until the first settings read */
-static unsigned long port_frames_every;           /* odd number of frames between draws */
+static unsigned long port_frames_every;           /* odd interval in presents for every-N mode */
 static long long port_frames_interval;            /* nanoseconds between timed draws */
 static unsigned long port_frames_wanted;          /* HALO2_PORT_FRAME_NUMBER, drawn in any case (0: none) */
 static unsigned long port_frames_last = 1;        /* the last frame drawn (the first one always is), by its present */
@@ -96,8 +96,8 @@ static void port_frames_ask(void)
 }
 
 /* Decides whether to draw the next frame, updates the counts and sets
-   port_frame_left_out. D3DDevice_Swap calls this after it presents
-   and counts the current frame. */
+   port_frame_left_out. port_swap_finish calls this after the current
+   frame has been presented and counted. */
 void port_frames_next(void)
 {
 	unsigned long const next = port_graphics.swaps + 1;

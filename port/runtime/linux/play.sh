@@ -3,8 +3,8 @@
 # a player who starts it from the file manager or the desktop's menu; the
 # Windows PC's is play.cmd (port/runtime/windows).
 #
-#     play.sh              the game. The first time it asks for the player's
-#                          own copy of the game, and remembers it
+#     play.sh              the game. By default it asks for a copy if it
+#                          cannot find one, and remembers the choice
 #     play.sh COPY         the same with COPY: the folder that holds the game's
 #                          own maps folder, or the image of the disc
 #     play.sh --menu       puts the game into the desktop's menu, so the next
@@ -19,8 +19,8 @@
 #
 # COPY replaces HALO2_PORT_DRIVE_D in the environment. Without COPY,
 # keep a nonempty value from the environment. If there is none, choose
-# this folder when it contains maps, or the folder "game files" in it when
-# the files of a disc image were all copied there. Otherwise ask the
+# this folder when it lists maps, or the folder "game files" in it when
+# that one lists maps and has no copy-begun.txt. Otherwise ask the
 # program to use the last copy or ask the player for one.
 #
 # The program gives the settings file precedence over HALO2_PORT_DRIVE_D
@@ -32,16 +32,15 @@
 # each name it sets to HALO2_PORT_FILE_FIRST so the player's settings
 # file takes precedence over those defaults.
 #
-# With nobody reading its lines it tries a message window. When the program
-# cannot start, or has no window to open, check-pc.sh says why. After a game
-# that had no sound or no music, or that could not use a map pack or something
-# of the player's settings file, one message says so (after_game).
+# With nobody reading its lines it tries a message window. For some
+# startup failures it runs check-pc.sh if available. With a new log
+# and HALO2_PORT_WINDOW in HALO2_PORT_FILE_FIRST, after_game can show
+# one message about sound, music, map packs or settings.
 #
 # For a named build the program uses the label "port build: " followed by
 # the build name (such as "test build 5"). The script that makes the folder
-# writes the same name into the line below. When the two differ, one of the
-# files is another version's that stayed in the folder, so the game is not
-# started and the player is told.
+# writes the same name into the line below. If the program's build name is
+# missing or different, the game is not started and the player is told.
 
 build=
 title="Halo 2 (native port)"
@@ -89,7 +88,7 @@ case ${XDG_DATA_HOME:-} in
 /*) shares=$XDG_DATA_HOME ;;
 *) shares=${home:-$here}/.local/share ;;
 esac
-# With a folder named drives beside this file they are in that one: two
+# A folder named drives beside this file becomes the default. Two
 # copies of the game that run at once on one PC need one each
 drives=$shares/halo2-port
 [ -d "$here/drives" ] && drives=$here/drives
@@ -188,9 +187,8 @@ then
 	exit 1
 fi
 
-# The game's folder was moved since it was put into the menu: the entry
-# starts a file that is gone, and a desktop says nothing about that. So it
-# gets this place. (An entry whose file is there stays: another copy's)
+# If the menu entry names a missing script, try to point it here.
+# This can happen after a move. Leave an existing script's entry alone.
 if [ -f "$entry" ]
 then
 	entry_script=$(sed -n 's/^Exec=sh "\(.*\)"$/\1/p' "$entry" | sed 's/%%/%/g; s/\\\\/\\/g; s/\\\([\\"`$]\)/\1/g')
@@ -228,7 +226,7 @@ else
 	choose HALO2_PORT_DRIVE_D ask
 fi
 choose HALO2_PORT_WINDOW 1
-# with no window to open the program says why and ends (status 4, below)
+# by default a window that cannot open ends the game with status 4
 choose HALO2_PORT_WINDOW_NEEDED 1
 choose HALO2_PORT_WINDOW_TITLE_RATE 1
 choose HALO2_PORT_GRAPHICS vulkan
@@ -339,12 +337,11 @@ after_game()
 	(exec < /dev/null > /dev/null 2>&1; say "$words") &
 }
 
-# When a program is ended for want of memory, many desktops (systemd's rule for
-# each start of a program) ask all that was started with it to end too: this
-# file stays to say why the game is gone
+# After a program runs out of memory the desktop may ask the others
+# started with it to end too. Stay to report the game's exit.
 trap ':' TERM
-# 126 and 127: the kernel or the loader could not start it; 4, its own: it
-# had no window to open; 137: it was ended by force, and could not say so itself
+# Treat 126 and 127 as startup failures, 4 as a window that could not
+# open and 137 as a forced end.
 "$program"
 status=$?
 case $status in

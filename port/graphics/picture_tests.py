@@ -17,7 +17,7 @@ import re
 
 import test_settings
 from graphics_tools import (
-    OUT, ROOM_256, SOFTWARE_VULKAN_DEVICE, WINDOW_CLEARED, WINDOW_DRIVER, build_test, picture_rows, run_built,
+    OUT, ROOM_256, SOFTWARE_VULKAN_DEVICE, WINDOW_CLEARED, WINDOW_DRIVER, build_test, headless_fallback, picture_rows, run_built,
     run_test)
 
 # Draw each of three scenes twice, with and without discarding triangles outside the draw's rectangle.
@@ -68,8 +68,8 @@ WATER_FRAMES = 18       # the rule's, six random ones, four comparing drawn and 
 WATER_PICTURES = 10     # (each four have one picture, the three one sum and the shared memory's)
 # textures seen at a slant, read several times along it (spread_test.cpp): the software path, the same with one read,
 # the backend, and the backend with its check: as it is, with some level settings fixed in the shaders, with a
-# stage's sampling settings except the spread from the uniform buffer, and with rounding correction forced
-# without a simulated error
+# stage's sampling settings except the spread from the uniform buffer, with rounding correction forced
+# without a simulated error, and with a single read
 SPREAD_TEST = "spread_test.cpp"
 SPREAD_MODES = {"headless": {}, "one-read": {"HALO2_PORT_PIXEL_SPREAD": "0"}, "vulkan": {}, "vulkan-check": {},
                 "vulkan-check-settled": {"HALO2_PORT_VULKAN_OPEN_SHAPES": "0"},
@@ -144,10 +144,17 @@ def frames_checked(lines, missing=2):
     return [0] * missing
 
 
-def numbered_checksums(lines, name):
+def numbered_checksums(lines, name, *, sequential=False):
     """Keep the checksums in output order, including repeated frames."""
-    pattern = re.compile(re.escape(name) + r" \d+ ([0-9a-f]{8})")
-    return [match[1] for line in lines if (match := pattern.fullmatch(line))]
+    pattern = re.compile(re.escape(name) + r" (\d+) ([0-9a-f]{8})")
+    sums = []
+    for line in lines:
+        match = pattern.fullmatch(line)
+        if match:
+            if sequential and int(match[1]) != len(sums):
+                return []
+            sums.append(match[2])
+    return sums
 
 
 def picture_checks(result, test):
@@ -178,7 +185,7 @@ def picture_check_results(result, test, expected):
 def run_scene_test(objs, log, report, test, modes, expected, subject, summary):
     """Run a scene in each mode and return 0 if every run passes, or 1. A mode of the drawing backend is left out where there is
     no Vulkan. A run passes if it goes to its end with exit status 0, has exactly the expected number of checks, all of them
-    good, and no frame that differs. In the mode vulkan-check it also has to compare at least min_frames frames.
+    good, and no color byte more than one step apart. In vulkan-check it must compare at least min_frames frames.
     expected is the pair (checks, min_frames). summary(lines, mode, good, failed) returns the run's line for the report."""
     checks, min_frames = expected
     status = 0
@@ -188,7 +195,7 @@ def run_scene_test(objs, log, report, test, modes, expected, subject, summary):
             report.append("%s: did not build" % test)
             return 1
         lines = result["output"].splitlines()
-        if mode != "headless" and not backend_name(lines).startswith("vulkan"):
+        if mode != "headless" and headless_fallback(result):
             report.append("%s (%s, %s): NOT RUN: no Vulkan here" % (subject, test, mode))
             continue
         good, failed, problems = picture_check_results(result, test, checks)
@@ -249,9 +256,9 @@ GAMMA_FRAMES = (1, 2, 3, 64)
 
 
 def run_depth_test(objs, log, report):
-    """depth_test.cpp in each of DEPTH_MODES and DEPTH_SOFT_MODES; returns 0 when every run's checks pass, the runs
-    asked to draw on the floating-point depth did, every run left the headless run's counts and depth words, and the
-    software path's loops made the same bands"""
+    """Run depth_test.cpp in DEPTH_MODES and DEPTH_SOFT_MODES, skipping unavailable Vulkan modes.
+    Return 0 when the checks pass, Vulkan uses the requested depth formats, the reported counts and depth
+    checksums match the headless run's and the software path's loops made the same bands."""
     status = 0
     first = None
     for mode, settings in DEPTH_MODES + DEPTH_SOFT_MODES:
@@ -263,8 +270,7 @@ def run_depth_test(objs, log, report):
             report.append("%s: did not build" % DEPTH_TEST)
             return 1
         lines = result["output"].splitlines()
-        backend = backend_name(lines)
-        if on_card and not backend.startswith("vulkan"):
+        if on_card and headless_fallback(result):
             report.append("equal-depth passes (%s, %s): NOT RUN: no Vulkan here" % (DEPTH_TEST, mode))
             continue
         good, failures, stopped = picture_checks(result, DEPTH_TEST)
@@ -276,6 +282,8 @@ def run_depth_test(objs, log, report):
         wrong = []
         if failures or good != DEPTH_CHECKS:
             wrong.append("%d of %d checks pass" % (good, DEPTH_CHECKS))
+        if not stopped and len(told) != 9:  # four equality rows, three clear/write rows and two offsets
+            wrong.append("expected nine depth rows, got %d" % len(told))
         if told != first:
             wrong.append("not the headless run's counts and depth words")
         if on_card and on_float != ("HALO2_PORT_VULKAN_DEPTH_FLOAT" in settings):
@@ -309,8 +317,8 @@ def ramp_samples(picture):
 
 
 def run_sides_test(objs, log, report):
-    """twosided_test.cpp in each of SIDES_MODES and gamma_test.cpp's frames on both paths; returns 0 when
-    every check passes and each picture shows the expected colors, with or without the ramp"""
+    """Run twosided_test.cpp in SIDES_MODES and check gamma_test.cpp's frames on the available paths.
+    Return 0 when the required checks pass and the four samples in each picture match, with or without the ramp."""
     sides, gamma = (build_test(test, objs, log) for test in (SIDES_TEST, GAMMA_TEST))
     if sides is None or gamma is None:
         report.append("%s: did not build" % (SIDES_TEST if sides is None else GAMMA_TEST))
@@ -340,7 +348,8 @@ def run_sides_test(objs, log, report):
                    HALO2_PORT_GAMEPADS="0", HALO2_PORT_WINDOW_FRAME_FILE=str(files["window"]))
         result = run_built(gamma, log, env, "%s-%d" % (graphics or "headless", frame))
         wanted = next((line.split()[2:] for line in result["output"].splitlines() if line.startswith("shown %d " % frame)), None)
-        wrong = [] if result["status"] == 0 and wanted else ["ended with %s, %s" % (result["status"], wanted)]
+        wrong = [] if result["status"] == 0 and result["done"] and wanted else [
+            "incomplete or failed (exit %s, samples %s)" % (result["status"], wanted)]
         for name, path in files.items():
             got = picture_rows(path)
             seen = got and ramp_samples(got)
@@ -357,12 +366,12 @@ def run_sides_test(objs, log, report):
         pictures = dict(zip(jobs, pool.map(picture, jobs)))
     wrong, good = [], 0
     for mode, result in got.items():
-        if mode.startswith("vulkan") and not vulkan:
+        if mode.startswith("vulkan") and not vulkan and headless_fallback(result):
             continue
         checks = result["checks"].get("twosided", [])
         passed = sum(1 for state, _ in checks if state == "PASS")
         good += passed
-        if passed != SIDES_CHECKS or result["status"] != 0:
+        if passed != len(checks) or passed != SIDES_CHECKS or result["status"] != 0 or not result["done"]:
             wrong.append("%s: %d of %d checks pass, ended with %s%s" % (mode, passed, SIDES_CHECKS, result["status"], "".join(
                 "; " + what for state, what in checks[:3] if state != "PASS")))
     wrong += ["the ramp, %s, frame %d: %s" % (graphics or "headless", frame, line) for (graphics, frame), lines in pictures.items()
@@ -399,21 +408,23 @@ def run_spread_test(objs, log, report):
         results = list(pool.map(one, modes))
     for mode, result in zip(modes, results):
         lines = result["output"].splitlines()
-        backend = backend_name(lines)
         # (a run stopped at the time limit may say nothing about whether Vulkan is here)
         if result["status"] == "timeout":
             report.append("  FAIL spread (%s): stopped at the time limit" % mode)
             pictures[mode], status = [], 1
             continue
-        if mode.startswith("vulkan") and not backend.startswith("vulkan"):
+        if mode.startswith("vulkan") and headless_fallback(result):
             report.append("reads along the slant (%s, %s): NOT RUN: no Vulkan here" % (SPREAD_TEST, mode))
             continue
-        pictures[mode] = numbered_checksums(lines, "spread")
+        pictures[mode] = numbered_checksums(lines, "spread", sequential=True)
         counts = frames_checked(lines, missing=4)
         frames = frames_of(mode)
         if not (len(pictures[mode]) == frames and result["status"] == 0 and result["done"]):
             status = 1
             report.append("  FAIL spread (%s): %d pictures, exit %s" % (mode, len(pictures[mode]), result["status"]))
+        if mode in SPREAD_MEAN and len(result["checks"].get("spread", [])) != 2:
+            status = 1
+            report.append("  FAIL spread (%s): expected both mean and mip level checks" % mode)
         if mode.startswith("vulkan-check") and (counts[0] < frames or counts[1]):
             status = 1
             report.append("  FAIL spread (%s): frames compared %d, different %d" % (mode, counts[0], counts[1]))
@@ -440,8 +451,9 @@ def run_spread_test(objs, log, report):
 
 
 def run_combine_test(objs, log, report):
-    """combine_test.cpp in each of COMBINE_MODES; returns 0 when every run makes the headless device's pictures and the
-    check finds no pixel apart"""
+    """Run combine_test.cpp in COMBINE_MODES. Return 0 if the available runs finish with the headless
+    checksums, each Vulkan run draws at least COMBINE_FRAMES times with no fallback and the check
+    reports no differences."""
     status, pictures = 0, {}
     exe = build_test(COMBINE_TEST, objs, log)
     if exe is None:
@@ -455,21 +467,22 @@ def run_combine_test(objs, log, report):
         results = list(pool.map(one, COMBINE_MODES))
     for mode, result in zip(COMBINE_MODES, results):
         lines = result["output"].splitlines()
-        backend = backend_name(lines)
         if result["status"] == "timeout":
             report.append("  FAIL combine (%s): stopped at the time limit" % mode)
             pictures[mode], status = [], 1
             continue
-        if mode != "headless" and not backend.startswith("vulkan"):
+        if mode != "headless" and headless_fallback(result):
             report.append("random color programs (%s, %s): NOT RUN: no Vulkan here" % (COMBINE_TEST, mode))
             continue
-        pictures[mode] = numbered_checksums(lines, "combine")
+        pictures[mode] = numbered_checksums(lines, "combine", sequential=True)
         counts = frames_checked(lines, missing=4)
         wrong = []
         if not (len(pictures[mode]) == COMBINE_FRAMES and result["status"] == 0 and result["done"]):
             wrong.append("%d pictures, exit %s" % (len(pictures[mode]), result["status"]))
         if mode != "headless" and (counts[2] < COMBINE_FRAMES or counts[3]):
             wrong.append("draws on the backend %d, left to the software path %d" % (counts[2], counts[3]))
+        if mode == "vulkan-check" and (counts[0] < COMBINE_FRAMES or counts[1]):
+            wrong.append("frames compared %d, different %d" % (counts[0], counts[1]))
         wrong += [line for line in lines if line.startswith("stderr: graphics: check: frame ")]
         others = [str(i) for i, (a, b) in enumerate(zip(pictures[mode], pictures["headless"])) if a != b]
         if others:
@@ -487,7 +500,7 @@ def run_division_test(objs, log, report):
     Skip unavailable Vulkan modes. Return 0 if all remaining runs finish successfully
     and match the reference pictures. Each Vulkan run must draw on the backend and
     leave no draws to the software path. The checked run must compare at least
-    DIVISION_KINDS frames and find no differences."""
+    DIVISION_KINDS frames and report no color byte more than one step apart."""
     exe = build_test(DIVISION_TEST, objs, log)
     if exe is None:
         report.append("%s: did not build" % DIVISION_TEST)
@@ -503,8 +516,7 @@ def run_division_test(objs, log, report):
         results = dict(zip(DIVISION_MODES, pool.map(one, DIVISION_MODES)))
     first, wrong, ran = None, [], 0
     for mode, result in results.items():
-        backend = backend_name(result["output"].splitlines())
-        if DIVISION_MODES[mode] is not None and not backend.startswith("vulkan"):
+        if DIVISION_MODES[mode] is not None and headless_fallback(result):
             report.append("what hangs on a quotient (%s, %s): NOT RUN: no Vulkan here" % (DIVISION_TEST, mode))
             continue
         ran += 1
@@ -529,7 +541,7 @@ def run_division_test(objs, log, report):
 def run_water_test(objs, log, report):
     """Run water_test.cpp in all three modes at once. Skip unavailable Vulkan modes.
     Return 0 if the remaining runs pass their checks and match the headless pictures.
-    The checked Vulkan run must compare WATER_FRAMES frames and find no differences.
+    The checked Vulkan run must compare WATER_FRAMES frames with no color byte more than one step apart.
     Only that run may report copies back to the CPU when reading render targets
     as textures. The count excludes copies made to calculate checksums."""
     status, pictures = 0, {}
@@ -545,12 +557,11 @@ def run_water_test(objs, log, report):
         results = list(pool.map(one, WATER_MODES))
     for mode, result in zip(WATER_MODES, results):
         lines = result["output"].splitlines()
-        backend = backend_name(lines)
-        if mode != "headless" and not backend.startswith("vulkan"):
+        if mode != "headless" and headless_fallback(result):
             report.append("the water (%s, %s): NOT RUN: no Vulkan here" % (WATER_TEST, mode))
             continue
         good, failures, stopped = picture_checks(result, WATER_TEST)
-        pictures[mode] = numbered_checksums(lines, "water")
+        pictures[mode] = numbered_checksums(lines, "water", sequential=True)
         compared = frames_checked(lines)[:2]
         held = compared == [WATER_FRAMES, 0] if mode == "vulkan-check" else True
         same = len(set(pictures[mode])) == WATER_PICTURES and pictures[mode] == pictures.get("headless")
@@ -573,7 +584,7 @@ def run_water_test(objs, log, report):
 def run_merge_test(objs, log, report):
     """Run merge_test.cpp in each of MERGE_MODES and return 0 if all checks pass.
     Each run with the backend's check must compare exactly MERGE_FRAMES frames
-    and find no differences. For the unchecked run, accept zero comparisons
+    with no color byte more than one step apart. For the unchecked run, accept zero comparisons
     and zero differences or a missing counts line. Return 0 also if all runs
     skip for lack of Vulkan."""
     status = 0
@@ -598,8 +609,7 @@ def run_merge_test(objs, log, report):
             report.append("like draws made as one (%s, %s): FAIL: stopped at the time limit" % (MERGE_TEST, mode))
             status = 1
             continue
-        backend = backend_name(lines)
-        if not backend.startswith("vulkan"):
+        if headless_fallback(result):
             report.append("like draws made as one (%s, %s): NOT RUN: no Vulkan here" % (MERGE_TEST, mode))
             continue
         good, failed, problems = picture_check_results(result, MERGE_TEST, MERGE_CHECKS)

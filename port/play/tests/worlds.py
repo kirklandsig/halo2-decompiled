@@ -250,7 +250,7 @@ class ToyWorld:
     def scripts_for_a_tick(self, driver):
         """Do for a tick what the scripts of two levels do. In the second level they send a lift up, and in the third the tick
         at which the unit first comes into volume 12 is noted.
-        The lift counts only while the driver waits for it or walks to it. The first tick that finds the unit in volume 0 then
+        Check volume 0 while waiting for the lift or walking off it. The first tick that finds the unit in volume 0 then
         begins a count of 60 ticks, which goes on when the unit leaves the volume. Once these are over, the lift goes up at the
         first tick that finds the unit in the volume, and takes it along."""
         if self.level == 2 and not self.lift_up and self.inside(0) and \
@@ -452,7 +452,7 @@ class ToyRide(ScriptedPad):
     fifth level's goes where the stick points, counted from the view.
 
     wall((x, y)) blocks a move. other is another vehicle's (kind, position).
-    rock is an ((x, y), radius) pair. Driving into it tips the vehicle.
+    rock is an ((x, y), radius) pair. Pushing forward into it tips the vehicle.
     goal is the goal the driver begins at. A goal of the fifth level picks that level's vehicle.
     share is the part of its speed on foot that the view keeps in the seat.
     taken means that somebody already sits in the vehicle.
@@ -466,8 +466,8 @@ class ToyRide(ScriptedPad):
     # the allowed angle of approach and how far the unit may look away from the marker, in degrees.
     SEATS = {0: (((0.07, 0.26), 80.0, 70.0, 70.0),), 2: (((0.18, 0.0), 180.0, 110.0, 60.0),)}
     TICK = 1.0 / TICKS_PER_SECOND
-    # The speeds of the fourth level's vehicle and of the fifth's with the stick at full, in distance a tick. The fifth's
-    # goes backward when the stick points at least REVERSES_FROM degrees away from its front.
+    # The target speeds at full forward deflection, in distance per tick. The fifth level's vehicle aims to
+    # reverse when the stick points at least REVERSES_FROM degrees away from its front.
     FASTEST, FIFTH_FASTEST, REVERSES_FROM = 0.25, 0.16, 110.0
     # (the fifth level's: two doors)
     SEATS5 = {0: (((-0.03, 0.18), 90.0, 80.0, 70.0), ((-0.03, -0.18), -90.0, 80.0, 70.0))}

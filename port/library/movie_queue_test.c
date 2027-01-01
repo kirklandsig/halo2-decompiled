@@ -26,7 +26,7 @@ static HRESULT FILM_METHOD status(LPDIRECTSOUNDSTREAM stream, DWORD *out)
     return S_OK;
 }
 
-/* Hold the submitted packet for the clock test. */
+/* Leave the packet pending for the decoder test to flush. */
 static HRESULT FILM_METHOD submit(LPDIRECTSOUNDSTREAM stream, XMEDIAPACKET *in, XMEDIAPACKET *out)
 {
     (void)stream;
@@ -34,7 +34,7 @@ static HRESULT FILM_METHOD submit(LPDIRECTSOUNDSTREAM stream, XMEDIAPACKET *in, 
     return S_OK;
 }
 
-/* Check that a temporary parameter record is returned after opening. */
+/* Count parameter records freed during decoder setup. */
 static int parameters_freed;
 static void release_parameters(struct library_parameters **parameters)
 {
@@ -62,7 +62,6 @@ static void decode_sound(void)
     assert(!sound->context && !sound->packet && !sound->frame);
 }
 
-/* Flush the packet held by submit. */
 static void FILM_METHOD flush(LPDIRECTSOUNDSTREAM stream)
 {
     (void)stream;
@@ -104,7 +103,7 @@ int __wrap_nanosleep(const struct timespec *time, struct timespec *left)
     return 0;
 }
 
-/* At most six completions or submissions from the initial position.
+/* Try up to six steps. A submit can also finish a packet.
    All packets are the same size, and the oldest slot is retired first. */
 static void queue_orders(void)
 {

@@ -13,7 +13,7 @@ import demo_log
 import demo_run
 from test_tools import demo_check, LOADER_LINE, new_files_alone, OUT, run
 
-# lines of a run's log, as the window, the sound and the link write them
+# Made-up log lines with the window and sound prefixes and some unrelated text
 WINDOW_LINES = ["port window: line %d" % i for i in range(12)]
 DEMO_LINES = "\n".join(["link: building"] + WINDOW_LINES +
                        ["sound: auto output: alsa", "port graphics: other", "sound: alsa output: 3 underruns, 0 frames "
@@ -21,7 +21,7 @@ DEMO_LINES = "\n".join(["link: building"] + WINDOW_LINES +
 
 
 def counts_group(frame, seconds, rate, lit, checksum):
-    """the window's lines of counts for one frame"""
+    """Shortened examples of the window's lines of counts for one frame."""
     return ["port window: %d frames shown (%.2f a second over the last 100), 3 events, 0 reads of port 1; the "
             "window's own time: showing 1.000 ms a frame" % (frame, rate),
             "port window: the picture 640 x 480 at 0, 0 in the window's 640 x 480; full-screen switches 0",
@@ -59,8 +59,7 @@ def report_lines(out, began):
 
 
 def demo_run_lines():
-    """what demo.py prints of a run's log: the window's and the sound's lines, and a row for each frame that the
-    window's lines of counts tell of"""
+    """Check the window and sound lines and the frame table, including the rows kept for a long run."""
     checks = []
     window, sound = demo_log.run_lines(DEMO_LINES)
     short = all(demo_log.run_lines("\n".join(WINDOW_LINES[:n])) == (WINDOW_LINES[:n], []) for n in range(9))
@@ -241,9 +240,9 @@ DEMO_KEPT = 1500
 
 def demo_long_log(log, work):
     """Check that demo.py reads a long stream whole when the log has only its end.
-    The link keeps the last part of each stream in run.log and the whole stream beside it (port/linker, write_run_log),
-    naming the file in the stream's heading. With the whole stream the opening line, the first level's lines and every
-    frame are there.
+    The link keeps the end of each long stream in run.log and the whole stream beside it (port/linker, write_run_log),
+    naming the file in the stream's heading. With the whole stream the opening line, the loader's message and every
+    sampled frame are there.
     Two whole files must be passed over: one older than the run (old_text, old_read) and one that does not end with the
     part the log kept (odd_read)."""
     cut_out = work / "cut"
@@ -287,11 +286,11 @@ def demo_long_log(log, work):
 
 def demo_long_windows_log(work):
     """Check that demo.py reads a long stream of the Windows program whole.
-    windows/run.log keeps the last part of each stream under headings that do not say so. The run's folder beside it keeps
+    windows/run.log keeps the last part of each long stream under headings that omit the length. The run's folder keeps
     the program's streams whole (run/stdout.txt and run/stderr.txt, with the system's carriage returns), and demo.py reads
     the cut stream from there.
-    w_old: a whole file older than the run, passed over. w_odd: one that does not end with the part the log kept, passed
-    over. w_plain: a log with no stream of Wine's own after the program's, read whole."""
+    w_old_read and w_odd_read must be empty for an old file and a mismatched tail.
+    w_plain_read lists the file used when no stream of Wine's own follows the program's."""
     win_out = work / "wcut"
     win_dir = win_out / "windows"
     (win_dir / "run").mkdir(parents=True)

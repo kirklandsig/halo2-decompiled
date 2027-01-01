@@ -77,9 +77,9 @@ void port_push_destroy(void)
    and advances the device's push pointer. The game may write into the slack
    past the limit.
    If the pointer reaches the limit or the request no longer fits, the buffer
-   starts over and drops its contents. A request too large for the whole buffer
-   replaces it with a larger one. Returns NULL if the device or buffer is absent
-   or the allocation fails. */
+   starts over and drops its contents. If the words, the check word and
+   the reserved slack cannot fit, it needs a larger buffer. Returns NULL
+   if the device or buffer is absent or the allocation fails. */
 DWORD *port_push_reserve(DWORD words)
 {
 	struct port_device_words *device = port_device_words();
@@ -94,8 +94,7 @@ DWORD *port_push_reserve(DWORD words)
 	{
 		if (words + PORT_PUSH_CHECK_WORDS + PORT_PUSH_SLACK_WORDS > port_graphics.push_words)
 		{
-			/* a request larger than the buffer: a larger buffer (nothing in
-			   the old one is still needed: the game has handed it over) */
+			/* The game has handed over the old contents. */
 			DWORD grown = words + PORT_PUSH_EXTRA_WORDS;
 			DWORD *bigger = calloc(grown, sizeof(DWORD));
 			if (!bigger)
@@ -115,7 +114,7 @@ DWORD *port_push_reserve(DWORD words)
    updates the segment size immediately if it is nonzero. The game reads
    the segment size back through D3D::CDevice::m_PushSegmentSize.
    That is all it needs from this call. render_device_initialize calls it
-   once with 0x100000 and 0x8000 before it creates the device. */
+   once with 0x100000 and 0x8000 before it configures the device. */
 PORT_GFX_EXPORT(Direct3D_SetPushBufferSize, "_Direct3D_SetPushBufferSize@8");
 void WINAPI port_Direct3D_SetPushBufferSize(DWORD size, DWORD segment_size)
 {
@@ -124,7 +123,7 @@ void WINAPI port_Direct3D_SetPushBufferSize(DWORD size, DWORD segment_size)
 		port_push_segment_size = segment_size;
 }
 
-/* Run the previous block and return room for the next one. The recorder
+/* Run or queue the previous block and return room for the next one. The recorder
    identifies the writer by the return address of the game's space request. */
 static inline __attribute__((always_inline)) DWORD *port_push_request(DWORD words, void *writer)
 {
@@ -147,10 +146,10 @@ DWORD *WINAPI port_D3DDevice_MakeSpace(void)
 }
 
 /* D3D::MakeRequestedSpace reserves the larger of the fallback and requested sizes in the push buffer.
-   For count < 0x800, push_buffer_reserve starts with count * 4 + 0x208 bytes and raises the fallback
-   to at least half a segment and the request to at least a full segment. The visibility tests pass
-   half a segment and a full segment. The caller of push_buffer_reserve and the visibility tests write
-   at the returned pointer and store the pointer past what they wrote. */
+   For count < 0x800, a refill in push_buffer_reserve starts at count * 4 + 0x208 bytes. It raises
+   the fallback to at least half a segment and the request to at least a full segment. The visibility
+   tests pass half a segment and a full segment. The caller of push_buffer_reserve and the visibility
+   tests write at the returned pointer and store the pointer past what they wrote. */
 DWORD volatile *__stdcall port_MakeRequestedSpace(DWORD fallback_size, DWORD requested_size)
 {
 	DWORD bytes = requested_size > fallback_size ? requested_size : fallback_size;
@@ -171,7 +170,7 @@ DWORD *WINAPI port_D3DDevice_BeginPush(DWORD count)
 
 /* D3DDevice_EndPush sets the device's push pointer and runs or queues the completed block.
    The caller passes the pointer just past the words it writes. push_buffer_draw_vertices
-   gets the space from D3DDevice_BeginPush. effect_sprite_draw_quad checks for space itself. */
+   gets the space from D3DDevice_BeginPush. effect_sprite_draw_quad calls push_buffer_reserve. */
 PORT_GFX_EXPORT(D3DDevice_EndPush, "_D3DDevice_EndPush@4");
 void WINAPI port_D3DDevice_EndPush(DWORD *push)
 {
@@ -213,7 +212,6 @@ void WINAPI port_D3DDevice_KickPushBuffer(void)
 PORT_GFX_CALL(D3DDevice_IsBusy);
 void WINAPI port_D3DDevice_IsBusy(void)
 {
-	/* the device has caught up with every queued software draw */
 	port_raster_wait(PORT_STEP_DEVICE);
 	port_memory_changes();
 }
@@ -232,8 +230,8 @@ void WINAPI port_D3DDevice_FlushVertexCache(void)
 
    In measurement modes, exposure_update requests exposure_histogram_read_back every eighth
    frame starting at zero, when the graphics unit reaches this point in the push buffer.
-   The game's only caller passes reset mode, which skips the callback. This C callback reads the exposure sample
-   texture and builds the histogram
+   The only caller of exposure_update passes reset mode, which skips the callback.
+   This C callback reads the exposure sample texture and builds the histogram
    with the floating-point state saved as in an interrupt's deferred call. */
 PORT_GFX_CALL(D3DDevice_InsertCallback);
 #ifdef PORT_APP

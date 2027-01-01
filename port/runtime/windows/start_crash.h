@@ -43,8 +43,8 @@ struct port_crash
 
 /* Returns true if the access violation looks like an attempt to run
    memory that holds no code. Windows reports 8 when it blocks execution.
-   Without that protection, we infer the same cause if the address
-   accessed is the address of the faulting instruction. */
+   We also infer an attempt to run memory whenever the address accessed
+   matches the address of the faulting instruction. */
 static int port_crash_ran(const struct port_exception *exception)
 {
 	return exception->did == 8 || exception->place == exception->address;
@@ -142,7 +142,7 @@ static void port_crash_places(const struct port_crash_report *report)
 	crashed.esp = registers->esp;
 	crashed.stack_low = report->stack_limit;
 	crashed.stack_top = report->stack_upper;
-	/* a request's list that is being written may finish (two seconds at most) */
+	/* Wait up to 2,000 sleeps of 1 ms for a request or standstill report. */
 	port_places_take(2000);
 	port_threads_places(&crashed, 0);
 }
@@ -159,10 +159,10 @@ static const struct { unsigned long code; const char *words; } port_crash_words[
 	{0x80000003ul, "a library stopped it at a check of its own"},
 };
 
-/* Write whose code an address lies in: the program's own, a block that the
-   port wrote while it ran, a library's (its name without its folder; a letter
-   outside ASCII is a "?") or none. Neither query takes a lock: the crash may
-   have come under any */
+/* Write where the address lies. Check the program and its written code,
+   then the mapped file, if any. Keep up to 60 UTF-16 units of its name,
+   replacing each one outside printable ASCII with "?". The crash may
+   have come under any lock. */
 static char *port_text_whose(char *at, unsigned long address)
 {
 	/* Information class 2 returns the name of the mapped file as a
@@ -255,9 +255,8 @@ static void port_crash_frames(const struct port_registers *registers, unsigned l
 
 /* Writes the end of the report, once: the callers' line (port_crash_frames),
    then the last line, which says in words what the crash was. The threads'
-   places come after the crash's own line and are thousands of words, and
-   whoever opens the log is told to look at its end; the launcher shows
-   the last line to the player (launch_windows.c looks for its first words).
+   places, when listed, can take thousands of words. The launcher looks
+   for the last line's first words to show it to the player (launch_windows.c).
    That line ends with the file to send, where the program's folder has what
    makes it. STACK_LIMIT and STACK_UPPER as for port_crash_line */
 static void port_crash_in_words(const struct port_crash *crash, unsigned long stack_limit, unsigned long stack_upper)

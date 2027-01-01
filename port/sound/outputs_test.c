@@ -1,6 +1,6 @@
-/* The driver of test.py's host outputs part: it opens the output the
-   environment selects as the mixer does, writes a stream through it in the
-   mixer's blocks of at most 256 frames, closes it, and prints what it saw.
+/* The driver of test.py's host outputs part. It writes a stream through the
+   selected output in the mixer's blocks of at most 256 frames and prints
+   what it saw. In steps mode the commands control opening and closing.
    Built for Linux, Windows and macOS. Start at main to see how it selects
    a mode. steps runs a list of commands. All modes send their frames
    through put, which times each write.
@@ -32,14 +32,12 @@
                           on that reading simulates a clock set back during a wait.
        nap:MS             After MS ms, advance the steady clock by an hour to
                           simulate a machine that sleeps during the next steps.
-   A numbered frame i holds i's low 15 bits on the left, the rest on the right.
+   A numbered stereo frame holds bits 0 to 14 on the left and 15 to 30 on the right.
    Options before the mode:
      pieces N       Write up to N numbered frames at a time, as the mixer
                     can do when checking for packet callbacks during
-                    pitch modulation (stream.c).
-     silent         Replace the samples with zeros. Use only with stereo
-                    output. The zero buffer holds two samples per frame,
-                    so do not combine this option with six.
+                    pitch modulation (stream.c). Use 256 for N < 1 or N > 256.
+     silent         Replace the samples with zeros on every channel.
      wait MS        Stay alive after close so a library thread can keep running.
                     Applies to modes other than steps.
      limit SECONDS  Exit with status 5 after this long. The timer thread
@@ -61,9 +59,9 @@ static int stopped, silent;
 static unsigned piece = block; /* the numbered frames of one write, at most */
 
 #ifdef __linux__
-/* Reads the real clock, by which now_us times the test. The program is linked
-   so that all other reads of a clock go to __wrap___clock_gettime64 below,
-   which the steps wall and nap set ahead. */
+/* now_us reads the real clock. The Linux test wraps the program's other
+   __clock_gettime64 calls so wall and nap can set them ahead. The
+   stand-in libraries keep their own clock calls. */
 int __real___clock_gettime64(clockid_t which, struct timespec *now);
 #define real_gettime __real___clock_gettime64
 #else
@@ -179,13 +177,21 @@ int __wrap___clock_gettime64(clockid_t which, struct timespec *now)
 #endif
 
 /* One write as the mixer makes it, timed. */
-static void put(const int16_t *samples, unsigned frames)
+static void put(const int16_t *samples, unsigned frames, unsigned channels)
 {
-    static const int16_t zeros[2 * block];
+    int16_t expanded[6 * block];
+    static const int16_t zeros[6 * block];
     if (stopped || !sound_output_active())
         return;
     if (silent)
         samples = zeros;
+    else if (channels == 2 && sound_output_channels() == 6) {
+        /* Preserve the stereo pair in front and leave the other speakers quiet. */
+        memset(expanded, 0, 6 * frames * sizeof(*expanded));
+        for (unsigned i = 0; i < frames; ++i)
+            memcpy(expanded + 6 * i, samples + 2 * i, 2 * sizeof(*samples));
+        samples = expanded;
+    }
     uint64_t start = now_us();
     sound_output_write(samples, frames);
     unsigned long took = (unsigned long)(now_us() - start);
@@ -214,7 +220,7 @@ static void numbered(unsigned long first, unsigned long count, unsigned long spr
             stereo[2 * i] = (int16_t)((first + i) & 0x7fff);
             stereo[2 * i + 1] = (int16_t)((first + i) >> 15);
         }
-        put(stereo, frames);
+        put(stereo, frames, 2);
         first += frames;
         count -= frames;
         ++done;
@@ -238,7 +244,7 @@ static void six(unsigned long count)
             frame[4] = (int16_t)(at % 100 ? (long)(5 * at % 3000) - 1500 : 32000);
             frame[5] = frame[4];
         }
-        put(samples, frames);
+        put(samples, frames, 6);
     }
 }
 
@@ -263,7 +269,7 @@ static int replay(const char *path, int paced)
     while ((frames = fread(stereo, 2 * sizeof(*stereo), block, file)) > 0) {
         if (paced)
             sleep_until_us(start + (uint64_t)(sent / frames_per_ms) * 1000);
-        put(stereo, (unsigned)frames);
+        put(stereo, (unsigned)frames, 2);
         sent += frames;
     }
     fclose(file);

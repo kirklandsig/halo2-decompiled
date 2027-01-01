@@ -68,7 +68,7 @@ enum { step_ms = 10, loud = 8000, most_arguments = 11, bin_first_return = 15 /* 
 
 /* Numeric arguments that follow WHAT RATE HZ MS on the command line. */
 static long arguments[most_arguments];
-static int arguments_given; /* of ARGUMENTS */
+static int arguments_given;
 
 /* A sine of HZ, sampled RATE times a second, or for 0 one click. */
 static int16_t *make_test_sound(unsigned rate, double hz, unsigned frames)
@@ -115,10 +115,10 @@ static int room_on(void)
     return 1;
 }
 
-/* Loads the effects, and returns 1 if the image with them loads. Then it
-   describes the radio's distortion as sound_effect_build_component_block
-   does: its kind, then the seven numbers of the command line. Without
-   numbers the effect stays as the game finds it. */
+/* Loads the effects. With arguments, sets the radio's distortion as
+   sound_effect_build_component_block does, its kind followed by the
+   seven numbers of the command line. Without numbers the effect stays
+   as the game finds it. Returns 1 if the image loads. */
 static int radio_on(void)
 {
     enum { radio_effect = 1, distortion_kind = 4 };
@@ -193,7 +193,7 @@ static int apply_voice_settings(const char *what, LPDIRECTSOUNDSTREAM s)
         IDirectSoundStream_SetEG(s, &d);
     } else if (!strcmp(what, "room")) {
         send_to_bin(s, bin_rooms, 0);
-        /* the front left return alone, so that the front left speaker has one echo */
+        /* Hear just the front left return, including all its reflections. */
         return room_on() && input(DSBCAPS_FXIN2, bin_first_return, bin_front_left) != NULL;
     } else if (!strcmp(what, "radio")) {
         send_to_bin(s, bin_radio, 0);
@@ -246,8 +246,8 @@ int main(int argc, char **argv)
     arguments_given = argc - 5;
     for (int i = 5; i < argc; ++i)
         arguments[i - 5] = strtol(argv[i], NULL, 0);
-    /* nine times as long: at the highest pitch a voice reads four times the output's 48,000 frames a second, and the
-       lowest rate a sound has is 22,050 */
+    /* Nine times as long covers nearly four times the output rate at the highest pitch,
+       even at the lowest rate in test_numbers.py, 22,050 Hz. */
     unsigned frames = (unsigned)((uint64_t)rate * lasts_ms / 1000 * 9) + 1;
     int16_t *sound = make_test_sound(rate, atof(argv[3]), frames);
     test_clock(1000);

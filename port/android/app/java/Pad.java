@@ -11,11 +11,10 @@ final class Pad {
     private static final int FIRST_PRESSURE = 8, PRESSURE_COUNT = 8;
     // Where the words of snapshot() begin: the button bits, the pressures, the sticks' axes and the flag for touch.
     private static final int BUTTONS = 0, PRESSURES = 1;
-    static final int STICKS = PRESSURES + PRESSURE_COUNT;
-    private static final int TOUCH = STICKS + STICK_AXES;
+    static final int STICKS = PRESSURES + PRESSURE_COUNT, TOUCH = STICKS + STICK_AXES;
     private static final int FULL = 255, HALF = 128, THIRD = 85;
 
-    // keys holds all pressed buttons, including directions. hat holds the directions that some
+    // keys holds buttons reported as keys, including directions. hat holds the directions that some
     // controllers report as two axes. Both use the bit positions from Touch.
     private int keys, hat;
     // How far each button is down, 0 to 255, that the controller reports as a trigger's axis, by its bit in key().
@@ -56,7 +55,7 @@ final class Pad {
     }
 
     // Return the stick's place on one axis for a drag's speed, 1 for the whole way.
-    // It starts beyond the 9000 counts that input_gamepads.cpp
+    // For a nonzero drag it adds back the 9000 counts that input_gamepads.cpp
     // removes from each stick axis. This preserves slow drags.
     private static int lookAxis(float value) {
         if (value == 0)
@@ -82,6 +81,7 @@ final class Pad {
     // overwrites the array. The native bridge copies it before returning.
     // The words hold the button bits, eight pressures, four stick axes
     // and a final flag that is 1 for touch and 0 for a physical controller.
+    // Touch.snapshot changes that 1 to 2 when Fire both is on.
     int[] snapshot() {
         words[BUTTONS] = hat;
         for (int bit = 0; bit < pulls.length; bit++) {

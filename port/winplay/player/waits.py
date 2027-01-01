@@ -6,7 +6,7 @@ Each volume wait is a (script, volume) pair. standing_boxes() checks which boxes
 and tracks a box that moves with an object.
 
 When a wait passes, the player gives that script time to continue.
-During this "stand", the script's next volume wait takes priority unless the way file's goals apply.
+During this "stand", the script's next volume wait takes priority unless a hold or the way file's goals apply.
 stand_by() decides when the stand ends."""
 
 import math
@@ -25,13 +25,13 @@ CARRIED_EVERY, CARRIED_ROWS = 0.2, 40   # seconds between samples and report row
 WAITS_KEPT, WAIT_TEXT = 60, 600         # the waits the report keeps, the letters of each one's expression
 LEVEL_STAND_MOST = 600.0                # seconds allowed for one script step
 STAND_RESET_WINDOW = 1800.0             # seconds from the start of a stand during which progress resets the timer
-LEVEL_STAND_GLOBAL = 45.0               # shorter wait for a global alone when another volume awaits and no way file applies
+LEVEL_STAND_GLOBAL = 45.0               # shorter wait for sleep-until alone if another volume awaits and no ways apply
 STAND_DOINGS = 8                        # the things a script did in a stand that the report keeps
 SLEEP_FINISHED = -1                     # a thread's sleep once it has run to its end
 
 
 class Waits:
-    """The waits as read, and the stand for the script whose wait passed last.
+    """The waits as read, and the current stand for a script.
     This is a part of LevelAnswer (level.py). Fields and methods not set here, such as self.target, self.current_way and
     self.way_near(), come from that class and its other parts. THREADS are LevelThread tuples (script_threads.py)."""
 
@@ -39,7 +39,7 @@ class Waits:
 
     def fresh(self):
         self.waits, self.wait_keys = [], set()  # each distinct wait as first read, for the report
-        self.endless = {}                       # each script's volumes for a condition that is always false
+        self.endless = {}                       # each script's first volume list for an always false condition
                                                 # a timeout can still end the wait
         self.carried = {}                       # where each box on an object was read and whether it is still
         self.volume_scripts = {}                # a script: the game time it was first seen at a volume's wait
@@ -53,7 +53,7 @@ class Waits:
         self.waiting_now = {}                   # a script's state: waits on the "structure" index, "finished", or "other"
         self.stand_for = None                   # (the script stood for, when its step timer began)
         self.stand_doing = None                 # what that script did at the newest read
-        self.living_first = False               # whether a squad's end was stood for before a far wait
+        self.living_first = False               # whether a living count or vitality took priority over a far wait
         self.go_on = set()                      # the scripts a stand ended for because the structure has to change
 
     def read_box(self, index):
@@ -153,7 +153,7 @@ class Waits:
                                "expression": text[:WAIT_TEXT]})
 
     def squad_first(self, threads, choices, second, r):
-        """Try to wait for a squad to die before pursuing distant volume waits.
+        """Try to wait for a living count or average vitality before pursuing distant volume waits.
         Return True if the stand starts. Give it priority only once per reset.
         Skip it when goals apply or a choice is nearby, has a nearby way, requires a structure change or lacks a box."""
         if self.living_first or not choices or any(

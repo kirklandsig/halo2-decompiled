@@ -10,8 +10,7 @@
    closing the file. It also counts creating a folder, removing a file or folder
    and renaming a file. On a full disk, a write can fail without changing
    the file or write only the bytes that fit in space already allocated.
-   The steps come in the same order in every run of one script on one set of
-   saves, so a step has a number.
+   Each step gets a number in the order the calls take the lock.
 
      HALO2_MENUS_DISK       the folder (without it the library does nothing)
      HALO2_MENUS_DISK_LOG   a file with one line per step. Each line gives the
@@ -28,10 +27,10 @@
                             A step that needs room fails, and no room is free
      HALO2_MENUS_DISK_STOP  a step's number: the program is killed before it
 
-   A length set to more than a file has takes no room on most of a PC's file
-   systems, so it succeeds on a full disk here too. The runtime then asks
-   for room (fallocate). That request fails if the file needs more space
-   than it already has allocated. The library writes its copies
+   The library passes length changes to the host even on a simulated full
+   disk. For saves the runtime then asks for room (fallocate). On a full
+   disk that request fails if the file needs more space than it already
+   has allocated. The library writes its copies
    and log only to the destinations named above. It passes other writes
    outside the saves folder through to the C library. */
 
@@ -54,13 +53,13 @@
 
 /* A place is the path relative to the saves folder, with the folder prefix and following slash removed. */
 #define FILES 4096 /* descriptors that can have a place */
-#define PLACE 1024 /* the longest place, as the runtime's paths */
+#define PLACE 1024 /* buffer size for paths, as in the runtime */
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static const char *root, *keep;
 static size_t root_length;
 static int log_file = -1, step, full, stop, ready;
-static char *places[FILES]; /* the place of each file open for writing */
+static char *places[FILES]; /* relative paths for tracked write descriptors below FILES */
 
 static int (*real_open)(const char *, int, ...);
 static ssize_t (*real_write)(int, const void *, size_t);
@@ -158,7 +157,7 @@ static void copy_folder(const char *from, const char *to)
 }
 
 /* A step begins, with the lock held until step_ends(): its number is counted,
-   the saves are kept as they are, and the program is killed if it is the
+   the saves are copied if requested, and the program is killed if it is the
    step to stop at. Gives 1 when the disk is full by now. */
 static int step_begins(void)
 {

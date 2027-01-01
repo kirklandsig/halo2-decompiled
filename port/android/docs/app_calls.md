@@ -193,7 +193,10 @@ port_last(tail, sizeof tail);
   - Send the whole state when a gamepad is connected and at each change; NULL disconnects it.
   - The header has the order of the bits and bytes. A pressed face button is 255, and up is positive on both sticks.
     Send a stick's place as the gamepad gives it: the game takes its own dead zone away, and a second one in the app
-    would slow the view down. The touch controls send the same kind of state, with `touch` set to 1.
+    would slow the view down. The touch controls send the same kind of state, with `touch` set to 1,
+    or 2 for **Fire both weapons with one button**. The left trigger still reports only **Grenade**.
+    In `mouse_look.cpp` the game checks both hands for that frame before copying Fire to the left weapon.
+    A queued left trigger could first reach the game after the player dropped a weapon.
   - The game looks at the state at its own reads, so a tap that is over between two of them is missed.
 * **`port_rumble`** gives the strength of both motors. Poll it, scale it to the vibrator there is, and cancel the
   vibration when a gamepad goes, at a pause and at a stop.
@@ -265,7 +268,8 @@ edge. So the app shows them by one rule: **the game lets the first player turn t
    they may turn it: not in a pause, not in a menu, and not while a script holds the view.
 2. **`host/tilt.c`** notes the answer for the first player, also when aiming by tilting is off.
 3. **`port_status`** gives it as `may_look`. It is 0 from the first picture that says no, and also when no picture has said
-   yes for half a second, as in the main menu, during a film and while a level loads.
+   yes for half a second, as in the main menu, during a film and while a level loads. It is 2 while touch **Fire** fires
+   both weapons: `twoWeapons` in `Bridge.java` lights the **Grenade** button then.
 4. **`Overlay.java`** learns it every 50 ms. The first drag while it is 1 takes the hints away until the next start of the
    game. A finger beside the buttons of a menu does not count.
 

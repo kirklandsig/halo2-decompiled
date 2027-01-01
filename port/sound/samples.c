@@ -212,9 +212,9 @@ enum { source_chunk = 512 };
 
 /* Read a chunk around the requested positions. Three earlier frames
    and four later ones complete the curve at either edge. For a loop
-   FIRST and LAST count on past the end. Read the rest of this turn and
-   enough of the next to have one whole turn in hand. A very short loop
-   can fill the rest of the chunk by copying it. */
+   FIRST and LAST count on past the end. Read as much of one turn
+   as the chunk needs, wrapping if necessary. A very short loop can
+   fill the rest of the chunk by copying that turn. */
 static void source_frames(const struct sound_format *format, struct sound_player *player,
                           const struct sound_span *span, const struct sound_span *next,
                           uint64_t first, uint64_t last, int16_t (*out)[2])
@@ -346,8 +346,8 @@ void resample_mono(const float *source, struct sound_pair *samples, unsigned fra
     }
 }
 
-/* Fill the output block at the player's pitch. sound_mix_span has
-   already limited FRAMES to the duration of this span or loop. */
+/* Fill the output block at the player's pitch. sound_mix_span limits
+   FRAMES to the span's duration unless it loops. */
 void sound_resample(const struct sound_format *format, struct sound_player *player,
                     const struct sound_span *span, const struct sound_span *next,
                     struct sound_pair *samples, unsigned frames)
@@ -404,9 +404,9 @@ void sound_resample(const struct sound_format *format, struct sound_player *play
             k = 0;
             source_frames(format, player, span, next, base, last, source);
         }
-        /* A mono frame holds two copies of its sample. Take the high half
-           of each word and multiply four neighbors at once. For stereo the
-           low half holds the left sample. Both sides share the weights. */
+        /* Multiply four neighbors at once. The low half of each word
+           holds the left sample, the high half the right. For mono
+           these are copies. Both sides share the weights. */
         typedef int words __attribute__((vector_size(16)));
         typedef unsigned bits __attribute__((vector_size(16)));
         struct curve w = weights_at(fraction, 0);

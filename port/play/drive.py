@@ -2,8 +2,8 @@
 
 run.py --drive names this file to port/link.py's --sample-module, which calls sample(view) after each of its looks at
 the running game. The driver decides what to press next and appends it to the run's followed gamepad script
-(HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW). It writes places, distances, ticks and counts to its log, nothing of the game's
-data. Its parts are in driver/, by subject; docs/driver.md, "The driver's rules", has the rules."""
+(HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW). It writes places, distances, ticks, counts and readings such as shield strength
+to its log. Its parts are in driver/, by subject; docs/driver.md, "The driver's rules", has the rules."""
 import os
 import sys
 
@@ -53,7 +53,7 @@ from driver.levels.level7 import Level7  # noqa: E402
 from driver.levels.level7_top import Top  # noqa: E402
 
 CLOCK_SAMPLES = 200          # recent samples used to estimate the offset between the two clocks
-STEP_HISTORY = 60            # script lines whose execution times the driver keeps
+STEP_HISTORY = 60            # prune old reports this many lines or more behind the last line reported
 
 
 class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
@@ -69,9 +69,9 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         each walk in the second level or gives it up."""
         self.send_lines, self.script, self.write = send, script, log
         self.held = list(held or [])
-        # set by Beside before each look: the highest script line number the runtime has reported; the run's
-        # folder, where a file named save-now asks for a save; link.py's sampler, whose interval sample_rate
-        # sets; and the run's process
+        # set by Beside before each sample it passes on: the highest script line number the runtime has reported,
+        # the run's folder, where a file named save-now asks for a save, link.py's sampler, whose interval
+        # sample_rate sets, and the run's process ID
         self.made_line = self.folder = self.sampler = self.pid = None
         self.o = dict(DEFAULTS)
         self.o.update(opts or {})
@@ -120,14 +120,13 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
 
     @staticmethod
     def from_now(lines):
-        """The lines with a mark before them, so that their times count from now. Of the lines the runtime reads
-        together only the first one's +TIME counts from that moment, the others' from the line before
-        (port/runtime/gamepad_script_lines.h, port_script_place). Without the mark a second batch would count from
-        the first step of the last line of the first batch."""
+        """Put a mark before a batch starting with +TIME so that its times count from now.
+        When the runtime reads two batches together, the second batch's first +TIME would otherwise
+        count from the previous line's first step (port/runtime/gamepad_script_lines.h, port_script_place)."""
         return ["now mark"] + list(lines) if lines and lines[0].startswith("+") else lines
 
     def steps_made(self, seconds, steps):
-        """Record when the runtime executes each script line, in seconds from the start of the run.
+        """Estimate the time in run seconds of the first report kept for each line, even one passed over.
         Each step gives a line number and seconds since the game's input starts.
         Each sample with reported steps gives one estimate of the clock offset from its latest step.
         Sort the last 200 estimates and take the first after the lowest twentieth.
@@ -224,8 +223,8 @@ BESIDE = []
 
 
 def begin(view):
-    """link.py's call as the run starts: the words read, the log opened. The driver's samples are many and ask for no
-    call chains: only the game's own thread's are worked out, for the report."""
+    """link.py's call as the run starts: the words read, the log opened.
+    Request only the main thread's call chain for the report."""
     view.sampler.chains = "main"
     del BESIDE[:]
     BESIDE.append(Beside(split_words(view.words), os.path.abspath(__file__)))

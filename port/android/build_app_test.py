@@ -85,7 +85,7 @@ def check_segments():
 
 
 def check_foreign_memory():
-    """Check that the game image may not call a C function whose result it would have to free.
+    """Check that the game image may not import getline, which can allocate a buffer on Bionic's heap.
     The image's free takes only blocks of the game's own heap."""
     segments = "AArch64\nLOAD 0 0x4000 0 0x100 0x5000 R E 0x4000\n"
     with patch.object(subprocess, "check_output", side_effect=[segments, "fgets U\ngetline U\n"]):

@@ -2,8 +2,8 @@
 
    Start with port_key_page_make, which creates each row. row_show fills its pills from settings_key_lists.c
    and port_key_page_draw draws them. A click reaches port_key_page_command and wait_for starts listening.
-   port_key_page_message passes the next key or mouse input to wait_take_input. A cross or Delete calls
-   take_key_off instead. undo_remember keeps the previous list for each edit. */
+   port_key_page_message passes the next key or mouse input to wait_take_input. Outside a wait, a cross or
+   Delete calls take_key_off instead. undo_remember keeps the previous list for each edit. */
 
 #ifdef _WIN32
 
@@ -28,7 +28,7 @@ static struct key_page
 	void *window;
 	struct row rows[MOST_ROWS];
 	size_t count;
-	char *before[UNDO_STEPS]; /* Undo keeps the list before each edit, oldest first. */
+	char *before[UNDO_STEPS]; /* Undo keeps up to 50 previous lists, oldest first. */
 	int steps;
 } pages[PORT_KEY_LISTS];
 
@@ -36,9 +36,9 @@ static struct port_look look;
 
 /* While waiting, PILL is the index of the key to replace. An index equal to the number of keys adds one. */
 static struct { int on; enum port_key_list list; struct row *row; int pill; } waiting;
-static void *hot;            /* The pointer is over a pill, "+", Reset or none of them (NULL). */
-static int hot_cross;        /* The pointer is over the cross. */
-static int pressed_cross;    /* The last mouse press landed on a cross. */
+static void *hot;            /* Row control under the pointer, or NULL. */
+static int hot_cross;        /* The pointer is in the right strip of the hot control. */
+static int pressed_cross;    /* A press on a pill cross is pending. */
 
 static void input_words(const struct port_window_input *input, wide words[PORT_KEY_ROOM])
 {
@@ -423,7 +423,7 @@ static void wait_cancel(void)
 	port_key_pages_show();
 }
 
-/* Start a wait on an existing pill or in the next slot when the player clicks "+". */
+/* Wait on an existing pill or, for "+", in the next slot if one is free. */
 static void wait_for(enum port_key_list list, struct row *row, int pill)
 {
 	char words[256];
@@ -493,7 +493,7 @@ static int used_in_menus(const struct port_window_input *key)
 	return 0;
 }
 
-/* Remove one key and tell the player if it still works in menus. */
+/* Remove one key. For a play key, say if a menu row still uses it. */
 static void take_key_off(enum port_key_list list, struct row *row, int pill)
 {
 	const int element = row->key_row->element;
@@ -565,7 +565,7 @@ int port_key_page_command(unsigned id, unsigned what, void *control)
 	return 1;
 }
 
-/* Return 1 if the pointer is over the cross at the right end of the pill. */
+/* Return 1 if the pointer reaches the strip reserved for a cross at the right of the control. */
 static int on_cross(const struct window_message *message)
 {
 	struct box box;

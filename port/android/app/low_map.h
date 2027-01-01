@@ -5,8 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* One mapping below 4 GB, with a short name for the report: Android's own word without "dalvik-", or a file's name without
-   its folders. A file that could be the player's is "a file", and a mapping without a name "memory without a name". */
+/* One mapping below 4 GB, with a short name for the report: a label, memory file name or known file's base
+   name without "dalvik-". Other files get "a file", unnamed mappings "memory without a name". */
 struct low_mapping
 {
 	uintptr_t start, end;

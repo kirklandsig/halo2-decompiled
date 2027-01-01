@@ -1,6 +1,6 @@
 // Run python3 -B port/runtime/input_test_search.py with JAVA_HOME set as for run.sh.
 //
-// I can hold a button, let it go, and tap it once between reads. Losing
+// I can hold a button and let it go. A tap between samples can be missed. Losing
 // focus cancels old presses. A fresh press works when I come back.
 // Losing the pad or pausing stops the motors. I can still press Start.
 // My pad comes back to my free port without displacing another player.
@@ -31,7 +31,7 @@ final class InputSearch {
     }
 
     // Native adapters are in input_test_sources.h. A read includes the
-    // game's check for changes. No picture or time passes unless asked.
+    // game's check for changes. SILENT also advances the native clock.
     static native void reset(int source, boolean window, boolean shared);
     static native void plug(int id, boolean on, boolean wired);
     static native int port(int id);
@@ -93,7 +93,7 @@ final class InputSearch {
     boolean minuteWithoutPads;
     List<Step> current;
     final Set<String> exceptions = new HashSet<>();
-    Button hand; // stop comparing the two sampling rules after their first difference
+    Button hand; // null after a difference until the comparison starts over
     Slots slots;
     Pads phone;
     Overlay overlay;
@@ -194,7 +194,7 @@ final class InputSearch {
             hand.look();
         }
         if (physical) {
-            // A real pad samples the old position up to the change.
+            // A picture in focus lets the pad sample the old position before it changes.
             if (picture && !away)
                 pad.look();
             picture = false;
@@ -225,8 +225,8 @@ final class InputSearch {
     }
 
     void advanceTime(int ms) {
-        // The first quiet frame acknowledges the last read.
-        // After another second only one key press waits.
+        // Unless the pad was lost, restart the quiet time on crossing 500 ms since the last read.
+        // After more than a second of quiet at most one key press waits.
         if (source.window()) {
             quiet += ms;
             if (quiet > 1000)
@@ -328,9 +328,15 @@ final class InputSearch {
             touch(screen.snapshot(now));
     }
 
-    // Also compare with one read per tap, independently of the
-    // console's sampling interval and the phone's minimum hold.
+    // For pads and touch without the window, also compare with one read per tap,
+    // independently of the console's sampling interval and the phone's minimum hold.
     // Print the shortest difference even in a normal run.
+    //
+    // For a decision       Shortest order             Why one read per tap differs
+    // Pad or Android key   DOWN UP READ               The button is up when sampled.
+    // Touch                DOWN UP READ READ          The minimum hold covers both reads.
+    // Touch                DOWN UP SECOND READ        The minimum hold has expired.
+    // All three            DOWN UP DOWN READ READ     No read saw the intervening release.
     void exception(String rule) {
         if (exceptions.add(rule))
             System.out.println("For a decision, " + source + " " + rule + " " + current);
@@ -497,8 +503,8 @@ final class InputSearch {
             }
             if (!seen.add(state))
                 continue;
-            // Every shorter path has READ among its children. At
-            // the boundary finish with two reads in the same picture.
+            // At the depth limit try up to two more reads in the same picture.
+            // The port search and a paused phone allow no reads.
             for (var s : Step.values()) {
                 if (path.size() >= depth && (s != Step.READ || path.size() >= depth + 2))
                     continue;

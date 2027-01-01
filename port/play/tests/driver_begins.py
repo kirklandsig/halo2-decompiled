@@ -21,8 +21,8 @@ from tests.worlds import ToyWorld, read_memory_range
 
 @check
 def one_part_one_name():
-    """The driver is one class out of many parts, so no two parts may have a method of the same name: one of the two
-    would never be called."""
+    """The driver is one class out of many parts. Check that its base classes share no names.
+    Ignore names beginning with two underscores."""
     driver, owners = load_drive().Driver, {}
     for part in driver.__mro__[1:-1]:
         for name in vars(part):
@@ -239,8 +239,8 @@ def second_level_start_frame():
 
 @check
 def second_level_presses_left_over():
-    """The device's test passed (script 72) with given-back presses still to come: they are dropped 20 ticks later, and
-    the walk to volume 0 begins. Before script 72 they are waited for."""
+    """Before script 72 the driver waits for the given-back presses. When it sees script 72 again
+    at least 20 ticks later, it drops any still due. The walk to volume 0 also waits for the unit to be still."""
     toy = toy_level2()
     for script, dropped in ((70, False), (72, True)):
         d, sent, _ = in_level2("wait0", until_line=50, still=0, last0=None)
@@ -276,7 +276,7 @@ def second_level_waits_for_stillness():
 
 @check
 def second_level_wait_limit():
-    """Give the script back only after the full 6,000 ticks, even if the wait began at tick zero."""
+    """Time out and give the script back only after more than 6,000 ticks, even if the wait began at tick zero."""
     volume = geometry.level_box(ORIGIN, (1.0, 1.0, 1.0))
     for phase, reason in (("walk0", "not inside volume 0 after 6,000 ticks"),
                           ("wait3", "no lift 6,000 ticks after volume 0"),
@@ -409,9 +409,9 @@ def looks_over():
 @check
 def looks_left_to_the_script():
     """Check when the driver leaves the look tests to the script.
-    It does so if the first push has run or it reads no running threads or no line number.
-    When the driver uses the menu screens, its menu commands run early but come later in the file.
-    It uses the time of the first push to decide whether it can still take over."""
+    The driver needs running threads and a line number to take over. Normally once the first push's
+    line is reached it leaves the tests alone. Screen menu commands can run early from later lines,
+    so with screen menus it can still take over more than two seconds before the push is due."""
     for made, threads in ((1, BETWEEN), (0, None), (None, BETWEEN)):
         d, sent = at_the_looks(made)
         d.level2(301.0, 110, {}, ORIGIN, AHEAD, threads)
@@ -424,8 +424,8 @@ def looks_left_to_the_script():
 
 @check
 def opening_scenes_skipped():
-    """The first level's scene and the third's opening are skipped by the A button, every 150 ticks, only with the menus
-    by their screens and never once the third level's play has begun."""
+    """With skipping and screen menus enabled, check the A presses to skip the first and third levels'
+    opening scenes. On an advancing clock they are at least 150 ticks apart and stop when play begins."""
     drive = load_drive()
     for menus, count, more, presses in (
             ("new:easy", 0, {"menus_done": True}, 2), ("new:easy", 0, {}, 0), ("", 0, {"menus_done": True}, 0),
@@ -507,7 +507,7 @@ def third_level_ends():
     Unless skip=0, the driver presses A while the third level is still loaded, from 300 to just under
     9,000 ticks after the last goal. It waits at least 150 ticks between presses as the clock advances.
     Before that: a unit at the end of the way to the last fight is noted as off the lift."""
-    # The last fight starts off the lift, at the end of the route in the level's rotated frame.
+    # At the route end in the rotated frame, off_lift records the previous goal tick.
     d, _, _ = fighter([])
     framed(d).s.update(goal=level3.GOALS.index("last"), passed=[(22, 8000)])
     target = in_world(d, level3.WAYS["last"][-1])
@@ -580,13 +580,13 @@ BEFORE_IT = ((1.0, 18700), (2.0, 18712), (3.0, 18724))              # the looks 
 @check
 def saves_and_goes_on():
     """Check that the driver saves once before a goal and resumes play from that save.
-    It waits at least 60 ticks after the way opens to send the pause commands. It sends the menu commands
-    once the level is gone. It waits to walk until the game's tick advances from the saved tick."""
+    It waits at least 60 ticks after the way opens to send the pause commands. Three samples without
+    a loaded level trigger the menu commands. It needs a position and two nearby advancing ticks to resume."""
     w = KeptSave()
     assert not any("start-button" in l for l in w.play(BEFORE_IT)), w.sent
     assert w.look(5.0, 18790) == ["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0", *saves.QUIT_LINES], w.sent
     assert not any(l.split()[0].endswith("t") for l in saves.QUIT_LINES), "the pause's presses are timed in seconds"
-    # the pause: the level is there, no ticks; then the level is gone
+    # The tick stays at 18790 during the pause. Then the volume count is unreadable.
     assert not w.play((20.0 + k, 18790) for k in range(4)) and w.d.s["saving"]["phase"] == "quit"
     n = len(w.sent)
     for k in range(5):
@@ -610,7 +610,7 @@ def saves_before_a_wait():
 
 @check
 def save_waits_for_a_checkpoint():
-    """No save with the game's last checkpoint long ago: it waits for one, at the next goals too."""
+    """With an old checkpoint the driver waits for a recent one through at most two more goals."""
     w = KeptSave(checkpoint=11000)
     sent = w.play(BEFORE_IT + ((5.0, 18790), (6.0, 18802)))
     assert not any("start-button" in l for l in sent), sent
@@ -637,7 +637,7 @@ def save_asked_for():
 
 @check
 def pause_that_did_not_open():
-    """Check that the driver presses B and resumes the walk after 90 seconds if the pause menu fails to open."""
+    """Check that the driver presses B and resumes the walk if still in the level after 90 seconds."""
     w = KeptSave()
     w.play(BEFORE_IT)
     w.d.s.update(saved_for=[2], saving={"phase": "quit", "at": 200.0, "out": 0, "tries": 1})
@@ -866,7 +866,7 @@ def volumes_are_read():
 
 @check
 def lines_count_from_now():
-    """In a run every batch beginning with a relative time gets a mark of its own, at the moment it is read, so that
+    """In a run each batch starting with "+" gets a mark of its own, at the moment it is read, so that
     it does not wait for the batch before it."""
     d, sent, logs = fighter([], face=-1)
     d.send(["+0 drop"])
@@ -886,7 +886,8 @@ def lines_count_from_now():
 
 @check
 def loaded_level_readings():
-    """A level needs 41 volumes. A saved game also needs a position and two nearby advancing ticks."""
+    """level_loaded needs an integer count of at least 41 volumes. After a load the driver also needs
+    a position, a tick above 200 and a second tick 1 to 299 ticks later."""
     assert [saves.level_loaded(n) for n in (None, 40, 41.0, 41)] == [False, False, False, True]
     for pos, prev, tick in ((None, 201, 202), (ORIGIN, None, 202), (ORIGIN, 201, None),
                             (ORIGIN, 200, 201), (ORIGIN, 201, 201), (ORIGIN, 201, 501)):

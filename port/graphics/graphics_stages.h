@@ -1,6 +1,6 @@
 /* port/graphics/graphics_stages.h: what the files of the software drawing
-   share with each other and with no one else (graphics_raster.h and
-   graphics_pixel.h have what the rest of the device calls):
+   share with each other. The shaders also include this through graphics_plan.h.
+   graphics_raster.h and graphics_pixel.h have what the rest of the device calls.
 
      graphics_triangles.c   a draw's vertices become triangles;
                             graphics_triangles_internal.h names its other files
@@ -77,16 +77,16 @@ static inline __attribute__((always_inline)) port_vec port_vload(float const *p)
 	return v;
 }
 
-/* the nearest whole number as the rounding in force has it. A value that is NaN
-   gives the lowest one, as it does on a PC by itself (on ARM it would be
-   0): an alpha or a depth of that kind has to fail the same tests everywhere */
+/* Round to a whole number in the current rounding mode. For NaN, x86 gives
+   the lowest signed 32-bit value and ARM gives zero. Use the x86 result
+   so alpha tests and combiner multiplexers agree with the lane code. */
 static inline __attribute__((always_inline)) long port_whole_of(float value)
 {
 	return value == value ? lrintf(value) : -2147483647L - 1;
 }
 
 /* Register REPORT once so it prints the check's final counts at exit.
-   The game ends the process before any destructor runs (port/link/start.cpp).
+   port_link_end exits before the game's static destructors run (port/link/start.cpp).
    Functions registered with atexit after startup still run, so each
    check registers its report when it first reads its setting.
    Each report has its own TOLD flag so two threads cannot register
@@ -187,7 +187,7 @@ static inline float const *port_part(struct port_triangle const *triangle, int c
 /* Build the planes used to find the texture level of detail at each pixel.
    Return 1 if any planes are needed, 0 otherwise. In addition to the stages
    covered by port_triangle_lod_planes, include the stages marked in SPREADS
-   on every triangle. port_pixel_spreads marks stages that take several
+   on every triangle. port_pixel_spreads marks stages that may take several
    texture samples. */
 int port_triangle_planes(struct port_triangle const *triangle, struct port_pixel_state const *state,
 	struct port_lod_planes *planes, unsigned spreads);
@@ -249,7 +249,7 @@ static inline unsigned long long port_raster_rows_bands(long top, long bottom, u
 	return run & all;
 }
 
-/* a draw's vertex as the bands read it, on two cache lines (its first numbers as port_vertex_out has them) */
+/* a draw's vertex as the bands read it, 128 bytes (its first numbers as port_vertex_out has them) */
 struct port_band_vertex
 {
 	float x, y, z, w;
@@ -328,15 +328,17 @@ size_t port_raster_list_bytes(unsigned count);
 unsigned long long port_raster_bands_of(struct port_target const *target, struct port_band_triangles const *triangles,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, struct port_pixel_state const *pixel, struct port_pixel_plan const *plan,
 	unsigned bands, struct port_raster_corners *list, unsigned long *weighed);
-/* Draw the triangles on the rows of band BAND and return the number of pixels
-   written. The rectangle is as for port_raster_bands_of. MASK selects the color
-   bytes to write. PIXEL and its counts are the caller's own for the band. The
-   calling thread must hold the draw's rounding, fog and stipple pattern. */
+/* Draw the triangles on the rows of band BAND and return the visibility count,
+   including passing pixels whose colors stay unchanged. The rectangle is as for
+   port_raster_bands_of. MASK selects the color bytes to write. PIXEL and its
+   counts are the caller's own for the band. The calling thread must hold
+   the draw's rounding, fog and stipple pattern. */
 unsigned long port_raster_band(struct port_target const *target, struct port_band_triangles const *triangles,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel, struct port_pixel_plan *plan,
 	unsigned band, unsigned bands, struct port_raster_corners const *list);
 
-/* port_raster_holes_of copies the draw's stipple pattern into HOLES.
+/* port_raster_holes_of copies the stipple pattern into HOLES in raster order
+   if it is enabled and has holes. Otherwise it clears ON.
    port_raster_holes_hold selects the pattern for the calling thread.
    It keeps a pointer to the rows, so keep them valid while the thread
    uses them. NULL or a pattern with ON clear means no holes. */
@@ -353,9 +355,9 @@ void port_raster_holes_hold(struct port_raster_holes const *holes);
    port_raster_own_texel returns 1 if it can prove that each pixel reads
    only its own texel from the target. Only a draw of at most
    PORT_OWN_TRIANGLES triangles can.
-   port_raster_plan_own checks whether a texture overlaps a buffer the
-   draw writes. It disables the wide walk unless the overlap is with
-   the color target and each pixel reads only its own texel. */
+   port_raster_plan_own disables the wide walk if a texture overlaps the
+   color target unless each pixel reads only its own texel. Overlap with
+   the depth buffer disables it for depth writes or any stencil test. */
 #define PORT_OWN_TRIANGLES 8
 size_t port_raster_stage_bytes(struct port_sampler const *sampler);
 int port_raster_own_texel(struct port_target const *target, struct port_pixel_state const *pixel, unsigned stage,
@@ -398,7 +400,7 @@ void port_raster_plan_own(struct port_pixel_plan *plan, struct port_target const
    with a fresh build. */
 enum { PORT_PIXEL_CODE_CHECK = 2, PORT_PIXEL_WIDE_CHECK = 2 };
 
-/* port_pixel_wide_mode returns 0 if shading pixels side by side is off, 1 if it is on
+/* port_pixel_wide_mode returns 0 if the wide walk is off, 1 if it is on
    and 2 if comparison is on (HALO2_PORT_PIXEL_WIDE). The check draws eligible
    bands both ways and compares them when it can save their rows.
    port_pixel_plan_dark finds, once a draw, which texels and vertex colors make the
@@ -478,9 +480,9 @@ void port_wide_triangle_begin(struct port_pixel_plan const *plan, unsigned band,
    (FX, FY). ACROSS and DOWN hold their changes per pixel. LEFT and RIGHT are the
    triangle's columns. PLACES, called with OF, gives the raster stage's own inputs for
    eight pixels. Keep OF valid until the triangle's last _even_shade.
-   It returns 0 if the pass has to go the longer way. Otherwise bit 0 is set, bits 2
-   and 3 ask for the coordinates of stages 1 and 2 in INPUTS, and a group may start at
-   the columns from *LEAST to *MOST.
+   It returns 0 if the pass has to go the longer way. Otherwise bit 0 is set
+   and a group may start at the columns from *LEAST to *MOST. For PORT_WIDE_FED,
+   bits 2 and 3 ask for the coordinates of stages 1 and 2 in INPUTS.
 
    _even_unchanged counts consecutive groups of eight pixels whose texels
    alone prove that their colors stay unchanged. Start at COLUMN on ROW.

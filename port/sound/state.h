@@ -16,8 +16,8 @@ struct listener_settings {
     float distance, doppler, rolloff;
 };
 
-/* The levels at which a sound's lows and highs come through, and the step of
-   the one-pole filter that parts them (sound_bands_set). */
+/* LOW is the gain at zero frequency, HIGH the gain on the unfiltered
+   input. STEP sets the one-pole low-pass (sound_bands_set). */
 struct sound_bands { double low, high, step; };
 
 /* Where a buffer's sound stands and what is between it and the listener.
@@ -25,8 +25,8 @@ struct sound_bands { double low, high, step; };
    CONE_VOLUME are only kept: the mixer reads neither.
    ROOM_LEVELS is worked out from ENVIRONMENT when the game sets that
    (sound_room_levels), and not in every block: first the direct path's
-   levels, then those of the way to the rooms. It lies on an 8-byte
-   boundary, so C and the C++ tests agree on every field. */
+   levels, then those of the way to the rooms. Its offset is a multiple
+   of eight, so C and the C++ tests agree on every field. */
 struct source_settings {
     struct sound_vector position;
     float minimum, maximum, rolloff, doppler;
@@ -40,8 +40,8 @@ struct source_settings {
    LEVELS and GAIN are the volumes of the pairs and of the voice as gains
    (sound_level). They are set with the volumes, and not worked out in every
    block. GAIN counts only where VOLUME is not 0: a voice whose volume was
-   never set has neither. The two are last and lie on an 8-byte boundary, so
-   C and the C++ tests agree on them. */
+   never set has neither. Both offsets are multiples of eight, so C and
+   the C++ tests agree on them. */
 struct voice_settings {
     LONG volume;
     DWORD headroom;
@@ -54,8 +54,8 @@ struct voice_settings {
 };
 
 /* The oscillators and the release advance every 32 samples. The game
-   counts both times in units of 512 samples. FlushEx needs the duration
-   of a release unit, which is 15 chip frames to the attack's 16. */
+   counts attack and release in units of 512 samples. FlushEx uses
+   15 chip frames per release unit to the attack's 16. */
 enum { sound_step_frames = 32, sound_attack_frames = 16 * sound_step_frames,
        sound_release_frames = 15 * sound_step_frames };
 
@@ -153,8 +153,8 @@ struct sound_mix {
 struct sound_split { double low; };
 
 /* Advances the one-pole filter by one sample and gives its low band.
-   Inline, since the rooms take this step for every line and frame, and a 32-bit function
-   gives its double back through the x87 unit's stack, which is slow beside the SSE2 arithmetic. */
+   Inline, since the rooms take this step for every line and frame. On 32-bit x86 a function
+   returns a double through the x87 unit's stack, which is slow beside the SSE2 arithmetic. */
 static inline double sound_low_band(struct sound_split *s, double input, double step)
 {
     s->low = step * input + (1 - step) * s->low;
@@ -354,15 +354,15 @@ extern struct IDirectSound sound_device; /* device.c */
    current render frame even if the clock is ahead.
 
    The game makes some 70 calls a picture in a fight, in bursts of a few
-   milliseconds, and each that mixes ends a block there. A block costs every sound
-   that plays the working out of its gains, however few frames it has. So there
+   milliseconds, and each that mixes ends a block there. Each sound routed
+   to the mix needs its gains worked out even for a short block. So there
    are two cheaper ways to take the lock:
 
    sound_lock_and_mix_if_step_due mixes only if at least one step of the
-   oscillators (sound_step_frames) is due or a flush waits. Then it mixes all that
-   is due. It is for a call that sets or asks one thing about a sound or the
-   listener. So a setting can count from up to 0.7 ms before the call, and an
-   answer can be that old.
+   oscillators (sound_step_frames) is due or a flush without a release
+   was requested. Then it mixes all that is due. It is for a call that
+   sets or asks one thing about a sound or the listener. So a setting can
+   count from up to 0.7 ms before the call, and an answer can be that old.
 
    sound_lock_without_mixing is for a call that may change nothing the mixer
    reads. Before a change, use sound_mix_if_step_due if the change can

@@ -127,10 +127,10 @@ class Surfaces:
         self.shapes = {}                        # an object's meshes by its definition's data address
 
     def level(self):
-        """Read the loaded structure's surfaces into self.lots, once for each structure.
-        Return None, or the reason why there are none to use. The surfaces are those of the structure's own mesh and of
-        its instances. An instance is a section's mesh placed by a matrix. The records are those that Mesh reads, by the
-        source's own constants."""
+        """Read the loaded structure's surfaces into self.lots unless the cached mesh key still matches.
+        Return a reason if the mesh is missing or changes during the read, otherwise None even for an empty mesh.
+        Include the structure's own mesh and its instances. An instance is a section's mesh placed by a matrix.
+        The records are those that Mesh reads, by the source's own constants."""
         src, memory = self.source, self.memory
         key = src.Mesh.where(memory)
         if key is None:

@@ -8,16 +8,16 @@ REPORT is the player's report.txt or log.txt. PROGRAM must match the build that 
   Linux    halo2-port from the player's folder, or the image-run.elf that link.py built.
   Windows  windows/image-msvcrt.exe from link.py, with its .map file beside it.
 
-"The build" in report.txt gives the source commit. The player's built-from.txt gives the command to rebuild it.
+"The build" in report.txt gives the commit when known. built-from.txt gives the command to rebuild it.
 
 For each crash the output gives the crash line, the function when known and its callers, innermost first.
 Linux reports the callers directly. On Windows the stack can contain return addresses from calls that
 have already ended. The script finds the chain of calls that fits best and marks uncertain callers
 of the crashed thread with "perhaps". The script treats the reported frames as certain. The first
 may be a possible call into a library found on the stack.
-The other Windows threads follow, those in the same place on one line.
+The other Windows threads follow, grouped by displayed location and caller chain.
 
-When the game shows no new picture for 10 seconds, the log can include its threads too. The game reports
+When the picture count stays unchanged for 10 checks, the log can include the threads too. The game reports
 up to 20 such stops per run. The script shows only stops with thread records. It lists them after the crashes
 in the same format, with the main thread first when present.
 
@@ -76,8 +76,8 @@ class Unusable(Exception):
 # or of any thread at a standstill. A possible call into a library can
 # come before the callers found along the frame pointers.
 Place = collections.namedtuple("Place", "said at stack base frames", defaults=[()])
-# One crash, or a standstill with the main thread's place. known: the return addresses that the player's program itself
-# found; others: the other threads' Places.
+# One crash or standstill. Without a main thread record, a standstill has place.at=None.
+# known holds return addresses the player's program found and others holds the other threads' Places.
 Crash = collections.namedtuple("Crash", "place known others")
 # Linux can report the same crash twice. Keep the runtime's callers and the signal handler's frames
 # separate until we know which list is longer. A missing address gives at=None. The library caller,
@@ -136,8 +136,8 @@ def linux_crashes(text):
 
 
 def standstills(text, system):
-    """A Crash for each time that the game's pictures stopped, with the threads that SYSTEM's program wrote, up to the next
-    such line: the main thread's place, and the others'. In a thread's line, system is the word after "port",
+    """A Crash for each stop with at least one thread record from system before the next stop or restart line.
+    The main thread may be missing. In a thread's line, system is the word after "port",
     either "windows" or "runtime" (Linux)."""
     found, heads = [], list(STANDSTILL_RE.finditer(text))
     for head, following in zip(heads, heads[1:] + [None]):
@@ -226,7 +226,7 @@ def crash_lines(program, crash):
         lines.append("  in " + program.words(crash.place.at))
     lines += ["  %s from %s" % ("called" if sure else "perhaps", caller)
               for caller, sure in program.callers(crash.place)[:CALLERS]]
-    alike = {}                      # {where a thread was: every thread that was there}
+    alike = {}                      # {displayed location and callers: thread labels}
     for place in crash.others:
         where = " <- ".join([program.words(place.at)] + [
             caller.split(" (")[0] for caller, _ in program.callers(place)[:OTHER_CALLERS]])
@@ -236,7 +236,7 @@ def crash_lines(program, crash):
 
 
 def report_lines(text, program):
-    """The answer for a report's text: (its lines, whether there was a crash or a standstill)."""
+    """Return the lines and whether a crash or a standstill with thread records was found."""
     windows, linux = windows_crashes(text) + standstills(text, "windows"), linux_crashes(text) + standstills(text, "runtime")
     crashes, theirs = (windows, linux) if program.windows else (linux, windows)
     build = [line.strip() for line in BUILD_RE.findall(text)][:2]

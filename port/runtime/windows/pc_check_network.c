@@ -109,10 +109,10 @@ static void loopback(struct port_net_address *address, unsigned int port)
 }
 
 /* Counts ports from FIRST through LAST that Windows lists as in use or that
-   a test socket cannot bind. The list covers all addresses on this PC and
-   reading it opens nothing.
+   a test socket cannot bind. The list covers IPv4 UDP ports on this PC.
+   Reading it opens no socket.
    For an unlisted port, tries to bind on the loopback address because using
-   the game's own address would prompt the firewall to ask the user.
+   the game's own address could prompt the firewall to ask the user.
    If no test socket can be opened, the unlisted port does not count. */
 static int ports_held(unsigned int first, unsigned int last)
 {
@@ -214,7 +214,7 @@ static int networks(const unsigned char *own, int *tunnel)
 
 /* ---- the firewall ---- */
 
-#define MOST_RULES 20000 /* a PC has some hundreds */
+#define MOST_RULES 20000
 
 /* whether a rule counts on private networks: it names them, or no kind of network at all */
 static int is_for_private(const char *rule)
@@ -222,11 +222,9 @@ static int is_for_private(const char *rule)
 	return strstr(rule, "|Profile=Private|") || !strstr(rule, "|Profile=");
 }
 
-/* Reports whether Windows's firewall lets other PCs reach the game's program,
-   by its rules for what comes in to that program. After a "no" to the
-   firewall's question there is one that refuses, and it does not ask again.
-   A "yes" for private networks alone leaves two: one that allows there, and
-   one that refuses on public networks, which is as it should be */
+/* Checks active inbound firewall rules for the game's program. A block
+   on private networks fails the check. A block elsewhere also fails it
+   unless a rule allows the program on private networks. */
 static void look_at_firewall(void)
 {
 	static const char *const key = "SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules";
@@ -409,7 +407,7 @@ static void look_at_networks(void)
 			"on. The rest of the game does not need it.");
 		return;
 	}
-	if (own[0] == 169 && own[1] == 254) /* an address that the card gave itself */
+	if (own[0] == 169 && own[1] == 254) /* a link-local address */
 		result(FAILED, "This PC is on a network that gave it no address: only PCs in the same state are found. Look at the router "
 			"or the cable.");
 	else if (own[0] == 10 || (own[0] == 172 && (own[1] & 0xf0) == 16) || (own[0] == 192 && own[1] == 168))
@@ -509,8 +507,8 @@ void part_network(void)
 		look_at_networks();
 	look_at_firewall();
 	held = ports_held(base + FIRST_PORT, base + LAST_PORT);
-	/* with no base named the game takes the first of its sets of ports that
-	   is free */
+	/* With system link on and no base named, the game tries the first
+	   free set of ports. The check looks even with system link off. */
 	for (other = 1; held > 0 && !named && other < PORT_NET_PORT_BASES; other++)
 	{
 		candidate = base + other * PORT_NET_PORT_BASE_STEP;

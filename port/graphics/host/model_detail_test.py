@@ -23,7 +23,7 @@ Rules = namedtuple("Rules", "model_limit material_scale object_scale share split
 
 def build():
     # This part of the renderer needs no 32-bit records. Compile the actual switch
-    # with and without the port macros, both against the same 64-bit graphics device.
+    # with and without GAME_BUILD, both against the same 64-bit graphics device.
     source = (card_tests.ROOT / "src/rendering/render_lights_shadows_sky.cpp").read_text()
     scales = source.index("#define k_single_view_detail_scale")
     globals_start = source.index("long g_render_object_detail_level_limit;")

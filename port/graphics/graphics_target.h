@@ -15,7 +15,7 @@
 /* the steps of the device that wait until every queued draw is drawn. The waits are counted by step, for the notes */
 enum
 {
-	PORT_STEP_LOCK,         /* a lock of a texture, a cube map's face or a volume */
+	PORT_STEP_LOCK,         /* a lock of a texture, a cube map's face, a surface or a volume */
 	PORT_STEP_PALETTE,      /* a palette's lock */
 	PORT_STEP_BUSY_VERTEX,  /* a busy test through a header of kind 0 (the geometry cache's blocks) */
 	PORT_STEP_BUSY,         /* a busy test of a header whose memory the device cannot size */
@@ -32,17 +32,17 @@ enum
 	PORT_STEPS
 };
 void port_raster_wait(int step);
-/* each step's waits, those of 20 microseconds or more (one that finds nothing queued takes less), and their nanoseconds
-   in all. The time is read where graphics timing is on, including for slow frames and the Android app's report, but never
-   for PORT_STEP_BACKEND, whose waits are several a draw with nothing queued */
+/* each step's waits, those timed at 20 microseconds or more, and the total time of all timed waits in nanoseconds.
+   The time is read where graphics timing is on, including for slow frames and the Android app's
+   report, except for PORT_STEP_BACKEND and when port_raster_unused returns 1. */
 struct port_step_counts
 {
 	unsigned long waits[PORT_STEPS], longer[PORT_STEPS];
 	unsigned long long ns[PORT_STEPS];
 };
 void port_raster_wait_counts(struct port_step_counts *out);
-/* the window answers its waiting events within a long frame (port/window's port_window_answer): asked by the device's
-   draws and push runs, and done only where the window was wanted at the last present (graphics_present.c) */
+/* Draws and push runs ask the window to answer events within a long frame. Skip the second thread.
+   Use the last answer from port_window_wanted or ask on first use (graphics_present.c). */
 void port_target_window_answer(void);
 
 /* ---- the memory's epoch ---- */
@@ -61,8 +61,8 @@ extern unsigned long port_memory_epoch;
 void port_memory_changes(void);
 /* the same for some memory alone, by a busy test of the resource it belongs to (graphics_resources.c's
    port_busy_memory): the kept textures whose bytes or palette lie there are compared again at their next draw, and the
-   others keep their epoch. How many were marked. A mark stays until that compare, so a write of the game's at any time
-   before the draw is seen */
+   others keep their epoch. Returns how many were newly marked. A mark stays until that compare, so a write
+   of the game's at any time before the draw is seen */
 unsigned port_memory_changes_of(void const *bits, size_t bytes);
 
 /* ---- targets ---- */
@@ -131,7 +131,7 @@ enum port_download_why
 	PORT_DOWNLOAD_SWIZZLED, /* a swizzled target's copy in rows */
 	PORT_DOWNLOAD_TEXTURE,  /* a texture read from a target's memory (the software path's, or the backend's) */
 	PORT_DOWNLOAD_RETIRED,  /* an image that gives way to another target over its memory, or goes with its card */
-	PORT_DOWNLOAD_ROOM,     /* the same, the table full: the image unused for longest */
+	PORT_DOWNLOAD_ROOM,     /* full table with no parked image: the active image unused for longest */
 	PORT_DOWNLOAD_REASONS
 };
 /* Give the finished picture in the back buffer to the window and the frame file. D3DDevice_Swap calls this
@@ -141,8 +141,8 @@ void port_target_present(void);
 /* the device is released: discard all the backend's target images and carried bytes */
 void port_target_forget_all(void);
 /* Discards every active or parked backend image that covers this address, along with its carried bytes.
-   An image is parked when another target takes over its memory. Its newer pixels are then carried in a buffer of the
-   backend or copied to the game's memory (vulkan/shared_memory.h).
+   An image is parked when another target takes over its memory. The backend then tries to carry its newer pixels
+   in a buffer or copy them to the game's memory (vulkan/shared_memory.h).
    The game is freeing the block of video memory. */
 void port_target_forget(void const *memory);
 
@@ -153,7 +153,7 @@ struct port_target_counts
 	unsigned long software_clears;   /* done in the device's memory */
 	unsigned long backend_clears;    /* done by the drawing backend on its image */
 	unsigned long uncleared;         /* No color requested, an unsupported target or no memory for its row copy. */
-	unsigned long uploads;           /* memory to the backend's image */
+	unsigned long uploads;           /* memory or the carry buffer to the backend's image */
 	unsigned long downloads;         /* the backend's image to memory */
 	unsigned long downloads_by[PORT_DOWNLOAD_REASONS]; /* of them, by what asked */
 	unsigned long frames_written;    /* Frame captures, including notes alone and captures waiting for pixels or the writer. */
@@ -173,8 +173,8 @@ struct port_target_counts
                                            failed swizzled allocations. Excludes checks of draws
                                            dropped outside the rectangle. */
 	unsigned long backend_draws;           /* drawn by the drawing backend on its image */
-	unsigned long undrawn;                 /* no program, no memory, no target the device works on, or a kind not drawn */
-	unsigned long triangles;               /* triangles after culling, before the guard and viewport cuts */
+	unsigned long undrawn;                 /* no triangles assembled, no supported target or no memory for a draw */
+	unsigned long triangles;               /* after culling, before guard clipping and the outside test */
 	unsigned long pixels;                  /* pixels that pass the software rasterizer's tests, excluding those
 	                                          still counted by port_raster_queued_pixels */
 	unsigned long line_draws, point_draws; /* draws of lines and of points (each line or point two triangles) */

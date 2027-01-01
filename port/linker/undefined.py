@@ -13,12 +13,12 @@ from .source_index import GAME_BUILD_ONLY, NEVER_BUILT
 
 # Grouping checks the host, game files, port declarations and functions.csv before falling back to game declarations.
 GROUPS = ("game-not-compiled",          # the source file has no object in this link
-          "game-other-signature",       # a built object defines it with another signature or type
+          "game-other-signature",       # a different demangled name has the same qualified name
           "game-not-emitted",           # a built file lacks the definition or emits only another variant
           "game-no-source",             # a game or physics library name with no definition found outside the stubs
           "platform",                   # a name for the port to supply, sometimes optional, including calls the
                                         # host's convention cannot serve
-          "runtime",                    # the PC's C or C++ library defines it
+          "runtime",                    # a host library defines it or its plain C name
           "compiler-helper")            # the compiler's own support libraries or the linker do
 
 # who asks for a missing name: the game's objects, which the port has to answer, the port's own code alone, or both
@@ -31,7 +31,6 @@ Missing = collections.namedtuple("Missing", "group name mangled objects where we
 
 
 def optional_platform_reference(group, weak, named_by):
-    """Return True for a platform name marked weak and referenced only by the port."""
     return group == "platform" and bool(weak) and named_by == NAMED_BY_PORT
 
 
@@ -103,8 +102,7 @@ class Grouping:
 
     def answered_by_the_pc(self, mangled):
         """Return the group and explanation of a name that the linker or the PC's libraries define, or None.
-        If the libraries define only the plain C name and the game calls it with another convention, the port has to
-        supply it, and the group is "platform"."""
+        For Microsoft names, a decorated C call goes in "platform" if the host libraries supply only the plain name."""
         host = self.host
         if mangled in host.helper:
             return "compiler-helper", host.helper[mangled]
@@ -139,7 +137,8 @@ class Grouping:
     def in_a_game_file(self, mangled, name, qualified, ident, cls):
         """Return the group and explanation of a name that the game's source or the built objects account for.
         Return None if neither does. Definitions in src/stubs/ do not count.
-        Check unbuilt sources first, then other symbols with the same qualified name.
+        Check unbuilt sources first, then other symbols with the same qualified name unless this is a class
+        table or type information.
         An identical demangled name means another variant. A different one suggests a signature mismatch."""
         found = [d for d in self.text_definitions(qualified, ident, cls) if not d.file.startswith("src/stubs/")]
         files = sorted(set(d.file for d in found))
@@ -200,7 +199,7 @@ class Grouping:
 
     def by_declaration(self, qualified, ident, cls):
         """Return the group and explanation of a name that no earlier check placed.
-        Judge it by who declares it, and a member by who declares its class or namespace."""
+        Check declarations and game names. For a member, also check its scope and the members defined there."""
         index, declared = self.index, self.game_declarations(ident)
         in_header = [d for d in declared if d[0].startswith("include/")]
         scopes = [s for s in qualified.split("::")[:-1] if s]

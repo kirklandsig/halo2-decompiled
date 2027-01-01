@@ -114,7 +114,7 @@ class Plugs:
             yield from self.wait(4)
 
     def arrives(self, pad, place, button=None):
-        """Plug in a gamepad with no signed-in player if it is absent. Press BUTTON if given."""
+        """Send a plug command for PAD, even if it is already connected. Press BUTTON if given."""
         self.say("+0 pad %d plug" % pad)
         yield from self.wait(5)
         if button:

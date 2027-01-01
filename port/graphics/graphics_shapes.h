@@ -55,7 +55,7 @@ int port_shapes_wanted(void);
    If reopening fails, the records already read remain available. */
 int port_shapes_open(size_t size, int room);
 /* Return record i from the last open, counting from zero, or NULL for an invalid index.
-   Newest runs come first, in order of use within each run. The pointer stays valid
+   Newest runs come first, in file order within each run. The pointer stays valid
    until port_shapes_close or the next port_shapes_open. Appends leave this list unchanged. */
 void const *port_shapes_at(int i);
 /* Append a record to the file for this run. The caller skips hashes it remembers.
@@ -89,7 +89,8 @@ struct port_code_card
 int port_code_wanted(void);
 /* Set Mesa's cache folder and size before opening the loader.
    Do nothing on Windows, when the driver cache is disabled or when the player
-   sets a cache option. The folder must have an absolute path and be usable. */
+   sets Mesa's cache directory, size limit or disable flag.
+   The folder must have an absolute path and be usable. */
 void port_code_folder(void);
 /* Return 1 if the cache bytes fit the file limit, begin with a driver header that matches
    the card and hold data after that header. Return 0 if not. */
@@ -98,9 +99,11 @@ int port_code_whole(struct port_code_card const *card, void const *bytes, size_t
    The caller frees the bytes. On failure return NULL and set *size to zero.
    Delete invalid or mismatched files. Keep the file on a read error or if allocation fails. */
 void *port_code_read(struct port_code_card const *card, size_t *size);
+/* Name the work file for one process. Return zero if the name does not fit. */
+int port_cache_path(char *out, size_t room, char const *path);
 /* Replace the cache file with these bytes. Return 0 on failure and leave the old file in place. */
 int port_code_write(struct port_code_card const *card, void const *bytes, size_t size);
-/* Try to delete the cache file so the next run starts with an empty cache.
+/* Try to delete the saved pipeline cache file.
    Leave the file alone if caching is disabled or its path is unavailable. */
 void port_code_forget(void);
 

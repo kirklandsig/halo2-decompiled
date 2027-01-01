@@ -135,9 +135,9 @@ static VkSampler port_vk_light_sampler(struct port_sampler const *s, DWORD stage
 }
 
 /* The numbers of the lighter way's reads, in the uniform vectors.
-   PORT_U_LIGHT_PLACE makes a place a fraction of the texture's size.
-   PORT_U_LIGHT_SCALE, a factor and a number added for each channel, makes what the
-   card read, a byte over 255, the game's value: the byte over the format's own
+   PORT_U_LIGHT_PLACE scales linear coordinates by the inverse texture size.
+   For byte texels PORT_U_LIGHT_SCALE, a factor and an addend per channel, makes
+   the card's byte over 255 the game's value: the byte over the format's own
    divisor, or twice a signed byte over 255, which the image holds plus 128
    (port_vk_texels_rounded). A stage read by hand keeps the exact way's numbers */
 static void port_vk_light_numbers(struct port_pixel_state const *pixel, struct port_shader_key const *shape,

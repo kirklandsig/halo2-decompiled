@@ -5,14 +5,16 @@
    does this work (gamepad_evdev.c).
 
    Start with port_switch_kind and port_joy_con_kind at the end of this
-   file. They list the functions gamepad_reports.c calls for each pad.
-   port_switch_begin builds the next command. port_switch_read handles
-   incoming reports and passes replies to port_switch_answer.
+   file. They list the functions gamepad_reports.c and gamepad_reports_send.c
+   call for each pad. port_switch_begin builds the next command.
+   port_switch_read handles incoming reports and passes replies to
+   port_switch_answer.
 
-   Start-up. A wired pad waits for a greeting. A wireless pad starts with
-   a short report on each change. Full reports let us use the pad's stick
-   calibration. The backend sends the following commands in order, skipping
-   the cable commands if the pad is wireless or already reporting.
+   Start-up. A quiet wired pad waits for a greeting. A wireless pad starts
+   with a short report on each change. Full reports let us use the pad's
+   stick calibration. The commands follow in order. If the pad is
+   wireless or already reporting at the greeting, skip the 0x80 commands.
+   A wired Pro pad or charging grip still gets the identification request.
 
      on a cable   0x80 0x02   a greeting
                   0x80 0x03   the faster line inside the pad
@@ -28,7 +30,7 @@
    precede the command and its arguments. The reply is report 0x21.
    Skip an optional command after three unanswered attempts. Keep trying
    required commands (port_switch_needs). On a cable, go back to the greeting
-   when three attempts at a later one get no answer (port_switch_is_lost).
+   after three unanswered tries at a later required step (port_switch_is_lost).
    Send 0x80 0x04 only once each time its turn comes.
 
    The Joy-Con are a gamepad in two halves. Each half is a device of its own
@@ -40,10 +42,9 @@
    its byte of keys), do nothing, since the console's pad has none like them.
    In the charging grip, on a cable, both halves have the grip's model number.
 
-   The lamps. Nothing on Windows lights the pad's four lamps, and without a
-   cable they blink on as if it had found nobody. So a pad that has a port is
-   sent 0x30 and the lamps for it: one for the first port, two for the second,
-   up to four, as a Linux PC's driver counts its pads.
+   The lamps. Without a cable the lamps can keep blinking. After startup,
+   send 0x30 for a pad with a seat in the game, one lamp for the first
+   player, two for the second, up to four.
 
    A full report (0x30 to 0x33, and the front of 0x21), by its bytes:
 
@@ -61,12 +62,11 @@
    HALO2_PORT_GAMEPAD_SWAP_XY=1 swaps X and Y.
    ZL and ZR are keys, so a trigger is all the way down or up.
 
-   The motors are two that can play any pitch, one in each grip. As on Linux
-   the left one gets the game's strong motor and the right one its weak one,
-   each at 160 and 320 to the second and as strong as the game asks. A
-   strength is one of 101 steps, for which the pad has two numbers. It stops
-   by itself soon after the last report, so a speed that is held is sent 20
-   times a second.
+   The motors. As on Linux the left one gets the game's strong motor and
+   the right one its weak one, each at 160 and 320 to the second. The high
+   byte of each speed selects one of 101 steps, for which the pad has two
+   numbers. The motors stop by themselves soon after the last report, so a
+   held speed is due again after 50 ms.
 
    At the program's end the sender tries to restore short reports on a pad
    without a cable if startup reached the request for full reports and the
@@ -130,9 +130,9 @@ static enum port_report_half port_joy_con_half(const struct port_report_pad *pad
 }
 
 /* Return 1 if startup must wait for an answer to this step.
-   The initial greeting and the charging grip's request to identify
-   its half require answers. A Pro pad that does not tell its address
-   plays without it. A Joy-Con also needs full reports to play. */
+   The greeting needs an answer unless the pad is wireless or already
+   reporting. A charging grip must identify its half. A Pro pad can
+   play without an address. A Joy-Con needs full reports to play. */
 static int port_switch_needs(const struct port_report_pad *pad, int step)
 {
 	return step == PORT_SWITCH_GREET || (pad->kind->half && (step == PORT_SWITCH_WHICH || step == PORT_SWITCH_FULL));
@@ -315,8 +315,8 @@ static long port_switch_begin(struct port_report_pad *pad, int port, long long n
    cable command. MORE points to the SIZE bytes following the command
    number, or is NULL for a cable command. Ignore replies to other startup commands.
 
-   Save the side in the grip or the requested stick calibration before
-   marking the step complete. Ignore a short answer to either request.
+   Identification needs three bytes for the type. With ten, a Pro pad
+   can also supply its address. Ignore short calibration replies.
    For calibration, check that the low two bytes of the address and
    the data length match the request. After startup, a reply to 0x30
    confirms the lamp setting. */
@@ -499,7 +499,7 @@ static int port_switch_read(struct port_report_pad *pad, const unsigned char *re
 	if (report[0] == 0x3f && got >= 12)
 	{
 		__atomic_store_n(&pad->begun.speaks, 1, __ATOMIC_RELEASE);
-		/* (on a cable a pad plays only once it was asked for its address, or it would be a second player) */
+		/* Ignore a wired Pro pad's short reports through identification unless writes were refused. */
 		if (port_switch_cable(pad) && __atomic_load_n(&pad->begun.step, __ATOMIC_ACQUIRE) <= PORT_SWITCH_WHICH &&
 			!__atomic_load_n(&pad->refused, __ATOMIC_RELAXED))
 			return PORT_REPORT_NOTHING;

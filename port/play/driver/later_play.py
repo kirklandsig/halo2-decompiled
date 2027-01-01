@@ -14,12 +14,12 @@ from driver.look import LET_GO
 
 # ticks inside a volume before its wait counts as passed: a script asks once a second by default
 INSIDE = 45
-VOLUME_STEP_TICKS = 12      # of a push toward a volume's center, down from what stands under its top
+VOLUME_STEP_TICKS = 12      # ticks to push toward the volume's center when only the feet are inside
 SHIP, SHIP_GOAL = 86, 6031  # the first ship on level 9 and the first goal after the ride
 BEGINS_ANEW = ("again", "lost", "dropped")              # conditions after which a wait goes back to its first step
 # the steps that name a target after their action: a place, a route, objects or squads ("wait" and "hold" name none)
 WITH_PLACE = ("use", "stand", "keep", "fall", "leap", "spring", "board", "aboard", "take", "fly", "land")
-EXACT = ("use", "fall", "leap", "spring")               # steps that lead to one place exactly
+EXACT = ("use", "fall", "leap", "spring")               # steps for which the unit asks for room
 
 
 def step_parts(step):
@@ -164,7 +164,7 @@ class LaterPlay:
                 (seconds, tick))
 
     def board_again(self, tick):
-        """The ship is still near where the unit boarded it: back to the goal of its control."""
+        """Go back one goal to retry the ship's control. later_walk checks that it still reads above halfway."""
         s = self.s
         s["passed"].pop()
         s["goal"] -= 1
@@ -187,7 +187,7 @@ class LaterPlay:
         if at_once and self.taken_away(seconds, tick, pos, goal, volume):
             return
         if self.scene_plays(reads):
-            # (nothing is pressed in a scene: a jump at what seems to hold the unit there skips it)
+            # (avoid jumping at what seems to hold the unit here, lest the jump skip the scene)
             if last:
                 self.passed(seconds, tick, pos, "its scene plays")
             elif s.get("later_way"):
@@ -199,7 +199,6 @@ class LaterPlay:
             s["inside_since"] = None
             self.later_go(seconds, tick, reads, pos, fw, goal, {"volume": number})
         elif not unit_inside(pos, volume):
-            # (it stands on something just under the volume's top: down from that, and on)
             s["inside_since"] = None
             self.step_to(pos, fw, center(volume), VOLUME_STEP_TICKS, tick)
         else:
@@ -213,8 +212,8 @@ class LaterPlay:
                 self.passed(seconds, tick, pos, "inside %d ticks" % long)
 
     def taken_away(self, seconds, tick, pos, goal, volume):
-        """Whether the volume's scene has put the unit elsewhere before a sample has seen it inside. True when the
-        goal is passed by that."""
+        """Infer a scene change from a move of more than six units in under 90 ticks from near the volume.
+        Return True when that passes the goal."""
         was_goal, was_tick, was_at = self.s.get("at_once") or (None, tick, pos)
         self.s["at_once"] = goal, tick, pos
         if was_goal != goal or not 0 < tick - was_tick < 90 or math.dist(was_at, pos) <= 6.0 or not volume or \
@@ -243,12 +242,12 @@ class LaterPlay:
         steps = level["waits"][goal]
         what, about, front, edge, conditions = step_parts(steps[n])
         if what in EXACT:
-            s["needs_room"] = tick          # (a second player keeps off meanwhile)
+            s["needs_room"] = tick          # (ask the other players to keep off unless the goal needs them close)
         self.note_height(tick, pos)
         if self.step_ends(seconds, tick, pos, goal, conditions, At(tick, reads, pos, since)):
             return
         if what == "use":
-            # (a control with a known front, right after a fall or another use, rides on the lift plate under the unit)
+            # (assume a lift plate for a control with a known front right after a fall or another use)
             on_plate = bool(front and n and steps[n - 1][0] in ("fall", "use"))
             self.use_control(seconds, tick, reads, pos, fw, StepKey(goal, n), about, front, on_plate)
         elif what == "fall":

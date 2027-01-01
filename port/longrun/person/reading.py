@@ -14,7 +14,8 @@ import subprocess
 from person import screens
 
 MANAGER = "g_window_manager"
-# (window, offset of its current screen pointer), from front to back. top() relies on this order.
+# (window, offset of its current screen pointer), in the order top() checks them. For dialogs and submenus
+# only the shared slot and slot 0 are checked.
 # A window's name is its channel (e_window_channel in include/menus_and_screens/screen_widgets.h) and, where the channel has several
 # windows, the slot: 0 to 3 for a controller's own window, 4 for the shared one. "other" is the background.
 WINDOWS = [("0", 0x40c), ("1.4", 0x3d4), ("1.0", 0x2f4), ("2", 0x618), ("3.4", 0x2bc), ("3.0", 0x1dc), ("4", 0x450),
@@ -29,7 +30,7 @@ MAP_PATH_BYTES_READ = 80
 TIME, TIME_PAUSED, TIME_TICK = "g_game_time_globals", 0x1, 0x8
 SCENE, SCENE_PLAYS = "g_cutscene_globals", 0x5
 INPUT, INPUT_HANDLES, INPUT_STATES, INPUT_STATE_SIZE = "g_input_globals", 0x14, 0x24, 0x48
-INPUT_FRAMES = 0x10             # One byte per button counts consecutive reads with the button down.
+INPUT_FRAMES = 0x10             # One down count per button. Analog counts use the previous pressure.
 STICKS = struct.Struct("<4h")   # Both pairs of stick coordinates end the input record.
 BUTTONS = ("a-button", "b-button", "x-button", "y-button", "black-button", "white-button",
            "left-trigger", "right-trigger", "dpad-up", "dpad-down", "dpad-left", "dpad-right",
@@ -39,7 +40,7 @@ ASKED_BACK = 0x3200             # One byte per gamepad after the slots indicates
 SIGNED_IN = 0x10
 SETTING_FLAGS, SETTING_LOOK = 0xfc, 0x102
 SOUND = "sound_device"          # Offsets in port/sound/state.h depend on the host compiler.
-# In a buffer, playing is followed by paused and looping. In a stream, the packet count is followed by paused.
+# In a buffer, playing is followed by paused and looping. In a stream, the packet count is followed by pause.
 SOUND_LINUX = {"buffers": 0x104, "streams": 0x108, "gain": 0x18 + 0xa8, "playing": 0x2794, "packets": 0x414}
 SOUND_WINDOWS = {"buffers": 0x108, "streams": 0x10c, "gain": 0x18 + 0xa8, "playing": 0x27a8, "packets": 0x41c}
 BUFFER_NEXT, STREAM_NEXT = 0x0, 0x4
@@ -93,7 +94,7 @@ class Memory:
         try:
             file = open("/proc/%d/mem" % self.pid, "rb", buffering=0)
         except OSError:
-            return                      # (it has ended)
+            return                      # the process may have ended
         self.file.close()
         self.file = file
 
@@ -205,7 +206,7 @@ class Game:
         return self.memory.at(INPUT) + INPUT_STATES + INPUT_STATE_SIZE * index
 
     def held(self, port, button):
-        """Whether the game's last read of PORT (1 to 4) had BUTTON down."""
+        """Whether the game counts BUTTON as down on PORT (1 to 4). Analog buttons lag one read."""
         frames = self.pad_input_address(port - 1) + INPUT_FRAMES
         return bool(self.memory.word(frames + BUTTONS.index(button), "<B"))
 
@@ -244,7 +245,7 @@ class Game:
         return heard, looping, waiting, held, buffers, streams
 
     def top(self):
-        """The screen in front: (window, id), or (None, None)."""
+        """The first screen found in WINDOWS order: (window, id), or (None, None)."""
         for window, _ in WINDOWS:
             if window in self.screens:
                 return window, self.screens[window]

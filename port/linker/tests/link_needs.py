@@ -35,8 +35,8 @@ PF_READ_WRITE = 6               # a program header's flags: read and write, but 
 
 def loaded_bytes(image):
     """List what the loader takes from an ELF file, from its program headers.
-    A loaded segment gives (address, flags, size in memory, its bytes in the file). The header for the program's stack
-    gives ("stack", flags)."""
+    A loaded segment gives (address, flags, size in memory, file bytes excluding the ELF header).
+    The header for the program's stack gives ("stack", flags)."""
     data = image.read_bytes()
     # the headers' number follows the size of one
     at, (size, count) = struct.unpack_from("<I", data, ELF_PROGRAM_TABLE_OFFSET)[0], \
@@ -63,11 +63,10 @@ int main(void) { puts("split"); return port_test_split(6); }
 
 def check_split_debug(link, out, asm):
     """Check that split_debug moves the debug information of a program's file to a file beside it.
-    The program is linked with the stand-ins for missing names. After the split its file loads the same bytes, keeps its
-    symbols and its build ID, names the new file and runs to the same end, and the new file holds the debug information.
+    The program links the signal handler with no stand-ins. After the split, compare the segments with loaded_bytes,
+    check the symbols, build ID and debug file name, and run it. The new file must hold the debug information.
     A program built without -g stays as it is. So does one that objcopy cannot split, and any program where there is no
-    objcopy. The program must also ask for no executable stack: an object of the stand-ins that lacks the note on the stack
-    would bring one."""
+    objcopy. The program must also ask for a stack with read and write permissions alone."""
     fails = []
     d = fresh(out / "split")
     (d / "split.c").write_text(SPLIT_SOURCE)
@@ -320,8 +319,8 @@ def check_debug_cleanup(link, out):
 
 def check_host_types(link):
     """Check which names link.Host keeps from nm's output, made up here for the host's shared and static libraries.
-    A name belongs to the first library that defines it, and loses its version. Of a static library only the definitions
-    that other files see are kept. T, W and i are code."""
+    Each list keeps the first library that defines a name. Shared library names lose their versions.
+    Of a static library only the definitions that other files see are kept. T, W and i are code."""
     # nm's letters for a symbol's type: definitions that other files see, then local and undefined names
     definitions, others = "TDBRWVGSCiu", "tdwvU"
 

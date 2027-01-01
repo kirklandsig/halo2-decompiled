@@ -78,7 +78,7 @@ class Scenes:
         yield from self.played()
         if self.thread_of(TRIGGER_SCRIPT) is None:
             raise GaveUp("the level's scripts are others")
-        # A save from the middle section already has this thread.
+        # Skip setup if its script already has a thread.
         if self.thread_of(MIDDLE_SETUP_SCRIPT) is None:
             yield from self.run_middle_setup()
         yield from self.wait(4)
@@ -100,7 +100,7 @@ class Scenes:
         self.measure_at("a scene of the level's own")
 
     def past_own_scene(self, kept, seconds):
-        """Resume from the save made at the start of the cutscene.
+        """Resume the campaign from the place recorded when the window closed during the cutscene.
         Wait for the scene to end. After SECONDS, check that the tick has advanced and no scene is playing."""
         yield from self.to_level(kept)
         yield from self.in_level()

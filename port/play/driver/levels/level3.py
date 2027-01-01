@@ -28,7 +28,7 @@ VOLUMES = 52
 # 349 waits for 17, 41, 40, 39 and 18. Script 366 waits for 24, 19 and 20.
 # 369 shuts device 440 behind the player and opens 439 at volume 32, then waits for 34 and 35.
 #
-# In structure 3, script 373 opens door 424 after volume 29 and the defeat of a group.
+# In structure 3, script 373 checks a group's strength after volume 29 before opening door 424.
 # Volume 48 below the route from 21 to 26 kills the player.
 # 376 shuts 424, opens 425 and waits for 31, a player within 4 of 427, then 26 on the descending lift (410).
 # 380 places the last group at volume 22 at the bottom of the lift. Defeating it ends the level.
@@ -264,7 +264,7 @@ ARMS = {45: ((((25.13, -11.02, -2.0),), (24.6, 26.4, -11.9, -10.0)),), 2: ARMS_2
 ARMS_UNDER = {46: 300, 31: 250, "last": 250}
 RIDES, RIDE_SIZE = {}, {}   # no vehicle is driven here
 FRIENDS = (2,)              # friendly team in levels 3, 4 and 5
-# Goals that wait for the defeat of successive waves of enemies.
+# At these goals with successive waves, skip the "shield holds" test in Fight.fight_done.
 WAVES = (45, 46)
 # Where an enemy is placed in sight, these distances can raise the fight_near threshold for starting a fight without a
 # hit.
@@ -277,18 +277,17 @@ DASH = {43: (9.0, 0.7), 42: (1.5, 0.12), 17: (1.0, 0.6)}
 # Goals run for from this far off horizontally from the box's middle. The unit skips fights during the run
 # but can retreat to nearby cover when its shield is low.
 RUSH = {4: 10.0, 29: 10.0, 31: 29.5, 26: 23.0}
-# the platform before volume 21 goes down and up again with whoever is on it: the box it is in below, its highest, and
-# for how many ticks the unit may fight on it
+# The platform before volume 21 goes down and up again with whoever is on it. The box and maximum height
+# mark its lower end. The timer there counts all ticks before a run off it.
 PLATFORM = {21: ((-4.5, 5.5, -76.0, -66.0), -12.8, 150)}
-# goals before which the floor has open edges: a fight's step ends only where the unit has walked
+# Open edges before these goals. Check the trail near the end of an ordinary step, even for a longer dodge.
 EDGES = (34, 35, 31, 26)
 # (x, y, radius) of edges with nothing under them. The unit fetches no fallen weapon within that radius.
 NO_FLOOR = ((50.4, -82.2, 2.0),)
-# goals before which an enemy this far over or under the unit is fought too (elsewhere 3.0): the
-# group before volume 21 flies
+# Vertical reach above or below the unit in a fight (default 3.0). The group before volume 21 flies.
 HIGH = {21: 7.0}
-# while devices 445 and 446 are shut these squads of script 346 cannot die (script function 293): only one of theirs
-# that stands in the way is fought before these goals
+# While devices 445 and 446 are shut these squads of script 346 cannot die (script function 293).
+# At these goals ordinary fights target them only within step_away until either device reads at least 0.3.
 UNDYING, UNDYING_SQUADS = (43, 42, 17), (61, 62)
 # where the unit fires at enemies that do not see it: the goal and the box
 AMBUSH = {41: (18.6, 22.0, -46.4, -43.9, -4.6, -3.4)}
@@ -302,7 +301,7 @@ FRAME_BY = ((12, (24.060, 4.309, -2.100)), (4, (20.704, -80.274, -3.525)))
 
 def level5_ticks(text):
     """Return how many ticks the gamepad script's own steps take in the third level.
-    That is the sum of the delays after its last `level5` line, or None if it has no such line.
+    That is the sum of +Nt delays after the last command starting with `level5`, or None without one.
     The runtime counts the menus and opening scene separately, so campaign level 3's play is its fifth start."""
     total, on = 0, False
     for raw in text.split("\n"):
@@ -429,7 +428,7 @@ class Level3:
             return self.thread(341) not in (None, "", "f33,f21,f0") or since >= 300
         if goal in (21, 26):                # (wait up to 900 ticks while script 376 shows the wait for every player)
             return dwelt and ("f5" not in (self.thread(376) or "").split(",") or since >= 900)
-        if goal == 13:                      # (a wait for global 21 as well, which script 335 sets)
+        if goal == 13:                      # wait for script 335's global 21, with a fallback if unread
             told, before = self.script_global(21), [at for g, at in self.s["passed"] if g == 12]
             return dwelt and (told != 0 if told is not None else not before or tick - before[-1] >= 1500)
         return None

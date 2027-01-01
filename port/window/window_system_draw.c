@@ -146,7 +146,8 @@ static void port_system_keep(const unsigned char *pixels, unsigned width, unsign
 	port_system_last.height = height;
 }
 
-/* Draws a frame on the presenting thread and keeps a copy if the window has its own thread. */
+/* On the presenting thread, draw the frame and, if successful, try to keep
+   a copy for the window's own thread. */
 int port_system_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture)
 {

@@ -18,7 +18,7 @@ from tests.common import AHEAD, ORIGIN, check, facing, fighter, look_pushes, wal
 
 
 def fires(sent):
-    """Whether the lines include a pull of the trigger at +0."""
+    """Whether the lines include a pull of the right trigger at +0."""
     return "+0 down right-trigger" in sent
 
 
@@ -73,9 +73,9 @@ def fight_begins_and_ends():
 
 @check
 def fight_turns_both_ways_at_once():
-    """Check that the driver aims up or down before it fires.
+    """Check that the driver aims up or down without an immediate shot.
     The enemy may be above the unit, or the walk may leave the view tilted far up or down.
-    The driver holds its fire until the view is on the target."""
+    In the last case check for a shot once the view is on the target."""
     for place, looks, up in (((2.4, 0.0, 2.55), 0.0, 1), ((3.0, 0.0, 0.25), 50.0, -1), ((3.0, 0.0, 0.25), -70.0, 1)):
         d, sent, _ = fighter([Actor(0, 62, 3, place)])
         assert d.fight(1.0, 1000, ORIGIN, facing(0, looks)) and look_pushes(sent)[-1][1] * up > 0.3 and not fires(sent), \
@@ -166,8 +166,8 @@ def burst_fractions():
 
 @check
 def fight_steps_on_known_floor():
-    """Before a goal with an edge near a step back goes only where the unit has walked: straight back, else to a side of
-    it, else none; and so one past a friend. Before any other goal straight back, whatever the trail."""
+    """Before goal 35 the step back needs footing near the trail. Try straight back, then to a side.
+    A step past a friend needs footing too. Before goal 40 the first step back ignores the trail."""
     for goal, trail, way in ((35, (-0.6, 0.0), 180.0), (35, (0.0, 0.6), 90.0), (35, (3.0, 0.0), None),
                              (40, (3.0, 0.0), 180.0)):
         d, _, _ = fighter([])
@@ -257,7 +257,7 @@ def fight_throws():
 @check
 def fight_that_does_no_harm_ends():
     """The driver breaks off a fight after a spell without damaging the enemy if the shield holds and no enemy is
-    close. It keeps fighting where the wait ends with the enemies beaten. Recent damage to the target triples
+    close. At goal 45 a steady shield alone does not end the fight. Recent damage to the target triples
     the fight's time limit."""
     for away, shield, ends in ((3.0, 1.0, True), (3.0, 0.7, False), (2.0, 1.0, False)):
         d, _, log = fighter([Actor(0, 60, 3, (away, 0.0, 0.25))])
@@ -306,8 +306,8 @@ def fight_begins_before_a_hit():
 
 @check
 def samples_come_quicker():
-    """Samples come at the run's shortest interval in a fight, and for 150 ticks after an enemy within 12 saw the unit.
-    Otherwise they come every second here. An enemy whose sight is not read does not count."""
+    """Without pace samples the driver uses the shortest interval in a fight and for 150 ticks after an enemy
+    within 12 saw the unit. Otherwise it samples every second here. An unread sight does not count."""
     d, _, _ = fighter([Actor(k, 13, 3, (5.8 + k, 0.5 * k, 0.0), 3) for k in range(3)])
     d.sampler = type("Every", (), {"every": 0.12})()
 
@@ -348,9 +348,8 @@ def fight_leaves_alone():
 
 @check
 def fight_passes_over_one_past_harm():
-    """An enemy whose body and shield together are just above zero is no target. A script or its model may keep it
-    alive, so the fight goes to the next one. One with nothing left at all is on its way out of the list and stays a target until
-    then. One whose body and shield could not be read stays a target too."""
+    """Skip an enemy with body and shield totaling more than zero but at most 0.0002.
+    An enemy with exactly zero left or an unreadable total can still be a target."""
     d, _, _ = fighter([])
     for left, target in ((0.0001, 1), (0.1, 0), (0.0, 0), (None, 0)):
         d.s["actors"] = [Actor(0, 60, 3, (3.0, 0.0, 0.0), 3, left), Actor(1, 60, 3, (5.0, 0.0, 0.0), 3, 1.0)]
@@ -372,8 +371,8 @@ def left_alone_until_it_hits():
 
 @check
 def fight_leaves_one_it_does_not_lower():
-    """One whose body and shield four full bursts do not lower is left alone while it stays there; one they lower is
-    fought on. Those four bursts do not put aside one within step_away, nor one within 5.0 that sees the unit just hit."""
+    """With the default dry setting, four full bursts without damage can make the driver leave the enemy
+    alone. It fights on after damage, within step_away or within 5.0 if the enemy sees the unit just hit."""
     for away, falls, stays, hit in ((3.5, 0.0, False, False), (5.5, 0.0, False, True), (3.5, 0.0, True, True),
                                      (3.5, 0.05, True, True), (2.0, 0.0, True, True)):
         d, _, log = fighter([Actor(0, 60, 3, (away, 0.0, 0.25), 1, 2.0)], charge=0, step_away=2.2)
@@ -411,8 +410,8 @@ def fight_before_volume_42():
 
 @check
 def fight_before_volume_43():
-    """An enemy 5 away begins a fight on the way to volume 43 but not 27, and there not one of script 346's squads,
-    which cannot die before the doors past volume 42 open."""
+    """An enemy 5 away begins a fight on the way to volume 43 but not 27. At that distance before 43,
+    the driver skips squad 62 until door 445 or 446 reads at least 0.3."""
     shut, opens = {}, {445: 0.1, 446: 0.3}
     for goal, squad, doors, fights in ((27, 60, shut, False), (43, 60, shut, True), (43, 62, shut, False),
                                        (43, 62, opens, True)):
@@ -422,7 +421,7 @@ def fight_before_volume_43():
 
 @check
 def fight_before_volume_21():
-    """One 5.0 over the unit begins a fight before volume 21, whose group flies, and before no other."""
+    """Check that an enemy 5.0 above the unit starts a fight before volume 21 but not before 35."""
     for goal, fights in ((21, True), (35, False)):
         d, log = before_volume(goal, [Actor(1, 89, 3, (3.0, 0.0, 5.0), 3, 1.0)], hit_at=990)
         assert bool(d.fight(1.0, 1000, ORIGIN, AHEAD)) == fights, (goal, log)
@@ -430,8 +429,8 @@ def fight_before_volume_21():
 
 @check
 def fight_target():
-    """The target is the nearest enemy that sees the unit, whatever stands nearer and does not; one within step_away
-    comes first all the same. The last one is kept while no other is much nearer."""
+    """Order enemies by distance, putting those that see the unit first if none is within step_away.
+    The driver can keep the previous target if it still qualifies and is close enough."""
     d, _, _ = fighter([Actor(0, 60, 3, (7.0, 0.0, 0.25)), Actor(5, 62, 3, (6.0, 1.0, 0.25))])
     d.s.update(hit_at=295, fight={"target": 0})
     assert d.fight(9.7, 300, ORIGIN, AHEAD) and d.s["fight"]["target"] == 0
@@ -479,8 +478,8 @@ def fight_sight_belongs_to_one_target():
 
 @check
 def fight_passes_over_the_hidden():
-    """One that has not seen the unit for 45 ticks is passed over, a wall between them, unless it is within step_away;
-    no more shots once two full bursts count against it. One whose sight is not read is fought."""
+    """Here the driver passes over an enemy after 45 ticks without sight beyond step_away. Up close under
+    fire it keeps fighting but stops shooting after two full bursts. An unread sight does not rule out a fight."""
     for away, seen, fights in ((3.5, 0, False), (3.5, -1, False), (3.5, 1, True), (3.5, None, True), (2.0, 0, True)):
         d, sent, log = fighter([Actor(0, 60, 3, (away, 0.0, 0.25), seen)])
         d.s["goal"] = level3.GOALS.index(45)
@@ -523,9 +522,9 @@ def one_waited_for_is_not_hidden():
 
 @check
 def fight_changes_weapon():
-    """A dry weapon is changed for one with rounds once in 60 ticks. After SWAP_AFTER full bursts at one target the
-    other is taken even with both dry, but not one without rounds for one with. A new target begins its own count.
-    Samples closer than a burst's ticks count for the ticks between them only."""
+    """Allow a switch from a dry weapon to one with rounds every 60 ticks. Here SWAP_AFTER full bursts can
+    prompt a switch even with both dry, but never from loaded to empty. A new target or a loss of at least
+    0.15 resets the count. Samples closer than a burst's ticks count for the ticks between them only."""
     for rounds, swaps in (((0, 40), 1), ((0, 0), 0), ((5, 40), 0), ((None, None), 0)):
         d, sent, _ = fighter([Actor(0, 62, 3, (3.0, 0.0, 0.25), 1)])
         d.s["rounds"] = rounds

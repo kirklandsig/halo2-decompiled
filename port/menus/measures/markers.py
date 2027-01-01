@@ -18,8 +18,7 @@ MARK_NEVER = 3  # Flags and bombs only.
 MARK_HEIGHT = {CTF: 0.8, ASSAULT: 0.1, ODDBALL: 0.1}
 # how much of a stack's end is read; how large a piece of memory with threads' records may be
 STACK_READ, RECORDS_MOST = 0x8000, 0x200000
-# how many looks a second of the game must have had, for the game runs on while a busy PC keeps the runner waiting; and
-# how many real seconds the runner goes on for them
+# Target looks per game second and the deadline in real seconds from the start for extra looks.
 LOOKS_LEAST, LOOKS_WAIT = 4, 60
 # the function that has a game's type draw its marks for one player of the screen (draw_player_hud's only caller), and
 # more bytes than it is long
@@ -59,7 +58,7 @@ def stack_ends(lines, look):
     """Return sorted stack tops from /proc/PID/maps LINES and the memory reader LOOK(address, size).
     Linux labels the main stack [stack]. For Windows threads, look for a record at a page boundary
     with the stack top at +4, a lower stack address at +8 and the record's own address at +0x18.
-    Search only writable mappings of up to RECORDS_MOST bytes that have no name (a sixth word in the line)."""
+    Search for records only in unnamed read-write mappings of up to RECORDS_MOST bytes."""
     out = set()
     for line in lines:
         words = line.split()

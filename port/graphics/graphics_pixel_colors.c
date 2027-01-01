@@ -11,7 +11,7 @@
    register. A general stage's input byte holds the register in bits 0 to 3,
    the choice of its alpha in bit 4 and the mapping in bits 5 to 7.
    The final combiner gives A * B + (1 - A) * C + D as the color and its input
-   G as the alpha. Its inputs A to D can also read V1 + R0 and E * F.
+   G as the alpha, both clamped to [0, 1]. A to D can also read V1 + R0 and E * F.
    V0 and V1 are the vertex colors, T0 to T3 the texture stages' results and
    C0 and C1 the constants. R0 starts with T0's alpha. The PORT_REG_ names in
    graphics_plan.h give the registers' numbers.
@@ -87,7 +87,7 @@ static inline __attribute__((always_inline)) int port_r0_selects_cd(float alpha,
 }
 
 /* A stage's alpha results and the registers they go to (0 for none).
-   The color half and the alpha half read the same registers. So the results
+   The color and alpha halves read from the same register file. So the results
    are kept until both calculations finish, then color is written before
    alpha. */
 struct port_alpha_out
@@ -174,9 +174,8 @@ struct port_rgb_out
    is their sum or the one that R0's alpha selects.
    Compute that result before scaling and clamping the products.
    The first three lanes of each vector hold red, green and blue.
-   The fourth is calculated and discarded. Each channel follows the
-   same separate single-precision steps as alpha, in the same order.
-   No two steps are combined. */
+   The fourth is calculated and discarded. After the products, the bias,
+   scale and clamp follow the same single-precision steps as alpha. */
 static void port_combiner_rgb(float const registers[16][4], DWORD inputs, DWORD outputs, int mux_msb,
 	struct port_rgb_out *out)
 {

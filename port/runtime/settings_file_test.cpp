@@ -2,8 +2,8 @@
    the player's file. output_checks.py asks for the cases and calls the
    checks on the output and the file left after each run.
 
-   Each run prints the set values it checks and their sources. If the file
-   moves the saves (HALO2_PORT_ROOT), the run also checks that
+   The program prints the values it checks and their sources after
+   any restart. If the file moves the saves (HALO2_PORT_ROOT), it checks that
    HALO2_PORT_SETTINGS_FILE names the file, so that a program started by
    this one finds it.
 
@@ -47,7 +47,7 @@ static void disk_error()
 #endif
 
 static bool fail_flush, fail_close;
-/* Only the last file passed to flush can fail on close. */
+/* The simulated close error follows the last descriptor passed to flush. */
 static int flushed = -1;
 extern "C" int __cdecl HOST_FLUSH(__real_)(int file);
 extern "C" int __cdecl HOST_FLUSH(__wrap_)(int file)

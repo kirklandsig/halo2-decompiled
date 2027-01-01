@@ -1,4 +1,4 @@
-// Stand in for the app's resources: a label of two lines for each control, a different text for each number in R.string,
+// Stand in for the app's resources: a label of two lines for each button, a different text for each number in R.string,
 // and the screen's dots per inch.
 package android.content.res;
 

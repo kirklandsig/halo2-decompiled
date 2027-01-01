@@ -116,7 +116,7 @@ enum { TRAIL_FINAL_ALPHA_R0 = (PORT_INPUT_ALPHA | PORT_REG_R0) << PORT_FINAL_G_S
    whether vertex alpha fades color, alpha, both or neither. */
 static void port_level_trail_program(struct port_level_trail const *one, D3DPIXELSHADERDEF *p)
 {
-	/* The bright core takes three color stages. A plain trail takes one. */
+	/* Before the fade, a bright core takes three color stages and a plain trail one. */
 	int const fade_stage = one->bright_core ? 3 : 1;
 	memset(p, 0, sizeof(*p));
 	p->PSTextureModes = PORT_MODE_FLAT;
@@ -181,7 +181,7 @@ static void port_level_trail_texture(struct port_level_trail const *one, struct 
 	s[D3DTSS_COLORSIGN] = 0;
 }
 
-/* the device's states as contrail_set_shader sets them */
+/* Representative pixel states for a trail drawn with contrail_set_shader. */
 void port_level_trail_states(struct port_level_trail const *one, struct D3DBaseTexture *headers)
 {
 	DWORD const *blend = port_trail_blends[one->blend];

@@ -26,7 +26,7 @@ class FireWorld(BackWorld):
     opening scene, its shield falls SHIELD a second and, once that is gone,
     its body BODY a second; out of reach for 3 s the shield comes back at
     0.2 a second (the body does not). A body at 0 is a death: the level is
-    set back (BackWorld's set back) with the unit whole again. A vehicle
+    set back on the next read with the unit whole again. A vehicle
     of the player's team keeps 2 beside the unit (UnitWatcher adds it)."""
 
     def __init__(self, start, boxes, waits, foe=(-0.5, 7.2, 1.0), reach=3.6, foe_until=150.0, shield=0.4, body=0.2,
@@ -100,7 +100,7 @@ class UnitWatcher(LevelWatcher):
 
 def fire_world_run(retreat=True, limit=300.0, fight=False, watcher=None, kind=None, ways=None, boxes=None, read_every=0.5,
                    **world):
-    """Run the view, device, volume and level answers together. Return the world and the level answer.
+    """Run the level answer through the view with the earlier stages done. Return the world and the level answer.
     By default, FireWorld waits for volumes 9 and 12. An enemy stands near the middle of the route
     between them. Read the watches on the first frame and then at least READ_EVERY seconds apart."""
     boxes = boxes or {9: DEFAULT_BOXES[9],
@@ -194,8 +194,8 @@ class FightWatcher(UnitWatcher):
 
 
 class ClimbWorld(FightWorld):
-    """FightWorld whose weapon lifts the view by CLIMB degrees each read its trigger is held, and whose look stick turns it
-    by the square of its way past the dead zone."""
+    """FightWorld whose weapon lifts the view by CLIMB degrees per firing read up to 85 degrees.
+    Its look stick turns the view by the square of its way past the dead zone."""
 
     def __init__(self, *args, climb=1.2, **world):
         FightWorld.__init__(self, *args, **world)
@@ -239,7 +239,7 @@ class RuleWorld(ClimbWorld):
     The look stick follows the game's rule in look.py with test settings. The view turns more slowly
     near the enemy. A shot hits if both aim errors fit within the angle that 0.25 world units spans
     at the enemy's distance, plus half a degree.
-    With LATE set, the camera direction updates only every LATE seconds, when a picture is drawn.
+    With LATE set, reads of the camera direction reuse the last picture for LATE seconds.
     With RECORD true, the control record also gives the current view direction."""
 
     # The look stick's settings, as port/play/driver/look.py reads them. CURVE: the points of the response curve.
@@ -337,8 +337,8 @@ LOOSE_WEAPON_FLAGS = 4     # before adding ITEM_KEPT for a weapon held by anothe
 
 class ArmsWorld(FightWorld):
     """FightWorld whose unit holds two weapons with ROUNDS ([loaded, spare] each): the trigger takes one a read and tells on
-    nobody without one; the Y button changes the weapon in hand; the B button strikes the unit of another team within 1.2 of
-    the unit on the flat and 40 degrees of the view's yaw. A blow does 0.7 damage unless TELLS is false.
+    nobody without one. When not firing, a press of Y changes the weapon in hand and B strikes the enemy
+    within 1.2 on the flat and 40 degrees of the view's yaw. A blow does 0.7 damage unless TELLS is false.
     The X button held 8 reads takes the weapon LYING ([place, [loaded, spare]]) within 0.6 on the flat
     in place of the one in hand."""
 

@@ -9,7 +9,7 @@ import time
 class StreamLines(threading.Thread):
     """Read one stream in a thread. chunks holds every line as bytes. stamps holds (seconds since t0, decoded line)
     for lines matching keep. The attribute on_line is None or a function that is called with every line as bytes. Set it before
-    the thread starts, or it misses lines."""
+    the thread starts, or it may miss lines."""
 
     on_line = None
 

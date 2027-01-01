@@ -8,11 +8,11 @@ time runs out or a low shield calls for a retreat (retreat.py). The player aims 
 look-stick rule when available (aim.py). Otherwise it adjusts the horizontal and vertical aim
 one at a time. It can fire during an adjustment or at the end of one.
 
-The player checks one pending attack at a time. A second after a burst it checks how much body and
-shield the target has left. It counts the burst as effective sooner if the target disappears.
-It leaves an enemy alone for a while after repeated ineffective bursts. An enemy seen with a shield can kill with
-one blow, so the player backs away while firing. At arm's length the player can strike and follow
-the blow with a burst."""
+The player checks one pending attack at a time. A burst is due for a damage check after a second.
+It counts as effective sooner if the target disappears. Repeated counted misses can make the player
+leave an enemy alone for a while. An enemy seen with a shield can kill with one blow. Off deck
+the player can back away while firing at one nearby if it has footing. At arm's length the player
+can strike and follow the blow with a burst."""
 
 import math
 import types
@@ -37,18 +37,18 @@ FIGHT_LET = 25.0                # seconds to pause after an ineffective fight or
 FIGHT_DRY = 4                   # consecutive counted misses before the player leaves a target alone
 FIGHT_ALLY = 8.0                # seconds to ignore a target when an ally blocks the shot
 FIGHTS_KEPT = 200               # the fights the report keeps
-RETREAT_NONE = 10.0             # with no place to go back to, the fight goes on for so long before the retreat is tried again
-RUN_NEAR, RUN_STUCK = 2.0, 2    # a way that is run is stopped on for an enemy this near, after so many pushes that failed
+RETREAT_NONE = 10.0             # seconds a failed retreat request can delay breaking off a fight
+RUN_NEAR, RUN_STUCK = 2.0, 2    # distance and stuck count that can stop a run for a fight
 # Switch for distance only if the target is beyond SWITCH_NEAR and over SWITCH_FACTOR times as far as the nearest enemy.
 SWITCH_NEAR, SWITCH_FACTOR = 1.5, 1.5
-CHARGE = 5.0                    # with every weapon empty an enemy this near is walked up to
+CHARGE = 5.0                    # maximum distance to a foe when all weapons are empty
 CHARGE_STOP = 0.6               # distance to leave between the unit and the enemy at the end of a charge
 MELEE, MELEE_HOLD = 1.1, 2      # striking distance and reads to hold the button
 GRENADE_HOLD = 4                # ticks to hold the grenade trigger
 KEEP_OFF = 3.5                  # one seen with a shield is backed away from when it is this near
 FIGHT_MIN_DISTANCE = 0.2        # lower bound on horizontal range for pitch and aim calculations
-FIGHT_PITCH = 8.0               # degrees up or down: the view is on an enemy,
-FIGHT_THIN, FIGHT_LOW = 0.2, 0.12   # or this near its middle to the side and up or down, for one without a shield is small
+FIGHT_PITCH = 8.0               # minimum vertical tolerance in degrees
+FIGHT_THIN, FIGHT_LOW = 0.2, 0.12   # horizontal allowance if never seen shielded, and vertical allowance for all
 FIGHT_TURN, FIGHT_TILT = 14, 14     # the most reads of a turn, and of a tilt;
 FIGHT_TILTS = 6                 # tilts at one target before the next grenade or burst decision
 FIGHT_NUDGE = 3                 # the most reads the view is brought nearer for while the trigger is held,
@@ -64,9 +64,9 @@ BLOW_JUDGED = 0.5               # seconds before checking damage from a blow
 GRENADE_JUDGED = 2.0            # seconds before checking damage from a grenade
 FIGHT_HOLD = 5                  # ticks a push that only holds the trigger lasts
 BLOW_BURST = 15                 # ticks of fire after a blow unless the weapon fires pull by pull
-CLIMB_MOST = 16.0               # a held trigger lifts the view by so many degrees from push to push at most
-TRIGGER_QUICK = (1, 2)          # the triggers pulled at the quicker rate: once per pull and press and hold
-# an enemy this near whose shield is down is finished before the unit goes back, while its body holds and for so long
+CLIMB_MOST = 16.0               # cap in degrees on the rise attributed to recoil in one observation
+TRIGGER_QUICK = (1, 2)          # once per pull and press and hold use faster pulls while tracking
+# Delay retreat for up to FINISH_MOST to finish a nearby enemy whose shield is down if the player has enough body.
 FINISH_NEAR, FINISH_SHIELD, FINISH_BODY, FINISH_MOST = 6.0, 0.05, 0.6, 6.0
 COVER_CLOSE = 2.0               # with a place out of sight near, an enemy this near keeps the unit from going back
 
@@ -149,7 +149,6 @@ class Fight:
         if self.hurrying(second) and not near:
             return "the way on is gone for"
         k = self.current_way
-        # (at a rest beside an object its crew is fought)
         if self.running() and not k.get("door wait") and (k.get("stuck", 0) < RUN_STUCK or not near) and not (
                 k.get("resting") is not None and self.deck_surfaces_asked(r)):
             return "the way is run"
@@ -262,8 +261,8 @@ class Fight:
 
     def judge_fire(self, foes, second):
         """Judge the pending attack when a fresh enough reading arrives and return the remaining FOES.
-        The reading must be from the attack's "second" or later. A burst whose target is gone is judged sooner, by any
-        reading after its "from".
+        Compare the reading time with the attack's "second" rounded to tenths. If a burst's target is gone,
+        any reading after its "from" is soon enough.
         The attack counts as effective if the target disappears or loses at least DAMAGE_LEAST in
         body and shield combined. A miss counts toward FIGHT_DRY unless the attack sets "sure"
         to False. A missed blow counts. At the limit, leave the target alone for a while and
@@ -305,7 +304,7 @@ class Fight:
 
     def clear_of_allies(self, foes, second, r):
         """Return the enemies with no ally in the line of fire and briefly mark the others to skip.
-        Hitting an ally repeatedly breaks the alliance."""
+        Hitting an ally repeatedly can break the alliance."""
         note, clear = self.fight["note"], []
         for o in foes:
             if self.ally_between(r["point"], o):
@@ -331,8 +330,7 @@ class Fight:
         return o
 
     def shield_down(self, foes):
-        """The enemies near whose shield is down, the one with the least body first; one never seen with a shield is as any
-        other."""
+        """Nearby enemies whose shields have dropped since they were seen shielded, least body first."""
         return sorted((o for o in foes if o["distance"] <= FINISH_NEAR and o["index"] in self.shielded and
                        o["shield"] <= FINISH_SHIELD), key=lambda o: (o["body"], o["distance"]))
 
@@ -369,7 +367,7 @@ class Fight:
           may_have_rounds       whether that one is not known to be empty
           pulls                 whether that is fired pull by pull
           keep                  whether the unit is to back away from it
-          reach                 whether it is to be struck"""
+          reach                 whether it is close enough and eligible for a blow"""
         f, p, (pitch, yaw) = self.fight, r["point"], angles(r["direction"])
         hand, shield = self.in_hand(), o["index"] in self.shielded
         pulls, may_have_rounds = self.pulls(hand), hand is None or not self.empty(hand)
@@ -445,7 +443,7 @@ class Fight:
         """A push of the fight. HELD: the trigger is held on after it; one that goes down only at the push's end is in its
         own STEPS."""
         if held:
-            # (where the view is after this push, if the fire does not lift it)
+            # (the predicted pitch error after this push, if the fire does not lift it)
             reads = extra.get("reads") or FIGHT_NUDGE
             part = min(abs(s.tilt), max(self.pitch_rate, PUSH_RATE_MIN) * reads) if kind in ("tilt", "fire") else 0.0
             weapon = None if s.hand is None else s.hand["index"]
@@ -559,14 +557,13 @@ class Fight:
 
     @staticmethod
     def nudge(angle, rate, deflect):
-        """The look stick's part for a read that turns by ANGLE: the turn grows with the square of its way past the dead
-        zone."""
+        """Estimate the stick deflection for ANGLE degrees per read, assuming a square response past the dead zone."""
         if abs(angle) <= FIGHT_FINE:
             return 0.0
         return STICK_DEAD + max(0.0, abs(deflect) - STICK_DEAD) * math.sqrt(min(1.0, abs(angle) / max(rate, PUSH_RATE_MIN)))
 
     def burst(self, view, pad, now, second, r, s):
-        """The view is on the enemy: the trigger held, or pulled, and the view brought the last degrees meanwhile."""
+        """Hold or pull the trigger, adjusting the aim if needed. The tilt limit can leave the view off target."""
         self.note_burst(s, second, 0.0, sure=True)
         o = s.enemy
         yaw_reads = abs(s.want) / max(self.turn_rate, PUSH_RATE_MIN)
@@ -579,7 +576,7 @@ class Fight:
         if x or y:
             steps += [("stick", ["right", "%.2f" % x, "%.2f" % y]), ("stick", ["right", "0", "0"], "+%dr" % n)]
         if s.pulls:
-            steps += [self.pull(), self.pull("+%dt" % LEVEL_PULL_EVERY)]    # (a push and its judging last two pulls)
+            steps += [self.pull(), self.pull("+%dt" % LEVEL_PULL_EVERY)]
         steps.append(("stick", ["right", "0", "0"], "+%dt" % (LEVEL_PULL_EVERY if s.pulls else FIGHT_HOLD)))
         return self.give_push(view, pad, now, second, r, s, "fire", steps, not s.pulls,
                               "a burst%s at an enemy %.2f away (body %.2f, shield %.2f; %.1f and %.1f degrees off)" % (

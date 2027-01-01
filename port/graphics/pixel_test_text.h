@@ -130,7 +130,7 @@ static void test_swizzled_texture(void)
 	D3DResource_Release(texture);
 }
 
-/* the texel of the 4 x 4 sprite below */
+/* a texel of the 4 x 4 texture for the 8 x 8 sprite below */
 static inline __attribute__((always_inline)) DWORD sprite_texel(DWORD x, DWORD y)
 {
 	return 0xff000000u | ((x * 80 + 10) << 16) | ((y * 70 + 5) << 8) | (x * 16 + y * 4);
@@ -434,10 +434,10 @@ static void test_stage_constants(void)
 }
 
 /* Checks that all 255 colors halfway between adjacent byte values round down. Each fills a 2 x 4 pixel quad.
-   The game's glow averages a picture several times. Rounding halves up would brighten it on each pass.
+   The game's glow averages a picture several times. Rounding halves up can brighten it over repeated passes.
    The lighter Vulkan shading path normally allows small differences in the frame comparison. A second check
    here requires every pixel in these quads to match exactly.
-   WATCH_HALF=1 simulates a chip that rounds shader results marked for half precision to 16-bit floats
+   WATCH_HALF=1 simulates a chip that rounds selected half-precision results to 16-bit floats
    (host/vulkan_watch_half.c). The second check accepts either adjacent byte value when WATCH_HALF
    starts with 1.
    This test draws each color directly. test_picture_averaged_often checks the program that averages colors. */

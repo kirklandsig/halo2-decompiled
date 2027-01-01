@@ -40,7 +40,7 @@ enum port_vulkan_pixel_count
 	   software path marked at the pixel (port_close_map, graphics_raster.h):
 		   the alpha within a step of the alpha test's reference, the depth within a
 		   step of the near or far test limit, the depth exactly one step from the
-		   stored depth, the alpha within four steps of the reference; or no mark */
+		   stored depth, the alpha two to four steps from the reference, or no mark */
 	PORT_VKP_APART_ALPHA, PORT_VKP_APART_NEAR_PLANE, PORT_VKP_APART_FAR_PLANE,
 	PORT_VKP_APART_TEST, PORT_VKP_APART_ALPHA_FOUR, PORT_VKP_APART_OTHER,
 	/* the pixels of the checked depth buffers that carry each mark, in the

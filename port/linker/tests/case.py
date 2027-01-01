@@ -30,7 +30,6 @@ def rel(path):
 
 
 def source(name):
-    """The text of a file of sources/."""
     return (SOURCES / name).read_text()
 
 
@@ -44,7 +43,7 @@ def fresh(folder):
 
 @contextlib.contextmanager
 def default_interrupt():
-    """Install Python's default Ctrl+C handler for the test and restore the previous handler on exit."""
+    """Use Python's default Ctrl+C handler for the test. Restore the previous handler or SIG_DFL if it was None."""
     before = signal.signal(signal.SIGINT, signal.default_int_handler)
     try:
         yield
@@ -131,7 +130,7 @@ def read_test_symbols(link, keys):
 
 
 def link_test_image(link, drv, image, objects, flags):
-    """Link the objects and return None on success or the linker's full diagnostic, possibly empty, on failure."""
+    """Link the objects and return None on success or the linker's standard error, possibly empty, on failure."""
     result = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(obj) for obj in objects] + list(flags))
     if result.returncode or not image.exists():
         return result.stderr

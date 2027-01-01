@@ -1,5 +1,5 @@
 // The buttons of the console's controller that a player can set to other buttons, in the order in which the page lists them.
-// Today's controllers have no white and no black button: the two shoulder buttons above the triggers stand for them.
+// The two shoulder buttons above the triggers stand for white and black by default.
 package io.github.kirklandsig.halo2port;
 
 import java.util.Locale;

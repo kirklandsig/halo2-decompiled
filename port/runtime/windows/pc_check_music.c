@@ -1,9 +1,9 @@
 /* port/runtime/windows/pc_check_music.c: the part of check-pc.exe that looks
    for Windows's decoder of the game's music, by the game's own code for it
    (port/sound/music_windows.c): the decoder's file is loaded and a decoder
-   is made, as when the game starts. No music is read. It is a file of its
-   own because the sound folder's headers bring the sound device's names
-   along, which the other parts have no use for. */
+   is made, as when the mixer starts with sound output active. No music is
+   read. It is a file of its own because the sound folder's headers bring
+   the sound device's names along, which the other parts have no use for. */
 
 #include "../../sound/music.h"
 

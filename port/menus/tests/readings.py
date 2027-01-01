@@ -182,7 +182,7 @@ def run_py_has_what_the_windows_games_take_from_it():
 
 @check
 def image_symbols_come_from_one_nm():
-    """Check that the runner calls nm once per image, however many names it looks up.
+    """Check that repeated lookups share one nm call per image while its symbols stay cached.
     Repeated calls can delay the first reading by seconds on a busy machine.
     Parallel runs read several images, so each image needs its own symbols.
     The runner reads the symbols again when the image is linked again."""
@@ -350,10 +350,11 @@ def session_player_records_in_the_consoles_layout():
     Use clang with the console's layout to check the player mask, the records and the member
     indices for this copy, the host and the leader. Check each record's member, slot and
     two blocks of properties, including the team and handicap in each block.
-    A guest sends the slot's team and handicap to the host. The host writes the requested
-    properties for local and remote players. It also writes the assigned properties.
-    Check who leads the session, which team the host
-    assigns and whether a round with several sides ends when fewer than two teams remain in play."""
+    Each copy records the slot's handicap and limits the requested team to 0 through 16.
+    Session messages carry only 0 through 15. Both allow no team.
+    The host writes the requested and assigned properties for local and remote players.
+    Check who leads the session, which team the host assigns and how the game tests for fewer
+    than two active teams when several sides play."""
     hold_places(["party_and_match_sessions.h", "network_session_records.h", "window_channels.h"], [
         ("offsetof(c_network_game_session, player_mask)", SESSION_PLAYER_MASK),
         ("offsetof(c_network_game_session, players)", SESSION_PLAYER_RECORDS),
@@ -393,7 +394,7 @@ def session_player_records_in_the_consoles_layout():
     took = source_function(peers, "void __stdcall network_session_become_host")
     assert "long previous_host = session->host_member_index;" in took and \
         "session->host_member_index = session->local_member_index;" in took, took
-    # the slot's handicap and team go into the record the player's copy sends
+    # The record keeps the slot's handicap and limits the requested team unless it is NONE.
     body = source_function("player_slot_state.cpp", "void player_slot_get_session_record")
     assert "record->handicap = (char)slot->handicap;" in body and \
         "team = slot->team;" in body, body
@@ -405,8 +406,9 @@ def session_player_records_in_the_consoles_layout():
     assert re.search(r"if \(team == -1\)\s*properties\.team = team;\s*"
                      r"else if \(variant->rule_flags & 1\)", body), body
     assert "properties.team = (char)player_index;" in body and "requested_team > 7" in body, body
-    # the rule that ends a round with several sides: game_engine_count_teams_still_in_play counts each team
-    # once if a player is in play or has the connected flag clear and has not left. Fewer than two ends the round.
+    # game_engine_count_teams_still_in_play counts each team once if a player who has not left is in play or
+    # has the connected flag clear. With several sides, fewer than two active teams trigger a round win request
+    # in a running game. Distributed clients skip this check.
     engine = "game_engine_shared_rules.cpp"
     body = source_function(engine, "void game_engine_count_teams_still_in_play")
     assert re.search(r"if \(!\(active_teams & bit\)\)\s*\{\s*active_teams \|= bit;\s*active_counted\+\+;", body), body
@@ -574,7 +576,6 @@ def the_live_reading_matches_the_stand_in(facts, players, window):
                      "edited variant": None}, facts
 
 
-# Check how the table describes each part of the reading.
 def the_table_shows_the_live_session(facts, window):
     words = facts_words((12.5, facts))
     for part in ("12.5: lobby variant engine 1, teams;", "players (team/handicap) - -1/3 - -",

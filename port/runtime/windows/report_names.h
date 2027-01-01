@@ -12,7 +12,7 @@ struct name
 	port_wide text[NAME_ROOM];
 	size_t length;
 	const char *word;
-	int cut; /* a folder below which other folders are the player's: the line ends there */
+	int cut; /* omit the rest of the line if a path continues below this folder */
 };
 
 #define NAMES 32
@@ -72,7 +72,7 @@ static int begins_words(const port_wide *line, size_t length, size_t at, const c
 
 /* Records a name and its replacement, longest names first so a folder
    matches before its parent. If the name is already present, keep the
-   first replacement. Cut the line if either entry calls for it. */
+   first replacement. Keep the cut flag if either entry sets it. */
 static void put_name(struct name *list, int *count, const port_wide *text, size_t length, const char *word, int cut)
 {
 	int i, at;

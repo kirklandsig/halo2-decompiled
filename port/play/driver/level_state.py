@@ -1,6 +1,6 @@
 """Keep what is read of the level at each look, and tell the log when it changes: the unit's body and shield, the
-scripts' globals and threads, the devices, and the volumes that kill. The third level's cutscene flags and the
-structure switches go to the log alone.
+scripts' globals and threads, the devices, and the volumes that kill. For the log, s["told"] keeps the third
+level's cutscene flag positions and the structure switch count.
 
 Start with look_round, which takes note of most of this. with_volumes comes before it in every sample: it adds the
 trigger volumes' boxes to the look's reads."""
@@ -25,15 +25,15 @@ class LevelState:
         return self.s.get("globals", {}).get(n)
 
     def device(self, n):
-        """How far the device with that script object number has gone, 0 to 1, or None where it is not read."""
+        """Device position by script object number, normally 0 to 1, or None without a place or position."""
         return self.s.get("devices", {}).get(n)
 
     def thread(self, n):
-        """What script n last evaluated (threads below), or None when it is not among the scripts kept."""
+        """The last recorded calls of script n (threads below), or None if the script is not kept."""
         return self.s.get("threads", {}).get(n)
 
     def shield_now(self, unread=0.0):
-        """The unit's shield, 1 when full and more when overcharged, UNREAD where it is not read."""
+        """The unit's shield, 1 when full and more when overcharged, or the unread argument (default 0.0)."""
         vitality = self.s.get("vitality")
         return vitality.shield if vitality else unread
 
@@ -60,7 +60,7 @@ class LevelState:
             s["checkpoint"] = checkpoint
 
     def look_round(self, seconds, tick, reads, scripts, pos):
-        """Everything read of the level at this look, kept."""
+        """Record script calls, vitality, globals and devices. Check flags and switches for the log."""
         self.threads(tick, scripts, pos)
         self.vitality(seconds, tick, reads, pos)
         self.globals(seconds, tick, reads, pos)
@@ -155,8 +155,8 @@ class LevelState:
                     tick, n, *("-" if v is None else "%.2f" % v for v in (position, power))))
 
     def switches(self, reads):
-        """Tell the log the level's structure switches, when their number changes: the volumes in which the level goes
-        over from one structure to another."""
+        """Log up to SWITCH_RECORDS structure switches when the valid, positive count changes.
+        Each gives the volume in which the level goes from one structure to another."""
         seen, n = self.s.setdefault("told", {}), reads.get(watches.SWITCHES)
         if not isinstance(n, int) or not 0 < n < SWITCH_LIMIT or seen.get("switches") == n:
             return
@@ -169,7 +169,7 @@ class LevelState:
 
     def with_volumes(self, reads):
         """The reads with each trigger volume's box and kill number. The driver reads these itself, all in one go:
-        link.py reads its watches one by one while the game stands still, and a level has up to 143 volumes."""
+        link.py reads watches one by one and may stop the game. A level has up to 143 volumes."""
         at, count = reads.get(watches.VOLUME_RECORDS), reads.get(watches.VOLUMES)
         raw = self.memory(at, watches.VOLUME_SIZE * count) if isinstance(at, int) and isinstance(count, int) and \
             0 < count <= VOLUMES_MOST else None

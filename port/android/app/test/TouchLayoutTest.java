@@ -250,7 +250,7 @@ final class TouchLayoutTest {
     }
 
     // Check that a layout made on one screen keeps every control in reach on all the others.
-    // Choose a random overall size, then move and resize each button and the movement stick separately.
+    // Choose a random overall size, then resize and move each button and the movement stick separately.
     // Try longer phones, tablets and phones turned around.
     private static void otherScreens() {
         Random random = new Random(1);

@@ -64,7 +64,7 @@ class Follower:
         return self
 
     def apart(self):
-        """How far the two are from one another."""
+        """Distance between the players at the last sample, before the step."""
         return math.dist(self.two.own, self.two.first)
 
     def told(self, *words):
@@ -124,8 +124,8 @@ def record_second_player():
 @check
 def second_on_ramps():
     """Check which part of the trail the second player follows on a ramp.
-    When the ramp doubles back overhead, the player follows it to the turn.
-    After a fall to the floor below, the player resumes the trail where it reaches that floor."""
+    When the ramp doubles back overhead, the player aims toward the turn from the foot.
+    A player already on the floor below eventually picks up the trail on that floor."""
     two, sent = record_second_player()
     for x, y in [(0.5 * k, 0.0) for k in range(17)] + [(8.0 - 0.5 * k, 0.4) for k in range(27)]:
         up = 0.06 * x if y < 0.25 else 0.5 + 0.06 * (8.0 - max(x, 0.0))
@@ -143,9 +143,9 @@ def second_on_ramps():
 
 @check
 def second_at_a_deep_drop():
-    """Check that the second player goes over a deep drop with its stick pushed half way. It does so from the rim of a
-    drop of 2.9 until it is down. It runs before and after that drop and over a drop of 1.0. Each case gives the depth of
-    the drop, the second player's height and x, and how far its stick is then pushed."""
+    """Check that the second player halves its stick push at a deep drop until less than 0.5 above the bottom.
+    It runs before and after that drop and over a drop of 1.0. Each case gives the depth of the drop,
+    the second player's height and x, and how far its stick is then pushed."""
     for deep, low, at, pace in ((2.9, 0.0, 0.0, 1.0), (2.9, 0.0, 3.2, 0.5), (2.9, -1.8, 4.3, 0.5),
                                 (2.9, -2.9, 4.6, 1.0), (1.0, 0.0, 3.2, 1.0)):
         two, sent = record_second_player()
@@ -211,7 +211,7 @@ def second_goes_round_a_post():
 
 @check
 def second_leaves_a_place_out():
-    """A place of the trail that nobody gets to (the first one was thrown there) is left out after a while, and told."""
+    """A place on the first player's trail that the second cannot reach is skipped and logged after a while."""
     def first(t):
         if t < 60:
             return WALK * t, 0.0, 0.0
@@ -275,7 +275,7 @@ def second_after_a_set_back():
 
 @check
 def second_without_a_first():
-    """Without a unit for the first player it stands, and places that cannot be read are no places."""
+    """With no first player or trail the second stands still. Missing and NaN positions are unreadable."""
     w = Follower(lambda t: None).run(200)
     assert w.stick == STILL and w.two.own == ORIGIN
     assert watches.triple((0.0, float("nan"), 1.0)) is None and watches.triple(None) is None
@@ -404,8 +404,8 @@ class Rider:
 
 @check
 def second_takes_a_seat():
-    """The seat beside the first one, whichever side of the vehicle has it, and where its marker lies beside the
-    middle."""
+    """Take the seat beside the first player from each of four sides. Also try offers centered on a view
+    50 degrees to either side of the vehicle's middle."""
     for door in (90, -90, 180, 0):
         w = Rider(door).run()
         assert w.sits == 1 and w.two.sits[:2] == (CAR, 1), (door, w.logs)
@@ -440,7 +440,7 @@ def second_goes_for_its_own():
 
 @check
 def second_hops_beside_a_vehicle():
-    """Held among loose things on the way round a vehicle it jumps, now and then; not while it gets on."""
+    """A player held up on the way around a vehicle hops now and then. One making progress keeps walking."""
     own = {"handle": CAR, "own": True, "place": (3.0, 0.0, 0.0), "forward": AHEAD}
     for held in (True, False):
         two, sent = record_second_player()
@@ -492,8 +492,8 @@ NEAR_END = (5.0, 0.0, 0.0)
 
 @check
 def second_stays_behind():
-    """On foot under a first one that flies off it stands where it is, whatever lies between the two, and walks again
-    once that one is on foot near it."""
+    """With no vehicle to board the second player stays behind while the first flies and resumes walking
+    once the flight is over and the first player is less than 15 units away."""
     w = Follower(walks_to(6.0)).run(300)
     stood, w.two.refused = w.two.own, [CAR]
     for t in range(304, 1200, 4):
@@ -523,7 +523,7 @@ def second_goes_into_the_volume():
 
 def first_waits(d, comes):
     """Return how many ticks the first player waits in volume 27 of level 9.
-    The second player enters after comes ticks. Check that the first player waits only once."""
+    The second enters on the first sample at or after comes, if reached. Check that the first waits only once."""
     reads = box_reads({27: (LOW, SIZE)})
     two = d.make_followers()[0]
     assert not d.waits_in_shared_volume(1.0, 1000, reads, ORIGIN), "outside the volume nobody is waited for"

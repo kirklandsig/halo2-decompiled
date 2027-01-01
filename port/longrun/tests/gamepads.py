@@ -59,7 +59,10 @@ def plugged_and_pulled(hands, asker, env, place):
     while lines[-1] not in (FINAL_STICK_EVENT, "ended", ""):
         lines.append(p.stdout.readline().strip())
     hands.do("+0 unplug")
-    return lines + p.communicate(timeout=30)[0].split("\n")
+    lines.extend(p.communicate(timeout=30)[0].split("\n"))
+    if p.returncode:
+        lines.append("reader exited with %d" % p.returncode)
+    return lines
 
 
 def held():

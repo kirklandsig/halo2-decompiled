@@ -31,7 +31,7 @@ MIDDLE = (-29.0, 198.0)
 FLOOR_MAX_Z, FLOOR_RADIUS = 24.0, 11.8  # exclusive limits, including jumps above the floor
 RING = 10.1                     # how far from the middle the unit walks, on the ring
 RING_Z = 21.0                   # height of the walking targets on the ring
-INNER = 8.3                     # and where the ring begins: nearer the middle the unit is inside the wall
+INNER = 8.3                     # below this radius head for an opening to get back to the ring
 WALL_IN, WALL_OUT = 7.7, 8.7    # the inner and the outer side of the wall between the ring and the floor within
 WALL_CLEARANCE = 0.4            # step out until this far beyond the wall
 WALL_STEP_DEGREES = 5.0         # angle along the ring for that outward step
@@ -49,7 +49,7 @@ DIRECT_DISTANCE = 5.0           # walk straight to a destination this close unle
 WAIT_NEAR = 0.6                 # stop this close to the waiting point or the opponent
 REVERSE_AHEAD = 60.0            # degrees ahead in the new direction when reversing past a crate
 
-REVERSE_MIN_DEGREES, REVERSE_MAX_DEGREES = 12.0, 150.0  # reverse if the foe is this far ahead on the ring
+REVERSE_MIN_DEGREES, REVERSE_MAX_DEGREES = 12.0, 150.0  # exclusive limits for reversing away from a foe ahead
 WALKWAY_PER_TICK, RING_PER_TICK = 0.046, 0.066          # walking distances used to time a push
 WALKWAY_PUSH_LIMITS = (4, 12)   # shortest and longest walking pushes in ticks
 RING_PUSH_LIMITS = (10, 24)
@@ -71,7 +71,7 @@ REVERSE_TICKS = 90              # ticks to walk the other way
 # The fight on it
 SHOT = 14.0                     # the opponent is fired at from no farther off
 CLOSE = 9.0                     # nearer than this the unit walks away between windows unless it stops to aim,
-TURN = 25.0                     # so many degrees round the floor at a time,
+TURN = 25.0                     # usually so many degrees round the floor at a time,
 TOUCH = 4.5                     # and nearer than this in a window too
 SOON = 32                       # the script that runs just before a window
 SOON_EXTRA = 1.0                # extra distance required to stand and aim just before a window
@@ -96,8 +96,8 @@ def ring_place(angle, out=RING):
 def round_to(pos, other, away=True, way=0.0):
     """Return (next point on the ring, direction of travel, whether to jump). Direction is 1 or -1.
     Move away from the opponent at OTHER, or toward the destination OTHER when AWAY is False.
-    When moving away, keep the previous direction WAY unless the foe is ahead. This prevents repeated turns
-    when the unit and foe are nearly on the same radius."""
+    When moving away, keep WAY unless the foe lies strictly between the two reversal angles ahead.
+    This prevents repeated turns when the unit and foe are nearly on the same radius."""
     mine = bearing(MIDDLE, pos)
     difference = angle_change(mine, bearing(MIDDLE, other))
     side = 1.0 if difference >= 0.0 else -1.0
@@ -116,7 +116,7 @@ def round_to(pos, other, away=True, way=0.0):
 
 
 def clear(pos, foe):
-    """Whether the line from pos to foe clears the wall, pillars and blocks on the ring."""
+    """Whether samples along the horizontal line from pos to foe miss the wall, pillars and blocks."""
     n = max(1, int(math.dist(pos[:2], foe[:2]) / SIGHT_STEP))
     for k in range(n + 1):
         x, y = (p + (q - p) * k / n - m for p, q, m in zip(pos, foe, MIDDLE))
@@ -272,7 +272,7 @@ class LastFight(Rule):
     def wait_place(self, tick, pos, foe):
         """Chooses the next point on the ring toward an opening where the unit can wait, and whether to jump.
         If the opponent stays put for more than STILL ticks, the unit approaches it to draw it out.
-        Returns (None, False) when the unit is close enough to its destination."""
+        Returns (None, False) when close enough. Within DIRECT_DISTANCE, go straight unless a jump is needed."""
         since, place = self.s.get("chief_still_since") or (tick, foe)
         if since > tick or math.dist(place, foe) > STILL_RADIUS:
             since, place = tick, foe

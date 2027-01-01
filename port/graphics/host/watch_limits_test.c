@@ -5,11 +5,11 @@
    barriers, copies, submissions and shaders that read the images their own pass draws into.
    The report checks cover deliberately invalid calls.
 
-   Handles are small numbers the tests choose. A number with no live object stands for a missing one.
+   Most handles are small numbers the tests choose. A number with no live object stands for a missing one.
    submissions_end(submission_recorded++) finishes the current submission. It discards the
    accesses recorded so far and starts the next submission.
 
-   The test supplies the driver calls it uses, so it can run even if the watch finds no 32-bit loader.
+   The test supplies the driver calls it uses, so it can run even if the watch finds no host loader.
    port/graphics/alone_tests.py builds and runs it. Run it with the WATCH_ settings unset. */
 
 #include "vulkan_watch.c"   /* driver_ask_less installs the WATCH_NODRAW substitutes. */
@@ -34,7 +34,7 @@ static void test_properties(VkPhysicalDevice device, port_vk_physical_device_pro
 	limits->maxViewportDimensions[1] = 4096;
 }
 
-/* Check the limits of each card and the exact memory types eligible for images. */
+/* Check the size limits and image memory types for the seven cards listed below. */
 static void test_card_limits(void)
 {
 	static struct { int card; uint32_t side, images; } const cases[] = {
@@ -373,7 +373,7 @@ static void test_failure_slots(void)
 		!call_fails("a", &result));
 }
 
-/* Two handles with the same low 48 bits share a bucket. Drop the older one first. */
+/* These two buffer handles share a bucket because their low 48 bits match. Drop the older one first. */
 static void test_object_links(void)
 {
 	uint64_t const other = 1 + ((uint64_t)1 << 48);
@@ -640,6 +640,8 @@ static unsigned maps, unmaps;
 static VkResult test_map_memory(VkDevice device, VkDeviceMemory m, VkDeviceSize at, VkDeviceSize n,
 	VkFlags flags, void **p)
 {
+	if (!at)
+		return -5;
 	maps++;
 	*p = &maps;
 	return VK_SUCCESS;
@@ -672,6 +674,8 @@ static void test_mapping_paths(void)
 	vkUnmapMemory(NULL, 1);
 	test_check("the watch alone unmaps hollow memory", !memory->mapped && !unmaps);
 	memory->hollow = 0;
+	test_check("map refused / still unmapped",
+		vkMapMemory(NULL, 1, 0, VK_WHOLE_SIZE, 0, &p) == TEST_MAP_FAILED && !memory->mapped);
 	test_check("a visible subrange reaches the driver", !vkMapMemory(NULL, 1, 16, 8, 0, &p) &&
 		p == &maps && memory->mapped && memory->mapped_end == 24 && maps == 1);
 	vkUnmapMemory(NULL, 1);
@@ -915,6 +919,83 @@ static void test_image_sizes(char const *path)
 	test_check("WATCH_NODRAW counts all eight array layers", test_image_bytes(&info) == 2 * 2 * 8 * 16);
 }
 
+/* A single real queue stands in for every simulated family. */
+static void one_family(VkPhysicalDevice card, uint32_t *count, VkQueueFamilyProperties *out)
+{
+	*count = 1;
+	*out = (VkQueueFamilyProperties){ .queueFlags = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT };
+}
+
+/* A probe can create a device without ever requesting a queue. */
+static VkResult make_device(VkPhysicalDevice card, const VkDeviceCreateInfo *info, const void *allocator, VkDevice *out)
+{
+	*out = (VkDevice)card;
+	return VK_SUCCESS;
+}
+
+/* The family supplied to the underlying driver is always zero. */
+static void get_queue(VkDevice device, uint32_t family, uint32_t index, VkQueue *out)
+{
+	*out = (VkQueue)device;
+}
+
+/* Try both family orders with and without a probe after the queue opens.
+   Further probes can only repeat one of those two states. */
+static void test_family_orders(void)
+{
+	VkQueueFamilyProperties out[2];
+	VkDeviceQueueCreateInfo queue = {0};
+	VkDeviceCreateInfo info = { .pQueueCreateInfos = &queue, .queueCreateInfoCount = 1 };
+	VkDevice d;
+	VkQueue q;
+	real_vkGetPhysicalDeviceQueueFamilyProperties = one_family;
+	real_vkCreateDevice = make_device;
+	real_vkGetDeviceQueue = get_queue;
+	families_played = "draws,both";
+	for (uint32_t room = 0; room <= 2; room++)
+	{
+		uint32_t n = room;
+		vkGetPhysicalDeviceQueueFamilyProperties(NULL, &n, out);
+		test_check("the watch returns the number of families written", n == room);
+	}
+	for (int first = 0; first < 2; first++)
+	{
+		queue.queueFamilyIndex = first;
+		vkCreateDevice((VkPhysicalDevice)1, &info, NULL, &d);
+		vkGetDeviceQueue(d, first, 0, &q);
+		test_check("get queue / family matches", family_open == first);
+		for (int probe = 0; probe < 2; probe++)
+		{
+			queue.queueFamilyIndex = probe;
+			vkCreateDevice((VkPhysicalDevice)2, &info, NULL, &d);
+			test_check(first ? "open both / probe draws or both" : "open draws / probe draws or both",
+				family_open == first);
+		}
+		open_device = NULL;
+	}
+	families_played = NULL;
+}
+
+/* Newly allocated visible bytes get the pattern even with the driver disabled. */
+static void test_fill(void)
+{
+	VkMemoryAllocateInfo info = { .allocationSize = 256, .memoryTypeIndex = 1 };
+	VkDeviceMemory m;
+	void *bytes;
+	option_kinds = option_fill = option_no_draw = 1;
+	kinds_set();
+	if (vkAllocateMemory(NULL, &info, NULL, &m))
+	{
+		test_check("allocate test bytes", 0);
+		return;
+	}
+	int mapped = !vkMapMemory(NULL, m, 0, VK_WHOLE_SIZE, 0, &bytes);
+	test_check("allocate / map sees the fill", mapped && *(uint32_t *)bytes == 0x5a5a5a5a);
+	if (mapped)
+		vkUnmapMemory(NULL, m);
+	vkFreeMemory(NULL, m, NULL);
+}
+
 int main(void)
 {
 	char path[] = "build/watch-limits-XXXXXX";
@@ -946,6 +1027,8 @@ int main(void)
 	test_order_agreed(path);
 	test_mapped_ranges();   /* leaves the WATCH_NODRAW substitutes installed */
 	test_image_sizes(path);
+	test_fill();
+	test_family_orders();
 	unsetenv("WATCH_LOG");
 	remove(path);
 	return test_done();

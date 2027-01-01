@@ -178,7 +178,7 @@ def check_past(link, compile_cmd, out):
         if rows != [("array", "16", "16", "home.cpp"), ("array", "16", "20", "names.cpp"),
                     ("flag", "1", "4", "home.cpp"), ("record", "16", "-4", "names.cpp")] or "4 (past.tsv)" not in said:
             bad.append("the four places: %s %s" % (said, rows))
-        # Label the same objects as .c files so past_places skips their code and checks only the two initializers.
+        # Label the objects as .c files so past_places skips their code. Only two initializers name defined variables.
         said, rows = lines("-past.o", ["-DPORT_TEST_PAST"], ending=".c")
         if rows != [("array", "16", "20", "names.c"), ("record", "16", "-4", "names.c")]:
             bad.append("the two places of optimized files: %s %s" % (said, rows))
@@ -250,7 +250,7 @@ class InsideCase:
 
     def fields(self, defines=(), reuse=False):
         """Infer the record's base address from the addresses in its field names.
-        Return the base addresses by record symbol, conflicting address reports, files examined and unread files."""
+        Return bases by record symbol, conflicting address reports, files with field names and unread files."""
         return self.link.inside_fields([rel(self.header)] + [rel(self.folder / (n + ".cpp")) for n in self.texts],
                                        self.case.compile_cmd + list(defines), self.folder / "fields", 1, reuse)
 
@@ -451,7 +451,7 @@ class InsideCase:
                       for r in inside.to_join(rows)]
 
     def windows_image(self, rows, coff, name):
-        """The Windows program linked with the rows joined: (its file, {a name: its address}, the linker's words)."""
+        """Windows link with the rows joined (program file, {name: address}, last 300 characters of stderr)."""
         link, image = self.link, self.folder / name
         paths = link.inside_join(rows, list(coff), list(coff.values()), self.folder / "windows", link.windows_coff_name, object_files.Coff)
         p = link.run([self.case.probe.windows_tools()["lld"], "/NOLOGO", "/NODEFAULTLIB", "/SUBSYSTEM:CONSOLE", "/ENTRY:main",
@@ -495,7 +495,7 @@ class InsideCase:
 def check_inside(case):
     """The names inside another object (port/link/inside.py), by a made-up program: linked with the names apart it reads zeros
     for fields written only through the records, but still sees the globals' own initial values.
-    Joined names see the records' writes. For Windows, check the link map and the bytes in the executable.
+    Joined names see the records' writes. With Microsoft names and Windows tools, check the map and executable bytes.
     Keep the order of the parts. weak_definition needs the output that apart_and_joined keeps in after, and
     windows_weak_definition needs the objects and rows of weak_definition."""
     test = InsideCase(case)

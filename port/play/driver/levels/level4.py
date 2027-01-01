@@ -181,13 +181,13 @@ SLOW = ((-3.5, 298.6, 4.5), (-36.2, 436.5, 6.0), (13.5, 661.5, 5.0), (-31.5, 799
 SLOW_STICK = 0.5
 # Vehicle type 0 has four wheels. Type 2 is small and carries a gun.
 # Each entry gives (distance to stand from the seat, seat offset (forward, left), approach angles in degrees).
-# Angles are relative to the vehicle's heading. To enter, face the seat marker from its approach side
-# with the unit's center within 1.25 of it.
+# Angles are relative to the vehicle's heading. The driver tries to face the seat marker from that side.
+# After four pushes within 1.25 horizontally of the marker it can stop adjusting its position.
 RIDES = {0: (0.85, (0.07, 0.26), (80, 45, 115, 25, 135)), 2: (0.7, (0.18, 0.0), (180, 125, -125, 95, -95, 150, -150))}
 # Each vehicle kind's radius. The base clearance is 1.1 plus 0.55 times this radius.
 # The driver can increase the steering offset by up to 40 percent.
 RIDE_SIZE = {0: 1.1, 1: 5.6, 2: 0.8, 3: 2.4, 4: 5.2, 6: 4.6, 7: 0.9}
-RIDE_FROM = 1043                            # from this goal on a vehicle is gone to,
+RIDE_FROM = 1043                            # with ride enabled, the first goal to seek a vehicle,
 RIDE_BACK = 75.0                            # and this much of the road back for one
 # ARMS maps each goal to weapon routes, as in level 3. Each entry gives the waypoints and the
 # box (x0, x1, y0, y1) from which the unit can take that route.
@@ -222,8 +222,8 @@ TURNED_BACK = RUSH_DRY[RUSH_DRY.index(1098):]
 LAST_RUN = 905.0
 # goals whose way is fought for: a run ends when one of them comes next. The five of squad 66 hold this doorway
 FIGHT_FOR = (1041,)
-# the two strong ones out of the yard's gate: nothing from the front harms them and no script waits for them, so they
-# are left alone unless one stands in the way
+# No script waits for the two strong ones out of the yard's gate. Ordinary fights leave them alone beyond
+# step_away. The driver can run past them when neither blocks the way.
 ARMORED = {1016: (31,), 1017: (31,), 1018: (31,)}
 # In volume 87 the driver waits up to 1,800 ticks for all players, including the third and fourth in a shared campaign.
 # It skips the wait if any follower is seated.
@@ -270,7 +270,7 @@ class Level4:
     def waves4(self, seconds, tick, pos, fw):
         """Takes the unit to the yard for the first waves and holds it there between fights. After a quiet spell
         with the shield nearly full, it hunts nearby enemies. It leaves the starting floor first unless a nearby
-        enemy is on it too."""
+        enemy is on it too. An ongoing hunt can resume as soon as the shield recovers."""
         s = self.s
         quiet = tick - max(s.get("hit_at", 0), (s.get("fight") or {}).get("ended", 0), self.passed_at())
         leave_start_first = not s.get("hunted") and self.frame(pos)[1] < START_FLOOR_END and not any(

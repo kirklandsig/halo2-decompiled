@@ -48,8 +48,8 @@ enum
 enum { SESSION_NONE = 0, SESSION_ESTABLISHED = 3, SESSION_HOSTING = 5 };
 
 volatile port_game_address test_options __asm__("?g_current_game@@3PAUs_current_game@@A");
-/* In time_record, byte 0 says a map is loaded, byte 1 says the game
-   is paused, and the update count starts at offset 8. */
+/* In time_record, byte 0 says the game clock is active, byte 1 says
+   the game is paused, and the update count starts at offset 8. */
 static unsigned char time_record[16];
 volatile port_game_address test_level_time __asm__("?g_game_time_globals@@3PAUs_game_time_globals@@A");
 static int disk_away; /* the game waits for a disk */
@@ -172,9 +172,10 @@ static int PORT_WINDOW_CALL driver(int what, unsigned megabytes)
    level unless it says otherwise.
 
    Many cases stop before a time limit of window_room.c and then go past it.
-   The game has 60 seconds to leave a level when address space is short and
-   30 after the player closes the window. The game finishes writing the
-   save before the menus appear. The menus stay open for 6 seconds.
+   The game has 60 seconds to leave a solo campaign level when address space
+   is short and 30 from the frame that handles a close. The window waits 6
+   seconds after it sees the menus. It does not check that the save finished.
+   Each frame counts at most a second toward these waits and the session wait.
    A session has 12 seconds to end. If it ends in time, its last message
    gets 0.5 seconds more.
    A second close within 0.5 seconds counts as the first.
@@ -226,7 +227,7 @@ static int PORT_WINDOW_CALL campaign_driver(int what, unsigned megabytes)
 
 static void case_campaign(void)
 {
-	enum { MIN_INITIAL_BLOCKS = 21 }; /* at least 1008 MB free at the start */
+	enum { MIN_INITIAL_BLOCKS = 21 }; /* at least 1008 MB after the reserve */
 	port_window_room_driver(campaign_driver);
 	check(port_window_room() == PORT_WINDOW_ROOM_ENOUGH && !QUIT && !says, "with room left nothing happens");
 	check(eat(DEFAULT_CHECK_MB) >= MIN_INITIAL_BLOCKS, "the addresses are taken to the last piece of 48 MB");
@@ -240,9 +241,9 @@ static void case_campaign(void)
 	check(!QUIT && !closes, "it is asked once");
 	set_game_mode(MENUS);
 	frames(5);
-	check(!closes, "the menus stand a while before the end: the save was written before they came");
+	check(!closes, "the menus stand a while before the end: the save attempt has ended");
 	frames(3);
-	check(closes == 1 && says == 1 && strstr(said, "saved your campaign"), "the player is told, and the game closed");
+	check(closes == 1 && says == 1 && strstr(said, "asked") && !strstr(said, "saved your campaign"), "the player is told, and the game closed");
 	frames(30);
 	check(closes == 1 && says == 1 && port_window_room() == PORT_WINDOW_ROOM_ENDED, "once");
 }
@@ -253,8 +254,9 @@ static void case_stuck(void)
 	frames(50);
 	check(QUIT && !closes, "a level that does not end is waited for");
 	frames(15);
-	check(closes == 1 && says == 1 && !strstr(said, "saved your campaign"),
-		"a minute at the most, and nobody is told it was saved");
+	check(closes == 1 && says == 1 && strstr(said, "before it could") &&
+		!strstr(said, "asked") && !strstr(said, "save your campaign") && !strstr(said, "saved your campaign"),
+		"after a minute the warning says nothing about a campaign save");
 }
 
 static void case_shared(void)
@@ -351,7 +353,7 @@ static void case_sleep(void)
 	frames(3);
 	check(!closes, "nor the seconds that the menus stand");
 	frames(4);
-	check(closes == 1 && strstr(said, "saved your campaign"), "those are waited for after it");
+	check(closes == 1 && strstr(said, "asked") && !strstr(said, "saved your campaign"), "those are waited for after it");
 }
 
 static void case_close(void)
@@ -367,7 +369,7 @@ static void case_close(void)
 	check(!QUIT && !closes, "once");
 	set_game_mode(MENUS);
 	frames(5);
-	check(!closes, "the menus stand a while before the end: the save was written before they came");
+	check(!closes, "the menus stand a while before the end: the save attempt has ended");
 	frames(3);
 	check(closes >= 1 && !says, "then the game ends, with nothing more to say");
 }
@@ -561,7 +563,8 @@ static const struct
 	const char *name;
 	void (*run)(void);
 } cases[] = {
-	{"ticks", case_ticks}, {"off", case_off}, {"bad", case_bad}, {"campaign", case_campaign}, {"stuck", case_stuck},
+	{"ticks", case_ticks}, {"off", case_off}, {"bad", case_bad}, {"missing-fits", case_bad}, {"missing-held", case_bad},
+	{"campaign", case_campaign}, {"stuck", case_stuck},
 	{"shared", case_shared}, {"shared-end", case_shared_end}, {"menu", case_menu}, {"refused", case_refused},
 	{"driver", case_driver}, {"driver-room", case_driver_room}, {"driver-gone", case_driver_gone},
 	{"sleep", case_sleep}, {"close", case_close}, {"close-hung", case_close_hung},

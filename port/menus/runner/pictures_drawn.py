@@ -8,7 +8,7 @@ from runner.screens import state_at
 # --draw-frames: port/graphics' setting for which frames are drawn (port/graphics/docs/measuring.md),
 # and the longest time between two drawn frames the runner takes
 DRAW_FRAMES, DRAW_FRAMES_MOST = "HALO2_PORT_DRAW_FRAMES", 5.0
-# the screen's number in the name of a kept picture that shows the level itself, with no menu open
+# The number in a kept picture's name when the watch finds no top screen.
 NO_SCREEN = 0
 # Measure the frame rate from this many seconds into the run. Include the sample at this second.
 FRAME_RATE_START = 100.0

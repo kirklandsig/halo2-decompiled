@@ -100,8 +100,8 @@ def way_frame():
     # (a start turned 90 degrees faces the world's +y)
     frame = ([1.5, -2.0, 1.0], math.radians(90.0))
     there = geometry.frame_to_world(frame, [2.0, 1.0, 0.5])
-    assert all(abs(a - b) < 1e-9 for a, b in zip(there, [0.5, 0.0, 1.5])), there
-    assert all(abs(a - b) < 1e-9 for a, b in zip(geometry.world_to_frame(frame, there), [2.0, 1.0, 0.5]))
+    assert all(abs(a - b) < 1e-9 for a, b in zip(there, [0.5, 0.0, 1.5], strict=True)), there
+    assert all(abs(a - b) < 1e-9 for a, b in zip(geometry.world_to_frame(frame, there), [2.0, 1.0, 0.5], strict=True))
     spec = scripts_read.script_global_spec(37)
     assert spec == "g_hs_global_values->0x44->0x2214:i32" and not memory.watch_specs([spec])[1]
 
@@ -233,8 +233,8 @@ def way_blocked():
 
 @check
 def way_place_in_a_fall():
-    """A place whose height the unit never has (the run that walked the way read it in mid fall): the unit comes under it, and
-    goes on at the next place ahead whose height fits, with no step back."""
+    """A place above the unit as if recorded in mid fall. The unit comes under it and goes on at the next place
+    ahead whose height fits, with no step back."""
     w, a = level_world_run(limit=300.0, boxes=near_box(), waits=(9,),
                            ways=stand_in_ways({9: [[1.0, 0.0, 0.0], [2.0, 0.5, 1.5], [2.6, 1.2, 0.0], [3.0, 2.0, 0.0]]}))
     n = first_walk(a)
@@ -283,16 +283,16 @@ class SillWorld(WallWorld):
 
 
 def sill_run(kind, **more):
-    """A run over a sill at 4 (the way's place before it is 0.15 from its foot: each try from it creeps to the foot)."""
+    """A run over a sill at 4. The way's place before it is 0.15 from its foot."""
     ways = stand_in_ways({9: [[2.0, 0.0, 0.0], [3.85, 0.0, 0.0], [6.5, 0.0, 0.0]]}, **more)
     return level_world_run(limit=300.0, boxes=WALLED_BOX, waits=(9,), kind=kind, walls=(((4.0, -9.0), (4.0, 9.0)),), ways=ways)
 
 
 @check
 def way_jump():
-    """A low sill across the way that only a jump passes: a push that gained nothing is followed by one with a jump. A place
-    marked as jumped to: every push at it is a crouched jump, the first one over the sill, and none is made at the places
-    before it. Each push with a jump ends with the stick let go."""
+    """After several failed pushes and a step back the unit jumps over the low sill. At a place marked as jumped to,
+    every push is a crouched jump, the first one over the sill, and none is made at the places before it.
+    Each push with a jump ends with the stick let go."""
     w, a = sill_run(SillWorld)
     n = first_walk(a)
     assert w.passed and w.crossed and n.get("jumps", 0) >= 1 and n["backs"] <= 1 and not a.level.searches, (
@@ -444,7 +444,7 @@ def way_stand_place():
 
 @check
 def way_avoid():
-    """Avoided places are none of the search's cells, and no plan goes through them."""
+    """The search excludes cells centered in an avoided area and plans around them."""
     extents = [1.0, 1.0, 2.0]
     box = volume_box([6.0, 0.0, 0.8], 0.0, extents)
     grid = ([0.0, 0.0, 1.0], *box, extents, 1.0)

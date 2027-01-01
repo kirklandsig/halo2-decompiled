@@ -49,7 +49,7 @@ class Tools:
 
 
 def add_linux_tools(tools, args, game):
-    """What every link uses; game: the compiler of the game's files."""
+    """Tools checked for every link. game compiles the game's files."""
     tools.add(game, "compiles the game's files" + (" (the port's compiler)" if microsoft_names(args) else ""))
     tools.add("g++", "finds the host's 32-bit libraries (g++ -m32)")
     for cc, folders in sorted(port_c_compilers(args).items()):
@@ -118,7 +118,8 @@ def link_tools(args, probe):
 
 def tool_report(args, probe):
     """Return the full --check-tools report and a separate list of missing requirements.
-    Optional tools appear only in the full report. The last check covers the host's 32-bit libraries."""
+    Optional tools appear only in the full report. Skip the 32-bit library check with --no-host-link
+    or without g++."""
     rows = link_tools(args, probe)
     width = max(len(r[0]) for r in rows + [("32-bit libraries",)])
     lines, missing = [], []

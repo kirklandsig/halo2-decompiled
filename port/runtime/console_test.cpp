@@ -12,7 +12,7 @@
    Start at main for the order of the tests. The tests on u: create, list,
    delete and order saves. Those on w: run out of open files or have two
    threads ask for the same save. Those on v: check incomplete saves, file
-   locks, name lengths and access by another copy of the game.
+   locks, name lengths and a simulated second copy of the game.
    Several tests on v: use the save that the preceding test leaves behind. */
 
 #include "test.h"
@@ -208,10 +208,9 @@ static void saves_half_way()
 }
 
 /* another program's hold on a file of a save in v: (a virus scanner, a
-   backup): against its deletion, or against its reading too. Windows has
-   such a hold, taken here with the C library's own open; on Linux, which
-   has none, the test's own unlink and rename refuse that name, or the file loses its
-   permissions. The host path of the drive is the runtime's */
+   backup). Windows has such a hold, taken here with the C library's own
+   open. On Linux the test's unlink and rename refuse that name or the
+   file loses its permissions. The host path of the drive is the runtime's */
 extern "C" char *__cdecl getenv(const char *name);
 static char held_path[1200];
 #ifdef __ELF__
@@ -220,6 +219,7 @@ static long flushes;
 static int flush_error; /* what the next one fails with */
 extern "C" int __cdecl unlinkat(int folder, const char *path, int flags);
 extern "C" int __cdecl chmod(const char *path, unsigned int mode);
+extern "C" int __cdecl symlink(const char *aim, const char *path);
 extern "C" int __cdecl fdatasync(int file);
 /* the runtime's calls of these come here: a program's own come before
    the C library's */
@@ -259,9 +259,7 @@ extern "C" int __cdecl _sopen(const char *path, int flags, int sharing, ...);
 extern "C" int __cdecl _close(int file);
 #endif
 
-/* a disk that cannot give a file's bytes: the test's own read fails, on
-   Linux (on Windows another program's lock on a file's bytes does it, but
-   Wine's reads pass over such a lock; the runtime's lines are the same) */
+/* On Linux the test's own read simulates a disk that cannot give a file's bytes. */
 #ifdef __ELF__
 static int read_error;
 #ifdef PORT_ARM64_32
@@ -588,6 +586,13 @@ static void names_beside_a_hold()
 	TEST_CHECK("XDeleteSaveGame", "and it is in the way of no delete", !is_there(path));
 	chmod(held_path, 0700);
 	RemoveDirectoryA("v:\\lost+found");
+	/* a link that leads to itself, and so nowhere */
+	test_copy(strstr(held_path, "lost+found"), "loop");
+	held = symlink("loop", held_path) == 0;
+	TEST_CHECK("XCreateSaveGame", "nor is a link that leads to itself", held &&
+		XCreateSaveGame("v:\\", second_name, CREATE_NEW, 0, path, sizeof(path)) == ERROR_SUCCESS);
+	XDeleteSaveGame("v:\\", second_name);
+	unlink(held_path);
 #endif
 }
 
@@ -694,7 +699,7 @@ static void test_campaign_players()
 
 /* Checks that the split-screen detail setting is off by default
    and can be turned on to request the single-player scale for material and shader detail.
-   The game asks before it draws the first picture of a level
+   Each file that uses split_screen_has_full_detail reads the setting on its first call
    (include/rendering/split_screen_detail.h). */
 static void test_split_screen_detail()
 {
@@ -705,7 +710,7 @@ static void test_split_screen_detail()
 	TEST_CHECK("port_split_screen_full_detail", "and 0 the console's", !port_split_screen_full_detail());
 }
 
-/* what the game says in the log (game_notes.h): two texts, the first twice. output_checks.py looks for them */
+/* The test sends two texts, the first twice. output_checks.py expects one log line for each. */
 static void test_game_notes()
 {
 	static char const first[] = "a first note of the test's";

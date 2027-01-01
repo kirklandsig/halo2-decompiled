@@ -18,8 +18,8 @@ MACHINE_TAG_SIZE = 4        # bytes in the identifier, also at the start of each
 
 # In the platform's frame, DECK gives opposite corners of the upper landing area.
 # DECK_DOWN follows the central slope to volume 85 on the lower floor. LOWER_FLOOR gives its corner and extent.
-# ACROSS is the horizontal distance to the landing area within which at_rim takes over and free_rim lets the unit jump
-# from where it stands.
+# ACROSS is the horizontal reach used by at_rim and free_rim. Even beyond it, at_rim can take over
+# within 1.6 of the chosen rim point.
 DECK = ((-4.6, -2.2, 3.2), (6.0, 2.2, 3.2))
 DECK_DOWN = [(4.0, 0.0, 2.96), (2.0, 0.0, 2.96), (-0.6, 0.0, 2.96), (-1.2, 0.0, 2.88), (-2.6, 0.0, 2.04),
              (-4.0, 0.0, 1.2)]
@@ -33,8 +33,8 @@ REFUGE_FROM = 2.4           # count threats on either side from this height when
 HOLD_FRONT_ABOVE = 2.2      # at or below this height the unit can continue down during the quiet wait
 # BESIDE_LEDGE lists the places the unit may jump from as offsets in x from LEDGE, negative to the west, in the order in
 # which it tries them. They leave out what stands along the rim west of LEDGE: a crate 0.9 from it, a mounted gun 2.0 and
-# another crate 3.1. A friend blocks the jump if it is within BLOCKER_RADIUS of the start and within MAX_PATH_OFFSET of the
-# line to the platform, unless it stands 0.3 or more behind the start.
+# another crate 3.1. A friend within 6 of the unit blocks the jump if it is within BLOCKER_RADIUS of the start and
+# within MAX_PATH_OFFSET of the line to the platform, unless it stands 0.3 or more behind the start.
 BESIDE_LEDGE, BLOCKER_RADIUS, MAX_PATH_OFFSET = (0.0, -0.5, -3.9), 1.5, 0.45
 RIM_REACH = 0.35            # so far back from the ledge's rim the unit still stands at it
 WEST_OF_LEDGE = 0.35        # a unit at the rim farther west than this may jump from where it stands
@@ -46,8 +46,8 @@ PLATFORM_STILL_TICKS = 120  # wait for the platform to stop before crossing
 DECK_FRONT = [(0.8, 1.6, 2.96), (3.4, 1.5, 2.96), (3.7, 0.6, 2.96), (4.0, 0.0, 2.96)]
 QUIET = 900
 # those on the lower floor stand with their eyes elsewhere, so they are called up: from the slope's head a grenade or
-# two down to its foot, or a shot, and back to the front. So many quiet ticks before each call, and so many calls that
-# nobody came after before the unit goes down
+# two down to its foot, or a shot, and back to the front. So many quiet ticks before each call, and so many completed
+# calls before the unit goes down
 SLOPE_HEAD = [(4.0, 0.0, 2.96), (2.0, 0.0, 2.96), (0.4, 0.0, 2.96), (-0.5, 0.0, 2.96)]
 SLOPE_FOOT, CALL_QUIET, CALLS = (-4.3, 0.0, 1.2), 300, 3
 # Ticks between attempts, from arrival to the deadline, and from the last attempt to the return to the front.
@@ -66,7 +66,8 @@ class Platform:
     # ---- the platform itself
 
     def platform(self, tick, reads, pos):
-        """Tracks the platform's position, its body's frame and how long it has stood still in s["platform"].
+        """Track the platform's position and body axes in s["platform"]. "still" is the tick it stopped.
+        Movement of less than 0.3 between readings counts as still.
         "place" is the object's position and "body" its first node's Axes in world space.
         Volumes 84, 85, 86 and 116 use the body's frame (src/scripts/trigger_volumes.cpp)."""
         s, p = self.s, self.s.get("platform")
@@ -211,8 +212,8 @@ class Platform:
             s["crossings"] = s.get("crossings", 0) + 1
             self.log("%.1f s t%d: across to the platform, %.1f away and %.1f below, from %s (%d)" % (
                 seconds, tick, far, pos[2] - to[2], self.where(pos), s["crossings"]))
-            self.push(pos, fw, to, int(far / SPEED) + 6, tick, "across", jump=far > 1.5)
-            s["pending"]["jump"] = far > 1.5            # (allowed to end before a fight, as every jump that has begun)
+            if self.push(pos, fw, to, int(far / SPEED) + 6, tick, "across", jump=far > 1.5):
+                s["pending"]["jump"] = far > 1.5            # (allowed to end before a fight, as every jump that has begun)
         return True
 
     def behind_crates(self, pos):
@@ -256,8 +257,9 @@ class Platform:
                   "rim", pace=0.5)
 
     def fights_from_rim(self, seconds, tick, pos, fw, to):
-        """Hold the rim for up to 4 * QUIET ticks while enemies remain above. With one left and the shield
-        nearly full, cross after 200 ticks. Once the deck clears, allow 150 ticks after the last sighting, fight or hit.
+        """Hold the rim for up to 4 * QUIET ticks while enemies remain above. A gap over 300 ticks resets the wait.
+        With one left and the shield nearly full, cross after 200 ticks. If any were seen during this stand,
+        allow 150 ticks after the last sighting, fight or hit once the deck clears.
         Return True while holding the rim. The jump check counts every enemy in a narrower area than crew,
         including those with zero strength and those exactly at the upper height limit."""
         s, up = self.s, []
@@ -386,14 +388,15 @@ class Platform:
                 seconds, tick, self.where(pos), len(self.crew(0.4, LOWER_CREW_BELOW)), s.get("grenades")))
         held = sum(s.get("grenades") or (0, 0))
         most = 1 if not held or s.get("last_call_at") else 2
-        if tick - call["at"] >= CALL_INTERVAL and call["call_tries"] < most and tick - call["tick"] < CALL_DEADLINE:
+        more = call["call_tries"] < most and tick - call["tick"] < CALL_DEADLINE
+        if more and tick - call["at"] >= CALL_INTERVAL:
             if self.look_to(self.platform_to_world(SLOPE_FOOT), pos, fw, tick):
                 return
             call["call_tries"] += 1
             call["at"] = tick
             self.send(["+0 stick left 0 0", "+0 press %s 4t" % ("left-trigger" if held else "right-trigger")])
             self.log("t%d %s down the slope from %s" % (tick, "a grenade" if held else "a shot", self.where(pos)))
-        elif tick - call["at"] >= RETURN_DELAY:
+        elif not more and tick - call["at"] >= RETURN_DELAY:
             self.end_call(tick)
             s["calls"] = s.get("calls", 0) + 1
             self.reset_walk()

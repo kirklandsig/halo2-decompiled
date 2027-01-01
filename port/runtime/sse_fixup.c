@@ -15,17 +15,15 @@
    Why. The console's compiler happens to put some of the game's stack
    buffers on a 16-byte boundary, and the game's code then reads the
    objects it builds in them with SSE moves that need one (movaps and its
-   kind). The port's compiler owes a char array no alignment (on the 32-bit
-   x86 targets a local array of any size is aligned to 1; only the 64-bit
-   targets' ABI gives a large one 16), so there such a move faults: a
+   kind). On 32-bit x86 a plain char array needs only byte alignment.
+   If it lands between 16-byte boundaries, such a move can cause a
    general protection fault, for which the processor gives no address.
    The game build gives the leaf's char buffer[0x100] in
    physlib_tree_walk_ray_cells a 16-byte boundary of its own. The
-   port's compile command (-fmax-type-align=4, port/probe.py) has a vector
-   read through a pointer with an instruction that takes any address. What
-   that leaves is a type declared with a boundary of its own that lies in
-   such a buffer, and the moves the game wrote in assembly blocks: the
-   runtime answers those, for every place and for every run.
+   port's compile command (-fmax-type-align=4, port/probe.py) limits the
+   alignment assumed for reads through pointers. Explicitly aligned
+   types and assembly blocks can still need a fix-up. The handler tries
+   the instructions it knows when the fix-up is enabled.
 
    What. When the faulting instruction is one of those below and its memory
    operand is not on a 16-byte boundary, the fault handler does it itself on
@@ -38,10 +36,8 @@
    - the packed instructions of SSE and SSE2 that compute on 16 bytes of
      memory (PORT_SSE_PACKED, and the shuffles and compares): sums,
      products, compares, the bits of floats, doubles and whole numbers.
-     Unoptimized, the compiler reads memory into a register with a move
-     before it computes. Optimized, as players have the game, it lets the
-     packed instruction read the memory: 32 times through a pointer or an
-     index, all but one of them in the physics.
+     The compiler can load memory with a separate move or, when
+     optimizing, let the packed instruction read it directly.
 
    The handler accepts 32-bit addresses formed from any combination of
    a base, a scaled index and a displacement. It rejects segment overrides.
@@ -63,10 +59,10 @@
    write succeeds. If the handler cannot complete the instruction, it
    passes the fault on as described below.
 
-   What happens to a fault the fix-up cannot handle. On Linux a crash is
-   first reported in words (fault_report_linux.h). A signal another program
-   sent is no crash and goes on without a word. Then the handler calls the
-   previous one directly. This can be the crash
+   What happens to a fault the fix-up cannot handle. On Linux the runtime
+   reports crashes in words (fault_report_linux.h), with a limit of four
+   stack overflow reports. It skips its own report for a signal another
+   process sent. It calls any previous handler directly. This can be the crash
    report in port/link.py's run image or a test host's own handler.
    If the previous action is the default or ignores the signal, the
    fix-up sets the default action. A faulting instruction runs again
@@ -134,7 +130,7 @@
 #include "sse_instructions.h"
 
 #define PORT_SSE_PLACES 64       /* the places kept and reported */
-#define PORT_FAULT_CALLERS 8     /* callers a report names at most */
+#define PORT_FAULT_CALLERS 8     /* return addresses in the callers list at most */
 
 /* ---- the host's checked memory ---- */
 
@@ -415,8 +411,9 @@ static void port_sse_say_count(unsigned long total)
 	port_fault_write(&line);
 }
 
-/* Count an instruction that was done. Report its place when it is new, with the
-   callers from frame on, and the count at 1,000 and each power of ten after. */
+/* Count an instruction that was done. Report a new place if the list has
+   room, with the callers from frame on. Report the count at 1,000 and
+   each power of ten after. */
 static void port_sse_made(uint32_t at, const struct port_sse_instruction *instruction, uint32_t frame)
 {
 	const unsigned long total = __sync_add_and_fetch(&port_sse_moves_made, 1);
@@ -436,7 +433,6 @@ unsigned long PORT_HOST_CALL port_sse_fixup_count(unsigned long *places)
 	return __atomic_load_n(&port_sse_moves_made, __ATOMIC_RELAXED);
 }
 
-/* the switch: on unless HALO2_PORT_SSE_FIXUP is "0" */
 static int port_sse_wanted(void)
 {
 	return !port_setting_off("HALO2_PORT_SSE_FIXUP");
@@ -491,11 +487,10 @@ typedef char port_sse_extended_check[offsetof(struct port_sse_context, extended)
 
 static void *port_sse_handle;
 
-/* whether the fault is the reading of the instruction itself: a call to
-   address 0, or to any place that holds no code. The system calls that kind 8
-   where memory has its no-run mark on; without it, the address tells. Nothing
-   may be read there: this handler would fault in its turn, and the crash's
-   report would name it and not the call */
+/* Avoid decoding a possible instruction fetch fault. Treat an execute
+   violation or a fault anywhere in the next PORT_SSE_LONGEST bytes
+   starting at the instruction pointer as a fetch. Reading missing code
+   here could make the crash report name the handler instead. */
 static int port_sse_no_code(const struct port_sse_record *record, uint32_t at)
 {
 	return record->code == PORT_SSE_ACCESS_VIOLATION && record->parameters >= 2 &&
@@ -620,7 +615,7 @@ static void port_sse_pass_on(struct sigaction next, int signal_number, siginfo_t
 static void port_sse_handler(int signal_number, siginfo_t *information, void *context)
 {
 	const int error = errno; /* the interrupted code's */
-	const int sent = information && information->si_code <= 0; /* by a program, this one or another, and by no fault */
+	const int sent = information && information->si_code <= 0; /* includes user signals and timer events */
 	const int bad_page = signal_number == SIGSEGV && information &&
 		(information->si_code == SEGV_MAPERR || information->si_code == SEGV_ACCERR);
 	int which = 0;

@@ -145,7 +145,7 @@ def beside_a_sample():
 
 @check
 def beside_tells_what_was_left_out():
-    """A line that the runtime could not read is told in the driver's log, with its number and why."""
+    """The driver logs the first five rejected lines and every hundredth, with the line number and reason."""
     r = BesideRun("beside-left-out")
     why = "line 7: a stick's position is two numbers from -1 to 1"
     r.errors = ["port runtime: gamepad script: /a/followed.txt, %s; left out\n" % why]

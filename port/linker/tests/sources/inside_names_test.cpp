@@ -15,8 +15,8 @@
      a variable of this file alone. The link must refuse to join each.
    - PORT_TEST_TABLE asks for 16-byte alignment of g_600304, which lies 4 bytes into its
      record. The link must refuse it, unless its list of known names joins it and no
-     instruction needs the alignment. PORT_TEST_TABLE_WHOLE and PORT_TEST_TABLE_THROUGH
-     add such an instruction, on the table itself and through a pointer.
+     instruction may need the alignment. PORT_TEST_TABLE_WHOLE writes to the table.
+     PORT_TEST_TABLE_THROUGH writes through a pointer that might point to it.
    - PORT_TEST_SMALL_TABLE asks for the same alignment of a table of 12 bytes. The link
      must accept that. */
 long g_600c0c;
@@ -86,6 +86,6 @@ long port_test_inside_read(long which)
 	}
 	return 0;
 }
-/* Write through the names. INSIDE_MAIN then prints the records' sum, which must have the 20, 30
-   and 60, and g_600400[8], which must not have the 9: g_600408 stays apart from that record. */
+/* Write through the names. In the joined build the sum INSIDE_MAIN prints must include
+   20, 30 and 60. In both builds g_600400[8] must stay 0 since g_600408 stays apart. */
 void port_test_inside_set() { g_600204 = 20; g_600308 = 30; g_600904 = 60; g_600408 = 9; g_600520[0] = 9; }

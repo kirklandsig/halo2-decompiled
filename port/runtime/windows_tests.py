@@ -5,8 +5,8 @@ and runs the selected families, host layer tests and startup tests.
 
 Every program is linked with lld-link, the port's own Windows start (windows/start.c and the part for one of Windows's
 two C libraries) and import libraries made from the DLLs' lists of names. In those the system calls carry the size of
-their arguments, as a Windows SDK's have them, so the system offers each of the game's own calls (_Sleep@4) under the
-runtime's very name. The port's objects stand before the import libraries on the link line, and
+their arguments, as a Windows SDK's have them, so where Windows also exports one of the game's calls (_Sleep@4),
+the import uses the runtime's very name. The port's objects precede the import libraries on the link line, and
 
 - the link map has to show each of those names in the port's own object, and none imported (link_namesakes);
 - a host object that imports one of them has to stop the link ("duplicate symbol"), so that no wrong one passes unseen
@@ -105,8 +105,8 @@ def pads(shows, mode, **more):
 # {a test: [(what the run shows, its settings)]}. SCRIPT and LINES stand for files made in the run's folder, LETTERS for a
 # folder with LETTERS in its name. The tables from output_checks.py and map_pack_checks.py also have ROOT for the run's
 # folder, SMALL for a folder on a small disk and LONG for one with a very long path (output_checks.run_settings).
-# Apart from the saves and settings file tests, a test that is not here runs once,
-# with HALO2_PORT_GAMEPADS=0, so it sees none of the PC's own gamepads.
+# After the two folder refusal checks, a test outside this table runs once with HALO2_PORT_GAMEPADS=0,
+# so it sees none of the PC's own gamepads. The saves and settings file tests have their own runs.
 RUNS = {
     "gamepad_first_test.cpp": output_checks.FIRST_RUNS,
     "drives_test.cpp": output_checks.DRIVES_RUNS,
@@ -165,7 +165,7 @@ RUNS = {
         pads("a second Ctrl+C's motor stop", "interrupt-twice"),
         pads("the console's closing's motor stop", "close"),
     ],
-    # (the host's locale is Wine's language)
+    # Ask Wine for German. The test checks the language Windows actually reports.
     "console_test.cpp": [
         (None, {}),
         ("on a German Windows", {"HALO2_PORT_TEST_MODE": "german", "LC_ALL": "de_DE.UTF-8"}),
@@ -281,7 +281,7 @@ def import_library(llvm, dlls, name, sizes, out, log):
 
 
 def call_sizes(objects, defined, prefix, *, require_letter=True):
-    """Return each system call's name and argument size in bytes.
+    """Return each matching symbol's name and argument size in bytes.
     Read symbols the objects define if defined is true, or symbols they need
     otherwise. Match names that start with prefix and end in @ followed by
     the argument size. Leave both parts out of the returned names.
@@ -438,7 +438,7 @@ def check_names(build, part):
     later = sorted(set(build.imported) & set(LATER_CALLS))
     part.say("windows: calls among them that an older Windows (Vista, 7) lacks: %s" % (", ".join(later) or "none"), bool(later))
     # (the start-up uses _access for make-report.cmd beside the program and _access and _unlink for the thread report
-    # request file. Its test links it without the host layer)
+    # request file. The standalone startup test links without the host layer. The launcher test includes it)
     plain = sorted("%s in %s" % (name[1:], obj.name) for obj in build.runtime
                    for name in set(tools.symbols(str(obj), False)) & {"_" + name for name in PLAIN_FILE_CALLS})
     part.say("windows: the C library's plain file calls the runtime's files make: %s" % (", ".join(plain) or "none"), bool(plain))
@@ -613,7 +613,7 @@ class FamilyTest:
     def environment(self, extra, root, small, letters):
         env = dict(self.build.env, HALO2_PORT_ROOT="Z:" + str(root))
         if extra:
-            env.pop("HALO2_PORT_GAMEPADS")   # a run with settings of its own has them all
+            env.pop("HALO2_PORT_GAMEPADS")   # Drop the default even if the run leaves gamepads unset.
             env.update(output_checks.run_settings(extra, root, small, "Z:"), HALO2_PORT_ROOT="Z:" + str(root))
         if extra.get("HALO2_PORT_GAMEPAD_SCRIPT") == "SCRIPT":
             (root / "script.txt").write_text(PAD_SCRIPT)
@@ -638,8 +638,8 @@ class FamilyTest:
                           ["/LARGEADDRESSAWARE:NO"] * (mode in LOW_MODES) + STRICT_LINK, log=log)
 
     def start(self, program, mode, env, out_path, log):
-        """Runs the program under Wine to its end. Returns (the output, the standard error, the status, what went wrong
-        with the keys)."""
+        """Runs the program under Wine. Returns (the output, the standard error, the status or "timeout",
+        what went wrong with the keys)."""
         command = [self.build.wine, str(program)] + output_checks.TEST_WORDS.get(self.test, [])
         before = tools.no_randomization if self.test in tools.FIXED_LAYOUT else None
         problems = []
@@ -733,7 +733,7 @@ class HostLayerTest:
         desktop, and a batch file writes the output."""
         part, build, out_path = tools.Part(), self.build, self.build.out / "host_layer_message.out"
         batch = build.out / "host_layer_message.bat"
-        # (the program's folder has letters that a batch file cannot hold)
+        # Pass the Cyrillic path through the environment to avoid relying on the batch file's code page.
         batch.write_bytes(('@echo off\r\n"%%PORT_TEST_PROGRAM%%" > "%s" 2>&1 < nul\r\n' % tools.windows_path(out_path)).encode())
         code = tools.run_under_wine(
             [build.wine, "explorer", "/desktop=port-runtime-%d,800x600,null" % os.getpid(), "cmd", "/c", tools.windows_path(batch)],
@@ -800,8 +800,8 @@ def run_all(args, lists):
 
 
 def build_pc_check(whole, windows_dlls):
-    """Builds check-pc.exe (pc_check.py), which has the network's Windows part and the runtime in it: a change to either
-    that it does not follow would otherwise show only when a player's folder is made. pc_check_test.py runs it."""
+    """Builds check-pc.exe (pc_check.py) with the network's Windows part and the runtime.
+    pc_check_test.py builds and runs its own copy."""
     folder = pc_check.OUT / "suite"
     try:
         pc_check.Builder("msvcrt", folder, windows_dlls).program()

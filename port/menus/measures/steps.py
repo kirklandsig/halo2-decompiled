@@ -79,8 +79,8 @@ def game_over(probe):
     def over():
         got = read_game(probe.mem, probe.at)
         return got is None or got["finish"]
-    yield probe.until_seconds(over, 90)    # A machine that is gone is missed after 22 seconds.
-    # (its last pictures, with a dialog over them; no longer, for the dialog goes by itself when the results load)
+    yield probe.until_seconds(over, 90)    # The game can take about 22 seconds to notice a missing machine.
+    # Keep the wait short to catch the dialog before the results load.
     yield lambda at=probe.now: probe.now > at + 1
     probe.said([("the game", "over", "over" if over() else "it goes on", over())])
 
@@ -99,7 +99,7 @@ def game_near(probe, seconds):
 # what a step waits for or reads in a game, by the word after {game
 LOOKS = {"ends": game_ends, "places": game_places, "round": game_round, "holds": game_holds, "near": game_near}
 # what the step's player does in it, with a whole number of its own
-# For spites, the runner picks the first player who is not a juggernaut.
+# For spites, the runner picks the first local player who is not a juggernaut.
 DEEDS = {"dies": end_own_lives, "kills": lambda probe, lives: FightForLives(probe, lives).run(),
          "spares": lambda probe, seconds: FightWithoutHarm(probe, seconds).run(),
          "hits": lambda probe, hits_wanted: FightForHits(probe, hits_wanted).run(),

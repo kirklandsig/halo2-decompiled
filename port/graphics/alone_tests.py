@@ -63,6 +63,7 @@ def run_alone_test(test):
     whole = status == 0 and result["done"] and bool(checks)
     lines = ["%s, built alone: %d checks pass, %d fail%s" % (
         test, len(checks) - len(failed), len(failed), "" if whole or failed else "; stopped early (exit %s)" % status)]
+    lines.extend(f"  {test}: {line}" for line in output.splitlines() if line.startswith("SKIP "))
     return whole and not failed, lines + ["  FAIL %s" % what for what in failed], log
 
 

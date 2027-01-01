@@ -136,8 +136,8 @@ static uint32_t followed_buffers(uint32_t n, VkSubmitInfo const *s)
 	return count < SUBMISSION_BUFFERS ? count : SUBMISSION_BUFFERS;
 }
 
-/* Checks that a submission's fence and command buffers still exist, recording has ended and the frame's buffer comes
-   last. Returns 1 if the driver must not get it. */
+/* Checks the fence and up to two buffers of the first submission. Checks that recording has ended and that
+   the frame's buffer comes last. Returns 1 if the driver must not get it. */
 static int submission_refused(uint32_t n, VkSubmitInfo const *s, VkFence fence)
 {
 	uint32_t const buffers = followed_buffers(n, s);
@@ -237,7 +237,6 @@ EXPORT VkResult vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFe
 		return REFUSED;
 	}
 	submission_out(n, s, fence);
-	/* (one that hangs is never given to the host's own) */
 	if (!device_hangs && option_lazy)
 		submission_hold_back(q, n, s, fence);
 	else if (!device_hangs)
@@ -358,7 +357,7 @@ EXPORT VkResult vkWaitForFences(VkDevice d, uint32_t n, const VkFence *f, VkBool
 	pthread_mutex_lock(&watch_lock);
 	submissions_let_go();
 	pthread_mutex_unlock(&watch_lock);
-	/* With WATCH_HANG set, wait until the host's driver is done, however often its wait times out.
+	/* With WATCH_HANG set, retry the host driver's wait as long as it returns VK_TIMEOUT.
 	   Such a run can give the backend a short limit on its waits (HALO2_PORT_VULKAN_WAIT). A driver that draws
 	   on the processor can take longer for a frame on a busy PC, and only the simulated hang may use the limit up. */
 	do

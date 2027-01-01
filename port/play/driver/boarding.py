@@ -8,7 +8,7 @@ from driver.levels import level4, level5, level6, level7
 from driver.look import LET_GO
 from driver.walk import push_ticks
 
-# a vehicle this far off is gone to, and one that the unit was just thrown from is still its own
+# normal search radius, and the radius within which a vehicle driven before counts as the unit's own
 NEAR, OWN_NEAR = 16.0, 3.0
 FETCHED_NEAR = 2.2          # horizontal search radius for boarding while walking back for a vehicle
 MAX_BOARD_DISTANCE = 30.0
@@ -21,8 +21,8 @@ PRESS_WAIT_TICKS = 45       # give the game time to act on a press before trying
 ACTION = "+0 press x-button 35t"            # the action button, held as long as getting in or out asks
 WALKS, TRIES = 25, 6        # pushes toward one, and presses beside it, at most
 SEAT_PITCH = -15.0          # look down toward the seat, in degrees
-# the seat is within reach from so near; pushes made there that did not bring the unit to its place, after which it
-# presses from where it is: something wedges it in
+# after this many pushes starting so near the seat, try the button from here even if the unit
+# has not reached the spot beside it
 IN_REACH, PUSHES = 1.25, 4
 ON_FOOT = ("board", "pending", "retreat", "take", "rush", "return", "hunted")                  # keys of s dropped in a seat
 # keys of s dropped as a ride ends: no way back leads past it
@@ -79,7 +79,7 @@ class Boarding:
     def unwanted(self, tick, reads, pos):
         """Try to leave an unwanted seat. Return True while the unit occupies one.
         The button that picks up a fallen enemy's weapon can put the unit in a gunner's seat instead.
-        Record the seat's location so the unit stops looking for weapons there."""
+        Record the vehicle's location so the unit stops looking for weapons there."""
         s, seat, u = self.s, self.s.get("seat"), self.s.get("unseat")
         if self.level == 7 and self.goal in level7.IN_FLIGHT + ("land7",) or s.get("later") and seat and \
                 seat["seat"] and self.later_boarding():
@@ -105,7 +105,7 @@ class Boarding:
         return True
 
     def to_drive(self, reads, pos, seat):
-        """Whether the driver's seat it sits in is one of a vehicle that the level has a road for."""
+        """Whether the level, progress and vehicle kind allow the unit to drive this vehicle."""
         return self.level > 3 and self.ride_allowed(pos) and any(
             v.handle == seat["handle"] and v.kind in self.rides() for v in self.vehicles(reads, True))
 
@@ -113,9 +113,9 @@ class Boarding:
 
     def ride_allowed(self, pos):
         """Return whether the level and the unit's progress allow a ride here.
-        The fourth level always allows one. The fifth allows one through goal 2073 while x is below RIDE_TO.
-        Levels six and seven require the goal board6. Once the unit visits volume 80 on level six,
-        it must wait for global 27 before boarding again."""
+        On the fourth level board checks progress separately. The fifth allows a ride through goal 2073
+        while x is below RIDE_TO. Levels six and seven require board6, a goal only the sixth has.
+        Once peeked() is true, the unit must wait for global 27 before boarding again."""
         if self.level in (6, 7):
             return self.goals[self.s.get("goal", 0)] == "board6" and \
                     (not self.peeked() or bool(self.s["globals"].get(27)))
@@ -124,8 +124,8 @@ class Boarding:
 
     def board(self, tick, reads, pos, fw):
         """Walk to an undriven vehicle and try the action button from each side in turn.
-        Prefer a nearby vehicle the unit has driven before and wait for it to stop rolling.
-        Otherwise choose the nearest eligible vehicle at rest.
+        Prefer vehicles driven before within OWN_NEAR. Wait if all of those are rolling.
+        Choose the nearest eligible vehicle below MOVES.
         Return True while the attempt takes this sample, including waits between moves and presses."""
         s = self.s
         if not self.o["ride"] or self.level == 3 or s.get("later") or not self.ride_allowed(pos):
@@ -179,8 +179,8 @@ class Boarding:
 
     def choose_vehicle(self, tick, reads, pos):
         """Choose a vehicle, release the controls, reset the walk and return the attempt stored in s["board"].
-        Prefer a nearby vehicle the unit has driven before. Otherwise choose the nearest one at rest.
-        Search every 30 ticks, or every six while all the nearby vehicles it has driven are rolling.
+        Prefer vehicles driven before within OWN_NEAR. Choose the nearest below MOVES.
+        Search after at least 30 ticks, or six while all such previous rides are rolling.
         Return None between searches, while waiting for one to stop or when none qualifies."""
         s = self.s
         if 0 <= tick - s.get("board_look", -1000) < VEHICLE_SEARCH_TICKS:
@@ -218,8 +218,8 @@ class Boarding:
         return s["board"]
 
     def friends_take(self, v):
-        """Whether to leave the vehicle for the unit's friends. On the sixth level the middle vehicle is theirs
-        until the unit first reaches the volume that starts the waits."""
+        """Whether to leave the vehicle for the unit's friends. On the sixth level, leave vehicles near the
+        middle line for them until peeked() marks the estimated start of the waits."""
         return self.level == 6 and abs(v.place[1]) <= level6.FRIENDS_LINE and not self.peeked()
 
     def is_own(self, v, pos):
@@ -241,12 +241,12 @@ class Boarding:
 
     def to_seat(self, tick, pos, fw, b, v):
         """Take the next step toward the seat, turn to face it or press the action button.
-        Try the sides the game allows, starting with the nearest.
+        Order the sides from nearest to farthest. A flip attempt also advances the choice of side.
         If the vehicle lies on its side, approach its center from the unit's current direction.
         The same button turns it upright."""
         over = v.up <= 0.5
         if b["turned"] and v.speed >= MOVES:
-            return                          # (it is on its way back up)
+            return                          # (wait for it to settle after a flip attempt)
         seat, spot = self.beside_seat(pos, b, v, over)
         d = flat(pos, spot)
         if d > 1.5:
@@ -305,8 +305,8 @@ class Boarding:
 
     def fetch(self, tick, reads, pos):
         """Start a walk back along the road to an undriven vehicle. Return True when the walk begins.
-        The unit must be on foot on the fourth level's road with its shield up and no recent hit.
-        Go back at most RIDE_BACK along the road. Prefer a vehicle the unit has driven before.
+        The unit must be on foot near the fourth level's road and pass calm().
+        Allow at most RIDE_BACK between road points. Prefer a vehicle the unit has driven before.
         Wait more than AGAIN ticks before fetching the same vehicle again."""
         s = self.s
         if not self.o["ride"] or self.level != 4 or s["goal"] < level4.GOALS.index(level4.RIDE_FROM) or \

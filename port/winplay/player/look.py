@@ -19,7 +19,7 @@ def our_spec(place):
 
 
 # LOOK_VIEW gives the player's yaw and pitch in radians. The camera can lag behind and look higher.
-# LOOK_HELD gives the time each stick axis has spent past its threshold.
+# LOOK_HELD gives the time each stick axis has spent at or beyond its threshold.
 LOOK_VIEW, LOOK_HELD = our_spec(game_look.VIEW), our_spec(game_look.HELD)
 # At full deflection, each read after FAST_FIRST counts as FAST_LATE reads at the initial speed.
 FAST_FIRST, FAST_LATE = 5, 2.1

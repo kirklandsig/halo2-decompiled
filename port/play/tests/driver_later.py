@@ -1,7 +1,7 @@
 """Check the goals and driver behavior for levels 8 through 15.
 
 Start with later_goals, later_waits and later_lists_by_level to see how a level describes its goals.
-The remaining checks cover planning around other players, entering volumes and completing waits.
+The remaining checks cover planning around actors, entering volumes and completing waits.
 """
 import math
 import struct
@@ -29,7 +29,7 @@ def begun(count, goal, pos=ORIGIN, tick=100):
     """Return a driver at the given goal, the command batches it sends and its log.
     count picks the level by its number of trigger volumes, the key of later.LEVELS: 121 is the eighth level, 112 the
     ninth, 107 the tenth, 79 the eleventh and 74 the fourteenth.
-    Keep each batch together so the checkpoint test can check its last commands."""
+    Keep each batch together so control_that_never_answers can check its last commands."""
     drive, sent, logs = load_drive(), [], []
     d = drive.Driver(sent.append, lambda: "", logs.append)
     d.later_begin(1.0, tick, count, pos, goal)
@@ -188,7 +188,7 @@ def people_in_the_plan():
 @check
 def one_left_alone_is_gone_up_to():
     """Check how the driver hunts the last enemy when a script waits for its defeat.
-    If bursts do no damage, the driver approaches the skipped enemy and resumes fighting at close range.
+    If the driver has skipped an enemy, it approaches until the fight can target that enemy again.
     For a nearby enemy it has not skipped, the driver first turns to face it."""
     for far, alone, walks, again in ((4.0, True, True, False), (2.0, True, True, True), (4.0, False, False, False),
                                      (9.0, False, True, False)):
@@ -204,8 +204,8 @@ def one_left_alone_is_gone_up_to():
 @check
 def first_waits_at_a_hole():
     """Check that the first player waits up to 300 ticks at a hole for the second player in a shared campaign.
-    The first player goes in immediately when playing alone or when the second player is already near
-    the edge, more than 1.5 units below the first player or without a unit."""
+    The first player goes in immediately when alone or when the only other player is within 3 units,
+    at least 25 units away, more than 1.5 units below the first player or without a unit."""
     for way, own, most in (("shared", (6.0, 0.0, 0.0), 300), ("shared", (1.0, 0.0, 0.0), 0),
                            ("shared", (1.0, 0.0, -4.0), 0), ("shared", None, 0), ("new", (6.0, 0.0, 0.0), 0)):
         drive = load_drive()
@@ -221,7 +221,7 @@ def first_waits_at_a_hole():
 @check
 def volumes_that_count_at_once():
     """Outside a scene, volumes marked "at once" and the volume just before the level's end count on entry.
-    Other volumes count after so many ticks inside."""
+    Other volumes count after so many ticks inside. An unread volume counts immediately."""
     for goal, ticks in ((8017, 0), (8015, 0), (8014, later_play.INSIDE)):
         d, _, _ = begun(79, goal)
         reads, tick = box_reads({goal % 1000: ((-1.0, -1.0, -1.0), (2.0, 2.0, 2.0))}), 200
@@ -248,7 +248,7 @@ def volume_that_the_unit_stands_too_high_in():
 
 @check
 def volume_whose_scene_was_missed():
-    """Check that the driver counts a scene volume when the scene moves the unit far away between samples.
+    """Check that the driver infers a missed scene from a sudden move away from an "at once" volume.
     The driver rejects that explanation if the tick goes backward, the unit moves only a short distance
     or the goal is an ordinary volume."""
     for goal, back, away, counts in ((8017, 0, 28.0, True), (8017, 900, 28.0, False), (8017, 0, 3.0, False),
@@ -297,8 +297,8 @@ def keep_to_a_place():
 
 @check
 def cover_behind_a_pillar():
-    """On a later level a unit with a low shield goes behind the nearest pillar on its own side of the enemy. From behind
-    another pillar, which would stand in its way, and where an enemy is near the place, it takes none."""
+    """Check the nearest cover behind a pillar. The unit must be in the route's starting area, and the
+    waypoints and cover must keep clear of nearby enemies."""
     d, _, _ = begun(143, 9075, (393.0, -172.0, -8.8))
     d.s["team"] = 1
     for at, foe, x in ((393.0, 400.0, 387.3), (384.0, 388.0, 379.7), (377.5, 381.0, 372.3), (373.0, 371.5, None)):
@@ -405,7 +405,7 @@ def control_that_never_answers():
 @check
 def stand_on_the_great_car():
     """On the great car, which carries the unit over a gap in the eleventh level, the unit steps back toward the car's
-    middle line when it has been pushed off that, no oftener than every 14 ticks."""
+    middle line when more than 0.5 off it, no oftener than every 14 ticks."""
     d, _, _ = begun(79, "car11")
     steps = []
     d.push = lambda pos, fw, to, ticks, *_, **k: steps.append((pos, to, ticks))
@@ -418,8 +418,8 @@ def stand_on_the_great_car():
 
 @check
 def fights_on_the_great_car():
-    """In a fight on the great car no step is made but one straight back to its middle line, whichever side the enemy
-    that pushes is on: none over the car's end, nor any while the unit stands in the middle."""
+    """In a fight on the great car, step back toward its middle line whichever side the enemy is on.
+    Of the directions tried, only the one straight back counts, and none while the unit stands in the middle."""
     d, _, _ = begun(79, "car11")
     ways = (0.0, 45.0, 90.0, 180.0, 225.0, 270.0)
     for y, back in ((-39.3, None), (-38.7, 270.0), (-39.9, 90.0)):

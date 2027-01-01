@@ -23,7 +23,7 @@ USE_HOLD_READS = 6  # Consecutive reads needed to operate a switch or enter or l
 
 
 class HeldSwitchWorld(LevelWorld):
-    """Record the first time the player holds the action button on target for six consecutive reads."""
+    """Record the first time the player keeps a button pressed on target for six consecutive reads."""
     on_target_reads, used_at = 0, None
 
     def settle(self):
@@ -229,9 +229,9 @@ def cut_run(lines, kind=CutWorld, limit=260.0, **kw):
 
 @check
 def level_cut():
-    """A way file's "cut" and "blade" lines: two things hang there that only a blade takes anything from. The unit takes the
-    blade that lies at the line's place in place of its empty weapon, goes to each and strikes until it is gone, and only
-    then to the waits; not before a script global tells that it is time, and not at all without the lines."""
+    """A way file's "cut" and "blade" lines: two things hang there that only a blade takes anything from. On the way
+    to volume 9 the unit breaks off when a script global tells that it is time. It trades its empty weapon for the
+    blade, strikes each thing until it is gone and resumes the walk. Without the lines it leaves both alone."""
     w, lv = cut_run(CUT_LINES)
     s = lv.summary()["struck down"]
     assert [n["object"] for n in s] == [380, 379] and all(n["gone"] and n["strokes"] >= 3 for n in s) and w.first_blow > 40.0 and \
@@ -245,7 +245,7 @@ def level_cut():
 
 @check
 def level_cut_set_back():
-    """With no script waiting for anything a set back is seen all the same, and the way walked before it is not gone on with."""
+    """With no script waiting, the player still notices a set back and starts for the blade again."""
     class NoWaitWorld(CutWorld):
         def __init__(self, start, boxes, waits, **k):
             CutWorld.__init__(self, start, boxes, (), **k)
@@ -299,7 +299,7 @@ class FlyWorld(RuleWorld):
             self.car[2] = max(1.0, self.car[2])
             self.eye = [self.car[0], self.car[1], self.car[2] + EYE_ABOVE_CENTER]
         elif self.eye[0] > 8.0 and was[0] <= 8.0 and self.left_car is None:
-            self.eye[0] = 8.0           # (a cliff: nobody goes on from there on foot)
+            self.eye[0] = 8.0           # the cliff stops the unit on foot until it has left the vehicle
         if not self.inside_car and self.left_car is not None and self.eye[2] > 1.6:
             self.eye[2] = max(1.6, self.eye[2] - 3.0 * self.FRAME)
         self.held_for = self.held_for + 1 if self.pressed is not None else 0
@@ -531,9 +531,9 @@ def level_flight_onward():
 
 @check
 def level_vehicles():
-    """Each vehicle near the unit is kept once, as first read: its place, whether anybody sits in it (its children in the
-    object list), whether it is a wreck or closed to the player; one further off is not, until the unit is near; and the
-    report tells how many could be driven."""
+    """Keep up to VEHICLES_KEPT vehicles as first read near the unit: their places, how many biped children they have,
+    whether they are wrecks or closed to the player. The report counts empty vehicles that are neither wrecked,
+    closed nor carried."""
     WEAPON, DRIVER = 20, 21
 
     def raw(child=0xffff, wreck=False, closed=False):

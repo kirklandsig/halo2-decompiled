@@ -38,7 +38,7 @@
 #include "test_target.h"
 
 #define TEST_ROOM 0x20000u           /* a texture's, a chain of levels */
-#define TEST_WAITING 8               /* the draws between two waits */
+#define TEST_WAITING 8               /* maximum draws per batch */
 #define TEST_MEMORY (TEST_WAITING * 2 * TEST_ROOM)
 #include "test_video_memory.h"
 

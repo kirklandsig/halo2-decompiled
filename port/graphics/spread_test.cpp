@@ -53,7 +53,7 @@ static void use_pixel_program(DWORD one, DWORD two)
 	D3DDevice_SetPixelShaderProgram(&program);
 }
 
-static D3DTexture *colors[PORT_TEXTURE_STAGES];      /* one for each stage */
+static D3DTexture *colors[PORT_TEXTURE_STAGES];
 
 /* Creates the textures and fills every texel with a random color. The last texture has only the base level. */
 static void fill_textures(void)
@@ -112,7 +112,7 @@ static void random_draw(void)
 		/* a floor: near below, far above; or all of it as far away */
 		c.w = same_depth ? w : i < 2 ? w * between(3.0f, 5.0f) : w * between(0.9f, 1.1f);
 	}
-	/* each stage's texture squeezed across and down, half of them turned too */
+	/* Vary each stage's scale across and down. A random bit decides whether to turn it too. */
 	for (int set = 0; set < PORT_TEXTURE_STAGES; set++)
 	{
 		float const across = between(0.2f, 6.0f), down = between(0.2f, 6.0f);

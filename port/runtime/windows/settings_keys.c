@@ -51,7 +51,7 @@ enum port_key port_key_of(const struct window_message *message, char name[PORT_K
 		return PORT_KEY_ESCAPE;
 	if (message->message == ALT_KEY_DOWN && (message->lparam & WITH_ALT))
 		return PORT_KEY_ALT;
-	if (!scan) /* a keyboard on the screen, or a tool */
+	if (!scan) /* an on-screen keyboard or tool may omit the scan code */
 	{
 		/* Windows gives the scan code in the low byte. A prefix of 0xe0 marks an extended key. */
 		const unsigned full = MapVirtualKeyW((unsigned)message->wparam, SCAN_OF_KEY);
@@ -87,7 +87,21 @@ void port_key_words(const char *name, wide words[PORT_KEY_ROOM])
 			}
 	}
 	if (!MultiByteToWideChar(UTF_8, 0, name, -1, words, PORT_KEY_ROOM))
-		words[PORT_KEY_ROOM - 1] = 0; /* Terminate a label that was too long. */
+	{
+		/* Leave room for the terminator and keep only complete UTF-8 characters. */
+		char prefix[PORT_KEY_ROOM];
+		size_t length = strlen(name);
+		if (length >= sizeof(prefix))
+		{
+			length = sizeof(prefix) - 1;
+			while (length && (name[length] & 0xc0) == 0x80)
+				length--;
+		}
+		memcpy(prefix, name, length);
+		prefix[length] = 0; /* Terminate a label that was too long. */
+		if (!MultiByteToWideChar(UTF_8, 0, prefix, -1, words, PORT_KEY_ROOM))
+			words[0] = 0;
+	}
 }
 
 #endif

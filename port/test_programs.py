@@ -19,7 +19,7 @@ WRITER_RETRY_SECONDS = 0.002
 
 def ready_to_start(path):
     """Returns the program's path when nobody has it open to write to it any more"""
-    import fcntl    # Linux only; imported here so that Windows can import the module
+    import fcntl    # Linux leases, imported here so Windows can load the module
 
     end = time.monotonic() + WRITER_TIMEOUT_SECONDS
     with open(path, "rb") as program:

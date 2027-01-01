@@ -1,5 +1,5 @@
 /* Plays the start of the game in addresses on loan from a stand-in for the Java heap, whose collector drops the pages
-   of its free regions all the time, those on loan too, as Android's does. Run by port/android/test.py under the emulator with the Linux
+   of all free regions, including those on loan, in a loop. Run by port/android/test.py under the emulator with the Linux
    build of the game's library: LIBRARY ROOT DRIVE FRAME. test.py also defines PICTURE_FRAME when it compiles this file:
    the number, as a string, of the frame whose picture is written to the file FRAME. */
 #define _GNU_SOURCE
@@ -22,7 +22,7 @@
 /* The runtime's few objects lie in the first regions. */
 #define USED_BYTES (8ul << 20)
 #define OBJECT 0x12345678u
-/* The words of the paused game's memory that are not zero have to take more bytes than this, or its checksum says nothing. */
+/* Nonzero words must fill more than this many bytes so the test cannot pass on empty pages. */
 #define NONZERO_BYTES_TO_EXCEED 100000
 
 enum { MICROSECONDS_BETWEEN_COLLECTIONS = 10000, MICROSECONDS_BETWEEN_LOOKS = 50000 };
@@ -48,7 +48,7 @@ static void open_library(const char *path)
 }
 
 /* Maps the ranges of a reported phone, whose heap lies over the game's memory, and puts objects into the first regions.
-   Named files in memory stand in for all of them, since the emulator cannot name other memory.
+   Named files in memory stand in for the ranges that fit.
    With pages of 16 KB the emulator puts this program itself to the bottom in one start of about thirty. The phone's
    large objects are left out then. */
 static void map_phone(void)
@@ -95,7 +95,7 @@ static void *collector(void *unused)
 	return NULL;
 }
 
-/* Returns a checksum of the game's memory in the place as far as it can be read, in which the order of the words counts.
+/* Returns a checksum of readable mappings wholly inside the game's place. The order of the words counts.
    nonzero gets the bytes of the words that are not zero. The game has to be paused. */
 static unsigned long checksum_of_place(size_t *nonzero)
 {

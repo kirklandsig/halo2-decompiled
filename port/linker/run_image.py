@@ -72,7 +72,7 @@ def release_interrupt(held):
 def ends_with_link(env, first):
     """Return a Popen preexec_fn that requests TIME_SIGNAL when link.py dies, then calls first if supplied.
     Return first unchanged if prctl is unavailable or HALO2_PORT_WINDOW is nonempty and differs from "0".
-    Closing the terminal already signals a windowed game, and a second signal could interrupt its save."""
+    A terminal hang-up can start shutdown for a windowed game. A second signal could interrupt its save."""
     if env.get("HALO2_PORT_WINDOW", "0") not in ("", "0"):
         return first
     try:
@@ -127,7 +127,7 @@ def run_children(pid):
 
 
 class Run(object):
-    """Run a program in folder for up to seconds, or follow a program already started by early.
+    """Start a program in folder or follow one started by early. seconds limits the first wait.
 
     words supplies arguments and env adds environment variables. trace names the strace log of file opens.
     fields and sampler select counters and samples. stack_limit is in bytes. table identifies threads.
@@ -141,8 +141,8 @@ class Run(object):
     began, the time of the start by time.monotonic(), is then not set.
     If the time limit or Ctrl+C stops the run, status also stays None.
     threads and census describe the threads before the signal. ended records the subsequent status, seconds
-    after the signal and whether the program was killed. Its interrupted entry gives the time of Ctrl+C from the start.
-    Its again entry records whether Ctrl+C cut short the wait for exit."""
+    after the signal and whether the program was killed. On Ctrl+C, interrupted gives the time since the start.
+    If the grace period ends in a kill, again records whether Ctrl+C cut the wait short."""
 
     def __init__(self, program, folder, seconds, words=(), env=None, trace=None, fields=(), sampler=None,
                  stack_limit=None, table=None, notes=None, early=None):
@@ -196,7 +196,7 @@ class Run(object):
         self.streams = self.early.streams if self.early is not None else stream_readers(self.proc, self.began)
         module = self.sampler is not None and self.sampler.module
         if self.sampler is not None:
-            self.sampler.last = self.began          # the first sample one interval after the start
+            self.sampler.last = self.began          # The first sample is due one interval after the start.
         if module:
             self.sampler.streams = self.streams
             self.sampler.run_module("begin", self.proc.pid, 0.0)
@@ -268,9 +268,9 @@ class Run(object):
         self.ended.update(status=None, seconds=time.monotonic() - signaled, killed=True, again=again)
 
     def read_threads(self, pid):
-        """Record the threads before sending the signal. Retry up to SNAPSHOT_TRIES readings while the main
-        thread is running and its registers are unavailable. If any thread still lacks registers, stop the
-        process briefly to read it again, except under strace, which would intercept the stop."""
+        """Record the threads before sending the signal. Take up to SNAPSHOT_TRIES readings while the main
+        thread lacks registers. If any thread still lacks registers, try stopping the process briefly
+        to read it again, except under strace, which would intercept the stop."""
         for _ in range(SNAPSHOT_TRIES):
             threads = thread_snapshot(pid)
             if not any(is_main and call is None for _, is_main, call, *_ in threads):

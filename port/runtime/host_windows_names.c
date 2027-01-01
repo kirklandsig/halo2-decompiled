@@ -28,19 +28,19 @@ PORT_IMPORT int __stdcall IsDBCSLeadByte(unsigned char byte);
      in the process's code page. A folder with a letter that page lacks (a
      user's name in another alphabet) cannot be named at all. The start-up's
      manifest asks for UTF-8 (windows/start_image.h), so the bytes can
-     name every file; the calls here turn them into the system's own 16-bit
-     names by that page. A Windows before version 1903 of 10 keeps its own
+     represent letters from different alphabets. The calls here turn them
+     into 16-bit names. Windows before version 1903 of 10 keeps its own
      page. In the Japanese and the Chinese ones the second byte of a letter
      can have the backslash's number, so a path's bytes are read letter by
      letter (port_host_letter_size).
    - A path's length. The system's plain form of a path ends at 260 characters (248
      for a folder that is made); Wine has no such limit. The form with
-     "\\?\" in front takes 32,767. It is read as it is: whole from the
+     "\\?\" in front takes about 32,767. It is read as it is: whole from the
      drive, backslashes only, no "." or "..", so the path is put in order
      first.
    - Names. The plain form takes "con", "prn", "aux", "nul", "com1" to
-     "com9" and "lpt1" to "lpt9", with any ending, for a device, and drops a
-     dot or a space at a name's end. The longer form does neither.
+     "com9" and "lpt1" to "lpt9", even with an extension, for a device,
+     and drops a dot or a space at a name's end. The longer form does neither.
    - Sharing. The C library's open lets no one delete the file or put
      another in its place while it is open; the game does not know such a
      rule, and Linux has none. The open here allows both, and the delete
@@ -58,22 +58,22 @@ PORT_IMPORT int __stdcall IsDBCSLeadByte(unsigned char byte);
      that nothing has the name; a call that wants the name for a new file
      tries again.
    - Tables. The C library has room for 2,048 open files in all (8,192 in
-     the newer one) and 512 streams. An open that finds no room must leave
-     the disk as it was, as Linux's does, so a file is emptied only once it
-     has its place in the table, and one just made is taken away again.
+     the newer one) and 512 streams. To keep an open that finds no room
+     from emptying a file, the port waits to empty it until it has its
+     place in the table. The port tries to remove a file just made.
    - Other programs. A virus scanner, an indexer or a backup may hold a file
      for a moment after it was written, or have it mapped, and a delete, a
      rename, an open or a cut then fails though nothing is wrong. Those are
      tried up to four more times. Each retry loop asks Windows to wait
      a total of up to 71 ms. A rename and an attempt to put the old file
      back have separate retry loops.
-   - Status. The C library in the system folder reads a file's size from
-     its folder's entry, which Windows brings up to date only when the file
-     is closed: the size of a file being written comes back old. The size,
-     the kind and the time are asked of the file itself here.
+   - Status. For a path the size, kind and time come from
+     GetFileAttributesExW. To follow a marked entry, stat opens the
+     target and asks for its status. For an open descriptor, fstat uses
+     the C library's status and asks Windows for the last write time.
    - A file's length. The C library makes a file longer by writing zeros, all
-     of them; the system's own call sets the length at once (the game sets a
-     map copy's whole length before it copies). */
+     of them. Here the port can ask the system to set the length at once
+     or defer the extension of a map copy (map_copies.c). */
 
 /* Windows errors used only here. host_windows_files.h names the ones
    that file and folder operations also check directly. */
@@ -149,8 +149,8 @@ int port_host_io_failed(int flush)
 	   fault itself (an invalid handle, nothing written). errno then stays as
 	   it is. It also stays for a write to a file opened only for reading, or
 	   a read from one opened only for writing: the C library says EBADF there
-	   and the system says access denied. On a flush, access denied means that
-	   the disk refused the write. */
+	   and the system says access denied. On a flush, use the system's
+	   error even then. */
 	unsigned long error = *__doserrno();
 	if (error && !(error == PORT_DENIED && !flush && errno == EBADF))
 		errno = port_errno_from(error);

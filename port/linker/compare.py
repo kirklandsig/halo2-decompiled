@@ -1,5 +1,5 @@
-"""Compare the files that build, missing names, waits and endless loops with an earlier link
-selected by --compare TAG. Write the results to compare.txt."""
+"""Compare the game files that build and missing names with an earlier link selected by --compare TAG.
+Compare waits and endless loops when both lists are available. Write the results to compare.txt."""
 
 import csv
 import json

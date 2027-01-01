@@ -13,19 +13,18 @@
    signed or not by the stage's color sign, in the swizzled order or in rows,
    repeated or, in a quarter of the draws, with a border, whose color has no
    signed parts) and whose stages 1 to 3 are each of mode 6 or, stage 1 apart,
-   read nothing: random numbers on each stage, stages 2 and 3 fed by any stage
-   before them, each stage reading a texture of random colors, a quarter of
+   read nothing: random numbers on each stage, stages 2 and 3 fed by an active
+   earlier stage, each stage reading a texture of random colors, a quarter of
    them with an alpha of 0. In half the draws the test picks a stage from 1
    through 3. If that stage is active, it discards pixels where its texel has
    zero alpha, as the game does. The pixel gives one stage's texel as it is. In
-   a quarter of the draws that is the pair itself, and a half is added to its
-   color: the last step takes nothing below 0, so a part below 0 leaves the
-   half alone.
+   a quarter of the draws that is the pair itself, and 128 is added to each
+   color byte, up to 255. A negative component gives 128.
    What it must be is worked out here from the rule alone, in double, with this
    file's own reading of a texel: the stage's place, moved by the feeding
-   texel's two parts through the stage's four numbers. A pixel whose place is
-   within a hair of a texel's edge, on its own stage or one it is fed by, is
-   passed over and counted.
+   texel's two parts through the stage's four numbers. The test passes over
+   and counts pixels near a texel edge in the output stage, the alpha kill
+   stage or a stage that feeds either one.
 
    After the first wait the draws may go into the queue, and right after each
    one its stages' numbers are set to others: a draw must keep the numbers it
@@ -50,7 +49,7 @@
 
 #define TEST_TEXTURE_BYTES 65536u
 #define TEST_ROOM (4u * TEST_TEXTURE_BYTES)      /* a draw's four textures */
-#define TEST_WAITING 16              /* the draws between two waits */
+#define TEST_WAITING 16              /* maximum draws per batch */
 #define TEST_MEMORY (TEST_WAITING * TEST_ROOM)
 #include "test_video_memory.h"
 
@@ -70,7 +69,7 @@ int port_format_linear(DWORD format)
 #define TEST_WIDTH 96
 #define TEST_HEIGHT 64
 #define TEST_HALF 128u
-#define TEST_NEAR 0.002   /* of a texel: as near an edge as the pixel stage's single precision can stand from the double here */
+#define TEST_NEAR 0.002   /* edge tolerance in texels for point sampling */
 
 struct test_draw
 {
@@ -227,7 +226,7 @@ static void test_random_stage(struct test_pass *pass, unsigned stage, BYTE const
 	}
 }
 
-/* the program: one stage's texel as it is, or a half and the pair's */
+/* the program: one stage's texel as it is, or the pair plus 128 in RGB */
 static void test_program(struct port_pixel_state *pixel, struct test_pass const *pass)
 {
 	unsigned stage;
@@ -272,8 +271,8 @@ static void test_corners(struct port_triangle t[2], struct test_pass const *pass
 }
 
 /* Convert a color component to a byte. Treat negative values as zero,
-   multiply by 255 and add MORE. Round to the nearest integer and
-   limit the result to 255. */
+   multiply by 255 and add MORE. Return 255 above that limit. Otherwise
+   round to the nearest integer. */
 static DWORD test_byte(double number, unsigned more)
 {
 	double const byte = more + 255.0 * (number > 0.0 ? number : 0.0);
@@ -316,7 +315,7 @@ static int test_expected(struct test_pass const *pass, BYTE const *memory, int s
 	return sure[pass->given] && sure[pass->leaves_out];
 }
 
-static unsigned long long test_left_out;   /* the pixels no draw may write */
+static unsigned long long test_left_out;   /* checked pixels killed by alpha */
 
 static void test_one(struct test_draw *d)
 {

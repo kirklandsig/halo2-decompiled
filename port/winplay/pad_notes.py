@@ -2,8 +2,8 @@
 
 The game reads the pad once per main loop frame. It also reads it during loading.
 A press entirely between reads is lost.
-The title screen accepts the first press from the frame before the menu map loads.
-Look for the loading pause in the frame notes [(run second, frame number)]."""
+Estimate title readiness from the frame before a loading pause.
+Look for the pause in the frame notes [(run second, frame number)]."""
 
 import collections
 import os
@@ -79,8 +79,8 @@ def presses_of_steps(steps):
 
 
 def first_script_presses(pressed, then, script_lines):
-    """Keep only menu presses, excluding the second script and actions added while following the file.
-    A missing line count leaves the upper bound open. A count of zero leaves no menu presses."""
+    """Keep presses before the second script and within the original line count when known.
+    A missing line count leaves that limit open. A count of zero leaves no presses."""
     first = (then or {}).get("first_line")
     return [p for p in pressed if (first is None or p[2] < first) and (script_lines is None or p[2] <= script_lines)]
 
@@ -119,7 +119,7 @@ def frames_while_down(progress, down, up):
 
 
 def lost_reason(seen, title):
-    """Explain a missed press or return None. The game takes a press at the first frame while the button is down."""
+    """Explain a likely miss, treating the first frame note during the press as the time the game saw it."""
     if not seen:
         return "no frame was drawn while it was down"
     if seen[0] < title.ready:
@@ -128,13 +128,13 @@ def lost_reason(seen, title):
 
 
 def first_press_lost(progress, down, up, title):
-    """Why the title screen cannot have taken the first press, or None when it can have."""
+    """Why the first press looks lost from the frame notes, or None."""
     return lost_reason(frames_while_down(progress, down, up), title)
 
 
 def note_presses(summary, progress, pressed, title):
-    """What the frame notes say of the title screen and of each press, put into a run's summary. TITLE: what title_frame()
-    gave, None for a run without data."""
+    """Summarize the title estimate and presses with a recorded release when frame notes are available.
+    TITLE is None without data or a qualifying pause."""
     for key in ("title", "presses", "menu frame seconds"):
         summary.pop(key, None)
     began, *_ = pressed[0] if pressed else (None,)

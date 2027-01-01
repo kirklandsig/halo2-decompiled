@@ -1,9 +1,9 @@
 /* port/runtime/windows/new_process.h: what the system is given and gives back
    when one of the port's Windows programs starts a program: the game when it
    starts itself again (places_windows.c) or for a player (launch_windows.c),
-   and the PC check when it starts its parts (pc_check.c) or the game
-   (pc_check_game.c). The structures are
-   32-bit Windows's STARTUPINFOW and PROCESS_INFORMATION. */
+   the PC check when it starts its parts (pc_check.c) or the game
+   (pc_check_game.c), and the settings window (settings_cards.c and
+   settings_folder.c). These are 32-bit STARTUPINFOW and PROCESS_INFORMATION. */
 #ifndef PORT_NEW_PROCESS_H
 #define PORT_NEW_PROCESS_H
 
@@ -25,7 +25,7 @@ struct port_process
 
 /* Starts a process and returns a nonzero value on success. PROCESS then holds
    the handles and IDs of the new process and its first thread. PROGRAM names
-   the file. LINE holds the whole command line and the call may write into it.
+   the file. If supplied, LINE holds the command line and must be writable.
    If INHERIT is nonzero, the new process gets every inheritable handle. */
 __declspec(dllimport) int __stdcall CreateProcessW(const unsigned short *program, unsigned short *line, void *process_rules,
 	void *thread_rules, int inherit, unsigned long flags, void *environment, const unsigned short *folder,

@@ -4,8 +4,8 @@ Each action line gives a time, an action with its arguments and an optional comm
 from the previous action. On the first action of a new batch it counts from when the runtime reads the batch.
 The runtime turns a press into two steps, button down and button up.
 A run can delay the first script (--script-delay) and extend its presses
-(--script-hold). The hold applies to lines with "press" immediately after the time. It leaves lines with an
-explicit pad number and the second script's presses unchanged. The copy can also add difficulty taps and a
+(--script-hold). The hold applies when "press" follows the time and the hold is in seconds or omitted.
+It leaves numbered pads and the second script's presses unchanged. The copy can also add difficulty taps and a
 second script (--then). Each line of the first script keeps its number and comment so the report's notes still fit."""
 
 import os
@@ -14,11 +14,10 @@ import re
 from winplay.paths import SCRIPTS, refuse
 
 PRESS_DEFAULT_HOLD = 0.5        # seconds of a press with no hold time of its own (port/runtime/gamepad_script_lines.h)
-THEN_GAP = 10.0                 # seconds between the first script's last step and a second script's start
+THEN_GAP = 10.0                 # default gap after the first script when it has steps
 THEN_MIN_REPEAT_SECONDS = 1
 THEN_ROUNDS = 2000              # the most rounds of a repeated second script
-# The answers count their pushes in the game's reads of the gamepad, one a frame. While frames come faster than so many of the
-# game's ticks each, a read is given as that many ticks: a button would come up too soon for the game to see it otherwise
+# When a frame takes less than STEP_READ_TICKS ticks, count each read in a push as that many ticks.
 STEP_READ_TICKS = 2
 # The taps assume the campaign's difficulty screen opens on Normal, its second entry. The game uses the saved
 # difficulty.
@@ -67,12 +66,14 @@ def press_duration(step):
     return float(words[1]) if len(words) > 1 else PRESS_DEFAULT_HOLD
 
 
-def script_end(steps, hold=0.0):
-    """Return the last step's end time in seconds, or 0 for no steps.
+def script_end(steps, hold=0.0, numbered=()):
+    """Return the latest end time across all steps in seconds, or 0 for no steps.
     Supply known step times and press durations in seconds. Count each press through its release,
-    allowing at least HOLD seconds for it."""
+    allowing at least HOLD seconds except on NUMBERED lines with an explicit pad."""
     def held(s):
-        return max(press_duration(s), hold) if s["action"] == "press" else 0.0
+        if s["action"] != "press":
+            return 0.0
+        return max(press_duration(s), 0.0 if s.get("line") in numbered else hold)
     return max((s["time"] + held(s) for s in steps), default=0.0)
 
 
@@ -124,15 +125,20 @@ def then_plan(args, script, steps, delay):
     "at" is its start in script seconds before DELAY. For a followed script, "first_end" includes DELAY
     when the first script has steps. A script shorter than one second runs once. Longer scripts can
     repeat up to the time limit, with at most THEN_ROUNDS rounds."""
-    length, end = script_end(args.then_steps), script_end(steps, args.script_hold)
+    # The parsed steps give pad 1 both for an omitted pad and an explicit "pad 1".
+    numbered, planned_line = set(), 1
+    if script:
+        with open(script) as f:
+            for raw in f:
+                if line_words(raw)[0][1:2] == ["pad"]:
+                    numbered.add(planned_line)
+                planned_line += 1
+    length, end = script_end(args.then_steps), script_end(steps, args.script_hold, numbered)
     at = args.then_at if args.then_at is not None else end + THEN_GAP if steps else 0.0
-    rounds, planned_line = 1, 1
+    rounds = 1
     if args.then_repeat and length >= THEN_MIN_REPEAT_SECONDS:
         remaining = max(0.0, args.seconds - at - delay)
         rounds = min(THEN_ROUNDS, int(remaining // length) + 1)
-    if script:
-        with open(script) as f:
-            planned_line = sum(1 for _ in f) + 1
     then = {"path": args.then, "at": at, "length": length, "rounds": rounds, "first_line": planned_line}
     if args.pad == "follow":            # (follow_pad.FollowPad adds it, a round at a time as the run goes)
         then.update({"delay": delay, "followed": True, "first_end": end + delay if steps else 0.0})
@@ -140,8 +146,8 @@ def then_plan(args, script, steps, delay):
 
 
 def round_lines(raws, shift, number, rounds):
-    """The lines that round NUMBER of a second script adds, from second SHIFT on: a heading, by which watched.then_steps()
-    counts its steps, and the script's own lines RAWS; those with no step only in the first round."""
+    """The lines for round NUMBER. Shift absolute times by SHIFT and keep relative times.
+    watched.then_steps() counts from the heading. Include non-action lines only in the first round."""
     lines = ["# the second script%s, from script second %g" % (", round %d" % number if rounds > 1 else "", shift)]
     for raw in raws:
         words, note = line_words(raw)
@@ -192,9 +198,8 @@ def delayed_script(script, delay, out, hold=0.0, then=None, difficulty=None):
     second script THEN go at the end. then["first_line"] is set to the second script's first line in the copy.
     Of a followed THEN only that line is set, and its rounds are added as the run goes.
 
-    The delay and the hold have a reason. On a busy machine the game's first screens come later than a
-    script expects, and a press before its screen is lost; and the menus draw a frame every few seconds only, so that a short
-    press can fall between two reads of the gamepad."""
+    On a busy machine the first screens can come later than a script expects.
+    Menu frames can take seconds, so a short press can fall between gamepad reads."""
     with open(script or os.devnull) as f:
         lines = [raw.rstrip("\n") for raw in f]
     first = True

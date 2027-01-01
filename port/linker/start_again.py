@@ -17,12 +17,12 @@ from .run_program import run_environment
 from .streams import stream_readers
 
 
-# What a link leaves for the next start: the key of everything the program was made of (start_key), the files outside the
-# tree that went into it, the program's own mark and the report's words on the links. A player's start (--reuse --run) that
-# finds all of it the same starts the program at once, and the link's own steps go on beside it. --relink links again.
+# A link eligible for reuse saves its start_key, tool and program marks, link notes and missing host names.
+# With --reuse --run, a matching key and marks let the program start during the build if image.elf still exists.
+# --relink links again.
 START_RECORD = "start.json"
 
-# Only these options may differ from their defaults on an early start.
+# Only these options may differ from their defaults for start_key to return a key.
 START_OPTIONS = ("tag", "jobs", "compiler", "target", "game_opt", "port_opt", "online_native", "no_loops", "short", "reuse",
                  "run", "port_root", "keep_run_files", "relink")
 START_SHAPE = ("compiler", "target", "game_opt", "port_opt", "online_native")      # of those, what the image depends on
@@ -55,7 +55,7 @@ def start_key(asked, defaults, compile_cmd, root=None):
 
 
 def write_start_record(out, key, image, **notes):
-    """Writes the start's record after the program. Flush both to disk before replacing the old record in one step."""
+    """Write the start record for the linked image. Flush both to disk before replacing the old record in one step."""
     tools_state()                                 # fills READ for tool_files; marks from before the first compile stay
     with open(image, "rb") as f:
         os.fsync(f.fileno())
@@ -69,7 +69,7 @@ def write_start_record(out, key, image, **notes):
 
 
 class EarlyRun(object):
-    """A program started before link.py's own steps.
+    """A program started before link.py compiles the files.
     proc is its process and t0 its start by time.monotonic. drives is run_root's answer: the drives'
     folder, the names it held before and what the report calls it. notes is its InterruptNotes. streams holds the readers
     of its two streams. kept is the start record of the link that made it."""
@@ -90,8 +90,8 @@ class EarlyRun(object):
         self.streams = stream_readers(self.proc, self.t0)
 
     def end(self):
-        """Ends the program when link.py stops before it: as at the time limit, through exit, and killed if that takes too
-        long."""
+        """If the program is still running when link.py stops, send the time limit signal.
+        Kill it if it outlasts TIME_GRACE."""
         if self.proc.poll() is not None:
             return
         self.proc.send_signal(TIME_SIGNAL)

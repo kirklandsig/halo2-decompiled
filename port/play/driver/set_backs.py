@@ -11,8 +11,8 @@ QUICK = 400                 # fewer ticks lost on a repeat restore count as a sh
 STAND_MOST, STAND_MORE = 600, 300
 SHIELD_STEP = 0.02          # a shield lower by more than this share has fallen
 SAME_SAVE = 60              # restores within so many ticks of a checkpoint's first restore are of that checkpoint
-# Discard actions and timestamps from the lost stretch of play when the game clock goes back.
-# "Later" means after the tick gone back to, in any level. It does not mean the later levels.
+# Clear all these entries when the clock goes back, even those from before the restored tick.
+# TICKS_OF below keeps the older entries in other records.
 LATER_MARKS = ("retreat", "trail", "trail_healed", "retreat_back", *RETURN_STATE,
                "hit_at", "actors_at", "fight", "turn", "moving_fire", "moving_at", "swapped", "threw", "aligning", "rushed",
                "rose", "low_at", "later_step", "stepped_at", "used_at", "leapt_at", "later_hop")
@@ -65,9 +65,9 @@ class SetBacks:
 
     def restored(self, seconds, tick, pos):
         """Return True while waiting for the shield or turning toward the suspected attacker.
-        Skip both on routes that avoid combat, and in a run with at least RUNS_WITH of the shield.
+        Skip both at goals with a negative DASH height limit, and in a run with at least RUNS_WITH of the shield.
         Otherwise wait for a full shield up to STAND_MOST ticks.
-        Repeat restores normally require at least STAND_MORE ticks and a turn toward the last hit, in eight pushes at most.
+        Repeat restores normally require at least STAND_MORE ticks and may turn toward the last hit in up to eight pushes.
         End the wait and cancel the turn if the shield drops below 0.7 and falls more than SHIELD_STEP
         from its highest reading during the wait."""
         s, r, fw = self.s, self.s.get("restored"), self.s.get("facing")

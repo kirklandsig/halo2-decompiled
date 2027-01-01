@@ -30,7 +30,9 @@ void port_shader_depth_float(int on);
    (port_vk_nearest in vulkan/corners.h). It is 1 unless this is called. */
 void port_shader_nearest_told(int on);
 /* exact is 1 when the device is known to round division to the nearest float.
-   Otherwise port_inverse corrects the device's result in the exact path. */
+   On other devices the exact shaders normally correct rounding in port_inverse
+   and port_root where possible. The lighter shaders use the same rule for
+   port_inverse when converting depth. */
 void port_shader_divider(int exact);
 /* few is 1 when the device cannot pass all 96 components from the vertex to the fragment shader.
    The vertex shader then passes the index of the triangle record's first vector in place of the
@@ -100,8 +102,8 @@ struct port_shader_key
 	   from the uniform block. The maximum number of reads along the slant
 	   stays in the key as PORT_FIXED_SPREAD. */
 	DWORD fixed[PORT_TEXTURE_STAGES];
-	/* One bit per stage with alpha kill enabled. Discard the pixel if that stage's texel alpha
-	   lies in [-PORT_ALPHA_KILLED, PORT_ALPHA_KILLED). */
+	/* One bit per stage with alpha kill still to do after port_pixel_begin_kill. Discard the pixel
+	   if that stage's texel alpha lies in [-PORT_ALPHA_KILLED, PORT_ALPHA_KILLED). */
 	DWORD kill;
 	/* the color sign (port_sampler_signs) of the stages that read an image the game has drawn into (the water's
 	   ripples), four bits each: the shader takes those parts as signed numbers. A texture's own image has them so
@@ -141,7 +143,7 @@ enum { PORT_IMAGE_FLAT, PORT_IMAGE_CUBE, PORT_IMAGE_VOLUME };
 #define PORT_FIXED_MIP_LINEAR 0x40u
 #define PORT_FIXED_MIP_READS 0x80u    /* the stage can read levels beyond level 0 */
 #define PORT_FIXED_HELD 0x100u        /* max_level excludes level 0 and forces the minifying filter */
-#define PORT_FIXED_NO_BIAS 0x200u     /* no level bias */
+#define PORT_FIXED_NO_BIAS 0x200u     /* level bias is zero or has no effect */
 #define PORT_FIXED_ONE_LEVEL 0x400u   /* one level alone: no other is read */
 #define PORT_FIXED_FOURS 0x800u       /* an image of fours: each texel holds its own bytes and its three neighbors' */
 #define PORT_FIXED_ADDRESS_U 12       /* the address modes, four bits each from here (1 wrap, 2 mirror, 4 border, 3 clamp) */
@@ -227,8 +229,8 @@ enum
 	PORT_U_STIPPLE = 54,
 	PORT_U_STIPPLE_VECTORS = 8
 };
-/* Writes one over each of a stage's four channel divisors, in two parts, into the draw's uniform block. u is the start
-   of the whole block. The parts go to the stage's places in PORT_U_OVER and PORT_U_OVER_REST. */
+/* Writes the stage's reciprocals in two parts at PORT_U_OVER and PORT_U_OVER_REST.
+   Blue shares red's second part. Unknown divisors use 15. u is the start of the whole block. */
 void port_shader_store_reciprocals(int stage, float const divisors[4], float *u);
 
 /* The key's light for a lighter shape, also in the saved shapes: raise it when the layout of a corner changes. */

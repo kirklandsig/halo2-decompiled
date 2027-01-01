@@ -121,10 +121,11 @@ static char g_old_folder[256];
 static bool old_one_is_kept() { return GetFileAttributesA(file_of(g_old_folder, "auxilary.bin")) == FILE_ATTRIBUTE_NORMAL; }
 
 /* Renames a profile by creating a new save, reserving space for its profile and copying the campaign
-   (saved_game_file_copy_create to saved_game_file_copy_finish). If those steps succeed, it asks the runtime
-   to delete the old save and writes the new profile. The runtime keeps the old save until the new profile
-   is signed. If the size or copy step fails, it asks to delete the new save instead. Returns true
-   if the setup, campaign copy and profile write succeed and the old save was there until then. */
+   (saved_game_file_copy_create to saved_game_file_copy_finish). Here the reservation includes the signature.
+   The game reserves only the data. On success the test asks to delete the old save, checks for the old
+   campaign and writes the new profile. The runtime keeps the old save until the new profile is signed.
+   If the size or copy step fails, the test asks to delete the new save instead. Returns true if the setup,
+   copy, check and profile write succeed. */
 static bool rename_profile()
 {
 	char from[256], to[256];
@@ -148,7 +149,7 @@ static bool delete_profile()
 	return true;
 }
 
-/* the list of the menus (saved_game_storage_list_files): each save, and which file it has */
+/* Check each listed save for a profile, the first file type tried by saved_game_storage_list_files. */
 static int g_listed;
 static bool list_profiles()
 {
@@ -169,8 +170,8 @@ static bool list_profiles()
 	return true;
 }
 
-/* Says how often the game waited, for output_checks.py. The player reads of a wait for a disk that is gone with its folders,
-   and of none that ends while the system still remembers these. */
+/* Says how many runs had a wait, for output_checks.py. Only waits with the folders gone are counted
+   there for the player's messages. */
 static void say_waits(int waited)
 {
 	printf("the game waited for the stick %d times%s\n", waited, g_goes == pull_out ? "" : ", without a word");
@@ -228,9 +229,9 @@ static void begin_with(bool old)
 	CloseHandle(campaign);
 }
 
-/* Runs PLAY once with the stick in its place, which counts its steps, and then once for each step with the stick pulled out
-   before it. Returns whether every run ended as ENDS_WELL asks, and prints the steps where one did not. If OLD is set, each
-   run begins with the save "Old". output_checks.py reads the last line that is printed here. */
+/* Run PLAY once to count its steps, then once per step with the stick pulled out before it. If OLD is set,
+   each run begins with the save "Old". Returns whether PLAY and ENDS_WELL succeeded each time and prints the
+   steps where one failed. output_checks.py counts the waits reported for a stick that lost its folders. */
 static bool played_through(bool old, bool (*play)(), bool (*ends_well)())
 {
 	bool good = true;
@@ -299,8 +300,8 @@ static bool named_alone(const wchar_t *name)
 	const bool one = list_folders();
 	return name ? one && XCreateSaveGame("u:\\", name, OPEN_EXISTING, 0, folder, sizeof(folder)) == ERROR_SUCCESS : !one;
 }
-/* How many folders of saves there are, and how many there were before a call. What a delete left as the stick went may
-   stay without a name until the next start. */
+/* Count occupied names in the first 32 numbered slots, here and before a call.
+   What a delete left as the stick went may stay without a name until the next start. */
 static int save_folders()
 {
 	enum { MOST = 32 };
@@ -316,7 +317,7 @@ static int save_folders()
 }
 static int g_folders_before;
 
-/* (a folder that the call had begun before the stick went is gone too) */
+/* Look for an abandoned folder by counting the occupied slots before and after creation. */
 static bool new_name_alone() { return named_alone(L"New") && save_folders() <= g_folders_before + 1; }
 static bool old_name_alone() { return named_alone(L"Old"); }
 static bool no_name() { return named_alone(NULL); }

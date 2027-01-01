@@ -24,11 +24,11 @@ class Kept:
         self.player = self.second = False       # whether the first player's profile is made, and a second one's
         self.settings = ()                      # the first player's settings, as words_of writes them: any of these is right
         self.place = None                       # expected resume point (map key, tick)
+        self.unsaved = None                     # the particular place carried over without a checkpoint
         self.scene = None                       # True if the scene must resume, "seen" once it has
         self.before, self.newer = {}, None      # file checksums before interruption and the pending resume point
 
 
-# Translate the gamepad buttons in the menu scripts to keys.
 MENU_KEYS = {"a-button": "enter", "b-button": "backspace", "start-button": "escape",
              "dpad-up": "up", "dpad-down": "down", "dpad-left": "left", "dpad-right": "right"}
 
@@ -73,7 +73,7 @@ class Player(Games, Menus, Hands, Notes):
         super().fault(what)
 
     def close_the_window(self):
-        """Request a window close and give the program up to 90 seconds to exit."""
+        """Request a window close. Run.over stops the steps after 80 seconds or sooner if the run ends or times out."""
         self.run.close()
         yield from self.wait(90)
 
@@ -107,8 +107,8 @@ class Player(Games, Menus, Hands, Notes):
         if kept.place and not new:
             where, tick = kept.place
             # Kept stores a map key across runs. Progress compares the letters assigned in this run.
-            # True: there is a save at that tick (Progress).
-            self.progress.pending_resume = self.game.letter_for(where), tick, True
+            saved = kept.place is not kept.unsaved
+            self.progress.pending_resume = self.game.letter_for(where), tick, saved
             yield from self.row(0)
         else:
             self.progress.pending_resume = None
@@ -141,7 +141,7 @@ class Player(Games, Menus, Hands, Notes):
 
     def in_level(self):
         """Wait for a campaign tick and allow four more seconds for the level to start. A scene may still be playing.
-        If the difficulty screen is still there after 20 seconds, it did not take the press: press A once more."""
+        Press A again after 20 seconds without a campaign tick if the difficulty screen is still there."""
         if not (yield from self.wait_for_campaign_tick(20)) and self.shows(screens.DIFFICULTY):
             self.tap("a-button")
         if not (yield from self.wait_for_campaign_tick(400)):
@@ -173,9 +173,10 @@ class Player(Games, Menus, Hands, Notes):
         self.keep_place(kept)
 
     def keep_place(self, kept):
-        """Note in KEPT the place that the profile must hold, if a level was left since this start, in whatever way."""
+        """If Progress still expects a resume, keep the last campaign map key and the expected tick in KEPT."""
         if self.progress.pending_resume:
             kept.place = self.level, self.progress.pending_resume[1]
+            kept.unsaved = None if self.progress.pending_resume[2] else kept.place
 
     def place_of(self):
         """Where the level goes on if it is left now: its last save, or the very place with no save yet."""

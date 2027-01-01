@@ -33,8 +33,9 @@ pc       Use bubblewrap (bwrap) to hide selected 32-bit libraries. Check the mes
 other    Run check-pc.sh and launch the menu entry made by play.sh on the installed GNOME and KDE Flatpak
          platforms with their 32-bit libraries. GNOME uses gio and KDE uses its own menu entry parser.
 game     Run FILE from a read-only folder with the libraries listed in LACKING missing in turn. Also try
-         the desktop menu entries on the available Flatpak platforms. Check the message against LACKS
-         and, outside Flatpak, the exit status or continued play. Check for crashes. A game that keeps playing
+         the desktop menu entries on the available Flatpak platforms. Check the message against LACKS or,
+         if the window library needs the missing sound library, NO_SOUND_NO_WINDOW. Outside Flatpak check
+         the exit status or continued play. Check for crashes. A game that keeps playing
          gets 45 seconds by default. Use --seconds to change that and --only to select cases.
 """
 import argparse
@@ -76,7 +77,7 @@ def main():
     if set(parts) - set(PARTS) - {"game"} or args.only and len(",".join(only)) != len(args.only) or \
             "game" in parts and not (args.program and args.data):
         ap.error("the parts are %s and game; game goes with --program and --data, and --only with its names" % part_names)
-    # a script that starts this in the background hands on the interrupt signal as ignored, and Ctrl+C would end no game
+    # A background start can inherit an ignored SIGINT, so Ctrl+C would not end the game.
     signal.signal(signal.SIGINT, signal.default_int_handler)
     first.test_settings.own(OUT.parent / "player-folder-root", rootless=("halo2-port.exe", "halo2-port", "play.cmd"))
     wrong = 0

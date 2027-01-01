@@ -8,7 +8,7 @@ from measure import builds, folders, launch, run_files, stages, symbols
 from tests.common import check, compiled, scratch
 
 # Restart once, then run two main-thread loops with a 3:1 iteration ratio.
-# The worker inherits a mask blocking every signal, like the host Vulkan device's threads.
+# Start the thread with a full signal mask. The sampler's pthread_create wrapper unblocks SIGPROF before calling worker.
 PROGRAM = r"""
 #define _GNU_SOURCE
 #include <pthread.h>
@@ -72,8 +72,8 @@ int main(int argc, char **argv, char **envp)
 }
 """
 # The exit handler calls _exit before destructors run, as the port does.
-# The replacement nanosleep blocks the sampler's writer before speed_test_last runs.
-# Only the sampler's _exit wrapper can save those last samples.
+# Give the sampler's writer time to block in nanosleep before speed_test_last runs.
+# While it is blocked, only the sampler's _exit wrapper can save those last samples.
 END_PROGRAM = r"""
 #define _GNU_SOURCE
 #include <stdlib.h>
@@ -192,7 +192,7 @@ def sample_sites():
 
 def sampled(program, name, *arguments, only=None):
     """Run PROGRAM with the sampler loaded. ONLY selects the executable name the sampler accepts.
-    Take a sample every 1000 us of processor time. Clear NAME's scratch folder first.
+    Request a sample every 1000 us of processor time. Clear NAME's scratch folder first.
     Return the process result and the expected sample file path."""
     folder = scratch(name)
     samples = os.path.join(folder, run_files.SAMPLES)
@@ -231,8 +231,9 @@ def sampler():
     p, samples = sampled(program, "sampled")
     check("the program runs itself again under the sampler and ends well", p.returncode == 0,
           "exit %d %s" % (p.returncode, p.stdout.strip()[:200]))
-    _, other = sampled(program, "not-sampled", "again", only=folders.PROGRAM)
-    check("a program not named HALO2_SPEED_EXE is not sampled", not os.path.exists(other))
+    control, other = sampled(program, "not-sampled", "again", only=folders.PROGRAM)
+    check("a program not named HALO2_SPEED_EXE is not sampled", control.returncode == 0 and not os.path.exists(other),
+          "exit %d" % control.returncode)
     run = read_test_run(samples, program, "the samples file reads")
     if run is None:
         return

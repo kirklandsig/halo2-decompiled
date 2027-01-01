@@ -172,9 +172,10 @@ struct D3DTexture *WINAPI port_D3DDevice_CreateTexture2(UINT width, UINT height,
    space for 256 >> size colors, initially zero. It returns NULL if size
    exceeds 3 or allocation fails.
    device_palette_new passes g_device_palette_size_table[index] (3, 2, 1 or 0)
-   and checks for NULL. palette_create_from_colors locks the palette and copies
-   g_palette_color_count_table[index] colors (32, 64, 128 or 256) into it.
-   render_device_initialize sets the palette on all four stages. */
+   and checks for NULL. Given colors and a new palette, palette_create_from_colors
+   locks it and, if the lock gives an address, copies g_palette_color_count_table[index]
+   colors (32, 64, 128 or 256). On success render_device_initialize sets its
+   default palette on all four stages. */
 PORT_GFX_CALL(D3DDevice_CreatePalette2);
 struct D3DPalette *WINAPI port_D3DDevice_CreatePalette2(D3DPALETTESIZE size)
 {
@@ -204,9 +205,10 @@ void __stdcall port_XGSetPaletteHeader(D3DPALETTESIZE size, IDirect3DPalette8 *p
 
 /* D3DResource_Register stores the physical address of data in the resource's data word.
    render_target_create builds a texture header at offset 4 in an entry and
-   clears its data word. It registers the entry's memory with an address
-   from the game's physical map ORed with 0x80000000. It then reads the
-   data word back and adds each element's offset to it. */
+   clears its data word. It registers the address its caller supplies.
+   render_target_create_permanent sets bit 31. A borrowed target uses
+   the texture cache's address. Each level surface adds its offset to
+   the registered data word. */
 PORT_GFX_CALL(D3DResource_Register);
 void WINAPI port_D3DResource_Register(struct D3DResource *resource, void *data)
 {
@@ -309,8 +311,8 @@ enum
 };
 static unsigned long long port_busy_marks[PORT_BUSY_COUNTS];
 
-/* port_resource_wait waits through the last queued draw that uses the memory
-   given by DATA and BYTES. Later draws may stay queued. An empty range or
+/* port_resource_wait waits through the last queued draw, clear or copy using
+   the memory given by DATA and BYTES. Later work may stay queued. An empty range or
    one outside physical memory makes it wait for every queued draw.
 
    A rectangle lock covers the whole texture, including every face and level.
@@ -325,7 +327,7 @@ static unsigned long long port_busy_marks[PORT_BUSY_COUNTS];
    A change means a draw left out of the first wait wrote to the memory.
    The device counts these changes and reports the first one.
    HALO2_PORT_RASTER_QUEUE=check checks for texture and palette changes between queuing and handover.
-   It skips stages whose textures overlap earlier queued targets or depth buffers. */
+   It skips stages whose textures or palettes overlap earlier queued targets or depth buffers. */
 static int port_resource_waits_mode = -1;   /* -1 not read yet, 0, 1, 2 the check */
 enum { PORT_WAITS_MADE, PORT_WAITS_COMPARED, PORT_WAITS_DIFFERENT, PORT_WAITS_COUNTS };
 static unsigned long port_resource_waits[PORT_WAITS_COUNTS];
@@ -366,8 +368,8 @@ void port_resource_wait_counts(unsigned long counts[3])
    or frees the tested resource's memory. render_target_release and render_targets_update test an
    entry's texture and level surfaces before freeing its data (render_target_release limits the
    number of tries), and texture_cache_block_delete lets the texture cache's block go once
-   texture_cache_entry_busy says no. Most busy tests write nothing at all because the memory pools ask
-   every block at each allocation which can go. A texture or surface with a known range in video memory
+   texture_cache_entry_busy says no. An allocator can ask about a block it keeps.
+   A texture or surface with a known range in video memory
    (the common word's type, graphics_core.h) marks the kept textures over its own memory alone
    (port_memory_changes_of). The range covers every face and level at the device's layout
    (port_container_bytes), widened to whole pages, as the caches' blocks are.
@@ -401,8 +403,7 @@ static void port_busy_memory(struct D3DResource const *resource)
 		port_memory_changes();
 		return;
 	}
-	/* a texture's or a surface's own memory: wait through the last queued draw or clear
-	   that reads or writes it */
+	/* Wait through the last queued draw, clear or copy that uses these pages. */
 	port_stop_begin();
 	port_raster_wait_memory(port_video_pointer((DWORD)low), (size_t)(high - low));
 	port_stop_end();
@@ -417,7 +418,7 @@ void port_busy_counts(unsigned long long counts[4])
 		counts[i] = port_busy_marks[i];
 }
 
-/* D3DResource_IsBusy waits for the resource's memory and always returns FALSE.
+/* D3DResource_IsBusy waits for queued work as above and always returns FALSE.
    The game treats a nonzero result as busy (greater than zero in the member form).
    render_target_release and render_targets_update test an entry's headers before
    reusing its memory. texture_cache_entry_busy tests a resident entry with a read task. */
@@ -619,7 +620,7 @@ struct D3DSurface *WINAPI port_D3DTexture_GetSurfaceLevel2(struct D3DTexture *te
    bitmap_format_from_surface_format does not know the format.
    back_buffer_swap checks the size against width * height * 4 before
    reading a frame buffer. screen_overlay_draw reads the size.
-   surface_select_with_viewport sets the viewport to the width and height. */
+   surface_select_with_viewport uses the dimensions for a whole-target view. */
 PORT_GFX_CALL(D3DSurface_GetDesc);
 void WINAPI port_D3DSurface_GetDesc(struct D3DSurface *surface, D3DSURFACE_DESC *description)
 {

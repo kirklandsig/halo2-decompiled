@@ -63,7 +63,7 @@ def fourth_level_ways():
     walkway = level4.HUNTS[2][:4]
     assert levels.LEADS[1016][1][0][:4] == walkway[::-1]
     assert all(way[:3] == tuple(walkway[:3]) for way, _ in level4.ARMS_YARD[1:])
-    # each way goes on from near a place on an earlier way (ways planned ahead have no hole between them)
+    # Each later route starts less than 13 units horizontally from one of the last twelve places.
     recent_places = [level4.YARD]
     for g in fourth[1:]:
         way = levels.WAYS[g]
@@ -93,8 +93,8 @@ def fourth_level_begins():
     assert d.level == 4 and d.goals[d.s["goal"]] == level4.GOALS[0] and "fight" not in d.s, d.s
     assert "arms" not in d.s and "the fourth level's play begins (tick 4)" in logs[-1], logs
     assert math.dist(d.s["origin"], START) < 1e-6 and d.s["start_facing"] == 0.0 and d.past(46) and d.past("last")
-    # Where no opening scene comes the tick does not go back. Play begins after tick 400 if the driver skipped the
-    # closing scene, and after tick 2,400 if it did not.
+    # With no opening scene, play begins on a rising tick below 9,000. The previous tick must be at least
+    # 400 if the driver tried to skip the closing scene, 2,400 otherwise.
     for opts, begun in (((), 500), (("skip=0",), 2500)):
         d, sent, logs = sample_last_tick(9500, opts)
         for tick in range(0, begun + 1, 100):
@@ -132,7 +132,7 @@ def fourth_level_opening_limits():
 
 
 def moves(sent):
-    """Return True if an immediate command pushes the left stick away from center."""
+    """Look for an immediate left stick command other than the usual release line."""
     return any(line.startswith("+0 stick left") and line != "+0 stick left 0 0" for line in sent)
 
 
@@ -223,8 +223,8 @@ def weapon_that_fires_on():
 
 @check
 def hunts_in_the_yard():
-    """An enemy of the yard's waves that stands off higher, or behind a wall, is gone to by a planned way (HUNTS), from
-    the way's place nearest the unit; one near on its own floor, or a place no way comes near, by a straight walk."""
+    """Cut each route in HUNTS at its point nearest the enemy. Of those ending less than 4 away, counting height
+    four times, take the one nearest the unit. Walk straight if none qualify or the last point is nearest."""
     d, sent, logs = a_driver()
     d.s.update({"level": 4, "origin": level4.START, "start_facing": 0.0})
 
@@ -248,8 +248,8 @@ def hunts_in_the_yard():
 
 @check
 def weapons_of_the_yard():
-    """The yard's own weapons: with little left the unit goes to the one on its floor, and to those up the ramp once
-    that one has been gone to; from the start's side of the yard it goes to none. The first rows check that the rounds
+    """With both weapons dry, ask for the yard's weapon on this floor, then those up the ramp if the first
+    was visited recently. From the start's side of the yard no route qualifies. The first rows check that the rounds
     of both weapons count together, and those that are not read as zero."""
     d, _, _ = a_driver()
     for rounds, total in ((None, 0), ((0, None), 0), ((None, 5), 5), ((4, 7), 11)):

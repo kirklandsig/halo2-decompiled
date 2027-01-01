@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """port/speed/test.py: the checks of port/speed (tests/), with no game data.
 
-    python3 port/speed/test.py          # all of them, on this PC
+    python3 port/speed/test.py          # the PC suite (host_checks_test.py runs separately)
     python3 port/speed/test.py -k reads # those whose function's name has "reads"
     python3 port/speed/test.py --arm    # the drawing's, as 64-bit ARM programs in the host's emulator
     python3 port/speed/test.py --graphics HALO2_PORT_PIXEL_WIDE=check   # port/graphics/test.py under a setting of the drawing
@@ -23,7 +23,7 @@ import test_settings  # noqa: E402  (port/test_settings.py)
 from tests import common, forms, other_tables, programs, quiet_card, run_table, sampled, small_pcs  # noqa: E402
 from tests import drawing_order, drawing_pixels, drawing_reads  # noqa: E402
 
-# The drawing tests share compiled objects for each host. Each test runs its forms in parallel.
+# The drawing tests share compiled objects for each host. Up to programs.JOBS forms run at once.
 DRAWING = [drawing_order.named_corners, drawing_order.queued_corners, drawing_pixels.alpha_kill,
            drawing_pixels.unchanged_pixels, drawing_pixels.dark_rows, drawing_pixels.color_programs, drawing_reads.level_bound,
            drawing_reads.wide_reads_by_halves, drawing_pixels.stipple, drawing_reads.water, drawing_reads.shadow_maps,
@@ -31,7 +31,7 @@ DRAWING = [drawing_order.named_corners, drawing_order.queued_corners, drawing_pi
            drawing_pixels.one_color, drawing_reads.row_reads, drawing_pixels.half_rows]
 # and those run on the PC alone, or that hold ARM against it
 PC_ALONE = [drawing_reads.level_as_bytes, drawing_reads.wide_reads, drawing_pixels.vector_steps]
-# the sampler first: its program is sampled while nothing else runs
+# Run the sampler before the other tests in this suite.
 SAMPLED = [sampled.sampler, sampled.last_samples, sampled.full_disk, quiet_card.quiet_card, quiet_card.quiet_card_windows]
 TOOLS = [run_table.harness_command, run_table.main_table, run_table.stages_and_owners, run_table.by_time,
          run_table.threads_busy, run_table.drawing_checks, run_table.kept_log, run_table.queue_notes, run_table.census,

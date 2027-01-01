@@ -3,10 +3,10 @@
 Start with Deck.deck_step(). It decides when the deck controls the player.
 Deck.deck_move() chooses what the player does on board.
 
-Its crew comes up to whoever stands at the right place, one at a time, so the unit goes to the "post" and fights from there.
-When nobody has come for a while it calls those below with a grenade or a shot down the slope ("call", "foot"), and goes down
-to them at last, or to the volume a script waits for ("down"). Hurt below it goes up the slope again; hurt at the post it
-goes up to the "roof", or behind a wall ("hide") where one of the crew stands by the way there. All places are in the
+The unit fights from the "post". After a quiet spell it can call the crew below with a grenade or a shot
+down the slope ("call", "foot"), then go down to them or to the volume a script waits for ("down").
+With a recent hit and low shield it can climb back up from below or seek cover above. It can use "hide"
+when a crew member is near the route to the "roof". All places are in the
 object's own frame, which moves. "off" leads from the roof back to the post. "face" is the place the view rests on while
 the unit waits."""
 
@@ -27,7 +27,7 @@ DECK_OFF = 1.5                  # seconds out of the box until it is off board a
 DECK_AT, DECK_HIGH = 0.45, 0.9  # a place of the lines is come to: this near, flat and in height
 DECK_RATE = 0.22                # the least a read of a push there is taken to move the unit, to avoid running past its place
 DECK_MIN_GAIN = 0.1             # beat the best distance by more than this to clear the blocked count
-DECK_HELD, DECK_LEFT = 3, 7     # pushes that gained nothing: a jump goes with the next ones; the place is passed over
+DECK_HELD, DECK_LEFT = 3, 7     # blocked pushes before a jump (except steep drops) and before skipping a point
 # Join a line at the point with the smallest horizontal distance plus twice the height difference.
 # Consider points at most DECK_CLIMB above the unit, or all points if none qualify.
 # Advance to the next eligible point only when the unit is within DECK_BESIDE of the
@@ -42,25 +42,25 @@ DECK_LOW = 3.0                  # below this height the unit is under the post's
 DECK_HEAD = 2.2                 # crew below this height cannot block the way to the roof
 SLOPE_HALF_WIDTH = 0.7
 ROOF_HEIGHT_MARGIN = 0.3        # how far below the roof exit the unit can still take that route
-POST_FLOOR_DROP = 0.1           # farther below the post floor, return up the slope from either side
+POST_FLOOR_DROP = 0.1           # more than this below DECK_LOW, use the slope from either side
 CREW_BOX_MARGIN = 0.4           # extra room on each side of the deck box when counting enemies
-CREW_BELOW_POST = 0.3           # count crew this far below the post floor when choosing a side
+CREW_BELOW_POST = 0.3           # count crew down to this far below DECK_LOW when choosing a side
 CREW_OFF_CENTER = 0.8           # minimum distance from the center line to count toward either side
 DECK_HIT = 2.0                  # hurt: the shield low, and hit in the last so many seconds
-DECK_QUIET = 9.0                # seconds with no fight at the post before those below are called up, or gone down to
+DECK_QUIET = 9.0                # quiet seconds at the post before calling or descending, reset by hits too
 DECK_ARMS, DECK_ARMS_POST = 1.5, 1.5    # and before the unit goes on to a weapon it has chosen, or looks for one at the post
-DECK_CALLS = 3                  # calls that brought nobody
+DECK_CALLS = 3                  # maximum calls without a subsequent fight before going down
 DECK_THROWS, DECK_THROW_EVERY, DECK_THROWN = 2, 3.0, 1.0    # a call's grenades, the seconds between two, and after the last
 DECK_AIM = 5.0                  # degrees off: the view is on a line's place
 DECK_BURSTS = 8                 # a weapon seen loaded with at most this many rounds is taken for one whose shots burst
-DECK_LOADED = 0.7               # between two fights a weapon with less than this part of its most loaded is loaded
+DECK_LOADED = 0.7               # fraction of the largest load seen below which to try reloading on board
 DECK_BELOW = 20.0               # seconds to stand for a script's wait on the way down before going back up
 DECK_HUNT_TIME = 3.0 * DECK_BELOW  # seconds after descent to plan hunts on any floor while crew remain on board
                                     # Skip these hunts if a script waits for the volume when the descent ends.
 DECK_UP = 8.0                   # seconds allowed to return to the post with a low shield
 DECK_ROOF_AGAIN, DECK_ROOF_REST = 20.0, 5.0     # seconds before another way to the roof, and to rest up there after arrival or a hit
-# A hurt unit within DECK_HIDE of the hide line's last place goes behind the wall instead of up to the roof if one of the
-# crew is within DECK_PAST of the way to the roof and at least as high as DECK_HEAD.
+# When choosing cover, hide instead of going up to the roof if the hide route ends within DECK_HIDE of the unit
+# and a crew member at least DECK_HEAD high is within DECK_PAST of the roof route.
 DECK_PAST, DECK_HIDE = 2.5, 2.2
 DECK_OVER = 40.0                # seconds quiet before the walk resumes if no crew remain and no script waits
                                 # for the deck's volume
@@ -184,8 +184,8 @@ class Deck:
         #                               "down" goes to the lower floor. "roof" and "hide" seek cover.
         #                               "on the roof" rests at either kind of cover.
         #   walk                        the walk along a deck line, None at its end
-        #   post at, fought, roofed     when it was last at its post, in a fight, and entering or leaving either cover
-        #   calls, called               the calls in a row that brought nobody, and when the last one was
+        #   post at, fought, roofed     post timer reset, last fight step, arrival at or departure from either cover
+        #   calls, called               calls since a fight or return from below, and when the last call ended
         #   up, foot at, for wait       when it was sent up again for its shield, when the descent ends, and
         #                               whether a script waits for the volume when the descent ends
         #   waits, released, side       whether a script waits for the volume, whether ordinary play has control again,
@@ -226,7 +226,7 @@ class Deck:
         if self.trigger_may_be_on or self.left_on:
             self.let_go(view, pad, now, "the fight on board is over")
         if d["called"] is not None and d["fought"] > d["called"]:
-            d["calls"], d["called"] = 0, None   # (that call brought somebody)
+            d["calls"], d["called"] = 0, None
         if self.load_step(*push, DECK_LOADED):
             return True
         if d["phase"] == "on the roof":
@@ -259,8 +259,8 @@ class Deck:
     def deck_hurt(self, view, pad, now, second, r, at):
         """Move a recently hit unit with a low shield toward cover.
         Return True when a retreat takes this step. Otherwise let ordinary deck actions continue.
-        Below DECK_LOW, climb to the post without fighting because the crew below
-        cannot see the upper floor. At or above DECK_LOW, seek the roof or shelter behind the wall
+        Below DECK_LOW, end the fight and try to climb to the post for up to DECK_UP seconds.
+        At or above DECK_LOW, seek the roof or shelter behind the wall
         if a roof route exists and the DECK_ROOF_AGAIN delay has passed."""
         d, v, lines = self.deck, self.vital, self.carrier["lines"]
         hurt = 0.0 < v["max shield"] and v["shield"] < LEVEL_SHIELD_LOW and second - self.last_hit() <= DECK_HIT
@@ -301,8 +301,8 @@ class Deck:
             "up to the roof"), r)
 
     def deck_watch(self, view, pad, now, second, r, at):
-        """At the post, with nobody there: a weapon that lies near, the call down the slope, or down it. False once nothing
-        is left to do on board."""
+        """Return to the post if too far away. Otherwise try for a weapon, watch, call or descend.
+        Return False when the deck releases the unit."""
         d, c, push, crew = self.deck, self.carrier, (view, pad, now, second, r), self.crew()
         post = c["lines"]["post"][-1]
         if flat(at, post) > DECK_BACK or abs(at[2] - post[2]) > DECK_HIGH:
@@ -310,7 +310,7 @@ class Deck:
             return True
         quiet = second - max(d["since"], d["post at"], d["fought"], self.last_hit())
         if quiet >= DECK_ARMS_POST and self.arm_step(*push):
-            d["post at"] = second               # (those who came up leave theirs)
+            d["post at"] = second               # restart the quiet period after a step toward a weapon
             return True
         if quiet < DECK_QUIET:
             self.deck_face(*push, "face")
@@ -359,7 +359,6 @@ class Deck:
         if self.current_way is not None and self.follow_way(*push):
             return True
         if d["foot at"] is None:
-            # (no further than into the volume: it begins on the slope, between its walls)
             if not (d["waits"] and self.in_box_of_deck(r["unit center"])) and self.deck_walk(*push, "down", at):
                 return True
             d.update(walk=None, **{"for wait": d["waits"], "foot at": second})
@@ -375,7 +374,6 @@ class Deck:
         return True
 
     def in_box_of_deck(self, u):
-        """Whether the unit at U is in the volume the object carries."""
         return volume_inside(u, *(self.carrier["box"]["volume " + k] for k in ("position", "forward", "up", "extents")))[0]
 
     # ---- the walks and the looks

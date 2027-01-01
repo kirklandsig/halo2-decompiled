@@ -1,5 +1,5 @@
-/* Tests when listener settings take effect and when DirectSoundDoWork reports
-   completed packets. Two streams start together while a third stays paused. */
+/* Tests when listener settings take effect and checks packet completion
+   after DirectSoundDoWork. Two streams start together while a third stays paused. */
 #include "checks.h"
 
 /* Counts resets of the console's sound processor (device.c). The port has none, so it stays 0.

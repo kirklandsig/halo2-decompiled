@@ -5,7 +5,7 @@
    - Start with port_XGetLanguage for language, video standard and flags,
      game region and automatic sign-in.
    - port_campaign_players and port_split_screen_full_detail read the
-     port's settings. port_game_note logs each message once.
+     port's settings. port_game_note logs up to 64 texts, once per address.
    - port_XGetLaunchInfo reads launch data. port_XLaunchNewImage handles
      requests to start another program or open the dashboard.
    - port_XLoadSection handles requests for loadable sections.
@@ -177,7 +177,7 @@ long PORT_HOST_CALL port_split_screen_full_detail(void)
 }
 
 /* a line of the log for what the game has to say, once for each text (include/base/game_notes.h).
-   The address of a text identifies it, so the caller passes a string literal.
+   The address of a text identifies it, so callers use string literals or static arrays.
    After 64 texts nothing more is said */
 void PORT_HOST_CALL port_game_note(const char *text)
 {
@@ -312,7 +312,7 @@ void WINAPI port_XLaunchNewImage(const char *path, PLAUNCH_DATA data)
 	port_dashboard_say(dashboard);
 	fflush(NULL);
 #ifdef __linux__
-	/* Limit the exit to 15 seconds. This comes after the message, which stays until the player has read it. */
+	/* Ask for a 15-second exit limit after sending any message to the player. */
 	if (port_host_end_limit)
 		port_host_end_limit(0);
 #endif
@@ -321,10 +321,9 @@ void WINAPI port_XLaunchNewImage(const char *path, PLAUNCH_DATA data)
 
 /* ---- sections ---- */
 
-/* Every part of the port's image is always in memory, so a section loads at once.
+/* For any nonempty section name the port gives a stand-in's address.
    The game only tests the result for NULL (sound_effects_load_image,
-   sound_effects_reload_image) before asking the sound device for the DSP image by name:
-   it gets a stand-in's address (the port's choice). */
+   sound_effects_reload_image) before asking the sound device for the DSP image by name. */
 static char port_section_stand_in[16];
 
 PORT_EXPORT(XLoadSection, "_XLoadSection@4");
@@ -347,7 +346,7 @@ void WINAPI port_XFreeSection(const char *name)
 /* ---- the floating-point state (the callback exposure_histogram_read_back wraps its work in these) ---- */
 
 /* each thread's own stack of saved states (fxsave's 512 bytes, 16-byte
-   aligned). Beyond eight levels, saves and matching restores do nothing */
+   aligned). Beyond eight levels, only the depth changes */
 #define PORT_FPU_DEPTH 8
 struct port_fpu_stack
 {
@@ -355,9 +354,8 @@ struct port_fpu_stack
 	int depth;
 };
 
-/* fxsave faults at an address that is no multiple of 16, and Windows aligns a
-   thread's variables to 4 or 8 bytes, whatever they ask for: so there is room to
-   move the stack up to the next such address. */
+/* fxsave needs a multiple of 16. Leave room to align the stack even if
+   the thread's storage starts on a smaller boundary. */
 static __thread unsigned char port_fpu_room[sizeof(struct port_fpu_stack) + 15];
 
 static struct port_fpu_stack *port_fpu_own(void)
@@ -365,10 +363,9 @@ static struct port_fpu_stack *port_fpu_own(void)
 	return (struct port_fpu_stack *)(((uintptr_t)port_fpu_room + 15) & ~(uintptr_t)15);
 }
 
-/* A state is all of the unit's registers on x86. By ARM's calling convention a
-   call may change every such register but eight, and those eight each function
-   puts back itself, so there the control register is all that has to be kept
-   (two in 64-bit code). */
+/* On x86 fxsave keeps the x87, MMX and SSE state. On ARM we save the
+   floating-point control and status registers (FPSCR, or FPCR and FPSR
+   in 64-bit code). */
 #if defined(__arm__)
 #define PORT_FPU_SAVE(state) __asm__ __volatile__("vmrs %0, fpscr" : "=r"(*(unsigned int *)(state)))
 #define PORT_FPU_RESTORE(state) __asm__ __volatile__("vmsr fpscr, %0" : : "r"(*(unsigned int *)(state)))

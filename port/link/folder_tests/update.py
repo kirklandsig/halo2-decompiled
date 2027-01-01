@@ -1,4 +1,4 @@
-"""update.cmd, which fetches a newer build when a player starts it: its whole work under Wine. curl, tar and certutil are
+"""update.cmd, which asks before fetching a newer build: its whole work under Wine. curl, tar and certutil are
 made up (stand_in_tools.c), and so are the builds and GitHub's list of them. Start at check_update."""
 
 import concurrent.futures
@@ -37,7 +37,7 @@ PLAYERS = {"drives/u/00000001/profile": b"mine", "drives/settings.txt": b"HALO2_
 # ---- the builds and GitHub's list ----
 
 def build_files(name):
-    """The files of a made-up build, each with its name in it, as the folder maker makes them."""
+    """The folder maker's files for a made-up build, each with the build's name added."""
     files = maker.windows_files(windows_programs(), b"list\r\n", COMMIT, "a command")
     return {file: data + b"rem %s\r\n" % name.encode() for file, (data, _) in files.items()}
 
@@ -267,9 +267,9 @@ def check_held(player, check):
 
 
 def check_stops(player, check):
-    """An update that is stopped in the middle, as by a power cut: before each file that it moves. No game can start from a
-    mixture then, and the next start puts the old build back; one that is stopped itself leaves that to the one after it.
-    Before the last move, update.cmd's own, the new build is complete, and it stays."""
+    """Stop the update before each move, as by a power cut. No game can start from a mixture. Another start restores
+    the old build if necessary, even after an interrupted recovery. Just before the last move the new build stays
+    with the old update.cmd."""
     move = b"move /y "
     text = player.old["update.cmd"]
     old = {**player.old, "update.cmd": text.replace(move, b'call "%PORT_TEST_STOP%" & ' + move)}

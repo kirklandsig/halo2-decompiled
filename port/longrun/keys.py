@@ -35,7 +35,7 @@ NAMES = reading.NAMES + (progress.STORE,) + body.NAMES + (BODIES,) + FLOORS     
 
 
 class KeyCases(AtTheKeyboard):
-    """The cases: each ends with the window closed."""
+    """Each case ends its steps by asking the window to close."""
 
     def to_two_weapons(self):
         """From the title into the campaign level that begins with two weapons."""

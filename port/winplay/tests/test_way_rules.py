@@ -133,8 +133,8 @@ AT_ONCE = {9: (25, 0.0)}
 
 
 def onward_run(onwards, waits=(9, "machine", 15), limit=120.0, kind=DoorWorld, boxes=ONWARD_BOXES, ways=None, goals=None, **kw):
-    """Play a level of volume 9, a machine and volume 15 by a way file. Return the world, the level answer and the ways of
-    the file that were walked, as (volume, how it ended). ONWARDS has the file's "onward" lines, {V: (W, seconds of the
+    """By default play volume 9, a machine and volume 15. Return the world, the level answer and the attempts
+    recorded for each way as (volume, how it ended). ONWARDS has the file's "onward" lines, {V: (W, seconds of the
     stand after V before the way to W is begun)}. WAYS has its ways, by default the one to volume 25. GOALS has its
     goals, if any."""
     file = stand_in_ways(ways or {25: ONWARD_WAY}, onwards=onwards)
@@ -145,7 +145,7 @@ def onward_run(onwards, waits=(9, "machine", 15), limit=120.0, kind=DoorWorld, b
 
 
 def way_start_times(summary, volume):
-    """Return the run seconds when the player began the way to this volume."""
+    """Return the run seconds of recorded attempts to join the way to this volume."""
     return [n["run second"] for n in summary["way file"]["walked"] if n["volume"] == volume]
 
 
@@ -211,7 +211,7 @@ def level_onward_gone_back():
 
 @check
 def level_onward_from_save():
-    """Check how the player joins the next way after loading a save past volume 9's wait.
+    """Check how the player joins the next way from a simulated save past volume 9's wait.
     No script has a wait. With goals, the player follows the nearby way to volume 25 once.
     The player can also start at the first point of the preceding way when the way to 25 is
     too low to count as nearby. Without goals, the player stays put."""
@@ -284,15 +284,25 @@ def level_onward_moving_floor():
 
 @check
 def level_onward_in_a_fight():
-    """Check that the player notices the end of volume 9's wait during a fight on the way to volume 12.
+    """Check that during or after a fight the player notices the end of volume 9's wait on the way to volume 12.
     Reads of the script count even while the player pushes the stick. The player must notice within
     12 seconds and answer the wait at volume 12."""
     places = [[3.0, 2.0, 0.0], [1.0, 2.5, 0.0], [-1.0, 3.5, 0.0], [-3.0, 4.5, 0.0], [-5.0, 5.5, 0.0],
               [-6.0, 6.0, 0.0]]
     ways = stand_in_ways({12: places}, onwards={9: (12, 0.0)}, runs={12})
-    w, lv = fire_world_run(watcher=FightWatcher, kind=FightWorld, foe_until=1e9, fight=True, foe=(3.0, 5.2, 1.0), ways=ways)
-    assert w.passed_waits() == [9, 12] and [h["index"] for h in lv.hops] == [9, 12] and \
-        lv.hops[0]["passed at"] <= w.passed[0][1] + 12.0 and w.deaths == 0, (w.passed, lv.hops)
+    # The enemy comes within fighting range as the player enters volume 9.
+    boxes = {9: ((3, 2, 0.8), 0, (1.6, 1.6, 2), VOLUME_NONE),
+             12: ((-6, 6, 0.8), 30, (1.2, 0.8, 2), VOLUME_NONE)}
+    for enemy_y, volumes in ((5.2, None), (7.8, boxes)):
+        w, lv = fire_world_run(watcher=FightWatcher, kind=FightWorld, foe_until=1e9, fight=True,
+                               foe=(3, enemy_y, 1), ways=ways, boxes=volumes)
+        fight, passed = lv.fights[0], w.passed[0][1]
+        if volumes is None:
+            assert fight["to"] < passed, (fight, passed)
+        else:
+            assert fight["run second"] <= passed <= fight["to"], (fight, passed)
+        assert w.passed_waits() == [9, 12] and [h["index"] for h in lv.hops] == [9, 12] and \
+            lv.hops[0]["passed at"] <= passed + 12.0 and w.deaths == 0, (w.passed, lv.hops)
 
 
 def run_places():
@@ -450,8 +460,8 @@ def level_look_walk():
 @check
 def level_look_far():
     """Check that one walking push goes over several places of a way that is not marked to be run. It needs the look's
-    record, and no enemy is near here. On a stretch that the planner made, each walking push takes one place. Such a
-    stretch goes close by edges, and the computer's load decides where a push ends."""
+    record, and no enemy is near here. On the same stretch marked as planned, each walking push takes one place:
+    such a stretch goes close by edges, and the computer's load decides where a push ends."""
     begin = level.LevelAnswer.begin_way
 
     def go(record):
@@ -588,15 +598,14 @@ class CarrierWorld(LevelWorld):
             return LevelWorld.inside_box(self, k)
         x, y, _ = self.carrier()
         u = self.unit()
-        return abs(u[0] - x - 0.25) < 0.5 and abs(u[1] - y + 0.25) < 0.5
+        return abs(u[0] - x) < 0.75 and abs(u[1] - y) < 0.75
 
 
 @check
 def level_carried():
     """A box placed on an object follows the object's node. The walk to it begins
     when it stands and ends when it moves far enough off. One whose object is not in the level is left alone."""
-    # Its middle is 0.25 to each side of the node. The harness scales only the box's position.
-    # The game also scales its dimensions in world space.
+    # The quarter turn puts the center over the node. Its scale gives a half width of 0.75.
     carried = {9: ((0.0, 0.0, 0.5), 0.0, (1.0, 1.0, 2.0), 102), 12: DEFAULT_BOXES[12]}
     w, a = level_world_run(kind=CarrierWorld, boxes=carried, waits=(9, 12), limit=260.0)
     gone, b = level_world_run(kind=CarrierWorld, boxes={9: carried[9][:3] + (103,), 12: carried[12]}, waits=(9, 12),
@@ -670,7 +679,7 @@ def level_go_back():
         not s["set back"] and not copies and back[0]["kept as"] is None, (w.fell, w.passed, back, s["set back"], copies)
     text = level_report_text(s, lv.rows)
     assert "back to the level's own checkpoint, stuck: 1 time" in text and "no way leads up again" in text, text
-    # a hole that is too shallow for a fall and is left by nothing but the checkpoint: the clock finds it
+    # the fall is too short to trigger a return, so the clock finds the unit stuck
     held, _, late, _ = pit_run(deep=1.7, limit=600.0)
     assert held.passed[-1][0] == 12 and len(late) == 1 and "did not get on" in late[0]["back"], (held.passed, late)
     again, _, times, _ = pit_run(falls=99, limit=700.0)
@@ -685,7 +694,7 @@ def level_go_back():
 @check
 def level_fall_forgotten():
     """Check that the player forgets a fall if another wait passes after it.
-    Such a drop leads onward on the third level's last way. While the player stands after a wait passes,
+    Here a wait passes after a drop of 9 units. While the player stands after a wait passes,
     a new fall can still send the player back to the checkpoint. With no trip record, the usual
     timeout for lack of progress does not apply."""
     _, lv, _, _ = pit_run()
@@ -700,3 +709,16 @@ def level_fall_forgotten():
     lv.dropped = None
     assert lv.stuck({"unit center": above}, 1000.0) is None
     return "a drop that led on forgotten, one in a stand gone back for"
+
+
+@check
+def carried_scale():
+    """World and node coordinates must agree on which side of each face the point lies."""
+    w = CarrierWorld([0., 0., 1.6], {}, ())
+    box = {"volume object": 102, "volume position": [0, 0, 0], "volume forward": [1, 0, 0],
+           "volume up": [0, 0, 1], "volume extents": [1, 1, 2]}
+    carried = carriers.carried_box(CarrierWatcher(w), 9, box)
+    for local in ([0.8, 0.5, 0.5], [0.5, 0.8, 0.5], [0.5, 0.5, 1.9], [1.1, 0.5, 0.5]):
+        world = geometry.from_node(carried["carrier"]["matrix"], local)
+        assert geometry.volume_inside(world, *geometry.box_parts(carried))[0] == \
+            geometry.volume_inside(local, *geometry.box_parts(box))[0], (local, world)

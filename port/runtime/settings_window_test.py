@@ -71,7 +71,7 @@ def main():
             card = builder.compile(pc_check_test.STAND_INS, pc_check_test.FLAGS + ["-DPORT_PC_CHECK_STAND_IN"], "stand_in_card")
             builder.stand_in("vulkan-1.dll", pc_check_test.CARD_EXPORTS, [card])
             # The test doubles as the game. Both it and the update script record their start in the test's file.
-            # The game also records the mouse speed it inherits and whether it starts in the settings program's folder.
+            # The game records its mouse speed and whether halo2-settings.exe opens in the current folder.
             # Neither writes a file when the player tries the buttons without the test running.
             shutil.copyfile(player, builder.out / "halo2-port.exe")
             (builder.out / "update.cmd").write_bytes(UPDATE)

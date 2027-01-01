@@ -22,8 +22,8 @@ struct port_program_code
 
 #define PORT_FRAME_SPAN 0x100000u /* how far above a frame the next one may lie, and how much of a stack is searched */
 #define PORT_FRAMES_PASSED 16     /* the most frames examined for one caller, including the frame with its return address */
-#define PORT_FRAMES_ENOUGH 4      /* so many frames that follow one another are no accident */
-#define PORT_STACK_WORDS 128      /* how many of a stack's words are read at once */
+#define PORT_FRAMES_ENOUGH 4      /* stop searching at the first chain this long */
+#define PORT_STACK_WORDS 128      /* the most stack words read at once */
 
 /* Return 1 if the bytes before AT look like an x86 call in the program.
    A direct call must point inside the program. Store its destination in
@@ -110,8 +110,8 @@ static inline int port_linked_frames(const struct port_program_code *program, ui
 	return frames;
 }
 
-/* Read the stack from AT on into WORDS, and return how many of its words are there: PORT_STACK_WORDS at most, fewer in
-   front of memory that cannot be read. On Linux a read asks the system. One for each word of a long stack would
+/* Read up to PORT_STACK_WORDS from AT into WORDS. Halve the count on each failure and return the count read.
+   On Linux a read asks the system. One for each word of a long stack would
    hold the thread for seconds, for minutes where another program watches its calls (strace), and the game with it. */
 static inline unsigned int port_stack_words(const struct port_program_code *program, uint32_t at, uint32_t *words)
 {
@@ -162,7 +162,8 @@ static inline int port_crash_callers(const struct port_program_code *program, ui
 	uint32_t *callers, int most)
 {
 	int found = 0;
-	frame = port_crash_frame(program, stack, frame);
+	if (stack)
+		frame = port_crash_frame(program, stack, frame);
 	while (frame && found < most)
 	{
 		const uint32_t last = frame, caller = port_next_caller(program, &frame);

@@ -61,6 +61,11 @@ static D3DCubeTexture *make_cube_map(void)
 	{
 		D3DLOCKED_RECT locked;
 		D3DCubeTexture_LockRect(cube, face, 0, &locked, NULL, 0);
+		if (!locked.pBits)
+		{
+			D3DResource_Release(cube);
+			return NULL;
+		}
 		fill_face(&locked, face);
 		D3DCubeTexture_UnlockRect(cube, face, 0);
 	}
@@ -428,23 +433,21 @@ static void test_cube_map(void)
 	static D3DCubeTexture own_cube;
 	D3DCubeTexture *cube = make_cube_map();
 	TEST_CHECK("pixel", "a cube map (4 x 4, six faces) is made and its faces lock", cube != NULL);
+	if (!cube)
+		return;
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)cube);
 	sampler_states(0, D3DTEXF_POINT);
 	plain_program(MODE_CUBE, FIRST_TEXTURE_REGISTER);
 	draw_cube_lookups(260);
-	if (cube)
-	{
-		memcpy(&own_cube, cube, sizeof(own_cube));
-		D3DDevice_SetTexture(0, (D3DBaseTexture *)&own_cube);
-		draw_cube_lookups(300);
-		D3DDevice_SetTexture(0, (D3DBaseTexture *)cube);
-	}
+	memcpy(&own_cube, cube, sizeof(own_cube));
+	D3DDevice_SetTexture(0, (D3DBaseTexture *)&own_cube);
+	draw_cube_lookups(300);
+	D3DDevice_SetTexture(0, (D3DBaseTexture *)cube);
 	TEST_CHECK("pixel", "texture mode 3 reads a cube map at a direction: the largest part chooses one of the six "
 		"faces, the other two the texel on it, whatever the direction's length; through the device's header "
 		"and through one of the test's own", drawn_as_expected("cube map"));
 	test_dot_product_modes(cube);
-	if (cube)
-		D3DResource_Release(cube);
+	D3DResource_Release(cube);
 }
 
 /* Draw four samples of the 8 x 8 texture and mark their expected colors.
@@ -468,8 +471,8 @@ static void test_level_filters(void)
 	TEST_CHECK("pixel", "the mip levels with texture_stage_set_sampler_flags's point filters: half a texel a pixel "
 		"reads level 0, 2 texels a pixel level 1, 4 level 2, 16 the last level; each level where its lock gave it",
 		drawn_as_expected("mip levels, the nearest"));
-	/* the linear mip filter: 2 texels a pixel is level 1; two to the power 1.25 and 1.5 weigh levels 1 and 2 a
-	   quarter and a half */
+	/* the linear mip filter: 2 texels a pixel is level 1; two to the power 1.25 and 1.5 give level 2 a
+	   quarter and a half of the weight, respectively, and level 1 the rest */
 	sampler_states(0, D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
 	static float const rates[4] = { 0.5f, 2.0f, 2.37841423f, 2.82842712f };
 	static DWORD const colors[4] = { 0xffc02020, 0xff20c020, 0xff209848, 0xff207070 };
@@ -825,7 +828,7 @@ static void test_volume_levels(D3DVolumeTexture *levels)
 }
 
 /* Makes two volumes and runs the tests that read them, most of them under mode 2 (the stage's three coordinates over q).
-   The 4 x 4 x 4 volume has one level and is created as placeholder_textures_create makes its own (texture_build_volume).
+   The 4 x 4 x 4 volume matches the size and level count in placeholder_textures_create but uses A8R8G8B8.
    It holds the test's texels in swizzled order. The 8 x 8 x 8 volume has four levels, each level in one color.
    Two of the tests use no volume: test_odd_sides_below_nought and test_coordinate_of_no_number. */
 static void test_volumes(void)
@@ -837,7 +840,11 @@ static void test_volumes(void)
 	D3DLOCKED_BOX box;
 	TEST_CHECK("pixel", "volumes of 4 x 4 x 4 (one level) and 8 x 8 x 8 (four levels) are made",
 		volume != NULL && levels != NULL);
+	if (!volume || !levels)
+		goto release;
 	D3DVolumeTexture_LockBox(volume, 0, &box, NULL, 0);
+	if (!box.pBits)
+		goto failed;
 	for (DWORD z = 0; z < 4; z++)
 		for (DWORD y = 0; y < 4; y++)
 			for (DWORD x = 0; x < 4; x++)
@@ -847,6 +854,8 @@ static void test_volumes(void)
 	{
 		DWORD size = 8u >> level;
 		D3DVolumeTexture_LockBox(levels, level, &box, NULL, 0);
+		if (!box.pBits)
+			goto failed;
 		for (DWORD i = 0; i < size * size * size; i++)
 			((DWORD *)box.pBits)[i] = level_texel(0, level);
 		D3DVolumeTexture_UnlockBox(levels, level);
@@ -859,8 +868,14 @@ static void test_volumes(void)
 	test_volume_and_flat_stages(volume);
 	test_volume_on_a_cube_stage(volume);
 	test_volume_levels(levels);
-	D3DResource_Release(volume);
-	D3DResource_Release(levels);
+	goto release;
+failed:
+	TEST_CHECK("pixel", "each volume level locks", false);
+release:
+	if (volume)
+		D3DResource_Release(volume);
+	if (levels)
+		D3DResource_Release(levels);
 }
 
 /* Makes a 64 x 64 cube map of seven levels, each level of each face in one color. Returns NULL where the device gave
@@ -881,6 +896,12 @@ static D3DCubeTexture *make_cube_map_of_levels(void)
 			D3DLOCKED_RECT locked;
 			DWORD size = 64u >> level;
 			D3DCubeTexture_LockRect(faces, face, level, &locked, NULL, 0);
+			if (!locked.pBits)
+			{
+				TEST_CHECK("pixel", "each cube map level locks", false);
+				D3DResource_Release(faces);
+				return NULL;
+			}
 			for (DWORD i = 0; i < size * size; i++)
 				((DWORD *)locked.pBits)[i] = level_texel(face, level);
 			D3DCubeTexture_UnlockRect(faces, face, level);

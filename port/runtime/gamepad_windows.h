@@ -72,13 +72,13 @@ struct port_joypad
 /* Return 1 if the joystick reader has a map for this model. For a model
    with its own report reader, only a map from the port's player settings
    counts. Other models can also use a launcher's map or a built-in map.
-   Return 0 if another program keeps the pad for itself. A launcher that
-   shows the pad a second time can set SDL_GAMECONTROLLER_IGNORE_DEVICES
-   for this purpose. */
+   Return 0 if a launcher's lists exclude the model.
+   SDL_GAMECONTROLLER_IGNORE_DEVICES takes precedence over
+   SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT. */
 int port_joypad_mapped(unsigned long model);
 /* Return 1 if gamepad_reports.c must skip this model. The player supplied
-   a map through HALO2_PORT_GAMEPAD_MAP or its file, or another program
-   keeps the pad for itself. */
+   a map through HALO2_PORT_GAMEPAD_MAP or its file, or a launcher's lists
+   exclude the model. */
 int port_joypad_skip_reports(unsigned long model);
 /* whether the map of a model is a guess: the port does not know the model, and
    takes the usual order of pads with its buttons and sticks */
@@ -95,8 +95,8 @@ int port_joypad_open(void *library, unsigned id, const unsigned long *models, in
 /* Reads the pad into *state in the gamepad library's format.
    Returns 0 on success. If the read fails, clears *state and returns -1. */
 int port_joypad_read(const struct port_joypad *pad, struct port_winpad_state *state);
-/* the list of pads is another one than before: the system is told to look
-   anew, since the joystick calls keep the pads they found first */
+/* Ask the system to refresh its list when the models change, if the
+   joystick calls include joyConfigChanged. */
 void port_joypads_changed(void *library);
 #define PORT_JOYPAD_IDS 16 /* the calls number their pads from 0 to 15 */
 

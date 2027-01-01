@@ -15,8 +15,8 @@
    and one game frame.
 
    Running dry mid-word adds 20 ms to the next talk's lead, up to 400 ms.
-   Speech arriving less than half a second after the break resumes with
-   a shorter lead of 60 ms. A quiet ending reduces the lead by 20 ms,
+   If speech arrives less than 500 ms from the start of the block
+   that ran dry, use a 60 ms lead. A quiet ending cuts the lead by 20 ms,
    down to 120 ms.
 
    For live talkers, check the minimum queue depth about every six seconds.
@@ -39,7 +39,7 @@ enum {
     voice_window = 6000 * voice_samples_per_ms,
     voice_spare = 80 * voice_samples_per_ms,
     voice_too_late = 600 * voice_samples_per_ms,
-    voice_speech_cut_interval = 4 * voice_block, /* 80 ms between cuts during speech */
+    voice_speech_cut_interval = 4 * voice_block, /* about 80 ms after a cut during speech */
     voice_join = 5 * voice_samples_per_ms,  /* two pieces run into one another over this */
     voice_tail = 10 * voice_samples_per_ms, /* what a word that breaks off fades over */
     output_frames_per_voice_sample = sound_output_rate / sound_voice_rate,
@@ -47,7 +47,8 @@ enum {
 };
 
 /* Speech must clear the noise floor and exceed a quarter of the recent peak.
-   The peak falls by one fiftieth per block, including a final partial block. */
+   Each block, even a final partial one, reduces the old peak by a
+   fiftieth rounded down before comparing it with the new level. */
 enum { noise_floor = 60, speech_peak_divisor = 4, peak_decay_divisor = 50 };
 
 struct talker {
@@ -243,8 +244,8 @@ void SOUND_VOICE_CALL sound_voice_feed(unsigned talker, const int16_t *samples, 
 {
     if (talker >= sound_voice_talkers || !samples || !count)
         return;
-    /* the lock first renders the time already due, so these samples come
-       after everything rendered before this moment */
+    /* Ask the mixer to render what is due before queuing these samples.
+       During a callback the mixer stays at the callback's frame. */
     sound_lock_and_mix();
     struct talker *t = &talkers[talker];
     if (t->on) {
@@ -255,6 +256,11 @@ void SOUND_VOICE_CALL sound_voice_feed(unsigned talker, const int16_t *samples, 
         } else if (t->held + count > voice_capacity) {
             drop_oldest(t, t->held + count - voice_capacity);
         }
+        /* If the new talk is shorter than the history run_dry reads,
+           pad its beginning with silence so the fade cannot repeat an older talk. */
+        if (!t->held && count < voice_block)
+            for (unsigned i = 1; i <= voice_block - count; ++i)
+                t->samples[(t->first + voice_capacity - i) % voice_capacity] = 0;
         unsigned end = (t->first + t->held) % voice_capacity;
         unsigned part = voice_capacity - end < count ? voice_capacity - end : count;
         memcpy(t->samples + end, samples, part * sizeof(*samples));
@@ -284,10 +290,10 @@ unsigned SOUND_VOICE_CALL sound_voice_held(unsigned talker)
 }
 
 /* Estimates how many milliseconds of queued sound and startup wait remain.
-   For half a second after a mid-word break, returns 0 until playback
-   resumes, even with new samples waiting. After that, the estimate uses
-   the normal startup lead. Playback can still use the shorter lead if
-   the samples arrive within that half second.
+   For half a second from the start of the block that ran dry mid-word,
+   returns 0 until playback resumes, even with new samples waiting.
+   After that, the estimate uses the normal startup lead. Playback can
+   still use the shorter lead for samples that arrived in that window.
    Otherwise an empty queue gives -1. A disabled or invalid talker
    also gives -1. */
 int SOUND_VOICE_CALL sound_voice_left(unsigned talker)
@@ -331,7 +337,7 @@ static unsigned mix_tail(struct talker *t, struct sound_pair *rendered, unsigned
 /* Starts a waiting talker once it holds its lead, or once its first sample has
    waited that long. Gives the frame of this block at which it begins, or FRAMES
    if it goes on waiting. If its last talk broke off in the middle of a word, the
-   new sound fades in over 5 ms. */
+   first 5 ms of queued samples fade in, or as many as it holds. */
 static unsigned start_when_ready(struct talker *t, uint64_t now, unsigned frames)
 {
     unsigned from = 0, lead = voice_lead_least + t->extra_lead_samples;
@@ -400,7 +406,7 @@ static void mix_talker(struct talker *t, struct sound_mix *mix, uint64_t now, un
     if (t->held && !t->playing)
         from = start_when_ready(t, now, frames);
     if (t->playing) {
-        /* voice mail comes from this PC, so it is never late */
+        /* Voice mail skips the cuts used to catch up with live speech. */
         if (t < &talkers[sound_voice_mail])
             catch_up(t, frames);
         int dry;

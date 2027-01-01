@@ -23,7 +23,7 @@ def own_times(report, rows, made):
 
     MADE maps each script line to the second when the runner makes the step. Subtract the runtime's script second
     from that second for each matching press. The runtime gets a step no earlier than the runner makes it.
-    Some steps reach it at once, so the largest difference gives the offset to add to the runtime's clock.
+    Use the largest difference as the offset, assuming the least delay is negligible.
 
     The Linux harness records a press when it reads the runtime's line. The Windows harness estimates the
     press time from nearby timestamps. A move can change the row before the line arrives.
@@ -41,10 +41,10 @@ def own_times(report, rows, made):
 
 
 def presses_without_report(steps, watch, reads, made, moves):
-    """Reconstruct the presses in time order when a run leaves no report. This happens when the guard stops the run.
+    """Reconstruct the presses in time order when the table uses no report, as when the guard stops the run.
     MADE maps script lines to the seconds when the runner made the steps. MOVES lists the runner's own taps, each
-    in the form [second, button, ...]. If MADE is empty, use the script's times up to the last reading of the run.
-    Those count from the game's input start-up, a tenth of a second or so after its start."""
+    in the form [second, button, ...]. If MADE is empty, use script times without adjusting for startup, up to
+    the last screen change or button down seen, whichever came later."""
     last = max([watch[-1][0] if watch else 0.0] + [read["second"] for read in reads])
     seconds = made or {s["line"]: s["time"] for s in steps if s["time"] is not None and s["time"] <= last}
     presses = [{"line": s["line"], "run second": seconds[s["line"]], "what": "%s%s %s (%s time)" % (
@@ -93,7 +93,7 @@ def row_verdict(expected, row):
 
 def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), line_map=None, known=None, focus=(),
                made=None, moves=None):
-    """Return one row for each script press and check its screen and focused row against the script.
+    """Return one row per reported or reconstructed script press and check its screen and focused row.
     Record the top screen when the press arrives. Use where_it_acted to find the screen and row to check.
     For a read, record its second, frame, screen, highest count of reads down and estimated number of d-pad moves.
     Record the screen before the next press or the end of the run. Keep the numbers from the newest frame
@@ -111,7 +111,7 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
     if not presses and not report.get("frames"):
         presses = presses_without_report(steps, watch, reads, made, moves)
     frames = sorted(report.get("frames", []), key=lambda frame: frame["second"])
-    # (with no report, the run was read until the newest of the runner's own readings)
+    # Without an end time, use the latest screen change, save count or button down or up.
     end = (report.get("summary", {}).get("reached", {}).get("seconds")
            or max([watch[-1][0] if watch else 0.0] + [at for at, _ in saves or ()] +
                   [read.get("up") or read["second"] for read in reads]))
@@ -147,8 +147,8 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
 
 def where_it_acted(watch, focus, at, read, top):
     """Return the screen where the game reads the press, the screen used for the verdict and its focused row.
-    Use the last readings before the runner sees the button count. A reading at the same moment can already
-    show the screen the press opens. If the read gives no screen, use TOP from the time of the press for
+    Use readings through the read's "before" time. By the time the runner sees the count, the screen
+    may have changed. Without a screen reading, try the top recorded with the read. Fall back to TOP for
     the verdict. If there is no read, return None for the first screen and look up the focus at AT."""
     moment, read_on = read["before"] if read else at, None
     if read:
@@ -173,10 +173,10 @@ def press_read_times(rows):
 
 
 def answers(rows, turns, pictures):
-    """Record when the game read each press, when the screen or focus changed and when its picture appeared.
+    """Record the read time, the first screen or focus change and an estimate of when its picture appeared.
     TURNS lists screen and focus changes in time order. PICTURES holds (second, frame number) pairs.
-    Look for a change from just before the read until the next read. Skip the frame already underway
-    when the change appears. Leave the answer as None if the read, the change or a later frame is missing."""
+    Look for a change from just before the read until the next read. Leave the answer as None if the read,
+    the change or a qualifying picture is missing."""
     reads = press_read_times(rows)
     for i, r in enumerate(rows):
         r["answer"] = None
@@ -185,7 +185,7 @@ def answers(rows, turns, pictures):
         until = next((x for x in reads[i + 1:] if x is not None), float("inf"))
         turn = next((t for t in turns if reads[i] - READ_LOOKBACK_SECONDS < t < until), None)
         if turn is not None:
-            # (the next picture was already begun when the change was seen: the one after it is the first made after)
+            # The next picture may already be underway when the change is seen. Skip its number.
             newest = max((number for at, number in pictures if at <= turn), default=0)
             first = next((at for at, number in pictures if at > turn and number > newest + 1), None)
             if first is not None:

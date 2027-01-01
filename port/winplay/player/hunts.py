@@ -45,7 +45,7 @@ class Hunts:
         Pursuit, direct or by a planned way, can begin after LEVEL_HUNT_AFTER seconds.
           since, at         when the clock started, and the center of the leash
           index             the enemy walked to now, or None
-          best, stale       that enemy's best distance so far, and the pushes since without a gain of HUNT_NEARER.
+          best, stale       initial distance and pushes since, reset on a gain of HUNT_NEARER or more
                             note_hunt() adds both with the first enemy
           blocked, before   the blocked pushes in a row, and the unit's place before the last push
           note              the hunt's entry in the report, None until the first target for a direct approach is chosen"""

@@ -12,7 +12,7 @@
    - when a stream attribute has an unsupported type;
    - when a draw from the vertex streams names a vertex past the end of
      the console's memory (each such draw in a process of its own, as a
-     read there ends it), and when it names the last one before the end;
+     bad read can end it), and when it names the last one before the end;
    - when a primitive has more vertices than there is room for, and when
      the host gives no memory for its vertices or for its triangles;
    - when the game writes push words of its own between two vertex data
@@ -49,6 +49,7 @@
 
 #define TEST_NAME "limits"
 #include "host_test.h"
+#include "../../window/window_test_search.h"
 
 PORT_GFX_CALL(Direct3D_CreateDevice);
 PORT_GFX_CALL(D3DDevice_Release);
@@ -77,7 +78,7 @@ PORT_GFX_CALL(D3DDevice_DrawIndexedVertices);
 PORT_GFX_EXPORT(D3DDevice_BeginPush, "_D3DDevice_BeginPush@4");
 PORT_GFX_EXPORT(D3DDevice_EndPush, "_D3DDevice_EndPush@4");
 
-/* the host's thread call: it gives as many more threads as this says; below 0, as many as are asked for */
+/* how many more thread requests to pass to the host, unlimited if negative */
 static int test_threads_left = -1;
 int pthread_create(pthread_t *thread, pthread_attr_t const *attributes, void *(*start)(void *), void *what)
 {
@@ -126,8 +127,7 @@ FILE *fopen(char const *name, char const *mode)
 	return file && test_full_name && !strcmp(name, test_full_name) ? fopencookie(file, mode, full) : file;
 }
 
-/* Send standard error to a temporary file until finish_capture, which
-   returns what the device wrote there. */
+/* Send standard error to a temporary file until finish_capture. */
 static int test_errors_before = -1;
 static FILE *test_errors;
 static void capture_errors(void)
@@ -137,7 +137,7 @@ static void capture_errors(void)
 	test_errors_before = dup(2);
 	dup2(fileno(test_errors), 2);
 }
-/* Restore standard error and return the text captured since capture_errors.
+/* Restore standard error and return up to 65535 bytes from capture_errors.
    The text stays valid until the next call to finish_capture. */
 static char const *finish_capture(void)
 {
@@ -306,7 +306,7 @@ static void test_memory_end(void)
 		test_vertex_boundary((1 << 4) | PORT_ATTRIBUTE_PACKED, 4));
 }
 
-/* Limit the address space to 1 MiB for one point draw so new allocations fail. */
+/* Cap the address space at 1 MiB to keep it from growing during one point draw. */
 static void draw_points_without_memory(UINT count)
 {
 	struct rlimit before, none;
@@ -494,6 +494,39 @@ static void test_refused_reset(void)
 		port_graphics.depth_target == &depth->header.surface);
 }
 
+/* Each width seen has three buffers, current or kept. Reset from
+   the usual 640 and check that release can still free every block. */
+static const char *reset_order(struct path path, unsigned *key)
+{
+	static const DWORD widths[] = {640, 64, 128, 192};
+	D3DPRESENT_PARAMETERS parameters = device_parameters();
+	struct port_resource *back = port_graphics.back_buffer;
+	unsigned current = 0, seen = 1;
+	int i;
+	for (i = 0; i < path.length; ++i)
+	{
+		current = path.steps[i];
+		seen |= 1u << current;
+		parameters.BackBufferWidth = widths[current];
+		port_D3DDevice_Reset(&parameters);
+		if (port_graphics.back_buffer != back || port_graphics.viewport.Width != widths[current])
+			return "surface replaced or reset refused";
+	}
+	*key = 4 * seen + current;
+	port_D3DDevice_Release();
+	unsigned left = video_bytes_used();
+	if (!open_test_device())
+		return "no device after release";
+	return left ? "video memory left after release" : NULL;
+}
+
+/* Try each next width until all combinations of current and kept sizes have occurred. */
+static void test_reset_orders(void)
+{
+	static const char *const widths[] = {"640", "64", "128", "192"};
+	test_check("all reset orders keep the surface and release every block", !search(widths, 4, 4, reset_order));
+}
+
 static void test_video_memory_reuse(void)
 {
 	unsigned const before = video_bytes_used();
@@ -557,8 +590,8 @@ static unsigned available_megabytes(void)
 	return most;
 }
 
-/* a thread with its stack near the program's start, as one has it once the addresses above are taken, is told of as
-   many as the first thread */
+/* Compare the address space reported to a thread using a stack in static storage
+   with that reported to the first thread. */
 static unsigned test_low_most;
 static void *measure_on_low_stack(void *unused)
 {
@@ -582,7 +615,7 @@ static void test_addresses(void)
 	pthread_attr_destroy(&low);
 	most = available_megabytes();
 	printf("megabytes of addresses left %u, for a thread whose stack lies low %u\n", most, test_low_most);
-	/* (a few come and go with the C library's own memory for the thread) */
+	/* Allow a difference of less than 64 MiB between the readings. */
 	test_check("the addresses left are as many for a thread whose stack lies low as for the first one",
 		started && most > 0 && most < 4096 && test_low_most + 64 > most && test_low_most < most + 64);
 }
@@ -667,7 +700,7 @@ static void *send_notes(void *number)
 {
 	int const first = (int)(intptr_t)number * 70;
 	int i, k;
-	/* the first hundred by all four at the same moment */
+	/* All four wait for each other before each of the first hundred. */
 	for (i = 0; i < 100; i++)
 	{
 		__atomic_store_n(&test_note_at[(intptr_t)number], i + 1, __ATOMIC_SEQ_CST);
@@ -867,6 +900,7 @@ int main(void)
 	test_set_and_released();
 	test_video_memory_reuse();
 	test_refused_reset();
+	test_reset_orders();
 	test_no_blank();
 	test_addresses();
 	test_no_drawing_threads();

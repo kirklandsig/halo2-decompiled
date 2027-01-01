@@ -2,9 +2,9 @@
 
 Start with ScriptReader.poll_and_sample for sampling, newest for the threads the player uses and write for the report.
 WindowsSampler from port/link.py reads the running process through the Watcher without stopping it.
-With --script-places, the Windows startup code also suspends one Windows thread at a time to read its location.
-Each sample shows the script, sleep state and stack frames of each thread, innermost first. The innermost
-expression shows what a waiting thread tests. After FAULTS_MOST reader faults, sampling stops and the run continues."""
+With --scripts and --script-places, Windows startup code suspends one thread at a time to read its location.
+Each script thread read gives the script, sleep state and stack frames, innermost first. An innermost
+function can show part of a wait. At FAULTS_MOST faults, later polls skip sampling and the run continues."""
 
 import collections
 import os
@@ -17,7 +17,7 @@ from winplay.paths import wine_path
 SCRIPTS_EVERY = 2.0             # --scripts' default: seconds between two reads
 # Report the first 40 drops in game time that exceed 50 ticks between successive readings.
 TIME_BACK, TIMES_BACK_KEPT = 50, 40
-FAULTS_MOST = 20                # the reading stops after this many faults of its own
+FAULTS_MOST = 20                # skip later polls once the reader has this many faults
 LIVE_HEAD = "seconds\tgame time\tthread\tkind\tscript\tsleep\tevaluating (innermost first)\tthe innermost frame's expression\n"
 
 # a script's thread at one read. Its innermost frame: the function and what that evaluates; and the functions of all frames,
@@ -61,7 +61,7 @@ def whole_frame(frame):
 
 class ScriptReader:
     """Samples the level's script threads during one run using the port/link.py module passed as link.
-    bodies includes every script body. live names the table of thread changes, deleted at the start.
+    bodies requests every script body. live names the table of thread changes, deleted at the start.
     places names the file used to request the Windows threads' locations from the program."""
 
     def __init__(self, link, map_file, every=SCRIPTS_EVERY, bodies=False, live=None, places=None):
@@ -73,7 +73,7 @@ class ScriptReader:
                                            **({"requests": self.requests} if self.requests else {}))
         self.base_set = False       # whether the sampler knows where the image is
         self.faults, self.fault = 0, None
-        self.shown = {}             # the live table's threads: what was last written of each
+        self.shown = {}             # the live table's threads: last change key for each, ignoring wake-up ticks
         self.drop(live)             # (a run started again begins its rows again)
         self.problem = None if self.sampler.script_addrs else \
             "the image's map lacks the script runtime's globals (%s)" % ", ".join(link.SCRIPT_GLOBALS)

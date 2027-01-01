@@ -59,8 +59,8 @@ int __wrap_clock_gettime(clockid_t clock, struct timespec *now)
 	return __real_clock_gettime(clock, now);
 }
 
-/* On 32-bit Linux the runtime builds with 64-bit times. Its gamepad
-   script also runs due steps synchronously before each game read. */
+/* On 32-bit Linux the runtime builds with 64-bit times. Its script
+   also runs due steps before reads of a scripted gamepad. */
 #if __SIZEOF_LONG__ == 4
 struct runtime_time
 {

@@ -2,15 +2,15 @@
 
 The planner answers asynchronously. An answer is thrown away when the unit has moved too far from where
 it asked, because joining the first waypoint could then take it across an obstacle. This happens at most
-PLAN_STALES times in a row. A new request includes places where earlier walks got stuck."""
+PLAN_STALES times in a row per key. A new request includes places where earlier walks got stuck."""
 
 from winplay.geometry import flat
 from winplay.player.common import PLAN_HUNTS, PLAN_WAIT
 from winplay.player.way_files import way_name
 
-PLAN_MOVE_LIMIT = 1.0           # discard the answer if the unit moved farther than this horizontally from the start
-PLAN_STALES = 3                 # maximum consecutive discards for the same wait or enemy
-PLAN_TRIES = 4                  # request limit per wait
+PLAN_MOVE_LIMIT = 1.0           # usual horizontal movement limit for accepting a route
+PLAN_STALES = 3                 # maximum consecutive discards per key, including weapons and detours
+PLAN_TRIES = 4                  # limit on counted tries per wait
 PLAN_GAINS = 2.0                # minimum gain toward the box's center for a partial way
 PLAN_HUNT_SHORT = 4.5           # maximum remaining distance to an enemy for a partial way
 PLAN_HUNT_LONG = 70.0           # initial length limit for a way to an enemy
@@ -92,7 +92,7 @@ class Plans:
         return way
 
     def plan_reply(self, number, asked, second):
-        """Return the planner's answer, None while waiting, or a reason when the wait ends without an answer."""
+        """Return the planner's answer, None while waiting, or a dict with "why" on failure."""
         answer = self.planner.answer(number)
         if answer is not None:
             return answer

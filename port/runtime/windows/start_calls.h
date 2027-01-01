@@ -32,8 +32,8 @@ PORT_IMPORT long __stdcall NtWaitForSingleObject(void *handle, unsigned char ale
 PORT_IMPORT long __stdcall NtClose(void *handle);
 /* a crash's report and the process's end: kernel32.dll's stack
    guarantee, ntdll.dll's memory query, kernel32.dll's protection change,
-   ntdll.dll's thread start, which takes no lock of the C library's or the
-   heap's, and kernel32.dll's process end, which runs no DLL's code
+   ntdll.dll's thread start, which bypasses the C library's _beginthread,
+   and kernel32.dll's process end, which skips DLL shutdown calls
    (port_end_process in start_exit.h) */
 PORT_IMPORT int __stdcall SetThreadStackGuarantee(unsigned long *size);
 PORT_IMPORT long __stdcall NtQueryVirtualMemory(void *process, const void *address, int information, void *data,
@@ -45,7 +45,6 @@ PORT_IMPORT long __stdcall RtlCreateUserThread(void *process, void *security, un
 	long (__stdcall *routine)(void *argument), void *argument, void **thread, void *client_id);
 PORT_IMPORT int __stdcall TerminateProcess(void *process, unsigned int status);
 PORT_IMPORT unsigned int __stdcall timeBeginPeriod(unsigned int milliseconds);
-/* this process, for the calls that ask for one */
 PORT_IMPORT void *__stdcall GetCurrentProcess(void);
 /* LoadLibraryA and GetProcAddress let port_system_rules look up
    SetProcessInformation by name. Windows versions before 8 lack that
@@ -133,7 +132,6 @@ static char *port_text(char *at, const char *text)
 	return at;
 }
 
-/* a number in decimal at text */
 static char *port_decimal(char *text, unsigned long value)
 {
 	char digits[12], *at = digits + sizeof(digits);

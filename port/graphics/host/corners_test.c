@@ -14,8 +14,8 @@
 #define TEST_NAME "corners"
 #include "host_test.h"
 
-/* Let the backend choose its fallback depth format for the second
-   equality run. The real driver still checks support for that format. */
+/* Let the backend choose its fallback depth format for the d24 runs.
+   The real driver still checks support for that format. */
 static __typeof__(vkGetPhysicalDeviceImageFormatProperties) image_properties;
 static VkResult PORT_VKAPI without_float_depth(VkPhysicalDevice device, uint32_t format, uint32_t type,
 	uint32_t tiling, VkFlags usage, VkFlags flags, VkImageFormatProperties *most)
@@ -358,7 +358,7 @@ static void captures(void)
 
 /* Draw a red square in the first mode, then draw it in green in the
    second mode with an equal depth test. Return 1 if every sample has
-   both colors. Only this test switches modes within a render pass.
+   both colors. Only this test can switch modes within a render pass.
    The programs have distinct pipeline keys. */
 static int equal_pass(int second)
 {

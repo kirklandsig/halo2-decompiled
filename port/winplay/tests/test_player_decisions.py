@@ -1,12 +1,14 @@
 """Check the player's decisions at the limits of a route, a reading or a gamepad push.
 
 Start with player_watch_reader. A watch says which value to read from the running game.
-quiet_answer() gives the checks a level player that logs nothing and sends no gamepad commands."""
+quiet_answer() disables the level player's _row and _push. Direct calls to view._step still send commands."""
 
 import math
+import struct
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from winplay.level_report import arms_text
 from winplay.memory import WATCH_ALIASES
 from winplay.player import common, look_tests, plans, riding, saves, setup, structures, view, vitals, volume, walking, way_files
 from winplay.tests.fight_worlds import at_east, beside_enemy, fight_answer, quiet_answer
@@ -89,8 +91,9 @@ def player_vertical_hunt():
 
 @check
 def player_fetch_return():
-    """After a fetch the unit goes back over the detour and on along the old way. The new way drops the legs walked before
-    the fetch, and "file from", the index where the way file's own places begin, moves to match."""
+    """After a fetch the unit retraces the detour and resumes the old way if its wait still applies.
+    The new way drops the legs walked before the fetch, and "file from", the index where the way file's own
+    places begin, moves to match."""
     player = quiet_answer()
     player.target = (40, 9)
     places = [[x, 0, 1] for x in range(3)]
@@ -448,7 +451,8 @@ def player_flight_delay():
 
 @check
 def player_attack_records():
-    """Only fire during a turn at the right height. Keep the first burst's record until a blow or grenade replaces it."""
+    """Only fire during a turn at the right height. Later bursts leave the pending record alone.
+    A blow or grenade replaces it."""
     player = beside_enemy(2.0, shield=0.5)
     assert player.begin_fight(player.others, 10, {})
     shot = SimpleNamespace(enemy=player.others[0], hand=dict(index=7, loaded=3, spare=5), away=2.0, keep=False,
@@ -489,7 +493,7 @@ def player_charge_progress():
 
 @check
 def player_way_selection():
-    """Only a matching way file supplies goals and rules. An unknown count leaves the current file in use."""
+    """A known count must match the file's level if given. An unknown count leaves the file's status unchanged."""
     player = quiet_answer()
     assert player.ways_here(None) is None and player.rules("edges") == {} and player.goals() == []
     player.take_ways([{"level": 30, "goals": [[9]]}, {"level": 52, "goals": [[12]], "edges": {12}}])
@@ -513,7 +517,7 @@ def player_way_target():
 
 @check
 def player_tap_end():
-    """Wait two frames from the runtime note. A lost note and a missing camera reading each get a full timeout."""
+    """Wait at least two frames after the note. A lost note and a missing camera reading each get a full timeout."""
     a = view.ViewAnswer(0)
     a.frame_time, a._step = 0.5, Mock(return_value=[7])
     still = view.ViewRead(0, [0, 0, 1], [1, 0, 0])
@@ -578,3 +582,99 @@ def player_fight_distance():
     assert player.one_near(player.others)
     player.others[0]["distance"] += 0.01
     assert not player.one_near(player.others)
+
+
+@check
+def player_inverted_pass():
+    """Learning the stick direction does not turn an inverted pass into a normal one."""
+    a = view.ViewAnswer(0)
+    a.inverted, a.against, a.answers, a.passes = True, 1, 1, [{"way": "inverted"}]
+    before = view.ViewRead(0, [0, 0, 1], [1, 0, 0])
+    tap = dict(answers=0, want=1, reads=1, quiet=True, stick=-1, before=before)
+    a.judge_look(tap, view.ViewRead(1, before.point, [1, 0, -0.2]), {})
+    assert not a.inverted and not a.way_known and a.short_tap
+
+
+@check
+def player_blocked_retreat():
+    """Give each blocked waypoint two pushes, even when skipping straight to the next."""
+    a = quiet_answer()
+    a.retreat_on, a.vital = True, {"shield": 0.1}
+    a.retreat = dict(places=[[x, 0, 1] for x in (1, 6, 9)], stand=None, at=0, tries=0, walked=[],
+                     note={"passed over": 0, "pushes": 0})
+    a.walk_to, a.fire_back, a.pace = Mock(), Mock(return_value=False), Mock(return_value=0.1)
+    for second in range(4):
+        a.retreat_step(None, None, second, second, at_east(0))
+    targets = [call.args[5][0] for call in a.walk_to.call_args_list]
+    assert targets == [1, 1, 6, 6], targets
+    a.retreat["places"][-1] = [0.2, 0, 1]
+    a.retreat["note"]["back"] = 1
+    a.retreat_step(None, None, 4, 4, at_east(0))
+    assert a.retreat["walked"] == [[0.2, 0, 1]] and a.retreat["stand"] == 4
+
+
+@check
+def player_switch_delays():
+    """Search up to six polls, merging equivalent switch states."""
+    paths, seen = [()], set()
+    for _ in range(6):
+        more = []
+        for path in paths:
+            for gap in (1, 5, 61):
+                a = quiet_answer()
+                a.current_way = {"at": 1, "presses": {0: (0, 0, 1)}, "volume": 9}
+                a.travel_near, a.turn_and_pitch, a._push = Mock(return_value={}), Mock(return_value=0), Mock()
+                second = 0
+                for delay in path + (gap,):
+                    second += delay
+                    a.press_step(None, None, second, second, at_east(0))
+                note = a.current_way["press note"]
+                assert a._push.call_count <= 4, path + (gap,)
+                if note["over"]:
+                    assert note["at"] in a.pressed and note["moved"] == []
+                state = a._push.call_count, note["over"], bool(a.pressed), second - note["last"]
+                if state not in seen:
+                    seen.add(state)
+                    more.append(path + (gap,))
+        paths = more
+
+
+@check
+def player_onward_zero():
+    """A failed join to volume zero is tried once in a stand."""
+    a = quiet_answer()
+    a.open_stand = Mock(return_value={"script": 1, "from": 0})
+    a.passed, a.current_way, a.chained = [(1, 9)], None, None
+    a.way_on_from, a.begin_way, a.watch_value = Mock(return_value=(0, 1)), Mock(), Mock()
+    for second in (2, 3):
+        a.walk_onward(second, at_east(0))
+    a.begin_way.assert_called_once()
+
+
+@check
+def player_strokes_sent():
+    """Count strokes at an undamaged target up to and including the decision to stop."""
+    a = quiet_answer()
+    a.cut = dict(health=1, vain=0, last=None, tilts=0, note={"strokes": 0})
+    target = dict(health=1, place=[0, 0, 1], away=0, object=1)
+    a.cut_walk, a.turn_and_pitch = Mock(return_value=False), Mock(return_value=0)
+    a.gained, a.let_thing_be, a._push = Mock(), Mock(return_value=False), Mock()
+    for second in range(37):
+        if not a.strike_down(None, None, second, second, at_east(0), target):
+            break
+    assert a.cut["note"]["strokes"] == a._push.call_count == 35, a.cut
+    assert a.let_thing_be.call_args.args[1].startswith("35 strokes")
+
+
+@check
+def player_empty_slot():
+    """Report the weapon in hand even with no readable weapon in the first slot."""
+    a = quiet_answer()
+    a.watcher = Mock()
+    a.watcher.object_address.return_value = 200
+    a.watcher.read_at.side_effect = [bytes([1, 0]), struct.pack("<4i", -1, 7, -1, -1),
+                                     struct.pack("<hh", 3, 2), bytes(2)]
+    a.held_weapon = Mock(return_value=dict(index=7, slot=1, loaded=2, spare=3))
+    a.read_arms(100, 1)
+    lines = arms_text(a.unit_summary()["arms"])
+    assert "*2+3" in lines[0], lines

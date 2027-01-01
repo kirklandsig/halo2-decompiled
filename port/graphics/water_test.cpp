@@ -146,8 +146,8 @@ static void fill_textures(void)
    All four corners of the rectangle have the same texture coordinates.
    Every texel of stage 0 supplies the same pair of bytes, so the test can
    calculate the expected pixel. Stage 0 reads a texture of byte pairs.
-   It also tries compressed textures and textures of whole colors, as the
-   game's water does when a level is new. */
+   It also tries a compressed texture, as when a level loads, and a
+   texture of whole colors. */
 
 /* Returns the a or b that one byte of the pair gives in the offset: the byte over 255,
    or the signed byte over 127.5 for a signed part, times 255 / 256. "The water" in
@@ -209,7 +209,6 @@ static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD signed_par
 	double const a = offset_from_byte(low, (signed_parts & SIGNED_BLUE) != 0);
 	double const b = offset_from_byte(high, (signed_parts & SIGNED_GREEN) != 0);
 
-	/* the two stages */
 	D3DDevice_SetTexture(0, texture);
 	D3DDevice_SetTexture(stage, colors[stage - 1]);
 	for (DWORD i = 0; i < PORT_TEXTURE_STAGES; i++)
@@ -383,7 +382,7 @@ static inline __attribute__((always_inline)) void plain_quad(float x, float y, f
 }
 
 /* Makes `target` the render target, with a viewport of width by height, and has the
-   draws that follow show the noise texture. Larger draws wrap at its edges. */
+   draws that follow show the noise texture. Its address mode defaults to wrap. */
 static inline __attribute__((always_inline)) void begin_noise_target(D3DSurface *target, DWORD width, DWORD height,
 	DWORD address = D3DTADDRESS_WRAP)
 {
@@ -414,7 +413,8 @@ static float const noise_displacement[4] = { 0.11f, -0.07f, 0.05f, 0.13f };
 
 /* two rows of 16 squares for each texture, a square for each way the four
    parts can be signed: the first row shows its own texels, the second what
-   stage 1 reads, pushed by them. Every other square is filtered */
+   stage 1 reads, pushed by them. Stage 0 alternates point and linear filtering
+   across each row. Stage 1 uses point filtering. */
 static void read_noise(D3DTexture *const textures[FORMATS])
 {
 	for (int k = 0; k < FORMATS; k++)

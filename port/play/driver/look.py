@@ -1,9 +1,9 @@
 """How the game turns the view for a push of the look stick, so that the driver can ask how to push for a turn.
 
-The rule is the game's (input_gamepads.cpp, input_gamepad_mapping.cpp, and player_control_read_gamepad in
+The model follows the game (input_gamepads.cpp, input_gamepad_mapping.cpp, and player_control_read_gamepad in
 player_control_gamepad_input.cpp): each axis of the stick loses a dead zone;
 the two together are stretched from the stick's round to a square; what is left goes through a curve to a share of the
-player's look speed; and an axis held past a threshold speeds up over some time. Near a target its aim help slows the
+player's look speed. An axis held at or past a threshold speeds up over time. Near a target its aim help slows the
 view. The curve, the speeds and the times are read from the running game; none is written down here. The move stick
 also loses the dead zone and is stretched to a square (move_stick)."""
 import math
@@ -13,13 +13,13 @@ SETTINGS = "g_globals_tag->0xf4->"
 # COUNT gives the number of points on the response curve.
 # RAMPS gives the threshold, yaw time and yaw factor, then the pitch time and pitch factor.
 COUNT, RAMPS = SETTINGS + "0x74:2", (SETTINGS + "0x48:float3", SETTINGS + "0x54:float2")
-POINTS = 16                                             # so many of the curve's values are read, four at a time
+POINTS = 16                                             # at most this many curve values, four at a time
 CURVE = [SETTINGS + "0x78->0x%x:float4" % (16 * i) for i in range(POINTS // 4)]
 SPEED = "g_input_gamepad_globals+0x0:float2"            # degrees a second, to the side and up
 HELD = "g_player_control_globals->0x8c:float2"          # seconds each axis's magnitude meets the ramp threshold
 VIEW = "g_player_control_globals->0x24:float2"          # the view's own yaw and pitch, in radians
-# The game's aim help. The first number is how much it slows the view: the turn speed is multiplied by
-# 1 - slowdown * strength, and the strength counts as 1 right at a target. The second number is not used here.
+# The game's aim help multiplies turn speed by 1 - slowdown * strength. The driver assumes full strength
+# at a target and limits the slowdown to 0.9. The second number is not used here.
 HELP = SETTINGS + "0x0:float2"
 READS = [VIEW, HELP, COUNT] + list(RAMPS) + CURVE + [SPEED, HELD]
 DEAD = 9000.0 / 32767.0                                 # the dead zone (src/players/input_gamepads.cpp)
@@ -31,8 +31,8 @@ LET_GO = ("+0 drop", "+0 stick left 0 0", "+0 stick right 0 0")
 def move_stick(right, ahead):
     """Where the move stick is pushed for a walk so far to the right of the view and ahead. Each axis loses its dead
     zone before the two make a direction, which would bend a full push toward the nearer axis by up to 16 degrees:
-    both go as far past theirs as keeps the direction. A push along one axis is as strong as it is asked for; none goes
-    past the stick's end, for the runtime takes no such line."""
+    both go as far past theirs as keeps the direction, dropping components of 0.005 or less in magnitude.
+    A push no stronger than DEAD becomes zero. Each axis stays within the runtime's limit of 1."""
     pace = math.hypot(right, ahead)
     if pace <= DEAD:
         return 0.0, 0.0
@@ -77,7 +77,7 @@ def least_turn_input(turn, degrees, high, iterations):
 
 
 class Look:
-    """The game's own rule for the look stick. read makes a Look from the settings as they are read, or returns None
+    """A model of the look stick. read makes a Look from the settings as they are read, or returns None
     where one is missing or out of range. Only the aim help may be missing: it then counts as 0."""
 
     def __init__(self, curve, threshold, ramps, speed, aim_help=(0.0, 0.0)):
@@ -108,7 +108,7 @@ class Look:
         return self.curve[i] + (self.curve[i + 1] - self.curve[i]) * (at - i)
 
     def turn(self, axis, v, seconds, held=0.0):
-        """The degrees that axis (0 to the side, 1 up) turns with the deflection v (past the dead zone) for so long."""
+        """Degrees turned in magnitude on axis 0 (yaw) or 1 (pitch), with v measured past the dead zone."""
         ramp_seconds, factor = self.ramps[axis]
         if abs(v) < self.threshold:
             extra = 0.0

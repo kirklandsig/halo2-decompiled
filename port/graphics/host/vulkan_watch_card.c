@@ -9,10 +9,10 @@
 /* The properties of a kind of memory.
    OWN: it is the card's own.
    SEEN: the processor sees it.
-   COHERENT: what the processor writes there is the card's at once.
-   CACHED: the processor reads it quickly.
-   NEVER_KEPT: it is for targets that are never kept. Nothing else may lie there.
-   PROTECTED: it is for protected films. A driver may list it for every image all the same. */
+   COHERENT needs no explicit host flush or invalidation.
+   CACHED allows the processor to cache reads.
+   NEVER_KEPT is for transient attachments.
+   PROTECTED is for protected resources. The watch may list it for ordinary images too. */
 enum { OWN = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, SEEN = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
 	COHERENT = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, CACHED = VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
 	NEVER_KEPT = VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT, PROTECTED = VK_MEMORY_PROPERTY_PROTECTED_BIT };
@@ -24,11 +24,11 @@ enum { FORMAT_DEPTH_24_ALONE = 125, FORMAT_DEPTH_16_STENCIL = 128 };
 
 /* ---- the made-up cards and their memory ---- */
 
-/* WATCH_CARD: the made-up cards. All but the small mali say what public lists of the makers' drivers show for their usual
-   cards (limits, features, formats, kinds of memory, queue families). The small mali has a single core and answers as the
-   app's report of such a phone showed it: a new driver gives it the features of the strongest chips. That report has no
-   subgroup size, so its lanes are those of other chips of the same design. The vendor numbers are the makers' own, so that
-   whatever tells cards apart by them does so here */
+/* WATCH_CARD: the made-up cards. All but the small and old mali follow public lists of the makers' drivers.
+   The old mali stands for a tester's phone. The small mali has a single core and answers as the app's report of such
+   a phone showed it. Its new driver offers the features of the strongest chips. That report has no subgroup size, so
+   its lanes are those of other chips of the same design. The vendor numbers are the makers' own, so that whatever
+   tells cards apart by them does so here */
 struct made_card const made_cards[CARD_COUNT] = {
 	{ NULL, NULL, 0, 0, 0, NULL, 0 },
 	{ "green", "watch green", 0x10de, 0x2484, VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, "both,copies,computes", 0 },
@@ -42,7 +42,7 @@ struct made_card const made_cards[CARD_COUNT] = {
 };
 
 /* Return the place in made_cards of the card with this name. Return NO_CARD if no name is given or no card has it.
-   An unknown name also gets a message on the standard error. */
+   An unknown nonempty name also gets a message on the standard error. */
 int card_named(char const *v)
 {
 	int k;
@@ -50,7 +50,7 @@ int card_named(char const *v)
 		if (!strcmp(v, made_cards[k].word))
 			return k;
 	if (v && *v)
-		fprintf(stderr, "vulkan_watch: WATCH_CARD is green, red, blue, power, adreno, mali or mali-small\n");
+		fprintf(stderr, "vulkan_watch: WATCH_CARD is green, red, blue, power, adreno, mali, mali-old or mali-small\n");
 	return NO_CARD;
 }
 
@@ -376,15 +376,14 @@ EXPORT VkResult vkEnumerateInstanceExtensionProperties(const char *l, uint32_t *
 }
 
 /* The two names of the extension for the ordered read of the target. With it a fragment shader reads from the target what
-   the draws before it left there. The host's own device has the newer name. */
+   the draws before it left there. The watch asks the host for the newer name when simulating either one. */
 static char const *const order_newer = "VK_EXT_rasterization_order_attachment_access";
 static char const *const order_older = "VK_ARM_rasterization_order_attachment_access";
 
-/* Return the extension name the simulated card advertises and accepts for ordered reads of the target.
+/* Return the name to use for ordered reads if the host lists the extension.
    Return NULL if the simulated card lacks the extension or the settings disable it.
    With no simulated card, return NULL and leave the host's names alone unless the settings hide them.
-   The Mali has only the older name. The small Mali has both names, but the watch uses
-   only the newer one for that card. */
+   The watch uses the older name for mali and the newer one for mali-small. */
 static char const *order_name_of_card(void)
 {
 	return option_no_order || option_least ? NULL : card_played == MALI ? order_older :
@@ -556,7 +555,7 @@ EXPORT void vkGetPhysicalDeviceQueueFamilyProperties(VkPhysicalDevice d, uint32_
 {
 	char const *v = families_played;
 	VkQueueFamilyProperties own[FAMILY_LIMIT];
-	uint32_t room = *n, k = 0;
+	uint32_t room = p ? *n : 0, k = 0;
 	if (!v)
 	{
 		real_vkGetPhysicalDeviceQueueFamilyProperties(REAL_CARD(d), n, p);
@@ -577,7 +576,7 @@ EXPORT void vkGetPhysicalDeviceQueueFamilyProperties(VkPhysicalDevice d, uint32_
 				p[k].queueFlags &= ~(VkFlags)VK_QUEUE_GRAPHICS_BIT;
 		}
 	}
-	*n = k;
+	*n = p && k > room ? room : k;
 }
 
 EXPORT void vkGetPhysicalDeviceMemoryProperties(VkPhysicalDevice d, VkPhysicalDeviceMemoryProperties *p)
@@ -589,7 +588,7 @@ EXPORT void vkGetPhysicalDeviceMemoryProperties(VkPhysicalDevice d, VkPhysicalDe
 		uint32_t k;
 		if (option_no_draw)
 		{
-			/* (the driver has none without its card: 8 GB of the card's own) */
+			/* WATCH_NODRAW starts each simulated heap at 8 GiB. */
 			heap.size = (VkDeviceSize)8 << 30;
 			heap.flags = VK_MEMORY_HEAP_DEVICE_LOCAL_BIT;
 		}
@@ -614,10 +613,10 @@ EXPORT void vkGetPhysicalDeviceFormatProperties(VkPhysicalDevice d, uint32_t f, 
 	real_vkGetPhysicalDeviceFormatProperties(REAL_CARD(d), f, p);
 	if (option_float_depth && f == VK_FORMAT_D24_UNORM_S8_UINT)
 		memset(p, 0, sizeof(*p));
-	/* what the specification promises of a depth format with a stencil: that it can be drawn to, and no more */
+	/* WATCH_LEAST keeps at most attachment support for these two depth and stencil formats in optimal tiling. */
 	if (option_least && (f == VK_FORMAT_D24_UNORM_S8_UINT || f == VK_FORMAT_D32_SFLOAT_S8_UINT))
 		p->optimalTilingFeatures &= VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT;
-	/* and of floats and whole numbers of 32 bits: that they are read, not that they are filtered */
+	/* WATCH_LEAST also drops linear filtering for these two formats in optimal tiling. */
 	if (option_least && (f == VK_FORMAT_R32G32B32A32_SFLOAT || f == VK_FORMAT_R32G32B32A32_SINT))
 		p->optimalTilingFeatures &= ~(VkFlags)VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
 	/* WATCH_CARD: no 24-bit depth on the red card and the power, with a stencil or without; no 16-bit depth with a
@@ -628,8 +627,8 @@ EXPORT void vkGetPhysicalDeviceFormatProperties(VkPhysicalDevice d, uint32_t f, 
 }
 
 /* Return the format features for images laid out in rows (linear) or in the card's own order.
-   Use the card whose queue the backend uses. Until the backend requests a queue, use the last
-   card passed to the driver's vkCreateDevice. If neither is known, allow every use. */
+   Use the card whose queue the backend uses. Until the first queue request, use the last
+   card the backend named in a vkCreateDevice call that reached the driver. If neither is known, allow every use. */
 VkFlags format_uses(uint32_t format, int linear)
 {
 	VkFormatProperties p;
@@ -703,7 +702,6 @@ EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, 
 		VkDeviceQueueCreateInfo queue = i->pQueueCreateInfos[0];
 		if (families_played)
 		{
-			family_open = (int)queue.queueFamilyIndex;
 			queue.queueFamilyIndex = 0;
 			info.pQueueCreateInfos = &queue;
 		}
@@ -739,8 +737,7 @@ EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, 
 						return NO_FEATURE;
 				if (last_order_on && (!card_order || strcmp(i->ppEnabledExtensionNames[0], card_order)))
 					return NO_EXTENSION;
-				/* (the host's own device has it under its newer name. This one name is the whole list, as the backend
-				   asks for no other extension) */
+				/* Ask for the newer name. The Linux backend requests no other device extension. */
 				if (last_order_on)
 					info.ppEnabledExtensionNames = &order_newer;
 			}
@@ -815,6 +812,7 @@ EXPORT void vkGetDeviceQueue(VkDevice d, uint32_t f, uint32_t i, VkQueue *q)
 			objects_forget();
 		device_hangs = device_given_up = 0;
 		open_device = d;
+		family_open = (int)f;
 		open_card = last_card;
 		memcpy(features_on, last_features_on, sizeof(features_on));
 		order_on = last_order_on;

@@ -1,9 +1,9 @@
 /* Route messages to the player and record the active settings.
-   On Linux, start at port_player_start. It keeps early messages in memory
-   if nobody reads standard error. When the game starts or fails,
-   port_player_keep moves them to a log. It waits up to two seconds for
-   the lock that the watcher in log_limit.c uses to trim the log.
-   If the wait expires, it moves the messages anyway.
+   On Linux, start at port_player_start. Unless logging is off or a data
+   check is running, it tries to buffer unread lines in memory if it
+   knows the root folder. At game start or for a message, port_player_keep
+   waits up to two seconds for the log trimmer's lock (log_limit.c).
+   It tries to move the lines to a log even if the wait expires.
    On both systems, start at port_player_say to see how a message reaches
    the log and the player's screen. */
 
@@ -95,7 +95,7 @@ static const char port_player_script[] =
 
 static posix_spawnattr_t port_player_attributes;
 static posix_spawn_file_actions_t port_player_actions;
-static const char *port_player_desktop; /* its name; NULL: no desktop to show anything on */
+static const char *port_player_desktop; /* NULL if the message window is not set up */
 
 static void port_player_window_ready(void)
 {
@@ -106,8 +106,8 @@ static void port_player_window_ready(void)
 		return;
 	if (posix_spawnattr_init(&port_player_attributes) != 0 || posix_spawn_file_actions_init(&port_player_actions) != 0)
 		return;
-	/* The message program gets a session of its own, so nothing that ends the
-	   game's ends the window. No signal is held or ignored in it. */
+	/* Start the shell in its own session with an empty signal mask and
+	   the default signal actions. */
 	sigemptyset(&signals);
 	posix_spawnattr_setsigmask(&port_player_attributes, &signals);
 	sigfillset(&signals);
@@ -142,7 +142,7 @@ static void port_player_write(int file, const char *text, size_t length)
 		if (n < 0 && errno == EINTR)
 			continue;
 		if (n <= 0)
-			return; /* a full disk: the lines are lost, the game goes on */
+			return; /* leave the rest unwritten and let the game go on */
 		text += n;
 		length -= (size_t)n;
 	}
@@ -270,8 +270,8 @@ void port_player_log_back(void)
 		return;
 	taken = port_log_take(PORT_LOG_WAIT_MS);
 	lseek(file, 0, SEEK_END);
-	/* The new opening takes the old one's place before it asks for the lock: a log that never left its disk is still
-	   locked by the old one. */
+	/* Replace the old descriptor before asking for the file lock.
+	   The old one may still hold it if the disk never went away. */
 	if (dup2(file, 2) >= 0 && port_player_named == port_player_log)
 		flock(2, LOCK_EX | LOCK_NB);
 	if (taken)
@@ -279,9 +279,8 @@ void port_player_log_back(void)
 	close(file);
 }
 
-/* whether the standard error's other end is the system's log, whose socket
-   has this name (journal.NAME for a log of its own that a group of services
-   has) */
+/* Does the peer of standard error look like the system log? Check
+   the start and end of its socket path so journal.NAME works too. */
 static int port_player_journal(void)
 {
 	static const char begins[] = "/run/systemd/journal", ends[] = "/stdout";
@@ -321,8 +320,8 @@ static int port_player_unread(const struct stat *status)
 	return last && strncmp(last + 1, ".xsession-errors", 16) == 0;
 }
 
-/* Whether make-report.sh is beside the program. It is looked for at the
-   start: the fault's handler only asks. */
+/* Whether make-report.sh was readable beside the program at startup.
+   The fault handler only asks. */
 static int port_player_report;
 
 static void port_player_report_look(void)
@@ -339,9 +338,8 @@ int port_player_has_report(void)
 	return port_player_report;
 }
 
-/* a standard file that is closed becomes the null device, so that no file of
-   the game's gets its number; and a write to a program that has ended is an
-   error and not the game's end */
+/* Open the null device for closed standard streams so the game does
+   not reuse their numbers. Ignore SIGPIPE if it has the default action. */
 static void port_player_mend_files(void)
 {
 	struct sigaction broken;
@@ -349,7 +347,7 @@ static void port_player_mend_files(void)
 	/* the lowest free number is the closed one's */
 	for (i = 0; i < 3; i++)
 		if (fcntl(i, F_GETFD) < 0 && errno == EBADF && open("/dev/null", O_RDWR) != i)
-			break; /* no null device: a system that is only half there */
+			break; /* could not fill this slot */
 	if (sigaction(SIGPIPE, NULL, &broken) == 0 && !(broken.sa_flags & SA_SIGINFO) && broken.sa_handler == SIG_DFL)
 	{
 		broken.sa_handler = SIG_IGN;
@@ -522,7 +520,7 @@ void PORT_HOST_CALL port_host_player_note(const char *prefix, const char *text)
 	char *line = (char *)malloc(size);
 	if (line)
 	{
-		/* in one write, so no other thread's line comes between */
+		/* Keep the prefix and text together for other users of stderr. */
 		snprintf(line, size, "%s%s\n", prefix, text);
 		fputs(line, stderr);
 	}
@@ -619,8 +617,8 @@ void PORT_HOST_CALL port_host_player_no_window(const char *why)
 	snprintf(text, sizeof(text), "the game's window could not be opened, so the game has ended. The reason: %s. "
 			PORT_NO_WINDOW_HELP, why);
 	port_player_say("port runtime: ", text, 1);
-	/* the first frame: nothing of the game's is half written yet, and its
-	   threads go on until the end, so no exit-time function runs */
+	/* The window failed to open. Flush the streams and skip the exit
+	   functions while other threads may still be running. */
 	fflush(NULL);
 	_exit(PORT_NO_WINDOW_STATUS);
 }

@@ -1,10 +1,9 @@
 """port/winplay/driver_rules/checkpoint.py: what the unit does while the game waits to make a checkpoint.
 
-A level's script asks for a checkpoint once, as a rule when the player comes into a room, and the game then has eight seconds
-to make it: it looks three times a second, and three looks in a row have to find the player safe
-(checkpoint_sequence.cpp). An enemy close by is in the way, one farther off that saw the player lately, and one farther
-still that is after the player (ai.cpp). When the time is over the request is gone for good: a unit that walks on into
-such a room, or fights at its door, gets none, and each of its lives begins before the room again.
+A timed request needs three safe checks in a row. The game checks about three times a second
+and gives up after eight seconds without a save. Cutscenes defer both checks and timeout
+(checkpoint_sequence.cpp). A nearby enemy can block a save, as can one farther off that saw
+the player lately or still targets the player (ai.cpp).
 
 So the unit stops for a pending request when it can spare the time and stop safely. If nobody is in the way at first,
 it stands where it is. If someone gets in the way, it looks back along its trail for the place farthest from the
@@ -12,7 +11,7 @@ nearest enemy that it can reach in time. It keeps retreating even if the way cle
 helps. After a retreat it goes forward again.
 Some requests have no end. One of those is no reason to stand for longer, or to go back a second time: whoever is still in the
 way by then has to be beaten.
-On a car that carries it the places it came by are in the air behind the car: they are forgotten, and it stops for nothing.
+While the unit counts as carried it skips checkpoint stops. A fast ride also clears its trail.
 """
 
 import collections
@@ -31,11 +30,11 @@ NOBODY = 0xffffffff
 REQUEST_READS = (STAGE, SINCE, HOLDS)
 Request = collections.namedtuple("Request", "stage since holder", defaults=(None, None, None))     # as they are read
 
-# the game's own times, in ticks of a thirtieth of a second
+# The driver's time allowances at 30 ticks a second
 REQUEST_LASTS = 240             # a request's; the unit stops no longer for one without an end
-COOLDOWN = 300                  # no checkpoint is made so soon after another
-NEXT_LOOK = 12                  # the game has looked again after so many
-THREE_LOOKS = 35                # and three times within so many
+COOLDOWN = 300                  # ticks allowed for the cooldown before ordinary safety checks can pass
+NEXT_LOOK = 12                  # ticks to wait before trusting the game's last blocking object
+THREE_LOOKS = 35                # ticks reserved for three safety checks
 
 # who is in the way: an enemy as near as this,
 NEAR_ANYHOW = 4.3               # whatever it does
@@ -48,9 +47,9 @@ STOP_STEPS = (None, "stand", "keep", "wait")    # it stops at these steps of a l
 BUSY = ("seat", "ride", "restored", "retreat")  # not while the driver's state has one of these,
 SHIELD_LOW = 0.35               # and not with less of its shield than this: a depleted shield holds up the save
 PENDING_GRACE = 5               # extra ticks for the pending move to finish before the next retreat step
-BACK_SPEED = 0.06               # how far it walks back in a tick
+BACK_SPEED = 0.06               # estimated distance per tick for planning the retreat
 TRAIL_BESIDE = 1.2              # places of the trail so near each other are beside each other
-WORTH_FARTHER = 1.0             # a place back there is worth the way if it is so much farther from everybody
+WORTH_FARTHER = 1.0             # minimum gain in distance to the nearest enemy
 WAIT_AT_END = 40                # ticks with somebody in the way at the end of the way back until it goes on
 NEXT_STOP = 300                 # ticks before the next stop after one that came to nothing
 RETREAT_KEYS = ("retreat_path", "retreat_last")     # the driver's keys for the way it walks
@@ -59,9 +58,9 @@ RETREAT_KEYS = ("retreat_path", "retreat_last")     # the driver's keys for the 
 HEIGHT_SAMPLE_LIMIT = 60        # compare heights only when the readings are fewer than this many ticks apart
 CARRIED_RISE = 0.05             # it rises or falls by so much a tick: a lift, or a fall
 CARRIED_SPEED = 0.085           # it comes on by so much a tick, faster than any unit walks,
-CARRIED_OVER = 30               # over so many ticks: a car
+CARRIED_OVER = 30               # measure over at least this many ticks and fewer than twice as many
 CARRIED_TICKS = 30              # for so long after either it counts as carried
-OFF_TRAIL = 1.5                 # so far over or under its trail's newest place, steeper than any stair: lifted, or fallen
+OFF_TRAIL = 1.5                 # outside retreat, drop the trail if the height gap exceeds this and the horizontal gap
 
 
 def may_stop(driver, tick):
@@ -140,7 +139,7 @@ class Checkpoint(Rule):
         if CARRIED_OVER <= long < 2 * CARRIED_OVER and flat(pos, mark) >= CARRIED_SPEED * long:
             s["carried_at"] = s["rode_at"] = tick
         if 0 <= tick - s.get("rode_at", -CARRIED_TICKS) < CARRIED_TICKS:
-            forget_trail(self)                  # (until the unit has stepped off: the last place on a car is soon in the air)
+            forget_trail(self)                  # a place on the moving car may already be behind it
         if not 0 <= long < CARRIED_OVER:
             s["ride_mark"] = (tick, pos)
 
@@ -216,7 +215,7 @@ class Checkpoint(Rule):
         return True
 
     def went_back(self, tick):
-        """Whether the unit has gone back for this request already, in this life."""
+        """Whether a retreat was recorded for this request at or before the current tick."""
         request, at = self.s.get("went_for") or (None, 0)
         return request == self.s["request"].since and at <= tick
 

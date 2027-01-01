@@ -1,5 +1,7 @@
 """Tests of how the drawing gives its pixels their colors, and which it leaves alone.
-Each builds a C program of host/ and runs it in several forms (tests/programs.py)."""
+Each builds a C program of host/ and runs it in several forms or on both hosts (tests/programs.py)."""
+import re
+
 from tests.common import check
 from tests.programs import ARM, PC, host_test, lacks_arm, right, told
 
@@ -34,7 +36,7 @@ def alpha_kill():
 def unchanged_pixels():
     """Compare draws that skip unchanged pixels with draws that shade every span.
     A zero color at a corner or in one or two texels can leave a pixel unchanged.
-    Check the single-pixel paths too, and verify that the test catches five deliberate faults."""
+    Check the plain and wide walks too, and verify that the test catches five deliberate faults."""
     what = "the pixels a draw leaves as they were"
     forms = draw_forms(3000, [("no machine code", {"HALO2_PORT_PIXEL_CODE": "0"}),
                               ("every count asked for", {"HALO2_PORT_RASTER_COUNTS": "1"}),
@@ -61,7 +63,8 @@ def unchanged_pixels():
 
 def dark_rows():
     """Compare draws that leave out stretches of a row whose texels change nothing with draws that shade every span.
-    The count of the second levels weighed is compared only where the setting asks for it, which turns the shortcut off."""
+    Compare the count of second levels weighed only with raster counts on and the wide check off.
+    That combination turns the shortcut off."""
     what = "the stretches of a row left as they are"
     taken = ["as set", "eight by halves", "one thread", "no queue", "each band both ways", "by halves, each band both ways"]
     others = ["four", "no level kept",
@@ -80,15 +83,18 @@ def dark_rows():
 def color_programs():
     """Compare eight-pixel color programs with the plan's individual steps.
     Some programs read a pair, a texel of two bytes whose parts may be signed.
-    Test generated AVX2 or SSE4.1 code and lists of steps. ARM uses lists throughout."""
+    Test generated AVX2 or SSE4.1 code where available and lists of steps. ARM uses lists throughout."""
     what = "the color programs"
     runs = host_test(what, "color_program_test.c", [
         (40000, 0, "as set"), (40000, 3, ("other programs", {})), (40000, 0, "eight by halves"),
         (40000, 5, ("by halves, other programs", {"HALO2_PORT_PIXEL_WIDE": "halves"})),
         (40000, 7, ("a list", {"HALO2_PORT_PIXEL_CODE": "0"})),
         (40000, 8, ("a list by halves", {"HALO2_PORT_PIXEL_CODE": "0", "HALO2_PORT_PIXEL_WIDE": "halves"}))])
-    if not runs or runs[0].numbers[:1] == [0]:
-        return                  # (an x86 processor without SSE4.1 has no such programs)
+    if not runs:
+        return
+    if all(r.code == 0 and r.numbers == [0] * 6 for r in runs):
+        print(what + ": not run, no color programs on this processor")
+        return
     # programs, choosing by the highest bit, by the lowest, reading a signed part, lanes, wrong
     check(what + ": every lane as the plan's own steps give it, in six runs", *right(runs, "", 6))
     check(what + ": tens of thousands, many that choose between two sums, thousands that read a signed part", all(
@@ -108,7 +114,8 @@ def vector_steps():
     if all(pairs):
         (here,), (arm,) = pairs
         check(what + ": 64-bit ARM's answers are the PC's, in every rounding", here.code == arm.code == 0 and
-              here.line == arm.line and here.line.startswith("vector_steps: 100 sums, together "), (here.line, arm.line))
+              here.line == arm.line and re.fullmatch(r"vector_steps: 100 sums, together [0-9a-f]{16}", here.line),
+              (here.line, arm.line))
 
 
 def stipple():
@@ -159,8 +166,9 @@ def one_color():
         return
     ok, bad = right(runs, "60 scenes, 2400 draws, ")
     sums = set(r.line.partition("sum ")[2].partition(",")[0] for r in runs)
-    check(what + ": the same colors and depths as each pixel's own, in ten forms", ok and len(sums) == 1, bad or sums)
-    # scenes, draws, pixels in runs, groups another way, wrong
+    check(what + ": the same colors and depths as each pixel's own, in ten forms", ok and len(sums) == 1 and
+          re.fullmatch(r"[0-9a-f]{16}", next(iter(sums))), bad or sums)
+    # The line gives scenes, draws, pixels in runs, groups another way, a hexadecimal checksum and errors.
     ways = [r.numbers[2:4] for r in runs]
     check(what + ": over a hundred thousand pixels in runs and as many groups another way, but one column at a time",
           all(len(w) == 2 and min(w) > 100000 for w in ways[:-1]) and ways[-1] == [0, 0], ways)

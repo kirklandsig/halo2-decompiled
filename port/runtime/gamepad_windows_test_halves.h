@@ -1,5 +1,5 @@
-/* port/runtime/gamepad_windows_test_halves.h tests how Windows presents
-   two Nintendo Joy-Con devices to the game as one gamepad. It is part of
+/* port/runtime/gamepad_windows_test_halves.h tests how the Windows backend
+   presents two Nintendo Joy-Con devices as one gamepad. It is part of
    gamepad_windows_test.cpp. The stand-in represents each half as a Switch
    pad with only one side. See gamepad_reports_halves.c.
 
@@ -43,7 +43,7 @@ static bool halves_buttons(HANDLE pad, int left, int right)
 }
 
 /* Moves both sticks from end to end, each on its own half. Returns true if
-   the game reads every position as expected and then both sticks at rest. */
+   the game reads each sampled position as expected, then both at rest. */
 static bool halves_sticks(HANDLE pad, int left, int right)
 {
 	bool good = true;
@@ -68,8 +68,8 @@ static bool halves_sticks(HANDLE pad, int left, int right)
 }
 
 /* Waits for the half to receive its startup orders. Returns true if it
-   receives exactly ORDERS requests, enables its motors, enters full report
-   mode and records no bad orders.
+   receives exactly ORDERS requests apart from lamp commands, enables its
+   motors, enters full report mode and records no bad orders.
    Four requests read the maker's and player's stick measurements, enable
    the motors and request full reports. A grip adds a request to identify
    the half it holds. Retries count too. */
@@ -131,8 +131,8 @@ static void check_halves_play(HANDLE pad)
 	switch_pad_in(FAKE_HALF_RIGHT);
 }
 
-/* the right half goes while the motors run; a spare one takes its place; and
-   the first one plays with another left half */
+/* the right half goes while the motors run, comes back and goes again.
+   A spare takes its place, and the first one plays with another left half */
 static void check_halves_change(HANDLE pad)
 {
 	static XINPUT_FEEDBACK feedback;

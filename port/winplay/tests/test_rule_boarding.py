@@ -26,7 +26,7 @@ def tried(d, tick, car, *guards):
 
 @check
 def boarding_join():
-    """The rule fits a driver that has the ninth level's step, once, and puts the goal at the ramp's foot into its list."""
+    """The rule applies once to a compatible driver. Here it adds the missing goal at the ramp's foot."""
     lists = parts()
     kind = with_rules(Driver, lists, (Boarding,))
     assert issubclass(kind, Boarding) and with_rules(kind, lists, (Boarding,)) is kind and \
@@ -39,8 +39,8 @@ def boarding_join():
 
 @check
 def boarding_car_first():
-    """At the ninth level's last fight the unit goes for the car as long as that is low and near, past its guards and with a
-    falling shield, and strikes at one at arm's length; a car it does not come upon is let go for a while."""
+    """At the ninth level's last fight the unit goes for the car while it is in reach, even with a falling shield.
+    A guard at arm's length allows a fight. After TRY_TICKS without boarding the unit pauses for TRY_PAUSE ticks."""
     d = driver_with_rules(Boarding, fight={"on": True}, retreat=5)
     got, calls = tried(d, 100, (5.0, 0.0, 1.0), (3.0, 0.0, 0.0))
     assert got == (False,) * 4 and calls == ["end"] and "retreat" not in d.s and "restored" not in d.s, (got, calls, d.s)

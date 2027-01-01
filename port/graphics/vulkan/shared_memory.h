@@ -1,6 +1,6 @@
 /* port/graphics/vulkan/shared_memory.h: Keeps a separate image for each target shape that shares a block of memory.
-   Start at port_vk_image_of. When a target takes over the memory, port_vk_image_park saves any newer pixels
-   from the previous image in the carry buffer (carried_ranges.h) or, if that fails, in the game's memory.
+   Start at port_vk_image_of. When a target takes over the memory, port_vk_image_park tries to save newer
+   pixels from the previous image in the carry buffer (carried_ranges.h) or in the game's memory.
    A parked image holds no valid pixels. When its target returns, port_vk_upload in target_images.h fills it
    from the carry buffer or the game's memory. Outside check mode, a full clear can replace the upload.
    Part of graphics_vulkan.c. */
@@ -137,7 +137,7 @@ PORT_VK_INLINE int port_vk_carry_selected(struct port_vk_range range, DWORD star
 	return outside ? !overlaps : overlaps;
 }
 
-/* Waits for the card and copies each selected range back to memory. Returns 1 on success. */
+/* If any ranges are selected, wait for the card and copy them back to memory. Returns 1 on success. */
 static int port_vk_carry_settle(DWORD start, DWORD end, int outside)
 {
 	int i;
@@ -179,8 +179,8 @@ static int port_vk_carry_access(DWORD physical, DWORD bytes)
 	return !port_vk_carried.count || port_vk_carry_settle(physical, end, 0);
 }
 
-/* Makes sure the table of carried ranges has a free entry before the bytes from START to END are
-   taken out of it. A range that reaches past both ends is split into two (port_vk_ranges_remove).
+/* Makes room for a possible split when the bytes from START to END are taken out of the table.
+   A range that reaches past both ends is split into two (port_vk_ranges_remove).
    When the table is nearly full, the ranges that lie outside START to END are written back to
    memory, with a wait. Returns 0 if that wait fails. */
 PORT_VK_INLINE int port_vk_carry_split_room(DWORD start, DWORD end)

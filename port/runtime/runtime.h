@@ -90,7 +90,7 @@ enum port_handle_kind
 HANDLE port_handle_new(enum port_handle_kind kind, void *object, void (*close)(void *object));
 /* the object behind a handle of that kind, or NULL (last error set); only
    for one that no close frees (input.c's gamepads, whose object is their
-   port's number plus one) */
+   seat number plus one) */
 void *port_handle_object(HANDLE handle, enum port_handle_kind kind);
 /* the same, and the object stays until port_handle_drop is called with the
    handle, once for each hold that gave an object, whoever closes it */
@@ -129,7 +129,7 @@ int port_drive_folder(char drive, char *folder, size_t size);
 /* makes a folder and those above it, where they are missing */
 void port_make_folders(const char *folder);
 #ifndef _WIN32
-/* the player's home; -1 when it does not fit */
+/* home, the program folder or "." in that order. -1 if it does not fit */
 int port_home_path(char *folder, size_t size);
 /* the folder the program is in; -1 when it cannot be told or does not fit
    (on Windows host_windows_folders.c has it) */
@@ -167,15 +167,15 @@ unsigned char *port_map_pack_made(const char *console_path, size_t *size);
 /* Reads the settings file and puts its values into the environment.
    Nonempty environment values take precedence unless HALO2_PORT_FILE_FIRST
    lists the name. The file also overrides "ask" for HALO2_PORT_DRIVE_D.
-   On Windows the launcher can
-   read settings before this call (windows/start.c). It writes nothing
-   to disk and says nothing about the file. */
+   On Windows the launcher calls this before starting the game
+   (launch_windows.c). The game calls it again in windows/start.c.
+   It writes nothing to disk and says nothing about the file. */
 void PORT_HOST_CALL port_settings_load(void);
 /* what of the file could not be used, once: a line each for the first 20,
    then a count of the rest */
 void port_settings_say(void);
-/* the file written where there is none, or this version's new settings added
-   to it: at the game's start, when the folders are its own (drives.c) */
+/* create or update the settings file at game start (drives.c)
+   or when the Windows settings window asks for it */
 void port_settings_start(void);
 
 enum port_setting_from
@@ -185,42 +185,39 @@ enum port_setting_from
 	PORT_SETTING_FILE,
 	PORT_SETTING_ENVIRONMENT /* the player's own word: no line of the file changes it */
 };
-/* where the value of a setting comes from */
 enum port_setting_from port_settings_from(const char *name);
 /* the file's name, "" with none */
 const char *port_settings_file(void);
 /* how much of the file could not be used, lines or the whole file */
 unsigned port_settings_unusable(void);
-/* whether a settings.txt lies beside the program that is not the file the
-   game reads: a player may look for it there, and write into the wrong one */
+/* Whether a settings path was chosen and a different settings.txt lies
+   beside the program. The player may write into the wrong one. */
 int port_settings_beside(void);
-/* the settings, and the variables for work on the port, that are not as the
-   game has them by itself or that the player's file names, one at a call: *AT
-   is 0 for the first; NULL past the last. VALUE is as a file that goes to
-   somebody else may have it: no folder's or file's name, no address */
+/* List nonempty settings in table order up to GROUP_OUTSIDE. Skip
+   defaults unless supplied by the file. Start *AT at 0. Return NULL
+   past the last. VALUE uses the report rules in port_value_shown. */
 const char *port_settings_differing(int *at, const char **value, enum port_setting_from *from);
 /* a line for each of them on the standard error */
 void port_settings_tell(void);
 /* whether a file that goes to somebody else may have this value of a setting as it stands (the same rule) */
 int port_setting_shown(const char *name, const char *value);
-/* for a program that is not the game and stands in another place
-   (windows/pc_check_base.c): the file's name, or null for the usual place.
-   The Mac's stub returns null */
+/* For Windows helpers (windows/saves_folder.c), the settings file's
+   path, or NULL for the usual place. The Mac's stub returns NULL. */
 const char *port_settings_place(void) __attribute__((weak));
 
 /* ---- what is wrong with the drives, for the player (drives.c) ---- */
 
 enum port_drive_use { PORT_DRIVE_READ, PORT_DRIVE_WRITE };
 
-/* a call on a drive's file failed with errno's number e: the reason in plain
-   words on the standard error, once for each, when it is the disk's or the
-   folder's (a missing file is none). errno and the last error stay */
+/* Report disk or folder faults on standard error for a failed call
+   with errno e. Suppress repeats, but a lost drive can be reported
+   again after recovery. Keep errno and the last error. */
 void port_drive_fault(char drive, int e, enum port_drive_use use);
 /* the same for a map pack's file that could not be opened or read. The packs are on t: for the game, and lie in folders of
    the player's own, or in that drive's */
 void port_pack_file_fault(const char *host_path, int e);
-/* Returns 1 if the drive's folder is gone or errno's number e, of a failed call, means that its disk fails.
-   With 0 for e it only looks for the folder. */
+/* Return 1 for a missing folder previously found for this drive or a disk
+   failure reported for a present folder. With e zero only check the folder. */
 int port_drive_lost(char drive, int e);
 /* Test a drive the game writes to by writing and removing a small file.
    Return 0 if the test reports ENOENT or a disk error. Return 1 for
@@ -231,17 +228,17 @@ int port_drive_lost(char drive, int e);
    Use this only after a failure. The system may still answer requests
    for file names from memory after the disk is gone. */
 int port_drive_answers(char drive);
-/* A drive that had gone is there again: tries to lock the folders for this program once more, and tells the player if
-   the player had heard of the loss */
+/* Try to lock the folders again and report the return if a loss is pending.
+   For d: report it only after a successful read confirms the return. */
 void port_drive_back(char drive);
-/* the game asks for the console's page for making room for its saves, which
-   ends the program: tells the player which folder is full and how much is
-   missing, of so many of the game's blocks; 0 blocks: too many saves */
+/* Explain a request for the console's page for making room for saves.
+   Check the folder and report a shortage, a write problem or room now
+   available. Zero blocks means too many saves. The caller handles exit. */
 void port_drives_want_room(char drive, unsigned long blocks);
-/* Count readable folders with the eight-digit names the runtime gives saves.
+/* Count readable folders named with eight uppercase hex digits.
    Store the total size of their regular files in *bytes. Skip files whose
-   size cannot be read. Return 0 for a missing drive folder or -1 for other
-   errors reading that folder (save_folders.c). */
+   size cannot be read. Return 0 for ENOENT or ENOTDIR on the drive
+   folder, -1 for other errors reading it (save_folders.c). */
 long port_saves_count(const char *folder, uint64_t *bytes);
 /* whether the disks have the room that all copies of the maps may still take;
    1 also when the room cannot be told */
@@ -249,14 +246,14 @@ int port_copies_fit(void);
 /* the look at the drives' folders as the game starts; ends the program when
    another copy of the game has them */
 void port_drives_start(void);
-/* at the game's start: keeps room for a campaign, finishes what an ended
-   program left undone, takes away unfinished saves whose folders are at least
-   a day old, and gives each save a name of its own (save_folders.c) */
+/* At startup try to recover interrupted renames, reserve campaign space
+   if there is room, remove bare save folders at least a day old and
+   give the saves found distinct names (save_folders.c). */
 void port_saves_start(void);
 #ifndef _WIN32
-/* a folder for this program alone until it is let go or the program ends: 1
-   with its lock, 0 when it is held, by this program too, -1 when it cannot
-   be locked (on Windows: host_windows_folders.c) */
+/* Take a folder lock until released or the program ends. Return 1 on
+   success, 0 for contention or an interrupted flock, -1 for other errors.
+   On Windows see host_windows_folders.c. */
 int port_host_folder_take(const char *folder, intptr_t *lock);
 void port_host_folder_let_go(intptr_t lock);
 /* what a folder is, whatever name it is given: 0, or -1 when the system
@@ -265,8 +262,8 @@ int port_host_folder_identity(const char *folder, uint64_t identity[2]);
 /* this program's number in the system, for the names of the files it makes for itself */
 unsigned long port_host_process_id(void);
 #endif
-/* Lock the folder for one game call. Return 1 on success, 0 if the lock
-   is busy or -1 if the folder cannot be locked. Return 1 immediately if
+/* Lock the folder for one game call. Return 1 on success, 0 to retry
+   or -1 if the folder cannot be locked. Return 1 immediately if
    the program already holds the lock for its lifetime. After either kind
    of success, pass *lock to port_host_folder_unlock. It leaves a lifetime
    lock in place (drives.c). */
@@ -279,18 +276,18 @@ void port_host_folder_unlock(intptr_t lock);
    on Windows the message window goes with the program, so the call waits
    until the player has closed it, ten minutes at most */
 void port_player_say_end(const char *prefix, const char *text);
-/* the log watched from the game's start on and cut when it grows past its
-   limit, where the lines go to a log of the port's own (log_limit.c,
-   HALO2_PORT_LOG_MB); a file somebody else sends them to is left alone */
+/* Watch the port's own log and trim it past HALO2_PORT_LOG_MB unless
+   the limit is zero (log_limit.c). On Linux this includes standard
+   error redirected to the same file as log.txt. */
 void port_log_watch(void);
-/* one line with the settings this start was given, for whoever reads the log
-   (player.c). A value that could name a folder, a file, a person or an
-   address is left out */
+/* Log nonempty HALO2_PORT_ and PORT_ONLINE_ settings with names under
+   64 bytes except HALO2_PORT_START_AGAIN and HALO2_PORT_FILE_FIRST.
+   Filter values with port_setting_shown. Count any that do not fit
+   on the line (player.c). */
 void port_player_settings(void);
-/* a crash is about to be reported (on Windows any end of the program's that
-   the start-up reports): a cut that goes on is waited for, two seconds at
-   most, and no other begins, so the report's lines stay. From the fault's
-   handler */
+/* Stop new cuts and wait up to two seconds for one in progress.
+   The fault handler and Windows shutdown reports proceed even if
+   the wait expires. */
 void port_log_settle(void);
 
 /* When the disk returns (drives.c), reopen the runtime log at the end
@@ -301,22 +298,22 @@ void port_player_log_back(void);
 #ifndef _WIN32
 /* ---- a start with no terminal (player.c), Linux's alone ---- */
 
-/* after the settings are read: closed standard streams opened on
-   the null device, a broken pipe's signal ignored, and, where nobody reads
-   the standard error, its lines kept in memory */
+/* After loading settings, fill closed streams with the null device and
+   ignore SIGPIPE if still at its default. Try to buffer unread errors
+   when logging is enabled, the root is known and no data check is running. */
 void port_player_start(void);
-/* start_beside.c: a start with no HALO2_PORT_DRIVE_D and play.sh beside
-   the program becomes play.sh; the call then does not come back. Before
-   port_player_start, whose streams play.sh would otherwise get */
+/* Before port_player_start, try to run the neighboring play.sh when
+   HALO2_PORT_DRIVE_D is empty or unset (start_beside.c). On success
+   the script takes over with the original streams. */
 void port_start_beside(int argc, char **argv, char **envp);
-/* the lines kept go to the log, and every later one; at the game's start
-   or for a message. Nothing where they are read or once the move succeeds */
+/* Try to move buffered lines to the log and redirect standard error at
+   game start or for a message. A later call can retry a failed move. */
 void port_player_keep(void);
-/* the game has crashed, said in a message window where nobody reads the
-   lines: from the fault's handler, once its own line is written */
+/* After handling the crash report, try to show one message if the
+   port keeps the log and a desktop is available. */
 void port_player_crashed(void);
-/* whether make-report.sh is beside the program, which makes the file to send
-   to somebody who helps (linux/folder.py puts it there). Any handler may ask */
+/* whether make-report.sh was readable beside the program at startup
+   (linux/folder.py puts it there). Any handler may ask */
 int port_player_has_report(void);
 #endif
 
@@ -331,16 +328,15 @@ int port_player_has_report(void);
    were and what sat in the way of the first, "1 the library NAME sits
    there" */
 #define PORT_AGAIN_SETTING "HALO2_PORT_START_AGAIN"
-/* reads that setting and takes it out of the environment; whether it was
-   there */
+/* Read and remove a nonempty setting. Return 1 then, 0 for absent or empty. */
 int port_places_before(void);
 /* Holds each fixed place that is not held yet and returns how many are
    lacking. given: the program that started this one may have held them for
    it already, so that is looked at first (Windows only) */
 int port_places_hold(int given);
-/* Records that new starts were made and none had every place: their count,
-   and what sat in the way of the first. port_host_places_again
-   (host_memory.h) gives both */
+/* Record how many Windows retries failed and what blocked the first
+   start. The count can be zero. port_host_places_again (host_memory.h)
+   gives both. */
 void port_places_tried(int count, const char *holder);
 #ifdef _WIN32
 /* whether a range is a reservation of its own, whole */
@@ -410,14 +406,14 @@ void port_windows_gamepads_start(void);
    and when the newest arrived, in milliseconds on the steady clock.
    port_report_pads_send sends startup commands and the requested motor
    speeds when they change or need to be sent again.
-   port_report_pads_off stops all motors for good. It waits only briefly
-   for the lock so it can run after a crash. */
+   port_report_pads_off ends normal sending and tries to stop the motors.
+   It waits only briefly for the lock so it can run after a crash. */
 void port_report_pads_search(void *library);
 int port_report_pads_away(void);
 void port_report_pads_beside(int others_play, long long newest);
 void port_report_pads_send(void);
 void port_report_pads_off(void);
-/* whether the program is at its end, and the motors stand still for good
+/* whether input shutdown has begun, even if the motors have yet to stop
    (input.c) */
 int port_gamepad_ending(void);
 /* gamepad_reports_twice.c compares a pad's own reports with the library's.
@@ -458,9 +454,9 @@ enum
 /* 1 when the game is told of the 50 Hz standard, and not to show 60 with it
    (console.c) */
 int port_video_fifty(void);
-/* the scripted gamepad (gamepad_script.c): starts the script that
-   HALO2_PORT_GAMEPAD_SCRIPT names, once; 1 when the variable is set (the
-   event devices are then not searched), 0 when it is not */
+/* Try the scripted gamepad once (gamepad_script.c). Return 1 for a
+   nonempty HALO2_PORT_GAMEPAD_SCRIPT even if the script fails, so
+   XInitDevices skips the host backend. Return 0 otherwise. */
 int port_gamepad_script_start(void);
 /* Returns the ports the script owns, a bit for each (port 0 is bit 0), or 0
    with no script. They are the first port and each pad that the script's
@@ -470,8 +466,8 @@ int port_gamepad_script_start(void);
    has added. port_gamepad_claim leaves them all free. The window asks for the
    first port alone, with port_gamepad_script_port (host_input.h) */
 unsigned port_gamepad_script_ports(void);
-/* 1 while a film is shown (port_gamepad_film). A skip button ends the film
-   only when the game allows a skip. No screen of the game takes it. */
+/* 1 while a film is shown (port_gamepad_film). The script waits
+   until the film ends to check which game screen is showing. */
 int port_gamepad_film_shown(void);
 /* 1 while the port's main gamepad is connected. A keyboard connected
    through port_gamepad_beside alone does not count. */

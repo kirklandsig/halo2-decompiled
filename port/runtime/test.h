@@ -133,8 +133,8 @@ static inline void test_few_files(bool few) { (void)few; }
    build (port/runtime/test.py --windows) uses the C library's _putenv,
    because msvcrt.dll has no setenv. There the overwrite argument is
    ignored, and NAME and VALUE together may have 1198 characters at most.
-   An empty value removes the variable on Windows and leaves it empty on
-   Linux. The runtime reads both as unset. */
+   An empty value removes the variable on Windows. On Linux it leaves an
+   existing value alone if overwrite is zero. The runtime treats empty as unset. */
 #ifdef __ELF__
 extern "C" int __cdecl setenv(const char *name, const char *value, int overwrite);
 #else

@@ -2,7 +2,7 @@
    and levels of a texture lie.
 
    The two tables below map bitmap formats to device formats and bits per pixel.
-   bitmap_format_from_surface_format lists the linear formats.
+   port_format_linear follows the list in bitmap_format_from_surface_format.
    bitmap_from_surface marks bitmap formats 14 to 16 as compressed.
    For these, bitmap_level_count_pixels rounds both width and height up
    to multiples of four.
@@ -52,7 +52,6 @@ int port_format_bits(DWORD format)
 
 int port_format_compressed(DWORD format)
 {
-	/* bitmap formats 14 to 16 */
 	return format == (DWORD)port_format_table[0][14] || format == (DWORD)port_format_table[0][15] ||
 		format == (DWORD)port_format_table[0][16];
 }
@@ -152,7 +151,7 @@ int port_container_level(struct D3DPixelContainer const *container, DWORD face, 
 		return 0;
 	format = (container->Format >> 8) & 0xff;
 	memset(out, 0, sizeof(*out));
-	if (container->Size)
+	if (container->Size || port_format_linear(format))
 	{
 		/* linear: one level, the size word gives its shape */
 		if (level != 0 || face != 0)
@@ -174,7 +173,7 @@ int port_container_level(struct D3DPixelContainer const *container, DWORD face, 
 	/* For face 0, stop at the requested level. For later faces, visit
 	   every level to find the byte distance between faces.
 	   When sampler setup builds a texture layout, it asks for each level
-	   in turn. Walking the remaining levels each time costs game thread time. */
+	   in turn. Walking the rest each time would repeat work. */
 	if (face == 0)
 		levels = level + 1;
 	bits = (DWORD)port_format_bits(format);
@@ -197,13 +196,13 @@ int port_container_level(struct D3DPixelContainer const *container, DWORD face, 
 }
 
 /* Return the storage for all faces and levels, including the final
-   alignment padding for a container without a linear size word. */
+   alignment padding for a non-linear container. */
 DWORD port_container_bytes(struct D3DPixelContainer const *container)
 {
 	struct port_level level;
 	DWORD faces = port_container_faces(container->Format);
 	DWORD levels = port_container_levels(container->Format), last;
-	if (container->Size)
+	if (container->Size || port_format_linear((container->Format >> 8) & 0xff))
 		return port_container_level(container, 0, 0, &level) ? level.size : 0;
 	if (!port_container_level(container, faces - 1, levels - 1, &level))
 		return 0;

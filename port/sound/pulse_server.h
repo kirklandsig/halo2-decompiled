@@ -103,10 +103,10 @@ static inline struct pulse_patience pulse_patience_begins(void)
     return (struct pulse_patience){0, port_monotonic_us()};
 }
 
-/* Turns the loop once, and sleeps for a moment if the server gave it nothing to do.
-   Returns what pulse_turn gives, or a negative value when PATIENCE has used up
-   the server's patience_ms. Each call counts for at most 50 ms, however long it
-   lasted, so a PC that sleeps does not use the patience up. */
+/* With no time limit, wait for work in the loop. Otherwise turn the loop
+   once and sleep briefly if idle. Return what pulse_turn gives, or -1 if
+   the limit was already reached. Count at most 50 ms per look so a long
+   sleep of the PC does not use the patience up. */
 static inline int pulse_look(struct pulse_server *server, struct pulse_patience *patience)
 {
     enum { pause_ms = 2, look_us = 50000 };
@@ -168,9 +168,9 @@ static inline int pulse_await_stream(struct pulse_server *server)
 
 /* Hands samples to the library as the server makes room for them.
    Returns 1 when the library accepts all BYTES. Returns 0 if a write or
-   the main loop fails, if the connection or stream ends, or if the waits for
-   room take patience_ms together. A server can go on sending events while its
-   device makes no room.
+   the main loop fails, if the loop finds the connection or stream ended,
+   or if another wait starts after patience_ms is spent. Zero sets no limit.
+   A server can go on sending events while its device makes no room.
    The next turns of the loop send the last samples (pulse_send). */
 static inline int pulse_write(struct pulse_server *server, const void *samples, size_t bytes)
 {

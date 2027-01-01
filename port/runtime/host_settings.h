@@ -2,9 +2,9 @@
    port's host code.
 
    A setting's value is the environment's. A player may put some settings
-   into the settings file (settings.txt) instead. settings_table.h lists all
-   settings and says which of them the file may have. At startup settings.c
-   reads the file and puts its values into the environment. A value that is
+   into the settings file (settings.txt) instead. settings_table.h lists player
+   settings and most others and marks those the file may have. settings.c
+   reads it at startup and puts its values in the environment. A value that is
    there already stays, with the few exceptions that settings.c names. With
    neither, the value is the one the reading code has built in.
 
@@ -34,8 +34,8 @@ extern "C" {
 
 /* Returns the value of a setting, or null when it is missing or empty. The
    caller then uses its built-in value. A value of the file has been checked
-   against the table; the environment's comes as it is, and the caller says
-   what it cannot use. The text belongs to the environment and may change with it.
+   against the table. The environment's comes as it is. The caller decides
+   what to accept. The text belongs to the environment and may change with it.
    Any thread may ask. */
 static inline const char *port_setting(const char *name)
 {

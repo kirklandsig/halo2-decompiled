@@ -3,11 +3,12 @@
    Part of graphics_vulkan.c. */
 
 /* Textures as images of bytes. The software path reads each channel of most formats as a
-   whole number k over that channel's divisor d, and an image of bytes holds each k. The
-   fragment shaders divide the k they read by d (port_shader_texel_of_bytes), so the value is
-   the software path's, bit for bit. HALO2_PORT_VULKAN_TEXTURE_BYTES: 1, images of bytes; 0,
-   of fours, or four floats where those are off too; unset, 1 on a card and 0 where the
-   processor draws (port_vk_texture_bytes_mode in draw_rings.h). The lighter path ignores this setting and
+   whole number k over that channel's divisor d, and an image of bytes holds each k. On
+   the exact path the shaders recover k over d (port_shader_texel_of_bytes), so the value
+   is the software path's, bit for bit. Where the card supports the formats,
+   HALO2_PORT_VULKAN_TEXTURE_BYTES selects bytes with 1 and fours with 0, or four floats
+   where fours are off too. Unset, it is 1 on a card and 0 where the processor draws
+   (port_vk_texture_bytes_mode in draw_rings.h). The lighter path ignores this setting and
    prefers bytes because the card cannot filter fours. Raw shadow depths and some other formats still use floats.
    ../docs/vulkan.md, "The texels of an image", has which format becomes what, and why each driver has its own default */
 static unsigned char port_vk_bytes_refused[256];     /* formats whose byte encoding failed */
@@ -104,8 +105,8 @@ enum { PORT_VK_BYTE_TEXEL = 4, PORT_VK_FLOAT_TEXEL = 16 };
 static DWORD port_vk_texel_encoding(struct port_sampler const *s, float divisors[4])
 {
 	float d[4] = {255.0f, 255.0f, 255.0f, 255.0f};
-	/* the lighter way favors bytes, as a small chip filters no
-	   four floats: port_vk_texels_rounded where they are not exact */
+	/* The lighter way favors bytes for filtering.
+	   port_vk_texels_rounded rounds the values where needed. */
 	if (port_vk_light && s->format != PORT_SHADOW_FORMAT && port_vk_rounds(s))
 	{
 		memcpy(divisors, d, sizeof(d));

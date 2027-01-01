@@ -1,6 +1,6 @@
 /* port/runtime/windows/settings_cards.h: list Vulkan devices for the PC check and the settings window.
 
-   To list them, Vulkan loads the drivers of all cards, and a bad driver can crash or never answer. So the window does not
+   To list them, Vulkan may load several drivers, and a bad driver can crash or never answer. So the window does not
    ask: it starts its own program once more with PORT_CARDS_OPTION, and that copy, which shows no window, writes the names
    into a pipe and ends. Whatever happens to it, the window goes on. */
 #ifndef PORT_RUNTIME_SETTINGS_CARDS_H
@@ -18,8 +18,8 @@ enum port_cards_result port_cards_list(const char *loader, unsigned limit,
 
 #define PORT_CARDS_OPTION "--list-cards"
 
-/* Write the PC's non-CPU graphics card names to standard output, one per line,
-   and end the process. This is all that the copy does. It does not return. */
+/* Write nonempty names of non-CPU devices among the first 16 to standard output,
+   one per line, and end the process. It does not return. */
 void port_cards_write(void);
 
 /* Start the copy. If it cannot start, port_cards_answer returns PORT_CARDS_NONE. */

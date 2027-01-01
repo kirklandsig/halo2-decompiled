@@ -187,11 +187,11 @@ uint32_t port_discard_if(struct port_spirv *s, uint32_t condition)
 	return go_on;
 }
 
-/* ---- quotients and square roots, the same on every card ----
+/* ---- rounding reciprocals and square roots ----
 
    A card's division may be off by 2.5 units in the last place, and its square root by more.
    Even one step can change a depth equality test or select the next texel.
-   The exact shaders and the lighter shader's depth conversion correct the card's result with integers.
+   The exact shaders and the lighter shader's depth conversion can correct the result with integers.
    By default they skip correction on devices known to divide exactly. */
 
 /* whether the host device's own quotients are the nearest ones (graphics_shader.h) */
@@ -247,7 +247,7 @@ static uint32_t port_shader_test_error(struct port_spirv *s, uint32_t input, uin
 	return port_unary(s, OP_BITCAST, s->t_float, port_binary_int(s, OP_IADD, bits, low));
 }
 
-/* Emit the card's division for 1/b. The software driver divides exactly, so tests can request a one-step error. */
+/* Emit the card's division for 1/b. Tests can request a one-step error even on llvmpipe. */
 static uint32_t port_card_inverse(struct port_spirv *s, uint32_t b)
 {
 	uint32_t over = port_uncontracted(s, port_binary(s, OP_FDIV, s->t_float, port_const_f(s, 1.0f), b));
@@ -262,7 +262,7 @@ static uint32_t port_card_inverse(struct port_spirv *s, uint32_t b)
 
    The correction is the nearest integer to (2^47 - steps * m) / m, from -4 to +3.
    For a power of two use 2^46 instead.
-   A tie is impossible because a reciprocal exactly halfway between floats requires more than 24 bits in m.
+   A tie would require an odd integer greater than one to divide a power of two.
    The numerator fits in 32 bits. Both 2^47 and 2^46 have zero low words, so subtracting
    the product from zero gives the same low word in either case. Try increments of 4, 2 and 1
    from four steps below the estimate to avoid integer division.

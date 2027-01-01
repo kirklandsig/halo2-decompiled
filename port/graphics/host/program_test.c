@@ -36,12 +36,12 @@ enum
 #define TEST_ROUNDS 4                    /* the runs of each, on other vertices */
 #define TEST_TURNS 500                   /* threes of programs loaded in turn (test_turns) */
 
-/* 1 while random_value gives everyday numbers alone, -10 to 10. With the others most results soon are NaN,
-   which can hide an earlier difference if both results have the same bits. */
+/* 1 while random_value gives everyday numbers alone, -10 to 10. Other inputs can produce NaNs
+   that hide an earlier difference if both results have the same bits. */
 static int test_plain;
 
-/* a random value: an everyday number ten times in sixteen, else any bits at all, an infinity, NaN, or one that a
-   rule turns on (a zero of either sign, 1, a tiny or a large one) */
+/* With test_plain off, an everyday number ten times in sixteen, else any bits at all, an infinity, NaN, or one
+   that a rule turns on (a zero of either sign, 1, a tiny or a large one) */
 static float random_value(void)
 {
 	static float const special[] = { 0.0f, -0.0f, 1.0f, -1.0f, 0.5f, 2.0f, 1e-40f, -1e-40f, 1e30f, -1e30f,
@@ -110,14 +110,14 @@ static DWORD *get_instruction_words(DWORD *words, DWORD index)
 }
 
 /* Pack one instruction into the four words that graphics_program.c decodes.
-   The vector operation takes A, B and C. The scalar operation takes C.
+   The vector operation can use A, B and C. The scalar operation takes C.
    All input operands must name the same register because the instruction has one input number.
-   The vector result goes to temporary RESULT. The scalar result goes there too unless a vector
-   operation runs with it, in which case the scalar result goes to temporary 1.
+   The masks select which components go to temporary RESULT. When both operations run, the
+   scalar result goes to temporary 1 instead.
    FROM_SCALAR selects which result goes to the output: 1 the scalar one, 0 the vector one.
    In a mask, 8 selects x and 1 selects w.
-   FLAGS fills the two lowest bits of the last word. 1 marks the last instruction. 2 adds the address
-   register to the constant number. test_known marks the last instruction itself. */
+   FLAGS fills the two lowest bits of the last word. 1 marks the last instruction. 2 indexes the
+   constant via port_address_step. test_known marks the last instruction itself. */
 static void pack_instruction(DWORD *words, DWORD index, struct test_instruction op)
 {
 	DWORD *w = get_instruction_words(words, index);
@@ -368,7 +368,7 @@ static void test_normalize_zero(DWORD *words)
 	}
 }
 
-/* Run each product check first with negative infinity and then with NaN in constant 20's x component. */
+/* Run the constant 20 checks with negative infinity and then NaN in x. Normalize zero once. */
 static void test_known_products(void)
 {
 	static DWORD words[TEST_PROGRAM_WORDS];
@@ -387,7 +387,6 @@ static void test_known_products(void)
 
 /* ---- random programs ---- */
 
-/* a value for every constant */
 static void fill_random_constants(void)
 {
 	int k, l;
@@ -396,7 +395,6 @@ static void fill_random_constants(void)
 			port_graphics.vertex_constants[k][l] = random_value();
 }
 
-/* a value for every input register of so many vertices */
 static void fill_random_inputs(float inputs[][PORT_VERTEX_REGISTERS][4], int vertices)
 {
 	int v, k, l;
@@ -408,7 +406,7 @@ static void fill_random_inputs(float inputs[][PORT_VERTEX_REGISTERS][4], int ver
 
 /* a program of 1 to MOST random instructions: every vector operation the stage knows (0 to 13), every scalar one (0 to
    7), and random operands, swizzles, negations, temporaries, masks and constants, some of them by the address register.
-   An output goes to a register, never a constant. CLEAR_SOME_OUTPUT_MASKS clears one mask in three.
+   An output goes to a register, never a constant. CLEAR_SOME_OUTPUT_MASKS randomly clears about one mask in three.
    TARGET_POSITION_SOMETIMES directs some writes to the position (temporary 12 or output 0). */
 enum { CLEAR_SOME_OUTPUT_MASKS = 1, TARGET_POSITION_SOMETIMES = 2 };
 static void make_random_words(DWORD *words, DWORD most, int options)
@@ -853,7 +851,6 @@ static void test_exponents(void)
 				DWORD const n = from + (DWORD)l;
 				DWORD const bits = n < near_all ? ((n / (2 * TEST_NEAR)) << 23) + n % (2 * TEST_NEAR) - TEST_NEAR : test_next();
 				memcpy(&numbers[l], &bits, sizeof(bits));
-				/* (an exponential of everyday size) */
 				if (kinds[k].operation == POWER_OF_TWO && (n & 1))
 					numbers[l] = (float)(int)(test_next() % 60001 - 30000) / 200.0f;
 			}

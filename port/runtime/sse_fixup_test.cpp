@@ -384,9 +384,9 @@ static const unsigned char g_two[16] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07
 static const unsigned char g_three[16] = {0xf0, 0xe1, 0xd2, 0xc3, 0xb4, 0xa5, 0x96, 0x87,
                                           0x78, 0x69, 0x5a, 0x4b, 0x3c, 0x2d, 0x1e, 0x0f};
 
-/* a 16-byte aligned area: the moves' addresses are offsets into it */
+/* a 16-byte aligned area for loads and stores at known offsets */
 static __declspec(align(16)) unsigned char g_area[0x1200];
-/* a 16-byte aligned global the address-alone forms read */
+/* a 16-byte aligned global for the two forms without a base register */
 static __declspec(align(16)) unsigned char g_global[64];
 
 /* the area's bytes at offset, filled with the first set, the rest 0xcc */
@@ -456,8 +456,8 @@ static void load_disp8(const void *from, unsigned char *to)
 		: "xmm2", "memory");
 }
 
-/* load_base and load_disp8 in functions of their own, never inlined, so
-   that every call makes its move at one place: the count line's test
+/* The wrappers for load_base and load_disp8 are never inlined, so
+   each has one place for its move. The count line's test
    counts the places (each inlined copy of a load is a place of its own) */
 static __attribute__((noinline)) void load_counted(const void *from, unsigned char *to)
 {
@@ -720,7 +720,7 @@ static void load_keeping(const void *from, test_state *state)
 		: "ecx", "ebx", "esi", "edi", "xmm0", "xmm1", "xmm2", "memory", "cc");
 }
 
-/* ---- what the fix-up leaves to the next handler ---- */
+/* ---- a multiply on readable or unmapped memory ---- */
 
 /* mulps 3(%eax), %xmm0; xmm0 holds the result, unchanged if the catcher takes the fault */
 static void multiply_unaligned(const void *at, unsigned char *xmm0)
@@ -739,14 +739,14 @@ static void multiply_unaligned(const void *at, unsigned char *xmm0)
 
 /* ---- the game's shape of the fault ----
 
-   The game reads objects that it built in a char buffer with moves that need
-   a 16-byte boundary, as physlib_tree_walk_ray_cells does with a leaf
-   (port/online/docs/system_link_game.md, "What can stop a game or a player").
+   The game can read objects built in a char buffer with moves that need
+   a 16-byte boundary. The port gives the leaf buffer in
+   physlib_tree_walk_ray_cells that alignment. This test leaves it unaligned.
    The build reads a plain __m128 with moves that take any address
    (-fmax-type-align, port/probe.py). A type that states its alignment
    can still need the fix-up, as can aligned moves in inline assembly. */
 
-/* two 16-byte columns of a transform, as the leaf's code reads them */
+/* two 16-byte columns of a transform for the unaligned reads */
 struct test_columns
 {
 	__m128 first;
@@ -763,7 +763,7 @@ struct __attribute__((aligned(16))) test_declared_columns
 };
 
 /* An object built in a char buffer at 4 past a 16-byte boundary and read at
-   -O0 (optnone: as port/link.py builds the game), through the columns'
+   -O0 (optnone in both test functions), through the columns'
    type: COLUMNS is test_columns or test_declared_columns. */
 #define TEST_SHAPE_BODY(COLUMNS) \
 	char buffer[0x100]; \
@@ -913,8 +913,8 @@ static DWORD WINAPI test_thread(void *parameter)
 
 /* ---- the ways out ---- */
 
-/* the fault the fix-up leaves, with nothing else to handle it: a load
-   from an address that is not there */
+/* a load from an address that is not there. In the Windows crash
+   test the fault goes on to the startup code's crash report. */
 static void fault_left(void)
 {
 	__asm__ __volatile__("movaps 0x11, %%xmm1" : : : "xmm1", "memory");
@@ -1005,7 +1005,7 @@ static int crash_left(void (*fault)(void))
 	return 1;
 }
 
-/* each load, each form of operand, at various offsets from a boundary */
+/* Try the base alone at four offsets, then the other forms once each. */
 static void test_loads()
 {
 	unsigned char result[16];
@@ -1056,7 +1056,7 @@ static void test_registers()
 	TEST_CHECK("port_sse_fixup_install", "the flags keep theirs (the zero flag)", (state.flags & 0x40) != 0);
 }
 
-/* each store */
+
 static void test_stores()
 {
 	unsigned long moves = test_moves();
@@ -1075,7 +1075,7 @@ static void test_stores()
 	TEST_CHECK("port_sse_fixup_count", "counts each store (6)", test_moves() == moves + 6);
 }
 
-/* Check how the game reads two columns from an unaligned buffer.
+/* Check two ways of reading two columns from an unaligned buffer.
    Plain __m128 members need no fix-up with -fmax-type-align. A type
    that declares its own alignment needs the fix-up on each read.
    The first read adds distinct instruction addresses. The second read
@@ -1117,7 +1117,7 @@ static void test_other_thread()
 		test_bytes_are(g_thread_bytes, g_one, 16) && test_moves() == moves + 1);
 }
 
-/* a handler set after the fix-up takes its place (Linux: the action; Windows: the first vectored handler) */
+/* The catcher replaces the Linux action or goes ahead of the Windows vectored handler. */
 static void test_handler_order()
 {
 	unsigned char result[16];

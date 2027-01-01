@@ -70,8 +70,8 @@ void port_vulkan_clear_kind(DWORD physical, DWORD mask)
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* Writes the counted kinds of copies back to the memory (port_vk_back_kinds) into text, for the notes, with "; "
-   between them, or "none". What does not fit in room is cut off */
+/* Writes the counts of requests to copy back to memory (port_vk_back_kinds) into text, with "; "
+   between kinds, or "none". What does not fit in room is cut off */
 void port_vulkan_back_kinds_text(char *text, size_t room)
 {
 	size_t used = 0;
@@ -143,7 +143,6 @@ int port_vulkan_settle(struct port_target const *target)
 		settled = port_vk_bring_memory(image) && (image->shadow ? port_vk_flush(PORT_DRAIN_PRESENT) : port_vk_give(1));
 		if (settled && image->shadow)
 		{
-			/* the check's time (graphics_time.c) */
 			port_time_enter(PORT_TIME_CHECK);
 			port_vk_check_frame(image);
 			port_time_leave();

@@ -193,11 +193,19 @@ def not_made_fails(link):
     for not_made, missing, differ, wanted in (
             ("", [], [], 0), ("", [], ["floor on Linux, ceil on Windows"], link.DIFFER_STATUS),
             ("the linker's reason", [], [], link.WINDOWS_STATUS),
+            ("the linker's reason", [], ["floor on Linux, ceil on Windows"], link.WINDOWS_STATUS),
             ("the linker's reason", ["_tls_index"], ["floor on Linux, ceil on Windows"], link.MISSING_STATUS)):
         ended = types.SimpleNamespace(args=argparse.Namespace(allow_missing=False, allow_apart=False), joined=[], not_joined=[],
                                       lack_refused=False, doubled_wrong=[], windows_missing=missing, windows_lacking=[],
                                       must_be_whole=True, windows_not_made=not_made, differ=differ)
         got = link.end_status(ended, False)[1]
+        if differ:
+            lines = {}
+            ended.tell = lines.__setitem__
+            ended.interrupted, ended.compiled_after, ended.seconds = [], 0, lambda: 0
+            link.say_ending(ended, got)
+            if differ[0] not in lines["differ"] or "good by itself" in lines["differ"]:
+                fails.append(lines["differ"])
         if got != wanted:
             fails.append("not made: %r, names missing %s, apart: %s: status %s, not %d" % (not_made, missing, differ, got, wanted))
     return fails

@@ -1,7 +1,7 @@
 """Find trigger volumes that change which part of a level is loaded and read game values for the player.
 
 Some scripts wait for a particular structure index. Each row of the scenario's table gives a trigger volume,
-the current structure and the structure the game loads when the player enters that volume.
+the source structure and the structure the game requests when the volume and source both match.
 
 Other parts of the player use watch_value() to read game memory and globals_read() to test script flags."""
 
@@ -34,7 +34,7 @@ class Structures:
     def fresh(self):
         self.change = None              # the change gone for now: {"row", "volume", "from", "to", ...}
         self.changes = []               # each one gone for, for the report
-        self.tables = []                # the level's table as read: [{run second, now, rows}]
+        self.tables = []                # table snapshots with time, index, row count, entries and waiting scripts
         self.structures_left = {}       # structure left -> last game time seen there before the change, or 0
         self.backs_noted = set()        # the rows taken to lead back, told once per script
 
@@ -95,7 +95,7 @@ class Structures:
 
     def leads_back(self, row):
         """Whether to postpone a return to a structure the player has left.
-        After loading a save, also treat a row as a return if its volume has a known way far from the unit."""
+        After loading a save, also treat a row as a return if its volume has a way with no nearby waypoint found."""
         left = row["to"] in self.structures_left or self.resumed and self.unit_at is not None and self.ways and \
             not self.ways_off and row["volume"] in self.ways["ways"] and \
             self.way_near(row["volume"], None, self.unit_at) is None

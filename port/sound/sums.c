@@ -1,11 +1,11 @@
 /* Adds blocks of samples to the mixer's sums, each times a gain that stays or
    glides. Start at add_lanes. All but sound_sum_add_middle take a frame's
-   two sides at once, in one register of SSE2 or NEON.
+   two sides at once in a vector of two doubles.
    The sums are those of the same steps for one side after the other, bit for
    bit: each side is rounded by itself, and the builds tell the compiler not to
-   join a product and a sum. A side with no gain gets zeros added. That leaves
-   its sum as it is, for the sums start at positive zero and never come to a
-   negative one. */
+   join a product and a sum. Adding zeros to a side with no gain leaves
+   its sum as it is, for the sums start at positive zero and never come
+   to a negative one. */
 #include "sums.h"
 #include "lanes.h"
 
@@ -53,7 +53,7 @@ SUMS_INLINE void add_lanes(struct sound_pair *restrict sum, const struct sound_p
     struct lane_gain first = lane_gain_of(pass[0]), second = first;
     if (passes > 1)
         second = lane_gain_of(pass[1]);
-    /* (a phone's small processors run in order: with four frames side by side one's steps fill the waits of another's) */
+    /* On an in-order processor, working on four frames at once can fill the waits of one with steps of another. */
 #pragma clang loop unroll_count(4)
     for (unsigned i = 0; i < frames; ++i) {
         lanes input = lanes_from(&in[i]), total = lanes_from(&sum[i]);

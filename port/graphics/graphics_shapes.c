@@ -30,7 +30,7 @@
    run keeps its earlier entries. The last valid entry for a record determines its run and position.
 
    Rebuild damaged or oversized lists from the good records. Start afresh if the version or record
-   size differs. Leave unrelated files alone (port_shapes_begun recognizes incomplete lists). */
+   size differs. Only replace an unrecognized file if port_shapes_begun takes it for an incomplete list. */
 struct port_shapes_head
 {
 	char name[20];
@@ -82,7 +82,7 @@ struct port_shapes_place
 	int at;
 };
 
-/* (for qsort) the last run's first, in the order that run used them */
+/* (for qsort) newest run first, in file order within each run */
 static int port_shapes_order(void const *a, void const *b)
 {
 	struct port_shapes_place const *x = a, *y = b;
@@ -255,10 +255,11 @@ static void port_shapes_open_for_append(void)
    or reopening fails, the records in memory remain available without appends. */
 static void port_shapes_write_again(struct port_shapes_place const *places)
 {
-	char beside[sizeof(port_shapes_path) + 8];
+	char beside[sizeof(port_shapes_path) + 24];
 	FILE *file;
 	int write_ok, i;
-	snprintf(beside, sizeof(beside), "%s.new", port_shapes_path);
+	if (!port_cache_path(beside, sizeof(beside), port_shapes_path))
+		return;
 	file = fopen(beside, "wb");
 	write_ok = file && port_shapes_put_head(file);
 	for (i = 0; i < port_shapes_count && write_ok; i++)
@@ -271,7 +272,7 @@ static void port_shapes_write_again(struct port_shapes_place const *places)
 		remove(beside);
 }
 
-/* Reads the shape list and opens it for appends. Keeps up to room distinct records of size bytes each
+/* Reads the shape list and tries to open it for appends. Keeps up to room distinct records of size bytes each
    for port_shapes_at, favoring the most recent runs. Returns the number kept, zero for a new file.
    It also returns zero if the list is off or the file belongs to something else.
    port_shapes_add then adds nothing. */

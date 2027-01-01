@@ -211,13 +211,15 @@ static int port_save_take_number(const char *host_root, const char *copy, char *
 	for (number = 1; saves && made != 0 && fault == EEXIST && number != 0; number++)
 	{
 		struct stat status;
+		int waited;
 		snprintf(folder_name, size, "%08X", number);
 		if (port_save_known(folder_name)) /* The game may still write to a save that disappeared. */
 			continue;
 		snprintf(folder, PORT_PATH_SIZE + 64, "%s/%s", host_root, folder_name);
-		if (lstat(folder, &status) == 0 || port_save_is_waited_for(host_root, saves, folder_name))
+		if (lstat(folder, &status) == 0 || (waited = port_save_is_waited_for(host_root, saves, folder_name)) > 0)
 			continue;
-		made = copy ? port_save_move_copy(copy, folder) : mkdir(folder, 0777);
+		if (!waited)
+			made = copy ? port_save_move_copy(copy, folder) : mkdir(folder, 0777);
 		fault = errno;
 	}
 	free(saves);

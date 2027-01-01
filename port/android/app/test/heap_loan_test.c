@@ -1,6 +1,6 @@
 /* Tests the loan of the game's addresses from the Java heap (heap_loan.c) and the report's words on low memory
    (low_map.c) with stand-ins for the parts of the Java runtime, which this program maps and names as Android does.
-   Each case runs in a process of its own, so that each begins with an empty first 4 GB. Start at main for the cases. */
+   Each case runs in a process of its own, so it inherits no mappings from other cases. Start at main for the cases. */
 #define _GNU_SOURCE
 #include "../heap_loan.h"
 #include "app_space.h"
@@ -18,7 +18,7 @@
 /* This PC's pages. An unsigned in each of them stands for its contents. */
 #define PAGE_BYTES 4096ul
 #define PAGE_WORDS (PAGE_BYTES / sizeof(unsigned))
-/* The phone's main space, which has 134 MB before the game's memory */
+/* The phone's main space, which has just over 134 MB before the game's memory */
 #define MAIN_SPACE PHONE_HEAP_NAME
 #define HEAP_START PHONE_HEAP_START
 #define HEAP_BYTES PHONE_HEAP_BYTES
@@ -194,7 +194,7 @@ static void refuses_used_page_before_place(void)
 }
 
 /* Checks that a runtime that blocks access to free regions cannot lend them.
-   It does this to catch faults and hands out all the regions in turn. */
+   Here only the first 128 MB of the heap stay open. */
 static void refuses_closed_regions(void)
 {
 	java_space(HEAP_START, HEAP_BYTES, MAIN_SPACE);

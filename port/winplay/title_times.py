@@ -1,7 +1,7 @@
-"""port/winplay/title_times.py: record when the title screen appears and choose a delay for --script-delay auto.
+"""port/winplay/title_times.py: record estimated title times and choose a delay for --script-delay auto.
 
 Use the slowest of the most recent starts with the same graphics backend and file trace setting.
-Delay the script enough to leave time between the title screen and the first press."""
+With data and a script, allow time between the estimated title screen and the first press or down action."""
 
 import math
 import os
@@ -69,9 +69,9 @@ def note_title_time(path, name, library, graphics, trace, title, began, delay):
 
 def auto_delay(first, measured, margin=TITLE_MARGIN):
     """Return the script delay in seconds and an explanation.
-    FIRST is the script second of the first press, or None if the script has no press. MEASURED lists title times in
-    seconds. The first press comes at least MARGIN seconds after the slowest of them, or after TITLE_FALLBACK if the
-    list is empty. Round the delay up to whole seconds and never move the script earlier.
+    FIRST is the script second of the first press or down action, or None for neither, giving zero delay.
+    MEASURED lists title times in seconds. Allow at least MARGIN seconds after the slowest of them, or after
+    TITLE_FALLBACK if the list is empty. Round the delay up to whole seconds and never move the script earlier.
     Raise ValueError if the gap between the required and scripted press times is not finite."""
     if first is None:
         return 0.0, "auto: the script has no button step"

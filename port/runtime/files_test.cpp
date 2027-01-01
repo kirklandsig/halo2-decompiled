@@ -10,9 +10,9 @@
    z:\test. map_copies_test.cpp tests what is different about the game's
    copies of the maps.
 
-   test.py sets HALO2_PORT_ROOT to a folder that holds its mark and
-   three files in y/times whose timestamps it sets. The test writes
-   on d: too, so it starts only in a marked folder (test_root.h). */
+   test_tools.py marks the folder named by HALO2_PORT_ROOT and sets
+   the times of three files in y/times. The test writes on d: too,
+   so it starts only in a marked folder (test_root.h). */
 
 #include "test.h"
 #include "test_root.h"
@@ -50,8 +50,8 @@ extern "C" __declspec(dllimport) long __stdcall NtClose(void *handle);
 extern "C" int __cdecl port_host_wide_name(const char *path, unsigned short *wide, int size);
 enum { HOST_ENAMETOOLONG = 38 };
 static const char host_first_line[] = "first\n";
-/* a Windows file system ignores case: the path as the game spells it is
-   found at once and names the same file, so the mapping keeps it */
+/* The Windows mapping keeps the game's spelling and leaves case
+   matching to the file system. */
 static bool host_same_path(const char *a, const char *b)
 {
 	while (*a && (*a | 0x20) == (*b | 0x20))
@@ -63,7 +63,7 @@ static bool host_same_path(const char *a, const char *b)
 }
 #endif
 
-/* How often the runtime listed a folder. The linker's wrap option sends the
+/* How often the runtime tried to open a folder. The linker's wrap option sends the
    runtime's calls that list a folder to the __wrap_ functions below, and
    __real_ names the host's own call. On Linux g_list_error makes them fail. */
 static int g_listings;
@@ -359,7 +359,7 @@ static void two_handles()
 	TEST_CHECK("ReadFile", "and the second handle reads the new bytes too", again && memcmp(g_back, g_bytes + 500, 100) == 0);
 	CloseHandle(reader);
 	CloseHandle(writer);
-	DeleteFileA("z:\\test\\shared.bin"); /* (searches counts the folder's files) */
+	DeleteFileA("z:\\test\\shared.bin"); /* (every_name counts the folder's files) */
 }
 
 #ifdef __ELF__
@@ -395,7 +395,7 @@ static void missing_names()
 		digits[1] = (char)('0' + i % 10);
 		missing = !DeleteFileA(name) && GetLastError() == ERROR_FILE_NOT_FOUND && missing;
 	}
-	/* (a few more on a busy PC: a list serves for a second) */
+	/* On Linux a cached list serves for up to a second. */
 	TEST_CHECK("DeleteFileA", "forty missing names on two drives in turn: the folders are not listed for each", missing && g_listings <= 10);
 	CloseHandle(test_open("z:\\test\\Cache000.map", GENERIC_WRITE, CREATE_NEW));
 	TEST_CHECK("GetFileAttributesA", "a name that was missing a moment ago and is made in another case: found in both",
@@ -478,7 +478,7 @@ static void attributes()
 		GetFileAttributesExA("z:\\test\\missing", GetFileExInfoStandard, &data) == 0 && GetLastError() == ERROR_FILE_NOT_FOUND);
 }
 
-/* a file's time is its own to 100 ns on either host: test.py gives three
+/* a file's time is its own to 100 ns on either host: test_tools.py gives three
    files on y: their times in nanoseconds (the numbers here in units of
    100 ns since 1601), and both hosts must read these,
    the last two digits cut and never rounded up. The game compares two
@@ -534,7 +534,7 @@ static void every_name()
 {
 	WIN32_FIND_DATA found;
 	long files = 0, folders = 0, dots = 0, total = 0;
-	bool saw_a = false, saw_sub_as_folder = false;
+	bool saw_a = false, saw_big = false, saw_b = false, saw_sub_as_folder = false, dot = false, parent = false;
 	HANDLE find = FindFirstFileA("z:\\test\\*.*", &found);
 	TEST_CHECK("FindFirstFileA", "finds the first name", find != INVALID_HANDLE_VALUE);
 	if (find != INVALID_HANDLE_VALUE)
@@ -543,7 +543,11 @@ static void every_name()
 		{
 			total++;
 			if (test_same(found.cFileName, ".") || test_same(found.cFileName, ".."))
+			{
+				dot |= test_same(found.cFileName, ".");
+				parent |= test_same(found.cFileName, "..");
 				dots++;
+			}
 			else if (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
 			{
 				folders++;
@@ -553,12 +557,15 @@ static void every_name()
 			{
 				files++;
 				saw_a = saw_a || test_same(found.cFileName, "a.bin");
+				saw_big |= test_same(found.cFileName, "big.bin");
+				saw_b |= test_same(found.cFileName, "b.txt");
 			}
 		} while (FindNextFileA(find, &found));
 		TEST_CHECK("FindNextFileA", "ends with ERROR_NO_MORE_FILES (content_find_next)", GetLastError() == ERROR_NO_MORE_FILES);
 		TEST_CHECK("CloseHandle", "closes a search (file_search_end)", CloseHandle(find) != 0);
 	}
-	TEST_CHECK("FindNextFileA", "lists every name (3 files, 1 folder, . and ..)", files == 3 && folders == 1 && dots == 2 && total == 6);
+	TEST_CHECK("FindNextFileA", "lists every name (3 files, 1 folder, . and ..)",
+		files == 3 && folders == 1 && dots == 2 && total == 6 && saw_a && saw_big && saw_b && saw_sub_as_folder && dot && parent);
 	TEST_CHECK("FindFirstFileA", "gives names and folder attributes", saw_a && saw_sub_as_folder);
 }
 
@@ -591,7 +598,7 @@ static void searches()
 	CloseHandle(file);
 	every_name();
 	TEST_CHECK("FindFirstFileA", "matches a pattern without regard to case", matches("z:\\test\\*.BIN", "a.bin", &there) == 2 && there);
-	/* test.py makes this folder: a file, and a link whose file is gone */
+	/* test_tools.py makes this folder: a file, and a link whose file is gone */
 	TEST_CHECK("FindNextFileA", "leaves out a name whose file is gone (GetFileAttributesA says the same of it)",
 		matches("y:\\links\\*.bin", "here.bin", &there) == 1 && there && GetFileAttributesA("y:\\links\\gone.bin") == 0xFFFFFFFF);
 	TEST_CHECK("FindFirstFileA", "a missing folder fails",
@@ -670,7 +677,7 @@ static void host_names()
 		port_host_path("z:\\written.bin", mapped, sizeof(mapped)) == 0 && (stream = fopen(mapped, "wb")) != NULL &&
 		fputs("abc", stream) >= 0 && fclose(stream) == 0 &&
 		(file = test_open("z:\\written.bin", GENERIC_READ, OPEN_EXISTING)) != INVALID_HANDLE_VALUE &&
-		ReadFile(file, line, 3, &count, NULL) != 0 && count == 3 && line[0] == 'a' && line[2] == 'c');
+		ReadFile(file, line, 3, &count, NULL) != 0 && count == 3 && line[0] == 'a' && line[1] == 'b' && line[2] == 'c');
 	CloseHandle(file);
 }
 

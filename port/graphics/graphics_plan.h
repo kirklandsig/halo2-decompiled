@@ -459,8 +459,8 @@ struct port_plan_texture
 	int cube_fast;
 	struct port_plan_level faces[6][PORT_SAMPLER_LEVELS];
 	/* the stage's reads as words (neither: it is off, reads a depth map
-	   or goes pixel by pixel), whether every alpha they give is 1, and how many of the
-	   parts, from the red on, are the red (0: they differ) */
+	   or goes pixel by pixel), whether the format gives alpha 1
+	   with borders off, and how many parts from red on match red (0 if unknown) */
 	port_wide_fetch fetch;
 	port_wide_fetch_volume fetch_volume;
 	int alpha_one, gray;
@@ -486,11 +486,11 @@ struct port_plan_texture
 	   If any axis mirrors or wraps on another size, that level sets only
 	   PORT_EDGE_PER_LANE. port_wide_edges then handles all its axes. */
 	int edges;
-	/* the same texels whatever the level of detail says: one level alone,
-	   read under the same filter near and far */
+	/* the read ignores level of detail (only level 0 read, matching
+	   filters and no spread) or the stage only takes a dot product */
 	int any_level;
-	/* the largest squared change a pixel (rho) with which the stage is
-	   surely not minified (0: never sure) */
+	/* a bound on the squared change per pixel (rho) at or below which
+	   the stage is surely not minified (0 disables the test) */
 	float near_most;
 	/* the reads a pixel takes at most along its longer side
 	   (port_pixel_spreads' stages; else 1) */
@@ -563,8 +563,8 @@ struct __attribute__((aligned(64))) port_plan_band
 	   in the plain rasterizer or once per group with planes in port_wide_alone.
 	   A stage takes one lane (its
 	   planes of u and v over w, 0 for a stage with no planes, and its texel
-	   scale), and for each stage whose coordinates a cube map or
-	   dot-product read needs, each plane number of its four coordinates
+	   scale), and for each stage whose coordinates a cube map,
+	   dot product or spread needs, each plane number of its four coordinates
 	   side by side (a coordinate a lane) */
 	port_vec lod_p0[2], lod_p1[2], lod_p2[2], lod_n0, lod_n1;
 	port_vec need_p[PORT_TEXTURE_STAGES][3];
@@ -625,8 +625,8 @@ struct port_pixel_plan
 	int v1_invert, r0_invert, sum_clamp;
 	/* the final combiner's inputs that read constants alone, worked out
 	   once a draw (as port_plan_known_of's), A times B plus (1 - A) times C
-	   when all three are such, and whether any input reads V1 + R0 or E
-	   times F */
+	   when all three are such, and whether A through D read V1 + R0 or
+	   E times F */
 	port_vec final_value[PORT_FINAL_INPUTS], abc_value;
 	int final_known[PORT_FINAL_INPUTS], abc_known, needs_sum, needs_ef;
 	struct port_plan_texture textures[PORT_TEXTURE_STAGES];
@@ -660,9 +660,9 @@ struct port_pixel_plan
 	   (port_plan_alike_of) */
 	unsigned alike;
 	float alike_value[PORT_TEXTURE_STAGES][4];
-	/* the draw leaves a pixel's color as it was where a texel or a
-	   corner's color is black or has an alpha of 0, or two texels are
-	   black together (port_pixel_plan_dark): 1, the parts of each stage's
+	/* the draw leaves a pixel's color as it was when selected parts of
+	   a texel, an interpolated color or a pair of texels are zero
+	   (port_pixel_plan_dark): 1, the parts of each stage's
 	   texel and then of V0 and V1 that must all be 0 (a bit each; 0: it
 	   does not say), the pairs of stages, the stages in the order they
 	   are read, and how many of them are always read */
@@ -673,9 +673,9 @@ struct port_pixel_plan
 	   which comes from the stages' coordinates and their changes at the
 	   pixel */
 	int points;
-	/* the draw's four-pixel combiners as machine code (NULL: none, the span's
-	   combiners run port_span_combine), and whether each span runs both and
-	   compares them (HALO2_PORT_PIXEL_CODE=check) */
+	/* the draw's four-pixel combiners as machine code (NULL makes
+	   the four-pixel path use port_span_combine), and whether each span
+	   runs both and compares them (HALO2_PORT_PIXEL_CODE=check) */
 	void (*code)(port_vec (*s)[4]);
 	int code_check;
 };
@@ -683,11 +683,13 @@ struct port_pixel_plan
 /* the plans of the draws in flight, and one more for a draw drawn at once. Draw N
    takes plan N modulo the draws in flight, the plan of a draw done before it is
    begun; its machine code has a region of its own, so that stays while it is
-   drawn. A plan is 0.3 million bytes, and one no draw takes is never touched */
+   drawn. On 32-bit x86 a plan is about 350 KB. A plan no draw takes
+   is never touched */
 #define PORT_PLAN_POOL 128
 extern struct port_pixel_plan port_plan_pool[PORT_PLAN_POOL];
-/* over every plan, for the checks' lines: the draws given machine code, and
-   the failed attempts to generate four-pixel machine code */
+/* over every plan, for the checks' lines: draws given machine code
+   (eight-pixel code counts only outside the wide check) and
+   failed attempts to generate four-pixel machine code */
 extern unsigned long port_code_draws_all, port_code_refused_all;
 void port_plan_last_report(void);   /* the last counts of the plan's and the code's checks */
 extern int port_plan_last_told;
@@ -884,7 +886,7 @@ static inline __attribute__((always_inline)) void port_wide_block_texels(uint32_
 	}
 }
 
-/* a texel's bytes as a word; unhandled kinds here and below count as P8 */
+/* a texel's bytes as a word; the default uses p[0] as a palette index if a palette is set */
 static inline __attribute__((always_inline)) uint32_t port_wide_word(struct port_sampler const *s, int kind,
 	BYTE const *p)
 {
@@ -968,7 +970,7 @@ extern unsigned long port_kept_beats;   /* The clock of the levels' use. The dev
 struct port_kept_level
 {
 	uint32_t *texels;                    /* the first row's first texel; NULL: not worked out */
-	unsigned row;                        /* the texels from a row to the next: the width, one more, and to a line's end */
+	unsigned row;                        /* stride in texels, round width up to 4, add 1, round up to 16 */
 	/* what it is of */
 	BYTE const *bits;
 	DWORD const *palette;

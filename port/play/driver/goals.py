@@ -48,7 +48,7 @@ class Goals:
         if "going_back" in s:
             return
         self.stand_up(tick)
-        # (last, whatever took the sample: this short press of the action button would end a long one at a control)
+        # (last after act unless restoring: this short press of the action button would end a long one at a control)
         self.load_in_a_lull(tick, reads, pos)
 
     def act(self, seconds, tick, reads, pos, fw, goal, volume):
@@ -84,7 +84,7 @@ class Goals:
     def has_frame(self, seconds, tick, pos, fw):
         """Whether the start's frame is taken, in which the third level's places are written (s["origin"],
         s["start_facing"]). At the opening, take the unit's place 1.5 s into play and check its facing at tick 15
-        or later. When play resumes from a save, the frame already comes from two volumes."""
+        or later. When play resumes from a third-level save, the frame already comes from two volumes."""
         s = self.s
         if "origin" not in s:
             if seconds < s["play"] + 1.5:
@@ -189,8 +189,8 @@ class Goals:
                              self.returning(tick, pos, fw))
 
     def nearly_inside(self, pos, goal, volume, foes):
-        """Whether the unit is so near the goal's volume that it goes on in, whatever its shield: within 2.5 of the
-        middle and at the volume's height. Not at volume 17 while an enemy within 7.0 sees it."""
+        """Whether to skip the shield check within 2.5 horizontally of the volume's middle and within one unit
+        of its height range. Not at volume 17 while an enemy within 7.0 sees it."""
         if volume is None or flat(pos, center(volume)) >= 2.5 or \
                 not -1.0 <= local(pos, volume)[2] <= volume.extent[2] + 1.0:
             return False
@@ -278,7 +278,7 @@ class Goals:
         way = (goal, tuple(self.ways.get(goal) or ()))
         if s.get("walk_way") != way:
             if s.get("walk_way") is not None or "search" in s or "known_point" in s:
-                self.reset_walk()           # (the driver's files were changed in a run that goes on)
+                self.reset_walk()
                 self.log("t%d the known way to volume %s is new: the walk begins again at %s" % (
                     tick, goal, self.where(pos)))
             s["walk_way"] = way

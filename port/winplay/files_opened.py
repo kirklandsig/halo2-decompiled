@@ -6,7 +6,7 @@ The trace contains file names and access requests without file contents."""
 import os
 import re
 
-# (the channel names the system's open call at the start of each line; whatever name is there is taken)
+# Match the call name after the thread ID and channel. The same name must appear in the reply.
 OPEN_RE = re.compile(r'^([0-9a-f]{4}):trace:file:(\w+) L"((?:[^"\\]|\\.)*)" (.*?) ?creation (\d+) attributes')
 OPEN_FAILED_RE = re.compile(r"^([0-9a-f]{4}):warn:file:(\w+) Unable to create file .* \(status ([0-9a-f]+)\)")
 OPEN_RESULT_RE = re.compile(r"^([0-9a-f]{4}):trace:file:(\w+) returning ([0-9A-Fa-f]+)")
@@ -55,7 +55,7 @@ def any_case(folder, rel):
 
 
 def answered_opens(lines):
-    """Yield (name, access, creation, status or "", failed) for each request with a reply.
+    """Yield (name, access, creation, status or "", failed) on reply. Keep one request per thread and call.
     A handle with all bits set means failure, even if no warning supplies a status."""
     pending = {}
     for line in lines:

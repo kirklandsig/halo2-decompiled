@@ -63,8 +63,8 @@ static void port_list_mark(struct port_text *text, const char *line_end)
 }
 
 /* Appends commented defaults to text and returns the number of settings
-   added. For a new file, pass NULL for has to include every setting allowed
-   in the file. Otherwise, skip any name that appears anywhere in has,
+   added. For a new file, pass NULL for has to include every setting
+   listed in the file groups. Otherwise, skip any whole name in has,
    even in a comment. */
 static int port_settings_put(struct port_text *text, const char *has, const char *line_end)
 {
@@ -345,8 +345,7 @@ void port_settings_start(void)
 	if (!port_settings_path[0])
 		return;
 	bytes = port_file_bytes(port_settings_path, &length, &e);
-	/* an empty file, or one of zeros alone, is what a power cut leaves of one
-	   that was on its way to the disk */
+	/* A power cut can leave an empty file or one filled with zeros. */
 	while (bytes && zeros < length && !bytes[zeros])
 		zeros++;
 	if (bytes && zeros < length)

@@ -17,7 +17,7 @@ DRAWING_STAGES = [
 # A source file takes the first matching row. A port/ prefix can also follow any slash in the path.
 FILE_STAGES = [("port/graphics/graphics_" + name, "%s (graphics_%s)" % (stage, name))
                for stage, names in DRAWING_STAGES for name in names.split()] + [
-    # (each a part of the file that takes it in)
+    # Group related files under a common name, even when compiled separately.
     ("port/graphics/graphics_pixel_lanes", "software pixel stage (graphics_wide.c)"),
     ("port/graphics/graphics_wide_", "software pixel stage (graphics_wide.c)"),
     ("port/graphics/graphics_combiners_eight_", "software pixel stage (graphics_combiners_eight.c)"),

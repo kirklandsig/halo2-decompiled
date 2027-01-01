@@ -1,5 +1,5 @@
-"""port/winplay/player/spiral.py: the walk after the look tests: a square spiral, for the next test wants the player at a place
-near by."""
+"""port/winplay/player/spiral.py: the walk after the look tests aims for a square spiral. The turns are timed
+and the walk lengths repeat after the last pair."""
 
 from winplay.geometry import distance
 

@@ -152,7 +152,6 @@ class Elf:
                 if symbol.binding:
                     got[off - at] = (self.text(self.string_section, symbol.title), add)
                 else:
-                    # A local reference names its section and includes the symbol's offset.
                     name = "?"
                     if symbol.section < len(self.heads):
                         name = "the file's own %s" % self.text(self.section_names, self.heads[symbol.section].title)
@@ -161,7 +160,7 @@ class Elf:
 
     def holder(self, section, at):
         """(the global that holds byte at of a section, how far into it), or
-        None (a file's own variable). section is the section's name, not its
+        None if no global covers it. section is the section's name, not its
         number as in bytes_at and references."""
         for name, i in self.named.items():
             symbol = self.symbols[i]
@@ -262,7 +261,7 @@ class Coff:
         self.strings = bytearray(data[end:end + struct.unpack_from("<I", data, end)[0]])
         self.entries = [bytearray(data[at:at + whole.COFF_SYMBOL.size]) for at in range(table, end, whole.COFF_SYMBOL.size)]
         # The editor needs only external and weak names. Using whole.Coff here
-        # would decode local names too and read past the declared string table.
+        # would decode local names too and could read past the declared string table.
         self.named, self.weak = {}, set()
         i = 0
         while i < symbols:

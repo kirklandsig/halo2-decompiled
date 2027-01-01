@@ -34,7 +34,7 @@ def inside_fields(files, compile_cmd, outdir, jobs, reuse=False):
     Return (base addresses by record symbol, conflicting address reports, files with field names, unread files).
     Clear outdir before compiling small units to find the offsets. Retry a header through the first .cpp file that includes it.
     With reuse, keep previous results while the inputs match. New results are saved in FIELDS_KEPT_FILE.
-    reuse.WRITTEN notes the files they come from, so that changed_meanwhile deletes them if one changes during the link."""
+    reuse.WRITTEN notes the sources so changed_meanwhile can discard stale results on a fresh link."""
     kept = outdir / FIELDS_KEPT_FILE
     scanner = hashlib.sha256(Path(inside.__file__).read_bytes()).hexdigest()
     files = list(files)

@@ -1,4 +1,4 @@
-"""Decide when the unit should run past enemies without fighting or retreating."""
+"""Decide when the unit should run past enemies and when to rest in nearby cover."""
 
 from driver import levels
 from driver.geometry import center, flat, local
@@ -14,7 +14,7 @@ STRONG_FOR = 900                            # tick limit for a run past enemies 
 
 
 class Runs:
-    """Decides when the unit starts and ends a run past enemies without fighting or retreating.
+    """Decides when the unit starts and ends a run past enemies and when to rest in cover.
     s["rush"] records the tick from which the run's time limit counts. Outside a goal's last stretch,
     s["rush_for"] gives the time limit in ticks for a timed run. A run out of a retreat that did not help
     ends sooner, once the shield is full again (s["rush_heals"])."""
@@ -22,8 +22,8 @@ class Runs:
     def rush(self, seconds, tick, pos, goal, volume):
         """Begin, continue or end a run past enemies. Return True while the unit runs.
         A run begins on the last stretch to a goal of RUSH, at the lower end of the sloping platform, past enemies of
-        ARMORED, or after three retreats at a goal of TURNED_BACK. One that another part began with run_for goes on
-        here."""
+        ARMORED, or with a retreat count of at least three at a goal of TURNED_BACK. One that another part
+        began with run_for goes on here."""
         s = self.s
         for k in ("rush", "rushed"):
             if s.get(k, 0) > tick:
@@ -49,15 +49,15 @@ class Runs:
                 0.0 if goal in levels.NO_BACK else 0.95 if s.get("retreat") else RUNS_WITH
         if not there or tick - s.get("rushed", -10000) < RUN_AGAIN or shield < needed:
             return False
-        # RUSH_DRY goals require empty weapons except at level four's last volume.
+        # Starting a run this way requires empty weapons at RUSH_DRY goals except level four's last volume.
         if self.weapon_first(tick, pos) or goal in levels.RUSH_DRY and goal != 1065 and not self.dry():
             return False
         self.run_for(seconds, tick, pos, "%.1f from volume %s" % (flat(pos, center(volume)), goal))
         return True
 
     def rests_on_run(self, seconds, tick, pos, fw):
-        """On a run with the shield low, go to the goal's cover if there is some near. Return True when that begins. The run
-        goes on once the shield is full (retreat.py)."""
+        """On a run with the shield low, try the goal's cover if it is near. Return True when a retreat begins.
+        The run's timer starts over during the retreat."""
         s, vitality = self.s, self.s.get("vitality")
         if not vitality or vitality.shield >= SHIELD_LOW or not s.get("trail"):
             return False

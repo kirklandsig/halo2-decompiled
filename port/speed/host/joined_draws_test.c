@@ -8,14 +8,14 @@
    draws, now and then, one thing changes: the target, the rectangle, the
    mask, a texture or its filter, the blend, the depth test, the fog or its
    color, the stipple pattern, the alpha test, alpha kill, a constant,
-   the processor's rounding; or something comes
-   between: a clear, a copy, a wait for the texture's memory and new texels in
-   it, a wait for other memory, a large draw, a draw that reads the other
-   target, a wait for everything. The first run keeps every draw separate.
+   the processor's rounding. Between draws the test can clear, copy,
+   wait for memory, write texels or a target pixel, or wait for everything.
+   Some draws are large or read either target, even their own.
+   The first run keeps every draw separate.
    The second enables joining small draws and gives each draw a one-in-two
    chance of using vertex indices for its corners. No draws join with the
-   queue off or its check on. Both targets, the depth buffer and
-   the copies must match the first run to the last bit.
+   queue off or its check on. Both targets, the depth buffer, both textures
+   and the copies must match the first run to the last bit.
 
    Prints "joined_draws: <scenes> scenes, <draws> draws, <joined> of them
    joined, <pixels> pixels changed, <wrong> wrong". */
@@ -210,7 +210,7 @@ static void test_between(struct test_common *c, struct test_memory *m, enum test
 	}
 }
 
-/* one thing of the draws' state changed, by NUMBER */
+/* Set the part of the draw's state named by WHAT, using NUMBER where needed. */
 static void test_change(struct test_common *c, enum test_event what, DWORD number)
 {
 	struct port_pixel_state *p = &c->pixel;

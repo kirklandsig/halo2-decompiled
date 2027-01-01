@@ -1,6 +1,6 @@
 /* Losing a headset must not stop play. The game is heard again within a retry
    of the headset's return. A second later the sound is no more than a quarter
-   of the usual lead late: clock_follow.c works off the rest without a gap.
+   of the usual lead late. A smaller delay can persist.
    No piece plays twice. The first loss and return each get one line.
    Quitting leaves no device open once its last call returns.
 
@@ -127,9 +127,8 @@ static int mix_more(pthread_cond_t *condition, pthread_mutex_t *mutex)
     return 0;
 }
 
-/* Save the state before the recovery trial. Frame numbers and absolute
-   time translate together. Only the depths, connection, loss history and
-   pending overflow matter for the next interruption. */
+/* Save the queue and device depths, connection flags, loss history
+   and pending overflow as the search key before trying recovery. */
 static int interrupt(void)
 {
     if (at == actions.length) {

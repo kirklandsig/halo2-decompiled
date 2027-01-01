@@ -1,6 +1,6 @@
 /* port/link/data_fonts.c: the look at the fonts folder of the player's copy
    (port_data_look_at_fonts, data_looks.h). It reads the tables that name the
-   fonts, and one word of each font. */
+   fonts, checking one word per font in each table's first 11 names. */
 
 #ifdef _WIN32
 #include "../runtime/host_windows.h" /* the same calls on Windows */

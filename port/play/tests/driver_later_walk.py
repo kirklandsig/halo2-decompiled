@@ -139,8 +139,8 @@ def on_a_way(places=WAY, i=1, end="there", aim=None):
 
 
 class OneWay:
-    """A driver on the made-up level's only way. sent has the walks it pushes for; with pushes_only, pushes keeps
-    the driver's own steps and jumps (their jump: None for a step)."""
+    """A driver on a route through a made-up level. sent has the walks it pushes for. With pushes_only, pushes keeps
+    the driver's jump argument, or None when omitted."""
 
     def __init__(self, pushes_only=False):
         self.sent, self.pushes = [], []
@@ -175,7 +175,7 @@ def ground(row):
 @check
 def later_rim_is_no_wall():
     """No step is made toward a floor's rim, which the floor's map draws like a wall with the fall right behind it.
-    One toward a thick wall, or over a kerb with floor behind it, may be tried."""
+    One toward a thick wall, or over a curb with floor behind it, may be tried."""
     drive = load_drive()
     for behind, safe in (("##" + "ooooo", False), ("#" * 10 + "oo", False), ("#" * 11 + "oo", True), ("##" + ".....", True)):
         d = drive.Driver(lambda *a: None, lambda: "", lambda *a: None)
@@ -186,7 +186,7 @@ def later_rim_is_no_wall():
 
 @check
 def later_column():
-    """At the foot of a column that carries upwards the unit stays in place until it is up, and then walks out."""
+    """The unit stays at the foot of the rising column until within 0.4 of the top, then walks out."""
     w = on_a_way([(0.0, 0.0, 0.0, "walk"), (4.0, 0.0, 0.0, "walk"), (5.0, 0.0, 3.0, "carried"),
                   (9.0, 0.0, 3.0, "walk")], i=2)
     with made_up_level(UP):
@@ -282,7 +282,7 @@ def later_held():
 
 @check
 def later_held_while_the_view_turns():
-    """No jump while the view still turns: the stick would be taken from another view."""
+    """Put off a jump if the view is due to finish turning in less than 60 ticks."""
     with made_up_level(UP):
         one, w = OneWay(pushes_only=True), on_a_way()
         w["best"], one.d.s["later_turn_ends"], one.d.s["ground"] = Nearest(1, 6.0, 2150), 2210, ground("." * 30)
@@ -307,7 +307,7 @@ def later_step_away_from_an_edge():
 @check
 def later_step_in_from_an_edge():
     """A unit with a fall close by steps in from it, also from the very rim. It avoids dodging to a place at an edge
-    unless it already stands at least as close to one. In the open it dodges as ever. On a lift beside a floor it stays."""
+    unless already that close to one. In the open it dodges as ever. It steps in only on or beside known floor."""
     # The floor ends 3.0 and 0.4 units ahead of the unit, then 0.2 and 0.6 units behind it.
     for column, steps_in in ((30, False), (17, True), (14, True), (12, False)):
         with made_up_level(UP):
@@ -395,8 +395,7 @@ def stranded_unit_goes_back():
 
 @check
 def answer_for_a_place_left_behind():
-    """A way that was asked for on a car, and comes when the car has carried the unit off, leads back to where the car
-    was: it is asked for again."""
+    """Discard a route and ask again if the car has moved the unit more than 1.0 horizontally since the request."""
     for carried, asks in ((0.5, 1), (2.0, 2)):
         with made_up_level(UP):
             one, planner = OneWay(), StraightLines()
@@ -473,8 +472,8 @@ def later_leap():
 @check
 def later_leap_ends():
     """Check how the driver decides whether a jump succeeds or needs another attempt.
-    It waits for the unit to land before deciding. Landing too low restarts the wait.
-    Two samples at the same height near the top of a jump do not establish that the unit has landed."""
+    It takes 10 ticks of steady height for a landing. Landing too low restarts the wait.
+    Two samples four ticks apart at the same height near the top of a jump do not establish a landing."""
     with made_up_level(LEAP):
         w = AtWait("up", (1, 1200))
         assert w.step(1244, 1.5, 0.0, 1.7) == 1 and not w.d.s["passed"], w.d.s["passed"]
@@ -492,7 +491,7 @@ def later_leap_ends():
 @check
 def later_rim_before_a_fall():
     """A low rim 1.0 before the place, which a step aside does not lead round, holds the unit whatever is pushed: a jump
-    over it, and again, with no push while it is in the air. From 5 off it tries a jump only after 300 ticks."""
+    over it, and again. No new push for 30 ticks after a jump. From 5 off it tries a jump only after 300 ticks."""
     with made_up_level(RIM):
         for x, first, last in ((0.0, 220, 300), (-4.0, 400, 500)):
             w = AtWait("rim", (0, 100))
@@ -564,8 +563,8 @@ class Gap:
 
 @check
 def later_jump_with_a_run_up():
-    """It comes over from the run only, with the button pressed just before the edge; somebody who stands in the way at
-    first makes it begin again."""
+    """It comes over from the run, with the button pressed just before the edge, even if somebody holds it up
+    until tick 260."""
     with made_up_level(Gap.WAIT):
         for blocked in (0, 260):
             w = Gap(blocked).cross()
@@ -584,3 +583,24 @@ def projection_on_short_steps():
     assert w["along"] == 0.25 and math.isclose(w["off"], 3.75e-7)
     assert not d.left_the_way(2, (2, 1, 0), "goal", w, ORIGIN, AHEAD)
     assert w["along"] == 1.0 and w["off"] == math.sqrt(2)
+
+
+@check
+def final_jump_samples():
+    """Follow the last hop until its wait expires, including looks before the crouch."""
+    from tests.common import sample_orders
+
+    def replay(gaps):
+        d = OneWay().d
+        w = d.s["later_way"] = on_a_way(WAY[:1])
+        tick = 100
+        for gap in (0,) + gaps:
+            tick += gap
+            d.later_go(tick / 30., tick, {}, ORIGIN, AHEAD, 1, {"point": ORIGIN})
+            if tick >= 200:
+                assert d.s["later_way"] is None
+                return None
+            assert d.s["later_way"] is w and w["until"] == 200, "jump canceled at %d" % tick
+        return tick
+    with made_up_level(UP):
+        sample_orders((4, 20, 40, 100), 5, replay)

@@ -125,8 +125,8 @@ static int start_and_place(const struct port_setting_pair *settings, size_t coun
 	return atomic_load(&picture_width) == width && atomic_load(&picture_left) == (PHONE_WIDTH - width) / 2;
 }
 
-/* Start the game and end it as the player does in the app, by the close. Outside a campaign level it ends at its next
-   frame, by the window's own code, with nothing left for the stop but to join. Return 1 if it does. */
+/* Start the game and end it as the player does in the app, by the close. Here the window has no level or session
+   to leave first. Return 1 on a successful close and stop with the close message and game result 0. */
 static int close_the_game(const struct port_setting_pair *settings, size_t count)
 {
 	static char log[PORT_LAST_BYTES];

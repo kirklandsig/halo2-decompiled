@@ -1,7 +1,7 @@
 /* Tests how levels change while a sound plays, including the level a
    placed sound sends to the rooms. Start at main to see how each mode
-   runs. This is test.py's "gliding levels" test. test_levels.py works
-   out every expected sample.
+   runs. This is test.py's "gliding levels" test. test_levels.py checks
+   the recorded samples.
 
      levels_test levels MODE light|plain
      levels_test center
@@ -12,10 +12,8 @@
    and they step. "center" checks two routes by itself (mixed_center).
 
    The device is on the test clock, with the output and the channels that the
-   environment names. One known mono sound plays while the game's kind of
-   calls move its levels, with a commit and a work call for each frame of the
-   game's. None of its samples is zero, so every channel of every frame shows
-   the gain it was given.
+   environment names. The playback tests use the same nonzero mono samples.
+   Most pair a commit with each work call. Headroom uses work calls alone.
 
    LEVELS gives the mode, then the number of starts for headroom, impulse
    and restart. Other modes report the work calls, total milliseconds and
@@ -133,9 +131,9 @@ enum { room_steps = sizeof(room_pace) / sizeof(room_pace[0]), room_ms = 280, roo
 
 /* "loss": a placed voice at (0, 0, 2) that keeps playing while something comes
    between it and the listener. These are the work calls (milliseconds, the move)
-   and the level of its highs at the start and after each move. They go down in
-   two moves until none are left, come back whole in one, and go down again to
-   come back 5 ms later. */
+   and the requested level of its highs at the start and after each move.
+   It drops to silence in two moves, returns to full in one, then drops
+   for 5 ms. The filter limits the loss to 60 dB. */
 static const struct pace_step loss_pace[] = {
     REST, {20, 1}, {20, 2}, REST, {20, 3}, REST, {5, 4}, {20, 5}, REST, REST,
 };
@@ -167,7 +165,7 @@ static int16_t impulse_samples[2][impulse_frames];
    In plain mode it changes at once. The next packet starts:
    1. after the flush that the game makes before a channel starts a sound
       (sound_driver_begin_frame, sound_driver_reset_channel);
-   2. after a timed flush with no release;
+   2. after an asynchronous flush with no release;
    3. after a packet that ended there by itself.
    The first two start a sound, which has its own level from its first frame. In
    the third the same sound goes on, and in light mode so does its glide.

@@ -7,24 +7,24 @@ against what the game's own code says after each step.
 
 starts port/play/run.py with those words (they need --drive) and puts this file between the run and the level driver
 (port/play/drive.py, or --driver): the driver plays, this file looks on. It reads the game's record of its last save
-(game_state_memory.cpp) beside the game's time and writes a line for each thing that touches the progress, with the
-word FAULT where the game did not do what its code says:
+(game_state_memory.cpp) beside the game's time and writes a line for each change it detects, with the
+word FAULT where a check fails:
 
 - A save (game_state_write_next_copy) keeps the game time when the game makes it.
 - A death or "go back to the last save" (main_perform_revert, game_state_restore_selected_save) tries to restore
   the selected checkpoint's time on the same map. Without a checkpoint or if it fails the checks before the read,
   the game requests a level restart. Five quick revert countdowns in a row can select the older checkpoint.
   The script can report a fault for that return.
-- Save and leave (game_state_save_to_profile) tries to restore the selected checkpoint and saves the resulting
-  state. With no checkpoint or a failed restore, it saves the current state.
-- Going on (game_state_load_from_profile) returns to the time and map in the profile and makes a save there.
+- In a solo campaign, save and leave (game_state_save_to_profile) tries to restore the selected checkpoint
+  and write the resulting state. With no checkpoint or a failed restore, it tries to write the current state.
+- On success game_state_load_from_profile returns to the time and map in the profile and tries to save there.
   The script checks the map on return. It checks the time only if the expected tick is nonzero.
   It does not check that the game makes this new save.
 
 The script samples the game at intervals. Its time checks allow for ticks between samples (rules/progress.py).
-- a new level (its game time begins again) has no save of the level before. This one is only told as NEW LEVEL and not
-  checked. (As its opening scene ends, the game goes
-  back to the save made at its first tick: that is told as SET BACK too.)
+- A new level has no save of the level before. This is only told as NEW LEVEL and not checked.
+  A drop in ticks with a checkpoint selected is told as SET BACK on the next reading unless
+  that reading shows a different campaign map.
 
 DIED marks a change from a player unit to no unit or no unit reading in the campaign after tick 60.
 It helps distinguish a return after a death from one the game script requests.
@@ -36,7 +36,7 @@ more than 15 seconds later. kept.tsv records what the profile must hold. Use --k
 file to a later run that starts from those saves (run.py --keep-saves, --saves-from).
 
 --out (default: build/port/longrun/campaign) gets progress.tsv, begun anew by each run. Maps get letters in order seen, with A
-reserved for --kept's map. A FAULT gives the script status 1.
+reserved for --kept's map. A FAULT gives status 1 if run.py returned zero. Otherwise its status stands.
 """
 
 import importlib.util
@@ -48,7 +48,7 @@ import time
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(os.path.dirname(os.path.dirname(HERE)), "build", "port", "longrun", "campaign")
-PROGRESS = "progress.tsv"           # in --out: a line for each thing that touched the saved progress
+PROGRESS = "progress.tsv"           # in --out: sampled progress, memory use and the final counts
 sys.path.insert(0, HERE)
 from person import addresses                                                                                # noqa: E402
 from person.reading import CAMPAIGN, NAMES, Game, Memory, symbols                                           # noqa: E402
@@ -59,7 +59,7 @@ PROFILE_WRITE_WAIT_SECONDS = 15     # The game writes the profile behind the pro
 ROOM_SAMPLE_SECONDS = 60
 DEATH_THRESHOLD_TICKS = 60
 CLOSE_RETRY_DELAY_SECONDS = 3600    # Added to the usual wait for the profile write after a close request.
-NO_UNIT = (None, 0xffffffff, -1)            # the driver's watch of the first player's unit, while there is none
+NO_UNIT = (None, 0xffffffff, -1)            # the first player's unit is missing or the watch has no reading
 
 
 class Leave:
@@ -145,7 +145,7 @@ class Beside:
             self.driver.sample(view)
 
     def keep(self):
-        """Write kept.tsv once a level is left: the map and the tick that the profile must hold, for --kept of a later run."""
+        """Write kept.tsv outside the campaign for a new pending resume point with a known map key."""
         pending_resume = self.progress.pending_resume
         if self.game.state == CAMPAIGN:
             self.place = self.game.map_key

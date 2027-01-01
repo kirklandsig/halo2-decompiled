@@ -18,12 +18,12 @@
    port_calls_queued decides whether to queue the call. port_calls_give hands the device
    to the drawing thread. port_calls_finish waits for the queued calls and takes it back.
 
-   What the device looks at in the game's memory only when it draws are the headers of the textures, the
-   palettes, the targets and the vertex buffers, the vertices' layout and the stipple pattern. A picture's
+   The pieces copied for draws are the headers of the textures, the palettes, the targets and the
+   vertex buffers, the vertices' layout and the stipple pattern. A picture's
    queued draws find copies of them: before each draw the game's thread compares them with those it sent
-   last, and sends the ones that changed (port_calls_look). Vertex buffers and texels are not copied: the game
-   asks before it writes over what a draw may still read, and gives no block of its caches away in the
-   picture that used it. HALO2_PORT_SECOND_THREAD=check looks for changes to the memory while calls
+   last, and sends the ones that changed (port_calls_look). Vertex buffers and texels are not copied: the
+   queue relies on the game to ask before overwriting or giving away memory a draw may still read.
+   HALO2_PORT_SECOND_THREAD=check looks for changes to the memory while calls
    are queued (graphics_calls_check.c). */
 
 #define _GNU_SOURCE
@@ -289,10 +289,10 @@ static void port_calls_begin(void)
 		!port_record_active() && !port_film_on_screen() && port_second_ready();
 }
 
-/* Prepares to queue a call and returns 1 if queuing is open, or 0 otherwise.
-   On success, hands the device to the second thread if needed and processes
-   the game's pending push words. Those words have run or are in the queue
-   before this call goes in. */
+/* Returns 0 if the queue is closed. Otherwise hands the device to the
+   second thread if needed and processes the game's pending push words.
+   Returns 1 if the second thread still has the device, or 0 otherwise.
+   Those words have run or are in the queue before this call goes in. */
 static int port_calls_queued(void)
 {
 	if (!port_calls_open)
@@ -990,11 +990,12 @@ HRESULT WINAPI port_game_D3DDevice_EndVisibilityTest(DWORD index)
 /* Gets the result of a visibility test. Returns S_OK on success or
    E_FAIL for an invalid index. On success it writes the pixel count
    to PIXELS and the timestamp to TIMESTAMP if those pointers are nonnull.
-   The game reads results from earlier pictures. While the second thread
-   owns the device, the game can read a completed test's count directly
-   if it has not ended that test since the handoff and neither Vulkan
-   checking nor visibility logging is active. Otherwise it waits for
-   the queued calls and asks the device for the result. */
+   The game reads results from earlier pictures. While the queue is open
+   and the second thread owns the device, the game can read a completed
+   test's count directly if its frame was drawn, the game has not ended
+   that test since the handoff and neither Vulkan checking nor visibility
+   logging is active. Otherwise it waits for the queued calls and asks
+   the device for the result. */
 HRESULT WINAPI port_game_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels, ULONGLONG *timestamp)
 {
 	if (port_calls_open && port_calls_away && index < PORT_VISIBILITY_TESTS &&

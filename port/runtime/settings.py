@@ -98,7 +98,7 @@ def takes(forms, value):
             good = is_address(value)
         elif form == "addresses":
             named = [part.strip(" \t") for part in value.split(",")]
-            good = len(named) <= ADDRESS_LIMIT and all(map(is_address, named))
+            good = not value.startswith((" ", "\t")) and len(named) <= ADDRESS_LIMIT and all(map(is_address, named))
         elif ".." not in form:
             good = form == value
         else:
@@ -205,7 +205,7 @@ def get(name, env=None, root=None):
     """
     env = os.environ if env is None else env
     given = env.get(name)
-    if given and name not in re.split("[ ,]+", env.get(FIRST_SETTING, "")) and (name, given) != (
+    if given and name not in re.split("[^A-Z0-9_]+", env.get(FIRST_SETTING, "")) and (name, given) != (
             "HALO2_PORT_DRIVE_D", "ask"):
         return given
     return read(env, root).get(name) or given or None

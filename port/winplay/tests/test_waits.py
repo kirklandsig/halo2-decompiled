@@ -71,7 +71,8 @@ def stand_thread_changes():
 @check
 def level_stand():
     """Check when --answer-level keeps the player still for the script whose volume the player just entered.
-    After volume 9, script 40 waits for a distant machine that moves only while the player stays put.
+    After volume 9, script 40 waits for a machine that runs while the player stays within one horizontal unit
+    of the point where the wait began.
     The player waits for it, then visits script 40's volume 15 before script 42's nearer volume 12.
     Check that the report records the stop.
     If the script waits only for a global, the player waits LEVEL_STAND_GLOBAL seconds before walking
@@ -94,8 +95,8 @@ def level_stand():
     st = a.level.summary()["stands"]
     assert not st and a.level.stand_for is None and \
         [(h["script"], h["index"]) for h in a.level.hops][:2] == [(40, 9), (42, 12)], (st, a.level.hops)
-    # a wait for nothing but a script global, which the other script sets once the player is in its volume:
-    # there after LEVEL_STAND_GLOBAL seconds, not LEVEL_STAND_MOST
+    # a wait for a script global passes in the other script's volume
+    # the walk there starts after LEVEL_STAND_GLOBAL seconds
     w, a = stand_world_run(on_global=True, limit=250.0)
     st = a.level.summary()["stands"]
     assert w.passed_waits()[:2] == [9, "machine"] and "script global only" in st[0]["why"] and \
@@ -107,8 +108,8 @@ def level_stand():
     passed = w.passed_waits()
     assert w.reads_away > 0 and passed[:1] == [9] and "machine" not in passed, (w.reads_away, w.passed)
     reads_away = w.reads_away
-    # a look round: the machine moves only while the view points back the way the player came; after LEVEL_STAND_LOOK seconds
-    # of the stand the view is turned a step at a time, the player still standing, and the machine's wait passes
+    # a look round: the machine moves only while the view is within 50 degrees of 180
+    # after LEVEL_STAND_LOOK seconds the player turns in steps, still standing, and the wait passes
     w, a = stand_world_run(limit=700.0, seconds=20.0, facing=180.0)
     st = a.level.summary()["stands"]
     assert w.passed_waits() == [9, "machine", 15] and w.reads_away == 0 and st[0].get("looks", 0) >= 2 and \
@@ -184,7 +185,7 @@ def level_nothing_to_do():
 @check
 def level_options():
     """Check the options --answer-level and --level-way by dry runs. A dry run lists the level answer's settings and
-    watches and names the way file. The harness refuses --answer-level without the options it needs, --level-way
+    watches and names any way file supplied. The harness refuses --answer-level without the options it needs, --level-way
     without --answer-level, and a way file that is missing or has a line that is none of a way file's."""
     dry = ("--dry-run", "--no-data")
     device_too = dry + ("--pad", "follow", "--answer-view", "--answer-device")
@@ -309,7 +310,6 @@ def level_out():
 
         def read(self):
             if self.waits and self.waits[0] == "machine":
-                # Even a zero-length wait requires a visit to the end of the way.
                 if read_machine_at(self, (5.0, 0.0), reach=0.6) and self.left_s <= 0:
                     self.passed.append((self.waits.pop(0), round(self.t, 1)))
                 return
@@ -335,7 +335,7 @@ def level_out_no_way():
     """With no way the unit walks up to the box and stands outside, no farther off than OUT_NEAR; one that begins in it
     walks out."""
     w, _, said = out_run(seconds=60.0, reach=None)
-    stood = [x.split(", ")[1] for x in said if "standing out of volume 25" in x]        # ["1.93 from its side"]
+    stood = [x.split(", ")[1] for x in said if "standing out of volume 25" in x]        # ["1.71 from its side"]
     assert w.passed_waits() == [OUT, 15] and w.inside == 0 and len(stood) == 1 and \
         0 < float(stood[0].split()[0]) <= stands.OUT_NEAR, (w.passed, w.inside, said[-10:])
     w2, _, said2 = out_run(seconds=20.0, reach=None, start=[6.9, 1.6, 1.6])

@@ -48,7 +48,7 @@ struct port_sampler
 	DWORD depth, slice, address_w;
 	DWORD format, width, height, pitch, bytes;
 	DWORD size;                  /* level 0's bytes (of one face) */
-	DWORD levels;                /* the levels the texture's format word gives */
+	DWORD levels;                /* levels from the format word, or 1 for depth */
 	DWORD physical;              /* level 0's physical address (a render target's image is found by it) */
 	int linear;                  /* coordinates in texels (else in fractions of the size) */
 	int swizzled;                /* texels in bitmap_get_swizzled_offsets's order */
@@ -73,9 +73,8 @@ struct port_sampler
 	float lod_bias;
 	int mip_reads;
 	DWORD mip_levels;
-	DWORD spread;                /* the most reads a pixel takes under the anisotropic filter. They lie
-	                                along the slant: the longer side of what the pixel covers.
-	                                0 under any other filter (port_sampler_spread) */
+	DWORD spread;                /* limit on reads along the slant under anisotropic minification.
+	                                A zero here still allows one read (port_sampler_spread). */
 	struct port_sampler_level mips[PORT_SAMPLER_LEVELS];
 };
 
@@ -133,7 +132,7 @@ enum port_texture_mode
    draw starts */
 struct port_pixel_state
 {
-	int on;                      /* any of the below */
+	int on;                      /* program, blend, alpha test, depth or stencil active */
 	int program;                 /* a pixel program is set */
 	D3DPIXELSHADERDEF definition;
 	DWORD final_constants[2];
@@ -166,7 +165,7 @@ struct port_pixel_state
 	int point_set;
 	/* fog: D3DRS_FOGENABLE is on and the program reads the fog register,
 	   whose alpha is then the vertex program's fog output weighed across
-	   the triangle (else 1) */
+	   the triangle (else 1). Replacing alpha kill clears this flag. */
 	int fog;
 	int blend;
 	DWORD source_factor, destination_factor, operation, blend_color;
@@ -181,22 +180,23 @@ struct port_pixel_state
 	BYTE *depth_bits;
 	DWORD depth_physical, depth_pitch, depth_width, depth_height;
 	float depth_near, depth_far;
-	/* the near plane as a pixel is tested against it: a little before the
-	   plane the triangles are cut at (graphics_pixel.c) */
+	/* the near limit for a pixel's w, just before a positive near plane.
+	   With a near plane of 0 or no valid pair, test at 0 and cut at 1. */
 	float depth_near_test;
 	/* the depth offset with the depth test on z
 	   (D3DRS_SOLIDOFFSETENABLE; graphics_pixel.c): each triangle's depth
 	   moved by units plus slope times its depth's largest change across a
-	   pixel; with the depth test on w each pixel's w moved by units */
+	   pixel. On w, move each pixel's w by units, which can also come
+	   from layer correction. */
 	int depth_offset;
 	float depth_offset_units, depth_offset_slope;
 	/* the stencil test (D3DRS_STENCILENABLE): the compare function, the
 	   reference and the mask both sides go through, the mask of the bits
 	   written, and the operations when the stencil test fails, when it
 	   passes and the depth test fails, and when both pass; on the depth
-	   target's low byte (depth_bits and its size above). late: the alpha
-	   test or an alpha kill is on and a failing test changes the stencil, so the pixel's
-	   alpha is worked out before the tests */
+	   target's low byte (depth_bits and its size above). late means an
+	   alpha test or kill is on and either failure operation differs from
+	   KEEP. Defer stencil and depth tests until after alpha. */
 	int stencil, stencil_late;
 	DWORD stencil_function, stencil_reference, stencil_mask, stencil_write_mask;
 	DWORD stencil_fail, stencil_depth_fail, stencil_pass;
@@ -227,8 +227,8 @@ void port_level_bind_texture(struct D3DBaseTexture *headers, DWORD stage, DWORD 
 int port_pixel_begin_ahead(struct port_pixel_state *state);
 /* Whether the depth clip control leaves out a pixel outside the depth range.
    It is 0 when 0x10 (the clamp) is set without bit 0. With the depth test on
-   z the triangles are then not cut at the range. With the test on w
-   port_pixel_begin then drops the far limit. */
+   z the triangles are then not cut at the range. On w, given valid
+   planes, port_pixel_begin raises the far limit to 3.0e38. */
 #define port_depth_culled() ((D3D__RenderState[D3DRS_DEPTHCLIPCONTROL] & 0x11) != 0x10)
 /* one level of a sampler's texture (one face of a cube map or one slice of a volume) as
    the pixel stage reads its texels: four floats a texel (red, green, blue,
@@ -267,7 +267,7 @@ int port_pixel_lods(struct port_pixel_state const *state, float const dtdx[4][4]
 int port_pixel_triangle(struct port_pixel_state *state, float const dtdx[4][4], float const dtdy[4][4]);
 
 /* Return 1 for the modes that read a flat texture: at the stage's coordinates, at these moved, or at two dot products.
-   port_plan_texture_begin prepares the levels for them. */
+   port_plan_texture_begin prepares their flat levels on its fast path. */
 static inline __attribute__((always_inline)) int port_pixel_mode_reads_flat(DWORD mode)
 {
 	return mode == PORT_MODE_FLAT || mode == PORT_MODE_BUMP || mode == PORT_MODE_DOT_FLAT;
@@ -294,7 +294,7 @@ static inline __attribute__((always_inline)) int port_dot_mapping_takes_alpha(DW
 	return mapping >= 4;
 }
 
-/* Return 1 if the stage reads a texel. Mode 0 disables the stage. */
+/* Return 1 if the mode calls for a texel. Mode 0 disables the stage. */
 static inline __attribute__((always_inline)) int port_pixel_mode_reads(DWORD mode)
 {
 	return mode == PORT_MODE_FLAT || mode == PORT_MODE_VOLUME || mode == PORT_MODE_BUMP ||
@@ -356,10 +356,10 @@ static inline __attribute__((always_inline)) DWORD port_pixel_lookup_needs(DWORD
 }
 /* ---- the level of detail per pixel ----
 
-   A triangle weighed through 1/w (port_triangle_perspective) changes its texture coordinates by a different
-   amount across each pixel, so its level of detail is worked out at each pixel of each stage that is on, in
-   both paths with the same single-precision steps from the same numbers: the triangle's plane of 1/w
-   (port_triangle_depth_plane's five) and its planes of u/w and v/w on each stage, three numbers each (at the
+   For a triangle weighed through 1/w (port_triangle_perspective), texture coordinate changes can vary
+   across the triangle. Software and the exact shaders work out the level of detail per pixel from
+   the same planes for the stages that need it. Lighter shaders can let the card choose the level.
+   Use the 1/w plane (port_triangle_depth_plane's five) and the u/w and v/w planes, three numbers each (at the
    first corner, the change across one pixel in x and in y), both in the rasterizer's arithmetic. At a pixel, q
    = 1/w and p = u/w from their planes (summed as the depth is), then w = 1 / q, once for all stages, u = p * w,
    and u's change across the pixel is (p's change - u * q's change) * w, in x and in y; the same for v. The
@@ -413,14 +413,14 @@ static inline float port_floorf(float x)
    The third says whether the mip filter blends two levels.
    The backend passes the same eight numbers to its shader. */
 void port_stage_lod_numbers(struct port_sampler const *sampler, float numbers[8]);
-/* a stage's level of detail from rho (the larger of the squared texture
-   coordinate changes across a pixel in x and in y, in texels of level 0),
-   half its base 2 logarithm, and the stage's eight numbers */
+/* a stage's level of detail from rho (the squared length in level 0
+   texels, usually the larger change across or down a pixel, sometimes
+   shorter with anisotropic filtering), half its base 2 logarithm and
+   the stage's eight numbers */
 float port_stage_lod(float rho, float half_log, float const numbers[8]);
-/* the base 2 logarithm in fixed single-precision steps the drawing
-   backend's shader takes too (its exponent from the bits, the rest from a
-   polynomial, with no division), so both paths get the same number;
-   exact for a normal power of two */
+/* Approximate the base 2 logarithm for positive normal floats using the
+   exact shader's single-precision steps (exponent from the bits, the rest
+   from a polynomial, with no division). Exact for a normal power of two. */
 float port_log2(float x);
 /* These are the coefficients of P(x), starting with the constant term.
    The shader uses the same single-precision bits.
@@ -576,11 +576,11 @@ struct port_pixel_counts
 	   or with HALO2_PORT_PIXEL_WIDE=check. */
 	unsigned long past_level0;          /* triangles with a stage's triangle level of detail above 0.25 */
 	unsigned long lod_per_pixel;        /* triangles whose level of detail is worked out at each pixel (in memory) */
-	unsigned long lod_biases_unknown;   /* stages with a level bias that is no number within 16 levels (read as 0) */
+	unsigned long lod_biases_unknown;   /* stages with NaN or |bias| >= 16 (read as 0) */
 	unsigned long mip_weighed;          /* reads from two levels weighed (the linear mip filter). The software path
 	                                       reads and counts none in the stretches of a row whose colors it leaves as
-	                                       they are. While it counts past_level0 it looks for no such stretch, except
-	                                       with HALO2_PORT_PIXEL_WIDE=check */
+	                                       they are. Counting past_level0 disables the dark_end shortcut except
+	                                       with HALO2_PORT_PIXEL_WIDE=check. */
 	/* cube map and dot-product reads under the minifying filter (in
 	   memory), and those with a level of detail above 0.25. Linear mip
 	   filtering can also read level 1 at smaller positive values and at
@@ -604,8 +604,7 @@ struct port_pixel_counts
 	   eye's plane (port_clip_eye: a corner below PORT_EYE_NEAR) and
 	   those left out with a corner of no finite place; the triangles with
 	   a corner at or behind the eye (w at or below 0) in the draws on z
-	   without the cut at the depth range, which no cut leaves out (both
-	   paths draw them at their corners' window places) */
+	   without the cut at the depth range. These bypass the eye cut too. */
 	unsigned long eye_cut, eye_placeless, behind_eye_z;
 };
 extern struct port_pixel_counts port_pixel_counts;
@@ -633,9 +632,9 @@ extern struct port_pixel_unread port_pixel_unread;
    backend's image of a depth texture: its shaders compare each texel
    themselves) */
 #define PORT_SHADOW_RAW 0x10000u
-/* the most reads a pixel takes of a flat texture along the longer side of
-   what it covers, 1 to 4: the stage's largest count (D3DTSS_MAXANISOTROPY)
-   under the anisotropic filter, 1 under any other */
+/* At most four reads along the longer side for a flat, non-depth texture
+   with anisotropic minification. D3DTSS_MAXANISOTROPY limits the count.
+   HALO2_PORT_PIXEL_SPREAD=0 restricts it to one. */
 #define PORT_SPREAD_READS 4
 static inline DWORD port_sampler_spread(struct port_sampler const *s)
 {

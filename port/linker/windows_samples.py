@@ -102,7 +102,7 @@ class WindowsSampler(MemorySampler):
 
     @property
     def has_threads(self):
-        """Return True if any sample has thread locations. In that case samples.tsv has one row per thread."""
+        """True if any sample has threads. Then samples.tsv has a row per thread or one for a sample with none."""
         return any(s[1] for s in self.samples)
 
     def places(self, answer):

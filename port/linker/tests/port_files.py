@@ -23,10 +23,9 @@ from .case import ROOT, build_these, default_interrupt, failed, fresh, options_w
 from .endings import press_ctrl_c
 
 
-INTERRUPT_AT_END_TRIES = 6  # runs that end by themselves at the interrupt link.py gets
+INTERRUPT_AT_END_TRIES = 6  # runs in which the child's own exit can race the time limit signal
 
-# a run that, unlike a run image, takes the interrupt itself and ends at once with status 7: its own end at the very moment
-# link.py is interrupted
+# The child handles Ctrl+C itself. Its handler exits with status 7 unless the time limit signal ends it first.
 INTERRUPT_AT_END_PROGRAM = ("import signal, sys, time\n"
                    "signal.signal(signal.SIGINT, lambda *a: sys.exit(7))\n"
                    "sys.stdout.write('ready\\n'); sys.stdout.flush()\n"
@@ -42,9 +41,9 @@ def made_files(folder, *names):
 
 def check_left_out(link, out):
     """Check which port files the linker skips and which compile errors make the link fail.
-    The linker skips tests and sources outside the immediate subfolders of port/.
-    A compile error counts against the Linux link unless --compiler is gcc and the first error is under include/.
-    --allow-left-out lets the Linux link continue despite these errors."""
+    The list skips files used explicitly. It reports tests and sources outside the immediate subfolders of port/.
+    A compile error counts against the Linux link unless --compiler is gcc and the first error with a location
+    is under include/. --allow-left-out excuses these failures in the Linux link's status."""
     folder, faults = fresh(out / "left-out"), []
     made_files(folder, "port/a/in.c", "port/a/in.cpp", "port/a/in_test.c", "port/a/in_test_host.cpp", "port/a/b/deep.c",
                "port/a/b/deep_test.c", "port/top.c", "port/a/not.h")
@@ -79,7 +78,7 @@ def check_port_paths(link, out):
 
 def check_left_out_words(link, out):
     """Check the summary and port-left-out.tsv for files the linker leaves out.
-    The summary gives the compiler's first error. The table lists files that make the link fail first."""
+    The summary gives up to 200 characters of each failing file's error. The table lists failing files first."""
     compiled = link.LEFT_OUT_COMPILE + " for Windows"
     rows = [link.LeftOut("windows", "port/a/in_test.c", link.LEFT_OUT_TEST, fails="no"),
             link.LeftOut("windows", "port/a/in.c", compiled, "yes", "port/a/in.c:12", "use of undeclared identifier 'x'",
@@ -359,7 +358,6 @@ def check_portopt(link, out):
     q = link.run(made + ["-c", "-o", rel(obj), "port/graphics/graphics_pixel.c"])
     if q.returncode != 0 or not obj.exists():
         return failed("portopt: port/graphics/graphics_pixel.c does not compile at -O3: %s" % q.stderr[-500:])
-    # --port-flag: a flag added once to a port C file's own command
     target, form = "port/runtime/paths.c", out / "portflag_form.c"
     form.write_text("#ifdef PORT_TEST_FLAG\nint port_test_flag_given = 1;\n#else\nint port_test_flag_not = 1;\n#endif\n")
     flag, said, seen = "-DPORT_TEST_FLAG", {}, {}
@@ -490,7 +488,7 @@ def check_hostfp_windows(link, out):
 
 def check_windows_power(link, out):
     """A power of 2 written in C (HOSTFP_POWER) stays a call of pow in the Windows program at --port-opt levels 0 to 3:
-    msvcrt.dll has no exp2."""
+    msvcrt.dll has no exp2. When llvm-nm is available, check the undefined names in the runtime and port objects."""
     folder, faults, tool = fresh(out / "windows-power"), [], link.find_tool("llvm-nm")
     if not tool:
         return passed("windows power: not looked at (no llvm-nm)")

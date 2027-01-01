@@ -190,7 +190,7 @@ static bool one_press_in(int port)
 	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL);
 	bool down = false;
 	int presses = 0;
-	/* The driver reports the gamepad first and hands the press over a moment later. */
+	/* The port can become visible before the backend queues the press. */
 	for (int i = 0; pad && i < 100 && !(presses && !down); i++)
 	{
 		XINPUT_STATE state;
@@ -497,10 +497,11 @@ static void check_kept_after_another(stand_in *in_port[4])
 }
 
 /* Checks that the real pad takes its copy's port and the friend's pad
-   keeps its own. The copy plays first. The friend's pad connects next,
-   then the real pad. The friend's press comes 3 ms after the player's
-   in each round the test reaches from 9 to 13, counted from 0, since
-   the backend decides at the twelfth matching press in a row (PORT_EVDEV_COPY_SHARES). */
+   keeps its own. Once the first real pad leaves, the copy gets a port.
+   The friend's pad connects next, then the real pad. The friend's press
+   comes 3 ms after the player's in rounds 9 to 13, counted from 0, if
+   reached. The backend needs twelve matches in a row with the same pad
+   (PORT_EVDEV_COPY_SHARES). */
 static void check_friend(void)
 {
 	stand_in *asleep = make(0x045e, 0x0b20), *copy = make(0x28de, 0x11ff), *friends = make(0x045e, 0x0b13), *pad = make(0x045e, 0x0b20);

@@ -6,7 +6,7 @@
 
 #include "vulkan_watch.h"
 
-/* all that a pass does with its images */
+/* attachment accesses for the implicit pass dependencies */
 #define ATTACHMENT_ACCESSES (VK_ACCESS_INPUT_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | \
 	VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | \
 	VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT)
@@ -14,7 +14,7 @@
 struct bound_state bound;
 struct object *compute_pipeline, *compute_set;
 
-/* Clears references to a destroyed pipeline, index buffer, pass or framebuffer from the command buffer's state.
+/* Clears references to a destroyed pipeline, vertex or index buffer, pass or framebuffer from the drawing state.
    If the bound pipeline goes, another must be bound before the next draw. If the bound index buffer goes, another must
    be bound before the next indexed draw (vkCmdDrawIndexed). */
 void state_forget(struct object *o)

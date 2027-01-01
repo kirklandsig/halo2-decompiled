@@ -14,8 +14,8 @@ from test_runs import (
 HOST_WRITE_FRAMES = 480
 MINUTE_FRAMES = 60 * 48000
 
-# The queue's lead is how far the host plays behind the mixer: half of what the queue can hold (host_output.c). The host's
-# reserve is the sound that it keeps ready itself. It is dry when it has nothing left to play.
+# The queue's lead is the target delay behind the mixer, half of what the queue can hold (host_output.c).
+# The host's reserve is the sound that it keeps ready itself. It is dry when it has nothing left to play.
 #
 # A host held up in one write for longer than its reserve lasts, while the mixer goes on. The queue's lead, 1.5 s, is
 # longer. Every frame reaches the host in order. One dry spell follows the hold. Other short gaps are allowed.
@@ -32,8 +32,8 @@ SHORT_HOLD_MS = 70
 SHORT_HOLD_FRAMES = 96000
 SHORT_HOLD = (["passes", SHORT_HOLD_FRAMES, "10"], {"SOUND_STAND_IN_HOLD": f"60:{SHORT_HOLD_MS}"})
 
-# A shorter queue than the default, for a sound that is heard sooner. The host starts with the 40 ms that the queue
-# keeps ahead then, and not with all the 100 ms that it can hold.
+# A shorter queue than the default, for a sound that is heard sooner. The lead is 40 ms.
+# Check the reported delay after four seconds of writes.
 SHORT_QUEUE_MS = 80
 SHORT_QUEUE_BEHIND_MS = (35, 75)
 SHORT_QUEUE = (["steps", "open", "write:4000", "behind", "close"], {"HALO2_PORT_SOUND_QUEUE_MS": str(SHORT_QUEUE_MS)})
@@ -53,8 +53,8 @@ LONG_PAUSE_FIRST_FRAMES = 24000
 LONG_PAUSE_MOST_US = 1500000
 LONG_PAUSE = (["passes", LONG_PAUSE_FRAMES, "500,3000,500,2500,500,2500", "200"], {"HALO2_PORT_SOUND_QUEUE_MS": "4000"})
 
-# A game whose frames come slower than one a second, each with everything since the last one at once. Through a queue whose
-# lead is longer than every pass a minute of it reaches the host whole; the default queue runs dry at each pass.
+# A game whose frames come slower than one a second, each with everything since the last one at once. The long
+# queue must deliver a minute of it in order. With the default queue expect long gaps between most passes.
 SLOW_PASSES_MS = "1250,1700,1100,1450,1350"
 SLOW_QUEUE_MS = "4000"
 DEFAULT_QUEUE_FRAMES = 15 * 48000
@@ -74,15 +74,14 @@ FULL_IN_A_MINUTE_MS = "100"     # a queue that a slow device fills within the mi
 # The wave device takes the whole default lead, so a fast one's drift would come out of its own reserve. Through this much
 # the queue has a part of its own for it.
 DRIFT_WINDOWS_QUEUE_MS = "400"
-# The queue's limits. In the longest a minute's drift stays inside the lead, so every frame goes as it was made. The
-# shortest leaves the host's own reserve to hold the level; a slow device is followed through it. (A fast one runs dry now
-# and then, which gives the level back, so there is nothing to follow.)
+# The queue's limits. In the longest, a minute's drift stays below the threshold for correction.
+# In the shortest, check that the queue follows a slow device.
 LONGEST_QUEUE_MS = "10000"
 SHORTEST_QUEUE_MS = "40"
 SHORTEST_QUEUE_PPM = -1000
 
 # The setting HALO2_PORT_SOUND_QUEUE_MS at, past and beside its limits: (its text, the queue it gives). A second of frames
-# comes at once while the host's first write is held, so what is kept is what the queue has room for.
+# comes in a burst. The first host write stalls, and an overflow leaves the newest lead's worth in the queue.
 QUEUE_LIMITS_MS = (40, 10000)
 QUEUE_DEFAULT_MS = 200
 QUEUE_SETTINGS = (("40", 40), ("10000", 10000), ("39", 40), ("99999999999", 10000), ("lots", QUEUE_DEFAULT_MS),
@@ -234,7 +233,7 @@ def default_queue(run, kind):
     long_ones, others = split_dry_spells(spells)
     underruns, dropped = run.counts(kind)
     problems = newest_kept(run, kind, DEFAULT_QUEUE_FRAMES) + hold_up_problems(others)
-    if len(long_ones) < passes - 2 or not len(long_ones) <= underruns <= len(spells):
+    if passes < 3 or len(long_ones) < passes - 2 or not len(long_ones) <= underruns <= len(spells):
         problems.append(f"{underruns} underruns, {len(spells)} dry spells, {len(long_ones)} of them long, in {passes} passes")
     return (f"{kind}: the same passes through the default queue ({underruns} underruns in {passes} passes, {len(spells)} dry "
             f"spells, {dropped} of {DEFAULT_QUEUE_FRAMES} frames dropped)", problems)
@@ -324,8 +323,12 @@ def followed(run, kind, ppm):
 def not_followed(run, kind, ppm):
     """The same device with the following off"""
     seen = Drifted(run, kind, ppm)
-    problems = ["followed"] if seen.told else []
-    if min(seen.steps) <= 0:
+    problems = seen.problems
+    if seen.told:
+        problems.append("followed")
+    if seen.taken + seen.dropped != MINUTE_FRAMES:
+        problems.append(f"{seen.taken} taken and {seen.dropped} dropped in a minute")
+    if any(step <= 0 for step in seen.steps):
         problems.append("frames out of order")
     if ppm > 0 and not (seen.underruns and seen.spells):
         problems.append(f"no dry spell ({seen.underruns} underruns, {len(seen.spells)} seen)")
@@ -407,13 +410,12 @@ def minute_runs(kind, calls):
     return runs
 
 
-# The cases of follow_test.c, which counts in samples how the queue follows a device's clock. Its own clock moves on
+# The cases of follow_test.c, which counts in frames how the queue follows a device's clock. Its own clock moves on
 # when the queue's thread sleeps or waits for frames. In the "asleep" case the thread also advances it during a write.
-# An hour passes in seconds and gives the same counts on any machine. With following on,
-# all the drift is made up but for what the level moves by before it is held, less than the lead.
+# With following on and no standstill, the correction must come within one lead of the drift.
 # A case gives the parts in a million that the device is fast (slow below 0), the seconds, whether the queue follows ("on" or
 # "off"), and what happens meanwhile, or None:
-#   "from:ms:until"          between these two seconds another device plays, MS later
+#   "from:ms:until"          between these two seconds the device reports MS more delay
 #   "asleep:from"            the PC sleeps for an hour in the middle of a write
 #   "stands:from:ms[:more]"  the device stands still for MS, and says for MORE ms after that that it holds nothing
 FOLLOW_SECONDS = 3600
@@ -426,7 +428,7 @@ FOLLOW_CASES = tuple((ppm, FOLLOW_SECONDS, mode, None) for ppm, mode in (
     (1000, 300, "on", "60:180:200"), (-1000, 300, "on", "60:180:200"),
     (DRIFT_PPM, 300, "on", "60:180:200"), (-DRIFT_PPM, 300, "on", "62:180:203"))
 FOLLOW_LEAD = QUEUE_DEFAULT_MS * 48 // 2
-# the most the queue's answer to "how far behind the mixer does the host play" may be off, in frames
+# With following on, the largest allowed error in the reported delay, in frames.
 FOLLOW_BEHIND = 240
 
 

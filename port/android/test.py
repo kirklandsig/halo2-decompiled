@@ -51,7 +51,7 @@ def headless_driver():
 
 def run_test(out, name, command, env=None):
     """Run a test's command and print its result lines. Return its whole output, which is also kept in out as name.log.
-    End the program with the output if the command fails or prints no PASS."""
+    Exit with the output on a nonzero status or missing PASS. A timeout raises TimeoutExpired."""
     log = out / (name + ".log")
     with log.open("w") as stream:
         result = subprocess.run(command, env=env or {"PATH": os.environ["PATH"]},

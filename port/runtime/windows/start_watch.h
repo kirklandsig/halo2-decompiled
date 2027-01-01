@@ -31,11 +31,11 @@ static __declspec(noreturn) void port_end_timed_run(const char *message, unsigne
 }
 
 /* Ends a timed run if the thread report or the exit handlers take too long.
-   This thread starts before the report and allows PORT_PLACES_SECONDS
-   for it to finish. A suspended thread may never supply its registers.
-   Once the report finishes, the exit handlers have PORT_TIME_FALLBACK_SECONDS.
-   If either limit expires, this thread reports which one and ends the
-   process immediately with the time limit's status. */
+   This thread starts before the report and polls for completion with
+   up to PORT_PLACES_SECONDS * 100 ten-millisecond sleeps. A suspended
+   thread may never supply its registers. After the report the fallback
+   waits PORT_TIME_FALLBACK_SECONDS. On either timeout it reports which
+   wait expired, stops the motors and ends the process. */
 static void __cdecl port_time_fallback(void *unused)
 {
 	int waited;
@@ -51,7 +51,7 @@ static void __cdecl port_time_fallback(void *unused)
 	port_end_timed_run("port windows: the exit-time functions did not finish in ", PORT_TIME_FALLBACK_SECONDS);
 }
 
-/* Starts a watcher and waits up to two seconds for it to signal that it runs.
+/* Starts a watcher and polls for its signal with up to 2,000 one-millisecond sleeps.
    Returns 0 only if creation failed. Wine can fault if exit races a thread's start. */
 static int port_begin_and_wait(void (__cdecl *thread)(void *), void *argument, const volatile int *running)
 {
@@ -78,10 +78,9 @@ static void __cdecl port_watchdog(void *seconds)
 	int guarded;
 	__atomic_store_n(&port_watchdog_running, 1, __ATOMIC_SEQ_CST);
 	SleepEx((unsigned long)(size_t)seconds * 1000u, 0);
-	/* a crash's report is being written: it ends the program, with its
-	   own list of the threads and its own time limits. Otherwise the
-	   run's one list of threads is the time limit's from here (a crash
-	   from now on writes its line and its summary) */
+	/* Leave the final list to a crash if its report has begun. Otherwise
+	   try to claim it for the time limit. A later crash can still write
+	   its own line, callers and summary. */
 	if (__atomic_load_n(&port_crash_thread, __ATOMIC_SEQ_CST) ||
 		!__atomic_compare_exchange_n(&port_places_owner, &none, 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
 		port_wait_for_process_end();
@@ -97,7 +96,7 @@ static void __cdecl port_watchdog(void *seconds)
 	   then asks the motors to stop, flushes the streams and ends without
 	   running exit handlers. */
 	guarded = port_begin_and_wait(port_time_fallback, 0, &port_fallback_running);
-	/* Let a request finish its list first, for up to two seconds. */
+	/* Wait up to 2,000 sleeps of 1 ms for a request or standstill report. */
 	port_places_take(2000);
 	port_main_thread_place();
 	port_threads_places(0, 0);
@@ -113,8 +112,9 @@ static void __cdecl port_watchdog(void *seconds)
 }
 
 /* ---- the threads on request. HALO2_PORT_WINDOWS_PLACES_FILE names the
-   request file. When somebody makes that file, port_requests writes the list
-   of threads and then removes the file. Making it again asks again ---- */
+   request file. Until a final report begins, port_requests lists the
+   threads on seeing the file and tries to remove it. If it stays,
+   the watcher stops taking requests. ---- */
 
 /* how often the request file is looked for */
 #define PORT_REQUEST_MS 50
@@ -188,7 +188,7 @@ static void port_standstill_thread(unsigned long id)
 }
 
 /* Reports where the threads are when the game stops showing new pictures (host_faults.h).
-   Includes the main thread even if no caller is found. Skips other threads with no known caller. */
+   Only the main thread can get a line without a known caller, and only if its registers are read. */
 void __cdecl port_windows_threads_places(void)
 {
 	long count, i;
@@ -308,8 +308,8 @@ static void port_seen_threads_start(void)
 
 /* ---- all of it, by the settings ---- */
 
-/* Starts the requested watchers that report the threads' places on request or at a time limit.
-   Returns the limit in seconds, zero or less for none.
+/* Tries to start the requested watchers for the request file and the time limit.
+   Returns the limit in seconds even if the watcher fails to start, zero or less for none.
    The main thread must make this call: with a limit, the calling thread's
    stack top is kept as the main thread's. */
 static long port_start_watchers(void)

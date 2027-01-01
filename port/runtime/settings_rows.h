@@ -1,6 +1,6 @@
-/* port/runtime/settings_rows.h builds an array from settings_table.h and
-   looks up settings by name for settings.c, windows/settings_change.c and
-   windows/settings_pages.c. */
+/* port/runtime/settings_rows.h builds an array from settings_table.h for
+   settings.c, windows/settings_change.c and windows/settings_pages.c.
+   The first two also look up settings by name. */
 #ifndef PORT_RUNTIME_SETTINGS_ROWS_H
 #define PORT_RUNTIME_SETTINGS_ROWS_H
 

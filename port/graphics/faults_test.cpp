@@ -9,7 +9,7 @@
    room     the memory the queue's lists hold, during and after long draws
    wrap     the queue's draw numbers past 2^32
    half     and past 2^31, where a signed number turns negative
-   sliver   thin triangles' depths and colors lie between their corners'
+   sliver   how far thin triangles' depths and blue values stray outside their corners' ranges
    zcut     the cut at the depth range, a corner behind the eye among them
    blue     which product's blue goes to its register's alpha
    range    the depth clip control's three values
@@ -25,7 +25,7 @@
    counted  with the check on, each triangle counts once if any texture stage
             has a calculated level of detail above 0.25
 
-   Each check prints a line of test.h's; a line "note ..." has the counts. */
+   Each check prints a line of test.h's; some tests also print counts or colors on "note ..." lines. */
 
 #include "test_scenes.h"
 #include "graphics_shader_internal.h"   /* combiner flags */
@@ -409,7 +409,7 @@ static void sliver_part(void)
 			}
 			read_back();
 			port_backend_read_depth_buffer((unsigned char *)words, sizeof(words));
-			/* how far each pixel's color and depth lie outside its corners' */
+			/* how far each pixel's blue and depth lie outside its corners' */
 			for (long i = 0; i < WIDTH * HEIGHT; i++)
 				if (g_pixels[i] >> 24)
 				{
@@ -651,7 +651,7 @@ static void blue_part(void)
 	}
 }
 
-/* the pixel of a final combiner with these flags and inputs, over an R0 of white and a constant of a half */
+/* the final combiner's RGB with these flags and inputs, a white R0 and a constant of 128/255 */
 static DWORD summed(DWORD flags, DWORD abcd)
 {
 	clear_all(0xff000000);
@@ -670,14 +670,14 @@ static DWORD summed(DWORD flags, DWORD abcd)
 
 static void sum_part(void)
 {
-	/* A is the constant (a half). B is V1 + R0. Flag 0x40 inverts V1 from 0 to 1,
+	/* A is the constant (128/255). B is V1 + R0. Flag 0x40 inverts V1 from 0 to 1,
 	   so the sum is 2. Adding flag 0x80 clamps it to 1 before multiplication. */
 	enum { V1_PLUS_R0 = 14 };   /* PORT_REG_V1R0 in graphics_plan.h */
 	DWORD const half_times_sum = combiner_inputs(C0, V1_PLUS_R0);
 	DWORD const open = summed(PORT_FINAL_INVERT_V1, half_times_sum);
 	DWORD const held = summed(PORT_FINAL_INVERT_V1 | PORT_FINAL_CLAMP_SUM, half_times_sum);
 	DWORD const alone = summed(PORT_FINAL_INVERT_V1, combiner_inputs(0, 0, 0, V1_PLUS_R0));
-	/* The inverse of the sum gives zero with or without clamping. */
+	/* With the sum unclamped, its inverse should give a black pixel. */
 	DWORD const inverse = summed(PORT_FINAL_INVERT_V1, combiner_inputs(C0, INVERT_INPUT | V1_PLUS_R0));
 	printf("note a half times the sum: no flag %06lx, flag %06lx; the sum alone %06lx; a half times its inverse %06lx\n",
 		(unsigned long)open, (unsigned long)held, (unsigned long)alone, (unsigned long)inverse);
@@ -719,7 +719,7 @@ static void square_with(DWORD bits, int corners, bool vary_w)
 	D3DDevice_End();
 }
 
-/* Clear the window, draw the square of square_with and return how many of its inner pixels are not the wanted color.
+/* Clear the back buffer, draw the square of square_with and count its inner pixels with the wrong RGB.
    The parameter address is the texture's address mode. */
 static long count_wrong_square_pixels(DWORD bits, int corners, bool vary_w, DWORD address, DWORD wanted)
 {
@@ -753,7 +753,7 @@ static void nowhere_part(void)
 	D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
 	for (unsigned k = 0; k < sizeof(kinds) / sizeof(kinds[0]); k++)
 	{
-		/* the white border leaves the picture; clamped, the first texel (0) blackens it */
+		/* The white border leaves RGB unchanged. Clamping to the first texel gives black */
 		DWORD const bits = kinds[k].bits;
 		long const wrong_equal_w = count_wrong_square_pixels(bits, ALL_CORNERS, false, D3DTADDRESS_BORDER, 0x204060);
 		long const wrong_varying_w = count_wrong_square_pixels(bits, ALL_CORNERS, true, D3DTADDRESS_BORDER, 0x204060);
@@ -849,7 +849,7 @@ static void fill_busy_texture(D3DTexture *texture, DWORD color)
 	fill(texture, SMALL, [color](int, int) { return color; });
 }
 
-/* Queue twelve full-screen draws that read the bound texture. */
+/* Send twelve full-screen draws that read the bound texture. */
 static void queue_texture_draws(void)
 {
 	for (int i = 0; i < 12; i++)
@@ -1263,7 +1263,7 @@ static void draw_strip(strip_stream *stream, WORD *order, int count, strip_metho
 	read_back();
 }
 
-/* Compare both strip draws with the triangle list and count the visible pixels in that list. */
+/* Compare both strip draws with the triangle list and count the nonblack pixels in that list. */
 static void compare_strip(strip_stream *stream, int run, strip_results *results)
 {
 	static DWORD want[WIDTH * HEIGHT];
@@ -1294,13 +1294,11 @@ static void compare_strip(strip_stream *stream, int run, strip_results *results)
 	results->blank += here == 0;
 }
 
-/* Check that sending the corners one by one gives the triangle list's picture. */
 static void strips_by_corner_match_triangles(strip_results const *results)
 {
 	TEST_CHECK("strips", "strips of quads given corner after corner are their triangles as a list", !results->by_corner_unlike);
 }
 
-/* Check that indexing the vertex stream gives the triangle list's picture. */
 static void indexed_strips_match_triangles(strip_results const *results)
 {
 	TEST_CHECK("strips", "strips of quads through indices are too", !results->indexed_unlike);

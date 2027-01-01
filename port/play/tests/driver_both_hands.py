@@ -13,7 +13,7 @@ ENEMY = Actor(3, 60, 3, (1.0, 0.0, 0.0), 2, 2.0)
 
 
 def with_hands(*weapons, **state):
-    """A driver, unhurt and with rounds, among these weapons, after its look at them; what it sends, and its log."""
+    """A driver after looking at these weapons, what it sends and its log. By default it is unhurt with rounds."""
     d, sent, log = fighter([])
     there = LyingAbout(*weapons)
     d.memory = there.memory
@@ -39,9 +39,9 @@ def second_weapon_taken():
 @check
 def second_weapon_left_lying():
     """Check when the driver leaves a second weapon on the ground.
-    It rejects a weapon that is too far away, needs both hands or fires differently.
+    It rejects a weapon that is too far away, needs both hands or has a different trigger interval.
     It also passes if the unit is hurt, has no rounds in the weapon in hand, needs both hands for its weapon,
-    holds two weapons, needs grenades or has an enemy nearby.
+    holds two weapons, is on deck or at a platform goal, or has an enemy nearby.
     On the later levels, winplay handles weapon searches."""
     far, both_hands, by_pulls = ((3.5, 0.0, 0.0),) + FITS[1:], FITS[:4] + (1,), FITS[:4] + (3,)
     for weapon, state in ((far, {}), (both_hands, {}), (by_pulls, {}), (FITS, {"in_hand": PULLS}),
@@ -98,8 +98,8 @@ def hold_two_weapons(make):
 
 @check
 def both_triggers():
-    """While the left hand holds a weapon, the left trigger does what the right one does and is let go with it. It is let
-    go too where a new batch drops the lines that would have done so, and where the weapon has left the hand."""
+    """While the left hand holds a weapon, the left trigger follows the right one. Dropping a pending release
+    without a new right trigger command releases both. Losing the left weapon also calls for a release."""
     for make, first in ((HOLDS, [(0, "down right-trigger"), (15, "up right-trigger")]), (PULLS, None)):
         d, sent = hold_two_weapons(make)
         lines = d.trigger({}, 1000, 0)

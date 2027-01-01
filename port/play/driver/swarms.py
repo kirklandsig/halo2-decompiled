@@ -10,9 +10,8 @@ from driver.enemies import Actor, SWARM
 from driver.objects import INDEX_MASK, PLACE, has_parent, valid_place
 
 CREATURE = 12               # its sort in the pool (include/objects/object_kinds.h)
-# its team, who leads it (0 a swarm, 1 a flock that harms nobody), where its record of the swarm begins, the ticks until
-# it is gone once it has burst, and what is left of it (creature_datum.h); and in the record of the swarm the
-# actor of it
+# Team, controller type (0 for a swarm, 1 for a flock), offset of the creature's AI record, ticks until destruction,
+# body vitality and record size (creature_datum.h). RECORD_ACTOR locates the actor in the AI record.
 TEAM, LEADER, RECORD, GOING, LEFT, SIZE = 0x12e, 0x134, 0x13a, 0x206, 0xec, 0x208
 RECORD_ACTOR = 4
 
@@ -21,8 +20,8 @@ class Swarms:
     """The creatures that are about."""
 
     def swarmers(self, reads, sights):
-        """Every creature of a swarm that is alive and on no body, as an actor. It shares the swarm leader's
-        sight reading, or has None if there is no leader or no reading."""
+        """Each active swarm creature with body left, no destruction timer and no parent, as an actor.
+        It shares the swarm leader's sight reading, or has None if there is no leader or no reading."""
         got = []
         for handle, active, sort, at in self.pool(reads):
             raw = self.memory(at, SIZE) if active and sort == CREATURE and at else None

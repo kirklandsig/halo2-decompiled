@@ -1,8 +1,8 @@
 """Detect films, skip them when allowed and record how long they play.
 
-A film can cover the title screen or play while a level loads. Menu presses
-go unread during playback. A runner that reads the game's memory can check
-for a film before each step.
+A film can cover the title screen or play while a level loads. A runner
+that reads the game's memory can check for a film before each step and
+wait to send menu presses until playback ends.
 
     films = Films(tap)              # tap(): one short press of BUTTON on the first gamepad
     ...
@@ -23,7 +23,7 @@ FILM = "g_movie_player_state"                   # the film's record (s_bink_glob
 # The line after them has two bits of the flags (include/rendering/movie_player.h).
 FILM_CAN_SKIP, FILM_FLAGS, FILM_PLAYS = 0x3, 0x8, 0xc
 SKIPPABLE, ALLOW_DURING_MAP_COPY = 0x2, 0x100
-BUTTON = "x-button"                 # one that no screen behind a film has a use for
+BUTTON = "x-button"                 # one of the buttons checked by bink_skip_button_is_down
 # how the program's line begins when it can show none of the films; the reason follows (port/library/movie.c)
 NO_FILMS = "film: the game's films are skipped: "
 AGAIN = 2.0                         # seconds until a film that still plays is tapped once more

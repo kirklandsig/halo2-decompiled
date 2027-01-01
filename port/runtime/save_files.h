@@ -38,6 +38,10 @@ static inline int port_save_folder_named(const char *name)
 	return suffix && !*suffix;
 }
 
+/* How far the game has come with an open file. To rename a save it gives the new main file its length and closes it, deletes
+   the old save and writes the bytes last. DONE: it has written bytes or heard of a fault, and no later write is to come. */
+enum port_game_step { PORT_GAME_OPENED, PORT_GAME_SET_LENGTH, PORT_GAME_DONE };
+
 struct port_file
 {
 	int write_counted; /* shutdown waits for this handle to close */
@@ -52,6 +56,7 @@ struct port_file
 	char *delete_path; /* FILE_FLAG_DELETE_ON_CLOSE: removed at close */
 	int is_save_write; /* flush this file before closing it */
 	int failed;      /* a write did not work */
+	enum port_game_step game_step;
 	int unbuffered;  /* FILE_FLAG_NO_BUFFERING: never far ahead of the disk (map_copies.c) */
 	int work;        /* what it holds, while the game waits for it (enum port_file_work) */
 	off_t copy_length; /* a map's copy: the length the game gives its file; else 0 */
@@ -244,9 +249,13 @@ int port_rename_until(const char *from, const char *to, int64_t until);
    and cannot, leave the old save for a later call.
    Takes port_save_lock itself (save_renames.c). */
 void port_save_file_done(const char *host_path);
-/* Record that a save file could not be written. If it is the main file of a
-   new save whose old one waits for it, the old one gets its name back and
-   stays. Takes port_save_lock itself (save_renames.c). */
-void port_save_file_failed(const char *host_path);
+/* Record that a save file could not be opened, written or put in its place.
+   If it is the main file of a new save whose old one waits for it, the old
+   one gets its name back and stays. STEP: how far the game has come with the file.
+   At PORT_GAME_DONE the new save puts off no delete from then on. At
+   PORT_GAME_SET_LENGTH the game has not heard of the fault and may delete the old
+   save next, which has to wait then, even if the new file is empty.
+   Takes port_save_lock itself (save_renames.c). */
+void port_save_file_failed(const char *host_path, enum port_game_step step);
 
 #endif

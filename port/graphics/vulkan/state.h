@@ -65,7 +65,7 @@ static VkPhysicalDevice port_vk_physical;
    device does not use it up. A query is reset before it is used again, outside
    a pass: the next ones are as a command buffer begins (port_vk_queries_reset) */
 #define PORT_VULKAN_QUERIES 256
-#define PORT_VULKAN_QUERIES_AHEAD 64      /* more than a frame's tests draw */
+#define PORT_VULKAN_QUERIES_AHEAD 64      /* how many to reset ahead at a time */
 /* the most vectors of four floats the vertex shader passes on for a pixel
    stage corner (graphics_shader_internal.h's PORT_CORNER_VECTORS: the place,
    and 23 the fragment shader takes). The shader reads the corner data from
@@ -102,7 +102,7 @@ static uint32_t port_vk_queue_family;
 static int port_vk_queue_computes;
 static VkPhysicalDeviceMemoryProperties port_vk_memory;
 static uint32_t port_vk_kinds_usable;     /* of its kinds, a bit each (device.h) */
-static int port_vk_processor;             /* the host device is the processor itself (llvmpipe) */
+static int port_vk_processor;             /* the host device is a CPU (for example, llvmpipe) */
 static int port_vk_divides;               /* and its driver's quotients are the processor's (port_shader_divider) */
 static VkCommandPool port_vk_pool;
 static VkCommandBuffer port_vk_commands;  /* the buffer being recorded: one of the two below */
@@ -136,10 +136,10 @@ static uint64_t port_vk_numbers[PORT_VULKAN_SUBMITS];      /* the number of each
    each buffer's last submission with its own fence was given, and when the last of all was:
    the commands of every draw before that one lie in that submission or an
    earlier one (port_vk_texture_settle) */
-/* (in 64 bits: a long on a 32-bit host lasts some 28 hours of play, and a
-   count that starts again takes a texture in use for the oldest. It starts at
-   0. watch_test.cpp's own build starts it just below 2^32 with
-   PORT_VK_DRAWS_FROM, to go past that within its run) */
+/* At 42,000 draws a second a 32-bit count lasts some 28 hours. A count
+   that starts again takes a texture in use for the oldest. The 64-bit
+   count starts at 0. A build of watch_test.cpp starts it just below 2^32
+   with PORT_VK_DRAWS_FROM, to go past that within its run. */
 #ifndef PORT_VK_DRAWS_FROM
 #define PORT_VK_DRAWS_FROM 0
 #endif
@@ -148,11 +148,11 @@ static uint64_t port_vk_draws_given[PORT_VULKAN_SUBMITS];
 static uint64_t port_vk_draws_given_last;
 /* The clock for aging textures and pipelines, updated by port_vk_present_counted. */
 static uint64_t port_vk_shown;           /* presents so far */
-static uint64_t port_vk_second;          /* monotonic seconds at pixel stage setup or the latest present */
+static uint64_t port_vk_second;          /* monotonic seconds at pixel setup or last counted present */
 /* Submission numbers and the numbers stored with queries both use 64 bits.
-   A 32-bit count wraps after about 550 days. A new query can then look
-   finished before its commands run. The tests start the count just below
-   2^32 with PORT_VK_GIVEN_FROM. */
+   At 90 submissions a second a 32-bit count wraps in about 550 days.
+   A new query can then look finished before its commands run. The tests
+   start the count just below 2^32 with PORT_VK_GIVEN_FROM. */
 #ifndef PORT_VK_GIVEN_FROM
 #define PORT_VK_GIVEN_FROM 0
 #endif
@@ -169,19 +169,19 @@ static int port_vk_given_since_flush;             /* commands given without a wa
    when its buffer comes round (port_vk_give): what was last recorded there
    the host device has finished by the time the buffer is recorded into
    again (port_vk_begin waits for its fence). Its descriptor sets are kept, and
-   each is written again when its slot is used (draw_rings.h). So a part that
-   is used up in the middle of a frame does not need the host device to finish
-   everything: the commands recorded go on without a wait and the other
-   buffer, with its own part, takes the next ones (port_vk_ring_turn;
+   each is written again when its slot is used (draw_sets.h). So a part that
+   is used up in the middle of a frame while recording does not need the
+   host device to finish everything. The commands go on without a wait
+   and the other buffer takes the next ones (port_vk_ring_turn,
    corner_pieces.h says where a frame is cut).
 
-   With one part for both, each time it is full, every frame or two, the
+   With one part for both, each time the shared part fills, the
    game stands until the card has drawn all it was given (port_vk_flush),
    the frame at hand included: the longer the busier the picture, so most of
-   all in a fight. So a card has the parts. Where the processor draws, both
-   share its time and the wait only comes earlier: there is one part, and the
-   program keeps the addresses of the other.
-   HALO2_PORT_VULKAN_RING_PARTS: 1 parts, 0 one for both, on any device */
+   all in a fight. By default a card has separate parts. Where the processor
+   draws, the default is one shared part to save address space.
+   HALO2_PORT_VULKAN_RING_PARTS=1 selects separate parts, 0 one for both.
+   The choice is made at startup and kept if the device changes. */
 static int port_vk_parts;
 #define PORT_VK_PART ((size_t)(port_vk_parts ? port_vk_current : 0))
 #define PORT_VK_PARTS (port_vk_parts ? PORT_VULKAN_SUBMITS : 1)      /* those the buffers are made with */
@@ -193,7 +193,7 @@ static size_t port_vk_vertex_room;
 static unsigned long port_vk_submits_unwaited;    /* presents given without a wait */
 static unsigned long port_vk_fence_waits;         /* buffers waited for before recording into them again
                                                      or by submission number (port_vk_wait_number) */
-static unsigned long port_vk_window_frames;       /* frames handed to the window from its copies or directly */
+static unsigned long port_vk_window_frames;       /* copies handed on and frames shown directly */
 /* The render pass the last draw or clear left open, by the images it draws on
    (both NULL: none), for the next one on the same images. A driver that draws
    on the processor, or tile by tile as a phone's does, loads and stores the
@@ -259,7 +259,7 @@ struct port_vulkan_image
 	                                        comes back */
 	int image_newer;                     /* the backend drew since the memory last had the pixels */
 	int memory_newer;                    /* the game may have written since the image last had them */
-	int staging_busy;                    /* a recorded command still reads the buffer */
+	int staging_busy;                    /* an upload used the buffer since the last flush */
 	int clear_waits;                     /* it has a clear that the next pass on it starts with
 	                                        (clears.h); in the layout of an attachment until then */
 	VkClearAttachment clear;
@@ -271,11 +271,10 @@ struct port_vulkan_image
 	   image's view when it was made */
 	VkFramebuffer both_framebuffer;
 	VkImageView both_depth_view;
-	/* a stamp taken again (from port_vk_change_clock) whenever the image may be
-	   written: it is moved to any layout but the two that are only read
-	   (port_vk_layout), and so at its making. A copy made from the image on the
-	   host device (a shadow map's raw depths, port_vk_depth_color) holds while
-	   the stamp it was made at is the image's */
+	/* A stamp from port_vk_change_clock at creation, on a barrier into a writable
+	   layout (port_vk_layout) and on a draw into the separate stencil bytes.
+	   A copy made on the host device (a shadow map's raw depths, port_vk_depth_color)
+	   holds while the stamp it was made at is the image's. */
 	unsigned long changes;
 	/* a depth buffer's: the image of its stencil bytes (NULL: none made yet), and whether the stencils are there and
 	   not in this one (stencil_bytes.h) */
@@ -317,7 +316,7 @@ static int port_vk_drawing;             /* 0 not tried yet, 1 ready, -1 failed *
 /* With 32 MB the first level filled the buffer every few frames, and each time the drawing thread waited for all of the
    host device's work (HALO2_PORT_VULKAN_RING_PARTS=1 drew wrong there). Past the 2^24 floats named above, the shaders'
    one index held in a float stays exact: a triangle's first float is a multiple of 4, turned into an integer before
-   anything is added. Each of the PORT_VULKAN_SUBMITS parts has this size */
+   anything is added. Each part has this size, even when both buffers share one */
 #define PORT_VULKAN_VERTEX_BYTES (256u << 20)
 #elif defined(__ANDROID__)
 /* Each part is permanently mapped. Turn the ring more often on phones

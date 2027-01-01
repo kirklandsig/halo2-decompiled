@@ -20,10 +20,10 @@
 
    - every vertex, once: whether a cut may touch it, its place at the 1/256 step
      the pixels are covered by, the sides of the draw's rectangle it lies past, and
-     whether a texture coordinate the draw reads is a number. No cut touches a
-     vertex whose x, y, z and w are finite, whose w is past the eye's plane and the
-     near plane that cuts the draw, whose x and y lie within PORT_GUARD of 0 and,
-     where the draw is cut at the depth range, whose z lies in it;
+     whether a texture coordinate the draw reads is a number. A vertex needs no cut mark
+     if x, y, z and w are finite, w meets the eye and any applicable near bound, x and y
+     lie within PORT_GUARD of 0 and, for a depth range cut, both distances computed with
+     z times w are nonnegative. A triangle can still need a cut at another corner.
    - every triangle, up to four at a time for lists and strips: the cull, on the places
      before the step, and the triangles with two corners at one place
      (port_cull_drops, port_cull_coincident_corners: the same steps, a lane each);
@@ -511,7 +511,6 @@ static inline __attribute__((always_inline)) void port_corner_strip_pair(unsigne
 	*b = i + 1 - (i & 1);
 }
 
-/* Process a single strip triangle. */
 static inline __attribute__((always_inline)) void port_corner_strip_one(struct port_corner_draw *draw, unsigned i)
 {
 	unsigned a, b;

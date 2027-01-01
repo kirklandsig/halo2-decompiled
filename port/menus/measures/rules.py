@@ -21,20 +21,20 @@ EMPTY_WEAPON_SLOT = 1
 # The random value of setting 0x53 draws one weapon set for the whole map.
 RANDOM_WEAPON_SET = 19
 WEAPON_SETS = range(2, RANDOM_WEAPON_SET)
-# what each gamepad's player is shown; whether the motion sensor is
+# Each local user's HUD record says whether the player has a motion sensor.
 HUDS, HUD_SIZE, HUD_SENSOR = "g_new_hud_drawn_statuses", 0x270, 0x3f
 
 
 class LevelLook:
     """One look GOT at a running game, for the verdicts of {game holds NAME}.
-    self.alive maps each player who lives to what Level.carried gives: (shield, camouflage, grenades, the weapons' tags,
-    the place)."""
+    self.alive maps players with readable units to the tuple from Level.carried
+    (shield, camouflage, grenades, the weapons' tags, the place)."""
 
     def __init__(self, probe, got):
         self.probe, self.got, self.level, self.players = probe, got, Level(probe), got["players"]
         self.values, self.engine = settings_of(got)
         units = {i: self.level.carried(player["unit"]) for i, player in self.players.items() if player["unit"] != -1}
-        self.alive = {i: unit for i, unit in sorted(units.items()) if unit}         # what each player who lives has
+        self.alive = {i: unit for i, unit in sorted(units.items()) if unit}
         self.juggernauts = sorted(i for i in juggernauts_of(got) if i in self.alive)
 
     def setting(self, i, juggernauts, others):
@@ -107,10 +107,10 @@ def judge_type(look):
 
 
 def grenades_gone(look):
-    """How many of the map's places that name only grenades have lost theirs. A player whose life begins on one has the
-    grenade at once, whatever setting 0x58 says."""
+    """Count empty places that name only grenades when grenade pickups are enabled. A player can pick up a grenade
+    at the start of a life even if setting 0x58 gives none."""
     if not look.values[0x56]:
-        return 0                # (the map has none to begin with)
+        return 0
     grenades = set(look.level.extras()[0])
     return sum(p.stands is None and set(p.names) <= grenades for p in look.level.places((POWER_PLACE, GRENADE_PLACE))
                if p.names)
@@ -161,7 +161,7 @@ def judge_bodies(look):
 
 
 def judge_hands(look):
-    """The weapons that the players who live have in their hands."""
+    """Check starting weapons against all occupied weapon slots of each readable unit."""
     listed = look.level.listed()
     hands = [look.values[slot] for slot in STARTING_WEAPON_SLOTS]
     starts = start_choices()
@@ -182,9 +182,9 @@ def judge_hands(look):
 
 def judge_weapons(look, choices):
     """The weapons on the map, and the waits of the places where none stands.
-    With setting 0x53 at 1 every place must be empty, else no more than a third of them. The random value passes if one
-    of WEAPON_SETS explains all that stands there. Leave out a wait of 1: a place of another game type stays at it
-    (places.watch_map_places)."""
+    Check places that name a listed weapon. With setting 0x53 at 1 all must be empty, else at most a third.
+    The random value also needs one of WEAPON_SETS to explain all that stands there. Leave out a wait of 1
+    because a place of another game type stays at it (places.watch_map_places)."""
     values, listed = look.values, look.level.listed()
     guns = [p for p in look.level.places((WEAPON_PLACE,)) if any(t in listed for t in p.names)]
     if not guns or not listed:
@@ -210,12 +210,18 @@ def judge_weapons(look, choices):
     waits = [(respawn_seconds(p.seconds, values[0x57]), p.wait) for p in guns
              if p.stands is None and p.wait != RESET_WAIT]
     gone = (look.probe.tick - look.got["began"]) / TICKS
+
+    def on_time(seconds, wait):
+        """A zero delay leaves respawn_time at zero without respawning. Only positive delays repeat."""
+        if seconds <= 0:
+            return wait < 0 if seconds < 0 else wait == 0
+        return min((wait + gone) % seconds, -(wait + gone) % seconds) <= COUNTDOWN_TOLERANCE_SECONDS
+
     if waits:       # (the check counts repeating waits from the round's beginning, except for no respawn)
         out.append(("weapon respawn", "setting 0x57 at %d: %s" % (values[0x57], ", ".join(
             sorted(set("never" if s < 0 else "%d s" % s for s, _ in waits)))),
                     "the waits now: %s" % " ".join(map(str, sorted(set(w for _, w in waits)))),
-                    all(w < 0 if s < 0 else min((w + gone) % s, -(w + gone) % s) <= COUNTDOWN_TOLERANCE_SECONDS
-                        for s, w in waits)))
+                    all(on_time(s, w) for s, w in waits)))
     return out
 
 

@@ -85,7 +85,7 @@ static struct
 	unsigned first, next_event;
 	int width, height, textures;
 	int density; /* a scaled display's: its own pixels for each of the window's units, each way */
-	const char *opengl_driver; /* the name glGetString(GL_RENDERER) returns, or NULL without OpenGL */
+	const char *opengl_driver; /* GL_RENDERER name, or NULL to omit glGetString */
 	int software;          /* the only renderer draws on the processor */
 	int misses_size;       /* the renderer keeps giving the window's size from when it was made (kept_width, kept_height) */
 	int kept_width, kept_height;
@@ -116,10 +116,10 @@ static struct
 	unsigned long titles;         /* calls to my_title */
 	const char *failing_driver; /* video driver that fails to start */
 	int no_handlers;       /* the setting that keeps its signal handlers off */
-	int handlers;          /* whether the last start put them in place */
+	int handlers;          /* whether the last successful start enabled them */
 	int named;             /* the setting that gives it the game's name */
 	int rate;              /* the refresh rate of the window's display, in hertz */
-	int waits;             /* the renderer waits for that display's refresh */
+	int waits;             /* last refresh wait setting */
 	long uses;
 	void *real;
 	intptr_t failure;
@@ -139,7 +139,7 @@ static int my_start(uint32_t parts)
 	library.handlers = !library.no_handlers;
 	return 0;
 }
-/* A stop forgets every setting. */
+/* A stop clears the three hints set by my_set. */
 static void my_stop(void)
 {
 	library.driver[0] = 0;
@@ -527,7 +527,7 @@ static int my_refresh(void *renderer, int on)
 	library.waits = on;
 	return 0;
 }
-/* The window is on the second display. The first one's rate is another. */
+/* The window is on the second display. The first reports 60 Hz. */
 static int my_display_of(void *window)
 {
 	return 1;

@@ -24,7 +24,7 @@
      graphics_pixel_lanes_dots.h     the dot-product stages
      graphics_pixel_lanes_dark.h     how far a row's colors stay as they are, for
                                      eight lanes only
-     graphics_pixel_lanes_passes.h   a pass over the whole screen as one step */
+     graphics_pixel_lanes_passes.h   groups of eight pixels in a screen pass */
 
 /* graphics_plan_levels.c can stand before this file in one translation unit.
    It has then included graphics_lanes.h for four lanes already, and
@@ -211,8 +211,8 @@ PORT_W_INLINE void PORT_W(weigh)(struct port_plan_texture const *t, wide_vec con
 PORT_W_INLINE wide_ivec PORT_W(floor)(wide_vec v, wide_vec *rest)
 {
 #if PORT_WIDE_LANES == 8
-	/* (the unit's own step down; 0 where V is -0, whose rest then has the
-	   other sign: a weight of 0 all the same) */
+	/* (rounding down keeps -0, so -0 minus its floor gives +0
+	   under the span's rounding to nearest) */
 	__m256 below = PORT_M(round_ps)((__m256)v, 1);   /* 1: down (the Windows headers leave the name out) */
 	*rest = v - (wide_vec)below;
 	return (wide_ivec)PORT_M(cvtps_epi32)(below);
@@ -420,7 +420,8 @@ static __attribute__((noinline)) int PORT_W(numbers)(struct port_pixel_plan cons
 		if (plan->alike & (1u << stage))
 			continue;
 		all += PORT_W_SIZE(at[0]) + PORT_W_SIZE(at[1]);
-		/* (a third coordinate nothing reads may hold anything) */
+		/* A flat stage needs no third coordinate except for shadows.
+		   Even a NaN reference gives 0 or 1 in a shadow comparison. */
 		if (mode != PORT_MODE_FLAT)
 			all += PORT_W_SIZE(at[2]);
 		if (mode == PORT_MODE_COORDINATES)
@@ -452,7 +453,7 @@ PORT_W_INLINE int PORT_W(flat_dark)(struct port_wide_read const *r, wide_vec con
 		(!weighed || PORT_W(flat_level_dark)(r, l + 1, place[0], place[1], &filter));
 }
 
-/* Return 1 if the stages that left the previous span's color unchanged
+/* Return 1 if the stages that left the last tested span's color unchanged
    also leave this span's color unchanged. Check their texels before
    filtering and check the inputs of every live lane. On success, count
    the reads that would blend two levels.
@@ -485,7 +486,7 @@ PORT_W_INLINE int PORT_W(still_dark)(struct port_pixel_plan const *plan, struct 
 }
 #endif
 
-/* Run the texture stages and skip remaining reads when every live
+/* Run the texture stages and skip optional reads when every live
    pixel is sure to stay unchanged. Return the combined lane masks
    from PORT_W(texture) for the stages read.
    port_pixel_plan_dark identifies which parts of one texel, two
@@ -573,7 +574,7 @@ static __attribute__((noinline)) void PORT_W(alone)(struct port_pixel_plan *plan
 			own[lane] = columns[which];
 			for (i = 0; i < 25; i++)
 				((float *)&part[i])[lane] = ((float const *)&in[i])[which];
-			/* A stage of one color needs no coordinates here. Any place gives its color. */
+			/* Use finite coordinates for a stage of one color to avoid NaN weights. */
 			for (i = 0; plan->alike >> i; i++)
 				if (plan->alike & (1u << i))
 				{

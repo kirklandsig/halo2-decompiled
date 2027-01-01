@@ -6,9 +6,9 @@
    film_file.h reads the film file and movie_decoder.h decodes its packets.
    A feeder thread queues sound. The game thread times the pictures by
    the sound the player hears, or by the host clock for a silent film.
-   If the disk of the film and of the game's own copies goes away, the film
-   stands still until it is back (film_stands). If only the film's disk goes,
-   the film ends early. */
+   If a read fails while the disk of the game's copies is away, the film
+   can stand still until the disk is back or the game closes it (film_stands).
+   If only the film's disk stays away, the film ends early. */
 #ifdef __linux__
 #define _GNU_SOURCE /* a thread's name */
 #endif
@@ -84,7 +84,7 @@ enum { film_slot_poll_ns = 4000000, film_picture_poll_ns = 1000000 };
 /* Seconds of slack beyond one packet and of waiting for a stalled device. */
 #define FILM_CLOCK_SLACK 0.010
 #define FILM_DEVICE_PATIENCE 1.0
-/* Longer than this between two looks, the PC slept or the program was held.
+/* Treat a longer gap between looks as sleep or a pause in the program.
    With its clock thread running, the mixer leaves such a time out too (port/sound/mixer.c). */
 #define FILM_ASLEEP 2.0
 /* The low flag bits select 32-bit pixels, blue first. */
@@ -131,7 +131,7 @@ struct film {
     unsigned filled;
     uint64_t frames_received; /* includes silence for damaged packets */
     unsigned packet_frames;   /* the last packet's */
-    unsigned sound_file_generation; /* the picture_file_generation when the feeder opened its file */
+    unsigned sound_file_generation; /* picture_file_generation at the last open attempt */
     pthread_mutex_t lock;    /* guards what follows, between the two threads */
     int stop, feeder_done;
     int feeder_asks, feeder_error; /* its read has failed: it waits for the game thread, which looks for the disk */
@@ -503,17 +503,17 @@ static void film_apply_outputs(struct film *film, PORT_ADDRESS(DSMIXBINVOLUMEPAI
     IDirectSoundStream_SetMixBins(film->stream, &outputs);
 }
 
-/* Returns 1 if the player can try to open the film's sound. That takes a sound track, an output the mixer's sound goes to,
-   and a device and an opener from the game, with the device's stream calls in the program. The app's report says why a film
-   with a track is silent.
+/* Returns 1 if the player can try to open the film's sound. That takes a track, a device and
+   an opener from the game, and the stream calls. If present, sound_output_active must return true.
+   The app's report says why a film with a track is silent.
    The game has one opener, bink_on_direct_sound_open. In an app and on the Mac it gives the address of a function
    in front of that one, so any address stands for the game's sound. */
 static int film_may_sound(const struct film *film)
 {
     if (!film->file.tracks)
         return 0;
-    /* Without an output the mixer counts time asleep. Keep the pictures
-       on the film's clock alone. */
+    /* Without an output, keep the pictures on the film's clock alone.
+       The mixer can count time asleep when its clock thread is off. */
     if (film_has(sound_output_active) && !sound_output_active()) {
         film_note(film->name, "the game's sound goes nowhere: the film is silent");
         return 0;
@@ -787,7 +787,7 @@ static int film_decode_next(struct film *film)
 }
 
 /* Fills the tables that turn a pixel's luma and two chroma values into red, green and blue.
-   The entries are scaled by 256 so conversion needs only adds and a shift per pixel.
+   The entries are scaled by 256 so conversion needs adds and one shift per in-range channel.
    The 128 added to luma rounds the result. Only revision k uses the full luma range. */
 static void film_colors(struct film *film, int full_range)
 {
@@ -937,8 +937,8 @@ static const char *film_prepare(struct film *film)
 }
 
 /* Opens a film for playback and returns its handle, or NULL on failure.
-   A successful open clears queued gamepad presses and starts filling the
-   sound queue if there is a stream. The stream stays paused until film_start. */
+   On success, clear queued presses if the gamepad hook is present and
+   try to start the feeder if there is a stream. It stays paused until film_start. */
 void *__stdcall bink_open_movie(const char *name, DWORD flags)
     __asm__("?bink_open_movie@@Y" PORT_CC("G") "PAXPBDK@Z");
 void *__stdcall bink_open_movie(const char *name, DWORD flags)
@@ -951,6 +951,7 @@ void *__stdcall bink_open_movie(const char *name, DWORD flags)
     if (!name)
         return NULL;
     if (!film_open_with_disk_wait(&file, name, &why)) {
+        film_note_file(name, NULL);
         film_report_once(name, why);
         if (!strcmp(why, "the file is not there"))
             film_report_start(1);
@@ -962,6 +963,7 @@ void *__stdcall bink_open_movie(const char *name, DWORD flags)
         film_report_start(1);
         return NULL;
     }
+    film_note_file(name, &file);
     film = film_allocate_aligned(sizeof(*film) + film_file_index_bytes(&file), &block);
     if (!film) {
         film_file_close(&file);
@@ -973,7 +975,6 @@ void *__stdcall bink_open_movie(const char *name, DWORD flags)
     film->release = film_releaser;
     film->file = file;
     snprintf(film->name, sizeof(film->name), "%s", name);
-    film_note_file(film->name, &film->file);
     why = film_prepare(film);
     if (why)
         goto bad;
@@ -1036,7 +1037,7 @@ int __stdcall bink_track_set_bin_volumes(void *movie, DWORD track, DWORD *bins, 
     return 1;
 }
 
-/* The first wait starts sound and picture time. Picture N is due after N - 1 periods.
+/* The first wait normally starts playback. Picture N is due after N - 1 periods.
    When the number wraps to 1, wait for the last picture's period before close or replay.
    Return 1 while waiting. Return 0 even while the film stands still because the game's
    wait loop draws nothing and reads no buttons. */

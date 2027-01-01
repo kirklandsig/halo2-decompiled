@@ -52,7 +52,7 @@ def clock(folder):
     os.replace(folder / "clock.new", ask)
     try:
         rest = p.communicate("\n", timeout=30)[0].split()
-    except subprocess.TimeoutExpired:       # a wait that ends in the night to come
+    except subprocess.TimeoutExpired:
         p.kill()
         rest = p.communicate()[0].split()
     # The program prints three waits and "go", then how far the clock jumped and the three waits again, in seconds.

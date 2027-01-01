@@ -183,7 +183,8 @@ def the_frames_of_a_press_are_counted_to_its_finished_screen():
     text = "\n".join(frame_lines(rows))
     assert "1 presses, median 10 frames" in text and "line 1, one" in text and "80%" in text, text
     assert frame_lines(rows[1:]) == []
-    # A missing or zero press time leaves the next read as the deadline. The last press uses its own final screen.
+    # If the next press with a read has a missing or zero time, its read sets the deadline.
+    # The last press with a read and a press time uses its own final screen.
     for at in (None, 0.0):
         following = {**rows[1], "run second": at}
         pair = [rows[0].copy(), following]
@@ -335,7 +336,7 @@ def the_devices_count_of_frames_is_found_in_both_programs():
 
 @check
 def runs_side_by_side_find_the_frame_count_apart():
-    """Each path's run builds the small program that finds the frame count in a folder of its own. With one folder for all,
+    """Each run gives the program that finds the frame count a folder of its own. With one folder for all,
     a run could start the program while another run is still writing it."""
     folders = []
 

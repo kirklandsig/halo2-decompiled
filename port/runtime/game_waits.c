@@ -2,8 +2,9 @@
    polling loops. Group the elapsed time by the kind of work the file
    thread is doing. Also count the CPU time these loops consume.
 
-   A wait starts at the first SwitchToThread call. Further calls from the
-   same site belong to that wait while the gaps stay short.
+   Once port_host_game_waits marks the game thread, a wait starts at its
+   first SwitchToThread call. Further calls from the same site belong to
+   that wait while the gaps stay short.
 
    The file has a second job. port_game_waits_long tells the file thread
    that such a wait has become long, so that it can stop waiting for a map

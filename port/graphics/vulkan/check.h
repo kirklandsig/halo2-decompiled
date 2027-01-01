@@ -156,7 +156,7 @@ static void port_vk_compared_tell(struct port_vulkan_image const *image, struct 
 		&port_target_counts.frames_different;
 	if (!found->pixels)
 		return;
-	/* About one pixel in ten thousand. The summary calls these blended, but the count
+	/* About one pixel in ten thousand. The count
 	   includes every one-step difference, regardless of PORT_CLOSE_BLEND. */
 	if (!found->far && !image->depth && found->pixels <= (unsigned long)image->width * image->height / 10000 + 1)
 	{
@@ -201,8 +201,8 @@ static void port_vk_compared_tell(struct port_vulkan_image const *image, struct 
 		(unsigned long)most->row, (unsigned long)most->drawn, (unsigned long)most->kept);
 }
 
-/* Clears the frame's marks as each image check finishes. The color check clears the blend marks first.
-   The depth check counts the pixels with each remaining mark before clearing the map.
+/* The color check clears blend marks within the image. The depth check counts each depth mark
+   within its image before clearing the whole map.
    A common mark tells us little about why one pixel differs. */
 static void port_vk_close_calls_done(struct port_vulkan_image const *image)
 {
@@ -252,7 +252,7 @@ static void port_vk_check_frame(struct port_vulkan_image *image)
 	/* a line now and then, for a run that is stopped from outside */
 	if (!image->depth && (port_target_counts.frames_checked == 1 || port_target_counts.frames_checked % 600 == 0))
 		fprintf(stderr, "graphics: check: %lu frames compared with the device's memory byte for byte, %lu different, "
-			"%lu one step apart in a few blended pixels, %lu one step apart at most in more\n",
+			"%lu one step apart in a few pixels, %lu one step apart at most in more\n",
 			port_target_counts.frames_checked, port_target_counts.frames_different, port_target_counts.frames_one_step_off,
 			port_vk_pixel_count[PORT_VKP_FRAMES_ONE_STEP]);
 }

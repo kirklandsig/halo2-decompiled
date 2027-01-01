@@ -1,8 +1,8 @@
 """Blades.cut_step() directs the player to strike down targets named by a way file's "cut" lines.
 
-They stand in no volume and shoot at nobody, and only a blade does anything to them. The player learns blade types from the
-weapons that lie where the "blade" lines say. The unit takes one up, walks to the nearest of the things and strikes at it
-until it is gone or no longer eligible. It can leave the target alone for a time if it makes no progress."""
+The player learns blade types from weapons that lie where the "blade" lines say. It keeps its current target
+if still eligible, otherwise it picks the nearest. It looks for a blade if it needs one and can leave the
+target alone for a time if it makes no progress."""
 
 import math
 
@@ -19,9 +19,9 @@ from winplay.player.weapons import blade_kinds, lies_free, weapon_kind
 CUT_FAR, CUT_HIGH = 30.0, 9.0       # one further away than this, flat or in height, is not gone for yet
 CUT_AT, CUT_NEARER = 1.0, 0.4       # struck from this near, flat, and from nearer after strokes that took nothing
 CUT_SHORT, CUT_LYING = 3.5, 1.0     # a planned way may end this far from a thing, which can hang over a gap, and from a blade
-CUT_TARGET_DRIFT = 1.5              # keep walking a route while its target stays this close to the original goal
+CUT_TARGET_DRIFT = 1.5              # compare the target with its position when the route was accepted
 CUT_STEP_MARGIN = 0.1               # aim this far inside reach on a straight approach
-CUT_LEAST = 5                       # the charge (as rounds) under which another blade is taken
+CUT_LEAST = 5                       # minimum rounds for a held blade to count
 CUT_EVERY = 0.9                     # seconds between two strokes
 CUT_MIN_DAMAGE = 1e-4               # a larger drop in health resets the count of ineffective strokes
 CUT_STROKES = 12                    # Move closer after this many attempts without a drop in health.
@@ -37,7 +37,7 @@ class Blades:
     A part of level.LevelAnswer. What self has that this file does not set comes from the rest of that class."""
 
     def fresh(self):
-        self.cuts = []                              # the note of each thing struck at
+        self.cuts = []                              # one note per target attempt
         self.cut_kinds = set()                      # the kinds of weapon that are blades
         Blades.begin_again(self)
 
@@ -81,8 +81,8 @@ class Blades:
         return sorted(got, key=lambda c: c["away"])
 
     def lying_blades(self, vol, u):
-        """The blades that lie about: [(distance, index, place)], nearest first. Their types come from those that
-        lie where volume VOL's "blade" line says."""
+        """Loose blades within CUT_HIGH in height, as (horizontal distance, index, place), nearest first.
+        Add types learned from VOL's marked places to those already known."""
         w, seen = self.watcher, []
         for index, _, obj in w.objects(OBJECT_WEAPON_TYPES):
             raw = w.read_at(obj + UNIT_CENTER, VECTOR3.size)
@@ -196,12 +196,12 @@ class Blades:
             self.tilt(*push, tilt)
             return True
         c["last"], c["tilts"], c["vain"] = second, 0, c["vain"] + 1
-        c["note"]["strokes"] += 1
         self.gained(second)
         if c["vain"] >= CUT_STROKE_LIMIT:
             c["vain"] = 0
-            why = "%d strokes took nothing from object %%d:" % CUT_STROKE_LIMIT
+            why = "%d strokes took nothing from object %%d:" % (CUT_STROKE_LIMIT - 1)
             return self.let_thing_be(target["object"], why, second, r)
+        c["note"]["strokes"] += 1
         self._push(*push, "fire", [("press", ["right-trigger", "3t"])],
                    "the level: a stroke at object %d, %.2f away (health %.2f)" % (
                        target["object"], target["away"], target["health"]))

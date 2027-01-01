@@ -1,13 +1,13 @@
 """Search map copies and restarts on 64-bit Linux.
 
-The game must copy a map again when its header changes. Startup reads
-only headers. The player's files stay untouched. A stopped copy must
-be safe to replace, even after quitting. The loading screen gets the disk
-before the next level does, recovers from a single error and always ends.
+Startup compares full headers marked "daeh", ignoring path and copy time.
+The player's files stay untouched. A stopped copy must be safe to replace,
+even after quitting. Check that the awaited map goes first, a single error
+costs one retry on a fresh load and the loading loop ends.
 
-Steps request a background copy, advance through one file operation, stop,
-load a chosen map, fail a read, write or flush, fill the disk or restart
-with the same or changed files. The search in map_copies_test_search.h
+Steps request a background copy, advance to a transfer, flush or idle
+worker, stop, load a map, fail a read, write or flush, simulate a full disk
+or restart with the same or changed files. The search in map_copies_test_search.h
 uses the game's requests, slot choice and copy worker with small buffers.
 Its table of shortest orders must match even when a limitation goes away.
 

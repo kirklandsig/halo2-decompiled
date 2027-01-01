@@ -42,7 +42,7 @@ def another_runner_can_leave_the_films_to_films_py():
     skippable = unskippable | SKIPPABLE
     for plan, taps, took in (
             # Each film gives (start second, end second without a tap, flags, taps ignored).
-            # Each case gives the film list, expected tap count and time limit in seconds (None for a timeout).
+            # Each case gives the films, tap count and latest expected finish in seconds (None for a timeout).
             ([(1.0, 60.0, skippable, 0)], 1, 2.0), ([(1.0, 60.0, skippable, 1)], 2, 4.0),
             ([(1.0, 9.0, unskippable, 0)], 0, 10.0),
             ([(0.5, 60.0, skippable, 0), (3.0, 60.0, skippable, 0)], 2, 4.0), ([], 0, 0.0),
@@ -152,8 +152,8 @@ def a_start_that_cannot_be_judged_says_why():
 
 @check
 def the_opening_follows_a_program_that_starts_itself_again():
-    """Check both ways the game restarts. Under Wine the runner must find and read an orphan in a new session.
-    On Linux it must reopen the process's memory when the game replaces its own executable."""
+    """Model a Wine restart with an orphan in a new session and check that the runner can find and read it.
+    Simulate a Linux restart and check that the runner reopens memory after the first read fails."""
     code = """if 1:
         import ctypes, os, subprocess, sys
         sys.path.insert(0, %r)
@@ -205,7 +205,7 @@ def the_opening_follows_a_program_that_starts_itself_again():
         opening.look, opening.EVERY = before
     faults = opening.judge(samples)
     assert program.opened == 2 and lines == [] and faults == [], (program.opened, len(samples), faults)
-    assert program.network == [("PORT_ONLINE_ADDRESS", "off")], program.network      # (such a start sends nothing)
+    assert program.network == [("PORT_ONLINE_ADDRESS", "off")], program.network
 
 
 @check
@@ -307,9 +307,9 @@ def a_film_comes_when_nobody_presses():
 
 @check
 def the_films_decoder_is_laid_beside_the_windows_program():
-    """--film-decoder puts the two libraries where the program looks for them, again after a link has emptied that
-    place, and leaves those that are there; a folder without them, or with two of one, is refused in words. The set
-    hands the option on to its Windows runs, and neither command takes it for the Linux program."""
+    """--film-decoder puts the two libraries where the program looks for them, replaces a missing one and leaves
+    existing ones alone. A folder without them, or with two of one, is refused in words. The set hands the option
+    on to its Windows runs, and neither command takes it for the Linux program."""
     libraries = ("avcodec-62.dll", "avutil-60.dll")
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         decoder, beside = os.path.join(d, "decoder"), os.path.join(d, WINDOWS_TAG, "windows")

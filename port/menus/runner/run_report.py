@@ -21,7 +21,7 @@ PAD_PREFIX_RE = re.compile(r"^pad (?P<n>[1-4]): (?P<what>.*)$")     # a step of 
 
 
 def runtime_levels(report):
-    """Return [run second, level number, how] for each level start in the report.
+    """Return [run second, level number, how] for each level start with a run time in the report.
     HOW is 'tick back' when the runtime missed the previous level's end, 'restored' when the level began again from the
     state saved at its start, 'seen' otherwise."""
     out = []
@@ -35,8 +35,7 @@ def runtime_levels(report):
 
 
 def mark_made(report):
-    """The runtime's making of the script's 'level mark' in port/play's report: {line, run second, level, tick}, or None
-    when it was not made."""
+    """The first mark with a run time in port/play's report, as {line, run second, level, tick}, or None."""
     for p in report.get("summary", {}).get("gamepad", []):
         if "line" in p and report_pad(p)[1] == "mark" and p.get("run second") is not None:
             return {"line": p["line"], "run second": p["run second"], "level": p.get("level"),
@@ -169,7 +168,7 @@ def tap_releases(report, line_map=None):
     return out
 
 
-# how a run that played its script to the end stops
+# How the report describes an interrupt or a time limit, even if the script had steps left.
 STILL_GOING = "still going at the time limit"
 STILL_ENDED = "still going when the runner ended it"
 

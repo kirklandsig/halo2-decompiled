@@ -216,7 +216,7 @@ def level_fight_trigger():
 @check
 def steps_in_ticks():
     """Check that a push's times in gamepad reads are sent as game ticks while frames are fast.
-    One read becomes two ticks when a frame takes less time than two ticks. Otherwise the times stay in reads.
+    One read becomes two ticks when the frame time is positive and below two ticks. Otherwise the times stay in reads.
     Times given in ticks or seconds never change."""
     class Pad:
         def play(self, now, steps):
@@ -359,8 +359,8 @@ def level_finish():
 
 
 class StrikeWorld(FightWorld):
-    """FightWorld whose unit of another team walks PACE a second at the player's unit from 9 away and, at touching distance,
-    kills it with one stroke, whatever its shield."""
+    """FightWorld whose unit of another team walks toward the player's unit at PACE per second while within 9.
+    At touching distance it kills with one stroke, whatever the shield."""
 
     def __init__(self, start, boxes, waits, pace=0.25, **world):
         FightWorld.__init__(self, start, boxes, waits, shield=0.0, body=0.0, **world)
@@ -383,8 +383,8 @@ class StrikeWorld(FightWorld):
 
 @check
 def level_backing():
-    """An enemy with a shield, which kills with one stroke at touching distance and walks at the unit, is fired at from
-    LEVEL_FIGHT_RANGE away on, the unit walking away from it once it is within KEEP_OFF. It is gone and the unit
+    """An enemy with a shield, which kills with one stroke at touching distance and walks at the unit, can start a fight
+    within FIGHT_FAR, the unit walking away from it once it is within KEEP_OFF. It is gone and the unit
     never touched; with neither distance kept the unit is killed. One that no burst reaches begins one such fight, not
     one after the other. FIGHT_FAR lies within the range that enemies are looked for in."""
     assert common.LEVEL_FIGHT_NEAR < fight.FIGHT_FAR <= common.LEVEL_FIGHT_RANGE, fight.FIGHT_FAR

@@ -2,7 +2,7 @@
 
    Many players edit the file by hand. A save preserves the encoding, line endings and other lines byte for byte,
    including comments, unknown names and empty lines. It removes trailing null characters that a power cut can
-   leave behind so they cannot hide new lines. The editor uses the game's own checks for names and values
+   leave behind. The editor uses the game's own checks for names and values
    (../settings_text.h and ../settings_values.h).
 
    These calls open no window. The tests run on Linux and Windows. */
@@ -13,16 +13,16 @@
 
 struct port_settings_file;
 
-/* Reads the file at PATH. Returns NULL with errno's number in *ERROR when that fails: ENOENT where there is none (the
-   game makes it, port_settings_start), EINVAL for one that is no plain file or longer than the game reads. */
+/* Reads the file at PATH. On failure returns NULL with an error number in *ERROR. ENOENT means the file is missing
+   (port_settings_start can make it). EINVAL covers a failed status check, a nonregular file or one too long. */
 struct port_settings_file *port_settings_open(const char *path, int *error);
 void port_settings_close(struct port_settings_file *file);
 
 enum port_settings_found
 {
-	PORT_FOUND_NONE,   /* no line sets it, or the last one is empty: the game's own value counts */
-	PORT_FOUND_VALUE,  /* *VALUE counts */
-	PORT_FOUND_UNUSABLE /* the last line has *VALUE, which the game does not take: its own value counts */
+	PORT_FOUND_NONE,   /* no line sets it, the last is empty or copying the value failed */
+	PORT_FOUND_VALUE,  /* the file gives a usable *VALUE */
+	PORT_FOUND_UNUSABLE /* the last line has *VALUE, which the file cannot set */
 };
 
 /* What the file says of the setting NAME. *VALUE is the text as the file has it, without its quotes, and "" with
@@ -42,14 +42,14 @@ char *port_settings_refusal(const char *name, const char *value);
 struct port_setting_change
 {
 	const char *name;
-	const char *value; /* NULL or "": no value of the player's, so that the game's own counts again */
+	const char *value; /* NULL or "" clears the setting in the file */
 };
 
-/* Makes the changes in the file at PATH. It reads the file anew, so what the player has changed there by hand in the
-   meantime stays. It flushes a separate copy, checks the original again before renaming and retries once if the
-   original changed. Returns 0 on success or when nothing changed. On failure it returns an error number. EINVAL means a
-   change that port_settings_takes refuses, or a file that cannot be kept byte for byte or would become longer than
-   the game reads.
+/* Makes the changes in the file at PATH. It reads the file anew, so hand edits to other settings stay.
+   It flushes a separate copy, checks the original again before renaming and retries once on EAGAIN.
+   Returns 0 on success or when nothing changed. On failure it returns an error number. EINVAL can mean a
+   refused change, a failed check of the edited values, or a file that cannot be kept byte for byte or would
+   become longer than the game reads.
 
    Where a value goes: into the last line that sets the name, since that one counts. Else into the line that the game
    wrote for it (#NAME = its own value), without the #. Else into a new line, below a remark of the player's that begins

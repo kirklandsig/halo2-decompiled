@@ -131,8 +131,8 @@ static struct port_report_pad *hid(int id)
 	return p && p->open ? p : NULL;
 }
 
-/* Start the real HID reader on this thread, pausing at its first read.
-   No locks are held here. Each subsequent step supplies one report. */
+/* Start the real HID reader on this thread and jump out at its first read.
+   No locks are held here. Later, step_link calls sample for a report. */
 static jmp_buf reading;
 static int await_report(void *file, void *bytes, unsigned long length, unsigned long *got, void *pending)
 {
@@ -358,8 +358,8 @@ EXPOSE void check_numbers(void)
 	assert(!port_evdev_link(&other));
 }
 
-/* Some makers give all their pads one number. Two of them on cables are two players, also when both are pulled out
-   and the second one comes back first. */
+/* Some makers give all their pads one number. Two of them on cables are two players.
+   On HID the second keeps its place when both are pulled out and it comes back first. */
 EXPOSE void check_one_number(int source)
 {
 	start_links(source, 0);
@@ -397,7 +397,7 @@ EXPOSE void check_pending_stop(void)
 	assert(try_speed(1, 0, 8) == 257);
 	assert(try_speed(2, 1, 8) == 257);
 	assert(try_speed(2, 1, 8) == 257);
-	/* The third write, a stop, was pending. Windows now says it failed. */
+	/* After two refused writes, simulate a pending stop that failed. */
 	struct port_report_pad *pad = hid(0);
 	pad->sent_before = pad->sent;
 	pad->sent = 0;

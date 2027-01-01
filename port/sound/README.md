@@ -98,8 +98,8 @@ check which parts say `not run`. `build/port/sound/` holds `test.log`, `summary.
 `--only WORD...` selects parts whose names contain any of the words, with capitals as shown.
 For example, `--only music` tests the music. Selecting `host outputs`, even through `--only Windows`,
 also runs the Linux `mixer` to make wave files. `--only` skips the individual call checks in the first row.
-Check that the parts you asked for appear in the summary. A word that matches nothing gives
-`0 checks passed, 0 failed`. `--baseline` counts the game's calls without building the device.
+Check that the parts you asked for appear in the summary. A word that matches no part stops
+before building and lists the part names. `--baseline` counts the game's calls without building the device.
 
 If the test's timing thread wakes at least 30 ms late, [the test can retry](../docs/tests.md#a-check-on-a-busy-pc)
 a failed clock check. Look for `run again` beside a check that passed on a later run.

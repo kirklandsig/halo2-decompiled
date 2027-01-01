@@ -334,6 +334,9 @@ static void longest_path()
 	port_saves_start();
 	TEST_CHECK("XFindFirstSaveGame", "newer files that wait are found where the paths are as long as they can be", list() == 1 &&
 		read_back(file_in(g_one, "profile"), PROFILE) == 2 && read_back(file_in(g_one, "auxilary.bin"), PROFILE) == 2);
+	char path[64];
+	TEST_CHECK("XCreateSaveGame", "a folder beside the saves in which every path is too long stops no new save",
+		XCreateSaveGame("u:\\", g_other_name, CREATE_NEW, 0, path, sizeof(path)) == ERROR_SUCCESS);
 }
 
 /* unread() tests every STATE_ROWS-th state, beginning with the state ROW, so that three programs can share them.

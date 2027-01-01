@@ -192,7 +192,7 @@ class MapFile:
 
         def to_world(node, v, translate=True):
             """Rotate through the node's parents and the machine, translating points only."""
-            while 0 <= node < len(nodes):       # (a node's parent comes before it in the list)
+            while 0 <= node < len(nodes):       # Follow only parents earlier in the list.
                 parent, _, _, _, x, y, z, *turn = nodes[node]
                 v = [a + translate * b for a, b in zip(turned(turn, v), (x, y, z))]
                 node = parent if parent < node else -1
@@ -215,7 +215,7 @@ class MapFile:
 
 
 def turned(q, v):
-    """v turned by the quaternion q (x, y, z, w), of any length."""
+    """v turned by the quaternion q (x, y, z, w). A zero quaternion leaves v unchanged."""
     x, y, z, w = q
     n = (x * x + y * y + z * z + w * w) or 1.0
     t = [2.0 * (y * v[2] - z * v[1]) / n, 2.0 * (z * v[0] - x * v[2]) / n, 2.0 * (x * v[1] - y * v[0]) / n]

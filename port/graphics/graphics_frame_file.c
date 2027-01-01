@@ -20,8 +20,8 @@
    Each file is written under a temporary name and renamed when complete.
 
    The presenting thread writes the first or numbered frame so the file
-   is ready when the present returns. For later frames it prepares the
-   picture and notes in memory and hands them to a single writer thread.
+   is ready when the present returns. For later frames it can prepare the
+   picture and notes in memory and hand them to a single writer thread.
    While a copy is pending or the writer is busy, no new frame is taken.
 
    The software queue or Vulkan can copy the pixels for a later present
@@ -208,7 +208,7 @@ static void *port_frame_writer_run(void *unused)
 	return NULL;
 }
 
-/* Waits at shutdown for the writer to finish its current job.
+/* Waits up to five seconds for the current job at shutdown or an app pause.
    The timeout uses the monotonic clock so changes to the calendar do not move it. */
 static void port_frame_writer_finish(void)
 {
@@ -301,10 +301,10 @@ static struct
 enum { PORT_FRAME_QUEUE_OFF, PORT_FRAME_QUEUE_ON, PORT_FRAME_QUEUE_CHECK };
 
 /* Choose how the software path copies a frame for the writer.
-   With HALO2_PORT_FRAME_FILE_QUEUE unset or set to 1, the drawing
-   queue makes the copy. With 0, the presenting thread waits for all
-   queued draws and reads the target's memory directly.
-   With check, the queue makes the copy. The presenting thread then
+   With HALO2_PORT_FRAME_FILE_QUEUE unset or set to 1, try to queue
+   the copy. With 0, the presenting thread waits for all queued draws
+   and reads the target's memory directly.
+   With check, if the copy is queued, the presenting thread then
    waits for all queued draws and compares the copy with the target's
    memory before the next draw changes it. The notes count comparisons
    and differences. */
@@ -457,7 +457,6 @@ void port_frame_file(struct port_target const *target, enum port_frame_due due, 
 		return;
 	if (due == PORT_FRAME_FOR_WRITER && port_frame_file_queued(target, bytes))
 		return;
-	/* the file's pixels with every queued draw in them */
 	port_raster_wait(PORT_STEP_FRAME);
 	if (!port_frame_number)
 		clock_gettime(CLOCK_MONOTONIC, &port_frame_file_at);

@@ -15,8 +15,8 @@
                                 one file to send, report.txt (report.c).
                                 make-report.cmd, a double click, does this
 
-   Without an argument it looks at the copy HALO2_PORT_DRIVE_D names or the
-   one the program has written down (port/link/first_start.c).
+   Without an argument it tries HALO2_PORT_DRIVE_D, then a copy beside
+   this program, then the saved path (choose_copy in pc_check_game.c).
 
    Each part runs in a process of its own, "--part NAME", and writes its
    results to a pipe. port/runtime/docs/checks_and_report.md, "How the check
@@ -142,6 +142,18 @@ void prepare_handles(struct port_start_up *start, int input, int output, int err
 	start->errors = inheritable_handle(errors);
 }
 
+/* of the text that run_part writes, which another thread may look at (part_has_said) */
+static pthread_mutex_t text_lock = PTHREAD_MUTEX_INITIALIZER;
+
+int part_has_said(const char *text, const char *word)
+{
+	int said;
+	pthread_mutex_lock(&text_lock);
+	said = strstr(text, word) != NULL;
+	pthread_mutex_unlock(&text_lock);
+	return said;
+}
+
 struct part_output
 {
 	char *text;
@@ -160,9 +172,11 @@ static void drain_pipe(int pipe, struct part_output *out)
 			break;
 		if ((size_t)got > out->size - 1 - out->used)
 			got = (int)(out->size - 1 - out->used);
+		pthread_mutex_lock(&text_lock);
 		memcpy(out->text + out->used, more, (size_t)got);
 		out->used += (size_t)got;
 		out->text[out->used] = 0;
+		pthread_mutex_unlock(&text_lock);
 	}
 }
 
@@ -175,7 +189,7 @@ static int collect_output(void *process, int pipe, struct part_output *out, unsi
 	clock_gettime(CLOCK_MONOTONIC, &began);
 	while (milliseconds_since(&began) < (seconds + 10) * 1000L)
 	{
-		/* Check for exit first so the last read includes everything the child wrote. */
+		/* Check for exit first so we drain the pipe after the child's last write. */
 		int exited = GetExitCodeProcess(process, status) && *status != STILL_RUNNING;
 		drain_pipe(pipe, out);
 		if (exited)
@@ -189,15 +203,17 @@ static int collect_output(void *process, int pipe, struct part_output *out, unsi
 static void remove_carriage_returns(char *text, size_t used)
 {
 	size_t i, plain = 0;
+	pthread_mutex_lock(&text_lock);
 	for (i = 0; i < used; i++)
 		if (text[i] != '\r')
 			text[plain++] = text[i];
 	text[plain] = 0;
+	pthread_mutex_unlock(&text_lock);
 }
 
 /* Run one part and return 0 with its status, including STATUS_TOO_LONG if its own timer ends it.
    Return 1 if the parent times out or -1 if the part could not start.
-   The lock check reads text while its helper is still running. */
+   The lock check looks at text while its helper is still running (part_has_said). */
 int run_part(const char *name, char *text, size_t size, unsigned long *status, int seconds)
 {
 	port_wide program[PROGRAM_ROOM], line[1200];
@@ -206,7 +222,9 @@ int run_part(const char *name, char *text, size_t size, unsigned long *status, i
 	struct part_output out = {text, size, 0};
 	int ends[2], errors, answer = -1;
 	size_t length;
+	pthread_mutex_lock(&text_lock);
 	text[0] = 0;
+	pthread_mutex_unlock(&text_lock);
 	*status = 0;
 	length = GetModuleFileNameW(NULL, program, PROGRAM_ROOM);
 	if (!length || length >= PROGRAM_ROOM || _pipe(ends, 0x10000, PORT_O_BINARY | O_CLOEXEC) != 0)
@@ -509,7 +527,7 @@ static void say(const char *text)
 
 /* what this program knows and its parts, each a program of its own, are to know:
    where the settings file is, whose values are in the environment by now, and
-   the folder that was dropped onto this program */
+   the folder, disc image or default.xbe given on the command line */
 static void settings_for_the_parts(const char *copy)
 {
 	static char file[PATH_ROOM + 64], data[PATH_ROOM + 32];

@@ -1,15 +1,15 @@
 """Find routes over one structure's floors and map the ground around a point.
-Start with Search.way to find a route. It excludes shut doors and adds a cost near falls
-and places where the unit got stuck. Search.smooth replaces stretches of the route with
-straight walks. Grid.ground marks floors, walls and falls on a local map."""
+Start with Search.way to find a route. It keeps step destinations clear of shut doors
+and adds a cost near falls and places where the unit got stuck. Search.smooth replaces
+stretches with straight walks. Grid.ground marks floors, walls and falls on a local map."""
 import heapq
 import math
 
 import menu_fight
 from driver.geometry import local
 
-MOST = 900000           # the places one search looks at
-STEEP = 1.0             # rise per horizontal unit above which a climb of more than 0.5 costs extra
+MOST = 900000           # stop expanding when this many places are done or barred
+STEEP = 1.0             # rise per horizontal unit above which a walking climb over 0.5 costs extra
 HELD = 30.0             # what a place that held the unit costs more
 JUMP_PENALTY, STEEP_PENALTY = 3.0, 15.0
 LIFT_RADIUS_SQUARED = 50                   # squared distance in grid columns, exclusive
@@ -24,7 +24,7 @@ SIDES = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
 
 
 def within(point, boxes, margin):
-    """Whether a point lies in one of the boxes, or as near to one as the margin."""
+    """Whether a point lies in a box expanded by the margin on each side."""
     for box in boxes:
         at = local(point, box)
         if all(-margin <= at[k] <= box.extent[k] + margin for k in range(3)):
@@ -78,8 +78,8 @@ class Grid(menu_fight.Ways):
         return self.mesh.layers(z + 0.3, z + 1.2)
 
     def deep(self, place):
-        """Score the risk of a fall in eight directions. Stop at a wall. A missing floor within two columns
-        adds 1, one three or four columns away adds 0.4. The unit can stray 0.8 from its route."""
+        """Score the first gap in each of eight directions. Stop at a wall.
+        Add 1 within two columns or 0.4 three or four columns away, counting diagonals as one step."""
         got = self.falls.get(place)
         if got is None:
             z, got, mesh = self.height(place), 0, self.mesh
@@ -118,7 +118,7 @@ class Grid(menu_fight.Ways):
             if any(-1.5 <= h - z <= 1.3 for h in mesh.floors.get(column, ())):
                 return "."
             return "#" if mesh.solid.get(column, 0) & body else "o"
-        # (two columns more on each side: a fall is one where three by three columns have no floor)
+        # (two columns more on each side: a fall is one where three by three columns have neither floor nor wall)
         rows = [[letter((x + dx, y + dy)) for dx in range(-n - 2, n + 3)] for dy in range(-n - 2, n + 3)]
         three = [(a, b) for a in range(3) for b in range(3)]
         wide = set((i + a, j + b) for i in range(2 * n + 3) for j in range(2 * n + 3)
@@ -167,7 +167,7 @@ class Search:
     def way(self, start, left):
         """Return (route, goal reached, distance left). Each route step is (place, how it was reached).
         The function left comes from off_box or off_point. If the search stops short, return the route
-        to the closest place examined."""
+        to the closest place expanded, or just the start if none was expanded."""
         grid, came, cost, done = self.grid, {start: (None, None)}, {start: 0.0}, set()
         nearest, _ = left(grid.point(start))
         closest = start

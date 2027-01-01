@@ -34,7 +34,7 @@ alone.
 | `simulation_controller_set_action` | simulation_event_queue.cpp | keeps a player's action for the update; the next picture's replaces it | a button let go before the next update is **lost**, and so is the one action that `player_control_read_gamepad` gives for a single picture (the first picture of the accept button), whenever that picture has no update. Actions must add up until an update has taken them | counted |
 | `simulation_world_submit_local_actions` | simulation_world_and_updates.cpp | hands the players' actions on; a guest in a system link or online game sends them | sent twice as often | counted, a guest's part read |
 | `fade_list_rank_and_fade`, from `light_gather_visible` and `shadow_gather_casters` | render_lights_shadows_sky.cpp | the lights (3) and shadows (4) that a window draws fade in and out in 14 and 20 pictures (steps of 0.01 and 0.005 that add up) | twice as fast | counted |
-| `object_render_state_update_lighting`, `packed_color_approach`, `vector3d_approach_direction_and_length` | object_lighting_update.cpp, render_lights_shadows_sky.cpp | the light on an object: asked for again after 3 to 60 pictures, then blended by a share a picture | light follows twice as fast, and twice the work | counted |
+| `object_render_state_update_lighting`, `packed_color_approach`, `vector3d_approach_direction_and_length` | object_lighting_update.cpp, render_lights_shadows_sky.cpp | the light on an object: asked for again 4 to 61 pictures later, then blended by a share a picture | light follows twice as fast, and twice the work | counted |
 | `cloths_update`, `cloth_move_vertices`, `cloth_get_wind` | flexible_surface.cpp | **cloth**: the time it is given is not used; one step a picture, its wind too | twice as fast | `cloths_update` counted, the rest read |
 | `antenna_simulate`, from `antennas_chains_advance_all` | flexible_chain.cpp | chains and antennas take the time, but their stiffness is a share a picture | stiffer | read |
 | `level_wind_update`, `level_wind_sample_noise` | level_wind.cpp | the wind of a map's areas: a random step a picture, and gusts placed by a count of pictures | gusts twice as fast (smoke, sparks, chains) | `level_wind_update` counted |
@@ -50,7 +50,7 @@ alone.
 | Function | File | What it counts |
 |---|---|---|
 | `visibility_slots_begin_frame`, `visibility_slots_read_results`, `visibility_slots_draw`, `water_test_visibility` | render_filters_and_visibility.cpp | how much of a glare or a light is seen, answered two pictures later: fresher with 60 |
-| `render_draw_game_views` | render_frame_views.cpp | up to three pictures held back after a jump of the camera, while shapes and textures come in |
+| `render_draw_game_views` | render_frame_views.cpp | two pictures held back after a jump of the camera, while shapes and textures come in |
 | `object_cached_state_acquire`, `geometry_cache_update`, `texture_cache_advance_frame`, `font_cache_update` | object_lighting_cache.cpp, geometry_cache_blocks.cpp, xbox_texture_cache_update.cpp, font_character_loading.cpp | the age of what the caches hold (lights, shapes, textures, letters) |
 | `texture_cache_update_scale` | texture_cache_bitmaps.cpp | textures' sharpness when their cache is full, by steps of 0.01 to 0.05: reacts sooner |
 | `particle_emitter_update_particles` | particle_simulation.cpp | whether particles were drawn in the last picture |

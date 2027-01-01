@@ -68,7 +68,6 @@ static inline __attribute__((always_inline)) int pixel_differs(uint32_t pixel, c
 	return got[2] != frame[2] || got[1] != frame[1] || got[0] != frame[0];
 }
 
-/* Return true for a pixel in the black bars around the fitted picture. */
 static inline __attribute__((always_inline)) int in_black_bar(const struct port_window_picture *fit,
 	unsigned x, unsigned y)
 {
@@ -135,8 +134,8 @@ static inline __attribute__((always_inline)) int fitted_pixel_differs(const stru
 	return pixel_differs(pixel, source);
 }
 
-/* Return 1 if any channel of the pixel at this position misses the blend by more than half a rounding step, else 0. *MOST is
-   the largest miss of all pixels so far, which this one may raise. */
+/* Return 1 if any channel misses the blend by more than half a step plus 1e-6, else 0.
+   *MOST is the largest miss of all pixels so far, which this one may raise. */
 static inline __attribute__((always_inline)) int filtered_pixel_differs(const struct filter_frame *frame,
 	unsigned x, unsigned y, uint32_t pixel, double *most)
 {
@@ -377,7 +376,7 @@ static int filter_asked(void)
 	return how && strcmp(how, "sharp") == 0 ? PORT_WINDOW_SHARP : PORT_WINDOW_NEAREST;
 }
 
-/* Counts window pixels that differ from the filtered frame or its black bars, allowing half a step for rounding.
+/* Count mismatched pixels in the picture and bars. Picture channels allow half a step plus 1e-6.
    Stores the largest picture channel difference in *most. A wrong size or position counts as every pixel wrong.
    Returns -1 if the window cannot be read. */
 static long compare_filtered(unsigned width, unsigned height, unsigned pitch, double *most)

@@ -3,8 +3,8 @@
    making a window: window_library.c by SDL 2 on Linux and macOS ("the library" here),
    window_system.c by Windows's own calls, port/android/host/window.c in the
    window that Android gives the app. It fills in the calls of struct
-   port_window_backend, and turns the system's events into calls of
-   port_window_on_key and those after it. The Windows section also declares
+   port_window_backend. Desktop backends report events through
+   port_window_on_key and the calls below it. The Windows section also declares
    the message queue options and rectangle comparison shared by the Windows
    backend and its tests.
 
@@ -52,13 +52,13 @@ static inline __attribute__((always_inline)) int port_window_reserve_pixels(unsi
 struct port_window_backend
 {
 	const char *name;
-	/* loads what the backend needs, asks port_window_first_size for the window's inside
-	   size and opens the window: 1, or 0 with a reason in WHY and nothing left loaded */
+	/* loads what the backend needs and calls port_window_first_size. Desktops open
+	   the window, Android supplies it. Returns 1, or 0 with WHY and nothing left loaded */
 	int (*open)(char *why, size_t room);
 	/* a new inside size, for a frame of another size */
 	void (*resize)(unsigned width, unsigned height);
-	/* the inside's size now, in the units resize takes: the player may have changed it
-	   since the last frame */
+	/* the current inside size in the units resize takes, or 0 x 0 when unavailable.
+	   The player may have changed it since the last frame */
 	void (*size)(unsigned *width, unsigned *height);
 	/* shows a frame of 32-bit pixels (blue, green, red, a fourth byte) in the window's
 	   inside as it is now, at the place port_window_fit gives for it, the bars black: 1 with
@@ -66,13 +66,13 @@ struct port_window_backend
 	int (*show)(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 		struct port_window_picture *picture);
 	/* Passes waiting events to the calls below. The desktop backends take at most
-	   4,096 events per call so a flood of events cannot hold up a frame.
+	   4,096 events from the queue per call to limit the work in a frame.
 	   A backend with its own event thread takes no events here. */
 	void (*pump)(void);
 	/* Requests mouse capture (hidden, held in the window, its motion relative) or release.
 	   Returns 1 if the backend accepts the request. Windows can defer capture. */
 	int (*capture)(int on);
-	/* 1 when the window has the keyboard focus now (asked once, after the window opens) */
+	/* 1 for keyboard focus at opening. Android always returns 1 */
 	int (*query_focus)(void);
 	/* full screen on (the whole display the window is on, in the desktop's own mode, no frame
 	   round it), or off again (the window's size and place before it); 1 when the backend
@@ -87,9 +87,9 @@ struct port_window_backend
 	   window's thread. The library reports a missing title call in a note.
 	   Android owns the title and returns 1 without changing it. */
 	int (*title)(const char *text);
-	/* Hides the window immediately when port_window_end closes it. Returns 1 on
+	/* Requests a hide when port_window_end closes the window. Returns 1 on
 	   success. Android owns the window and returns 1 without hiding it.
-	   The program may keep running for a while. It draws no more frames,
+	   The program may keep running for a while. It accepts no new frames,
 	   but a status request can still call window_id. */
 	int (*hide)(void);
 	/* 0 when the queue appears empty or the window's own thread handles messages.
@@ -115,9 +115,9 @@ struct port_window_backend
 /* ---- the window library's backend (window_library.c) ---- */
 
 extern const struct port_window_backend port_window_library_backend;
-/* the library's video driver when the window is one nobody can see and no setting asked
-   for that; else NULL. With no display the library falls back to a driver that draws into
-   memory, and says that the window opened */
+/* the library's video driver if it is offscreen, dummy or evdev and no driver
+   setting is present. Otherwise NULL. With no display the library may draw into
+   memory or fail to start */
 const char *port_window_library_unseen(void);
 /* its 2-D renderer (HALO2_PORT_WINDOW_RENDERER): the name while it draws the frames, NULL
    while the window's surface does */
@@ -160,9 +160,8 @@ unsigned long port_window_system_asked_again(void);
    makes them from its pump, on the presenting thread, or from the window's own thread
    (port_window_on_thread) at any moment.
 
-   port_window_on_message_time gives the message's own time by the system's clock
-   (milliseconds, 32 bits of it). It comes before the message's keys and buttons. A backend
-   that knows no such time never calls it. */
+   Windows calls port_window_on_message_time before dispatching a queued message.
+   It gives the message's own time by the system's clock (milliseconds, 32 bits of it). */
 void port_window_on_message_time(unsigned milliseconds);
 void port_window_on_key(unsigned key, int down);
 void port_window_on_button(unsigned button, int down); /* 1 left, 2 middle, 3 right, 4 and 5 the side buttons */
@@ -171,7 +170,7 @@ void port_window_on_wheel(int steps);                 /* positive away from the 
 void port_window_on_focus(int gained);
 void port_window_on_resize(void); /* the inside changed size, or a part of it was uncovered */
 void port_window_on_refit(void);  /* full screen put over its display again (counted) */
-void port_window_on_event(void);  /* counts every event handled */
+void port_window_on_event(void);  /* counts one reported event */
 
 /* ---- the close (window.c, window_room.c) ---- */
 
@@ -191,9 +190,9 @@ const char *port_window_closing_words(void);
 /* 1 while the game, on any of its threads, waits for a disk that is away. The runtime has this call
    (port/runtime/host_waits.h); in a program without the runtime window_room.c's own gives 0 */
 int PORT_WINDOW_CALL port_host_disk_away(void);
-/* Carries on a close that waits. With none, checks whether enough address space is left.
-   The presenting thread calls it once per frame with no lock held if the window
-   is still open after the frame's events. */
+/* Handles a system exit or pending close first. Otherwise checks free address space
+   when enabled. The presenting thread calls it without a lock after events if still
+   open, and after a positive result from Android's direct Vulkan path. */
 void port_window_room_step(double now);
 /* 1 while the game's time runs, in a level or in the menus' own map, with its updates so far
    in *TICKS; 0 with no map, in a pause and without the game */
@@ -219,13 +218,13 @@ int port_window_level_ticks(unsigned *ticks);
    the frame to that place. */
 
 /* Computes the window's first inside size from the first frame, the picture's
-   shape and the scale (window.c). The backend calls this before it creates the window.
+   shape and the scale (window.c). Desktop backends call this before creating it.
    Give the available display size after subtracting the system's panels and the
    window's own frame. Give 0 x 0 if the size is unknown.
 
    HALO2_PORT_WINDOW_SCALE=auto chooses the largest whole scale up to 16 that fits
    the available space. Both automatic and explicit scales decrease until each
-   dimension fits within 8,192 pixels or the scale reaches 1. At scale 1 the
+   dimension fits within 8,192 window units or the scale reaches 1. At scale 1 the
    picture can still exceed a limit. Automatic scaling also uses 1 when either
    available dimension is unknown. */
 void port_window_first_size(unsigned free_width, unsigned free_height, unsigned *width, unsigned *height);
@@ -247,8 +246,8 @@ void port_window_draw(unsigned char *area, size_t area_pitch, const unsigned cha
      filter nearest always gives this. The filter linear gives it at the frame's own size,
      and sharp gives it at a whole multiple of the frame both ways.
    - PORT_WINDOW_LINEAR: each is blended from the four frame pixels round its center, weighted
-     by distance. The filter linear gives this at any other size, and sharp gives it where no
-     whole factor above 1 fits.
+     by distance. The filter linear gives this at any other size, and sharp gives it for a
+     change of size where neither axis fits a whole factor above 1.
    - PORT_WINDOW_SHARP: repeat each frame pixel factor_x times across and
      factor_y times down, then blend the result to the picture's size.
      Repeated copies of the same pixel blend to the same color. Each axis
@@ -268,7 +267,7 @@ const char *port_window_filter_name(void);
    docs/picture.md, "Waiting for the display's refresh") ---- */
 
 /* whether the setting asks for it. The window reads the setting before it calls the backend's
-   open. A backend whose drawing has no such wait says so in a note */
+   open. A desktop backend that cannot wait says so in a note */
 int port_window_refresh_wanted(void);
 /* Reports that the renderer accepts the wait (1), with the display's rate in hertz
    (0 if unknown), or that the renderer stops drawing (0). Temporary changes to
@@ -279,18 +278,17 @@ void port_window_on_refresh_wait(int waits, int hertz);
    This includes hand-overs while the window temporarily turns off the wait on Wayland. */
 void port_window_on_waited(double seconds);
 
-/* Whether an input device came or went since the last look, and 1 at the first look. FOLDER is where Linux keeps them
-   (/dev/input), which changes then; 0 where there is no such folder. */
+/* 1 if the folder's modification time differs from the last one seen (initially zero).
+   Used for /dev/input on Linux. Returns 0 on macOS or if stat fails. */
 int port_window_devices_changed(const char *folder);
 
 /* ---- what a backend tells of its time (window_counts.c) ---- */
 
-/* seconds, steady: every time here is taken with it (window.c) */
+/* steady clock in seconds for elapsed times (window.c) */
 double port_window_clock(void);
 
 /* The seconds of a part of a frame's showing (docs/scripts_and_counts.md, "The window's own
-   cost"). Together they are most of it; the picture's fit and the backend's own questions are
-   the rest */
+   cost"). Windows includes the fit in the copy. Test readback falls outside these parts. */
 #define PORT_WINDOW_PART_COPY 0     /* the frame's pixels read into the window's or the library's memory */
 #define PORT_WINDOW_PART_DRAW 1     /* the picture made from there, and the bars */
 #define PORT_WINDOW_PART_HANDOVER 2 /* the hand-over to the display */

@@ -79,6 +79,18 @@ static void test_changed_ranges(void)
 	test_check("only the first changes are reported", lines == PORT_KEPT_LINES &&
 		strstr(text, "a byte at 00000001") && !strstr(text, "a byte at 00000000"));
 	free(text);
+
+	changes = open_memstream(&text, &size);
+	port_kept_changed = ~0ul;
+	for (unsigned i = 1; i <= 2; i++)
+	{
+		port_kept_add(memory + i, 1, "after the limit");
+		memory[i]++;
+	}
+	port_calls_check_done();
+	fclose(changes);
+	test_check("two changes at the counter limit give no more lines", size == 0);
+	free(text);
 }
 
 /* Check the initial vertex capacity, how it grows and whether it stays usable after a rejected request.
@@ -97,6 +109,13 @@ static void test_levels(void)
 {
 	struct D3DPixelContainer cube = {0};
 	struct port_level level;
+	struct D3DPixelContainer row = {0};
+	for (DWORD width = 1; width <= 2; width++)
+	{
+		DWORD pitch = port_linear_layout(0x12, width, 1, &row.Format, &row.Size);
+		test_check("a single linear row keeps its pitch even for a zero size word",
+			port_container_level(&row, 0, 0, &level) && level.pitch == pitch && port_container_bytes(&row) == pitch);
+	}
 	cube.Format = PORT_FORMAT_CUBEMAP | (D3DFMT_A8R8G8B8 << 8) | (3u << 20) | (3u << 24);
 	test_check("six 8 by 8 faces with one level each", port_container_bytes(&cube) == 6 * 256 &&
 		port_container_level(&cube, 5, 0, &level) && level.offset == 5 * 256 &&
@@ -179,7 +198,8 @@ static void test_census_report(void)
 	remove(path);
 }
 
-/* A missing product, an unwritable slot or a short list must leave the draw to the four-pixel path. */
+/* Check that the code generators reject missing products and invalid slots.
+   Check that port_mix_make discards a partial eight-pixel list when the buffer is short. */
 static void test_program(void)
 {
 	static struct port_pixel_plan plan;

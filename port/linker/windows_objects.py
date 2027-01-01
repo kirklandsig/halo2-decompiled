@@ -84,7 +84,7 @@ def coff_sections(data, header):
 
 def pe_reader(path, code_only=False):
     """Return a reader for bytes at an address relative to the image base, or None for an unreadable program.
-    The reader returns b"" outside the file-backed sections. With code_only it searches only code sections."""
+    The reader returns b"" outside file-backed sections. code_only accepts code or executable sections."""
     try:
         data = Path(path).read_bytes()
         pe, = PE_HEADER_POINTER.unpack_from(data, PE_HEADER_OFFSET)
@@ -112,7 +112,7 @@ def pe_reader(path, code_only=False):
 
 def windows_map_symbols(map_file):
     """Yield (address, name, owner, is data) for each symbol row of lld-link's map, in the map's order.
-    owner is the object or library that defines the name. is data is False for a symbol in a code section.
+    owner is the last field, usually an object or library. is data is False for a symbol in a code section.
     Yield nothing if the map cannot be read."""
     try:
         text = Path(map_file).read_text(errors="replace")
@@ -128,15 +128,14 @@ def windows_map_symbols(map_file):
             continue
         section = location.group(1)
         # Section rows have a length ending in H instead of a symbol name.
-        heading = len(parts) == 4 and parts[1].endswith("H")
-        if heading and parts[3] == "CODE":
+        if len(parts) == 4 and parts[3] == "CODE" and parts[1].endswith("H"):
             code.add(section)
         if re.fullmatch(r"[0-9a-f]{8,16}", parts[2]):
-            yield int(parts[2], 16), parts[1], parts[-1], not heading and section not in code
+            yield int(parts[2], 16), parts[1], parts[-1], section not in code
 
 
 def index_windows_symbols(symbols):
-    """Sort map symbols by address and keep the first object or library that defines each name."""
+    """Sort map symbols by address and keep the first owner listed for each name."""
     rows, owner = [], {}
     for address, name, obj, _ in symbols:
         rows.append((address, name))
@@ -146,7 +145,7 @@ def index_windows_symbols(symbols):
 
 
 def windows_map(map_file):
-    """lld-link's map: [(address, name)] sorted, and {name: the object or library that defines it}."""
+    """lld-link's map: [(address, name)] sorted, and {name: first owner listed}."""
     return index_windows_symbols(windows_map_symbols(map_file))
 
 

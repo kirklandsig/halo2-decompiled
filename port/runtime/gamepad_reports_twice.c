@@ -18,8 +18,8 @@
      the same delay each time, and its sticks follow the pad's sticks.
      A press starts a comparison. Further presses during that comparison
      add to the press count without starting another comparison. It ends
-     with the pad's first report after PORT_REPORT_AFTER_MS. If none has
-     come PORT_REPORT_QUIET_MS after that, it ends in the sender's turn
+     with the first state compared at least PORT_REPORT_AFTER_MS later.
+     After another PORT_REPORT_QUIET_MS the sender can finish it too
      (port_report_judge_press).
      Twelve matches in a row with the same library pad and similar delays,
      including four with a stick pushed the same way, identify a copy.
@@ -45,7 +45,7 @@
 #define PORT_REPORT_SPREAD_MS 60     /* how far a copy's distances may differ */
 #define PORT_REPORT_SHARED_LEAST 12  /* so many shared presses in a row, */
 #define PORT_REPORT_PUSHED_LEAST 4   /* and so many of them with a stick pushed: the same pad */
-#define PORT_REPORT_PUSHED 12000     /* a stick reading past this is a push. It is more than PORT_WINPAD_ALIKE (gamepad_windows.c), by which the two may differ */
+#define PORT_REPORT_PUSHED 12000     /* a stick reading past this is a push. Matching axes differ by less than PORT_WINPAD_ALIKE (gamepad_windows.c) */
 
 /* the buttons as bits: the eight digital ones, then A, B, X, Y, black, white
    (no trigger, which a copy may have elsewhere) */
@@ -97,7 +97,7 @@ static void port_report_count_shared(struct port_report_pad *pad)
    time and similar sticks, until one is found. The first call after
    PORT_REPORT_AFTER_MS decides. A match counts toward the run of shared
    presses. Without a match the run ends, and the pad is marked as apart if a
-   library pad is playing. */
+   library pad was playing at the last update. */
 int port_report_compare(struct port_report_pad *pad, const struct port_report_state *state)
 {
 	const long long now = port_monotonic_ms();

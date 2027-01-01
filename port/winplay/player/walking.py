@@ -2,7 +2,7 @@
 
 Start with begin_way() to see how the unit joins a way from the file and end_way() to see how it leaves.
 An "onward" line links one volume to the next. The planner can also supply a way.
-If the unit gets stuck or pushed off a way, detour_step() asks the planner for a way back.
+If the unit gets stuck or pushed off a way, detour_step() can ask the planner for a way back.
 way_walk.py steers the unit along the chosen way."""
 
 import math
@@ -24,7 +24,7 @@ DETOUR_ON, DETOUR_CLEAR, DETOURS = (3.0, 8.0, 16.0, 30.0), 0.6, 8
 # These numbers tell from the unit's own positions that the floor under it is moving (note_ride, riding).
 # Three positions give two intervals. In both, the unit must move up or down in the same direction
 # by at least RIDE_UP and at least twice the horizontal distance. RIDE_MAX_GAP is in seconds.
-# Ignore height near the moving floor for up to RIDE_FOR seconds and within RIDE_NEAR horizontally.
+# For up to RIDE_FOR seconds within RIDE_NEAR horizontally, ordinary waypoints need no height check.
 RIDE_EVERY = 0.5                # minimum seconds between recorded positions
 RIDE_UP, RIDE_MAX_GAP, RIDE_FOR, RIDE_NEAR = 0.2, 4.0, 45.0, 8.0
 
@@ -33,22 +33,22 @@ RIDE_UP, RIDE_MAX_GAP, RIDE_FOR, RIDE_NEAR = 0.2, 4.0, 45.0, 8.0
 #   volume                      the volume it leads to, None for a way to an enemy, a weapon or a thing
 #   places, hows, runs          world positions, how the unit reaches each one, and whether it runs that leg
 #                               A file uses "walk", "crouched" or "leap" and omits hows when every leg is a walk.
-#                               A planner can also specify "jump". A run marked "dash" keeps the stick held over.
+#                               A planner can also specify "jump". A run marked "dash" can keep the stick held over.
 #   leap run                    {a leap's index: the distance to run before jumping}
 #   at                          the index of the place gone to now
 #   note                        its note in the report
 #   planned, file from          True for a planner's way; where the file's own places begin again in it (plans.py)
 #   rests, presses              the indices of the places it rests at; {index: the switch pressed there} (switches.py)
-#   fails, backs, stuck         the pushes in a row that gained nothing, the steps back a place, the pushes that hardly moved
+#   fails, backs, stuck         pushes in a row with too little gain, attempts to step back, pushes that hardly moved
 #   tries, tried at             the pushes at one place, and that place's index
 #   under, falls                the checks in a row that found the unit far below its leg; the times it joined the way
-#                               again further back after a fall
+#                               again farther back when above or below its leg
 #   doors                       {a shut door's index: the second it was first found ahead} (doors.py)
 #   press note                  the note of the switch worked last (switches.py)
-#   aims, leapt, leaps          the pushes at a run-up; the index of the jump just made; {index: the retries of it}
+#   aims, leapt, leaps          the pushes at a run-up; the index of the jump leg tried; {index: the retries of it}
 #   lit, landed                 (second, height, waits) of a unit that may be in the air yet beside a leap's landing; the index
 #                               of a leap that is over before its place: the rest of that leg is walked
-#   chain                       (first, last): the places that the last push went over
+#   chain                       (first, last): the places that the last push aimed to cover
 #   run begun, run rest, rest best    whether the run has begun, when the shield wait began, and the highest combined
 #                                    health and shield reading during the wait
 #   resting, gives way          the number of the rest it is at; True while trying to start the one retreat before a
@@ -133,14 +133,14 @@ class Walking(WayWalk):
 
     def way_on_from(self, vol):
         """The way file's "onward" line of volume VOL: (the volume it leads to or None, the seconds of the stand before it is
-        walked; 0: at once, from inside the box)."""
+        walked; 0: at once, even if entry was missed)."""
         return self.rules("onwards").get(vol, (None, 0.0))
 
     def walk_onward(self, second, r):
         """The way on is begun during the stand after a passed wait, once for each stand."""
         stand = self.open_stand()
         script, at = self.passed[-1] if self.passed else (None, None)
-        if stand is None or not self.passed or self.current_way is not None or stand.get("onward") or \
+        if stand is None or not self.passed or self.current_way is not None or stand.get("onward") is not None or \
                 script != stand["script"] or self.chained is not None:
             return
         vol, seconds = self.way_on_from(at)
@@ -227,7 +227,7 @@ class Walking(WayWalk):
         return self.go_through(to, count, vol, second, r)
 
     def follow_through(self, view, pad, now, second, r):
-        """Follow a way begun inside a volume and try the next immediate onward way when this one finishes.
+        """Follow an immediate onward way and try the next immediate onward way when this one finishes.
         Return True if retreating, following the way or joining the next one takes this turn.
         Return False when the chain ends or the unit cannot continue it."""
         k = self.current_way
@@ -447,7 +447,6 @@ class Walking(WayWalk):
     def take_detour(self, d, answer, second, r):
         """Follow the planner's ANSWER and then the remainder of the file's way."""
         way, to = answer["way"], d["to"]
-        # Run the detour if it rejoins a run.
         self.current_way = self.planned_way(way, second, d["volume"], run=d["runs"][to],
                                             **{"back on the file's way after": len(way)})
         self.append_file_way(d, to + 1)

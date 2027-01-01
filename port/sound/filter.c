@@ -1,6 +1,6 @@
 /* Applies the driver's low-pass and peaking filters to each channel.
-   sound_filter_apply runs one or two biquads, filters that keep the last
-   two input and output samples. The radio has its own peaking filter (sound_peak_set). */
+   sound_filter_apply runs up to two biquads, filters that keep the last
+   two input and output samples. The radio uses sound_peak_set for both equalizers. */
 #include "state.h"
 #include "lanes.h"
 #include <math.h>
@@ -39,7 +39,6 @@ static void design_section(struct sound_biquad *s, const DWORD *pair, double shi
     enum { minimum_log_step = -8 };
     int log_word = signed_word(pair[0]);
     double step = exp2(fmax(minimum_log_step, fmin(0, fmin(0, log_word) / 4096.0 + shift)));
-    /* The loop reaches critical damping at 2 - step. */
     double damping = q ? q : fmin(2 - step, fmax(pow(10, -22.5 / 20), (pair[1] & 0xffff) / 32768.0));
     /* Keep BAND unchanged when the step changes. The difference between
        the last two LOW values is BAND times the old step, sqrt(b0).
@@ -143,7 +142,6 @@ void sound_biquad_settle(struct sound_biquad *s)
     sound_settle(&s->y2);
 }
 
-/* Runs the samples through every stage of the filter. */
 static void run(struct sound_filter *f, struct sound_pair *samples, unsigned frames)
 {
     for (unsigned stage = 0; stage < f->stages; ++stage) {

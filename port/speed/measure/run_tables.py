@@ -25,7 +25,7 @@ WINDOW_HEAD = ["Run seconds", "Frames", "Frames a second", "Draw calls a frame",
 
 def screens(presses, end):
     """The run's windows between the gamepad script's presses: [(label, start, end)]. A window ends at a press and is
-    named by the press's comment, the screen it is meant for; the one after the last press runs to the end."""
+    named from its note or, failing that, the action. The one after the last press runs to the end."""
     out, previous = [], 0.0
     presses = [p for p in presses if p.get("run second") is not None and
                re.search(r"(^|\s)(down|press|tap)(\s|$)", p.get("what", ""))]
@@ -111,7 +111,7 @@ class MainTable:
               share(n, len(samples))) for (group, function, stage), n in functions.most_common(top)]) + [""]
 
     def host_counts(self, a, b):
-        """Show the busiest threads by total CPU time for the whole run, then group their activity from A to B seconds.
+        """Show the busiest threads by total CPU time for the whole run, then group all threads measured in [A, B].
         The waiting column shows the mean share of that time in which a thread at work waited for a processor."""
         threads, main = self.run.threads, self.run.main_thread
         if not threads:
@@ -172,10 +172,8 @@ class MainTable:
         lines += text if slices else []
         samples = run.samples
         if span:
-            # File order breaks ties. Compare in milliseconds as in run.between. Converting each
-            # sample to seconds as source_lines does can round a boundary differently.
-            start, end = span[0] * 1000, span[1] * 1000
-            samples = [s for s in samples if start <= s[0] < end]
+            # Keep file order for ties and compare in seconds as run.between does.
+            samples = [s for s in samples if span[0] <= s[0] / 1000 < span[1]]
             lines += ["The tables below are of %g to %g s of the run alone (%d samples). The host's count for each thread, "
                       "the drawing's checks and the draws by shape are of the whole run." % (span + (len(samples),)), ""]
 

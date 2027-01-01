@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """port/play/run.py: plays the native port, by a gamepad script or with the driver, and reports how far it came.
 
-It builds the port with port/link.py, runs it on the user's own copy of the game's data with one of port/play's gamepad
-scripts, keeps the frames asked for while the run goes, and writes a report under build/play/NAME/: the frames and
-seconds reached, the gamepad's steps, the files the game opened, and where the run stopped.
+It builds and runs the port with port/link.py, using the player's data and a gamepad script if supplied.
+It keeps the frames asked for and writes a report under build/play/NAME/ by default. The report gives frames
+and seconds reached, gamepad messages, files opened if traced, and where the run stopped.
 
 Start at main. Plan turns the options into a script, a command and settings.
 With --dry-run, main shows the plan. With --report-only, it calls write_report on the previous run.
@@ -97,8 +97,8 @@ class Plan:
         return os.path.join(self.run_dir, name)
 
     def with_film_taps(self, text):
-        """Return the script TEXT with the taps that end the opening films (script_copy.with_film), and record whether this
-        added any. A script that waits for the title screen needs none and stays as it is."""
+        """Return the script TEXT with taps to skip the opening film (script_copy.with_film), and record whether
+        this added any. Without a title step timed in seconds the script stays as it is."""
         changed = script_copy.with_film(text)
         self.film_taps_added = changed != text
         return changed
@@ -133,7 +133,7 @@ class Plan:
             args.env = args.env + ["HALO2_PORT_CAMPAIGN_PLAYERS=%d" % players]
         way = script_copy.MENU_SCRIPTS.get(os.path.splitext(os.path.basename(self.script))[0])
         if way and args.menus == "screens" and not any(o.startswith("menus=") for o in options):
-            text, _ = menu_cut(text)  # The driver ends the film itself.
+            text, _ = menu_cut(text)  # The driver asks to skip the film when it can.
             way += "-kept" if way == "shared" and args.saves_from else ""   # (two players who are there already)
             options.append("menus=" + way + (":" + args.difficulty if args.difficulty else ""))
         elif add_film_taps:
@@ -180,7 +180,7 @@ class Plan:
 
 
 def show(plan, env):
-    """--dry-run: the command, the environment and the settings."""
+    """--dry-run: the command, selected environment variables and the settings."""
     asked = [e.partition("=")[0] for e in plan.args.env]
     hidden = {"HALO2_PORT_DRIVE_D": "(the data folder)", XBE_SETTING: XBE_SHOWN}
     print("command: %s" % " ".join(plan.command()))
@@ -247,7 +247,7 @@ def ready_folder(plan, settings):
 
 def play(plan, env):
     """Run link.py, remove the scratch root and return (exit status, kept frames, launch time).
-    The status is None on interruption."""
+    The status is None if the harness catches an interrupt or termination request."""
     args, launched = plan.args, time.time()
     keeper = FrameKeeper(os.path.join(plan.link_run, "frame.bmp"), plan.file("frames"), args.frames, args.every,
                          args.at, args.png)
@@ -281,7 +281,7 @@ def keep_files(plan, launched):
 
 
 def no_run(plan, status):
-    """link.py made no run, by an option it refused or a link that failed: its last lines are the report."""
+    """If there is no fresh run.txt, report the status and up to twelve lines from the end of link.out."""
     with open(plan.file("link.out"), errors="replace") as f:
         last = f.read().rstrip().split("\n")[-12:]
     text = "port/play run: %s\n\nlink.py ended with status %s and made no run; its last lines:\n%s\n" % (
@@ -350,7 +350,7 @@ def write_report(plan, settings, steps, frames, launched=0.0):
     summary = outcome.summarize(folder, MapLetters(os.path.join(args.out, "map-letters.tsv")), steps)
     failed = outcome.bind_failure([plan.run_dir, plan.tag_dir] if launched else [folder], launched)
 
-    # By default, measure frame time and graphics work starting ten seconds after the last timed gamepad step.
+    # By default, start profiling ten seconds after the last timed gamepad entry, or at ten seconds if none.
     since = args.profile_from if args.profile_from is not None else 10.0 + max(
         (p["run second"] for p in summary["gamepad"] if p.get("run second") is not None), default=0.0)
     notes = [(f["second"], os.path.join(ROOT, f["file"]) + ".txt") for f in frames]

@@ -71,6 +71,8 @@ static void wait_until_opened(int pad)
 	DWORD start = GetTickCount();
 	while (!g_report_pads[pad].opened && GetTickCount() - start < TEST_STANDS_STILL)
 		Sleep(10);
+	if (!g_report_pads[pad].opened)
+		TEST_CHECK("CreateFileW", "the search opens the pad before the timeout", false);
 }
 
 /* waits until the backend has read that many of a pad's reports, for ten minutes at most */
@@ -78,13 +80,17 @@ static void report_reads_reach(int pad, long count)
 {
 	for (DWORD start = GetTickCount(); g_report_pads[pad].reads < count && GetTickCount() - start < 10 * TEST_STANDS_STILL;)
 		Sleep(10);
+	if (g_report_pads[pad].reads < count)
+		TEST_CHECK("ReadFile", "the reader reaches the requested report count", false);
 }
 
-/* waits until a pad has a report for its motors that it does not take yet */
+/* waits for a pending motor report or for the timeout */
 static void report_is_kept(int pad)
 {
 	for (DWORD start = GetTickCount(); !g_report_pads[pad].on_its_way && GetTickCount() - start < TEST_STANDS_STILL;)
 		Sleep(1);
+	if (!g_report_pads[pad].on_its_way)
+		TEST_CHECK("WriteFile", "the motor report is pending before the timeout", false);
 }
 
 /* Waits until a pad's two motors run at the given speeds, 0 to 255 each,
@@ -324,7 +330,7 @@ static int run_playstation(const char *, void *library)
 	TEST_CHECK("XInputGetState", "at rest nothing is down and the sticks are in the middle",
 		read_state(pad) && buttons_are(0, -1, 0) && sticks_are(128, -129, 128, -129));
 	check_report_buttons(pad);
-	g_report_pads[0].shorter = 40; /* as a pad without a cable */
+	g_report_pads[0].shorter = 40; /* leave 24 bytes of the wired report */
 	set_report(0, 0, 255, 128, 128, 7, 200, 3, 2);
 	reports_pass(0);
 	TEST_CHECK("XInputGetState", "a report shorter than the longest the pad has is read too", read_state(pad) &&
@@ -663,7 +669,7 @@ static void check_sound_reports(HANDLE pad)
 	set_report(2, 128, 128, 128, 128, 0, 0, 8, 1);
 	reports_pass(2);
 	report_reads_reach(2, before + 510);
-	/* The counter covers stick, trigger and direction lookups. Button queries use a separate page. */
+	/* Count both pages, buttons as well as sticks, triggers and directions. */
 	TEST_CHECK("ReadFile", "over 500 sound reports without asking the library for buttons",
 		one.reads >= before + 510 && !one.sound_lookups);
 	TEST_CHECK("XInputGetState", "a report that has sound alone changes nothing", read_state(pad) && buttons_are(0, 0, 0xff));
@@ -717,8 +723,8 @@ static void check_wireless_returns()
 /* Checks a wireless pad that falls silent while its motors run. It leaves its
    port, is sent nothing meanwhile and comes back with its motors stopped.
    Also checks that a pending rumble is taken back when the pad leaves.
-   The maker's own form comes many times a second, so once it stops, the pad
-   is out of reach. */
+   The maker's own form comes many times a second, so the backend
+   treats the pad as out of reach after a timeout. */
 static void check_wireless_falls_silent()
 {
 	fake_report_pad &one = g_report_pads[0];
@@ -819,7 +825,7 @@ static int run_playstation_adapter(const char *, void *library)
 	return test_done();
 }
 
-/* While the first pad keeps a report, the wired one's motors stop at once, a
+/* While the first pad keeps a report, the wired one's motors stop, a
    third pad is found, and the first one is sent the newest speeds later. */
 static void check_busy_pad_holds_up_nobody(HANDLE wireless, HANDLE wired)
 {
@@ -895,8 +901,8 @@ static void check_end_with_a_busy_pad(HANDLE wired)
 
 /* "playstation-busy" checks that a pending motor write leaves other pads
    free to play. It also checks cancellation, recovery and unplugging a busy pad.
-   One pad is a PlayStation 5 one without a cable, the other a PlayStation 4 one
-   on a cable. */
+   It starts with a wireless PlayStation 5 pad and a wired PlayStation 4 pad.
+   A third pad joins while the first is busy. */
 static int run_playstation_busy(const char *, void *library)
 {
 	if (!report_pads_there(library))

@@ -2,6 +2,8 @@
 
     python3 port/sound/sound_checks_test.py
 """
+import contextlib
+import io
 import math
 from pathlib import Path
 import struct
@@ -11,12 +13,13 @@ import unittest
 from unittest.mock import patch
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))  # port/probe.py and port/test_settings.py
+import test as sound_test
 from test_bench import Recording, c_source_names, linux_link_command
 from test_build import LINK, RESET_COUNTER, inventory
 from test_clock import device_offsets, device_problems, sound_problems, split_devices, threads_match
 from test_levels import first_audible_frame
 from test_lost_hosts import (
-    BEFORE_SECOND_WRITE_FRAMES, RUN_FRAMES, UNANSWERED, Steps, auto_waits_runs, found_line, host_away, left_behind,
+    BEFORE_SECOND_WRITE_FRAMES, RUN_FRAMES, UNANSWERED, Steps, auto_waits_runs, failing_host_runs, found_line, host_away, left_behind,
     lost_device, lost_device_runs, lost_line, write_held_up)
 from test_numbers import count_returns, decay_time
 from test_outputs import check_silent_outputs, messages_unless, mixer_through, replay_problems, start_follow_tests
@@ -34,6 +37,22 @@ def alsa_steps(stdout, numbers=(), stderr=()):
 
 
 class SoundChecks(unittest.TestCase):
+    def test_only_with_a_word_that_fits_no_part(self):
+        """--only refuses such a word before anything is built, and lists the names of the parts."""
+        for words, unknown in (["ecco"], "ecco"), (["echo", "ecco"], "ecco"), (["echo", "music"], None):
+            with self.subTest(words=words), patch.object(sys, "argv", ["test.py", "--only", *words]), \
+                    patch.object(sound_test, "measure", return_value=([], True)) as measure, \
+                    patch.object(sound_test.test_settings, "own"), patch.object(sound_test.Path, "mkdir"), \
+                    patch.object(sound_test.Path, "open"), patch.object(sound_test.Path, "write_text"), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
+                try:
+                    status = sound_test.main()
+                except SystemExit as end:
+                    status = end.code
+                self.assertEqual((bool(status), measure.called), (bool(unknown), not unknown))
+                for name in (unknown, "the rooms' echo", "thread priorities") if unknown else ():
+                    self.assertIn(name, errors.getvalue())
+
     def test_reset_counter_can_come_from_any_caller(self):
         header = "struct IDirectSoundStream {\n};\nstruct XWmaFileMediaObject {\n};"
         with patch("test_build.symbols", side_effect=[set(), {RESET_COUNTER}, set(), set()]), \
@@ -53,9 +72,38 @@ class SoundChecks(unittest.TestCase):
         self.assertEqual(first.passed, ["open", "write"])
         self.assertEqual(first.failed, ["close: late", "drain: stalled"])
         self.assertEqual(first.again, ["output: run again after a hold-up of 50 ms: write: stalled"])
-        first.take(Checks("output"), .05)
+        retry = Checks("output")
+        first.take(retry, .05)
+        self.assertEqual(first.failed, ["close: late", "drain: stalled"])
+        retry("write")
+        retry.not_run = "no device"
+        first.take(retry, .05)
+        self.assertEqual(first.failed, ["close: late", "drain: stalled"])
+        retry.not_run = None
+        first.take(retry, .05)
         self.assertEqual(first.failed, [])
         self.assertEqual(len(first.again), 3)
+
+    def test_single_frame_has_no_gap(self):
+        """Accept one frame and still catch a gap between two frames."""
+        steps = alsa_steps([], [0])
+        steps.plays_to(1, whole=True)
+        self.assertEqual(steps.problems, [])
+        gap = alsa_steps([], [0, 2])
+        gap.plays_to(3, whole=True)
+        self.assertTrue(gap.problems)
+
+    def test_silent_decay(self):
+        """A silent recording has no measurable decay time."""
+        self.assertEqual(decay_time([0] * 7200, 0), 0)
+
+    def test_wall_clock_label(self):
+        """The wall offset applies from before open to after the last write."""
+        args, _, judge = next(c for c in failing_host_runs("alsa") if "wall:20" in c[0])
+        self.assertLess(args.index("wall:20"), args.index("open"))
+        run = SimpleNamespace(stdout=["OPEN 1 1 0 2", "WROTE 1 0 1 1"], stderr=[], counts=lambda kind: (0, 0),
+                              numbers=lambda: [0], spells=lambda kind: [])
+        self.assertIn("20 s ahead", judge(run, "alsa")[0])
 
     def test_link_order(self):
         command = linux_link_command("test", ["driver.o", "device.o"], ["sound_now", "free"])
@@ -174,8 +222,8 @@ class SoundChecks(unittest.TestCase):
 
     def test_off_reports_an_open_output_once(self):
         check = Checks("outputs")
-        off = SimpleNamespace(stderr=[], value=lambda key: ["1"])
-        nowhere = SimpleNamespace(stderr=[
+        off = SimpleNamespace(stderr=[], value=lambda key: ["1"], data=b"")
+        nowhere = SimpleNamespace(value=lambda key: ["0"], data=b"", stderr=[
             "sound: no output named nowhere, using silence. HALO2_PORT_SOUND_OUTPUT takes auto, pulse or alsa"])
         runs = SimpleNamespace(check=check, run=lambda output, *args: off if output == "off" else nowhere)
         check_silent_outputs(runs)
@@ -209,8 +257,12 @@ class SoundChecks(unittest.TestCase):
 
     def test_device_loss_uses_the_same_playback_schedule(self):
         cases = auto_waits_runs()
-        for kind in ("alsa", "pulse", "windows"):
-            cases.extend(lost_device_runs(kind))
+        self.assertCountEqual([comes for *_, comes in cases], ["pulse", "alsa"])
+        for kind, count in (("alsa", 3), ("pulse", 2), ("windows", 6)):
+            runs = lost_device_runs(kind)
+            self.assertEqual(len(runs), count, kind)
+            self.assertEqual(len({tuple(sorted(settings.items())) for _, settings, _ in runs}), count, kind)
+            cases.extend(runs)
         for arguments, *_ in cases:
             self.assertEqual(tuple(arguments), ("passes", 7 * 48000, "20"))
 

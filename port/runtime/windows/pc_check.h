@@ -76,11 +76,11 @@ int __cdecl _futime64(int file, struct port_file_times *times);
 /* no line of the text: the number of an item of by-hand.txt, the list of
    what a person looks at, that has nothing to show on this PC */
 #define NEEDLESS 'B'
-/* no line of its own: this start of the part found a place of the game's
-   memory taken, and the program started again: how many times, and by
-   what */
+/* no line of its own. A memory check succeeded after one or more
+   restarts. Give the restart count and what occupied a fixed address
+   for the game or graphics. */
 #define AGAIN 'A'
-/* words with the names of the player's folders in them: at the end of the
+/* words that may name the player's folders, shown at the end of the
    window unless --report is used, and never in the text file */
 #define ALOUD 'W'
 
@@ -102,6 +102,8 @@ void pause_ms(long milliseconds);
    the part's own timer ends it. Returns 1 if the parent still has no exit
    status after seconds plus 10 more seconds, or -1 if it cannot start the part. */
 int run_part(const char *name, char *text, size_t size, unsigned long *status, int seconds);
+/* Whether the output that run_part is collecting in TEXT on another thread has WORD in it by now (pc_check.c). */
+int part_has_said(const char *text, const char *word);
 
 /* Fills START for a new process (CreateProcessW) with three files of this one as its standard input, output and errors,
    and lets it inherit them (pc_check.c). -1 stands for a file that the process does not get. */
@@ -130,7 +132,7 @@ int on_the_net(unsigned long marks);
 
 /* saves_folder's answer in words */
 const char *saves_words(int kind);
-/* the copy of the game's files beside this program, and the one written down beside the saves: 1, or 0 when there is none */
+/* whether a folder beside the program qualifies as a copy, and whether a saved path could be read */
 int copy_beside(char *folder, size_t size);
 int remembered_copy(char *folder, size_t size);
 

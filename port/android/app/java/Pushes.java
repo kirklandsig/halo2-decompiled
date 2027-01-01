@@ -14,7 +14,7 @@ final class Pushes {
 
     // Take how far each part of a controller is from its rest now, always in the same order.
     // 0 is at rest and 1 is the end of an axis. A diagonal can give more than 1.
-    // Return true if one of them has been pushed since the last call.
+    // Return true for a new push since the last update of this controller.
     boolean update(int controller, double... distances) {
         int before = pushed.getOrDefault(controller, 0), now = 0;
         for (int part = 0; part < distances.length; part++)
@@ -24,6 +24,5 @@ final class Pushes {
         return (now & ~before) != 0;
     }
 
-    // Forget a controller that is gone.
     void remove(int controller) { pushed.remove(controller); }
 }

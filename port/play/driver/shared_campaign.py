@@ -86,8 +86,8 @@ class SharedCampaign:
             car["handle"] not in wingman.refused and waited < VEHICLE_WAIT
 
     def seats_for_players(self, reads):
-        """Count seats that players may use in the leader's vehicle, including occupied seats.
-        A mounted gun has its own seat. Return None if the seat list is unreadable."""
+        """Count seats in the leader's vehicle, including occupied seats but skipping boarding seats
+        and those flagged to exclude players. Return None unless the list is readable and has 1 to 64 seats."""
         n, at = (reads.get(w) for w in watches.RIDE_ROOM[1:])
         raw = self.memory(at & 0xffffffff, watches.SEAT_SIZE * n) if isinstance(n, int) and isinstance(at, int) and \
                 0 < n <= 64 else None

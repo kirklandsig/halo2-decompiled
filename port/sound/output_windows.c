@@ -15,9 +15,9 @@
 #include "../runtime/host_settings.h"
 #include "../runtime/monotonic.h"
 
-/* Ten blocks of ten milliseconds go round, so at most 100 ms of blocks
-   wait for the system to give them back. A block the system has not given
-   back after two seconds of looking means the device has stopped. A look
+/* Ten blocks of up to ten milliseconds go round, so at most 100 ms of
+   blocks wait for the system to give them back. A block still pending
+   after two seconds of looking counts as a stalled device. A look
    counts for at most wave_look_ms however long it lasted, so a PC that
    slept, or a program that was held, does not use the patience up. */
 enum { wave_blocks = 10, wave_patience_ms = 2000, wave_look_ms = 50 };
@@ -124,8 +124,8 @@ static int device_lost(void)
     return 0;
 }
 
-/* Count an underrun and try to pause for a refill if no earlier block is still playing.
-   Skip the block just written, or pass wave_blocks before a write to check them all. */
+/* Unless paused, count an underrun and try to pause for a refill if no
+   earlier block is playing. Skip the last write or pass wave_blocks to check all. */
 static void check_for_underrun(unsigned skip)
 {
     if (!paused && !count_pending(skip)) {

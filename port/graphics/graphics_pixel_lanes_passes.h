@@ -11,10 +11,11 @@
    "Even" in these names means that the texture coordinates step evenly.
    They change by the same amount from each pixel to the next.
 
-   At one texel per pixel, the texture column is the screen column plus
-   a fixed offset. The same holds for rows. The whole part of each offset
-   selects the texels and the fraction gives the filter weight. The four
-   stages of a menu blur can share the texels they read in common.
+   On the grid at one texel per pixel, the texture column is the screen
+   column plus a fixed offset. The same holds for rows. The floor of each
+   offset selects the first texel. For linear filtering the fraction
+   gives its neighbor's weight. The four stages of a menu blur can
+   share the texels they read in common.
 
    The result must match the ordinary path bit for bit. With q equal to 1,
    a power-of-two scale and the bounds in even_on_grid, the calculations
@@ -67,7 +68,7 @@ static inline int PORT_W(even_place)(float c, float scale, float f, float half, 
 	return 1;
 }
 
-/* Find the texture coordinate in texels at screen column or row 0.
+/* Find the coordinate in texels at screen column or row 0, less HALF.
    STEP is the number of texels per pixel. It must be a power of two
    from 1/8 through 8. Return 1 with the coordinate in START, or 0
    if the step is unsupported or the calculation may round. */
@@ -220,7 +221,7 @@ static int PORT_W(even_moved)(struct port_pixel_plan const *plan, struct port_pi
 	return 1;
 }
 
-/* whether some stage steps other than a texel a pixel or starts off the grid */
+/* whether a flat stage's step, scale or start calls for cached rows */
 static int PORT_W(even_scaled)(struct port_pixel_plan const *plan, struct port_pixel_state const *state,
 	struct port_even_triangle const *of)
 {
@@ -242,8 +243,8 @@ static int PORT_W(even_scaled)(struct port_pixel_plan const *plan, struct port_p
 /* Return 1 if the pass can read STAGE, by shared texels or by cached rows.
    It must be a flat texture without signed channels. Its q must be 1 all
    over the triangle. Its u may change only across and its v only down.
-   Every pixel must read level 0 under the magnifying filter, unless the
-   texels are the same at any level (any_level). */
+   Every pixel must read level 0 under the magnifying filter, unless
+   level 0 alone is read with matching filters and no spread (any_level). */
 static int PORT_W(even_serves)(struct port_plan_texture const *t, struct port_pixel_state const *state,
 	struct port_lod_planes const *planes, struct port_even_triangle const *of, DWORD stage)
 {
@@ -407,8 +408,8 @@ int PORT_W(even_begin)(struct port_pixel_plan const *plan, unsigned band, struct
 }
 
 /* Sample stage 2 for eight pixels at the coordinates given by the two
-   dot products of modes 17 and 9, as in PORT_W(dots). The earlier
-   stages must have their vectors in their registers.
+   dot products of modes 17 and 9, as in PORT_W(dots). Both products
+   use the texel in stage 0's register, mapped here to a vector.
    Return 1 with the texels in stage 2's register. Return 0 without
    updating the counts if the flat reader cannot handle the coordinates. */
 static inline __attribute__((always_inline)) int PORT_W(even_move)(struct port_pixel_state *state,
@@ -441,9 +442,9 @@ PORT_W_INLINE void PORT_W(beside_words)(int const *words, int const at[PORT_WIDE
 
 /* Filter eight columns along the texture row in cache slot WHICH.
    UNIT selects the group of eight. Store the results in that slot.
-   Mark the group PORT_EVEN_DARK if its texels leave the pixels as they
-   are, else PORT_EVEN_LIT. The group can use one run of eight
-   texels, adjacent pairs or separate loads for each texel. */
+   Mark the group PORT_EVEN_DARK if both columns in every lane pass
+   the stage's zero test, else PORT_EVEN_LIT. The group can use one
+   run of eight texels, adjacent pairs or separate loads for each texel. */
 static __attribute__((noinline)) void PORT_W(even_fill)(struct port_even_stage *stage, int which, long unit)
 {
 	int const *words = (int const *)(void const *)(stage->down.bits + (size_t)stage->source_rows[which] * stage->down.pitch);
@@ -670,8 +671,8 @@ PORT_W_INLINE void PORT_W(even_read_channels)(struct port_wide_even const *e, lo
 	PORT_W(even_read_texels)(e, column, s, small, 0);
 }
 
-/* Fill the four-pixel combiners' registers with the channels the eight-pixel
-   program supplies itself. */
+/* Supply gray copies and constant alpha in the eight-pixel registers
+   before PORT_W(combine) splits them into groups of four. */
 static inline __attribute__((always_inline)) void PORT_W(even_complete_registers)(struct port_wide_even const *e,
 	struct port_pixel_plan const *plan, wide_vec (*s)[4])
 {

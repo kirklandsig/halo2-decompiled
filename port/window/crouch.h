@@ -1,5 +1,5 @@
-/* Ease the movement stick for the first read of a crouch from keys or touch.
-   Only the copy for this read changes. The next read gets the full push. */
+/* Ease movement by key in play or by touch for a new crouch.
+   Only a read spends the press. Publishing the state does not. */
 #ifndef PORT_WINDOW_CROUCH_H
 #define PORT_WINDOW_CROUCH_H
 

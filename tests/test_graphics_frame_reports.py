@@ -81,8 +81,9 @@ def test_totals_omit_missing_counts_but_keep_zero_and_errors(reports, monkeypatc
 def test_frame_line_and_saved_picture(reports):
     run = reports.Run("frame_test", "headless-one-thread")
     pixels = b"\x01\x02\x03\x04"
-    output = ("frame 4 1 1 00000000\nframe 4 1 1 %08x\nframe 4 1 1 abcd\n"
-              "frame 4 1 1 00000000 extra\n" % reports.checksum(pixels))
+    # Fixed FNV-1a sums keep the frame lines independent of the reader.
+    output = ("frame 4 1 1 00000000\nframe 4 1 1 5734a87d\nframe 4 1 1 abcd\n"
+              "frame 4 1 1 00000000 extra\n")
     run.look(dict(output=output, status=0, done=True, checks={"frame": [("PASS", "clear")]}))
     assert not run.holds(4)
     run.picture = (1, 2, pixels)
@@ -149,7 +150,7 @@ def test_writer_reports_what_matched_when_notes_lag(reports):
     test = reports.FrameTest("frame_test.cpp", report, False)
     run = reports.Run(test.stem, reports.EVERY_CHECK_MODE)
     pixels = b"\x10\x20\x30\x40"
-    output = "frame 1 1 1 00000000\nframe 2 1 1 %08x\nthread stacks 1\n" % reports.checksum(pixels)
+    output = "frame 1 1 1 00000000\nframe 2 1 1 cab8f715\nthread stacks 1\n"
     # The queue counts swizzled copies, frames, copies compared, copies that differed,
     # frames compared and frames that differed, in that order.
     run.notes_file.write_text("frame\t2\nsize\t1 x 1\nframe files written\t2\n"

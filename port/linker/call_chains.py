@@ -168,11 +168,11 @@ class ImageCode:
         Use only the stack words available in a player's report. They can include return addresses
         from calls that already ended, so choose the chain with the highest total score.
 
-        A link is sure when a direct call targets the function immediately inside it.
+        A direct call is sure if it targets the inner function or both addresses count as OUTSIDE.
         A different target counts as a broken link even if that function jumps to the inner one.
         A call to a linker stub counts as a call outside the program, into a library.
         A call through a register or memory has an unknown target. It scores lower when a direct
-        call to the inner function is available. Two successive copies of the same indirect
+        call to a known inner function is available. Two successive copies of the same indirect
         return address count as a broken link."""
         calls = []
         for word, call, caller in self.recognized_calls(words):

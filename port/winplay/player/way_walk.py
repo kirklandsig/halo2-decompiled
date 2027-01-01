@@ -4,7 +4,8 @@ follow_way() checks progress, handles missed places and obstacles, and decides w
 One push can cover several legs. K is the current way, stored in self.current_way.
 The field list in walking.py describes its positions, progress counters and report.
 The zero-based index "at" selects the next place. Without "hows", every leg is a walk.
-Each entry in "runs" selects a walk (False), a run (True) or a dash ("dash")."""
+Each entry in "runs" calls for a walk (False), a run (True) or a dash ("dash").
+An unarmed unit on its way to a volume can run even on a walking leg."""
 
 import collections
 import math
@@ -17,7 +18,7 @@ from winplay.player.pushes import reads_for, toward
 from winplay.player.steering import RATE_WALKS
 from winplay.player.way_files import way_name
 
-WAY_OVER = 1.0                  # a unit up to this much over a place stands on a thing that lies there, and is at the place
+WAY_OVER = 1.0                  # height allowed above a waypoint in case the unit stands on an object
 WAY_ON = 0.45                   # how near a leg (flat) the unit counts as past its first place
 WAY_ON_FRACTION = 0.15          # the unit must be past this fraction of the leg to count as past its start
 WAY_FLUNG = 8.0                 # the shove check requires both ends of the leg to be farther away than this
@@ -26,9 +27,9 @@ WAY_REACH = 6.0                 # a way is joined from no farther than this. A u
 STUCK_UNDER = 3                 # the checks in a row that must find the unit dropped off before the way ends
 WAY_FAILS, WAY_TRIES = 3, 8     # consecutive failed pushes or total tries at one place before recovery
 WAY_BACKS = 3                   # the steps back a place before a way of the file is left; a planned leg allows none
-WAY_FALLS = 4                   # the times a unit that fell off the way joins it again further back
-WAY_AHEAD = 2.0                 # If the nearest later waypoint is farther than this after a fall,
-                                # the unit can return to an earlier one within the WAY_FALLS limit if it is closer.
+WAY_FALLS = 4                   # the times a unit above or below its leg can rejoin further back
+WAY_AHEAD = 2.0                 # Above or below the leg, the unit can go back if the nearest later place is
+                                # farther than this and an earlier one is closer, up to WAY_FALLS times.
 LANDED = 0.6                    # check for landing within this fraction of the leg's length from its end
 # While the height changes by at least this much per check, wait again. The last two values are seconds and retries.
 WAY_LEAP_CHANGE, WAY_LEAP_WAIT, WAY_LEAP_WAITS = 0.15, 0.4, 5
@@ -39,13 +40,13 @@ CROUCH, CROUCH_REACH = 8, 8     # the crouch button's hold in a crouched jump, t
 RUN_UP_UNDER, RUN_UP_OVER, RUN_UP_PUSHES, RUN_UP_SHARE = 0.15, 0.1, 8, 0.4
 EDGE_READS = 6                  # near edges, cap the first walking leg of a push on a planned way,
                                 # including any file route it rejoins
-RUN_READS, RUN_LEVEL = 20, 0.35     # a push over several places: so long at most, between places no further apart in height
+RUN_READS, RUN_LEVEL = 20, 0.35     # usual read limit for combined legs and height limit between places
 DASH_PARTIAL_MIN = 3            # reads left in a dash to start a leg that will not fit in full
 RUN_REST = 30.0                 # maximum seconds to wait for a full shield before a run
 REST_FALL = 0.05                # a larger drop from the best combined health and shield reading signals a hit and ends the wait
 CALM_FAR, CALM_OLD, CALM_WHOLE = 14.0, 3.0, 1.0     # no eligible enemy this near, vital signs this recent,
                                                     # and at least this much health and shield combined
-HELD_AHEAD = 0.4                # what held the unit is taken to stand this far before it
+HELD_AHEAD = 0.4                # what held the unit is taken to stand up to this far ahead
 THINGS_TOLD = 4                 # the things on a leg that a row names
 
 # One push at a way's next place: the reads the stick is over, how far over, whether the unit jumps, and crouched, and after a
@@ -298,7 +299,7 @@ class WayWalk:
 
     def off_height(self, k, u, moved_on, second, r):
         """Look for a nearby place at the unit's height when it misses the height of its leg.
-        Prefer the nearest later waypoint by horizontal distance. After a fall, the unit can go back
+        Prefer the nearest later waypoint by horizontal distance. Above or below the leg, the unit can go back
         up to WAY_FALLS times. Go back if no later waypoint qualifies, or if the nearest later one is
         beyond WAY_AHEAD and an earlier one is closer horizontally. Rank earlier waypoints by horizontal
         distance plus twice the height difference, breaking ties in favor of the later index."""
@@ -506,7 +507,7 @@ class WayWalk:
         goal, far = k["places"][at], left > WAY_FAR
         reads, share, leap = reads_for(left, rate, LEVEL_SEARCH_READS, 2), 1.0, 0
         if k.get("planned") and self.by_edges():
-            reads = min(reads, EDGE_READS)      # (such a way goes by edges as near as the unit is wide)
+            reads = min(reads, EDGE_READS)
         if how in WAY_HOPS:
             k["leapt"] = at
         elif self.run_up_to(k, at) and not far:

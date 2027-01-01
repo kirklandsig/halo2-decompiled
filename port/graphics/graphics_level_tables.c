@@ -199,7 +199,7 @@ enum
 };
 
 /* Builds a representative bitmap header using the rules in texture_cache_level_build_texture.
-   Returns 0 if unavailable, 1 on success or 2 if the caller must also consider a single level.
+   Returns 0 if unavailable, 1 on success or 2 for a bitmap with one or two extra levels.
    The game can drop the largest levels to save memory. */
 int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size)
 {
@@ -225,8 +225,8 @@ int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size)
 		port_level_header_linear((DWORD)device_format, sides_are_powers, header, size);
 		return 1;
 	}
-	/* the levels after the first: as many as the bitmap says, no more than
-	   its sides have (the blocks' formats stop at a block) */
+	/* Extra levels need power-of-two dimensions. Count the longer side
+	   in blocks for compressed formats and include depth in the limit. */
 	most = 0;
 	if (sides_are_powers && port_level_is_power_of_two(depth))
 	{

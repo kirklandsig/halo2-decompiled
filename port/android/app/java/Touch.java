@@ -16,7 +16,7 @@ final class Touch {
     // Below the arrows its center can come as close as 23 units from the left, at least 7.5 below the center of Down.
     // Check both positions in TouchTest.stick() if you move or resize a button on the left.
     private static final float BESIDE_BUTTONS = 22 + 9, BELOW_ARROWS = 23, BELOW_DOWN = 7.5f;
-    // A tap is held for about two of the game's frames, so that the game sees it.
+    // An ordinary tap is held for at least this long unless canceled, about two game frames.
     private static final int SHORTEST_PRESS_MS = 66;
 
     // Only these actions are offered for a double tap. Their names travel between the two processes.
@@ -35,8 +35,9 @@ final class Touch {
         boolean fingerPress;    // A finger on a trigger may be aiming without pressing it.
         boolean latched;        // A tap holds the button until the next tap, even after the finger lifts.
         long until;             // A button counts as pressed up to this time in milliseconds, even without a finger.
+        boolean paired;         // Fire lights Grenade without taking its finger or changing its hold.
 
-        boolean lit() { return fingerPress || latched; }
+        boolean lit() { return fingerPress || latched || paired; }
     }
 
     // Each half watches its own free fingers. Count even a second finger that cannot take the stick
@@ -133,7 +134,7 @@ final class Touch {
 
     // One axis of the right stick, and what a flick still has to turn there after the finger is gone.
     private static final class LookAxis {
-        // The longest time that the view keeps turning after a flick, in seconds for each step of 1.0 above the usual
+        // How much of a turn a flick can leave, in seconds at full deflection for each step of 1.0 above the usual
         // camera speed.
         private static final float FLICK_SECONDS = .2f;
         private float rest;     // in seconds of the full stick
@@ -244,7 +245,7 @@ final class Touch {
         return false;
     }
 
-    // Give a new finger the control under it. If another finger holds that control, the new one does nothing.
+    // Give a new finger the control under it. A second finger cannot take it over but can affect a double tap.
     // The center of the movement stick goes to where its finger comes down.
     void down(int id, float x, float y, long now) {
         int index = hit(x, y);
@@ -327,8 +328,8 @@ final class Touch {
                 }
                 if (p == places[MOVE])
                     placeStickAtRest();
-                // A finger that leaves Look has flicked, even beside one that only fires. One that leaves a trigger has
-                // not while another finger may still turn the view.
+                // Lifting from Look counts as a flick even beside a finger that only fires. Lifting from a trigger
+                // counts only if no other finger can aim. A canceled lift never counts.
                 if (looks(p))
                     flicked = !canceled && (p == places[LOOK] || !looking());
             }
@@ -400,9 +401,17 @@ final class Touch {
                 p.latched = false;
                 area.redraw.run();
             }
-            pad.key(i, p.lit() || now < p.until);
+            pad.key(i, p.fingerPress || p.latched || now < p.until);
         }
-        return pad.snapshot();
+        // Keep Grenade independent. The game copies Fire only after checking the weapons in that frame.
+        int[] words = pad.snapshot();
+        words[Pad.TOUCH] = layout.fireBoth ? 2 : 1;
+        boolean paired = layout.fireBoth && places[FIRE].lit() && area.twoWeapons.getAsBoolean();
+        if (places[GRENADE].paired != paired) {
+            places[GRENADE].paired = paired;
+            area.redraw.run();
+        }
+        return words;
     }
 
     void cancel() {
@@ -411,6 +420,7 @@ final class Touch {
         for (Place p : places) {
             p.owner = -1;
             p.fingerPress = false;
+            p.paired = false;
             p.latched = false;
             p.until = 0;
         }

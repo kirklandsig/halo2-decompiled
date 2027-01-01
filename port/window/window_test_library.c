@@ -277,6 +277,11 @@ static int said(const char *words)
 	return count;
 }
 
+static int no_promise_to_continue(void)
+{
+	return !said("the run goes on without one");
+}
+
 /* Capture the child's standard error for said() and ask it to open a window. */
 static void prepare_child(void)
 {

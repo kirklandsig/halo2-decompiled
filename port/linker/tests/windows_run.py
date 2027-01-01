@@ -26,8 +26,8 @@ from .case import failed, fresh, options_with, refusals_missed, rel, small_link,
 
 
 # windrives: the stand-in for the Wine command: "wine IMAGE", with the run's settings in its environment. It says how many
-# files the drives held, adds a line to a file on each drive HALO2_PORT_TEST_DRIVES names, writes the frame file and its
-# counts, and ends as a program that ran does
+# files the drives held, adds a line to a file on each drive HALO2_PORT_TEST_DRIVES names, writes a dummy frame and
+# its .txt file, and announces the call to main
 WINDRIVES_WINE = """#!%s -I
 import os, sys
 root = os.environ["HALO2_PORT_ROOT"]
@@ -225,7 +225,7 @@ def winsample_map(base, code=None):
 
 # winsample's threads' places on request: a made-up Windows image whose one code section holds the file's first 0x200 bytes,
 # with five functions that call one another by displacement, each call's return address 8 bytes into its function: main calls
-# a game function, that one another, that one a port function (built with optimization: no frame pointer of its own), which
+# a game function, that one another, that one a port function (shown without a frame pointer), which
 # calls a second port function, where the main thread is; and a sixth that calls main (a stale return address's call)
 WINREQUEST_CODE = [(0x40, "_port_test_wait", "port__test.obj"), (0x50, "_port_test_present", "port__test.obj"),
                    (0x60, "?port_test_frame@@YAXXZ", "unknown_test.obj"),
@@ -339,7 +339,7 @@ def check_windows_tables(link, out):
     if data != [("data", "data", ["a", "b"], ["second", "first"])]:
         faults.append("missing data: %s" % data)
     windows.link = small_link(folder, tables={"a": [("data", "D", 20), ("call", "T", 0)]})
-    # Without a symbol table entry, the linker uses the Microsoft name and declaration.
+    # Without a Linux definition, the linker checks the Microsoft name and whether the readable name contains "(".
     for mangled, plain in (("?value@@3HA", "int value"), ("?f@@YAXXZ", "void f()"), ("?unknown", "unknown")):
         windows.rows.append((link.Missing("platform", plain, mangled, [], "", "", ""), ["first"]))
     got = link.missing_kinds(windows, "first")
@@ -612,8 +612,8 @@ def check_windows_requests_unanswered(link, out):
 
 
 def check_windows_requests_late(link, out):
-    """Answers that come late: the start-up does answer, so the requests go on after the third with a longer wait each time, up to
-    the longest, and one answered in time is read."""
+    """Answers that come late: the start-up does answer, so the requests go on after the third with a longer wait
+    after each unanswered request, up to the longest. An answer in time is read."""
     folder = fresh(out / "windows-requests-late")
     errors = request_log(folder)
 

@@ -72,7 +72,7 @@ class FollowPad:
         return self.began is not None
 
     def second(self, now=None):
-        """The script's own second."""
+        """Seconds since the harness saw the script header, or None before then."""
         return None if self.began is None else (time.time() if now is None else now) - self.began
 
     def read_script_header(self, now, run_second):
@@ -116,7 +116,7 @@ class FollowPad:
     def play(self, now, steps):
         """Append STEPS and return their line numbers in the script copy.
         Each step is (line, action, words, note[, time]). Ignore the supplied line numbers and NOW.
-        Use the supplied time or "+0". The runtime starts timing the batch when it reads it."""
+        Use the supplied time or "+0". A leading relative time counts from when the runtime reads the batch."""
         lines = []
         for _, action, words, note, *given in steps:
             when, = given or (None,)
@@ -131,8 +131,7 @@ class FollowPad:
         """Append the next round of the second script. Add SHIFT to absolute times given in seconds.
         A leading relative time counts from when the runtime reads the batch.
         Wait for the runtime's note for the last action line before adding another round.
-        If "press" follows the time directly, wait for its release. With an explicit pad number,
-        the first note on that line suffices."""
+        For a final press, wait for its release even when the line specifies a pad number."""
         self.rounds, self.shift = self.rounds + 1, shift
         lines = round_lines(self.then_raws, shift, self.rounds, self.then["rounds"])
         first = self.append(lines)

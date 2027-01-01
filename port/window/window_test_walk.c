@@ -5,8 +5,10 @@
    mouse, and another program to go to.
 
    Start at main. Each turn, step chooses a player action, run_frames presents
-   eleven frames, and rules checks the result. The first part of the file
-   supplies the simulated PC and the gamepad that the game reads.
+   eleven frames, and rules checks the result. A drag also runs eleven frames
+   and checks the rules before moving. While Wine settles, rules skips the
+   checks. The first part supplies the simulated PC and the gamepad that
+   the game reads.
    The walk links without the game's menu code, so the window always
    uses the play map, just as in the standalone graphics tests.
 
@@ -18,8 +20,9 @@
 
        made_up_walk SEED STEPS [wine] [v]
 
-   A seed always gives the same steps. The first rule broken is printed with the
-   steps before it (v: every step as it is made). HALO2_PORT_WINDOW_THREAD says
+   The seed fixes the sequence of random numbers. The steps also depend on
+   the window's state. The first rule broken is printed with up to 16 steps,
+   including that step (v prints each step). HALO2_PORT_WINDOW_THREAD says
    who takes the window's messages, as in the game.
 
    With wine the test simulates Wine on a desktop that takes its time to make
@@ -890,8 +893,8 @@ static int broken(const char *rule)
 
 /* Return 1 if the gamepad matches the input the game should see.
    Losing focus or starting a move or resize clears the expected input,
-   even for keys still down. The stick goes to 32767. The walk key
-   pushes it only part of the way. */
+   even for keys still down. With W down, a positive push below 32000
+   counts as walking. */
 static int input_rules(void)
 {
 	return check_walk_pad(want, want_shot, want[SLOW] ?
@@ -899,9 +902,9 @@ static int input_rules(void)
 }
 
 /* Return 1 if the pointer keeps its rules, or report the first broken one and return 0.
-   With the focus the pointer is hidden and held in the window's inside (not looked at while the
-   left button is down, which may be on the title bar). Without it, and while the window is held
-   by its title bar, the pointer has the whole desktop. */
+   Check for a hidden pointer held inside a focused window when it has an inside,
+   is not minimized or being dragged or resized, and the left button is up.
+   Without focus or during a drag or resize the pointer has the whole desktop. */
 static int pointer_rules(void)
 {
 	const rect_t all = desktop();
@@ -1004,7 +1007,7 @@ static void drag(void)
 	int x = pick(3000) - 100;
 	const int y = pick(600), width = pc.at.right - pc.at.left, height = pc.at.bottom - pc.at.top;
 	if (!displays[1].there && x > 1100)
-		x = 1100; /* the pointer comes no further on the first display */
+		x = 1100; /* leave 180 pixels of display from the left edge of the window */
 	did("dragged by its title bar to %d, %d", x, y);
 	pc.left = 1;
 	if (!pc.focus)
@@ -1128,7 +1131,7 @@ static void press_fullscreen_key(void)
 	tell(PORT_SYSTEM_KEY_UP, F11, key_message_parameter(F11_SCAN, 0));
 }
 
-/* Maximize or restore the window when its title bar is available. */
+/* Maximize or restore when the title bar is available and Wine has settled. */
 static void click_maximize_button(void)
 {
 	did("the maximize button");

@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """port/menus/pictures.py: compare the pictures two runs kept of each screen.
 
-run.py saves pictures before button presses in the folder
---pictures names. Each file is PATH-LINE-SCREEN.bmp. Matching names in the
-Linux and Windows runs identify the same script step and screen. The same
-row should have the focus, and the text, list rows and buttons should line up.
+With --ready and --pictures, run.py checks for a picture before a press
+and saves the newest one afterward if available. Each file is named
+PATH-LINE-SCREEN.bmp. Matching names in the Linux and Windows runs
+identify the same script step and screen. The same row should have the
+focus, and the text, list rows and buttons should line up.
 
-    python3 port/menus/pictures.py LINUX WINDOWS              # a table, one line per pair
+    python3 port/menus/pictures.py LINUX WINDOWS              # one line per compared pair
     python3 port/menus/pictures.py LINUX WINDOWS --sheets DIR # and the pairs side by side, to look at
 
 Start at main. pairs_by_screen picks up to three matching pairs per screen
 by default. It takes one from each script path before taking a second
-from any path. The table and the sheets use the same pairs.
+from any path. The table skips pairs with no top screen.
 
 compare scores the writing alone because the backdrop moves. It looks for
 bright strokes at least three rows high against darker pixels on either side.

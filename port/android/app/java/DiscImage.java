@@ -31,7 +31,7 @@ final class DiscImage implements GameFiles.Tree, Closeable {
     private final SortedMap<String, Place> places = new TreeMap<>();
 
     // Reads the list of files. The document belongs to this object and is closed with it, also when it is unusable.
-    // The descriptor is the one of the channel, and the name is what the player calls the file.
+    // The descriptor belongs to the channel. The name is for messages and can be a fallback (ImageChoice).
     DiscImage(Closeable document, FileChannel channel, int descriptor, String name) throws IOException {
         this.document = document;
         this.channel = channel;

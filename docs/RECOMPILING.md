@@ -679,8 +679,8 @@ Roughly in order of how much of the game each item brings into the image:
    game build.
 4. **Functions with no known caller.** None are left. The five referenced
    from initialized data are in the image since #1909, and `0x2c55c4` came in
-   with @Roasted-Codes' F2 work (#1966). Every function still left out is
-   held out by a read-only table or by other functions left out.
+   with @Roasted-Codes' F2 work (#1966). Of the five still left out, a
+   read-only table holds out three and two are inlined into every caller.
 5. **Globals without an address.** Run `python tools/address_fields.py --found`
    after a full check. It prints candidate rows for `config/globals.csv` where
    the references in matching functions agree. Check each address against retail.

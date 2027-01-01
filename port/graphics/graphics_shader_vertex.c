@@ -1,5 +1,5 @@
 /* port/graphics/graphics_shader_vertex.c builds the vertex shader shared by all exact shapes.
-   It reads a corner and its triangle's record from the corners' buffer (graphics_shader.h).
+   With all outputs it reads a corner and its triangle's record from the corners' buffer (graphics_shader.h).
    Row 0 gives the position. Normally rows 1 to 23 supply fragment inputs 0 to 22,
    one vector of four floats each (see PORT_CORNER_VECTORS in graphics_shader_internal.h).
    If the device cannot pass all the vectors, the shader passes the record's first
@@ -79,8 +79,8 @@ static uint32_t port_vertex_outputs(struct port_spirv *s, uint32_t outputs[PORT_
 }
 
 /* Declare the VertexIndex input and return its variable ID.
-   The value loaded from it includes the draw's first vertex, so it indexes
-   the corners' buffer directly. */
+   The value loaded from it includes the draw's first vertex. The exact shader
+   uses it to find the triangle and the corner within it. */
 uint32_t port_vertex_index(struct port_spirv *s)
 {
 	uint32_t const p_in_int = port_new_id(s);

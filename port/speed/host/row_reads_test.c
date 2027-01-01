@@ -6,21 +6,21 @@
    Start at main for the two runs and their comparison. test_draw builds
    either a rectangular pass or a set of random triangles.
 
-   - A pass whose stages step a texel a pixel reads each texture straight from
-     its row (port_wide8_even_begin).
-   - A pass that steps another power of two, from an eighth of a texel to
-     eight, filters each row of a texture between neighboring columns once and
-     keeps the result for the rows of pixels that need it (PORT_W(even_fill)).
-   - So does a pass that steps anything else, or begins off the grid of 1/256
+   - An eligible pass that steps a texel a pixel on the grid can read
+     straight from each row (port_wide8_even_begin).
+   - At another power of two, from an eighth of a texel to eight, a pass
+     can cache two rows per stage, filtered across the columns in groups
+     of eight (PORT_W(even_fill)).
+   - So can a pass that steps anything else, or begins off the grid of 1/256
      of a texel: its places are the longer way's, a column and a row at a time
      (PORT_W(even_give)).
    - A pass that moves a picture's place by a texel of another (modes 17 and 9)
-     reads its other pictures by rows (PORT_W(even_moved)).
+     can read its other pictures by rows (PORT_W(even_moved)).
    - On the plain wide path, a stage with a swizzled or compressed texture
      can be a constant if all its levels are cached and have the same color
      throughout (port_plan_alike_of).
-   - A coordinate past 2^23 texels is read with the others of its span, not by
-     itself (port_wide8_flat_level).
+   - A finite coordinate past 2^23 texels can still be read with the others
+     of its span (port_wide8_flat_level).
 
    Random draws of two kinds, each made twice on the same memory: first the way
    that takes four pixels at most, whose reads are each pixel's own, then the
@@ -31,7 +31,7 @@
    power of two further, begun anywhere on a grid of 1/256 or off it, or any
    other step. The other kind is a few triangles weighed through 1/w or not,
    whose coordinates may lie millions of texels away or be NaN; some reach a
-   few columns into the picture from far outside. One draw
+   few columns into the picture from far outside. One new draw
    in four has a depth test, over a buffer that can hide blocks of it, and may
    write the depth. Half of the new passes other than glow have a moved read.
    Stage 1 takes a dot product alone. Stage 2 reads a texture even if the pass
@@ -81,7 +81,7 @@ static void test_fill(unsigned which, unsigned way)
 			test_bytes[which][i] ^= 0x10;
 }
 
-/* Returns the WAY in which test_fill fills texture WHICH. The first half of the textures get random bytes. The rest cycle
+/* The usual fill for texture WHICH. The first half of the textures get random bytes. The rest cycle
    through the three repeating patterns. */
 static inline __attribute__((always_inline)) unsigned test_fill_pattern(unsigned which)
 {
@@ -180,8 +180,8 @@ static void test_random_depth(void)
 	test_near_and_far(&test_pixel);
 }
 
-/* stage STAGE of the draw: any texture, address modes and filters, and where a
-   pass would read */
+/* stage STAGE of the draw: a texture, address modes and filters, and where
+   a pass would read. Here straight passes use only clamp and wrap. */
 static void test_random_stage(struct test_pass *pass, unsigned stage)
 {
 	enum { clamp_and_wrap = 6 };
@@ -361,7 +361,7 @@ static inline __attribute__((always_inline)) int test_repeat_draw(unsigned d)
 	return 1;
 }
 
-/* Set the initial colors and alternating blocks of near and far depth for both runs. */
+/* Set the initial colors and blocks of depth 900 or 1200 for both runs. */
 static inline __attribute__((always_inline)) void test_prepare_buffers(unsigned d)
 {
 	unsigned k;

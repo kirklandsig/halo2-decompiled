@@ -15,9 +15,9 @@
    offsets, widths and sizes from the matched functions named beside them
    (in our own build, which is byte-identical to retail for those
    functions), the constants from the values they compare against or
-   pass. Fields the game never touches are padding named for their
-   offsets. Several structures are byte-packed because the game's own
-   copies of them are an odd number of bytes long. */
+   pass. Padding named for its offset can also stand for data the
+   game reads through another type. Several structures are byte-packed
+   because the game's own copies are an odd number of bytes long. */
 #ifndef PORT_XONLINE_H
 #define PORT_XONLINE_H
 
@@ -297,8 +297,8 @@ typedef struct port_xonline_msg *XONLINE_MSG_HANDLE;
 
 /* a message's summary: 0x40 bytes (online_messages_enumerate 0x8e750
    reserves 0x1f40 for 125). The game reads it through its own
-   s_online_message_service_summary (include/network/online/online_message_entries.h), which is the layout a
-   native implementation fills. */
+   s_online_message_service_summary (include/network/online/online_message_entries.h).
+   Both builds fail enumeration and clear the count if supplied. */
 typedef struct port_xonline_msg_summary
 {
 	BYTE port_unused00[0x40];
@@ -481,7 +481,7 @@ typedef struct port_xonline_arb_id
 
 /* ---- feedback ---------------------------------------------------------- */
 
-/* the kinds of feedback (online_feedback_send 0x8d3d0's table) */
+/* feedback (online_feedback_send 0x8d3d0 also uses 12, 11 and 10) */
 typedef enum port_xonline_feedback_type
 {
 	XONLINE_FEEDBACK_NEG_NICKNAME = 0,
@@ -505,10 +505,9 @@ typedef struct port_xonline_feedback_params
    game always passes as NULL. The storage transfers take two zeros in
    front of the task's address, and nothing in the game says which of
    them is the event.
-   Arguments the game always passes as 0 are declared DWORD. Those it
-   always passes as NULL are declared const void *. A parameter named zero
-   or null is one of these. A number after the name is its place among the
-   arguments, counted from 0.
+   Parameters named zero are DWORDs passed as 0. Those named null
+   are const void * passed as NULL. A number after the name is its
+   place among the arguments, counted from 0.
 
    Calling convention: at every call site in the game's compiled code the
    arguments are pushed and the caller never takes them off the stack
@@ -530,8 +529,9 @@ typedef struct port_xonline_feedback_params
    online_task_get_logon_status (0x6cd50).
    The first XOnlineTaskContinue after one second ends the task.
    Both calls then return XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE
-   (status 4). online_logon_task_update (0x6c2a0) marks the task
-   as failed and the profile's sign_in_failed (0x24ba33) runs, as
+   (status 4 if the transport is up). online_logon_task_update
+   (0x6c2a0) marks the task as failed and the profile's
+   sign_in_failed (0x24ba33) runs, as
    when a console cannot reach the service. Status 1 (connected)
    is never given, so nobody is signed in and the rest stays as it is
    offline. Every other call answers as below.
@@ -539,9 +539,9 @@ typedef struct port_xonline_feedback_params
    With the transport up and no accounts, the game makes these calls, each
    answered offline (port/online/online_service_test.cpp checks them
    through the game's own code, and online_service_offline.cpp names each answer's
-   readers): its frames make none (online_tasks_update 0x6b4a0 updates the
-   online tasks only with a sign-in task); sign-in calls XOnlineLogon once
-   per attempt and gets no task; the screens call XOnlineGetUsers,
+   readers). online_tasks_update 0x6b4a0 skips the tasks without a sign-in
+   task. If allocated a slot, sign-in calls XOnlineLogon once per attempt
+   and gets no task. The screens call XOnlineGetUsers,
    XOnlineGetLogonUsers, XOnlineFriendsGetAcceptedGameInvite,
    XOnlineFriendsGetTitleName and XOnlineTitleIdIsSameTitle; storage calls
    XOnlineStorageCreateServerPath. The downloader launch also calls
@@ -565,15 +565,15 @@ typedef struct port_xonline_feedback_params
      XOnlineMutelistRemove, XOnlineNotificationSetState,
      XOnlineGetNotificationEx (FALSE if reached), XOnlineGetNatType (0),
      XOnlineArbitrationCreateRoundID (online_round_create_id 0x73ae0), and the
-     result calls of presence, clans, statistics, storage and matchmaking,
-     which take a task that started. See XOnlineMessageCreate below for
-     when the game calls XOnlineMessageDestroy.
-     XOnlineFriendsJoinGame needs a friend from the signed-in friends list
-     (online_friend_join_game 0x2395dc), and its result is not read.
+     result calls of presence, clans, statistics and matchmaking.
+     Storage results need a task but no fresh sign-in check.
+     See XOnlineMessageCreate below for when the game calls XOnlineMessageDestroy.
+     online_friend_join_game 0x2395dc calls XOnlineFriendsJoinGame to
+     report a direct join in another title and ignores its result.
    - Reached offline, without sign-in:
      XOnlineGetUsers (online_get_users 0x6c800, from the gamertag select
-     screens): S_OK with a count of 0, or a failure, which the game also
-     takes as 0. Its callers' arrays hold 16 users; never write more.
+     screens and automatic sign-in) gives S_OK with a count of 0. The game
+     also takes failure as 0. Its callers' arrays hold 16 users. Never write more.
      XOnlineGetLogonUsers: NULL (online_get_logon_users 0x6ced0 then
      leaves the four users cleared).
      XOnlineFriendsGetAcceptedGameInvite: a failure (no invitation).
@@ -589,9 +589,9 @@ typedef struct port_xonline_feedback_params
      The selected-player menu also checks zero when neither list has the player.
      XOnlineTitleIdIsSamePublisher also returns FALSE, but its only caller,
      online_friend_get_presence_status 0x8d230, requires a connection.
-     XOnlineTitleUpdate: a failure, and nothing else happens. On the console
-     it restarts into the updater and comes back only after an error;
-     dialog_callback_update_title 0x236926 then goes to the main menu. */
+     XOnlineTitleUpdate fails. On the console it restarts into the updater
+     and comes back only after an error. On return, dialog_callback_update_title
+     0x236926 leaves the sessions and requests the main menu. */
 #ifdef __cplusplus
 extern "C" {
 #endif

@@ -21,7 +21,7 @@ int port_raster_queue_on(void);
 struct port_raster_queued *port_raster_place(void);
 void port_raster_place_filled(void);
 
-/* Set the target rectangle and reset the draw fields when reusing a queue slot.
+/* Set the kind and target rectangle. Clear the mask, pixel flag, visibility and answer flag.
    The triangles are the caller's: a clear or a copy has none. */
 static inline __attribute__((always_inline)) void port_raster_prepare_slot(struct port_raster_queued *q,
 	enum port_queued_kind kind, struct port_target const *target, DWORD x0, DWORD y0, DWORD x1, DWORD y1)
@@ -50,8 +50,8 @@ void port_raster_epoch_own(void);
 enum port_wait_kind
 {
 	PORT_WAIT_ALL,         /* every queued draw */
-	PORT_WAIT_MEMORY,      /* the draws on some memory alone */
-	PORT_WAIT_ONE,         /* one draw: a presented frame's copy, a visibility test's last */
+	PORT_WAIT_MEMORY,      /* through the last draw touching the memory */
+	PORT_WAIT_ONE,         /* through a frame copy or a visibility test's last draw */
 	PORT_WAIT_PLACE,       /* a free place in the queue */
 	PORT_WAIT_KINDS
 };

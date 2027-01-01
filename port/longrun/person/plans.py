@@ -30,7 +30,6 @@ class Plans(Plugs, Player):
         yield from self.close_the_window()
 
     def another_round(self):
-        """Return whether a plan goes on. It does until its time is over, and always plays one round."""
         return not self.lap or self.now < self.length
 
     def part(self, name, steps):
@@ -85,7 +84,7 @@ class Plans(Plugs, Player):
         yield from self.press("b-button", screens.MAIN, seconds=25)
 
     def campaign(self, kept, new, seconds):
-        """Resume the campaign, or begin one if NEW, play it for SECONDS, save and leave."""
+        """Resume the campaign or begin one if NEW or there is no save. Aim to walk for SECONDS, save and leave."""
         yield from self.to_level(kept, new)
         yield from self.in_level()
         yield from self.played()
@@ -106,7 +105,7 @@ class Plans(Plugs, Player):
         yield from self.close_the_window()
 
     def maps(self, kept):
-        """Begin a new campaign, play it for some seconds and leave it. Then play each split screen map in turn.
+        """Begin a new campaign, play it for some seconds and leave it. Then play successive maps while time allows.
         Measure memory back in the lobby after each game."""
         yield from self.part("campaign", self.campaign(kept, True, 8))
         yield from self.to_lobby(2)

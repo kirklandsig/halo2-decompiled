@@ -53,10 +53,11 @@ void port_window_note(const char *text)
 	snprintf(said + strlen(said), sizeof(said) - strlen(said), "%s\n", text);
 }
 
-/* Read the map as the window does when it opens, with these two settings
-   (NULL: not set). file is the path in HALO2_PORT_WINDOW_MAP_FILE and line
-   is the text of HALO2_PORT_WINDOW_MAP. The result is in map, the messages
-   are in said and their number is in notes. */
+/* Read the play and menu maps as the window does when it opens.
+   file is the path in HALO2_PORT_WINDOW_MAP_FILE and line is the text
+   of HALO2_PORT_WINDOW_MAP (NULL if unset). menu_setting supplies
+   HALO2_PORT_WINDOW_MENU_MAP. The messages are in said and their
+   number is in notes. */
 static void start(const char *file, const char *line)
 {
 	file_setting = file;

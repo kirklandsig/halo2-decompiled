@@ -2,7 +2,7 @@
    voice settings. Follow a packet from submit through sound_stream_mix to
    finish_first. The device writes the completed size and status at once.
    It delivers pending callbacks at the game's work call or when a stream
-   is flushed or released.
+   is flushed synchronously or released.
    The comments also name the game's own functions that make these calls,
    such as sound_stream_update and sound_driver_channel_update. Those are in
    src, although some begin with sound_stream_ like the functions here. */
@@ -21,7 +21,7 @@ struct sound_packet {
 /* The packets that are over and whose function is still to be called. They
    hold all that the call needs, since a function before them may fill, flush
    or release any stream, also their own.
-   Flush and release deliver pending callbacks for all streams. */
+   Synchronous flush and release deliver callbacks for all streams. */
 static struct sound_packet *notifications;
 static struct sound_packet **notification_tail = &notifications;
 
@@ -38,7 +38,7 @@ static void finish_first(LPDIRECTSOUNDSTREAM s, DWORD result, DWORD bytes)
     p->result = result;
     if (PORT_LOAD(DWORD *, p->packet.pdwCompletedSize))
         *PORT_LOAD(DWORD *, p->packet.pdwCompletedSize) = bytes;
-    /* The state goes last: a film writes over the packet's samples as soon as it sees it. */
+    /* The state goes last: a film can reuse the samples as soon as it sees it. */
     if (PORT_LOAD(DWORD *, p->packet.pdwStatus))
         __atomic_store_n(PORT_LOAD(DWORD *, p->packet.pdwStatus), result, __ATOMIC_RELEASE);
     if (p->callback) {
@@ -50,7 +50,6 @@ static void finish_first(LPDIRECTSOUNDSTREAM s, DWORD result, DWORD bytes)
     }
 }
 
-/* Calls the game's completion function for one packet. */
 static void invoke_completion(struct sound_packet *p)
 {
     p->callback(p->context, PORT_LOAD(HANDLE, p->packet.hCompletionEvent), p->result);
@@ -74,7 +73,6 @@ static void deliver(struct sound_packet *p)
     port_app_callback(invoke_in_app, p);
 }
 #else
-/* Tells the game that a packet is over. */
 static void deliver(struct sound_packet *p)
 {
     invoke_completion(p);
@@ -216,7 +214,7 @@ static unsigned play_step(LPDIRECTSOUNDSTREAM s, struct sound_pair *samples, uns
     }
     unsigned count = *ready < frames ? *ready : frames;
     *ready -= count;
-    /* a sound that ended here still rings in its filter */
+    /* a sound that ended here may still ring in its filter */
     if (samples && !s->first && !s->pause && !s->flushing && count < frames && s->voice.filter.dwMode) {
         memset(samples + count, 0, (frames - count) * sizeof(*samples));
         count = frames;
@@ -232,7 +230,7 @@ static unsigned play_step(LPDIRECTSOUNDSTREAM s, struct sound_pair *samples, uns
 }
 
 /* Plays FRAMES frames of the stream into MIX, or moves it on in silence when
-   MIX is NULL. With no frames it only gives back what is over by now. */
+   MIX is NULL. Even with no frames it checks packet ends and flushes. */
 void sound_stream_mix(LPDIRECTSOUNDSTREAM s, struct sound_mix *mix, unsigned frames)
 {
     if (!s->first && !s->source_tail)
@@ -258,9 +256,9 @@ void sound_stream_mix(LPDIRECTSOUNDSTREAM s, struct sound_mix *mix, unsigned fra
         discard_remaining(s);
 }
 
-/* Whether a stream plays into BUFFER. The game takes an explicitly requested
-   buffer only when it says that it does not play. Positional sounds can share
-   a voice (sound_driver_channel_prepare gives a stream its voice). */
+/* Whether an unpaused stream with packets names BUFFER as its output.
+   The game takes an explicitly requested buffer only when it says it does
+   not play. Positional sounds can share a voice (sound_driver_channel_prepare). */
 int sound_stream_feeds_buffer(LPDIRECTSOUNDBUFFER buffer)
 {
     for (LPDIRECTSOUNDSTREAM s = sound_device.streams; s; s = s->next) {
@@ -344,8 +342,8 @@ static HRESULT METHOD status(LPDIRECTSOUNDSTREAM s, DWORD *out)
    local of the caller's and is copied. The samples and the words for the
    packet's state stay the game's, and are touched only if it is taken.
    Returns S_OK if the packet is taken. Returns E_FAIL if IN or its sample
-   buffer is NULL or OUT is not NULL. Only a cached ADPCM chunk may
-   contain no whole frame. On refusal the game would keep trying that
+   buffer is NULL or OUT is not NULL. A packet with no whole frame needs
+   ADPCM, a callback and a nonzero token. The game would retry a refused
    chunk. Queue it so its callback unlocks it in order, even in a pause.
    It also returns E_FAIL if the stream is closing or flushing, the queue
    is full or there is no memory. */
@@ -381,9 +379,9 @@ static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACK
            that was left over. Later than that it is a new start. */
         if (s->empty_at != sound_device.frame) {
             restart_voice(s);
-            /* The buffer that the stream plays into forgets its gains too. The game gives a new sound the voice of
-               one that has ended. That voice may still sound for half a second behind a wall, and would glide from
-               the old sound's place to the new one's. A buffer that another stream still plays into keeps its gains. */
+            /* The output buffer forgets its gains unless another unpaused stream with packets names it.
+               The game gives a new sound the voice of one that has ended. That voice may still sound for
+               half a second behind a wall, and would glide from the old sound's place to the new one's. */
             if (s->output && !sound_stream_feeds_buffer(s->output))
                 s->output->glide.known = 0;
         }
@@ -393,8 +391,8 @@ static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACK
     s->last = p;
     ++s->count;
     s->end_of_segment = 0;
-    /* A fast voice can already be past the end of a short packet. Return
-       it now unless paused. An empty chunk never waits for playback. */
+    /* A fast voice can already be past the end of a short first packet.
+       Return it unless paused. An empty first packet ends even in a pause. */
     if (s->player.phase >= samples.frames * frame_unit && s->first == p)
         sound_stream_mix(s, NULL, 0);
     sound_unlock();
@@ -499,8 +497,8 @@ HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREA
 }
 
 /* Pauses the stream, resumes it or has it wait for a common start (sound_stream_sync).
-   PAUSE is one of the DSSTREAMPAUSE_ values. sound_driver_reset_channel pauses a stream, and
-   sound_driver_synchronize_controller_streams has some wait for the common start. */
+   PAUSE is one of the DSSTREAMPAUSE_ values. sound_driver_reset_channel pauses a stream with
+   a controller. sound_driver_synchronize_controller_streams has some wait for the common start. */
 ENTRY(IDirectSoundStream_Pause, 8);
 void WINAPI IDirectSoundStream_Pause(LPDIRECTSOUNDSTREAM s, DWORD pause)
 {
@@ -513,8 +511,8 @@ void WINAPI IDirectSoundStream_Pause(LPDIRECTSOUNDSTREAM s, DWORD pause)
     sound_unlock();
 }
 
-/* Schedules a flush that lets the envelope fall while queued packets play.
-   sound_stream_flush always supplies time zero and both flags.
+/* Schedules a flush. With the envelope flag an amplitude envelope can
+   fall as packets play. sound_stream_flush supplies time zero and both flags.
    Packets that finish during the fall complete normally. The flush ends
    when the queue empties or the fall ends, whichever comes first.
    Any packets left at the end of the fall come back as failed. With

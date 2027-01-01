@@ -26,8 +26,8 @@ struct sound_host {
        1 when the host took every frame, 0 when it failed: the queue then closes
        the output, and opens it again where it can be. */
     int (*play)(const int16_t *samples, unsigned frames);
-    /* Releases the host, once for each open. PLAYED asks the output to let
-       the host play what it holds first. Android closes without waiting. */
+    /* Releases the host, or does nothing if it never opened. PLAYED asks the
+       host to play what it holds first. Android closes without waiting. */
     void (*finish)(int played);
     /* An underrun means the host ran out of sound. Set to 1 for the queue to
        count them after it has sent at least RESERVE frames. With 0 the output
@@ -80,17 +80,17 @@ const struct sound_sink *sound_host_start(const struct sound_host *host, int (*a
    The old and new hosts must have the same reserve. */
 void sound_host_change(const struct sound_host *host, int (*again)(void));
 
-/* How far behind the mixer the host plays, in frames, as a mean over the
-   last half second or so: what is heard now was mixed that long ago.
+/* Estimated playback delay in frames, updated by a fiftieth of the
+   difference from each accepted measurement.
    From the start until the host's first writes it is the lead the
    queue keeps, and while a lost host is looked for it stays as it was. 0
    without a queue. */
 unsigned sound_host_behind(void);
 
-/* How many full writes an output holds back before it starts its device, so that
-   one late write cannot leave the device dry at once: as much sound as the queue
-   keeps ahead, but at least three writes and at most the host's reserve. The
-   default queue gives the whole reserve, and a shorter one is heard sooner. */
+/* How many blocks an output (Windows or CoreAudio) queues before it starts
+   its device, so that one late write cannot leave the device dry at once.
+   Count full writes that fit in the lead, with at least three and at most
+   a reserve's worth. The default queue gives the whole reserve. */
 unsigned sound_host_first_writes(void);
 
 /* Called from play when the host reports that its device ran dry. */
@@ -108,14 +108,12 @@ void sound_tell_folded(const char *output);
 /* The outputs (the output table in output.c names them, opens them through
    sound_host_call and starts the queue). Each has what it gives the queue
    and its open, which loads its library at run time and opens the host's
-   default device or the one named for ALSA. It says when it folds six
-   channels down to two. 1 when it is open; 0 when the host
-   has none now but may have one later (no device, no server that answers,
-   a device another program has to itself); -1 when it never will (no
-   library, or one that lacks the calls or a part its device needs). With
-   nothing open its play fails and its finish does nothing, so a queue
-   started all the same looks for the host as it does for one that was
-   lost. */
+   default device or the one named for ALSA. ALSA and Windows report
+   when they fold six channels down to two. Return 1 on success, 0
+   for a retryable failure or -1 for a missing library or required call.
+   ALSA also returns -1 for ENXIO. With nothing open, play fails and
+   finish does nothing. A queue started then looks for the host as it
+   does for one that was lost. */
 extern const struct sound_host sound_pulse_host, sound_alsa_host, sound_windows_host;
 int sound_pulse_open(void);
 int sound_alsa_open(void);

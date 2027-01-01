@@ -131,7 +131,7 @@ class BlockedSaves:
         self.run.told.append("goes on at tick %d, the save's %d" % (resume_tick(found), resume_tick(place)))
 
     def save_folder(self):
-        """The folder of the player's saves (one player: one folder; else the one written last)."""
+        """The folder under U with the newest entry, counting an empty folder as time zero."""
         return max((p for p in (self.run.drives / "u").iterdir() if p.is_dir()), key=lambda p: max(
             [f.stat().st_mtime for f in p.iterdir()] or [0]))
 

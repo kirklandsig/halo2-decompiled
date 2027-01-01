@@ -1,7 +1,7 @@
-/* port/window/window_title.c: what the window's title says beside the game's name. It says
-   that the game loads while the picture shows nothing of it, that it waits for a disk that is
-   away, and after the player's close what the game still does before it ends. With
-   HALO2_PORT_WINDOW_TITLE_RATE=1 it also has the frame rate, new once a second.
+/* port/window/window_title.c: what the window's title says beside the game's name.
+   It can report a suspected load, a missing disk or work pending at a close.
+   With HALO2_PORT_WINDOW_TITLE_RATE=1 it can show the frame rate while playing,
+   updated at most once a second.
    (docs/picture.md, "While the game loads" and "The frame rate in the title"; docs/closing.md)
 
    The presenting thread updates the title after a frame's events and
@@ -16,8 +16,8 @@
 
 #include "window_parts.h"
 
-/* the game loads once no frame has come for this long (seconds), or once what came in
-   that time was black and slower than this (frames a second) */
+/* On an answer, this many seconds without a frame can signal loading.
+   At a frame, check for black frames over this long below this rate (frames a second). */
 #define PORT_WINDOW_LOADS 2.0
 #define PORT_WINDOW_SLOW 10.0
 /* and no longer once a picture follows the frame before it within this time (seconds) */
@@ -47,12 +47,12 @@ static struct
 	unsigned long frames;
 	double seconds;
 	int state;       /* PORT_TITLE_...: what the title says */
-	int fails;       /* it could not be set to say so, and is not asked again */
+	int fails;       /* a failed state change stops further state changes */
 	double frame_at; /* when the last frame came */
 	/* the black frames in a row, and when the first of them came */
 	unsigned dark_frames;
 	double dark_at;
-	int closing;    /* the close's words are given */
+	int closing;    /* the closing title has been tried */
 	char text[128]; /* the last title the backend accepts, including any closing message */
 } port_window_title;
 
@@ -159,13 +159,12 @@ static void port_window_title_wait(int source)
 	port_window_title.handed_at = port_window_title_handed(source);
 }
 
-/* Once a second the title is given the frame rate: the frames handed to the window since the
-   last one, over the time since then. Frames that a hidden window does not draw count too.
+/* When enabled and playing, give the rate once at least a second has passed since the last
+   count began. Count frames handed to the window even when a hidden window does not draw them.
+   A change of waiting state starts a new count.
 
-   The system is not asked when the title reads the same already. Its call is the slowest
-   part of the events under Wine's own desktop, tens of milliseconds on a busy machine
-   (docs/scripts_and_counts.md, "Where the events' time goes").
-   Stop updating the frame rate if the backend rejects the title. */
+   The system is not asked when the title reads the same already.
+   Stop updating the frame rate if the backend rejects the rate text. */
 static void port_window_title_give_rate(int source)
 {
 	const unsigned long handed = port_window_title_handed(source);
@@ -198,8 +197,8 @@ static void port_window_title_give_rate(int source)
 	port_window_count_part(source, PORT_WINDOW_EVENT_TITLE, port_window_clock() - now);
 }
 
-/* whether a frame shows anything. Every eighth row is looked at, which is enough: the game's
-   smallest letters are higher than that */
+/* Look for a nonblack pixel in every eighth row, starting with the first.
+   A picture confined to the other rows counts as black. */
 static int port_window_frame_lit(const struct port_window_frame *frame)
 {
 	unsigned x, y;

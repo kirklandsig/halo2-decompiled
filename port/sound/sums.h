@@ -43,7 +43,7 @@ static inline double glide_gain(double from, double to, double back)
 }
 
 /* A path's gain at FRAME of the block. Where a loop asks for every frame, let
-   GAIN be a copy of its own: then one division serves the whole block. */
+   GAIN be a copy of its own so one division can serve the whole block. */
 static inline struct sound_pair gain_at(const struct path_gain *gain, unsigned frame)
 {
     if (gain->done + frame >= gain->total)

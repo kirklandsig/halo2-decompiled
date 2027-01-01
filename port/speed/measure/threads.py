@@ -1,4 +1,4 @@
-"""How busy a run's threads were, by the host's own counts (the sampler's thread rows, every two seconds)."""
+"""How busy a run's threads were, by the host's own counts (the sampler's thread rows, about every two seconds)."""
 import os
 
 DEVICE_THREADS = "host device threads (llvmpipe)"
@@ -34,7 +34,7 @@ def threads_busy(threads, a, b, ticks_per_second=TICKS_PER_SECOND):
     Busy and waiting are fractions of that time spent running and ready to run. Missing waits give None."""
     out = []
     for thread, t in threads.items():
-        rows = [r for r in t["rows"] if a * 1000 <= r[0] <= b * 1000]
+        rows = [r for r in t["rows"] if a <= r[0] / 1000 <= b]
         if len(rows) < 2 or rows[-1][0] <= rows[0][0]:
             continue
         (first_ms, first_ticks, first_wait), (last_ms, last_ticks, last_wait) = rows[0], rows[-1]
@@ -47,7 +47,7 @@ def threads_busy(threads, a, b, ticks_per_second=TICKS_PER_SECOND):
 def busy_groups(busy, main_thread):
     """Group threads_busy's rows by name or role, highest processor use first.
     Each row gives the group, active and total counts, total processor use, minimum, mean and maximum busy
-    shares and mean waiting share. Only active threads contribute to the statistics.
+    shares and mean waiting share. Only active threads contribute to processor use and the shares.
     Mean waiting is None if no thread is active or any active thread lacks a wait count."""
     groups = {}
     for thread, name, share, waiting in busy:

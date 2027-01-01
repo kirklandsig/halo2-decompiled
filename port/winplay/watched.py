@@ -12,10 +12,11 @@ from winplay.geometry import angles, distance, is_direction, turn
 from winplay.pad_scripts import joined, line_words
 from winplay.report_words import shown
 
-WATCH_MOVED = 0.05              # minimum distance for a moving read or a span with movement
-WATCH_TURNED = 2.0              # minimum change in either angle, in degrees, to count a turn
+WATCH_MOVED = 0.05              # minimum non-jump step or span path (span paths are rounded to four decimals)
+WATCH_TURNED = 2.0              # minimum change in either angle, in degrees rounded to two decimals
 WATCH_JUMP = 10.0               # distances this large or larger between reads count as jumps and add nothing to the path
-# The render camera holds this position and direction between views.
+# The camera's (position, direction) while no player's view is drawn. The player's modules compare the pair
+# as it stands. watch_summary calls a sample idle when each of its vectors is one of the two.
 WATCH_IDLE = ([0.0, 0.0, 0.0], [1.0, 0.0, 0.0])
 THEN_HEAD_RE = re.compile(r"^# the second script(?:, round (\d+))?, from script second ")
 

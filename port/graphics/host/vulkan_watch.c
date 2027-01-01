@@ -91,7 +91,7 @@ void write_log(void)
 	pthread_mutex_unlock(&lists_lock);
 }
 
-/* Record a broken rule. The report has one line for each different text, with how many times it came.
+/* Record a broken rule. The report has one line per distinct text after truncation to 199 bytes, with its count.
    A new text also writes the report out. After REPORTS_MOST different texts, new ones are dropped. */
 void report(char const *format, ...)
 {
@@ -142,8 +142,8 @@ void device_lose(void)
 int call_fails(char const *name, int *result)
 {
 	int i, hit = 0;
-	/* (once a wait went unanswered, the thread that draws makes nothing more on that device; it may only ask for another
-	   instance or device) */
+	/* After an unanswered wait, report creation and allocation calls on the drawing thread except for
+	   vkCreateInstance and vkCreateDevice. */
 	if (device_given_up && pthread_equal(pthread_self(), drawing_thread) &&
 		(!strncmp(name, "vkCreate", 8) || !strncmp(name, "vkAllocate", 10)) && strcmp(name, "vkCreateInstance") &&
 		strcmp(name, "vkCreateDevice"))
@@ -282,7 +282,7 @@ static void driver_ask_less(void)
 
 /* ---- the library's start ---- */
 
-/* the host's loader opened, and the settings read */
+/* Read the settings only if the host's loader opens. */
 __attribute__((constructor)) static void watch_start(void)
 {
 	/* Use the system loader's full name. The bare name is this library's. */
@@ -335,7 +335,7 @@ __attribute__((constructor)) static void watch_start(void)
 	option_no_draw = getenv("WATCH_NODRAW") != NULL;
 	if (option_no_draw)
 	{
-		option_kinds = 1;                       /* (the driver names no kind of memory without its card) */
+		option_kinds = 1;                       /* Use simulated types for the watch's own memory. */
 		driver_ask_less();
 	}
 	card_played = card_named(getenv("WATCH_CARD"));
@@ -402,8 +402,8 @@ __attribute__((destructor)) static void watch_finish(void)
 
 int backend_ended, instances_making;
 
-/* A test program calls this when the backend's end is over. It reports a thread that is still in vkCreateInstance.
-   From then on, every call of vkCreateInstance is reported. */
+/* A test program calls this when the backend's end is over. It reports any vkCreateInstance calls
+   it finds in progress. Each vkCreateInstance that sees the flag also reports itself. */
 EXPORT void watch_ended(void)
 {
 	__atomic_store_n(&backend_ended, 1, __ATOMIC_SEQ_CST);
@@ -415,7 +415,7 @@ EXPORT void watch_ended(void)
    "live" counts current memory allocations and "mb" gives the whole MiB charged against WATCH_MB.
    "asked" counts graphics pipeline requests so far and "inside" counts threads now creating pipelines or
    requesting memory.
-   "seen" counts buffers bound so far to simulated device memory the CPU can also write (WATCH_SEEN).
+   "seen" counts buffer bindings to simulated device-local, host-visible memory before the driver answers.
    "silent" returns 1 while the simulated hang makes fence waits time out.
    After WATCH_HANG_MS it returns 0, but the watch still holds back submissions and reports fences as not ready.
    "unanswered" counts fence waits that time out during a hang.

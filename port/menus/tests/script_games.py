@@ -26,9 +26,9 @@ class LobbyRules:
     """Where a script's presses leave a lobby's focus, and which of them could start a game that it does not mean to.
 
     A lobby (screen 0xe) opens with the game's start focused. Its other entry, the squad settings, lies beside it
-    (c_session_lobby_screen::handle_lobby_choice), and only left and right move between them
-    (c_menu_push_button::on_event). So A or start is safe there only after one move right, or after a map or a
-    variant that was picked, which leaves the second entry focused. In a custom game, the squad settings (0x17) list
+    (c_session_lobby_screen::handle_lobby_choice). The screen definition can block either axis of movement
+    (c_menu_push_button::on_event). Without MEANT the rules allow the first pad's A or Start after one move right
+    from Start or after picking a map or variant. In a custom game, the squad settings (0x17) list
     the map, the game type and the game options, and then the switch to a campaign (c_squad_setting_list).
     X is refused wherever the
     lobby's focus is: it can interrupt the session's countdown (session_lobby_interrupt_countdown).
@@ -45,7 +45,7 @@ class LobbyRules:
     def __init__(self, meant):
         self.meant, self.problems = meant, []
         self.focus = START
-        self.downs = None       # how far down the squad settings' focus is, or None while they are not open
+        self.downs = None       # moves down in squad settings, LOST or more if uncertain, None when closed
         self.signed_in = set()          # the other gamepads that are
         self.on_sign_out = set()        # pads whose last press on a choice dialog was a d-pad move
 
@@ -179,8 +179,8 @@ SECOND_PAD_SIGN_IN = [
 
 def add_other_gamepad_cases(good, bad):
     """Add cases where another pad signs in, signs out or moves the lobby focus.
-    A on the lobby opens sign-in for a signed-out pad. After a press on the profile choice or name keyboard,
-    A there is refused until B on the lobby or a move and A on the sign-out dialog signs the pad out."""
+    A on the lobby can open sign-in for a signed-out pad. After a press on the profile list or keyboard,
+    the rules refuse A on the lobby until B there or a move and A on the sign-out dialog."""
     joined = SECOND_PAD_SIGN_IN + ["pad 2 press start-button 8 # keyboard [0xa7]: start",
                                    "pad 2 press b-button 8 # edit menu [0x26]: B"]
     good.append(joined + ["pad 2 press b-button 8 # lobby [0xe]: B signs it out",
@@ -245,7 +245,8 @@ def game_start_allows_a_but_still_refuses_x(folder):
 @check
 def scripts_start_a_lobby_game_only_when_allowed():
     """Check the lobby rules against every script and against presses with known outcomes.
-    Without --game-start, the runner's guard stops the run if it detects a game start."""
+    By default the guard stops the run if it detects a game start without --game-start.
+    --no-guard and --campaign disable the guard."""
     scripts_obey_the_lobby_rules()
     good, bad = make_lobby_focus_cases()
     add_other_gamepad_cases(good, bad)
@@ -334,7 +335,7 @@ def game_start_scripts():
     lobby's start entry. It has a 'level mark', and every step after the mark counts from it in seconds
     ('+SECONDS', so the menus' pace before the level does not move the steps in the game). later_lobby_press says which
     A on a lobby or a games list may come after the mark. The script keeps the game's map copies with --cache (a name of
-    its own for each link tag), and the runner's guard watches only the campaign screens unless --campaign turns it off.
+    its own for each link tag). The guard checks for campaign screens unless --campaign or --no-guard turns it off.
     Only a script with --campaign takes the main menu's campaign entry, sometimes with no lobby.
     The settings line and the level's clock are checked on made-up scripts at the end."""
     caches = {}

@@ -9,8 +9,8 @@
    For a depth test on z, it clips at the eye's plane and then at both
    ends of the depth range, or skips all three cuts if depth clipping
    is off. After culling, it clips against the four lines far outside
-   the window. A triangle
-   wholly inside passes through unchanged. One wholly outside drops out.
+   the window if all positions are finite and every w is positive.
+   A triangle wholly inside passes through unchanged. One wholly outside drops out.
    Where an edge crosses a plane, the new corner gets a weighted average
    of the values at the two ends.
 
@@ -177,10 +177,9 @@ unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, s
    the center: drawn from the corners'
    window places, a triangle across the eye's plane would go through infinity (its
    corners' places joined the wrong way round, over the part of the screen it does
-   not reach), and one wholly behind the eye would be drawn mirrored. No device
-   draws either: what lies at or behind the eye has no place on the screen. The
-   game does give such triangles, millions of them in the second level's draws
-   with no depth test, most with corners of NaN at all.
+   not reach), and one wholly behind the eye would be drawn mirrored.
+   The game does give such triangles, millions of them in the second
+   level's draws with no depth test, most with corners of NaN at all.
 
    So, before the cull and for both paths alike: a triangle with a corner whose x,
    y, z or w is no finite number has no place and is left out; the rest are cut
@@ -304,8 +303,8 @@ unsigned port_clip_depth_range(struct port_triangle const *triangles, unsigned c
    A new corner on an edge is worked from the edge's two ends alone and always
    from the same end first (port_clip_before), so two triangles that share the
    edge get the same corner and their pieces still meet along it. A triangle with
-   a corner at or behind the eye, or with a place that is NaN, is left as it
-   is. */
+   a corner at or behind the eye, or with any nonfinite position coordinate, is
+   left as it is. */
 
 struct port_guard_corner
 {

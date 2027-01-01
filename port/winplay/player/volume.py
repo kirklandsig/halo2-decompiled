@@ -4,8 +4,9 @@ A trigger volume is a box. Its three extents run from its position along its for
 The game tests whether the center of the player's unit is inside.
 
 Start with VolumeAnswer.poll(). After the player uses the control, the level wants the player back in volume 0.
-A change in a script global signals the next wait. The player retraces its own path to the point nearest
-the center of the box, then walks toward the center and stands once inside the box.
+A change in a script global signals the next wait. The walk can also start at the time limit or with no global.
+The player retraces its own path to the point nearest the center of the box, then walks toward the center
+and stands once inside the box.
 
 If a lift carries the player out through the top, poll() waits for the height to settle.
 When other volumes are watched, next_volume() looks for the nearest one on that floor to visit next."""
@@ -21,9 +22,9 @@ from winplay.player.common import (
 from winplay.player.device import DeviceAnswer, object_watch
 from winplay.player.scripts_read import script_global_spec
 
-VOLUME_INDEX = 0                # the trigger volume
+VOLUME_INDEX = 0
 VOLUME_GLOBAL = 43              # the script global whose change begins the walk; -1: at once
-VOLUME_WAIT_MOST = 600.0        # seconds after the device test at most before the walk begins all the same
+VOLUME_WAIT_MOST = 600.0        # seconds from the first volume poll before the walk is due anyway
 VOLUME_SPACING = 0.5            # the way's points: the player's own path, a point every this far (flat)
 VOLUME_CENTER_TOLERANCE = 0.05  # omit the box center if the last waypoint is this close horizontally
 VOLUME_JUMP = 1.5               # two reads this far apart are no walk: the path begins again after them
@@ -39,7 +40,7 @@ VOLUME_LIFT_STILL = 10.0        # carried up out of the box's top: the height st
 VOLUME_MOST = 16                # the volumes watched (the second level has 7)
 VOLUME_FLOOR = 1.0              # a box the unit's center is no more than this below or above
 VOLUME_BOX_ROLES = ("volume forward", "volume up", "volume position", "volume extents")
-GLOBALS_KEPT = 60               # the changes of the script global the report keeps
+GLOBALS_KEPT = 60               # limit on the first global value and its changes together
 VOLUME_ROW_KEYS = ("run second", "what", "turned", "moved", "to the way point", "to the center", "way point",
                    "inside")
 
@@ -91,17 +92,17 @@ class VolumeAnswer(DeviceAnswer):
         self.init_args = (cols, index, global_index, wait_most, others)
         self.index, self.global_index, self.wait_most = index, global_index, wait_most
         self.volumes_watched = others     # {volume index: {role: column}} of every watched volume
-        self.live_to = None         # each row's reader while the run goes (level-live.tsv)
+        self.live_to = None         # optional reader of each row (level-live.tsv for the level answer)
         self.state = "waiting"      # waiting, walk, inside, lifted, carried, on an object, no such volume,
                                     # another level
         # the lift: the run second it took the unit out of the box, the unit's height above the box's floor as last noted,
         # the run second of that note, and the greatest height
         self.lifted_at, self.lift_height, self.lift_still, self.lift_top = None, None, None, None
         self.sought = [index]       # the volumes gone for, in turn
-        self.hops = []              # the walks after the lift: [{index, distance, began, inside at}]
-        self.first_polled_at = None  # run second the device test was answered (the volume answer first polled)
-        self.base, self.global_now = None, None     # the global's value then, and now
-        self.began, self.began_why = None, None     # run second the walk began, and why
+        self.hops = []              # the walks after the lift: [{index, distance, began, inside at, extents}]
+        self.first_polled_at = None  # run second of the first volume poll
+        self.base, self.global_now = None, None     # the global's first readable value, and the latest
+        self.began, self.began_why = None, None     # start time and reason, including an entry before the walk
         self.way, self.at = [], 0   # the way points (flat, with the camera's height) and the one walked to
         self.path_points, self.path_from = 0, None  # the player's path as read: its points, from run second
         self.loops_cut = 0          # loops of the way left out
@@ -115,7 +116,7 @@ class VolumeAnswer(DeviceAnswer):
         self.count_first = None     # the level's volume count as first read: another count is another level
         self.level_changed_at = None
         self.last_push_end = None   # run second the newest judged push ended
-        self.carried_at, self.carry_most = None, None   # out of the box with no push of ours: when, how far
+        self.carried_at, self.carry_most = None, None   # when carried out, greatest flat distance from center
 
     def read(self, samples, after=None):
         return self.newest_read(samples, after, (*VOLUME_BOX_ROLES, "unit center"))
@@ -157,7 +158,7 @@ class VolumeAnswer(DeviceAnswer):
         return points
 
     def begin(self, view, second, samples, r, why):
-        """The way: the player's path back to its point nearest the box's center, then the center."""
+        """Retrace the path to its point nearest the box's center. Add the center unless already close."""
         points = self.path(view, samples)
         self.path_points = len(points)
         way = []
@@ -210,7 +211,7 @@ class VolumeAnswer(DeviceAnswer):
         self.global_now = value
 
     def other_level(self, second, r):
-        """Whether another level has begun, as its count of volumes tells: this answer's volumes are gone with the first."""
+        """Treat a change in the volume count as the start of another level."""
         count = r.get("volume count")
         self.count_first = count if self.count_first is None else self.count_first
         if count is None or count == self.count_first:
@@ -277,7 +278,7 @@ class VolumeAnswer(DeviceAnswer):
             self.began, self.began_why = round(second, 1), "inside already"
 
     def came_out(self, second, r, local):
-        """Out of the box: lifted out of its top or carried out by the level, and then the player stands; or else walked."""
+        """Stand after a lift or a presumed carry. Otherwise resume walking or waiting."""
         walked = self.began is not None and self.began_why != "inside already"
         settled = None if self.last_push_end is None else r["second"] - self.last_push_end
         if 0.0 < local[0] < self.extents[0] and 0.0 < local[1] < self.extents[1] and local[2] >= self.extents[2]:
@@ -341,7 +342,7 @@ class VolumeAnswer(DeviceAnswer):
         return True
 
     def walk_straight(self, second, r):
-        """The box's middle is the way's only point."""
+        """The only waypoint is at the box's middle horizontally, at camera height."""
         self.way, self.at = [[self.center[0], self.center[1], r["point"][2]]], 0
         self.goal_best, self.goal_best_at, self.blocked = None, second, 0
 
@@ -397,7 +398,7 @@ class VolumeAnswer(DeviceAnswer):
         return round(elapsed, 1)
 
     def summary(self):
-        return {"index": self.index, "state at the end": self.state, "global": self.global_index,
+        return {"index": self.sought[0], "state at the end": self.state, "global": self.global_index,
                 "global first": self.base, "global changes": self.global_changes,
                 "device answered at run second": None if self.first_polled_at is None
                 else round(self.first_polled_at, 1),

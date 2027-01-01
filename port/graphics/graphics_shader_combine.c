@@ -186,8 +186,8 @@ static void port_shader_combiner_half(struct port_fragment *f, uint32_t next[16]
 	port_shader_product(s, c, d, n, cd_dot, cd);
 	if (mux)
 	{
-		/* R0's alpha as a byte (rounded to the nearest, as lrintf): its top
-		   bit or its low bit */
+		/* R0's alpha as a byte (rounded to nearest, ties to even):
+		   its top bit or its low bit */
 		uint32_t byte = port_shader_alpha_byte(s, f->regs[PORT_REG_R0][3]);
 		if (mux_msb)
 			choose = port_relation(s, OP_FGREATEREQUAL, byte, port_const_f(s, 128.0f));
@@ -516,13 +516,12 @@ void port_fragment_program(struct port_fragment *f, uint32_t out[4])
 			port_discard_if(s, port_binary_bool(s, OP_AND,
 				port_relation(s, OP_FLESS, f->regs[PORT_REG_T0 + c][3], port_const_f(s, PORT_ALPHA_KILLED)),
 				port_relation(s, OP_FGREATEREQUAL, f->regs[PORT_REG_T0 + c][3], port_const_f(s, -PORT_ALPHA_KILLED))));
-	/* R0 starts with stage 0's alpha */
 	f->regs[PORT_REG_R0][3] = f->regs[PORT_REG_T0][3];
 	port_fragment_combine(f, out);
 }
 
 /* Discard the pixel where its alpha fails the alpha test. The alpha is taken as a byte, rounded to the
-   nearest as lrintf does, and compared with the draw's reference. */
+   nearest with ties to even, and compared with the draw's reference. */
 void port_fragment_alpha_test(struct port_fragment *f, uint32_t alpha)
 {
 	struct port_shader_key const *key = f->key;

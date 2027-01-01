@@ -40,7 +40,7 @@ def key_of(node):
 
 
 def key_kept(node):
-    """The key that a call of one of NAMING writes, None for any other expression."""
+    """The literal key argument of a call named in NAMING, or None if the scan finds no such key."""
     called = called_function(node)
     name = called.attr if isinstance(called, ast.Attribute) else called.id if isinstance(called, ast.Name) else None
     return text_of(node.args[NAMING[name]]) if name in NAMING else None
@@ -73,7 +73,7 @@ def keys_of(source):
 
 
 def compare(listed, folder, others=(), **files):
-    """Check that listed covers exactly the state keys the source uses, names their writers
+    """Check that listed covers exactly the state keys the scan finds, names their writers
     and gives each key a meaning. Scan the Python files under folder and any extra files
     passed by keyword, with part names as keywords and paths as values.
     Exclude keys in others from the comparison of used and listed keys."""
@@ -128,8 +128,8 @@ def the_state_is_listed():
 @check
 def a_use_of_the_state_is_found():
     """Check which uses of literal state keys count as reads or writes.
-    Changing a stored value counts as a write. Removing a key with pop or del counts only
-    as a use. Ignore keys in unrelated dictionaries and keys supplied by a variable."""
+    Direct changes such as appending to a stored list count as writes. Removing a key with pop or del counts only
+    as a use. Ignore subscripts on t and keys supplied by a variable."""
     source = 's["a"] = 1; self.s["b"].append(2); s.setdefault("c", []); s.update({"d": 1}, e=2); s.get("f"); "g" in s\n' \
              's["h"]["x"] = 3; s.pop("i"); t["j"] = 1; del s["k"]; d.s.get("l", {}).pop(3); s[name] = 2\n' \
              'self.looks_again("m", 5); since_when(s, "n", 1, 2)\n'

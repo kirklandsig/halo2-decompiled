@@ -163,11 +163,12 @@ static int in_play(void)
 	return app.tilt.played_at && now - app.tilt.played_at <= IN_PLAY_NS;
 }
 
-/* Notes whether the first player can look around now. A pause or a menu says no with its first picture. */
+/* Notes whether the first player can look around now, or 2 when touch Fire fires both weapons.
+   A pause or a menu says no with its first picture. */
 static void add_may_look(struct port_progress *progress)
 {
 	pthread_mutex_lock(&app.input);
-	progress->may_look = in_play() && app.tilt.may_look;
+	progress->may_look = in_play() ? app.tilt.may_look : 0;
 	pthread_mutex_unlock(&app.input);
 }
 

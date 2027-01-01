@@ -30,11 +30,11 @@ final class TouchTest {
 
     private static float pixelsPerMm(int dotsPerInch) { return dotsPerInch / 25.4f; }
 
-    // A screen held sideways, with its camera on the left or on the right.
+    // A screen with its camera on the left or on the right.
     record Screen(int width, int height, int dotsPerInch, boolean cameraOnRight) {
         float pixelsPerMm() { return TouchTest.pixelsPerMm(dotsPerInch); }
 
-        // The edges of the part that the controls may use: free of the camera and the system's bars, below the game's counters.
+        // The edges for the usual layout, free of the camera and the system's bars, below the game's counters.
         float left() { return (cameraOnRight ? 4 : 8) * pixelsPerMm(); }
         float right() { return width - (cameraOnRight ? 8 : 4) * pixelsPerMm(); }
         float top() { return Math.max(highest(), countersEnd(width, height)); }
@@ -253,8 +253,8 @@ final class TouchTest {
         return touch.snapshot(now + TAP_DURATION_MS);
     }
 
-    // Read at both touches and lifts as Overlay does, and every 33 ms while the second finger rests.
-    // With the old press on release the first snapshot with Jump came 160 ms after landing on both screens.
+    // Read at both touches and lifts as Overlay does, and every 33 ms while the finger rests on its second touch.
+    // Jump must reach the first snapshot on landing and be over by the lift 160 ms later.
     private static void doubleTapDelay(Screen screen) {
         TouchLayout layout = new TouchLayout();
         layout.doubleTapRight = Action.JUMP;
@@ -434,7 +434,7 @@ final class TouchTest {
         assert tap(touch, right, 500, 610)[B_PRESSURE] == 255;
         touch.cancel();
 
-        // A tap on a real button goes through at once and interrupts a pair of nearby free taps.
+        // A button tap goes through at once and breaks a pair of free taps by the same finger.
         Place jump = touch.places[A];
         float beside = jump.x - jump.radius - 2;
         assert Arrays.equals(tap(touch, beside, jump.y, 800), neutral);
@@ -753,7 +753,7 @@ final class TouchTest {
         }
     }
 
-    // The same drag in millimeters pushes the stick as far on every screen, also on one of 720 by 1600 dots. The drag that is
+    // The same drag in millimeters pushes the stick as far on every screen, also on one of 1600 by 720 dots. The drag that is
     // needed is divided by the player's camera speed: half of it at 2.0, twice as much at 0.5. That holds with the thumb on
     // Look, on Fire or on Grenade.
     private static void cameraSpeeds() {
@@ -801,8 +801,8 @@ final class TouchTest {
             assert Math.abs(thumb.secondsLeftToTurn() - rest) < .001 : "camera speed " + speed;
             assert !thumb.touch.needsSample(1000);
         }
-        // The game begins with the look sensitivity 3. It then turns the view by 120 degrees/s at first, and faster while the
-        // stick is held. So half a turn takes 0.85 seconds of the full stick.
+        // At camera speed 5, allow about 0.85 seconds of full stick for a half turn at sensitivity 3.
+        // The game starts at 120 degrees per second and speeds up while the stick stays over.
         assert (double)FLICK_READS / READS_PER_SECOND + flick(5).secondsLeftToTurn() > .85;
 
         // The view stops with a thumb that stays on the screen, and with one that comes down again.
@@ -870,7 +870,98 @@ final class TouchTest {
         System.out.println("PASS a flick beside a finger that holds Fire");
     }
 
+    // Play a shortest path to each state. Each finger has its own button, deadline and hold.
+    // A step takes one sample (33 ms), so both halves of the minimum press can see a weapon change.
+    private enum Step { FIRE_DOWN, FIRE_UP, LEFT_DOWN, LEFT_UP, PICK_UP, DROP, MENU, PLAY, CANCEL, WAIT }
+    private record State(boolean playing, boolean two, int fingers, int pushes, int holds, int fireTime, int leftTime) {}
+
+    // Compare the pad with independent finger and timer counts after each step, including while no finger moves.
+    private static State replay(List<Step> path, boolean enabled, int toggle) {
+        TouchLayout layout = new TouchLayout();
+        layout.fireBoth = enabled;
+        layout.setTapToHold(FIRE, (toggle & 1) != 0);
+        layout.setTapToHold(GRENADE, (toggle & 2) != 0);
+        Touch touch = new Touch(1, layout);
+        Area area = SCREENS.get(0).area();
+        touch.layOut(area);
+        boolean playing = true, two = false;
+        int fingers = 0, pushes = 0, holds = 0, now = 0;
+        int[] until = new int[2];
+        for (Step step : path) {
+            now += 33;
+            switch (step) {
+                case FIRE_DOWN, LEFT_DOWN, FIRE_UP, LEFT_UP -> {
+                    int id = step == Step.FIRE_DOWN || step == Step.FIRE_UP ? 0 : 1;
+                    int bit = 1 << id;
+                    boolean down = step == Step.FIRE_DOWN || step == Step.LEFT_DOWN;
+                    if (down == ((fingers & bit) != 0))
+                        return null;
+                    fingers ^= bit;
+                    if (down) {
+                        Place p = touch.places[id == 0 ? FIRE : GRENADE];
+                        touch.down(id, p.x, p.y, now);
+                        if (playing && (toggle & bit) != 0) {
+                            holds ^= bit;
+                            until[id] = 0;
+                        } else {
+                            pushes |= bit;
+                            until[id] = now + 66;
+                        }
+                    } else {
+                        pushes &= ~bit;
+                        touch.up(id, false);
+                    }
+                }
+                case PICK_UP -> two = true;
+                case DROP -> two = false;
+                case MENU -> { playing = false; holds = 0; }
+                case PLAY -> playing = true;
+                case CANCEL -> { touch.cancel(); fingers = pushes = holds = until[0] = until[1] = 0; }
+                case WAIT -> {}
+            }
+            boolean look = playing, armed = playing && two;
+            area.mayLook = () -> look;
+            area.twoWeapons = () -> armed;
+            touch.sample(.033f);
+            int[] pad = touch.snapshot(now);
+            int pressed = holds | pushes;
+            boolean fire = (pressed & 1) != 0 || now < until[0];
+            // Never send a fake Grenade, even for one sample. The game pairs Fire using the touch flag.
+            boolean left = (pressed & 2) != 0 || now < until[1];
+            assert pad[TOUCH_FLAG] == (enabled ? 2 : 1) : path;
+            assert touch.places[GRENADE].lit() == ((pressed & 2) != 0 || enabled && armed && (pressed & 1) != 0) : path;
+            assert pad[RIGHT_TRIGGER] == (fire ? 255 : 0) && pad[LEFT_TRIGGER] == (left ? 255 : 0)
+                    : path + " enabled=" + enabled + " toggle=" + toggle + " got " + Arrays.toString(pad);
+        }
+        return new State(playing, two, fingers, pushes, holds, Math.max(0, until[0] - now), Math.max(0, until[1] - now));
+    }
+
+    // Breadth first, with every combination of the three settings. Report the shortest failing order.
+    private static void triggerOrders() {
+        int states = 0;
+        for (boolean enabled : new boolean[]{false, true})
+            for (int toggle = 0; toggle < 4; toggle++) {
+                var seen = new java.util.HashSet<State>();
+                var queue = new java.util.ArrayDeque<List<Step>>();
+                queue.add(List.of());
+                while (!queue.isEmpty()) {
+                    List<Step> path = queue.remove();
+                    State state = replay(path, enabled, toggle);
+                    if (state == null || !seen.add(state) || path.size() == 8)
+                        continue;
+                    for (Step step : Step.values()) {
+                        List<Step> next = new ArrayList<>(path);
+                        next.add(step);
+                        queue.add(next);
+                    }
+                }
+                states += seen.size();
+            }
+        System.out.println("PASS Fire and Grenade in every order through eight steps, " + states + " states");
+    }
+
     static void run() {
+        triggerOrders();
         screens();
         stick();
         stickAtRest();
@@ -891,8 +982,8 @@ final class TouchTest {
         steering();
         fingers();
         handoff();
-        // From 80 mm/s on the view turns at its full 160 degrees/s. So half a second at 40, 2 and 120 mm/s turns it
-        // by 40, 2 and 80 degrees.
+        // Here 80 mm/s gives the full base rate of 160 degrees/s. Half a second at 40, 2 and 120 mm/s gives
+        // 40, 2 and 80 degrees.
         for (int hz : new int[]{30, 60}) {
             double turn = yaw(hz, hz / 2, 40);
             assert Math.abs(turn - 40) < .01;

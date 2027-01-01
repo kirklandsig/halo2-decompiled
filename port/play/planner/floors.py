@@ -13,12 +13,12 @@ from driver.levels.later import LEVELS
 from planner.map_file import level_file
 from planner.search import Grid, Search, off_box, off_point
 
-# STEP is the greatest rise a unit can walk up. A 45-degree slope rises 0.28 across a diagonal.
-# When checking room for the body, ignore solid layers below CLEAR above the floor.
-# They may belong to the next column of the slope.
+# STEP is the greatest rise the planner allows for a walk. A 45-degree slope rises 0.28 across a diagonal.
+# Check room for the body from the layer containing the floor height plus CLEAR.
+# Lower layers may belong to the next column of the slope.
 STEP, CLEAR = 0.36, 0.52
-JUMP = 0.95             # so high a ledge a crouched jump comes onto
-DROP = 8.0              # so far down a way may go over an edge
+JUMP = 0.95             # default maximum rise for a crouched jump
+DROP = 8.0              # greatest drop unless the request sets a lower limit
 MARGIN, UNDER, OVER = 25.0, 60.0, 60.0      # what a grid takes in round the level's volumes
 DOOR_MIN_HEIGHT = 1.0
 DOOR_WIDTH_THRESHOLD = 0.6     # a door is thinner than this on one axis and wider on the other
@@ -75,8 +75,8 @@ class Region(menu_fight.Mesh):
 
     def share(self, surface_groups):
         """Clip the surfaces that touch the region to its four sides and pass them to menu_fight.
-        Raise deep surfaces by whole layers so the mesh reader can keep their heights apart.
-        Then restore the original floor heights and layer origin."""
+        If deep surfaces need lifting, raise all kept surfaces by the same whole number of layers.
+        Subtract that lift from the floor heights and the layer origin."""
         if callable(self.region):
             ends = list(zip(*(self.frame.into(c) for corners, _ in self.placed(surface_groups) for c in corners)))
             self.region = self.region(tuple(f(e) for e in ends for f in (min, max)) or None)
@@ -86,7 +86,6 @@ class Region(menu_fight.Mesh):
         self.kept, lift = len(keep), 0.0
         if keep:
             # The mesh reader puts everything below its lowest layer into that layer.
-            # Raise deep surfaces by whole layers, then restore the floor heights and layer origin.
             *_, z0, _ = self.region
             _, _, under = self.frame.world((0.0, 0.0, z0))
             lowest = max(min(z for corners, _ in keep for _, _, z in corners), under)
@@ -122,8 +121,8 @@ class Region(menu_fight.Mesh):
         return corners
 
     def body(self, x, y, z):
-        """Return True if a player at height z in column x, y touches something solid in it or in the four
-        columns beside it. Solid layers less than CLEAR above the floor do not count, as they may belong to
+        """Check for solid layers in column x, y and the four beside it, from the layer containing
+        z + CLEAR through the one containing the top of the head. Lower layers may belong to
         the next column of the slope."""
         bits, solid = self.layers(z + CLEAR, z + menu_fight.HEAD), self.solid
         return bool((solid.get((x, y), 0) | solid.get((x + 1, y), 0) | solid.get((x - 1, y), 0) |
@@ -151,7 +150,7 @@ class Floors:
         got = []
         for i, (_, _, place, yaw, _) in enumerate(self.memory.machines()):
             if i in self.level.get("open", ()) or not self.memory.looks_shut(i):
-                continue                    # "open" lists doors that actors can pass through
+                continue                    # "open" lists doors the planner treats as passable
             corners = [p for surface, _ in self.memory.shape(i) for p in surface]
             if not corners:
                 continue
@@ -304,11 +303,11 @@ class Floors:
                     return got
                 near = got
                 if short < FIRST_GOAL_CLOSE:
-                    break                   # (a lift or a car may stand there: try no other structure)
+                    break                   # A lift or a car may stand there. Skip the rest of this list.
         return near
 
     def machines(self, at, reach):
-        """The four machines placed nearest to a point, within reach: (how far, number, script object, place)."""
+        """Up to four machines in reach by rounded distance (distance, index, script object, place)."""
         got = ((math.dist(place, at), i, name, place) for i, (_, name, place, _,
                                                               _) in enumerate(self.memory.machines()))
         return sorted((round(d, 2), i, name, [round(x, 2) for x in place]) for d, i, name, place in got

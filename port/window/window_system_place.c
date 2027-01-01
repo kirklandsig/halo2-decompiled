@@ -7,9 +7,9 @@
    port_system_fullscreen_here switches between the two window styles.
    Full screen removes the frame and covers the current display without
    changing its mode. On leaving full screen, restore the window's frame,
-   size and position on an available display. Under Wine that waits for the
-   Linux desktop at each step. If the game has keyboard focus before the change,
-   a window of one pixel, the focus keeper, holds it while the frame is put on.
+   size and position on an available display. Under Wine restore the size
+   and wait before putting the frame back. If the game had keyboard
+   focus, show the one-pixel focus keeper if available.
 
    After the messages, port_system_place_turn retries a size request or
    fits the full-screen window to a change in its display. */
@@ -134,8 +134,8 @@ int port_system_same(const struct port_system_rect *a, const struct port_system_
 
 /* ---- a size ---- */
 
-/* Gives the density, in dots per inch, of the display the window is on or, before the window
-   is there, of the main display. Returns 0 where the system does not tell. */
+/* Gives the window's density in dots per inch, or the system density before the window
+   is there. Returns 0 where the system does not tell. */
 static uint32_t port_system_density(void)
 {
 	if (port_system_window)
@@ -145,7 +145,7 @@ static uint32_t port_system_density(void)
 
 /* Gives the window's outer rectangle, frame included, for an inside of this size with its
    corner at 0, 0. The frame reaches past the inside, so left and top can be negative.
-   The frame is thicker on a denser display. */
+   Use the density when the system can adjust the frame for it. */
 static struct port_system_rect port_system_outer(unsigned width, unsigned height)
 {
 	struct port_system_rect rect = {0, 0, (int32_t)width, (int32_t)height};
@@ -194,7 +194,7 @@ static int32_t port_system_centered(int32_t start, int32_t end, int32_t size)
 
 /* Under Wine the desktop draws the window's frame. GNOME hides a window that asks for one until the frame is made, and
    gives the keyboard's focus to the window that was used last before it, which is another program's. So the focus
-   keeper, a window of one pixel in the middle of the game's, is shown first and is that window. As it goes, GNOME gives
+   keeper, centered on the game when first made, is shown just before the frame change. As it goes, GNOME gives
    the focus to the game's window for the same reason. That has to be after the frame is made, and a busy desktop can take
    more than a second to come to it. So the keeper stays for some milliseconds after a sign. */
 #define PORT_SYSTEM_MINIMIZED_MS 300u /* the game's window is minimized: so Wine tells that GNOME has hidden it */
@@ -258,9 +258,9 @@ static void port_system_keep_focus(void)
 		port_system_doubt_hold(); /* the frame may have been made meanwhile, without a word */
 }
 
-/* A window that was maximized before full screen is so again after it. GNOME forgets that when it makes the frame later,
-   so under Wine it is asked for again until some time after that. */
-#define PORT_SYSTEM_MAXIMIZE_MS 700u /* no longer, or it would overrule the player */
+/* Ask to maximize a window again if it was maximized before full screen. GNOME can forget that when it makes the
+   frame later, so under Wine retry while the keeper works and for a short time afterward. */
+#define PORT_SYSTEM_MAXIMIZE_MS 700u /* restarted while the keeper is at work */
 #define PORT_SYSTEM_MAXIMIZE_AGAIN_MS 250u
 static struct
 {
@@ -537,7 +537,7 @@ static int port_system_bring_in(struct port_system_rect *at, const struct port_s
 }
 
 /* On leaving full screen, moves a window that reaches outside the nearest work area into its middle.
-   Keeps the player's position if the window is visible on the original display with unchanged bounds.
+   Keeps the player's position if the window is visible and its display has the saved bounds.
    For a maximized window it checks the position the restore button will give it, and the window's own
    only if no display shows it. */
 static void port_system_find_place(void)
@@ -549,7 +549,7 @@ static void port_system_find_place(void)
 		monitor.work.right <= monitor.work.left || monitor.work.bottom <= monitor.work.top)
 		return;
 	if (seen && port_system_same(&monitor.whole, &port_system_full.monitor.whole))
-		return; /* the display it had: the place is the player's */
+		return; /* same bounds, keep the player's place */
 	/* the restore button's place is counted from the corner of the work area, which a task
 	   bar at the left or at the top moves, and not from the display's */
 	room.left = monitor.whole.left;
@@ -593,8 +593,8 @@ static int port_system_full_on(void)
 	return 1;
 }
 
-/* Leaves full screen: gives the window its frame, size and place back, and maximizes it
-   again if it was. Then fits the size to a changed display density, brings the window onto
+/* Leaves full screen, restoring size and place before the frame. Asks to restore
+   maximization if needed. Then fits the size to a changed display density, brings the window onto
    a display that is still there and checks whether the system cut the size. */
 static void port_system_full_off(void)
 {
@@ -618,7 +618,7 @@ static void port_system_full_off(void)
 		(int32_t)(PORT_SYSTEM_STYLE | PORT_SYSTEM_VISIBLE));
 	port_system.place(port_system_window, NULL, outside->left, outside->top, width, height,
 		PORT_SYSTEM_FRAME_CHANGED | PORT_SYSTEM_KEEP_ORDER);
-	/* a maximized one is maximized again, and keeps the size and place
+	/* ask to maximize again with the size and place
 	   it had before that for its restore button; either way it must
 	   be on a display that is still there */
 	if (port_system_full.was_maximized)
@@ -653,7 +653,7 @@ int port_system_fullscreen_here(int on)
 
 void port_system_place_turn(void)
 {
-	port_system_keep_maximized(); /* first, since its time begins as the focus keeper goes */
+	port_system_keep_maximized(); /* refresh the retry time before the keeper can go */
 	port_system_keep_focus();
 	if (port_system_full.on)
 		port_system_keep_full();

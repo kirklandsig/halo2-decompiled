@@ -62,7 +62,7 @@ done
 [ -z "$missing" ] || stop "these programs are not installed:$missing"
 [ -f "$archive" ] || stop "the source archive is not there: $archive"
 
-# Disable x86 assembly when nasm is missing. Android uses AArch64 assembly.
+# Disable standalone x86 assembly without nasm. Android uses AArch64 assembly.
 if [ "$target" = android ]; then
     assembly=
     assembly_note="with AArch64 assembly"
@@ -71,7 +71,7 @@ elif command -v nasm >/dev/null 2>&1; then
     assembly_note="with nasm's assembly"
 else
     assembly=--disable-x86asm
-    assembly_note="without nasm, so in C alone"
+    assembly_note="without nasm, with --disable-x86asm"
 fi
 
 mkdir -p "$work" "$out"

@@ -2,8 +2,8 @@
 
 Programs in the same Wine prefix share a server and its display information.
 When one program starts, the others may briefly get no display size from
-the server. A window test uses its own prefix so programs outside the test
-cannot change its display readings.
+the server. A window test uses its own prefix to avoid sharing that
+server with programs in the caller's prefix.
 
 It needs nothing else of the port, as test_settings.py beside it.
 Python 3's standard library only.
@@ -43,7 +43,7 @@ def kept_up(wine, env):
     can change the display readings."""
     with subprocess.Popen([wine, "cmd", "/c", "pause"], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL) as waits:
-        waits.stdout.read(1)        # (it asks for a key: the services are there)
+        waits.stdout.read(1)        # Wait for the start of the prompt for a key.
         try:
             yield
         finally:

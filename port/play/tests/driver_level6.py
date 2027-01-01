@@ -59,8 +59,8 @@ def sixth_level_ways():
 
 @check
 def sixth_level_begins():
-    """The driver presses A through the two opening scenes and begins the play once the unit is at its start.
-    It does so after the fifth level and from the level list. It takes no vehicle there."""
+    """With skipping enabled the driver can press A from tick 60 in the opening scenes. Play can begin near
+    the start from tick 10, after the fifth level or from the level list. It takes no vehicle there."""
     for from_fifth in (True, False):
         d, sent, logs = a_driver([] if from_fifth else ["resume=3003"])
         d.s["level_seen_at"], seconds = 1.0, 5000.0
@@ -82,7 +82,7 @@ def sixth_level_begins():
 
 @check
 def friends_of_the_sixth_level():
-    """Team 3 are the unit's friends there, and enemies in every level before."""
+    """For a unit on team 1, team 3 are friends here and enemies in levels 3 through 5."""
     d = Waits(3003).d
     for level, enemies in ((6, [False, True, False, True]), (5, [False, False, True, True])):
         d.s["level"] = level
@@ -161,7 +161,7 @@ def cover_of_the_sixth_level():
 @check
 def weapons_of_the_lower_room():
     """From the floor on either side and from the middle, a unit low on rounds goes to the weapon that the middle keeps: in a
-    lull, or under fire once it has nothing left. (The one by the south wall is taken already.)"""
+    lull, or under fire once it has nothing left. (The one by the south wall was visited recently.)"""
     kept, taken = (132.91, 0.93), {level6.ARMS_ROOM[0][0][-1]: 990}
     for at, rounds, hit_at, goes in (((140.5, -6.0, 40.0), (0, 0), 995, True), ((137.0, 0.5, 40.8), (0, 0), 995, True),
                                      ((138.5, 5.5, 40.0), (6, 0), 0, True), ((140.5, -6.0, 40.0), (6, 0), 995, False),
@@ -174,8 +174,8 @@ def weapons_of_the_lower_room():
 
 @check
 def lock_is_waited_in():
-    """The unit waits before the lock until the entrance door opens. Inside it waits until the exit door is open and
-    structure 3, the next part of the level, is loaded. The open exit door alone is not enough."""
+    """Wait for the entrance door unless already inside with a vitality reading. The exit requires structure 3
+    and either an open door or a position beyond it."""
     w = Waits("door6")
     dev = w.d.s["devices"]
     assert w.stands("door6", (96.0, 0.0, 70.0))
@@ -189,7 +189,8 @@ def lock_is_waited_in():
 
 @check
 def lift_comes_up():
-    """The lift is waited for beside its shaft until it stands at the top for a while, and got onto from the west."""
+    """Wait beside the shaft until the lift is up and 200 ticks have passed since the last goal.
+    Allow 60 ticks from the first check or the last low or missing reading. Board from the west."""
     w = Waits("lift6", since=250)
     for tick, place, up in ((300, 0.3, False), (400, 0.1, False), (440, 0.0, False), (460, 0.0, True)):
         w.d.s["devices"][LIFT] = place
@@ -200,7 +201,7 @@ def lift_comes_up():
 @check
 def lift_goes_down():
     """The unit starts the lift from the middle of its plate. It looks at the control before each press and presses it
-    once in 90 ticks until the lift goes. The goal is passed once the unit is below."""
+    at most once in 90 ticks until the lift goes. The goal is passed once the unit is below."""
     w = Waits("ride6", since=600)
     assert w.stands("ride6", (124.0, 0.0, 64.9), 680) and not w.lines_sent
     w.slow_look()
@@ -215,8 +216,8 @@ def lift_goes_down():
 
 @check
 def great_machine_is_started():
-    """The unit starts the great machine in the room below. It stands beside the control, looks at it and presses it once
-    in 120 ticks while the machine is at 0. It does the same at the next goal, arena6, if the machine is still at 0."""
+    """The unit starts the great machine in the room below. It faces the control and waits at least 120 ticks
+    between presses. At arena6 it tries again if the exit is shut and the machine still reads at most 0.02."""
     w = Waits("panel6", since=1400)
     w.d.s["devices"][GREAT_MACHINE] = 0.0
     assert w.stands("panel6", (131.0, -2.7, 40.0), 1500) and not w.lines_sent
@@ -235,7 +236,7 @@ def great_machine_is_started():
 
 @check
 def room_below_is_hunted_through():
-    """The unit hunts in the lower room with a full or nearly full shield and otherwise rests until the door opens.
+    """Unless the machine still reads at most 0.02, the unit can hunt when healed until the door opens.
     It ignores enemies high above the room or in a side opening. The driver plans a route to an enemy on the ring
     by the ramp on that enemy's side."""
     w = Waits("arena6", since=1800, actors=[], hunts={})
@@ -340,7 +341,7 @@ def flight_of_the_sixth_level():
         assert all(q[2] < 51.0 for q in seen if q[0] > 65.0 and abs(q[1]) < 20.0) and max(q[1] for q in seen) > 100.5
         if first_flight:
             d.s.update(seat=None, goal=level6.GOALS.index("board6"))
-            # (no vehicle until then)
+            # (no boarding until global 27 is set)
             assert not d.fly(1.0, sky.tick + 4, out) and d.peeked() and not d.ride_allowed(out)
             d.s["globals"][27] = 1
     d.s["seat"] = None
@@ -362,11 +363,11 @@ def boarding_after_a_restore():
 @check
 def vehicles_for_the_flight():
     """Check how the leader and wingman get separate vehicles in a three-player game.
-    The wingman gets the nearer of the two vehicles available after reserving the middle one for friends.
+    On first assignment the wingman gets the nearer available vehicle. The middle one is reserved until volume 80.
     The leader waits up to VEHICLE_WAIT ticks for the wingman to board. If the wait expires first,
     the leader can choose the wingman's vehicle too.
-    A lone player skips the wait. Between flights the wingman gets no assignment while the leader
-    is on foot. Once the leader is seated, the wingman can get a vehicle again."""
+    A lone player skips the wait. After the first flight the wingman gets no new assignment until global 27
+    is set or the leader is seated."""
     seat = {"seat": 0, "handle": 9, "place": (100.0, 0.0, 30.0)}
     parked = [objects.Vehicle(n, 0, (115.5, y, 26.5), 1.0, 0.0, 0, 0.0) for n, y in ((7, 3.0), (8, 0.0), (9, -3.0))]
     w = Waits("board6", globals={27: 0}, seat=None, pool_seen=(3, 3))
@@ -396,8 +397,8 @@ def vehicles_for_the_flight():
 
 @check
 def landing_is_run_over():
-    """On the landing the unit begins no fight and no loss of shield turns it back, from the goal fly6 on.
-    At board6, the goal before the flight, it still fights and still turns back."""
+    """On the landing the unit starts no fight and has a zero retreat threshold at fly6, siege6 and 3121.
+    At board6, the goal before the flight, it still fights and has a positive retreat threshold."""
     at = level6.LANDING
     for goal, runs in (("board6", False), ("fly6", True), ("siege6", True), (3121, True)):
         d = Waits(goal, view=(0.0, 0.0), rounds=(60, 60), energy=False,

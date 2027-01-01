@@ -1,5 +1,5 @@
 /* Supplies both shaders and the corner buffer for single-color fills (channel_clear.h).
-   See shaders.h for the pixel shader key and graphics_shader_fragment.c for the instructions.
+   See shaders.h for the pixel shader key and graphics_shader_fixed.c for the fill instructions.
    Part of graphics_vulkan.c. */
 
 /* Creates a Vulkan shader module from SPIR-V words.

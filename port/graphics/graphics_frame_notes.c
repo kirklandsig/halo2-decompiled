@@ -187,10 +187,10 @@ static void port_frame_notes_textures(struct port_notes *notes)
 	}
 }
 
-/* Report the vertical blanks held back or left out when the device or the
-   program stops for long, the graphics devices lost, the skipped frames
-   whose draws still went to the host device, the draws merged into the one
-   before, and the subgroup lanes the shaders use. */
+/* Report blanks held back during device calls, delays of the blank
+   thread over a quarter second, graphics devices lost, skipped frames
+   whose commands went to the host device, draws merged into the one
+   before, and the first-lane setting and subgroup size. */
 static void port_frame_notes_stops(struct port_notes *notes)
 {
 	{
@@ -213,7 +213,6 @@ static void port_frame_notes_stops(struct port_notes *notes)
 	PORT_NOTE(notes, "frames left out whose draws went to the host device at their own present\t%lu\n",
 		port_vulkan_on() ? port_vulkan_given_left_out() : 0ul);
 	{
-		/* draws made as one */
 		unsigned long long merged[3] = {0, 0, 0};
 		if (port_vulkan_on())
 			port_vulkan_merge_counts(merged);

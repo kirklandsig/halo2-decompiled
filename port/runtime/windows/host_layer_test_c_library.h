@@ -137,7 +137,7 @@ static void test_time(void)
 	TEST_CHECK("clock_nanosleep", "returns at once for a time already past", seconds_between(&now, &after) < 0.04);
 }
 
-/* C99's rule for a print into a buffer: the whole length back, the text cut to the buffer and ended */
+/* C99 snprintf returns the whole length. It ends the text if the buffer size is nonzero. */
 static void test_prints(void)
 {
 	char small[8];

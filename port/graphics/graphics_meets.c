@@ -78,8 +78,8 @@ static inline __attribute__((always_inline)) void port_pipe_set_range(struct por
    bands adds work for the drawing threads.
 
    HALO2_PORT_RASTER_PASSES=0: every such draw waits for the whole one
-   before it. The bands' check (HALO2_PORT_RASTER_PIPE=check) compares a
-   stage's bytes over a whole draw, so it turns this off. */
+   before it. The bands' check (HALO2_PORT_RASTER_PIPE=check) compares
+   hashes of stage data over a whole draw, so it turns this off. */
 #define PORT_PIPE_SOURCE_TRIANGLES 16   /* a pass's triangles at most */
 static int port_pipe_passes_value = -1;
 

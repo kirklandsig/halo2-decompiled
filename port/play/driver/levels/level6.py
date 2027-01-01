@@ -44,12 +44,12 @@ PANEL, CONTROL = (147.6, 6.0, 40.8), (148.3, 6.15, 41.25)
 LIFT_CONTROL = (123.65, 0.0, 65.1)          # the lift's own, at the height of the unit's eye
 # RIDES gives each vehicle type's standing distance from the seat, seat offset (forward, left)
 # and approach angles in degrees relative to the vehicle's heading. RIDE_SIZE lists vehicle types
-# and their radii. This level uses only the type numbers.
+# and their radii. Of RIDE_SIZE this level uses only the type numbers.
 # The last room's vehicles fly (type 0: the seat is taken from behind). Friends take the middle one, and the scripts
 # wait for the unit in one of the others, 3.0 to either side.
 RIDES, RIDE_SIZE = {0: (0.9, (-0.34, 0.0), (180, 140, -140, 110, -110))}, {0: 1.4, 1: 5.2, 2: 0.3, 3: 0.65}
 HALL = (116.8, 0.0, 26.5)
-FRIENDS_LINE = 1.6                          # (so near the room's middle line, y 0, stands the one that friends take)
+FRIENDS_LINE = 1.6                          # reserve vehicles this close to y 0 for friends until volume 80
 # FLIGHT goes from the last room round the east side of the lake to the landing on its north side, clear of the volumes
 # that kill, 83 to 86. RIM is on the landing's sloped rim, out of the sight of those on it. Volume 121 there ends the
 # level once global 27 is set.
@@ -210,8 +210,8 @@ class Level6:
 
     def opening6(self, seconds, tick, count, pos, last):
         """Return a reason to start level 6, or None while its two opening scenes last.
-        Play begins once the unit is near PLAY_START and the tick is at least 10. Until the unit is there, press
-        the A button through the scenes if skipping is enabled."""
+        Play begins once the unit is near PLAY_START and the tick is at least 10. Until the unit is there,
+        try A from tick 60 on if skipping is enabled."""
         if count != VOLUMES or pos is None or tick is None:
             return None
         if flat(pos, PLAY_START) < 1.5:
@@ -323,7 +323,7 @@ class Level6:
         if s.get("hall6") is None and (self.device(221 if side > 0 else 215) or 0.0) >= 0.9:
             s["hall6"] = side
         if "search" in s:
-            self.reset_walk()               # (somebody stood in the way: nothing leads up there but that)
+            self.reset_walk()               # retry the gallery route on this side
         way = [(x, y * side, z) for x, y, z in WAYS["halls6"]]
         x, y, z = way[-1] if s.get("hall6") else way[-2]
         if flat(pos, (x, y)) <= 0.5:

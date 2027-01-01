@@ -1,5 +1,5 @@
 /* port/runtime/windows/settings_key_page.h connects the two key pages to the settings window.
-   Each row shows the keys for one action as pills. Click a pill to change its key or its cross to remove it.
+   Each row shows up to 16 keys for one action as pills. Click a pill to change its key or its cross to remove it.
    Each pill is a Windows button so Tab and screen readers can find it. */
 #ifndef PORT_RUNTIME_SETTINGS_KEY_PAGE_H
 #define PORT_RUNTIME_SETTINGS_KEY_PAGE_H
@@ -23,7 +23,7 @@ void port_key_page_make(enum port_key_list list, void *page, const struct port_l
 /* Show the current keys on both pages that have been created and call port_key_page_changed. */
 void port_key_pages_show(void);
 
-/* Lay out the rows from TOP and LEFT within WIDTH and return the bottom of the last row. */
+/* Lay out the rows from TOP and LEFT within WIDTH and return the position after the last gap. */
 int port_key_page_arrange(enum port_key_list list, int top, int left, int width);
 
 /* Load TEXT from the file, cancel any wait for a key and clear this page's undo history. */

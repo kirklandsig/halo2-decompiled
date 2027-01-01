@@ -2,12 +2,12 @@
    older than the one it was made on.
 
    A program does not start where the C library is older than the newest name
-   it asks for. The headers of glibc 2.38 and later turn the calls that read
-   numbers (strtol, sscanf and their like) into names of 2.38, so one such call
+   it asks for. With C23 number parsing enabled, glibc 2.38 and later
+   redirect strtol, sscanf and their like to names of 2.38. One such call
    would keep the program from Ubuntu 22.04, which has 2.35, and Debian 12,
-   with 2.36. So those names are defined here, over the ones that every version
-   has. All that is lost is the reading of binary numbers ("0b101"), which
-   nothing in the port needs. linux/test.py checks that a test program linked
+   with 2.36. So those names are defined here over older ones. The older
+   calls lack the 0b prefix for binary numbers, which nothing in the port
+   needs. A full run of linux/test.py checks that a test program linked
    with the runtime needs at most glibc 2.34. The packaged game may need
    glibc 2.35 (docs/linux.md, "Older Linux systems").
 

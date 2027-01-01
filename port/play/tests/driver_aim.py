@@ -77,7 +77,7 @@ def look_rule_turns():
     """Check how far a stick push turns the view.
     At full horizontal deflection, the speed rises steadily from 100 to 200 degrees a second over
     the first half second. Check that a push on both axes produces both requested angles within
-    the allowed error after the game applies its stick rules."""
+    the allowed error after the simulation applies the stick rules."""
     rule = look.Look.read(READS)
     for (axis, v, *times), degrees in (((0, 1.0, 0.5), 75.0), ((0, 1.0, 1.0), 175.0), ((0, 1.0, 0.5, 0.5), 100.0),
                                        ((1, 0.8, 1.0), 35.0)):
@@ -86,7 +86,7 @@ def look_rule_turns():
         v, seconds = rule.push(*want, 0.12)
         for k, got in enumerate(ToyAim.stretched(*rule.stick(*v))):
             turned = math.copysign(rule.turn(k, got, seconds), got)
-            # (the hold's threshold is a step in what a push turns: a turn that falls into it goes a tenth too far)
+            # The speed jumps at the hold threshold, so the smallest push that turns far enough can overshoot.
             assert abs(turned - want[k]) < 0.12 * abs(want[k]) + 0.3, (want, v, got, turned)
 
 
@@ -155,7 +155,7 @@ def fire_on_the_move():
     assert len(turn) == 1 and float(turn[0].split()[3]) < -0.9 and sent[-1].endswith("stick left 0 0"), sent
     assert not any("trigger" in l for l in sent), sent
     del sent[:]
-    d.s["view"], d.now = (90.0, -3.6), 6.5              # (the push before is long over)
+    d.s["view"], d.now = (90.0, -3.6), 6.5              # (the look push is over, the walk continues)
     assert d.moving(110, ORIGIN) and "+0 stick left 1.000 0.000" in sent, sent
     assert "+0 down right-trigger" in sent and d.s["trigger"], sent
     assert not d.face((9.0, 0.0, 0.0), ORIGIN, (0.0, 1.0, 0.0), 111)
@@ -166,9 +166,9 @@ def fire_on_the_move():
 
 @check
 def nobody_far_below_while_the_view_levels():
-    """While the view goes back to level an enemy far above or below gets no shot in passing: each aim at it would tilt
-    the view anew, and the walk would wait for ever. One on the unit's own level gets it, even one that is farther off,
-    as any of them does otherwise."""
+    """While the view levels, aiming far up or down would tilt it again. Check that the driver passes
+    over those targets in favor of one on the unit's level, even farther away. Otherwise it can pick
+    any of the three."""
     leveling = {"t0": 100, "n": 3, "from": -60.0, "since": 100, "k": 1}
     level, below, above = (4.0, 0.0, 0.0), (1.0, 0.0, -1.5), (1.0, 0.0, 2.5)
     for place, tilt, shot in ((level, leveling, True), (below, leveling, False), (above, leveling, False),

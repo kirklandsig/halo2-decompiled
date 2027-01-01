@@ -133,7 +133,7 @@ static struct port_report_pad *port_report_partner(const struct port_report_pad 
 /* Find a partner for a waiting half. Previous partners can pair at once.
    Each half has its own reader thread, so several players' halves can
    report in any order at startup. Before making a new pair, wait for
-   each newly opened half to report its side or run out of time. */
+   each newly opened half's first state or the end of its startup time. */
 static void port_report_match(struct port_report_pad *pad)
 {
 	struct port_report_pad *best;

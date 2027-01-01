@@ -1,6 +1,6 @@
 /* What the film player tells about the films. Part of movie.c.
-   On every system lines on standard error say what went wrong, and at which picture the game closed a film before its
-   end. A film that plays to its end without a fault gets no such line.
+   Standard error reports failures and early closes up to separate limits. An inactive sound output is noted
+   only in the app's report. A film that plays to its end without a fault gets no such line.
    In an app each film also has one line that stays in the report of the run (film_note and what follows it):
    its size, its length and its sound, what went wrong, and how far the game played it.
    If the decoder is unavailable, one line reports that failure for all films together. */
@@ -11,7 +11,7 @@
 
 extern __typeof__(port_gamepad_down) port_gamepad_down FILM_OPTIONAL;
 
-/* Writes the buttons that the game last saw down, or "none". */
+/* Lists buttons down, or "none". Digital buttons use the last read, analog the higher of the last two. */
 static void film_buttons_down(char *text, size_t size)
 {
     int count = 0;
@@ -83,19 +83,22 @@ static void film_note(const char *name, const char *trouble)
     pthread_mutex_unlock(&film_noted_lock);
 }
 
-/* Notes what a film's file says of itself, before the film opens. */
+/* Notes what a film's file says of itself, before the film opens.
+   A failed read leaves no facts or playback state for this attempt. */
 static void film_note_file(const char *name, const struct film_file *file)
 {
     char sound[60] = "no sound track";
-    if (file->tracks)
+    if (file && file->tracks)
         snprintf(sound, sizeof(sound), "sound at %u Hz in %s", file->track_rate,
                  file->track_flags & film_track_stereo ? "2 channels" : "1 channel");
     pthread_mutex_lock(&film_noted_lock);
     struct film_noted *film = film_noted_place(name);
     film->trouble = NULL;
     film->state[0] = 0;
-    snprintf(film->facts, sizeof(film->facts), "%u by %u, %u pictures in %.1f s, %s", file->width, file->height,
-             file->frames, (double)file->frames * file->rate_divisor / file->rate, sound);
+    film->facts[0] = 0;
+    if (file)
+        snprintf(film->facts, sizeof(film->facts), "%u by %u, %u pictures in %.1f s, %s", file->width, file->height,
+                 file->frames, (double)file->frames * file->rate_divisor / file->rate, sound);
     pthread_mutex_unlock(&film_noted_lock);
 }
 
@@ -110,9 +113,9 @@ static void film_note_opened(const char *name)
     pthread_mutex_unlock(&film_noted_lock);
 }
 
-/* Notes how far a film was played: the number its picture counter had at the close, the seconds it was open and those of
-   its sound that the device finished. The caller gives the count of all pictures for a counter that has begun again, and
-   less than 0 seconds of sound for a film without a stream. */
+/* Notes how far a film was played: the number its picture counter had at the close, the seconds it was open and
+   the duration of sound packets retired since playback began or restarted. The caller gives the count of all
+   pictures while the counter is wrapped, and less than 0 seconds of sound for a film without a stream. */
 static void film_note_closed(const char *name, unsigned number, double seconds, double sound)
 {
     char down[120], heard[60] = "";
@@ -127,7 +130,7 @@ static void film_note_closed(const char *name, unsigned number, double seconds, 
     pthread_mutex_unlock(&film_noted_lock);
 }
 #else
-/* A PC keeps the whole log, and no report of its own. */
+/* Outside the app these calls keep no separate film report. */
 #define film_note(name, trouble) ((void)(name), (void)(trouble))
 #define film_note_file(name, file) ((void)(name), (void)(file))
 #define film_note_opened(name) ((void)(name))
@@ -136,7 +139,7 @@ static void film_note_closed(const char *name, unsigned number, double seconds, 
 
 /* ---- standard error ---- */
 
-/* Tells of a failure on standard error and in the app's report. The report has the last one of each film. Standard error
+/* Tells of a failure on standard error and in the app's report. A new header clears that film's error. Standard error
    gets each once for a film's name, and a limited number in all, because the idle menu keeps trying to open the same film.
    why must be a fixed text that is never changed or freed. Its address is kept and tells one failure from another.
    The list of what was said keeps each name as its 32-bit FNV-1a hash. */
@@ -179,7 +182,7 @@ static void film_report_start(int missing)
                 "a dark picture before the title: that is as it should be\n");
 }
 
-/* Writes at which picture the game closed a film, after how many seconds, and the buttons it last saw down.
+/* Writes the picture number at close, the time open and the buttons from film_buttons_down.
    The caller leaves out a film that went past its last picture or ended with a fault in its file.
    The number of these lines is limited because the menu plays its film repeatedly. */
 static void film_report_early_close(const char *name, unsigned number, unsigned pictures, double seconds)

@@ -3,7 +3,7 @@
 
    On x86, port/compat/msvc.h adds a call after rdtsc to replace the hardware
    count with the console count. The tests check that other registers survive
-   the call and that simultaneous readers see time move forward.
+   the call and that no reader sees time go backward.
 
    The tests also use the game's own timing counters (src/base/timing_counters_and_fixups.cpp),
    the physics library's clock (src/physics_library/base/physlib_processor_clock.cpp) and the wait

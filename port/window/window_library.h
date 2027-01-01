@@ -5,7 +5,7 @@
    away) and window_library_calls.c (the library's calls taken in).
 
    "The library" is SDL 2, the open-source window library, here and in those files. It
-   is loaded while the program runs: a PC without it still starts the game. No header of
+   is loaded while the program runs, when the window opens. No header of
    the library is needed: what is used of it is declared in the port's own words, from
    its public documentation. The table in window_library_calls.c has SDL's own name of
    each call, and a comment beside each number of the library's its name there. The
@@ -43,7 +43,7 @@ union port_library_event
 	{
 		uint32_t kind, time, window;
 		uint8_t pressed, repeat, unused1, unused2;
-		int32_t position; /* the key's place on the keyboard: its USB HID usage */
+		int32_t position; /* the key's place on the keyboard, by SDL scancode */
 		int32_t symbol;
 		uint16_t modifiers;
 		uint32_t unused3;
@@ -68,7 +68,6 @@ union port_library_event
 	uint8_t bytes[56];
 };
 
-/* what a display's event says: it went away */
 #define PORT_LIBRARY_DISPLAY_GONE 3 /* SDL_DISPLAYEVENT_DISCONNECTED */
 #define PORT_LIBRARY_DISPLAY_EVENT 0x150u /* SDL_DISPLAYEVENT */
 
@@ -183,7 +182,7 @@ int port_library_take_calls(char *why, size_t room);
 void port_library_leave_calls(void);
 /* the calls of its 2-D renderer: 1, or 0 when it lacks a required one */
 int port_library_take_renderer(void);
-/* the loaded file's name, without its folders */
+/* the name passed to the loader, without its folders */
 const char *port_library_file_name(void);
 
 /* ---- the window (window_library.c) ---- */
@@ -197,7 +196,7 @@ int port_library_on_xwayland(void);
    Returns 1 if the release succeeds. Returns 0 if the mouse is free, a required
    call is missing or the release fails. */
 int port_library_let_go_at(int x, int y);
-/* takes the mouse again after that */
+/* tries to take the mouse again and drops waiting motion events */
 void port_library_hold_again(void);
 
 /* ---- a frame in it (window_library_draw.c) ---- */
@@ -221,16 +220,16 @@ void port_library_device_lost(void);
 /* the window made at its first size and shown: 1, or 0. OWN_PIXELS: on a scaled display it is drawn in the
    display's own pixels, else in the desktop's units, which the desktop enlarges and softens */
 int port_library_make_window(int own_pixels);
-/* whether that makes a difference: the window has more pixels than units */
+/* whether SDL reports more pixels than window units across */
 int port_library_is_scaled(void);
 void port_library_resize(unsigned width, unsigned height);
 void port_library_size(unsigned *width, unsigned *height);
 /* Switches full screen on or off. Returns 1 if SDL accepts the change.
    Full screen uses the whole display in the desktop's own mode.
    On the way back, SDL restores the window. If the window was not maximized
-   and SDL provides position controls, the port checks its position once
-   its old size returns. It corrects small shifts and leaves larger moves
-   to the desktop. */
+   and SDL provides position controls, the port waits briefly for its old
+   size before checking its position. It corrects small shifts and leaves
+   larger moves to the desktop. */
 int port_library_fullscreen(int on);
 /* 1 while the window is full screen. On a Wayland desktop SDL also knows of a switch that the desktop made; on X11 SDL 2
    knows of its own switches alone. */

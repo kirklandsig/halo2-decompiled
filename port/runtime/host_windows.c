@@ -326,15 +326,16 @@ static void __cdecl port_console_line_write(void *data)
 
 /* Writes the line to the console when standard error goes elsewhere.
    A click can start a text selection that blocks every write to the window indefinitely.
-   A separate thread writes the line. The caller requests at most 500 sleeps of 1 ms
-   while it waits, since file operations in drives.c wait for the caller. */
+   A separate thread writes the line. The caller waits half a second by the clock,
+   since a 1 ms sleep can take 16 ms and file operations in drives.c wait for the caller. */
 void port_host_console_say(const char *line)
 {
 	static const unsigned short name[] = {'C', 'O', 'N', 'O', 'U', 'T', '$', 0};
 	void *errors = (void *)_get_osfhandle(2);
 	struct port_console_line *copy;
 	unsigned long mode;
-	int length, waited;
+	int length;
+	int64_t until;
 	if (errors != PORT_INVALID_HANDLE && GetConsoleMode(errors, &mode))
 		return;
 	copy = (struct port_console_line *)calloc(1, sizeof(*copy));
@@ -355,7 +356,8 @@ void port_host_console_say(const char *line)
 		free(copy);
 		return;
 	}
-	for (waited = 0; waited < 500 && !__atomic_load_n(&copy->done, __ATOMIC_ACQUIRE); waited++)
+	until = port_monotonic_ms() + 500;
+	while (!__atomic_load_n(&copy->done, __ATOMIC_ACQUIRE) && port_monotonic_ms() < until)
 		SleepEx(1, 0);
 	port_release_shared(&copy->done, copy);
 }
@@ -386,8 +388,8 @@ static void __cdecl port_message_show(void *data)
 	library = LoadLibraryA("user32.dll");
 	*(void **)&show = library ? GetProcAddress(library, "MessageBoxW") : NULL;
 	MultiByteToWideChar(0, 0, PORT_MESSAGE_TITLE, -1, title, (int)sizeof(PORT_MESSAGE_TITLE));
-	/* one button, the sign for a warning (0x30), and before every other
-	   window (0x50000), as a full-screen game would hide it */
+	/* one button, a warning sign (0x30) and a request for a topmost
+	   window in the foreground (0x50000), so the game need not hide it */
 	if (show)
 		show(NULL, message->text, title, 0x50030);
 	if (library)
@@ -616,9 +618,9 @@ int port_host_shared_close(void *block)
    the program itself.
    Windows can ask for a click when it finds a library but cannot load
    it because a dependency is missing or the file is the wrong kind.
-   A program without a desktop could wait forever. This call suppresses
-   those error windows for the calling thread and restores its previous
-   error mode after the load. */
+   A program without a desktop could wait forever. This call asks Windows
+   to suppress those error windows for the calling thread and to restore
+   its previous error mode after the load. */
 void *port_host_dlopen(const char *name, int flags)
 {
 	unsigned long before;

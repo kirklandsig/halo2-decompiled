@@ -67,7 +67,7 @@ puts a function in front of each game function that hands such memory out or tak
 | `--tag T`, `--name N`, `--jobs J` | the build's folder under `build/port`, the run's under `build/checks` and `build/play`, files compiled at once (6). Two runs at once need a tag each |
 | `--known FILE` | another list than `known.tsv` |
 | `--command` | what follows `--` is another command of the port's, such as the test of a folder: see [The port's own tests](#the-ports-own-tests) |
-| `--build-only`, `--sort LOG...`, `--dry-run` | build without playing, sort existing reports, or show commands and settings. `--sort` skips unreadable logs and writes reports even with `--dry-run`. With `--command`, a dry run can compile helpers |
+| `--build-only`, `--sort LOG...`, `--dry-run` | build without playing, sort existing reports, or show commands and settings. `--sort` fails if a log cannot be read. A dry run builds no helpers and writes no reports |
 
 A checked game also reads variables that begin with `HALO2_PORT_CHECKS_` ([Settings](../docs/settings.md)).
 

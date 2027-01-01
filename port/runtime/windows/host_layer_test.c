@@ -24,9 +24,9 @@
    on Windows this folder follows port/platform on the include path, so each
    header is the stand-in that leads to host_windows.h, and the same checks
    run on the host layer (port/runtime/test.py builds and runs both; the
-   Windows one under Wine). Each check prints "PASS <call> <what>" or
-   "FAIL <call> <what>". HALO2_PORT_ROOT names a folder the test may write
-   in, with test.py's files of known times in its times folder.
+   Windows one under Wine). TEST_CHECK prints "PASS <call> <what>" or
+   "FAIL <call> <what> (line <number>)". HALO2_PORT_ROOT names a folder the
+   test may write in, with test.py's files of known times in its times folder.
 
    For Windows this one file is also a small library of its own: built
    with PORT_HOST_LAYER_LIBRARY (test.py links that as
@@ -36,7 +36,7 @@
    mode of the thread that loaded it, and a stand-in for one of the
    system's wave calls (waveOutOpen), through which the test checks the
    host layer's wave loader (host_wave.h) with a library that has only
-   that call. The test loads it with dlopen by its file name.
+   that one wave call. The test loads it with dlopen by its file name.
 
    The Windows program is built twice. The second one, with
    PORT_STRICT_SYSTEM, has the host layer built over strict_system.c: a

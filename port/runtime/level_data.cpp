@@ -1,16 +1,17 @@
 /* port/runtime/level_data.cpp: looks through a level's data as it comes from the
    file, before the game uses it.
 
-   The console takes every number in a level as it stands. A level that somebody
-   made can have more of something than the game's tables have room for, and a
-   damaged one can have any number. Often it is in something that the level never
-   uses, and then the console plays the level. So each thing is mended by itself,
-   in memory: what is too many is left out, a link that leads nowhere is cut, and
+   A level that somebody made can have more of something than the game's
+   tables have room for, and a damaged one can have any number. Often it is
+   in something that the level never uses. The port mends selected data
+   in memory. What is too many is left out, a link that leads nowhere is cut, and
    a list that lies outside the level's memory counts as empty. The comments here
-   call this fitting a thing. The log says so once, and the level starts.
+   call this fitting a thing. Some changes call port_game_note, which logs each
+   note at most once.
 
-   A level goes back to the menu only where the console could not play it either.
-   The functions that answer false say why. The player is told.
+   The checks for the data blocks, tag list, scenario, common settings and
+   vehicles can refuse a level. The functions that answer false say why.
+   The player is told.
 
    A level's data is a list of tags. A tag is a piece of game data such as a weapon or
    a sound, and its group is the kind of data (cache_tag_instances.h). Start at
@@ -18,10 +19,11 @@
    each group.
 
    include/maps/level_limits.h declares the functions at the end. While a level loads,
-   src/maps/map_tags_and_load_progress.cpp calls port_level_blocks_fit before it reads
-   the level and port_level_data_fits after that. level_parts.cpp does the same
-   for the parts that a level is read in. include/saves/game_state_read_back.h calls
-   port_level_tell_why for a checkpoint that is lost.
+   src/maps/map_tags_and_load_progress.cpp calls port_level_blocks_fit before
+   reading the tag data and checks it afterward through level_data_fits_or_dispose
+   (level_data_fit.h). level_parts.cpp does the same for the parts that a level
+   is read in. include/saves/game_state_read_back.h calls port_level_tell_why
+   for a checkpoint that is lost.
    The file is built as a game file is, so it uses the game's own records. */
 
 #include "level_memory.h"
@@ -87,7 +89,7 @@ static inline s_bone_links bone_links_get(s_graph_node *bone)
 	return links;
 }
 
-/* Cuts the links to a child or a neighbor that is not there or that another bone led to before. The game follows these
+/* Cuts links to a missing or visited child or neighbor, including links back to the start. The game follows these
    links from the first bone (render_model_build_node_matrices, animation_graph_build_node_matrices) and has room for each
    bone once. Bones that it does not reach get a walk of their own. Returns true if a link was cut. */
 template <typename t_bone>
@@ -208,7 +210,7 @@ static void skeleton_fit(s_level_memory const *memory, t_bone *bones, long *coun
 
 /* Fits the blends of a model that is drawn. A blend is a mixture of up to four bones by weight. Each level of detail has a
    list of them. A model with k_render_model_has_region_nodes_flag is put together in a table of 255, where the blends
-   follow the bones. The others get as much memory as they ask for. */
+   follow the bones. For other models the game counts the blends when it asks for space. */
 static void render_model_fit_blends(s_level_memory const *memory, s_render_model_tag_view *model)
 {
 	static s_model_blend_list no_blends;
@@ -308,8 +310,8 @@ static void sky_fit(s_level_memory const *memory, s_sky_model_view const *sky)
 			"this level has a sky with more than 32 bones: the rest of them are left out");
 }
 
-/* Fits the markers of a model. If a marker's index is past the last bone, attach it to the first bone instead. In
-   first person the game puts the hands on the weapon by markers (first_person_arms_attach_to_weapon). */
+/* Fits the markers of a model. Set an out-of-range bone index to zero, even for a model with no bones.
+   In first person the game puts the hands on the weapon by markers (first_person_arms_attach_to_weapon). */
 static void render_model_fit_markers(s_level_memory const *memory, s_render_model_tag_view *model)
 {
 	memory->list_keep_inside(model->marker_groups, &model->marker_group_count);
@@ -403,7 +405,7 @@ static void beam_fit(s_level_memory const *memory, s_light_beam_definition_view 
 
 /* Changes a character's kind to the first one if the game does not have its kind. The kind picks the behavior from the
    game's tables. Empty settings take the place of those that lie outside the memory. A character without settings of its
-   own takes those of its parent, so nothing is changed. */
+   own is left alone. The game looks up the chain of parents for the first settings it finds. */
 static void character_fit(s_level_memory const *memory, s_character_definition *character)
 {
 	static s_actor_creation_definition plain;
@@ -511,8 +513,8 @@ bool __fastcall port_level_blocks_fit(s_cache_header const *header)
 
 /* Return true if the tag list fits in memory, a named scenario and its common
    settings are present when required, and each nonempty tag passes level_tag_fit.
-   That function adjusts selected data to fit the game's tables. It accepts unknown
-   groups, which can still cause a crash in texture_cache_load_shared_data. */
+   That function adjusts selected data to fit the game's tables. It skips
+   unlisted groups, including bitmaps (texture_cache_load_shared_data). */
 bool __fastcall port_level_data_fits(s_cache_tags_header const *tags, void const *memory, dword size)
 {
 	s_level_memory const level_memory = { (dword)memory, size, tags->instances, tags->instance_count };

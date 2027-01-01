@@ -1,4 +1,4 @@
-"""The host tests of the drawing: C programs in host/, built with the drawing's files and run in several forms at once."""
+"""The host tests of the drawing: C programs in host/, built with the drawing's files. Run up to JOBS forms at once."""
 import collections
 import concurrent.futures
 import os
@@ -18,7 +18,7 @@ DRAWING_FILES = ["graphics_%s.c" % name for name in (
     "combiners", "combiners_eight", "kept", "texels")]
 # and the one of the device's other files that it takes a hash from
 SHARED_FILES = ["graphics_files.c"]
-# what six of those files take in: the steps for several pixels at once, the wide file's texels and passes, and the
+# what four of those files take in: the steps for several pixels at once, the wide file's texels and passes, and the
 # ways a color program for eight is written and kept
 DRAWING_LANES = ["graphics_%s.h" % name for name in (
     "raster_lanes", "raster_lanes_finish", "raster_lanes_spans", "pixel_lanes", "pixel_lanes_reads", "pixel_lanes_flat",
@@ -46,7 +46,7 @@ def emulated(number):
 
 PC = Host("pc", ["clang", "--target=i686-linux-gnu", "-O1", "-mstackrealign", "-msse2", "-mfpmath=sse"],
           ["clang", "--target=i686-linux-gnu", "-no-pie"], lambda number: [], {})
-# (four drawing threads, as on a PC with as many processors)
+# Ask for four drawing threads unless a form sets its own count.
 ARM = Host("arm", ["clang", "--target=aarch64-linux-gnu", "-O2", "-fsigned-char", "-ffp-contract=off", "-isystem", ARM_HEADERS,
                    "-I" + ARM_FILES, "-include", os.path.join(ARM_FILES, "x86_names.h")],
            ["clang", "--target=aarch64-linux-gnu", "-fuse-ld=lld", "-no-pie"], emulated, {"HALO2_PORT_RASTER_THREADS": "4"})
@@ -74,7 +74,7 @@ FORMS = {
     "every second row and column": {"HALO2_PORT_RASTER_HALF": "2"},
 }
 JOBS = 8
-OBJECTS = {}        # {host: (the drawing's objects, what the compiler said)}
+OBJECTS = {}        # {host name: (the drawing's objects, what the compiler said)}
 
 
 def lacks_arm():
@@ -85,14 +85,16 @@ def lacks_arm():
 
 
 def compile_all(host, sources, folder, words=()):
-    """Compile up to JOBS files at once. Return objects and diagnostics in source order."""
+    """Compile up to JOBS files at once. Return objects (None on failure) and diagnostics in source order."""
     def compile_one(source, obj):
         return subprocess.run(host.cc + CFLAGS + list(words) + ["-c", source, "-o", obj],
-                              stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True).stderr
+                              stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
 
     objects = [os.path.join(folder, os.path.basename(source)[:-2] + ".o") for source in sources]
     with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:
-        return objects, "".join(pool.map(compile_one, sources, objects))
+        results = list(pool.map(compile_one, sources, objects))
+    diagnostics = "".join(p.stderr for p in results)
+    return (None if any(p.returncode for p in results) else objects), diagnostics
 
 
 def drawing_objects(host):
@@ -113,15 +115,17 @@ def taken_whole(source):
 
 
 def built(host, source, name, words, without):
-    """A host test's program: (its path even if the build fails, what the tools said)."""
+    """A host test's program: (its path or None, what the tools said)."""
     folder = scratch("%s-%s" % (name, host.name))
     left_out = [os.path.splitext(x)[0] + ".o" for x in list(without) + taken_whole(source)]
     drawing, said = drawing_objects(host)
     own, more = compile_all(host, [os.path.join(SOURCES, source)], folder, words)
+    if drawing is None or own is None:
+        return None, said + more
     program = os.path.join(folder, name)
     p = subprocess.run(host.link + ["-Wl,--gc-sections"] + own + [o for o in drawing if os.path.basename(o) not in left_out] +
                        ["-lpthread", "-lm", "-o", program], capture_output=True, text=True)
-    return program, said + more + p.stderr
+    return (None if p.returncode else program), said + more + p.stderr
 
 
 def numbers_in(line):
@@ -129,7 +133,7 @@ def numbers_in(line):
 
 
 def host_test(what, source, forms, name=None, words=(), host=None, without=()):
-    """Build the host test with the port's compiler settings and run the requested forms in parallel.
+    """Build the test with the selected host's compiler settings and run up to JOBS forms at once.
     WORDS adds compiler options. WITHOUT names drawing files to leave out of the link.
     Each entry in forms contains the program arguments followed by a key in the FORMS settings
     table or a (name, settings) pair.
@@ -138,8 +142,8 @@ def host_test(what, source, forms, name=None, words=(), host=None, without=()):
     If the build fails, record a failed check for WHAT and return an empty list."""
     host, title = host or CHOSEN[0], source[:-len("_test.c")]
     program, said = built(host, source, name or title, words, without)
-    if not os.path.exists(program):
-        check(what + ": the test builds", False, said[-300:] or "no program")
+    if not program or not os.path.exists(program):
+        check(what + ": the test builds", False, said[-300:] or ("build exited with an error" if not program else "no program"))
         return []
 
     def run_form(numbered):
@@ -162,7 +166,8 @@ def compared_wrong(run):
     compared = [line for line in run.text.splitlines() if re.match(r"graphics: .* \d+ different\b", line)]
     # A pixel plan reports differences before packing and again for the packed bytes.
     differ = [line for line in compared if re.search(r" [1-9]\d* different\b", line)]
-    if not differ and "each band both ways" in run.form and not any("bands drawn both ways" in line for line in compared):
+    if not differ and "each band both ways" in run.form and not any(
+            re.search(r" [1-9]\d* bands drawn both ways", line) for line in compared):
         return "no band was compared"
     return "".join(differ[-1:])
 
@@ -171,6 +176,8 @@ def right(runs, begins, size=None):
     """Return (whether every run drew all right, the text of those that did not).
     A run is right when it exits with 0, its line goes on with BEGINS after the test's name and says 0 wrong, the line
     has SIZE numbers if SIZE is given, and compared_wrong finds nothing."""
+    if not runs:
+        return False, "no runs"
     bad = ["%s: %s" % (r.form, compared_wrong(r) or r.line) for r in runs if r.code != 0 or " 0 wrong" not in r.line or
            not r.line.partition(": ")[2].startswith(begins) or (size and len(r.numbers) != size) or compared_wrong(r)]
     return not bad, "; ".join(bad)
@@ -178,6 +185,8 @@ def right(runs, begins, size=None):
 
 def told(runs, size, least):
     """Return whether every run detects its deliberate fault, together with the runs' result lines as text.
-    Each run must exit with a nonzero status, report SIZE numbers and end with
+    Each run must exit with the test program's mismatch status 1, report SIZE numbers and end with
     an error count greater than LEAST."""
-    return all(r.code != 0 and len(r.numbers) == size and r.numbers[-1] > least for r in runs), str([r.line for r in runs])
+    ok = runs and all(r.code == 1 and len(r.numbers) == size and r.numbers[-1] > least and
+                      r.line.endswith(" %d wrong" % r.numbers[-1]) for r in runs)
+    return bool(ok), str([(r.code, r.line) for r in runs])

@@ -151,7 +151,8 @@ static unsigned long long port_raster_sampler_hash(struct port_sampler const *sa
 }
 
 /* Return the stage hash, zero for an inactive stage or PORT_STAGE_HASH_SKIPPED
-   for an overlap with this draw's own writes. Earlier writers have finished. */
+   for overlap with the target or depth buffer. Earlier writers to the
+   sampled bytes have finished. */
 unsigned long long port_pipe_stage_hash(struct port_raster_queued const *q, unsigned stage)
 {
 	struct port_sampler const *s = &q->pixel.samplers[stage];
@@ -310,7 +311,7 @@ unsigned long port_raster_queued_pixels(void)
    and graphics_queue_rows.c. If the actual epoch differs, something else
    may have changed the memory. */
 static unsigned long port_raster_epoch;
-static int port_raster_moved;   /* it had, at the last draw */
+static int port_raster_moved;   /* the epochs differed at the last draw, clear or copy back */
 
 void port_raster_epoch_own(void)
 {
@@ -464,15 +465,15 @@ void port_raster_place_filled(void)
 
    The menus draw each letter of a text as a draw of its own: two triangles,
    about a hundred pixels, and all else as for the letter before it. Two in
-   three draws of a heavy menu's frame are such letters and marks. But a draw
-   costs the drawing threads as much with two triangles as with two hundred
-   (its place in the queue, its plan, its list of corners, a wake-up and a
-   look by every band it touches): some fifty times a letter's own pixels.
+   three draws of a heavy menu's frame are such letters and marks. Even
+   for two triangles the drawing threads can have a plan to prepare, a
+   list of corners to fill and bands to wake. That overhead can cost some
+   fifty times a letter's own pixels.
 
-   So a small draw is filled in its place in the queue and held there. If the
-   next draw is also small and differs only in its triangles, the queue
-   appends them to the held draw instead of adding a separate entry. Any other
-   draw, clear, copy or wait puts the draw held into the queue first; a wait
+   So a small draw eligible for joining is held in its place in the queue.
+   If the next draw is also eligible and differs only in its triangles,
+   the queue appends them to the held draw. Any other draw, clear, copy
+   or wait for all draws puts the draw held into the queue first. A wait
    for some memory does so when the draw held reads or writes it. (A wait for
    earlier draws leaves it held, so that how many join does not go by the
    threads' timing.)
@@ -586,7 +587,7 @@ static int port_raster_enqueue(struct port_target const *target, struct port_tri
 	DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel, int answered)
 {
 	struct port_raster_queued *q;
-	/* a small draw joins the one before it, or waits for the next */
+	/* Only a small draw with pixel state and a deferred answer can join or wait for the next. */
 	int joins = list->count <= PORT_RASTER_JOIN_COUNT && pixel && !port_raster_reads_own && !port_raster_queue_check &&
 		!answered && !port_visibility_serial() &&
 		(port_raster_join_value < 0 ? port_raster_join_read() : port_raster_join_value);
@@ -811,8 +812,7 @@ static struct port_pixel_state *port_raster_own_read(struct port_target const *t
 			with = own;
 		}
 		to = (BYTE *)(((size_t)port_raster_own_copy[stage] + page_mask) & ~page_mask) + off;
-		/* no level of the copy is kept worked out: the next draw's copy lies at
-		   the same place */
+		/* Bypass cached levels here. A later copy can reuse the same bytes. */
 		port_pixel_kept_written(to, bytes);
 		memcpy(to, s->bits, bytes);
 		own->samplers[stage].bits = to;
@@ -838,9 +838,9 @@ unsigned long port_raster_list(struct port_target const *target, struct port_tri
 	struct port_pixel_state own;
 	int later;
 	port_raster_epoch_own();
-	/* Every 1024 draws, tidy the kept levels. A frame's end does it too, but
-	   a run that shows its frames nowhere copies none and may never wait for
-	   every draw. Not while a draw is held: the queued count leaves it out. */
+	/* Every 1024 draws, tidy the kept levels unless a draw is held outside
+	   the queued count. Queuing a frame copy does it too, but a run that shows
+	   its frames nowhere copies none and may never wait for every draw. */
 	if ((++since & 1023) == 0 && !port_raster_held)
 		port_pixel_kept_tidy(port_raster_queued_count, __atomic_load_n(&port_raster_drawn_count, __ATOMIC_ACQUIRE));
 	/* a draw that writes no color still runs its depth and stencil tests, and

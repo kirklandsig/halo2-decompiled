@@ -11,12 +11,12 @@
 
    - its textures as images: in the exact way, a cube map as six flat layers, a volume's slices as
      layers. The lighter way uses the card's own cube maps and volumes and may round texels to bytes;
-   - in the exact way, one sampler for every stage (the nearest texel, the edges clamped). The shader
+   - in the exact way, one sampler shared by all stages (the nearest texel, the edges clamped). The shader
      does the filter, the address modes and the border color itself (graphics_shader_texture.c), at the
      level of detail the triangle supplies or the shader calculates. The lighter way can use the card's
      filters (light_reads.h);
    - its constants (the program's, the fog color, the coordinate scales, the alpha reference, the depth
-     clip planes) in a uniform slot of its own;
+     clip planes) in a uniform slot shared by any draws merged into one command;
    - one pipeline per shape and state, made ahead or when needed. The blend color and the stencil's
      reference and masks are set for the draw. Where the card reads its color attachment in the order
      pixels are drawn (port_vk_blend_reads) the shader blends too, in the software path's steps. A card's
@@ -187,11 +187,11 @@ struct port_vulkan_pipeline
 	struct port_vulkan_pipeline_key key;
 	VkPipeline pipeline;
 	int made;
-	/* the submission its last draw goes in, and that draw's
-	   second and present (port_vk_pipelines_give_back) */
+	/* Submission number, second and present (port_vk_pipelines_give_back).
+	   A level match refreshes the last two. A failed build updates the time. */
 	uint64_t number, second, shown;
 	int stands;                          /* not made yet, its draws use its open shape's (port_vk_pipeline_open) */
-	int refused;                         /* how often the host device did not make it (PORT_VK_REFUSED_MOST) */
+	int refused;                         /* failed builds at draw time (PORT_VK_REFUSED_MOST) */
 	int drawn;                           /* its place in port_vk_drawn and one more; 0 none */
 };
 static struct port_vulkan_pipeline *port_vk_pipeline_table;
