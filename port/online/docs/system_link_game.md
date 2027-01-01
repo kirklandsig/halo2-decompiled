@@ -5,6 +5,35 @@ What the game itself does in a game over system link, from the lobby through the
 to 16 in all. One copy is the *host*, the others are its *clients*. The host's world is the one that counts: each client
 takes the host's state of every player but its own, and sends its own player's.
 
+## The list of games
+
+The System Link browser opens a shared search with 32 slots. A new search
+clears the list and picks a random ID. Each broadcast repeats that ID. A
+host broadcasts its description with the ID it heard. The browser ignores
+a reply with a different version or search ID. Closing the last view and
+opening it again starts another search, even in the same frame.
+
+[The search](../../../src/network/session_search_lists.cpp) matches the
+whole host address. Two hosts can use the same title. A reply refreshes
+that host's row or takes the first free slot. In a full list a public game
+with a nonzero state can replace the last game with a higher state number.
+For example, a lobby can take the place of a game already in play.
+The [menu](../../../src/menus_and_screens/network_session_screens.cpp)
+skips unlisted games and the local copy's own address.
+
+The last reply **received** wins. Two replies from one search can arrive
+in reverse order. Even a previous session at the same address can briefly
+take the place of a new one. The next reply refreshes the row. The game
+asks again once more than 1,500 ms have passed and clears a slot once
+more than 2,000 ms have passed since its last reply.
+
+When the player chooses a row, [the join](../../../src/network/network_session_client.cpp)
+takes the host address, session ID and key from that slot's description.
+The browser already has the description before any
+[quality-of-service probes](how_it_works.md#the-probes-call-by-call).
+The channel observer asks for eight probes of one peer, once per channel.
+The separate online search would probe a list of hosts for descriptions.
+
 ## What can stop a game or a player
 
 - **No executable of the game** (`HALO2_PORT_XBE`): a copy faults on a map's

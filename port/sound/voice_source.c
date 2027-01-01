@@ -361,7 +361,7 @@ static unsigned start_when_ready(struct talker *t, uint64_t now, unsigned frames
 static unsigned mix_held(struct talker *t, struct sound_pair *rendered, unsigned from, unsigned frames, int *dry)
 {
     /* frames until every held sample has played, as sound_mix_span counts
-       them; the last sample is held until its end, as a one-shot's is */
+       them; the last sample is held until its end */
     uint64_t end = (uint64_t)t->held * frame_unit;
     uint64_t remaining = 1 + (end - t->phase - 1) / step;
     unsigned count = frames - from;

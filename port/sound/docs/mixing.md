@@ -57,16 +57,27 @@ and sends the result on through its own bins.
 
 Replaying the game's calls through the console library in an emulator
 gave the music's starting point, the radio equalizers' bandwidth, the
-early reflections, clipping at full scale, the units of voice headroom,
-[how a placed sound reaches each ear](#placed-sounds) and
-[how walls and the echo affect high tones](#rooms). The port uses its
-own short filters to come close to those measurements. A recording from
-the console's speakers would still help check the final mix.
+early reflections, the units of voice headroom and
+[how walls and the echo affect high tones](#rooms).
+
+**Measured on a console.** In October 2026 [raddad772 described tests on a real
+console](https://github.com/xemu-project/xemu/pull/3105) that read back what the
+sound chip wrote. From there the port has
+
+- how the chip reads an ear filter's weights: as small floating-point numbers. The
+  [levels at each ear](#placed-sounds) below are calculated from the weights the original
+  library gives the chip, read that way. The port uses its own short filters to come
+  close to them;
+- [the curve between samples](#samples-and-pitch);
+- [a voice's peaking filter, the two oscillators' waves and the shape of a fade-out](#filters-oscillators-and-envelopes).
+
+The same tests give a volume's gain as straight lines between whole decibels, and one line from
+−48 dB to silence at −63 dB. The port still uses an exponential down to −64 dB.
 
 **From the game's numbers:** pitch, volume, every send's level, the low-pass, a
 source's highs behind a wall, a room's level, delays, decay and highs, the
-radio's level and equalizers, the oscillator, the envelope, and the times at which
-the game is told that a sound is over. [The sound tests](../README.md#build-and-test)
+radio's level and equalizers, the settings of the oscillators and envelope, and the
+rules for returning a packet. [The sound tests](../README.md#build-and-test)
 check each of them.
 
 **From public descriptions of the console's hardware:**
@@ -85,11 +96,8 @@ check each of them.
 It is not known what the console's analog output did with the lowest tones, nor
 whether it cut a bin before the bins were added up. The port cuts once, at the end.
 
-With the same calls from ten minutes of heavy fighting, 110,000 to 139,000 samples
-at the two front speakers reached full scale in the original mixer and 84,000 to
-113,000 in the port's mixer. Up to that point the port left at least as much
-headroom as the original. What the last program on the console's sound processor
-does with the sum is not known.
+A recording from the console's speakers would still help check how often
+the final mix clips.
 
 **The port's own choices,** where neither the game nor a public description says
 what the hardware did:
@@ -99,9 +107,6 @@ what the hardware did:
 - how a room spreads a click in time and builds the late echo from delay lines;
 - the curve that distorts [speech by radio](#speech-by-radio), and with it how rough
   and how loud such a line is;
-- the oscillators' wave, the straight rise and fall of the envelope, and the
-  peaking filter;
-- the straight line between two samples of a sound played at another rate;
 - how much sound to keep ready for the card ([the output queue](output.md)).
 
 ## Samples and pitch
@@ -119,8 +124,24 @@ what the hardware did:
   [The game](../../../src/sound/sound_driver_channel_properties.cpp) starts from
   -501 for a sound recorded at 44,100 frames a second, -4597 for 22,050 and
   -2396 for 32,000. A sound the game gives no pitch plays at its own rate.
-- Between two samples the mixer draws a straight line, also over the edge of a loop
-  or of two packets.
+- **Between samples, measured on a console.** The chip fits a seventh-degree
+  Lagrange polynomial through eight samples. It takes the sample at or just before
+  the position, three before that and four after it. Each weight rounds to a
+  multiple of 1/65,536. Halfway across, the weights on either side, nearest first,
+  are 1,225, −245, 49 and −5 divided by 2,048. A position on a sample gives that
+  sample unchanged.
+  The mixer uses a table of 960 positions per sample. This includes every
+  position it needs for a 22,050 Hz recording at its own pitch. Between
+  rows it takes a straight line in each weight. The last four weights
+  at a position are the first four in reverse order at the same distance
+  from the other end. Keeping only those first four as floats takes 15 KiB
+  including both ends. The mixer multiplies four samples at once and uses
+  the same weights for both sides of a stereo sound. For mono it converts
+  each input sample once and reuses it in the neighboring curves.
+  It wraps the neighbors around a loop, reads ahead into queued packets and saves
+  the last three samples before returning a packet. Outside the recording
+  the neighbors are silent. The curve keeps more high tones and reduces
+  the mirror image that a straight line adds above them.
 - Some of the game's recordings begin in the middle of a wave, so such a sound
   starts with a click. Others lie off the middle as a whole, and so does the mix
   while several of them play. The port plays both as they are.
@@ -187,95 +208,92 @@ Sounds without a place keep their own speaker levels and skip the ear filters.
 
 **Direction.** [The mixer](../routing.c) measures how far the sound lies to the
 listener's right and how far ahead. These two distances give the angle. A sound
-to your right is still at 90° if it rises above you. A sound directly overhead,
-underfoot or at your position uses the angle straight ahead. The full distance,
+to the right stays at 90° as it rises. A sound directly overhead, underfoot
+or at the listener's position uses the angle straight ahead. The full distance,
 including height, still counts for the level.
 
-**On two or six speakers** each ear gets the full level after distance loss,
-then its own delay and filter. A sound to your right reaches your right ear
-first. At 90° the left ear hears it 30 frames later, about 0.6 ms. The right
-ear hears much less bass, but more of the high tones. Straight ahead or
-directly behind, both ears hear the same thing.
+**On two or six speakers** the delay and tone at each ear tell the player
+where the sound came from. A shot 90° to the right reaches the left ear
+30 frames later, about 0.6 ms. The bass is about 4 dB quieter there than
+at the right ear. Between 4 and 8 kHz the difference is about 21 dB.
+Straight ahead or directly behind, both ears hear the same thing.
 
-**What the original library played.** Each number in the eight bands is
-the change in dB from the same noise without a place. The headings give
-the upper edge in Hz, starting at 40 Hz. The delay is in frames at 48 kHz.
+**What the console plays.** Each band gives the change in dB from the same
+noise without a place, with no loss from distance, calculated as
+[described above](#what-the-port-knows-and-what-it-chose). The headings give the
+upper edge in Hz, starting at 40 Hz. The delay is in frames at 48 kHz.
 
-| Angle, ear | 125 | 250 | 500 | 1,000 | 2,000 | 4,000 | 8,000 | 12,000 | Delay |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 0°, both | +1.2 | +1.0 | +0.5 | −1.5 | −1.9 | −2.5 | −4.5 | −1.9 | 0 |
-| 15°, near | −1.2 | −1.5 | −2.1 | −3.8 | −2.6 | −2.5 | −3.6 | −2.4 | 0 |
-| 15°, far | +4.8 | +4.6 | +4.1 | +1.9 | +1.1 | −1.2 | −5.5 | −2.7 | 4 |
-| 30°, near | −1.8 | −1.6 | −1.3 | −0.6 | −1.2 | −0.8 | −0.8 | −2.9 | 0 |
-| 30°, far | +6.9 | +6.7 | +6.0 | +2.9 | +1.7 | −0.8 | −7.1 | −5.5 | 12 |
-| 45°, near | −1.8 | −1.6 | −0.9 | +1.2 | +2.3 | +0.9 | −0.7 | −1.2 | 0 |
-| 45°, far | +8.4 | +8.2 | +7.6 | +4.4 | −0.9 | −1.8 | −8.1 | −10.6 | 18 |
-| 60°, near | −4.4 | −3.8 | −2.3 | +0.5 | +0.9 | −1.0 | −0.5 | +0.5 | 0 |
-| 60°, far | +8.5 | +8.3 | +8.1 | +6.5 | +0.9 | −4.4 | −10.3 | −13.8 | 22 |
-| 75°, near | −3.7 | −3.1 | −1.7 | +0.9 | +0.5 | −6.9 | +0.5 | +1.1 | 0 |
-| 75°, far | +7.5 | +7.5 | +7.4 | +6.9 | +4.5 | −6.0 | −12.9 | −17.0 | 28 |
-| 90°, near | −15.3 | −10.8 | −6.3 | −1.3 | −0.6 | −11.7 | +0.7 | +1.0 | 0 |
-| 90°, far | +6.5 | +6.5 | +6.5 | +6.2 | +4.7 | −2.7 | −10.7 | −12.3 | 30 |
-| 105°, near | −8.0 | −6.3 | −3.5 | +0.6 | +1.4 | −7.9 | +1.4 | +1.4 | 0 |
-| 105°, far | +7.4 | +7.3 | +7.3 | +6.8 | +4.3 | −6.2 | −11.5 | −14.9 | 27 |
-| 120°, near | −5.0 | −4.1 | −2.3 | +1.1 | +1.8 | −6.6 | +3.1 | +1.7 | 0 |
-| 120°, far | +8.4 | +8.3 | +8.0 | +6.3 | +0.3 | −4.7 | −10.1 | −11.8 | 22 |
-| 135°, near | +0.7 | +1.2 | +2.2 | +4.3 | +3.9 | −2.1 | +2.6 | +0.4 | 0 |
-| 135°, far | +7.9 | +7.7 | +7.1 | +4.0 | −0.3 | −1.9 | −7.4 | −12.2 | 17 |
-| 150°, near | +4.3 | +4.6 | +5.2 | +6.4 | +5.7 | +1.1 | −1.1 | −3.8 | 0 |
-| 150°, far | +6.4 | +6.2 | +5.7 | +3.8 | +2.7 | −1.6 | −6.7 | −11.3 | 13 |
-| 165°, near | +5.2 | +5.2 | +5.4 | +5.8 | +5.3 | +0.2 | −5.3 | −9.9 | 0 |
-| 165°, far | +5.4 | +5.3 | +5.2 | +4.6 | +3.7 | −1.2 | −5.5 | −10.9 | 6 |
-| 180°, both | +5.2 | +5.2 | +5.2 | +5.2 | +4.6 | −0.5 | −5.7 | −12.1 | 0 |
+| Angle, ear | 125 | 250 | 500 | 1,000 | 2,000 | 4,000 | 8,000 | 12,000 | 16,000 | 20,000 | Delay |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0°, both | −7.5 | −7.6 | −7.8 | −8.4 | −8.7 | −9.3 | −11.9 | −11.9 | −9.9 | −17.0 | 0 |
+| 15°, near | −6.8 | −6.8 | −7.0 | −7.2 | −7.3 | −7.3 | −9.6 | −10.1 | −6.7 | −12.1 | 0 |
+| 15°, far | −8.0 | −8.1 | −8.5 | −9.6 | −10.3 | −12.0 | −15.1 | −15.2 | −15.4 | −23.9 | 5 |
+| 30°, near | −6.2 | −6.2 | −6.1 | −5.9 | −6.0 | −6.0 | −7.7 | −9.3 | −9.6 | −11.6 | 0 |
+| 30°, far | −8.2 | −8.3 | −9.0 | −11.3 | −12.3 | −14.5 | −19.6 | −20.1 | −20.5 | −28.9 | 12 |
+| 45°, near | −5.7 | −5.7 | −5.6 | −5.2 | −5.1 | −5.6 | −7.0 | −7.8 | −11.8 | −10.2 | 0 |
+| 45°, far | −8.2 | −8.4 | −9.1 | −11.7 | −15.7 | −16.7 | −22.8 | −24.5 | −26.2 | −34.4 | 18 |
+| 60°, near | −5.5 | −5.4 | −5.3 | −4.8 | −4.9 | −6.1 | −6.7 | −6.8 | −12.5 | −11.5 | 0 |
+| 60°, far | −8.5 | −8.7 | −9.1 | −10.7 | −16.7 | −18.9 | −25.8 | −28.8 | −30.5 | −39.1 | 22 |
+| 75°, near | −5.4 | −5.3 | −5.1 | −4.6 | −5.1 | −7.6 | −6.0 | −5.1 | −10.8 | −7.1 | 0 |
+| 75°, far | −9.0 | −9.0 | −9.1 | −9.7 | −12.4 | −23.6 | −27.7 | −31.1 | −35.3 | −42.2 | 28 |
+| 90°, near | −5.2 | −5.1 | −4.9 | −4.4 | −4.9 | −9.1 | −5.4 | −4.4 | −7.6 | −6.9 | 0 |
+| 90°, far | −9.1 | −9.1 | −9.2 | −9.4 | −10.7 | −17.1 | −26.2 | −28.1 | −30.5 | −38.4 | 30 |
+| 105°, near | −5.5 | −5.4 | −5.1 | −4.5 | −5.2 | −10.7 | −5.8 | −4.7 | −7.5 | −9.4 | 0 |
+| 105°, far | −9.0 | −9.0 | −9.2 | −9.8 | −12.7 | −23.7 | −25.7 | −28.7 | −35.1 | −39.4 | 28 |
+| 120°, near | −5.9 | −5.9 | −5.6 | −4.9 | −5.4 | −11.3 | −6.9 | −6.8 | −12.6 | −14.3 | 0 |
+| 120°, far | −8.8 | −8.9 | −9.4 | −11.1 | −17.6 | −19.8 | −26.7 | −27.6 | −36.7 | −38.9 | 22 |
+| 135°, near | −6.7 | −6.6 | −6.2 | −5.5 | −6.1 | −11.1 | −9.6 | −10.4 | −18.7 | −20.7 | 0 |
+| 135°, far | −8.8 | −8.9 | −9.6 | −12.1 | −15.5 | −17.3 | −22.5 | −26.7 | −34.6 | −38.3 | 17 |
+| 150°, near | −7.2 | −7.1 | −6.7 | −6.1 | −6.8 | −10.7 | −14.0 | −15.7 | −24.0 | −29.1 | 0 |
+| 150°, far | −9.0 | −9.1 | −9.7 | −11.4 | −12.2 | −15.4 | −20.1 | −24.6 | −32.9 | −38.5 | 13 |
+| 165°, near | −7.8 | −7.7 | −7.6 | −7.3 | −7.8 | −11.3 | −17.0 | −21.8 | −32.0 | −33.3 | 0 |
+| 165°, far | −9.1 | −9.1 | −9.3 | −9.7 | −10.5 | −13.8 | −17.7 | −23.3 | −33.9 | −41.0 | 6 |
+| 180°, both | −8.3 | −8.3 | −8.3 | −8.4 | −8.9 | −12.2 | −16.5 | −23.0 | −33.8 | −40.7 | 0 |
 
 Some sounds also go straight to the speakers. The two copies can reinforce
-or cancel each other. For example, at 30° the far ear gains 1.7 dB between
-1 and 2 kHz with the placed sound alone, but loses 3.4 dB with both copies.
-[The test](../test_positions.py) gives the measurements for both cases.
+or cancel each other. With an equal copy starting at the same instant, the
+far ear at 30° measures −1.8 dB between 1 and 2 kHz, below the direct copy
+alone. [The test](../test_positions.py) has both sets of levels.
+The second set helps fix the timing of the filter.
 
 **How the port comes close.** [The ear filters](../ears.c) take the nearest
 three-degree step. Between rows the weights and delay change in a straight
-line. At rest the delay is rounded to a whole frame. The fit uses slightly
-different delays at 30°, 60°, 75°, 105°, 120° and 135° (11, 24, 29, 28, 23 and 18 frames)
-to match the tone when both copies play.
+line. At rest the delay is rounded to a whole frame.
 
-Count back from the sample due at that ear. The first four samples each
-have their own weight. The remaining weights apply to the sums of samples
-4–5, 6–7, 8–10, 11–14, 15–20 and 21–30. The mixer keeps a running total.
+The filter counts back from the sample due at that ear, numbered zero.
+Its ten groups are 0, 1, 2, 3–4, 5, 6, 7–8, 9–13, 14–19 and 20–30. Each
+weight applies to the sum of its group. The mixer keeps a running total.
 Subtracting two totals gives a group's sum. Where two groups meet, the
 mixer multiplies the shared total just once by the difference of their weights.
 
-The test plays noise through the mixer and checks each measured row up to
-12 kHz. The mean absolute error must stay within 1 dB and each band within
-4 dB. Across all three-degree steps and bands together, the total power must
+The test plays noise through the mixer. For each measured row, the first
+three bands must be within 0.3 dB, and every band through 20 kHz less
+than 3 dB off, even at the quieter ear. The mean absolute error of the
+row's ten bands must stay below 1 dB.
+Across all three-degree steps and bands together, the total power must
 stay within 0.2 dB of the reference, interpolated in dB between rows.
 On six speakers the test adds the powers of both corners on each side.
 
-**Above 12 kHz** the fit is less close. Calculated from the weights, the
-mean absolute errors for the placed sound alone are 1.0 dB at 12–16 kHz
-and 1.4 dB at 16–20 kHz. At 150° the near ear gets 4.9 dB too much in the
-higher band. With both copies the means are 1.2 and 0.5 dB. The largest
-difference is at 15°, where the near ear gets 6.7 dB too little at 12–16 kHz.
-The measured powers alone cannot tell us the original waveform.
-
 As the sound moves, the weights and delays glide to their new values over
 256 frames. A delay partway between samples takes a little of each. Another
-move during a glide starts where the last frame left off. The room still
-hears the whole sound before it reaches the ears.
+move during a glide starts where the last frame left off.
+
+**The rooms** take their sound before the ear filters, so their sends keep
+their full levels.
 
 **On six speakers** both pairs use the ear filters for the same angle.
-Mirror a sound behind you to the front on its own side. A sound 120° to
-your right uses the filters for 60° to the right. The original angle
+The mixer mirrors a sound behind the listener to the front on its own side.
+A sound 120° to the right uses the filters for 60° to the right. The original angle
 determines the rear pair's share of the power. It rises in a straight line
 from zero at 45° to all at 135°. The front pair takes the rest.
 
-Inside half a meter, replace that rear share with
-`((share − 0.5) × meters + 1) / 2`. Measure horizontally, at 3.048 meters
+Inside half a meter, the mixer replaces that rear share with
+`((share − 0.5) × meters + 1) / 2`. It measures horizontally, at 3.048 meters
 per world unit. The gain of each pair is the square root of its share.
-A footstep directly below you reaches both pairs at −3.0 dB each. At
-0.49 m straight behind you the rear gets −2.1 dB and the front −4.2 dB.
-At exactly 0.5 m the rear takes all of it. The jump is in the console
-measurements. The center and low speakers get none of these four sends.
+A footstep directly below the listener reaches both pairs at −3.0 dB each
+relative to the filtered sound. At 0.49 m straight behind the listener
+the rear gets −2.1 dB and the front −4.2 dB.
+At exactly 0.5 m the rear takes all of it. The original library jumps there too. The center and low speakers get none of these four sends.
 
 **Combining bins on stereo.** Both corner bins on a side carry the same
 filtered samples. The mixer combines their levels as the square root of the
@@ -303,16 +321,36 @@ rate)`, written as a logarithm of 4,096 steps an octave, and the damping is the
 resonance's inverse. At the game's highest corner, 8,000 Hz, the step is 1.
 With no resonance every sample then comes out as it went in. The default
 cutoff for placed voices is 8,000 Hz. The game can change it with the mix
-(`sound_driver_voices_and_fades.cpp`). The other form is a
-[peaking filter](https://www.w3.org/TR/audio-eq-cookbook/), and a sound of one
-channel can have both. A filter works after the resampling and before the sends.
+(`sound_driver_voices_and_fades.cpp`). A filter works after the resampling and before
+the sends.
 
-**The oscillators** run at 1,500 steps a second. On number 0 a depth of 16 moves the
-filter's corner by an octave or the level by a decibel. On number 1 each unit of
-depth moves the pitch by up to 32 of the 4,096 pitch steps in an octave.
+**The voice's peaking filter, measured on a console,** uses the same two
+integrators. The step is `2^(corner / 4096)` for the signed corner word.
+The damping is `q = 2^(-Q)`, where the game sets Q from 0 to 7. The output
+is `x + G × q × band`, with G the signed change in gain divided by 8,192.
+A mono voice can use both filters, low-pass first. The radio uses separate
+[equalizers](https://www.w3.org/TR/audio-eq-cookbook/).
 
-**The envelope** counts 93.75 steps a second, 512 frames each: a rise at the start,
-and a fall after the game lets go of a sound.
+**The oscillators, measured on a console,** trace triangles. Each starts at
+zero after its delay, rises to the top, falls to the bottom and returns to
+zero. They take 1,500 steps a second. Each unit of depth on oscillator 0 moves
+the filter's corner by up to a sixteenth of an octave or the level by up to
+an eighth of a decibel. On oscillator 1 it moves the pitch by up to 32 of the
+4,096 pitch steps in an octave. The pitch and corner hold for a step.
+The level glides in gain from the previous step's value to this one's.
+
+**The envelope, measured on a console,** rises in a straight line. The game
+counts attack and release in units of 512 samples. One chip frame lasts
+32 samples. For a release setting R, chip frame zero holds the level the
+voice had when the game let go, even partway through the rise. Each following
+frame multiplies the target gain by `exp(−1 / (2R))` again. From frame
+`11R` on, the target at frame t is `2 × (15R − t) / (2048R)` of the
+starting level. Sample k, counting from zero, takes k/32 of the way
+from the previous target to this one. A pause holds the oscillators
+while the release continues. At `15R` the voice falls silent and the
+stream returns any packets still in the queue.
+A zero release ends at once. The game's 0.1 second setting gives R = 9 and
+a 90 ms release. A reset gives R = 23 and 230 ms.
 
 The game sets the [oscillators](../../../src/sound/sound_driver_channels.cpp) and
 the [envelope](../../../src/sound/sound_stream_codecs.cpp). The mixer applies both
@@ -328,7 +366,7 @@ distortion and one after it.
 The lower the quality Q, the wider the band. Both radio equalizers use
 `sin(angle) × sinh(1 / (2 Q))` for the width, where the angle is the center frequency
 in radians per sample. At Q = 0.5 the factor multiplying the sine is 1.175.
-A voice's own peaking filter uses `sin(angle) / (2 Q)`.
+A voice's own [peaking filter](#filters-oscillators-and-envelopes) uses Q to set the damping of two integrators.
 
 For radio speech the game sets the level to 0.25 or 0.2.
 It cuts 30 dB around 120 Hz before distortion and 30 dB around 80 Hz afterwards. The input that reads the
@@ -397,14 +435,16 @@ With 25 voices in a fight, the mixer used about 9 million instructions per
 picture on 64-bit ARM. This counts the work from reading the samples to
 rounding the speaker sums, excluding the delay and filter at each ear.
 The count assumes a new block at every change to a sound, so it can run high.
-The table groups the instructions by source line.
+The table groups the instructions by source line. It was counted while sounds of
+another rate were read along straight lines. The curve through eight samples
+adds about 5 % to a busy mix on a PC.
 
 | Part | Share |
 | --- | --- |
 | each sound's gains and routes, and the inputs that sounds play into (`routing.c`, `bus.c`) | 24 % |
 | the packed samples (`samples.c`) | 17 % |
 | adding each sound to the speakers, the inputs and the rooms (`sums.c`) | 17 % |
-| sounds of another rate or pitch (`sound_mix_span` in `mixer.c`) | 17 % |
+| sounds of another rate or pitch (now `sound_resample` in `samples.c`) | 17 % |
 | the rooms' echo (`reverb.c`) | 10 % |
 | what stands between (`environment.c`) | 7 % |
 | filters, packets, the game's calls, the cut to 16 bits | 9 % |

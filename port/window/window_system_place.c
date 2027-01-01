@@ -438,10 +438,10 @@ static void port_system_keep_full(void)
 	struct port_system_rect display, at;
 	uint32_t now;
 	int changed = port_system_full.changed;
-	port_system_full.changed = 0;
 	if (!port_system_full.on || port_system.iconic(port_system_window) || !port_system_display(&display) ||
 		!port_system.window_rect(port_system_window, &at))
 		return;
+	port_system_full.changed = 0;
 	if (port_system_same(&display, &at))
 	{
 		port_system_full.waiting = 0;

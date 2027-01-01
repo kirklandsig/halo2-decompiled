@@ -31,6 +31,7 @@
 
 #include "graphics_queue.h"
 #include "graphics_cores.h"
+#include "graphics_plan.h"
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
 #include "../runtime/monotonic.h"
 
@@ -607,6 +608,11 @@ int port_pipe_start(void)
 	for (made = 0; made <= PORT_PIPE_THREADS_AT_MOST; made++)
 		pthread_cond_init(&port_pipe_workers[made].more, NULL);
 	port_pipe_follow_at = port_steady_ns();
+	/* The workers make plans, and two of them must not be the first to ask for these. */
+	port_pixel_plan_mode();
+	port_pixel_span_mode();
+	port_pixel_code_mode();
+	port_pixel_alike();
 	for (made = 0; (long)made < wanted; made++)
 	{
 		struct port_pipe_worker *w = &port_pipe_workers[made];

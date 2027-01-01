@@ -158,8 +158,13 @@ static int same_filter(DSFILTERDESC desc, unsigned channels)
         for (unsigned stage = 0; stage < reference.stages; ++stage) {
             struct sound_biquad *left = &reference.section[0][stage], *right = &reference.section[1][stage];
             for (unsigned i = 0; i < frames; ++i) {
-                plain[i].left = sound_biquad_step(left, plain[i].left);
-                plain[i].right = sound_biquad_step(right, plain[i].right);
+                double x = plain[i].left, y = plain[i].right;
+                plain[i].left = sound_biquad_step(left, x);
+                plain[i].right = sound_biquad_step(right, y);
+                if (stage || desc.dwMode == DSFILTER_MODE_PARAMEQ) {
+                    plain[i].left = x + left->band_gain * (left->y1 - left->y2);
+                    plain[i].right = y + right->band_gain * (right->y1 - right->y2);
+                }
             }
             sound_biquad_settle(left);
             sound_biquad_settle(right);
@@ -172,7 +177,27 @@ static int same_filter(DSFILTERDESC desc, unsigned channels)
     return 1;
 }
 
-/* Read one frame and its neighbor from the original bytes every time.
+/* Evaluate each polynomial separately. The mixer stores just half
+   of each row. Here the right half is computed in its own order. */
+static double weight_at(int j, double place)
+{
+    double weight = 65536;
+    for (int k = -3; k <= 4; ++k)
+        if (k != j)
+            weight *= (place - k) / (j - k);
+    return floor(weight + .5) / 65536;
+}
+
+/* Add the eight products in the order of the mixer's four lanes. */
+static double sum_products(float values[8])
+{
+    for (int stride = 4; stride; stride /= 2)
+        for (int i = 0; i < stride; ++i)
+            values[i] += values[i + stride];
+    return values[0];
+}
+
+/* Read eight neighboring frames from the original bytes every time.
    At nearly four times the output rate, one block has to refill the
    resampler's source chunk. A step can jump over a whole short loop. */
 static int same_loop(struct sound_format format, const BYTE *data, unsigned bytes)
@@ -187,19 +212,92 @@ static int same_loop(struct sound_format format, const BYTE *data, unsigned byte
     for (unsigned pass = 0; pass < 3; ++pass) {
         uint64_t phase = player.phase;
         for (unsigned i = 0; i < sound_block_frames; ++i) {
-            int16_t a[2], b[2];
             uint64_t frame = phase / frame_unit;
-            sound_sample(&format, &span, frame, &cache, a);
-            sound_sample(&format, &span, (frame + 1) % span.frames, &cache, b);
-            double t = (double)(phase % frame_unit) / frame_unit;
-            plain[i].left = a[0] + (b[0] - a[0]) * t;
-            plain[i].right = a[1] + (b[1] - a[1]) * t;
+            enum { places = 960, spacing = frame_unit / places };
+            unsigned row = phase % frame_unit / spacing;
+            float t = (phase % spacing) * (1.0f / spacing);
+            float left[8], right[8];
+            for (int j = -3; j <= 4; ++j) {
+                int16_t a[2];
+                sound_sample(&format, &span, (frame + 3 * span.frames + j) % span.frames, &cache, a);
+                float from = weight_at(j, (double)row / places);
+                float to = weight_at(j, (double)(row + 1) / places);
+                float weight = from + (to - from) * t;
+                left[j + 3] = a[0] * weight;
+                right[j + 3] = a[1] * weight;
+            }
+            plain[i] = (struct sound_pair){sum_products(left), sum_products(right)};
             phase = (phase + player.step) % end;
         }
         if (sound_mix_span(&format, &player, &span, &span, block, sound_block_frames) != sound_block_frames ||
             memcmp(block, plain, sizeof(block)) || player.phase % end != phase)
             return 0;
         player.phase = phase;
+    }
+    return 1;
+}
+
+/* Sweep every interval at 16 points against the polynomial evaluated
+   at the actual phase. Use full-scale signs for the eight neighbors,
+   and measure float rounding separately at the table positions. */
+static void curve_error(void)
+{
+    enum { divisions = 960 * 16, frames = 8 };
+    struct sound_format mono = {{WAVE_FORMAT_PCM, 1, 48000, 96000, 2, 16, 0}, 0};
+    struct sound_pair samples[sound_block_frames];
+    int16_t data[frames] = {32767, -32768, -32768, 32767, -32768, 32767, 32767, 32767};
+    struct sound_span span = sound_span(&mono, (const BYTE *)data, sizeof(data));
+    struct sound_player player = {.step = frame_unit + frame_unit / divisions};
+    double error = 0, rounding = 0;
+    for (unsigned start = 0; start < divisions; start += sound_block_frames) {
+        sound_mix_span(&mono, &player, &span, &span, samples, sound_block_frames);
+        player.phase %= frames * frame_unit;
+        for (unsigned i = 0; i < sound_block_frames; ++i) {
+            unsigned n = start + i;
+            double exact = 0;
+            for (int j = -3; j <= 4; ++j)
+                exact += data[(n + frames + j) % frames] * weight_at(j, (double)n / divisions);
+            double difference = (samples[i].left - exact) / 32768;
+            error += difference * difference;
+            if (n % 16 == 0)
+                rounding += difference * difference;
+        }
+    }
+    printf("CURVE %.2f dB full scale, %.2f dB at table positions\n",
+           10 * log10(error / divisions), 10 * log10(rounding / 960));
+    tell("eight samples against the polynomial, below -90 dB overall and -130 dB on rows",
+         error / divisions < 1e-9 && rounding / 960 < 1e-13);
+}
+
+/* Compare an odd-sized mono read with the same channel of a stereo
+   read. Start either side of the first position that needs no history.
+   At the mix rate also compare directly with the original integers. */
+static int same_mono(void)
+{
+    enum { length = 512, count = 255 };
+    struct sound_format mono = {{WAVE_FORMAT_PCM, 1, 48000, 96000, 2, 16, 0}, 0};
+    struct sound_format stereo = {{WAVE_FORMAT_PCM, 2, 48000, 192000, 4, 16, 0}, 0};
+    int16_t data[length], pairs[length][2];
+    for (unsigned i = 0; i < length; ++i) {
+        pairs[i][0] = data[i] = (int16_t)next();
+        pairs[i][1] = (int16_t)next();
+    }
+    struct sound_span one = sound_span(&mono, (const BYTE *)data, sizeof(data));
+    struct sound_span two = sound_span(&stereo, (const BYTE *)pairs, sizeof(pairs));
+    unsigned steps[] = {frame_unit, 22050 * rate_scale, 44100 * rate_scale, frame_unit + 1};
+    for (unsigned j = 0; j < sizeof(steps) / sizeof(*steps); ++j) {
+        for (unsigned start = 2; start <= 3; ++start) {
+            struct sound_player a = {.step = steps[j], .phase = start * frame_unit}, b = a;
+            struct sound_pair single[count], both[count];
+            sound_mix_span(&mono, &a, &one, NULL, single, count);
+            sound_mix_span(&stereo, &b, &two, NULL, both, count);
+            for (unsigned i = 0; i < count; ++i) {
+                double wanted = steps[j] == frame_unit ? data[start + i] : both[i].left;
+                if (single[i].left != wanted || single[i].right != wanted || both[i].left != wanted ||
+                    (steps[j] == frame_unit && both[i].right != pairs[start + i][1]))
+                    return 0;
+            }
+        }
     }
     return 1;
 }
@@ -260,6 +358,8 @@ static int sums(void)
     test_sides();
     test_channels();
     test_loops();
+    curve_error();
+    tell("mono and stereo agree at the mix rate, at whole rows and between rows", same_mono());
     DSFILTERDESC stereo = {DSFILTER_MODE_DLS2, 0, {0xf000, 0x8000, 0xe800, 0x4000}};
     DSFILTERDESC both = {DSFILTER_MODE_MULTI, 2, {0xe000, 0x4000, 0xd000, 0x1000}};
     tell("stereo filter samples and delays", same_filter(stereo, 2));
@@ -291,7 +391,7 @@ static struct {
 } now;
 /* the pitch of a sound of 22,050 samples a second (sound_format_pitch) */
 enum { pitch_of_22050 = -4597 };
-/* no rise, and a fall of two steps, 21 ms, after a flush */
+/* no rise, and a fall of two steps, 20 ms, after a flush */
 static const DSENVELOPEDESC falling = {.dwEG = DSEG_AMPLITUDE, .dwMode = DSEG_MODE_ATTACK, .dwRelease = 2, .dwSustain = 255};
 static const DSI3DL2BUFFER blocked = {.lDirect = -300, .lDirectHF = -900, .lRoom = -500, .lRoomHF = -200};
 

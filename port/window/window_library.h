@@ -36,6 +36,11 @@ union port_library_event
 	} window;
 	struct
 	{
+		uint32_t kind, time, index;
+		uint8_t what;
+	} display;
+	struct
+	{
 		uint32_t kind, time, window;
 		uint8_t pressed, repeat, unused1, unused2;
 		int32_t position; /* the key's place on the keyboard: its USB HID usage */
@@ -63,8 +68,8 @@ union port_library_event
 	uint8_t bytes[56];
 };
 
-/* Display and window events put their subtype at the same offset. When a display
-   goes away, port_library_display_went reads that subtype through window.what. */
+/* what a display's event says: it went away */
+#define PORT_LIBRARY_DISPLAY_GONE 3 /* SDL_DISPLAYEVENT_DISCONNECTED */
 #define PORT_LIBRARY_DISPLAY_EVENT 0x150u /* SDL_DISPLAYEVENT */
 
 /* a rectangle on the desktop, or in the window's inside (SDL_Rect) */
@@ -232,6 +237,8 @@ int port_library_fullscreen(int on);
 int port_library_is_full(void);
 /* before the events: what the way back from full screen still needs */
 void port_library_place_turn(void);
+/* Remember a lost full-screen display even if the count later recovers. */
+void port_library_disconnected(unsigned display);
 /* Sets up the guard against a display that goes away, before and after the library starts.
    App builds skip both steps. */
 void port_library_keep_displays(void);

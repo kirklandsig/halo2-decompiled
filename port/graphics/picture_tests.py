@@ -33,7 +33,7 @@ OUTSIDE_MODES = ("headless", "vulkan", "vulkan-check")
 # the stipple pattern's holes (stipple_test.cpp), on the headless device, on the backend and there with its check.
 STIPPLE_TEST = "stipple_test.cpp"
 STIPPLE_MODES = ("headless", "vulkan", "vulkan-check")
-STIPPLE_CHECKS = 6
+STIPPLE_CHECKS = 7
 STIPPLE_FRAMES = 60     # presented in the run with the check, at least
 
 # An equal-depth pass must cover every pixel of the first pass. Every run must match the headless

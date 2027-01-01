@@ -36,8 +36,11 @@ place, maximized or not. To start in full screen use `HALO2_PORT_WINDOW_FULLSCRE
   picture. On a desktop it opens at the picture's shape, so that is mostly after a resize or in
   full screen. On Android the system gives the window its size.
 - If the frame size changes, the window follows unless you have resized it or are in full screen.
-- If the window is resized or uncovered while it takes a frame's events, it draws that frame
-  again. On Windows the window's own thread can also redraw the last frame if the game has
+- If the window is resized, restored or uncovered while it takes a frame's events,
+  it tries that frame again once. This also works when the first attempt
+  found the window minimized or the driver refused the picture. If SDL
+  reports a device reset, the renderer makes fresh textures for the retry.
+  On Windows the window's own thread can also redraw the last frame if the game has
   made no attempt to draw for a tenth of a second.
 - The display's mode is never changed, and only `stretch` draws the picture out of its shape.
 

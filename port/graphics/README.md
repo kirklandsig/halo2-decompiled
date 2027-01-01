@@ -198,6 +198,7 @@ run `python3 port/speed/test.py` too.
 | [Shaders and pipelines](docs/shaders.md) | how a draw's shape becomes SPIR-V, and why it does the sums itself; [The lighter way](docs/shaders.md#the-lighter-way) |
 | [The shapes: shaders made before they are needed](docs/shapes.md) | which first, how many, when they go; [The driver's finished code, kept from start to start](docs/shapes.md#the-drivers-finished-code-kept-from-start-to-start) |
 | [A slow frame in the log](docs/slow_frames.md) | the log's words for what held a frame up, and for a rate that stays low |
+| [A big fight on a slow phone](docs/big_fights.md) | where 60 ms for one picture go, counted for 700 draws and 68,500 triangles |
 | [A card that is lost, hangs or is short of memory](docs/lost_card.md) | what follows each, and the program's end |
 | [Measuring, and frames left out](docs/measuring.md) | [What drew the middle of the screen](docs/measuring.md#what-drew-the-middle-of-the-screen), [Pictures and measurements of a run](docs/measuring.md#pictures-and-measurements-of-a-run), [One frame in N drawn](docs/measuring.md#one-frame-in-n-drawn) |
 | [The graphics tests, step by step](docs/tests.md) | each step's programs and what they show, the watch |

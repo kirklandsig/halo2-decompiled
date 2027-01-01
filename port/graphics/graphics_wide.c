@@ -228,15 +228,20 @@ static struct port_wide_band port_wide_bands[PORT_PLAN_BANDS];
    HALO2_PORT_PIXEL_ALIKE=0 disables this shortcut. */
 static int port_pixel_alike_value = -1;
 
-void port_plan_alike_of(struct port_pixel_plan *plan, struct port_pixel_state const *state)
+int port_pixel_alike(void)
 {
-	DWORD u, level;
 	if (port_pixel_alike_value < 0)
 	{
 		char const *asked = getenv("HALO2_PORT_PIXEL_ALIKE");
 		port_pixel_alike_value = !(asked && strcmp(asked, "0") == 0);
 	}
-	if (!port_pixel_alike_value || plan->wide != PORT_WIDE_PLAIN)
+	return port_pixel_alike_value;
+}
+
+void port_plan_alike_of(struct port_pixel_plan *plan, struct port_pixel_state const *state)
+{
+	DWORD u, level;
+	if (!port_pixel_alike() || plan->wide != PORT_WIDE_PLAIN)
 		return;
 	for (u = 0; u < plan->used_count; u++)
 	{

@@ -5,6 +5,7 @@ and the effect of changing how often the device runs.
 mix_reference works out what mixer_test.cpp plays. The functions whose names end in _cases work out what processing_test.cpp
 plays. Each returns the expected frames, or a function that judges them, by the name of the SPAN that the program prints.
 """
+import functools
 import math
 import operator
 from pathlib import Path
@@ -46,10 +47,12 @@ def mix_reference():
         for voice in ("buffer", "stream"):
             expected[name + "_" + voice] = values
 
-    expected.update(loop=stereo([0, 500, 1000, 2000, 3000, 1500, 0]),
-                    pause=stereo([0] * 3), resume=stereo([500, 1000, 2000]),
-                    stopped=stereo([0, 0]), one_shot=stereo([1000, 2000, 3000, 3000, 0, 0]),
-                    rate44100=stereo([round(min(i * 147 / 160, 146) * 128) for i in range(160)]))
+    points = [0, 1000, 3000]
+    loop = [round(resample(lambda k: points[k % 3], i * PHASE_UNIT // 2)) for i in range(10)]
+    expected.update(loop=stereo(loop[:7]), pause=stereo([0] * 3), resume=stereo(loop[7:]),
+                    stopped=stereo([0, 0]), one_shot=stereo(half_speed(points)[2:] + [0, 0]),
+                    rate44100=stereo(round(resample(lambda k: k * 128 if 0 <= k < 147 else 0, i * 44100 * 4096))
+                                     for i in range(160)))
     # One hundredth of a dB off the buffer and two bits off the right bin.
     for name, level, count in (("tone", -600, STEP_FRAMES), ("quiet", -6399, 2), ("within_a_step", -600, STEP_FRAMES - 1)):
         peak = 20000 * 10 ** ((level - 1) / 2000) if level - 1 > -6400 else 0
@@ -72,8 +75,11 @@ def mix_reference():
         expected[name] = stereo([0, 0])
     expected["return"] = [(501, 0)] * 2
     flush_level = round(4000 * 10 ** ((-2000 - 1) / 2000))
-    expected.update(short_refills=stereo([1000, 4000, -500, -1500]), starved=stereo([0, 0]),
-                    after_starvation=stereo([2000, 6000]), flush_deadline=stereo([flush_level] * 512 + [0] * 4),
+    # The refill arrives at the callback. Only the first three samples
+    # are available when the mixer plays halfway through the second packet.
+    short = half_speed([1000, 2000, 6000])
+    expected.update(short_refills=stereo([1000, short[3], -500, half_speed([1000, 2000, 6000, -500, -1500])[9]]), starved=stereo([0, 0]),
+                    after_starvation=stereo([2000, half_speed([2000, 6000])[3]]), flush_deadline=stereo([flush_level] * 480 + [0] * 4),
                     before_pause=stereo([4000] * 31), after_pause=stereo([0, 0]))
     for name, value in (("coincident", (surround, surround)), ("staged_position", (surround, surround)),
                         ("right_distance", (0, 2500)), ("staged_axes", (0, 2500)),
@@ -83,8 +89,9 @@ def mix_reference():
                         ("voice_input", (1000, 0)), ("voice_send_and_dry", (100, 1000)),
                         ("voice_input_paused", (0, 1000)), ("voice_input_cleared", (0, 1000))):
         expected[name] = [value] * 2
+    packet = half_speed([0, 2000, 6000, 8000])
     expected.update(ordered=[(3000, 400)] * 2, ordered_levels=[(300, 400)] * 2,
-                    packet_start=stereo([0, 1000, 2000]), packet_edge=stereo([4000]),
+                    packet_start=stereo(packet[:3]), packet_edge=stereo(packet[3:4]),
                     pitch_and_refill=stereo([6000, 8000, -4000, -2000, 1000, 0]),
                     # two voices add up to 60,000, which is cut flat, then a third brings the sum to 30,000
                     sum=stereo([32767, -32768, 30000, -30000]))
@@ -109,16 +116,14 @@ def filter_reference(signal, hz, db, peak=False, quality=2, shifts=None):
             low += step * band
             out.append(low)
         return out
-    w = 2 * max(math.pi * 30 / 48000, min(math.pi / 6, math.asin(2 ** (word / 4096) / 2)))
+    step, q = 2 ** (word / 4096), 2 ** -quality
     delta = int(math.expm1(db * .115129255) * 8192)
-    a = math.sqrt(1 + max(-8191, min(32767, delta)) / 8192)
-    alpha = math.sin(w) / (2 * (1 + quality))
-    x1 = x2 = y1 = y2 = 0
+    gain = max(-8191, min(32767, delta)) / 8192
+    low = band = 0
     for x in signal:
-        y = ((1 + alpha * a) * x - 2 * math.cos(w) * x1 + (1 - alpha * a) * x2 +
-             2 * math.cos(w) * y1 - (1 - alpha / a) * y2) / (1 + alpha / a)
-        out.append(y)
-        x2, x1, y2, y1 = x1, x, y1, y
+        band += step * (x - low - q * band)
+        low += step * band
+        out.append(x + gain * q * band)
     return out
 
 
@@ -153,11 +158,39 @@ def tone(i):
 PHASE_UNIT = 48000 * 4096
 
 
+@functools.cache
+def weights(place):
+    """Seven factors for each of eight Lagrange basis polynomials, using integer products."""
+    def weight(j):
+        numerator = 65536 * math.prod(place - 960 * k for k in range(-3, 5) if k != j)
+        denominator = math.prod(960 * (j - k) for k in range(-3, 5) if k != j)
+        return math.floor(numerator / denominator + .5)
+    return [weight(j) for j in range(-3, 5)]
+
+
+def resample(sample, phase):
+    """The sample function supplies the recording's neighbors, including loops or silence."""
+    frame, fraction = divmod(phase, PHASE_UNIT)
+    spacing = PHASE_UNIT // 960
+    row, offset = divmod(fraction, spacing)
+    t = single(offset * single(1 / spacing))
+    # Round each product and each addition as in the four lanes of the mixer.
+    products = [single(single(a + single((b - a) * t)) * sample(frame + j))
+                for j, (a, b) in enumerate(zip(weights(row), weights(row + 1)), -3)]
+    for stride in (4, 2, 1):
+        products = [single(a + b) for a, b in zip(products, products[stride:])]
+    return products[0] / 65536
+
+
+def half_speed(samples):
+    """Play a finite recording with a midpoint after each sample."""
+    return [round(resample(lambda k: samples[k] if 0 <= k < len(samples) else 0, i * PHASE_UNIT // 2))
+            for i in range(2 * len(samples))]
+
+
 def interpolated_tone(phase):
     """Interpolate the test tone at an integer phase before any filtering or rounding."""
-    frame, fraction = divmod(phase, PHASE_UNIT)
-    start = tone(frame)
-    return start + (tone(frame + 1) - start) * fraction / PHASE_UNIT
+    return resample(lambda k: tone(k) if k >= 0 else 0, phase)
 
 
 def modulation_cases():
@@ -165,7 +198,7 @@ def modulation_cases():
     The pitch oscillator is on for 4,160 frames, with a pause after 2,109 of them. The pitch stays level
     for the first 128 frames and for 64 frames after the oscillator turns off."""
     def lfo(age, delay):
-        return math.sin(2 * math.pi * max(0, age // STEP_FRAMES - delay) / 128)
+        return 1 - abs((max(0, age // STEP_FRAMES - delay) + 32) % 128 - 64) / 32
 
     phase = 0
     pitched = []
@@ -178,12 +211,21 @@ def modulation_cases():
     swept = filter_reference([tone(i) for i in range(2048)], 1200, 0, shifts=shifts)
     equalized = filter_reference(swept, 6000, -7.5, True)
     attack = [12000 * i / 512 for i in range(512)]
-    release = [(512 - i) / 512 for i in range(512)]
+
+    def glide(targets):
+        """Join consecutive linear gains over one chip frame, holding the first."""
+        return [a + (b - a) * k / STEP_FRAMES
+                for a, b in zip([targets[0]] + targets, targets) for k in range(STEP_FRAMES)]
+
+    # R = 1. Hold the first chip frame, reach silence at frame 15.
+    levels = [math.exp(-t / 2) if t < 11 else (15 - t) / 1024 for t in range(15)]
+    release = glide(levels) + [0] * 32
+    amplitude = glide([10 ** (-6 * lfo(i, 0) / 20) for i in range(0, len(modulated), STEP_FRAMES)])
     spans = {
         "pitch_on": pitched[:2109], "osc_pause": [0] * 47, "pitch_resume": pitched[2109:4160],
         "pitch_reset": pitched[4160:],
-        "combined_oscillators": [v * 10 ** (-3 * lfo(i, 0) / 20) for i, v in enumerate(modulated)],
-        "moving_lowpass_fixed_peak": [v * 10 ** (-3 * lfo(i, 0) / 20) for i, v in enumerate(equalized)],
+        "combined_oscillators": [v * amplitude[i] for i, v in enumerate(modulated)],
+        "moving_lowpass_fixed_peak": [v * amplitude[i] for i, v in enumerate(equalized)],
         "attack": attack, "sustain": [12000] * 53, "release_gain": [12000 * x for x in release] + [0] * 3,
         "new_attack": attack[:197], "release_during_attack": [attack[197] * x for x in release] + [0] * 2,
     }
@@ -371,15 +413,15 @@ def check_impulse(samples, markers):
     start, stop = map(int, markers)
     if not 0 <= start <= stop <= len(samples) or stop - start < 48000:
         raise RuntimeError("game capture lacks a full second of the impulse")
-    # The 255-to-0 wrap spans 48 output frames. Its final step is unique in the ramp.
-    cycle = next((i for i in range(start + 1, stop) if samples[i] == (-16384, -16384) and
-                  samples[i - 1][0] == round(-16384 + 255 * 128 / 48)), None)
+    curve = [round(single(single(i * single(0.001)) * 255)) for i in range(1000)]
+    # The last two frames at the 255-to-0 wrap identify the start of a turn.
+    turn = [round(resample(lambda k: 128 * (curve[k % 1000] - 128), i * PHASE_UNIT // 48)) for i in range(48000)]
+    cycle = next((i for i in range(start + 1, stop) if samples[i] == (turn[0], turn[0]) and
+                  samples[i - 1] == (turn[-1], turn[-1])), None)
     if cycle is None:
         raise RuntimeError("game impulse wrap or gain differs")
-    curve = [round(single(single(i * single(0.001)) * 255)) for i in range(1000)]
     for i in range(start, stop):
-        index, sub = divmod((i - cycle) % 48000, 48)
-        sample = round(128 * (curve[index] - 128 + (curve[(index + 1) % 1000] - curve[index]) * sub / 48))
+        sample = turn[(i - cycle) % len(turn)]
         if samples[i] != (sample, sample):
             raise RuntimeError(f"game impulse frame {i - start}: got {samples[i]}, expected {(sample, sample)}")
     return stop - start
@@ -400,15 +442,9 @@ def check_cached_packet(samples, output, channels):
         first, second = (4096, -2048), (-8192, 1024)
     boundary, frames = 72 * 64, 144 * 64
     for i, actual in enumerate(samples[start:stop]):
-        source, fraction = divmod(i * 44100, 48000)
-        if source == boundary - 1:
-            expected = tuple(a + round((b - a) * fraction / 48000) for a, b in zip(first, second))
-        elif source < boundary:
-            expected = first
-        elif source < frames:
-            expected = second
-        else:
-            expected = (0, 0)
+        phase = i * 44100 * 4096
+        expected = tuple(round(resample(lambda k: (a if k < boundary else b) if 0 <= k < frames else 0, phase))
+                         for a, b in zip(first, second)) if phase < frames * PHASE_UNIT else (0, 0)
         if actual != expected:
             raise RuntimeError(f"game cache frame {i} ({channels} channels): got {actual}, expected {expected}")
 

@@ -161,6 +161,22 @@ itself, at the latest the next clear or swap, waits for the present and
 the exchange of buffers. For example, if the drawing has 20 ms left when
 the game starts a 12 ms tick, the clear waits only the remaining 8 ms.
 
+The game can read back a state it just set from its own copy. It can also
+read a completed visibility test if the queue holds no new result for that
+index. A lock or a busy test waits for the draws and runs any push words
+the game wrote directly into the buffer, even without an `EndPush`.
+
+Each entry fits in one piece. At the end of the ring the writer can leave
+a gap the reader skips. If the ring fills, the writer shows the calls so
+far and waits for room. A call too large for the queue runs on the game's
+thread after the earlier calls finish.
+
+If the host refuses the thread, the game draws alone. Once the host
+accepts it, the game waits for the reader to start. Releasing the device
+drains the queue, wakes the reader and waits for it to stop.
+A [driver call that never returns](lost_card.md) can still stop the game.
+Repeating the call could draw twice.
+
 The second thread normally reads the pixels for the window and frame file.
 For direct display on Android it hands over the target itself. The game's thread
 owns the window, handles events and takes input. The second thread can wake it

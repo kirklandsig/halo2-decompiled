@@ -224,7 +224,7 @@ struct port_window_status
 	unsigned picture_width, picture_height; /* and its size */
 	int fullscreen;                         /* 1 if the program last switched to full screen */
 	unsigned long switches;                 /* full-screen switches made (on and off) */
-	unsigned long redraws; /* frames shown again at once, as the window changed size or was uncovered */
+	unsigned long redraws; /* frames tried again at once, as the window changed size, was uncovered or came back */
 	unsigned long refits;  /* full screen put over its display again, which had changed its size, or which the window
 	                          was left off (Windows alone; docs/desktops.md, "Full screen and the display's size") */
 

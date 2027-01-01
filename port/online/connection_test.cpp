@@ -3,18 +3,22 @@
    was started again. Start at main.
    connection_test_search.h tries all orders on two machines up to a
    chosen depth (pass the number of steps as the first argument).
-   The two simulated machines need no sockets or game files.
+   online_native_test_search.h tries the list of games and the observer's
+   measurements on three machines. Pass "list" for just those searches.
+   The simulated machines need no sockets or game files.
 
    On 64-bit Linux use the platform headers' four-byte ARM game words.
    clang++ -O2 -std=c++11 -U_GNU_SOURCE -D__aarch64__ -fms-extensions -Wno-ignored-attributes \
        -DPORT_ONLINE_NATIVE -Iport/platform -ffunction-sections -Wl,--gc-sections \
-       port/online/connection_test.cpp port/online/online_native.cpp port/online/online_machines.cpp \
-       port/online/online_probes.cpp -o build/connection_test && build/connection_test */
+       port/online/connection_test.cpp port/online/online_native.cpp \
+       -o build/connection_test && build/connection_test */
 #ifndef _POSIX_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include "online_native.h"
 #include "online_sockets.cpp"             /* switch the sender's counter along with the machine */
+#include "online_machines.cpp"            /* switch the list of neighbors too */
+#include "online_probes.cpp"              /* check which lookups are still live */
 #include "test_checks.h"
 #include <stddef.h>
 
@@ -46,14 +50,27 @@ static unsigned next_id;
 static bool two_routes, everybody_near;
 static int hellos;
 
+/* In the list test copy 3 runs beside copy 1. Each has its own ports. */
+static bool list_of_games_test, card_down;
+static unsigned read_delay;
+static port_net_address destination;
+static unsigned base_of(BYTE copy)
+{
+	return PORT_NET_PORT_BASE_DEFAULT + (list_of_games_test && copy == 3 ? PORT_NET_PORT_BASE_STEP : 0);
+}
+
+static BYTE pc_of(BYTE copy) { return list_of_games_test && copy == 3 ? 1 : copy; }
+
 unsigned port_net_milliseconds(void) { return now; }
 int port_net_title(BYTE *address, unsigned *base)
 {
-	const BYTE host[] = { 192, 0, 2, machine };
+	if (card_down && machine == 1)
+		return -1;
+	const BYTE host[] = { 192, 0, 2, pc_of(machine) };
 	if (address)
 		memcpy(address, host, 4);
 	if (base)
-		*base = PORT_NET_PORT_BASE_DEFAULT;
+		*base = base_of(machine);
 	return 0;
 }
 
@@ -74,7 +91,8 @@ int port_net_send_frame(int, const port_net_frame *frame, const void *data, int 
 	if (frame->kind == PORT_NET_FRAME_HELLO)
 	{
 		hellos++;
-		return size;
+		if (!list_of_games_test)
+			return size;
 	}
 	if (size <= 0 || size > (int)sizeof(outgoing.body))
 		return -1;
@@ -83,7 +101,14 @@ int port_net_send_frame(int, const port_net_frame *frame, const void *data, int 
 	memcpy(outgoing.body, data, size);
 	outgoing.size = size;
 	destination_port = port_read_be16(to->port);
+	destination = *to;
 	outgoing.from = *to;
+	if (list_of_games_test)
+	{
+		unsigned port = frame->kind == PORT_NET_FRAME_PLAIN ? 1001 :
+			frame->kind == PORT_NET_FRAME_SECURE ? 1000 : 1002;
+		port_write_be16(outgoing.from.port, base_of(machine) + port);
+	}
 	port_net_title(outgoing.from.address, NULL);
 	if (hold)
 		hold(outgoing);
@@ -94,6 +119,7 @@ int port_net_receive_frame(int, port_net_frame *frame, void *data, int room, por
 {
 	if (!incoming.size || incoming.size > room)
 		return -1;
+	now += read_delay;
 	*frame = incoming.frame;
 	*from = incoming.from;
 	memcpy(data, incoming.body, incoming.size);
@@ -104,14 +130,22 @@ int port_net_receive_frame(int, port_net_frame *frame, void *data, int room, por
 
 int port_net_random(void *bytes, unsigned size)
 {
-	memset(bytes, ++next_id, size);
+	if (list_of_games_test && size == 4)
+		port_write_le32((BYTE *)bytes, ++next_id);  /* unique across replays in port_came_before */
+	else
+		memset(bytes, ++next_id, size);
 	return 0;
 }
 
-int port_net_place(const BYTE *ip) { return two_routes || ip[0] == 192 ? PORT_NET_PLACE_NEAR : PORT_NET_PLACE_FAR; }
-int port_net_link(void) { return 0; }
+int port_net_place(const BYTE *ip)
+{
+	if (list_of_games_test && ip[0] == 192 && ip[3] == pc_of(machine))
+		return PORT_NET_PLACE_OWN;
+	return two_routes || ip[0] == 192 ? PORT_NET_PLACE_NEAR : PORT_NET_PLACE_FAR;
+}
+int port_net_link(void) { return card_down && machine == 1 ? -1 : 0; }
 int port_net_base_refused(void) { return 0; }
-int port_net_base_chosen(void) { return 0; }
+int port_net_base_chosen(void) { return list_of_games_test; }
 void port_net_base_anew(void) {}
 void port_net_keep(int) {}
 void port_net_reload(void) {}
@@ -125,7 +159,13 @@ int port_net_broadcast(port_net_way *ways, int)
 	const BYTE everybody[] = { 192, 0, 2, 255 };
 	memcpy(ways[0].address, everybody, 4);
 	ways[0].base = PORT_NET_PORT_BASE_DEFAULT;
-	return everybody_near;
+	if (list_of_games_test && machine == 3)
+	{
+		ways[1] = ways[0];
+		ways[1].base = base_of(3);
+		return 2;
+	}
+	return list_of_games_test || everybody_near;
 }
 int port_net_socket(int, int) { return probe_socket; }
 int port_net_set_nonblocking(int, int) { return 0; }
@@ -452,9 +492,15 @@ static void hello_at_the_start(const XNetStartupParams *parameters)
 }
 
 #include "connection_test_search.h"
+#include "online_native_test_search.h"
 
 int main(int argc, char **argv)
 {
+	if (argc > 1 && !strcmp(argv[1], "list"))
+	{
+		browser::search();
+		return failures != 0;
+	}
 	XNKEY key = {};
 	kid.ab[0] = 37;
 	XNetStartupParams parameters = {};
@@ -483,6 +529,7 @@ int main(int argc, char **argv)
 	XNetCleanup();
 	hello_at_the_start(&parameters);
 	orders::search(argc > 1 ? atoi(argv[1]) : 6);
+	browser::search();
 	printf("%d of %d connection checks passed\n", checks - failures, checks);
 	return failures != 0;
 }

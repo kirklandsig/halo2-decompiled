@@ -53,8 +53,11 @@ struct voice_settings {
     double gain;
 };
 
-/* The oscillators make 1,500 steps a second and the envelope 93.75, each so many frames long. */
-enum { sound_step_frames = 32, sound_envelope_frames = 512 };
+/* The oscillators and the release advance every 32 samples. The game
+   counts both times in units of 512 samples. FlushEx needs the duration
+   of a release unit, which is 15 chip frames to the attack's 16. */
+enum { sound_step_frames = 32, sound_attack_frames = 16 * sound_step_frames,
+       sound_release_frames = 15 * sound_step_frames };
 
 /* The player's step is its rate in hertz times rate_scale, rounded to the nearest integer. */
 enum { rate_scale = 4096 };
@@ -101,6 +104,7 @@ struct sound_span {
     const BYTE *data;
     DWORD bytes;
     uint64_t frames;
+    const struct sound_span *following; /* next queued packet, for the four samples ahead */
 };
 
 /* The last packed block unpacked into the cache: COUNT frames from DATA.
@@ -126,6 +130,7 @@ enum { frame_unit = sound_output_rate * rate_scale };
 struct sound_player {
     uint64_t phase, step;
     struct sound_block block;
+    int16_t past[3][2]; /* last three frames of packets already returned */
 };
 
 struct sound_pair { double left, right; };
@@ -176,6 +181,7 @@ double sound_level(double volume); /* routing.c */
 struct sound_biquad {
     double b0, b1, b2, a1, a2;
     double x1, x2, y1, y2;
+    double band_gain; /* for a voice peak, applied to y1 - y2 */
 };
 /* Filters one sample: gives the output, and keeps the last two inputs and outputs for the next step.
    Inline for the same reason as sound_low_band. */
@@ -299,7 +305,7 @@ struct IDirectSoundStream {
     DSENVELOPEDESC envelope;
     /* AGE is the frames played since the voice started. The oscillators' and the envelope's starts count in it. */
     uint64_t age, lfo_start[2], envelope_start, release_frames;
-    double cutoff_shift, amplitude, release_gain;
+    double cutoff_shift, previous_amplitude, amplitude, release_gain;
     LPDIRECTSOUNDBUFFER output;
     port_dsstream_callback callback;
     void *context;
@@ -374,6 +380,11 @@ void sound_set_bins(struct voice_settings *voice, const DSMIXBINS *bins);
 void sound_set_levels(struct voice_settings *voice, const DSMIXBINS *bins);
 void sound_set_volume(struct voice_settings *voice, LONG volume);
 void sound_voice_properties(const struct voice_settings *voice, DSVOICEPROPS *properties);
+
+/* samples.c */
+void sound_resample(const struct sound_format *format, struct sound_player *player,
+                    const struct sound_span *span, const struct sound_span *next,
+                    struct sound_pair *samples, unsigned frames);
 
 /* mixer.c */
 void sound_mix_start(void);

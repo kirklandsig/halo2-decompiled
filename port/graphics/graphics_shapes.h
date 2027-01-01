@@ -96,7 +96,7 @@ void port_code_folder(void);
 int port_code_whole(struct port_code_card const *card, void const *bytes, size_t size);
 /* Return the saved cache bytes for this card and driver and set *size to their length.
    The caller frees the bytes. On failure return NULL and set *size to zero.
-   Delete invalid or mismatched files. Keep the file if allocation fails. */
+   Delete invalid or mismatched files. Keep the file on a read error or if allocation fails. */
 void *port_code_read(struct port_code_card const *card, size_t *size);
 /* Replace the cache file with these bytes. Return 0 on failure and leave the old file in place. */
 int port_code_write(struct port_code_card const *card, void const *bytes, size_t size);

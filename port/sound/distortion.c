@@ -20,8 +20,8 @@ void sound_distortion_set(struct sound_distortion *d, const DSFX_HIGH_LEVEL_EFFE
     d->level = settings.level;
     for (unsigned i = 0; i < 2; ++i) {
         const struct equalizer_settings *band = &settings.equalizer[i];
-        /* The radio uses sinh(1 / (2 Q)) where a voice uses 1 / (2 Q).
-           Give the shared filter the equivalent voice Q. The Windows
+        /* The radio uses sinh(1 / (2 Q)) where sound_peak_set uses 1 / (2 Q).
+           Give it the equivalent Q. The Windows
            math calls include exp but lack sinh. A Q below .2 or above
            100, zero, infinity and NaN would make a filter that rings on
            for seconds or for ever. */

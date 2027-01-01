@@ -19,6 +19,8 @@
    The driver that draws on the processor keeps its code in a folder of its own
    and puts nothing in the cache (port_code_folder). In that case the backend
    starts no writer and writes no file. */
+#include "../../runtime/monotonic.h"
+
 #ifndef PORT_VK_CODE_REST                /* (a test's build has shorter ones) */
 #define PORT_VK_CODE_REST 20000          /* milliseconds from the first pipeline not written yet to the writing */
 #endif
@@ -34,7 +36,7 @@ static int port_vk_code_alive;           /* the thread has not ended yet */
 static int port_vk_gone;                 /* the open device was lost, also where it is not opened again (port_vk_broke) */
 /* pipelines made, and how many there were when the thread last began to write (also where the writing failed) */
 static unsigned long port_vk_code_made, port_vk_code_taken;
-static size_t port_vk_code_size;         /* the object's bytes when they were last asked for (the thread's) */
+static size_t port_vk_code_size;         /* the last size loaded, saved or discarded (the thread's) */
 /* for the notes: the bytes this cache began with, those written last, how often */
 static unsigned long port_vk_code_counts[3];
 
@@ -81,6 +83,8 @@ static void port_vk_code_open(void)
 		info.pInitialData = NULL;
 		if (vkCreatePipelineCache(port_vk_device, &info, NULL, &port_vk_code) != VK_SUCCESS)
 			port_vk_code = VK_NULL_HANDLE;
+		else if (bytes)
+			port_code_forget();
 	}
 	free(bytes);
 	port_vk_code_counts[0] = (unsigned long)size;
@@ -99,32 +103,35 @@ static void port_vk_code_open(void)
    function began. A driver that hangs may hold the first call for so long that the game's thread
    gives up the card meanwhile and clears port_vk_code (port_vk_code_close) and port_vk_device
    (port_vk_release_device). A device that hung is never destroyed, so the old handles still count. */
-static void port_vk_code_write(void)
+static void port_vk_code_write(VkDevice device, VkPipelineCache code)
 {
-	VkDevice const device = port_vk_device;
-	VkPipelineCache const code = port_vk_code;
-	size_t size = 0;
+	size_t requested = 0, size;
 	void *bytes;
 	VkResult got;
-	if (vkGetPipelineCacheData(device, code, &size, NULL) != VK_SUCCESS || !size)
+	if (vkGetPipelineCacheData(device, code, &requested, NULL) != VK_SUCCESS || !requested)
 		return;
 	/* Use a change in cache size as the signal to write. */
-	if (size == port_vk_code_size)
+	if (requested == port_vk_code_size)
 		return;
-	port_vk_code_size = size;
-	if (size > PORT_CODE_BYTES && port_vk_code_counts[0])
+	if (requested > PORT_CODE_BYTES && port_vk_code_counts[0])
 	{
+		port_vk_code_size = requested;
 		port_code_forget();
 		return;
 	}
 	/* (some room more: another thread may be adding to it) */
-	size = size + size / 16 < PORT_CODE_BYTES ? size + size / 16 : PORT_CODE_BYTES;
-	bytes = malloc(size);
+	size = requested < PORT_CODE_BYTES ? requested + requested / 16 : PORT_CODE_BYTES;
+	if (size > PORT_CODE_BYTES)
+		size = PORT_CODE_BYTES;
+	size_t const capacity = size;
+	bytes = malloc(capacity);
 	if (!bytes)
 		return;
 	got = vkGetPipelineCacheData(device, code, &size, bytes);
-	if ((got == VK_SUCCESS || got == VK_INCOMPLETE) && port_code_write(&port_vk_code_card, bytes, size))
+	if ((got == VK_SUCCESS || got == VK_INCOMPLETE) && size <= capacity && port_code_write(&port_vk_code_card, bytes, size))
 	{
+		/* Only a successful save can suppress a later attempt of the same size. */
+		port_vk_code_size = requested;
 		pthread_mutex_lock(&port_vk_code_lock);
 		port_vk_code_counts[1] = (unsigned long)size;
 		port_vk_code_counts[2]++;
@@ -251,15 +258,18 @@ static void *port_vk_code_main(void *unused)
 		if (port_vk_code_ends == 2 || port_vk_code_made == port_vk_code_taken)
 			break;
 		port_vk_code_taken = port_vk_code_made;
+		VkDevice const device = port_vk_device;
+		VkPipelineCache const code = port_vk_code;
 		port_vk_code_begin_write();
 		pthread_mutex_unlock(&port_vk_code_lock);
-		port_vk_code_write();
+		port_vk_code_write(device, code);
 		pthread_mutex_lock(&port_vk_code_lock);
 		port_vk_code_end_write();
 	}
 	port_vk_code_cancel_request();
-	pthread_mutex_unlock(&port_vk_code_lock);
 	__atomic_store_n(&port_vk_code_alive, 0, __ATOMIC_RELEASE);
+	pthread_cond_broadcast(&port_vk_code_signal);
+	pthread_mutex_unlock(&port_vk_code_lock);
 	return NULL;
 }
 
@@ -289,28 +299,33 @@ static void port_vk_code_more(void)
 	pthread_mutex_unlock(&port_vk_code_lock);
 }
 
-/* Allow up to two seconds for the cache writer or the device probe (lost_card.h) to leave the driver. */
+/* Allow up to two seconds for the device probe (lost_card.h) to leave the driver. */
 enum { PORT_VK_STOP_POLLS = 400 };
 static struct timespec const port_vk_stop_interval = { 0, 5000000 };
 
 /* Stops the pipeline cache writer when the device closes. It releases the cache unless the device is hung.
    The writer tries to save pending changes unless the device is marked lost or hung.
-   If the device is already marked hung, the backend detaches a writer still running after
-   two seconds, like the threads that make shapes (port_vk_shapes_stop). Otherwise it waits
-   for the writer to exit. */
+   If the writer is still running after two seconds, leave the device and its cache
+   with that thread, just as for a hung device (port_vk_shapes_stop). */
 static void port_vk_code_close(void)
 {
 	pthread_mutex_lock(&port_vk_code_lock);
 	port_vk_code_ends = port_vk_lost || port_vk_gone || port_vk_hung ? 2 : 1;
 	pthread_cond_broadcast(&port_vk_code_signal);
-	pthread_mutex_unlock(&port_vk_code_lock);
 	if (port_vk_code_runs == 1)
 	{
-		int i;
-		for (i = 0; port_vk_hung && __atomic_load_n(&port_vk_code_alive, __ATOMIC_ACQUIRE) && i < PORT_VK_STOP_POLLS; i++)
-			nanosleep(&port_vk_stop_interval, NULL);
-		if (port_vk_hung && __atomic_load_n(&port_vk_code_alive, __ATOMIC_ACQUIRE))
+		struct timespec const until = port_monotonic_deadline(2000);
+		while (port_vk_code_alive && !pthread_cond_clockwait(&port_vk_code_signal, &port_vk_code_lock,
+			CLOCK_MONOTONIC, &until))
 		{
+		}
+		if (port_vk_code_alive)
+		{
+#ifdef PORT_VK_LET_GO_CALLS
+			if (!port_vk_hung)
+				port_vk_leave_hung();
+#endif
+			port_vk_code_ends = 2;   /* no second batch on a device that has gone */
 			port_vk_hung = 2;
 			pthread_detach(port_vk_code_thread);
 		}
@@ -318,7 +333,8 @@ static void port_vk_code_close(void)
 			pthread_join(port_vk_code_thread, NULL);
 	}
 	port_vk_code_runs = 0;
-	if (port_vk_code)
+	pthread_mutex_unlock(&port_vk_code_lock);
+	if (port_vk_code && !port_vk_hung)
 		vkDestroyPipelineCache(port_vk_device, port_vk_code, NULL);
 	port_vk_code = VK_NULL_HANDLE;
 }

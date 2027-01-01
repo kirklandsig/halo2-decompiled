@@ -169,6 +169,25 @@ static void damaged_entries(void)
 		good == 1 && same(got, count, left, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY);
 }
 
+/* A power cut can leave the file at full length with the end of the
+   last record zeroed. Keep both preceding records through the repair. */
+static void zero_tail(void)
+{
+	unsigned char zeros[TEST_BYTES / 2] = { 0 };
+	int const added[] = { 8 }, after[] = { 8, 5, 3 };
+	remove(test_file);
+	run(first, 3, got, 100);
+	FILE *f = fopen(test_file, "r+b");
+	int good = f && !fseek(f, -(long)sizeof(zeros), SEEK_END) && fwrite(zeros, sizeof(zeros), 1, f) == 1;
+	if (f)
+		fclose(f);
+	int count = run(added, 1, got, 100);
+	test_check("a zero tail costs just the last entry", good && same(got, count, first, 2));
+	count = run(NULL, 0, got, 100);
+	test_check("the same run replaced the damaged entry", same(got, count, after, 3) &&
+		size_of() == TEST_HEAD + 3 * TEST_ENTRY);
+}
+
 /* a read that fails in the middle of the last entry */
 static void failed_read(void)
 {
@@ -333,6 +352,7 @@ int main(void)
 	}
 	order_and_room();
 	damaged_entries();
+	zero_tail();
 	failed_read();
 	repeated_headers();
 	other_files();

@@ -13,7 +13,8 @@ ahead of time from three sources.
    Shapes beyond the limit stay on the list for a level that may use them.
    The file holds the draw states as numbers, including the game's pixel
    program words. It holds no compiled shaders. The reader skips damaged
-   records and keeps complete ones from a short file.
+   records and keeps complete ones from a short file. A record's hash
+   checks its bytes.
 2. **The game's own passes.** These draws use no material from a level.
    `graphics_own.c` lists the menus' and films' pictures,
    the glow, the fog, the sprites, the motion sensor, the marks shots leave, the weather.
@@ -46,7 +47,11 @@ the pipeline wrote one and let it go, since a finished pipeline does not need it
 If a draw's settled pipeline is still missing, the draw can use the
 [open form](shaders.md) and ask a thread to make the settled one. Both draw
 the same pixels. Without an open pipeline the draw waits if a thread is
-already making its pipeline. Otherwise the draw makes the pipeline itself.
+already making its pipeline. The draw waits at most two seconds for a
+worker to hand over one pipeline. If the worker takes longer, the draw
+leaves the entry with that worker and can make its own pipeline. A driver
+call on the drawing thread itself has no such time limit. Once the workers
+stop taking work, a draw cannot give them a new request.
 
 **Which first.** `vulkan/level_shapes.h` starts with the game's own usual passes
 and with passes known from the file or drawn in this level earlier in the run.
@@ -125,6 +130,23 @@ driver's own cache settings alone.
 
 Giving a driver the wrong cache can end the program. The port checks the
 vendor, device, driver version and cache identifier, the length and a hash
-of the header and data. It deletes a file that fails these checks. It writes
-a new file beside the old one and replaces the old one only after a successful
-write and close.
+of the header and data. The [Vulkan version-one header](https://docs.vulkan.org/refpages/latest/refpages/source/VkPipelineCacheHeaderVersionOne.html)
+takes exactly 32 bytes. The driver alone interprets the data that follows.
+The port deletes a file that fails these checks. A read error or lack of
+memory leaves the file in place. If the driver refuses the saved bytes,
+the port tries an empty cache. If that works it discards the refused file.
+If both calls fail, drawing continues without a cache.
+
+The writer opens `driver-code.bin.new` afresh each time, even after an
+interrupted save. It replaces the previous copy only after writing,
+flushing and closing the new file. On file systems that support it, the
+writer also asks the disk to finish the write. A disk error leaves the
+previous copy in place. A failed save can be tried again after another
+pipeline, even at the same size.
+
+When a cache that started empty grows past the limit, the port asks the
+driver for as much as fits. When a cache loaded from disk outgrows the
+limit, the port discards the file so the next run starts empty. At device
+close, the backend waits up to two seconds for the writer. If it is still
+busy, the backend [leaves the device with it](lost_card.md) and skips any
+further batch.

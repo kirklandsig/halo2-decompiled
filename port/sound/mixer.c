@@ -204,105 +204,11 @@ DWORD sound_cursor(const struct sound_format *format, uint64_t phase, const stru
     return bytes < span->bytes ? (DWORD)bytes : span->bytes;
 }
 
-/* How many source frames are read at a time. Read one extra frame
-   to interpolate across the chunk boundary. A fast voice needs more
-   for a block and reads again on the way. */
-enum { source_chunk = 512 };
-
-/* Read through LAST, at most one chunk and its interpolation sample.
-   For a loop FIRST and LAST count on past the end. Read the rest of
-   this turn and enough of the next to have one whole turn in hand.
-   A very short loop can fill the rest of the chunk by copying it. */
-static void source_frames(const struct sound_format *format, struct sound_player *player,
-                          const struct sound_span *span, const struct sound_span *next,
-                          uint64_t first, uint64_t last, int16_t (*out)[2])
-{
-    unsigned count = last - first < source_chunk ? (unsigned)(last - first) + 1 : source_chunk + 1;
-    if (first >= span->frames)
-        first %= span->frames;
-    uint64_t inside = span->frames - first;
-    unsigned own = inside < count ? (unsigned)inside : count;
-    sound_samples(format, span, first, own, &player->block, out);
-    if (own == count)
-        return;
-    if (next == span) {
-        unsigned more = count - own;
-        if (more > first)
-            more = (unsigned)first;
-        if (more)
-            sound_samples(format, span, 0, more, &player->block, out + own);
-        for (unsigned filled = own + more; filled < count; ) {
-            unsigned copy = count - filled < filled ? count - filled : filled;
-            memcpy(out + filled, out, copy * sizeof(*out));
-            filled += copy;
-        }
-    } else if (next && next->frames) {
-        sound_sample(format, next, 0, &player->block, out[own]);
-    } else {
-        memcpy(out[own], out[own - 1], sizeof(*out));
-    }
-}
-
-/* Read the two adjacent stereo frames together. Widen before
-   subtracting (the difference can be 65535). Subtract as integers
-   so equal samples give +0 even when rounding down. */
-static inline lanes interpolate(const int16_t source[][2], unsigned fraction)
-{
-    typedef int16_t samples4 __attribute__((vector_size(8)));
-    typedef int integers4 __attribute__((vector_size(16)));
-    typedef int integers2 __attribute__((vector_size(8)));
-    samples4 pair;
-    memcpy(&pair, source, sizeof(pair));
-    integers4 both = __builtin_convertvector(pair, integers4);
-    integers2 first = {both[0], both[1]}, second = {both[2], both[3]};
-    lanes start = __builtin_convertvector(first, lanes);
-    lanes change = __builtin_convertvector(second - first, lanes);
-    double t = (double)(int)fraction / frame_unit;
-    return start + change * t;
-}
-
-/* When a mono block fits the chunk, use the two lanes for consecutive
-   frames. Both sides of each output frame take the same sample.
-   AT and OFFSETS start one step apart and advance two steps at a time.
-   The comparison sets a whole lane to -1 when it carries a frame. */
-static void interpolate_mono(const int16_t source[][2], unsigned whole, unsigned part, unsigned fraction,
-                             struct sound_pair *samples, unsigned frames)
-{
-    typedef int integers __attribute__((vector_size(8)));
-    typedef int16_t shorts __attribute__((vector_size(8)));
-    typedef int wide __attribute__((vector_size(16)));
-    unsigned next = fraction + part, twice = part * 2;
-    integers at = {0, whole + (next >= frame_unit)};
-    integers offsets = {fraction, next % frame_unit};
-    int step = twice % frame_unit, stride = whole * 2 + (twice >= frame_unit);
-    unsigned i = 0;
-    for (; i + 1 < frames; i += 2) {
-        unsigned k = at[0], j = at[1];
-        shorts a, b;
-        memcpy(&a, source + k, sizeof(a));
-        memcpy(&b, source + j, sizeof(b));
-        /* Take one copy of each mono sample and its neighbor. */
-        wide both = __builtin_convertvector(__builtin_shufflevector(a, b, 0, 4, 2, 6), wide);
-        integers first = {both[0], both[1]}, second = {both[2], both[3]};
-        lanes t = __builtin_convertvector(offsets, lanes) / frame_unit;
-        lanes pair = __builtin_convertvector(first, lanes) + __builtin_convertvector(second - first, lanes) * t;
-        samples[i] = (struct sound_pair){pair[0], pair[0]};
-        samples[i + 1] = (struct sound_pair){pair[1], pair[1]};
-        offsets += step;
-        integers carry = offsets >= frame_unit;
-        offsets -= carry & frame_unit;
-        at += stride - carry;
-    }
-    if (i < frames)
-        lanes_to(&samples[i], interpolate(source + at[0], offsets[0]));
-}
-
 /* Renders at most FRAMES output frames of the span into SAMPLES (NULL: only
    the player moves on) and gives how many there were before the span ended.
    NEXT is what plays after it, the next packet or the same span for a loop:
-   the last line goes to its first frame. A loop plays all FRAMES and
-   leaves wrapping the final phase to the caller. With no next span the
-   last sample is held until its end. */
+   a loop plays all FRAMES and leaves wrapping the final phase to the
+   caller. Outside a recording the neighbors are silent. */
 unsigned sound_mix_span(const struct sound_format *format, struct sound_player *player,
                         const struct sound_span *span, const struct sound_span *next,
                         struct sound_pair *samples, unsigned frames)
@@ -313,47 +219,8 @@ unsigned sound_mix_span(const struct sound_format *format, struct sound_player *
     /* Only a short packet or a non-looping buffer needs the division. */
     if (next != span && player->phase + (frames - 1) * player->step >= end)
         frames = (unsigned)(1 + (end - player->phase - 1) / player->step);
-    if (samples) {
-        /* Read a chunk of source frames ahead and refill it when K reaches
-           its end. A fast voice may need several chunks for one output block.
-           This saves a call per output frame and a test the processor cannot
-           predict well, whether the source advances to another frame.
-           Keep the source position as K whole frames from BASE plus a
-           FRACTION. Computing it anew takes a 64-bit division each time,
-           which calls a library on a 32-bit host. */
-        uint64_t base = player->phase / frame_unit;
-        uint64_t last = (player->phase + (uint64_t)(frames - 1) * player->step) / frame_unit + 1;
-        unsigned whole = (unsigned)(player->step / frame_unit);
-        unsigned fraction = (unsigned)(player->phase % frame_unit), part = (unsigned)(player->step % frame_unit);
-        int16_t source[source_chunk + 1][2];
-        unsigned k = 0;
-        source_frames(format, player, span, next, base, last, source);
-        /* At the output's own rate a voice that is on a frame stays on one,
-           and its samples can be copied. When rounding down, the loop produces
-           -0 for a zero followed by a negative sample. Skip the copy in
-           this mode so the two paths give identical bits. */
-        enum { MXCSR_RC_MASK = 0x6000, MXCSR_RC_DOWN = 0x2000 };
-        if (player->step == frame_unit && !fraction && frames <= source_chunk &&
-            (__builtin_ia32_stmxcsr() & MXCSR_RC_MASK) != MXCSR_RC_DOWN) {
-            for (unsigned i = 0; i < frames; ++i)
-                samples[i] = (struct sound_pair){source[i][0], source[i][1]};
-        } else if (format->wave.nChannels == 1 && last - base <= source_chunk) {
-            interpolate_mono(source, whole, part, fraction, samples, frames);
-        } else {
-            for (unsigned i = 0; i < frames; ++i) {
-                if (k >= source_chunk) {
-                    base += k;
-                    k = 0;
-                    source_frames(format, player, span, next, base, last, source);
-                }
-                lanes_to(&samples[i], interpolate(source + k, fraction));
-                fraction += part;
-                unsigned carry = fraction >= frame_unit;
-                fraction -= carry ? frame_unit : 0;
-                k += whole + carry;
-            }
-        }
-    }
+    if (samples)
+        sound_resample(format, player, span, next, samples, frames);
     player->phase += frames * player->step;
     return frames;
 }

@@ -19,6 +19,8 @@
 
 #define _GNU_SOURCE
 #include <pthread.h>
+#include <signal.h>
+#include <sys/resource.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -169,13 +171,31 @@ static void test_cache_limits(void)
 static void test_failed_writes(void)
 {
 	static unsigned char newer[1000];
-	struct stat full;
-	int wrong;
+	struct rlimit before, limit;
+	void (*handler)(int);
+	int wrong = 0;
 	port_code_write(&card, small, sizeof(small));
 	bytes_of(newer, sizeof(newer), &card, 11);
-	wrong = symlink("/dev/full", beside);
-	test_check("on a full disk the old one stays, and nothing beside it", !wrong &&
-		!port_code_write(&card, newer, sizeof(newer)) && reads(&card, small, sizeof(small)) && lstat(beside, &full) != 0);
+	/* Let the system take the first half and refuse the rest, even when
+	   the actual write happens only as the stream is flushed. */
+	handler = signal(SIGXFSZ, SIG_IGN);
+	if (getrlimit(RLIMIT_FSIZE, &before) == 0)
+	{
+		limit = before;
+		limit.rlim_cur = sizeof(newer) / 2;
+		wrong = setrlimit(RLIMIT_FSIZE, &limit) || port_code_write(&card, newer, sizeof(newer));
+		wrong |= setrlimit(RLIMIT_FSIZE, &before);
+	}
+	else
+		wrong = 1;
+	signal(SIGXFSZ, handler);
+	test_check("on a full disk the old one stays, and nothing beside it",
+		!wrong && reads(&card, small, sizeof(small)) && size_of(beside) < 0);
+	/* A write interrupted before the rename leaves its work beside the old file. */
+	FILE *file = fopen(beside, "wb");
+	test_check("the next save reuses the interrupted file",
+		file && fwrite(newer, sizeof(newer), 1, file) == 1 && !fclose(file) &&
+		port_code_write(&card, small, sizeof(small)) && reads(&card, small, sizeof(small)) && size_of(beside) < 0);
 	/* the new file's place is taken by a folder */
 	mkdir(beside, 0700);
 	test_check("the old one stays when a new one cannot be written", !port_code_write(&card, NULL, 0) &&
@@ -203,6 +223,7 @@ static void test_directory_in_place(void)
 {
 	char inside[760];
 	mkdir(path, 0700);
+	test_check("a read error leaves the folder alone", reads(&card, NULL, 0) && size_of(path) >= 0);
 	snprintf(inside, sizeof(inside), "%s/kept", path);
 	mkdir(inside, 0700);
 	test_check("a folder in its place: nothing, and nothing left beside it",

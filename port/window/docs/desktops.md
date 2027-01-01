@@ -12,7 +12,11 @@ the port treats it as SDL 2 built on SDL 3. This page says where the two differ.
 - **Hidden or minimized**, the window draws nothing and still answers; the first frame
   after it comes back is whole. A minimized window lets the display rest. A Wayland desktop
   does not tell a program that its window is minimized: there the window goes on drawing,
-  and lets the display rest whenever it does not have the focus.
+  and lets the display rest whenever it does not have the focus. A restore
+  alone need not bring the focus back. On either backend the game can
+  go on while the window is away.
+- With capture on, **the mouse** stays in the game while its window has focus,
+  even in menus, and Alt+Tab gives it back.
 - **The display stays on** during play, since a gamepad does not count as the
   user's input for a screen saver.
 - **Scaled displays.** On Windows the program asks to use each display's own scale.
@@ -61,7 +65,8 @@ system's calls, and no player has reported yet on most of the cases below.
 - *Signing out or shutting down Windows* [ends the game](closing.md#closed-in-a-campaign-level) without a
   save. A session with other machines is left first.
   The window allows up to 4 s for the program's exit-time functions before answering Windows.
-- *Another program's hook* may hold the window's thread for good. When the game sends that thread
+- *Another program's hook* may hold the window's thread for good. The game
+  waits as long as it takes for the window to open. When the game sends that thread
   a message, it waits up to 2 s for the answer.
 
 ## Held by its title bar
@@ -74,7 +79,8 @@ which opens it, takes its messages and does nothing else.
 
 - The game's thread draws each frame straight into the window. What it asks of the window (a
   size, full screen, the mouse, the title) goes to the window's thread as a message. After startup
-  that thread handles messages independently of the game's.
+  that thread handles messages independently of the game's. The first poll
+  posts the message that tells it to start taking queued events.
 - The last frame is kept, and the window's thread draws it again when the window is uncovered
   or resized and the game has not tried to draw for a tenth of a second, as while a level loads.
 - Windows takes the release of the button that began the loop. So the window releases
@@ -116,7 +122,8 @@ window's rectangle, the screen's width and height, the last reading that gave a 
 On Windows the window's thread checks the bounds of the display every 50 ms outside the
 system's move, resize and menu loops. Without that thread the checks follow the events.
 If the full-screen window no longer fits, it is fitted again once the bounds have held for
-250 ms, or at the next check after a display change message. Under Wine the display can
+250 ms, or at the next check after a display change message. A minimized
+window remembers that message until it can check the display. Under Wine the display can
 report no size while another program starts in the same prefix. If the system cuts the
 window's size then, the window asks for its size again up to three times once the display
 reports a size.
@@ -126,6 +133,7 @@ reports a size.
 What a desktop does to a player of keyboard and mouse, and what the window does about it
 (found on GNOME with Wayland and its X server, with SDL 2.30 and with one made on SDL 3).
 In the last column `pc` is a [test mode with `--wine`](tests_on_windows.md).
+Run the searches named by their C files with `python3 port/small_tests.py port/window/`.
 The other names are groups of checks. Look for them after PASS or FAIL in
 [the test output](../README.md#tests). `system` and `wine` are in the
 `made-up-system` runs, the others in `made-up-library`.
@@ -139,7 +147,7 @@ The other names are groups of checks. Look for them after PASS or FAIL in
 | after a resize, a switch to full screen or back, or a display coming or going, Wayland can report the pointer's new position as a motion of hundreds of pixels. The view leaps aside | the window ignores motion until at least 0.3 s have passed and it has received two frames. It also ignores the first batch of events with mouse motion after both limits | `placed-pointer` |
 | keyboard and mouse were gone and come back together, as behind a switch for two PCs: the library makes a motion of the pointer's new place on a Wayland desktop, and the view leaps aside | the first motion after the mouse was taken does not count there | `placed-pointer` |
 | the click that brings the window back would fire a shot | a press within 50 ms of the focus coming back is left out; Windows is told to drop it | `return-click`, `pc` |
-| a Wayland desktop puts the window back at its old place after full screen, also when that display was unplugged meanwhile: nobody can reach it | with fewer displays than when full screen began, the window is hidden and shown once, and the desktop gives it a new place | `unplugged` |
+| a Wayland desktop puts the window back at its old place after full screen, also when that display was unplugged meanwhile: nobody can reach it | if SDL identifies the lost display as the original one or there are fewer displays, the window is hidden and shown once so the desktop gives it a new place. If minimized meanwhile, it waits for a restore | `unplugged`, `restore_test.c` |
 | a display is unplugged or goes to sleep on Wayland. SDL 2.30.0 can read the freed display record and free it again | until the next batch of events, the window collects blocks freed on that thread and ignores duplicates. It keeps the last 256 until newer blocks replace them | `display-gone` |
 | on GNOME, when a window of the X server moves, the pointer it holds moves as far the other way. After F11 the pointer can be outside the window or on another display: the view stands still, and a click goes to another program | the mouse is let go before the change and taken again after it, and meanwhile its pointer is where the small window's middle is | `freed-pointer` |
 | the same, whatever moves the window | a library from version 2.30 on is asked for its Wayland driver first, where the pointer stays (`HALO2_PORT_WINDOW_DRIVER=x11` goes back) | `wayland` |
@@ -147,6 +155,7 @@ The other names are groups of checks. Look for them after PASS or FAIL in
 | the same program: GNOME hides the window until the frame is made, and gives the keyboard's focus to the window that was used last before it. That is another program's. No key arrives, and the next F11 does nothing | a window of the game's own, one pixel large, is shown just before, so that it is the one used last. It goes once the frame is made, and GNOME gives the focus to the game's window | `wine` |
 | the same program: a maximized window comes back small, since GNOME forgets that as it makes the frame | the window asks for it again until the frame has been there for most of a second | `wine` |
 | the same program: the pointer it holds moves as in the X server's window above, and the mouse is dead after F11 | the pointer is let go before the change, in the middle of the small window, and held again after it | `wine` |
+| the window loses focus while Wine is confining the pointer | after the short wait, the window checks whether it still has the mouse before hiding the pointer | `thread_order_test.c` |
 | Wine on Wayland: the X server can lose its hold on the pointer when the window moves or a mouse is plugged in. The view stops at the display's edge or when the pointer leaves the window | the window confines the pointer, then hides it. After opening, moving, resizing or a change of input devices, it waits for two mouse reports less than 100 ms apart before taking the pointer again | `wine` |
 | the Windows program under Wine: Wine takes a hold as large as the display for none, and in full screen the view stops at the display's edge | the room of the pointer is one pixel narrower than the window | `wine` |
 | Wine on Wayland: the pointer's entry into the window can look like a motion of hundreds of pixels. The view leaps aside | after at least 100 ms without a mouse report, the window ignores a relative motion of more than 50 counts on either axis | `wine` |

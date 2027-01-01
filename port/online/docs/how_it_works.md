@@ -208,9 +208,8 @@ For a round trip the game asks for 8 probes. The port sends them at least
 100 ms apart, each asking for the description until it arrives. For the
 description alone the game asks for 0 probes. The port then asks at intervals
 of at least 250 ms until the other copy sends the data or says it has none.
-Either way the port checks for a timeout of 2 seconds whenever it processes
-probes. An answer must carry the lookup's number and the key identifier of
-the request.
+Either way the port stops counting answers at 2 seconds. An answer must
+carry the lookup's number and the key identifier of the request.
 
 [The probes, call by call](#the-probes-call-by-call) has more, for work on the code.
 
@@ -219,8 +218,8 @@ the request.
 The game broadcasts a search on port 1001 in [`system_link_search_update`](../../../src/network/session_search_lists.cpp).
 The host replies in [`network_message_answer_search`](../../../src/network/session_message_dispatch.cpp).
 `system_link_search_store_reply` puts that reply straight into the menu list.
-The game's [broadcast and list timers](system_link_game.md#the-games-own-limits)
-run independently of the probes.
+The game [refreshes the list and joins the selected game](system_link_game.md#the-list-of-games)
+using the descriptions in these replies.
 [network_messages_connection.cpp](../../../src/network/network_messages_connection.cpp) shows both messages.
 
 [`port_send_broadcast`](../online_sockets.cpp) sends them. [`port_net_broadcast`](../online_host.c)
@@ -231,11 +230,21 @@ In [online_machines.cpp](../online_machines.cpp), `port_heard` remembers other c
 `port_everybody` adds the addresses and ports of those heard in the last ten minutes.
 So a search can work even when broadcasts go only one way.
 
-A copy in a session, or one that chose a different base because the usual ports
-were taken, sends a hello every 5 seconds on game port 1002. Every copy sends one as its network starts.
+Every copy sends a hello on game port 1002 as its network starts.
+A copy in a session normally repeats it every 5 seconds. A copy that
+automatically chose another base repeats it every 3 seconds even outside
+a session. A browser that has just regained its network needs to hear
+that base before it can send a search there. The shorter interval leaves
+time for the next search within the first five seconds.
 Even when two clients exchange no game packets, a hello can show that a
 member is still at its address. In [online_probes.cpp](../online_probes.cpp),
 `port_hello` sends this separate message and `port_hello_heard` can answer it.
+
+[The three-copy test](../online_native_test_search.h) varies when hosts open,
+change and close games, the order of replies and the return of a network card.
+It models the menu's slots and timers and runs the port's send, receive,
+address and probe calls. It also tries the observer's lookups separately,
+including a new channel while the last one's replies are still on the way.
 
 ### Accounts
 
@@ -384,6 +393,8 @@ For work on `online_probes.cpp`. The addresses are those of the console's progra
   A short break in the connection could lose all the probes if they went out together.
 - A lookup of no probes wants the data alone: without it an invitation fails and a search drops the session. It asks
   every `port_qos_ask_time` until the machine has given the data, or said that it has none.
+- Only the first reply to each probe counts. The port checks the time when it reads the answer,
+  even if the poll started before the two seconds ran out.
 - A target is complete once all scheduled attempts have been made and every probe sent has an answer.
   A request for data alone can finish sooner, on the first answer other than "later". Either kind finishes
   if the first send fails or `port_qos_wait` passes.

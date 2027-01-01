@@ -103,7 +103,8 @@ static void test_again(struct test_memory const *m)
 }
 
 /* the stipple pattern that lets through what the setting works out: the even
-   rows, or their even columns (the top bit is column 0) */
+   rows, or their even columns (the first word is the lowest row, and the top
+   bit of each byte its first column) */
 static DWORD test_rows[32];
 
 /* Makes the draw just made a light's: a texture in rows added to the picture. Every other stretch of 32 texels is black.
@@ -214,7 +215,7 @@ int main(int argc, char **argv)
 		if (strcmp(argv[k], "columns") == 0)
 			test_value = 2;
 	for (k = 0; k < 32; k++)
-		test_rows[k] = k & 1 ? 0 : test_value == 2 ? 0xaaaaaaaau : ~(DWORD)0;
+		test_rows[31 - k] = k & 1 ? 0 : test_value == 2 ? 0xaaaaaaaau : ~(DWORD)0;
 	port_graphics.stipple = test_rows;
 	for (d = 0; d < draws; d += TEST_WAITING)
 	{

@@ -320,12 +320,7 @@ static int port_pixel_together_value = -1;
 
 int port_pixel_spread_together(void)
 {
-	if (port_pixel_together_value < 0)
-	{
-		char const *asked = getenv("HALO2_PORT_PIXEL_SPREAD_TOGETHER");
-		port_pixel_together_value = !(asked && strcmp(asked, "0") == 0);
-	}
-	return port_pixel_together_value;
+	return port_graphics_enabled(&port_pixel_together_value, "HALO2_PORT_PIXEL_SPREAD_TOGETHER");
 }
 
 static void port_sampler_spread_set(struct port_sampler *s, DWORD most)

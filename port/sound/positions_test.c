@@ -1,7 +1,7 @@
 /* Tests placed sounds, how much sound reaches the rooms and how the gains
    change as a sound moves or begins in the voice of another. These are
    test.py's "positions", "room sends", "gliding gains" and "a voice taken
-   over" tests. test_positions.py checks the level in each of eight bands
+   over" tests. test_positions.py checks the level in each of ten bands
    for "noise" and "both", the onset of the second sound for "inherited"
    and the level and largest step for "pass". Elsewhere it works out each
    sample, skipping the first three sounds and their reflections in "lost".
@@ -26,7 +26,7 @@
 
      ears        clicks at each angle step, then at different heights and distances.
      pass        a steady sound gains a place, crosses ahead, turns back and loses its place.
-     noise       eight bands of noise without a place and at each angle step.
+     noise       ten bands of noise without a place and at each angle step.
      both        the same with a second copy playing straight to the speakers.
      walk:STEPS  a block per move ahead or behind, a quarter block to either side.
      endings     sounds of 200 to 300 frames on each side of the listener.
@@ -442,8 +442,8 @@ static int play_clicks(LPDIRECTSOUND device)
    fills the delay and filter history, the second is measured. */
 static int play_noise(int both)
 {
-    enum { period = rate / 50, bands = 8 };
-    static const unsigned edge[] = {40, 125, 250, 500, 1000, 2000, 4000, 8000, 12000};
+    enum { period = rate / 50, bands = 10 };
+    static const unsigned edge[] = {40, 125, 250, 500, 1000, 2000, 4000, 8000, 12000, 16000, 20000};
     static int16_t noise[bands][2 * period];
     uint32_t seed = 12345;
     for (unsigned band = 0; band < bands; ++band) {
@@ -539,7 +539,7 @@ static int play_walk(const char *steps)
     LPDIRECTSOUNDBUFFER b = test_create_placed_voice(&mono, FLT_MAX);
     if (!b)
         return 0;
-    static int16_t steady = 12000;
+    static int16_t steady = 24000;
     IDirectSoundBuffer_SetBufferData(b, &steady, sizeof(steady));
     for (unsigned i = 0; steps[i]; ++i) {
         unsigned length = sound_block_frames;

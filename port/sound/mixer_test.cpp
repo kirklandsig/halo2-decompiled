@@ -308,7 +308,7 @@ static void short_packets()
 }
 
 /* Tests when a timed flush returns the packet. One release step delays
-   the return by 512 frames. The volume stays steady because the amplitude
+   the return by 480 frames. The volume stays steady because the amplitude
    envelope is off. A flush without a release returns the packet at the
    next call. */
 static void timed_flush()
@@ -327,7 +327,7 @@ static void timed_flush()
     envelope.dwRelease = 1;
     IDirectSoundStream_SetEG(s, &envelope);
     IDirectSoundStream_FlushEx(s, 0, DSSTREAMFLUSHEX_ASYNC | DSSTREAMFLUSHEX_ENVELOPE);
-    enum { release_frames = 512, extra_frames = 4 };
+    enum { release_frames = 480, extra_frames = 4 };
     render("flush_deadline", release_frames + extra_frames);
     CHECK(test.flush_boundary, done == release_frames * sizeof(data[0]) && (LONG)status < 0 &&
           status != XMEDIAPACKET_STATUS_PENDING);

@@ -55,6 +55,7 @@ static const struct port_library_name port_library_optional[] = {
 	{&port_library.stop_text, "SDL_StopTextInput"},
 	{&port_library.usable, "SDL_GetDisplayUsableBounds"},
 	{&port_library.displays, "SDL_GetNumVideoDisplays"},
+	{&port_library.window_display, "SDL_GetWindowDisplayIndex"},
 	{&port_library.set_title, "SDL_SetWindowTitle"},
 	{&port_library.hide_window, "SDL_HideWindow"},
 	{&port_library.show_window, "SDL_ShowWindow"},
@@ -89,7 +90,6 @@ static const struct port_library_name port_library_renderer_needed[] = {
 static const struct port_library_name port_library_renderer_optional[] = {
 	{&port_library.texture_scale, "SDL_SetTextureScaleMode"},
 	{&port_library.refresh_wait, "SDL_RenderSetVSync"},
-	{&port_library.window_display, "SDL_GetWindowDisplayIndex"},
 	{&port_library.display_mode, "SDL_GetCurrentDisplayMode"},
 	{&port_library.render_target, "SDL_SetRenderTarget"},
 	{&port_library.driver_call, "SDL_GL_GetProcAddress"},

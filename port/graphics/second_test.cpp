@@ -347,7 +347,26 @@ static void push_words_row(int row)
 			memcpy(word, &four[i], CORNER * sizeof(DWORD));
 		*word++ = D3DPUSH_ENCODE(D3DPUSH_SET_BEGIN_END, 1);
 		*word++ = 0;
-		D3DDevice_EndPush(word);
+		if (cell == CELLS - 1)
+		{
+			/* Like immediate_primitive_end, advance the pointer without
+			   EndPush. The last rectangle must be safe to overwrite as
+			   soon as the game gets its memory back. */
+			struct port_device_words *device = (struct port_device_words *)PORT_LOAD(void *, D3D__pDevice);
+			device->push = PORT_STORE(word);
+			if (picture == 0)
+				D3DResource_IsBusy(&header);
+			else if (picture == 1)
+			{
+				D3DLOCKED_RECT locked;
+				D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
+				D3DTexture_UnlockRect(texture, 0);
+			}
+			else
+				D3DDevice_FlushVertexCache();
+		}
+		else
+			D3DDevice_EndPush(word);
 		spoil(push, WORDS * sizeof(DWORD));
 	}
 	D3DDevice_SelectVertexShaderDirect(NULL, 0);

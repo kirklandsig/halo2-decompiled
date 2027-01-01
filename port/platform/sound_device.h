@@ -170,8 +170,8 @@ typedef struct port_dsfilterdesc
 #define DSFILTER_MODE_MULTI 2
 #define DSFILTER_MODE_PARAMEQ 3
 
-/* One of a stream's two low-frequency oscillators, each a slow sine.
-   dwLFO 0 moves the filter and the level, dwLFO 1 the pitch. The sine begins
+/* One of a stream's two low-frequency oscillators, each a slow triangle.
+   dwLFO 0 moves the filter and the level, dwLFO 1 the pitch. The wave begins
    after dwDelay steps and goes on by dwDelta in each, with 65,536 to a turn.
    A step is 32 output frames in the port.
    0x18 bytes (sound_driver_apply_channel_effects): which oscillator +0, delay +4, delta +8,
@@ -188,7 +188,7 @@ typedef struct port_dslfodesc
 
 /* A stream's envelope: how its level rises at the start, and how it falls
    to zero after a flush with DSSTREAMFLUSHEX_ENVELOPE. The port counts attack
-   and release in steps of 512 output frames. A sustain of 255 is the full level.
+   in steps of 512 output frames and release in steps of 480. A sustain of 255 is the full level.
    0x28 bytes, cleared whole by sound_stream_set_envelope, which writes
    what the envelope controls +0 (DSEG_AMPLITUDE), its mode +4
    (DSEG_MODE_ATTACK), attack +0xc, release +0x18 and sustain +0x1c */
