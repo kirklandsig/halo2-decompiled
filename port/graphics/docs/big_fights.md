@@ -21,7 +21,7 @@ all inside, all facing the camera, depth on w without bias, one active
 texture for the assembly and command counts. Read a float4 position,
 packed color and float2 texture coordinates from one stream. Use the game's 21-step
 built-in vertex program as an example. It runs in two parts here.
-These paths total **29.55 million instructions**. The phone can do more work even
+The rounded figures below total **29.56 million instructions**. The phone can do more work even
 for the same number of visible triangles. For example, if only two
 vertices in five need finishing, as [the cost estimate](../graphics_program_code.c)
 assumes, 64,600 finished vertices can mean 161,500 positions to compute.

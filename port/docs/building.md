@@ -42,7 +42,7 @@ To unpack [your image](playing.md#your-copy-of-the-game), run
 and SHA-256. You can then give `--data copy` to `demo.py`.
 
 To start the Linux program made with `--tag play` by hand, give `HALO2_PORT_DRIVE_D`
-the same image or folder. The game should open in a window. This command uses the
+the same image or folder. The game should open in a window. By default this command uses the
 [usual Linux saves folder](saves.md). To use the saves from `demo.py`, add
 `HALO2_PORT_ROOT="$PWD/build/port/window-drives"` before the command.
 
@@ -55,7 +55,7 @@ the same image or folder. The game should open in a window. This command uses th
 | --- | --- | --- |
 | the source | depends on the network | about 80 MB plus Git history |
 | the first build and start | about a minute to the window | about 130 MB |
-| each later start | about 2 seconds to the window | none |
+| each later start with the same build | about 2 seconds to the window | room for the run's logs |
 | the game's drives (its cache, saves and settings) | | 60 to 130 MB after the menus, allow about 2 GB in play |
 | the folder for a player, for both systems | 2 to 3 minutes | about 200 MB for the build, plus 7 to 9 MB in each folder |
 

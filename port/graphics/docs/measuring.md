@@ -10,9 +10,9 @@ Stand where the surface fills the middle of the screen and press F9 once.
 Close the game and send the lines that begin with `look:` in [log.txt](../../docs/trouble.md).
 Remove the setting to give the key back to the game.
 
-Each press asks for the next complete picture, up to ten per run. `draws` counts all draws.
-`covering` counts hits before depth and alpha tests at the middle pixel and at texels it reads from
-saved targets. The last 24 hits appear in draw order. For a read traced one level back, `read-by` names
+Each press asks for the next complete picture, up to ten per run. `draws` counts draws that reach `port_target_dispatch`.
+`covering` counts hits before depth and alpha tests at the middle pixel and at texels traced through
+flat and bump reads from saved targets. The last 24 hits appear in draw order. For a read traced one level back, `read-by` names
 the draw and `point` the pixel it read. `target-draws-dropped` counts discarded draws. No picture data is included.
 
 ## Pictures and measurements of a run
@@ -21,12 +21,12 @@ Set these variables in the environment before starting the program.
 
 | Want | Set |
 | --- | --- |
-| a picture with notes beside it | `HALO2_PORT_FRAME_FILE=frame.bmp` writes a 32-bit bitmap and `frame.bmp.txt`. The first frame is saved, then at most one a second replaces it. Add `HALO2_PORT_FRAME_NUMBER=200` to save only frame 200, counting from 1 |
+| a picture with notes beside it | `HALO2_PORT_FRAME_FILE=frame.bmp` writes a 32-bit bitmap and `frame.bmp.txt`. By default the first frame is saved, then at most one a second replaces it. Add `HALO2_PORT_FRAME_NUMBER=200` to save only frame 200, counting from 1 |
 | the same frame as the window received it, before resizing | with the window on, set `HALO2_PORT_WINDOW_FRAME_FILE=window.bmp` and `HALO2_PORT_FRAME_NUMBER=200`. Allow another present for delivery |
 | every frame's time by parts, waits, draws, passes, copies | `HALO2_PORT_GRAPHICS_TIMES` |
 | what the game set and the device did not carry out | `HALO2_PORT_PASSED_OVER` |
 | the software path's draws by shape, the visibility tests, counts of push buffer commands by writer and method | `HALO2_PORT_RASTER_CENSUS`, `HALO2_PORT_VISIBILITY_LOG`, `HALO2_PORT_PUSH_RECORD` |
-| both paths drawing and comparing each drawn frame | `HALO2_PORT_GRAPHICS_CHECK=1` with Vulkan |
+| both paths drawing and comparing available images at present | `HALO2_PORT_GRAPHICS_CHECK=1` with Vulkan |
 | attempts to make a pipeline during a draw | `HALO2_PORT_SHAPES_WHY=1` with Vulkan |
 
 Give each log or table a file name. [Settings](../../docs/settings.md) lists the accepted values.

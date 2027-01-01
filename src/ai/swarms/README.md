@@ -15,7 +15,7 @@ by what disturbs it.
 2. [`actor_behavior_swarm_choose`](swarm_behaviors.cpp) decides for the whole swarm. In the order of importance: follow
    a script, scatter after losses, keep a distance while an ally fights the same target close by, attack, hold a
    position.
-3. [`swarm_update`](swarm_update.cpp) carries this out in each tick. It steers every creature
+3. [`swarm_update`](swarm_update.cpp) carries this out on the actor's turn if the swarm index is nonzero. It steers every creature
    ([`swarm_creature_update_steering`](swarm_creature_steering.cpp)), adds some wandering and then hands each its
    movement.
 4. Each death raises the count that makes the swarm scatter ([`swarm_on_creature_death`](swarm_creature_death.cpp)).
@@ -29,10 +29,11 @@ by what disturbs it.
 
 1. [`flock_create_for_current_bsp`](scenario_flocks.cpp) creates the flocks of the loaded part of the level.
 2. [`flock_update`](flock_update.cpp) spawns members up to the flock's limit while the flock is active, steers them and
-   removes those inactive for more than three seconds.
-3. [`flock_member_update_steering`](flock_steering.cpp) adds up what pulls at a member. First comes some wandering, then
-   edges, players and disturbances such as an explosion. What strength is left goes to spacing, to the common heading,
-   to the middle of the neighbors and last to a destination.
+   marks those inactive for more than three seconds for removal on the next pass.
+3. [`flock_member_update_steering`](flock_steering.cpp) adds up what pulls at a member. It starts with the member's
+   heading, then adds wandering, edges, players and disturbances such as an explosion.
+   With neighbors, what strength is left goes to spacing, the common heading and the middle of the group.
+   Without neighbors it can turn toward the nearest member in view. A destination comes last.
 
 ## Where to start
 

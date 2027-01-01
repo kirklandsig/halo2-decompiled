@@ -8,7 +8,7 @@ Testers have compared individual views. Nobody has compared a whole level side b
 Put the camera straight in front of the television and photograph each view twice.
 For two players, leave full detail in split screen off and keep both views in the picture.
 
-The color sign tells the device to read a texture's bytes as signed numbers.
+The color sign tells the device which channels of a texture to read as signed bytes.
 The game sets it for the water's ripples. The marks on floors and walls test how far
 the device moves a mark toward the eye to keep the surface from hiding it.
 
@@ -18,6 +18,6 @@ the device moves a mark toward the eye to keep the surface from hiding it.
 | Color sign: at that creek's bank, a boulder standing in the water before you | the boulder's mirrored edge wavers about one place | it wavers beside that place |
 | Marks: a grenade on a flat floor, seen from above it, from the room's far end, and lying low with the eye near the floor | a whole soft mark, no stripe, that ends where the floor does | stripes or missing parts, first from far off or near the floor |
 | Marks: a burst at a wall right behind its corner, seen from round the corner | the mark ends at the wall's edge and nothing of it shines through | marks that shine through the corner |
-| Detail: two players, in the campaign level after the one with the lift. From the dark passage with the first two small hover vehicles, look out at the far wall of the canyon, then go closer | from afar a strip of that wall is flat and lighter than the rock beside it, with straight edges; closer it is rock again. With two views and more the game draws a wall in its cheap form until it is large in the window (`render_set_split_screen_detail`) | rock all over from both places |
+| Detail: two players, in the campaign level after the one with the lift. From the dark passage with the first two small hover vehicles, look out at the far wall of the canyon, then go closer | from afar a strip of that wall is flat and lighter than the rock beside it, with straight edges; closer it is rock again. With full detail off, two or more views lower the scale used to choose material detail (`render_set_split_screen_detail`) | rock all over from both places |
 | Figure: one player, at the end of the level after the one in the Detail row. Look at the figure of light on its stand with only the sky behind its upper half | its dark parts look black against the sky. Where the floor is behind them, you can see through them. The game writes the figure's depth before it draws the sky (`render_view_passes`), and that level has no color of its own for what lies behind | the sky visible through the figure |
 | Light: two players, on the campaign's last level, both looking at the great walking machine from clearly different distances | in the second window its body is one flat gray shape, with only its lamps drawn on it. The game reuses the first window's lighting even when the second shows the machine at another level of detail (`light_transfer_light_object`) | the body shaded in both windows |

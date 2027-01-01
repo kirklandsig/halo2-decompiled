@@ -13,15 +13,15 @@ This folder has the common part and the simple types. [Characters](../characters
 1. **Creation.** The scenario, the level's main record, lists the objects that are placed in it, and
    [`object_create_from_scenario`](object_attachment.cpp) creates one of them. [`object_new_from_placement`](object_creation.cpp)
    also creates objects that appear during play, such as bullets. It allocates memory, calls the creation callbacks
-   starting with the base type, builds the pose and adds the object to the clusters. If the object has a physics
+   starting with the base type, builds the pose and adds the object to the clusters if a section is loaded. If the object has a physics
    component, it adds that component to the physics world.
 2. **Storage.** [`object_allocate`](object_memory_and_update.cpp) takes a slot in `g_object_headers` and a
    [block of memory](../memory/README.md#where-an-object-fits) for the object. The slot holds a pointer to the block.
    If the block grows it can move. Use the live index to read the pointer again with
    [`OBJECT_DATUM_AT`](../../include/objects/object_datum.h). If the slot could have changed hands, use
    [`object_try_get`](object_search.cpp) to check the index and type.
-3. **The tick.** A tick is one step of the simulation. [`objects_run_tick_updates`](object_lifecycle.cpp) updates the objects that
-   are active and awake, platforms first. After [physics moves the bodies](../physics/README.md#how-it-works),
+3. **The tick.** A tick is one step of the simulation. [`objects_run_tick_updates`](object_lifecycle.cpp) updates active, awake
+   objects, platforms first. Deferred objects wait for `objects_finish_tick`. After [physics moves the bodies](../physics/README.md#how-it-works),
    [`objects_update_after_physics`](object_lifecycle.cpp) visits objects due for another update.
    [`object_copy_physics_motion`](object_attachment.cpp) copies position and velocity from the bodies that drive the object.
    For a single object, see [`object_tick_before_physics`](object_memory_and_update.cpp). An object with nothing to do falls asleep.
@@ -53,7 +53,7 @@ This folder has the common part and the simple types. [Characters](../characters
    The door's power sets its speed and acceleration.
 4. [`machine_tick`](machine_object_type.cpp) checks an automatic door every fourth tick for nearby characters and vehicles
    that can open it. [`objects_search_by_radius`](object_transforms.cpp) tests the distance. In a distributed game the
-   host makes this check. A request to open takes effect on the next device update.
+   host makes this check. An accepted request changes the target at once. Motion can start on the next device update.
 5. `machine_tick` also moves the door's physics bodies. If the door can move and its target is above zero,
    the game can see through its portals even before it moves. They stay open until the door closes.
    The door's position sets how much sound the portals block.

@@ -10,7 +10,7 @@ ahead of time from three sources.
    `HALO2_PORT_SHAPES` can name another file. The backend reserves room for
    the game's own passes, then tries as many shapes from the file as fit.
    It skips shapes that do not suit the device or the current settings.
-   Shapes beyond the limit stay on the list for a level that may use them.
+   Shapes read but left out at startup stay on the list for a level that may use them.
    The file holds the draw states as numbers, including the game's pixel
    program words. It holds no compiled shaders. The reader skips damaged
    records and keeps complete ones from a short file. A record's hash
@@ -74,8 +74,8 @@ it gets both, the settled one first.
 
 **How many.** `HALO2_PORT_LEVEL_SHAPES_MOST` defaults to 1,536 on a card.
 Some saved or previously drawn shapes do not count toward that limit. On a card,
-when free address space falls below 512 MB, workers leave pipelines that no draw
-has requested to the first draw that needs them.
+workers check free address space periodically. If the estimate falls below 512 MB,
+they leave unrequested pipelines to the first draw that needs them.
 `HALO2_PORT_VULKAN_ADDRESSES` sets this limit in MB (zero turns the check off).
 A Vulkan driver on
 the processor gets the 120 likeliest shapes by default, plus shapes drawn

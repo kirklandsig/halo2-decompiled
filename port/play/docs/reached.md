@@ -101,15 +101,15 @@ The table gives the effects visible in the units' records or in pictures.
 | Modifier | What it did |
 | --- | --- |
 | camouflage for players | the light's button hides the unit |
-| hidden enemies | all enemies wear camouflage, friends do not |
+| hidden enemies | the game turns on camouflage for enemy actors |
 | no HUD | the display and the weapon in the hand are gone |
-| double vitality | the game doubles the body and shield limits in the character's settings |
+| double vitality | the game doubles the body and shield limits it gives the unit |
 | force substitution | squads use their substitute characters whenever available |
-| half ammunition | the game halves the ammunition it gives dropped weapons and weapons placed by the level |
+| half ammunition | the game halves the random fractions and round counts for dropped weapons and the round counts set by the level |
 | triple impulse | the fallen fly at some three times the speed |
-| double fire rate | the game doubles the enemies' firing rate. The test counted nearly three times as many shots |
+| double fire rate | the game doubles the rate used to time enemies' primary fire. The test counted nearly three times as many shots |
 | shields by melee | the shield stops recharging. An ordinary melee kill with a weapon adds one full shield, up to three |
-| grenade on lethal hit | a shot at the head that kills sets off a grenade's blast there: another unit 1.1 away lost a third of its body once and nothing another time |
+| grenade on lethal hit | a hit on a lethal region sets off a grenade's blast at the unit's position. Another unit 1.1 away lost a third of its body once and nothing another time |
 | grenades without pause | the enemies threw 5 grenades in 3,000 ticks and none in 4,500 without it, though they saw the unit about as often |
 | rare sounds | the test heard one variation three times as often. Its chance of being skipped fell from four in five to one in five |
 | no hard reactions | a hit that leaves an enemy alive causes at most a soft flinch |

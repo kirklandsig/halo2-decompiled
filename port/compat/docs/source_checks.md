@@ -5,9 +5,9 @@ where clang can give a different result, both in the source and in a running gam
 
 ## `__assume(0)`: places the game says it never reaches
 
-The source has `__assume(0)` in about a hundred files, mostly as a switch's `default`. It tells Microsoft's
-compiler that no value gets there, and on the console such a value runs one of the cases. The game does reach
-some of these places. The runtime reports the first 64 distinct places once each, with file and line,
+`git grep -l '__assume(0)' -- src` lists the files where `__assume(0)` occurs, mostly as a switch's `default`. It
+tells Microsoft's compiler that no value gets there, and on the console such a value runs one of the cases. The game
+does reach some of these places. The runtime reports the first 64 distinct places once each, with file and line,
 and the program goes on with the next statement. `HALO2_PORT_ASSUME_STOP=1` stops it there instead.
 To test nonconstant arguments of `__assume` too, build with `--undefined=promises` in
 [`port/checks/run.py`](../../checks/README.md). The program reports the first 512 distinct places once each,
@@ -61,7 +61,7 @@ use a build without the checks.
 | `bool` (in `1`) | a bool that holds neither 0 nor 1. The console tests the whole byte; clang may test the lowest bit alone, and always does without optimization |
 | `call` (in `1`) | a function called through a pointer of another type. Most are harmless, and `compat/type_reports.py` leaves those out |
 | `float` | a float too large for a whole number, where the two turn it into different ones |
-| `stack` | a write past a function's variables. What was overwritten is not known, so the program stops |
+| `stack` | the guard word in a function's stack frame changed. The program stops |
 
 Where a `bool` holds a number, the PC version may need the whole byte, such as a kind of damage with two
 flags. `t_whole_byte` in `include/base/whole_byte.h` is for that.

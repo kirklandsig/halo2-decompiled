@@ -63,7 +63,7 @@ The result wraps at 16 bits.
   purpose is to shift a temporary's id (such as a one-use local) is kept only with a byte match;
   unused locals, dead stores and other banned forms are never kept.
 - When a shared inline helper first refers to several members, the helper determines their order of first
-  appearance. Changing that order in the helper affects every caller. See the calls to `dot3f` in
+  appearance. Changing that order in the helper can affect any caller that inlines it. See the calls to `dot3f` in
   `actor_find_open_direction` in [actor aim](../src/ai/actor_aim_and_gaze.cpp) and to `cross3f_staged` in
   `light_shape_build_projections` in [lights](../src/rendering/dynamic_lights.cpp).
 
@@ -129,7 +129,7 @@ flags and link order first. A move can change the code of callers too.
   as in [particle_tag_interface.cpp](../src/effects/particle_tag_interface.cpp).
 
   The port looks for `/arch:SSE` on the `// @flags` line too. If the option
-  or the line is missing, the port uses the x87 rules for all float arithmetic.
+  or the line is missing, the rounding pass defaults to x87 for all float arithmetic.
   Intermediate results can keep extra precision until stored. Changing this
   option can change [where the port rounds a float](../port/compat/docs/float_rounding.md)
   even if the console code still matches.

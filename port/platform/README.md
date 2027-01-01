@@ -19,7 +19,7 @@ calls `pthread_create` to implement it. Supply that call in the [host layer](../
 | `sound_device.h` | the sound device, its buffers, streams and effects | [Game packets](../../src/sound/README.md#how-it-works) reach [the sound device](../sound/README.md#how-it-works) |
 | `graphics_device.h`, with `graphics_setup.h` and `graphics_push.h` | the graphics device: states, textures, drawing; making and showing it; the buffer that the game writes its orders into | [Game passes](../../src/rendering/README.md#how-it-works) reach [the graphics device](../graphics/README.md#how-a-frame-is-drawn) |
 | `d3d8.h` | `graphics_device.h` under the name that a few game files ask for | |
-| `game_address.h` | how to store and read the game's 4-byte pointers, including on hosts with 8-byte pointers | |
+| `game_address.h` | how to store and read the game's 4-byte pointers, including on ARM64 hosts with 8-byte pointers | |
 
 ## Where a declaration comes from
 

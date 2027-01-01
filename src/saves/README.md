@@ -14,13 +14,15 @@ Quitting a solo campaign saves a copy alongside the player's profile. A variant 
    profile's folder and checks its signature.
    [`c_campaign_options_list::update_tree`](../menus_and_screens/settings_and_options_screens.cpp) takes the level and the difficulty
    from the header, sets `is_campaign_resume_requested` and opens the loading screen.
-2. **The level.** Once the map is on the hard disk, that screen calls
+2. **The level.** When the map is ready, the loading bar is nearly full and the menu music has been silent
+   long enough, that screen calls
    [`campaign_start_selected_map`](../menus_and_screens/ui_drawing_and_resources.cpp). The level starts like any other:
    [`main_change_map`](../maps/main_map_transitions.cpp) loads it, starts it and calls
    [`campaign_on_map_started`](campaign_startup.cpp).
-3. **The check.** On a resume request, this function gives the only signed-in player's profile to
+3. **The check.** On a solo resume, this function passes the sole signed-in player's profile or `NONE` to
    [`game_state_load_from_profile`](game_state_memory.cpp). There [`game_state_header_fits_build`](game_state_memory.cpp) compares
-   the version, the layout and the address of the saved block with the running game. The game options must match too
+   the version, the layout and the address of the saved block with the running game. The map, mode, tick rate, local player slots,
+   difficulty and co-op setting must match
    ([`session_options_match`](../main/session_options.cpp)). [`structure_change`](../maps/scenario_structure_change.cpp) loads the
    part of the level that the save was made in.
 4. **The state.** [`game_state_modules_call_before_load`](game_state_modules.cpp) takes the physics bodies out of the world and
@@ -28,26 +30,30 @@ Quitting a solo campaign saves a copy alongside the player's profile. A variant 
    [`game_state_modules_call_after_load`](game_state_modules.cpp) rebuilds what the block does not hold and gives the players the
    present controllers and profiles.
 5. **A checkpoint.** [`game_state_write_next_copy`](game_state_memory.cpp) saves the result at once.
-   A saved state that does not fit is not loaded, and the level starts from its beginning.
+   The game skips an incompatible save. Only the port requests a restart if the check leaves the wrong section loaded.
 
 ### How a revert works
 
 The pause screen ([`pause_game_list_choose_revert`](../menus_and_screens/pause_game.cpp)), the countdown after a death
-([`game_revert_countdown_update`](../main/game_loop.cpp)) or a script sets `main_globals.revert_pending`. The next frame calls
+([`game_revert_countdown_update`](../main/game_loop.cpp)) or a script sets `main_globals.revert_pending`.
+Unless a map change clears the request, the next frame calls
 [`main_perform_revert`](../main/main_revert.cpp), which calls
-[`game_state_restore_selected_save`](game_state_memory.cpp). It waits for a write that is still going on, makes the same checks
-and reads the checkpoint file between the same two passes of callbacks. Without a usable checkpoint the level restarts.
+[`game_state_restore_selected_save`](game_state_memory.cpp). It waits for a write that is still going on and repeats the checks.
+The console reads between the callback passes and retries while the headers differ. A failed check before the read requests a level restart.
 The port reads into memory of its own first and copies the state between the two passes. After five reads that fail or
 bring another header it asks for the main menu.
 
 ### How a save is written
 
-[`game_state_map_begin`](game_state_lifecycle.cpp) fills the header at the start of a map. A script's request waits for a safe
-moment in [`checkpoint_sequence_update`](checkpoint_sequence.cpp). [`main_perform_checkpoint_save`](../main/main_requests.cpp) then
-calls `game_state_write_next_copy`, which uses the two files in turn. [`game_state_cache_write`](game_state_cache.cpp) writes from
-borrowed texture memory if it can, so play goes on meanwhile. When the player quits a solo campaign,
+[`game_state_map_begin`](game_state_lifecycle.cpp) fills the header at the start of a map. An ordinary script request needs three safe
+checks in a row in [`checkpoint_sequence_update`](checkpoint_sequence.cpp). Forced and cutscene saves skip them.
+[`main_perform_checkpoint_save`](../main/main_requests.cpp) calls
+`game_state_write_next_copy` if the game is running. It switches slots before writing.
+[`game_state_cache_write`](game_state_cache.cpp) writes from borrowed texture memory if it can, so play goes on meanwhile.
+When the player quits a solo campaign,
 [`game_state_save_to_profile`](game_state_memory.cpp) tries to restore the selected checkpoint.
-Without a usable checkpoint it keeps the current state. It writes the result to `auxilary.bin` with a signature ([`signed_file_write_work`](saved_game_file_tasks.cpp)).
+If the checks fail, it uses the current state.
+It writes the result to `auxilary.bin` with a signature ([`signed_file_write_work`](saved_game_file_tasks.cpp)).
 
 ### Profiles and variants
 
@@ -56,9 +62,9 @@ The [campaign menu](../menus_and_screens/profile_and_variant_screens.cpp) uses t
 See [where the port keeps the profile and its separate campaign save](../../port/docs/saves.md), and
 [the records and their sizes](../../docs/notes/saving_and_checkpoints.md#reading-a-save).
 
-[`saved_game_list_by_type`](saved_game_catalog.cpp) lists the saves on disk and the built-in ones for the menus.
+[`saved_game_list_by_type`](saved_game_catalog.cpp) lists disk saves and, on request, built-in saves for the menus.
 [`saved_game_file_read_async`](saved_game_file_reads.cpp) and [`saved_game_file_write_async`](saved_game_file_writes.cpp) queue the
-file work.
+disk work. A built-in read can copy from the cache at once.
 
 ## Where to start
 
@@ -79,7 +85,7 @@ file work.
 | --- | --- |
 | [game_state_memory.cpp](game_state_memory.cpp) [.h](../../include/saves/game_state_memory.h) | Allocates the game state and saves and loads it: checkpoints, campaigns and core files (raw copies) |
 | [game_state_cache.cpp](game_state_cache.cpp) [.h](../../include/saves/game_state_cache.h) | Manages two checkpoint files and borrows texture memory for background writes |
-| [game_state_lifecycle.cpp](game_state_lifecycle.cpp) [.h](../../include/saves/game_state_lifecycle.h) | Fills the header for a new map and turns to the older checkpoint after five quick reverts |
+| [game_state_lifecycle.cpp](game_state_lifecycle.cpp) [.h](../../include/saves/game_state_lifecycle.h) | Fills the header for a new map and selects the older slot when the fifth quick revert countdown starts |
 | [game_state_modules.cpp](game_state_modules.cpp) [.h](../../include/saves/game_state_modules.h) | Calls two ranges of the callback table before and after a load |
 | [game_state_module_callbacks.cpp](game_state_module_callbacks.cpp) [.h](../../include/saves/game_state_module_callbacks.h) | What each part of the game does before and after a save or load |
 | [game_state_read_back.h](../../include/saves/game_state_read_back.h) | Reads a whole save before it replaces the running game (PC version only) |

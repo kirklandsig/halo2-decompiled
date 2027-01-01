@@ -46,7 +46,8 @@ from the camera's [visibility search](../../src/rendering/visibility_query.cpp) 
    [software rasterizer](graphics_raster.c). For one pixel's color, see the write to `pixels[column]` in
    [`port_raster_pixel_out`](graphics_raster_plain.c). For the exact Vulkan shader, see the final
    `OP_STORE` in [`port_shader_fragment`](graphics_shader_fragment.c).
-5. After the views, [`back_buffer_swap`](../../src/rendering/render_device.cpp) draws the last overlay
+5. After the views the game waits for the vertical blank. If the texture and geometry caches
+   need no more frames, [`back_buffer_swap`](../../src/rendering/render_device.cpp) draws any overlay
    and asks for the swap. [The device](graphics_device.c) calls [`port_target_present`](graphics_present.c)
    before exchanging the buffers. `port_window_show` usually applies the brightness curve before
    [`port_window_present`](../window/window.c) hands the picture to [the window](../window/README.md) for [scaling and display](../window/docs/picture.md).
@@ -109,7 +110,7 @@ checks Vulkan.
 - **The exact shaders follow the software path's arithmetic.** A difference in the last bit can change whether a
   pixel passes the alpha test and writes its depth. [The lighter way](docs/shaders.md#the-lighter-way) uses more
   of the card's own arithmetic and can give slightly different pixels.
-- **The longest stops a player sees are shaders being made.** So [they are made ahead](docs/shapes.md), from a file of
+- **Making shaders can hold up a frame.** So [they are made ahead](docs/shapes.md), from a file of
   what was drawn before, from the game's own passes, and from a level's materials while its loading screen is up.
 - **Several targets lie over one block of memory**, as the console's 64 MB asked for. The backend keeps an image for
   each and [carries the pixels between them](docs/vulkan.md#targets-that-share-memory).
@@ -126,12 +127,12 @@ checks Vulkan.
 | `graphics_visibility.c` | the visibility tests (how many pixels of a draw were seen) |
 | `graphics_calls.c`, `graphics_calls_after.c`, `graphics_second.c`, `graphics_calls_check.c` | the game's calls, by the names it has for them: to the device at once, or through the queue of [a second thread](docs/device.md#a-second-thread-for-the-drawing); the calls that wait for that queue; the queue and its thread; its check |
 | `graphics_cores.c`, `graphics_cores.h` | choosing fast cores and counting the pictures each thread finishes on them |
-| `graphics_log.c`, `graphics_files.c` | the log's lines, each said once; the small files the device keeps, and how a new one takes an old one's place |
+| `graphics_log.c`, `graphics_files.c` | device notes, each printed at most once per message address; the small files the device keeps, and how a new one takes an old one's place |
 | **A draw, for both paths** | |
 | [model_detail.c](model_detail.c) | which split-screen drawing rules to use when one player asks for simpler models |
 | `graphics_draw.c`, `graphics_streams.c` | the immediate primitives; the draws from vertex streams, with or without indices |
 | `graphics_push.c` | the push buffer: its size, the space requests, fences, callbacks, and the reader of the words the game writes into it itself |
-| `graphics_program.c`, `graphics_program_rows.c`, `graphics_program_code.c` | the vertex stage: the game's vertex programs, run on the host's processor for both paths: one vertex; a block of 16; a block by machine code written for the program |
+| `graphics_program.c`, `graphics_program_rows.c`, `graphics_program_code.c` | the vertex stage: the game's vertex programs, run on the host's processor for both paths: one vertex; a block of up to 16; a block by machine code written for the program |
 | `vertex_code_x86.h`, `vertex_code_arm64.h` | generate code for 32-bit x86, and Scarlet-Noble's for ARM64, which Android, Linux and macOS share |
 | `graphics_triangles_named.c`, `graphics_triangles.c`, `graphics_triangles_cut.c`, `graphics_planes.c` | a draw's vertices become triangles: in one pass, as their corners' numbers; the longer way, written out and culled; the cuts; and a triangle's numbers before any of its pixels |
 | `graphics_target.c`, `graphics_target_draw.c` | color targets, depth buffers and their clear, keeping the backend's images and the memory in step; a draw's way to the path that draws it |
@@ -186,6 +187,7 @@ with Vulkan tests marked `NOT RUN`. With `--require-vulkan` it fails if `frame_t
 `pixel_test.cpp` is among them.
 
 Read `build/port/graphics/summary.txt` for the results and `test.log` beside it for the commands and their output.
+With `--look`, read `look.log` there and the result on the terminal.
 [The tests, step by step](docs/tests.md) says what each part runs and shows. After a change in the software path
 run `python3 port/speed/test.py` too.
 

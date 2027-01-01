@@ -9,11 +9,11 @@ player's records to see what changed with a press (see [The controls](../../wind
 The scripted keyboard and mouse play from the title onwards. Only `keys-own` adds a gamepad.
 
 `--list` names the cases. To repeat one, add `--only keys-switch`, for example. Each case reports how
-many presses it tried and how many were wrong. Look in the start's `events.tsv` for `KEY` and `FAULT`.
+many presses it counted and how many failed a check. Look in the start's `events.tsv` for `KEY` and `FAULT`.
 
 | Case | Where | Keys and what must come of them |
 | --- | --- | --- |
-| `keys-campaign` | the script unlocks a campaign level that begins with two weapons. Before testing the change of grenade it gives the player two of each kind | movement in four directions, slower movement when walking or crouching, looking with the mouse and with keys, jumping, firing, reloading with R and with E, changing weapons with 1 and both ways of the wheel, zooming, striking, throwing and changing grenades, the light on and off, the pause screen, its rows and both ways out of it |
+| `keys-campaign` | the script unlocks a campaign level that begins with two weapons. Before testing the change of grenade it gives the player two of each kind | movement in four directions, slower movement when walking or crouching, looking with the mouse and with keys, jumping, firing, reloading with R and with E, changing weapons with 1 and both ways of the wheel, zooming, striking, throwing and changing grenades, a change of the light at each press of F, the pause screen, its rows and both ways out of it |
 | `keys-shared` | a split screen game of one player | the lobby's settings opened and left with the arrow keys, Enter and Backspace; the list of scores while Tab is held; a weapon off the ground into the left hand with 1 held, a shot from each hand, the left one put down; at a weapon on the ground R tapped and then E held, which must put that weapon into the right hand; the pause screen and its rows |
 | `keys-ride` | the same on another map, one with vehicles near the start | Holding E must put the player in the free seat the game offers, and E held once more must let the player out. At the wheel W must move the vehicle more than 0.3 units. On the seat beside it the left mouse button fires the player's own weapon; at the gun the mouse turns the view and the left button fires the gun. A vehicle that lies on its back must turn upright when the player holds E |
 | `keys-switch` | the same on a map with a switch | E held, once the game has the switch in reach, must turn it |
@@ -28,7 +28,7 @@ To overturn a vehicle, the script gives it an upward push and a spin while the p
 The game's physics takes over from there. If the vehicle lands on the player and kills them,
 the script walks back to it from where the player reappears.
 
-For a press in play the script waits up to 90 seconds for the window to report it, then up to 40 more
+For a typical press in play the script waits up to 90 seconds for the window to report it, then up to 40 more
 for 75 game ticks (2.5 seconds of play). While paused it waits up to 12 seconds for the screen or the
 selected row to change. It records failed checks as it goes. A run with a failed check exits with status 1.
 
@@ -41,4 +41,4 @@ Two of the game's rules make the length of a press matter.
   a ring, so there the second step leads back to the first, as if the press had been lost.
 
 What it cannot tell is whether a press feels right, and whether the picture shows it. The rules read numbers:
-that the light is on, and not that the wall ahead gets brighter.
+that the light changed, and not that the wall ahead gets brighter.

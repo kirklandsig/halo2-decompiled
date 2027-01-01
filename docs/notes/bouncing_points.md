@@ -18,9 +18,11 @@ is `dt * drag_coefficient / mass`, limited to the range 0 to 1. Zero mass skips 
 In that case any nonzero drag coefficient makes the point take the wind velocity.
 
 Mover flag 2 tests entry into solid level geometry and geometry instances, and crossings of
-their two-sided surfaces. Mover flag 4 tests crossings of fog planes with a material, from
-either side, up to the first level surface. Input mask 4 skips both tests. With neither test
-enabled, the point moves directly to the end of its displacement.
+their two-sided surfaces. Mover flag 4 tests fog planes with a material from
+either side. Motion normal to the plane must reach 0.0001 units. A level hit still ends
+the cluster walk, so fog planes in clusters beyond it are not tested; only with flag 2
+does it also limit the crossing distance for visited clusters. Input mask 4 skips both
+tests. With neither test enabled, the point moves directly to the end of its displacement.
 
 With collision tests enabled, the function traces the displacement. On a
 hit it splits velocity into a normal part and a tangent. Restitution reverses and scales the

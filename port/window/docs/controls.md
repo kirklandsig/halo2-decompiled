@@ -64,15 +64,16 @@ while zoomed in, on top of the game's own slowdown.
 When the keyboard has its own port, press Escape, Enter or Space or click the left mouse button at the title
 to play first. See [how the game assigns ports](../../runtime/docs/gamepads.md#gamepads).
 
-With `HALO2_PORT_WINDOW_PLAYER=first` the keyboard shares the first gamepad's port.
-See [the Mac app](../../macos/README.md#the-application-halo-2-portapp) and [its gamepads](../../macos/README.md#gamepads). Otherwise, if all four ports are taken when
-the window opens, the keyboard shares the fourth. The game reads both devices as one player.
+With `HALO2_PORT_WINDOW_PLAYER=first` the keyboard shares the first gamepad's port
+unless a [gamepad script](scripts_and_counts.md#a-gamepad-script-beside-the-window) takes priority.
+See [the Mac app](../../macos/README.md#the-application-halo-2-portapp) and [its gamepads](../../macos/README.md#gamepads). With neither a script nor `first`,
+if all four ports are taken when the window opens, the keyboard shares the fourth. The game reads both devices as one player.
 
 In split screen the keys follow the player at the keyboard, even as
 player two. You get the menu keys when the game pauses or a menu takes
 your controller's buttons. You keep the play keys when a script holds
 the view still, during a scene or when another player alone opens a menu.
-With `HALO2_PORT_WINDOW_PLAYER=first` they follow player one.
+When sharing the first port they follow player one.
 
 If the shared gamepad is unplugged and the game asks for it, press
 a key or mouse button that works a gamepad button or pushes a stick,
@@ -180,7 +181,7 @@ The game's settings screen can change what a gamepad button does.
 | `space`, `enter`, `return`, `escape`, `backspace`, `tab`, `up`, `down`, `left`, `right`, `lshift`, `rshift`, `lctrl`, `rctrl`, `lalt`, `ralt`, `lgui`, `rgui`, `minus`, `equals`, `leftbracket`, `rightbracket`, `backslash`, `semicolon`, `apostrophe`, `grave`, `comma`, `period`, `slash`, `capslock`, `insert`, `delete`, `home`, `end`, `pageup`, `pagedown`, `kp0` to `kp9`, `kp_enter`, `kp_plus`, `kp_minus`, `kp_multiply`, `kp_divide`, `kp_period`, `numlock`, `scrolllock`, `printscreen`, `pause` | those |
 | `keyN` | the key with the USB number N, 0 to 511: `key100` beside the left Shift of European keyboards, `key104` to `key115` F13 to F24, `key133` and `key135` to `key139` on Japanese and Brazilian ones |
 | `mouseleft`, `mousemiddle`, `mouseright`, `mouse4`, `mouse5` | the mouse's buttons |
-| `wheelup`, `wheeldown` | a notch of the wheel: down for two of the game's reads, then up for one |
+| `wheelup`, `wheeldown` | a notch of the wheel: down for two reads, then up for one, longer if waiting for an update |
 | `mousex`, `mousey` (`mousex~`, `mousey~` turned round) | the mouse's motion, for a stick alone |
 | `none` | no key: `back:none` puts a button out of reach |
 
@@ -231,7 +232,8 @@ while the first still counts or waits. The wheel can have up to four notches wai
 In a level the game acts on its input 30 times a second. A picture can
 pass without an update, and some buttons take two reads to register.
 While the level's clock runs, the window keeps each change, down or up,
-for two reads and until an update has seen it, up to a tenth of a second.
+for two reads and until the update count changes after the second read,
+up to a tenth of a second from the first.
 Holding a key longer adds no extra time.
 
 **The mouse as a stick.** Its speed is measured over at least 8 ms at a time. A moving

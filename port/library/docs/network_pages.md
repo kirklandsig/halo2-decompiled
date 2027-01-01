@@ -41,7 +41,7 @@ slots, returns empty spans on compaction and protects the span list with a lock.
 The port uses argument 5, the console library's page list count, as a size in bytes to choose between the tables.
 It uses the third word of each row, the console library's chunk size, as the preferred span size.
 
-For a new span the allocator rounds the preferred size up to whole pages. If that request fails and a smaller
+For a new span the allocator takes the larger of the preferred size and one slot, rounded up to whole pages. If that request fails and a smaller
 span would hold one slot, it tries the fewest pages that will do.
 
 The slot numbers below are positions in the virtual table, counting from zero.

@@ -10,8 +10,9 @@ widgets appear, fills in the numbers and draws them.
 1. **Each tick**, a step of the game's clock, [`hud_tick_all_players`](hud.cpp) runs after the world has moved.
    [`motion_sensor_sample_players`](radar_blips.cpp) checks nearby player units each tick and searches for other objects about
    every half second. [`new_hud_update`](new_hud_state_and_layouts.cpp) updates the shield reading, ammunition warnings and
-   warning sounds. [`hud_messages_update`](hud_message_display.cpp) ages the messages while the message display is on.
-2. **Each picture**, once the scene is drawn, [`hud_draw_for_current_player`](hud_prompts_and_item_messages.cpp) draws for one view.
+   warning sounds. With messages on, [`hud_messages_update`](hud_message_display.cpp) ages the prompt and checks for expired messages.
+   It skips this work during cutscenes and for players with a fully open scoreboard.
+2. **For each local view**, [`hud_draw_for_current_player`](hud_prompts_and_item_messages.cpp) draws after the scene.
    For the [object in reach](../../players/player_interaction.cpp), [`hud_update_action_prompt`](hud_prompts_and_item_messages.cpp) chooses a message.
    [`hud_get_message_text`](new_hud_state_and_layouts.cpp) looks up the words. [`hud_draw_player_messages`](hud_message_display.cpp)
    draws them after campaign markers and [scripted waypoints](hud_scripted_waypoints.cpp).
@@ -40,7 +41,7 @@ player has done what the hint asks. The two hardest campaign difficulties disabl
 - [new_hud_state_and_layouts.cpp](new_hud_state_and_layouts.cpp) looks up HUD strings and supplies layouts, conditions, warnings and widget values.
 - [radar_blips.cpp](radar_blips.cpp) shows who appears on the motion sensor.
 - [player_hud_markers.cpp](player_hud_markers.cpp) shows the marker over a player and at the place of a death.
-- [player_hint_conditions.cpp](player_hint_conditions.cpp) shows when each of the 32 hints appears and what it waits for.
+- [player_hint_conditions.cpp](player_hint_conditions.cpp) shows when each hint appears and what it waits for. Two of the 32 slots are unused.
 - [hud_message_display.cpp](hud_message_display.cpp) shows how queued messages are drawn.
 - The words and letters come from [text](../text/README.md), the scores from [game_rules](../../game_rules/README.md) and the way to the screen from [rendering](../../rendering/README.md). A note tells how a [screen rectangle](../../../docs/notes/screen_quads.md) is drawn.
 

@@ -1,6 +1,6 @@
 # Sound, music and voice chat
 
-A sound tag is the map's record of one sound. It offers several recordings, called permutations, grouped by pitch range.
+A sound tag is the map's record of one sound. It can offer several recordings, called permutations, grouped by pitch range.
 The game loads their samples in pieces called chunks. To be heard, a sound needs a voice, one of a limited number of slots
 that play at the same time. The listeners follow the local players' cameras. In a vehicle a seat can move the listener
 toward the rider's head and turn it toward the rider's gaze. Voice chat has an engine of its own.
@@ -10,12 +10,14 @@ See how [a shot and a scripted line](../../port/sound/README.md#how-it-works) re
 ## How it works
 
 1. **Start.** [`sound_play_request`](sound_play_requests.cpp) takes a place in the world, an object to follow, or neither.
-   [`sound_playback_start`](sound_playback.cpp) drops a sound that nobody can hear or that repeats too often.
-   Then `sound_playback_new` chooses a permutation and asks for its first chunk.
+   [`sound_playback_start`](sound_playback.cpp) checks audibility and the sound's rate limit.
+   Forced audibility and added output without direction each bypass the loudness test.
+   Then `sound_playback_new` uses the requested permutation or chooses one. It asks for the first chunk.
    A sound from far away can start later, by the time that it needs to travel.
 
 2. **Loops and surroundings.** Whenever game time advances, [`game_looping_sounds_update`](sound_frame_sources.cpp)
-   goes through the loops of objects, effects, impacts and scripts.
+   goes through the loops of objects, effects, impacts and scripts. It updates an attached loop only if a listener
+   can hear the object's root cluster.
    A loop has tracks that repeat and can add occasional detail sounds.
    [`sound_listener_update_environments`](sound_looping_paths.cpp) fades background loops and reverbs as the first
    player's camera moves through the clusters, the regions of the level.
@@ -36,7 +38,7 @@ See how [a shot and a scripted line](../../port/sound/README.md#how-it-works) re
    In the port, `Process` sends each packet to [`submit`](../../port/sound/stream.c). Follow [the mixer to the speakers](../../port/sound/README.md#how-it-works).
 
 6. **Voice chat.** [`voice_run_frame`](network_voice.cpp) runs with the network, before the game's ticks.
-   It decides who hears whom, by team, distance, radio and death, and which machine relays speech to others.
+   With chat enabled, it decides who hears whom, by team, distance, radio and death, and which machine relays speech to others.
 
 ## Where to start
 

@@ -12,8 +12,8 @@ When recovery ends, `weapon_barrel_reset` clears the request unless `keeps_fire_
 set.
 
 The unit draws a weapon with `weapon_begin_draw(weapon_index, silent, immediate)`. Both flags
-always get the same value. They are set only when a silent switch puts the old weapon away
-at once.
+always get the same value. A silent switch sets both if the hand is empty or the old weapon
+goes away at once.
 
 ## A weapon in the map
 
@@ -66,8 +66,11 @@ calls this function directly after attempting the shot and starting recovery.
 
 `weapon_barrel_create_projectiles` starts each selected muzzle at its marker, a named
 position and orientation on the model. Unless `uses_marker_aim` is set, a living owner
-or its gunner can adjust the origin and aim. With `considers_all_markers` set, the barrel then
-restores the muzzle position and clips the path from the owner's eye at any obstruction.
+or its gunner can adjust the origin. With a gunner or primary-only AI fire,
+`unit_get_aim_origin` keeps the muzzle direction. Otherwise it uses the unit's aim.
+With `considers_all_markers` set, the barrel then
+restores the muzzle position. It clips the path from the owner's eye only if the hit
+lies in a cluster.
 
 Only the first muzzle to reach the projectile count calculation gets the extra shots.
 The barrel can also damage objects around the origin even when there is no projectile.

@@ -16,8 +16,8 @@ count and search settings. The last close also clears the capacity and allocator
 
 A new system link search picks a random nonzero identifier and sets the last query time to
 zero. `system_link_search_update` queues a broadcast on port 1001 when the network clock
-is more than 1500 milliseconds past the last query time. It then removes hosts whose last
-reply is more than 2000 milliseconds old. Exactly at either threshold it waits.
+is more than 1500 milliseconds past the last query time. Every active update removes hosts whose
+last reply is more than 2000 milliseconds old. Exactly at either threshold it waits.
 
 The reply handler checks the version and search identifier against the active search.
 `system_link_search_store_reply` compares the 36 host address bytes at reply offset `0x7c` with entry

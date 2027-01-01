@@ -7,12 +7,13 @@ For a run without a device see [A scripted gamepad](gamepad_script.md). `HALO2_P
 for real pads on Linux, Windows and the Mac.
 
 On Linux the runtime reads the kernel's event devices in `$HALO2_PORT_INPUT_DIR` (default `/dev/input`), whichever
-window has the focus. It looks for a new pad as soon as the folder changes, and every second in any case.
+window has the focus. It looks for a new pad when told of a new entry or changed attributes, and every second in any case.
 It accepts a device that reports `BTN_A` and a stick or a direction pad. Some keyboards report the button alone.
 It also accepts either half of a Joy-Con pair, and a device with a [controller map](#maps-for-pads-with-another-layout)
 and at least one gamepad or joystick button. The motion sensor and the touch pad of a
 PlayStation pad are devices of their own with the pad's numbers and none of its buttons. The user needs the right to
-read a pad (the group `input`, or the desktop's access list); the log names one without it. Until a device first tells
+read a pad (the group `input`, or the desktop's access list). With no virtual pad the log can name a pad
+that has stayed unreadable for three seconds. Until a device first tells
 of its sticks the kernel says 0 for them, on many pads the far left and up: such a pad counts as at rest.
 
 **Which port a pad gets.** A new pad gets the lowest free port. At startup Linux looks at devices in number order
@@ -33,7 +34,7 @@ gets rumble. The other stays open. When it takes over again, the port keeps its 
 waiting for the game.
 
 Linux matches the maker, model and nonzero number from `EVIOCGUNIQ` across USB and Bluetooth. On Windows
-the pad's model and Bluetooth address identify it. A link may report only changes, so two quiet seconds
+the pad's model and Bluetooth address identify it. On a link that reports only changes, two quiet seconds
 alone leave the port in place. A report on the other link after that silence can take it back. Some makers
 give all their pads one number, so two pads on cables are always two players.
 Bluetooth gives twelve hexadecimal digits in the HID serial number. On a cable a DualSense gives the
@@ -48,7 +49,8 @@ player one, whichever port it had before.
 
 **Who is player one.** The game remembers the last profile used on each port. By default the keyboard takes the
 lowest free port. If it gets port 1, the first two gamepads get ports 2 and 3, even if nobody uses the keyboard.
-The first Start or A at the title swaps the device that sent it with the one in the game's first place (`input.c`).
+If the keyboard has its own port and the game still knows the first pad, the first Start or A outside a film
+puts the device that sent it first (`input.c`). If several presses are waiting, the lowest port wins.
 That order lasts for the rest of the run. A press that ends a film does not count.
 
 There is no swap when the keyboard shares a port, as it does with four gamepads or with
@@ -120,7 +122,7 @@ The table shows how the runtime scales the controls before that reach and that p
 | On the pad | The number the game gets, against the console's pad at the same place |
 | --- | --- |
 | Xbox pads, the console's own pad on a PC, any pad that Windows's gamepad library reads | the same |
-| a PlayStation pad's stick, 256 steps | the same at each step; one step is a hundredth of the push |
+| a PlayStation pad's stick, 256 steps | the same at each step; one step is about a hundredth of the push beyond the dead zone |
 | a Nintendo pad's stick | at most 1 of 32767 off |
 | a trigger of 1024 steps | the 256 steps of the console, the same on both systems |
 | A, B, X, Y, black, white; a trigger that is a key | all the way down or up: today's pads do not say how hard they are pressed |
@@ -147,11 +149,13 @@ would have:
 | a tap that is down at a look | one press |
 | a tap shorter than a picture that begins and ends between two looks | nothing |
 | let a button go and pressed it again between two looks | down at each |
-| two taps in one long picture, each down at a look | down, up, down, up at the next reads; of more taps two are kept |
+| two taps in one long picture, with a look at each tap and one at the release between them | down, up, down, up at the next reads; of more taps two are kept |
 | pressed and let go while the game read nothing for more than a second, as when a level loads | nothing |
 
-For scripts and the window's keyboard the runtime keeps up to two presses per button between reads.
-After a gap of more than a second it keeps one per button.
+For scripts and the window's keyboard the runtime keeps up to two presses per button, counting one still down
+at the last read.
+After a gap of more than a second it keeps at most one waiting press per button. In a film a gap that long
+on one port clears waiting presses on all ports.
 
 When the window loses focus it calls `port_gamepad_away`. A real pad stays connected and the runtime keeps reading
 it. The game sees nothing held and the motors stop. A window that has never had focus leaves the pads active.
@@ -240,7 +244,8 @@ A line can give one control several buttons: the one that pushes it furthest cou
 `xinput9_1_0.dll`). `HALO2_PORT_GAMEPAD_LIBRARY` names another library. The runtime looks up `XInputGetState`
 and `XInputSetState` in the library because the game uses the same names for calls that take a handle in place
 of a pad number. One thread polls library and mapped pads every 8 ms. The game reads the latest sample without waiting for the
-driver. Another thread looks for new pads once a second and for returning pads four times a second. It
+driver. The search thread looks for new pads once a second and for returning pads four times a second.
+It polls the pads too if the reader cannot start. It
 sends motor speeds even on a change of focus. At exit the runtime itself asks the motors to stop.
 
 **Pads read by their own reports.** The library leaves out PlayStation 4 and 5 pads, the Switch Pro Controller and the

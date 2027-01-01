@@ -20,8 +20,9 @@ start the game clears the object headers, the index array and both sets of lists
 | `0x80` | Attached to a parent |
 
 Before physics, `objects_run_tick_updates` visits active, awake objects, skipping those
-with mask 8. Each [object update](../../src/objects/object_memory_and_update.cpp) also visits
-the object's children. An awake child can therefore update even when inactive.
+with mask 8. The [update](../../src/objects/object_memory_and_update.cpp) visits the object's
+children unless the object was attached this tick.
+An awake child can therefore update even when inactive.
 Moving platforms go first. If a platform has mask 4 and lacks mask 8
 after its update, it searches for up to 1024 units, items and projectiles whose bounding
 spheres touch or overlap its own.
@@ -32,8 +33,9 @@ also get a request for an update after physics and wait until `objects_finish_ti
 Units include bipeds and vehicles. Items include weapons, equipment and garbage.
 New objects also start with mask 8.
 
-After physics `objects_update_after_physics` visits objects with mask 4 and skips
-deferred objects. It updates each platform and samples its motion before visiting the
+After physics `objects_update_after_physics` selects objects with mask 4 and skips
+deferred objects. Each update visits all children regardless of their flags.
+It updates each platform and samples its motion before visiting the
 other objects. Two consecutive samples give the change in pose that riders can use.
 Then the game fires [pending shots](weapons.md).
 

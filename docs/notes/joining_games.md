@@ -51,11 +51,12 @@ plans to stay gives way only to a better host that reaches everybody.
 
 If the connection breaks, `network_session_host_lost` counts the lost host in the roster.
 With two machines the remaining peer can elect itself.
-`network_session_handle_election` prefers a proposal with a newer member list. Ties favor more machines reached, then
-a higher upload rate, then an earlier place in the list. A machine needs the agreement
-of every surviving member to take over. If `network_session_update_election` runs out of time,
-the session closes. The winner can look for a better host after `network_session_update_host_transition`
-drops departing peers and those still unready.
+`network_session_handle_election` prefers a newer member list if it knows the proposed host.
+Ties favor more machines reached, then a higher upload rate, then an earlier place in the list.
+A machine needs the agreement of every surviving member to take over.
+If `network_session_update_election` runs out of time, the session closes. The winner can look
+for a better host after `network_session_update_host_transition` drops departing peers and those
+still unready.
 
 **What happens to the round?** [`simulation_watcher_update`](../../src/network/simulation/simulation_session_tracking.cpp)
 sees the new host. On that machine [`simulation_world_become_authority`](../../src/network/simulation/simulation_world_and_updates.cpp)

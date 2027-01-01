@@ -26,8 +26,8 @@ Look for `build/port/mod/image-run.elf`. See [other builds](../port/docs/buildin
   to get the tag index for `_listed_weapon_battle_rifle`. Skip missing tags or magazines.
   In the [weapon definition](../include/weapons/weapon_definition.h), double `magazines[0].rounds_loaded_maximum`
   once per load. All copies share it. Set `rounds_reloaded` to that capacity so
-  [`weapon_magazine_load_rounds`](../src/weapons/weapons.cpp) can fill it from reserves. This adds no ammunition.
-- **Deaf enemies.** Test `game_is_team_hostile` against `k_ai_player_team`
+  [`weapon_magazine_load_rounds`](../src/weapons/weapons.cpp) can fill it from reserves. This leaves `initial_rounds` unchanged.
+- **Deaf enemies.** In campaign, test the listener's team against `k_ai_player_team` with `game_is_team_hostile`
   (`game_allegiances.h` and `ai_team_sides.h`). For a hostile listener, return `_detection_none`
   from [`prop_rate_audibility`](../src/ai/actor_props.cpp) before it scores gunfire.
   Also return `false` from [`ai_event_actor_can_hear`](../src/ai/ai_event_dispatch.cpp)

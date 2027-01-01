@@ -10,13 +10,14 @@ A round is one game registered with the service.
 ## How it works
 
 1. **Tasks.** [`online_task_new`](online_tasks.cpp) reserves a slot in `g_online_tasks` and returns its index, or `NONE` if it fails.
-   Once a frame [`online_tasks_update`](online_tasks.cpp) advances the tasks. The caller passes the index to
+   [`online_tasks_update`](online_tasks.cpp) advances tasks while sign-in is in progress or the service is connected. The caller passes the index to
    [`online_task_poll`](online_tasks.cpp) to check the task's state.
 2. **Sign-in.** [`s_player_slot_profile::sign_in_live`](player_slot_sign_in.cpp) calls [`online_logon_add_user`](online_logon.cpp). All
    four controllers share one logon. When the service has answered, [`online_logon_finish`](online_logon_finish.cpp) checks the accounts
    and the services that the game needs. A new logon then requests three files: the network settings, the hoppers and the message of the
    day. It also starts the friends service and asks for new content.
-3. **Files.** [`pending_message_request_receive`](pending_message_requests.cpp) queues a download, and
+3. **Files.** [`pending_message_request_receive`](pending_message_requests.cpp) queues a download for an idle request.
+   It can skip the download if the request flags say it already has nondefault data.
    [`pending_messages_start_transfers`](pending_message_queue.cpp) runs one upload and one download at a time.
    [`pending_message_request_finish`](pending_message_requests.cpp) reports the result to the code that requested the file.
    After a failure or rejection, the request can use defaults such as the built-in hoppers, or retry if there are no defaults.
@@ -38,7 +39,7 @@ A round is one game registered with the service.
    At the end of a multiplayer game, [`game_results_finish`](../../game_rules/game_results_record_and_updates.cpp) checks whether
    the game belongs to a registered round. If so, each machine starts its own report with [`online_round_report_results`](online_session_and_ratings.cpp).
    Separately, if the results are complete, the host calls [`online_result_upload_game_results`](online_storage.cpp) to queue them.
-   [`online_result_upload_update`](online_storage.cpp) sends them to a results server.
+   With a connection to the service, [`online_result_upload_update`](online_storage.cpp) tries to send the queued results to a server.
 
 ## Where to start
 

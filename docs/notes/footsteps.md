@@ -17,8 +17,8 @@ saved byte after requesting the effect.
 Events 2 and 3 select contact points 0 and 1. At 1.5 units per second or less, or below
 half strength, they select effect 0. The speed includes vertical motion. Otherwise they
 select effect 1. The code has boost effect 6 for a biped with the sprint bit set (bit 4 of
-`biped_flags` at `0x348`), but `biped_apply_physics_movement` has always cleared that bit
-earlier in the tick.
+`biped_flags` at `0x348`), but `biped_apply_physics_movement` clears it before animation advances
+on foot. Riders skip that call.
 
 Events 9 and 10 both select contact point 2. Event 9 selects effect 3 and event 10 selects
 effect 7.

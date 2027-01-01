@@ -26,10 +26,11 @@ the pass saves the pose relative to the parent for both updated and restored nod
 `object_nodes_build_from_pose` leaves a biped's matrices alone if its ragdoll is frozen.
 Otherwise, if the object has a physics component and physics is active, it calls
 `physlib_component_update_node_matrices` with a cleared mask. Bipeds use the ragdoll height
-offset. Other objects use zero. The pose builder then fills the local poses from the render
-model's default pose and the animation, unless the object keeps its poses or is a biped in
-ragdoll mode. It builds the root if it is unmarked and each unmarked descendant from its
-parent's matrix and its own local pose.
+offset. Other objects use zero. Without a render model the builder rebuilds only the root.
+With a render model it starts from the default pose unless the object keeps its poses
+or is a biped in ragdoll mode. It samples animation over the default pose only with
+a graph and after the object settles. It builds the root if it is unmarked and each
+unmarked descendant from its parent's matrix and its own local pose.
 
 The machine branch of `object_update_after_physics` skips the pose builder. It calls
 `physlib_component_update_node_matrices` directly with a cleared mask and zero offset only

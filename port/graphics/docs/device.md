@@ -36,8 +36,9 @@ See [The fixed places](../../runtime/docs/memory.md#the-fixed-places) for the ad
 **Formats and sizes** come from the game's own tables: `g_texture_hardware_format_table` (its bitmap
 formats to the device's) and `g_bitmap_bits_per_pixel_table` (bits per pixel, 32 for an unlisted format).
 A linear texture stores pixels in rows. A swizzled texture interleaves the bits of the column and
-row numbers to find each pixel in memory (`port_swizzle`). The device stores a texture's levels
-from largest to smallest, each starting on a 128-byte boundary. A cube map has six faces in
+row numbers to find each pixel in memory (`port_swizzle`). The device stores its own textures' levels
+from largest to smallest, each starting on a 128-byte boundary. In map data the levels
+are packed together and each cube face starts on a 128-byte boundary. A cube map has six faces in
 succession, each with its own set of levels.
 
 **Between the folders.** `port/link.py` builds the C files here (on Linux with
@@ -76,7 +77,8 @@ host as it is compiled.
      tests and shades them. The results go into the game's memory.
 6. **The present.** [The game's swap call](../graphics_calls_after.c) can itself be queued
    on the drawing thread. Otherwise it waits for queued calls.
-   [The device's swap](../graphics_device.c) runs pending push commands and calls
+   On a direct swap [the device](../graphics_device.c) runs pending push commands first.
+   On a queued swap they run ahead of the swap in the queue. Both call
    [`port_target_present`](../graphics_present.c). Vulkan submits its commands. Normally the game
    goes on while the card draws. [Comparing the two paths](measuring.md#pictures-and-measurements-of-a-run)
    waits for the result. The window usually shows the previous frame with
@@ -101,7 +103,7 @@ release, callbacks, the frame file. The notes name each step's waits.
 callback at the display's rate (60 Hz, or 50 where the settings say so). The
 game's clock comes from those counts. Two rules keep it sane:
 
-- between presents, the device allows at most a quarter of a second of blanks while
+- between presents, the game's callback gets at most a quarter of a second of blanks while
   the game's thread draws, presents or waits for the host (`PORT_STOP_NANOSECONDS`).
   All those calls share the limit. Otherwise a ten-second stop with the stick
   held would turn the view by ten seconds' worth at once;

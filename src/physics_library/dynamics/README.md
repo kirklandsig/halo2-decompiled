@@ -5,7 +5,7 @@ crates, vehicles, fallen characters and the level itself. A *constraint* limits 
 other. It can be a joint or a contact that keeps them apart. A *motion* holds a body's place, speed and mass.
 
 An *island* is a group of bodies that the world solves together and puts to sleep together. Constraints, actions
-that act on several bodies and overlapping bounding boxes link movable bodies into islands. Fixed bodies share a
+that act on several bodies and overlaps that pass the collision filter link movable bodies into islands. Fixed bodies share a
 separate island.
 
 ## How it works
@@ -22,14 +22,15 @@ The first, [`physlib_world_detect_collisions`](physlib_world_simulation_step.cpp
    pass the [collision filter](../overlaps/README.md#who-may-touch). A [query volume](../query_volumes/README.md)
    keeps track of overlapping bodies without pushing them.
    
-   For two bodies, [`physlib_island_add_pair`](physlib_overlap_pair_merge.cpp) wakes the other island if it is asleep.
+   For two bodies, [`physlib_island_add_pair`](physlib_overlap_pair_merge.cpp) wakes the other island if it is asleep,
+   except for the fixed island.
    If that island cannot yet take the pair, it gets the pair on its next sweep. Otherwise, if both bodies can move
    and their islands differ, the world queues a merge. The bodies' response types choose a contact manager to handle
    their contacts. Their shape types choose a collision agent to test the shapes.
-3. **Contacts.** The agents test each overlapping pair, simple shapes in [contacts](../contacts/README.md) and shapes with
-   several parts in [compound_contacts](../compound_contacts/README.md). If two bodies overlap too deeply or the contact
-   threshold listener rejects a contact, [`physlib_pair_search_contact_time`](physlib_contact_time_search.cpp) can try
-   earlier moments of their motion.
+3. **Contacts.** The island skips pairs without an agent. Agents test simple shapes in [contacts](../contacts/README.md)
+   and shapes with several parts in [compound_contacts](../compound_contacts/README.md). If two bodies overlap too deeply or
+   the contact threshold listener rejects a contact, [`physlib_pair_search_contact_time`](physlib_contact_time_search.cpp)
+   can try earlier moments of their motion.
 4. **Response.** If either body ignores contacts, the manager discards them. Otherwise it reports new contacts to
    listeners. For bodies that push each other apart, the manager [adds the point to a constraint](../constraints/physlib_constraint_contact_insertion.cpp)
    before calling the listeners. If a listener rejects the point, the manager removes it.
@@ -37,18 +38,18 @@ The first, [`physlib_world_detect_collisions`](physlib_world_simulation_step.cpp
 After the last island the world carries out waiting merges and removals. The second pass,
 [`physlib_world_integrate_islands`](physlib_world_simulation_step.cpp), moves the bodies:
 
-5. **Sleep.** The world first carries out queued requests to put islands to sleep. For each remaining active island,
-   [`physlib_island_can_deactivate`](physlib_island_deactivation_tests.cpp) periodically asks every body whether it
-   has kept still. The island sleeps after six strict tests or one relaxed test in which all bodies agree. A failed
-   strict test leaves the count unchanged.
+5. **Sleep.** After any pending merges, the world carries out queued requests to put islands to sleep. When automatic sleep
+   is enabled, [`physlib_island_can_deactivate`](physlib_island_deactivation_tests.cpp) periodically asks every body
+   in each active island whether it has kept still. The island sleeps after six strict tests or one relaxed test in which
+   all bodies agree. A failed strict test leaves the count unchanged.
 6. **Solver.** [`physlib_island_integrate`](physlib_island_integration.cpp) first runs the island's actions, effects that
    repeat in every step. If the island has constraints, the [solver](../constraints/README.md) then changes the
    velocities of its bodies to fit them.
 7. **Integration.** Each body moves and turns by its velocity. An island without constraints skips the solver, and its
    bodies move one by one.
-8. **Cleanup.** After all the islands have had their turn,
-   [`physlib_world_split_disconnected_islands`](physlib_island_splitting.cpp) splits an island if its bodies now form
-   separate groups. The world carries out queued removals and tells listeners that the step is over.
+8. **Cleanup.** After integration, if the world uses separate islands,
+   [`physlib_world_split_disconnected_islands`](physlib_island_splitting.cpp) checks active islands marked for a split
+   and separates disconnected groups. The world carries out queued removals and tells listeners that the step is over.
 
 The game [sets the world's gravity to zero](../../physics/physlib_world_creation.cpp). Before the step,
 [`physlib_component_step_velocities`](../../physics/physlib_components.cpp) applies gravity to awake dynamic bodies
@@ -187,7 +188,7 @@ unless the object ignores gravity.
 | [physlib_contact_factory_registration.cpp](physlib_contact_factory_registration.cpp) | Selects which response pairs ignore contacts, report them or push bodies apart |
 | [physlib_contact_factories.cpp](physlib_contact_factories.cpp) [.h](../../../include/physics_library/dynamics/physlib_contact_factories.h) | Associates the factory for contact constraints with its world |
 | [physlib_simple_contact_addition.cpp](physlib_simple_contact_addition.cpp) | Reports new contacts and closing speeds to the world and both bodies |
-| [physlib_simple_contact_manager.cpp](physlib_simple_contact_manager.cpp) [.h](../../../include/physics_library/dynamics/physlib_simple_contact_manager.h) | Reports removals at once and contact updates at the shorter of the two bodies' delays |
+| [physlib_simple_contact_manager.cpp](physlib_simple_contact_manager.cpp) [.h](../../../include/physics_library/dynamics/physlib_simple_contact_manager.h) | Reports removals at once. The shorter body delay sets how many calls to skip between updates |
 | [physlib_persistent_contact_refresh.cpp](physlib_persistent_contact_refresh.cpp) | Updates stored contact positions and normals and notifies world and body listeners |
 | [physlib_null_contact_factory.cpp](physlib_null_contact_factory.cpp) | Supplies a shared contact manager when either body requests no response |
 | [physlib_null_contact_manager.cpp](physlib_null_contact_manager.cpp) | Discards contacts and returns contact ID zero |

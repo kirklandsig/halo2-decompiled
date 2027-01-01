@@ -13,7 +13,8 @@ An order can fix the walking axis to forward, backward, right or left. Otherwise
 can use its aim to choose an axis. Before walking it checks that the dot product of its
 forward direction and the desired facing exceeds the facing threshold.
 
-A retreating actor weaves, changing sides every half period. This needs a positive period
+A retreat sets `should_weave`. On the way to the next point the actor changes sides
+every half period. This needs a positive period
 and angle, a known sector (a patch of walkable ground) and more than 0.8 units to
 the point. The angle narrows
 below 1.6 units. The actor tests the new direction for 0.5 units through the path sectors.

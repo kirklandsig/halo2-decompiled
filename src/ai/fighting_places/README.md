@@ -13,8 +13,9 @@ actors own the same one.
    zero selects the default. The route must be shorter than 80 world units for a driver, 30 for other flyers and
    15 otherwise.
 3. [`firing_position_collect_candidates`](firing_position_search.cpp) lists up to 512 positions: first those of the
-   squad's areas, then any positions from the actor's set around an object. A teammate's position counts only if the
-   teammate is at least one unit from it and at least twice as far from it as the actor.
+   squad's areas, then those from the actor's set around an object. A squad area search can skip the second set.
+   A teammate's position counts only if the teammate is at least one unit from it and at least twice as far from it
+   as the actor.
 4. [`firing_position_select_best_candidate`](firing_position_selection.cpp) measures routes to positions within the
    straight-line limit. One search from the actor serves all ground routes.
    [`firing_position_score_candidates`](firing_position_scoring.cpp) applies the rules that need no sight test.
@@ -22,7 +23,7 @@ actors own the same one.
    checks the view ([`firing_position_classify_visibility`](firing_position_scoring.cpp)) and flight access where
    needed. The highest positive total wins.
 5. [`actor_adopt_firing_position`](firing_position_ownership.cpp) claims the winner and can set it as the actor's goal.
-   The actor remembers its last four positions, and most searches pass over them.
+   The actor remembers up to four positions, and most searches pass over them. A repeat keeps its old slot.
 
 ### What makes a good hiding place
 
@@ -37,8 +38,8 @@ search. For cover these matter most:
 - **A safe way** ([`firing_position_score_threat_clearance`](firing_position_scoring.cpp)): 8 points if the route
   stays at least 80 percent of the actor's present distance from the target, fewer as it comes closer. Below 40 percent
   the search rejects the position. See also [how the game can misjudge that distance](../../../docs/notes/original_faults.md#characters-controlled-by-the-game).
-- **An edge to lean on** ([`firing_position_score_cover_edges`](firing_position_scoring.cpp)): 4 points for cover with a
-  corner or a cover marker on the side of the target.
+- **An edge to lean on** ([`firing_position_score_cover_edges`](firing_position_scoring.cpp)): 4 points for a usable corner
+  or a cover marker with a side to lean from. The marker's up axis must point away from the target.
 
 If there are candidates but none within the travel limit, the cover search clears the actor's position history and
 tries one candidate at random. It can win beyond the limit or with a score of zero or less. The other rules still apply.
@@ -73,7 +74,7 @@ tries one candidate at random. It can win beyond the limit or with a score of ze
 | --- | --- |
 | [actor_firing_position_update.cpp](actor_firing_position_update.cpp) [.h](../../../include/ai/fighting_places/actor_firing_position_update.h) | Reconsiders firing positions when range, movement or a blocked shot prevents an attack |
 | [actor_firing_position_selection.cpp](actor_firing_position_selection.cpp) [.h](../../../include/ai/fighting_places/actor_firing_position_selection.h) | Chooses a firing position or cover pose and checks whether shots can reach |
-| [firing_position_ownership.cpp](firing_position_ownership.cpp) [.h](../../../include/ai/fighting_places/firing_position_ownership.h) | Claims a position for one actor and remembers its last four |
+| [firing_position_ownership.cpp](firing_position_ownership.cpp) [.h](../../../include/ai/fighting_places/firing_position_ownership.h) | Claims a position for one actor and remembers up to four |
 | [dynamic_firing_points.cpp](dynamic_firing_points.cpp) [.h](../../../include/ai/fighting_places/dynamic_firing_points.h) | Makes positions around an object, in rings or at its cover markers, and shares them among actors |
 | [actor_firing_position_cleanup.cpp](actor_firing_position_cleanup.cpp) [.h](../../../include/ai/fighting_places/actor_firing_position_cleanup.h) | Releases the table of firing position claims when AI shuts down |
 

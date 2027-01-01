@@ -7,8 +7,8 @@ For `evening.py`, `trouble.py` and `keys.py`, [build the program first](docs/tro
 
 | Script | What it does | Needs |
 | --- | --- | --- |
-| `test.py` | [counters that come round](docs/counters.md#counters-that-come-round) and simulated sleep | clang |
-| `evening_test.py` | rules, readers and made-up players for the scripts below | clang |
+| `test.py` | [counters that come round](docs/counters.md#counters-that-come-round) and simulated sleep | clang and 32-bit Linux libraries |
+| `evening_test.py` | rules, readers and made-up players for the scripts below | clang and 32-bit Linux libraries |
 | `evening.py` | [an evening's play](docs/evening.md#an-evening-played-by-a-program) on Linux or under Wine | your copy of the game's data |
 | `trouble.py` | closes the window at selected points, ends the game during a save and simulates missing gamepads or sound, sleep, a closed or full save folder and Windows sign-out | the same |
 | `campaign.py` | holds a campaign's saves against the game's own rules | the same |

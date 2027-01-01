@@ -6,9 +6,10 @@ The shield takes the hit first. What it cannot absorb goes on to the body. A bod
 of vitality normally dies. The host tells the other machines the outcome.
 Nearly all of this stands in [damage.cpp](../../src/weapons/damage.cpp).
 
-Shield and body are fractions. `shield_vitality` and `body_vitality` are 1 when full, however strong
-the object is. Its strength in points is `maximum_shield_vitality` and `maximum_body_vitality`. For a
-unit the difficulty changes that strength (`object_shield_capacity`, `object_body_capacity`).
+Shield and body are fractions. In `shield_vitality` and `body_vitality`, 1 means one full shield
+or body, however strong the object is. Its strength in points is `maximum_shield_vitality` and
+`maximum_body_vitality`. For a unit the difficulty normally scales that strength
+(`object_shield_capacity`, `object_body_capacity`). Damage category 1 ignores this scaling.
 
 ## How a shield fills up again
 
@@ -37,8 +38,9 @@ The map supplies both values. There is no single wait in the source.
 
 ### Other ways the wait can change
 
-- An overshield (`object_start_shield_overcharge`) clears the wait and adds one full shield per second until there are
-  three. While it charges, `damage_apply_to_shield` protects both shield and body. Blasts and
+- An overshield (`object_start_shield_overcharge`) starts only at 1 or below. It clears the wait,
+  raises an empty shield to 0.01 and adds one full shield per second until there are three.
+  While it charges, `damage_apply_to_shield` protects both shield and body. Blasts and
   collisions can still damage regions through markers. In multiplayer the excess drains at two
   full shields in 90 seconds (`k_overcharge_drain_seconds`). The drain measures the excess
   above 1 even when the player's limit is lower. When less than one tick's drain remains
@@ -48,7 +50,7 @@ The map supplies both values. There is no single wait in the source.
 - Lowering a player's handicap adds a one-tick wait if the count was zero
   ([`game_engine_on_player_handicap_changed`](../../src/game_rules/game_engine_shared_rules.cpp)).
 - The campaign modifier `_campaign_modifier_shields_by_melee` stops automatic shield recharge
-  for players. An armed player gains a full shield for each ordinary melee kill, up to three.
+  for players. A player with a primary weapon gains a full shield for each ordinary melee kill, up to three.
 
 The body recovers in the same way with values of its own, but only up to `body_recharge_limit`.
 
@@ -57,11 +59,12 @@ The body recovers in the same way with values of its own, but only up to `body_r
 A `s_damage_event` ([damage_event.h](../../include/weapons/damage_event.h)) describes the hit: the definition, who
 is behind it, the place, the direction and the scale. It goes to one of two functions.
 
-- `damage_apply_to_object` hits one object.
-- `damage_apply_in_radius` is a blast. It finds up to 64 objects and rates each by its distance,
+- `damage_apply_to_object` takes one direct target.
+- `damage_apply_in_radius` is a blast. It collects up to 64 objects and tests eligible targets for distance,
   angle and cover. For a unit with `ray_spread` above 0.0001 in the damage definition,
-  `damage_path_is_blocked` tests four rays. Otherwise it tests one. Cover must stop every ray.
-  Objects reached through a parent skip the cover test.
+  `damage_path_is_blocked` tests up to four rays, stopping at the first clear one.
+  Otherwise it tests one. Cover must stop every ray. Objects reached through a parent skip
+  the cover test.
 
 | What hits | Function |
 | --- | --- |
@@ -99,17 +102,18 @@ against shields and poor against bodies: the two factors differ.
 
 `damage_apply_to_object` applies the hit in this order.
 
-1. A direct hit on a rider first visits what carries the rider, from the outside in. A vehicle that
-   covers its riders takes its part, and the rest goes on. A blast or a blow does not take this way. It
-   hits each object by itself.
+1. A direct hit on a rider normally visits the carriers from the outside in. A hit marked
+   to kill outright skips them. A vehicle that covers its riders takes its part, and the rest goes
+   on. A blast or a blow does not take this way. It hits each object by itself.
 2. A hit marked to kill outright or [a melee hit from behind](#a-melee-hit-from-behind) can kill before
    the shield absorbs damage.
-3. The shield takes the hit, times the factor for its material. If it runs empty, the part that it
-   could not hold is counted back to what it was before that factor and goes on to the body.
+3. The shield takes the hit, times the factor for its material. If that factor exceeds
+   `k_real_epsilon`, the game divides any overflow by it and passes the result to the body.
 4. A hit on the vehicle itself can also hurt riders whose seats have matching entries in the
    model's damage settings. `damage_propagate_to_riders` calculates a separate hit for each
    eligible rider, scaled by seat and distance. The vehicle takes no less for it.
-5. The body takes the rest, times the factor for the material that was hit.
+5. Unless `k_hit_rule_skip_body` is set, the body takes the rest, times the factor for the
+   material that was hit.
 
 The event can skip the shield (`k_damage_skip_shield`), as can the definition
 (`k_hit_rule_skip_shield`). An unshielded region also skips it except inside
@@ -143,7 +147,7 @@ It then sets body vitality to zero, subject to the [rules for death](#the-end).
 
 - While a shield covers the head and holds, there is no headshot, because nothing reaches the body.
 - A shot that breaks the shield with something left over can still be one.
-- In a campaign the players themselves are exempt.
+- In a campaign player-controlled bipeds are exempt.
 
 The report marks the kill with `k_damage_lethal_region`, and the tables after a game count it
 (`game_engine_record_kill` in [multiplayer_score_tracking.cpp](../../src/game_rules/multiplayer_score_tracking.cpp)).
@@ -163,14 +167,17 @@ The word stands for three things.
 When nothing is left, `object_mark_body_depleted` sets `body_depleted` once. The model or a
 script can forbid death. Ordinary body damage then leaves at least 0.0001 vitality.
 
-An occupied vehicle can defer death. When the last seated rider dies, the game marks the
-vehicle for death on a later tick. If a living rider leaves and no biped remains,
+An occupied vehicle can defer death. The last seated rider's death can mark the vehicle
+for death on a later tick. An unscored outright kill skips this step.
+If a living rider leaves and no biped remains,
 `damage_on_vehicle_exit` cancels the deferral and restores at least a quarter of the vehicle's
 body vitality. It cannot cancel a death already requested.
 
-The outcome goes into a `s_damage_report`. The unit picks a flinch or a death from it.
-`damage_apply_aftermath` applies the push, [scores the kill](#who-gets-the-kill) and calls `unit_on_damaged`. For a dead unit
-`unit_on_death` lets go of the player or the actor, drops the weapons and scatters the grenades.
+The outcome goes into a `s_damage_report`. The unit can pick a flinch or a death from it.
+`damage_apply_aftermath` can push a direct target and [score a kill](#who-gets-the-kill).
+For units it then calls `unit_on_damaged`. For a dead unit
+`unit_on_death` lets go of the player or the actor. Held weapons can drop later,
+and grenades can be scattered or deleted.
 For the body left behind, see [Dead bodies and cleanup](object_memory.md#dead-bodies-and-cleanup).
 A creature has [a countdown of its own](creature_death.md).
 
@@ -189,9 +196,10 @@ scores the death before [`unit_on_damaged`](../../src/characters/unit_object_typ
   If the killer's only hit was the fatal shot, the first shooter gets no damage assist.
   A driver hostile to the victim can still earn an assist for driving the killer.
 - **No hostile player in the report.** The game compares records for the reported player and the
-  victim's current enemies. It takes the largest total whose last hit was **less than six seconds**
-  ago. Earlier hits still count toward that total. The first record wins a tie. If none qualifies,
-  the game falls back to the reported player. See [the first six seconds](original_faults.md#multiplayer).
+  victim's current enemies. After the first six seconds it takes the largest total whose last
+  hit was **less than six seconds** ago. Earlier hits still count toward that total.
+  The first record wins a tie. If none qualifies, the game falls back to the reported player.
+  See [the first six seconds](original_faults.md#multiplayer).
 
 ## What goes over the network
 
@@ -206,13 +214,13 @@ scores the death before [`unit_on_damaged`](../../src/characters/unit_object_typ
   works out the hit.
 - A blow is different. The machine of the player who strikes says whom it hit
   (`simulation_event_request_melee_damage` in [object_attachment.cpp](../../src/objects/object_attachment.cpp)). The
-  host checks that the attacker is alive and applies the damage.
+  host needs a living biped as attacker, a target or breakable surface and a valid damage tag.
 - The host sends shield and body vitality as 8 bits each. The shield update includes one more
   bit, `can_recharge_shield`, which says whether `shield_stun_ticks` is zero
   ([`simulation_object_write_update`](../../src/network/simulation/simulation_objects.cpp)).
   The guest's machine uses that bit to run shield recharge until the next update.
-- A second message tells how the hit looked: the definition, the attacker, the direction, the amounts
-  and the flinch
+- For units and crates a separate message can give the definition, the attacker, the direction if
+  available, the amounts and the flinch
   ([`simulation_event_send_damage_aftermath`](../../src/network/simulation/simulation_event_senders.cpp)). It kills nobody.
   Death comes with the state of the object, and `damage_force_object_death` plays it out.
 

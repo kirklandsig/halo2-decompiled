@@ -9,8 +9,8 @@ linked by constraints, actions or overlapping bounding boxes. An *impulse* is a 
 
 1. Joints come from the game. [`physlib_component_build_constraints`](../../physics/physlib_component_constraints.cpp) turns
    unbroken joints in an object's physics model into hinges, limited hinges, ragdoll joints, springs, ball joints and
-   sliders. A joint connects two different bodies or a body and the fixed world. When either body leaves the world,
-   the [`c_physlib_constraint`](physlib_rigid_constraint.cpp) asks its island to remove the constraint.
+   sliders. A joint connects a movable first body to a different body or to the fixed world. When either body leaves
+   the world, the [`c_physlib_constraint`](physlib_rigid_constraint.cpp) asks its island to remove the constraint.
 2. Contacts come from the [collision tests](../contacts/README.md). Two bodies that have to be kept apart get one manager
    with one constraint for all their contact points, 251 at most. The manager's
    [`add`](physlib_constraint_contact_insertion.cpp) takes the geometric mean of the two friction values and
@@ -22,14 +22,15 @@ linked by constraints, actions or overlapping bounding boxes. An *impulse* is a 
    Each body records its velocities, inverse mass and inverse inertia. Then each constraint's `build` writes *rows*. A row
    is one direction in which the two bodies act on each other, with the error that is still to be corrected. A ball joint
    has three rows and a [hinge](physlib_hinge_solver.cpp) five, which leaves only the turn about its axle free. Contacts have
-   a row for each point. With friction, bodies that press on each other also share two rows against sliding and, if the
+   a row for each point. With a positive friction limit, the bodies also share two rows against sliding and, if the
    points lie far enough apart, one against spinning ([`physlib_contact_build`](physlib_solver_rows.cpp)).
 4. [`physlib_solver_execute_constraints`](physlib_iterative_constraint_solver.cpp) works through the rows, sometimes
    solving two together. A contact only pushes, never pulls. Friction stops at a limit. An impulse can undo part of
-   an earlier correction, so the solver makes several passes. [The game sets eight](../../physics/physlib_world_creation.cpp).
+   an earlier correction, so the solver makes several iterations. [The game sets eight](../../physics/physlib_world_creation.cpp).
 5. The solver stores each row's total impulse and remaining error with its joint or contact. For the next step,
    [`physlib_contact_build`](physlib_solver_rows.cpp) multiplies the sum of the normal impulses by the mean friction
-   coefficient of the points. That gives the pair's friction limit. Bodies move at the mean velocities over the passes.
+   coefficient of the points. That gives the pair's friction limit. An unusable normal or tangent can
+   reduce it to zero. Bodies move at the mean velocities over the iterations.
 
 ## Where to start
 
@@ -72,7 +73,7 @@ linked by constraints, actions or overlapping bounding boxes. An *impulse* is a 
 | --- | --- |
 | [physlib_ball_and_spring_solver.cpp](physlib_ball_and_spring_solver.cpp) | Holds ball joint pivots together or spring anchors a set distance apart |
 | [physlib_hinge_solver.cpp](physlib_hinge_solver.cpp) | Keeps pivots together and axles aligned while allowing rotation about the axle |
-| [physlib_limited_hinge_solver.cpp](physlib_limited_hinge_solver.cpp) | Corrects angle jumps at half a turn and adds limits and optional friction |
+| [physlib_limited_hinge_solver.cpp](physlib_limited_hinge_solver.cpp) | Corrects angle jumps greater than half a turn and adds limits and optional friction |
 | [physlib_ragdoll_solver.cpp](physlib_ragdoll_solver.cpp) | Joins pivots, limits swing and twist, and adds optional friction about three axes |
 | [physlib_prismatic_joint_solver.cpp](physlib_prismatic_joint_solver.cpp) | Locks relative orientation, prevents sideways drift and limits travel along the slide axis |
 

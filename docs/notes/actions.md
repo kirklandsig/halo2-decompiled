@@ -1,7 +1,9 @@
 # Player input and unit actions
 
 A unit is a biped or a vehicle. With control enabled, `players_update_spawns_and_actions`
-processes the player's input for an active unit if the input is valid. It calls `player_action_update_latches` to detect presses and releases, records
+processes valid input for an active unit if the player's bit is set in `player_mask`.
+In look-only mode it keeps just yaw and pitch for local players.
+It calls `player_action_update_latches` to detect presses and releases, records
 the action for hints and calls `player_perform_action_requests` to handle interactions.
 
 A flip request for a valid vehicle target clears `k_use_pressed` (mask `0x04`) regardless

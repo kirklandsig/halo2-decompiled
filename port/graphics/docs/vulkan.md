@@ -9,11 +9,11 @@ At the first device creation the backend opens the loader by name. Look for
 fails, the log gives the reason and the software path draws.
 
 **Which card.** Set `HALO2_PORT_VULKAN_DEVICE` to part of a name from the log.
-[`port_vk_choose`](../graphics_vulkan.c) takes the first match, respecting case.
+[`port_vk_choose`](../graphics_vulkan.c) takes the first match among the first 16 devices, respecting case.
 If none matches or that device cannot open, the software path draws.
 
 With no name given, the backend prefers a discrete card, then an integrated
-one, then other graphics devices. It tries another card if the first fails.
+one, then other graphics devices. If the first fails, it tries the other cards, skipping processor drivers.
 If only a processor driver such as `llvmpipe` is available, it can run Vulkan
 too. Here "where the processor draws" means that Vulkan driver. It shares
 the game's processor time and, in a 32-bit build, its 4 GB of address space.
@@ -60,7 +60,7 @@ present-capable queue and hooks for window changes and events.
 On 64-bit Linux with the Android headers, headless llvmpipe and the validation
 layer, compare every byte with `python3 port/android/host/direct_test.py "$NDK"`.
 The test also runs the renderer through the stand-in Vulkan loader.
-Repeat with `--tsan` for ThreadSanitizer. Both runs exercise both thread settings.
+Repeat with `--tsan` for ThreadSanitizer, without the stand-in or validation layer. Both runs exercise both thread settings.
 `port/android/test.py` does both.
 
 **What it asks of the card.** Vulkan 1.0 is enough, and nothing else is taken for
@@ -72,10 +72,10 @@ The table shows what the backend does when a feature is missing.
 
 | Used | Promised | A card without it |
 | --- | --- | --- |
-| 96 components of vertex output, including 4 for position | 64 | passes 28 components and the index of the triangle's record to the pixel shader. It reads the rest from the corners' buffer |
+| 96 components of vertex output, including 4 for position, and a fragment input limit of at least 96 | 64 | passes 28 components and the index of the triangle's record to the pixel shader. It reads the rest from the corners' buffer |
 | color read in drawing order for shader blending | no (an extension with two names, one of ARM's; it needs Vulkan 1.1) | blends by its own unit: a blended byte may be a step off, and more under many layers of smoke |
 | an exact count in queries | no | the visibility tests' draws are the software path's: the game reads how many pixels passed |
-| 24-bit depth with a stencil, in the lighter way floats first | that, or floats with a stencil | tries the other. The port checks for missed layers with float depth and with either format on Intel. It can move later layers nearer, by at least one step on Intel by default |
+| 24-bit depth with a stencil, floats first in the lighter way or with `HALO2_PORT_VULKAN_DEPTH_FLOAT=1` | that, or floats with a stencil | tries the other. The port checks for missed layers with float depth and with either format on Intel. It can move later layers nearer, by at least one step on Intel by default |
 | depth read in drawing order in a shader | no | no early test in the shaders: slower |
 | compute shaders on the drawing queue | compute on at least one device of the host | another family is taken where one has both; else depth words and swizzled targets go through the memory |
 | an image of the requested format, size and uses | the backend asks the driver where the query is available | leaves an unsupported texture to the software path. If there is no format to draw on, tries the next card where possible |
@@ -124,7 +124,7 @@ header can therefore be called from another included later. Follow the
   **A texture that comes in the middle of a frame** is filled in a second command
   buffer that runs before the frame's. If a draw already recorded reads the old
   pixels, the backend ends the pass and fills the texture after that draw.
-- Two draws can become one command when their vertices (or their
+- Outside visibility tests, two draws can become one command when their vertices (or their
   numbers in `shared` and `chip`) are consecutive in the buffer and their pass, state,
   texture views, samplers and uniforms match
   (`port_vk_held_takes`).
@@ -147,7 +147,7 @@ header can therefore be called from another included later. Follow the
 - **Fence waits** let the window answer events while the card draws.
   See [how long the backend waits and what happens at the limit](lost_card.md).
 - Corners, uniforms and texels on their way to an image use buffers that
-  wrap back to the start. On a card each command buffer gets its own part,
+  wrap back to the start. On a card each pair of command buffers gets its own part by default,
   with 4,096 uniform slots and 32 MB for texels. The corners take 32 MB on
   Linux and Windows, 8 MB on Android and 256 MB on a Mac. In [the lighter
   way](shaders.md#the-lighter-way) a quarter as much again holds the numbers.
@@ -161,8 +161,8 @@ header can therefore be called from another included later. Follow the
   stop at `maxStorageBufferRange`, which can be as little as 128 MiB on a Mac.
 - When a part fills, the backend submits its commands and switches to the
   other part once its previous commands finish. It uses the size of the previous
-  frame's corners to divide a large frame into roughly equal pieces. A processor
-  driver uses one part for both command buffers and waits for all outstanding
+  frame's corners to divide a large frame into roughly equal pieces. By default a processor
+  driver uses one part for both pairs of command buffers and waits for all outstanding
   commands before reusing it. A chip draw too large for the space left
   numbers only the vertices it uses in each piece. A vertex on both sides
   of the break is written once on each side.
@@ -180,12 +180,12 @@ the card's filter.
   A lock, an unlock, a wait on a resource, a callback or the device's own writes
   advance it. So does a busy test of the device or of memory whose size is unknown.
   Normally one comparison per texture per epoch is enough. A busy test of a known
-  range marks every texture whose bytes or palette overlap it for another comparison.
+  range marks every texture whose bytes or palette overlap its pages for another comparison.
   A present leaves the counter alone.
 - **Images of bytes, of fours, or of four floats.** [The texels of an
   image](#the-texels-of-an-image) has which texture becomes what.
 - **Color targets are read from their own images**, without a copy, where the
-  texture is the target's whole surface, even when some color channels are
+  texture reads the whole surface as one level of ARGB or XRGB bytes, even when some channels are
   [read as signed bytes](picture_rules.md). A draw that
   reads the target it draws into reads a copy made on the card.
 - **A picture with levels of its own.** The light that water throws on a wall is a
@@ -194,8 +194,9 @@ the card's filter.
   of its own, and the texture is made of them on the card, again when one has changed.
   Keeping the copies on the card saves a wait for each texture level and
   avoids comparing all the textures again after each copy.
-- **How many.** 1,024 images and 768 MB; past that the one unread for longest goes.
-  On the processor, above 384 MB a texture can go if its last read was no later than the next-to-last present
+- **How many.** By default, 1,024 images and an estimated 768 MB. To make room, the backend drops
+  the least recently read image this draw does not use.
+  On the processor, above 384 MB by default a texture can go if its last read was no later than the next-to-last present
   with draws. It must also be no later than the first present of the tenth previous second with a present.
 - An image larger or with more layers than the card takes is left to the
   software path.
@@ -207,7 +208,7 @@ the card's filter.
 | Kind | Bytes a texel | Used for |
 | --- | --- | --- |
 | bytes | 4 | the default on a graphics card and in [the lighter way](shaders.md#the-lighter-way) |
-| fours | 16 | the default where the processor draws. Each texel holds a square of four texels starting at its own position and wrapping at the edges |
+| fours | 16 | the default where the processor draws in the exact way with fixed state. Each texel holds a square of four texels starting at its own position and wrapping at the edges |
 | four floats | 16 | raw shadow depths and formats without byte divisors, such as two-byte pairs. The exact way also uses floats for volumes, signed channels and formats that failed the check below. The lighter way can round these to bytes |
 
 **How the exact way keeps the software path's values.** For formats with byte
@@ -229,7 +230,7 @@ the draw, so a shape is the same whatever the bitmap's format is. A level has
 fewer shapes to make ahead, and a particle whose bitmap has another format than
 its material's draws with a shape that is there.
 
-**Where the processor draws, fours are the default.** There the texel reads are
+**Where the processor draws in the exact way, fours are the default.** There the texel reads are
 three quarters of the drawing threads' time in a level, and a fetch costs as
 much for four bytes as for four floats. For four neighbors the shader fetches once from fours
 with quick addressing on both axes, otherwise four times. `llvmpipe` reads a byte texel for eight
@@ -259,7 +260,7 @@ the real memory only when the game or the software path is about to touch it.
   cannot use one image as both. So the stencils move to an image of their own with a byte a
   pixel, and back when a stencil test, a clear of some of them or the memory needs them
   (`stencil_bytes.h`). The depth buffer read as colors takes them from where they are. Other
-  colors, a draw that writes depths too or tests another depth buffer over that memory, and
+  colors, unsupported blends, draws that test stencils, write depths or test another depth buffer over that memory, and
   every such draw while the card has no memory for that image are the software path's.
 - A clear of some channels alone is drawn, since a card's clear writes all. On a
   swizzled target the software path does it.
@@ -275,12 +276,12 @@ the real memory only when the game or the software path is about to touch it.
 
 The processor writes the corners once and the card reads them many times.
 The backend first tries the card's own memory if the processor can write
-there coherently. Otherwise it uses the PC's memory.
+there coherently. Otherwise it tries any coherent memory the processor can write.
 `HALO2_PORT_VULKAN_CARD_WRITES=0` skips the first try.
 
 To reduce calls to the driver, a card gets texture memory in blocks of 32 MB
 by default. A texture larger than a quarter of a block has an allocation of its own,
-and so has every texture of a processor driver.
+and by default so has every texture of a processor driver.
 `HALO2_PORT_VULKAN_TEXTURE_BLOCKS` sets the block size in MB from 1 to 64.
 Zero turns blocks off.
 

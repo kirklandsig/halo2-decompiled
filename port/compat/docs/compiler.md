@@ -4,8 +4,8 @@ The Windows and Linux PC builds use **clang with Microsoft's C++ layout** for th
 The targets are `i686-pc-windows-msvc` for Windows and `i686-pc-windows-msvc-elf` for Linux.
 The latter keeps the same layout in ELF objects. For other processors see [ARM](arm.md).
 
-`port/probe.py` supplies the compiler command used by `port/link.py`. Optimized game files also
-go through [the float rounding step](float_rounding.md). The table explains the main flags.
+`port/probe.py` supplies the compiler command used by `port/link.py`. Optimized PC game files with Microsoft's layout
+normally go through [the float rounding step](float_rounding.md). The table explains the main flags.
 
 | Flag | Why |
 | --- | --- |
@@ -83,7 +83,7 @@ layout, clang needs a source change for some narrow parameters.
 | Rule | GCC 13 | clang 18, the host's layout |
 | --- | --- | --- |
 | Microsoft's `__asm` on one line or in braces | cannot read it | reads it |
-| fastcall as the default | has no option; `compat/msvc.h` leaves the word out, so that all functions are alike | has it |
+| fastcall as the default | has no option; `compat/msvc.h` leaves out `__fastcall` and keeps explicit `__cdecl` and `__stdcall` | has it |
 | a pointer to a member function takes 4 bytes | 8 bytes, so classes that hold one grow and their size checks fail | the same |
 | a class with virtual functions has its first member at the class's own alignment (`c_physlib_body_motion_state`: at 16) | at offset 4, immediately after the pointer to the virtual function table. Most files that fail a check of a size or an offset read that class | the same |
 | `goto` past a variable with a first value | an error no option turns off. `compat/msvc.h` writes each `goto label;` as `goto *&&label;`, which is not checked and compiles to the same jump | taken |

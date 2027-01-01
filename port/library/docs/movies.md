@@ -12,26 +12,26 @@ Nothing of FFmpeg is compiled in, and of its libraries only libavcodec and libav
 When the decoder is not installed, or a film's file is missing or is no film, opening it returns a null handle.
 [Standard error](#lines-on-standard-error) says why. The game then gives its memory back and says that no film plays: the film after the
 start is passed over, the menu that was left alone starts its idle time again, and the script that asked for a film goes
-on. Nothing else changes. The game's side: [playback setup and update](../../../src/rendering/movie_player.cpp), [the film after
+on. Without the opening film the player sees the loading screen and then a dark picture. The game's side: [playback setup and update](../../../src/rendering/movie_player.cpp), [the film after
 the start](../../../src/main/main_requests.cpp), [the idle menu](../../../src/menus_and_screens/user_interface_attract_mode.cpp),
 [loading](../../../src/maps/loading.cpp), [menu dispatch](../../../src/menus_and_screens/window_manager.cpp), [the script's
 call](../../../src/scripts/hs_game_evaluators.cpp).
 
-The first column gives the address of the library call in the console's program. The second gives the address
+The addresses shown in the first column are those of the library calls in the console's program. The second gives the address
 of the game's caller.
 
 | Call | Game caller | Native behavior |
 | --- | --- | --- |
 | Install memory callbacks | Lifecycle initialization at 0x155ea0 | Keep the allocation and release pointers for every film opened afterwards. Return 0. The caller ignores the return value and marks playback initialized. |
-| Select movie audio (0x3e0450) | Playback setup at 0x156090, when its sound device is present | Keep the supplied opener and device. A film opened afterwards plays its sound on that device if both were given. Return void. |
+| Select movie audio (0x3e0450) | Playback setup at 0x156090, when its sound device is present | Keep the supplied opener and device. A film opened afterwards can use that device if both were given and sound is on. Return void. |
 | Open movie audio (0x3e3c90) | Address passed by setup at 0x156090 | Never called. That its address is given says that the game wants sound. In an app and on the Mac it is the address of a function in front of this one, so the player does not compare it. Called, it returns null. |
-| Open movie (0x3e0af0) | Setup at 0x156090 passes a name and either 0 or 0x08002000 | Open the file, check its header and its list of pictures, load the decoder, take the film's memory from the game and make its sound stream, paused. Return the film's record, or null on failure. The flag value changes nothing. |
-| Select track outputs (0x3e2630) | Setup at 0x156090 passes track zero, a bin array and a count of two or four | Give the sound stream those outputs, eight at most, each at full level. Return 1, or 0 for another track, a handle that is no open film, or a film without sound. The arrays belong to the caller. |
-| Set track gains (0x3e2680) | The same setup passes the selected bins and a parallel gain array | Set each named output to the [film volume](#the-sound) the game gives it. Return 1 or 0 as above and leave the input arrays alone. |
-| Frame wait (0x3e2330) | Update at 0x155f80 negates the result when polling and loops while it is nonzero when waiting | The first wait starts the clock and sound. Return 1 while waiting for a picture or the last sound, sleeping 1 ms if more than 2 ms remain or only sound is pending. Return 0 when ready, finished, waiting for disk or given an invalid handle. |
-| First frame step (0x3e2870) | Frame preparation at 0x1568d0 | Decode the picture whose number the record holds. A film behind its clock goes on to the picture that is due, decoding each on the way, 30 further at most and never past the last but one. Return 1 when pictures were passed over, else 0. The caller ignores the result. |
-| Second frame step (0x3e2e50) | The next call in frame preparation at 0x1568d0 | Move the record's number past the picture the first step ended on. After the last picture the number is 1 again. Return void. |
-| Copy the frame (0x3e2830) | Frame preparation at 0x1568d0 passes locked pixels, pitch, height, offsets and flags | Copy the last decoded picture as 32-bit pixels. Return 1 for a decoded picture even if fully clipped. Return 0 for a black fill, invalid handle, null destination or other format. |
+| Open movie (0x3e0af0) | Setup at 0x156090 passes a name and either 0 or 0x08002000 | Check the file header, load the library, allocate the record and check the picture list. Open the picture decoder, try to make a sound stream and allocate the buffers. Pause the stream before starting its thread. Return the film's record, or null on failure. The flag value changes nothing. |
+| Select track outputs (0x3e2630) | Setup at 0x156090 passes track zero, a bin array and a count of two or four | Give the sound stream those outputs, eight at most, each at full level. Return 1, or 0 for another track, an invalid handle, a missing input array or no stream. The arrays belong to the caller. |
+| Set track gains (0x3e2680) | The same setup passes the selected bins and a parallel gain array | Set each named output already in use to the [film volume](#the-sound) the game gives it. Return 1 or 0 as above and leave the input arrays alone. |
+| Frame wait (0x3e2330) | Update at 0x155f80 negates the result when polling and loops while it is nonzero when waiting | The first wait normally starts the clock and sound. Return 1 while waiting for a picture or the last sound, sleeping 1 ms if more than 2 ms remain or only sound is pending. Return 0 when ready, finished, waiting for disk or given an invalid handle. |
+| First frame step (0x3e2870) | Frame preparation at 0x1568d0 | Decode the picture whose number the record holds. A film behind its clock goes on to the picture that is due, decoding each on the way, 30 further at most and never past the last but one. Return 1 on a successful decode that passed over pictures, else 0. The caller ignores the result. |
+| Second frame step (0x3e2e50) | The next call in frame preparation at 0x1568d0 | Advance past the decoded picture. Hold the number while waiting for it on disk and set it to the last picture on error. After the last picture the number is 1 again. Return void. |
+| Copy the frame (0x3e2830) | Frame preparation at 0x1568d0 passes locked pixels, pitch, height, offsets and flags | Copy the last decoded picture as 32-bit pixels. Return 1 for a decoded picture even if fully clipped. Return 0 for no picture, an invalid handle, a null destination or another format. |
 | Close (0x3e2ff0) | Playback cleanup at 0x156560, its release callback at 0x1566c0, and lifecycle cleanup at 0x155f10 | Stop the sound at once, release the stream, the decoders and the file, and give the film's memory back through the release callback. Null and a handle that is no open film are left alone: lifecycle cleanup passes whatever its handle holds. Return void. Each caller clears its own handle. |
 
 [movie_player.cpp](../../../src/rendering/movie_player.cpp) calls all but the first and the sound opener.
@@ -45,7 +45,7 @@ The handle that open returns is the address of the film's record. Its first seve
 the picture count, the next picture to decode (starting at 1), the last picture decoded, `rate` and `divisor`.
 The game reads all but the fifth. The film plays `rate` pictures in `divisor` seconds.
 
-The game decides to close on the next poll when it sees the last picture's number. If the film's disk goes away
+Unless `k_movie_flag_keep_open` is set, the game schedules a close on the next poll when it sees the last picture's number. If the film's disk goes away
 just then, the last picture is missing.
 
 After the last picture the second frame step puts the number back to 1.
@@ -54,7 +54,7 @@ and starts its sound track over. Closing the film directly, as on a skip, stops 
 
 ## The clock
 
-Picture N is due `(N - 1) * divisor / rate` seconds into the film. The first wait starts the clock and the sound.
+Picture N is due `(N - 1) * divisor / rate` seconds into the film. The first wait starts the clock and the sound. Without a wait, decoding the second picture starts both.
 After the last picture the wait runs to `frames * divisor / rate`. At 30 pictures a second, picture 90
 appears at about 2.967 seconds and its sound plays until the film ends at 3 seconds.
 The player counts the sound frames the device has finished. Between packets the host's clock fills in the time,
@@ -83,7 +83,7 @@ rate and channel count, and hands them to one stream that the game's sound devic
 at most. The stream starts paused and plays to the front pair at full level when the clock starts, unless the game
 selects other outputs or levels. The game can change either during playback.
 
-On a skip, close pauses the stream before waiting for the sound thread. The thread checks for a stop before
+On a skip, close pauses a running stream with sound still to come before waiting for the sound thread. The thread checks for a stop before
 reading each packet length and again before reading the packet itself. Once the thread has finished, close
 discards the queue and releases the stream. Only the last open film to close turns off film input.
 
@@ -102,8 +102,8 @@ writes no other: blue, green, red and a fourth byte of 255. A row of the film go
 address given (a negative pitch counts upwards), with the film's corner at the column and row asked for, and nothing is
 written outside the surface's rows or past a row's end. Films older than the newest revision of the format keep
 brightness between 16 and 235, which is widened to the whole range; the newest revision already uses all of it. The
-color's two parts are stored at half size and each value is used for four pixels. Before a film's first picture the
-copy writes black, and a film that ended early keeps its last picture.
+color's two parts are stored at half size and each value is used for four pixels. With no picture the first copy writes black.
+Further copies leave the destination alone until a picture is ready.
 
 ## The memory
 
@@ -132,7 +132,7 @@ game's working copies is away too, as on a stick that holds everything. Picture 
 The game keeps drawing the same picture, so the window answers and [the usual skip buttons](#the-buttons) still work.
 Once the disk is back the player reopens the file by name and uses the original list of pictures to resume.
 It does not check that the file is the same. If only the film's disk is away, or the next frame cannot be read
-or decoded, the film ends early. A film that opens while both drives are away waits before its first picture.
+or decoded, the film ends early. If both drives are away at open, the open itself waits.
 
 The sound's thread reads about a second and a half ahead, so it is often the first to find the disk gone. It then
 leaves the search to the game's thread, which stops both (`film_look_for_disk`).
@@ -143,16 +143,16 @@ The player looks once per run.
 
 | System | Files | Where |
 | --- | --- | --- |
-| Android | `libavcodec.so` and `libavutil.so` | by name in the app's library namespace |
+| Android | `libavcodec.so` | by name in the app's library namespace, with `libavutil.so` as a dependency |
 | Linux | `libavcodec.so.N` and `libavutil.so.M` | the program's own folder, by full path; then the system loader's own search for the first name |
 | Windows | `avcodec-N.dll` and `avutil-M.dll` | the program's own folder, by full path; then the Windows system folder, by full path |
 | Mac | the Linux names, turned into the Mac's (`port/macos/host/compat.c`) | the application's own, or Homebrew's |
 
 N and M are tried as the pairs 63 and 61, 62 and 60, 61 and 59, 60 and 58, 59 and 57, 58 and 56, the newest first.
 The Linux names end with one more pair, `libavcodec.so.58.134` and `libavutil.so.56.70`, for openSUSE Leap 15.6. By
-full path the second file is loaded first, so the first finds it loaded and searches for nothing. A pair counts only if
+full path the second file is loaded first so the first can find it already loaded. A pair counts only if
 it has every call the player uses and the three decoders the films need (the picture's and both of the sound's); a
-system's reduced library without them is passed over and the line on standard error names the package to install. Only
+reduced library without them is passed over. If none works, the player says so on standard error. Only
 the fields at the start of the library's records are declared, in the player's own words, as `port/sound` does for the
 music's decoder.
 
@@ -208,7 +208,7 @@ The last line in the table comes once per early close, up to 20 times per run.
 | --- | --- |
 | `the game's films are skipped:` and what to install or put back | the decoder's files are not found, or have no decoder for the films |
 | the film's name and `the file is not there`, `cannot be opened`, `is not a film of a kind the port plays`, `is damaged` or `is cut off before its first picture` | the open fails on the file |
-| `with no film to show, each start has the game's loading screen for some seconds` and the rest | once, where the start's film is not there or the decoder is missing: the game copies its menu's map at each start, and the film would hide that |
+| `with no film to show, each start has the game's loading screen for some seconds` and the rest | once, if a missing file or decoder is reported before any film opens: the game copies its menu's map at each start, and the film would hide that |
 | `the game has no memory for it`, `the decoder does not take it`, `too many films are open` | the open fails later (four films can be open at once; the game opens one) |
 | `the decoder does not take its sound`, `the sound device does not take its sound`, `its sound has no thread to come from`, each with `the film is silent` | the film plays without sound, by the host's clock |
 | `the sound device takes none of its sound: the film goes on by the clock` | no pending packet finished for more than a second of [counted waits](#the-clock) |
@@ -216,7 +216,7 @@ The last line in the table comes once per early close, up to 20 times per run.
 | `the file is cut off: the film ends early`, `the file is damaged: the film ends early` | the file ends before its last picture, or a picture could not be decoded |
 | `the file can no longer be read: the film ends early` | its disk is away and is not waited for, or fails |
 | `the game has no sound device for it: the film is silent` | the film has a sound track, and the game gave no device or opener, or the program was linked without the device's stream calls |
-| the film's name and `the game closed it at picture N of M, S s after it opened it; buttons down:` and which, each with how far | the game ended the film before its last picture: at a button, or to go on to something else |
+| the film's name and `the game closed it at picture N of M, S s after it opened it; buttons down:` and which, each with how far | the game closed the film before the counter wrapped, without a file error. N is the next picture to decode |
 
 ## Lines in the app's report
 
@@ -293,8 +293,8 @@ the game with Android's C library. Follow [Checks without a phone](../../android
 to build the libraries and run the tests in order. In both tests the game opens the film, `film_test_decoder.c`
 stands in for the decoder and both tones must reach the wave file.
 
-The film tests keep their own time (`movie_clock_test.c`). The linker puts four calls in the place of the host's, the
-look at the clock, the sleep, and the start and the end of a thread, and leaves the player's object as the port links
+The film tests keep their own time (`movie_clock_test.c`). The linker replaces the calls to read
+the clock, sleep, start and join a thread, and open and read disc files. It leaves the player's object as the port links
 it. One thread runs at a time. When it sleeps, the clock advances to the next wake time. Each read of
 `CLOCK_MONOTONIC` also advances the clock by 10 microseconds, so a loop that polls without sleeping can finish.
 The picture times are repeatable on an idle machine and on a busy one, and

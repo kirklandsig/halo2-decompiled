@@ -2,8 +2,8 @@
 
 The network observer adjusts how fast the game sends data to each remote machine.
 A channel has three limits. Its budget is in bits per second, its burst in bytes and its packet
-rate in packets per second. When reliable packets are still in flight, the
-[packet sender](../../src/network/network_observer_packet_pacing.cpp) counts their bytes
+rate in packets per second. With a budget and burst limit in force, the
+[packet sender](../../src/network/network_observer_packet_pacing.cpp) counts reliable bytes still in flight
 against the burst before deciding whether to shorten or delay the next packet.
 
 The observer measures send and delivery rates in bits per second over a measurement cycle.
@@ -22,9 +22,9 @@ is established and has that stream. Multiply the combined time in milliseconds b
 channel's share in bits per second and divide by 8000 to get bytes. The configured minimum
 still applies.
 
-Once the observer starts measuring a connection, the channel uses its own limits. With
-bandwidth control enabled, that happens in the same update, right after the budgets are shared
-out. The observer can cut the limits or try higher ones in a trial called a probe.
+Once measurement starts, budgeted packets use the channel's own limits. Host keepalives skip them.
+With bandwidth control enabled, measurement can start on an established connection even
+between budget updates. The observer can cut the limits or try higher ones in a trial called a probe.
 By default it judges trials and starts new ones every two seconds. These probe rounds
 and the measurement cycles run on separate clocks.
 

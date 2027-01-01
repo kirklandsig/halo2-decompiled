@@ -45,7 +45,7 @@ Leave the `WATCH_` variables unset. From the repository's root run
 | `shapes_test.c`, `code_test.c` | the two files kept from run to run, the shapes and the driver's finished code: whole, damaged, cut off, another card's |
 | `slow_test.c` | the log's lines about slow frames |
 | `blank_test.c` | the wait for a vertical blank ends at the requested count and the thread sleeps meanwhile |
-| `vulkan_test.c`, [vulkan_order_test.h](vulkan_order_test.h) | the backend's tables, device setup and draw settings, plus a search for unsafe reuse of memory while the card finishes earlier draws |
+| `vulkan_test.c`, [vulkan_order_test.h](vulkan_order_test.h), `cache_order_test.h` | the backend's tables, device setup and draw settings, plus a search for unsafe reuse of memory while the card finishes earlier draws and one for errors saving and reusing files |
 | `vulkan_test.py` | builds the rest of the device and runs `boundaries_test.c`, `stream_test.c`, `decode_test.c` and `vulkan_test.c` on 64-bit Linux. Also checks the report of a difference in the stencil byte |
 | `watch_limits_test.c` | checks the stand-in's limits and reports with driver calls supplied by the test |
 | `threads_test.c` | which workers the drawing queue wakes, when it wakes the device and how many blanks reach the game while the window shows a picture |
@@ -81,7 +81,7 @@ It can also answer a call itself, delay it or make it fail.
 The stand-in simulates a driver that frees its data at exit. At the first request for a graphics
 pipeline it registers a function that marks the data as gone. That function runs before any exit
 function registered earlier. The stand-in reports calls after that point and a device still open
-when the program ends.
+when the program ends, except for a device that hangs.
 
 `WATCH_LOG` names the report file. Each `REPORT` line gives a fault and its count. The stand-in
 keeps the first 256 different messages. The `TOTAL` line counts different messages, so
@@ -118,8 +118,8 @@ inside a pass and the four rules at the end are the port's own.
 Four more rules are the port's own:
 
 - Mark each floating-point addition, subtraction, multiplication, division, vector scale and dot
-  product as a separate step. `WATCH_JOINS` leaves this check out for the lighter way, whose shaders
-  let the driver join them.
+  product as a separate step. `WATCH_JOINS` skips this check for all shaders. The lighter way
+  lets the driver join these steps.
 - Avoid signed remainders. Drivers can disagree on negative operands.
 - Avoid `FMin`, `FMax` and `FClamp`. Drivers can disagree when an operand is NaN.
 - Fill every texture slot in a set bound for drawing. Some drivers inspect them all.
@@ -135,14 +135,14 @@ Unset it to turn it off. Setting it to `0` still turns it on.
 | --- | --- |
 | `WATCH_LOG` | the report's file |
 | **A slow, failing or lost card** | |
-| `WATCH_LAZY=1` | hold submissions until a wait, a full queue or more than 40 fence status checks across all fences |
-| `WATCH_LOCK=1` | the driver has one lock, held while it draws, as the software driver's: a view made meanwhile is reported |
+| `WATCH_LAZY=1` | hold submissions until a wait, another submission to a full queue or more than 40 fence status checks across all fences while work is held |
+| `WATCH_LOCK=1` | report an image view requested with work still out, as if the driver held one lock while drawing |
 | `WATCH_SLOW=call:ms` | delay the named call by that many milliseconds. The calls are `vkCreateInstance`, `vkAllocateMemory`, `vkCreateGraphicsPipelines`, `vkWaitForFences` and, with `WATCH_CODE`, requests for bytes from `vkGetPipelineCacheData` |
-| `WATCH_CODE=ms` | a graphics pipeline takes that long unless its code is in the cache object given; bytes that are not this device's, and bytes asked for on the thread that draws, are reported; a line `CODE` counts the pipelines compiled and those found |
+| `WATCH_CODE=ms` | delay each graphics pipeline by that much unless its code is in the cache object given. Report damaged or foreign code. Even without `WATCH_CODE`, report requests for bytes on the drawing thread after submission. With `WATCH_CODE` a line `CODE` counts the pipelines compiled and those found |
 | `WATCH_FAIL=call:first:count:result[,...]` | starting at call number `first`, counting from 1, return `result` for `count` calls. The last two fields default to 1 and -2. For example, `vkCreateImage:1:1:-4` loses the device at the first image |
-| `WATCH_LOST=n[,n...]` | the first device is lost at its n-th submission, the next one opened at its own n-th, and so on |
+| `WATCH_LOST=n[,n...]` | lose each device at its n-th nonempty submit call, in the order the program asks for queues |
 | `WATCH_GONE=k` | after each loss the driver fails to start k times |
-| `WATCH_HANG=n[,n...]`, `WATCH_HANG_MS=n` | as `WATCH_LOST`, but the device says nothing: what it is given never ends, and a wait with no limit, or one of more than a minute, is reported; the waits for a fence answer again after so many milliseconds. A wait before the hang lasts until the host's driver is done, however busy the PC |
+| `WATCH_HANG=n[,n...]`, `WATCH_HANG_MS=n` | as `WATCH_LOST`, but the device says nothing: what it is given never ends, and a wait with no limit, or one of more than a minute, is reported; after that many milliseconds fence waits succeed but the work stays unfinished. A wait before the hang lasts until the host's driver is done, however busy the PC |
 | **Which cards there are** | |
 | `WATCH_CARDS=a,b` | devices of these kinds, one after another: `other`, `integrated`, `discrete`, `virtual`, `software`; `renamed` is the discrete one under another name, `second` another card of the same maker |
 | `WATCH_CARDS_LOST=a,b`, `WATCH_CARDS_BACK=ms:a,b` | those there once one was lost, and those there so long after |
@@ -150,19 +150,19 @@ Unset it to turn it off. Setting it to `0` still turns it on.
 | `WATCH_BROKEN=name` | a card of `WATCH_CARDS` that cannot be opened |
 | **What a card has** | |
 | `WATCH_CARD=name` | a made-up card, as publicly listed of their drivers: `green`, `red`, `blue` answer as the three big makers' usual ones, `power`, `adreno`, `mali` as three phones' (`vulkan_watch_card.c`). `mali-small` answers as the app's report of a phone showed, not as a public list does: a chip with a single core whose new driver offers what a strong one's does. `mali-old` is a tester's phone, on which indexed draws lost their ends, so each indexed draw is reported. `corners_test.py` uses `WATCH_SMALL_CORNERS=1` to force a draw across parts with only 8 KiB per storage descriptor. A feature asked of one that has it not fails as a driver's does. The host's own device draws behind it |
-| `WATCH_LEAST=1` | a card with no more than the specification's tables promise: least limits, no feature but the one they promise, no extension |
+| `WATCH_LEAST=1` | reduce selected limits to the minimum, keep only the first feature and hide ordered reads. Report any extension requested |
 | `WATCH_NODRAW=1` | the host's driver open without its card: it makes shaders and pipelines (a line `DRIVER` counts the pipelines), nothing is drawn, every fence is over at once |
-| `WATCH_FLOAT=1`, `WATCH_NOORDER=1` | no 24-bit depth; no ordered read of the target |
+| `WATCH_FLOAT=1`, `WATCH_NOORDER=1` | hide 24-bit depth with stencil and hide ordered reads of the target, respectively |
 | `WATCH_LAYERS=n` | the most layers of an image |
-| `WATCH_HALF=1`, `WATCH_HALF=texels` | its shaders' results that are marked for half precision are rounded to 16-bit floats, or of those the texture reads alone; a line `HALF` counts them |
+| `WATCH_HALF=1`, `WATCH_HALF=texels` | round eligible marked floats and vectors to half precision (`half_result`), or the texture samples alone. A line `HALF` counts them |
 | `WATCH_JOINS=1` | its driver may join a shader's sums and products, as the lighter way's shaders let it: not reported |
-| `WATCH_LANES=n` | how many pixels its shaders work on at once (the size of a subgroup) |
+| `WATCH_LANES=n` | the subgroup size reported to the program |
 | `WATCH_FAMILIES=a[,b]` | its queue families: `draws` (no compute), `both`, `computes`, `copies` |
 | **Its memory** | |
-| `WATCH_KINDS=1` | three kinds, as a card has: its own, the processor's uncached, the processor's cached; a read of the second is reported |
-| `WATCH_SEEN=n`, `WATCH_IMAGES_ANY=1` | with it: a fourth kind, the card's own that the processor writes too, of n MB; images may lie in the processor's |
+| `WATCH_KINDS=1` | three kinds, as a card has: its own, the processor's uncached, the processor's cached; mapping a copy destination in the second is reported |
+| `WATCH_SEEN=n`, `WATCH_IMAGES_ANY=1` | with it: a fourth kind, the card's own that the processor writes too, of n MB; images may also use the processor's uncached memory |
 | `WATCH_STALE=1` | one more kind, before every other the processor sees: not coherent, so what is not flushed or made visible by hand is reported |
-| `WATCH_MB=n`, `WATCH_HOLLOW=1` | room for n MB and no more, of the card's own where it has several kinds; with the second, what is past it is given all the same and has no addresses, as the software driver does |
-| `WATCH_FILL=1` | new memory holds a pattern |
+| `WATCH_MB=n`, `WATCH_HOLLOW=1` | limit all allocations to n MB in total, or only device-local memory with no other flags for simulated types. With `WATCH_HOLLOW`, try the driver past the limit and return all bits set on mapping |
+| `WATCH_FILL=1` | fill whole words of new memory with a pattern where it maps and is not hollow |
 | **For a checker of shaders** | |
 | `WATCH_SHADERS=folder` | each shader given to the device is a file there, named by its number |

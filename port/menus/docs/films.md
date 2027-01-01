@@ -40,18 +40,18 @@ Replace `TAG` with the [build name](../../docs/building.md#what-each-command-mak
 
 It reads the game's memory from outside: whether a film is shown, whether the menu's map runs, its
 title screen, whether its music was asked for, and the menu's own time, by which the game keeps the
-picture black and fades it in. It keeps the game off the network, and neither listens to the sound
-nor looks at the picture. `--press 8` tries to end the film at 8 s. A press released before the
-copy finishes does nothing. With `HALO2_PORT_KEEP_COPIES=1` a later start can use the kept copy. The menu's map
-then runs behind the film, so the black and the fade can be over before the film is. The title and
-its music still wait for the film's end.
+picture black and fades it in. It keeps the game off the network unless a `PORT_ONLINE_` variable is set.
+It neither listens to the sound nor looks at the picture. `--press 8` tries to end the film at 8 s. A
+press released before the copy finishes does nothing. With `HALO2_PORT_KEEP_COPIES=1` a later start can use
+the kept copy. The menu's map then runs behind the film, so the black and the fade can be over before the
+film is. The title and its music still wait for the film's end.
 
 If the Windows program finds a place in memory taken and starts itself again
 (port/runtime/places_windows.c), the reading goes on in the second process and says so.
 
 The exit status is 0 when every start had that order. It is 1 for a wrong order or a missing
-film with no known cause. It is 2 when the check could not run or the game reported a problem
-with the decoder or the film. Read the message to see which.
+film with no known cause. Otherwise it is 2 if a start could not be checked, for instance when no
+film played and the game said why. Read the message to see which.
 
 ## The film over an idle menu
 

@@ -21,8 +21,8 @@ Within a stage, a subsystem can have a pool or heap of its own that hands out sm
    campaigns, where the host decides and the other machines predict. For other campaigns it chooses among four stages by whether
    play is solo or cooperative and whether the online service is connected.
    Maps with the same stage keep the same allocations. When the stage changes, [`game_memory_switch_stage`](../maps/main_map_resources.cpp)
-   calls the release functions of eight subsystems in [`g_game_memory_stage_callback_table`](game_memory_stage_callbacks.cpp),
-   replaces their heap and calls their setup functions. For example, [`user_interface_memory_pool_create`](ui_heap_setup.cpp)
+   calls the release functions in [`g_game_memory_stage_callback_table`](game_memory_stage_callbacks.cpp) and frees the old heap if there is one.
+   It starts a new heap and calls the eight setup functions. For example, [`user_interface_memory_pool_create`](ui_heap_setup.cpp)
    gives the interface 1 MiB in the shared stage, 384 KiB in the online campaign stages and 96 KiB in the offline campaign stages.
 4. **For one map.** [`main_map_enter_loading_state`](../maps/main_map_resources.cpp) starts one more physical memory stage
    for the map's tags and caches. A cache keeps recently used data, such as textures, in memory to save reads from disk.

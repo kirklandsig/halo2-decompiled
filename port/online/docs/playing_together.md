@@ -42,7 +42,7 @@ Choose "System Link" on the main menu. Press A (Enter) at sign-in. The list shou
 - The others should see the host's game in the list within seconds. Choose it
   to enter the same lobby. If several games are listed, choose the same one.
 - Before the host starts, friends sharing a PC press START on their own
-  gamepads in the lobby. Each can take an unused saved profile or "Default".
+  gamepads in the lobby. Each can take an unused saved profile or "Default" if listed.
   Several can take "Default". Make any new profiles before entering the lobby.
 - The host chooses the map and kind of game under "Game Setup", returns to
   the first tab of the lobby and presses A to start the countdown.
@@ -91,14 +91,16 @@ The setting counts ports from 0 to 3. Use 0 for [the game's first port](../../ru
     PORT_ONLINE_HEADSET_MICROPHONE = host
     PORT_ONLINE_HEADSET_EARPIECE = host
 
-You can leave out the first line for port 0. If you set only the microphone
-or only the earpiece, `log.txt` says which is missing. With none of the three
-set, you hear others on the speakers and cannot talk.
+You can leave out the first line for port 0. If you set only the microphone or only
+the earpiece, `log.txt` says which is missing unless `PORT_ONLINE_HEADSET_TALK=on`.
+With none of the three set, you normally hear others on the speakers and cannot
+talk.
 
 Try talking in the lobby. With both sound settings on, you should hear each
 other. In play, nearby voices normally come from the speakers, from where
 the players stand. In a team game hold the white button (F or the gamepad's
-left shoulder) to speak to the whole team. While you speak, other voices
-get quieter in your earpiece. The speakers stay at their usual level.
+left shoulder) to speak to the whole team for up to ten seconds at a time. While
+you speak, other voices get quieter in your earpiece. The speakers stay at their
+usual level.
 The anonymous voice mask in your profile makes your voice softer and
 breathier and changes its resonances. Your pitch stays the same.

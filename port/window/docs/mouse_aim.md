@@ -9,7 +9,7 @@ To turn the view directly, set `HALO2_PORT_WINDOW_MOUSE_AIM=1` in
 the game. Moving the mouse the same distance slowly or quickly should turn the
 view by the same angle.
 
-Each unit of mouse motion turns the view 0.05 degrees times `HALO2_PORT_WINDOW_MOUSE`,
+Each unit of motion the window accepts adds 0.05 degrees times `HALO2_PORT_WINDOW_MOUSE` to the turn,
 whatever the frame rate. Windows reports relative motion in raw counts. At sensitivity 1,
 a full turn takes 7,200 units before zoom or stun slows it down.
 

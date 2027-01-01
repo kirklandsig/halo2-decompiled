@@ -17,7 +17,7 @@ showed no difference in play. Neither crashed or hung.
 | fifth | whole, in two saved games | whole, in the same sitting | the walk in the open from 70 to 0, and the last fight |
 | sixth | whole, in five saved games | whole, in the same sitting; by itself with each C library | for `run.py` over edges: under the roof, the two shafts of the lowest floor, the platforms a vehicle lands on; for the driver the ramp hall at volume 58, and the landing |
 | seventh | its start to the core's top | whole, by itself with each C library, with `ucrtbase` in one sitting | the lift of volume 17, which has no rail; the hall under the ledge; the gaps at the core's top; for the driver the last fight |
-| eighth | | whole | the terrace of volumes 48 to 53, where one group comes after another and the game makes no checkpoint |
+| eighth | | whole | the terrace of volumes 48 to 53, where one group comes after another and enemies can hold up a checkpoint |
 | ninth | | whole | volume 82, the first ship, the last hall |
 | tenth | | whole | volume 35's checkpoint, volumes 39 and 40, the hall before volume 51 |
 | eleventh | | whole | the curved floor from volume 66 to 72 for a unit that fights there, volume 42 for one that leaves its cover, the ride over the gap |
@@ -26,16 +26,16 @@ showed no difference in play. Neither crashed or hung.
 | fourteenth | | whole | the bridge to its first room, the ring behind its first door |
 | last | to the ledge over the shore | whole; then its last scenes, the film and the title by themselves | the room at volume 53, the ledge behind it, the hall with seven guards, the last fight |
 
-**With help,** where it is said below, means that nothing could harm the first player's unit and that its enemies fell at
-once. Such a run shows what the program does there, and not that the driver can win. A saved game keeps the mark of a
-unit that nothing harms, so a run from such a save is one with help too. The account of each run says whether the unit
-could be hurt.
+**With help,** where it is said below, means that the first player's unit was marked invulnerable and that its enemies
+fell at once. A fall can still kill a marked unit. Such a run shows what the program does there, and not that the driver
+can win. A saved game keeps the unit's mark, so a run from such a save is one with help too. The account from
+`driven.py` estimates how many ticks of play the unit bore the mark.
 
 **More than one player on one screen,** by the driver, nobody helped. Two have won the third, fourth and fifth level in
 one sitting, and the sixth and seventh in another. Three and four have gone into the third. The others only follow the
-first one, on foot or in a vehicle, and never fire. A player who falls comes back beside another one while no enemy
-threatens any of them. If the first player is down for ten seconds, the follower walks back along its trail, over 80
-points of it at most. If the enemies can still see it there, both fall or the sitting ends there.
+first one, on foot or in a vehicle, and never fire. A player who falls can come back beside a teammate after a delay.
+A threat to any player can hold up the return. After ten seconds without the first player's unit, a follower on foot
+tries to retrace up to 80 points of the first player's trail. An enemy close by can block the return even out of sight.
 
 **Games of a few people.** Both split screen and network play were tried. In one sitting a game ended by
 its score, one by its time limit and one from the pause screen. In the network runs, of two programs and of three, all
@@ -48,10 +48,10 @@ in 46 to 54 minutes and with no crash or hang.
 
 **Memory.** In runs of two and a half hours the number of open files and threads stayed steady. With
 `--graphics software` the program held 390 to 490 MB across the levels. With `--graphics vulkan` on a
-software Vulkan driver, the port [gives back unused pipelines](../../graphics/docs/shapes.md).
+software Vulkan driver, the port [gives back unused pipelines](../../graphics/docs/shapes.md) by default.
 
-**Drawn both ways.** With `--graphics vulkan --env HALO2_PORT_GRAPHICS_CHECK=1` the port compares each
-frame drawn by Vulkan with the same frame drawn by the software renderer. All 1,370 frames compared
+**Drawn both ways.** With `--graphics vulkan --env HALO2_PORT_GRAPHICS_CHECK=1` the port compares the Vulkan
+images it can read back at presentation with the software renderer's images. All 1,370 frames compared
 from the third level to the last matched, as did all 114 frames with two players on one screen.
 
 **On normal** the driver plays the first two levels without a life lost. In the third it lost ten on the way to volume 35,
@@ -74,29 +74,31 @@ runs had no audible output.
    road. The two empty vehicles on the shore before 90 are fixed guns. The unit crossed once without
    losing a life when it stopped at both rest points in the way file. Without them it lost up to five lives.
 2. **The fifth level's crossing from 70 to 0**, at the game's full pace. A unit that begins it with less than a third of
-   its shield is mostly lost, so the harness goes back for the shield first where it can.
+   its shield is mostly lost. Below 45 percent the harness tries once to retreat before the run.
 3. **The fifth level's last fight.** Two crews one after the other with no checkpoint between them. Won, not safely.
 4. **The sixth level's edges.** The unit does not see an edge. It has been lost more than once into the pit under the
-   roof, down the lowest floor's shaft at (150.7 -7.9), and off the platforms. An `edges` line lets it back away or
-   step aside only where it knows of floor along its track or a marked way. A `hole` line helps it steer around a
+   roof, down the lowest floor's shaft at (150.7 -7.9), and off the platforms. With an `edges` line it checks its track
+   and the marked ways for footing before backing away or dodging a vehicle. A `hole` line helps it steer around a
    known hole. The gallery between 71 and 74 is the level's hardest fight: enemies
-   fire along it from both ends, and the shield does not fill there. The driver goes down by another way, the long ramp
-   and the lift. There it fell once, off the lane at the ramp's foot, where it stood beside a weapon while its friends
-   came by. Its worst place is the landing, which some twenty enemies hold: it gets out of its vehicle among them and
-   runs for the door, which it reaches about every second time. A unit that comes down with no shield left does not.
-5. **The harness's own search** cannot find the stairs from the third level's platform.
+   fire along it from both ends, and the shield does not fill there. Before it reaches the gallery the driver takes
+   the long ramp and the lift. There it fell once, off the lane at the ramp's foot, where it stood beside a weapon
+   while its friends came by. Its worst place is the landing, which some twenty enemies hold: it gets out of its vehicle
+   among them and runs for the door, which it reaches about every second time. A unit that comes down with no shield
+   left does not.
+5. **The harness's own search** did not find the stairs from the third level's platform.
    `ways/level-way.txt` supplies the route up.
 6. **The sixth level's route to volume 16** crosses from the roof into another structure. The file checker picks
    one structure for the whole route, so it misses the change. The drops and moving objects need a run too.
 7. **The top of the seventh level's core, for `run.py`.** Three things hang there and have to be cut down. The floor is
    an arena with gaps, carried by moving objects and no part of the level's mesh. The unit falls through the gaps, in
    fights and on planned ways too, and enemies come without end; `run.py` has not cut one. The driver has a map of that
-   floor and ways over it, and passes. Only the driver has followed the rest of the route in the way file,
-   including the descent, the flight and the lower halls.
-8. **The last level's ledge over the shore, for `run.py`.** It holds the ledge and goes no further. What is waited for
-   there is a great vehicle that comes past; a scene of the game's own then puts the player on it. Later it stops until
-   three crews in its way are beaten, which takes a boarding, and a grenade planted from on top. The driver does all
-   that and what comes after it.
+   floor and ways over it, and passes. Only the driver has gone on, by its own routes down, through the air
+   and along the lower halls.
+8. **The last level's ledge over the shore, for `run.py`.** It has held the ledge and gone no further.
+   Its way file puts off the flight to volume 64 until global 33 is set or 2,400 seconds have passed. The driver
+   waits for a great vehicle to come past. A scene of the game's own then puts the player on it. Later it stops
+   until three crews in its way are beaten, which takes a boarding, and a grenade planted from on top. The driver
+   does all that and what comes after it.
 9. **The last level's hall of guards, for the driver.** Seven guards behind a shut door, and rounds for half of them.
    The unit wins there by blows and by what the beaten ones drop, about one life in eight; once it did so with its
    first.
@@ -104,19 +106,20 @@ runs had no audible output.
     blades on the way to the last hall, and the hall itself: one unit won the fight there with its first life in it,
     another needed some twenty lives for the last stretch.
 11. **The eleventh level's volume 42**, under guns far out of reach. Units that left the cover beside it too early, or went
-    after an enemy from there, lost life after life. The game makes its checkpoint there only while no shot is in the air;
-    a unit that held out until then, 600 to 2,100 ticks (20 to 70 seconds), lost none. Later, on **the ride over the
-    gap**, enemies climb aboard and shove the unit off the side, especially when the unit is out of ammunition. So the
-    unit first fetches a weapon from the car's deck, and then stands at the car's rear end, where they climb up.
+    after an enemy from there, lost life after life. The script asks for the checkpoint after volume 45.
+    Any projectile can hold it up. A unit that held out until then, 600 to 2,100 ticks (20 to 70 seconds), lost none.
+    Later, on **the ride over the gap**, enemies climb aboard and shove the unit off the side, especially when the unit
+    is out of ammunition. Short of rounds, the unit looks for a weapon near the car's middle line. Pushed to the side,
+    it steps back toward that line.
 12. **The twelfth level's last hall**, a bridge five wide with nothing beside it but pairs of pillars. Volume 74 brings
     in up to eleven enemies. Volume 75 brings two armored ones, who lose next to nothing to shots and blows, and up to
-    four others, fewer if more than four enemies are still alive. All six appear close together, twelve away from the
+    four others, fewer if more than four enemies are still alive. They appear close together, twelve away from the
     unit. Of 68 lives that met them as they came, 26 got past volume 75, four past volume 18 and two through the gate.
     What helps is grenades, which lie there by the half dozen, a step back to the pillars, and a checkpoint at volume 75.
-    The game makes that one only if no shot is in the air and nobody strikes or dies anywhere in the level just then.
+    An ordinary checkpoint takes three safe checks in a row. A projectile, a grenade throw, a blow or a death animation can hold it up.
     Two units with all three won the hall and the level, one with each C library, in their first and second life there.
     The fight behind the gate is between two groups and the player, and need not be won. The level goes on once one
-    group is gone, or after ten minutes, which a unit can wait out on the bridge, where nobody sees it. Two bridges
+    group is gone, or after ten minutes, which a unit can wait out on the bridge, out of sight of those inside. Two bridges
     before the hall are narrow and have no rail.
 13. **The thirteenth level's slope past volume 33.** New enemies come down it until the unit is at its top. It ran up
     the whole of it once, with rounds in hand, and lost no life; units that fought there, or came with nothing left to
@@ -127,17 +130,17 @@ runs had no audible output.
     of them in falls. The driver's steps leave floor behind the unit where they can, and lead it in from an edge: of
     14 lives that came there so eleven crossed the ring, three were shot and none fell. One unit with each C library
     has won the whole level in one sitting. After crossing the ring, units lose lives in the room at the end of the
-    bridge and in the hall at volume 29, where a group closes in. Once the unit leaves the second carrier, the game
-    saves a checkpoint only when no shot is in the air. Without it, dying in that room means crossing the ring again.
+    bridge and in the hall at volume 29, where a group closes in. Once the unit leaves the second carrier, any
+    projectile can hold up the checkpoint. Without it, dying in that room means crossing the ring again.
     Under the bridge to the level's first room is a floor that no known way leads up from. A unit can live through that
     fall, and the game makes checkpoints down there too. Five quick reverts can bring back an older checkpoint.
 
 ## Never tried
 
 - A real Windows PC. Everything here is Wine's.
-- A window, sound that is heard, or a real gamepad: the runs have none, by the harness's own rule.
+- A window, sound that is heard, or a real gamepad. The harness leaves these off by default.
 - A Vulkan driver of a real card. On the software Vulkan driver a signal can end a run in one of the
-  host driver's threads, where Wine cannot report it. Passing the driver's own setting for no drawing
-  threads with `--env` puts such a fault on the game's thread, where the crash report catches it;
+  host driver's threads without a crash report from Wine. Passing the driver's own setting for no drawing
+  threads with `--env` can bring the fault onto a game thread, where the program can report it.
   `--graphics software` avoids those driver threads altogether.
 - More than three programs over a network, and programs on two computers.

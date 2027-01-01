@@ -3,7 +3,7 @@
 Pools of records, strings, files, messages packed bit by bit, compression: this folder holds the plain tools under the game's rules.
 Almost nothing here knows about weapons or players.
 The word to know is pool: most things that come and go, such as objects, actors and threads of scripts, are records in a pool of fixed size.
-`NONE`, which is -1, means a missing index everywhere in the source.
+`NONE`, which is -1, often means a missing index.
 
 The subfolder [math](math/README.md) holds vectors, rotations, shapes, colors, curves and random numbers.
 
@@ -12,12 +12,13 @@ The subfolder [math](math/README.md) holds vectors, rotations, shapes, colors, c
 1. **Records in pools.** [`data_new`](record_pool.cpp) makes a pool with room for a fixed number of records.
    [`record_pool_allocate`](record_pool.cpp) returns an index or `NONE` when full. [Effects and particles](../effects/README.md#how-it-works) handle failure differently.
    The low 16 bits name the slot, the high 16 a salt that changes with each allocation.
-   [`record_pool_lookup`](record_pool.cpp) checks the salt to reject an index left over from an earlier use.
+   [`record_pool_lookup`](record_pool.cpp) rejects an index if the salt no longer matches.
+   Salts can repeat after a wrap or a pool reset.
 2. **Names as numbers.** Markers, animations, menu labels and other names are numbers, called string identifiers.
    [string_handles.h](../../include/base/string_handles.h) lists those that the code uses. The highest byte is the length of the string.
 3. **Work in the background.** [`async_queue_start`](async.cpp) starts one worker thread at startup. A function such as
    [`async_read_queue_task`](async_file_tasks.cpp) puts a file operation in the queue with a priority and the address of a flag.
-   [`async_work_loop`](async.cpp) always takes the first task, gives it a turn and sets the flag when the task is complete. Long
+   [`async_work_loop`](async.cpp) takes the first task, gives it a turn and sets the flag, if supplied, on completion. Some
    operations go in steps, so an urgent one can pass between two of them.
 4. **Bit streams.** A network message gives each field a width in bits.
    [`bitstream_write_number`](bitstream_reading_and_writing.cpp) writes a number in a given count of bits. If a part of a message does

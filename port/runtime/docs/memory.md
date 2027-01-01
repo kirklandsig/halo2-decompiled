@@ -18,15 +18,16 @@ The runtime also [looks for low addresses](#memory-the-game-asks-for-without-an-
 | the graphics memory's second view | 0xf3145000 to 0xf4000000 | 0xf3140000 to 0xf4000000 |
 
 Before `main` the runtime reserves these address ranges without allocating memory for their contents.
-If a library already occupies a range, **the program starts again by itself**, up to 20 times.
+If a library occupies a range, **the standalone program retries** up to 20 times. An app stops instead.
 
-- **Linux** (`places_linux.c`). The same process runs the program again. It first tries to turn off address
-  randomization. If the system refuses or the range is still taken, it tries other layouts. The retries are silent.
+- **Linux** (`places_linux.c`). The same process runs the program again. On the first retry it tries to turn off
+  address randomization if enabled. If already off, it tries to turn it on unless it just lowered the stack limit.
+  If the system refuses or the range is still taken, it tries other layouts. The retries are silent.
 - **Windows** (`places_windows.c`). The first process starts a suspended copy of the program, reserves the ranges
   in that copy and lets it run. It waits for the copy and returns its exit status. The two processes act as one
   when the player presses Ctrl+C or closes the text window. The log names what occupied the range.
 
-**When no start helps** the program continues because a test may never use the missing range.
+**When no start helps** the standalone program continues because a test may never use the missing range.
 The runtime reports a conflict in the graphics ranges when it tries to map them. If either view is still missing
 or the game's own range is unavailable, the first `XPhysicalAlloc` ends the program with status 2.
 The runtime also reports when 32-bit Windows cannot supply the addresses. `check-pc.exe` tests the ranges
@@ -34,11 +35,12 @@ over ten starts.
 
 ## Memory the game asks for without an address
 
-`VirtualAlloc` with no address gives memory below 0x80000000 while there is room. The game counts on it: the allocator
+`VirtualAlloc` with no address favors memory below 0x80000000. The game counts on it: the allocator
 of its caches (`src/memory/physical_memory.cpp`) compares addresses as signed numbers, and with a higher one it loads no
-animation ahead. Windows gives low addresses by itself. On Linux `port_pages_low` starts at 0x80000000 and
-searches down to 0x10000000. Each allocation continues below the last one. If the search runs out of room it
-tries again from the top. On x86, if both searches fail, the kernel chooses the address.
+animation ahead. Windows gives low addresses by itself. In a standalone Linux build `port_pages_low` starts at
+0x80000000 and searches down to 0x10000000, skipping 1 MB at a conflict. Each search starts below the
+last block. If the search runs out of room it tries again from the top. On x86, if both searches fail,
+the kernel chooses the address. ARM64 searches higher addresses.
 
 ## One block at two addresses (the graphics memory)
 

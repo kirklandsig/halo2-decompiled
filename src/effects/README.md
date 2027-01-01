@@ -9,22 +9,26 @@ The settings of each effect come from a tag, a record in the map file.
 ## How it works
 
 1. **Start.** [`effect_new_from_parameters`](effect_instances.cpp) checks the source's range unless the caller forces
-   creation. It starts the first event at the effect's markers. For a footstep, an item that lands or a particle that hits something,
+   creation. It sets the first event's delay twice, before and after setting up the markers.
+   For a footstep, an item that lands or a particle that hits something,
    [`material_effects_play`](material_impact_response.cpp) chooses the effects and sounds by the material of the surface.
 
 2. **Events.** In each game tick [`game_loop_tick_update`](../main/game_loop.cpp) calls
    [`effects_advance_tick`](effect_instances.cpp). An event waits for its delay, then lasts for its duration. When the
    delay ends, `effect_create_event_parts` makes its sounds, lights, decals, objects and damage at the markers.
-   `effect_hide_or_end_unseen` hides an effect that has no cluster, or whose cluster no player can see outside cutscenes
-   and sky attachments. A hidden effect creates no parts and emits no particles.
-   It ends unless its caller renews it each update or named values on its object control it.
+   `effect_hide_or_end_unseen` hides an effect with no cluster. Outside cutscenes and sky attachments, the cluster
+   must be visible locally for ordinary effects and in the shared view for deterministic ones.
+   A hidden effect creates no parts and emits no particles.
+   When it first hides the effect, the game calls `effect_finish` unless the caller renews the effect or named values
+   on its object control it.
 
 3. **Particles.** During the event, `effect_emit_event_particles` feeds the event's particle systems.
    A system has locations, a location has emitters and an emitter has particles.
    [`particle_emitter_update_emission`](particle_emitter_update.cpp) adds the emission rate times the elapsed time
-   to a running count. It tries to create each whole particle and carries the fraction into the next update.
+   to a running count. Some emitters add to it only while empty. The emitter tries to create each whole particle
+   and carries the remainder forward. A count of 0.9999 is enough for one.
    Once a frame, [`particle_systems_advance_roots`](particle_simulation_and_rendering.cpp) moves the particles and removes
-   the dead ones. An effect stays until its last system is gone.
+   the dead ones. A finishing effect waits for its last system. Releasing an effect outright deletes its systems too.
    The [pools](particle_simulation_and_rendering.cpp) hold 128 systems, 256 locations, 256 emitters and 1,024 particles.
    [Spawning](particle_spawning.cpp) skips a particle if no slot is free. When all 256 effect slots are full,
    a forced deterministic effect can replace the first nondeterministic one in pool order ([`effects_delete_one_cosmetic`](effect_instances.cpp)).
@@ -36,7 +40,7 @@ The settings of each effect come from a tag, a record in the map file.
    particles of effects. [`contrails_queue_all_ribbons`](contrail_rendering.cpp) queues contrails with the transparent
    geometry. Decals have layers that the renderer draws between its passes.
 
-6. **The player's view.** [`camera_effects_on_damage`](camera_effects.cpp) starts a flash, a kick or a shake after a hit.
+6. **The player's view.** [`camera_effects_on_damage`](camera_effects.cpp) can start a flash, a kick and a shake after a hit.
    `camera_effects_update` counts them down each tick.
 
 ## Where to start
@@ -140,7 +144,7 @@ The notes cover [contact impacts](../../docs/notes/impacts.md), [decals](../../d
 | File | What it holds |
 | --- | --- |
 | [object_widgets.cpp](object_widgets.cpp) [.h](../../include/effects/object_widgets.h) | Links antennas, cloth and liquids to objects and calls each type's update |
-| [flexible_chain.cpp](flexible_chain.cpp) [.h](../../include/effects/flexible_chain.h) | Swings antennas for four frames. After that they stand still, and nothing draws them |
+| [flexible_chain.cpp](flexible_chain.cpp) [.h](../../include/effects/flexible_chain.h) | Swings antennas with at least two segments for the first four updates. The draw callback is empty |
 | [flexible_surface.cpp](flexible_surface.cpp) [.h](../../include/effects/flexible_surface.h) | Pins cloth to markers, applies gravity and wind and draws both sides |
 | [cloth_pool.cpp](cloth_pool.cpp) [.h](../../include/effects/cloth_pool.h) | Keeps up to eight cloths attached to objects and looks up their materials |
 | [liquids.cpp](liquids.cpp) [.h](../../include/effects/liquids.h) | Attaches liquid arcs to objects, redirects them toward projectiles and updates their fading |

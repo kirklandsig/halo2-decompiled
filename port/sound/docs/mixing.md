@@ -33,9 +33,9 @@ per stream. After a batch, `Discontinuity` tells the device that the stream can 
 after the last packet. Another packet can follow. The last round of a loop ends when the
 game stops supplying chunks.
 
-The mixer writes the result when a packet ends. The next `DirectSoundDoWork` delivers
-the callbacks in order. Even a cached ADPCM chunk too short for a single sample takes
-its turn in the queue. Its callback lets the game unlock the chunk and move on.
+The mixer writes the result when a packet ends. `DirectSoundDoWork` delivers pending callbacks
+in order, including those for packets that finish during the call. Even a cached ADPCM chunk too
+short for a single sample takes its turn in the queue. Its callback lets the game unlock the chunk and move on.
 Refusing the packet would make the game try the same chunk again on each update.
 
 [`sound_stream_flush`](../../../src/sound/sound_stream_flush.cpp) resumes a held stream
@@ -47,7 +47,8 @@ releases the remaining chunks.
 For a menu pause, [the game](../../../src/sound/sound_playback.cpp) leaves classes marked
 `plays_through_pause` running. It pauses the two looping impulse buffers at their cursors.
 For other voices it resets the stream and keeps the chunks for the restart. ADPCM resumes
-at the byte offset the game calculates. The [music decoder](music.md) ignores that offset.
+at the requested offset or backs up to leave [72 bytes if possible](output.md#what-the-game-may-rely-on).
+The [music decoder](music.md) ignores that offset.
 
 ## What the port knows and what it chose
 
@@ -122,7 +123,8 @@ what the hardware did:
   ([public description of the steps](https://www.cs.columbia.edu/~hgs/audio/dvi/IMA_ADPCM.pdf#page=31),
   section 6.2).
 - A pitch counts from the mixer's 48,000 frames a second and not from the sound's
-  own rate. The playback rate is `48000 * 2^(pitch / 4096)` frames a second.
+  own rate. The mixer limits pitch to −32,767 through 8,191 before calculating the
+  rate, `48000 * 2^(pitch / 4096)` frames a second.
   [The game](../../../src/sound/sound_driver_channel_properties.cpp) starts from
   -501 for a sound recorded at 44,100 frames a second, -4597 for 22,050 and
   -2396 for 32,000. A sound the game gives no pitch plays at its own rate.
@@ -137,9 +139,9 @@ what the hardware did:
   rows it takes a straight line in each weight. The last four weights
   at a position are the first four in reverse order at the same distance
   from the other end. Keeping only those first four as floats takes 15 KiB
-  including both ends. The mixer multiplies four samples at once and uses
-  the same weights for both sides of a stereo sound. For mono it converts
-  each input sample once and reuses it in the neighboring curves.
+  plus 16 bytes including both ends. The mixer multiplies four samples at once and uses
+  the same weights for both sides of a stereo sound. For mono input that fits in
+  one chunk it converts each sample once and reuses it in the neighboring curves.
   It wraps the neighbors around a loop, reads ahead into queued packets and saves
   the last three samples before returning a packet. Outside the recording
   the neighbors are silent. The curve keeps more high tones and reduces
@@ -165,10 +167,10 @@ and converts the sums to 16 bits at the end.
 
 | Bin | On two speakers |
 | --- | --- |
-| 0 or 6, 1 or 7: front left, front right | that side, 1; for a sound that has a rear bin too, see [Placed sounds](#placed-sounds) |
+| 0 or 6, 1 or 7: front left, front right | that side, 1; for a mono sound with a rear bin too, see [Placed sounds](#placed-sounds) |
 | 2: center | 0.7071 to each side |
 | 3: low frequency | 1/2 to each side |
-| 4 or 8, 5 or 9: rear left, rear right | that side, 0.7071; for a sound that has a front bin too, see [Placed sounds](#placed-sounds) |
+| 4 or 8, 5 or 9: rear left, rear right | that side, 0.7071; for a mono sound with a front bin too, see [Placed sounds](#placed-sounds) |
 | 10: the rooms' send | nothing by itself |
 | 13: speech by radio | the input routes the speech to the speakers after [distortion](#speech-by-radio) |
 | 14: the curves the game plays into itself | 1/2 to each side |
@@ -185,9 +187,9 @@ Otherwise the sound goes to the front pair.
 be heard as a click, or as a rattle while something moves, so each path to a
 speaker changes level in a straight line. The glide normally lasts as long as the
 interval since the voice's last move. At a steady pace it ends as the next move
-begins. After more than three game frames at rest, or more than half a second, the
-glide takes one game frame. The limits are 256 output frames at least and half a
-second at most. A sound that starts, or starts again, has its own level from its
+begins. After more than three commit intervals at rest, or more than half a second, the
+glide takes the time between the last two commits. The limits are 256 output
+frames at least and half a second at most. A sound that starts, or starts again, has its own level from its
 first frame, even if the previous sound is still dying away in the same input
 buffer (bin 31).
 
@@ -269,7 +271,7 @@ Subtracting two totals gives a group's sum. Where two groups meet, the
 mixer multiplies the shared total just once by the difference of their weights.
 
 The test plays noise through the mixer. For each measured row, the first
-three bands must be within 0.3 dB, and every band through 20 kHz less
+three bands must be less than 0.3 dB off, and every band through 20 kHz less
 than 3 dB off, even at the quieter ear. The mean absolute error of the
 row's ten bands must stay below 1 dB.
 Across all three-degree steps and bands together, the total power must
@@ -285,8 +287,8 @@ their full levels.
 
 **On six speakers** both pairs use the ear filters for the same angle.
 The mixer mirrors a sound behind the listener to the front on its own side.
-A sound 120° to the right uses the filters for 60° to the right. The original angle
-determines the rear pair's share of the power. It rises in a straight line
+A sound 120° to the right uses the filters for 60° to the right. For bins 6 to 9, the
+original angle determines the rear pair's share of the power. It rises in a straight line
 from zero at 45° to all at 135°. The front pair takes the rest.
 
 Inside half a meter, the mixer replaces that rear share with
@@ -320,7 +322,8 @@ to ([their writers](../../../src/sound/sound_filter_coefficients.cpp),
 [public description](https://ccrma.stanford.edu/~jos/svf/)): `band += step * (x -
 low - damping * band)`, then `low += step * band`. The step is `2 * sin(pi * corner /
 rate)`, written as a logarithm of 4,096 steps an octave, and the damping is the
-resonance's inverse. At the game's highest corner, 8,000 Hz, the step is 1.
+resonance's inverse, limited to the range from `10^(−22.5 / 20)` to `2 − step`.
+At 8,000 Hz the step is 1 unless the oscillator shifts it down.
 With no resonance every sample then comes out as it went in. The default
 cutoff for placed voices is 8,000 Hz. The game can change it with the mix
 (`sound_driver_voices_and_fades.cpp`). A filter works after the resampling and before
@@ -337,6 +340,7 @@ Read the gain word as a signed 16-bit number and divide by 8,192 to get G.
 This sign follows from [how the driver writes a cut](../../../src/sound/sound_driver_channels.cpp)
 in `sound_filter_eq_gain_coefficient`. For a target amplitude g it writes
 `g − 1` for a boost and `−(1 + g)` for a cut, to the precision of the word.
+Boosts stop at 0x7fff. A cut smaller than one step gives zero.
 For example, half level gives 0xd000, or −12,288. Adding −1.5 times the
 tone leaves half the amplitude with the opposite sign.
 
@@ -361,7 +365,7 @@ starting level. Sample k, counting from zero, takes k/32 of the way
 from the previous target to this one. A pause holds the oscillators
 while the release continues. At `15R` the voice falls silent and the
 stream returns any packets still in the queue.
-A zero release ends at once. The game's 0.1 second setting gives R = 9 and
+With zero release the next mix returns the packets. The game's 0.1 second setting gives R = 9 and
 a 90 ms release. A reset gives R = 23 and 230 ms.
 For 0.2 seconds the driver truncates `0.2 × 93.75` to R = 18. After
 100 ms, sample 4,800 starts chip frame 150 at the previous target,
@@ -475,7 +479,7 @@ So the device limits which calls mix:
 - One that starts, stops or feeds a sound mixes everything that is due (`sound_lock_and_mix`).
 - Calls such as setting the pitch or asking for a buffer's status mix when at least
   32 frames are due or a flush is due (`sound_lock_and_mix_if_step_due`).
-- A call that sets the volume, filter or envelope takes the lock first
+- A call that sets the voice volume, filter or envelope takes the lock first
   (`sound_lock_without_mixing`). Only a change calls `sound_mix_if_step_due`.
   A deferred position waits for `CommitDeferredSettings`.
 - A stream's status mixes if a packet or a flush may have ended. With an
@@ -483,9 +487,9 @@ So the device limits which calls mix:
   (`may_have_ended` in `stream.c`).
 
 **One busy second.** In [the test with 48 voices](../busy_test.c), a 10 ms
-tick brings 480 frames, in blocks of 256 and 224. Of 388 device blocks, 111
-are shorter than 32 frames. They come from the work call stopping for packet
-callbacks and pitch steps, and from the last few frames before a commit.
+tick brings 480 frames, in blocks of 256 and 224. Blocks shorter than 32 frames
+come from the work call stopping for packet callbacks and pitch steps, and
+from the last few frames before a commit.
 Run `python3 port/sound/test.py --only "the same samples"` and look for
 `BLOCKS` in `build/port/sound/test.log` for the counts by caller.
 
@@ -495,10 +499,10 @@ pitch holds and the packet lasts. That saves setting up the fractional
 position again. A loop at the game's silent level needs only its cursor
 until it first sounds, provided it has no filter or wall loss to remember.
 
-The filter and envelope still take their original steps. The mixer checks
-each stage of each channel at the end of a block. It adds the absolute values
-stored in each stage and stops the filter when no sum exceeds a millionth
-of a 16-bit sample step (`filter.c`). Changing block ends can change the last
+The filter and envelope still take their original steps. After the last packet,
+the mixer checks for a filter tail after each step. It adds the absolute
+values stored in each stage of each channel and keeps the tail while any sum
+exceeds a millionth of a 16-bit sample step (`filter.c`). Changing block ends can change the last
 bit of a sample: in seven minutes from four levels, 18 samples of 43 million
 differed, each by one such step.
 

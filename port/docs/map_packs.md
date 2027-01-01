@@ -23,8 +23,8 @@ On Android follow [Add map packs](../android/docs/playing.md#add-map-packs). On 
    - With either kind of copy you can also use `t/content` in the folder of your saves.
 2. Put each pack into `content` as a folder of its own, with all its files, and not packed
    into one file. Rename no file in it. You can keep the console's folder names or choose
-   your own. Names beginning with a dot are skipped. A pack may lie up to four folders deep,
-   as in this example. If it came as a ZIP file, unpack it: the game opens none.
+   your own. Names beginning with a dot are skipped. A pack may lie up to four folders deep.
+   Below `content` the search skips folders inside a pack. If it came as a ZIP file, unpack it: the game opens none.
 
        maps/
        content/
@@ -86,7 +86,7 @@ The search downloads nothing and leaves the packs untouched.
   what to do. A packed file beside good packs has a line in the log and is no fault.
 - **With `patch_v3.lvl`**, which this version of the game does not know, the runtime first searches the first 64
   records' worth of bytes for records like `patch.lvl` with the right type, kind and
-  checksum. A record can begin at any byte. For each record with a matching map file the game gets a package.
+  checksum. A record can begin at any byte. The game gets one package per map number with a matching file.
   Its `patch.lvl` is that part of the file (`port_map_pack_start`). If one such map is found, `patch.lvl` is
   passed over.
 - **With `patch.lvl` alone**, or where `patch_v3.lvl` gives no map, the runtime reads only the first
@@ -104,7 +104,7 @@ The search downloads nothing and leaves the packs untouched.
   map file, can appear in the log alone.
 - **The game's list** has 50 places. The disc's maps take 12, leaving 38 for new map
   numbers. A package with a disc map's number replaces that entry only if the pack has the
-  map file. It needs no free place.
+  map file. It needs no free place. The PC check counts replacements against the 38 places.
 - **The flag that hides a map** in the list until a player has finished the campaign's last level is in the record, as
   for one of the disc's own maps. It does not say that a map was downloaded.
 - **The log** has a line for all packs. Then comes a line with the word `fault` for each pack with
@@ -130,7 +130,7 @@ The search downloads nothing and leaves the packs untouched.
 - **The Android app** copies a pack only if it finds both a list and a `.map` file (`GameFiles.java`). Its first page
   [reports copying problems](../android/docs/playing.md#add-map-packs). The game's log covers only the packs it receives.
 - **If neither search finds a `content` folder**, the runtime looks beside the program, in the folder
-  of the saves and in `maps`. If it finds a `content` folder there with a pack or an archive in it,
+  of the saves and in `maps`. If it finds a pack or archive in `content` there or up to four folders below it,
   a `fault` line names the right place. Otherwise it writes no line on map packs.
 - **A report** keeps the pack numbers and diagnostics. It drops the folder name from the
   end of each pack's line. The log itself gives neither the map's name nor the name of
@@ -142,8 +142,8 @@ The search downloads nothing and leaves the packs untouched.
 Players report a form of `patch_v3.lvl` with 8 bytes plus 185,344 bytes per map, four more per map
 than a `patch.lvl` record. The first and third numbers are 3. When the old list names a missing file,
 the game and the PC check use the length of this later list to tell if the folder has too few maps.
-No complete `patch.lvl` record was found in these files. The runtime uses the checks below to make a
-record for each map that lacks one. It tries the map's own file first.
+No complete `patch.lvl` record was found in these files. For a damaged or unrecognized list the runtime
+tries to make a record for each map that lacks one. It tries the map's own file first.
 
 1. **The map's own file** (`port_record_of_map`). A map's scenario leads to an entry with the map's number, its names and
    descriptions in nine languages, its place in the list, its flags, its limits of teams and its picture. A record has
@@ -161,8 +161,8 @@ record for each map that lacks one. It tries the map's own file first.
    The words, flags and team limits must pass the same checks as in a record.
 
 The game gets the record in the place of `patch.lvl`'s bytes (`port_map_pack_made`), with the type, kind and checksum
-that it wants. Nothing is written to the disk. A map that no match can begin on, or for which neither way
-holds, is left out, and the log says which check failed.
+that it wants. Nothing is written to the disk. If the map fails the file checks or neither way gives a record,
+the runtime leaves it out and logs why.
 
 Here the game can use both maps. The first gets its menu entry from `patch.lvl`
 and the second from the map file. A failed checksum in the first scan of
@@ -182,7 +182,7 @@ port runtime: map packs: pack 1, map file 2: no standard record lists this file.
   path starts at byte 185368 and the map number at byte 185624. The offset is
   their difference. The log replaces four printable characters with `letters`.
 - `space for` gives the number of standard records that could fit in the file.
-  Count the `valid record` lines to see how many the search actually found.
+  If no lines were left out, count the `valid record` lines for the number found.
 - For an unrecognized block large enough for a record, the log gives the first
   length whose checksum matches. If none matches, the port tries the data
   without the eight-byte header. For example, `Checksum matches without the header

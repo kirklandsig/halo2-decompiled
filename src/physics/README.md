@@ -22,19 +22,22 @@ divided. A *tick* is one step of the game's clock.
    ([physlib_component_constraints.cpp](physlib_component_constraints.cpp)). A biped on its feet normally has a single body
    that does not turn. A fallen one can be rebuilt from its model as a ragdoll.
 3. **Every tick moves them.** During the objects' own updates,
-   [`physlib_component_step_velocities`](physlib_components.cpp) limits speeds and applies gravity to awake, movable
-   bodies unless the component ignores gravity. The library's own gravity is zero. Then
+   [`physlib_component_step_velocities`](physlib_components.cpp) limits the speeds of dynamic bodies even with gravity off.
+   It applies gravity to awake dynamic bodies unless the component ignores gravity. The library's own gravity is zero. Then
    [`physlib_world_step`](physlib_world_step.cpp) lets the library take [one step](../physics_library/dynamics/README.md).
    For each body still awake or just gone to sleep, the game requests an update after physics for the object or its
-   outermost parent. [`object_update_after_physics`](../objects/object_memory_and_update.cpp) copies motion from the
-   bodies. [`physlib_component_update_node_matrices`](physlib_components.cpp) puts the model parts that follow the
+   outermost parent. The component must still be in the world and the object receiving the request must be active.
+   [`object_update_after_physics`](../objects/object_memory_and_update.cpp) copies motion from the bodies.
+   [`physlib_component_update_node_matrices`](physlib_components.cpp) puts the model parts that follow the
    bodies in place.
-4. **Collisions have effects.** All objects share one [listener](physlib_collision_listeners.cpp). It keeps each component's
+4. **Collisions have effects.** Object bodies share one [listener](physlib_collision_listeners.cpp) for waking and sleeping.
+   The game also registers it for contacts on dynamic bodies if the component tracks them. It keeps each component's
    list of contacts, links them to impacts, the records behind sounds and effects, and wakes objects.
    [`physlib_component_apply_collision_damage`](physlib_component_collision_damage.cpp) turns hard hits into damage.
-5. **Tests against the level.** [`collision_trace_line`](collision_queries.cpp) finds the nearest hit on a line segment.
+5. **Tests against the level.** [`collision_trace_line`](collision_queries.cpp) keeps the nearest hit among the candidates it tests along a line segment.
    With `k_collision_any_hit_flag` it can stop at any hit. It walks the section's BSP first and then tests fog, placed
-   meshes and objects in the clusters it crossed, as the flags request.
+   meshes and objects in the clusters of the recorded leaves, as the flags request.
+   If the trace visits more than 256 open leaves, it keeps only the first 255 and the last.
    [`collision_point_is_inside_solid`](collision_queries.cpp) tells whether a point lies in solid space. To find room
    for an upright capsule, the game [grows nearby surfaces and objects](collision_shape_construction.cpp) by the
    capsule's size. It then [tests the center of the capsule's lower end](collision_shape_tests.cpp).
@@ -159,7 +162,7 @@ divided. A *tick* is one step of the game's clock.
 | --- | --- |
 | [physlib_collision_dispatch.cpp](physlib_collision_dispatch.cpp) [.h](../../include/physics/physlib_collision_dispatch.h) | Registers collision routines for shape pairs and their alternative shape types |
 | [physlib_collision_listeners.cpp](physlib_collision_listeners.cpp) [.h](../../include/physics/physlib_collision_listeners.h) | Updates game objects as contacts change and bodies wake or sleep |
-| [physlib_component_listener.h](../../include/physics/physlib_component_listener.h) | The listener that all objects share for contacts, waking, sleeping and contact time searches |
+| [physlib_component_listener.h](../../include/physics/physlib_component_listener.h) | The shared listener for waking, sleeping, contact time searches and optional contact reports |
 | [physlib_contact_creation.cpp](physlib_contact_creation.cpp) [.h](../../include/physics/physlib_contact_creation.h) | Records contacts and links them to impacts for sounds and effects |
 | [physlib_contact_properties.cpp](physlib_contact_properties.cpp) [.h](../../include/physics/physlib_contact_properties.h) | Finds the friction and bounce of a surface, and the speed of a point on a body |
 | [physlib_material_pair.cpp](physlib_material_pair.cpp) [.h](../../include/physics/physlib_material_pair.h) | Combines two materials. A fast vehicle meets a biped without friction |

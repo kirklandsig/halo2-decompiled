@@ -13,31 +13,35 @@ number that names a part within its parent. *Welding* drops contacts that a neig
    replace these tests for particular pairs.
 
 2. **An agent for each part.** The agent for the whole describes a part as a small body of its own: the part's shape, its
-   key, its placement and a link to the parent. [`physlib_create_pair_agent`](../contacts/physlib_agent_queries.cpp) and the
-   same table then choose the agent for that part. So a simple test does the measuring in the end, and a list
-   inside a tree needs no code of its own. All these agents share the contact manager of the pair, which gives out
-   the contact IDs.
+   key, its placement and a link to the parent. The same table chooses the agent for that part.
+   Trees use [`physlib_create_pair_agent`](../contacts/physlib_agent_queries.cpp) for the lookup. So a simple test does
+   the measuring in the end, and a list inside a tree needs no code of its own. The agents that test parts share the
+   contact manager of the pair, which gives out the contact IDs.
 
 3. **Trees ask only nearby parts.** [`physlib_tree_agent_collect_contacts`](physlib_tree_agent_contacts_and_cast.cpp)
    first calls [`physlib_tree_agent_update_overlaps`](physlib_tree_agent.cpp). This function finds the other shape's
    bounding box in the tree's coordinates and adds a margin of 1.5 times the contact tolerance. The tree returns the
-   keys of parts that may overlap the box. The agent keeps child agents for keys still present, creates them for new
-   keys and releases them for missing keys. Rejected parts share an agent that does nothing. Lists and other
+   keys of parts that may overlap the box. The library can reuse the keys for small changes to the box, but the game
+   disables reuse each step. The agent keeps child agents for keys still present, creates them for new
+   keys and releases them for missing keys. Rejected parts share an agent that does nothing. For contacts, lists and other
    collections without a tree test every part the filter accepts.
 
 4. **One order for the work.** Most tests are written for one order of the two shapes. The files with `swapped`, `reverse`
-   or `reversed` in their names serve the other order. They exchange the bodies, run the same test and turn the points
-   and normals back.
+   or `reversed` in their names serve the other order. They exchange the bodies and run the same test.
+   For closest points and casts they adjust the positions and reverse the normals. For stored contacts they reverse
+   only the new normals.
 
 5. **Welding.** A body on a surface of many triangles also meets the edges and corners between them. For a tree inside a
    child wrapper, such as the level's shape, the welders drop an edge or corner contact that another contact hides.
-   [`physlib_convex_welder_update_contacts`](physlib_convex_contact_welding.cpp) compares contacts on convex parts.
+   [`physlib_convex_welder_update_contacts`](physlib_convex_contact_welding.cpp) compares contacts from
+   the general convex and swept pair agents.
    [`physlib_sphere_welder_update_contacts`](physlib_sphere_contact_welding.cpp) compares a sphere's contacts on
    triangles. Other shapes report their contacts directly.
 
 6. **Special pairs.** A set of up to eight spheres asks about each sphere, and has its own test against triangles.
-   A set of rays keeps one contact for each ray that hits a convex shape. Above a speed threshold,
-   [`process_contacts`](physlib_swept_pair_queries.cpp) extends a swept shape by one step of its body's motion.
+   A set of rays keeps one contact for each ray that hits a convex shape unless the manager rejects it.
+   Above a speed threshold, [`process_contacts`](physlib_swept_pair_queries.cpp) extends a swept shape by one step of
+   its body's motion.
    [`physlib_entity_can_sweep`](../../physics/physlib_collision_listeners.cpp) skips the sweep if a platform still
    on the game's carrier list carried the object this tick or last tick.
 
@@ -179,7 +183,7 @@ number that names a part within its parent. *Welding* drops contacts that a neig
 | [physlib_multisphere_agent_contacts.cpp](physlib_multisphere_agent_contacts.cpp) | Collects contacts between individual spheres and the other shape |
 | [physlib_multisphere_agent_distance.cpp](physlib_multisphere_agent_distance.cpp) | Finds closest points between each selected sphere and the other shape |
 | [physlib_multisphere_agent_overlap.cpp](physlib_multisphere_agent_overlap.cpp) | Tests individual spheres for overlap until the collector requests a stop |
-| [physlib_multisphere_agent_cast.cpp](physlib_multisphere_agent_cast.cpp) | Sweeps a set of spheres along a path, all with the agent of the first |
+| [physlib_multisphere_agent_cast.cpp](physlib_multisphere_agent_cast.cpp) | Sweeps one sphere per stored entry, all with the first entry's agent |
 | [physlib_multisphere_overlap.cpp](physlib_multisphere_overlap.cpp) | Tests each sphere for overlap without retaining an agent |
 | [physlib_multisphere_distance.cpp](physlib_multisphere_distance.cpp) | Reports closest points against another body and identifies each sphere separately |
 | [physlib_multisphere_cast.cpp](physlib_multisphere_cast.cpp) | Sweeps every sphere and reports starting contacts and path hits |

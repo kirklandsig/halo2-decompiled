@@ -14,12 +14,14 @@ on can the game open sockets. It closes them all when the game ends.
 ## Machines and datagrams
 
 **Start-up and the link.** The link is up when the port has an IPv4 address
-and the game's ports are free. The game calls `XNetStartup`, `WSAStartup` and
-`XOnlineStartup` in that order. When all three succeed it starts its network
-transport. The port keeps room for 8 session keys and 40 peers (other copies
-of the game), as the game asks. Clean-up drops them all.
+and the game's ports are free. After a bind failure the
+[first poll can still say the link is up](strangers_and_failures.md#a-port-the-copy-cannot-bind).
+The game calls `XNetStartup`, `WSAStartup` and `XOnlineStartup` in that order.
+When all three succeed it starts its network transport. The port keeps room
+for 8 session keys and 40 peers (other copies of the game), as the game asks.
+Clean-up drops them all.
 
-**The port base.** Each copy adds the same number to each UDP port it uses.
+**The port base.** Each copy adds its base to the game's nonzero UDP ports.
 The game uses 1000, 1001, 1005 and 1006. The port uses 1002 for probes,
 hellos and close notices and holds 1003 while it has the base it chose. By default it tries
 30000 (ports 31000 to 31006) first, then up to three other bases.
@@ -29,7 +31,9 @@ hellos and close notices and holds 1003 while it has the base it chose. By defau
 address, its port base and six bytes that the game takes as the machine's name.
 A PC with a virtual machine's network or a VPN has several cards, and another
 PC's virtual card can have the very same address. So the port makes the name
-from the cards' hardware addresses and the port base. With `PORT_ONLINE_ADDRESS`
+from the cards' hardware addresses and the port base. If the hardware addresses
+give no usable sum, it uses a random number in their place, or the process id
+and clock if that fails. With `PORT_ONLINE_ADDRESS`
 it uses the given address and the base instead.
 
 The machine's address also holds up to four other cards' addresses. The port
@@ -48,7 +52,7 @@ On a desktop the game's own thread asks for the first list and takes over
 if the worker cannot start. The first list with a card in it brings the
 cards' hardware addresses, which name the machine (`online_host_cards.c`).
 On Android only the worker asks for interfaces. Until it answers, the link
-stays down. The phone uses a random number for its name and keeps it for
+stays down. The phone uses the same substitute for hardware addresses throughout
 the game, even when it changes networks.
 
 **The ways to a machine.** For 3 seconds after a secure datagram arrives,
@@ -89,7 +93,7 @@ number for recognizing duplicates, the mark, the sender's machine address
 8-byte key identifier.
 [What the receiver drops](strangers_and_failures.md#what-a-stranger-on-the-network-can-send)
 includes a datagram with no header or nothing after it. A different header
-version brings a line on standard error naming the sender.
+version brings a line on standard error once for each of the first four distinct IPv4 senders.
 
 **Reading.** The game reads a socket until it is empty. A steady stream of
 datagrams could keep the game in that loop. After at least 8 ms and 64
@@ -100,7 +104,8 @@ the game next polls the link or 40 ms pass, whichever comes first.
 voice-and-data datagrams (sent as plain UDP) and TCP streams work, over IPv4 and
 IPv6. Streams carry no header. A call that has nothing to do yet says "try
 again", a missing route "host unreachable", and anything else the host's own
-error number.
+error number. A send to a known peer with no route counts as lost while this
+copy still has an address.
 
 The phone opens only unconnected IPv4 datagram sockets. For each packet
 it chooses a source on the destination's Wi-Fi or hotspot subnet and
@@ -122,10 +127,10 @@ the state for that peer.
 
 | Number | State | When |
 | --- | --- | --- |
-| 0 | Idle | Before the first request or send, and after this copy closes the channel |
+| 0 | Idle | Initially, and after this copy closes the channel |
 | 1 | Pending | Waiting for the other copy to answer |
 | 2 | Connected | A matching probe reply or a secure game datagram arrived |
-| 3 | Lost | A close arrived, the other copy [was started again](#a-program-that-is-back), the first answer took 10 seconds, or an open channel went quiet for 130 seconds |
+| 3 | Lost | A close took effect, the port detected a [new run](#a-program-that-is-back) on an open channel, no first answer came within 10 seconds, or an open channel went quiet for 130 seconds |
 
 The game waits for 2 before sending a join request. So the port sends a
 probe under the session key first. It asks for no data and uses target 255,
@@ -150,8 +155,9 @@ no field for a different timeout. The game also has [shorter limits of
 its own](system_link_game.md#the-games-own-limits).
 
 When the game forgets an address, it flushes its last messages and calls
-`XNetUnregisterInAddr`. The port sends a close notice (kind 6, one zero
-byte) to the peer's probe port. The receiver can read that socket before
+`XNetUnregisterInAddr`. For a pending or open channel the port sends a close
+notice (kind 6, one zero byte) to the peer's probe port. It can also send one
+on a route kept after key release. The receiver can read that socket before
 the game socket, even when both messages arrived in order.
 
 **Send order.** Each running copy counts secure messages, probes, replies
@@ -172,31 +178,31 @@ Both counts are forgotten after three seconds, so a copy that was started again
 is heard. A packet that takes longer than that can still open a closed channel
 or end a new one, as every such packet could before.
 
-[The two-machine test](../connection_test_search.h) tries over a million orders of
-calls, messages, closes, crashes, returns and late or lost packets, with and without the
-count and the mark of the run.
+[The two-machine test](../connection_test_search.h) prints how many orders of
+calls, messages, closes, crashes, returns and late or lost packets it tries,
+with and without the count and the mark of the run.
 
 ### A program that is back
 
-A program that crashes sends no close. The others would keep its channel, and
-its player, for 22 seconds. If the program is back before that, its join waits for
-a channel that they think is open, and fails after 8 seconds.
+A program that crashes sends no close. The others can keep its channel and
+its player for about 22 seconds. If the program is back before that, its join can wait for
+a channel that they think is open and fail after 8 seconds.
 
-So each run of the program has a mark, a random number. It is in the header of
-each search, answer to a search and hello, in the last four bytes of the sender's
-address, which no address uses. A copy that hears a machine with another mark
-than before knows that the machine's last run is over. It drops the open channel
-to that run at once (state 3). The game then lets the old player go, and the first
-join holds. Each copy says hello once as its network starts, so the old player is gone
-before the new run has reached the list of games. A machine with two cards is heard
-through both, and a word of the last run can come late, so only a mark that is new to
-all places of the machine counts. `port_note_run` in
-[online_machines.cpp](../online_machines.cpp) does this.
+So each run of the program has a mark, a random number or a clock reading if need
+be. It is in the header of each search, answer to a search and hello, in the last
+four bytes of the sender's address, which no address uses. A copy that hears a new
+mark from an accepted address takes it that the machine's last run is over. It
+drops the open channel to that run at once (state 3). The game can then let the old
+player go in time for the first join. Each copy tries to say hello as its network
+starts, so this can happen before the new run has reached the list of games. A
+machine with two cards is heard through both, and a word of the last run can come
+late, so only a mark that is new to all places of the machine counts.
+`port_note_run` in [online_machines.cpp](../online_machines.cpp) does this.
 
 The header of a session's datagram has no mark. An older copy compares every byte of
 a member's address, so it would take a marked member for a stranger. An older copy
 sends zeros in place of a mark and reads none. Where it is the host, or the one that
-crashed, the first join fails as before.
+crashed, the first join can fail as before.
 
 ## Probes, broadcasts and accounts
 
@@ -255,7 +261,7 @@ The game would retry a failed call every frame while signed in. Here no sign-in
 connects, so only the tests reach the probe. Other calls outside accounts answer as offline.
 
 **Accounts and sign-in.** Without [`PORT_ONLINE_ACCOUNTS`](../../docs/settings.md#network-settings)
-the list is empty. A sign-in attempt lasts a second,
+the list is empty. With a listed account the sign-in task runs for a second,
 then the game shows its network problems dialog. Nobody signs in. An account's id is made from its name,
 so it is the same in every run.
 
@@ -281,10 +287,10 @@ about 12 times a second.
 - *A flood.* The engine allows a burst of 512 frames per talker. It restores
   the allowance by one frame every 20 ms, up to 512. Filling in a missing
   frame costs as much as playing one and counts against the same limit.
-- *Talking.* The mark beside a name lasts until the last decoded frame has been
-  heard: a talk begins to play 120 ms after its first frame, and each frame lasts
-  20 ms. A frame still waiting, a discarded frame and a decoder's substitute for
-  a lost one all leave the mark alone.
+- *Talking.* The mark beside a name lasts an estimated 120 ms plus 20 ms per
+  frame, up to 800 ms ahead. It does not measure playback. A frame still waiting,
+  a discarded frame and a decoder's substitute for a lost one all leave the mark
+  alone.
 - *Voice mail* records into the game's buffer as a RIFF file of the port's own
   format, and plays it back. Another format does not play.
 - *The voice mask* of the player's profile changes what the microphone sends, in
@@ -310,7 +316,7 @@ file. Nothing listens to a microphone unless its setting names the host's sound.
 
 **When a word starts.** In a quiet room a single sample of either sign
 above 600 in magnitude starts speech. Right after such a block of 20 ms the
-next one has to pass 800, and after a softer one 600 is enough again. Thus a
+next one has to pass 800, and after a softer one the peak must exceed 600 again. Thus a
 soft voice between the two limits is sent whole. The headset sends up to
 40 ms before the word and ten blocks after the last one that was loud.
 
@@ -392,8 +398,8 @@ For work on `online_probes.cpp`. The addresses are those of the console's progra
   sets up a listener.
 - The port divides `port_qos_send_time` (800 ms) by the number of probes to get the minimum interval between them.
   A short break in the connection could lose all the probes if they went out together.
-- A lookup of no probes wants the data alone: without it an invitation fails and a search drops the session. It asks
-  every `port_qos_ask_time` until the machine has given the data, or said that it has none.
+- A lookup of no probes wants the data alone: without it an invitation fails and a search drops the session. It makes
+  up to eight attempts at least `port_qos_ask_time` apart, stopping on the first answer other than "later".
 - Only the first reply to each probe counts. The port checks the time when it reads the answer,
   even if the poll started before the two seconds ran out.
 - A target is complete once all scheduled attempts have been made and every probe sent has an answer.
@@ -408,7 +414,7 @@ For work on `online_probes.cpp`. The addresses are those of the console's progra
 
 | Table | Room | The game's use | One past it |
 | --- | --- | --- | --- |
-| Session keys | 8 | the game asks for 8 and uses one a session | registering a ninth fails |
+| Session keys | 8 | the game asks for 8 and uses one a session | registering a ninth distinct key id fails |
 | Copies heard lately, by where from | 32, and 4 from one address | 15 in a full session, 30 if each has two cards | the one silent for longest gives way |
 | Network cards | 32, and four others named to a peer | | left out |
 | Peers | 40, as the game asks | 15 machines in a full session | of the peers that only a datagram made or that the game has dropped, the one unused for longest gives way. If there is none, one that the game asked for gives way after a minute without use. If there is none of these either, the new one is refused and its datagram dropped |
@@ -421,7 +427,7 @@ For work on `online_probes.cpp`. The addresses are those of the console's progra
 | Probe listeners | 8 | one a key | the call fails |
 | Lookups at once | 32 | the game's own pool of 32 | the call fails |
 | Targets per lookup | 64 | the game trims its list to 64 | the call fails |
-| Probes to a target | 16 | 8 | 16 are sent |
+| Probes to a target | 16 | 8 | at most 16 are sent |
 | Data in an answer to a probe | 1,020 bytes | the session's description | the call fails |
 | Remote talkers | as many as requested, up to 30 | 15 for full chat, otherwise 0 | registering one more fails |
 
@@ -458,7 +464,7 @@ header is used; the system's calls are declared in `online_host_windows.c` or in
 the runtime's host layer, under names of the port's own.
 
 **The name rule.** Five of the game's socket calls and some of its runtime
-calls have the same names as functions in the system libraries. The port
+calls have the same C names as functions in the system libraries. The port
 defines these functions itself. A host object that imported one
 would bring the system's into the link beside the port's, and the link would
 stop. So the host side imports none: it loads the system's libraries at run time

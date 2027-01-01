@@ -53,9 +53,8 @@ up to 2.3 units a second.
   39 presets, every map on the disc, radio, headsets, vehicles, a Windows
   host and four homes joined by a VPN.
 - **What a player looks like.** Name, colors, emblem, the weapon in each hand,
-  camouflage and an overshield were the same on every copy, on all 12 maps. An
-  overshield shows two seconds late on the others, since the game's host tells of
-  it only when it is full.
+  camouflage and an overshield were the same on every copy, on all 12 maps. In these tests an
+  overshield showed about two seconds late on the other copies.
 - **A weapon in each hand.** Shots from the second weapon hit and kill.
   Other players see them too, even when the shooter is on a client.
 - **Who killed whom.** Each announcement of the host's (a kill, a flag taken, a
@@ -87,9 +86,8 @@ up to 2.3 units a second.
   a second, a minute of play took three minutes.
 - **A slow disk.** The lobby starts nothing until every PC has its copy of the
   map, and the game stands still for all until each has loaded it. A PC that took
-  about 20 seconds came in, also as the host. A PC says nothing while it loads, so
-  one that needs more than [the game's 22 seconds](system_link_game.md#the-games-own-limits)
-  is left out.
+  about 20 seconds came in, also as the host. A PC that stays silent for more than
+  [about 22 seconds](system_link_game.md#the-games-own-limits) while loading can lose its place.
 - **A map pack.** A Windows and a Linux PC with the same pack, in folders of
   different names, played its map to the end, whichever was the host.
 

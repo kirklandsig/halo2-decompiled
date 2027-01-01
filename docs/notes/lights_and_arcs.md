@@ -60,9 +60,10 @@ a second of game time.
 also queue a liquid directly on pass zero, without an instance. It queues one draw
 at full opacity for each matching marker it finds on the object, up to 65.
 
-`liquid_draw` draws up to eight copies per arc. With a nonzero cone angle it calculates
-endpoints at equal angular intervals around the marker's forward axis. A nonzero period
-rotates the copies together.
+`liquid_draw` draws up to eight copies per arc. With a nonzero cone angle and
+`k_liquid_arc_use_marker_up_flag` set, it spaces endpoints evenly around the marker's
+forward axis. With the flag clear it uses world up, so all copies of a vertical arc
+can coincide. A nonzero period rotates the copies together.
 
 Kind 1 replaces every calculated endpoint with the supplied point and skips the collision
 trace. Other arcs trace only if `k_liquid_arc_collide_flag` is set. A hit shortens the

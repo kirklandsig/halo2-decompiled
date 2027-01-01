@@ -2,8 +2,9 @@
 
 To play back input on Linux or Windows, set `HALO2_PORT_GAMEPAD_SCRIPT` to the path of a text file before starting
 the game. For [a run from `port/link.py`](../../link/docs/running.md), add `--pad-script FILE` to the run command.
-The first pad starts plugged in. The runtime does not look for real pads. Look for `port runtime: gamepad script:`
-in the log. If `link.py` cut the start from `run.log`, see `run-stderr.txt` or `windows/run/stderr.txt`.
+If the file can be read, the first pad starts plugged in. The runtime does not look for real pads. Look for
+`port runtime: gamepad script:` in the log. If `link.py` cut the start from `run.log`, see `run-stderr.txt` or
+`windows/run/stderr.txt`.
 The startup message counts commands and steps. A `press` counts as two steps, down and up.
 
 Each line gives a time, an optional `pad N`, then an action. `#` starts a comment. The examples below are
@@ -48,15 +49,15 @@ Buttons: `a-button`, `b-button`, `x-button`, `y-button`, `black-button`, `white-
   step as it runs and gives the reason for each line it skips.
 - **Times and holds.** Seconds may have a fraction. Reads and ticks take whole numbers. `0r` means the first
   read. A `press` takes a hold longer than zero in seconds, reads or ticks. A `down` takes an amount from 0 to 1.
-- **`tap`** holds a button down for one read of its pad. Taps due together can press several buttons at once.
-  A later tap on that pad waits until the game has read the release. So does a `press` or `down` of the same
-  button. A `press` that had to wait still gets its full hold.
+- **`tap`** holds a button down for one read of its pad unless `up` or `release` ends it sooner. Taps due
+  together can press several buttons at once. A later tap on that pad waits until the game has read the release.
+  So does a `press` or `down` of the same button. A `press` that had to wait still gets its full hold.
 - **`focus ROW`** taps the direction pad up or down to reach that row. It waits for a row that is missing and
-  moves the focus back if the game moves it. It stops when the screen changes, the pad takes a step other than
-  `mark`, or another pad gives a `focus` command.
+  moves the focus back if the game moves it. It stops when a different screen ID is ready, the pad takes a step
+  other than `mark`, or another pad gives a `focus` command.
 - **A screen** counts by the game's own rule: not while it opens or closes, nor behind a dialog or a film. Only the
-  windows that all players share and the first player's own are looked at. A line that has waited for half a minute says
-  what is in front instead.
+  windows that all players share and the first player's own are looked at. On reads outside films the log says
+  every half minute what is in front while a line waits.
 - **`drop`** cancels earlier steps on this pad that have yet to run. A press already down still gets its release.
 - **`mark`** gives the next line a time to count from without changing buttons or sticks.
 - **`pad N`** (1 to 4) chooses the port for this line. The first step other than `drop` plugs the pad in unless it is `unplug`.

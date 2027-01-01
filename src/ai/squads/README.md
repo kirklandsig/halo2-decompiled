@@ -9,9 +9,10 @@ mind of a character, one task after another.
 
 1. **Setup.** [`squad_load_scenario_definitions`](squad_management.cpp) creates the squads and groups for a map.
    [`squad_spawn`](squad_management.cpp) creates members and vehicles at starting locations, at the start of the map or
-   when a script asks. Without an explicit count, `squad_spawn` uses the scenario count for the difficulty. A vehicle placed in the level
+   when a script asks. A specific location allows at most one try. Otherwise, without an explicit count,
+   `squad_spawn` uses the scenario count for the difficulty. A vehicle placed in the level
    can take over and let the actor out when it is ready.
-2. **The clock.** [`squad_update_all`](squad_management.cpp) runs in each tick and spreads its work. Once a second it
+2. **The clock.** [`squad_update_all`](squad_management.cpp) runs in each AI tick and spreads its work. Once a second it
    wakes and suspends squads. Every two seconds it adds up the groups and looks at the orders. Every half second it
    counts an active squad again.
 3. **New orders.** An order lists transitions to other orders.
@@ -25,8 +26,8 @@ mind of a character, one task after another.
    gives a task or waits. [`command_script_step_behavior`](command_scripts.cpp) carries the task out, some through a
    behavior, and [`command_script_apply_controls`](command_scripts.cpp) adds what the script says about aim, fire and
    crouching. A joint script directs up to ten actors with one thread. Danger or damage can end a script that allows it.
-6. **Changing squads.** An actor that needs a new squad, as after leaving a vehicle, looks for the nearest that fits
-   ([`actor_update_squad_reassignment`](squad_management.cpp)).
+6. **Changing squads.** An actor that needs a new squad, as after leaving a vehicle, compares distances to squad areas
+   ([`actor_update_squad_reassignment`](squad_management.cpp)). It favors its own team and its return squad. It skips enemies.
 
 ## Where to start
 

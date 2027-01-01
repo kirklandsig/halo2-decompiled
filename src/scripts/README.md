@@ -7,12 +7,13 @@ on a thread so it can sleep and resume.
 ## How it works
 
 1. **The start of a map.** [`hs_scheduler_map_begin`](hs_script_execution.cpp) works out the global variables of the scenario, the level's
-   main record, and makes a thread for each script that starts with the level, repeats without end or lies dormant until another script wakes
-   it. On a distributed client, a machine that leaves the decisions to the host, no script runs.
+   main record, and tries to make a thread for each script that starts with the level, repeats without end or lies dormant
+   until another script wakes it. On a distributed client, a machine that leaves the decisions to the host, the scheduler skips both steps.
 2. **Each tick**, a step of the game's clock, [`hs_scheduler_update`](hs_scheduler.cpp) runs the threads whose time to wake has come.
    This happens after the actors have decided what to do and before objects move.
 3. **One thread.** [`hs_thread_run`](hs_script_execution.cpp) runs the innermost unfinished call again and again until the script ends or
-   sleeps. [`hs_thread_evaluate_expression`](hs_script_execution.cpp) reads a constant or variable at once and stacks up a call.
+   sleeps. [`hs_thread_evaluate_expression`](hs_script_execution.cpp) reads a constant or variable at once.
+   For a call it pushes a new frame.
 4. **A built-in function.** Its number selects an entry of `g_hs_functions_table` in [hs_evaluation.cpp](hs_evaluation.cpp).
    Many built-ins gather their arguments with [`hs_evaluate_frame_collect_parameters`](hs_function_arguments.cpp),
    one on each visit. They return through [`hs_thread_return_value`](hs_evaluation.cpp).
@@ -20,7 +21,7 @@ on a thread so it can sleep and resume.
    thread sleep in between. One such condition is [`hs_volume_has_object`](hs_game_evaluators.cpp). It asks
    [`trigger_volume_contains_point`](trigger_volumes.cpp) whether an object's center is inside a box of the level.
 
-Command scripts direct actors, one alone or several together. The AI starts them and resumes them itself through
+Command scripts direct actors, one alone or several together. The AI creates their threads and runs them through
 [`command_script_run_thread`](../ai/squads/command_scripts.cpp), so the scheduler passes them over.
 
 ### How does a script start a scene?
@@ -32,9 +33,11 @@ The map supplies that sequence. To follow the start in the interpreter, look for
 Its evaluator [`hs_cutscene_begin`](hs_game_evaluators.cpp) takes no script arguments.
 It calls [`cutscene_begin`](cutscene_begin_end.cpp) and returns to the script.
 
-The game disables player control and AI speech, requests the black bars and marks projectiles for deletion.
+The game disables player control and AI speech, requests the black bars and, except on distributed clients,
+marks projectiles for deletion.
 [`cutscene_update`](cutscene_state.cpp) times the bars, titles and subtitle. [`cutscene_draw_overlay`](cutscene_draw.cpp)
-draws them. A separate call, [`hs_camera_set_control`](hs_game_evaluators.cpp), lets the script
+draws them, checking subtitle preferences and hiding the bars while a screen is open or queued.
+A separate call, [`hs_camera_set_control`](hs_game_evaluators.cpp), lets the script
 move the camera through [`camera_scripting_on_director_update`](cutscene_camera_motion.cpp).
 Slot 555 ends the cutscene.
 
@@ -43,7 +46,7 @@ Slot 555 ends the cutscene.
 through `ai_scene_start` to [`ai_scene_try_start`](../ai/squads/ai_triggers_and_scenes.cpp).
 It checks whether the scene can repeat, tests the first set of trigger conditions if present and picks
 the highest scoring cast it finds. [`joint_command_script_start`](../ai/squads/command_scripts.cpp)
-creates a shared thread. The first actor to accept the script runs it.
+creates a shared thread. The first actor to accept the script runs it, but another actor can take over.
 
 ## Where to start
 
@@ -69,7 +72,7 @@ creates a shared thread. The first actor to accept the script runs it.
 | [hs_game_evaluators.cpp](hs_game_evaluators.cpp) [.h](../../include/scripts/hs_game_evaluators.h) | Defines built-in signatures and passes script arguments to game functions |
 | [hs_global_values.cpp](hs_global_values.cpp) [.h](../../include/scripts/hs_global_values.h) | Reads scenario globals and copies values between script slots and engine variables |
 | [hs_cast_table.cpp](hs_cast_table.cpp) [.h](../../include/scripts/hs_cast_table.h) | Registers type conversions and turns object names and references into lists |
-| [hs_scalar_casts.cpp](hs_scalar_casts.cpp) [.h](../../include/scripts/hs_scalar_casts.h) | Converts numbers, counts enumerations from one and treats zero and empty strings as true |
+| [hs_scalar_casts.cpp](hs_scalar_casts.cpp) [.h](../../include/scripts/hs_scalar_casts.h) | Converts numbers, counts enumerations from one and treats zero and empty strings as true, except for negative real zero |
 | [hs_node_disposal.cpp](hs_node_disposal.cpp) [.h](../../include/scripts/hs_node_disposal.h) | Frees the expression pool's bookkeeping and marks global values invalid at shutdown |
 
 ### Triggers and changes in the level
@@ -77,7 +80,7 @@ creates a shared thread. The first actor to accept the script runs it.
 | File | What it holds |
 | --- | --- |
 | [trigger_volumes.cpp](trigger_volumes.cpp) [.h](../../include/scripts/trigger_volumes.h) | Places fixed and attached trigger boxes and finds objects inside them |
-| [kill_volumes.cpp](kill_volumes.cpp) [.h](../../include/scripts/kill_volumes.h) | Resets the volumes that kill what is inside, and tests an object against one of them in each tick |
+| [kill_volumes.cpp](kill_volumes.cpp) [.h](../../include/scripts/kill_volumes.h) | Resets kill volumes and tests at most one per object per tick, skipping disabled volumes |
 | [scenario_value_interpolation.cpp](scenario_value_interpolation.cpp) [.h](../../include/scripts/scenario_value_interpolation.h) | Moves named values toward targets and uses linked values as inputs or multipliers |
 | [hs_cutscene_flag_placement.cpp](hs_cutscene_flag_placement.cpp) | Moves objects to saved positions and turns objects and player views toward saved directions |
 | [object_scripted_changes.cpp](object_scripted_changes.cpp) [.h](../../include/scripts/object_scripted_changes.h) | Joins objects at named attachment points, scales descendants and sets velocity along local axes |

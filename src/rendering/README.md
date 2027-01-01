@@ -1,22 +1,24 @@
 # Drawing a frame
 
-The renderer splits a frame into views: one for each local player and a last one for the interface.
+The renderer normally draws one view for each local player and a last one for the interface.
 A view has a camera and its part of the screen. The loaded section of a level is divided into regions called
 clusters. The renderer searches from the camera's cluster through openings called portals to find what may be visible.
 It draws a view in passes. One pass handles one part of the picture, such as baked light, shadows or fog.
 
 ## How it works
 
-1. **Views.** [`main_loop_run_frame`](../main/main_loop_frame.cpp) calls
+1. **Views.** Unless the main loop is suspended, [`main_loop_run_frame`](../main/main_loop_frame.cpp) calls
    [`render_draw_and_present_frame`](render_frame_views.cpp).
-   While a game runs, `render_draw_game_views` sets up one to four player views and the interface view.
+   When the game is running with an active level section and the simulation is not waiting to start,
+   `render_draw_game_views` sets up one to four player views and the interface view.
    During a cutscene the players share one view. [`draw_all_views`](fullscreen_passes.cpp) then draws the views in order.
-   Without a running game, `render_draw_interface_only` sets up a single full-screen view.
+   Without a running game or active section, or while waiting for the simulation,
+   `render_draw_interface_only` sets up a single full-screen view.
 
 2. **Place, sky and fog.** [`render_player_view`](fullscreen_passes.cpp) finds the camera's cluster and its sky.
    [`fog_state_compute_for_view`](fog_view_state.cpp) blends the fog around the camera. Without a sky or fog from a plane,
-   opaque fog can shorten the camera's view. `render_world_view` draws the scene, then the player's heads-up display,
-   screen flash and menu windows. If a movie is open, it takes the whole view and skips these steps.
+   opaque fog can shorten the camera's view. `render_world_view` draws the scene unless a transition or blackout skips it.
+   Then come the local user's heads-up display, if any, the screen flash and menu windows. An open movie replaces these steps. It is centered unless set to stretch.
 
 3. **Visibility.** [`render_view_build_visibility`](render_visibility_lists.cpp) calls
    [`visibility_build_for_camera`](render_first_person_geometry.cpp). Follow three calls there.
@@ -25,7 +27,7 @@ It draws a view in passes. One pass handles one part of the picture, such as bak
    [`visible_entries_mark_parts`](visible_geometry_parts.cpp) tests smaller groups of triangles where needed.
 
 4. **Queues.** [`render_queues_build`](render_device.cpp) queues the marked parts.
-   [`render_queue_collect_records`](render_queue.cpp) sorts each pass's drawing requests by shader, except for light
+   [`render_queue_collect_records`](render_queue.cpp) sorts a batch of requests for one pass by shader, except for light
    transfer, which groups them by geometry. Light transfer uses weights stored at a model's vertices to light it.
    [`shader_pass_apply`](shader_pass_parameters.cpp) sets the textures, constants and device states of a material.
 
@@ -34,19 +36,20 @@ It draws a view in passes. One pass handles one part of the picture, such as bak
    - drawing to an offscreen surface
    - lightmaps (lighting stored with the level), then light transfer on models
    - the shadows of objects
-   - the dynamic lights. Each one searches for what it reaches and can draw a shadow map first.
-   - sky, fog and [water](#sky-water-and-lens-flares)
+   - the dynamic lights. Each light drawn searches for what it reaches. Only nonspherical lights can draw a shadow map first.
+   - sky, fog layers and [water](#sky-water-and-lens-flares). Fog sheets follow the water or the transparent queue
    - weather and the queue of transparent items, liquids among them, sorted by type and then by a plane or by depth
    - first-person models with their lights and fog
    - glow, the level's own screen effects and lens flares
 
    Decals, marks on surfaces, come before and after the dynamic lights. With depth blur,
    [`render_view_draw_scene`](render_device.cpp) can draw a full-screen view in two layers, far first, then near.
-   The near layer skips the sky, scene fog layers and sheets, lens flares and screen effects.
+   Both layers skip lens flares and the level's own screen effects. The near layer also skips the sky,
+   scene fog layers and sheets, and the remaining screen effects.
    Each layer has its own blur strength.
 
-6. **Present.** `render_draw_and_present_frame` waits for the vertical blank, the gap between screen refreshes.
-   It shows the new frame only when both the texture and geometry cache wait counters have reached zero.
+6. **Present.** `render_draw_and_present_frame` waits if needed until one vertical blank before the target refresh.
+   It requests a swap only if both the texture and geometry cache wait counters were zero or less before the wait.
    Follow [the port's graphics device](../../port/graphics/README.md#how-a-frame-is-drawn) to the display.
 
 ## Where to start
@@ -279,7 +282,7 @@ The notes explain [axes and bounds](../../docs/notes/axes_and_bounds.md),
 | [push_buffer_reserve.cpp](push_buffer_reserve.cpp) [.h](../../include/rendering/push_buffer_reserve.h) | Reserves graphics command space after the device writes pending state changes |
 | [device_push_words.h](../../include/rendering/device_push_words.h) | Names the commands that drawing code writes into the device's push buffer itself |
 | [quad_vertex_copy.cpp](quad_vertex_copy.cpp) [.h](../../include/rendering/quad_vertex_copy.h) | Copies a screen rectangle's four vertices into the graphics command buffer |
-| [sprite_strip.cpp](sprite_strip.cpp) [.h](../../include/rendering/sprite_strip.h) | Positions and sizes each sprite to cover its strip segment on screen |
+| [sprite_strip.cpp](sprite_strip.cpp) [.h](../../include/rendering/sprite_strip.h) | Centers a sprite on a strip segment and scales its width by the segment's apparent length |
 
 ### Movies
 

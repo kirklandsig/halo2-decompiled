@@ -104,8 +104,8 @@ see [the separate steps](../not_x86/docs/arm64.md).
 | Flag | Without it |
 | --- | --- |
 | `-fmax-type-align=1` | a float read from an address that is not a multiple of 4 can stop the program. The game keeps the state of animated objects at such addresses. On 32-bit ARM a load of one word can read them, but a load of a float or of several words cannot |
-| `-ffp-contract=off` | a product and a sum are joined into one rounding |
-| `-mfpu=vfpv3`, in the second step | very small numbers become zero, and a vector that does not lie on 16 bytes stops the program: the vector unit of 32-bit ARM is made so. The first step marks each function with a processor that has the unit, and `probe.py` takes the marks out |
+| `-ffp-contract=off` | a product and a sum can be joined into one rounding |
+| `-mfpu=vfpv3`, in the second step | very small numbers become zero, and a vector load that requires 16-byte alignment can stop the program: the vector unit of 32-bit ARM is made so. The first step marks each function with a processor that has the unit, and `probe.py` takes the marks out |
 | `-fno-pic` and `-mno-global-merge`, in the second step | a variable that the port's link step (`port/link/inside.py`) joins into another file's record exists twice: the file that defines it still writes its own copy, by a local name or as part of a merged block, while other files read the record. When this happens to the screen's rectangle, the menus draw nothing |
 | `-mllvm -enable-load-in-loop-pre=false`, in the second step | in an optimized game a loop that waits for another thread's plain flag reads it once and never ends. A PC's build has the flag from `port/link.py`; for ARM the optimizer runs in this step |
 | `-fms-volatile` | another thread can see a volatile flag before the data that was written ahead of it |
@@ -118,8 +118,8 @@ finds them in a game that is played ([more](../../checks/docs/odd_addresses.md))
 The port's vector loads that require an aligned address require it on x86 too.
 
 **Memory that threads share.** An x86 shows other processors one thread's writes in
-their order. ARM does so only where a lock, an atomic access or (with `-fms-volatile`)
-a volatile one stands between. The game's tasks announce their end through a volatile
+their order. On ARM the game relies on locks, ordered atomic operations and, with `-fms-volatile`,
+volatile accesses to keep the order. The game's tasks announce their end through a volatile
 flag, and the port's own threads use locks and atomics. `not_x86/source.py` also
 changes the following accesses in its copies of the game's source.
 

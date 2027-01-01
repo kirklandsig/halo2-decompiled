@@ -13,17 +13,19 @@ It finds them by mode (the stance), weapon and set (the action).
    its start until the transition ends.
 
 2. **Play it.** The state has three channels: the base clip, a slower stride to blend with it, and the transition.
-   Each tick, `update` moves them on. A [`c_animation_channel`](animation_playback_sampling.cpp) plays at 30 frames per
-   second times its rate. [`animation_events_dispatch`](animation_playback_sampling.cpp) reports the
+   Unless the state is frozen, `update` counts down delays and advances playing channels.
+   A [`c_animation_channel`](animation_playback_sampling.cpp) plays at 30 frames per
+   second times its rate. [`animation_events_dispatch`](animation_playback_sampling.cpp) reports enabled
    events, sounds and effects between the old frame and the new one.
 
 3. **Match the speed.** For a biped, a unit that walks on two legs,
    [`animation_blend_by_speed`](animation_state.cpp) compares its speed with the average speeds of the two strides.
-   It sets the rate of the base clip and the weight of the slow one. The slow stride always stays at the same fraction
-   of its length as the base clip.
+   It sets the rate of the base clip and the weight of the slow one. With movement blending on, `update` brings
+   the slow stride to the same fraction of its length as the base clip.
 
-4. **Build the pose.** [`object_nodes_build_from_pose`](../objects/object_transforms.cpp) starts with the model's default
-   pose. `object_sample_animation_pose` applies the animation, including [device channels for a door](../objects/devices.cpp).
+4. **Build the pose.** [`object_nodes_build_from_pose`](../objects/object_transforms.cpp) lets physics place nodes first.
+   A fresh pose starts from the model's defaults.
+   `object_sample_animation_pose` applies the animation, including [device channels for a door](../objects/devices.cpp).
    [`animation_sample_clip_nodes`](animation_node_sampling.cpp) decodes the clip for the nodes that a mask selects.
    A timed blend from the previous pose comes last. Nodes that physics has placed keep their places.
 

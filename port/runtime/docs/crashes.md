@@ -43,8 +43,9 @@ On ARM the report gives the registers and up to 40 words on the stack that point
 In the x86 report of a crash in a library, `called from` gives the address in the program that called the library.
 The handler leaves it out if it cannot find the address on the stack. For a crash in code that the port wrote as the game ran, as it does to draw without a graphics card, the line
 gives the block's name in the place of the library's. For a call to where there is no code it names the address and
-what called it. The fault then goes on to the handler that was there, or to the system's own end. A signal that another
-program sent is no crash.
+what called it. The fault then goes on to the handler that was there, or to the system's own end. On x86 the runtime
+passes on a signal sent by another program without reporting a crash. On ARM it reports even a `SIGABRT`
+sent by another program.
 
 In the linked x86 game the previous handler is in `port/linker/missing_code.s`. It writes the signal, registers,
 stack and frames. Then it calls `port_fault_last_words`. The last line tells the player how to find the crash
@@ -60,14 +61,15 @@ the stack's ends and the callers.
 
 On Windows `windows/start.c` installs the handler in `windows/start_crash.h` for unhandled exceptions. It writes
 `port windows: crash: exception ... at ... (image base ...)`, up to twelve possible callers in the program's own
-code, a list of threads and their positions, the callers along the frame pointers, then a line the launcher shows the
-player.
+code, a list of threads and their positions unless the time limit has claimed the list, any callers found along the
+frame pointers, then a line the launcher shows the player.
 
     port windows: the program crashed: WHAT; in WHERE, exception 0x... at 0x... (the line "port windows: crash:" further up has its callers)
 
 The possible callers are the first return addresses on the stack, and some are of calls that are over. The line
-`port windows: the frames at the crash:` has the callers along the frame pointers, after a crash in a library beginning
-with the function that called it. The port's C files are built with `-fno-omit-frame-pointer` for this.
+`port windows: the frames at the crash:` gives the callers the handler found, starting with the call into a
+library if it found that too. Without any callers the line is left out. The port's C files are built with
+`-fno-omit-frame-pointer` for this.
 [`name_report.py`](../../link/docs/running.md#reading-a-players-report) puts both together.
 
 WHERE is the program, a library or, as on Linux, a block of code that the port wrote as the game ran.

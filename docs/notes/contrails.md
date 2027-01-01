@@ -17,7 +17,7 @@ minification and filtering between texture resolutions.
 Mask 2 in `combiner_flags` at `0x28` requests extra pixel shader stages, called combiners,
 to give the ribbon a bright core.
 
-The transform stays at the identity for every queued ribbon. The only caller leaves
+In mode 1 the transform stays at the identity for every queued ribbon. The only caller leaves
 flag `0x20` clear. Setting it would take the rows of the transform from the columns of
 the frame rotation and add the camera position. The device receives three vertex shader
 constants starting at 78.

@@ -22,8 +22,8 @@ The upload writer asks for level 3 and the simulation view for level 9. The writ
 with a 32 KiB history. It examines up to 16 candidate matches at level 3 and 256 at level 9. It uses stored
 blocks if they are as small or smaller.
 
-The search needs one 196,608-byte workspace. The writer calls the supplied allocation and release functions
-with the game's context, or uses host memory if both are absent. Supplying only one is an error.
+The search needs one 196,608-byte workspace. For levels 1 to 9 the writer calls the supplied allocation and release
+functions with the game's context, or uses host memory if both are absent. Supplying only one is an error.
 The reader handles stored, fixed and dynamic blocks and uses the window and table space the game
 already allocated. [Upload writer](../../../src/network/online/online_storage.cpp), [simulation
 view](../../../src/network/simulation/simulation_remote_machine_view.cpp), [outer writer](../../../src/base/zlib_block_compress.cpp), [outer

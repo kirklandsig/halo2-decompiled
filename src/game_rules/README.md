@@ -39,13 +39,15 @@ For the target, clock and teams, see [how the lobby sets the rules](#from-the-me
 1. **A kill.** When a unit (a character or vehicle) dies, [`damage_apply_aftermath`](../weapons/damage.cpp) calls
    [`game_engine_score_unit_death`](multiplayer_score_tracking.cpp) if the death counts for scoring. This function works out
    [who gets the kill and who helped](../../docs/notes/damage_and_shields.md#who-gets-the-kill).
-   It counts kills, deaths and assists in the score table, `s_statborg`.
+   For a player's death it counts kills, deaths and assists in the score table, `s_statborg`.
    If the unit belonged to a player, [`game_engine_player_death`](game_engine_shared_rules.cpp) calls the game type's
    `on_player_kill`. In Slayer, [`c_kill_scoring_engine::on_player_kill`](game_engine_defaults.cpp) gives a point for a
-   credited kill and takes one away for killing a teammate. The variant can add bonuses and penalties.
+   credited kill and takes one away for killing a teammate. Slayer skips both if the victim has left.
+   The variant can add bonuses and penalties.
 2. **An objective.** Each tick, a step of the game's clock, [`game_engine_tick_gameplay`](multiplayer_match_transitions.cpp) calls
    the game type's `update_player` for each player still in the game and then its `update`. In Oddball,
-   [`oddball_update_ball`](team_ball_scoring.cpp) gives the carrier a point for each second with the ball.
+   [`oddball_update_ball`](team_ball_scoring.cpp) gives the carrier a point each second with the ball
+   while the round is active and no change of round is pending.
    [`hill_update_scores`](hill_and_territories.cpp) and [`territories_update_scores`](hill_and_territories.cpp) count seconds too.
    [`ctf_award_objective_point`](ctf_assault.cpp) gives the point for a flag brought to a goal or a bomb that explodes at one.
 3. **The table.** All these points go through [`game_engine_add_player_score`](game_engine_shared_rules.cpp), which changes the
@@ -74,15 +76,15 @@ For the target, clock and teams, see [how the lobby sets the rules](#from-the-me
 [`game_engine_update_player_respawn`](game_engine_shared_rules.cpp) counts down while the player is in play and the round is active.
 [`game_engine_update_respawn_holds`](game_engine_shared_rules.cpp) checks the limit on living players
 ([`player_respawn_is_queued`](game_engine_respawn_rules.cpp)) and team balance. A hold stops the countdown.
-After the first four ticks of a round, each player slot gets one chance to respawn every 32 ticks.
+After the first four ticks of a round, each eligible player slot gets one chance to respawn every 32 ticks.
 [players](../players/README.md#how-it-works) creates the new body.
 
 ### In the campaign
 
 [`game_lookup_difficulty_modifier`](game_difficulty_table.cpp) supplies factors for [firing delays](../ai/actor_firing_patterns.cpp) and [other rules](../../docs/README.md#where-do-i-find-).
 [`game_is_team_hostile`](game_allegiances.cpp) tells friend from enemy. When a script reports that the level
-is won, [`game_finish`](progress_on_game_finish.cpp) [records progress](../players/player_slot_state.cpp) on this difficulty
-and requests a profile save if the map has an ID. It then calls
+is won, [`game_finish`](progress_on_game_finish.cpp) checks for a map ID. If there is one, it [records any advance](../players/player_slot_state.cpp)
+on this difficulty for profiles with a file index and requests a save. In either case it then calls
 [`campaign_advance_to_next_map`](campaign_level_completion.cpp), which requests the next level, leaves the choice to the
 session leader or returns to the menu if there is no next level.
 

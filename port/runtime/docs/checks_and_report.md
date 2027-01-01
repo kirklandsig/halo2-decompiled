@@ -38,8 +38,9 @@ to install, the command comes at the end.
 This is about `check-pc.exe` (`windows/pc_check.c`).
 
 **A process for each part.** The program starts itself again with `--part NAME`, and the part writes its results to a
-pipe. A driver that crashes ends its own part only, and the text says so. A part that does not come back in its time
-ends itself, by a thread it started first. Nothing is ended from outside.
+pipe. A driver that crashes ends its own part only, and the text says so. Each part tries to start a thread
+to end it if it takes too long. The parent stops waiting after another ten seconds. A part that starts the game's program
+can end that program after 25 seconds.
 
 **The port's own code.** The check reserves the game's fixed addresses before `main` and starts again if one is
 taken, just as the game does (`places_windows.c`). It also uses the port's code for the two views of graphics
@@ -58,11 +59,11 @@ in the window after it writes `pc-check.txt`.
 - The check writes temporary files in the saves folder (`saves_folder`). It removes any folders it made if they
   are empty. When the saves are elsewhere, it also tries to write and remove `pc-check.tmp` beside the program.
 - Half a second of silence is played. A microphone is counted, never opened.
-- The check asks each gamepad found through XInput to set its motors to zero speed.
+- With `XInputSetState` the check asks each pad found through XInput to set its motors to zero speed.
 - Sockets are opened to send only within this PC.
-- The check opens the game's files. To check their contents it starts the game's own program up to three times
-  with `HALO2_PORT_DATA_CHECK` set. Each run ends before play begins.
-- The two files of the films' decoder are loaded as the game loads them.
+- The check opens the game's files. It tries to start the game's program up to three times and can start the program
+  once more to check the files. All these runs set `HALO2_PORT_DATA_CHECK`. Each run ends before play begins.
+- With films and both decoder files present, the check tries to load them as the game does.
 - Three of Windows's settings are read and none is changed: the microphone's switches, the protected folders' and the
   firewall's rules for the game's program.
 - The check looks for signs of trouble in the last game's `log.txt` and `window.txt`. It quotes neither file

@@ -9,13 +9,13 @@ shows and the console hid. Two are clang's own, and the third has its calls from
   with this folder's marks, a use of a record of the game's own pools after it was given back, an access past an entry
   of its page caches or past a block of its heaps, and one of a level's data that is not loaded;
 - the **undefined-behavior checker** (clang's UndefinedBehaviorSanitizer): a shift by the type's width or more, a signed
-  sum that does not fit, a division
+  sum that does not fit, an integer division
   by zero, a use of a null pointer, an index past the end of an array, a float too large for the whole number it is
   turned into, a bool that holds neither 0 nor 1; and, by name, a value at an address its type does not allow. With it
   go the promises of the game's own source (`__assume`), which no compiler checks;
-- the **race detector** (the calls of clang's ThreadSanitizer, with `races.c` in the place of its library): memory that
-  two threads use with nothing between them that puts the two in an order. The console
-  had one processor, on which two threads were seldom in each other's way; a PC runs both at once.
+- the **race detector** (the calls of clang's ThreadSanitizer, with `races.c` in the place of its library): two
+  threads reaching the same bytes in no order, with at least one write and at least one access the detector treats as
+  plain. The console had one processor, on which two threads were seldom in each other's way; a PC runs both at once.
 
 From the repository's root:
 
@@ -26,8 +26,8 @@ From the repository's root:
     python3 port/checks/states.py --data DIR                            # two builds of the game, compared tick by tick
     python3 port/checks/menus.py --part menus --data DIR                # the menus' paths under the checkers
 
-What follows `--` goes to `port/play/run.py` as it is. The exit status is 0 when every finding is in the list of known
-ones, 1 when one is new or [the game ended too early](docs/how_it_works.md#two-threads-at-once). With no checker asked
+What follows `--` goes to `port/play/run.py` as it is. A failed play returns its own status. Otherwise a new finding or
+[an incomplete run](docs/how_it_works.md#two-threads-at-once) gives 1 and a clean run gives 0. With no checker asked
 for, the program is the port's own.
 
 ## How it works
@@ -38,7 +38,8 @@ in memory it cuts up itself, so [this folder marks that by hand](docs/how_it_wor
 puts a function in front of each game function that hands such memory out or takes it back.
 
 `known.tsv` lists the places that are known, each with its reason: `console` (the console does the same), `harmless`,
-`port` (the port's own code) or `open`. Anything else is new, and the command fails.
+`port` (the port's own code) or `open`.
+[Some findings need no row](docs/how_it_works.md#what-a-run-leaves-and-the-list). A new finding fails the command.
 
 ## The files
 
@@ -59,14 +60,14 @@ puts a function in front of each game function that hands such memory out or tak
 | Setting | What it does |
 | --- | --- |
 | `--address` | the address checker, and the game's own pools, page caches, heaps and level data marked for it |
-| `--undefined[=LIST]` | the undefined-behaviour checker: `shift`, `overflow`, `divide`, `null`, `bounds`, `float`, `bool`, `promises`, or the list given. Three more by name only: `alignment` and `shift-base` (a value at an odd address, a negative number shifted left: every x86 does both as the console did, so in the game's files they go to [a table by function](docs/odd_addresses.md) and not to the list) and `return` (a function that ends without a value: the checker stops the program there) |
+| `--undefined[=LIST]` | the undefined-behavior checker: `shift`, `overflow`, `divide`, `null`, `bounds`, `float`, `bool`, `promises`, or the list given. Three more by name only: `alignment` and `shift-base` (a value at an odd address, a negative number shifted left: in the game's files these go to [a table by function](docs/odd_addresses.md) and need no row in the list) and `return` (a function that ends without a value: the checker stops the program there) |
 | `--threads` | [the race detector](docs/how_it_works.md#two-threads-at-once), by itself: it has not been made to work beside another checker |
-| `--no-pools` | with `--address`: none of the game's own memory is marked, and the link stays as it is |
-| `--game-opt L` | the game files' optimisation level (1 with a checker: [why](docs/how_it_works.md#how-the-checked-game-is-made)) |
+| `--no-pools` | with `--address`: leaves out the marks on the game's own memory. The thread start is still replaced |
+| `--game-opt L` | the game files' optimization level (1 with a checker: [why](docs/how_it_works.md#how-the-checked-game-is-made)) |
 | `--tag T`, `--name N`, `--jobs J` | the build's folder under `build/port`, the run's under `build/checks` and `build/play`, files compiled at once (6). Two runs at once need a tag each |
 | `--known FILE` | another list than `known.tsv` |
 | `--command` | what follows `--` is another command of the port's, such as the test of a folder: see [The port's own tests](#the-ports-own-tests) |
-| `--build-only`, `--sort LOG...`, `--dry-run` | build and run nothing; sort reports and do nothing else; say the commands only |
+| `--build-only`, `--sort LOG...`, `--dry-run` | build without playing, sort existing reports, or show commands and settings. `--sort` skips unreadable logs and writes reports even with `--dry-run`. With `--command`, a dry run can compile helpers |
 
 A checked game also reads variables that begin with `HALO2_PORT_CHECKS_` ([Settings](../docs/settings.md)).
 
@@ -79,8 +80,8 @@ is, with the checkers in each of its compiler calls, and the reports of all its 
     python3 port/checks/run.py --address --undefined --command -- python3 port/runtime/test.py
     python3 port/checks/run.py --threads --command -- python3 port/runtime/test.py
 
-The exit status says whether a finding is new. It is 3 where none is and the test itself failed: then read what it said,
-since a part that did not build has no findings either. The test's own answer counts without the checkers only: the address
+A new finding gives 1. A failed test with no new finding gives 3. With `--threads` and no logs, the test's failure
+status stands, or a success becomes 1. The test's own answer counts without the checkers only: the address
 checker takes half a gigabyte of a 32-bit program's addresses, which a test may count, and changes the instructions that
 a test may look for. Three kinds are left out: `float` and `bool`, for which `port/compat/msvc_runtime.c` has functions
 of its own, and the `promises`. The graphics tests run out of addresses with the address checker.
@@ -116,8 +117,8 @@ The names checked or replaced here and the fields that `host/states.cpp` reads m
 
 - **A bool that holds neither 0 nor 1 is read in two ways.** The console tests the whole byte, clang may test its lowest
   bit. Such a byte is declared as a byte in the game build.
-- **A value at an odd address is no finding in the game's files:** an x86 reads it as the console did. It counts for a
-  [processor that refuses it](docs/odd_addresses.md).
+- **A value at an odd address in the game's files** goes into a table. Some instructions need alignment
+  [even on x86](docs/odd_addresses.md).
 - **The address checker and a Vulkan driver that draws on the processor** can use up a 32-bit program's addresses
   between them. The report is `out of memory`; `--graphics software` after the `--` does without that driver.
 
@@ -126,7 +127,7 @@ The names checked or replaced here and the fields that `host/states.cpp` reads m
 | Page | What it has |
 | --- | --- |
 | [How the checked game works](docs/how_it_works.md) | [How the checked game is made](docs/how_it_works.md#how-the-checked-game-is-made), [The game's own memory](docs/how_it_works.md#the-games-own-memory), [Two threads at once](docs/how_it_works.md#two-threads-at-once), [What a run leaves, and the list](docs/how_it_works.md#what-a-run-leaves-and-the-list), [The Windows program checked](docs/how_it_works.md#the-windows-program-checked), [The menus](docs/how_it_works.md#the-menus) |
-| [Two builds compared](docs/two_builds.md) | `states.py`: two optimisation levels, or Linux and Windows, tick by tick |
+| [Two builds compared](docs/two_builds.md) | `states.py`: two optimization levels, or Linux and Windows, tick by tick |
 | [Values at odd addresses](docs/odd_addresses.md) | which functions read them, and which of them would stop an ARM processor |
 | [What has been played under the checkers, and what they cost](docs/played.md) | [What it costs](docs/played.md#what-it-costs) |
 
@@ -141,7 +142,8 @@ The names checked or replaced here and the fields that `host/states.cpp` reads m
   service.
 - The values at odd addresses are counted and sorted, and the source is not changed for them. The builds for ARM have a
   flag for them, `-fmax-type-align=1` ([the flags](../compat/docs/arm.md#compiler-targets)).
-- The address checker ends the program at a run's 26th place: list or mend what it found, and run again.
+- By default clang 18's address checker stops at the 26th distinct instruction with a recoverable access error.
+  Mend what it found and run again.
 - The Windows program under the address checker. Under the undefined-behavior checker, campaign and games
   by the tick, films and [menu paths](docs/played.md#what-has-been-played-under-the-checkers-and-what-they-cost)
   found nothing that Linux had not found.

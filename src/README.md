@@ -60,4 +60,4 @@ For `physlib_`, see [the game's calls](physics/README.md) and [the library](phys
 | [network](network/README.md) | Connections, sessions and messages. Below it [online](network/online/README.md), the online service, and [simulation](network/simulation/README.md) |
 | [memory](memory/README.md) | Allocators and the stages of the game's memory |
 | [base](base/README.md) | Record pools, strings, files, compression. Below it [math](base/math/README.md) |
-| [stubs](stubs) | Stand-ins for library functions outside this source, for the byte comparison alone |
+| [stubs](stubs) | Stand-ins for outside libraries and two values for the byte comparison |

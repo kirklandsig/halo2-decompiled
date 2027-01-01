@@ -1,7 +1,8 @@
 # Vehicles: wheels, hover points, steering and flipping
 
-The physics library treats each vehicle as a rigid body. Its *definition* in the map sets how it drives.
-A *hover point* casts a ray to the ground and pushes up. A *friction point* or *contact*, such as a wheel,
+A vehicle's drive acts on its main rigid body. Its *definition* in the map sets how it drives.
+A *hover point* on the root node casts a ray down and can push along the ground normal.
+A *friction point* or *contact*, such as a wheel,
 bears weight and resists sliding. Both sit at *markers*, named places on the model.
 
 ## How it works
@@ -9,8 +10,9 @@ bears weight and resists sliding. Both sit at *markers*, named places on the mod
 1. [`player_control_read_gamepad`](../players/player_control_gamepad_input.cpp) reads the sticks.
    [`player_apply_unit_controls`](../players/player_interaction.cpp) sets the driver's controls.
    [`unit_update_control_input`](../characters/unit_object_type.cpp) copies them to the vehicle when the seat animation allows.
-2. [`vehicle_on_simulation_tick`](vehicles.cpp) runs once in each tick, before the physics step. It skips the drive of a
-   vehicle that is attached to another object, broken by damage or at rest without input.
+2. [`vehicle_on_simulation_tick`](vehicles.cpp) runs for active, awake vehicles before physics or, if deferred, afterward.
+   It skips the drive on attached vehicles and those with fixed motion. At rest it skips the drive unless a control prevents sleep.
+   Destruction disables the drive only for flight and slope-sensitive skating.
 3. [`vehicle_update_controls`](vehicles.cpp) turns the input into braking, boost and steering. Then
    [`vehicle_prepare_physics_state`](vehicle_physics_setup.cpp) reads the body's mass and motion and finds where the wheels
    and hover points are now and which wheels are destroyed.
@@ -18,11 +20,11 @@ bears weight and resists sliding. Both sit at *markers*, named places on the mod
    which runs its two sides at different speeds, steered wheels, hover, skating (gliding on hover points with changing grip)
    and flight. In [vehicles.cpp](vehicles.cpp), the first two use `vehicle_update_engine` for engine and gears.
    For flight, `vehicle_update_flight_physics` calculates thrust, lift and the torque that steers and banks the vehicle.
-5. [`vehicle_compute_ground_forces`](vehicle_ground_forces.cpp) adds up what the ground does. A hover point lifts more the
-   closer it is to the ground. A wheel pushes back when it is pressed in, and its friction works against *slip*, the
-   part of its motion that rolling does not explain.
-6. [`vehicle_apply_physics_step`](vehicle_physics_step.cpp) divides the forces by mass and inertia, applies the parking brake
-   and gives the body its new velocities. The [physics world](../physics/README.md) then moves it like any other body.
+5. [`vehicle_compute_ground_forces`](vehicle_ground_forces.cpp) adds up what the ground does. A hover point reaches full compression
+   within one radius of the ground. A wheel pushes back when it is pressed in, and its friction works against *slip*, the
+   part of its motion that rolling does not explain. Braked or locked wheels resist rolling too.
+6. [`vehicle_apply_physics_step`](vehicle_physics_step.cpp) uses mass and inertia to update velocities. It applies
+   the parking brake only if the contacts can hold. The [physics world](../physics/README.md) then moves it like any other body.
 7. After the drive, the vehicle updates its ground effects, the animation of its suspension and its time in the air.
 
 **Tricks.** A flying vehicle can roll or loop. [`vehicle_start_trick`](vehicle_trick_start.cpp) starts it, for a player, a
@@ -69,7 +71,7 @@ if the vehicle still has body vitality, has no driver and is not already flippin
 | [vehicle_sphere_shapes.cpp](vehicle_sphere_shapes.cpp) [.h](../../include/vehicles/vehicle_sphere_shapes.h) | Builds a numbered list of sphere sets for vehicle friction points |
 | [vehicle_contact_bounds.cpp](vehicle_contact_bounds.cpp) [.h](../../include/vehicles/vehicle_contact_bounds.h) | Copies the optional contact box limits from the vehicle definition |
 | [physlib_vehicle_query_bounds.cpp](physlib_vehicle_query_bounds.cpp) [.h](../../include/vehicles/physlib_vehicle_query_bounds.h) | Transforms the local contact box into world bounds and moves the query volume |
-| [vehicle_contact_impacts.cpp](vehicle_contact_impacts.cpp) [.h](../../include/vehicles/vehicle_contact_impacts.h) | Finds or creates the impact for a wheel that slips |
+| [vehicle_contact_impacts.cpp](vehicle_contact_impacts.cpp) [.h](../../include/vehicles/vehicle_contact_impacts.h) | Finds or creates wheel impacts for effects and sounds, even without slip |
 
 ### Flips, tricks and riders
 
@@ -77,7 +79,7 @@ if the vehicle still has body vitality, has no driver and is not already flippin
 | --- | --- |
 | [vehicle_overturn_test.cpp](vehicle_overturn_test.cpp) [.h](../../include/vehicles/vehicle_overturn_test.h) | Tests whether a vehicle tilts far enough to offer the flip action |
 | [vehicle_trick_start.cpp](vehicle_trick_start.cpp) [.h](../../include/vehicles/vehicle_trick_start.h) | Starts a roll or loop, resets its timer and requests a network update |
-| [vehicle_seat_impulse.cpp](vehicle_seat_impulse.cpp) [.h](../../include/vehicles/vehicle_seat_impulse.h) | Pushes a vehicle down by the weight of a rider, if it hangs on another object |
+| [vehicle_seat_impulse.cpp](vehicle_seat_impulse.cpp) [.h](../../include/vehicles/vehicle_seat_impulse.h) | Pushes a vehicle down by a rider's scaled weight on entry or exit if the vehicle has a parent |
 
 ### Records and declarations
 

@@ -11,10 +11,11 @@ down to an action. For a request to shoot, [`actor_update_weapon_fire`](../actor
    running child or takes another. A choice that fails is barred for this tick, and the parent chooses again.
 2. Most groups use [`actor_behavior_choose_prioritized`](actor_behavior_choice.cpp). The running child says whether to
    go on. An earlier child can interrupt it if its entry allows that and its priority is above 1. When the running
-   child finishes, the first child above 1 wins, or else the first with 1. The root's list is
+   child finishes, the first child above 1 wins, or else the first with 1. The root's default list for units is
    `g_actor_behavior_root_child_table` in [actor_behavior.cpp](actor_behavior.cpp).
 3. [`actor_behavior_get_child_priority`](actor_behavior_choice.cpp) asks a child only if it fits the actor's alertness
-   and seat, if the actor's style allows it and if its timer is over. A style is a set of allowed behaviors.
+   and seat, if the actor's style allows it and if any delay has passed. Some children get a check only
+   when the group starts. A style is a set of allowed behaviors.
 4. [`actor_behavior_start_at_level`](actor_behavior.cpp) tries to start the chosen behavior. Only if it succeeds does
    it stop the old behaviors, from the deepest level back up to the level of the new one.
 5. An event can offer a child to a group for some ticks ([`actor_behavior_queue_request`](actor_behavior.cpp)).
@@ -24,7 +25,7 @@ down to an action. For a request to shoot, [`actor_update_weapon_fire`](../actor
 
 1. Threats and hits raise the actor's pressure, `smoothed_threat`
    ([`actor_update_threat_and_friendly_fire`](../actor_threat_assessment.cpp)).
-2. An actor that fights runs the combat group, whose list in [actor_behavior_combat.cpp](actor_behavior_combat.cpp)
+2. The combat group's default list in [actor_behavior_combat.cpp](actor_behavior_combat.cpp)
    begins with an evasion and the reasons for cover.
    [`actor_behavior_cover_pressure_trigger`](actor_behavior_cover_triggers.cpp) checks an actor on foot. It needs a
    target and must be past the wait since the last trigger or exit from cover. Pressure must reach its minimum, and
@@ -34,7 +35,7 @@ down to an action. For a request to shoot, [`actor_update_weapon_fire`](../actor
    behind, damage to the vehicle or a player aboard with less than a quarter of its shields left. The character's tag,
    its record in the map file, supplies the pressure and vitality limits.
 3. The trigger names the cover group, which replaces combat.
-   [`actor_behavior_cover_group_choose`](actor_behavior_cover_triggers.cpp) goes through its list by priority. It tries
+   [`actor_behavior_cover_group_choose`](actor_behavior_cover_triggers.cpp) goes through its list by priority. Its default list puts
    boarding, a blow, a vehicle grenade, crouching, driver evasion, evasion and moving the vehicle before taking cover.
 4. [`actor_behavior_cover_move`](actor_behavior_take_cover.cpp) waits for the actor's turn to plan a path. Then
    [`actor_find_and_enter_cover`](actor_behavior_take_cover.cpp) looks for cover markers unless the actor is waiting
@@ -50,7 +51,8 @@ down to an action. For a request to shoot, [`actor_update_weapon_fire`](../actor
 6. [`actor_behavior_cover_tick`](actor_behavior_take_cover.cpp) usually waits for the timer to run out and the shields
    to recover. Aggressive pursuit can end the wait early. An unreachable target or an order to wait indefinitely
    keeps the actor in cover. Losing the target makes it ready to leave.
-   [`actor_behavior_cover_evaluate`](actor_behavior_take_cover.cpp) can then propose a peek, leaning out to shoot.
+   [`actor_behavior_cover_evaluate`](actor_behavior_take_cover.cpp) can propose a peek, leaning out to shoot,
+   if the actor is in cover with a pose and allowed to peek.
    An invitation to leave with allies takes precedence.
 
 ## Where to start

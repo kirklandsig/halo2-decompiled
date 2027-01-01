@@ -1,6 +1,6 @@
 # Query volumes
 
-A query volume is a region of the physics world that keeps a list of the bodies in it. It pushes nothing. The
+A query volume is a region of the physics world that keeps a list of bodies whose boxes overlap its own. It pushes nothing. The
 game uses such volumes to find the ground under a vehicle, to look for room for a body, to wake what lies near an
 object and to notice bodies that leave the world. A *phantom* is related but different: it is a part of a body's shape that
 tells a listener what enters and leaves it.
@@ -16,19 +16,19 @@ tells a listener what enters and leaves it.
    goes to [`pair_added`](physlib_volume_pair_notifications.cpp), which tells the volume. No contact comes of it.
 
 3. **The list.** The volume asks its listeners, the newest first, whether to reject the body, in
-   [`physlib_volume_is_overlap_rejected`](physlib_overlap_admission.cpp). Otherwise the body joins the list. A placed
-   volume takes only bodies with a shape. The list says that the *boxes* overlap. Whether the shapes touch is a question
-   for step 5.
+   [`physlib_volume_is_overlap_rejected`](physlib_overlap_admission.cpp). The volume adds accepted bodies unless it detects a duplicate.
+   A placed volume takes only bodies with a shape. The list says that the *boxes* overlap. Whether the shapes touch is a
+   question for step 5.
 
-4. **Moving.** [`query_shape_set_transform`](physlib_query_shape_placement.cpp) moves a placed volume and
+4. **Moving.** [`query_shape_set_transform`](physlib_query_shape_placement.cpp) moves a placed volume in a world and
    [`physlib_bounds_volume_set_corners`](physlib_query_volume_bounds_update.cpp) changes a box. Both end in
    [`physlib_volume_update_overlaps`](physlib_volume_overlap_update.cpp), which moves the box in the broad phase and
-   reports the overlaps that begin or end.
+   reports the overlaps that begin or end only if the volume belongs to a world.
 
 5. **Asking.** A box volume can [cast a ray](physlib_bounded_ray_cast.cpp) at the bodies in its list. A placed volume can
    find the [closest points or the overlaps](physlib_volume_pair_queries.cpp) between its shape and theirs, or [move its
    shape along a path](physlib_volume_linear_cast.cpp) and report what it hits. The two shape types choose the test from the
-   table in [contacts](../contacts/README.md). A cast leaves the volume at the start of the path.
+   table in [contacts](../contacts/README.md). A cast leaves the shape at the start but its box covers the whole path.
 
 6. **Phantoms.** A phantom in a physics model pairs a shape for its bounds with a listener, which counts as a shape too. So
    a body that reaches the bounds gets an agent, the object that follows a pair of shapes.

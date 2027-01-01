@@ -13,15 +13,16 @@ the destinations of the sound.
 | `sound_voice_enable(talker, on)` | plays the talker, or drops what it holds |
 | `sound_voice_feed(talker, samples, count)` | more of its voice: 8,000 samples a second, one channel |
 | `sound_voice_held(talker)` | how many samples have not been played |
-| `sound_voice_left(talker)` | estimated milliseconds left, including the wait before playback. For half a second after a break in a word it gives 0 until playback resumes, even with samples waiting. Otherwise an empty queue gives -1, as does a disabled or invalid talker. An engine that holds later pieces back for a missing one should give that one up when this gets low |
+| `sound_voice_left(talker)` | estimated milliseconds left, including the wait before playback. For half a second from the start of the block where a word broke off it gives 0 until playback resumes, even with samples waiting. Otherwise an empty queue gives -1, as does a disabled or invalid talker. An engine that holds later pieces back for a missing one should give that one up when this gets low |
 
 Talkers 0 to 15 are players. They start disabled and ignore samples until
 `sound_voice_enable` turns them on. Talkers 16 to 19 are voice mail, one per
-controller port. They start enabled. Each talker is mixed like a mono game
-sound through [its bins](mixing.md#levels-and-the-way-to-the-speakers).
+controller port. They start enabled. The mixer uses linear interpolation for each talker and
+routes it through [its bins](mixing.md#levels-and-the-way-to-the-speakers) like a mono game sound.
 
 **Keeping a talk whole.** A *talk* is one stretch of a player's speech. It ends when the
-queue runs dry in a quiet moment, or stays dry for half a second after a break in a word.
+queue runs dry in a quiet moment or no speech arrives for half a second after a word breaks off.
+Count from the start of the block where it broke off.
 The game sends several 20 ms pieces of speech together about 12 times a second.
 The network or either player's program can delay a send. Each talker has a
 queue to cover these delays.
@@ -30,7 +31,7 @@ queue to cover these delays.
   waited that long. The starting wait is 120 ms at first. The first send can hold
   just 60 ms of speech and the next comes about 83 ms later.
 - If the queue runs dry in the middle of a word, the sound fades over 10 ms.
-  If more speech arrives within half a second, playback resumes when the queue
+  If more speech arrives in less than half a second, playback resumes when the queue
   holds 60 ms or the first new sample has waited 60 ms. It fades in over 5 ms.
 - Each such break adds 20 ms to the next talk's starting wait, up to 400 ms.
   A quiet end takes 20 ms off, down to 120 ms.
@@ -76,5 +77,5 @@ The [headset](../../online/docs/how_it_works.md#voice) has its own mixer.
 When its player speaks, the console lowers the other voices from 1/8 to
 1/32 of full level. The port already plays the decoded samples at the
 resting level, so the earpiece fades them to a quarter of that in 340 ms
-and back over another 340 ms. This leaves the speaker mix and voice mail
-alone.
+and back over another 340 ms. If the player stops sooner, the fade reverses early.
+This leaves the speaker mix and voice mail alone.
