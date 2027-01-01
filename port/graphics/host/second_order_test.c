@@ -62,7 +62,7 @@ static void require(int good, char const *rule)
    Use the window handoff of host/threads_test.c with the same two IDs
    even though only one host thread is needed here. */
 #include "../graphics_thread_id.h"
-static int reader, live, refused, paused, ticks, threaded;
+static int reader, live, refused, failed_start, paused, ticks, threaded;
 static unsigned reader_sse;
 static jmp_buf idle;
 static void turn(void);
@@ -116,7 +116,11 @@ static int start(void *(*routine)(void *))
 {
 	worker = routine;
 	if (refused)
+	{
+		require(!failed_start, "retry after the host refused the drawing thread");
+		failed_start = 1;
 		return EAGAIN;
+	}
 	live = 1;
 	reader_sse = _mm_getcsr();
 	turn();
@@ -429,7 +433,7 @@ static struct key replay(int second)
 	port_graphics.push_words = sizeof(buffer) / sizeof(*buffer);
 	card = window = 1;
 	blocks = completed = releasing = 0;
-	refused = paused = ticks = port_second_failed = 0;
+	refused = failed_start = paused = ticks = port_second_failed = 0;
 	port_second_read = port_second_filled = port_second_written = 0u - 192;
 	for (unsigned i = 0; i < trial.n; i++)
 	{
@@ -446,7 +450,7 @@ static struct key replay(int second)
 		key.read = port_second_read;
 		key.written = port_second_written;
 		key.flags = port_calls_open | port_calls_away << 1 | live << 2 | refused << 3 |
-			window << 4 | card << 5 | paused << 6;
+			window << 4 | card << 5 | paused << 6 | failed_start << 8;
 		key.raw = pointer.push - port_push_read;
 		key.game_round = _mm_getcsr();
 		key.reader_round = live ? reader_sse : 0;

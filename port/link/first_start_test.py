@@ -14,6 +14,7 @@ The checks cover:
 - playing from a disc image where it lies, remembering it for the next start, and telling the player then when it is gone or
   is another one;
 - copying just the game files from a disc image and remembering the folder for the next start;
+- putting them beside the program or with the saves, by the player's answer, the settings and the room on each disk;
 - refusing incomplete, damaged or unsuitable images and telling the player what to do;
 - changing random bytes in directory tables with the compiler's address checks enabled;
 - resuming an interrupted copy and handling a full disk or a folder that cannot be written to;
@@ -22,7 +23,7 @@ The checks cover:
 - finding an older version's saves on Windows.
 
 Scripts stand in for zenity and kdialog. Under Wine a test library stands in for the Windows dialogs.
-Five further starts use the system dialogs on a hidden Wine desktop, with player.exe answering them.
+Six further starts use the system dialogs on a hidden Wine desktop, with player.exe answering them.
 
     python3 port/link/first_start_test.py                  # all, about a minute
     python3 port/link/first_start_test.py --no-wine        # Linux alone
@@ -42,7 +43,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(ROOT / "port"))
 import test_settings  # noqa: E402  (port/test_settings.py)
-from first_start_tests import asking, common, damaged, images, in_place, windows  # noqa: E402
+from first_start_tests import asking, common, damaged, images, in_place, places, windows  # noqa: E402
 
 
 def main():
@@ -51,8 +52,8 @@ def main():
     ap.add_argument("--no-wine", action="store_true", help="leave the Windows program out")
     ap.add_argument("--keep", action="store_true", help="leave the made-up files there")
     args = ap.parse_args()
-    # Some starts of first.exe have no HALO2_PORT_ROOT: their saves lie in a LOCALAPPDATA of the test's own (windows.py).
-    test_settings.own(common.OUT.parent / "first-start-root", rootless=("first.exe",))
+    # Some starts have no HALO2_PORT_ROOT: their saves lie in a LOCALAPPDATA of the test's own (windows.py, places.py).
+    test_settings.own(common.OUT.parent / "first-start-root", rootless=("first.exe", "halo2-port"))
     shutil.rmtree(common.OUT, ignore_errors=True)
     (common.OUT / "cases").mkdir(parents=True)
     port, check = Path(args.port).resolve(), common.Checks()
@@ -62,7 +63,7 @@ def main():
                 pool.submit(images.check_images, check, plain), pool.submit(images.check_wrong, check, plain),
                 pool.submit(images.check_stopped, check, plain), pool.submit(asking.check_asking, check, plain),
                 pool.submit(asking.check_terminal, check, plain), pool.submit(damaged.check_font_table, check, plain),
-                pool.submit(damaged.check_damaged, check, plain)]
+                pool.submit(damaged.check_damaged, check, plain), pool.submit(places.check_places, check, plain)]
         reads, rounds = images.check_random(check, checked)
         starts = "left out" if args.no_wine else windows.check_windows(check, port)
         for job in jobs:

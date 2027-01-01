@@ -16,7 +16,7 @@ import time
 
 from test_discs import ENTRY_HEADER, MAP_LENGTH_OFFSET, MARK, SECTOR, WHOLE_DISC, game_files, made_map, make_image, taken
 
-from .common import COPIED, NO_COPY, NO_IMAGE, OUT, SAID, START_WITH_COPY, ended, image_cases, listing, Place, ran
+from .common import COPIED, COPY_BEGUN, NO_COPY, NO_IMAGE, OUT, SAID, START_WITH_COPY, ended, image_cases, listing, Place, ran
 
 # Map types passed to test_discs.made_map (include/maps/map_types.h).
 MAIN_MENU_MAP, SHARED_MAP, CAMPAIGN_SHARED_MAP = 2, 3, 4
@@ -334,7 +334,7 @@ def check_stopped(check, test_program):
     # as it writes one of the large maps: some files are whole then, that one is not, and others are not there yet
     dead = p.start_image(PORT_TEST_KILLED=str(p.killed_at(files)))
     held = p.copy()
-    check("killed in the middle", dead[0] == -signal.SIGKILL and len(held) > 1 and
+    check("killed in the middle", dead[0] == -signal.SIGKILL and held.pop(COPY_BEGUN, None) and len(held) > 1 and
           any(n.endswith(".part") for n in held) and p.memory() is None and
           all(files.get(n) == d for n, d in held.items() if not n.endswith(".part")), sorted(held))
     got = p.start()
@@ -370,7 +370,8 @@ def check_stopped(check, test_program):
     with concurrent.futures.ThreadPoolExecutor(1) as pool:
         first = pool.submit(p.start_image, PORT_TEST_OPENED=str(go_on))
         until = time.monotonic() + 60
-        while not any(n.endswith(".part") for n in p.copy()) and time.monotonic() < until:
+        # (the note copy-begun.txt has such a name for a moment too, before the copy begins)
+        while all(f.name.startswith(COPY_BEGUN) for f in p.root.rglob("*.part")) and time.monotonic() < until:
             time.sleep(0.02)
         second = p.start_image()
         go_on.write_text("")

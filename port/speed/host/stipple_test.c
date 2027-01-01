@@ -6,8 +6,9 @@
    An immediate draw of one triangle runs again with the inverse pattern.
    A pixel whose bit is set must have the
    first draw's bytes, color, depth and stencil; a hole must have what was there
-   before. With row and column the pixel's place on the target modulo 32, it
-   has word 31 - row and bit column ^ 7. For an immediate draw of one triangle, the pixel
+   before. The bottom row comes first. Each word starts with the leftmost
+   byte, each byte with its highest bit (graphics/docs/picture_rules.md).
+   For an immediate draw of one triangle, the pixel
    counts through the pattern and its inverse must add up to the count
    without the pattern.
 
@@ -74,7 +75,8 @@ static void test_compare(struct test_memory const *m, int queued)
 	for (k = 0; k < TEST_WORDS; k++)
 	{
 		unsigned column = k % TEST_WIDTH, row = k / TEST_WIDTH;
-		int hole = !(m->pattern[31 - row % 32] >> (column % 32 ^ 7) & 1), part;
+		unsigned bit = 8 * (column % 32 / 8) + 7 - column % 8;
+		int hole = !(m->pattern[31 - row % 32] >> bit & 1), part;
 		for (part = 0; part < 2; part++)
 		{
 			if (m->whole[part][k] != m->before[part][k])

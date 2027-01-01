@@ -130,7 +130,8 @@ int on_the_net(unsigned long marks);
 
 /* saves_folder's answer in words */
 const char *saves_words(int kind);
-/* the copy of the game's files written down beside the saves: 1, or 0 when there is none */
+/* the copy of the game's files beside this program, and the one written down beside the saves: 1, or 0 when there is none */
+int copy_beside(char *folder, size_t size);
 int remembered_copy(char *folder, size_t size);
 
 /* The player's settings file (port/runtime/settings.c): its selected path,

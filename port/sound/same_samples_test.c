@@ -159,11 +159,12 @@ static int same_filter(DSFILTERDESC desc, unsigned channels)
             struct sound_biquad *left = &reference.section[0][stage], *right = &reference.section[1][stage];
             for (unsigned i = 0; i < frames; ++i) {
                 double x = plain[i].left, y = plain[i].right;
+                double left_change = left->y1 - left->y2, right_change = right->y1 - right->y2;
                 plain[i].left = sound_biquad_step(left, x);
                 plain[i].right = sound_biquad_step(right, y);
                 if (stage || desc.dwMode == DSFILTER_MODE_PARAMEQ) {
-                    plain[i].left = x + left->band_gain * (left->y1 - left->y2);
-                    plain[i].right = y + right->band_gain * (right->y1 - right->y2);
+                    plain[i].left = x + left->band_gain * left_change;
+                    plain[i].right = y + right->band_gain * right_change;
                 }
             }
             sound_biquad_settle(left);

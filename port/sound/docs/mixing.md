@@ -12,6 +12,8 @@ Follow [a shot or a scripted line](../README.md#how-it-works) in ADPCM, the game
    Back in `play_step`, the filter and envelope shape the sound.
 3. [`sound_stream_route`](../routing.c) sends the result to the speakers, rooms or input buffers.
    [`sound_bus_mix`](../bus.c) mixes the inputs, then the [rooms](#rooms), then their returns.
+   When a stream feeds a 3D buffer, [bus.c](../bus.c) calls `sound_route_paths` again with the buffer as the source.
+   Follow [`spatial_gains`](../routing.c) for the angle and [`sound_ear_filter`](../ears.c) for the two ears.
 4. Back in `render`, `quantize` rounds each speaker's sum to a signed 16-bit integer and clips
    it at either limit. [`sound_output_write`](../output.c) takes the [finished frames](output.md).
 
@@ -327,7 +329,17 @@ the sends.
 **The voice's peaking filter, measured on a console,** uses the same two
 integrators. The step is `2^(corner / 4096)` for the signed corner word.
 The damping is `q = 2^(-Q)`, where the game sets Q from 0 to 7. The output
-is `x + G × q × band`, with G the signed change in gain divided by 8,192.
+is `x + G × q × band`, with the band **before** this sample updates either
+integrator. At the center frequency, that makes `q × band` equal to the input
+tone. Using the updated band advances it by one sample and spoils a deep cut.
+
+Read the gain word as a signed 16-bit number and divide by 8,192 to get G.
+This sign follows from [how the driver writes a cut](../../../src/sound/sound_driver_channels.cpp)
+in `sound_filter_eq_gain_coefficient`. For a target amplitude g it writes
+`g − 1` for a boost and `−(1 + g)` for a cut, to the precision of the word.
+For example, half level gives 0xd000, or −12,288. Adding −1.5 times the
+tone leaves half the amplitude with the opposite sign.
+
 A mono voice can use both filters, low-pass first. The radio uses separate
 [equalizers](https://www.w3.org/TR/audio-eq-cookbook/).
 
@@ -351,6 +363,9 @@ while the release continues. At `15R` the voice falls silent and the
 stream returns any packets still in the queue.
 A zero release ends at once. The game's 0.1 second setting gives R = 9 and
 a 90 ms release. A reset gives R = 23 and 230 ms.
+For 0.2 seconds the driver truncates `0.2 × 93.75` to R = 18. After
+100 ms, sample 4,800 starts chip frame 150 at the previous target,
+`exp(−149 / 36)`, about −36 dB.
 
 The game sets the [oscillators](../../../src/sound/sound_driver_channels.cpp) and
 the [envelope](../../../src/sound/sound_stream_codecs.cpp). The mixer applies both
@@ -362,7 +377,8 @@ The scripts of ten levels play some lines by radio. The game sends them through 
 bin 13. There one of the console's effect programs distorted the sound. The game sets
 [seven values](../../../src/sound/sound_transmission_and_effects.cpp) for the effect. One sets the level.
 The other six set the center frequency, gain and quality of each of two equalizers, one before the
-distortion and one after it.
+distortion and one after it. These are floating-point settings for the effect
+on bin 13. Neither gain goes through the voice filter's 16-bit conversion.
 The lower the quality Q, the wider the band. Both radio equalizers use
 `sin(angle) × sinh(1 / (2 Q))` for the width, where the angle is the center frequency
 in radians per sample. At Q = 0.5 the factor multiplying the sine is 1.175.

@@ -599,7 +599,8 @@ static int port_side_commit(const char *side, const char *host_path, char drive)
    number or 0. On success, report the completed file and discard any
    waiting .port-whole file superseded by an in-place write. If an
    in-place write fails, remove the file only if it was absent before
-   the write. In either case, try to restore the disk space kept for saves. */
+   the write. Report any failed write. In either case, try to restore the
+   disk space kept for saves. */
 void port_save_file_end(struct port_file *file, int e)
 {
 	if (!e && !file->failed)
@@ -614,8 +615,12 @@ void port_save_file_end(struct port_file *file, int e)
 		}
 		port_save_file_done(file->save_target);
 	}
-	else if (!file->side_target && file->before == PORT_WAS_ABSENT)
-		unlink(file->save_target); /* no part of a save that could not be written */
+	else
+	{
+		if (!file->side_target && file->before == PORT_WAS_ABSENT)
+			unlink(file->save_target); /* no part of a save that could not be written */
+		port_save_file_failed(file->save_target);
+	}
 	port_save_room_again(file->save_target);
 }
 

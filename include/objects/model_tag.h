@@ -177,7 +177,7 @@ struct s_damage_info
 	real shield_stun_damage_threshold;  /* Damage above this stuns the shield. */
 	real shield_stun_time;
 	byte unknown9c[4];
-	real shield_damaged_threshold;  /* the fraction below which shield_damaged_effect plays, once until it is full again */
+	real shield_damaged_threshold;  /* the fraction below which shield_damaged_effect plays, once until a recharge carries the shield past its limit */
 	byte unknowna4[4];
 	long shield_damaged_effect;
 	byte unknownac[4];

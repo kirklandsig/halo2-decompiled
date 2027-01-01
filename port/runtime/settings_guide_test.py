@@ -14,14 +14,17 @@ import unittest
 
 GUIDE = "what is in here.txt"
 START = """#include "runtime.h"
+#include <stdlib.h>
+#include <string.h>
 #ifdef TEST_HELPER
 const char *port_settings_place(void) { return 0; }
 #endif
-int main(void)
+int main(int argc, char **argv)
 {
     port_settings_load();
     port_settings_start();
-    return 0;
+    const char *root = getenv("HALO2_PORT_ROOT");
+    return argc != 2 || !root || strcmp(root, argv[1]);
 }
 """
 
@@ -59,9 +62,9 @@ class FolderGuide(unittest.TestCase):
         self.guide = self.root / GUIDE
         self.settings = self.root / "settings.txt"
 
-    def start(self, program="pc", before=None, **settings):
-        result = subprocess.run([self.folder / program], cwd=self.root, capture_output=True, check=True,
-                                env=dict(settings, HALO2_PORT_ROOT=str(self.root)), preexec_fn=before)
+    def start(self, program="pc", before=None, expected_root=None, **settings):
+        result = subprocess.run([self.folder / program, expected_root or self.root], cwd=self.root, capture_output=True,
+                                check=True, env=dict(settings, HALO2_PORT_ROOT=str(self.root)), preexec_fn=before)
         self.assertEqual(result.stderr, b"")
         self.assertEqual(result.stdout, b"")
 
@@ -95,7 +98,7 @@ class FolderGuide(unittest.TestCase):
 
     def test_moved_saves(self):
         self.settings.write_text("HALO2_PORT_ROOT = elsewhere\n")
-        self.start(HALO2_PORT_FILE_FIRST="HALO2_PORT_ROOT")
+        self.start(expected_root=self.root / "elsewhere", HALO2_PORT_FILE_FIRST="HALO2_PORT_ROOT")
         self.assertTrue(self.guide.is_file())
         self.assertFalse((self.root / "elsewhere" / GUIDE).exists())
 
@@ -117,8 +120,8 @@ class FolderGuide(unittest.TestCase):
     def test_update_too_big_to_read(self):
         old = b"HALO2_PORT_LOG_MB = 3\n# (the game's own mark, for a newer version: list 00000001)\n"
         self.settings.write_bytes(old.ljust(1024 * 1024, b"#"))
-        result = subprocess.run([self.folder / "pc"], cwd=self.root, capture_output=True, check=True,
-                                env={"HALO2_PORT_ROOT": str(self.root)})
+        result = subprocess.run([self.folder / "pc", self.root], cwd=self.root, capture_output=True,
+                                check=True, env={"HALO2_PORT_ROOT": str(self.root)})
         self.assertIn(b"could not be added", result.stderr)
         self.assertEqual(self.settings.read_bytes(), old.ljust(1024 * 1024, b"#"))
 

@@ -217,7 +217,8 @@ carry the lookup's number and the key identifier of the request.
 
 The game broadcasts a search on port 1001 in [`system_link_search_update`](../../../src/network/session_search_lists.cpp).
 The host replies in [`network_message_answer_search`](../../../src/network/session_message_dispatch.cpp).
-`system_link_search_store_reply` puts that reply straight into the menu list.
+For a valid reply, `system_link_search_store_reply` updates the host's entry or takes a free slot.
+If the list is full, a new host appears only if it can replace an existing entry.
 The game [refreshes the list and joins the selected game](system_link_game.md#the-list-of-games)
 using the descriptions in these replies.
 [network_messages_connection.cpp](../../../src/network/network_messages_connection.cpp) shows both messages.

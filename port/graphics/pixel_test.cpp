@@ -118,14 +118,15 @@ static void check_pixel_stage(void)
 	port_vulkan_pixel_counts(counts);
 	unsigned long left = counts[PORT_VKP_SHADER] + counts[PORT_VKP_TEXTURE] + counts[PORT_VKP_DEPTH] +
 		counts[PORT_VKP_OTHER];
-	TEST_CHECK("pixel", g_drawing ? "the backend drew every draw through the pixel stage (textures, programs, "
-		"blends, the alpha, depth and stencil tests, 1/w, the shadow compare), leaving none to the software path; "
-		"the twelve draws that write no color in the depth buffer's pass alone: the shadow map's two quads and the "
-		"light passes' seven caster draws (their color target over their depth buffer) and the visibility "
-		"tests' three (two of these are the software path's where the card does not count exactly)" :
+	/* Two shadow quads, seven casters with the color target over their depth buffer and one uncounted quad.
+	   The two depth queries and the four quads in test_clipped_alpha_count need exact counts. */
+	unsigned long const counted = 2 + 4;
+	unsigned long const on_processor = g_counting ? 0 : counted;
+	TEST_CHECK("pixel", g_drawing ? "the backend drew the shadow map, casters and visibility tests in the depth "
+		"buffer's pass alone, leaving only counted draws to software on cards without exact queries" :
 		"without the backend no draw goes through its pixel stage",
-		g_drawing ? counts[PORT_VKP_DRAWN] >= MIN_BACKEND_DRAWS && left == (g_counting ? 0u : 2u) &&
-			counts[PORT_VKP_DEPTH_ONLY] == (g_counting ? 12u : 10u) :
+		g_drawing ? counts[PORT_VKP_DRAWN] >= MIN_BACKEND_DRAWS && left == on_processor &&
+			counts[PORT_VKP_DEPTH_ONLY] == 2 + 7 + 1 + counted - on_processor :
 			counts[PORT_VKP_DRAWN] == 0 && counts[PORT_VKP_DEPTH_ONLY] == 0);
 	TEST_CHECK("pixel", "with the check, the frames one step apart in more than a few pixels: frame 5's alone "
 		"where the host device blends, none where the shaders blend themselves; "

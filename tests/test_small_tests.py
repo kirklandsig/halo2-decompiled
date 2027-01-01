@@ -20,12 +20,19 @@ def runner(monkeypatch):
     return small_tests
 
 
-def test_help_before_discovery(runner, monkeypatch, capsys):
+@pytest.mark.parametrize("option", ["-h", "--help"])
+def test_help_before_discovery(runner, monkeypatch, capsys, option):
+    """Help explains selection and logs without preparing or running any tests."""
     monkeypatch.setattr(runner.test_settings, "own", lambda root: pytest.fail("help started the suite"))
+    monkeypatch.setattr(runner, "discover", lambda port: pytest.fail("help looked for tests"))
     with pytest.raises(SystemExit) as exit_status:
-        runner.main(["--help"])
+        runner.main([option])
     assert exit_status.value.code == 0
-    assert runner.__doc__.strip() in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert runner.__doc__.strip() in output
+    assert "Run the small tests" in output and "WORD" in output
+    assert "runtime or window" in output
+    assert "build/port/small/<path below port>/test.log" in output
 
 
 def python_inputs(port, script, tree, sources):
@@ -232,6 +239,12 @@ def test_separate_builds_and_run_arguments(tree, runner):
         build, run = runner.commands(name, out)
         assert build == ["clang++", "-DNAME=two words", f"port/{part}/same_test.cpp", "-o", str(out / "same")]
         assert run == [str(out / "same"), "a b"]
+
+
+def test_no_matching_name_is_an_error(tree, runner, capsys):
+    (tree / "test_ok.py").write_text('if __name__ == "__main__": pass')
+    assert runner.main(["missing"]) == 1
+    assert capsys.readouterr().err.strip() == "no test has this name"
 
 
 def test_failures_count_and_other_tests_still_run(tree, runner, capsys):

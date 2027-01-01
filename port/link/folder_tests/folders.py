@@ -75,6 +75,11 @@ def check_what_is_in(check, made):
               "is port/docs/settings.md in the source" in words)
         check("%s: the page on map packs" % system, "Make a folder named content beside the maps folder of your copy" in words and
               "d has the files copied from your disc's image" in words)
+        newer = words[words.find("A newer version"):words.find("Everything in one folder")]
+        check("%s: the page on the files of an image, in a newer version and in one folder" % system,
+              'a folder named "game files" or drives, move both into the new one' in newer and
+              newer.find("move both") < newer.find("you can delete this folder") and
+              'or as "game files", where the game puts the files of your disc\'s image' in words, newer)
 
 
 def check_windows_folder(check, folder, packed, files):

@@ -15,6 +15,7 @@ import test_settings
 from test_discs import FAR, SECTOR, WHOLE_DISC, game_files, make_folder, make_image, taken
 from linker.commands import load_probe
 
+from . import places
 from .common import CHOOSER, COPIED, HERE, OUT, QUESTION, ROOT, SAID, SOURCES, ended, image_files, listed, listing
 from .damaged import GIVEN_UP, check_given_up, spoiled
 
@@ -71,7 +72,7 @@ def build_windows(port, defines=()):
     system = probe.windows_decorated_libraries(tools, dll_dir, out, run, [test_dialogs] + objects + list(starts.values()))[0]
     exe = out / "first.exe"
     begin = ["/ENTRY:" + rt.WINDOWS_ENTRY, starts["start"], starts["msvcrt"]]
-    wrap = ["/WRAP:port_host_rename"]
+    wrap = ["/WRAP:port_host_rename", "/WRAP:port_host_statvfs"]
     for words in (begin + wrap + ["/OUT:" + str(exe), test_dialogs] + objects,
                   begin + wrap + ["/OUT:" + str(out / "real.exe"), system_dialogs] + objects,
                   begin + ["/OUT:" + str(out / "player.exe"), player] + host,
@@ -200,8 +201,10 @@ def check_windows(check, port):
             before.get(name, ()))
     env = {k: v for k, v in test_settings.fresh(windows=True).items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
     env.update(WINEDEBUG="-all")
+    made = places.windows_places(starts, [OUT / "windows" / name for name in ("first.exe", "ask-test.dll")], windows_path)
     starts.run(wine, env)
     check_windows_answers(check, starts, whole)
+    places.check_windows_places(check, starts, made, windows_path)
     check_windows_saves(check, starts, whole, old)
     check("Windows: a window for it, though the start file showed the look's lines",
           "SAY|port link: game data: shared.map is damaged" in starts.got("said before")[2] and
@@ -276,16 +279,20 @@ def check_real_windows(check, wine, env):
     (base / "notes.txt").write_text("words")
     asked, chosen = ["window " + QUESTION, PRESS_OK], ["window " + CHOOSER]
     starts = WindowsStarts(base)
+    own = base / "the program"     # the folder of the program that puts an image's files beside itself
+    own.mkdir()
+    shutil.copyfile(OUT / "windows" / "real.exe", own / "real.exe")
     for name, steps in (("image", asked + chosen + ["name " + w(base / "notes.txt"), PRESS_OK] + asked + chosen +
                          ["name " + w(iso), PRESS_OK, "window " + QUESTION, PRESS_YES]),
                         ("in place", asked + chosen + ["name " + w(iso), PRESS_OK, "window " + QUESTION, PRESS_NO]),
+                        ("beside", asked + chosen + ["name " + w(iso), PRESS_OK] + ["window " + QUESTION, PRESS_YES] * 2),
                         ("folder", asked + chosen + ["name " + w(whole / "default.xbe"), PRESS_OK]),
                         ("none", ["window " + QUESTION, PRESS_CANCEL]), ("no file", asked + chosen + [PRESS_CANCEL])):
         (base / (name + ".steps")).write_bytes(("\r\n".join(steps) + "\r\n").encode("utf-8"))
         at = w(base / name)
-        starts.add(name, OUT / "windows" / "real.exe", {
-            "HALO2_PORT_ROOT": "" if name == "none" else w(base / ("root " + name)),    # without it the saves are where Windows says
-            "LOCALAPPDATA": w(base / "local"), "HALO2_PORT_DRIVE_D": "ask"},
+        starts.add(name, (own if name == "beside" else OUT / "windows") / "real.exe", {
+            "HALO2_PORT_ROOT": "" if name in ("none", "beside") else w(base / ("root " + name)),    # without it the saves are where Windows says
+            "LOCALAPPDATA": w(base / ("data" if name == "beside" else "local")), "HALO2_PORT_DRIVE_D": "ask"},
             ['start "" /b "%s" "%s.steps" "%s.notes"' % (w(OUT / "windows" / "player.exe"), at, at)])
     starts.run(wine, dict(env, LC_ALL="C.UTF-8"), "explorer", "/desktop=port-first-start-%d,1024x768,null" % os.getpid())
     root, got, went = base / "root image", starts.got, starts.went
@@ -299,8 +306,11 @@ def check_real_windows(check, wine, env):
           notes.count("WINDOW|%s|" % CHOOSER) == 2, notes)
     check("the system's windows: an image that is not copied", got("in place")[0] == 0 and got("in place")[1] ==
           "main ran [%s]\n" % w(iso) and w(iso) in (base / "root in place" / "data-folder.txt").read_text("utf-8"), got("in place"))
+    check("the system's windows: an image's files beside the program", went("beside", own / "game files") and
+          image_files(own / "game files") == taken(files) and "Put them beside the game?" in got("beside")[3], got("beside"))
     check("the system's windows: the executable in a folder with other letters", went("folder", whole), got("folder"))
-    check("the system's windows: a folder's name with one kind of mark in it", "to %s\\halo2-port\\d\n" % w(base / "local") in got("none")[3], got("none"))
+    check("the system's windows: a folder's name with one kind of mark in it", "or %s\\halo2-port\\d\n" % w(base / "local") in got("none")[3] and
+          "to %s\\game files\n" % w(OUT / "windows") in got("none")[3], got("none"))
     for name in ("none", "no file"):
         check("the system's windows: %s" % name, ended(got(name), "no copy of the game was given"), got(name))
     return starts.count

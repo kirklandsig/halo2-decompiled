@@ -55,7 +55,8 @@ void port_drive_fault(char drive, int e, enum port_drive_use use) { if (e == ENO
 void port_pack_file_fault(const char *path, int e) {}
 void port_name_waits(char drive) {}
 int port_name_again(char drive, int e, int *tries) { return 0; }
-int port_copies_waited(char drive, enum port_drive_use use) { return 0; }
+/* ENODEV stands for the disk returning after the failed flush. */
+int port_copies_waited(char drive, enum port_drive_use use) { return errno == ENODEV; }
 int port_file_is_dead(const struct port_file *file) { return 0; }
 int port_file_found_again(struct port_file *file, enum port_drive_use use) { return 0; }
 void port_file_lasts(struct port_file *file, int flags) {}
@@ -116,8 +117,17 @@ TEST int piece(int i, int offset, const char *bytes, int size)
 		port_WriteFile(writer[i], bytes, size, &done, NULL) && done == (DWORD)size;
 }
 
-static XGAME_FIND_DATA data;
-TEST int listed(void) { return port_save_fill("u:\\", "u", "00000001", &data); }
+/* A listed save must lead the game back to the folder we searched. */
+TEST int listed(const char *folder)
+{
+	XGAME_FIND_DATA data;
+	char directory[PORT_PATH_SIZE];
+	int result = port_save_fill("u:\\", "u", folder, &data);
+	snprintf(directory, sizeof(directory), "u:\\%s\\", folder);
+	if (result > 0 && (strcmp(data.wfd.cFileName, folder) || strcmp(data.szSaveGameDirectory, directory)))
+		return -1;
+	return result;
+}
 TEST int erase(const char *path) { return port_DeleteFileA(path); }
 TEST int warning(void) { return reported; }
 TEST void settings(void) { strcpy(port_settings_path, "u/settings.txt"); port_settings_start(); }

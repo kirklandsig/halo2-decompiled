@@ -12,6 +12,21 @@
    tests and makes a few checks itself. With the word orders behind it
    the built program runs the order search alone. The word cache selects
    the search of saved files and workers in cache_order_test.h. */
+/* Hold the clock just for the deadline check. The worker threads need real time. */
+#define _GNU_SOURCE
+#include <time.h>
+static int fixed_time;
+static int deadline_clock(clockid_t clock, struct timespec *now)
+{
+	if (!fixed_time || clock != CLOCK_MONOTONIC)
+		return clock_gettime(clock, now);
+	*now = (struct timespec){ 5, 999000000 };
+	return 0;
+}
+#define clock_gettime deadline_clock
+#include "../../runtime/monotonic.h"
+#undef clock_gettime
+
 #define PORT_VK_CLOCK test_vk_clock
 /* Build the backend as a phone's. With no setting and no subgroup size it then shades the lighter way
    (../docs/shaders.md), which test_device_setup expects. */
@@ -132,15 +147,19 @@ static void test_device_setup(void)
 /* Capture the exact list passed to a wait, including after a refused submission. */
 static VkFence waited_fences[PORT_VULKAN_SUBMITS + 1];
 static uint32_t waited_count;
-static VkResult submit_result, wait_result;
+static VkResult reset_result, submit_result, wait_result;
+static VkFence reset_fence;
 
 static VkResult PORT_VKAPI test_reset_fences(VkDevice device, uint32_t count, VkFence const *fences)
 {
-	return VK_SUCCESS;
+	reset_fence = count == 1 && reset_result == VK_SUCCESS ? fences[0] : 0;
+	return reset_result;
 }
 
 static VkResult PORT_VKAPI test_queue_submit(VkQueue queue, uint32_t count, VkSubmitInfo const *info, VkFence fence)
 {
+	test_check("each submission resets its own fence first", fence && fence == reset_fence);
+	reset_fence = 0;
 	return submit_result;
 }
 
@@ -177,6 +196,19 @@ static void test_pending_fences(void)
 	waited_count = 0;
 	test_check("nothing pending after a refusal skips the wait",
 		port_vk_wait_idle(0, NULL, &what) == submit_result && !waited_count);
+	submit_result = VK_SUCCESS;
+	reset_result = VK_ERROR_OUT_OF_HOST_MEMORY;
+	test_check("a refused reset leaves no idle fence to wait for",
+		port_vk_wait_idle(0, NULL, &what) == reset_result && !waited_count && !port_vk_idle_out);
+	port_vk_pending[1] = 1;
+	test_check("a refused reset still waits for the earlier picture",
+		port_vk_wait_idle(0, NULL, &what) == reset_result && waited_count == 1 &&
+		waited_fences[0] == SECOND_FRAME_FENCE && !port_vk_idle_out);
+	reset_result = VK_ERROR_DEVICE_LOST;
+	waited_count = 0;
+	test_check("loss at reset leaves the wait to device cleanup",
+		port_vk_wait_idle(0, NULL, &what) == reset_result && !waited_count && !port_vk_idle_out);
+	reset_result = VK_SUCCESS;
 	port_vk_processor = port_vk_idle_out = port_vk_pending[1] = 1;
 	port_vk_leave_hung();
 	test_check("a hung software driver leaves the idle fence last",
@@ -1055,6 +1087,18 @@ static void test_image_in_use(void)
 	port_vk_image_destroy(&target);
 	test_check("a failed command buffer still allows safe cleanup", released == 1 && !target.used);
 
+	/* A reset fails before submission. Neither wait can confirm that the older frame is done. */
+	target = (struct port_vulkan_image){ .used = 1, .image = 2 };
+	reset_result = wait_result = VK_ERROR_OUT_OF_HOST_MEMORY;
+	waited_count = released = 0;
+	port_vk_image_destroy(&target);
+	test_check("a refused reset and failed waits leave the older picture's image with the driver",
+		port_vk_hung && waited_count == 1 && waited_fences[0] == port_vk_fences[1] &&
+		!port_vk_idle_out && !released && !target.used);
+	port_vk_leave_all(0);
+	port_vk_hung = 0;
+	reset_result = VK_SUCCESS;
+
 	/* A previous flush submitted work but could not wait for it. The wait fails again. */
 	target = (struct port_vulkan_image){ .used = 1, .image = 2 };
 	port_vk_pending[1] = port_vk_given_since_flush = 0;
@@ -1716,13 +1760,14 @@ int main(int argc, char **argv)
 	orders = argc == 2 && !strcmp(argv[1], "orders");
 	if (orders)
 		return test_orders();
-	struct timespec until = { 5, 999000000 };
 	uint64_t const wrap = (uint64_t)1 << 32;
 	struct port_vk_query_span span = port_vk_query_span_of(wrap - 1, wrap + 3);
 	test_check("query ranges stop at the last slot", span.first == PORT_VULKAN_QUERIES - 1 && span.count == 1);
 	span = port_vk_query_span_of(wrap, wrap + 3);
 	test_check("query ranges resume at zero", span.first == 0 && span.count == 3);
-	port_vk_add_milliseconds(&until, 2001);
+	fixed_time = 1;
+	struct timespec const until = port_monotonic_deadline(2001);
+	fixed_time = 0;
 	test_check("a deadline carries the last millisecond", until.tv_sec == 8 && !until.tv_nsec);
 	/* vulkan_test.py requests 5 slots and 4099 MB. The minimum is 8 slots and the low twelve bits give 3 MB. */
 	test_check("texture megabytes keep twelve bits", port_vk_texture_rooms() == 8 && port_vk_texture_megabytes == 3);

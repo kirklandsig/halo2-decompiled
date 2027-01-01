@@ -301,7 +301,14 @@ CASES = [
     # user's, and after a start the program has written down where the copy of the game is
     ("a player's folder before its first start", {"layout": "player", "data": None, "PORT_PC_CHECK_PC": "half-disk"},
      ["not checked:No folder with the game's files was given. The game asks for your copy at its first start",
-      "to know:If you want the files of your disc's image copied, they go there too"],
+      "to know:If you want the files of your disc's image copied, that takes about 5 GB more"],
+     ["data", "executable", "films", "left"]),
+    ("the same with the files of a disc's image beside the program", {
+        "layout": "player", "data": None, "folder": "image copied", "PORT_PC_CHECK_PC": "half-disk"}, [], ["left"]),
+    ("the same with a copy of them that was broken off", {
+        "layout": "player", "data": None, "folder": "image half copied", "PORT_PC_CHECK_PC": "half-disk"},
+     ["not checked:No folder with the game's files was given. The game asks for your copy at its first start",
+      "to know:If you want the files of your disc's image copied, that takes about 5 GB more"],
      ["data", "executable", "films", "left"]),
     ("a player's folder after a good game", {
         "layout": "player", "data": None, "last copy": "whole", "log": LOG_START + LOG_CARD, "window": "open: 640 x 480\n",

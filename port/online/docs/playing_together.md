@@ -72,6 +72,8 @@ in [both logs](../../link/docs/player_folder.md#after-a-game). For the changes b
   PC, replacing the example with the **other PC's** IPv4 address. For a VPN
   between homes use the other PC's address on the VPN.
 - **Only one log has the line.** Check the firewall on the PC without it.
+- **Both logs have the line.** Check that one player created a lobby. Both PCs must allow
+  [searches and replies](how_it_works.md#broadcasts) on UDP port 31001 by default.
 - **A PC has several networks.** Try `PORT_ONLINE_ADDRESS = 192.0.2.7`,
   replacing the example with **this PC's** IPv4 address on the shared network.
 - **The log says "built from another state of the port".** Get both folders

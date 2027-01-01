@@ -17,9 +17,18 @@ enum port_answer
    default.xbe. The name goes to NAME. */
 enum port_answer port_ask_for_copy(const char *text, char *name, size_t size);
 
-/* Shows the text and has the player choose between copying an image's files (1) and not (0). Who closes the window wants
-   no copy. -1 where nobody can be asked. */
-int port_ask_to_copy(const char *text);
+/* A question with two answers, yes and no */
+struct port_question
+{
+	const char *text;     /* ends in a question for yes or no, the words on Windows's buttons */
+	const char *yes, *no; /* the words on a Linux desktop's buttons */
+	int usual;            /* the answer that Enter gives: 1 for yes */
+	const char *word;     /* what the player types in a terminal for the other answer */
+	const char *prompt;   /* the terminal's last line, which says what the word and an empty line mean */
+};
+
+/* Asks the question and returns 1 for yes or 0 for no. Who closes the window says no. -1 where nobody can be asked. */
+int port_ask_yes_or_no(const struct port_question *question);
 
 /* Cleans up a file name in place. Removes spaces and tabs from both ends
    and carriage returns and newlines from the end. Then it removes

@@ -241,13 +241,14 @@ static void port_write_guide(void) {}
 #define PORT_GUIDE_NAME "what is in here.txt"
 
 /* Raise the edition when changing the text. An older build must leave a newer guide alone. */
-enum { PORT_GUIDE_EDITION = 1 };
+enum { PORT_GUIDE_EDITION = 2 };
 static const char port_guide[] =
 	"Each folder stands for a drive on the console." PORT_LINE_END
 	"u   Your profiles and saved games. Close the game and back up this folder." PORT_LINE_END
 	"z   Game settings and two map copies (cache000.map and cache001.map)." PORT_LINE_END
 	"n   Checkpoints and four map copies (cache002.map through cache005.map)." PORT_LINE_END
-	"d   Files copied from your disc image, if you chose to copy them." PORT_LINE_END
+	"d   Files copied from your disc image, if you chose this place for them." PORT_LINE_END
+	"    The other place is the folder game files beside the program." PORT_LINE_END
 	"t   Working files. The game also looks in t/content for map packs." PORT_LINE_END
 	"Need room? Close the game and delete just those six map copies in z and n" PORT_LINE_END
 	"to free up to 1.5 GB. The game makes them again." PORT_LINE_END

@@ -131,25 +131,22 @@ int port_save_file_is_unknown(const char *name)
 	return port_save_entry_of(name) == PORT_SAVE_ENTRY_UNKNOWN;
 }
 
-/* Return 1 if the file may contain a nonzero byte. Treat an unreadable
-   file as data. Return 0 only if the file is empty or every byte is zero.
+/* Return 1 for a nonzero byte and -1 for a failed open or read.
+   Both count as data for cleanup. Return 0 only if the file is empty or every byte is zero.
    A rename starts with a file of zeros the size of the main data,
    without the signature. */
-static int port_file_may_have_nonzero_bytes(const char *path)
+static int port_file_has_nonzero_bytes(const char *path)
 {
 	char bytes[0x1000];
 	ssize_t got, i;
 	int found = 0, file = open(path, O_RDONLY | O_CLOEXEC);
 	if (file < 0)
-		return 1;
-	while (!found && (got = read(file, bytes, sizeof(bytes))) != 0)
-	{
-		found = got < 0;
+		return -1;
+	while (!found && (got = read(file, bytes, sizeof(bytes))) > 0)
 		for (i = 0; i < got && !found; i++)
 			found = bytes[i] != 0;
-	}
 	close(file);
-	return found;
+	return got < 0 ? -1 : found;
 }
 
 /* Read the campaign's size and stored signature without verifying the
@@ -178,7 +175,8 @@ int port_save_campaign_mark(const char *folder, long long *size, unsigned char m
 		got = 0;
 	else
 		got = lseek(file, status.st_size - PORT_SAVE_SIGNATURE, SEEK_SET) < 0 ? -1 : read(file, mark, PORT_SAVE_SIGNATURE);
-	*size = status.st_size;
+	if (got > 0)
+		*size = status.st_size;
 	close(file);
 	return got < 0 ? -1 : got == PORT_SAVE_SIGNATURE;
 }
@@ -244,7 +242,7 @@ int port_save_has_files(const char *folder)
 		else
 		{
 			own |= kind == PORT_SAVE_ENTRY_OWN;
-			found = status.st_size > 0 && port_file_may_have_nonzero_bytes(path);
+			found = status.st_size > 0 && port_file_has_nonzero_bytes(path);
 		}
 	}
 	free(names);
@@ -253,37 +251,51 @@ int port_save_has_files(const char *folder)
 
 /* Returns what the save's main file is (enum port_save_main in save_folders.h). Of several such files a signed one counts
    first, then one that cannot be read just now, then a file of zeros, which awaits the final write of a rename or the rest
-   of a copy, and then a damaged one. */
+   of a copy, and then a damaged one. errno says why one cannot be read. */
 int port_save_state(const char *folder)
 {
 	char *const names = port_folder_names(folder);
 	const char *name;
-	int state = PORT_SAVE_MAIN_MISSING, unread = 0;
+	int state = PORT_SAVE_MAIN_MISSING, fault;
 	if (!names)
-		return port_is_there(-1) < 0 ? PORT_SAVE_MAIN_UNREAD : PORT_SAVE_MAIN_MISSING;
+		/* A folder already given to the game can disappear with its disk. */
+		return port_is_there(-1) < 0 || port_save_known(strrchr(folder, '/') + 1) ?
+			PORT_SAVE_MAIN_UNREAD : PORT_SAVE_MAIN_MISSING;
+	/* Even a new save has a name. A disk that shows only its folders has not answered yet. */
+	fault = !*names && port_save_known(strrchr(folder, '/') + 1) ? ENOENT : 0;
 	for (name = names; state != PORT_SAVE_MAIN_SIGNED && *name; name = port_next_name(name))
 	{
 		char path[PORT_PATH_SIZE + 320];
 		struct stat status;
-		int is_signed, there;
+		int is_signed, there, e;
 		if (port_save_entry_of(name) != PORT_SAVE_ENTRY_OWN || strstr(name, PORT_SAVE_SIDE))
 			continue;
 		snprintf(path, sizeof(path), "%s/%s", folder, name);
 		is_signed = port_save_file_signed(path);
+		e = errno;
 		there = port_is_there(stat(path, &status));
 		if (is_signed > 0)
 			state = PORT_SAVE_MAIN_SIGNED;
-		else if (!there || (there > 0 && !S_ISREG(status.st_mode)))
+		else if (there > 0 && !S_ISREG(status.st_mode))
 			continue;
-		else if (is_signed < 0 || there < 0)
-			unread = 1;
-		else if (status.st_size > 0 && !port_file_may_have_nonzero_bytes(path))
-			state = PORT_SAVE_MAIN_ZERO_FILLED;
-		else if (status.st_size > 0 && state == PORT_SAVE_MAIN_MISSING)
-			state = PORT_SAVE_MAIN_DAMAGED;
+		else if (is_signed < 0 || there <= 0)
+			fault = is_signed < 0 ? e : errno; /* The directory just listed this file. */
+		else if (status.st_size > 0)
+		{
+			const int nonzero = port_file_has_nonzero_bytes(path);
+			if (nonzero < 0)
+				fault = errno;
+			else if (!nonzero)
+				state = PORT_SAVE_MAIN_ZERO_FILLED;
+			else if (state == PORT_SAVE_MAIN_MISSING)
+				state = PORT_SAVE_MAIN_DAMAGED;
+		}
 	}
 	free(names);
-	return state != PORT_SAVE_MAIN_SIGNED && unread ? PORT_SAVE_MAIN_UNREAD : state;
+	if (state == PORT_SAVE_MAIN_SIGNED || !fault)
+		return state;
+	errno = fault;
+	return PORT_SAVE_MAIN_UNREAD;
 }
 
 /* Return 0 if this entry alone rules out cleanup. Keep the folder for
@@ -299,7 +311,7 @@ static int port_save_entry_is_bare(const char *folder, const char *name)
 	/* A scanner may prevent a signature check. Discard a main file's side
 	   file only if we can establish that it is empty or all zeros. */
 	return port_save_entry_of(name) != PORT_SAVE_ENTRY_OWN || !strstr(name, PORT_SAVE_SIDE) ||
-		!port_file_may_have_nonzero_bytes(path);
+		!port_file_has_nonzero_bytes(path);
 }
 
 /* a save with nothing in its files is left alone for this long. Another

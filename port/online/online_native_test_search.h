@@ -210,7 +210,7 @@ static bool read(const packet &p, void *body, int size)
 	BYTE from[ipv4_size] = {};
 	int length = sizeof(from);
 	int n = recvfrom(game_socket + machine, (char *)body, size, 0, (sockaddr *)from, &length);
-	return n == size && port_read_be16(from + ipv4_port_offset) == 1001;
+	return n == size && length == ipv4_size && from[0] == AF_INET && port_read_be16(from + ipv4_port_offset) == 1001;
 }
 
 static void join(const description &game)
@@ -510,7 +510,7 @@ struct measurement
 
 	void release()
 	{
-		expect(released, !XNetQosRelease(result));
+		expect(released, !XNetQosRelease(result) && !live_blocks);
 		result = NULL;
 		for (auto lookup : port_lookups)
 			expect(released, !lookup);
@@ -585,7 +585,8 @@ struct measurement
 		if (result)
 		{
 			const XNQOSINFO &info = result->axnqosinfo[0];
-			expect(timed_out, !result->cxnqosPending && (info.bFlags & XNET_XNQOSINFO_COMPLETE));
+			expect(timed_out, !result->cxnqosPending && (info.bFlags & XNET_XNQOSINFO_COMPLETE) &&
+				!(info.bFlags & XNET_XNQOSINFO_PARTIAL_COMPLETE));
 			expect(counted, bool(info.bFlags & XNET_XNQOSINFO_TARGET_CONTACTED) == bool(info.cProbesRecv));
 		}
 	}
@@ -621,7 +622,8 @@ static void boundaries()
 	measurement probe;
 	for (int i = 0; i < 7; i++)
 		probe.move('t');
-	for (int i = 0; i < 8; i++)
+	check(probe.replies.size() == 8, "all eight probes have replies to deliver");
+	for (int i = 0; i < 8 && !probe.replies.empty(); i++)
 		probe.move('l');
 	check(probe.result && !probe.result->cxnqosPending && probe.result->axnqosinfo[0].cProbesRecv == 8 &&
 		probe.result->axnqosinfo[0].wRttMinInMsecs == 0 && probe.result->axnqosinfo[0].wRttMedInMsecs == 300,

@@ -155,8 +155,8 @@ def window_choices(args, environment):
                 # --title-rate or the environment asks for it
                 "HALO2_PORT_WINDOW_TITLE_RATE": "1" if args.title_rate else
                 environment.get("HALO2_PORT_WINDOW_TITLE_RATE", "0")}
-    if args.graphics == "vulkan":
-        settings["HALO2_PORT_GRAPHICS"] = "vulkan"
+    # (said also for the software path, and silence below: the player's settings file may hold another choice)
+    settings["HALO2_PORT_GRAPHICS"] = args.graphics
     if args.mouse is not None:
         settings["HALO2_PORT_WINDOW_MOUSE"] = "%g" % args.mouse
     if args.walk is not None:
@@ -488,11 +488,9 @@ def run_settings(args, data, sound, physics_settings):
     env = {name: value for name, value in os.environ.items() if name not in REMOVED}
     settings = {"HALO2_PORT_WINDOW": "1", "HALO2_PORT_DRIVE_D": os.path.abspath(data)}
     settings.update(window_choices(args, env))
-    if args.graphics != "vulkan":
-        env.pop("HALO2_PORT_GRAPHICS", None)
     if args.map_file:
         settings["HALO2_PORT_WINDOW_MAP_FILE"] = os.path.abspath(args.map_file)
-    settings.update(sound)
+    settings.update(sound or {"HALO2_PORT_SOUND_OUTPUT": SOUND_OFF})
     settings.update(physics_settings)
     removed = [name for name in REMOVED if name in os.environ and name not in settings]
     if args.driver:

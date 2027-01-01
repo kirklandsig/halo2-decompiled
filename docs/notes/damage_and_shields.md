@@ -29,7 +29,8 @@ The map supplies both values. There is no single wait in the source.
    takes one tick off a temporary delay. Recharge begins on the first tick that **starts** at zero.
    In network play the host counts down and [tells clients when to start](#what-goes-over-the-network).
 4. Each tick then adds `shield_recharge_rate` times the length of a tick. The rate is the part of a
-   full shield that comes back in a second. For a unit the difficulty has a factor here too.
+   full shield that comes back in a second. An actor's vitality settings can override the model's rate.
+   For units, the difficulty factor `_allegiance_recharge` scales both shield and body recovery.
 5. Recharge normally stops at 1. In multiplayer the player's limit is 0, 1 or 3 before the
    handicap applies. The juggernaut needs a separate option for triple shields
    ([`game_engine_get_maximum_shield`](../../src/game_rules/game_engine_shared_rules.cpp)).
@@ -197,8 +198,9 @@ scores the death before [`unit_on_damaged`](../../src/characters/unit_object_typ
 - Offline games use `_session_simulation_local`. For network matches
   [`game_variant_get_simulation_kind`](../../src/network/session_states.cpp) selects
   `_session_simulation_distributed` for the seven multiplayer game types it lists.
-  The host decides the damage. In `_session_simulation_synchronous` every machine runs
-  the game in step. A campaign can start on only one machine
+  The host decides the damage. [`_session_simulation_synchronous`](../../src/network/simulation/README.md)
+  is meant to run the game in step on every machine, but the host leaves out the `running` flag, so a client stands still.
+  A campaign can start on only one machine
   ([`network_session_start_game`](../../src/network/network_session_start_game.cpp)).
 - A guest's machine shows its own shots, but they do no damage there. The host has the shot too and
   works out the hit.

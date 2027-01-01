@@ -516,25 +516,32 @@ class FrameTest:
             "FAILS (%r, frame %d)" % (waits, number)))
 
     def visibility(self, run):
-        """Check the log for the two visibility tests in pixel_test_depth.h.
-        The tests end in order 13, 23. The game calls read them in reverse order.
+        """Check the log for the four visibility tests in pixel_test_depth.h.
+        The first two end in order 13, 23. The game calls read them in reverse order.
         Each read gives the test index, pixel count and number of outstanding queries.
         Expect 2,800 pixels for index 23 and 60,800 for index 13, with no queries outstanding.
-        Each test submits and draws one quad of two triangles. Its totals must survive until the read.
+        Each of those tests draws one quad of two triangles. The two clipped tests at index 0 each draw
+        two quads and read back immediately, first without the alpha test and then with it.
+        Each test's totals must survive until the read.
         A test can end before its count arrives. The software queue may still hold its draws,
         or the device may still have queries to read from the card."""
         try:
             rows = [line.split("\t") for line in run.visibility_log.read_text().splitlines()[1:]]
         except OSError:
             rows = []
-        ends = [row for row in rows if row[0] == "end"]
-        reads = [(int(row[2]), int(row[4]), int(row[6])) for row in rows if row[0] == "read"]
-        late = sum(1 for row in ends if len(row) > 6 and row[6] != "0")
-        draws = all(row[7:10] == ["1", "2", "1"] for row in rows if row[0] in ("end", "read"))
-        fine = len(ends) == 2 and reads == [(23, 2800, 0), (13, 60800, 0)] and draws
-        self.visibility_late[run.mode] = late if fine else None
+        # Only reads must have a final count and no queries outstanding.
+        expected = [("end", "13"), ("end", "23"), ("read", "23", "2800", "0"), ("read", "13", "60800", "0"),
+                    ("end", "0"), ("read", "0", "1024", "0"), ("end", "0"), ("read", "0", "512", "0")]
+        fine = len(rows) == len(expected) and all(len(row) == 10 for row in rows)
+        if fine:
+            events = [(r[0], r[2]) if r[0] == "end" else (r[0], r[2], r[4], r[6]) for r in rows]
+            fine = events == expected and all(r[7:] == (["2", "4", "2"] if r[2] == "0" else ["1", "2", "1"])
+                                              for r in rows)
+        late = sum(r[0] == "end" and r[6] != "0" for r in rows) if fine else None
+        self.visibility_late[run.mode] = late
         self.record_check(fine, "visibility log (%s, %s): %s" % (
-            self.test, run.mode, "2 tests ended (%d of them with a count still to come), read as 2,800 and 60,800 pixels" % late
+            self.test, run.mode,
+            "4 tests ended (%d with a count still to come), read as 2,800, 60,800, 1,024 and 512 pixels" % late
             if fine else "FAILS (%r)" % rows))
 
     def refused(self, run):
@@ -743,16 +750,17 @@ class FrameTest:
         # (the check compares each copy into rows and each copy back)
         self.report_count_comparison(
             plain and plain[0] > 0 and plain[2] == 0 and waits == [0, 0, 0, 0] and
-            not self.visibility_late.get(WAITS_MODE) and (vulkan is None or vulkan[0] == 0) and
+            self.visibility_late.get("headless") is not None and self.visibility_late.get(WAITS_MODE) == 0 and
+            (vulkan is None or vulkan[0] == 0) and
             checked and checked[0] == plain[0] and checked[0] <= checked[2] <= 2 * checked[0] and checked[3] == 0 and
             opened and opened[0] == plain[0],
             "steps in the software path's queue",
             lambda: "on the headless device %d copies of a swizzled target into rows queued (%s with one drawing thread) "
-            "and %d of the 2 visibility tests ended with their draw's count still to come; with every step after a wait "
-            "none queued and both tests whole at their ends; on Vulkan no swizzled copy queued; with the copies' check %d "
+            "and %d of the 4 visibility tests ended with their count still to come; with every step after a wait "
+            "none queued and each count ready when its test ended; on Vulkan no swizzled copy queued; with the copies' check %d "
             "copies into rows and back compared with the device's own, none different; with the copies back the device's "
             "own %d copies into rows queued" % (
-                plain[0], one[0] if one else "?", self.visibility_late.get("headless") or 0, checked[2], opened[0]),
+                plain[0], one[0] if one else "?", self.visibility_late["headless"], checked[2], opened[0]),
             (counts, self.visibility_late))
 
     def resource_waits(self, counts):

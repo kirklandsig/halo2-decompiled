@@ -135,6 +135,10 @@ gives its address and a [group code](../include/maps/tag_groups.h) that tells yo
 For example, the code tells you [when a hit resets the shield wait](notes/damage_and_shields.md#how-a-shield-fills-up-again).
 The tag supplies the number of seconds. The maps are separate from the source.
 
+[`cache_files_load_map`](../src/maps/map_tags_and_load_progress.cpp) sets up the tag table.
+[`cache_tag_instance_get`](../src/maps/cache_tag_instances.cpp) checks that the signed low 16 bits
+select a valid slot and that the full tag index matches the entry's `datum_index`.
+
 Look under the subject in `include/`. For a weapon (`weap`), follow the `magazines`, `triggers` and
 `barrels` pointers in [`s_weapon_definition`](../include/weapons/weapon_definition.h) to their definitions
 in the same header.

@@ -329,7 +329,7 @@ def numbers_part(bench, check):
     room(numbers)
     radio(numbers)
     rows, late = [], []
-    for release in (9, 23):
+    for release in (9, 18, 23):
         heard = numbers.heard("envelope", 48000, 1000, 0, release, 100, ms=600)
         # Hold the first frame, join each pair of targets, then cut to
         # silence at the deadline, including the last fraction of a step.
@@ -510,7 +510,7 @@ def radio(numbers):
     """
     rows = []
     for settings in RADIOS:
-        for hz in (200, 300, 1000, 1200):
+        for hz in (200, 300, 500, 1000, 1200):
             heard = numbers.heard("radio", 48000, hz, *settings)
             for harmonic in (1, 3, 5):
                 rows.append((f"{settings[0]} at {hz} Hz, harmonic {harmonic}",

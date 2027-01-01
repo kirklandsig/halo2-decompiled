@@ -48,6 +48,9 @@ counts a held button such as the grenade button as one press.
   lets the client jump right away. It can reuse a remote player's cached input until it expires.
   [`simulation_write_player_control`](simulation_player_control_encoding.cpp) packs buttons,
   facing and movement. [`simulation_control_to_player_action`](simulation_control_to_action.cpp) restores the jump.
+  [`c_control_replicator::write_item`](simulation_event_dispatch_and_controls.cpp) sends the player's position
+  in a separate, optional motion report through [`simulation_write_player_motion`](simulation_player_control_encoding.cpp).
+  On the host, [`simulation_world_collect_controls`](simulation_world_and_updates.cpp) checks the latest report.
   The host [queues the controls for the other clients](simulation_event_queue.cpp) in `simulation_world_distribute_player_controls`.
 - **An object moves.** On the host [`object_set_placement`](../../objects/object_set_placement.cpp) marks position and orientation
   separately. Once a frame [`entry_table_flush_updates`](simulation_entity_table.cpp) asks what changed.

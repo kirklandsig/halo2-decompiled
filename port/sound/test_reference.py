@@ -104,7 +104,7 @@ def filter_reference(signal, hz, db, peak=False, quality=2, shifts=None):
     The frequency word uses 4096 steps per doubling of the sine of half the cutoff angle,
     or 5909.2788 per unit of natural logarithm.
     Multiplying decibels by .115129255 gives the natural logarithm of the amplitude ratio.
-    The peak gain word measures the change from unity in units of 1/8192."""
+    The signed peak gain word measures the change from unity in units of 1/8192. A cut reverses polarity."""
     word = -32768 if hz < 30 else 0 if hz > 8000 else int(math.log(2 * math.sin(math.pi * hz / 48000)) * 5909.2788)
     out = []
     if not peak:
@@ -118,12 +118,14 @@ def filter_reference(signal, hz, db, peak=False, quality=2, shifts=None):
         return out
     step, q = 2 ** (word / 4096), 2 ** -quality
     delta = int(math.expm1(db * .115129255) * 8192)
-    gain = max(-8191, min(32767, delta)) / 8192
+    # sound_filter_eq_gain_coefficient writes 0xc000 - delta for a cut.
+    word = min(0xdfff, 0xc000 - delta) if delta < 0 else min(0x7fff, delta)
+    gain = (word - 65536 if word & 0x8000 else word) / 8192
     low = band = 0
     for x in signal:
+        out.append(x + gain * q * band)
         band += step * (x - low - q * band)
         low += step * band
-        out.append(x + gain * q * band)
     return out
 
 

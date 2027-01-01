@@ -30,7 +30,7 @@ CURL_CUT_SHORT, CURL_CANNOT_WRITE = 18, 23          # curl's own statuses
 STARTS_AT_ONCE = 8
 # what a player may have in the folder: none of it is in a ZIP file
 PLAYERS = {"drives/u/00000001/profile": b"mine", "drives/settings.txt": b"HALO2_PORT_WIDESCREEN = 1", "maps/a.map": b"a map",
-           "content/pack/b.map": b"a pack", "my disc.iso": b"an image", "log.txt": b"the last game", "settings.txt": b"mine too",
+           "game files/maps/a.map": b"an image's", "game files/copied-from.txt": b"my disc.iso", "content/pack/b.map": b"a pack", "my disc.iso": b"an image", "log.txt": b"the last game", "settings.txt": b"mine too",
            "avcodec-61.dll": b"an older build's"}
 
 

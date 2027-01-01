@@ -814,9 +814,11 @@ find_saves()
 		HALO2_PORT_FILE_FIRST="${HALO2_PORT_FILE_FIRST:+$HALO2_PORT_FILE_FIRST }HALO2_PORT_ROOT"
 		export HALO2_PORT_ROOT HALO2_PORT_FILE_FIRST
 	fi
-	# the player's copy of the game: as a setting names it, or as the program
-	# wrote it down
+	# the player's copy of the game: as a setting names it, the files of a disc
+	# image that were all copied beside this file, or as the program wrote it down
 	[ "$data" ] || data=$(setting_path HALO2_PORT_DRIVE_D)
+	[ -z "$data" ] && ls "$own/game files" 2> /dev/null | grep -qi '^maps$' && [ ! -e "$own/game files/copy-begun.txt" ] &&
+		data="$own/game files"
 	[ -z "$data" ] && [ -r "$folder/data-folder.txt" ] && data=$(sed -n 1p "$folder/data-folder.txt")
 	nearest=$folder
 	while [ ! -d "$nearest" ] && [ "$nearest" != / ] && [ "$nearest" != . ]
@@ -858,7 +860,7 @@ look_at_saves()
 	else
 		passed "The folder's disk has room for the game's copies of its maps ($room MB free)."
 		[ -z "$data" ] && [ "$room" -lt $((copies_mb + image_mb)) ] &&
-			to_know "If you want the files of your disc's image copied, they go there too: that takes about 5 GB more. The game can also play from the image where it lies, or from a folder with the disc's files."
+			to_know "If you want the files of your disc's image copied, that takes about 5 GB more, there or beside the game. The game can also play from the image where it lies, or from a folder with the disc's files."
 	fi
 	for name in log.txt log-before.txt
 	do

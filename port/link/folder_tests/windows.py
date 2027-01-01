@@ -68,6 +68,8 @@ class WindowsPlayer:
             if not start.again:
                 self.make_start_folder(start.name)
         make_folder(self.folder("beside"), self.files)
+        make_folder(self.folder("image carried") / "game files", taken(self.files))
+        make_folder(self.folder("image broken off") / "game files", {**taken(self.files), first.COPY_BEGUN: b"an image"})
         (self.folder("drives") / "drives").mkdir()
         make_folder(self.base / "update" / "halo2 (old)", {
             "play.cmd": b"", "drives/u/a profile/name": b"mine", "drives/z/x": b"cache"})
@@ -109,6 +111,9 @@ class WindowsPlayer:
             WindowsStart("itself zipped", settings=dict(own_place, HALO2_PORT_START_FILE="port build: " + WINDOWS_BUILD, **temp), how="itself"),
             WindowsStart("itself first", answers=[w(self.iso), "copy"], settings=own_place, how="itself"),
             WindowsStart("itself next", settings=own_place, how="itself", again="itself first"),
+            WindowsStart("image beside", answers=[w(self.iso), "copy", "beside"], settings=own_place, how="itself"),
+            WindowsStart("image carried", settings=own_place, how="itself"),
+            WindowsStart("image broken off", settings=own_place, how="itself"),
             WindowsStart("itself signs", w(self.signs), settings=dict(own_place, **temp), how="itself"),
             WindowsStart("itself nearby", "my game (1)", settings=own_place, how="itself"),
             WindowsStart("itself none", settings=own_place, how="itself"),
@@ -272,6 +277,14 @@ def check_program_itself(player, check):
     check("the program: the next start", went("itself next", top / "local" / "halo2-port" / "d") and not left["itself next"].asked,
           left["itself next"])
     check("the program: a name with the interpreter's signs", went("itself signs", player.signs), left["itself signs"])
+    beside, carried, begun = (player.folder(name) / "game files" for name in ("image beside", "image carried", "image broken off"))
+    check("the program: an image's files beside it", went("image beside", beside) and first.image_files(beside) == taken(player.files),
+          left["image beside"])
+    check("the program: a folder that was carried here with an image's files", went("image carried", carried) and
+          not left["image carried"].asked, left["image carried"])
+    check("the program: a copy that was broken off there", GIVEN_NONE in left["image broken off"].screen and
+          "In %s are files of a copy that was begun earlier" % windows_path(begun) in left["image broken off"].asked,
+          left["image broken off"])
     nearby = left["itself nearby"]
     check("the program: a name that starts from the prompt's folder", went("itself nearby", player.whole) and
           player.remembers(nearby.top / "local" / "halo2-port", player.whole), nearby)

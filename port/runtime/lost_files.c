@@ -164,7 +164,7 @@ static void port_away_begins(void)
 }
 
 /* Ends the wait. Counts the disk's return unless it still takes no file and is given up.
-   Tells the player of the return if a loss or failure was reported for this drive group. */
+   Tells the player of the return if a loss or failure was reported for this drive. */
 static void port_away_ends(char drive)
 {
 	__atomic_sub_fetch(&port_away_waits, 1, __ATOMIC_RELAXED);
@@ -307,16 +307,18 @@ static void port_away_until_back(char drive, enum port_drive_use use, int needed
 static enum port_disk_answer port_copies_wait_turn(struct port_disk_wait *wait, char drive, enum port_drive_use use)
 {
 	const char away_before = wait->away_drive;
-	wait->away_drive = port_disk_is_away('z', 0) ? 'z' : port_disk_is_away('n', 0) ? 'n' : 0;
-	if (away_before && !wait->away_drive)
+	const char first = away_before ? away_before : 'z';
+	const char other = first == 'z' ? 'n' : 'z';
+	wait->away_drive = port_disk_is_away(first, 0) ? first : port_disk_is_away(other, 0) ? other : 0;
+	if (wait->away_drive != away_before)
 	{
-		port_away_ends(away_before);
-		return PORT_DISK_BACK;
+		if (wait->away_drive)
+			port_away_begins();
+		if (away_before)
+			port_away_ends(away_before);
 	}
 	if (!wait->away_drive) /* (the whole disk may have gone and come back by now) */
-		return port_drive_lost(drive, 0) ? PORT_DISK_FAILS : PORT_DISK_BACK;
-	if (!away_before)
-		port_away_begins();
+		return !away_before && port_drive_lost(drive, 0) ? PORT_DISK_FAILS : PORT_DISK_BACK;
 	port_away_rest(wait->away_drive, use);
 	return PORT_DISK_WAITS;
 }

@@ -272,6 +272,8 @@ def run_case(shell, number, case):
         if pc["data"] and not pc["file"]:
             (saves / "data-folder.txt").write_text(words[1] + "\n" + "image 5 1f\n" * os.path.isfile(words[1]))
         shutil.copy(words[0], place / "halo2-port")
+        if pc["image copied"]:
+            shutil.copytree(words[1], place / "game files")
         words = []
     if pc["file"]:
         saves = folder / "home" / SAVES_BELOW_HOME

@@ -36,8 +36,9 @@ With less than one full shot, it keeps the extras in the request. The magazine m
 then have at least `rounds_minimum` rounds and the barrel must allow partial shots
 (`allows_partial_shots`).
 
-Above one shot per tick, `weapon_barrel_shot_is_due` adds the full rate to `shots_due`
-whenever a shot is due. The barrel already counts one shot before adding the extras.
+Above one shot per tick (`ticks_per_shot` below 1, but above `k_real_epsilon`),
+`weapon_barrel_shot_is_due` adds `1 / ticks_per_shot` to `shots_due` whenever a shot is due.
+The barrel already counts one shot before adding the extras.
 That explains [the extra shot at high rates of fire](original_faults.md#weapons-and-damage).
 
 A player-held weapon deducts the requested rounds from its magazine and clamps the count

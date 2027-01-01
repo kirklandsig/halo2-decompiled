@@ -428,6 +428,14 @@ def maps_checks(shell):
     """the start file in the disc's own folder"""
     check = Checks()
     play = Play(shell, 3)
+    files = play.folder / "game files"
+    files.mkdir()
+    check("beside an empty folder for an image's files", play.start().plays(), play)
+    (files / "Maps").mkdir()
+    (files / "copy-begun.txt").write_text("an image\n")
+    check("beside a copy of an image's files that was broken off", play.start().plays(), play)
+    (files / "copy-begun.txt").unlink()
+    check("beside an image's files, all copied", play.start().plays("ask:%s" % files), play)
     (play.folder / "maps").mkdir()
     check("beside the maps folder", play.start().plays("ask:%s" % play.folder), play)
     return check

@@ -435,7 +435,7 @@ static void port_window_script_make(const struct port_window_step *step, const s
 		port_window_script_press(step, 0);
 		port_window_script.tapped = 1;
 		port_window_script.tap_reads = now->reads;
-		port_window_script_say(step, "tap (down for one read)", now);
+		port_window_script_say(step, "tap sent (down and up)", now);
 		break;
 	case PORT_WINDOW_STEP_MOUSE:
 		port_window_script.speed_x = step->x;
@@ -457,7 +457,7 @@ static void port_window_script_make(const struct port_window_step *step, const s
 		port_window_script_say(step, "every key and button up, the mouse still", now);
 		break;
 	case PORT_WINDOW_STEP_CLOSE:
-		port_window_script_say(step, "the window closed", now);
+		port_window_script_say(step, "close requested", now);
 		port_window_on_close();
 		break;
 	}

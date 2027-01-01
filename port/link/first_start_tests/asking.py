@@ -6,7 +6,7 @@ import subprocess
 
 from test_discs import game_files, make_folder, make_image, taken
 
-from .common import CANNOT_OPEN, CHOOSER, COPIED, IN_PLACE, NO, OUT, START_WITH_COPY, YES, chosen, ended, Place, ran
+from .common import CANNOT_OPEN, CHOOSER, COPIED, COPY_BEGUN, IN_PLACE, NO, OUT, START_WITH_COPY, YES, chosen, ended, Place, ran
 from .images import ran_with_copy
 
 
@@ -155,8 +155,9 @@ def check_copy_window(check, test_program, have):
     make_folder(p.root / "d", files)
     env = p.desktop([])
     (p.bin / "close").write_text("99")
-    got = p.start(have.iso, **COPIED, **env, PORT_TEST_CANCEL_RENAME="1", PORT_TEST_HELD="1 .part")
-    check("cancel while the last rename waits", ended(got, "The copy was stopped") and p.copy() == files, got)
+    got = p.start(have.iso, **COPIED, **env, PORT_TEST_CANCEL_RENAME="1", PORT_TEST_HELD="1 default.xbe.part")
+    left = p.copy()
+    check("cancel while the last rename waits", ended(got, "The copy was stopped") and left.pop(COPY_BEGUN, None) and left == files, got)
 
 
 def check_moved(check, test_program, have):
@@ -175,7 +176,8 @@ def check_moved(check, test_program, have):
 def in_terminal(p, typed):
     """A start in a terminal, with a line typed for each question. One question more gets Enter alone: the start then ends, or
     plays from the image, and does not wait for good. Returns (the status, the output, what the terminal showed)."""
-    questions = b"nothing to end:", b"nothing to play from the image:"
+    questions = (b"nothing to end:", b"nothing to play from the image:", b"nothing to put them beside the game:",
+                 b"nothing for your user's folder:")
     import pty    # (not on Windows, where the tests that need no terminal still run)
     master, slave = pty.openpty()
     child = subprocess.Popen([str(p.image)], env=p.environment("ask", {}), stdin=slave, stdout=subprocess.PIPE, stderr=slave,

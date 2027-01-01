@@ -44,6 +44,7 @@ Write one step per line. `#` starts a comment.
   [keep a press for a game update](controls.md#the-map) even after the script releases it.
 - Look for `port window: key script:` on standard error. It gives the number of steps
   read, a reason for each line left out and the time and read number of each step.
+  A timed press can still be down after `the last step is made`. Look for `up` with the same script line number.
 - With `HALO2_PORT_WINDOW_KEY_SCRIPT_FOLLOW=1` the file stays open and new lines are looked for
   at most twenty times a second. End each new line with a newline. The reader has room
   for 2,048 steps. It reuses those places only once it has made all the steps read so far.

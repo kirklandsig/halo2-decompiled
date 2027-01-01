@@ -27,7 +27,7 @@ and `first_start.c` finds the copy, before anything else of the program wants it
 - **Or its files are copied**, for an image on a slow drive or one that is taken out. A player who has just chosen an
   image in a window or the terminal is asked once which it shall be; Enter means playing from the image. The setting
   `HALO2_PORT_COPY_IMAGE` answers for good: 1 copies, 0 plays from the image. Copied are the `maps` folder,
-  `default.xbe` and the films in `bink`, about 4.5 GB, to the folder `d` with the saves. Lines in the text window, or a
+  `default.xbe` and the films in `bink`, about 4.5 GB, to [one of two places](#where-an-images-files-go). Lines in the text window, or a
   window on a Linux desktop, say how far it is. Then the image is not needed any more, also where the settings still
   name it and ask for the copy: `copied-from.txt` beside the files says whose they are, and each later start plays from
   them. A second start while the first one copies ends and says so.
@@ -39,7 +39,8 @@ and `first_start.c` finds the copy, before anything else of the program wants it
 - **A folder** is used where it is and never written to. So is a copy that an earlier version made: nothing changes
   for a player who has one.
 - **A copy that was broken off** goes on when the same image is chosen again and copied: files that are there and whole
-  are kept. So a copy that lacks its films gets them that way.
+  are kept. So a copy that lacks its films gets them that way. Until all files are there `copy-begun.txt` lies beside
+  them, and the start files pass over a folder `game files` that has it.
 - **A player who gives none** ends the program, with status 6.
 
 An image is one file with the disc's own list of files in it, of the game's part alone or of the whole disc. The
@@ -61,7 +62,25 @@ with what to do:
 | too little room on the disk, for a copy | how much is free, how much is needed, and where |
 
 `port/runtime/disc_image.c` reads the image and trusts nothing in it: names that no PC takes, places outside the file and
-lists that lead in a circle are refused, and nothing is written outside the folder `d`.
+lists that lead in a circle are refused, and nothing is written outside the folder that the files go to.
+
+## Where an image's files go
+
+After "Copy the files?" a second question names both places and the free room on their disks:
+
+- **Beside the program**, in the folder `game files`. This is the usual answer. The start files look there at every start,
+  right after a `maps` folder beside the program, so a folder that was carried to another disk or PC plays at once.
+- **With the saves**, in the folder `d`.
+
+`data-folder.txt` remembers either, so a newer version in another folder finds it too. Where a copy was broken off, its
+place is the usual answer and the question says so. Without the second question the files go to
+
+| What is so | The place |
+| --- | --- |
+| `HALO2_PORT_COPY_IMAGE` is set, or `HALO2_PORT_ROOT`, or a folder `drives` is beside the program | `d` |
+| `RECOMPLAUNCHER` is set: that launcher may replace the program's folder | `d` |
+| the program's folder takes no new folder, or lies among the saves | `d` |
+| one of the two disks alone has room, with what is kept of an earlier copy | that one, and the line in the log says why |
 
 ## What the program says of the game's data
 

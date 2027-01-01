@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Run the small tests outside the port's other suites, from the repository root on Linux.
 
+With no words, run them all. For example, use runtime window for paths containing runtime or window.
+No match gives exit status 1. Each test's log is in build/port/small/<path below port>/test.log.
+
 For a C or C++ test put a command like this in its opening comment, on a line
 of its own (continue long lines with a backslash).
 
@@ -266,6 +269,9 @@ def main(arguments=None):
     words = parser.parse_args(arguments).words
     test_settings.own(OUT / "root")
     tests = [name for name in discover(PORT) if not words or any(word in f"port/{name}" for word in words)]
+    if not tests:
+        print("no test has this name", file=sys.stderr)
+        return 1
     counts = {"PASS": 0, "FAIL": 0, "not run": 0}
     with ThreadPoolExecutor(max_workers=4) as pool:
         for name, (status, reason) in zip(tests, pool.map(run_one, tests)):

@@ -1415,7 +1415,7 @@ void actor_update_threat_and_friendly_fire(long actor_index)
 			}
 		}
 
-		// Approaching player fire cancels the movement goal and starts a one-second pause.
+		// Approaching player fire cancels the movement goal and starts both timers, one second for the pause and 1.5 for crouching.
 		// The actor adds its claimed firing position to its history if it has one and it is new.
 		if (moving_toward)
 		{
@@ -1428,7 +1428,7 @@ void actor_update_threat_and_friendly_fire(long actor_index)
 		else
 			situation->entering_player_firing_line = false;
 
-		// Only player fire lines restart the shared 1.5-second timer. Expiry can erase a new ally warning.
+		// Just being in the player's line of fire renews only the crouch timer. Expiry can erase a new ally warning.
 		if (in_player_line || moving_toward)
 			situation->firing_line_crouch_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * k_firing_line_crouch_seconds);
 		else if (situation->firing_line_crouch_ticks > 0)

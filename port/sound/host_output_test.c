@@ -35,6 +35,8 @@ static int totals(FILE *file, const char *format, ...)
 
 static int advance(const struct timespec *, struct timespec *);
 static int mix_more(pthread_cond_t *, pthread_mutex_t *);
+static pthread_cond_t *signaled;
+#define pthread_cond_signal(condition) (signaled = (condition))
 #define fprintf totals
 #define clock_gettime test_clock
 #define nanosleep advance
@@ -42,6 +44,7 @@ static int mix_more(pthread_cond_t *, pthread_mutex_t *);
 #define PORT_APP 1
 #include "host_output.c"
 #undef pthread_cond_wait
+#undef pthread_cond_signal
 #undef fprintf
 #undef clock_gettime
 #undef nanosleep
@@ -113,11 +116,13 @@ static int advance(const struct timespec *t, struct timespec *left)
 
 static int mix_more(pthread_cond_t *condition, pthread_mutex_t *mutex)
 {
-    (void)condition;
+    signaled = NULL;
     pthread_mutex_unlock(mutex);
     if (!starved) /* feed has finished its job and is waiting for another */
         pthread_exit(NULL);
     elapse(10, 1);
+    if (count >= sound_host_period && signaled != condition)
+        fault = "period ready but output still asleep";
     pthread_mutex_lock(mutex);
     return 0;
 }

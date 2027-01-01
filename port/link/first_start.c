@@ -26,9 +26,12 @@
    disc's files (ask_player.c). For an image, port_disc_image_check first
    checks the files and reports any problem. Then the game plays from the
    image where it lies (port/runtime/disc_files.c), or its files are copied:
-   the maps folder, the films folder if present and the executable, to the
-   folder d beside the saves (copy_image). HALO2_PORT_COPY_IMAGE says which;
-   without it a player who has just chosen the image is asked once.
+   the maps folder, the films folder if present and the executable
+   (copy_image). HALO2_PORT_COPY_IMAGE says which; without it a player who
+   has just chosen the image is asked. The files go to the folder d beside
+   the saves, or to "game files" beside the program if the player who is
+   asked wants them there (where_to_copy). While they are copied a note,
+   copy-begun.txt, lies beside them.
 
    Both paths set HALO2_PORT_DRIVE_D to the folder or the image for this run.
    Only start_with_question remembers it in data-folder.txt for the next
@@ -58,9 +61,11 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
 #endif
 
+#include "../runtime/game_files.h"
 #include "../runtime/host_player.h"
 #include "../runtime/host_settings.h"
 #include "ask_player.h"
@@ -74,6 +79,8 @@
 #define ASK "ask"
 #define SPEAKER "port link: "
 #define COPY_SPEAKER "port link: disc image: "
+#define BEGUN "In %s are files of a copy that was begun earlier."
+#define GB(bytes) ((double)(bytes) / 1e9)
 #define REMEMBERED "data-folder.txt" /* the player's choice, beside the saves */
 #define COPIED_FROM "copied-from.txt" /* beside an image's files: the image whose files are all there */
 
@@ -84,10 +91,12 @@ enum
 	STEP = 5 /* a line for so many hundredths of the copy */
 };
 
-/* port/runtime/paths.c: the folder of the saves */
+/* port/runtime/paths.c: the folder of the saves, and the one the program is in */
 int port_root_folder(char *folder, size_t size);
+int port_host_program_folder(char *folder, size_t size);
 
 static char root[NAME], disc_folder[NAME + 8]; /* the saves' folder, and the one in it for a copied image */
+static char beside_folder[NAME + 16]; /* the one beside the program for it; empty where it is no choice (find_beside_folder) */
 
 /* a player's copy of the game: a folder, or an image to play from */
 struct game_copy
@@ -100,8 +109,10 @@ struct game_copy
 
 #ifdef _WIN32
 #define SEPARATORS "/\\"
+#define SEPARATOR "\\" /* (the player may paste a name into the file manager) */
 #else
 #define SEPARATORS "/"
+#define SEPARATOR "/"
 #endif
 
 static int is_folder(const char *path)
@@ -275,31 +286,37 @@ static void set_drive_d(struct game_copy *chosen)
 	setenv(DATA_SETTING, chosen->name, 1);
 }
 
-/* Copies an image's files to disc_folder and reports progress.
-   Sets copy->name to the destination folder. On success, records the
-   source image in copied-from.txt if possible and returns 0.
+/* Copies an image's files to a folder and reports progress.
+   Sets copy->name to the folder. The note copy-begun.txt lies there until
+   all files do. On success, records the source image in copied-from.txt if
+   possible and returns 0.
    Returns -1 on failure or 1 if the player stops the copy.
    In either case, why gets a message for the player. */
-static int copy_image(const struct port_disc_image *image, const char *name, struct game_copy *copy, char *why, size_t why_size)
+static int copy_image(const struct port_disc_image *image, const char *name, const char *folder, struct game_copy *copy, char *why,
+	size_t why_size)
 {
 	static char fault[PORT_DISC_WHY], text[2 * NAME + 512];
 	static struct game_copy from;
 	int answer;
-	snprintf(copy->name, sizeof(copy->name), "%s", disc_folder);
+	snprintf(copy->name, sizeof(copy->name), "%s", folder);
 	snprintf(text, sizeof(text), "the game's files (%.1f GB) are copied from %s to %s. That is done once and takes some minutes; "
-		"then the game starts, and the image is not needed any more.", (double)image->bytes / 1e9, last_name(name), disc_folder);
+		"then the game starts, and the image is not needed any more.", GB(image->bytes), last_name(name), folder);
 	port_host_player_note(COPY_SPEAKER, text);
 	text[0] = 'T';
+	snprintf(from.name, sizeof(from.name), "%s", name);
+	mark_image(image, from.mark, sizeof(from.mark));
+	port_disc_folders(copy->name);
+	write_note(folder, PORT_COPY_BEGUN, &from);
 	port_progress_begin(text);
 	last_reported_percent = 0;
-	answer = port_disc_image_copy(image, disc_folder, say_progress, NULL, fault, sizeof(fault));
+	answer = port_disc_image_copy(image, folder, say_progress, NULL, fault, sizeof(fault));
 	port_progress_end();
 	if (answer == 0)
 	{
 		port_host_player_note(COPY_SPEAKER, "all files are copied, and whole");
-		snprintf(from.name, sizeof(from.name), "%s", name);
-		mark_image(image, from.mark, sizeof(from.mark));
-		write_note(disc_folder, COPIED_FROM, &from);
+		write_note(folder, COPIED_FROM, &from);
+		snprintf(text, sizeof(text), "%s/" PORT_COPY_BEGUN, folder);
+		unlink(text);
 	}
 	else if (answer < 0)
 		snprintf(why, why_size, "%s", fault);
@@ -325,20 +342,136 @@ static void play_from_image(const struct port_disc_image *image, const char *nam
 		port_host_player_note(SPEAKER, "the image of your disc has no films, and the game leaves them out.");
 }
 
-/* whether the files of an image are to be copied: as the setting says, else as the player who has just chosen it does */
-static int wants_copy(const struct port_disc_image *image, int chosen_now)
+/* ---- where an image's files go ---- */
+
+#ifdef _WIN32
+/* whether a folder is the outer one or lies in it, letters' case aside */
+static int is_inside(const char *folder, const char *outer)
 {
-	static char text[2 * NAME];
+	const size_t length = strlen(outer);
+	return strncasecmp(folder, outer, length) == 0 && (!folder[length] || strchr(SEPARATORS, folder[length]));
+}
+#else
+/* whether a folder is the outer one or lies in it. The folder's name has no links in it, as the program's own has none */
+static int is_inside(const char *folder, const char *outer)
+{
+	char *whole = realpath(outer, NULL);
+	const size_t length = whole ? strlen(whole) : 0;
+	const int inside = length && strncmp(folder, whole, length) == 0 && (!folder[length] || folder[length] == '/');
+	free(whole);
+	return inside;
+}
+#endif
+
+/* Finds the folder beside the program that the player can have an image's files copied to. There is none, and they go to the
+   saves, where HALO2_PORT_ROOT names a folder for all (the start files set it for a folder "drives" too), where another
+   launcher may replace the program's folder, and where that folder lies among the saves or takes no new folder. */
+static void find_beside_folder(void)
+{
+	char program[NAME];
+	*beside_folder = 0;
+	if (port_setting("HALO2_PORT_ROOT") || getenv("RECOMPLAUNCHER") || port_host_program_folder(program, sizeof(program)) != 0 ||
+		is_inside(program, root))
+		return;
+	snprintf(beside_folder, sizeof(beside_folder), "%s" SEPARATOR PORT_GAME_FILES, program);
+	if (mkdir(beside_folder, 0777) == 0)
+		rmdir(beside_folder);
+	else if (!is_folder(beside_folder))
+		*beside_folder = 0;
+}
+
+/* The free bytes on a folder's disk. The folder itself may not be there yet. A disk that does not say counts as full. */
+static long long free_room(const char *folder)
+{
+	char path[sizeof(beside_folder)];
+	struct statvfs room;
+	snprintf(path, sizeof(path), "%s", folder);
+	if (statvfs(path, &room) != 0)
+		cut_last(path);
+	return statvfs(path, &room) == 0 ? (long long)(room.f_bavail * room.f_frsize) : 0;
+}
+
+/* whether a folder's disk has room for an image's files. Those that an earlier copy left there in their length need none */
+static int has_room(const struct port_disc_image *image, const char *folder)
+{
+	char path[sizeof(beside_folder) + PORT_DISC_NAME];
+	long long missing = image->bytes;
+	struct stat status;
+	size_t i;
+	for (i = 0; i < image->count; i++)
+	{
+		snprintf(path, sizeof(path), "%s/%s", folder, image->files[i].name);
+		if (stat(path, &status) == 0 && status.st_size == (long long)image->files[i].size)
+			missing -= image->files[i].size;
+	}
+	return free_room(folder) >= missing;
+}
+
+/* The one place for an image's files, or NULL where the player has the choice. Where the other place has too little room,
+   why_there gets a sentence that says so. */
+static const char *only_place(const struct port_disc_image *image, char *why_there, size_t size)
+{
+	const char *full;
+	int beside;
+	*why_there = 0;
+	if (!*beside_folder)
+		return disc_folder;
+	port_disc_folders(root);
+	beside = has_room(image, beside_folder);
+	if (beside == has_room(image, disc_folder))
+		return NULL;
+	full = beside ? disc_folder : beside_folder;
+	snprintf(why_there, size, "The disk of %s has too little room for the game's files: %.1f GB are free.", full, GB(free_room(full)));
+	return beside ? beside_folder : disc_folder;
+}
+
+/* Asks where an image's files go. Beside the program is the usual answer, but a copy that was broken off goes on where it is. */
+static const char *ask_place(void)
+{
+	static char text[TEXT], begun[NAME + 128];
+	const char *begun_in = has_folder(beside_folder, "maps") ? beside_folder : has_folder(disc_folder, "maps") ? disc_folder : NULL;
+	const int usual = begun_in != disc_folder;
+	const struct port_question question = {.text = text, .yes = "Beside the game", .no = "In my user's folder", .usual = usual,
+		.word = usual ? "user" : "game", .prompt = usual ?
+			"The word user for your user's folder, or nothing to put them beside the game" :
+			"The word game to put them beside the game, or nothing for your user's folder"};
+	*begun = 0;
+	if (begun_in)
+		snprintf(begun, sizeof(begun), BEGUN " What is there and whole is kept.\n\n", begun_in);
+	snprintf(text, sizeof(text), "There are two places for the files.\n\n"
+		"Beside the game, so that they come along when you move the game's folder to another disk or PC (%.1f GB are free):\n%s\n\n"
+		"In your user's folder, where they stay when you delete the game's folder (%.1f GB are free):\n%s\n\n%s"
+		"Put them beside the game? If not, they go into your user's folder.",
+		GB(free_room(beside_folder)), beside_folder, GB(free_room(disc_folder)), disc_folder, begun);
+	return port_ask_yes_or_no(&question) == 1 ? beside_folder : disc_folder;
+}
+
+/* Where an image's files are to be copied to, or NULL to play from the image: as the setting says, else as the player who has
+   just chosen it does. */
+static const char *where_to_copy(const struct port_disc_image *image, int chosen_now)
+{
+	static char text[TEXT], why_there[NAME + 128];
+	const struct port_question question = {.text = text, .yes = "Copy the files", .no = "Play from the image", .word = "copy",
+		.prompt = "The word copy to copy the files, or nothing to play from the image"};
+	const char *place;
 	if (port_setting(COPY_SETTING))
-		return port_setting_on(COPY_SETTING);
+		return port_setting_on(COPY_SETTING) ? disc_folder : NULL;
 	if (!chosen_now)
-		return 0;
+		return NULL;
+	place = only_place(image, why_there, sizeof(why_there));
 	snprintf(text, sizeof(text), "The game can play straight from this image. Then the image has to stay in its place.\n\n"
 		"Or its files are copied to this device once: that takes %.1f GB and some minutes, and you can delete the image after it. "
-		"That is the better way when the image lies on a slow drive, or on one that you unplug. They go to\n%s\n\n"
-		"Copy the files?", (double)image->bytes / 1e9, disc_folder);
-	return port_ask_to_copy(text) == 1;
+		"That is the better way when the image lies on a slow drive, or on one that you unplug. %s%s%s%s\n\n"
+		"Copy the files?", GB(image->bytes), place ? "They go to\n" : "Where to is the next question.", place ? place : "",
+		*why_there ? "\n" : "", why_there);
+	if (port_ask_yes_or_no(&question) != 1)
+		return NULL;
+	if (*why_there)
+		port_host_player_note(COPY_SPEAKER, why_there);
+	return place ? place : ask_place();
 }
+
+/* ---- what the player gave ---- */
 
 /* Finds what a name gives the game: a folder that holds the disc's files, a
    file in it, or a disc image, which is checked, and copied where that is
@@ -351,6 +484,7 @@ static int take(const char *name, int chosen_now, struct game_copy *copy, char *
 	static char fault[PORT_DISC_WHY];
 	struct port_disc_image image;
 	enum port_disc_kind kind;
+	const char *folder;
 	int answer = 0;
 	memset(copy, 0, sizeof(*copy));
 	snprintf(copy->name, sizeof(copy->name), "%s", name);
@@ -384,8 +518,8 @@ static int take(const char *name, int chosen_now, struct game_copy *copy, char *
 		snprintf(why, why_size, "%s cannot be used: %s", last_name(name), fault);
 		answer = -1;
 	}
-	else if (wants_copy(&image, chosen_now))
-		answer = copy_image(&image, name, copy, why, why_size);
+	else if ((folder = where_to_copy(&image, chosen_now)) != NULL)
+		answer = copy_image(&image, name, folder, copy, why, why_size);
 	else
 		play_from_image(&image, name, copy);
 	port_disc_image_close(&image);
@@ -614,7 +748,7 @@ static void no_copy(const char *text)
 #define NEEDS "The game needs the files of your own copy of Halo 2 for the Xbox. They are not part of this program."
 #define CHOOSE "Choose one of these:\n" \
 	"- the image of your disc, a file whose name mostly ends in .iso. The game plays from it where it lies, or its files are " \
-	"copied once (about 4.5 GB)\n   to %s\n" \
+	"copied once (about 4.5 GB)\n   to %s%s%s\n" \
 	"- the file default.xbe, in the folder that holds your disc's files: the folder maps, and the folder bink with the films. That folder is " \
 	"then used as it is."
 
@@ -656,8 +790,8 @@ static int take_remembered_image(void)
 	if (strcmp(mark, last.mark) != 0)
 		snprintf(why, sizeof(why), "%s is another image than last time. Choose it again to play from this one, or choose the right "
 			"one.", last.name);
-	else if (wants_copy(&image, 0))
-		answer = copy_image(&image, last.name, &copy, why, sizeof(why));
+	else if (port_setting_on(COPY_SETTING))
+		answer = copy_image(&image, last.name, disc_folder, &copy, why, sizeof(why));
 	else
 	{
 		play_from_image(&image, last.name, &copy);
@@ -688,21 +822,25 @@ static int take_remembered(void)
 /* why the player is asked at a first start */
 static void say_first(void)
 {
-	if (has_folder(disc_folder, "maps"))
-		snprintf(why, sizeof(why), "In %s are files of a copy that was begun earlier. Choose the same disc image again, and what "
-			"is there and whole is kept.", disc_folder);
+	const char *begun = has_folder(beside_folder, "maps") ? beside_folder : disc_folder;
+	if (has_folder(begun, "maps"))
+		snprintf(why, sizeof(why), BEGUN " Choose the same disc image again, and what is there and whole is kept.", begun);
 	else
 		strcpy(why, NEEDS);
 }
 
-/* asks until the player gives a copy that can be used, or ends the program */
+/* Asks until the player gives a copy that can be used, or ends the program. why is empty at a first start. */
 static void ask_for_copy(void)
 {
 	static char given[NAME];
 	int answer = -1;
+	find_beside_folder();
+	if (!*why)
+		say_first();
 	while (answer != 0)
 	{
-		snprintf(text, sizeof(text), "%s\n\n" CHOOSE, why, disc_folder);
+		snprintf(text, sizeof(text), "%s\n\n" CHOOSE, why, *beside_folder ? beside_folder : disc_folder,
+			*beside_folder ? "\n   or " : "", *beside_folder ? disc_folder : "");
 		switch (port_ask_for_copy(text, given, sizeof(given)))
 		{
 		case PORT_ANSWER_NAME:
@@ -755,8 +893,6 @@ static void start_with_question(const char *name)
 		answer = take(given, 0, &copy, why, sizeof(why), NULL);
 	else if (read_note(root, REMEMBERED, &last))
 		answer = take_remembered();
-	else
-		say_first();
 	if (answer != 0)
 		ask_for_copy();
 	set_drive_d(&copy);

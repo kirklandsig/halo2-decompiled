@@ -235,6 +235,8 @@ static void reset()
 		put(slots[i], m);
 	}
 	restart();
+	check(!table.files[2].header.header_signature && disk_size(2) >= (long)sizeof(map),
+		"menu must load again without shortening its slot");
 	check(cache_file_find(names[0]) == 4 && cache_file_find(names[1]) == 5 && cache_file_find(names[3]) == 3,
 		"unchanged copies lost");
 }

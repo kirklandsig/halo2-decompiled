@@ -7,22 +7,11 @@
 
 static const double pi = 3.14159265358979323846;
 
-/* Reads the low 16 bits as a signed frequency offset. */
-static inline __attribute__((always_inline)) int signed_frequency_word(DWORD word)
+/* Reads the low 16 bits as a signed frequency offset or peak gain. */
+static inline __attribute__((always_inline)) int signed_word(DWORD word)
 {
     int value = word & 0xffff;
     return value >= 32768 ? value - 65536 : value;
-}
-
-/* Returns the peak's gain. The word gives the change from 1 in units
-   of 1/8192. Words from 0 up raise the gain, to just under 5. A word of
-   0xc000 gives 1 again, and higher words reduce the gain. */
-static double peak_gain(DWORD word)
-{
-    int value = word & 0xffff;
-    if (value >= 0xc000)
-        value = 0xc000 - value;
-    return 1 + fmax(-8191, fmin(32767, value)) / 8192;
 }
 
 /* Sets the two integrators for a low-pass or a peak from the game's
@@ -48,7 +37,7 @@ static double peak_gain(DWORD word)
 static void design_section(struct sound_biquad *s, const DWORD *pair, double shift, double q)
 {
     enum { minimum_log_step = -8 };
-    int log_word = signed_frequency_word(pair[0]);
+    int log_word = signed_word(pair[0]);
     double step = exp2(fmax(minimum_log_step, fmin(0, fmin(0, log_word) / 4096.0 + shift)));
     /* The loop reaches critical damping at 2 - step. */
     double damping = q ? q : fmin(2 - step, fmax(pow(10, -22.5 / 20), (pair[1] & 0xffff) / 32768.0));
@@ -57,7 +46,10 @@ static void design_section(struct sound_biquad *s, const DWORD *pair, double shi
        Adjust y2 so the difference uses the new step. */
     if (s->b0 > 0)
         s->y2 = s->y1 - (s->y1 - s->y2) * step / sqrt(s->b0);
-    s->band_gain = q ? (peak_gain(pair[1]) - 1) * q / step : 0;
+    /* For a target amplitude g the driver writes g - 1 for a boost
+       and -(1 + g) for a cut, in units of 1/8192. At the center the
+       latter gives -g, reversing the sign of the tone. */
+    s->band_gain = q ? signed_word(pair[1]) / 8192.0 * q / step : 0;
     s->b0 = step * step;
     s->b1 = s->b2 = 0;
     s->a1 = step * damping + step * step - 2;
@@ -167,11 +159,14 @@ static void run(struct sound_filter *f, struct sound_pair *samples, unsigned fra
         for (unsigned i = 0; i < frames; ++i) {
             lanes x = lanes_from(&samples[i]);
             lanes y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+            /* At the center, damping times the band entering this step is
+               in phase with X. Updating the delays first advances it
+               by one sample and spoils the cancellation in a cut. */
+            lanes_to(&samples[i], peak ? x + gain * (y1 - y2) : y);
             x2 = x1;
             x1 = x;
             y2 = y1;
             y1 = y;
-            lanes_to(&samples[i], peak ? x + gain * (y1 - y2) : y);
         }
         left->x1 = x1[0];
         left->x2 = x2[0];

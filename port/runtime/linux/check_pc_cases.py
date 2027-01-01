@@ -88,6 +88,7 @@ ORDER = {
     "program": "starts",      # what the game's program does: a word of PROGRAMS in check_pc_checks.py; "nothing": its file is not there; None: not given
     "data": True, "needs": 34,  # data: whether the game's program has written down the copy of last time
     "copy": ("Maps", "Default.xbe"),  # the player's own files, in letters of any case; "an image": one file, the image of the disc
+    "image copied": False,    # whether a disc image's files lie beside the program, in "game files"
     "films": True,            # and the folder of the films among them
     "xbe": False,             # whether a setting names the executable; True: in the environment; "in the file": in the settings file
     "file": None,             # the player's settings file; COPY in it: the copy, with the mark a Windows editor puts first
@@ -310,7 +311,10 @@ CASES = [
     ("little room beside two of them", {"room": 300, "copies": 2}, [("DID NOT PASS", "The folder's disk has 300 MB free.")], None),
     ("half a disk before the first start", {"room": 3000, "started": "a double click", "data": False}, [
         ("passed", "The folder's disk has room for the game's copies of its maps (3000 MB free)."),
-        ("to know", "If you want the files of your disc's image copied, they go there too")], None),
+        ("to know", "If you want the files of your disc's image copied, that takes about 5 GB more")], None),
+    ("half a disk, and the files of an image beside the program", {
+        "room": 3000, "started": "a double click", "data": False, "image copied": True}, [
+        ("passed", "The folder's disk has room for the game's copies of its maps (3000 MB free).")], None),
     ("half a disk later", {"room": 3000, "started": "a double click"}, [
         ("passed", "The folder's disk has room for the game's copies of its maps (3000 MB free).")], None),
     ("a crash before", {"log": "port runtime: the game crashed: a bad address (signal 11), a read of 0x00000000, at "

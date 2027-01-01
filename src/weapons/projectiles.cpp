@@ -11,8 +11,8 @@
 // Clients repeat what the host reports with projectile_play_impact_effects, projectile_play_material_effects,
 // projectile_spawn_detonation_effect and projectile_play_detonation_sound.
 // g_object_type_projectile at the end lists the callbacks that the object system calls.
-// In synchronous play each machine simulates the same tick. In distributed play the weapon's projectile mode
-// (weapon_definition.h) decides whether each machine creates its own shots or the host sends shots and their changes.
+// In distributed play the weapon's projectile mode (weapon_definition.h) decides whether each machine creates its own shots
+// or the host sends shots and their changes. Synchronous play would need neither, but it does not run (network/simulation/README.md).
 
 #include "tag_groups.h"
 #include "angles.h"

@@ -6,8 +6,9 @@
    The test's own call stands in for the system's (a linker's wrap of
    port_net_host_cards): it gives made-up cards, and can keep the thread that
    asks for as long as the test wants. The port's clock is the test's too, and a
-   frame moves it by 16 ms, so each check is exact on a busy PC. The route
-   lookup opens a UDP socket but sends nothing. PORT_ONLINE_PORT_BASE has
+   frame moves it by 16 ms, so each check is exact on a busy PC.
+   In the full test the route lookup opens a UDP socket but sends nothing. network_cards_test.py
+   answers it without a socket on 64-bit Linux. PORT_ONLINE_PORT_BASE has
    to be set so that the port does not reserve game ports.
 
    With the word "late" the PC has no card at the start. With the word "alone" no
@@ -18,6 +19,21 @@
 
 #include "online_host.h"
 #include "online_host_system.h"
+
+#ifdef CARD_TEST_NO_SOCKETS
+/* The simulated cards have no route off their own networks. */
+int __wrap_port_net_host_way_to(const unsigned char *to, unsigned char *from)
+{
+	(void)to;
+	(void)from;
+	return -1;
+}
+
+/* Only the full build needs the runtime's fault stack. */
+int port_host_fault_stack(void) { return 0; }
+/* The card test needs no headset settings. */
+void port_voice_read_settings(void) {}
+#endif
 
 #define MAX_WAIT_FRAMES 60000
 #define FRAME 16                          /* milliseconds */
@@ -85,14 +101,21 @@ int __wrap_port_net_host_cards(struct port_net_card *cards, int room)
 	}
 	count = seen(&cards_there);
 	memcpy(cards, made_up, (size_t)count * sizeof(*cards));
+	if (no_threads && count == 3)
+		memset(cards[1].broadcast, 0, 4); /* a tunnel */
 	return count;
 }
 
-/* gives no hardware address, and counts who asks */
+/* Give no hardware address and count who asks, except in the
+   single-threaded run which knows the six bytes of its card. */
 int __wrap_port_net_host_hardware(unsigned char *addresses, int room)
 {
-	(void)addresses;
-	(void)room;
+	if (no_threads && room)
+	{
+		for (int i = 0; i < 6; i++)
+			addresses[i] = (unsigned char)i;
+		return 1;
+	}
 	if (this_thread() == game)
 		hardware_by_game++;
 	else
@@ -164,8 +187,13 @@ static int plays_until_asked(int networks)
 /* the game's first call has to have its list at once */
 static void first_list(void)
 {
+	struct port_net_way way;
+	unsigned base;
 	check(frame_has(1) && asked_by_game == 1 && !seen(&asked_by_thread),
 		"the first list is there when the game asks for it: the game's own thread has asked, once");
+	check(!port_net_title(NULL, &base) && base == 30000 && port_net_broadcast(&way, 1) == 1 &&
+		way.base == base && !memcmp(way.address, made_up[0].broadcast, 4),
+		"our address and the first broadcast use the configured port base");
 	/* Asking again with settings already known must leave the last error alone. */
 	port_net_set_last(PORT_NET_ERROR_OTHER, 42);
 	port_net_know_settings();
@@ -267,7 +295,9 @@ static void card_comes_late(void)
 {
 	int frames;
 	put(&cards_there, 0);
-	check(!frame_has(0) && asked_by_game == 1 && !hardware_by_game, "a PC without a card has no address, and is asked for no hardware address");
+	clock_now += FRAME;
+	check(port_net_link() < 0 && port_net_title(NULL, NULL) < 0 && asked_by_game == 1 && !hardware_by_game,
+		"a PC without a card has no address, and is asked for no hardware address");
 	put(&cards_there, 1);
 	frames = frames_until_ready(1);
 	check(frames > 0 && frames < MAX_WAIT_FRAMES, "the first card comes later: the game has its address");
@@ -286,6 +316,27 @@ static void without_a_thread(void)
 	check(frames_have(2, 5 * second) == 5 * second && asked_by_game == 7 && !seen(&asked_by_thread), "once a second, no more and no less");
 }
 
+/* Exactly a second later a tunnel and a broadcast card are both
+   present. Advertise the card before the tunnel, keeping the same name. */
+static void other_cards(void)
+{
+	unsigned char name[PORT_NET_NAME], others[4 * PORT_NET_OTHERS];
+	const unsigned char loopback[] = { 127, 0, 0, 1 };
+	struct port_net_card pair = made_up[0];
+	pair.mask[3] = 254;
+	port_net_card_broadcast(&pair, 1);
+	check(port_net_is_zero(pair.broadcast), "a two-address network has no broadcast");
+	check(port_net_place(made_up[0].address) == PORT_NET_PLACE_OWN &&
+		port_net_place(made_up[0].broadcast) == PORT_NET_PLACE_NOBODY &&
+		port_net_place(loopback) == PORT_NET_PLACE_NOBODY, "own, broadcast and loopback are not peers");
+	put(&cards_there, 3);
+	clock_now += 1000;
+	port_net_reload();
+	check(!port_net_own(name, others) && !memcmp(others, made_up[2].address, 4) &&
+		!memcmp(others + 4, made_up[1].address, 4), "a new broadcast card comes before a tunnel");
+	check(port_net_hardware_sum() == 0xa54ac5bf0ea60ddeull, "all six hardware bytes count even when one is zero");
+}
+
 int main(int argc, char **argv)
 {
 	game = this_thread();
@@ -296,6 +347,7 @@ int main(int argc, char **argv)
 	{
 		first_list();
 		without_a_thread();
+		other_cards();
 	}
 	else
 	{

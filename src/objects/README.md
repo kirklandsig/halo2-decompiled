@@ -47,6 +47,8 @@ This folder has the common part and the simple types. [Characters](../characters
 1. A door and its switch share a *position group*. This device group holds the target position, 0 for closed and 1 for open.
 2. When a character or vehicle uses the switch, [`control_activate`](device_control.cpp) asks
    [`device_group_request_value`](devices.cpp) for a new target.
+   A script can also ask the door to open by passing the door and `1.0` to
+   [built-in 256](../scripts/hs_evaluation.cpp), [`hs_device_request_position`](../scripts/hs_game_evaluators.cpp).
 3. [`device_advance_tick`](devices.cpp) moves the door toward the target after any opening delay.
    The door's power sets its speed and acceleration.
 4. [`machine_tick`](machine_object_type.cpp) checks an automatic door every fourth tick for nearby characters and vehicles

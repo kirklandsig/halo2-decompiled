@@ -300,10 +300,11 @@ static void look_at_drive(const char *folder, const char *root, int place)
 		else
 			result(PASSED, "There is room for the game's copies and saves (about 1,500 MB; %lu GB are free).", free_mb >> 10);
 		if (place == SAVES_USERS && free_mb >= COPIES_MB && free_mb < COPIES_MB + IMAGE_MB &&
-			!port_setting("HALO2_PORT_DRIVE_D") && !remembered_copy(copy, sizeof(copy)))
-			result(TO_KNOW, "If you want the files of your disc's image copied, they go there too: that takes about 5 GB more, and "
-				"%lu MB are free. The game can also play from the image where it lies, or from a folder with the disc's files.",
-				free_mb);
+			!port_setting("HALO2_PORT_DRIVE_D") && !copy_beside(copy, sizeof(copy)) &&
+			!remembered_copy(copy, sizeof(copy)))
+			result(TO_KNOW, "If you want the files of your disc's image copied, that takes about 5 GB more, there or beside the "
+				"game, and %lu MB are free there. The game can also play from the image where it lies, or from a folder with the "
+				"disc's files.", free_mb);
 	}
 }
 

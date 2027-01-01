@@ -103,12 +103,14 @@ static int port_save_over_again(const struct port_file *file)
 }
 
 /* Tries to restore a missing save folder or its files (save_known.c).
-   Returns 1 only if the file on drive u: is closed, the operation failed
-   with ENOENT and the repair succeeds. Otherwise returns 0. Preserves errno. */
-static int port_save_folder_is_back(const struct port_file *file)
+   The side file's rename can fail with ENOENT while the system still shows
+   the folders. Ask the disk itself before giving up the bytes kept at close.
+   Returns 1 if the repair succeeds or the disk comes back. Preserves errno. */
+static int port_save_folder_is_back(const struct port_file *file, int *checks)
 {
 	const int error = errno;
-	const int back = error == ENOENT && file->descriptor < 0 && file->drive == 'u' && port_save_bring_back(file->save_target);
+	const int back = error == ENOENT && file->descriptor < 0 && file->drive == 'u' &&
+		(port_save_bring_back(file->save_target) || port_name_again('u', error, checks));
 	errno = error;
 	return back;
 }
@@ -121,11 +123,11 @@ int port_save_written_again(struct port_file *file)
 {
 	const int error = errno;
 	const off_t position = file->descriptor >= 0 ? lseek(file->descriptor, 0, SEEK_CUR) : 0;
-	int descriptor = -1, tries;
+	int descriptor = -1, tries, checks = 0;
 	for (tries = 0; descriptor < 0 && file->kept && tries < PORT_SAVE_ANEW_MOST; tries++)
 	{
 		/* (a disk that is there may have failed for another reason, and the game hears of that) */
-		if (!port_save_folder_is_back(file) && (!port_copies_waited(file->drive, PORT_DRIVE_WRITE) ||
+		if (!port_save_folder_is_back(file, &checks) && (!port_copies_waited(file->drive, PORT_DRIVE_WRITE) ||
 			(file->descriptor >= 0 && !port_file_is_dead(file))))
 			break;
 		descriptor = file->side_target ? port_side_make_anew(file) : port_save_over_again(file);

@@ -23,14 +23,15 @@ enum action
 	paint, paint_small, read_and_paint, present, finish, lose,
 	fail_image, fail_memory, fail_bind, fail_view, fail_end, fail_wait,
 	evict, evict_end, evict_wait, target_image, target_memory, target_view, target_frame, target_buffer,
-	no_carry, unsupported, actions
+	no_carry, unsupported, reset_frame, reset_flush, reset_close, actions
 };
 static char const *const description[] = {
 	"draw", "smaller", "opaque", "lock and write", "replace bitmap", "reuse for vertices", "next level",
 	"paint", "paint small", "read and paint", "present", "finish oldest", "lose and reopen",
 	"no image", "no memory", "bind fails", "no view", "end fails", "wait fails",
 	"evict", "evict with a failed end", "evict with a failed wait", "no target image", "no target memory",
-	"no target view", "no framebuffer", "no transfer buffer", "no carry buffer", "unsupported depth"
+	"no target view", "no framebuffer", "no transfer buffer", "no carry buffer", "unsupported depth",
+	"frame reset fails", "flush reset fails", "reset fails during recovery"
 };
 
 enum { depth_limit = 8, bytes_a_row = 64, rows = 2, bytes = rows * bytes_a_row, handles = 96 };
@@ -38,6 +39,8 @@ struct path { int length; unsigned char steps[depth_limit]; };
 static struct path path;
 static int threaded, parts;
 static enum action fault;
+static VkResult reset_error;
+static VkFence expected_reset;
 static BYTE *pixels, wanted[rows];
 static DWORD physical;
 static struct D3DTexture bitmap;
@@ -46,8 +49,14 @@ static void require(int good, char const *rule)
 	if (good)
 		return;
 	fprintf(stderr, "FAIL vulkan %s (thread %d, ring parts %d)", rule, threaded, parts);
+	if (reset_error)
+		fprintf(stderr, " reset error %d", reset_error);
 	for (int i = 0; i < path.length; i++)
+	{
+		if (path.steps[i] == reset_close)
+			fprintf(stderr, " / %s", i && path.steps[i - 1] == draw ? "flush wait fails" : "lose card");
 		fprintf(stderr, " / %s", description[path.steps[i]]);
+	}
 	fprintf(stderr, " / shutdown\n");
 	exit(1);
 }
@@ -57,7 +66,7 @@ static void require(int good, char const *rule)
    repeat in a replay. Keep the memory binding until the object goes. */
 struct object
 {
-	int live, parent, opaque;
+	int live, parent, opaque, submitted;
 	VkDeviceSize offset;
 	BYTE data[bytes];
 };
@@ -215,7 +224,8 @@ static void PORT_VKAPI between_images(VkCommandBuffer buffer, VkImage from, uint
 	record(buffer, copy_image, from, to, 0, region->extent.height);
 }
 
-static void execute(int index)
+/* Lost work can be discarded once the device is idle. Its objects must last until then too. */
+static void execute(int index, int lost)
 {
 	struct recording *stream = &streams[index];
 	for (int i = 0; i < stream->count; i++)
@@ -223,6 +233,8 @@ static void execute(int index)
 		struct command *c = &stream->commands[i];
 		struct object *src = &objects[c->src], *dst = &objects[c->dst];
 		require(src->live && dst->live, "commands keep their objects until completion");
+		if (lost)
+			continue;
 		switch (c->op)
 		{
 		case upload:
@@ -253,10 +265,11 @@ static void execute(int index)
 	stream->count = 0;
 }
 
-static void complete(void)
+/* Retire the oldest submission, checking its objects even on a lost card. */
+static void complete(int lost)
 {
-	execute(queue[0].first);
-	execute(queue[0].second);
+	execute(queue[0].first, lost);
+	execute(queue[0].second, lost);
 	memmove(queue, queue + 1, --pending * sizeof(*queue));
 }
 
@@ -276,14 +289,24 @@ static void PORT_VKAPI drop_fence(VkDevice device, VkFence fence, void const *a)
 
 static VkResult PORT_VKAPI reset(VkDevice device, uint32_t n, VkFence const *fences)
 {
+	require(n == 1 && *fences <= last && objects[*fences].live, "reset one live fence");
 	require(status(device, *fences) == VK_SUCCESS, "a fence still in use cannot be reset");
-	return test_reset_fences(device, n, fences);
+	if (reset_result)
+		require(*fences == expected_reset, "the requested fence is reset");
+	/* Even a previously signaled fence cannot stand for work the card refused. */
+	objects[*fences].submitted = 0;
+	VkResult result = test_reset_fences(device, n, fences);
+	reset_result = VK_SUCCESS;
+	return result;
 }
 
 static VkResult PORT_VKAPI submit(VkQueue q, uint32_t n, VkSubmitInfo const *info, VkFence fence)
 {
+	require(fence && fence == reset_fence, "only a successful reset permits submission");
+	reset_fence = 0;
 	if (port_vk_gone)
 		return VK_ERROR_DEVICE_LOST;
+	objects[fence].submitted = 1;
 	require(pending < PORT_VULKAN_SUBMITS + 1, "room for submissions");
 	struct batch *batch = &queue[pending++];
 	batch->fence = fence;
@@ -294,6 +317,10 @@ static VkResult PORT_VKAPI submit(VkQueue q, uint32_t n, VkSubmitInfo const *inf
 
 static VkResult PORT_VKAPI wait_for(VkDevice device, uint32_t n, VkFence const *fences, VkBool32 all, uint64_t ns)
 {
+	require(n && all && ns && ns <= PORT_VK_WAIT_PIECE, "a picture waits in bounded pieces");
+	for (unsigned i = 0; i < n; i++)
+		require(fences[i] <= last && objects[fences[i]].live && objects[fences[i]].submitted,
+			"only submitted work can signal a fence");
 	if (fault == fail_wait)
 	{
 		fault = actions;
@@ -301,7 +328,7 @@ static VkResult PORT_VKAPI wait_for(VkDevice device, uint32_t n, VkFence const *
 	}
 	for (unsigned i = 0; i < n; i++)
 		while (status(device, fences[i]))
-			complete();
+			complete(0);
 	return VK_SUCCESS;
 }
 
@@ -323,7 +350,8 @@ static VkResult PORT_VKAPI end_commands(VkCommandBuffer buffer)
    changes since the last upload, is the source for the replacement. */
 static VkResult PORT_VKAPI idle(VkDevice device)
 {
-	pending = 0;
+	while (pending)
+		complete(1);
 	return VK_ERROR_DEVICE_LOST;
 }
 
@@ -362,7 +390,7 @@ static struct port_vk_shape_record shape;
 static void open_card(void)
 {
 	port_vulkan_state = 1;
-	port_vk_lost = port_vk_shapes_end = 0;
+	port_vk_shapes_end = 0;
 	port_vk_device = (VkDevice)1;
 	port_vk_parts = parts;
 	port_vk_block_megabytes = parts;
@@ -392,6 +420,9 @@ static void close_card(int lost)
 	else if (port_vulkan_state > 0)
 		port_vk_flush(PORT_DRAIN_END);
 	port_vk_release();
+	require(!port_vk_idle_out && !port_vk_given_since_flush && !port_vk_gone, "a new card inherits no waits");
+	for (int i = 0; i < PORT_VULKAN_SUBMITS; i++)
+		require(!port_vk_pending[i], "no picture waits on the old card");
 	require(!pending && !port_vk_texture_total && !port_vk_texture_top, "the card finishes and gives everything back");
 	for (int i = 1; i <= last; i++)
 		require(!objects[i].live, "no object remains");
@@ -500,6 +531,53 @@ static void refuse_target(enum action step)
 	paint_rows(rows);
 }
 
+/* A replacement starts from the pixels still in game memory. */
+static void reopen_card(void)
+{
+	require(port_vk_lost, "the card can reopen");
+	open_card();
+	port_vk_opened_again(PORT_VK_TAKE_FIRST, 0, port_vk_milliseconds());
+	require(!port_vk_lost && port_vulkan_state > 0, "the replacement can draw");
+	for (int i = 0; i < rows; i++)
+		wanted[i] = pixels[i * bytes_a_row];
+}
+
+/* Fail the next reset, then take the same way back as after an ordinary loss.
+   An older picture can still be using the other half of the ring. */
+static void refuse_reset(enum action step)
+{
+	int current = port_vk_current, earlier = pending;
+	uint64_t number = port_vk_submitted;
+	int previous[PORT_VULKAN_SUBMITS];
+	memcpy(previous, port_vk_pending, sizeof(previous));
+	/* During recovery the last flush may itself still be out. */
+	if (step == reset_close && port_vk_recording)
+	{
+		fault = fail_wait;
+		require(!port_vk_flush(PORT_DRAIN_END) && port_vk_idle_out, "the failed wait leaves the flush pending");
+	}
+	reset_result = reset_error;
+	expected_reset = step == reset_frame ? port_vk_fences[current] : port_vk_idle_fence;
+	if (step == reset_close)
+		close_card(!port_vk_lost);
+	else
+	{
+		int given = step == reset_frame ? port_vk_give(1) : port_vk_flush(PORT_DRAIN_END);
+		require(!given && port_vk_lost && port_vulkan_state < 0 && port_vk_gone == (reset_error == VK_ERROR_DEVICE_LOST),
+			"a refused reset stops drawing and allows recovery");
+		require(!reset_result && port_vk_current == current && port_vk_submitted == number &&
+			!port_vk_idle_out && !port_vk_wait_number(number + 1), "the refused picture has no submission");
+		if (step == reset_frame || reset_error == VK_ERROR_DEVICE_LOST)
+			require(pending == earlier && !memcmp(previous, port_vk_pending, sizeof(previous)),
+				"the reset leaves older pictures protected");
+		else
+			require(!pending, "a failed flush waits for earlier pictures");
+		close_card(0);
+	}
+	require(!reset_result, "the driver saw the requested reset");
+	reopen_card();
+}
+
 static void run_step(enum action step)
 {
 	if (step <= opaque || (step >= paint && step <= present))
@@ -517,6 +595,11 @@ static void run_step(enum action step)
 		port_second_wait();
 	switch (step)
 	{
+	case reset_frame:
+	case reset_flush:
+	case reset_close:
+		refuse_reset(step);
+		break;
 	case write_pixels:
 	{
 		D3DLOCKED_RECT lock;
@@ -554,7 +637,7 @@ static void run_step(enum action step)
 		write_rows(pixels, rows, 1);
 		break;
 	case finish:
-		complete();
+		complete(0);
 		break;
 	case evict:
 	case evict_end:
@@ -567,10 +650,7 @@ static void run_step(enum action step)
 		break;
 	case lose:
 		close_card(1);
-		open_card();
-		port_vk_opened_again(PORT_VK_TAKE_FIRST, 0, port_vk_milliseconds());
-		for (int i = 0; i < rows; i++)
-			wanted[i] = pixels[i * bytes_a_row];
+		reopen_card();
 		break;
 	case no_carry:
 		fault = step;
@@ -660,6 +740,7 @@ static uint64_t state_key(void)
 static int can_finish, can_evict, can_fail_target, can_fail_carry;
 static uint64_t replay(void)
 {
+	port_vk_lost = 0;
 	port_vk_finished = port_vk_submitted = port_vk_draw_now = port_vk_draws_given_last = 0;
 	memset(port_vk_draws_given, 0, sizeof(port_vk_draws_given));
 	memset(port_vk_draws_second, 0, sizeof(port_vk_draws_second));
@@ -711,7 +792,9 @@ static void search(unsigned steps, int limit)
 		for (int a = 0; a < actions; a++)
 		{
 			if (!(allowed[i] & STEP(a)) ||
-				(a == present && !(previous <= opaque || (previous >= paint && previous <= read_and_paint))) ||
+				((a == present || a == reset_frame) &&
+					!(previous <= opaque || (previous >= paint && previous <= read_and_paint))) ||
+				((a == reset_flush || a == reset_close) && previous != draw && previous != present) ||
 				((a == lose || a == level) && previous != present))
 				continue;
 			path = paths[i];
@@ -742,8 +825,9 @@ static void search(unsigned steps, int limit)
 			}
 		}
 	}
-	printf("PASS vulkan %d orders through %d steps, %d states expanded (thread %d, parts %d)\n",
-		tried, limit, count, threaded, parts);
+	printf("PASS vulkan %d orders through %d steps, %d states expanded (thread %d, parts %d%s)\n",
+		tried, limit, count, threaded, parts, !reset_error ? "" :
+		reset_error == VK_ERROR_DEVICE_LOST ? ", lost at reset" : ", no memory at reset");
 }
 
 static int test_orders(void)
@@ -759,6 +843,13 @@ static int test_orders(void)
 	port_vk_level_records = calloc(1, sizeof(*port_vk_level_records));
 	for (parts = 0; parts <= 1; parts++)
 	{
+		unsigned resets = STEP(draw) | STEP(present) | STEP(finish) |
+			STEP(reset_frame) | STEP(reset_flush) | STEP(reset_close);
+		reset_error = VK_ERROR_OUT_OF_HOST_MEMORY;
+		search(resets, 7);
+		reset_error = VK_ERROR_DEVICE_LOST;
+		search(resets, 7);
+		reset_error = VK_SUCCESS;
 		search(frames | STEP(lose) | STEP(smaller), 8);
 		search(frames | STEP(evict) | STEP(evict_end) | STEP(evict_wait) | STEP(lose), 6);
 		search(frames | STEP(smaller) | STEP(opaque) | STEP(vertices) | STEP(replace_bitmap) | STEP(level), 6);

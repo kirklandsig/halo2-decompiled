@@ -144,8 +144,9 @@ Some behaviors are for several actors: `stalk`, `joint_search`, `share_sightings
    of a throw each tick. The `_campaign_modifier_grenades_without_pause` modifier skips the
    wait and sets the chance to 0.5 for a target on foot or 1 for a target in a vehicle.
 2. `actor_plan_grenade_throw` in
-   [actor_grenade_preparation.cpp](../../src/ai/actor_grenade_preparation.cpp) wants an animation for the
-   throw, a point in range and not behind the actor, and no friend near that point.
+   [actor_grenade_preparation.cpp](../../src/ai/actor_grenade_preparation.cpp) needs a throw animation
+   and a point in range and not behind the actor. The actor rejects the throw if it finds a friend
+   inside the larger of `friend_radius` and `enemy_radius` around that point.
 3. `actor_prepare_grenade_throw`, in the same file, works out the arc and tests it.
 4. [`actor_update_weapon_fire`](../../src/ai/actor_firing_update.cpp) calls `actor_refresh_grenade_throw`
    to plan the throw again. If that succeeds, it asks the unit to throw. A pending attempt
