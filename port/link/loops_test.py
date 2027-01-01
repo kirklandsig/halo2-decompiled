@@ -75,8 +75,11 @@ def check_command(made):
         sys.argv = before
     expected = "1 objects: %d waits, %d endless loops; %d loops grow" % (
         LISTED_KINDS.count("wait"), LISTED_KINDS.count("endless"), ABANDONED)
+    lines = out.getvalue().splitlines()
+    rows = [line.split("\t")[:3] for line in lines[1:]]
+    wanted = [[kind, str(made), name] for name, kind, _, _ in MADE if kind is not None]
     check("the command: a line for each loop it lists, and the counts", status == 0 and
-          len(out.getvalue().splitlines()) == 1 + len(LISTED_KINDS) and
+          lines[:1] == ["kind\tobject\tfunction\tat\tinstructions\tlisting"] and sorted(rows) == sorted(wanted) and
           said.getvalue().startswith(expected), out.getvalue(), said.getvalue())
 
 

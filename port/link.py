@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The game and the port, compiled and linked into one program for Linux and, with --windows, for Windows.
 
-    python3 port/link.py --compiler clang --game-opt 2 --port-opt 3 --tag work --reuse     # the player's build
+    python3 port/link.py --compiler clang --game-opt 2 --port-opt 3 --tag work --reuse     # player build optimizations
     python3 port/link.py --compiler clang --tag work --reuse --run                         # link it and run it
     python3 port/link.py --compiler clang --tag work --windows                             # both systems' programs
     python3 port/link.py --check-tools                                                     # what it needs on this PC

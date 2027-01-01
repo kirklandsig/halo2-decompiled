@@ -704,10 +704,10 @@ static void fourth_frame(void)
 		}
 	/* presented straight after its draws, with nothing that waits for the
 	   software path's queued draws between (no read of the back buffer
-	   before the present, where the earlier frames have one): the frame
-	   file takes this frame, so it must wait for the queued draws itself
-	   (port_frame_file); the frame is read after the present, through the
-	   front buffer */
+	   before the present, where the earlier frames have one). For a numbered
+	   capture port_frame_file waits for the queued draws itself. A periodic
+	   capture can queue the copy instead. Read the frame after the present
+	   through the front buffer. */
 	present();
 	TEST_CHECK("draw", "the fourth frame: 192 quads on whole pixels, byte for byte (read after the present, "
 		"from the front buffer)", shown_holds_expected());
@@ -825,8 +825,8 @@ static void memory_holds_the_draws(void)
 		apart == 0);
 }
 
-/* frame 5: triangles with corners anywhere (whole, half and 1/256 pixels, and any float), flat and weighed
-   colors; no copy: test.py compares the frame across the runs */
+/* frame 5: triangles with whole and fractional pixel coordinates, flat and weighed
+   colors. No expected copy. test.py compares the frame across the runs. */
 static void fifth_frame(void)
 {
 	clear_viewport(0, 0, g_width, g_height, 0xff000000);
@@ -889,7 +889,7 @@ static void push_two_quads(void)
 		backend_holds_expected());
 }
 
-/* Pushes a quad with a constant color and an inline array of positions, as effect_sprite_draw_quad does.
+/* Like effect_sprite_draw_quad, push a constant color and inline corners. Here they form a triangle strip.
    The end word goes through the device's pointer too and runs at the next device call. */
 static void push_constant_color(void)
 {
@@ -940,7 +940,7 @@ static D3DResource g_stream_header;
 static DWORD g_streams[2][PORT_STREAM_WORDS];
 
 /* the vertices in a block of the console's memory: 16 of 20 bytes (the place, four floats, then a color word), and in
-   stream 1 a color word each after a 4-byte gap */
+   stream 1 a single 4-byte gap followed by consecutive color words */
 static void make_streams(void)
 {
 	struct stream_vertex { float place[4]; DWORD color; };

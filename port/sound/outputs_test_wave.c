@@ -243,8 +243,8 @@ unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, un
 struct stand_in_position { uint32_t kind, samples, unused; };
 enum { position_in_samples = 2 };
 
-/* Reports how many frames the listener has heard with a headset delay.
-   The device gives blocks back before their sound reaches the headset.
+/* Estimates how many frames the listener has heard with a headset delay.
+   The playback clock runs even while the device holds the blocks on pause.
    Returns answer_bad if the delay is zero, the device or record size is
    wrong, or the caller asks for a position in units other than samples. */
 unsigned __stdcall stand_in_position(void *device, struct stand_in_position *time, unsigned size)
@@ -358,9 +358,9 @@ unsigned __stdcall stand_in_close(void *device)
    Each object's first word points to its table of calls. Each call takes
    the object as its first argument. The first three calls request another
    interface, add a reference and release a reference. This library
-   refuses requests for another interface. At shutdown, stand_in_let_go
-   reports how many objects still have references and how many formats
-   the caller has yet to free. */
+   refuses requests for another interface. At the end of the query,
+   stand_in_let_go reports how many objects still have references and
+   how many formats the caller has yet to free. */
 #define not_implemented ((long)0x80004001)
 #define allocation_failed ((long)0x8007000e)
 #define device_missing ((long)0x80070490)

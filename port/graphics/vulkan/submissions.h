@@ -3,7 +3,7 @@
    port_vk_layout records a barrier when a target changes layout or stays in the transfer destination layout.
    Part of graphics_vulkan.c. */
 
-/* the last command of every submission: what its copies wrote is there for
+/* the last command in the frame's buffer: what its copies wrote is there for
    the processor to read once the fence or the wait is over (a wait alone
    does not promise it: the copies back, the window's frames, the carried
    bytes) */
@@ -65,7 +65,7 @@ static void port_vk_wait_pending(void)
    commands submitted without a wait at present or when a ring filled up.
    Returns 1 when every ring is free to reuse, even if there was nothing to
    submit or wait for. Returns 0 on failure. why selects the PORT_DRAIN_
-   counter that records the wait and its duration. */
+   counter. Failed attempts can count without adding to port_vk_drain_ns. */
 static int port_vk_flush(int why)
 {
 	char const *what;

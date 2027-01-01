@@ -46,7 +46,7 @@ class GameClock:
 
     def go_on(self, seconds):
         """Advance the clock by SECONDS and wait for the game to request a later time.
-        Stop waiting after CATCH_UP_LIMIT_SECONDS on the PC clock. If the game's clock can no longer
+        Fail after CATCH_UP_LIMIT_SECONDS on the PC clock. If the game's clock can no longer
         be read, sleep for SECONDS in real time so its harness has time to finish."""
         self.now += round(seconds * 1000)
         try:
@@ -54,11 +54,13 @@ class GameClock:
             self.memory.write(struct.pack("<i", self.now))
         except OSError:
             pass
-        until = pc_time.time() + CATCH_UP_LIMIT_SECONDS
-        while self.waits_for() <= self.now and pc_time.time() < until:
+        until = pc_time.monotonic() + CATCH_UP_LIMIT_SECONDS
+        while (requested := self.waits_for()) <= self.now:
+            if pc_time.monotonic() >= until:
+                raise TimeoutError("game still waiting for %d ms at %d ms" % (requested, self.now))
             pc_time.sleep(0.0003)
-        if self.waits_for() == NEVER:
-            pc_time.sleep(seconds)         # (an ended game: what is left takes real time, its harness's end)
+        if requested == NEVER:
+            pc_time.sleep(seconds)
 
 
 class WatchTime:

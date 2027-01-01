@@ -21,12 +21,12 @@
 #include "runtime.h"
 #include "gamepad_reports.h"
 
-#define PORT_REPORT_REFUSED_REST_MS 3000 /* and so long nothing is sent to motors that refuse it */
+#define PORT_REPORT_REFUSED_REST_MS 3000 /* rest between motor retries after repeated refusals */
 #define PORT_REPORT_LATER 0x40000000ul /* opened so that a write does not wait, */
 #define PORT_REPORT_PENDING 997      /* the system's error for a write that goes on */
 #define PORT_REPORT_GOES_ON 0x103ul  /* the status in the write's record until it ends; then 0 for success, or an error */
 #define PORT_REPORT_LAST_MS 100      /* how long the last reports are waited for */
-#define PORT_REPORT_LONGEST_MS 2000  /* after this long, ask to take the report back */
+#define PORT_REPORT_LONGEST_MS 2000  /* after this long, ask to cancel if possible */
 #define PORT_REPORT_LEAVE (-1)       /* in the place of two speeds: the report that leaves the pad */
 
 /* opens the pad a second time, for writing; the sending lock held */
@@ -103,7 +103,7 @@ static int port_report_send_final(struct port_report_pad *pad, int speeds)
 	return port_report_busy_for(pad, PORT_REPORT_LAST_MS);
 }
 
-/* a pad's motors off and the pad left as it was found, for the program's end */
+/* At shutdown try to stop the motors and restore the pad's report format. */
 static void port_report_pad_off(struct port_report_pad *pad)
 {
 	int i;
@@ -154,8 +154,8 @@ static int port_report_begin(struct port_report_pad *pad, int port, long long no
 
 /* Check the last write and return 1 if no write remains pending, even
    if the write failed. A failed motor write restores the previous speeds
-   in the record and counts as a refusal. While a write is pending,
-   request cancellation if the pad is silent or the write takes too long.
+   in the record and counts as a refusal. If cancellation is available,
+   request it when the pad is silent or the write takes too long.
    Return 0 while it remains pending. The caller holds the sending lock. */
 static int port_report_settled(struct port_report_pad *pad, int silent, long long now)
 {
@@ -169,7 +169,6 @@ static int port_report_settled(struct port_report_pad *pad, int silent, long lon
 	}
 	if (pad->waits_motors && !taken)
 	{
-		/* (the speeds are what they were) */
 		__atomic_store_n(&pad->sent, pad->sent_before, __ATOMIC_RELAXED);
 		port_report_refused(pad);
 	}
@@ -179,9 +178,9 @@ static int port_report_settled(struct port_report_pad *pad, int silent, long lon
 }
 
 /* Send the pad the motor speeds that the game wants at PORT. With PORT -1 the
-   pad has no port, and both speeds are zero. Speeds are sent when they differ
-   from the last ones. They are sent again every held_ms milliseconds while a
-   motor runs or a stop is still to be repeated.
+   pad has no port, and both speeds are zero. Send changed high bytes.
+   Repeat a running speed or a pending stop after at least held_ms.
+   After repeated failures, delay retries unless stopping running motors.
    The caller holds the sending lock. */
 static void port_report_send_speeds(struct port_report_pad *pad, int port, long long now)
 {
@@ -191,7 +190,7 @@ static void port_report_send_speeds(struct port_report_pad *pad, int port, long 
 	if (port >= 0)
 		port_gamepad_rumble(port, &strong, &weak);
 	speeds = (strong >> 8) << 8 | weak >> 8;
-	/* a stop that is due does not rest: the motors would go on turning */
+	/* a stop bypasses the rest while the last speeds were nonzero */
 	if (pad->refused >= PORT_REPORT_REFUSED_MOST && (speeds || !pad->sent) && now - pad->sent_at < PORT_REPORT_REFUSED_REST_MS)
 		return;
 	if (speeds == (int)pad->sent && ((!speeds && !pad->stops) || now - pad->sent_at < pad->kind->held_ms))
@@ -224,7 +223,6 @@ static void port_report_pad_send(struct port_report_pad *pad, long long now)
 		return;
 	if (port_gamepad_ending())
 	{
-		/* the last reports it gets from this program */
 		pad->ended = 1;
 		port_report_pad_off(pad);
 		return;

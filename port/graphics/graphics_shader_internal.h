@@ -63,7 +63,7 @@ static inline void port_words_put(struct port_spirv *s, struct port_words *w, ui
 	w->words[w->count++] = word;
 }
 
-/* an instruction: its operation and operands (the word count is put first).
+/* an instruction: word count and opcode in the first word, then the operands.
    A level's shaders are some millions of words. Workers can keep writing
    them after the game stops waiting. */
 static inline void port_words_op(struct port_spirv *s, struct port_words *w, uint32_t code, int n,
@@ -177,7 +177,6 @@ static inline uint32_t port_result(struct port_spirv *s, uint32_t type)
 	return id;
 }
 
-/* an operation of one operand */
 static inline uint32_t port_unary(struct port_spirv *s, uint32_t code, uint32_t type, uint32_t a)
 {
 	uint32_t id = port_result(s, type);
@@ -314,7 +313,7 @@ static inline uint32_t port_not(struct port_spirv *s, uint32_t a)
 	return port_unary(s, OP_NOT, s->t_bool, a);
 }
 
-/* an operation on the four parts of a texel at once, marked by port_uncontracted */
+/* an operation on the four parts of a texel at once, marked unless s->may_contract */
 static inline uint32_t port_texel_binary(struct port_spirv *s, uint32_t code, uint32_t a, uint32_t b)
 {
 	return port_uncontracted(s, port_binary(s, code, s->t_vec4, a, b));
@@ -326,9 +325,9 @@ static inline uint32_t port_texel_scale(struct port_spirv *s, uint32_t vector, u
 }
 
 /* ---- Arithmetic and conversion helpers (graphics_shader_spirv.c).
-   The exact path uses these to match the processor's results. port_inverse and
-   port_root correct the card's results when s->corrects_rounding is set. Otherwise they
-   use the card's own division and square root.
+   The exact path uses these to match the processor's results. When s->corrects_rounding
+   is set, port_inverse tries to correct the quotient and port_root corrects positive
+   normal inputs. Otherwise they use the card's own division and square root.
    port_over_constant takes one of the PORT_OVER_ pairs (graphics_shader.h).
    port_to_whole returns the ID of a float truncated toward zero to an integer.
    The shader produces 0x80000000 for magnitudes of at least 2^31, infinities and NaNs.
@@ -352,7 +351,7 @@ uint32_t port_to_whole_in_range(struct port_spirv *s, uint32_t x);
    and passes the record's first vector index so the fragment shader can read them.
 
    Rows from the current corner:
-    0       Position adjusted for the device's window coordinates (vulkan/pixel_draw.h).
+    0       Position adjusted for the device's window coordinates (vulkan/corners.h).
     1-6     Color, specular color and four sets of texture coordinates.
    10       Fog factor, then 1/w or 1 for plane interpolation, then x and y as the software path uses them.
 
@@ -379,8 +378,8 @@ uint32_t port_to_whole_in_range(struct port_spirv *s, uint32_t x);
 /* what the fragment shader takes of them: all but the place */
 #define PORT_FRAGMENT_INPUTS (PORT_CORNER_VECTORS - 1)
 
-/* When the device has too few input components, the vertex shader uses the first flat input's
-   location to pass the index of the triangle record's first vector in the corners' buffer. */
+/* When the device has too few vertex outputs or fragment inputs, the vertex shader uses
+   the first flat input's location to pass the triangle record's first vector index. */
 #define PORT_FEW_LOCATION 6
 
 extern int port_shader_few_outputs;

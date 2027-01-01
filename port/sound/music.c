@@ -4,8 +4,8 @@
 
    Start at sound_music_read. On the first read, open_music checks the
    header. next_packet reads the packets and block_part assembles the
-   blocks. Without a decoder, the reader supplies silence for the
-   duration of the music. For unrecognized input, read_plain counts
+   blocks. Without a decoder, the reader uses the header duration
+   or estimates silence by block. For unrecognized input, read_plain counts
    input bytes as silence instead.
 
    The first header object starts 30 bytes into the container.
@@ -33,7 +33,7 @@ enum { additional_pairs_limit = 1u << 24 }; /* exclusive, per allocation request
 struct sound_music {
     port_wma_read_callback read;
     void *context;
-    DWORD offset;            /* the next packet */
+    DWORD offset;            /* next packet or next byte of plain input */
     int header_checked;
     int plain;               /* unrecognized container, count its bytes as silence */
     int ended;
@@ -42,7 +42,7 @@ struct sound_music {
     void *decoder;
     struct sound_music_pairs sound;
     unsigned given;          /* the pairs of SOUND already given */
-    double duration_pairs;   /* stereo pairs in the header, zero if unspecified */
+    double duration_pairs;   /* duration less preroll, in stereo pairs */
     unsigned quiet;          /* with nothing to decode it: the pairs of silence still to give */
     unsigned number, filled, size; /* the block being put together */
     uint8_t *block, *packet_data;
@@ -103,7 +103,6 @@ struct port_read
 static void port_read_on_stack(void *argument)
 {
 	struct port_read *r = argument;
-	/* The output word, too, needs a 32-bit address. */
 	PORT_ADDRESS(void *) data = 0;
 	PORT_APP_WORD(r->music->context);
 	PORT_APP_WORD(&data);
@@ -112,8 +111,9 @@ static void port_read_on_stack(void *argument)
 }
 #endif
 
-/* Ask the game once for COUNT bytes and return its count. Past the end,
-   the game can return a positive count with *DATA set to NULL. */
+/* Ask the game for COUNT bytes. Return its count, or zero if the app
+   skips the callback. Past the end, the game can return a positive
+   count with *DATA set to NULL. */
 static DWORD read_once(struct sound_music *m, DWORD offset, DWORD count, PORT_ADDRESS(void *) *data)
 {
 #ifdef PORT_APP
@@ -219,8 +219,8 @@ static int read_header(struct sound_music *m, const uint8_t *header, unsigned si
 }
 
 /* Identifies the container on the first read and opens the decoder if needed.
-   Unrecognized input goes to read_plain. Once the ASF header is
-   recognized, a bad header ends the piece instead. */
+   A missing ASF signature or a short container header goes to read_plain.
+   After that, failure to read the required properties ends the piece. */
 static void open_music(struct sound_music *m)
 {
     uint8_t head[container_head];
@@ -375,9 +375,9 @@ static void payload(struct sound_music *m, struct cursor *c, unsigned widths, in
 }
 
 /* Gets the next packet's sound or drains the decoder at the end.
-   Without a decoder it uses the header's duration for silence when available.
-   The blocks alone would give too long a time: the padding in the last one can make
-   a short piece half as long again. */
+   Without a decoder it uses the header's duration for silence if it gives
+   at least one pair and less than six hours. Padding in the last block
+   can make a short piece half as long again. */
 static void next_packet(struct sound_music *m)
 {
     if (m->quiet) {

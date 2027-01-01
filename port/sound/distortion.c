@@ -21,11 +21,11 @@ void sound_distortion_set(struct sound_distortion *d, const DSFX_HIGH_LEVEL_EFFE
     for (unsigned i = 0; i < 2; ++i) {
         const struct equalizer_settings *band = &settings.equalizer[i];
         /* The radio uses sinh(1 / (2 Q)) where sound_peak_set uses 1 / (2 Q).
-           Give it the equivalent Q. The Windows
-           math calls include exp but lack sinh. A Q below .2 or above
-           100, zero, infinity and NaN would make a filter that rings on
-           for seconds or for ever. */
-        double e = exp(.5 / fmin(100, fmax(.2, band->quality)));
+           Give it the equivalent Q. The port's Windows math calls include
+           exp but lack sinh. Level tags allow Q up to 30. Keep the
+           lower limit at .2 for the width and decay of a broad band. */
+        double q = fmin(30, fmax(.2, band->quality));
+        double e = exp(.5 / q);
         double quality = 1 / (e - 1 / e);
         sound_peak_set(&d->equalizer[i], band->hz, pow(10, band->boost_db / 20), quality);
     }
@@ -49,6 +49,8 @@ void sound_distortion_apply(struct sound_distortion *d, struct sound_pair *sampl
         double wave = (samples[i].left + samples[i].right) / 2 / full_scale;
         wave = bent(sound_biquad_step(&d->equalizer[0], wave));
         wave = sound_biquad_step(&d->equalizer[1], wave) * d->level * full_scale;
+        /* A narrower band can amplify the saved history. Limit only the output. */
+        wave = fmax(-full_scale, fmin(full_scale, wave));
         samples[i] = (struct sound_pair){wave, wave};
     }
     sound_biquad_settle(&d->equalizer[0]);

@@ -300,7 +300,7 @@ def empty_map(size):
 
 
 def make_look_pack(folder, number=0):
-    """A pack with one record and a map whose number is this much above the usual one."""
+    """A pack with one map. NUMBER raises the map number in its patch.lvl record."""
     record = patch_record(70001 + number, b"a_map")
     map_bytes = empty_map(4096)
     map_bytes[MAP_NEEDS + SHARED_MAP] = 1  # requires shared.map with timestamp zero

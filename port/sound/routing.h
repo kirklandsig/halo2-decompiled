@@ -24,7 +24,7 @@ enum {
     bin_own_buffer = 31, bins = 32
 };
 
-/* What a headroom setting leaves of a bin: half of it at each step. */
+/* Each step of headroom halves the bin's level, up to seven steps. */
 enum { max_headroom_bits = 7 };
 static inline double bin_headroom(DWORD bits)
 {
@@ -44,7 +44,7 @@ static inline int buffer_receives(LPDIRECTSOUNDBUFFER b, DWORD bin)
 }
 
 /* A buffer, stream, input buffer or talker supplies one block to
-   sound_route_paths. Unused pointers are NULL. */
+   sound_route_paths. A buffer may supply BANDS even without wall loss. */
 struct route_source {
     const struct voice_settings *voice;
     unsigned channels;
@@ -66,8 +66,8 @@ enum { ear_half_turn = 60 };
    Stereo uses the full half-turn on each side. On six speakers both
    pairs use the same angle, at most a quarter-turn from ahead.
    STARTING clears the history and applies ANGLE immediately. Otherwise
-   a new angle glides in over one block. Returns true if ANGLE changed
-   and STARTING is false. */
+   a new angle glides in over 256 frames. Returns true if ANGLE
+   changed and STARTING is false. */
 int sound_ear_filter(struct sound_ears *ears, int angle, int starting,
                      const struct sound_pair *in, struct sound_pair *out, unsigned frames);
 

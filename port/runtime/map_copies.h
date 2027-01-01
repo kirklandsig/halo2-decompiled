@@ -40,8 +40,8 @@ DWORD port_promised_read(struct port_file *file, char *buffer, DWORD size);
 
 /* ---- its way to the disk ----
 
-   While the game writes an unbuffered file, a thread of the runtime flushes it in batches, beside the game. "Behind" in
-   these names are the bytes written since the last flush began. The disk may not have them yet. */
+   A runtime thread normally flushes an unbuffered file in batches beside the game. "Behind" counts bytes written
+   since the last flush was requested. The disk may not have them yet. */
 
 /* Returns the descriptor by which an unbuffered file that is open for writing is flushed beside the game. On Windows it is
    a second one, or -1 if there is none to be had, and the caller closes it with the file. Elsewhere it is DESCRIPTOR

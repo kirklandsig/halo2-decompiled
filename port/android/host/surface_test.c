@@ -181,9 +181,9 @@ static VkResult check_queue(VkPhysicalDevice gpu, uint32_t family, VkSurfaceKHR 
 	return vkGetPhysicalDeviceSurfaceSupportKHR(gpu, family, surface, supported);
 }
 
-/* Offer the presenter the preferred format alone if the driver has it, and the
-   driver's own list otherwise. So the test can ask for each of the two byte
-   orders. format is the one that the swapchain is made with. */
+/* Unless simulating a refusal, offer the preferred format alone if the
+   driver has it, and the driver's own list otherwise. So the test can ask
+   for each byte order. format is the one that the swapchain is made with. */
 static VkFormat preferred, format;
 static VkResult offer_format(VkPhysicalDevice gpu, VkSurfaceKHR surface, uint32_t *count, VkSurfaceFormatKHR *list)
 {
@@ -421,8 +421,8 @@ static void picture(unsigned width, unsigned height, int filter, int corrected)
 	assert(step == AFTER_PRESENT && after.fence - before.fence == FENCE_NS &&
 		after.acquire - before.acquire == ACQUIRE_NS &&
 		after.submit - before.submit == SUBMIT_NS && after.present - before.present == PRESENT_NS);
-	/* Reference order before fusion. Correct a padded copy before making
-	   pixels opaque and fitting them to the window. */
+	/* For the reference drawing, apply any curve to the rows in place.
+	   port_window_draw makes the pixels opaque as it scales them. */
 	if (corrected)
 		for (unsigned y = 0; y < height; y++)
 			for (unsigned x = 0; x < width; x++)
@@ -618,7 +618,6 @@ static void check(int window_width, int window_height, unsigned width, unsigned 
 enum shown { NORMAL, WIDE };
 enum shape { FITTED, STRETCHED };
 
-/* The size of the game's frame. */
 enum { FRAME_WIDTH = 640, FRAME_HEIGHT = 480 };
 
 /* Draw the game's frame on one screen in the shape that the player chose, and check where its picture lies. */

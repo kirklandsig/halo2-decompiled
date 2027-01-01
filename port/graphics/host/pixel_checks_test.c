@@ -32,7 +32,7 @@ void port_android_shown(unsigned long, const void *, unsigned, unsigned, unsigne
 
 #include "../graphics_plan_unchanged.c"
 
-/* Check port_gamma_picture, which returns a frame with its gamma ramp applied.
+/* Check port_gamma_picture, which applies the ramp if one is set and the buffer fits or grows.
    Its last argument is the frame's number. Frame 0 has no ramp, and frame 1 has the one set here.
    A failed resize must preserve both the input pitch and the previous allocation. */
 static void test_picture(void)
@@ -60,7 +60,7 @@ static void test_picture(void)
 struct port_graphics_state port_graphics;
 struct port_target_counts port_target_counts;
 
-/* Deliver an earlier frame while the current ramp gives a different blue.
+/* Give the first three frames different ramps and simulate a window loan.
    A capture and the first visible frame still need the corrected rows after
    show. The other frames can borrow the source rows until show returns. */
 static int waiting, queued, loan, order, blue, borrowed, observed;
@@ -235,8 +235,8 @@ static void release_level(void *memory)
 #undef free
 
 /* Retire with two readers outstanding across the queue counter's wrap.
-   Try every order of queuing another draw and finishing one, up to three
-   steps. Only the two counters distinguish states after each cleanup. */
+   Try up to three steps of queuing or finishing draws. Extend only the
+   first path to each pair of counts. */
 static void test_retirement(void)
 {
 	struct port_kept_level *level = &port_kept_levels[0];

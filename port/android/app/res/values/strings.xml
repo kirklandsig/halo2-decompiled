@@ -163,6 +163,7 @@
     <string name="arrange_leave">Do you want to keep the buttons as they are now?</string>
     <string name="arrange_keep">Keep</string>
     <string name="arrange_drop">Don\'t keep</string>
+    <string name="fire_both">Fire both weapons with one button</string>
     <string name="tap_to_crouch">Tap to crouch</string>
     <string name="tap_to_crouch_about">Tap Crouch once to crouch and again to stand. This also sets Tap to hold for Crouch.</string>
     <string name="double_tap_left">Double tap on the left</string>

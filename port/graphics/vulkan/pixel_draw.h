@@ -166,9 +166,9 @@ static int port_vk_draw_pipeline(struct port_vk_draw *draw)
 	int const pass = port_vk_pass_kind(draw->stencils, draw->depth_only, draw->depth != NULL);
 	int shader;
 	port_vk_states_of(draw->pixel, pass, draw->write, draw->depth && draw->depth->over_w, &key);
-	/* most draws have the pipeline of the draw before: both its keys are
-	   compared before either is hashed (its place in the table may have
-	   changed hands, and an entry using an open pipeline owns its shader too) */
+	/* With merging on, try the last pipeline before hashing either key.
+	   Both keys must match. The slot may have changed hands, and an
+	   entry using an open pipeline owns its shader too. */
 	if (port_vk_merging && port_vk_pipeline_last < port_vk_pipeline_count)
 	{
 		struct port_vulkan_pipeline const *last = &port_vk_pipeline_table[port_vk_pipeline_last];
@@ -364,8 +364,8 @@ static unsigned port_vk_draw_exact(struct port_vk_draw const *draw, struct port_
 	return some;
 }
 
-/* a command of its own begun for the draw's triangles, whose corners lie in ROOM. It is held back for the draws
-   like it that may follow; one that a visibility test counts goes at once, between its query's two ends */
+/* A command for the draw's triangles, whose corners lie in ROOM. With merging on it is held back for
+   like draws that may follow. A visibility test's command goes at once, between its query's two ends. */
 static void port_vk_draw_command(struct port_vk_draw const *draw, VkRect2D const *scissor, VkDescriptorSet const *set,
 	struct port_vk_draw_room const *room)
 {
@@ -479,9 +479,9 @@ static int port_vk_draw_record(struct port_vk_draw *draw)
 	return some >= 0 && port_vulkan_state > 0;
 }
 
-/* The draw by the backend: 0 when the software path has to do it (counted by
-   why), 1 done, 2 done with the check, and the caller draws the same in the
-   memory */
+/* The draw by the backend. Return 0 when the software path has to do it
+   (the reason is counted if the backend stays on), 1 when done, 2 when
+   done with the check and the caller draws the same in memory. */
 static int port_vk_draw_done(struct port_vk_draw *draw, DWORD mask)
 {
 	/* Keep this scratch copy outside the zero-initialized draw. Only a

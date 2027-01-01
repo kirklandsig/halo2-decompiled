@@ -31,7 +31,7 @@ build on it and to add what it leaves out, under the terms of the [LICENSE](../L
 | Split screen | up to four players on one PC, a gamepad each, or the keyboard for one of them. A shared campaign keeps [progress between levels](docs/saves.md), but no checkpoint within a level |
 | System link | up to 16 players on PCs of one network, Linux and Windows mixed ([how](online/docs/playing_together.md)) |
 | Map packs you own | the game's own feature for downloaded maps ([how](docs/map_packs.md)) |
-| Sound, music, films | stereo or six speakers. [Music](sound/docs/music.md) and films need decoders. The Windows and Android downloads include the film decoder |
+| Sound, music, films | stereo or six speakers. [Music](sound/docs/music.md) and films need decoders. The Windows, Mac and Android downloads include the film decoder |
 | Linux and Windows | both programs are built on Linux from the same source |
 | [Mac](macos/README.md) | Early. Apple Silicon. The first levels were played by hand, and a script started every level. System Link ran between two copies on one Mac |
 | [Android](android/README.md) | 64-bit ARM, touch or gamepads and optional tilt aiming. A Pixel 11 Pro and a Retroid Pocket 6 hold 30 pictures a second. A tester finished the campaign on a moto g13, which comes close to 30 with [two settings](android/docs/playing.md#what-to-try-on-a-slow-phone). [System Link over Wi-Fi](android/docs/playing.md#system-link-in-your-wi-fi) starts off and is untried on two real phones |

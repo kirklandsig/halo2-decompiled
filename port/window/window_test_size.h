@@ -263,7 +263,7 @@ static void mode_fullscreen()
 	check_fullscreen_focus();
 }
 
-/* Read the leading decimal digits of a size, key count or walk argument from test.py. */
+/* Read the leading decimal digits of a size, key count, walk or zoom argument from test.py. */
 static unsigned long decimal_argument(const char *text)
 {
 	unsigned long value = 0;

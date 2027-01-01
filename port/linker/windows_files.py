@@ -37,7 +37,7 @@ PORT_LINK_ORDER = (RUNTIME, LAYER, PORT, CPP)
 
 class WindowsFiles:
     """The objects for a Windows build. --reuse checks the records beside the game, inline and port objects.
-    The start-up code is always compiled.
+    The start-up code is never reused.
 
     game        [(source file, object)] for the game. A generated unit can replace the original object
                 if it defines all the original object's external symbols.
@@ -144,7 +144,7 @@ class WindowsFiles:
         return file, obj, ""
 
     def unit_sources(self):
-        """List the generated inline source files in compile order."""
+        """List the generated inline source files in path order."""
         return sorted((self.link.out / "keep").glob("*.cpp"))
 
     def compile_units(self):

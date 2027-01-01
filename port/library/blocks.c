@@ -6,9 +6,9 @@
 #include "format.h"
 #include <string.h>
 
-/* The two records as the game declares them (include/base/zlib_inflate_streams.h).
-   For every new stream the game sets the tables, the window and the checksum's
-   callback, and puts mode back to block_fresh. */
+/* The layout of the game's two records (include/base/zlib_inflate_streams.h).
+   The game allocates the tables and window when it creates the decoder.
+   Raw streams have no checksum callback. A reset puts mode back to block_fresh. */
 struct s_block_state {
 	long mode;
 	dword unused[5]; /* the original decoder's */

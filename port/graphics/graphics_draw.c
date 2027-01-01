@@ -27,7 +27,7 @@ static enum
 	PORT_DRAW_VERTICES_ONLY,
 	PORT_DRAW_SKIP
 } port_draw_mode;
-/* the most one primitive keeps (more is a game that never ends one) */
+/* the most vertices the buffer will hold for one draw */
 #define PORT_DRAW_MOST (1u << 20)
 
 /* room for count vertices, kept from draw to draw; 0 where there is none
@@ -38,8 +38,7 @@ int port_draw_room_for(unsigned count)
 		return 1;
 	if (count <= PORT_DRAW_MOST)
 	{
-		/* twice as many each time, for a primitive given a vertex at a
-		   time */
+		/* For vertices given one at a time, double the room up to the limit. */
 		unsigned room = port_draw_room == 0 ? 256 : port_draw_room > PORT_DRAW_MOST / 2 ? PORT_DRAW_MOST :
 			2 * port_draw_room;
 		struct port_vertex_out *more;
@@ -175,7 +174,6 @@ void port_vertex_end(void)
 			port_draw_held_run();
 		return;
 	}
-	/* the vertex stage's time */
 	port_time_enter(PORT_TIME_VERTEX);
 	if (port_program_run((float const (*)[4])port_graphics.vertex_registers, &port_draw_vertices[port_draw_count]))
 		port_draw_count++;

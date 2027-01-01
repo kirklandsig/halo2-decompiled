@@ -20,7 +20,7 @@ PAGE_PRESENT, PAGE_WRITE, INSTRUCTION_FETCH = 1, 0x2, 0x10  # Bits in the x86 pa
 PAGE_FAULT_TRAP = 14               # the processor's page fault; its error code says the access
 PROTECTION_TRAP = 13               # a general protection fault: the processor gives no address
 INVALID_OPCODE_TRAP = 6            # an instruction the processor does not run (ud2 among them)
-LOW_ADDRESSES = 0x10000            # never mapped on the host: an address below is a null pointer's
+LOW_ADDRESSES = 0x10000            # treat lower addresses as possible null pointer accesses
 
 # Look for alignment faults in these SSE moves and in the packed instructions matched below.
 ALIGNED_SSE = ("movaps", "movapd", "movdqa", "movntps", "movntpd", "movntdq")
@@ -78,7 +78,7 @@ def stack_bounds_words(runtime, width):
 def runtime_overflow_words(o, where=None):
     """One of runtime_overflows' rows in words. where: names an address."""
     at = where(o["ip"]) if where else "0x%08x" % o["ip"]
-    side = "at or above" if o["address"] >= page_start(o["esp"]) else "%d bytes below" % (o["esp"] - o["address"])
+    side = "at or above" if o["address"] >= o["esp"] else "%d bytes below" % (o["esp"] - o["address"])
     words = "thread %d (%s) at %s: address 0x%08x, %s the stack pointer 0x%08x" % (
         o["thread"], "the main thread" if o["main"] else "not the main thread", at, o["address"], side, o["esp"])
     if o["low"] is not None:
@@ -197,7 +197,7 @@ def overflow_words(touch, addr, overflow, runtime):
 
 
 def null_words(access, ip, addr):
-    """An address so low that nothing is ever mapped there."""
+    """Describe a low address as a possible access through a null pointer."""
     if access == "call":
         return "a call or jump to address 0x%x (a null function pointer%s)" % (
             addr, "" if ip == addr else ", or a table slot read as zero")

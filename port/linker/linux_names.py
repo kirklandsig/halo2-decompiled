@@ -9,8 +9,8 @@ in a game file that uses it.
 
 The bridge also handles four special cases.
 
-- A missing constructor or destructor variant can jump to the other variant if the source has no
-  virtual bases. C1 and D1 are the complete-object variants, C2 and D2 the base-object variants.
+- A missing constructor or destructor variant can jump to the other variant if the source scan finds
+  no virtual bases. C1 and D1 are the complete-object variants, C2 and D2 the base-object variants.
 - The bridge puts two zero words before the function slots in each Linux virtual function table
   it generates. Each slot points to code that jumps through the corresponding slot in the port's table.
 - Data symbols take their Linux names in the object copies (Renames.data).
@@ -100,7 +100,7 @@ def sig_key(d, ms):
     return re.sub(r"\s+", "", d)
 
 
-VIRTUAL_BASE_RE = re.compile(r"^\s*(?:class|struct)\s+[^;(){}]*:\s*(?:[^;(){}]*,\s*)?"
+VIRTUAL_BASE_RE = re.compile(r"^[ \t]*(?:class|struct)\s+[^;(){}]*:\s*(?:[^;(){}]*,\s*)?"
                              r"(?:virtual\b|(?:public|protected|private)\s+virtual\b)", re.M)
 
 
@@ -153,8 +153,8 @@ Row = collections.namedtuple("Row", "name plain target_name convention bytes ask
 
 
 class Candidate:
-    """A name the game lacks and what of the port's might answer it: a "C" name (its Microsoft forms are looked up), a
-    "function", "data", or a "variant" of a constructor or destructor.
+    """A name the game lacks and a possible match. Look up Microsoft forms for a "C" name, or match a
+    "function", "data", or a "variant" of a constructor or destructor already defined in the link.
     plain and target_plain are the demangled forms of name and target_name. Only a "function" has a target_plain."""
 
     def __init__(self, name, plain, target_name, kind, target_plain=""):
@@ -187,10 +187,10 @@ class Bridge:
         self.read_names()
 
     def read_names(self):
-        """Record who defines and who asks for each name, the game's objects apart from the port's.
+        """Collect definitions, game references and the port's references to names starting with '?'.
         lacked holds the names that the game asks for and neither an object nor the host's libraries define.
-        hosted holds those that only the host's libraries define. port_lacks holds the Microsoft names that
-        the port asks for and no object defines."""
+        hosted holds those that only the host's libraries define. port_lacks holds the names from
+        port_refs that no object defines."""
         self.defined = set()
         self.game_refs, self.port_refs = collections.defaultdict(set), collections.defaultdict(set)
         self.c_forms = collections.defaultdict(list)    # a C name -> [(its Microsoft name, convention, argument bytes)]
@@ -384,7 +384,7 @@ class Bridge:
         cannot be read."""
         got = dict((c, (file, "not classified")) for c in wanted)
         text = listing.read_text(errors="replace")
-        pattern = r"^port_link_abi_check_(\d+):.*\n(?=((?:.*\n){1,%d}))" % ABI_CHECK_LISTING_LINES
+        pattern = r"^port_link_abi_check_(\d+):.*\n(?=((?:(?!port_link_abi_check_).*\n){1,%d}))" % ABI_CHECK_LISTING_LINES
         for m in re.finditer(pattern, text, re.M):
             values = [int(v) for v in re.findall(r"^\s*\.long\s+(-?\d+)", m.group(2), re.M)][:ABI_CHECK_WORDS]
             if len(values) == ABI_CHECK_WORDS:
@@ -437,10 +437,10 @@ class Bridge:
     # ---- the tables of virtual functions
 
     def find_tables(self):
-        """Find the classes whose tables the port writes and a game object names. Put those to bridge in self.tables and the
-        others in self.refused_tables, and add a report row for each. A virtual destructor takes one slot in the port's
-        table and two in the Linux one, so every slot after it would be one off: such a class, whose deleting destructor (D0)
-        is named, is left alone."""
+        """Find plain classes whose tables the port defines with a known nonzero size and a game object names.
+        Put those to bridge in self.tables and the others in self.refused_tables, and add a report row for each.
+        A virtual destructor takes one slot in the port's table and two in the Linux one, so every slot after it
+        would be one off. Leave the table alone if a game object names the deleting destructor (D0)."""
         named = set(n for obj, symbols in self.symbols.items() if obj not in self.port_objects for n, _, _ in symbols)
         for name in sorted(self.port_data):
             m = MS_TABLE_RE.match(name)
@@ -459,11 +459,11 @@ class Bridge:
                 "bridged" if table in self.tables else "not bridged: the class has a virtual destructor, one slot in the port's "
                 "table and two in the Itanium one")
 
-    # ---- the other way round: what only the port's own code names, by a Microsoft name
+    # ---- the other way round: Microsoft names in the port
 
     def find_functions_back(self):
         """Match Microsoft __cdecl C++ names to the runtime functions the game calls, such as operator delete.
-        Consider unresolved port references and port definitions the game never names.
+        Consider unresolved port references and port definitions with no game reference.
         Prefer the game's runtime implementation (GAME_RUNTIME_PREFIX), then the host's."""
         defining_objects = collections.defaultdict(list)
         for obj in sorted(self.port_objects):
@@ -524,7 +524,7 @@ class Bridge:
         plain = demangle_all(wanted)
         for name, linux in wanted.items():
             demangled = plain.get(name, name)
-            if len(defined[linux]) != 1 or demangled == name:       # (a type that cannot be read is no reason to name it)
+            if len(defined[linux]) != 1 or demangled == name:
                 continue
             size, obj = defined[linux][0]
             number = ms_number_size(demangled, linux)
@@ -559,7 +559,7 @@ class Bridge:
 
     def assemble(self):
         """Assemble the bridge object. On failure, discard the jumps, keep port definitions visible
-        and mark successful rows as refused. The data rename map is separate and stays intact."""
+        and mark the jumps and tables as refused. The data rename map is separate and stays intact."""
         source, made = self.folder / "linux-names.s", self.folder / "linux-names.o"
         source.write_text(self.assembly())
         command = assemble_command(self, source)
@@ -571,7 +571,7 @@ class Bridge:
         self.jumps, why = [], "not bridged: the bridge did not assemble (%s)" % first_error(p.stderr)[2]
         self.aside.clear()
         for name, row in self.rows.items():
-            if row.status == "bridged":
+            if row.status == "bridged" and row.convention != CC_NAMES[CC_DATA]:
                 self.rows[name] = row._replace(status=why)
 
     def make(self):
@@ -599,8 +599,8 @@ class Bridge:
             self.game_words(bridged), self.refused_words(), self.port_words(bridged), self.global_words(bridged))))
 
     def game_words(self, bridged):
-        """How many of the names that the game's files lack got a bridge, by kind. Most lead to the port, and a constructor's
-        or destructor's other variant to the one that a game file has. The names that only the port lacks are not among them."""
+        """Count bridges by kind, excluding reverse bridges. Include tables named by game objects
+        and constructor or destructor variants supplied by an object in the link."""
         reverse = self.backed | self.backed_data
         rows = [r for r in bridged if r.name not in reverse]
         data = sum(r.convention == CC_NAMES[CC_DATA] for r in rows)
@@ -617,7 +617,7 @@ class Bridge:
         return "not bridged: " + ", ".join("%d %s" % (n, reason) for reason, n in why.most_common()) if why else ""
 
     def port_words(self, bridged):
-        """The Microsoft names that only the port's own code calls; empty where there are none."""
+        """List reverse function bridges, even for unused port definitions. Return "" if there are none."""
         rows = [r for r in bridged if r.name in self.backed]
         if not rows:
             return ""

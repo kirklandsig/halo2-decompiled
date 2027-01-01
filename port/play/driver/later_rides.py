@@ -75,9 +75,9 @@ class LaterRides:
         return True
 
     def later_take(self, seconds, tick, reads, pos, fw, goal, objects):
-        """Into the seat of the last of these parked vehicles: from one side after the other, the view on it, and the
-        action button held once the game offers the seat. With more players the first of them is the wingman's
-        (shared_campaign.py hands it on); a level parks none for any other.
+        """Approach the last readable parked vehicle from one side after the other. Press when seat zero is offered
+        and the last hold has expired. In shared play with a wingman and at least two readable vehicles,
+        the first is for the wingman (shared_campaign.py hands it on).
         s["later_take"] keeps "since", the tick this began; "t", the tick of the last sample; "side", the count of sides
         tried; "beside", whether the unit is at that side; "at", the tick its way round or its stand there began; and
         "held", the tick of the last press."""
@@ -114,8 +114,8 @@ class LaterRides:
     @staticmethod
     def parked(reads, objects):
         """Return the vehicles with these script object numbers that can be read, in the same order. Each is a
-        dictionary in the form that OtherPlayer.look takes for a car: "handle", "place", "forward", "seats", and "own"
-        for a vehicle that is not the first player's."""
+        dictionary in the form that OtherPlayer.look takes for a car, with "handle", "place", "forward", "seats"
+        and "own". Mark all as "own" so a follower approaches its vehicle from behind first."""
         got = []
         for n in objects:
             handle, place, ahead = (reads.get(w) for w in parked_specs(n))
@@ -138,7 +138,7 @@ class LaterRides:
             if flat(pos, at) > 1.7 and abs(by) < 15.0:
                 boarding.update(beside=True, at=tick)
             elif tick - side_since > ROUND_FOR:
-                boarding.update(side=boarding["side"] + 1, at=tick)       # (something stands on the way round)
+                boarding.update(side=boarding["side"] + 1, at=tick)
             else:
                 self.step_to(pos, fw, to, approach_ticks(flat(pos, to)), tick, pace=0.8)
             return
@@ -186,8 +186,8 @@ class LaterRides:
         return self.world_middle(self.actor_unit_address(reads, a)) or a.place
 
     def later_board(self, seconds, tick, reads, pos, fw, squads):
-        """Onto the car of one of these squads with the action button, beside it, and blows from there
-        until it is off again."""
+        """Onto the car of one of these squads with the action button beside it. Once aboard, try blows,
+        grenades or getting off again."""
         s, on = self.s, self.s.get("on_car_since")
         if on and on > tick:
             on = s["on_car_since"] = None
@@ -236,7 +236,7 @@ class LaterRides:
             w = s.get("later_way")
             if w and w["key"] == ("foe", record) and w["aim"] and math.dist(w["aim"], at) > 2.5 and \
                     not 0 <= tick - w["asked_at"] < 90:
-                s.pop("later_way")          # (it has driven on)
+                s.pop("later_way")
             self.later_go(seconds, tick, reads, pos, fw, ("foe", record), {"point": tuple(at), "near": 1.2})
         elif not self.look_at(at, pos, fw, tick, 20.0) and not 0 <= tick - s.get("used_at", -1000) < 50:
             s["used_at"] = tick

@@ -619,7 +619,8 @@ void port_save_file_end(struct port_file *file, int e)
 	{
 		if (!file->side_target && file->before == PORT_WAS_ABSENT)
 			unlink(file->save_target); /* no part of a save that could not be written */
-		port_save_file_failed(file->save_target);
+		/* Of a fault at the close the game hears nothing. */
+		port_save_file_failed(file->save_target, e ? file->game_step : PORT_GAME_DONE);
 	}
 	port_save_room_again(file->save_target);
 }

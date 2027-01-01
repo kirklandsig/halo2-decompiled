@@ -15,7 +15,7 @@ final class Tilt implements SensorEventListener {
     private static final int PERIOD_US = 10000;
     // Ignore turns below 0.3 degrees per second as hand tremor or sensor noise. Count all others in full.
     private static final double TREMBLING = Math.toRadians(.3);
-    // Events further apart than this have others missing between them, and nobody knows the turn in the gap.
+    // Skip a longer gap since the events do not tell us how the phone turned in between.
     private static final long LONGEST_STEP_NS = 100000000;
 
     private final SensorManager manager;
@@ -55,7 +55,7 @@ final class Tilt implements SensorEventListener {
     }
 
     // Adds the turn since the event before. The rates are radians a second around the phone's own axes:
-    // x to the right and y to the top of the phone held upright, counterclockwise when seen from the axis's tip.
+    // x to the right and y to the top in the device's natural orientation, counterclockwise from the axis's tip.
     public void onSensorChanged(SensorEvent event) {
         int turned = rotation.getAsInt();
         long step = event.timestamp - lastEvent;

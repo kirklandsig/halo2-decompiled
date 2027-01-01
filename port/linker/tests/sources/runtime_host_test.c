@@ -5,7 +5,7 @@
    game_runtime.c passes them on as an argument list.
 
    Builds with Linux names also compare C++ allocation and deletion,
-   64-bit division and the exit status of a child that calls __cxa_pure_virtual.
+   64-bit division and the wait status of a child that calls __cxa_pure_virtual.
    With Linux names, only clang builds compare floorf. */
 #include <math.h>
 #include <stdarg.h>

@@ -11,7 +11,7 @@ class Menus:
         self.measure_at(place)
 
     def title(self):
-        """Wait for the title screen to accept input. It can ignore a press at tick 158 and accepts one by 215."""
+        """Wait for the title screen, then allow up to 90 seconds to reach tick 230 before pressing a button."""
         if not (yield from self.until(lambda: self.shows(screens.TITLE), 180)):
             raise GaveUp("no title screen")
         yield from self.until(lambda: self.game.tick >= 230, 90)
@@ -95,7 +95,7 @@ class Menus:
                 raise GaveUp("the game never saw gamepad %d come" % pad)
             yield from self.wait(2)
         yield from self.press("a-button", screens.PROFILES, pad)
-        # On the sign-in screen the first row of the list makes a new profile. The lobby offers none.
+        # The first row offers a new profile when there is no active party.
         if pad not in self.known and back == screens.SIGN_IN:
             yield from self.row(0, pad)
         # BACK is visible behind the profile list. Wait for the list to close or the keyboard to open.

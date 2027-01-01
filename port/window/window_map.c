@@ -619,9 +619,9 @@ static void port_window_defaults(struct port_window_map *map, const char *line)
 		map->bindings[i].by_player = 0;
 }
 
-/* Inherit the player's remaining button bindings from play, then fill
-   unused inputs from the menu defaults. This keeps old maps working in
-   menus, including keys assigned to two buttons. */
+/* Inherit the player's remaining bindings from play except for actions,
+   then fill unused inputs from the menu defaults. This keeps old maps
+   working in menus, including keys assigned to two buttons. */
 static void port_window_inherit_keys(struct port_window_map *menu, const struct port_window_map *play)
 {
 	const struct port_window_map defaults = *menu;

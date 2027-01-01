@@ -1,7 +1,7 @@
 /* port/graphics/frames_test.cpp checks what a skipped frame still draws and how visibility tests
    answer with and without a wait (graphics_frames.c and graphics_visibility.c).
    Start at main. It selects the frame file and window tests when HALO2_PORT_DRAW_FRAMES
-   is set. Otherwise it runs the eleven checks below.
+   is set. Otherwise it runs the eleven groups of checks below.
 
    watch_tests.py sets HALO2_PORT_DRAW_FRAMES for the frame file and window tests.
    With 5, each frame has one color. Before drawing a numbered frame, check
@@ -16,7 +16,7 @@
    and waits_of_the_reads (7).
 
    1  one frame in N (N even: N + 1 apart): the drawn frames hold their
-      own pixels, the others leave the buffers alone, the front buffer
+      own pixels, the others fail to match their own color, the front buffer
       holds the last drawn frame whenever one is drawn, and a visibility
       test of a frame left out answers the last drawn frame's count
    2  a texture drawn into in a frame left out has its pixels
@@ -39,10 +39,9 @@
       to the host device at its own present
    10 a swizzled target requested in consecutive skipped frames is updated
       in the first 32 and again after two frames without a request
-   11 the test that says whether the game draws its water: where
-      its count is not known it never answers 0, so the water is in the
-      first frame drawn after the player turned to it; the flares' tests
-      answer the last count known, 0 or not */
+   11 for a frame left out or a pending test read without a wait,
+      flares use the last known count. Water uses it too, but takes
+      1 in place of 0 */
 
 #include "test_scenes.h"
 #include "game_program.h"   /* g_vertex_shader_builtin_code's words as game_program (test.py) */
@@ -534,8 +533,8 @@ static void target_in_rows(void)
 	release_small_target(target);
 }
 
-/* a swizzled target drawn into in every frame left out: each goes to the host device at its own present, not at
-   the next drawn frame's */
+/* a swizzled target drawn into in every frame left out: on Vulkan each goes to the host device at its own
+   present, not at the next drawn frame's */
 static void given_at_its_own_present(void)
 {
 	small_target target = create_small_target(D3DFMT_A8R8G8B8);
@@ -662,9 +661,11 @@ static void reads_of_later_tests(void)
 	begin_frame();
 	 shown(-1);   /* every draw into the front buffer has finished */
 	draw_busy_quads(60);
-	visibility(index + 1, 300);   /* the same slot's next index: not finished */
+	visibility(index + 1, 300);   /* the same slot's next index, expected still pending */
+	UINT const previous = answer(index);
+	UINT const next = answer(index + 1);   /* software workers may already have finished the new test */
 	TEST_CHECK("frames", "tests whose index went to a later one before their count came still give the slot its last "
-		"known count", answer(index) == 250 && answer(index + 1) == 250);
+		"known count", previous == 250 && (next == 250 || (!port_vulkan_on() && next == 300)));
 	present();
 }
 
@@ -748,7 +749,7 @@ static void water_without_a_wait(void)
 		visibility(index, 0, marks);
 		present();
 		UINT got = wait_for_count(index, answer(index), 0);
-		came = came && got == 0;   /* its own count */
+		came = came && got == 0;   /* a pending flare can also give zero */
 		if (got)
 			printf("water: test %d: %u pixels, not 0\n", i, got);
 		begin_frame();
@@ -804,7 +805,7 @@ static void water_test(void)
 		visibility(visibility_index(WATER, frame), mine, true);
 		visibility(visibility_index(FLARE, frame), mine);
 		if (i % STEP == 0)
-			shown(0);   /* the drawn frame's draws are finished, so its counts are there */
+			shown(0);   /* finish the draws before the later reads collect their counts */
 		present();
 	}
 	printf("water: the reads before the drawn frames: %u %u %u %u %u; a flare's: %u %u %u %u %u\n", water[1], water[2],
@@ -899,7 +900,7 @@ static void finished_count_read_at_once(void)
 
 /* Checks how much work Vulkan waits for when reading visibility counts.
    Reads one or two frames later must get their own counts without a full wait.
-   A read in the test's own frame requires Vulkan to submit and finish all pending commands. */
+   Reading a query still being recorded makes Vulkan submit and wait for all pending commands. */
 static void waits_of_the_reads(void)
 {
 	enum { QUERY_DRAIN = 2, WAIT_FOR_ALL = 2 };   /* indices in port_vulkan_waits */

@@ -83,7 +83,7 @@ class Screens:
 
 class SlowScreens(Screens):
     """Simulate slow menus with frame seconds between frames. Each frame acknowledges at most one tap.
-    Its effect becomes visible on the next frame."""
+    A row change shows on the next frame. A new screen waits for the transition."""
 
     TICKS_PER_FRAME = 12        # simulated game ticks per frame, however many seconds the frame takes
 
@@ -150,7 +150,7 @@ class SharedScreens:
         self.lose, self.frame, self.made, self.asks = lose, frame, made, asks
         self.waits, self.lines, self.made_to = [], 0, 0
         self.screen, self.row, self.who, self.sec, self.up = TITLE, None, 1, 0.0, 0.0
-        # waits holds (second it takes effect, line number, line) for each tap. who is the gamepad whose presses
+        # waits holds (earliest due time, line number, line) for each tap. who is the gamepad whose presses
         # the screen's list takes.
         self.players, self.campaign, self.starts_at = set(), False, None
         self.level_row, self.difficulty_row = 0, 1

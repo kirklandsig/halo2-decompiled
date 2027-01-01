@@ -12,9 +12,9 @@ listed in keep. It sets HALO2_PORT_ROOT to the test's folder. Child
 processes inherit that root unless given another environment. Use
 fresh() for a copy with only the root among the port's settings.
 
-An audit hook checks Windows and Linux binaries from the build folder
-that this script starts through subprocess, including under Wine.
-It skips scripts. It raises NoRoot if
+An audit hook checks Windows and Linux binaries in the build folder
+named directly in subprocess commands or after a recognized starter
+such as Wine. It skips scripts. It raises NoRoot if
 the root lies outside both the build and temporary folders, or if the
 root is missing and the program is not listed in rootless.
 
@@ -41,7 +41,7 @@ PORT_SETTINGS = ("HALO2_PORT_", "PORT_")
 OTHER_SETTINGS = ("SDL_GAMECONTROLLERCONFIG", "SDL_GAMECONTROLLERCONFIG_FILE", "SDL_GAMECONTROLLER_IGNORE_DEVICES",
                   "SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", "SDL_GAMECONTROLLER_USE_BUTTON_LABELS",
                   "XDG_DATA_HOME", "LOCALAPPDATA")
-# programs that start the one named after them
+# File name prefixes that make program look beyond the first word.
 STARTERS = ("wine", "strace", "setarch", "linux32", "timeout", "env", "nice", "setsid", "taskset", "stdbuf", "unshare",
             "nsenter")
 
@@ -73,7 +73,8 @@ def fresh(windows=False, **settings):
 
 def own(root, keep=(), rootless=()):
     """Clear inherited settings except those in keep, create root and set
-    HALO2_PORT_ROOT. Install the launch check and return the absolute Path.
+    HALO2_PORT_ROOT even if listed in keep. Install the launch check
+    and return the absolute Path.
 
     rootless adds program file names allowed to run without a root.
     Earlier calls' names remain allowed.

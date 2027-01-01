@@ -12,7 +12,7 @@ static int port_vk_short;                /* the last call of port_vk_allocate fa
 /* Checks that host-visible memory has a usable address when the processor
    draws. Returns 1 without mapping on other devices or for memory the
    processor cannot see.
-   The software driver shares the program's 4 GB of address space. It counts
+   In a 32-bit build the driver shares the 4 GB address space. It counts
    the bytes at allocation but looks for addresses only on the first mapping,
    by the port or, for an image, by the driver itself. With no addresses left,
    both calls can report success and give the system's failure address, with
@@ -54,11 +54,12 @@ PORT_VK_INLINE VkMemoryAllocateInfo port_vk_allocation_info(VkDeviceSize bytes)
 	return info;
 }
 
-/* The window's watch over the addresses (port/window/window_room.c) asks once a second whether a
-   piece would still fit, and ends the game with a word to the player where nothing is lost. Under
-   Wine a Windows program cannot tell by itself, as the driver's memory does not come out of the
-   part Windows programs are given. So where the processor draws the driver is asked, on the
-   presenting thread during a present (port_vulkan_room) */
+/* When enabled, the window's watch over the addresses (port/window/window_room.c)
+   normally asks once a second whether a piece would still fit. If room runs short,
+   it tries to end the game safely. Under Wine a Windows program cannot tell by
+   itself, as the driver's memory does not come out of the part Windows programs
+   are given. So where the processor draws the driver is asked, on the presenting
+   thread during a present (port_vulkan_room) */
 static VkDeviceMemory port_vk_room_held;         /* the piece held back for the end */
 static unsigned long port_vk_room_asked[3];      /* questions, those that let something go first, those answered no */
 
@@ -157,14 +158,15 @@ PORT_VK_INLINE int port_vk_memory_eligible(VkMemoryRequirements const *requireme
 /* A piece of memory of a kind the requirements allow, with the properties wanted;
    0 where there is none to be had (port_vk_short). It is tried in this order:
 
-   0. the kinds wanted;
-   1. those again after releasing textures that neither the current frame
-      nor the last frame with draws reads. Skipped frames do not count.
+   0. the kinds wanted,
+   1. those again after freeing empty blocks and textures last read at or
+      before the next-to-last Vulkan present with draws. Skipped frames do
+      not count.
    2. for memory the processor need not see, any kind allowed (slower, the same
       pixels);
-   3. the kinds wanted, after releasing every texture in the table with its own
-      allocation or space in a block except those this draw reads;
-   4. any kind allowed, as in 2.
+   3. the kinds wanted, after releasing empty blocks and every texture with
+      its own allocation or space in a block except those this draw reads,
+   4. any kind allowed, as in 2. Steps 1 and 3 need a prior match and a release.
 
    In this order, as a view that wants a little more than the card has would else
    make all of its textures again in every frame. Letting a texture go may give the
@@ -197,7 +199,7 @@ static int port_vk_allocate(VkMemoryRequirements const *requirements, VkFlags wa
 
 /* Memory for what the processor writes once, in order, and the card reads several
    times in the same frame (the corners): the card's own, where the processor sees
-   it. New PCs show it all of that memory, others a window of 256 MB. From the PC's
+   it. The processor may see all or only part of that memory. From the PC's
    memory every read would have to cross to the card: the vertex shader's, and the
    fragment shader's at each pixel its cache has lost. The function tries
    once without freeing anything. It returns 0 if the processor draws,

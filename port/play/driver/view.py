@@ -13,7 +13,7 @@ MIN_LOOK_TICKS = 4          # shortest push for turning or steering
 TURN_ROUNDING_TICKS = 0.05  # round down this close to a whole tick
 TURN_SETTLE_TICKS = 2       # wait after releasing the stick before measuring the turn
 DOWN = -60.0                # the pitch of a view on the floor, which is drawn in a fraction of the time
-QUIET = 9.0                 # with no enemy this near the walk is made with the view on the floor
+QUIET = 9.0                 # enemy distance for keeping the view down on the early walks
 CALM_FOR = 300              # and no hit for so many ticks
 FACE_OFF = 50.0             # degrees off its way at which the walk stops to turn the view
 
@@ -25,7 +25,7 @@ def look_lines(stick, ticks):
 
 class View:
     """Where the unit looks. s["turn"] is the push of the look stick made last, s["tilt"] a way up or down of several,
-    and s["rested"] is set while the view is on the floor."""
+    and s["rested"] marks a rest from the start of lowering the view until it rises or a fight begins."""
 
     @staticmethod
     def view(fw):
@@ -115,10 +115,10 @@ class View:
         return False
 
     def quiet(self, pos, fw, tick):
-        """The first goals' walk with the view on the floor while no enemy is within QUIET and more than
-        CALM_FOR ticks have passed since the last hit. Level the view otherwise. To lower it again, require
-        a third more distance and more than 100 ticks since the last tick recorded in s["rose"].
-        Update that tick while leveling the view after a rest.
+        """On early walks with the team known, keep the view down while no enemy is within QUIET and more
+        than CALM_FOR ticks have passed since the last hit. Otherwise let risen check the pitch.
+        To lower it again, require 1.33 times the distance and more than 100 ticks since s["rose"].
+        Update that tick while leveling the view after a rest when an enemy is near or a hit was recent.
         True while the view turns: the walk waits for it."""
         s = self.s
         if s.get("team") is None or self.past(self.o["face"]):

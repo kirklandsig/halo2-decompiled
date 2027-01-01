@@ -198,8 +198,8 @@ static void check_set_reads(struct object *set, uint32_t bindings)
 	}
 }
 
-/* Checks what every draw needs: a pass, the state set in its command buffer, and all that its shaders and its pass read
-   and write. The caller holds the watch's lock. */
+/* Checks the pass, drawing state and shader reads. Counts the color attachment as written, and the depth and
+   stencil attachment when either test is enabled. The caller holds the watch's lock. */
 static void check_draw(void)
 {
 	int lacking;
@@ -386,8 +386,8 @@ EXPORT VkResult vkCreateDescriptorPool(VkDevice d, const VkDescriptorPoolCreateI
 	if (!r)
 	{
 		/* the room it was made with: so many sets, so many descriptors of
-		   each type. The software driver gives sets past it; a card says no,
-		   and by Vulkan 1.0 alone what happens then is not defined at all */
+		   each type. The watch refuses requests past these limits even
+		   if the driver would grant them. Vulkan 1.0 without maintenance1 forbids such requests. */
 		struct object *o;
 		uint32_t k;
 		pthread_mutex_lock(&watch_lock);
@@ -552,9 +552,9 @@ static int check_buffer_descriptor(uint32_t type, VkDescriptorBufferInfo const *
 	return 1;
 }
 
-/* Check every write. Return 1 to allow the update or 0 to refuse the whole update
-   if a set or resource is gone. Errors in usage, layout or byte range alone do not
-   prevent the update. */
+/* Check each destination set and the first descriptor of each supported write.
+   Return 0 to refuse the whole update if a checked object is gone, otherwise 1.
+   Errors in usage, layout or byte range alone do not prevent the update. */
 static int check_descriptor_writes(uint32_t n, VkWriteDescriptorSet const *w)
 {
 	uint32_t k;
@@ -732,7 +732,7 @@ EXPORT void vkCmdBeginQuery(VkCommandBuffer c, VkQueryPool q, uint32_t k, VkFlag
 	if (f & VK_QUERY_CONTROL_PRECISE_BIT)
 		check_feature(F_PRECISE, "an exact count of pixels");
 	object_use(o);
-	/* (the count of a WATCH_LEAST card would say only whether any pixel passed) */
+	/* WATCH_LEAST lacks precise queries, so report even a query begun without the precise bit. */
 	if (option_least)
 		report("a count of pixels asked of a card that has no exact one");
 	if (!in_pass)

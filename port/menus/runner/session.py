@@ -28,8 +28,8 @@ PLAYER_RECORD_SIZE, PLAYER_RECORD_COUNT = 0x13c, 16
 PLAYER_RECORD_MEMBER, PLAYER_RECORD_SLOT, PLAYER_RECORD_ASKED, PLAYER_RECORD_SET = 0xc, 0x10, 0x18, 0xa8
 PROPERTIES_TEAM, PROPERTIES_HANDICAP = 0x7c, 0x7d       # a char, NONE for no team, and a byte
 # The four local player slots, one for each gamepad (s_player_slot_view, player_slots.h): whether a player is
-# signed in, its user in the session (NONE for none), its profile index (a profile choice leaves out saved profiles
-# whose index a signed-in slot holds, except built-ins: player_slot_profile_in_use) and the gamepad that its sign-in
+# signed in, its user in the session (NONE for none), its profile index (outside edit mode, profile selection
+# omits saved profiles in use, except built-ins: player_slot_profile_in_use) and the gamepad that its sign-in
 # names, whose slot a sign-out clears
 PLAYER_SLOTS = "g_player_slots"
 SLOT_SIZE, SLOT_COUNT = 0xc70, 4

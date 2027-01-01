@@ -1,4 +1,5 @@
 /* Check the host tests on 64-bit Linux when a thread cannot start.
+   The host layer needs x86_64 for its x87 checks.
    clang -std=c99 -O1 -fms-extensions -fshort-wchar -Wno-ignored-attributes -Iport/platform -Iport/runtime/windows \
        -ffunction-sections -fdata-sections -Wl,--gc-sections port/runtime/windows/thread_failure_test.c \
        -o build/thread_failure_test && build/thread_failure_test

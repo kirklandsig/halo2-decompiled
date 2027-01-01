@@ -17,25 +17,25 @@ SCREEN_WORDS = SCREEN_BASES + ("screen_id", "parameters->channel")
 SCREEN_NEW_RE = re.compile(
     r"new\s+(\w+)\s*\(\s*parameters->channel\s*,\s*parameters->window_slot\s*,\s*parameters->user_flags\s*,"
     r"\s*(\d+)\s*[,)]")
-# a load procedure that passes the id first (the custom game profile screen's: new c_custom_game_profile_screen(0xf,
+# a load procedure that passes the id first (new c_custom_game_profile_screen(_screen_variants,
 # parameters->channel, ...))
 SCREEN_NEW_FIRST_RE = re.compile(r"new\s+(\w+)\s*\(\s*(\d+)\s*,\s*parameters->channel\s*,"
                                  r"\s*parameters->window_slot\s*,")
 # a load procedure that sets the id after the constructor (the variant category options screen's: new
-# c_variant_category_options_screen(...), then screen->screen_id = 0xde), in the same procedure
+# c_variant_category_options_screen(...), and screen->screen_id = _screen_variant_category_for_squad)
 SCREEN_SET_RE = re.compile(r"\b(\w+)\s*\*\s*screen\s*=\s*new\s+\1\s*\([^;]*;(?:(?!\n\}).)*?"
                            r"screen->screen_id\s*=\s*(\d+)\s*;", re.S)
 # a constructor that gives its screen another id for another window
 SCREEN_OWN_RE = re.compile(r"\n(\w+)::\1\([^{;]*\{(?:(?!\n\}).)*?\n\t+set_screen_id\((\d+)\);", re.S)
 # a constructor that passes the base an inline function of its mode (the emblem screens':
-# emblem_screen_id(emblem_part)); that function's cases give the ids, read from its body (`screen_id = 0x31;` ...)
+# emblem_screen_id(emblem_part)). Its cases give the ids, as in `screen_id = _screen_emblem_foreground;`.
 SCREEN_ID_FUNC_RE = r"\b(?:long|int)\s+%s\s*\([^)]*\)\s*\{(.*?)\n\}"
 SCREEN_ID_SET_RE = re.compile(r"\bscreen_id\s*=\s*(\d+)\s*;")
 NUMBER_RE = re.compile(r"^(0x[0-9a-fA-F]+|\d+)$")
 
 
 def screen_texts(root):
-    """The text of each source file that makes a screen, with its named numbers written out."""
+    """The text of each candidate .cpp file, with its named numbers written out."""
     out = []
     for name, path in game_files(root).items():
         if not name.endswith(".cpp"):

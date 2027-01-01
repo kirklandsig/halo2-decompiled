@@ -3,7 +3,7 @@
 TITLE, PROFILES, KEYBOARD, MAIN = 0x9, 0xa, 0xa7, 0x6
 SETTINGS, PROFILE_LIST, PROFILE_ACTIONS, EDIT, CONTROLLER = 0x13, 0xc1, 0xc2, 0x26, 0x27
 LOOK_SPEED, LOOK_INVERT, VIBRATION = 0x2a, 0x2b, 0xb7
-ACCOUNT = 0x14                              # with a network, before the main menu: an online account, whose first row is none
+ACCOUNT = 0x14                              # before the main menu, offline play comes first without an online user
 SIGN_IN, LOBBY, SQUAD, MAPS, TYPES, VARIANTS, STATISTICS = 0x1e, 0xe, 0x17, 0xce, 0xcf, 0xd0, 0x10
 CAMPAIGN_OPTIONS, LEVELS, DIFFICULTY, CAMPAIGN_LOADING = 0xda, 0xb, 0xc, 0xd1
 PAUSE, SHARED_PAUSE = 0x12, 0xc3

@@ -1,7 +1,7 @@
 """Track the player's weapons, ammunition and heat, and issue reload and weapon-switch commands.
 
 Charge counts as loaded rounds. A weapon previously seen with rounds is empty when they run out.
-For a weapon never seen with rounds, infer that it is empty after ARMS_DRY ineffective bursts."""
+For a weapon never seen with rounds, infer that it is empty after ARMS_DRY counted misses in a row."""
 
 import struct
 
@@ -20,15 +20,14 @@ ROUND_COUNTS = struct.Struct("<2h")     # the rounds to spare, the rounds loaded
 WEAPON_HEAT, WEAPON_STATUS_FLAGS, WEAPON_SHUT, DEFINITION_HEAT = 0x180, 0x16c, 2, 0x154
 HEAT_STOP, HEAT_GO = 0.6, 0.25
 MUTE_AFTER, MUTE_READS = 4.0, 20    # minimum elapsed seconds and firing reads with unchanged charge
-ARMS_DRY = 10                   # ineffective bursts before treating a weapon never seen with rounds as empty
+ARMS_DRY = 10                   # counted misses before treating a weapon never seen with rounds as empty
 ARMS_ROWS = 200                 # the reads of the weapons that the report keeps
-# Reload below LOAD_PART of the largest observed load or when unloaded. Allow LOAD_TICKS per attempt.
-# After LOADS attempts, wait LOAD_AGAIN seconds before retrying. Wait LOAD_QUIET seconds after a hit.
+# With spare rounds, normally reload below LOAD_PART of the largest observed load or when unloaded.
+# Allow LOAD_TICKS per try. After LOADS tries, pause for LOAD_AGAIN seconds. Wait LOAD_QUIET seconds after a hit.
 LOAD_PART, LOAD_TICKS, LOADS, LOAD_AGAIN, LOAD_QUIET = 0.5, 45, 3, 60.0, 2.0
 
 
 def rounds_of(weapon):
-    """All the rounds of a held weapon."""
     return weapon["loaded"] + weapon["spare"]
 
 
@@ -72,7 +71,8 @@ class Arms:
         counts = w.read_at(me + UNIT_GRENADES, 2)
         self.grenades = None if counts is None else sum(max(0, n) for n in struct.unpack("<2b", counts))
         if self.arms_changed(before) and len(self.arms_rows) < ARMS_ROWS:
-            self.arms_rows.append([round(second, 1), slot, [[x["index"], x["loaded"], x["spare"]] for x in held]])
+            selected = next((i for i, weapon in enumerate(held) if weapon["slot"] == slot), -1)
+            self.arms_rows.append([round(second, 1), selected, [[x["index"], x["loaded"], x["spare"]] for x in held]])
 
     def held_weapon(self, k, index, obj, rounds, in_hand, second):
         """Return the record of the weapon at OBJ in the unit's slot K. ROUNDS: (to spare, loaded).
@@ -168,13 +168,13 @@ class Arms:
     # ---- the pushes
 
     def may_change(self, second):
-        """Whether the last change of the weapon in hand is long enough ago for another."""
+        """Whether enough time has passed since the last request to change weapons."""
         return self.swapped_at is None or second - self.swapped_at >= LEVEL_ARMS_SWAP
 
     def change_weapon(self, view, pad, now, second, r, words, quick=False):
         """Request a switch to the other weapon.
-        In a fight, QUICK lets the next push start without waiting for the weapon to come up.
-        That push ends with a press, which the runtime notes twice, down and up. Hence its notes=2."""
+        QUICK sends just the press and uses the shorter settling time. The runtime notes the press twice,
+        down and up, hence notes=2. An ordinary switch adds a timed stick step."""
         self.swapped_at = second
         self.swaps += 1
         if quick:

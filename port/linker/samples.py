@@ -40,7 +40,7 @@ SAMPLE_MODULE_LOG = "sample-module.log"         # what a --sample-module file sa
 SAMPLE_MODULE_KEPT = 5                          # how many failed calls are logged before the log leaves any out
 SAMPLE_MODULE_EVERY = 100                       # after those, one failed call in this many is logged
 SAMPLE_MODULE_NAME = "port_link_sample_module"
-WATCH_ADDED_FILE = "watch-added.tsv"            # the watches added while a run goes, and whether each can be read
+WATCH_ADDED_FILE = "watch-added.tsv"            # watch requests during the run and whether the sampler accepted them
 
 
 class SampleView(object):
@@ -60,9 +60,9 @@ class SampleView(object):
     scripts       (game time, the script threads) as read_scripts gives them, or None
     threads       a list with one row for each thread:
                   (thread id, is the main thread, system call number, stack pointer, place, its callers)
-                  The call number is None for a running thread and -1 for a thread stopped in its own code.
+                  The call number is None for a running thread or short record, -1 if stopped outside a system call.
     picture       (checksum, pixels not black, distinct colors) of the frame file, or None
-    output, errors    the lines the run wrote since the last call, on its two streams
+    output, errors    the lines the stream readers have collected since the last view
     streams       the two StreamLines, whose chunks hold every line so far
     say(text)     writes a line to the module's log
     watch(spec, ...)    adds watches from the next sample on. Returns {spec: why} for rejected specifications.
@@ -163,10 +163,10 @@ class MemorySampler(WatchList):
 
 
 class Sampler(MemorySampler):
-    """Sample a Linux process every `every` seconds.
+    """Sample a Linux process when the reader finds that at least `every` seconds have elapsed.
     Each entry in samples is (elapsed seconds, thread rows, scripts, picture).
     A thread row holds (id, is main, system call number, stack pointer, instruction pointer, callers).
-    The call number is None for a running thread and -1 for a thread stopped in its own code.
+    The call number is None for a running thread or a short /proc record, -1 when stopped outside a system call.
     scripts is (game time, script threads) or None. picture is (checksum, nonblack pixels, distinct colors) or None.
     held records each stop's duration in seconds. Set chains to "all", "main" or "none" between samples
     to choose which threads get call chains.
@@ -235,7 +235,7 @@ class Sampler(MemorySampler):
 
     def mapping_ends(self, pid):
         """Where the run's mappings end, in order, read before a sample stops it when the thread list changes or cannot
-        be read. A stack's end stays while its thread lives, and a game's map takes long to read."""
+        be read. Reuse the saved ends while the thread IDs stay the same."""
         try:
             tids = set(os.listdir("/proc/%d/task" % pid))
         except OSError:

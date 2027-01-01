@@ -2,7 +2,7 @@
    creating, resetting and presenting the device, back buffers and the
    depth surface, surface descriptions, the viewport, the gamma ramp,
    creating textures and palettes, and the cube, volume and palette locks.
-   Included by graphics_device.h (the first part); the calls are made in
+   Included by graphics_device.h (the first part); the calls are implemented in
    port/graphics.
 
    Every value and field offset below was read from the game's own

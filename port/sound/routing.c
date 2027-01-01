@@ -68,7 +68,6 @@ static struct sound_pair fold(unsigned speaker)
     }
 }
 
-/* Returns whether a corner is one of the two behind the player. */
 static int is_rear(unsigned corner)
 {
     return corner >= speaker_rear_left;
@@ -118,8 +117,8 @@ void sound_add_bus(LPDIRECTSOUNDBUFFER b, const struct sound_pair *direct, const
 }
 
 /* Returns whether BIN is one of the four corners of a 3D voice: front left 6,
-   front right 7, rear left 8, rear right 9. The game gives each such voice all four at full level
-   (sound_driver_voice_create_buffer) and leaves its place among them to the
+   front right 7, rear left 8, rear right 9. In sound_driver_voice_create_buffer
+   the game gives a 3D voice all four at full level and leaves its place to the
    device, whose light processing for four channels it selects at its start
    (sound_driver_initialize). */
 static int positional_bin(DWORD bin)
@@ -127,7 +126,6 @@ static int positional_bin(DWORD bin)
     return bin >= bin_front_left && bin <= bin_rear_right;
 }
 
-/* Returns whether BIN is the one that feeds the rooms. */
 static int rooms_bin(DWORD bin)
 {
     return bin == bin_rooms;
@@ -140,7 +138,7 @@ static int rooms_bin(DWORD bin)
 
    A new move starts at the gain the previous glide reached. A silent
    route keeps its place at zero so it can glide back up. Use the target
-   immediately on the first block, after a gap or after a change of bin.
+   at once for unknown paths. New talker routes can glide from zero.
 
    A glide lasts from one mixer block to half a second. GLIDE_STILL
    counts game frames. */
@@ -292,19 +290,19 @@ struct route_block {
     struct sound_pair fold_scale; /* front_and_rear's answer */
     struct sound_glide *glide;
     uint32_t known, routed; /* the paths that the block before had, and this one's: a bit for each */
-    int moved, sounded;     /* any path's gain moved, any route had a level */
+    int moved, sounded;     /* a gain target or ear angle changed, a route had a send or a fade */
     struct waiting_corners corners;
 };
 
 /* Sets the left and right gains (PAN), including distance loss.
-   With positional processing, also sets the front and rear shares
-   (SPLIT) and returns the angle from ahead in three-degree steps,
-   negative to the left. Otherwise pans left or right and returns zero.
+   Without positional processing, pan left or right and return zero.
+   Otherwise set the front and rear shares (SPLIT). Return the ear angle
+   in three-degree steps, left negative, mirrored forward on six speakers.
 
    BEYOND_NEAR measures the distance past the near limit in multiples
    of that limit. The rooms use it for extra loss with distance.
    With no direction in the listener's plane, as for a sound directly
-   overhead, use straight ahead. Distance still affects both paths.
+   overhead, use straight ahead. Distance loss depends on rolloff.
    Keep nonfinite gains out of the rooms' delay lines. */
 static int spatial_gains(struct route_block *block, const struct source_settings *source)
 {
@@ -335,8 +333,8 @@ static int spatial_gains(struct route_block *block, const struct source_settings
                to one at 135. The console uses horizontal distance for the
                close blend and jumps to the full split at half a meter. */
             double rear = fmin(1, fmax(0, 2 * fabs(half_turns) - 0.5));
-            /* Along the world's ground, as in the original. The game keeps
-               its listener level, so a tilted head makes no difference. */
+            /* The close blend uses the device's X-Z plane. The game
+               gives the device a fixed listener at the origin. */
             double meters = sqrt(x * x + z * z) * (ear->distance > 0 ? ear->distance : 1);
             if (meters < 0.5)
                 rear = ((rear - 0.5) * meters + 1) / 2;
@@ -432,7 +430,7 @@ static void add_corners(struct route_block *block)
 }
 
 /* Keeps the gain FROM to TO for one SIDE of SUM (0 left, 1 right) until add_corners adds it. PATH says how far its
-   glide is. A gain of nothing is left out. Add what waits before the samples or the sum change or a side fills up. */
+   glide is. Skip zero gains. Add what waits before changing samples or sums or adding to a full side. */
 static void keep_corner(struct route_block *block, struct sound_pair *sum, const struct sound_pair *samples,
                         unsigned side, double from, double to, const struct path_gain *path)
 {
@@ -448,8 +446,8 @@ static void keep_corner(struct route_block *block, struct sound_pair *sum, const
     corners->pass[corners->used[side]++][side] = (struct side_gain){from, to, path->done, path->total};
 }
 
-/* Adds the block to the sums of the speakers that BIN feeds. A placed voice's corner first takes its front or
-   rear share. A bin with no speaker of its own in this mix goes to the front pair (fold). */
+/* Adds the block to the sums of the speakers that BIN feeds. Only positional bins of a placed voice take
+   a front or rear share. A bin with no speaker of its own in this mix goes to the front pair (fold). */
 static void route_to_speakers(struct route_block *block, unsigned route, enum input_channel channel,
                               struct sound_pair gain, DWORD bin)
 {
@@ -516,7 +514,6 @@ static void route_to_buffers(struct route_block *block, unsigned route, enum inp
             sound_add_bus(b, block->direct, block->room, block->frames, &path, channel);
 }
 
-/* One route of the source, to BIN at the level SEND. */
 static void route_one(struct route_block *block, unsigned route, DWORD bin, double send)
 {
     struct sound_glide *glide = block->glide;
@@ -611,8 +608,8 @@ void sound_route_paths(struct sound_mix *mix, const struct route_source *input,
     }
     add_corners(&block);
 
-    /* A buffer playing its own samples starts at its first audible
-       level. The game keeps impulse buffers playing silently, then seeks
+    /* A buffer playing its own samples starts at its first nonzero
+       send. The game keeps impulse buffers playing silently, then seeks
        to the start and raises the volume (sound_driver_trigger_impulse).
        A silent block between those calls must not cause a fade-in. */
     if (glide) {

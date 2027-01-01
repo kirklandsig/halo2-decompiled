@@ -4,8 +4,8 @@
    before changing a sound. Many calls that set or ask one thing use
    sound_mix_if_step_due. It renders when at least sound_step_frames
    frames are due or a flush waits for the next render.
-   While a host output plays, the device's clock thread also renders
-   between calls.
+   With a live output and the clock thread enabled, the device also
+   renders between calls.
    render mixes one block. For a single voice, see sound_rate for pitch,
    sound_seek and sound_cursor for position, and sound_mix_span for
    resampling. */
@@ -34,8 +34,8 @@ static unsigned session;
 static uint64_t last_ns, clock_fraction;
 
 /* The device's clock. The console's sound hardware plays on between the
-   game's calls. Here the device renders when it is called, and the game
-   calls once a frame, so a long frame would leave the sound card dry.
+   game's calls. Here the device renders on demand. Each driver frame
+   starts with a work call. A long frame could leave the card dry.
    While a host output plays, a thread therefore takes the device's lock
    every tick (HALO2_PORT_SOUND_TICK_MS; 0: never) and renders what is due
    (sound_lock_and_mix).
@@ -132,8 +132,8 @@ void sound_mix_start(void)
         sound_output_open();
         if (sound_output_active() && !registered)
             registered = atexit(sound_close_at_exit) == 0;
-        /* The music's decoder is read from the disk here, before the clock
-           starts, and not in the middle of the title's first sounds. */
+        /* With an output, try to load the music decoder once before
+           starting the clock, ahead of the title's first sounds. */
         if (sound_output_active())
             sound_music_prepare();
         last_ns = sound_now();
@@ -164,8 +164,8 @@ double sound_format_pitch(const struct sound_format *format)
 }
 
 /* Converts a pitch to a voice's step: how far its phase moves for each output
-   frame, with frame_unit for one frame of its source. The limits are the game's own
-   (sound_driver_channel_properties.cpp): eight octaves down, two up. */
+   frame, with frame_unit for one frame of its source. The game's limits
+   are -32767 and 8191 steps (sound_driver_channel_properties.cpp). */
 uint64_t sound_rate(double pitch)
 {
     if (pitch < -32767) pitch = -32767;
@@ -226,8 +226,7 @@ unsigned sound_mix_span(const struct sound_format *format, struct sound_player *
 }
 
 /* Rounds one speaker's sum to a signed 16-bit sample, clipping at either
-   limit as the console's arithmetic does. The game starts every bin with
-   no headroom, so its loudest fights do reach these limits. */
+   limit. The game starts every bin with no headroom. */
 static int16_t quantize(double value)
 {
     if (value >= 32767) return 32767;

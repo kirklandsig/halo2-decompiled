@@ -1,7 +1,7 @@
 """port/winplay/player/setup.py: build the automated player from a run's options.
 
 The player is made of "answers". Each plays through one of the game's tests or waits and takes over from the one before:
-the view answer (the first level's look tests, then a walk), the device answer (the control in that level), the volume
+the view answer (the second level's look tests, then a walk), the device answer (the control in that level), the volume
 answer (the way back into a trigger volume), and the level answer for every later level."""
 
 import os

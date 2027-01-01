@@ -28,9 +28,13 @@ static DWORD volatile g_worker_thread;
 
 /* tasks of the test's own */
 static long volatile g_runs;
+enum { task_count = 400 };
+static int g_task_runs[task_count];
 static long __stdcall count_task(s_async_task *task)
 {
 	g_worker_thread = GetCurrentThreadId();
+	if (task->data[0] < task_count)
+		g_task_runs[task->data[0]]++;
 	g_runs++;
 	return 1;
 }
@@ -114,13 +118,17 @@ static void check_worker_and_task_completion()
 	   a slow task in the map copy category so async.cpp signals port_copy_finished. */
 	done = false;
 	DWORD from = GetTickCount();
+	/* Allow scheduling delays on a busy host, but catch a one-second poll
+	   for either the 5 ms deadline or the 30 ms task. */
+	const DWORD wait_limit = 500;
 	port_copy_wait(&done, 5);
+	DWORD waited = GetTickCount() - from;
 	TEST_CHECK("async.cpp", "the next picture is due before the disk is ready",
-		!done && GetTickCount() - from >= 4);
+		!done && waited >= 4 && waited < wait_limit);
 	queue(0, slow_piece, 0, _async_category_map_copy, &done);
 	from = GetTickCount();
 	port_copy_wait(&done, 2000);
-	TEST_CHECK("async.cpp", "the disk wakes the loading screen at once", done && GetTickCount() - from < 1500);
+	TEST_CHECK("async.cpp", "the disk wakes the loading screen at once", done && GetTickCount() - from < wait_limit);
 	wait_done(&done);
 
 	/* a task that takes several passes (the callback returns 0 until done) */
@@ -130,7 +138,7 @@ static void check_worker_and_task_completion()
 		wait_done(&done) && g_passes == 3);
 }
 
-/* Checks that tasks run in priority order, with ties in queue order. It holds
+/* Checks that record_task runs in priority order, with ties in queue order. It holds
    the worker in gate_task while it checks the categories of the queued tasks
    and raises the lowest priority. */
 static void priorities()
@@ -140,6 +148,7 @@ static void priorities()
 	queue(0, gate_task, 0, _async_category_fonts, &gate_done);
 	for (long i = 0; i < 2000 && !g_gate_running; i++)
 		Sleep(1);
+	const bool held = g_gate_running;
 	long low = queue(1, record_task, 1, _async_category_textures, &low_done);
 	queue(5, record_task, 5, _async_category_textures, &high_done);
 	queue(3, record_task, 3, _async_category_textures, &first_tie_done);
@@ -151,7 +160,7 @@ static void priorities()
 	g_gate_open = true;
 	bool all = wait_done(&gate_done) && wait_done(&low_done) && wait_done(&high_done) &&
 		wait_done(&first_tie_done) && wait_done(&second_tie_done);
-	TEST_CHECK("async.cpp", "the held tasks all run", all && g_order_count == 4);
+	TEST_CHECK("async.cpp", "the held tasks all run", held && all && g_order_count == 4);
 	TEST_CHECK("async.cpp", "higher priority first, equal priorities in queue order (async_task_should_run_before)",
 		g_order[0] == 5 && g_order[1] == 1 && g_order[2] == 3 && g_order[3] == 33);
 	/* a task sets its flag before the worker frees its node, which takes a moment on a busy PC */
@@ -168,14 +177,16 @@ static void priorities()
    until the worker frees one. */
 static void more_tasks_than_nodes()
 {
-	enum { task_count = 400 };
 	static bool volatile flags[task_count];
 	g_runs = 0;
+	test_fill(g_task_runs, 0, sizeof(g_task_runs));
 	for (long i = 0; i < task_count; i++)
 		queue(0, count_task, i, 0, &flags[i]);
 	bool all = true;
 	for (long i = 0; i < task_count; i++)
 		all = wait_done(&flags[i]) && all;
+	for (long i = 0; i < task_count; i++)
+		all = all && g_task_runs[i] == 1;
 	TEST_CHECK("async.cpp", "400 tasks through 150 nodes all run once", all && g_runs == task_count);
 }
 
@@ -190,9 +201,10 @@ static s_file_handle opened_by_a_task()
 	bool volatile done = false;
 	async_open_queue_task("z:\\async\\deep\\data.bin", _async_file_access_read | _async_file_access_write,
 		_async_file_open_or_create_with_directories, 0, 0, 0, &file, &done);
+	bool opened = wait_done(&done) && file.handle != INVALID_HANDLE_VALUE && file.handle != NULL;
+	DWORD attributes = GetFileAttributesA("z:\\async\\deep");
 	TEST_CHECK("async_file_tasks.cpp", "async_open_queue_task creates a file and its folders (disposition 4)",
-		wait_done(&done) && file.handle != INVALID_HANDLE_VALUE && file.handle != NULL &&
-		(GetFileAttributesA("z:\\async\\deep") & FILE_ATTRIBUTE_DIRECTORY) != 0);
+		opened && attributes != 0xffffffff && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0);
 	return file;
 }
 
@@ -219,9 +231,11 @@ static void written_and_read(s_file_handle file)
 
 	done = false;
 	count = 0;
+	test_fill(g_back, 0, 0x100);
 	async_read_queue_task(file, g_back, 0x100, sizeof(g_data) - 0x10, 0, 0, &count, &done);
 	TEST_CHECK("async_file_tasks.cpp", "a read past the end ends with what there was",
-		wait_done(&done) && count == 0x10 && g_back[0] == g_data[sizeof(g_data) - 0x10]);
+		wait_done(&done) && count == 0x10 && memcmp(g_back, g_data + sizeof(g_data) - 0x10, count) == 0 &&
+		test_bytes_equal((const char *)g_back + 0x10, 0xf0, 0));
 }
 
 static void resized_and_closed(s_file_handle file)

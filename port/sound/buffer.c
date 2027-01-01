@@ -8,7 +8,7 @@
 /* The one flag of a play that the game sets: from the end back to the start. */
 enum { play_looping = 1 };
 
-/* Other sounds play into it, so it has no samples and no end of its own. */
+/* Other voices can play into a mix input. It can play without samples of its own. */
 static int is_mix_input(LPDIRECTSOUNDBUFFER b)
 {
     return (b->flags & (DSBCAPS_MIXIN | DSBCAPS_FXIN | DSBCAPS_FXIN2)) != 0;
@@ -230,7 +230,7 @@ void WINAPI IDirectSoundBuffer_Pause(LPDIRECTSOUNDBUFFER b, DWORD pause)
    A MIXIN buffer also counts as playing while an unpaused stream with
    packets has it as its output buffer, even if its bins route the sound
    elsewhere. Pausing the buffer clears the reported bit either way.
-   sound_voice_assign_channel uses this bit to choose a free voice.
+   sound_voice_assign_channel checks this bit when a sound requests a particular buffer.
    sound_driver_channel_update checks it before starting or stopping a submix. */
 ENTRY(IDirectSoundBuffer_GetStatus, 8);
 void WINAPI IDirectSoundBuffer_GetStatus(LPDIRECTSOUNDBUFFER b, DWORD *status)
@@ -261,8 +261,8 @@ void WINAPI IDirectSoundBuffer_SetCurrentPosition(LPDIRECTSOUNDBUFFER b, DWORD p
 
 /* Writes the number of routes and their bin and volume pairs into the
    output record. The rest of the record is zero.
-   sound_driver_channel_update compares the pairs in the record with
-   the next routing request. */
+   sound_driver_channel_update reads both buffers but compares only
+   the submix's routes with the next routing request. */
 ENTRY(IDirectSoundBuffer_GetVoiceProperties, 8);
 void WINAPI IDirectSoundBuffer_GetVoiceProperties(LPDIRECTSOUNDBUFFER b, DSVOICEPROPS *out)
 {
@@ -271,7 +271,7 @@ void WINAPI IDirectSoundBuffer_GetVoiceProperties(LPDIRECTSOUNDBUFFER b, DSVOICE
 
 /* Sets the buffer's own volume in hundredths of a decibel. At -6400 and below the target gain is zero.
    With glides enabled, the sound can fade to silence.
-   sound_driver_channel_update and the effects processor set signed gains including -10000. */
+   sound_driver_channel_update silences a buffer with -10000, the effects processor with -6400. */
 ENTRY(IDirectSoundBuffer_SetVolume, 8);
 void WINAPI IDirectSoundBuffer_SetVolume(LPDIRECTSOUNDBUFFER b, LONG volume)
 {
@@ -285,7 +285,7 @@ void WINAPI IDirectSoundBuffer_SetHeadroom(LPDIRECTSOUNDBUFFER b, DWORD headroom
     STORE(b->voice.headroom, headroom);
 }
 
-/* Replaces the buffer's whole list of bins and volumes with a copy of BINS.
+/* Replaces the buffer's list with up to eight bin and volume pairs from BINS.
    The game passes temporary pairs on the stack. */
 ENTRY(IDirectSoundBuffer_SetMixBins, 8);
 void WINAPI IDirectSoundBuffer_SetMixBins(LPDIRECTSOUNDBUFFER b, const DSMIXBINS *bins)
@@ -347,7 +347,8 @@ void WINAPI IDirectSoundBuffer_SetPosition(LPDIRECTSOUNDBUFFER b, float x, float
     SPATIAL_WRITE(b, spatial, position, value, apply);
 }
 
-/* Sets the far distance, at which a source with a rolloff falls silent.
+/* With positive rolloff, a positive far distance silences the source
+   at or beyond it once past the near distance.
    sound_driver_voice_create_buffer supplies the largest float. */
 ENTRY(IDirectSoundBuffer_SetMaxDistance, 12);
 void WINAPI IDirectSoundBuffer_SetMaxDistance(LPDIRECTSOUNDBUFFER b, float value, DWORD apply)

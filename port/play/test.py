@@ -5,8 +5,8 @@
     python3 port/play/test.py -k frames  # the checks whose name has 'frames'
 
 First it clears the caller's settings for the port, its folders and the gamepads, and sets HALO2_PORT_ROOT to the
-tests' own folder, build/play/test-root (test_settings.own). Each check has a process of its own, and some of them run side by
-side. The Python code uses only the standard library. The runtime reader check also uses clang, nm and a
+tests' own folder, build/play/test-root (test_settings.own). Each check runs in its own process. By default
+up to four run at once. Python uses only the standard library. The runtime reader check also uses clang, nm and a
 32-bit Linux build environment. A check's scratch files go to a folder of its own under build/play, which is
 deleted at its end."""
 import argparse

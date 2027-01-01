@@ -24,9 +24,9 @@
 
    Start with port_save_pair_begin, which records a possible replacement.
    port_save_put_away handles the game's delete request. port_save_file_done
-   checks whether a write completes the rename, and port_save_file_failed ends
-   one whose write failed. For recovery after an interruption, start with
-   port_save_put_right. */
+   and port_save_file_failed report a write, and port_save_finish_pair decides
+   which of the two saves stays. For recovery after an interruption, start
+   with port_save_put_right. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -54,6 +54,9 @@
 static struct port_save_pair
 {
 	char next[PORT_PATH_SIZE + 64], old[PORT_PATH_SIZE + 64];
+	/* of the new save's main file. LENGTH_LOST: the game has set the file's length and does not know that the file could not
+	   keep it. FAILED: a whole file may still wait for its name. GIVEN_UP: none does. */
+	enum { PORT_SAVE_AWAITED, PORT_SAVE_LENGTH_LOST, PORT_SAVE_FAILED, PORT_SAVE_GIVEN_UP } last_write;
 } port_save_pairs[PORT_SAVE_PAIRS];
 
 /* The host folder of the root whose last recovery scan left nothing to
@@ -183,13 +186,13 @@ static int port_save_restore_name(const char *folder, const char *next_name)
 	return 1;
 }
 
-/* Gives the old save its name back and takes both saves out of the pair. Where another program holds the name now, the
-   next call for a save tries again (port_save_put_right). */
-static void port_save_pair_end(struct port_save_pair *pair)
+/* Gives the old save its name back and takes it out of the pair. Where another program holds the name now, the next call
+   for a save tries again (port_save_put_right). */
+static void port_save_give_back(struct port_save_pair *pair)
 {
 	if (*pair->old && !port_save_restore_name(pair->old, strrchr(pair->next, '/') + 1))
 		*port_save_all_right = 0;
-	*pair->old = *pair->next = 0;
+	*pair->old = 0;
 }
 
 /* Forgets a save that is gone. An old save that waited for it gets its name back. */
@@ -205,18 +208,29 @@ static void port_save_forget(const char *folder)
 		if (strcmp(pair->old, gone) == 0)
 			*pair->old = 0;
 		if (strcmp(pair->next, gone) == 0)
-			port_save_pair_end(pair);
+		{
+			port_save_give_back(pair);
+			*pair->next = 0;
+		}
 	}
 }
 
-/* Try to remove the save, LAST at the end, then forget it.
-   NEXT is the replacement save's folder, or NULL for a delete. For a rename,
-   keep the old folder and any marker and return 0 if a move must wait.
+/* Try to remove the save, LAST at the end, then forget it. The display name
+   goes first if no marker took its place, so that no part of a save stays in the list.
+   NEXT is the replacement save's folder, or NULL for a delete. Return 0 if
+   the name or a move for a rename must wait. The save and any marker stay then.
    Files already moved stay in the replacement folder. */
 static int port_save_remove(const char *folder, const char *last, const char *next)
 {
+	char name[PORT_PATH_SIZE + 96];
 	if (next && !port_save_bring_campaign(folder, next))
 		return 0;
+	snprintf(name, sizeof(name), "%s/%s", folder, PORT_SAVE_NAME_FILE);
+	if (unlink(name) != 0 && errno != ENOENT)
+	{
+		*port_save_all_right = 0;
+		return 0;
+	}
 	if (!port_remove_tree(folder, last) && last)
 		*port_save_all_right = 0; /* Scan again so a later save call can retry marked saves. */
 	port_save_forget(folder);
@@ -225,18 +239,16 @@ static int port_save_remove(const char *folder, const char *last, const char *ne
 
 int port_save_delete(const char *folder)
 {
-	char mark[32], name[PORT_PATH_SIZE + 96];
+	char mark[32];
 	const int marked = port_save_mark(folder, PORT_SAVE_NO_NEXT, mark), fault = errno;
 	if (!marked)
 	{
 		/* A full disk may have no room for the longer name. Only an unfinished save goes without a marker. */
 		const int state = port_save_state(folder);
-		snprintf(name, sizeof(name), "%s/%s", folder, PORT_SAVE_NAME_FILE);
-		if (state == PORT_SAVE_MAIN_SIGNED || state == PORT_SAVE_MAIN_UNREAD || (unlink(name) != 0 && errno != ENOENT))
+		if (state == PORT_SAVE_MAIN_SIGNED || state == PORT_SAVE_MAIN_UNREAD)
 			return fault;
 	}
-	port_save_remove(folder, marked ? mark : NULL, NULL);
-	return 0;
+	return port_save_remove(folder, marked ? mark : NULL, NULL) || marked ? 0 : fault;
 }
 
 /* ---- the new save and the old one ---- */
@@ -252,15 +264,17 @@ void port_save_pair_begin(const char *folder)
 	{
 		/* All slots are in use. Restore any old name before reusing a slot. */
 		i = (int)(next_to_replace++ % PORT_SAVE_PAIRS);
-		port_save_pair_end(&port_save_pairs[i]);
+		port_save_give_back(&port_save_pairs[i]);
 	}
 	snprintf(port_save_pairs[i].next, sizeof(port_save_pairs[i].next), "%s", folder);
+	port_save_pairs[i].last_write = PORT_SAVE_AWAITED;
 }
 
 /* Whether it is certain that the player wants this save gone at once. That is so for a new save that never got its main file,
    which the game gives up, and for any other as long as no new save waits for its main file. While one waits, of whichever
    player, this may be the old save of a rename, and then it is all that the player has until the new one is whole. A new
-   save that cannot be read just now counts as one that waits.
+   save that cannot be read just now counts as one that waits, and so does one whose file is empty although the game has set
+   its length. One that was given up after a failed write does not.
    Returns 1, or 0 where the save has to stay. NEXT, NULL before the call, gets the pair of the new save that it waits for
    then: the one it has already, else the only one without an old save. It stays NULL where that cannot be told. Returns -1
    with errno set for a new save that cannot be read itself. */
@@ -271,10 +285,15 @@ static int port_save_is_sure_to_go(const char *folder, struct port_save_pair **n
 	for (i = 0; i < PORT_SAVE_PAIRS; i++)
 	{
 		struct port_save_pair *pair = &port_save_pairs[i];
-		const int state = strncmp(pair->next, folder, root) == 0 ? port_save_state(pair->next) : PORT_SAVE_MAIN_MISSING;
+		int state;
+		if (strncmp(pair->next, folder, root) != 0)
+			continue;
+		state = port_save_state(pair->next);
+		if (state == PORT_SAVE_MAIN_MISSING && pair->last_write == PORT_SAVE_LENGTH_LOST)
+			state = PORT_SAVE_MAIN_ZERO_FILLED;
 		if (strcmp(pair->next, folder) == 0 && state != PORT_SAVE_MAIN_SIGNED)
 			return state == PORT_SAVE_MAIN_UNREAD ? -1 : 1;
-		if (state != PORT_SAVE_MAIN_ZERO_FILLED && state != PORT_SAVE_MAIN_UNREAD)
+		if (pair->last_write == PORT_SAVE_GIVEN_UP || (state != PORT_SAVE_MAIN_ZERO_FILLED && state != PORT_SAVE_MAIN_UNREAD))
 			continue;
 		waiting = 1;
 		if (strcmp(pair->old, folder) == 0)
@@ -315,17 +334,25 @@ static int port_save_is_in(const char *host_path, const char *folder)
 	return (size_t)(end - host_path) >= length && strncmp(end - length, name, length) == 0;
 }
 
-/* Removes the old save of a pair once the new one is whole. A disk can go after the final rename but before the signature
-   is seen or the campaign has moved, so each later call for a save looks at the pair again. */
+/* Ends a rename. The old save goes once the new one is whole, and gets its name back once the last write of the new one has
+   failed for certain. A disk can go or another program hold a file before that is seen or done, so each later call for a
+   save looks at the pair again. */
 static void port_save_finish_pair(struct port_save_pair *pair)
 {
 	char mark[32];
+	/* (a whole file that only waits for its name has not failed) */
+	const int failed = pair->last_write == PORT_SAVE_FAILED && port_save_settle(pair->next) == 0;
+	const int state = port_save_state(pair->next);
+	if (failed && state != PORT_SAVE_MAIN_SIGNED && state != PORT_SAVE_MAIN_UNREAD)
+	{
+		port_save_give_back(pair);
+		pair->last_write = PORT_SAVE_GIVEN_UP;
+		return;
+	}
 	if (*pair->old) /* A name that could not be put away at the delete may go now. With it a restart finds the pair. */
 		port_save_mark(pair->old, strrchr(pair->next, '/') + 1, mark);
 	/* Closing a campaign file alone does not complete a rename. */
-	if (port_save_state(pair->next) != PORT_SAVE_MAIN_SIGNED)
-		return;
-	if (!*pair->old || port_save_remove(pair->old, mark, pair->next))
+	if (state == PORT_SAVE_MAIN_SIGNED && (!*pair->old || port_save_remove(pair->old, mark, pair->next)))
 		*pair->next = 0;
 }
 
@@ -349,7 +376,7 @@ void port_save_file_done(const char *host_path)
 	pthread_mutex_unlock(&port_save_lock);
 }
 
-void port_save_file_failed(const char *host_path)
+void port_save_file_failed(const char *host_path, enum port_game_step step)
 {
 	int i;
 	if (!port_save_is_own_file(strrchr(host_path, '/') + 1))
@@ -358,10 +385,15 @@ void port_save_file_failed(const char *host_path)
 	for (i = 0; i < PORT_SAVE_PAIRS; i++)
 	{
 		struct port_save_pair *pair = &port_save_pairs[i];
-		/* (a whole file that only waits for its name has not failed) */
-		if (*pair->old && port_save_is_in(host_path, pair->next) && port_save_settle(pair->next) == 0 &&
-			port_save_state(pair->next) != PORT_SAVE_MAIN_SIGNED)
-			port_save_pair_end(pair);
+		if (!*pair->next || !port_save_is_in(host_path, pair->next))
+			continue;
+		if (step == PORT_GAME_SET_LENGTH)
+			pair->last_write = PORT_SAVE_LENGTH_LOST;
+		else if (*pair->old || step == PORT_GAME_DONE)
+		{
+			pair->last_write = PORT_SAVE_FAILED;
+			port_save_finish_pair(pair);
+		}
 	}
 	pthread_mutex_unlock(&port_save_lock);
 }
@@ -433,9 +465,14 @@ int port_save_is_waited_for(const char *host_root, const char *saves, const char
 	struct stat status;
 	for (; *saves; saves = port_next_name(saves))
 	{
+		int there;
 		snprintf(mark, sizeof(mark), "%s/%s/" PORT_SAVE_OLD "%s", host_root, saves, number);
-		if (lstat(mark, &status) == 0)
-			return 1;
+		there = port_is_there(lstat(mark, &status));
+		/* (without a save's name, a folder that nobody may look into is the disk's own, such as "lost+found". And no save has
+		   so long a name that its path does not fit, or lies in a loop of links) */
+		if (there > 0 || (there < 0 && (port_save_folder_named(saves) ||
+			(errno != EACCES && errno != ENAMETOOLONG && errno != ELOOP))))
+			return there;
 	}
 	return 0;
 }
@@ -459,7 +496,7 @@ void port_save_put_right(const char *host_root, int locked)
 	for (i = 0; i < PORT_SAVE_PAIRS; i++)
 	{
 		struct port_save_pair *pair = &port_save_pairs[i];
-		if (*pair->old && strncmp(pair->next, host_root, root) == 0 && pair->next[root] == '/')
+		if (strncmp(pair->next, host_root, root) == 0 && pair->next[root] == '/')
 			port_save_finish_pair(pair);
 	}
 	if (strcmp(port_save_all_right, host_root) == 0 || !(names = port_folder_names(host_root)))

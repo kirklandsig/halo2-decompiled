@@ -191,7 +191,7 @@ def run_on_board(ways, limit, hurt=None, hurt_on_slope=False):
 
 @check
 def deck_lines():
-    """The deck lines are read, and one with an unknown word or a number too few is refused."""
+    """Reject an unknown deck word, a post without the rest of the deck and a box one number short."""
     ways = read_lines(LINES + ROOF)
     assert ways["file"] == "way.txt" and ways["path"] is None
     assert set(ways["decks"][9]) == {"box", "post", "down", "call", "foot", "face", "roof"}
@@ -246,7 +246,7 @@ def deck_hurt_above():
 
 @check
 def deck_hurt_on_slope():
-    """Hurt on the slope it goes up again to the post, and down once more when it is whole."""
+    """Hurt on the slope it goes up again to the post, then back down after a quiet spell."""
     w, lv, _ = run_on_board(read_lines(LINES), 480.0, hurt_on_slope=True)
     d = lv.summary()["on board"]
     assert isinstance(w.slope_hit_at, float) and d[0]["ups"] == 1 and w.passed_waits() == [9, 12] and w.deaths == 0, (
@@ -312,7 +312,7 @@ def deck_step_down():
 def stubbed():
     """level_on_board() at the ship's own frame, whose walks and errands are only written down: (the answer, the list)."""
     lv, said = level_on_board(), []
-    lv.center = None                            # (no volume is gone for)
+    lv.center = None
     lv.carrier = {"matrix": UPRIGHT, "volume": 9, "by": SHIP_INDEX, "lines": {
         "box": [-9.0] * 3 + [9.0] * 3, "post": [[2.0, 0.0, 3.31], [4.0, 0.0, 3.31]]}}
     lv.crew, lv.in_hand, lv.fight_step, lv.load_step = lambda: [], lambda: None, lambda *a: False, lambda *a: False

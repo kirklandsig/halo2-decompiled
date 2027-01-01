@@ -41,8 +41,8 @@ def menu_lines_cut():
 
 @check
 def menu_option():
-    """run.py tells the driver the way, unless --menus timed or an option of the user's own says otherwise; the driver
-    refuses a way or a difficulty there is none of."""
+    """For a script in MENU_SCRIPTS, run.py tells the driver the way unless --menus timed or a menus= option
+    says otherwise. The driver refuses an unknown way or difficulty."""
     out = os.path.join(scratch(), "menus-dry")
     for asked, option in (([], "menus=new:heroic"), (["--menus", "timed"], None),
                           (["--drive-opt", "menus=levels"], "menus=levels")):
@@ -57,8 +57,8 @@ def menu_option():
 
 @check
 def menus_by_their_screens():
-    """The driver presses once a screen is up, the focus moved to the row wanted first, whatever row the list opens
-    on: for a new profile, a kept one's saved game, and its level list."""
+    """For a new profile, a kept one's saved game and its level list, move the focus to the requested row
+    before selecting. Leave the level list on its opening row."""
     m = Screens("new:easy", NEW_WAY).play(200.0)
     assert m.done() and not m.wrong, (m.wrong, m.logs)
     assert m.presses(MAIN_MENU) == ["dpad-up"] * 3 + [A] and m.presses(DIFFICULTIES) == ["dpad-up", A], m.sent
@@ -243,8 +243,8 @@ def play_film(bits, read_at, length, way="new", done=False):
 
 @check
 def film_ended():
-    """No menu press is made while a film plays; the driver's X ends it as soon as the game takes one, and the title
-    under it counts as up from its end."""
+    """No menu press is made while a film plays. The driver taps X once loading finishes, and the film ends
+    half a second later. The title under it counts as up from its end."""
     sent, end, logs = play_film(LOAD_FILM_WITH_EXTRA_BIT, 5.0, 18.6)
     assert [l for _, l in sent] == ["+0 tap x-button", "+0 tap start-button"], sent
     assert 5.0 <= sent[0][0] < 5.5 and end < 6.0, (sent, end)
@@ -263,7 +263,7 @@ def film_that_takes_no_button():
 
 @check
 def film_taps_wait():
-    """Check that the driver waits for the game to read a film skip tap before sending another.
+    """With line numbers available, the driver waits for the game to read a film skip tap before sending another.
     An unreported tap expires after MENU_LOST seconds. These samples end before that limit.
     The driver sends no taps after the menus are done, as at the end of the campaign, or when
     navigation by screen is off."""
@@ -289,3 +289,25 @@ def unreadable_profile_row():
         assert not sent
         d.press_menus(menus.ROW_WAIT, 410, reads)
         assert sent == ["+0 tap " + button], sent
+
+
+@check
+def menu_report_samples():
+    """A new tap waits for its own first tick, even after an unreadable tick."""
+    from tests.common import sample_orders
+
+    def replay(ticks):
+        d = menus.Menus()
+        d.log = lambda line: None
+        m = dict(line=1, at=-1e9, screen=menus.WAIT, row_at=-1e9, presses=1, tries=0, since=0, moves=0)
+        reads = {watches.MENU_READS[0]: menus.WAIT, watches.GAME_STATE: watches.MENU_STATE}
+        d.send = lambda commands: m["presses"]
+        for second, tick in enumerate(ticks, 21):
+            d.made_line = m.get("line")
+            if d.made_line == 2:
+                fresh = dict(line=2, at=m["at"])
+                assert d.menu_taken(m, second, tick) == d.menu_taken(fresh, second, tick)
+                return None
+            d.press_alone(m, second, tick, reads, "saved", "")
+        return second, tuple(sorted(m.items()))
+    sample_orders((None, 500, 501), 4, replay)

@@ -19,7 +19,7 @@ static int agree(unsigned long nanoseconds, unsigned long microseconds)
 }
 
 /* Check that the count and time exclude earlier answers, even when
-   the current answers take zero time on the simulated Windows clock. */
+   the snapshots show no elapsed time for the current answers. */
 static void check_frame_answers(void)
 {
 	const struct port_window_status before = {.answers = 2, .answer_microseconds = 100};
@@ -44,7 +44,7 @@ static void check_parts(void)
 	assert(fabs(events_sum(parts) - 2.5) < 1e-6);
 }
 
-/* Check that the messages of all kinds are counted, of one source and since the first snapshot only. */
+/* Check that the first and last kinds count for one source since the first snapshot only. */
 static void check_messages(void)
 {
 	struct port_window_status before = {0}, after = {0};

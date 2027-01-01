@@ -67,7 +67,7 @@ def swarm(*places):
 def swarm_is_fired_at():
     """Check that the driver shoots swarm creatures even at arm's length, where it strikes other enemies.
     It never throws a grenade at a swarm, however many creatures are together. With no ammunition
-    hands issues a blow for a creature within reach, but the fight excludes it from the targets.
+    hands can issue a blow for a creature within reach, but the fight excludes it when dry() is true.
     The driver does not approach one for a blow."""
     for foes, rounds, does, never in ((swarm((1.0, 0.0, 0.0)), 60, "down right-trigger", "b-button"),
                                       ([ENEMY._replace(place=(1.0, 0.0, 0.0))], 60, "b-button", "trigger"),
@@ -85,8 +85,8 @@ def swarm_is_fired_at():
 
 @check
 def swarm_out_of_reach():
-    """Creatures on the floor under a walkway do not hold the unit in a fight, nor do any once it has nothing left to
-    fire: a blow goes over them. Another enemy holds it in both places."""
+    """Creatures more than 1.5 above or below the unit do not hold it in a fight, nor do any when dry() is true.
+    Another enemy holds it in both places."""
     under, beside = (0.3, 0.2, -2.5), (2.0, 0.0, 0.0)
     for foes, rounds, fights in ((swarm(under), (60, 0), False), (swarm(beside), (0, 0), False),
                                  (swarm(beside), (60, 0), True), ([ENEMY._replace(place=under)], (60, 0), True),
@@ -107,7 +107,7 @@ def grenade_beside_a_swarm():
 
 @check
 def swarm_is_not_hunted():
-    """It comes by itself: nobody goes to look for it, as for another enemy. A stand with no other enemy left tells of it."""
+    """The search in to_hunt skips swarm creatures. A stand with no other enemy left tells of it."""
     d, _, log = fighter(swarm((6.0, 0.0, 0.0)) + [ENEMY])
     assert d.to_hunt(ORIGIN, 20.0) == [ENEMY]
     d.s["actors"] = swarm((6.0, 0.0, 0.0))
@@ -129,8 +129,8 @@ def nobody_to_go_to_but_a_swarm():
 
 @check
 def aim_at_a_creature():
-    """The view goes lower for a small creature than for a unit that stands in the same place, and to that unit's feet with
-    a weapon whose rounds burst."""
+    """With ordinary rounds the view goes lower for a small creature than for a unit in the same place.
+    With a weapon whose rounds burst, the driver aims at foot height for both."""
     d, _, _ = fighter([])
     d.now = 1.0
     d.push_before = lambda *more: (0.0, (0.0, 0.0), (0.0, 0.0), (1.0, 1.0))

@@ -6,7 +6,7 @@
    matches the controls to the pad and calls port_joypad_read for the
    first sample. port_joypad_read also translates each later sample.
    gamepad_windows.c assigns the ports. On Linux gamepad_evdev.c reads
-   every kind of pad.
+   pads through the kernel's event devices.
 
    The calls. winmm.dll handles up to 16 joysticks and gamepads.
    joyGetDevCapsA gives the maker, model and axis ranges. joyGetPosEx
@@ -209,10 +209,9 @@ static const char *port_joy_file_text(const char *name)
 	return text ? text : "";
 }
 
-/* Returns 1 if another program keeps the model for itself. A launcher that
-   shows a pad to its games a second time says so in two lists. The first names
-   the pads to leave alone. The second, when it is set, names the only pads
-   that are not to be left alone. */
+/* Return 1 if the launcher's lists exclude this model. The first list
+   excludes every model it names. A nonempty second list also excludes
+   every model it omits. */
 static int port_joy_kept_elsewhere(unsigned long model)
 {
 	unsigned int ids[PORT_MAP_IDS_MAX];
@@ -464,8 +463,8 @@ static enum port_joy_rest port_joy_axis_rest(const struct port_joypad *pad, cons
 	return PORT_JOY_OTHER;
 }
 
-/* whether a pad has the two sticks alone, X and Y, and Z and the turn about
-   it, and both rest in the middle (a throttle or a pedal does not) */
+/* whether the four axes X, Y, Z and R all read near the middle,
+   as two sticks would at rest */
 static int port_joy_two_sticks(const struct port_joypad *pad)
 {
 	struct port_joy_state now;

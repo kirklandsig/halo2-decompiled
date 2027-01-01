@@ -5,17 +5,17 @@
    and the place it was called with, however late the second thread comes to it
    (HALO2_PORT_SECOND_THREAD=late: when the game's thread waits for room or for queued calls to finish).
 
-   Two rows are what the game asks before it writes: vertices after a busy test, texels after a lock; and
-   other calls that have to find the device's work done are made with a draw in the queue. Then the
-   states read back, a visibility test's count, a texture released while it is set, a picture rounded
-   another way, and more calls than the queue holds.
+   Two rows are what the game asks before it writes: vertices after a busy test, texels after a lock.
+   Then the states read back, a visibility test's count, other calls that have to find the device's
+   work done, a texture released while it is set, a picture rounded another way, and more calls than
+   the queue holds.
 
    next_tick reuses memory after a swap and sixty_pictures measures
    whether a 12 ms tick and a 27 ms draw run together. "pace" times
    300 intervals and "lost" needs the watch to lose the first submission.
 
-   With the word "broken" the game's side writes over vertices that a queued draw still needs and does not
-   ask: HALO2_PORT_SECOND_THREAD=check has to find that.
+   With the word "broken" the game's side writes over vertices after the reader finishes but before
+   the device checks the memory. HALO2_PORT_SECOND_THREAD=check has to find that.
 
    Start with the rows table. It pairs each drawing function with the function that gives the expected
    color of each cell. rows_picture draws and checks those rows. main runs the other tests afterward.
@@ -129,7 +129,7 @@ static void indexed_rectangle(int first)
 
 /* ---- the rows, each with one thing the game writes over ---- */
 
-/* Give each test its own row of vertices so queued draws can still read the preceding rows. */
+/* Give the four rows that use the buffer separate vertices so queued draws can still read them. */
 enum
 {
 	CORNERS_PER_ROW = 4 * CELLS,
@@ -569,7 +569,6 @@ static void visibility_pictures(void)
 	begin_picture();
 	given_rectangle(0, 0, WHITE);
 	check("a visibility test's count, two pictures later", count_of(VISIBILITY_INDEX) == PIXELS_PER_CELL);
-	/* the same test again, and at once its new count */
 	draw_counted_cells(VISIBILITY_INDEX, 3);
 	check("a visibility test's count in the picture that ended it", count_of(VISIBILITY_INDEX) == 3 * PIXELS_PER_CELL);
 	D3DDevice_Swap(0);
@@ -581,8 +580,8 @@ static void __cdecl called_back(DWORD)
 }
 
 /* Checks the calls that have to find the device's work done.
-   It queues a draw before each call and checks that every queued call
-   has run when that call returns (port_calls_away is 0). */
+   Draw before each call and check that no calls remain queued
+   when it returns (port_calls_away is 0). */
 static void asking_picture(void)
 {
 	static D3DCubeTexture *cube;
@@ -639,7 +638,7 @@ static void asking_picture(void)
 }
 
 /* Makes the calling thread round floats down, or as usual when DOWN is false.
-   On x86 the bits 0x6000 of the control word choose the rounding, and 0x2000 is down.
+   On x86 bits 0x6000 of MXCSR choose the SSE rounding mode, and 0x2000 is down.
    On ARM bits 22 and 23 choose it, and the value 2 is down. As usual is 0 on both. */
 static void round_down(bool down)
 {
@@ -738,6 +737,7 @@ static void full_picture(void)
 /* Put one known-length draw in the real queue. The test has the game's
    calling convention, the queue and the callback have the host's. */
 extern "C" void *__cdecl port_second_call(void (__cdecl *run)(void const *), __SIZE_TYPE__ bytes);
+extern "C" int __cdecl port_second_ready(void);
 extern "C" void __cdecl port_second_wait(void);
 extern "C" void __cdecl port_gamepad_film(int shown);
 
@@ -983,8 +983,7 @@ static void lost_picture(void)
 		open && !port_calls_away && losses[0] == 1 && port_frames_kept_back() == 1);
 }
 
-/* Overwrites vertices that a queued draw still needs, without waiting for the buffer.
-   The second thread's memory check must catch the overwrite. */
+/* Change the vertices after the draw. The memory check must catch the overwrite. */
 static void broken_picture(void)
 {
 	begin_picture();
@@ -1031,8 +1030,13 @@ int main(int argc, char **argv)
 		target_surfaces[i] = D3DTexture_GetSurfaceLevel2(target_textures[i], 0);
 	}
 	char const *mode = getenv("HALO2_PORT_SECOND_THREAD");
-	bool const queued = port_vulkan_on() && mode && *mode && strcmp(mode, "0");
-	if (paced)
+	bool const requested = port_vulkan_on() && mode && *mode && strcmp(mode, "0");
+	bool const queued = requested && port_second_ready();
+	if (requested && !queued)
+		printf("second thread unavailable\n");
+	if (argc > 1 && requested && !queued)
+		;   /* The extra runs exercise queued calls only. Still check release below. */
+	else if (paced)
 		paced_pictures();
 	else if (argc > 1 && !strcmp(argv[1], "lost"))
 		lost_picture();

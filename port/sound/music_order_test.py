@@ -1,9 +1,11 @@
-"""A restart plays from the beginning. A missing block costs its time in
-silence. Stopping or reaching the end frees the decoder exactly once.
+"""A restart plays from the beginning. A failed block costs its estimated
+time in silence. Stopping or reaching the end closes each open decoder once.
 
 Start one of the numbered pieces, request one packet, or stop. The game
-has one WMA channel. A short read closes it before another can start.
-Replay through music_test.c with the delayed decoder from test_music.py.
+has one WMA channel. A short read releases the decoder.
+Replay through music_test.c with the stand-in from music_test_linux.c.
+The player needs x86_64 because it uses native pointers in the game's
+packets and callbacks, which use 32-bit addresses on ARM64.
 
     python3 port/sound/music_order_test.py
 """
@@ -45,6 +47,12 @@ def pieces():
             yield f"{failed}-{at}", data, sound[:where] + bytes(4 * SILENT_PAIRS) + sound[where:]
 
 
+def player_env(library):
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("MUSIC_STAND_IN_", "MUSIC_TEST_"))}
+    env["HALO2_PORT_SOUND_MUSIC_LIBRARY"] = str(library)
+    return env
+
+
 def replay(folder, sounds, steps):
     paths, limits, wanted = [], [], bytearray()
     active = previous = None
@@ -67,9 +75,8 @@ def replay(folder, sounds, steps):
 
     out, log = folder / "out", folder / "calls"
     log.write_bytes(b"")
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("MUSIC_STAND_IN_", "MUSIC_TEST_"))}
-    env.update(HALO2_PORT_SOUND_MUSIC_LIBRARY=str(folder / "host.so"), MUSIC_STAND_IN_RECORD=str(log),
-               MUSIC_TEST_LIMITS="".join(map(str, limits)))
+    env = player_env(folder / "host.so")
+    env.update(MUSIC_STAND_IN_RECORD=str(log), MUSIC_TEST_LIMITS="".join(map(str, limits)))
     result = subprocess.run([folder / "play", paths[0], out, str(REQUEST), "0", *paths[1:]],
                             env=env, capture_output=True, timeout=3)
     if result.returncode or b"DONE" not in result.stdout:
@@ -91,6 +98,8 @@ def search(folder):
     for name, data, sound in pieces():
         (folder / name).write_bytes(data)
         sounds[name] = sound
+    if len(sounds) != 7:
+        raise SystemExit(f"expected seven distinct pieces, got {len(sounds)}")
     queue = deque([((), None)])
     seen = set()
     tried = 0
@@ -118,6 +127,21 @@ def main():
         subprocess.run(cc + ["port/sound/" + f + ".c" for f in ("music_test", "decoder", "music", "music_linux")] +
                        ["-lm", "-ldl", "-pthread", "-o", folder / "play", "-x", "c", "-"],
                        input=b"int port_host_fault_stack(void) { return 0; }", check=True)
+        # Check the package advice against the player's ELF class.
+        with (folder / "play").open("rb") as program:
+            wide = program.read(5) == b"\x7fELF\x02"
+        missing = "install your system's 64-bit libavcodec" if wide else "32-bit libavcodec is not installed"
+        unusable = ("64" if wide else "32") + "-bit libavcodec here cannot play it"
+        (folder / "sample").write_bytes(next(pieces())[1])
+        for library, message in (("missing.so", missing), ("host.so", unusable)):
+            env = player_env(folder / library)
+            env["MUSIC_STAND_IN_ONLY"] = "absent"
+            result = subprocess.run([folder / "play", folder / "sample", folder / "out", str(REQUEST)],
+                                    env=env, capture_output=True, text=True, timeout=3)
+            if result.returncode or result.stdout.splitlines()[-1:] != ["DONE"]:
+                raise SystemExit(f"{library} did not finish, exit {result.returncode}")
+            if message not in result.stderr or wide and ("i386" in result.stderr or "i686" in result.stderr):
+                raise SystemExit(f"{library} gave the wrong package advice, {result.stderr}")
         search(folder)
 
 

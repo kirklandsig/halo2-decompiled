@@ -2,9 +2,9 @@
    have 4 bytes; in 64-bit code the host's have 8. So such a field is declared as
    PORT_ADDRESS(type), written with PORT_STORE and read with PORT_LOAD. A pointer
    that is passed by value, or that only the port keeps, has the host's own type.
-   In 64-bit code PORT_STORE keeps the low 4 bytes, so store only a pointer into
-   memory that the game can address. The app checks this and ends the program
-   for any other (port_app_word, port/compat/not_x86/app_image.c).
+   On 64-bit ARM, PORT_STORE keeps the low 4 bytes, so store only a pointer
+   into memory the game can address. In an app, a pointer above UINT32_MAX ends
+   the game session (port_app_word, port/compat/not_x86/app_image.c).
    Where both have 4 bytes the three change nothing. */
 #ifndef PORT_GAME_ADDRESS_H
 #define PORT_GAME_ADDRESS_H

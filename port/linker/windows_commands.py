@@ -13,9 +13,8 @@ class NotMade(Exception):
         self.lines = ["windows link: %s: %s" % (how, why)] + ["  " + line for line in lines]
 
 
-# clang makes pow(2, x) a call of exp2 wherever it can see the 2, and msvcrt.dll has no exp2. A crash report follows the
-# frame pointers (port/runtime/crash_frames.h). On Linux nearly every function of these files has one already, to align
-# its stack.
+# clang can turn pow(2, x) into a call of exp2, which older Windows libraries lack. A crash report follows the
+# frame pointers (port/runtime/crash_frames.h). Linux port C builds keep them with -mstackrealign.
 WINDOWS_C_FLAGS = ["-fno-builtin-pow", "-fno-omit-frame-pointer"]
 
 

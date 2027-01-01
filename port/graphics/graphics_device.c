@@ -43,7 +43,7 @@ static pthread_mutex_t port_blank_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t port_blank_signal = PTHREAD_COND_INITIALIZER;
 /* the same lock's: the thread has finished with a blank, callback or none */
 static pthread_cond_t port_blank_told = PTHREAD_COND_INITIALIZER;
-/* (the tests start the count just below 2^32: PORT_BLANKS_FROM) */
+/* watch_tests.py starts the count just below 2^32 with PORT_BLANKS_FROM. */
 #ifndef PORT_BLANKS_FROM
 #define PORT_BLANKS_FROM 0
 #endif
@@ -63,21 +63,21 @@ int port_vblank_fault_stack(void)
 
 /* A stop is the time the game's thread spends inside a call of the device that draws,
    presents or waits for the host (port_stop_begin to port_stop_end). During stops the
-   game's callback gets at most a quarter of a second's worth of blanks from one present
-   to the next. The blanks past that are held back (port_stop_blank). Outside a stop
-   every blank is given, however long the frame.
+   game's callback gets at most a quarter of a second's worth of blanks
+   between resets of port_stop_blanks, after each pace wait. The blanks past
+   that are held back (port_stop_blank). Outside a stop every blank qualifies.
 
    The reason: the game takes a frame's length from its count of blanks
-   (main_time_advance_frame, at most 10 seconds) and hands all of it to what goes by
-   seconds: the view turned by the stick, the fades. (Its ticks have a limit of their
-   own, normally two a frame: game_time_compute_frame_ticks.) On the console a frame is
-   late by a blank or two. Here the host's driver can hold one draw for seconds (it makes
-   shaders, or draws on a slow or busy processor). Without the limit the next frame would
-   turn the view by all of those seconds at once. The game cannot be waiting for a blank
-   during a stop. The device's own count (port_blanks, D3DDevice_Swap's pace) goes on by
-   the clock. */
+   (main_time_advance_frame, at most 10 seconds). When the simulation runs,
+   cameras and rumble get the unscaled time. The game's ticks have a limit of
+   their own, normally two a frame (game_time_compute_frame_ticks). The host's
+   driver can hold one draw for seconds (it makes shaders, or draws on a slow
+   or busy processor). Without the limit the next frame could turn the view
+   by all of those seconds at once. Showing a picture during the pace wait
+   can itself be a stop. The device's own count (port_blanks, D3DDevice_Swap's
+   pace) goes on by the clock. */
 static int port_stop_depth;                  /* calls of the device the game is in now */
-static unsigned long port_stop_blanks;       /* blanks inside these calls since the last present, including those held back */
+static unsigned long port_stop_blanks;       /* blanks during stops since the last pace reset, including those held back */
 static struct port_stop_counts port_stop_counted;
 
 /* the sound goes on meanwhile (port/sound/waits.h); the tests of this
@@ -110,8 +110,8 @@ void port_stop_counts_get(struct port_stop_counts *out)
 }
 
 /* Return 1 if the vertical blank thread may call the game's callback for
-   this blank. Outside a device stop, every blank qualifies. During stops,
-   count all blanks since the last present, including those held back.
+   this blank. Outside a device stop, every blank qualifies. Count only
+   blanks during stops since the last pace reset, including those held back.
    Allow up to a quarter of a second's worth of blanks during those stops. */
 static int port_stop_blank(long period)
 {
@@ -146,9 +146,9 @@ static long port_vblank_period(void)
    it. The blanks missed are then neither given nor counted. The device's own count leaves them out
    too, so D3DDevice_Swap's pace goes on from where it was.
 
-   The thread waits for each blank's own time and makes up for one it wakes late for, so that a busy
-   computer loses none. After a night asleep that would give every blank of the night at once
-   (Windows' steady clock counts the sleep; on Linux a program stopped and let go on is the same),
+   The thread waits for each blank's own time and catches up on short delays.
+   Without the limit, after a long pause it would give every missed blank at once
+   if the clock kept running (for example, while the process was stopped),
    and the game's clock would run through them. The limit is the quarter of a second that a stop
    inside the device's calls may give (port_stop_blank). */
 static void port_vblank_missed(struct timespec *next)
@@ -248,10 +248,10 @@ void port_vblank_stop(void)
 	port_vblank_running = 0;
 }
 
-/* the game's own wait for a blank (blank_wait.cpp), once a turn of its main
-   loop: until COUNT, the game's count of the blanks it was told of, has come to
-   UNTIL. The thread sleeps; the console's stood in a loop, which here would keep
-   a processor busy for most of a picture, and a phone warm. While it sleeps, a
+/* the game's own wait for a blank (blank_wait.cpp), in the main loop and
+   while loading: until COUNT, the game's count of the blanks it was told of,
+   has come to UNTIL. The thread sleeps. The console's loop would keep a
+   processor busy for most of a picture, and a phone warm. While it sleeps, a
    drawing thread may use its processor (port_raster_device_sleeps). The time of
    the wait is the picture's pace, as D3DDevice_Swap's wait is */
 void port_blank_wait(long long const volatile *count, long long until)
@@ -288,26 +288,29 @@ void WINAPI port_D3DDevice_SetVerticalBlankCallback(port_d3dvblankcallback callb
    Releasing the device frees all the saved blocks. Switching back and forth
    between two sizes therefore takes no more memory after the first switch.
    The game rebuilds its views after a reset (frame_buffers_create).
-   If all eight slots are full or a header cannot be allocated, the old
-   memory stays allocated without an entry here to free it. */
-#define PORT_KEPT_FRAMES 8
+   Each block takes at least one video page. The fresh buffer already has
+   a spare header, so keeping the old memory needs no further allocation. */
+#define PORT_KEPT_FRAMES ((PORT_VIDEO_PHYSICAL_END - PORT_VIDEO_PHYSICAL_START) / PORT_VIDEO_PAGE)
 static struct port_resource *port_kept_frames[PORT_KEPT_FRAMES];
+static int port_kept_count;
 
-static void port_kept_frame(struct port_resource const *r)
+static void port_kept_frame(struct port_resource *old, struct port_resource *fresh)
 {
-	int i;
-	for (i = 0; i < PORT_KEPT_FRAMES; i++)
-		if (!port_kept_frames[i])
-		{
-			struct port_resource *kept = port_resource_new(PORT_COMMON_TYPE_SURFACE, 0);
-			if (kept)
-			{
-				kept->header.surface = r->header.surface;
-				kept->memory = r->memory;
-				port_kept_frames[i] = kept;
-			}
-			return;
-		}
+	struct D3DSurface surface = old->header.surface;
+	void *memory = old->memory;
+	old->header.surface.Format = fresh->header.surface.Format;
+	old->header.surface.Size = fresh->header.surface.Size;
+	old->header.surface.Data = fresh->header.surface.Data;
+	old->memory = fresh->memory;
+	fresh->header.surface = surface;
+	fresh->memory = memory;
+	if (memory)
+	{
+		port_raster_wait(PORT_STEP_FREE);
+		port_kept_frames[port_kept_count++] = fresh;
+	}
+	else
+		port_resource_free(fresh);
 }
 
 /* Creates a frame buffer: a linear surface with memory of its own. Its one
@@ -322,11 +325,11 @@ static struct port_resource *port_frame_buffer(DWORD format, DWORD width, DWORD 
 	DWORD const pitch = port_linear_layout(format, width, height, &format_word, &size);
 	struct port_resource *r;
 	int i;
-	for (i = 0; i < PORT_KEPT_FRAMES; i++)
-		if (port_kept_frames[i] && port_kept_frames[i]->header.surface.Size == size)
+	for (i = 0; i < port_kept_count; i++)
+		if (port_kept_frames[i]->header.surface.Size == size)
 		{
 			port_resource_free(port_kept_frames[i]);
-			port_kept_frames[i] = NULL;
+			port_kept_frames[i] = port_kept_frames[--port_kept_count];
 			break;
 		}
 	r = port_resource_new(PORT_COMMON_TYPE_SURFACE, (size_t)pitch * height);
@@ -340,12 +343,8 @@ static struct port_resource *port_frame_buffer(DWORD format, DWORD width, DWORD 
 
 static void port_frame_buffers_free(void)
 {
-	int i;
-	for (i = 0; i < PORT_KEPT_FRAMES; i++)
-	{
-		port_resource_free(port_kept_frames[i]);
-		port_kept_frames[i] = NULL;
-	}
+	while (port_kept_count)
+		port_resource_free(port_kept_frames[--port_kept_count]);
 	port_resource_free(port_graphics.back_buffer);
 	port_resource_free(port_graphics.front_buffer);
 	port_resource_free(port_graphics.depth_buffer);
@@ -379,7 +378,7 @@ static int port_frame_buffers_create(D3DPRESENT_PARAMETERS const *parameters)
 	}
 	port_graphics.render_target = &port_graphics.back_buffer->header.surface;
 	port_graphics.depth_target = port_graphics.depth_buffer ? &port_graphics.depth_buffer->header.surface : NULL;
-	/* the whole back buffer, depths 0 to 1 (as render_target_clear_full_screen sets it) */
+	/* depths 0 to 1 over the whole buffer, which can differ from the game's 640 x 480 clear */
 	port_graphics.viewport.X = 0;
 	port_graphics.viewport.Y = 0;
 	port_graphics.viewport.Width = width;
@@ -444,8 +443,7 @@ void WINAPI port_Direct3D_CreateDevice(UINT adapter, port_d3ddevtype type, void 
 		D3D__RenderState[D3DRS_COLORWRITEENABLE] = PORT_WRITE_RGBA;
 	D3D__pDevice = PORT_STORE(port_graphics.device);
 	*device = PORT_STORE((struct D3DDevice *)port_graphics.device);
-	/* the drawing backend, when the switch asks for it, starts with the
-	   first device (and says so once) */
+	/* Try to start Vulkan if selected. It is the default on Android. */
 	port_vulkan_on();
 	port_vblank_start();
 }
@@ -503,13 +501,7 @@ void WINAPI port_D3DDevice_Reset(D3DPRESENT_PARAMETERS *parameters)
 			{
 				/* the same header, the new memory (the old memory stays
 				   allocated: a view may still read it, port_kept_frame) */
-				port_kept_frame(old[i]);
-				old[i]->header.surface.Format = fresh[i]->header.surface.Format;
-				old[i]->header.surface.Size = fresh[i]->header.surface.Size;
-				old[i]->header.surface.Data = fresh[i]->header.surface.Data;
-				old[i]->memory = fresh[i]->memory;
-				fresh[i]->memory = NULL;
-				port_resource_free(fresh[i]);
+				port_kept_frame(old[i], fresh[i]);
 			}
 			fresh[i] = old[i];
 		}
@@ -556,7 +548,7 @@ void WINAPI port_D3DDevice_Release(void)
 
 /* ---- presenting ---- */
 
-/* A picture became ready while the game was waiting for a blank. */
+/* A picture is ready for the game thread, which may be waiting for a blank. */
 void port_pace_wake(void)
 {
 	pthread_mutex_lock(&port_blank_lock);
@@ -568,8 +560,8 @@ void port_pace_wake(void)
    Record the blank from which the next swap measures its interval.
    If the frame is already due, return at once. Count it against the
    current blank if bit 0x80000000 is set, or the next blank otherwise.
-   While this thread sleeps, a drawing thread may use its processor
-   (port_raster_device_sleeps).
+   For a direct swap a drawing thread may use this thread's processor
+   while it sleeps (port_raster_device_sleeps).
 
    render_device_configure requests one or two blanks per frame in
    modes 1 and 2. It adds 0x80000000 when the settings allow a late
@@ -631,11 +623,11 @@ static void port_present_wait(int queued)
    GetBackBuffer(0) and (-1) into g_frame_buffer_surfaces), and texture_stage_bind_render_target reads
    "the back buffer" as g_frame_buffer_textures[(g_render_frame_count - 1) % 2] (its cases 0 and 23) and
    "the last frame" as g_frame_buffer_textures[g_render_frame_count % 2] (case 4), where
-   g_render_frame_count starts at 1 (shader_pass_parameters.cpp) and back_buffer_swap counts it up right
-   after its Swap; surface_select_with_viewport's target 0 is g_frame_buffer_surfaces[0] and its target
-   4 g_frame_buffer_surfaces[1]. The surfaces stay the same headers (the game holds them); their data
-   words and memory change places. The backend keeps an image per memory, so each image goes with its
-   memory. */
+   g_render_frame_count starts at 1 (shader_pass_parameters.cpp) and back_buffer_swap counts it up
+   after it resets the scale and updates any changed filters. surface_select_with_viewport's target
+   0 is g_frame_buffer_surfaces[0] and its target 4 g_frame_buffer_surfaces[1]. The surfaces stay
+   the same headers (the game holds them). Their data words and memory change places. The backend
+   keeps an image per memory, so each image goes with its memory. */
 static void port_flip(void)
 {
 	struct port_resource *back = port_graphics.back_buffer, *front = port_graphics.front_buffer;
@@ -665,9 +657,8 @@ static void port_flip(void)
    Then port_flip exchanges the buffers' memory as the console does.
 
    render_device_show_blank_frame passes flags 0 just after creating the
-   first device. At the end of each frame, back_buffer_swap calls
-   screen_overlay_draw to write the overlay into the back buffer just
-   before it calls D3DDevice_Swap. */
+   first device. Before D3DDevice_Swap, back_buffer_swap calls
+   screen_overlay_draw for any overlay and sets both scales to 1.0. */
 PORT_GFX_CALL(D3DDevice_Swap);
 void WINAPI port_D3DDevice_Swap(DWORD flags)
 {
@@ -700,9 +691,9 @@ void WINAPI port_D3DDevice_Swap(DWORD flags)
 	}
 }
 
-/* Publish the swap before waiting. Only the game's thread advances the
-   pace, once per picture, from the same blank as a direct swap. A late
-   present therefore costs only the part still left after the next tick. */
+/* Ask the second thread to run the swap before waiting. In late mode
+   port_second_go leaves it queued. Only the game's thread advances the
+   pace, once per picture, from the same blank as a direct swap. */
 void port_swap_pace(void)
 {
 #ifdef PORT_ANDROID_APP
@@ -735,12 +726,9 @@ void port_swap_finish(int queued)
 	   thread here) */
 	port_app_frame();
 #endif
-	/* whether the frame that begins here is drawn
-	   (graphics_frames.c) */
 	port_frames_next();
 }
 
-/* D3DDevice_PersistDisplay counts the request only. */
 PORT_GFX_CALL(D3DDevice_PersistDisplay);
 void WINAPI port_D3DDevice_PersistDisplay(void)
 {
@@ -823,7 +811,8 @@ static void port_give_surface(struct port_resource *r, PORT_ADDRESS(struct D3DSu
    back_buffer_swap).
    frame_buffers_create asks for 0 and -1 into g_frame_buffer_surfaces[0] and [1],
    tests both for null, reads their data words and copies the back buffer's six
-   words. back_buffer_swap reads the back buffer's description and locks it. */
+   words. For a bitmap copy from the back buffer, back_buffer_swap reads its
+   description and locks it if the size matches four bytes per pixel. */
 PORT_GFX_CALL(D3DDevice_GetBackBuffer);
 void WINAPI port_D3DDevice_GetBackBuffer(int index, DWORD type, PORT_ADDRESS(struct D3DSurface *) *out)
 {
@@ -834,9 +823,9 @@ void WINAPI port_D3DDevice_GetBackBuffer(int index, DWORD type, PORT_ADDRESS(str
 
 /* D3DDevice_GetBackBuffer2 returns the back surface for index 0, the front
    surface for -1 or NULL if the requested surface is unavailable.
-   The caller must release the reference it receives. screen_overlay_draw
-   asks for 0, reads its description, finds its pixels, writes the overlay
-   and releases it. */
+   The caller must release the reference it receives. For an overlay
+   within bounds, screen_overlay_draw asks for 0, checks the surface
+   size before looking up the pixels and releases the surface. */
 PORT_GFX_CALL(D3DDevice_GetBackBuffer2);
 struct D3DSurface *WINAPI port_D3DDevice_GetBackBuffer2(int index)
 {
@@ -845,10 +834,10 @@ struct D3DSurface *WINAPI port_D3DDevice_GetBackBuffer2(int index)
 	return PORT_LOAD(struct D3DSurface *, surface);
 }
 
-/* D3DDevice_GetDepthStencilSurface stores the depth buffer's surface in *out, or NULL where
-   there is none, and adds a reference. frame_buffers_create asks for it into
-   g_frame_buffer_depth_surface (tested for null, its data word copied into three views), and
-   back_buffer_swap asks for it too. Both release it. */
+/* D3DDevice_GetDepthStencilSurface stores the depth buffer's surface in *out
+   and adds a reference, or stores NULL where there is none. frame_buffers_create
+   gets it in g_frame_buffer_depth_surface for three views. frame_buffers_release
+   releases it. back_buffer_swap can also get and release it. */
 PORT_GFX_CALL(D3DDevice_GetDepthStencilSurface);
 void WINAPI port_D3DDevice_GetDepthStencilSurface(PORT_ADDRESS(struct D3DSurface *) *out)
 {
@@ -899,7 +888,8 @@ void WINAPI port_D3DDevice_SetViewport(D3DVIEWPORT8 const *viewport)
 }
 
 /* D3DDevice_Clear clears the selected color, depth and stencil components
-   inside the viewport. It ignores the rectangle list and returns nothing.
+   inside the viewport unless the frame policy skips it. It ignores the
+   rectangle list and returns nothing.
    All seven calls in five game files pass count 0 and no rectangles.
 
    The four bits in 0xf0 select which components of the color word fill
@@ -928,7 +918,6 @@ void WINAPI port_D3DDevice_Clear(DWORD count, void const *rectangles, DWORD flag
 #endif
 		port_vulkan_level();
 	}
-	/* the clear's time (graphics_time.c) */
 	port_time_enter(PORT_TIME_CLEAR);
 	/* (a clear can be the first thing that waits for the driver's shaders) */
 	port_stop_begin();

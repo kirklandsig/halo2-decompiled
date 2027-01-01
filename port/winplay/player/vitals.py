@@ -1,5 +1,5 @@
 """port/winplay/player/vitals.py: the player's unit and the units near it, as the game holds them: bodies, shields, teams and
-places, who struck the unit, where it has been, and what killed it.
+places, who struck the unit, where it has been, and what was read near a death.
 
 Start with read_vitals(). The report gives counts, distances and places without names."""
 
@@ -27,12 +27,12 @@ TEAM_NUMBER = struct.Struct("<h")
 UNIT_STRIKES, STRIKE_COUNT = 0x2f0, 4
 STRIKE_RECORD = struct.Struct("<ifii")   # game time, total damage, object handle, player
 STRIKE_DAMAGE_LIMIT = 1e6       # reject damage readings at or above this value
-STRIKE_AFTER = 6.0              # seconds to keep checking the unit's last handle after its loss
+STRIKE_AFTER = 6.0              # seconds to keep checking the unit's last handle from the last good read
 DEATH_CUTOFF_ALLOWANCE = 0.05   # seconds allowed past the cutoff for rounded reading times
 DEATH_BODY_TOLERANCE = 0.01     # how far above the lowest body reading still counts
 DEATH_STRIKE_AGE = 15.0         # maximum age of the reading of the attacker list in seconds
-TRACK_STEP, TRACK_KEPT = 0.5, 240   # the places of the unit's track: this far apart, so many
-TRACK_DROP = 0.6                # a fall this high between two of them: nothing before it can be walked back to
+TRACK_STEP, TRACK_KEPT = 0.5, 240   # the places of the unit's track: this far apart or more (flat), so many
+TRACK_DROP = 0.6                # a larger fall since the last track point clears the track
 VEHICLE_NEAR, VEHICLES_KEPT = 40.0, 200    # maximum distance and number of vehicles in the report
 STRIKE_KINDS = {OBJECT_VEHICLE: "a vehicle", OBJECT_BIPED: "a biped"}
 
@@ -115,21 +115,21 @@ class Vitals:
     def fresh(self):
         self.vital, self.vital_at = None, None  # the newest successful read of the unit, and when the last attempt began
         self.vital_rows, self.vital_recent = [], []     # those the report keeps; the last few
-        self.others = []                        # the units near at that read
+        self.others = []                        # the other units read, nearest first
         self.hits, self.deaths = [], []
         self.unit_was = None                    # its handle, and when it was read
         self.strike = None                      # who struck it last
-        self.vehicles = {}                      # each vehicle that was near, as first read
+        self.vehicles = {}                      # first sighting per vehicle index, up to VEHICLES_KEPT
         Vitals.begin_again(self)
 
     def begin_again(self):
         """What is kept only until the level is set back."""
         self.hit_at = None                      # when a shield or body loss last reached the hit timer's threshold
-        self.track = []                         # its places, TRACK_STEP apart: {"at", "full", "second"}
+        self.track = []                         # its places, at least TRACK_STEP apart (flat): {"at", "full", "second"}
 
     def read_vitals(self, second):
         """Update the player's health, nearby units, attackers, hit records and retreat path when a reading is due.
-        If the current unit cannot be found, keep checking its previous handle for attackers for STRIKE_AFTER seconds."""
+        Check a missing unit's old handle for attackers up to STRIKE_AFTER seconds from the last good read."""
         w = self.program()
         if w is None or self.vital_at is not None and second - self.vital_at < self.vitals_every():
             return
@@ -177,7 +177,7 @@ class Vitals:
 
     def read_others(self, w, mine, center, team):
         """Other units with something left of their bodies, and those still to be finished off, the nearest first.
-        With no table of the teams at peace read, a unit of another team is taken for an enemy."""
+        With no table of the teams at peace read, a unit of another known team is taken for an enemy."""
         peace = peace_mask(self.watch_value, team)
         others = []
         for index, kind, obj in w.objects():
@@ -200,7 +200,7 @@ class Vitals:
 
     def note_read(self, before, current, second):
         """Compare CURRENT with BEFORE to decide whether to record a reading or a hit.
-        Keep the first reading and changes in nearby enemy counts, body or shield that meet the reporting thresholds.
+        Keep the first reading and qualifying changes in nearby enemy counts, body or shield, up to ROWS_KEPT.
         A smaller shield loss can restart the hit timer without adding a hit to the report."""
         body_lost = before["body"] - current["body"] if before is not None else 0.0
         shield_lost = before["shield"] - current["shield"] if before is not None else 0.0
@@ -228,7 +228,7 @@ class Vitals:
     def note_track(self, center, full, no_shield, second):
         """Add the unit's place to its own track, which a retreat goes back by.
         The track begins anew after a fall of more than TRACK_DROP or a gap of more than LEVEL_TRACK_GAP.
-        FULL says that the shield is full, NO_SHIELD that the unit has none."""
+        FULL says that the shield has reached LEVEL_SHIELD_FULL, NO_SHIELD that the unit has none."""
         last = self.track[-1] if self.track else None
         if last and (center[2] < last["at"][2] - TRACK_DROP or flat(last["at"], center) > LEVEL_TRACK_GAP):
             self.track, last = [], None
@@ -238,9 +238,8 @@ class Vitals:
             last["full"] = True
 
     def note_vehicles(self, w, second):
-        """Record each vehicle near the unit once for the report, as it was first read there.
-        The record says where it stood, whether its flag blocks player entry and how many bipeds sat in it. It shows which
-        part of a level has a vehicle that could be driven."""
+        """Record up to VEHICLES_KEPT nearby vehicles by index, as first read there.
+        Note the place, the flag that blocks player entry and the number of biped children found."""
         for o in self.others:
             if o["kind"] != OBJECT_VEHICLE or o["distance"] > VEHICLE_NEAR or o["index"] in self.vehicles or \
                     len(self.vehicles) >= VEHICLES_KEPT:
@@ -250,7 +249,7 @@ class Vitals:
             if raw is None:
                 continue
             child, parent = (h & 0xffff for h in struct.unpack_from("<II", raw, FIRST_CHILD))
-            # Count every biped by index. Boarding checks the seat of each full handle for a driver.
+            # Count biped children by index. Boarding checks the seat of each full handle for a driver.
             sits = 0
             for _ in range(CHILD_LIMIT):
                 if child == 0xffff:
@@ -301,12 +300,11 @@ class Vitals:
                            "by": attackers}
 
     def note_death(self, second, gt):
-        """Record a death for the report, with the latest read near the unit's lowest body.
+        """Record a death if a recent read qualifies. Use the latest such read near the lowest body.
         GT is the game time the level was set back to. The cutoff is fresh_before, the time of the previous poll
         that saw a new script reading, plus DEATH_CUTOFF_ALLOWANCE for rounding.
         Without fresh_before, all recent reads count.
-        A read made after the level was loaded again is of the checkpoint, though the game time is
-        still the old one until the scripts are read."""
+        A read after a reload can show the checkpoint while the latest script reading still has the old game time."""
         cut = self.fresh_before
         before = [r for r in self.vital_recent if cut is None or r["second"] <= cut + DEATH_CUTOFF_ALLOWANCE]
         if not before:

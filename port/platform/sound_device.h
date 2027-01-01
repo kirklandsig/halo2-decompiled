@@ -186,8 +186,8 @@ typedef struct port_dslfodesc
 	LONG lAmplitudeModulation;
 } DSLFODESC;
 
-/* A stream's envelope: how its level rises at the start, and how it falls
-   to zero after a flush with DSSTREAMFLUSHEX_ENVELOPE. The port counts attack
+/* A stream's envelope: how its level rises at the start and falls during
+   a flush with DSSTREAMFLUSHEX_ENVELOPE. The port counts attack
    in steps of 512 output frames and release in steps of 480. A sustain of 255 is the full level.
    0x28 bytes, cleared whole by sound_stream_set_envelope, which writes
    what the envelope controls +0 (DSEG_AMPLITUDE), its mode +4
@@ -211,8 +211,8 @@ typedef struct port_dsenvelopedesc
 
 /* ---- 3d and reverb parameters ---- */
 
-#define DS3D_IMMEDIATE 0                        /* sound_driver_initialize: SetDistanceFactor's last push */
-#define DS3D_DEFERRED 1                         /* sound_driver_initialize: SetDopplerFactor's last push */
+#define DS3D_IMMEDIATE 0                        /* sound_driver_initialize: SetDistanceFactor's last arg */
+#define DS3D_DEFERRED 1                         /* sound_driver_initialize: SetDopplerFactor's last arg */
 
 /* an obstruction or occlusion level: 8 bytes */
 typedef struct port_dsi3dl2obstruction
@@ -265,7 +265,7 @@ typedef struct port_dsfx_high_level_effect_description
 typedef const DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION *LPCDSFX_HIGH_LEVEL_EFFECT_DESCRIPTION;
 
 #define DSFX_EFFECT_TYPE_I3DL2REVERB 0xc        /* sound_driver_set_reverb: mov [esp + 8], 0xc */
-#define DSFX_IMMEDIATE 0                        /* sound_effects_restore_defaults: SetEffectData's last push */
+#define DSFX_IMMEDIATE 0                        /* sound_effects_restore_defaults: SetEffectData's last arg */
 
 /* ---- the effects image ---- */
 

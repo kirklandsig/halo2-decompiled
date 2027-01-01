@@ -115,7 +115,6 @@ static void random_program(void)
 
 static void random_draw(void)
 {
-	/* Zero, one, then each of source color, source alpha and target color followed by its complement. */
 	static DWORD const factors[8] = { PORT_BLEND_ZERO, D3DBLEND_ONE, PORT_BLEND_SRC_COLOR, PORT_BLEND_INV_SRC_COLOR,
 		D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, PORT_BLEND_DEST_COLOR, PORT_BLEND_INV_DEST_COLOR };
 	/* Sample addition three times as often as either subtraction. */

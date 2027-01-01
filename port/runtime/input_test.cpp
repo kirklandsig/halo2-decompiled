@@ -289,11 +289,11 @@ static void PORT_HOST_CALL backend_send_at_exit(void)
 
 extern "C" int __cdecl atexit(void (__cdecl *function)(void));
 
-/* Checks that the motors stop at exit and stay stopped when the game
-   requests new speeds. Then it prints the test's final line.
-   The test registers this function before XInitDevices so it runs after
-   the runtime stops the motors. The port likewise registers its shutdown
-   function before the game's main function runs. */
+/* Checks that port 3's requested motor speeds go to zero at exit and
+   stay there when the game requests new speeds. Then it prints the test's
+   final line. The test registers this function before XInitDevices so it
+   runs after the runtime asks the motors to stop. The port registers its
+   shutdown function in port_link_main before calling program_run. */
 static void __cdecl check_at_exit(void)
 {
 	XINPUT_FEEDBACK feedback;
@@ -417,7 +417,6 @@ static void check_two_taps(HANDLE pad)
 	reads(pad, found, 1);
 }
 
-/* presses the game has not read yet */
 static void check_unread_presses(HANDLE pad)
 {
 	char found[16];
@@ -865,7 +864,6 @@ static HANDLE plug_in_and_open(int port)
 	return XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL);
 }
 
-/* a backend that reads when asked */
 static void test_backend_that_reads()
 {
 	port_gamepad_stop_rumble();

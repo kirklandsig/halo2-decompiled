@@ -16,8 +16,8 @@ from winplay.driver_rules.arms import Arms
 from winplay.paths import PLAY, load_script
 
 HERE = (0.0, 0.0, 0.0)
-# The numbers of the weapons' definitions: one fed by a magazine, one by a charge, one that fires once a pull, one whose
-# definition cannot be read, and a blade
+# The numbers of the weapons' definitions: one fed by a magazine, one by a charge, one the driver treats
+# as firing once a pull, one whose definition cannot be read, and a blade
 MAGAZINE, CHARGE, ONCE, UNREAD, BLADE = 7, 8, 10, 12, 33
 
 load_script("arms_worlds_driver", os.path.join(PLAY, "drive.py"))
@@ -129,7 +129,7 @@ class Field:
         self.reads = {watches.POOL: self.POOL, watches.DEFINITIONS: self.TABLE}
         self.define(MAGAZINE, 30)
         self.define(CHARGE)
-        self.define(ONCE, 18, 4, barrel=1, recovers=0.35)       # (4: a behavior of objects.ONE_SHOT, one shot a pull)
+        self.define(ONCE, 18, 4, barrel=1, recovers=0.35)       # (4: zoom select, in objects.ONE_SHOT)
         self.define(BLADE, triggers=0)
 
     def define(self, kind, magazine_capacity=0, trigger_behavior=0, triggers=1, barrel=0, recovers=0.05):

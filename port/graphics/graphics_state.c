@@ -92,8 +92,8 @@ static void port_render_state_set(DWORD state, DWORD value)
 		port_graphics.pixel_shader_program.PSConstant1[state - PORT_STATE_SECOND_CONSTANT] = value;
 }
 
-/* D3DDevice_SetRenderState(state, value): 15 game files; render_device_initialize
-   sets the start-up states (z enable 2, z write 1, z function 0x203, ...),
+/* D3DDevice_SetRenderState(state, value) is called directly in 15 game files.
+   render_device_initialize sets the start-up states (z enable 2, z write 1, z function 0x203, ...),
    and the game reads some back through D3DDevice_GetRenderState.
    Stored in the table. */
 PORT_GFX_CALL(D3DDevice_SetRenderState);
@@ -139,7 +139,7 @@ void WINAPI port_D3DDevice_SetRenderState_ZEnable(DWORD value)
 	port_render_state_set(D3DRS_ZENABLE, value);
 }
 
-/* D3DDevice_SetTextureStageState(stage, state, value) and its get: eight
+/* D3DDevice_SetTextureStageState(stage, state, value) and its get: four
    game files set a stage's address, filter and coordinate states (stages
    0 to 3: render_device_initialize sets each stage's coordinate index to its
    number); shader_apply_animated_sampler_states and shader_apply_input_sampler_states read one back. Stored in the table. */
@@ -204,7 +204,7 @@ void WINAPI port_D3DDevice_SetPixelShaderProgram(D3DPIXELSHADERDEF const *progra
 }
 
 /* the vertex shader constants: address -96 to 95, four floats each
-   (render_projection_set_constants writes 4 at -96) */
+   (render_projection_set_constants can write 4 at -96 when the depth scale changes) */
 static void port_vertex_constants_set(int address, void const *data, DWORD count)
 {
 	DWORD i;
@@ -253,9 +253,10 @@ void WINAPI port_D3DDevice_LoadVertexShaderProgram(DWORD const *program, DWORD a
 /* D3DDevice_SelectVertexShaderDirect selects the vertex program at ADDRESS
    and sets its attribute table. D3DDevice_SetVertexShaderInputDirect
    also sets the table and can supply vertex streams.
-   Both calls keep the caller's table pointer. NULL leaves the previous
+   Both calls keep the table pointer they receive. NULL leaves the previous
    table in place. Keep the table valid while inline arrays and stream
-   draws read it (graphics_push.c and graphics_streams.c).
+   draws read it (graphics_push.c and graphics_streams.c). For queued
+   draws graphics_calls.c copies changes before each draw.
    vertex_shader_apply supplies its own table and the address of its
    last load (program_start, set to 0 by vertex_shader_load). */
 PORT_GFX_CALL(D3DDevice_SelectVertexShaderDirect);
@@ -289,8 +290,9 @@ void WINAPI port_D3DDevice_SetVertexShaderInputDirect(D3DVERTEXATTRIBUTEFORMAT *
 	}
 }
 
-/* D3DDevice_SetStipple keeps the pointer to the stipple pattern.
-   The caller must keep the pattern valid while the device uses it.
+/* D3DDevice_SetStipple keeps the pattern pointer it receives.
+   Keep the pattern valid while the device uses it. For queued draws
+   graphics_calls.c copies changes before each draw.
    The game supplies patterns from stipple_pattern_for_opacity
    or g_shader_input_state.stipple_patterns. */
 PORT_GFX_CALL(D3DDevice_SetStipple);
@@ -301,7 +303,7 @@ void WINAPI port_D3DDevice_SetStipple(DWORD *pattern)
 }
 
 /* D3DDevice_SetScissors(count, exclusive, rectangles): every game caller
-   clears them (0, FALSE, null). Report requests for nonempty scissors. */
+   clears them (0, FALSE, null). Count nonempty requests if HALO2_PORT_PASSED_OVER is on. */
 PORT_GFX_CALL(D3DDevice_SetScissors);
 void WINAPI port_D3DDevice_SetScissors(DWORD count, BOOL exclusive, void const *rectangles)
 {
@@ -330,9 +332,9 @@ void WINAPI port_D3DDevice_SetDepthClipPlanes(float near_plane, float far_plane,
 
 /* D3DDevice_SetTexture and D3DDevice_SetPalette bind a texture or palette
    to stage 0 through 3. The device keeps the pointer without taking a
-   reference. The game keeps its own reference and reads neither binding back.
-   If the game releases a resource while it is bound, the resource stays
-   alive. When a binding changes, port_resource_unset in graphics_resources.c
+   reference. The game reads neither binding back.
+   If the game releases a device-created resource while it is bound, it
+   stays alive. When a binding changes, port_resource_unset in graphics_resources.c
    can free the old resource if no reference or binding remains and it is
    not a frame buffer.
    texture_stages_apply and texture_stages_apply_all set the textures.

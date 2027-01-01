@@ -56,21 +56,21 @@ PARTS = (Vitals, Movers, Steering, Doors, Arms, Pickups, Sight, Aim, Fight, Deck
          Walking, Stands, Hunts, Switches, Riding, Blades, Searching, Plans, Saves, Progress, Choosing)
 
 VIEW_NEAR = 1.0                 # the camera this near the player's unit (flat): the player's own view
-LOOK_VIEW_BACK, LOOK_VIEW_NEAR = 3.0, 0.6   # or this near a place the unit had within so many seconds, for a picture may be old
+LOOK_VIEW_BACK, LOOK_VIEW_NEAR = 3.0, 0.6   # seconds back and distance for an older picture with a look reading
 WAIT_GONE = 3                   # new reads of the scripts in a row without the volume's test: the wait has passed
-BACK_SETTLE = 30.0              # so long after a set back a unit found out of the box was moved by it, not carried
-FRAME_WAIT = 10.0               # seconds waited for a settled read of the player's start before the first push
+BACK_SETTLE = 30.0              # seconds after a set back when leaving the box is attributed to it
+FRAME_WAIT = 10.0               # seconds to wait for a settled start before choosing a wait
 # A clock drop to PLAY_FROM or below can mark the start of a level or the end of its opening scene.
 # The scripts can show a new level later than the volume count does. Before any wait passes or the
 # estimated walking rate reaches WALKED per read, such a drop resets the player without recording a death
 # if the clock falls more than REVERT_BACK ticks below its highest reading.
-# The stick cannot move the unit during a scene.
+# A camera mode that blocks input keeps the stick from moving the unit.
 PLAY_FROM, WALKED = 150, 0.05
-# After a set back the unit stands longer after each one in a row to the same checkpoint, with extra time for its shield.
+# Repeated set backs to the same checkpoint lengthen the base rest up to BACK_REST_MOST. A low shield can add time.
 # A hit ends the stand.
 BACK_REST, BACK_REST_MOST = 6.0, 45.0
-LEVEL_SETTLE = 0.3              # later levels wait fewer seconds than pushes.SETTLE, still at least two frames
-QUICK_SETTLE = 0.1              # after a quick push, as in a fight or a dash, before the look's shorter wait applies
+LEVEL_SETTLE = 0.3              # base settling time for ordinary pushes before any look adjustment
+QUICK_SETTLE = 0.1              # minimum seconds for a quick push before any look adjustment
 LOOK_WALK_SETTLE = 0.12         # maximum settling time for a walk or turn with the player's own look record
 
 # One script reading. The waits are (script, volume) pairs, or None before the first reading.
@@ -219,7 +219,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         self.go_step(view, pad, now, second, samples, r, seen, scripts.waits)
 
     def take_learned(self, view):
-        """What the volume answer has learned of the sticks is taken over, once."""
+        """Take the volume answer's turn settings and walking rate once."""
         if self.taken or view.volume is None:
             return
         v, self.taken = view.volume, True
@@ -281,7 +281,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             self.state != "inside" and (self.arm_step(view, pad, now, second, r) or self.fetch_step(view, pad, now, second, r))
 
     def resting(self, second):
-        """Whether the unit still stands after a set back. A hit ends it: then the checkpoint is in somebody's fire."""
+        """Whether the unit still stands after a set back. A hit since the rest began ends it."""
         rest, vital = self.back_rest, self.vital
         full = vital is None or vital["max shield"] <= 0.0 or \
             vital["second"] >= rest["from"] and vital["shield"] >= LEVEL_SHIELD_FULL
@@ -493,7 +493,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         """What a push did: to the walk's learned size, and to the way or the search it was a step of."""
         pace, before, after = self.walk_rate, p["before"].get("unit center"), r.get("unit center")
         if self.by_look and p["kind"] == "walk" and before and after:
-            # (by the unit's own place: the camera's is a picture old)
+            # (use the unit's place because the camera can lag)
             VolumeAnswer.judge(self, view, dict(p, before=dict(p["before"], point=before)), dict(r, point=after), second)
         else:
             VolumeAnswer.judge(self, view, p, r, second)
@@ -577,7 +577,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         return False
 
     def new_level(self, second, gt, was):
-        """What the parts kept of the level before is forgotten; WAS: its count of trigger volumes."""
+        """Reset level records such as passed volumes and checkpoint retries. WAS is the previous volume count."""
         self.levels.append({"run second": round(second, 1), "game time": [self.time_high, gt],
                             "volumes": [was, self.level_count]})
         self.resumed, self.play_began, self.went, self.endless = False, False, {}, {}

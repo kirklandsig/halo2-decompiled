@@ -182,8 +182,8 @@ static void part_loads_rate(void)
 	check("loads", "then the rate of the new frames alone",
 		strstr(library.title, ", 59.") || strstr(library.title, ", 60."));
 
-	/* A sixtieth of a second lies between two frames, so the first rate after
-	   a load has 60 of them. The frame that ended the load is not one. */
+	/* Each frame adds a sixtieth of a second on top of the clock reads.
+	   Expect 60 frames. The frame that ended the load is not one. */
 	answers(5);
 	port_window_read_status(&status);
 	updates = status.title_updates;

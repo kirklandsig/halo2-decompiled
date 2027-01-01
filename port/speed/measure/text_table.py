@@ -10,7 +10,7 @@ def row(cells):
 
 
 def table(head, rows):
-    """The lines of a table: HEAD's names, then ROWS, each the texts of its cells."""
+    """The lines of a table with HEAD's names, a rule, then ROWS, each the texts of its cells."""
     return [row(head), rule(len(head))] + [row(cells) for cells in rows]
 
 

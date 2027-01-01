@@ -152,7 +152,7 @@ def check_windows(folder, program):
 
 
 def check_windows_library(folder, program):
-    """A crash in a library that was handed something bad: the function that called it comes first."""
+    """A crash in a library: the function that called it comes first."""
     library, stack = "0x7a57a327", [place("made_middle", 5), place("made_calls_library", 5), place("made_library_user", 5)]
     got = ask(folder, program, crash_line(library, stack) + words_line(library, "msvcrt.dll"))
     check("Windows: a crash in a library", got.status == 0 and

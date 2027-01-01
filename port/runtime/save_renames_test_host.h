@@ -35,9 +35,15 @@ static int interrupted, torn;
 static int disk_error, through, missing_name, trials, warning, busy;
 static int fail_mark, fail_search, fail_root, stay, disconnected;
 /* A folder whose files another program holds: nothing in it can be renamed
-   or removed, and with shut set its campaign cannot be opened either. */
+   or removed, and its campaign cannot be opened either. */
 static const char *held;
-static int shut;
+/* A folder whose main file another program has for itself from one host call
+   up to another, and again from a third one on: it cannot be opened, renamed
+   or removed then. */
+static const char *scanned;
+static int scan_from, scan_until, scan_again, scan_calls;
+static int flush_fault; /* Instead of the hold, each flush of that file fails with this error. */
+static int fail_look; /* The next look at the marker of an old save gets no answer. */
 static int lost(void);
 static int swapped; /* A disk that goes comes back as another one. */
 static int come_back(void);
@@ -74,11 +80,22 @@ static int fail(int error)
 	return -1;
 }
 
-/* Is this path in the held folder? */
+static int is_in(const char *folder, const char *path)
+{
+	size_t n = folder ? strlen(folder) : 0;
+	return n && !strncmp(folder, path, n) && path[n] == '/';
+}
+
+static int is_scanned(const char *path)
+{
+	return is_in(scanned, path) && strstr(path, "/profile") &&
+		((calls >= scan_from && calls < scan_until) || calls >= scan_again);
+}
+
+/* Does another program keep this file from being renamed or removed? */
 static int is_held(const char *path)
 {
-	size_t n = held ? strlen(held) : 0;
-	return n && !strncmp(held, path, n) && path[n] == '/';
+	return is_in(held, path) || (is_scanned(path) && !flush_fault);
 }
 
 /* A raw look at the disk, also for the checks while the game cannot see it. */
@@ -116,7 +133,7 @@ static int disk_open(const char *path, int flags, ...)
 	struct entry *file = find(path);
 	if (missing(file && file->folder))
 		return -1;
-	if (file && shut && is_held(path) && strstr(path, PORT_SAVE_CAMPAIGN_FILE))
+	if (file && ((is_in(held, path) && strstr(path, PORT_SAVE_CAMPAIGN_FILE)) || (is_scanned(path) && !flush_fault)))
 		return fail(EACCES);
 	if (!file)
 	{
@@ -149,6 +166,12 @@ static int check_fd(int fd)
 	assert(opened[fd].file);
 	missing(0);
 	return opened[fd].dead ? fail(disk_error ? disk_error : EIO) : 0;
+}
+
+static int disk_flush(int fd)
+{
+	const int result = check_fd(fd);
+	return !result && flush_fault && is_scanned(opened[fd].file->path) ? fail(flush_fault) : result;
 }
 
 static int disk_close(int fd)
@@ -230,6 +253,11 @@ static int disk_stat(const char *path, struct stat *status)
 		fail_root--;
 		disconnected = stay;
 		return fail(disk_error);
+	}
+	if (fail_look && strstr(path, "savename.old-"))
+	{
+		fail_look = 0;
+		return fail(EIO);
 	}
 	return missing(file && file->folder) ? -1 : describe(file, status);
 }
@@ -363,7 +391,7 @@ static int test_clock(clockid_t clock, struct timespec *now)
 #define pread disk_pread
 #define write disk_write
 #define lseek disk_seek
-#define fsync check_fd
+#define fsync disk_flush
 #define fchmod(fd, mode) check_fd(fd)
 #define ftruncate disk_length
 #define fallocate(fd, mode, start, size) check_fd(fd)

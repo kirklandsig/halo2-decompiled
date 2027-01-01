@@ -1,16 +1,16 @@
 /* port/speed/host/level_bound_test.c: the bound that lets a triangle's stage
    take level 0 on a whole band (graphics_plan_levels.c's port_pixel_plan_near)
-   against the level worked out at each pixel, a host C test of
+   against the level worked out at sampled pixels, a host C test of
    port/speed/test.py's. It includes that file and graphics_wide.c in whole, to
    call their private functions.
 
    Each case is a random stage (texels or fractions of a size, with and without
    a bias and levels), a random plane of 1/w, two coordinates' planes (some far
-   from 0, where their steps cancel) and a box of pixels. The coordinates are
-   scaled to the largest the bound still answers for, skipping cases where it
-   never answers. At that scale, port_pixel_lods_at must give level 0 for
-   every sampled pixel. The eight-pixel calculation must also succeed and
-   give level 0 where the machine supports it. The test counts a case as
+   from 0, where their steps cancel) and a box of pixels. The test estimates
+   the largest scale the bound accepts, skipping cases where it finds none.
+   At that scale, port_pixel_lods_at must give level 0 at each sample.
+   In eight-pixel mode, every eighth sample starts a group that must
+   also succeed and give level 0 in all lanes. The test counts a case as
    close if increasing the scale by a tenth gives a nonzero level or the
    eight-pixel calculation fails.
 
@@ -20,10 +20,10 @@
    not the starting values. The level is the plain way's (port_lodc_lookup_rho)
    from port_pixel_lods_at's coordinates. The bound takes the part that changes
    most for the face's own axis, whose change counts for both coordinates on
-   the face. That makes it less tight, so here a case is close if a scale two
-   thirds larger gives another level or the eight-pixel calculation fails.
-   Half the cases give one
-   part a large starting value, as a direction on a mesh has.
+   the face. That makes it less tight, so here a case is close if a scale
+   67 percent larger gives another level or the eight-pixel calculation fails.
+   Each case has an even chance of giving one part a large starting value,
+   as a direction on a mesh has.
 
    Prints "level_bound: <cases> cases, <edges> at an edge, <close> close,
    <pixels> pixels, <wrong> wrong". */

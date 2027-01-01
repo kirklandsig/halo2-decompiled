@@ -49,7 +49,8 @@ int port_row_code_mode(void)
 }
 
 /* Selects the mode for subsequent blocks and returns the previous mode.
-   Mode 0 runs the loops, 1 runs the code, 2 runs both and compares them.
+   Mode 0 runs the loops. When code is available, mode 1 runs it and
+   mode 2 runs both and compares them.
    After -1 the next port_row_code_mode reads HALO2_PORT_VERTEX_CODE again.
    The next block looks up the selected program again. */
 int port_program_code_choose(int mode)
@@ -127,7 +128,7 @@ static unsigned short port_row_kept_at[PORT_ROW_CODE_SLOTS];   /* one more than 
 static unsigned port_row_kept_count;
 /* the selected program's, a part each; NULL: not looked up yet, or no code can be kept */
 static struct port_row_kept *port_row_selected[PORT_PROGRAM_PARTS];
-static DWORD port_row_selected_hash;        /* its words' hash; 0: not worked out yet */
+static DWORD port_row_selected_hash;        /* its words' hash, computed again if zero */
 static unsigned char *port_row_code_memory, *port_row_code_next;
 static int port_row_code_failed;            /* A page allocation or permission change failed. Use the loops thereafter. */
 
@@ -337,7 +338,7 @@ static int port_invalid_flag_take(void)
 #endif
 }
 
-/* Runs the compiled code for one block. Returns 1 to keep its results or 0 to rerun the block in the loops.
+/* Runs the compiled code for one block. Returns 1 to keep its results or 0 to use the loops' results.
 
    port_row_mul gives zero when either operand is zero, even if the other is infinite or NaN. A machine
    multiply can give NaN instead. Clearing the invalid-operation flag before the block and testing it
@@ -345,7 +346,7 @@ static int port_invalid_flag_take(void)
 
    Zero times infinity sets the flag directly. The generated code checks for NaNs that can affect a result
    using port_rc_look on x86 and the running maxima in vertex_code_arm64.h on ARM64. Any other cause
-   of the flag also sends the block back through the loops. */
+   of the flag also selects the loops' results. */
 int port_row_code_run(port_row rows[PORT_ROWS], int groups)
 {
 	port_row_code_counted[PORT_CODE_RUN]++;

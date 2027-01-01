@@ -1,5 +1,5 @@
 """Report disagreements between object files in type-clashes.tsv.
-Microsoft symbol names encode global types, function return types and calling conventions.
+Decorated Microsoft C++ names encode global types, function return types and calling conventions.
 The check runs only for links that use those names."""
 
 import collections
@@ -99,7 +99,7 @@ def function_site(index, name, source, role):
 
 
 def list_type_clashes(link):
-    """type-clashes.tsv, one row a type and place. Without Microsoft names, delete the old list."""
+    """type-clashes.tsv, one row per type, role and site in a clash. Without Microsoft names, delete the old list."""
     path = link.out / "type-clashes.tsv"
     if not link.microsoft:
         path.unlink(missing_ok=True)

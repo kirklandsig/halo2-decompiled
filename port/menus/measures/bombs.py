@@ -132,9 +132,9 @@ def charge_bomb(probe, walker, me, side, most):
 
 
 def drop_charged_bomb(probe, walker, me, thing, side, charge):
-    """Make the player drop its bomb and walk out of its reach. Return four verdicts: whether the bomb falls, whether its
-    charge stays or goes as setting 0x61 says, the seconds until it goes home, and whether the player gets away.
-    CHARGE is what the bomb had before the drop, in ticks."""
+    """Make the player drop its bomb and walk out of its reach. Return verdicts on the drop, whether the charge stays
+    or goes as setting 0x61 says, the seconds until it goes home, and whether the player gets away.
+    If the game or player is missing, return one failure. CHARGE is the charge before the drop in ticks."""
     got = read_game(probe.mem, probe.at)
     if not got or me not in got["players"]:
         return [("the bomb", "it falls", "no game" if not got else "no player", False)]

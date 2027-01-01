@@ -35,7 +35,7 @@ def process_fields(pid):
 
 
 def descendants(pid):
-    """Every process below PID."""
+    """Descendants of PID found in /proc entries."""
     children = {}
     for entry in filter(str.isdigit, os.listdir("/proc")):
         fields = process_fields(entry)

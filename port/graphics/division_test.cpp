@@ -47,11 +47,10 @@ enum kind
 	   times
 	   before the rectangle, a cube map, and a cube map by reflection */
 	LEVEL, FAR_LEVEL, CUBE_LEVEL, MIRROR_LEVEL,
-	/* combiner programs of any kind: whether a card, or its compiler, joined or turned round their sums and products */
+	/* random three-stage combiners to see whether a card or its compiler joined or turned round sums and products */
 	COMBINED,
 	KINDS
 };
-/* the two that read the levels of a flat texture */
 static bool reads_flat_levels(DWORD kind) { return kind == LEVEL || kind == FAR_LEVEL; }
 
 static char const *const kind_names[KINDS] = { "flat", "volume", "cube", "shadow", "products", "reflected", "pushed", "one-w",
@@ -193,7 +192,7 @@ static void use_any_combiners(void)
 }
 
 /* Set all three address modes alike. Only the first two stages of BLENDED and COMBINED
-   use linear filtering, and those stages read level zero. */
+   have linear filtering set, with mip filtering off. BLENDED reads only stage 0. */
 static inline __attribute__((always_inline)) void set_draw_samplers(DWORD kind, bool tests_mip_level)
 {
 	bool const clamp_first = kind == PUSHED || kind == CUBE || kind == CUBE_LEVEL;
@@ -325,9 +324,9 @@ static void level_corner(draw_numbers const &d, corner_of &c)
 {
 	float *s = c.sets[0];
 	/* Vary w slightly to force a mip level calculation at each pixel of the first triangle.
-	   Along one screen axis, u and v each change by `rate` texels per pixel.
-	   Their combined change is sqrt(2) times `rate`, so subtracting log2(rate)
-	   in random_draw puts the level near a half-integer.
+	   Before perspective correction, u and v each change by `rate` texels per pixel
+	   along one screen axis. Their combined change is sqrt(2) times `rate`, so
+	   subtracting log2(rate) in random_draw aims for a half-integer level.
 	   FAR_LEVEL varies w more and adds 8000 to both coordinates to test
 	   the small difference between two large values. */
 	float const x = (d.turned ? c.y - d.y0 : c.x - d.x0) * d.rate, y = (d.turned ? c.x - d.x0 : c.y - d.y0) * 0.125f;
@@ -373,15 +372,15 @@ static void product_corner(draw_numbers const &d, corner_of &c)
 {
 	/* Divisors used by port_dot_vector for each byte or byte pair. */
 	static float const mapping_divisors[6] = { 1.0f, 127.0f, 127.5f, 127.0f, 65535.0f, 32767.0f };
-	/* Cancel the mapping divisor to put byte values on texel boundaries.
+	/* Cancel the mapping divisor to aim at texel boundaries.
 	   Mapping 2 adds half a unit, so double its scale. For byte pairs,
-	   every sixteenth value lands on a boundary of the 64-texel texture. */
+	   every sixteenth value gives a whole texel before the z term. */
 	float const coordinate_scale = mapping_divisors[d.mapping] /
 		(d.mapping > 3 ? 1024.0f : d.mapping == 2 ? SIDE / 2.0f : (float)SIDE);
 	c.sets[0][0] = c.right ? 1.0f : 0.0f;
 	c.sets[0][1] = c.low ? 1.0f : 0.0f;
 	c.sets[1][0] = c.sets[2][1] = coordinate_scale;
-	/* Mapping 5 computes the third component with a square root.
+	/* Mapping 5 uses sqrt(1 - x*x - y*y) for z if positive, else zero.
 	   Multiply it by 4000 to magnify rounding errors in the first dot product. */
 	if (d.mapping == 5)
 		c.sets[1][2] = 4000.0f;

@@ -1,8 +1,8 @@
 /* port/runtime/map_packs.c: the map packs that a player already owns, for the
    game's own search for downloaded content (port/docs/map_packs.md).
 
-   The game takes a package for one map: a folder with patch.lvl, which has the
-   map's number, its words and its picture, and with the map's own file. A
+   The game reads one map's number, words and picture from a package's
+   patch.lvl. The map file must be beside it for the game to play it. A
    player's pack may bring several maps and a patch_v3.lvl for them, which the
    game does not know. This file finds packs in folders named
    "content" and in folders below them, as in a copy of a whole drive.
@@ -20,7 +20,7 @@
    player what to do. This includes folders with missing files, maps that
    cannot be played and maps with no room in the menu. The summary counts
    the lines that do not fit.
-   A player sees these lines after the game (launch_windows.c, linux/play.sh)
+   A player sees the fault lines after the game (launch_windows.c, linux/play.sh)
    and before it when the PC check asks the program to look at the packs
    (HALO2_PORT_DATA_CHECK). */
 
@@ -148,7 +148,6 @@ static int port_is_file(const char *folder, const char *name)
 	return port_join(path, folder, name) && !port_is_folder(path);
 }
 
-/* whether a name in a folder is a map file's */
 static int port_is_map(const char *folder, const char *name)
 {
 	return port_ends_in(name, ".map") && port_is_file(folder, name);
@@ -172,7 +171,7 @@ static int port_has_maps(const struct port_names *names, const char *folder)
 	return i < names->count;
 }
 
-/* whether a name in a folder is that of a file with others packed into it */
+/* Recognize archives by extension without reading the file. */
 static int port_is_archive(const char *folder, const char *name)
 {
 	return (port_ends_in(name, ".zip") || port_ends_in(name, ".rar") || port_ends_in(name, ".7z")) && port_is_file(folder, name);
@@ -237,7 +236,7 @@ static void port_packs_say(const struct port_packs *found)
 	if (!text)
 		return;
 	port_line_first(found, &first);
-	/* (whole, in one call: fprintf cuts a text at 1 KB on Windows) */
+	/* Use fputs below since the Windows wrapper cuts fprintf to stderr at 1023 bytes. */
 	snprintf(text, size, PORT_SAYS "%s\n%s%s", first.text, found->faults.text, found->facts.text);
 	if (said && strcmp(said, text) == 0)
 	{

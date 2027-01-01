@@ -9,8 +9,8 @@ from .names import c_name
 from .objects import STACK_NOTE, STRONG_TYPES, UNDEF_TYPES, read_symbols
 
 
-# For an unresolved game call such as memset, look for port_game_memset in the port's objects
-# (port/link/game_runtime.c). Redirect the call in the game's object copies if that definition exists.
+# For an unresolved game call such as memset, look for a strong definition of port_game_memset
+# in a port object (port/link/game_runtime.c). Redirect the call in the game's object copies if found.
 # Other calls keep their original names so the host library can supply them.
 GAME_RUNTIME_PREFIX = "port_game_"
 RuntimeCall = collections.namedtuple("RuntimeCall", "name kind game_callers port_callers port_file host_library")
@@ -33,7 +33,7 @@ def callers_by_name(tables, built, matches=None):
 
 
 def game_runtime_plan(tables, built, port_built, host):
-    """Return (rows, renames) for unresolved game calls supplied by the host or a prefixed port definition.
+    """Return (rows, renames) for unresolved game names supplied by host code or a strong prefixed port definition.
     Each RuntimeCall lists the port source file and the host library or startup object that define the call.
     Either field is "" if that definition is absent. If both exist, the plan redirects the game to the port's definition.
     Callers are object names.
@@ -61,7 +61,7 @@ def game_runtime_plan(tables, built, port_built, host):
 
 
 def point_runtime_calls(link):
-    """Points the game's C library calls at the port's definitions of them."""
+    """Schedule redirects for unresolved game references with a strong prefixed port definition."""
     link.runtime_calls, calls = game_runtime_plan(link.tables, link.built, link.port_built, link.host)
     link.renames.calls.update(calls)
 
@@ -102,8 +102,8 @@ def list_runtime_calls(link):
 
 
 # The sound work call is the game's call for a sound update. The port answers it with the function whose entire body
-# calls sound_pump(). The sound device plays on its own clock, so its frames do not measure the game's updates.
-# Count the game's calls of that function instead. progress.tsv records both the mixer's frames and these calls.
+# calls sound_pump(). The device can mix on its own clock, so its frames alone do not measure the game's updates.
+# Count the game's calls of that function instead. progress.tsv records both counters when available.
 SOUND_FOLDER, SOUND_PUMP = "port/sound", "sound_pump"
 WORK_ENTRY, WORK_COUNTER = "port_link_work_entry", "port_link_work_calls"
 WORK_LABEL = "sound work calls"
@@ -168,7 +168,7 @@ def work_call_plan(tables, built, link_names, work=None):
 
 
 def count_sound_work(link):
-    """Puts the counting entry in front of the game's sound work call."""
+    """Add a counting entry if the sound work call can be identified and the entry assembles."""
     text, calls, name = work_call_plan(link.tables, link.built, link.link_names)
     if text is None:
         say("the game's sound work call: not counted (%s)" % name)

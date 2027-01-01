@@ -9,7 +9,7 @@ from winplay.tests.fight_worlds import (
 
 
 class StandUnderFire(SquadWorld):
-    """The enemy can hit the player only while the script waits for the squad to die."""
+    """The enemy's reach is 3.6 during the wait for the squad to die and zero otherwise."""
 
     def read(self):
         self.reach = 3.6 if self.living_wait() else 0.0

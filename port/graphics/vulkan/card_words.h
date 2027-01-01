@@ -14,7 +14,7 @@
 
 /* the groups of the shader that a number of pixels takes */
 #define PORT_VK_WORDS_GROUPS(pixels) (((pixels) + PORT_SHADER_WORDS_GROUP - 1) / PORT_SHADER_WORDS_GROUP)
-#define PORT_VK_WORDS_GROUPS_MOST 65535u   /* what every card runs at once: an image of more goes through the memory */
+#define PORT_VK_WORDS_GROUPS_MOST 65535u   /* groups per dispatch here, with a compute queue */
 
 /* Both conversion shaders take three 32-bit push constants (graphics_shader_fixed.c). */
 enum { PORT_VK_WORDS_PUSH_COUNT = 3 };

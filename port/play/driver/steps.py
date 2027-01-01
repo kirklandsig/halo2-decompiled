@@ -12,9 +12,9 @@ STEP, DODGE = 10, 16        # the ticks of a step, and of one to the side under 
 # After a dodge the stick stays down a little longer. Aim predicts the return step before release.
 DODGE_EXTRA_TICKS, REVERSAL_DELAY = 6, 3
 FRIEND_WAIT = 30            # ticks before stepping past a friend in the line of fire
-STEP_WIDE, DODGE_WIDE = 0.6, 1.15           # and how far each goes
-STUCK = 0.2                 # a step that moved the unit less than this met a wall
-# An enemy's blow throws the unit up to 1.6: a step away leaves so much floor behind it where it can
+STEP_WIDE, DODGE_WIDE = 0.6, 1.15           # distances checked for a step and a dodge
+STUCK = 0.2                 # a step that moved the unit less than this counts as blocked
+# An enemy's blow throws the unit up to 1.6. A step away checks for floor a little farther behind it.
 THROWN = 2.0
 EDGE, GAIN = 0.8, 0.3       # nearer to a fall than this it steps in, where that brings it so much farther from one
 AWAY = (0.0, 90.0, -90.0, 135.0, -135.0)    # where such a step may go, in degrees from straight back, the best first
@@ -92,8 +92,8 @@ class Steps:
         return any(flat(to, p) <= 0.5 and abs(p[2] - to[2]) <= 0.6 for p in self.s.get("trail") or ())
 
     def has_floor(self, place):
-        """Whether there is floor at a place of the world, and for a push that goes a little too far: on the towers' narrow
-        floors and on the ledge before the fifth level's platform. True elsewhere."""
+        """Check the place on the towers' narrow floors and, before boarding, on the ledge by the fifth
+        level's platform. Use the longer step's margin on the ledge. Assume floor elsewhere."""
         if self.level in (6, 7):
             return self.tower_footing(place)
         if self.goal == "aboard5" and self.s.get("on_deck") is None:
@@ -119,7 +119,7 @@ class Steps:
         return self.has_trail_footing(to)
 
     def step_back(self, f, place, pos, tick):
-        """A step away from an enemy at place, or to one side where the last one met a wall; none where no way has a
+        """A step away from an enemy at place, or to one side after a blocked step; none where no way has a
         footing. Where the driver knows how far the floor extends, it favors the step that leaves the most room
         behind the unit for a blow. On a car the step back to its middle line, wherever the enemy is: they push."""
         away = heading(pos, self.back_to_middle(pos)) if self.middle_line() else heading(place, pos)
@@ -131,9 +131,9 @@ class Steps:
             f["steps"] += 1
 
     def step_in(self, f, pos, tick):
-        """A step in from an edge, where the next blow or push is a fall. True when one begins. The unit may stand on the very
-        rim, where no other step has a footing: what counts is the place that this one leads to. None from a lift, a ship or a
-        car, which the map of the floor does not have."""
+        """A step in from an edge, where the next blow or push is a fall. True when one begins.
+        Require mapped floor at or beside the unit and more room at the step's end.
+        Skip the step on a car with a known middle line."""
         here = self.floor_round(pos)
         if here >= EDGE or not self.on_known_floor(pos):
             return False

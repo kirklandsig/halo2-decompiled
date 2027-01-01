@@ -21,7 +21,7 @@ DEFAULTS = {"seconds": 300.0, "tag": "menus", "every": 3.0}
 ENDS = MAIN_MENU
 ENDS_DASHBOARD = "dashboard:"
 # --game-start allows a game to start from the lobby. In-game steps count from 'level mark' using '+SECONDS'.
-# The guard still watches for campaign screens. Adding --campaign disables the guard.
+# The guard still watches for campaign screens unless --campaign or the runner's --no-guard disables it.
 GAME_START = "--game-start"
 CAMPAIGN = "--campaign"
 PREFERENCES = ("reset", "frozen", "kept")            # what a run does with a kept cache's preferences (docs/options.md)

@@ -1,12 +1,12 @@
 /* port/graphics/graphics_calls_check.c: HALO2_PORT_SECOND_THREAD=check: whether the game leaves alone what
    its queued draws refer to.
 
-   The queue holds no vertex buffers or texels (graphics_calls.c): the game asks before it writes over them,
-   and then every queued call has run. Here each piece of memory kept for the check is
-   summed up at the draw and again when the game takes back the device.
-   Even when the reader finishes early, that includes the following tick.
-   The device itself can write pixels back to target memory. The check
-   suppresses reports for any piece that overlaps a recorded target range.
+   The queue holds no vertex buffers or texels (graphics_calls.c): it relies on the game to
+   wait before writing over them. The check takes a checksum when it first keeps
+   a piece and again when the game takes back the device. After a queued Swap
+   that can include time in the next tick, even if the reader finishes early.
+   The device itself can write pixels back to target memory. Each checksum
+   is skipped if the piece overlaps a target range already recorded.
    It keeps up to 256 target ranges across queue drains. Once that table
    fills, it records no more ranges. */
 
@@ -52,7 +52,7 @@ void port_calls_check_counts(unsigned long counts[2])
 
 static int port_kept_overlaps_target(struct port_kept_piece const *piece);
 
-/* Records a memory range and its first checksum for comparison when the queued calls finish. */
+/* Keeps a new range for comparison. Skips the hash if it overlaps a recorded target. */
 static void port_kept_add(void const *at, size_t bytes, char const *what)
 {
 	unsigned place = (unsigned)(((size_t)at >> 2) * 2654435761u + bytes) % PORT_KEPT_PIECES;
@@ -107,9 +107,10 @@ void port_calls_check_done(void)
 		port_kept_compared++;
 		if (!port_kept_overlaps_target(piece) && port_hash64(PORT_HASH64, piece->at, piece->bytes) != piece->sum)
 		{
-			/* A wrapped count of zero is still past the reporting limit. */
-			port_kept_changed++;
-			if (port_kept_changed && port_kept_changed <= PORT_KEPT_LINES)
+			/* Saturate the count so reporting never starts again. */
+			if (port_kept_changed != ~0ul)
+				port_kept_changed++;
+			if (port_kept_changed <= PORT_KEPT_LINES)
 				fprintf(stderr, "graphics: second thread check: %s at %08lx (%lu bytes) changed while queued draws "
 					"needed it, in picture %lu\n", piece->what, (unsigned long)port_video_physical(piece->at),
 					(unsigned long)piece->bytes, port_kept_picture);

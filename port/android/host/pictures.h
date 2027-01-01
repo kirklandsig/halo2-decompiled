@@ -92,7 +92,7 @@ void port_android_shown(unsigned long frame, const void *pixels, unsigned width,
 }
 
 /* Return 1 while the game waits for a visible picture, prepares to pause
-   or stays paused. The driver cache writer saves sooner in all three cases. */
+   or stays paused. The cache writer checks this at the start of each batch. */
 int port_android_preparing(void)
 {
 	pthread_mutex_lock(&session->lock);

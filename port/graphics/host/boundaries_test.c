@@ -242,8 +242,8 @@ static int saved_input(struct port_target const *target, struct port_pixel_state
 }
 
 /* Check waits for some memory alone, with the last write to the first range just before the queue number wraps.
-   Check port_raster_unused before and after the first draws too. It returns 1 only until then, so main calls this
-   before any other test that draws. */
+   Check port_raster_unused before and after the clears start the queue threads. Run this before other
+   drawing tests so the queue has not yet started. */
 static void queued_ranges(void)
 {
 	DWORD first = 0, second = 0;
@@ -268,8 +268,8 @@ static void queued_ranges(void)
 	port_raster_finish();
 }
 
-/* Check that BlockOnResource and BlockUntilNotBusy wait for all draws and
-   advance the memory epoch. A null or empty memory range also waits for all
+/* Check that BlockOnResource and BlockUntilNotBusy count two waits and
+   advance the memory epoch. A null or empty memory range waits for all
    draws. Then check that the queue copies a texture from the color or depth
    buffer only when the draw can write to that buffer. */
 static void queued_inputs(void)
@@ -419,7 +419,7 @@ static void visibility_indices(void)
 		port_D3DDevice_EndVisibilityTest(last) == S_OK && port_visibility_counted(last, &pixels, NULL) && !pixels);
 }
 
-/* Both slots start with two queries at index zero. A drawn test owns its
+/* Both slots start with two queries at their first index (6 and 9). A drawn test owns its
    answer. Skipping keeps the slot's last complete count available, even
    when it comes from an earlier owner of the same index. */
 enum visibility_step { reply, reuse, flare, water, slot_steps, advance = 2 * slot_steps };
@@ -528,9 +528,9 @@ static void visibility_replay(struct visibility_path *p)
 	}
 }
 
-/* Two counts of three pixels can arrive before or after the game skips a
-   frame or reuses the index. Search breadth first, clearing both slots for
-   each replay. Skip states with the same outstanding work and answers. */
+/* Each slot gets two replies, three pixels apiece for A and four for B.
+   They can arrive before or after skips and reuse. Search breadth first,
+   expanding each distinct state only once through the step limit. */
 static void visibility_orders(void)
 {
 	enum { room = 65536 };
@@ -590,7 +590,7 @@ static void visibility_orders(void)
 	test_check("only a complete count replaces the slot's last answer, even after reuse", rotated && interleaved);
 }
 
-/* A negative slope can rule out level zero just as a positive one can. */
+/* Either sign of slope can rule out the shortcut that assumes level zero. */
 static void level_magnitudes(void)
 {
 	static struct port_pixel_plan plan;

@@ -136,7 +136,7 @@ public class PadsTest {
         System.out.println("PASS the controller's Back can be another button, and the phone's Back stays Android's");
     }
 
-    // A trigger is an axis on one controller, a key on another and both on a third.
+    // Try a trigger as an axis, a key and both on the same controller.
     private static void triggers() {
         ButtonChoice choice = new ButtonChoice();
         Pads pads = playing(choice);
@@ -178,7 +178,7 @@ public class PadsTest {
         pads.onInputDeviceAdded(CONTROLLER);
         pads.onInputDeviceChanged(CONTROLLER);
         assert touchPlays(overlay);
-        // The app keeps small moves of a stick, of which Android would make direction keys.
+        // The app takes the small stick move without giving the controller a slot.
         assert stick(pads, CONTROLLER, .3f) && !key(pads, CONTROLLER, BUTTON_A, false);
         assert !key(pads, CONTROLLER, KeyEvent.KEYCODE_VOLUME_UP, true) && touchPlays(overlay);
         pads.pause();
@@ -355,8 +355,8 @@ public class PadsTest {
         System.out.println("PASS nothing stays held when another window comes to the front, and the stick works after it");
     }
 
-    // A pause lets go of everything, also when controllers went while the app was away. A controller shakes as long as the
-    // game asks for it and its player holds it.
+    // A pause lets go of everything, also when controllers went while the app was away. A controller with a motor
+    // gets pulses while it plays, the window has focus and the game asks for them.
     private static void pausesAndMotors() {
         // Keep the same Pads across pauses and change the device list before each listen.
         InputManager manager = new InputManager();

@@ -41,7 +41,7 @@
 #include "map_packs.h"
 #include "map_pack_layout.h"
 
-/* of a longer file only so many records are looked at */
+/* how many records' worth of bytes to read from patch_v3.lvl */
 #define PATCH_MOST 64
 
 /* what the player reads of each fault, and what to do */
@@ -80,7 +80,6 @@ port_game_address __attribute__((fastcall)) port_map_on_disc(LONG map)
 
 /* ---- a pack ---- */
 
-/* the pack that is looked at */
 struct port_pack
 {
 	const char *folder;
@@ -145,7 +144,7 @@ static long port_sum_reach(const unsigned char *bytes, long from, long length)
 	return 0;
 }
 
-/* whether the game would take the bytes at AT for a whole patch.lvl */
+/* whether a whole record at AT passes the game's type, kind and checksum checks */
 static int port_is_record(const struct port_pack_list *list, long at)
 {
 	const unsigned char *bytes = list->bytes + at;
@@ -596,8 +595,8 @@ static void port_pack_fall_back(struct port_packs *found, struct port_pack *pack
 }
 
 /* A missing file never reaches port_pack_make_one. For the form players
-   reported, check the two identifying words and the exact entry size
-   before using the length to tell whether the folder is short a file. */
+   reported, infer a missing file only if the two identifying words match
+   and the data after the header divides evenly into entries of the reported size. */
 static int port_list_has_more_maps(const struct port_pack_list *list, int map_count)
 {
 	enum { HEADER = 8, ENTRY = 185344 };

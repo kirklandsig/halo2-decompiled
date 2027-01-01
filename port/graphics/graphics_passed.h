@@ -4,7 +4,7 @@
    unsupported settings could affect, and clears grouped by the low byte
    of their flags.
    The device writes the report at exit. It also writes file reports
-   periodically unless HALO2_PORT_PASSED_OVER_EVERY is 0. */
+   periodically unless HALO2_PORT_PASSED_OVER_EVERY parses as 0. */
 #ifndef PORT_GRAPHICS_PASSED_H
 #define PORT_GRAPHICS_PASSED_H
 

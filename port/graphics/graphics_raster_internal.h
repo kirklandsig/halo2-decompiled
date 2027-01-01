@@ -70,7 +70,7 @@ static inline __attribute__((always_inline)) int port_raster_covered_fits(struct
 
 /* Returns the mode selected by HALO2_PORT_RASTER_BAND.
    0 skips the shared triangle list and uses the plain calculations.
-   1 uses the list and the faster calculations.
+   1 allows the shared list and uses the faster calculations.
    2 checks the results against the plain calculations. */
 int port_corners_mode(void);
 
@@ -87,8 +87,8 @@ static inline unsigned port_raster_wide_reads(struct port_pixel_plan const *plan
 }
 
 /* The band check compares triangle setup, band membership, depth and
-   stencil tests, and part planes. It also counts rows trimmed, columns
-   removed, and columns inside the trimmed rows that fail the edge tests.
+   stencil tests, and part planes. It also counts rows checked for trimming,
+   columns removed, and columns left inside that fail the edge tests.
    COVERED counts band bits checked. COVERED_DIFFERENT counts triangles
    whose mask fails the check, once per triangle. */
 enum { PORT_BAND_TRIANGLES, PORT_BAND_TRIANGLES_DIFFERENT, PORT_BAND_ROW_TESTS, PORT_BAND_ROW_TESTS_DIFFERENT,
@@ -249,8 +249,8 @@ struct port_raster_wide
 	float dark_reach;              /* how far out the triangle's texture coordinates lie (port_raster_dark_reach):
 	                                  PORT_DARK_UNASKED until a group asks, -1 where its corners rule the question out */
 	unsigned dark_wait;            /* how many more calls to PORT_W(dark_end) skip the search for unchanged colors */
-	unsigned dark_pause;           /* the length of that wait: longer after each group that asked in vain, 0 after one
-	                                  that found something */
+	unsigned dark_pause;           /* the wait grows up to PORT_DARK_PAUSE_MOST when the adjusted share is nonpositive
+	                                  and resets to 0 for a positive share */
 	enum port_raster_still still;
 	float still_out[4], still_adds[4], still_keeps[4];
 };
@@ -299,8 +299,8 @@ struct port_raster_walk
 };
 
 /* Draws the band's rows of the walk's triangle, one column after another, and returns the
-   number of pixels written. FIRST is 1 in the band that has the first row of the triangle's
-   box. Only that band makes the triangle's counts. */
+   visibility count. FIRST is 1 in the band that has the first row of the triangle's box.
+   Only that band makes the triangle's texture counts. */
 unsigned long port_raster_triangle_plain(struct port_raster_walk *k, int first);
 
 /* Returns 1 if all three edges keep the column with edge values ROW_EDGE - STEPS * EDGE_STEP, 0 otherwise.
@@ -324,8 +324,8 @@ static inline int port_raster_edges_keep(long long const row_edge[3], long long 
 /* Computes how much each part that the pixel stage reads changes across one
    pixel (DPDX) and down one (DPDY). The parts are in port_part's order: the
    second color, the four stages' coordinates, then the fog factor.
-   Four parts are worked out at a time. Each lane takes the steps of one part,
-   with the same operands in the same order as a part alone
+   Four parts are worked out at a time, then fog alone. Each lane takes
+   the steps of one part, with the same operands in the same order as a part alone
    (port_raster_part_planes_one). The corners' places are numbers
    (port_snap_with leaves out a triangle with a corner that is not), but
    the parts themselves may be NaNs. */
@@ -368,11 +368,11 @@ static inline __attribute__((always_inline)) void port_raster_part_planes(struct
 
 /* ---- settings of the walk that the list asks for (graphics_raster.c) ---- */
 
-/* Whether to count triangles with a computed triangle level above 0.25
-   or with planes for per-pixel levels of detail, even if they draw no
-   pixels. Turning counts on disables dark_texels except in the check
-   of the reads side by side. The even path can still skip groups with
-   empty texels. */
+/* Whether the wide walk and the list count triangles with a computed
+   level above 0.25 or with planes for per-pixel levels of detail, even
+   if they draw no pixels. Turning counts on disables dark_texels except
+   in the check of the reads side by side. The even path can still skip
+   groups with empty texels. */
 int port_raster_counts(void);
 /* Return the HALF setting the target and depth buffer allow (see above). */
 int port_raster_half_of(struct port_target const *target, struct port_pixel_state const *pixel);

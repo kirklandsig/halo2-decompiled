@@ -80,7 +80,7 @@ class Reading:
         self.target, = struct.unpack_from("<i", control, TARGET)
 
     def read_body(self, m, body):
-        """The player's own unit: where it is, how fast it goes, and what it carries."""
+        """The player's own unit: where it is, its horizontal speed, and what it carries."""
         self.rides, = struct.unpack_from("<i", body, PARENT)
         self.sits, = struct.unpack_from("<h", body, SITS)
         self.place = struct.unpack_from("<3f", body, PLACE)
@@ -99,8 +99,8 @@ class Reading:
         self.gun_works = bool(gun and m.word(gun + BARREL_WORKS, "<B"))
 
     def loaded(self, hand):
-        """Return loaded rounds minus charge spent, or None for an empty hand or unreadable weapon.
-        With no rounds loaded, the value is zero at full charge and falls as the battery drains."""
+        """Return loaded rounds minus charge spent, or None for an empty hand or unreadable round counts.
+        An unreadable charge counts as zero. With no rounds loaded, the value falls from zero as the battery drains."""
         slot = self.right if hand == "right" else self.left
         return round(self.rounds[slot][1] - self.rounds[slot][2], 3) if slot >= 0 and self.rounds[slot] else None
 

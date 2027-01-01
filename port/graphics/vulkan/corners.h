@@ -3,7 +3,7 @@
    Part of graphics_vulkan.c.
 
    Start at port_vk_record_one to follow one triangle from its input coordinates to the buffer.
-   corners_wide.h writes nearly all the triangles in a level using vector registers. This file
+   In the exact way, corners_wide.h can write triangles using vector registers. This file
    defines the results that writer must match and handles the triangles it passes back. */
 
 /* The pixel state and the shader key use the same depth modes, but a shader can omit the depth write. */
@@ -91,7 +91,7 @@ PORT_VK_INLINE float port_vk_over_planes(struct port_vk_plane_edges edges)
 
 /* Computes the four texture coordinate planes together for each stage selected
    by make. It also fills planes->q with the plane of 1/w. With divide_by_w set,
-   divide each corner's coordinates by its w. Otherwise use 1 for w.
+   multiply each corner's coordinates by 1/w. Otherwise use 1 for w.
    Follow the calculations in graphics_planes.c's port_lod_planes_four.
    Returns 1 if the plane values pass the NaN checks and 0 otherwise. */
 static int port_vk_planes_four(struct port_triangle const *triangle, DWORD make, int divide_by_w,
@@ -174,7 +174,7 @@ struct port_vk_recording
 	unsigned long past_level0, wide_triangles, one_triangles;
 };
 
-/* Returns the nearest depth that any pixel of a triangle can have with the depth on w, as a depth buffer's fraction. All
+/* Returns a lower bound on the triangle's pixel depths with the depth on w, as a depth buffer's fraction. All
    three corners get it as their z on the card. The shader writes each pixel's own depth, which the card sees only at the
    shader's end. With depth based on w and early depth tests enabled, the shader tells the card that it never writes
    a depth nearer than the corners' (DepthGreater in graphics_shader_fragment.c). The card may then test the corners'
@@ -209,7 +209,7 @@ struct port_vk_one
 	/* Whether the software path weighs it through 1/w. If not it is weighed evenly on the screen: the card gets w 1.
 	   But with the depth on w the card always gets the corners' own. The fragment shader gets w from its plane */
 	int through_w, even;
-	int divide_by_w;              /* divide texture coordinates by w before computing their planes */
+	int divide_by_w;              /* multiply texture coordinates by 1/w before computing their planes */
 	DWORD made;                   /* the stages whose planes it has, a bit each */
 	struct port_lod_planes planes;
 	float plane[5];               /* the plane of its depth, or of 1/w: five numbers */

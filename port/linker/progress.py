@@ -19,7 +19,7 @@ from .runtime_calls import WORK_COUNTER, WORK_LABEL
 
 MIXER_LABEL = "mixer frame"
 ProgressField = collections.namedtuple("ProgressField", "label folder header struct field variable")
-# A C helper compiled with the folder's flags gives each field's offset and size.
+# A C helper gives each field's offset and size. Use the folder's flags when available.
 PROGRESS_FIELDS = (
     ProgressField("frames presented", "port/graphics", "graphics.h", "struct port_graphics_state", "swaps", "port_graphics"),
     ProgressField("clears", "port/graphics", "graphics.h", "struct port_graphics_state", "clears", "port_graphics"),
@@ -99,9 +99,9 @@ def child_ids(pid):
 
 
 class ProgressReader(threading.Thread):
-    """Reads the running program's counters every PROGRESS_INTERVAL seconds. Under strace the program is the tracer's child.
+    """Waits PROGRESS_INTERVAL seconds between polls. Under strace the program is the tracer's child.
     Appends (seconds since t0, values) to rows on the first reading and whenever a counter changes.
-    Refreshes maps every MAPS_INTERVAL seconds and takes samples when the sampler is due."""
+    Tries to refresh maps after MAPS_INTERVAL seconds and takes samples when the sampler is due."""
 
     def __init__(self, proc, fields, traced, maps, sampler, t0):
         threading.Thread.__init__(self, daemon=True)
@@ -154,7 +154,7 @@ def write_progress(folder, fields, rows):
 
 def progress_summary(fields, rows):
     """Summarizes the run's counters for run.txt and returns the line and a list of (label, first time or None, last value).
-    The first time is the first nonzero reading, except that the mixer must change from its first nonzero reading.
+    The first time is the first nonzero reading. For the mixer, use the first different nonzero reading.
     The device can run the mixer on its own clock, so the work counter identifies the game's sound update."""
     def alternate_stacks(companion):
         """Describe the last alternate stack count, if the companion counter was read."""

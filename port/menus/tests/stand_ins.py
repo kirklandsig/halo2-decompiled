@@ -1,7 +1,7 @@
 """Supply the checks with small programs that take the place of the game, its run harnesses and Wine.
 The scripts that these programs play are here too.
 Start with GAME_C, GUARD_PLAY and GUARD_SCRIPT for a game, the program that starts it and a script.
-build_game compiles a C source string into the run image for each requested tag.
+build_game compiles the first tag's image and copies it for the other tags.
 CLOCK_C lets the runner's watch advance the games' clocks.
 
 FRAME_WRITER supplies pictures and their notes. WINDOWS_GAME_C and WINE_SH let checks run the Windows path.
@@ -61,8 +61,8 @@ SCRIPT = textwrap.dedent('''\
     30    press a-button 3        # main menu [0x6]: A
     48    press a-button 3        # settings, profiles [0xc1]: A
 ''')
-# the clock of every stand-in game that has a course of its own. The runner's watch moves it on by what a look takes.
-# It waits up to 120 real seconds for the game to request a later time (watch_clock.py).
+# The watch advances the stand-in clock by the time it asks to sleep. It waits up to 120 real seconds
+# for the game to request a later time (watch_clock.py).
 CLOCK_C = textwrap.dedent('''\
     #include <signal.h>
     #include <stdlib.h>
@@ -153,8 +153,8 @@ GUARD_SCRIPT = textwrap.dedent('''\
     # a test path for the guard
     1     press start-button 8    # main menu [0x6]: start
 ''')
-# a stand-in for port/play/run.py for the taps: starts the stand-in game and writes the report a run writes, with the
-# runtime's steps at the script's lines; it notes its --script and --env for the check, ends its game and ends
+# A stand-in for port/play/run.py for the taps. It starts the stand-in game and makes up a report from the
+# script's lines. It notes its --script and --env for the check, ends its game and ends.
 TAP_PLAY = HARNESS_ARGUMENTS + OUTPUT_ARGUMENT + textwrap.dedent("""\
     import json, os, signal, subprocess, time
     ap.add_argument("--env", action="append", default=[])
@@ -254,8 +254,8 @@ LOBBY_GAME_C = CLOCK_C + SIMPLE_SCREEN_C + SESSION_C + textwrap.dedent('''\
 ''')
 # a stand-in game for the game-start guard check: a lobby whose countdown starts at 1 s (its time globals counting the
 # menus' level's ticks), the session manager in its start game state at 1.5 s and in game at 2 s with a new level's tick
-# 0, a pause screen in channel 5's window 1 at 2.5 s with a choice dialog (id 0xaf) over it at 3 s, and the campaign
-# options (0xda) at 4 s; it ends after 34 s or as soon as its parent is gone. It also has what the runner reads of
+# 0, a pause screen in channel 5's window 1 at 2.5 s replaced by a choice dialog (id 0xaf) at 3 s, and the campaign
+# options (0xda) at 4 s. It ends after 34 s or when it sees its parent is gone. It also has what the runner reads of
 # teams and options: two built-in variants, the lobby's options screen (0xde) and a Slayer variant until 1 s, a CTF
 # variant from then on, the first player's handicap from 2.5 s and a finish countdown from 3 s
 GAME_START_C = CLOCK_C + WINDOW_MANAGER_C + SESSION_C + textwrap.dedent('''\
@@ -376,9 +376,9 @@ GAME_START_C = CLOCK_C + WINDOW_MANAGER_C + SESSION_C + textwrap.dedent('''\
 # The hold starts at 1 s and lasts the number of seconds in MENUS_TEST_HOLD. The game samples the button
 # every 0.3 s, so the first sample during the hold is at 1.2 s. Its frame count wraps to zero after 255.
 # input_read_gamepads caps the count at 255. The stand-in writes the highest count and counts a move
-# on the first frame and every frame from the third on until the count wraps or the hold ends.
+# whenever the count is 1 or at least 3, even after a wrap.
 # If MENUS_TEST_SAVES names a folder, the game creates a directory with an empty savename.port there at 0.6 s.
-# The runner counts it as a save. If the hold lasts more than 1 s, the game removes the file and directory at 3 s.
+# The runner counts it as a save. For a positive whole-second hold the game removes the file and directory at 3 s.
 HELD_GAME_C = CLOCK_C + SIMPLE_SCREEN_C + textwrap.dedent("""\
     /* a stand-in game for port/menus/test.py: a d-pad press held down */
     #include <stdio.h>
@@ -767,7 +767,7 @@ FRAME_WRITER = textwrap.dedent('''\
             time.sleep(0.04)
 ''')
 # READY_GAME_C as the Windows program is seen from outside: it takes its script from the port's setting, spelled for
-# Wine's Z: drive, maps the image it is given at a place of its own (the harness finds the process by it), says what the
+# Wine's Z: drive, maps 4096 bytes of the image at WHERE (the harness finds the process by it), says what the
 # start-up and the runtime say, and ends through its own handler at an interrupt
 WINDOWS_GAME_C = FOLLOW_SCRIPT_C + textwrap.dedent("""\
     #include <fcntl.h>

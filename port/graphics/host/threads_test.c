@@ -151,7 +151,7 @@ static void test_window(void)
 	setenv("HALO2_PORT_SECOND_THREAD", "1", 1);
 	if (port_raster_processors() < 2)
 	{
-		puts("window handoff needs two processors");
+		puts("SKIP window handoff needs two processors");
 		return;
 	}
 	if (!port_second_ready())

@@ -1,15 +1,14 @@
-/* port/runtime/drives.c: makes the folders the game's drives are on, locks
-   them for this program while it runs, and tells the player in plain words
-   what is wrong with them.
+/* port/runtime/drives.c: makes the folders the game's drives are on, tries
+   to lock z:, n: and u: while the game runs, and tells the player in plain
+   words what is wrong with them.
 
-   On the console the drives are always there and the game's alone, so the
-   game has few words for a drive that fails, and on a PC they are the
-   wrong ones: when a copy of a map cannot be written, because the disk is
+   The game has few words for a drive that fails, and on a PC they can be
+   the wrong ones. When a copy of a map cannot be written, because the disk is
    full or the folder may not be written to, it says that the disc is dirty
    or damaged, or in a lobby that a player failed to load the map (the same
    words as for a map that cannot be read), and when a profile cannot be made
    for one of those reasons, that there is no room or the profile was not saved. This file
-   writes the true reason, a line for the player (host_player.h): on the
+   gives the likely reason, a line for the player (host_player.h): on the
    standard error and on Windows in the text window too. On Linux, urgent
    messages can also appear in a window when the runtime keeps the log
    itself or holds the lines in memory:
@@ -23,20 +22,22 @@
      one ends. It prepares the saves for the game (save_folders.c,
      port_saves_start). It normally invalidates the menu map copy unless
      HALO2_PORT_KEEP_COPIES requests otherwise. It also invalidates copies
-     whose headers differ from the player's maps, ignoring the path and
-     time of last use (map_copies.c, port_copies_start).
+     when both headers have the map signature but differ apart from the
+     path and copy time (map_copies.c, port_copies_start).
    - port_drive_fault, as a call on a file fails: a full disk, a folder the
      game may not write in, a file held by another program, a folder that
      has gone (a drive unplugged, a network down), a disk that fails. Each
      group gets one report per reason, except for a loss or disk failure.
      The groups are the game's data, the copies of the maps and the saved
-     games. Drives in a group can be on different disks. Each can get
-     another report of a disappearing folder or a failing disk once that
-     drive works again.
+     games. Drives in a group can be on different disks. Warnings of loss
+     or failure are kept by drive. They can repeat for z: and n: after a
+     wait, for u: after a successful write trial and for d: after a menu
+     read. Outside z: and n: repeats within ten seconds are suppressed.
    - port_pack_file_fault, the same for a map pack's file. A pack in a folder of
-     the player's own counts with the game's data;
-   - port_drive_back, when a folder that had gone is there again
-     (lost_files.c): the game goes on;
+     the player's own counts with the game's data. Packs outside t: share
+     one record of losses for the run.
+   - port_drive_back, after a wait for z: or n: (lost_files.c) or when the
+     map watcher sees d: again (port/link/data_given_up.c).
    - port_drives_want_room, as the game asks for the console's page on
      which a player made room for saves. The port has no such page and
      ends (console.c), so the player is told which folder it is about.
@@ -340,9 +341,10 @@ static const char *const port_fault_words[PORT_KINDS][PORT_GROUPS] = {
 static const char port_own_copy_gone_words[] = "the %s, %s, is no longer there: its drive was unplugged, or its network is "
 	"down. Plug it in again, and start the game again if it does not go on.";
 
-/* Tells the player of a reason, the first time it is met for this group or drive. FOLDER_WORDS says in words what the folder is, such
-   as "folder of a map pack". Only the line for one of the player's own folders that is gone has these words, so they may be
-   NULL for the other groups. A pack outside t: has no drive letter here (0). */
+/* Tells the player of a reason unless already reported or too soon to repeat.
+   FOLDER_WORDS says in words what the folder is, such as "folder of a map pack". Only the line for one of the player's
+   own folders that is gone has these words, so they may be NULL for the other groups.
+   A pack outside t: has no drive letter here (0). */
 static void port_say_fault(char drive, enum port_drive_kind kind, const char *folder,
 	const char *folder_words, int e, enum port_drive_use use)
 {
@@ -451,9 +453,10 @@ int port_drive_answers(char drive)
 	return e != ENOENT && !port_disk_error(e);
 }
 
-/* The game need not wait for u: or d:. On the next lookup after a loss,
-   try a flushed write on u: or read a byte of the menu on d:. Resolving
-   the menu name calls port_drive_make again, so allow one menu read at a time.
+/* The game need not wait for u: or d:. Outside a data check, on the next
+   lookup after a loss, try a flushed write on u: or read a byte of the menu
+   on d:. Resolving the menu name calls port_drive_make again, so allow
+   one menu read at a time.
    Leave both errors as the caller had them. */
 static void port_check_return(char drive)
 {
@@ -489,8 +492,8 @@ static uint64_t port_allocated_bytes(const struct stat *status) { return (uint64
 #endif
 
 /* Estimate how many more bytes a map copy may take on disk.
-   The game sees the full length from the start. The runtime can keep
-   that length in memory while the file on disk is shorter (map_copies.c).
+   The runtime can report the full length to the game while the file
+   on disk is shorter (map_copies.c).
    Windows reserves space for the file's actual length. Most Linux disks
    allocate space as the file is written, so count the blocks already
    allocated in units of 512 bytes. */
@@ -544,9 +547,9 @@ static void port_nearest_folder(const char *folder, char *nearest, size_t size)
    Puts the folder's name for the player in shown, the bytes the copies may
    still take in wants, and the bytes free on the disk in room. Returns 0, or
    -1 where that cannot be told.
-   The two drives are on one disk unless a setting puts one elsewhere. Two
-   disks of the same size count as one. For one disk wants[0] has the sum of
-   both drives and wants[1] is 0. */
+   Compare the total sizes the disks report. Two disks of the same size
+   count as one. For one disk wants[0] has the sum of both drives and
+   wants[1] is 0. */
 static int port_copies_room(char shown[2][PORT_PATH_SIZE], uint64_t wants[2], uint64_t room[2])
 {
 	static const char drives[2] = {'z', 'n'};
@@ -617,8 +620,8 @@ static void port_look_at_room(void)
 #define PORT_BLOCK_SIZE 0x4000u
 
 /* Tells the player why the game ends and how to make room for saves.
-   The first of the disk space dialog's two choices has focus and opens the
-   console's storage page (src/menus_and_screens/dialog_callbacks.cpp). The game cannot resume
+   The first of the disk space dialog's two choices opens the console's
+   storage page (src/menus_and_screens/dialog_callbacks.cpp). The game cannot resume
    after that request. BLOCKS gives the size of a save or the minimum space
    needed to play, in 16 KB blocks. Zero means the number of saves is at the limit. */
 void port_drives_want_room(char drive, unsigned long blocks)
@@ -671,6 +674,9 @@ void port_drives_want_room(char drive, unsigned long blocks)
 		snprintf(line, sizeof(line), "the game cannot write in %s (%s), so it can keep no profile and no saved game, and it has "
 			"ended. Give your account the right to write there, or move the game's folder to a place of your own.", shown,
 			strerror(trial));
+	else if (!counted)
+		snprintf(line, sizeof(line), "the game could not save in %s and has ended. It could not check the free space. "
+			"Check that the disk has at least %s free and start the game again.", shown, wants_text);
 	else
 		snprintf(line, sizeof(line), "the game could not save in %s, and has ended. There is room now (%s free) and it may "
 			"write there: start it again.", shown, free_text);
@@ -720,9 +726,9 @@ int port_host_folder_identity(const char *folder, uint64_t identity[2])
 }
 #endif
 
-/* the folders this program writes in as it runs, each locked until it ends:
+/* the folders the program tries to lock while the game runs:
    the copies of the maps and the settings (z:, n:) and the saved games (u:).
-   The system lets the locks go when it ends, however it ends */
+   The app releases the locks at the end of a game. A process exit releases them too. */
 static const char port_drives_own[] = {'z', 'n', 'u'};
 #define PORT_DRIVES_OWN (int)sizeof(port_drives_own)
 static struct
@@ -839,9 +845,9 @@ static void port_drives_lock_again(void)
 	}
 }
 
-/* Once a lost drive is back: tries to lock the folders again. If the player was told that this drive was away or
-   fails, has the log opened again where it is one of the runtime's own files (port_player_log_back) and tells them that
-   the folder is back. */
+/* Once a lost drive is back, try to lock the folders again. For d: report the return only
+   if a warning went out and a menu read cleared the loss. For the other drives report
+   it once per recorded loss. Ask port_player_log_back to reopen the runtime's own log. */
 void port_drive_back(char drive)
 {
 	char folder[PORT_PATH_SIZE], line[PORT_LINE_SIZE], shown[PORT_PATH_SIZE];
@@ -886,7 +892,7 @@ static void port_say_in_use(char drive, int ends)
 
 /* ---- the start ---- */
 
-/* Test whether the game can write to each drive folder and report failures.
+/* Test whether the game can write to the z:, n: and u: folders and report failures.
    With make set, create missing folders first. Otherwise test the nearest
    existing parent of a missing folder. Check space for map copies only
    if no write or creation test fails. */
@@ -920,7 +926,7 @@ void port_drives_start(void)
 	if (__atomic_exchange_n(&started, 1, __ATOMIC_RELAXED))
 		return;
 #ifndef _WIN32
-	port_player_keep(); /* the game begins: keep its unread lines in a file (player.c) */
+	port_player_keep(); /* try to move unread lines from memory to a file (player.c) */
 #endif
 	if ((taken = port_drives_in_use(1)) != 0)
 	{
@@ -934,7 +940,7 @@ void port_drives_start(void)
 	port_copies_start(); /* map_copies.c: after the attempt to lock the drive folders */
 	port_look_at_drives(1);
 	port_saves_start(); /* save_folders.c */
-	port_settings_start(); /* settings_written.h: create or update the player's settings file */
+	port_settings_start(); /* settings_written.h: create or update the settings file if it has a path */
 	errno = saved;
 }
 

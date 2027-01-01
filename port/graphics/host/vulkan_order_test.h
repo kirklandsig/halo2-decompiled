@@ -2,19 +2,19 @@
 
    Each draw sees the picture the game asked for, even if the next draw changes it.
    The card can finish late without losing the bytes or objects it still needs.
-   An unchanged texture stays on the card. A missing texture gets another try.
-   A replacement card gets its pictures from game memory.
+   An unchanged cached texture needs no new upload. A later draw can retry
+   a missing texture. A replacement card gets its pictures from game memory.
    Everything the device made goes back exactly once.
 
    Steps follow texture_cache_level_begin_load and texture_cache_block_delete,
    fixup_group_is_busy, texture_cache_empty_everything and the menu's read of
-   its own back buffer. A lock and its write are one step. A busy test can also
-   free a page for a smaller bitmap or for vertex data. Only a finished picture
-   can be followed by a change of level. The game waits for queued calls before
+   its own back buffer. A lock and its write are one step. After a busy check
+   the page can hold another bitmap or vertex data. A change of level can
+   follow only a present. The game thread waits for queued calls before
    changing their inputs (graphics_calls_after.c). The card can still be busy.
 
-   Outside this search: the draw rings are open here before the first step, so
-   nothing tries a uniform buffer that cannot be made. */
+   The test supplies texture staging space before the first step. It never
+   tries to create a uniform buffer. */
 #include "../graphics_second.h"
 
 enum action
@@ -61,9 +61,9 @@ static void require(int good, char const *rule)
 	exit(1);
 }
 
-/* The real watch forwards submissions to a driver. Here each row is a solid
-   gray and the card runs only copies, reads and solid writes. Handles never
-   repeat in a replay. Keep the memory binding until the object goes. */
+/* The real watch can forward submissions to a driver. Here each row is a solid
+   gray and the card runs only copies, reads and solid writes. Handles can
+   repeat after the card closes. Keep the memory binding until the object goes. */
 struct object
 {
 	int live, parent, opaque, submitted;
@@ -166,7 +166,7 @@ static VkResult PORT_VKAPI map_memory(VkDevice device, VkDeviceMemory id, VkDevi
 }
 
 /* Each copy reads at completion. Save a second copy of host-written staging
-   bytes at recording to catch even a write that happens before submission.
+   bytes at recording to detect changes that persist until completion.
    The carry buffer can have earlier commands writing its source. */
 enum operation { upload, download, copy_image, sample, fill };
 struct command
@@ -431,8 +431,8 @@ static void close_card(int lost)
 	last = 0;
 }
 
-/* The expected pixels live outside both the game and the driver. Each row
-   changes independently when a smaller target takes over the first row. */
+/* The expected pixels live outside both the game and the driver. A smaller
+   target changes only the first row. */
 static void write_rows(BYTE *out, int height, int change)
 {
 	for (int i = 0; i < height; i++)
@@ -514,7 +514,7 @@ static void run_draw(void const *call)
 		paint_rows(step == paint_small ? 1 : rows);
 }
 
-/* The driver refuses STEP's part of a new target. The game paints it once the card is open again. */
+/* An unsupported depth target stops here. After a shortage, reopen the card and paint the target. */
 static void refuse_target(enum action step)
 {
 	struct port_target target = { .physical = physical, .width = 16, .height = rows, .pitch = bytes_a_row };
@@ -642,7 +642,7 @@ static void run_step(enum action step)
 	case evict:
 	case evict_end:
 	case evict_wait:
-		/* The last attempt to make room for a new draw (port_vk_allocate). */
+		/* The last texture eviction pass in port_vk_allocate. */
 		port_vk_draw_now++;
 		fault = step == evict_end ? fail_end : step == evict_wait ? fail_wait : actions;
 		port_vk_textures_release(1);
@@ -678,8 +678,9 @@ static void run_step(enum action step)
 }
 
 /* A state includes the unfinished commands, the bytes on both sides and
-   the backend's decisions for the next draw. Omit clock time, statistics
-   and heap addresses. Only equality to the current epoch matters here. */
+   the backend's decisions for the next draw. Include the simulated time and
+   hash saved texture bytes in place of their heap address. For the comparison
+   epoch, keep only whether it is current. */
 static uint64_t state_key(void)
 {
 	uint64_t h = PORT_HASH64;
@@ -773,7 +774,7 @@ static uint64_t replay(void)
 #define STEP(a) (1u << (a))
 /* Breadth first within each family. Rebuild each prefix on a fresh device
    so a real shutdown, including any final wait, checks every prefix too.
-   The last step determines which calls the game can make next. */
+   The last step and the resulting state limit which calls can come next. */
 static void search(unsigned steps, int limit)
 {
 	enum { room = 1 << 17 };
@@ -825,6 +826,7 @@ static void search(unsigned steps, int limit)
 			}
 		}
 	}
+	require(tried && path.length == limit, "orders reach the requested depth");
 	printf("PASS vulkan %d orders through %d steps, %d states expanded (thread %d, parts %d%s)\n",
 		tried, limit, count, threaded, parts, !reset_error ? "" :
 		reset_error == VK_ERROR_DEVICE_LOST ? ", lost at reset" : ", no memory at reset");

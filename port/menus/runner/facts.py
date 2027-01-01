@@ -155,8 +155,8 @@ def slot_facts(mem, slots):
 
 
 def screen_facts(mem, addrs):
-    """(the rows of a screen of game options on top in a window, the variant under edit while one of its screens is
-    there)."""
+    """Return the rows of the first options screen found on top in a window and the edited variant
+    if an editing screen was found up to and including that window."""
     manager, options, editing = addrs.get(MANAGER), None, False
     for window, off in WINDOWS if manager is not None else ():
         screen = read_word(mem, manager + off)

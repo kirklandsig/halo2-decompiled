@@ -9,7 +9,7 @@
    manager may open play.sh as text and start the program itself, which then
    lacks the settings the script would supply. So where play.sh lies beside
    the program and HALO2_PORT_DRIVE_D is unset or empty, the program tries to
-   run play.sh in its place, which starts it again with that setting.
+   run play.sh in its place. A normal launch restarts it with that setting.
 
    Only that setting is checked. A player may have another one of the port's
    in the whole desktop's environment (the window's size, say), and play.sh

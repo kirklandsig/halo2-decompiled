@@ -94,7 +94,7 @@ BITS_PER_PIXEL = 32
 
 
 def coverage(corners, size):
-    """How much of each pixel a polygon covers: {row: [share, ...]} for the rows it reaches."""
+    """Estimated pixel coverage as {row: [share, ...]}. A row can have all zero shares."""
     scale = size / SIDE
     points = [(x * scale, y * scale) for x, y in corners]
     edges = [(a, b) if a[1] < b[1] else (b, a) for a, b in zip(points, points[1:] + points[:1]) if a[1] != b[1]]

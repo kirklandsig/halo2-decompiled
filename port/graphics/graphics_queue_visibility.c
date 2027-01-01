@@ -48,7 +48,7 @@ static unsigned long port_raster_visibility_asked, port_raster_visibility_given,
 static int port_raster_visibility_on;          /* the device takes the counts later */
 static int port_raster_visibility_last;        /* the last draw's count is to come; port_raster_visibility_queued clears this */
 static int port_raster_visibility_mode = -1;   /* -1 not read yet, 0 off, 1 on, 2 the check */
-static unsigned long port_raster_visibility_waited;       /* for the notes: the waits for a count that did wait */
+static unsigned long port_raster_visibility_waited;       /* requests that found a count unfinished */
 static unsigned long port_raster_visibility_checked, port_raster_visibility_different;   /* the check's */
 
 void port_raster_visibility_later(int on)

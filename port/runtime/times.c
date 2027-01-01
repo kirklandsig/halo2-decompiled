@@ -31,8 +31,8 @@
 #define PORT_UNITS_PER_SECOND 10000000LL
 
 /* Convert Unix seconds and nanoseconds to a count of 100 ns intervals
-   since 1601-01-01 UTC. Discard fractions of an interval because the
-   game compares stored file times for exact equality (font_loading.cpp). */
+   since 1601-01-01 UTC. Discard fractions of an interval. The game
+   compares stored file times for exact equality (font_loading.cpp). */
 uint64_t port_file_time_from_unix(int64_t seconds, long nanoseconds)
 {
 	return (uint64_t)((seconds + PORT_UNIX_EPOCH_SECONDS) * PORT_UNITS_PER_SECOND + nanoseconds / 100);

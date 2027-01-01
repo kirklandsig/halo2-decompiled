@@ -7,7 +7,7 @@
    the read was for, under the game's own rules for when a player may turn.
 
    The same call reports who has the buttons and, for a player who
-   binds actions, which buttons do them. Only this side sees game records.
+   binds actions, which buttons do them. This side reads the player and vehicle records.
    The game calls port_mouse_aims and port_mouse_look (include/players/mouse_aim.h). */
 
 #include "base_definitions.h"
@@ -19,6 +19,11 @@
 #include "player_control_gamepad_input.h"
 #include "player_control_view.h"
 #include "player_datum.h"
+#include "game_loop.h"
+#include "hud_status.h"
+#include "player_slot_state.h"
+#include "unit_dual_wielding.h"
+#include "weapon_objective_type.h"
 #include "unit_record.h"
 #include "unit_view_scaling.h"
 #include "window.h"
@@ -247,6 +252,21 @@ static void report_window_controls(s_player_datum const *, bool)
 }
 #endif
 
+/* Only the touch player's own two weapons count. Check the objects as well as the
+   selected slots, since a hand can be empty while its weapon is being put away. */
+static bool touch_has_two_weapons(s_player_datum const *player)
+{
+	long index = player->unit_index;
+	if (index == NONE || !g_current_game || !g_current_game->is_running || game_is_distributed_client() ||
+		g_current_game->simulation_mode == _simulation_synchronous_client || player_slot_is_guest(player->controller_index) ||
+		!unit_is_dual_wielding(index))
+		return false;
+	auto unit = UNIT_RECORD_AT(index);
+	long weapon = unit->weapon_object_indices[unit->primary_weapon_slot];
+	return unit->parent_index == NONE && !(unit->vitality_flags & k_hud_vitality_body_depleted_flag) &&
+		weapon != NONE && !weapon_get_special_kind(weapon) && unit->weapon_object_indices[unit->secondary_weapon_slot] != NONE;
+}
+
 void port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta)
 {
 	if (!mouse_look_is_local(player_index))
@@ -270,7 +290,21 @@ void port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta)
 
 	/* The phone still needs to know whether to run the gyroscope and
 	   show where to drag. It uses its own look inversion setting. */
-	bool player_may_turn = may_turn && !captured;
+	int player_may_turn = may_turn && !captured;
+	/* The phone's Fire requests both weapons, never a grenade. Check this frame's
+	   unit before copying Fire. A left trigger queued by the app could first
+	   reach the game after a drop, before is_dual_fire_held could protect it. */
+	if (player_may_turn && port_gamepad_fire_both(player->controller_index) && touch_has_two_weapons(player))
+	{
+		player_may_turn = 2;
+		/* player_control_build_action passes the yaw member of this frame's input sample. */
+		auto input = (s_player_input_sample *)((byte *)yaw_delta - offsetof(s_player_input_sample, yaw_delta));
+		if (input->main_fire_pressure > input->offhand_fire_pressure)
+			input->offhand_fire_pressure = input->main_fire_pressure;
+		if (input->action_buttons & (1 << _input_primary_fire_held_bit))
+			input->action_buttons |= (1 << _input_offhand_primary_fire_bit) | (1 << _input_secondary_fire_held_bit) |
+				(1 << _input_boost_bit) | (1 << _input_offhand_trigger_14_bit);
+	}
 	if (port_gamepad_tilt(player->controller_index, player_may_turn, zoomed, &right, &down))
 		mouse_look_add_turn(player, right, down, false, yaw_delta, pitch_delta);
 }

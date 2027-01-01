@@ -116,7 +116,7 @@ def state(words, pool=(4, DEFAULT_RECORD_SIZE), records=DEFAULT_RECORDS_OFFSET):
 
 
 check = CheckResults()
-KNOWN = {0x500: LISTED_ADDRESS}       # the save's words whose addresses the list has
+KNOWN = {0x500: LISTED_ADDRESS}       # an address whose name is in the list
 
 
 class Programs:
@@ -156,7 +156,7 @@ def check_addresses(programs):
 
 
 def check_places(programs):
-    """Check that a relocated Windows program is recognized and a different program's save is rejected.
+    """Check that Windows can relocate the program and that invalid displacements are rejected.
     Check addresses in table headers and ignore record ranges that cannot fit in the save."""
     aligned = 0xf5 * saved_state.MOVE_STEP
     misaligned = 0x40

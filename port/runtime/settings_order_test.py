@@ -28,7 +28,7 @@ import power_cut
 import settings
 import settings_test
 
-# Shortest order left for a decision. The system has no conditional rename.
+# Shortest order left for a decision. The check and rename are separate.
 LEFT = {"last instant": ("start", "editor after final check", "rename")}
 # Other limits                                Why they remain
 # Open file on older Windows, rename, cut     The host can move the open file aside first, outside the settings code.
@@ -47,7 +47,7 @@ groups = {step: settings.table(table) for step, table in tables.items()}
 first = {step: settings_test.file_text(rows).encode() for step, rows in groups.items()}
 
 # An editor saves the last line without a terminator. Both programs must
-# ignore the first mouse speed and keep the note after the last assignment.
+# ignore the first mouse speed and keep the comments around the second.
 edits = {"empty": b""}
 formats = (("utf-8", b"", "\n"), ("utf-8", b"\xef\xbb\xbf", "\r\n"),
            ("utf-16-le", b"\xff\xfe", "\r"), ("utf-16-be", b"\xfe\xff", "\n"))
@@ -228,6 +228,12 @@ def check(rule, good, order):
         broken[rule] = order
 
 
+def power_losses(disk):
+    outcomes = list(disk.disks("strict"))
+    assert outcomes, "no disk states to check after power loss"
+    return outcomes
+
+
 def cuts(before, after, order):
     disk = power_cut.Disk()
     if before is not None:
@@ -238,7 +244,7 @@ def cuts(before, after, order):
     for number, event in enumerate(events.copy(), 1):
         disk.take(*event)
         live = {name: file.live for name, file in disk.entries[disk.root].items()}
-        power = (("power", files) for files in disk.disks("strict"))
+        power = (("power", files) for files in power_losses(disk))
         for kind, left in chain([("kill", live)], power):
             trace = order + (f"{kind} after call {number} ({event.call})",)
             data = left.get(path.name)
@@ -260,7 +266,7 @@ def cuts(before, after, order):
             disk.take(*event)
             if event.call in ("write", "rename"):
                 check("previous save", all(left.get(path.name) in (after, expected(after, "start"))
-                                           for left in disk.disks("strict")), order + ("start", "power after " + event.call))
+                                           for left in power_losses(disk)), order + ("start", "power after " + event.call))
 
 
 def trial(before, step, order, problem=None, during=None):
@@ -304,7 +310,8 @@ def trial(before, step, order, problem=None, during=None):
 
 def search(limit):
     """Breadth first. Only the file and the ability to press Save affect the next step.
-    Interruptions, I/O failures and races branch off each writing step as terminal checks."""
+    Try cuts on game and window writes. Branch into failures and races when
+    a step would change the file, except for editor saves."""
 
     todo = deque([(None, False, ())])
     seen = set()

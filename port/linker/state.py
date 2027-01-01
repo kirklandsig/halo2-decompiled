@@ -26,14 +26,14 @@ class Link:
     commands        syntax_cmd checks syntax and compile_cmd builds objects. flags_source describes where the flags
                     come from. microsoft tells whether the objects carry Microsoft names.
     objects         results holds one dict per game file. built holds the entries with an object.
-                    port_results and port_built cover the port. Generated objects also join port_built.
+                    port_results and port_built cover the port. The bridge and sound counter can join port_built.
                     source_of maps objects to source files. port_objects holds the port's object names.
                     symbols_of_file maps each compiled game source file to the symbols in its original object.
     what is read    index, a SourceIndex of the source's text; host, a Host of the PC's libraries
     for the linkers tables, {object: its symbols}; paths, the files they take, one for each of keys(); renames, a Renames;
                     link_names maps original names to the names the linkers read. unlink reverses that mapping
                     for reports, except that reports keep Linux data names. runtime_calls and replaced hold rows.
-    two definitions from doubled.py: program, a whole.Program; starts, the names the program begins at;
+    two definitions from doubled.py: program, a whole.Program; starts, the names where the reachability check begins;
                     doubles, {a name both sides define: (game object, port object, whether the port's is weak)};
                     choices, the rows of whole.choose; taken, {a name: the object whose definition is kept};
                     doubled_known, the rows of doubled_known.tsv. Without Microsoft names, it holds only matching rows
@@ -64,7 +64,7 @@ class Link:
                     windows_not_made, why a requested program is absent. It stays empty when the Windows link
                     removes the programs because of missing names.
     a player's start    early, the EarlyRun; start_attempted, for a Linux start; start_key; changed, files changed
-                        during the build
+                        during the build (unchecked on an early start)
     the end         left_out, port-left-out.tsv's rows; interrupted, Ctrl+C during a run or its report; compiled_after,
                     seconds; lines, the summary's by their subject; record, for results.json"""
 
@@ -148,7 +148,7 @@ class Link:
 
     @property
     def everything(self):
-        """The results of every object of the link, in the linkers' order: the game's, then the port's."""
+        """The results for the Linux object list, the game's first, then the port's."""
         return self.built + self.port_built
 
     def keys(self):

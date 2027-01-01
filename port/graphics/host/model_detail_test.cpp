@@ -1,8 +1,8 @@
 /* Print the game's drawing rules for the view count in argv[1] and draw
    one scene with those rules. model_detail_test.py supplies the game's
    detail switch in model_detail_rules.h for both builds, with and without
-   the port's changes. With the camera fixed, the wheel and its shadow
-   share a mesh of 4, 8 or 16 sides. The foreground wheel always has 16. */
+   the port's changes. With the camera fixed, the wheel has 4, 8 or 16 sides.
+   Its shadow, when enabled, has as many. The foreground wheel always has 16. */
 #include "test_drawing.h"
 #include "base_definitions.h"
 #include "port_differences.h"

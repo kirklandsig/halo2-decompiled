@@ -35,7 +35,6 @@ final class Slots {
         return -1;
     }
 
-    // Tell whether the touch controls play in slot zero.
     boolean touch() { return touch; }
 
     // Let the touch controls play in slot zero. Its controller, if any, gets it back by its next connect().

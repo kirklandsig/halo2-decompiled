@@ -12,7 +12,7 @@
    values and resource layouts that the calls use.
 
    The values and field offsets below come from the game's own compiled
-   code. A name beside a value is the game function that shows it. The device's
+   code. A name beside a value is the game function that shows it. Some device
    state calls are inline in the game's build (they store into the state
    tables and the push buffer directly), so the state numbers are the
    indices the game's code stores at; the port implements them as calls.
@@ -27,9 +27,9 @@
 #include "system_types.h"
 
 typedef DWORD D3DCOLOR;
-typedef DWORD D3DFORMAT;         /* the game casts its own dword tables to it */
+typedef DWORD D3DFORMAT;         /* the game casts entries from its long table */
 typedef DWORD D3DPALETTESIZE;    /* likewise (device_palette_new) */
-typedef DWORD D3DCUBEMAP_FACES;  /* likewise (placeholder_textures_create's face loop) */
+typedef DWORD D3DCUBEMAP_FACES;  /* placeholder_textures_create casts its face number */
 typedef DWORD D3DTEXTUREFILTERTYPE;
 
 /* ---- render states: the index each is stored at in the device's render
@@ -141,7 +141,7 @@ typedef enum port_d3dprimitivetype
 #define D3DBLENDOP_ADD 0x8006                   /* render_filter_depth_of_field */
 #define D3DCMP_EQUAL 0x202                      /* render_state_set_stencil_mode */
 #define D3DCMP_LESSEQUAL 0x203                  /* weather_particles_render */
-#define D3DCMP_GREATER 0x204                    /* screen_quad_draw_textures: 0x204 when the depth is negative, else 0x203 */
+#define D3DCMP_GREATER 0x204                    /* screen_quad_draw_textures: 0x204 for use_depth and depth < 0 */
 #define D3DCMP_NOTEQUAL 0x205                   /* render_state_set_stencil_mode */
 #define D3DCMP_GREATEREQUAL 0x206               /* weather_particles_render */
 #define D3DCMP_ALWAYS 0x207                     /* render_state_set_stencil_mode */
@@ -304,7 +304,8 @@ extern "C" {
 
 /* The calls that the game's build has out of line (argument counts as there).
    - The SetVertexData calls write one vertex data register between Begin and
-     End. The two-value forms set the other two values to 0 and 1.
+     End or before a stream draw. The two-value forms set the other two
+     values to 0 and 1.
    - DrawVertices and DrawIndexedVertices count vertices, not primitives.
      The indices are 16-bit numbers.
    - SetTexture, SetPalette and SetStipple keep the address they are given.

@@ -182,8 +182,8 @@ static void send(int type, int code, long value)
 }
 
 /* Send a sample and return true if the change count changes within 2000 tries.
-   The game's read usually takes the sample immediately. After 22 unsuccessful
-   tries, sleep for a millisecond after each unsuccessful read. */
+   The game's read usually takes the sample immediately. Sleep for a millisecond
+   on the 22nd unsuccessful read and each one thereafter. */
 static bool give(int type, int code, long value, XINPUT_STATE *state)
 {
 	send(type, code, value);
@@ -257,7 +257,7 @@ static sweep sweep_axis(int code, int axis_index, int sign, int offset, int push
 {
 	const kind *k = g_kind;
 	const long steps = k->maximum - k->minimum, middle = (k->minimum + k->maximum + 1) / 2;
-	const long by = steps > 4096 ? 7 : 1; /* Sample every seventh value on the two large ranges. The loop always includes both ends. */
+	const long by = steps > 4096 ? 7 : 1; /* Sample every seventh value on the two large ranges. Stop at the end or on failure. */
 	const double step = 2.0 / steps;
 	sweep result = { true, true, true, true, 0.0, 0.0, 2.0 };
 	XINPUT_STATE state;
@@ -283,7 +283,7 @@ static sweep sweep_axis(int code, int axis_index, int sign, int offset, int push
 		if (push > 0 && place < result.first)
 			result.first = place;
 		if (sign > 0 ? push < last : push > last)
-			result.even = false; /* a push further on is never a smaller one */
+			result.even = false; /* the push went backward */
 		last = push;
 		if (!result.came || value == k->maximum)
 			break;
@@ -442,9 +442,9 @@ static void check_triggers(const kind *k)
 	else
 	{
 		same = give(EV_KEY, BTN_TL2, 1, &state) && state.Gamepad.bAnalogButtons[6] == 255 && state.Gamepad.bAnalogButtons[7] == 0;
-		same = give(EV_KEY, BTN_TR2, 1, &state) && state.Gamepad.bAnalogButtons[7] == 255 && same;
-		same = give(EV_KEY, BTN_TL2, 0, &state) && state.Gamepad.bAnalogButtons[6] == 0 && same;
-		same = give(EV_KEY, BTN_TR2, 0, &state) && state.Gamepad.bAnalogButtons[7] == 0 && same;
+		same = give(EV_KEY, BTN_TR2, 1, &state) && state.Gamepad.bAnalogButtons[6] == 255 && state.Gamepad.bAnalogButtons[7] == 255 && same;
+		same = give(EV_KEY, BTN_TL2, 0, &state) && state.Gamepad.bAnalogButtons[6] == 0 && state.Gamepad.bAnalogButtons[7] == 255 && same;
+		same = give(EV_KEY, BTN_TR2, 0, &state) && state.Gamepad.bAnalogButtons[6] == 0 && state.Gamepad.bAnalogButtons[7] == 0 && same;
 	}
 	TEST_CHECK("XInputGetState", "each place of a trigger past its rest is one of the console's 256, or a key all the way", came && same && pull);
 }
@@ -456,9 +456,9 @@ static void check_black_and_white(const kind *k)
 	XINPUT_STATE state;
 	const int black = k->bumpers ? BTN_TR : BTN_C, white = k->bumpers ? BTN_TL : BTN_Z;
 	bool buttons = give(EV_KEY, black, 1, &state) && state.Gamepad.bAnalogButtons[4] == 255 && state.Gamepad.bAnalogButtons[5] == 0;
-	buttons = give(EV_KEY, black, 0, &state) && buttons;
+	buttons = give(EV_KEY, black, 0, &state) && state.Gamepad.bAnalogButtons[4] == 0 && state.Gamepad.bAnalogButtons[5] == 0 && buttons;
 	buttons = give(EV_KEY, white, 1, &state) && state.Gamepad.bAnalogButtons[5] == 255 && state.Gamepad.bAnalogButtons[4] == 0 && buttons;
-	buttons = give(EV_KEY, white, 0, &state) && state.Gamepad.bAnalogButtons[5] == 0 && buttons;
+	buttons = give(EV_KEY, white, 0, &state) && state.Gamepad.bAnalogButtons[4] == 0 && state.Gamepad.bAnalogButtons[5] == 0 && buttons;
 	TEST_CHECK("XInputGetState", "black and white are the right and left bumper, or the console's pad's own two", buttons);
 }
 

@@ -7,7 +7,7 @@ need a change of level structure that the volume triggers.
 
 A stand is the time after a passed wait in which the unit stays for what that script does next (waits.py).
 A hold comes from a "hold" line of the way file. The unit stands until script globals read as asked,
-the time limit expires or the wait disappears (goals.py, held_wait()).
+the time limit expires or the wait disappears (goals.py's held() and this file's held_wait()).
 
 A hold takes priority. Otherwise the way file's goals determine the order, if it lists any. Without goals,
 prefer ways near the unit and try the volumes they lead through first. Distance breaks ties."""
@@ -24,7 +24,7 @@ LOADED = 0.95           # reload threshold before a save, as a fraction of the m
 
 # Lower ranks come first. Without goals, a structure change that ended a script's stand has rank 0, a volume test 1
 # and any other change 2. A change that brings the index no nearer to the one waited for adds 0.5.
-# With goals, the rank is 1 plus the goal's index in the file. ROW is the structure table entry or None.
+# With goals, a hold has rank 1. Otherwise add 1 to the goal index. ROW is the structure table entry or None.
 Wanted = collections.namedtuple("Wanted", "rank script volume row")
 # NO_WAY penalizes a missing nearby way only when there are no goals.
 # NO_BOX marks an unreadable box. FAR is the horizontal distance to its center, or zero if unreadable.
@@ -36,12 +36,12 @@ class Choosing:
     A part of level.LevelAnswer. What self has that this file does not set comes from the rest of that class."""
 
     def fresh(self):
-        self.went = {}                          # the volumes passed in this level: the game's tick then
+        self.went = {}                          # each passed volume and the highest game tick seen by then, or zero
         self.again = {}                         # how often a wait left alone was gone for again
         self.way_firsts = set()                 # the waits a nearby way put first, for the report
         self.distances = {}                     # each wait's box from the unit when first read, for the report
         self.trip = None                        # the note of the most recent wait, retained after it passes
-        self.gone = 0                           # new reads of the scripts in a row in which nobody waits for it
+        self.gone = 0                           # fresh reads in a row missing the target (script, volume)
         Choosing.begin_again(self)
 
     def begin_again(self):
@@ -49,7 +49,6 @@ class Choosing:
         self.passed, self.left = [], set()      # the waits passed since the last set back; those left alone
 
     def waiting(self, wait):
-        """Return True if WAIT has not passed since the last reset and is not currently set aside."""
         return wait not in self.passed and wait not in self.left
 
     def held_wait(self, candidates, waits, second):
@@ -87,7 +86,7 @@ class Choosing:
         if waits is None:
             return []                   # (the scripts have not been read)
         got = [Wanted(1, script, vol, None) for script, vol in candidates]
-        # (a row that leads away from the index waited for comes after the others)
+        # Within each priority group, penalize rows that get no closer to the requested index.
         got += [Wanted((0 if first else DEFERRED_ROW_RANK) + 0.5 * row["priority_penalty"], script, vol, row)
                 for script, vol, row, first in self.structure_waits(threads, second)]
         if self.trip is not None and self.trip.get("passed at") is not None and second - self.trip["passed at"] < ROW_AFTER:
@@ -248,7 +247,7 @@ class Choosing:
 
     def nothing_to_go_for(self, view, pad, now, second, r, threads, waits, choices, late):
         """Choose what to do when the player cannot start another wait.
-        End the turn if all choices were rejected. Otherwise continue the current route if possible.
+        End the turn if all choices were rejected. Otherwise try to continue an onward route.
         While an "after" rule delays a wait, hunt nearby enemies or look for them.
         With no delayed wait, seek safety, try the route again or wait for a squad to die."""
         if choices:

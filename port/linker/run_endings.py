@@ -5,7 +5,7 @@ import re
 
 # A missing function's stand-in reports the function's name and caller, then exits with STOP_EXIT. The fault handler
 # (missing_code.s) exits with it too after its report, so the status alone does not tell the two apart. With --run-through,
-# a stand-in that knows how many bytes to pop reports only its first call and returns zero.
+# a stand-in with a known pop count returns zero and reports once unless concurrent calls race.
 # The stand-ins and the fault handler use direct system calls so they work before the C library is ready.
 STOP_EXIT = 99
 STACK_WORDS = 64                   # the interrupted stack's words a fault report lists by default

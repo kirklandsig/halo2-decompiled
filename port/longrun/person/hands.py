@@ -57,7 +57,7 @@ class Hands:
     def settle(self, seconds=1.5):
         """Wait SECONDS by the clock and as many of the game's own time, for up to 15 seconds more.
         A screen takes no press as it comes in, and a slow machine gives the game few ticks in a second of the clock.
-        When the game is paused, its time stands still and the clock alone counts."""
+        A pause or a tick below the starting tick ends the extra wait."""
         tick = self.game.tick or 0
         yield from self.wait(seconds)
         yield from self.until(lambda: self.tick_wait_over(tick, RATE * seconds), 15)

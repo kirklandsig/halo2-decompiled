@@ -40,8 +40,8 @@ def probe_name(note):
 
 class Probe:
     """Run one measurement at a time for the step driver.
-    When a step is ready, the driver calls done(NAME). It starts the measurement if idle and returns True
-    only when NAME has finished. The runner calls look() at each reading to test the current wait and
+    For a measurement the driver calls done(NAME, PAD). It starts the measurement if idle and returns True
+    only when NAME has finished. While the probe is active, the runner calls look() to test the wait and
     advance the measurement. leave(NAME) clears completion or abandons an unfinished measurement of that
     name, so a later step can run it again.
 
@@ -86,7 +86,7 @@ class Probe:
 
     def leave(self, name):
         """Forget that NAME has finished, so that a later step that asks for the same is measured anew. Give the
-        measurement up if it is not over by now. The driver calls this once the step that asked for NAME was made."""
+        measurement up if it is not over by now. The driver calls this before sending any command for the step."""
         self.finished.discard(name)
         if self.steps is not None and self.name == name:
             self.steps = self.wait = self.others = None
@@ -171,7 +171,7 @@ class Probe:
 
     def ticks(self, count, each=None):
         """A wait of COUNT game ticks, over early if the tick falls below the starting tick.
-        EACH runs at every check of the wait."""
+        With no starting tick, finish at the first available tick. EACH runs at every check of the wait."""
         start = self.tick
 
         def over():
@@ -212,4 +212,4 @@ class Probe:
     def tag(self, index):
         """Return the address of the data of the tag INDEX, or None if a read fails."""
         tags = read_word(self.mem, self.at(TAGS))
-        return read_word(self.mem, tags + (index & 0xffff) * TAG_SIZE + TAG_DATA) if tags else None
+        return read_word(self.mem, tags + (index & 0xffff) * TAG_SIZE + TAG_DATA) if tags and index is not None else None

@@ -71,8 +71,8 @@ def a_flag_that_lies_about_goes_home_by_its_settings():
     def play(steps, probe, game, touch, seconds, carried, holds=False):
         """Run the step and return the names of failed measurements and the full results.
         TOUCH lets a player on the flag's side send it home by touching it. The countdown starts
-        at SECONDS and falls by one on the last tick of each game second while the flag lies away
-        from home. The flag goes home at zero. CARRIED starts the player with the flag.
+        at SECONDS and falls by one on the last tick of each game second while the flag is away
+        and uncarried. The flag goes home at zero. CARRIED starts the player with the flag.
         If HOLDS is true, the player keeps the flag even when told to drop it."""
         wait, left, away = lambda: True, seconds, True
         for tick in range(6000):
@@ -144,7 +144,7 @@ class MadeUpField:
     ZONE = 2.0      # the radius within which a carrier arms its bomb at a goal
     BODY = 0.0      # how near the middles of two players can come to each other
     STANDS = ()     # the players who cannot be moved from their place
-    TIMER_INTERVAL = int(TICKS)   # Ticks between updates of a dropped flag or planted bomb.
+    TIMER_INTERVAL = int(TICKS)   # Ticks between timer checks for dropped items and planted bombs.
     OVERTIME_TICKS = int(EXTRA_SECONDS * TICKS)
 
     def __init__(self, engine, variant, players, has, wrong=()):
@@ -207,7 +207,7 @@ class MadeUpField:
         self.away[side], self.left[side], self.charge[side], self.state[side] = False, -1, -1, 0
 
     def can_pick_up(self, side):
-        """Return whether a nearby player can take this side's bomb or steal this side's flag."""
+        """Return whether a player of the eligible side is within pickup range."""
         place = self.things[side][0]
         for player, at in enumerate(self.at):
             eligible = player == side if self.engine == ASSAULT else player != side
@@ -378,7 +378,7 @@ def a_pickup_can_arrive_while_the_player_is_unreadable():
 
 @check
 def a_carrier_remembers_an_absent_flag_only_near_the_goal():
-    """A flag away for one reading bars a point only if the carrier stays at the goal."""
+    """Leaving the goal makes the runner forget the one reading with the flag away."""
     for distance, faults in ((0, []), (1, ["the point"])):
         field = MadeUpField(CTF, {0x35: 1}, [(-20, 0), (10, 0)], {0: 1})
 
@@ -508,7 +508,6 @@ def a_bomb_is_armed_and_let_fall_by_its_settings():
         field.settings[TIME_LIMIT] = 600  # Extend the simulated clock after the game has recorded the variant.
         found, got = field.play(lambda probe, n: arm_bomb(probe, n, ends), asked)
         assert found == wants, (ends, variant, wrong, got)
-        # (the next steps have the bomb before them, and not one that is gone)
         assert field.away[0] == (ends != "gone off" or "never" in wrong), got
     # (planted and gone before the next look: its point tells it, and a bomb that only went home has none)
     long_round = {**bomb_variant(0), TIME_LIMIT: 600}
@@ -563,7 +562,7 @@ def a_bomb_that_lies_about_ignores_the_other_sides_touch():
 
 @check
 def overtime_needs_no_carrier_at_home_or_after_planting():
-    """At the time limit, only the eligible player at home or a planted bomb keeps the round going."""
+    """With no carrier, test overtime for a planted bomb or a player near an item at home."""
     for engine, players, planted, extends in (
             (CTF, [(0, 0), (-20, 0)], False, True),
             (CTF, [(-20, 0), (0, 0)], False, False),
@@ -581,11 +580,11 @@ def overtime_needs_no_carrier_at_home_or_after_planting():
 @check
 def a_round_goes_on_while_somebody_has_a_flag():
     """Check that {game extends N} detects both missing and unwanted overtime.
-    Setting 0x33 for flags or 0x3c for bombs enables overtime. The round continues while a player
-    carries the flag or bomb or can pick it up. It ends five seconds after both conditions cease.
+    Setting 0x33 for flags or 0x3c for bombs enables overtime. In the last five seconds,
+    a carrier, an eligible player in pickup range or a planted bomb resets the clock to five seconds.
     With overtime off, the round ends when its time runs out. The faulty games reverse the setting."""
     for engine, setting in ((CTF, 0x33), (ASSAULT, 0x3c)):
-        # Only the eligible side can keep the round alive, and the boundary itself is out of reach.
+        # Only the eligible side counts for pickup, and the boundary itself is out of reach.
         field = MadeUpField(engine, {}, [(0.0, 0.0), (0.0, 0.0)], {})
         eligible = 1 if engine == CTF else 0
         field.things[0][0] = [0.0, 0.0]
@@ -601,7 +600,7 @@ def a_round_goes_on_while_somebody_has_a_flag():
             found, got = field.play(outlast_round, 8, begins=int(50 * TICKS))
             assert found == wants, (engine, on, wrong, got)
             if not wrong:
-                # (the time runs on while the thing has fallen and the player still stands near it)
+                # (with overtime on, time runs on after the drop while the player still stands near it)
                 extra = field.probe.seen.games[0]["extra"]
                 assert abs(extra * TICKS + 60 * TICKS - field.over) <= 6 and (extra > 13.5 if on else extra == 0), (
                         extra, field.over)
@@ -631,7 +630,7 @@ def the_flag_and_bomb_table_is_where_the_source_keeps_it():
 
 
 def check_marker_rules():
-    """Check which team sees a marker for each game type, setting and carrier."""
+    """Check when team 0 sees a marker by game type, setting and carrier."""
     for engine, value, side, state, carrier, wants in (
             (CTF, 0, 0, 0, None, 0), (CTF, 1, 0, 0, None, 1),
             (CTF, 2, 0, FLAG_AWAY, 1, 1), (CTF, 2, 0, 0, None, 0),
@@ -772,7 +771,7 @@ def check_ball_pickup():
             sticks, yaw = {"left": (0.0, 0.0), "right": (0.0, 0.0)}, 0.0
 
             def record_ball(unit=-1, player=-1):
-                """Record the ball and its carrier, leaving both references empty when it lies on the ground."""
+                """Record the ball, leaving the unit and player references empty when it lies on the ground."""
                 game.put(game.ENGINE + THINGS, "<Iihxxii", 1, ball_number, -1, unit, player)
 
             game.put(ball + UNIT_PLACE, "<3f", 8.0, 1.0, 0.0)

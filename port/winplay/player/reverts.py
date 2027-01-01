@@ -1,7 +1,7 @@
 """port/winplay/player/reverts.py: a set back of the first level played (--answer-revert).
 
 The game time falls when the level goes back to its checkpoint, and so it does when another level is loaded: the level's
-count of trigger volumes tells the two apart. After a set back every answer begins again from the first look test."""
+count of trigger volumes tells the two apart. A confirmed set back restarts the look tests."""
 
 from winplay.player.common import REVERT_BACK, VOLUME_COUNT_SPEC
 from winplay.player.pushes import release_sticks
@@ -40,7 +40,7 @@ class Reverts:
                 self.time_high = t
             elif t <= self.time_high - REVERT_BACK:
                 if self.answers == 0 or self.level_count is None:
-                    self.time_high = t          # (a level's start, or a scene's end)
+                    self.time_high = t          # (no passed test or known volume count to judge a reset by)
                 else:
                     self.revert_pending = (at, self.time_high, t)
             return False
@@ -52,7 +52,7 @@ class Reverts:
             return False
         self.revert_pending, self.time_high = None, t
         if t >= high:
-            return False                        # (a read out of turn: no step back after all)
+            return False                        # (the clock has already caught up)
         if count != self.level_count:
             self.revert_off = "the game time went back at run second %.0f with %d trigger volumes (the tests' level has %d): " \
                               "another level" % (began, count, self.level_count)
@@ -65,7 +65,7 @@ class Reverts:
         return True
 
     def begin_again(self, pad, now, second, began, high, low):
-        """Every answer begins again; the game's look and turn rates, learned, are kept."""
+        """Restart the look tests, spiral and any device and volume answers. Keep the look tests' learned rates."""
         self.reverts.append({"run second": round(began, 1), "game time from": high, "game time to": low,
                              "judged at": round(second, 1), "volume count": self.level_count, "phase": self.phase,
                              "look answers": self.answers, "device": self.device.state if self.device else None,

@@ -11,7 +11,7 @@
 /* Block all signals that the thread can block and save its old mask in before.
    The next thread inherits this mask, including all four fault signals:
    SIGSEGV, SIGBUS, SIGILL and SIGFPE.
-   The graphics drivers start their threads with three of the four blocked. */
+   On the Vulkan device tested, threads started with three of the four blocked. */
 static void port_test_library_block(sigset_t *before)
 {
 	sigset_t all;

@@ -1,4 +1,4 @@
-"""The game itself on PCs that each lack a library, and from the menu of another system."""
+"""Run the game with and without libraries hidden, and from other systems' menus."""
 
 import os
 import re

@@ -74,7 +74,7 @@ int main()
 		D3DSurface_UnlockRect(front);
 		D3DResource_Release(front);
 	}
-	/* two more frames, so the window has been handed the last */
+	/* allow two more presents for the window to receive the last frame */
 	D3DDevice_Swap(0);
 	D3DDevice_Swap(0);
 	D3DResource_Release(depth);

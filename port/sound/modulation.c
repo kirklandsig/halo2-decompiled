@@ -70,8 +70,8 @@ static double oscillator(const DSLFODESC *lfo, uint64_t elapsed, unsigned *count
 
 /* Sets the pitch, the filter's corner and the target level that the oscillators give
    the stream now, and gives for how many of the next COUNT frames they hold.
-   The count also stops where the envelope's rise ends, since its line has a
-   corner there. */
+   Outside a flush, the count also stops where the envelope's rise ends,
+   since its line has a corner there. */
 unsigned sound_modulate(LPDIRECTSOUNDSTREAM s, unsigned count)
 {
     if ((!s->first && !s->source_tail) || s->pause)
@@ -147,7 +147,7 @@ static void release(LPDIRECTSOUNDSTREAM s, struct sound_pair *samples, unsigned 
    envelope changes in a straight line from its gain at the start of
    this block to its gain at the start of the next. The oscillator's
    level glides independently. During release the envelope falls
-   from its gain at release to zero at flush_at. */
+   from its gain at release until the flush cuts the sound off. */
 void sound_shape(LPDIRECTSOUNDSTREAM s, struct sound_pair *samples, unsigned count, uint64_t at)
 {
     if (s->flushing && s->release_frames && amplitude_envelope(&s->envelope)) {

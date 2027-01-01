@@ -56,8 +56,8 @@ WINDOWS_PLACE_FRAMES = 24           # the callers a thread's row gives at most, 
 WINDOWS_SUMMARY_FRAMES = 8          # callers shown in the thread summary
 WINDOWS_STACK_WORDS_SETTING = "HALO2_PORT_WINDOWS_STACK_WORDS"   # the start-up's words a thread (at most 4,096)
 
-# The same on request, which is how a sample reads the threads of a Windows program without stopping it: a thread of the
-# start-up's looks for the file this setting names, writes the places under a line that counts the requests from 1, and
+# A sample need not stop the whole program. The start-up's request thread looks for the file this setting names,
+# tries to hold each other thread in turn, writes the places under a line that counts the requests from 1, and
 # removes the file. A request is waited for WINDOWS_REQUEST_WAIT seconds; one without an answer doubles the next one's wait, up
 # to WINDOWS_REQUEST_LONGEST, since a busy machine is slow. If none of the first WINDOWS_REQUEST_TRIES gets an answer,
 # even a late one, no more are made.
@@ -211,9 +211,9 @@ def windows_thread_places(text, code):
 
 class WindowsPlaceRequests:
     """Ask the startup code where the threads of a running Windows program are executing.
-    begin() creates the request file. answer() returns None while the request is pending.
-    Once the file is gone, it returns the newest complete answer in the form windows_request_lists gives.
-    It returns False if there is no pending request, no answer or the wait ends with the file still present.
+    begin() creates the request file. answer() returns None while waiting.
+    Once the file is gone, it returns the newest complete list with a higher request number.
+    It returns False if there is no pending request, no new list or the wait ends with the file still present.
     ask() makes the request and waits for the answer. off says why requests stop.
     asked counts attempts and answered counts requests that return a list.
     late counts new complete lists that answer() leaves unused. These include older lists in the
@@ -249,7 +249,7 @@ class WindowsPlaceRequests:
         return lists
 
     def begin(self):
-        """Make a request: True when its file was made; False when none is made (no more are, or the last one is still out)."""
+        """Return True if the request file was made. Return False on error or if requests are off or one is pending."""
         if self.off or self.until is not None:
             return False
         self.asked += 1
@@ -264,8 +264,8 @@ class WindowsPlaceRequests:
     def answer(self, last=False):
         """Check for an answer to the current request. With last set, end the wait now.
         Return None while waiting. Once the request file disappears, return the newest
-        complete list if one is available. Return False if there is no request, the file
-        disappears without an answer or the wait ends with the file still present."""
+        complete list with a higher request number. Return False if there is no request,
+        the file disappears without a new list or the wait ends with the file still present."""
         if self.until is None:
             return False
         gone = not self.file.exists()

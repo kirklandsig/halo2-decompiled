@@ -186,8 +186,10 @@ void port_save_pair_begin(const char *folder);
    cannot be read. The caller can ask again after a lost disk. */
 int port_save_put_away(const char *folder);
 /* Whether one of these SAVES (port_folder_names) still waits for a save in
-   the folder of this number. That folder can be gone. No other save may have
-   its number then, or the old save would go once that one is whole. */
+   the folder of this number: 1, 0, or -1 with errno set where one of them
+   cannot be asked just now. That folder can be gone. No other save may have
+   its number unless the answer is 0, or the old save would go once that one
+   is whole. */
 int port_save_is_waited_for(const char *host_root, const char *saves, const char *number);
 /* Forget a recovery scan made while only the folders were visible. */
 void port_save_scan_again(void);

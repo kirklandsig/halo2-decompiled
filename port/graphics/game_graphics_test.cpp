@@ -162,7 +162,7 @@ static void placeholder_textures(void)
 		((word const *)port_video_pointer(g_placeholder_flat_texture->Data))[15] == 0xf0f0);
 }
 
-/* lightmap_palettes_load: the map's palettes, then lightmap_palette_select and lightmap_palette_get_color */
+/* lightmap_palettes_load: the map's palettes, then lightmap_palette_get_color and lightmap_palette_select */
 static void lightmap_palettes(void)
 {
 	/* Build three 256-color palettes in device memory. The lightmap stores

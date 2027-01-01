@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """port/longrun/test.py: the graphics device's counters across 2^32, which a game reaches after days, tried in a minute or two.
 
-    python3 port/longrun/test.py            # every edge, on the host's software Vulkan device where there is one
+    python3 port/longrun/test.py            # every edge, requesting llvmpipe for Vulkan by default
     python3 port/longrun/test.py --list     # the edges and when a game reaches them
 
-The port's sources are copied to build/port/longrun/, and each counter in the copy gets a start value from the
-environment, just below 2^32. Every run must end, and its count must go past the edge. Each drawing run (merge_test)
-must match a run from zero in its exit status, check results and picture sums. In the pace test (host/pace_test.cpp)
+The port's sources are copied to build/port/longrun/. Each edge run starts the chosen counter just below 2^32
+using the environment. It must finish and reach the edge. Each checked drawing run (merge_test) must match
+the reference run in exit status, check results and picture sums. In the pace test (host/pace_test.cpp)
 showing a frame may take four vertical blanks, not counting the time in which a thread was ready to run and had no
 processor. One more run stops the program for some seconds, as a PC's sleep does, and counts the vertical blanks that
 come at once after it.
@@ -41,8 +41,7 @@ sys.path.append(str(ROOT / "port"))
 import test_settings  # noqa: E402  (port/test_settings.py)
 TREE = ROOT / "build" / "port" / "longrun"
 LINKED = ("src", "include", "config", "docs", "tools")
-# seconds a run may take, on the Vulkan backend and off it: one that needs more never ends (15 and 3 on a quiet PC,
-# 60 and 25 on a loaded one)
+# Timeouts in seconds for runs with and without Vulkan.
 LIMITS = {True: 3600, False: 1200}
 # The child sets up its device and waits 0.3 s before stopping, leaving roughly 12 s before SIGCONT.
 RESUME_DELAY_SECONDS = 13
@@ -70,8 +69,8 @@ static void __attribute__((destructor)) longrun_%(name)s_end(void)
 		printf("%(past)s\\n");
 }
 """
-# file: the source file that has the count; set: the statement that starts it at the edge; count: the count itself; what: what
-# it counts; when: how soon a game reaches 2^32 (docs/counters.md has the sums)
+# file names the source file, set starts the counter below the edge and count reads it.
+# what describes the count and when estimates how soon it reaches 2^32 (docs/counters.md has the sums).
 Counter = collections.namedtuple("Counter", "file set count what when")
 COUNTERS = {
     "draws": Counter("graphics_vulkan.c", "port_vk_draw_now = start;", "port_vk_draw_now",
@@ -103,7 +102,7 @@ RUNS = [
 
 
 def make_tree():
-    """Replace the copy of port/ in build/port/longrun/, set the counters' start values and link to the rest."""
+    """Replace the copy of port/ in build/port/longrun/, add the counter hooks and link to the rest."""
     TREE.mkdir(parents=True, exist_ok=True)
     if (TREE / "port").exists():
         shutil.rmtree(TREE / "port")
@@ -187,7 +186,7 @@ def stopped(program):
         time.sleep(RESUME_DELAY_SECONDS)
         p.send_signal(signal.SIGCONT)
         found = re.search(r"after the stop: (\d+)", p.communicate(timeout=30)[0])
-        return int(found.group(1)) if found else None
+        return int(found.group(1)) if found and p.returncode == 0 else None
     except subprocess.TimeoutExpired:
         p.kill()
         p.communicate()
@@ -195,7 +194,7 @@ def stopped(program):
 
 
 def from_zero(reference_runs):
-    """Return the faults in the reference runs that start from zero.
+    """Return the faults in the reference runs with the usual counter starts.
     REFERENCE_RUNS maps each choice of Vulkan or software to its exit status and output lines.
     Each reference run that we check must finish because two incomplete runs can give identical
     empty results. We skip the Vulkan run unless it reports "backend vulkan". Otherwise it must pass.
@@ -246,7 +245,7 @@ def fault_past(edge, program, status, lines, reference_run):
 
 def run_edges(programs, jobs):
     """Run the counter tests and the stop test.
-    Return the runs from zero, the faults for each edge and the blank count after
+    Return the reference runs, the faults for each edge and the blank count after
     the stop. A Vulkan edge gets None if the reference run does not report Vulkan."""
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
         reference_jobs = {vulkan: pool.submit(run, programs[MERGE], vulkan, {}) for vulkan in (True, False)}
@@ -278,7 +277,7 @@ def tell(what, runs, faults):
 
 
 def main():
-    """Build the test programs, run them from zero and from below each edge, and tell which edges hold."""
+    """Build the tests, run the drawing references and try each counter from below its edge."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--list", action="store_true", help="say what is counted and when 2^32 comes, run nothing")
     parser.add_argument("--jobs", type=int, default=6, help="runs at a time (default 6)")
@@ -300,7 +299,7 @@ def main():
         return 1
     held = [tell(counter.what, sum(len(lefts) for edge, _, _, lefts in RUNS if edge == name), faults[name])
             for name, counter in COUNTERS.items()]
-    resumed = blanks is not None and blanks <= MAX_BLANKS_AFTER_RESUME
+    resumed = blanks is not None and 0 < blanks <= MAX_BLANKS_AFTER_RESUME
     held.append(tell("a stop of 12 s, as a PC's sleep", 1, [] if resumed else ["%s blanks at once" % blanks]))
     print("%d edges failed, %d not run" % (held.count(False), held.count(None)))
     return 1 if False in held else NOT_ALL_RUN if None in held else 0

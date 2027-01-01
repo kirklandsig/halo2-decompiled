@@ -423,8 +423,8 @@ int port_report_write(const char *path, const char *own, const char *image, cons
 	add_program(&out, own, image);
 	part(&out, "Settings that are not the game's own");
 	add_wide(&out, own_settings.at, own_settings.length);
-	/* (the log first in the making: its first lines name the copy's folder,
-	   which the other parts may name too) */
+	/* Read both logs before window.txt to learn the copy's folder.
+	   Put the window's text before the logs in the report. */
 	{
 		struct wide_text log = {NULL, 0, 0, 0};
 		add_file(&log, own, "log.txt", "The last game");

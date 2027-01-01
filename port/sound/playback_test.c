@@ -5,10 +5,12 @@
 
    Replay the game's two-slot queue with a clock tick or a work call
    between submissions, a synchronized start, a fade or a channel reset.
-   The clock can finish a packet but only the game delivers its callback.
-   Search shortest orders first, then let each prefix play out. The
-   second search pairs a looping impulse with two music packet slots.
+   A clock tick alone can finish a packet. A work call, synchronous flush
+   or release delivers callbacks. Search shortest orders first, then let
+   each queue prefix play out. The menu search pairs a looping impulse
+   with two music packet slots.
    The crowd at the end fills the game's mono channels.
+   This test needs x86_64 for native pointers in sound buffers.
 
    clang -O2 -fms-extensions -Wno-ignored-attributes -Iport/platform -Wl,--wrap=sound_now \
      port/sound/playback_test.c port/sound/observe_test.c port/sound/common.c port/sound/device.c \
@@ -115,9 +117,9 @@ static void end_chunks(int discard)
     }
 }
 
-/* The buffer question can come before a work call. It decides whether
-   sound_voice_assign_channel drops a sound that needs this voice.
-   Asking does not mix less than a step, so the answer can be that old. */
+/* The buffer question can come before a work call. If the requested
+   buffer is busy, sound_voice_assign_channel fails and its caller stops
+   the sound. With less than a step due, only a pending flush forces a mix. */
 static void check(int callbacks)
 {
     DWORD busy, flags;
@@ -281,9 +283,9 @@ static const char *replay(struct path path, unsigned *key)
     start();
     for (int i = 0; i < path.length && !fault; ++i)
         step(path.steps[i]);
-    /* The fade spans nine possible remaining lengths plus the
-       stopped and running states. Each packet has zero to ten ticks left or is absent.
-       Empty queues use the four end states instead of packet lengths. */
+    /* Count up to nine ticks of fade, or just whether it is active in
+       the single-frame search. Each packet has zero to ten ticks left
+       or is absent. Empty queues use the four end states instead. */
     enum { lengths = 12, empty_base = 3 * 2 * 11 * lengths * lengths };
     *key = (finished - returned) * 2 + held;
     *key = *key * 11 + stopped + (unit == 1 ? !!fading : (fading + unit - 1) / unit);
@@ -408,9 +410,9 @@ static const char *menu(struct path path, unsigned *key)
     return fault;
 }
 
-/* The game gives the device at most 40 mono channels. Run 200 starts
-   in that many slots, a pair of chunks each. The first sound ends
-   while the others fade. Its channel takes a new sound immediately.
+/* The game gives the device at most 40 mono channels. Run five rounds
+   of 40 starts, a pair of chunks each. In each round the first sound
+   ends while the others fade. Its channel takes a new sound immediately.
    A level change cuts off all of them in the same picture. */
 static int crowd(void)
 {
@@ -473,9 +475,10 @@ static int crowd(void)
    the bytes lets the game reuse them at once. A halt or a gap must not
    leave a trace of the previous sound in the new one.
 
-   Queue one or four samples, play one frame or a block, or halt. The
-   reference keeps the whole recording so far. At half a sample it uses
-   the eight measured weights, with silence outside what has arrived. */
+   Queue one or four samples, play one or five frames, or halt. The
+   reference keeps the recording since the last halt or gap. At half
+   a sample it uses the eight measured weights, with silence outside
+   what has arrived. */
 enum edge_action { single, four, frame, block_mix, stop };
 static unsigned half_steps;
 
@@ -540,8 +543,9 @@ static const char *edges(struct path path, unsigned *key)
         if (stream->count != queued - first)
             fault = "wrong number of packets";
     }
-    /* The last three samples, the half sample and the two lengths left
-       determine every future output. The next packet has one or four samples. */
+    /* Keep the last three samples and the half step. Also keep the current
+       sample and both lengths left, or how far past the end we are if empty.
+       The next packet has one or four samples. */
     *key = phase % 2;
     for (unsigned j = 1; j <= 3; ++j)
         *key = *key * 3 + (tape[phase / 2 - j] > 0) + 2 * (tape[phase / 2 - j] < 0);
@@ -553,7 +557,7 @@ static const char *edges(struct path path, unsigned *key)
 }
 
 /* A pause keeps the voice at the same point of its pitch and level
-   swings. Moving the corner changes its tone at that point. Changing
+   swings. Check the cutoff shift alongside the level. Changing
    the size of a mix must leave the result alone.
 
    Move one sample, one step or a quarter turn, pause, resume, or
@@ -606,7 +610,7 @@ static const char *waves(struct path path, unsigned *key)
         double pitch = tick ? sign * (1 - abs((int)((tick + 31) % 128) - 64) / 32.0) : 0;
         if (sound_modulate(stream, 256) != 32 - (age - start) % 32 ||
             stream->player.step != sound_rate(256 * pitch) || stream->cutoff_shift != level ||
-            fabs(20 * log10(stream->amplitude) - level) > 1e-10)
+            !(fabs(20 * log10(stream->amplitude) - level) <= 1e-10))
             fault = "wrong pitch, level or corner";
         /* Probe every sample still to play in this step,
            even when a pause or a change of depth divided the block. */
@@ -731,7 +735,7 @@ static int half_level(void)
 
 /* At step 1 and Q = 0 the low output is the input. The last two
    inputs therefore give the band, even across a change of gain.
-   Try every order of clicks, gain changes and switching off. */
+   Try clicks, gain changes and switching off from each state the search expands. */
 static const char *peak_changes(struct path path, unsigned *key)
 {
     static const DWORD words[] = {0, 0xd000, 0x2000};
@@ -778,7 +782,7 @@ static int peaks(void)
                 double y = x + gain / 8192.0 * q * band;
                 band += .5 * (x - low - q * band);
                 low += .5 * band;
-                if (fabs(block[i].left - y) > 1e-7 || fabs(block[i].right + y) > 1e-7) {
+                if (!(fabs(block[i].left - y) <= 1e-7 && fabs(block[i].right + y) <= 1e-7)) {
                     printf("wrong peak at quality %u gain %d frame %u\n", quality, gain, i);
                     return 1;
                 }
@@ -843,7 +847,7 @@ static const char *turn(struct path path, unsigned *key)
         /* Eight halvings are exact in units of 1/256 of a turn to the side. */
         position = moved ? (position + next * 256) / 2 : next * 256;
         double gain = 0.001754 + (0.357039 - 0.001754) * position / 256;
-        if (fabs(out[half - 1].right - gain) > 1e-6)
+        if (!(fabs(out[half - 1].right - gain) <= 1e-6))
             return "jump in the right ear";
         side = next;
     }

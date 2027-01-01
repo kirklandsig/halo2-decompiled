@@ -21,7 +21,7 @@ static const uint64_t PREPARATION_DUE_NS = 3000000000;
 
 /* Bridge.start supplies the game folder, save folder and online setting.
    The first start leaves System Link off. The second turns it on and adds the player's choices
-   for tilting, the picture, shading, simpler models, a second core, finishing triangles on
+   for tilting, the picture, shading, simpler models, a second core, fast cores, finishing triangles on
    the graphics chip, showing the picture by it and the controller shown. */
 static const struct port_setting_pair expected_settings[] = {
 	{"HALO2_PORT_DRIVE_D", "/game/🎮"},
@@ -58,7 +58,7 @@ int port_start(const struct port_setting_pair *settings, size_t count)
 	window.submit += 1900000;
 	window.present += 3000000;
 	film = 0;
-	status = (struct port_progress){.state = PORT_RUNNING, .frames = 17, .nanoseconds = PREPARATION_DUE_NS - 1, .may_look = 1,
+	status = (struct port_progress){.state = PORT_RUNNING, .frames = 17, .nanoseconds = PREPARATION_DUE_NS - 1, .may_look = 2,
 		.pictures = {.menus = {3, 51000000}, .levels = {2, 67000000}, .programs = 5, .waiting_since = WAIT_START_NS,
 			.game = 32000000, .vertex = 7000000, .draw = 35000000, .wait = 15000000,
 			.driver = 22000000, .show = 6000000, .pace = 1000000, .still = 11000000, .held = 14,
@@ -76,6 +76,7 @@ int port_film(int tap)
 	{
 		film = status.nanoseconds == PREPARATION_DUE_NS;
 		status.nanoseconds = PREPARATION_DUE_NS;
+		status.may_look = film ? 0 : 1;
 	}
 	return status.state == PORT_RUNNING && film;
 }
@@ -126,6 +127,12 @@ struct port_progress port_status(void)
 
 void port_pad(unsigned slot, const struct port_pad_state *pad)
 {
+	/* The game must never get an early Grenade from Fire. */
+	if (slot == 0)
+	{
+		assert(pad && pad->touch == 2 && !pad->analog[6] && pad->analog[7] == 255);
+		return;
+	}
 	assert(slot == 2);
 	connected = pad != NULL;
 	if (pad)

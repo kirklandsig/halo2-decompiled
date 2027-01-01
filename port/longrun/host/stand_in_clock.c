@@ -1,6 +1,6 @@
 /* port/longrun/host/stand_in_clock.c: puts a program's steady clock forward, as a PC's sleep does on a system whose clock
    goes on in it (Windows). Loaded ahead of the C library (LD_PRELOAD), it adds the seconds that the file named by
-   STAND_IN_CLOCK holds. A wait until a time by that clock is taken back by as much, so that it ends when it would have.
+   STAND_IN_CLOCK holds. It shifts 64-bit deadlines back if they look like steady clock times.
    The date is left alone. starts/stand_ins.py builds it for the 32-bit game and for Wine's server as a 64-bit library. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -24,7 +24,7 @@
 #define NAME_CLOCKLOCK "__pthread_mutex_clocklock64"
 #endif
 
-/* a time of 32 bits, as a program built without -D_TIME_BITS=64 asks for it */
+/* 32-bit seconds, as a 32-bit program built without -D_TIME_BITS=64 asks for them */
 struct old_time
 {
 	int seconds, nanoseconds;
@@ -65,7 +65,7 @@ __attribute__((constructor)) static void start(void)
 
 #define LOOKS 20 /* parts of a second: the file is read again when the clock has come to another part */
 static int ahead;     /* seconds */
-static int looked_at; /* when the file was read last, counted in looks */
+static int looked_at; /* last interval in which a read was attempted */
 
 static int steady(clockid_t clock)
 {

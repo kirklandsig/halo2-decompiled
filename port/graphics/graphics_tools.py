@@ -176,7 +176,7 @@ NM_UNDEFINED = "U"
 
 
 def symbols(obj, defined):
-    p = subprocess.run([nm_tool(), obj], capture_output=True, text=True)
+    p = subprocess.run([nm_tool(), obj], capture_output=True, text=True, check=True)
     out = []
     for line in p.stdout.splitlines():
         parts = line.split()
@@ -256,7 +256,7 @@ def build_runtime_files(log):
 def build_window_archive(log):
     """the window's C files and the runtime's other files as one
     archive (the device calls the window at the drawn frames); None
-    when one does not build or no archive tool is there"""
+    if the window has no sources, compilation fails or the archive cannot be made"""
     objdir = OUT / "obj"
     objdir.mkdir(parents=True, exist_ok=True)
     archiver = next((tool for tool in ("llvm-ar", "llvm-ar-18", "ar") if shutil.which(tool)), None)
@@ -333,8 +333,8 @@ def build_test(test, objs, log):
     return compile_and_link_test(test, objs, log, game_cxx() + ["-I", str(OUT)])
 
 
-# main() builds the Vulkan loader stand-in here. run_built uses it for Vulkan runs without their own
-# WATCH_LOG. Parallel runs share the run count and the list of reported rule violations.
+# main() saves the stand-in loader's folder here. run_built uses it with HALO2_PORT_GRAPHICS=vulkan
+# and no WATCH_LOG. Parallel runs share the run count and the list of reported rule violations.
 WATCHED = {"folder": None, "runs": 0, "faults": [], "lock": threading.Lock()}
 
 
@@ -350,6 +350,11 @@ def test_result(output, status):
         if m:
             checks.setdefault(m.group(2), []).append((m.group(1), m.group(3)))
     return {"checks": checks, "status": status, "done": "\ndone " in "\n" + output, "output": output}
+
+
+def headless_fallback(result):
+    """Only a completed software run establishes that Vulkan was unavailable."""
+    return result["status"] == 0 and result["done"] and "backend headless" in result["output"].splitlines()
 
 
 def run_built(exe, log, env=None, tag=None, shapes="0", words=()):
@@ -434,7 +439,7 @@ def checksum(data):
 
 def drawn_lines(output):
     """a test's "drawn N <checksum>" lines: {N: checksum}, the checksum of
-    what the backend held right before frame N was presented"""
+    the test buffer after a back buffer read, possibly from memory, before presenting frame N"""
     found = {}
     for line in output.splitlines():
         m = re.match(r"^drawn (\d+) ([0-9a-f]{8})$", line)

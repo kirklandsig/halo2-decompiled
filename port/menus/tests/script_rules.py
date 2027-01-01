@@ -83,9 +83,9 @@ RANDOM_ROWS = (0x31, 0x32, 0xe9)
 
 @check
 def rows_named_fit_the_lists():
-    """A step's row fits its list. The rows in LISTS fit the room the game source makes for them. Between
-    two presses of one pad on one of them the row follows a tap: up or down moves it by one and wraps round the list's
-    ends."""
+    """Check a named row against its row count and each known list's count against its capacity.
+    For consecutive presses by one pad on the same listed screen with both rows and counts known,
+    check that up or down moves one row and wraps at the ends."""
     made = {}
     for file in map(os.path.basename, source_tree.sources()):
         makes_lists = 'user_interface_data_new("' in read_source(file)
@@ -129,7 +129,7 @@ def rows_named_fit_the_lists():
 @check
 def only_campaign_scripts_choose_the_campaign():
     """Checks that every script with --campaign names a campaign screen and that all other scripts avoid the campaign.
-    The campaign has the focus on the first visit to the main menu, so A or start before a d-pad move selects it."""
+    The check assumes fresh preferences, with the campaign in focus until the first move up or down."""
     others = []
     for path in scripts():
         campaign = CAMPAIGN in script_settings(path)[0]
@@ -245,7 +245,7 @@ def a_final_menu_tap_of_a_needs_a_recent_move():
 
 @check
 def scripts_hold_buttons_past_a_slow_frame():
-    """Checks that presses of A, B, X, Y and start other than taps last through a slow menu frame and leave time
+    """Check that presses of A, B, X, Y and Start other than taps last at least 6 s and leave at least 4 s
     before the next timed press. A short press can fall between frames on a busy machine. A long hold acts only
     on the first frame, so it never repeats."""
     for path in scripts():
@@ -413,7 +413,7 @@ def ends_setting():
             written(path, "# x\n# menus: --ends=%s\n60 press start-button 8 # title screen [0x9]: start\n" % value)
             problems = check_script(PLAY, path)[1]
             assert (not problems) == good, (value, problems)
-    # a path that leaves the game is good when the game asked for the dashboard with the reason given, and only then
+    # The dashboard check requires the reason the script names.
     left = {"presses": [], "screens": [], "settings": {"ends": "dashboard:6"}, "reads known": True}
     asked = "the run ended with exit 0 (run.log)"
     for stop, dashboard, want in ((asked, {"reason": 6, "page": "x"}, []),

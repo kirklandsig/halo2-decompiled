@@ -430,6 +430,11 @@ float unit_zoom_level_scale(long, short) { return 1.0f; }
 long __stdcall unit_find_usable_weapon(long, long *) { return -1; }
 bool input_is_using_flight_controls(long) { return false; }
 bool __stdcall window_manager_is_input_captured(long) { return false; }
+/* and whether a phone's Fire may fire two weapons (the same file) */
+bool __fastcall unit_is_dual_wielding(long) { return false; }
+short __fastcall weapon_get_special_kind(long) { return 0; }
+bool __fastcall player_slot_is_guest(long) { return false; }
+bool __fastcall game_is_distributed_client() { return false; }
 void player_control_update_action_flags(struct s_player_input_sample_view *, struct s_player_menu_buttons const *) {}
 /* and for the check of a level's data (port/runtime/level_parts.cpp) */
 struct s_cache_file_globals { long made; } cache_file_globals;

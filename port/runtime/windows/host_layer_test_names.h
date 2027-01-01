@@ -444,13 +444,13 @@ static void test_names_from_threads(const char *folder)
 	for (i = 0; i < 2; i++)
 		if (pthread_create(&threads[started], NULL, delete_each_round, NULL) == 0)
 			started++;
-	for (i = 1; started == 2 && i <= DELETE_ROUNDS; i++)
+	for (i = 1; started && i <= DELETE_ROUNDS; i++)
 	{
 		if (!make_whole(g_shared, 'x'))
 			race_fault("the file's making");
 		pthread_mutex_lock(&g_guard);
 		g_round = i;
-		g_round_left = 2;
+		g_round_left = started;
 		pthread_cond_broadcast(&g_round_changed);
 		while (g_round_left > 0)
 			pthread_cond_wait(&g_round_changed, &g_guard);

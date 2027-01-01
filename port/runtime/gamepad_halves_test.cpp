@@ -66,8 +66,11 @@ static void unplug_waiting_half(stand_in *pad)
 	char end[40], what[40];
 	snprintf(end, sizeof(end), "/proc/self/fd/%d", pad->device);
 	pull_out(pad);
-	for (int i = 0; i < DEFAULT_MAX_READS && readlink(end, what, sizeof(what)) >= 0; i++)
+	int i = 0;
+	for (; i < DEFAULT_MAX_READS && readlink(end, what, sizeof(what)) >= 0; i++)
 		Sleep(PAD_POLL_MS);
+	TEST_CHECK("port_evdev_attach", "the backend closes the disconnected half's socket",
+		i < DEFAULT_MAX_READS && host_errno() == 2 /* ENOENT */);
 }
 
 static void check_pair(void)
@@ -300,7 +303,7 @@ static void check_search(const char *folder)
 	const DWORD previous_pair_port_mask = 1u << 2; /* the port freed in check_full */
 	TEST_CHECK(g_call, "the search finds both halves and makes one gamepad of them",
 		ports(previous_pair_port_mask) == previous_pair_port_mask);
-	TEST_CHECK(g_call, "and one alone", ports(~0u, 1500) == previous_pair_port_mask); /* (after one more search) */
+	TEST_CHECK(g_call, "and one alone", ports(~0u, 1500) == previous_pair_port_mask); /* allow another scan */
 }
 
 int main()
@@ -323,6 +326,8 @@ int main()
 	check_copy();
 	check_full();
 	check_search(folder);
+#else
+	TEST_CHECK(g_call, "test.py names the backend's ioctl (HOST_IOCTL), so the stand-ins answer", false);
 #endif
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;

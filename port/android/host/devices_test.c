@@ -2,7 +2,7 @@
    Start at main for the order of the tests and at tilt_test for aiming and for whether the player can look around.
    A stand-in keeps a frame in flight while the app removes the window.
    Check that a failed worker limits how long stop waits and that the game
-   cannot restart until the old game thread exits. */
+   cannot restart until stop joins the monitor thread. */
 #define _GNU_SOURCE
 #include "app_internal.h"
 #include "app_calls.h"
@@ -311,9 +311,10 @@ static void may_look_test(HANDLE device)
 	{
 		tilt_settings(device, modes[i], "1", "0", "0");
 		int tilting = i != 0; /* modes[0] is off. */
-		assert(port_status().may_look && port_tilt(0, 0) == tilting && port_status().may_look);
+		assert(port_status().may_look == 1 && port_tilt(0, 0) == tilting && port_status().may_look == 1);
 		assert(!tilt_picture(device, FRAME_MS, 0, 0, &x, &y) && !port_status().may_look);
-		assert(tilt_turns(device, 0, 0, 0) && port_status().may_look);
+		assert(tilt_turns(device, 0, 0, 0) && port_status().may_look == 1);
+		assert(!tilt_picture(device, FRAME_MS, 2, 0, &x, &y) && port_status().may_look == 2);
 		set_clock += LOADING_MS * NS_PER_MS;
 		assert(!port_status().may_look);
 		assert(!port_gamepad_tilt(1, 1, 0, &x, &y) && !port_status().may_look);
@@ -420,7 +421,7 @@ static void gamepad_test(void)
 	assert(got.Gamepad.sThumbLX == -1234 && got.Gamepad.wButtons == start_mask);
 	assert(!got.Gamepad.bAnalogButtons[pressure_x] && got.Gamepad.bAnalogButtons[pressure_y] == 255);
 	assert(!got.Gamepad.bAnalogButtons[left_trigger] && got.Gamepad.bAnalogButtons[right_trigger] == 201);
-	/* A round stick at its edge reaches a tenth further. A drag on the touch controls does not. */
+	/* Here a round stick gains a tenth at its edge. A drag on the touch controls does not. */
 	struct port_pad_state edge = {.right_x = 29697, .right_y = 13848};
 	port_pad(slot, &edge);
 	assert(!XInputGetState(device, &got) && got.Gamepad.sThumbRX == 32667 && got.Gamepad.sThumbRY == 15233);
@@ -480,7 +481,7 @@ static void close_test(void)
 }
 
 /* With a failed worker, stop must time out and a new start
-   must fail until the old game thread exits. */
+   must fail until a later stop joins the monitor thread. */
 static void failed_worker_test(void)
 {
 	stalled = 1;

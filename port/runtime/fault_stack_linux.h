@@ -197,8 +197,7 @@ int PORT_HOST_CALL port_host_fault_stack(void)
 	mapping = mmap(NULL, page + bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_STACK, -1, 0);
 	if (mapping == MAP_FAILED)
 		return 0;
-	/* the page below the stack faults, so a handler that runs out of it
-	   ends there and writes nothing over other memory */
+	/* The guard page catches a handler that grows into it. */
 	if (mprotect(mapping, page, PROT_NONE) != 0 || pthread_setspecific(port_fault_key, mapping) != 0)
 	{
 		munmap(mapping, page + bytes);

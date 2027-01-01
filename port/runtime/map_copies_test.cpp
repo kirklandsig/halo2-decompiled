@@ -93,8 +93,8 @@ extern "C" int __cdecl HOST_FLUSH(__wrap_)(int file)
 	return -1;
 }
 
-/* the calendar's clock is an hour ahead if read during the write, and right
-   from then on: a wait by that clock would run an hour longer */
+/* Each slow-disk write arms the clock to advance one calendar reading
+   by an hour. A deadline made from it would be an hour late. */
 static bool g_clock_set_back;
 #ifdef PORT_ARM64_32
 #define HOST_CLOCK(prefix) prefix##clock_gettime
@@ -160,7 +160,6 @@ static DWORD WINAPI disk_goes_on(void *)
 	return 0;
 }
 
-/* Move the file pointer to the requested length and set the end there. */
 static bool set_file_length(HANDLE file, DWORD length)
 {
 	return SetFilePointer(file, (LONG)length, NULL, FILE_BEGIN) == length && SetEndOfFile(file);
@@ -279,12 +278,12 @@ static void copy_lengths()
 /* a map's copy: opened unbuffered and flushed at its end. The test writes
    1 MB at a time. The game writes up to 256 KB at a time by default.
    On the console the bytes are on the disk as they are written;
-   here a thread of the runtime's flushes them 4 MB and more at a time
+   here a thread of the runtime normally flushes them 4 MB and more at a time
    beside the game's, which reads the textures and sounds too. The write
-   that begins a flush waits for its end where the disk is quick about it.
-   On a slow disk a write waits a moment once 16 MB more are behind, and
-   for the flush only at 32. A file opened the usual way is flushed when
-   the game asks, and not before */
+   that begins a flush usually waits for its end on a quick disk. At 16 MB
+   more a write waits briefly for a running flush, at 32 without a deadline.
+   Either wait can end early if the game is waiting. The buffered test file
+   is flushed when the game asks, and not before */
 
 /* Unbuffered map copies on three kinds of disk and an ordinary buffered file. */
 enum copy_case { QUICK, BUFFERED_FILE, SLOW, STOPPED, COPY_CASES };
@@ -565,8 +564,7 @@ static int waited_for(DWORD (WINAPI *work)(void *), HANDLE file, bool *whole)
 
 /* Returns true if kind gets the most recorded wait time on any attempt.
    Sets *whole if that attempt was also counted as described in waited_for.
-   Try up to ten times because a busy PC can delay either thread. A wait
-   that is really counted twice or in part fails every time.
+   Try up to ten times because a busy PC can delay either thread.
    Finish any earlier flush before each attempt so the next write
    can start a flush of its own to wait for. */
 static bool waited_for_kind(DWORD (WINAPI *work)(void *), HANDLE file, int kind, bool *whole)
@@ -606,10 +604,10 @@ static void game_waits()
 	unsigned long long total_ns = 0;
 	for (int i = 0; i < PORT_WORKS; i++)
 		total_ns += after.ns[i];
-	/* (Windows counts a thread's time in steps of 16 ms: one too many for each of the five waits) */
+	/* Allow 16 ms of rounding for each of the five calls to waited_for_kind. */
 	TEST_CHECK("port_host_game_waits", "the processor time of the waits is no longer than they are",
 		after.own_ns - before.own_ns <= total_ns + 80000000);
-	/* Two calls with work between them are no wait. The work here is four sleeps of 20 ms, 80000000 ns together. */
+	/* Gaps of 20 ms separate the waits. The four sleeps request 80000000 ns together. */
 	before = after;
 	const DWORD begun = GetTickCount();
 	for (int i = 0; i < 4; i++)

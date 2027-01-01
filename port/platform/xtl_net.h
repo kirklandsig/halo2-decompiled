@@ -96,14 +96,15 @@ int __stdcall closesocket(long s);
    their names with the host C library's own socket calls, so they keep
    C++ linkage: a native implementation then cannot replace the host's.
    Offline: no socket is ever opened, because the transport never starts
-   (see XNetGetEthernetLinkStatus below); if one is asked for, socket
-   returns -1 and the game drops that endpoint (transport_endpoint_open_for_type 0xb53e0).
+   (see XNetGetEthernetLinkStatus below). If asked, socket returns -1
+   and transport_endpoint_open_for_type 0xb53e0 returns false.
    Natively: each is the host's socket call, and a socket is the host's
    number for it. WSAStartup returns 0. A non-blocking call with nothing
    to do yet, and a connection still being made, fail with
    WSAEWOULDBLOCK (transport_endpoint_receive, transport_endpoint_receive_from: try again;
    transport_endpoint_begin_connection: wait for the connection); no route gives
-   WSAEHOSTUNREACH unless a known peer's datagram counts as lost while the link is up.
+   WSAEHOSTUNREACH unless a known peer's datagram counts as lost
+   while the machine still has a host address.
    An interruption reported to the game or an exhausted receive budget
    also gives WSAEWOULDBLOCK. On POSIX, select retries an interrupted poll.
    On Windows, a send that runs out of buffer space gives WSAEWOULDBLOCK.
@@ -113,19 +114,19 @@ int __stdcall closesocket(long s);
    taking one number at SOL_SOCKET, FIONBIO, flags of 0
    and shutdown's 2; SO_LINGER (never used) and option 0x4001 (no host
    equivalent; transport_endpoint_begin_connection ignores the result) fail.
-   Every datagram natively carries the port's own header (the sender's
-   console address and, to a peer, the key identifier; port/online/online_host.h),
-   and the port's datagram ports are the game's plus a base (by default
-   the first free set starting at 30000, as the game's ports 1000 to 1006
-   are below the host's unprivileged ones): a datagram without the header is dropped, a
-   sender's port is given less its base, and a peer's secure address
+   Every game datagram natively carries the port's own header (the sender's
+   console address and, to a peer, the key identifier, port/online/online_host.h).
+   Plain headers omit the alternate addresses and mark the run. The port adds
+   a base to the game's datagram ports 1000 to 1006, by default the first
+   free set starting at base 30000. A datagram without the header is dropped,
+   a sender's port is given less its base, and a peer's secure address
    (see XNetXnAddrToInAddr below) is sent to at the peer's host address.
    A datagram to 255.255.255.255 (the system link query, system_link_search_update
    0xb2ea0, and a host's answer, network_message_answer_search 0x93fa0, both on port
    1001 from a socket with SO_BROADCAST set) goes to the broadcast addresses
    and bases chosen by the port or its settings (port/docs/settings.md),
-   and to each copy heard lately where it was heard. The far end takes the
-   first that comes. One send suffices. Broadcasts over the rate limit
+   and to recent neighbors still on record. The far end ignores duplicates
+   while it remembers the packet. Broadcasts over the rate limit
    count as sent but are dropped. Streams carry no header and connect to
    ports as they are. */
 long __stdcall socket(int family, int type, int protocol);
@@ -148,9 +149,8 @@ WORD __stdcall htons(WORD value);
    FD_SET appends a socket that is not already there while the count is
    below 64), its time limit is two zero longs, and it passes 0 for the
    first argument of select, which the console ignores.
-   A C file of the port's that reads this header (layout_test.c) has the
-   host's own C library, whose <stdlib.h> brings sets of the same names. It
-   waits on no socket, so it keeps those.
+   If the host headers already define FD_SET, keep their sets.
+   Otherwise use the port's sets, as in the C99 build of layout_test.c.
    The game's call must never reach POSIX select. Its first argument of 0
    tells POSIX to check no sockets, and the POSIX exception set reports
    urgent data where the game expects a failed connection. */
@@ -209,8 +209,9 @@ typedef struct port_xnkey
 	BYTE ab[16];
 } XNKEY;
 
-/* transport_security_create_key 0x7a8a0 ORs 0x80 into the identifier's
-   first byte for an online peer and nothing for system link */
+/* After XNetCreateKey succeeds, transport_security_create_key 0x7a8a0
+   keeps the low four bits of the first byte, adding 0x80 for an online
+   peer and nothing for system link. */
 #define XNET_XNKID_SYSTEM_LINK 0x00
 #define XNET_XNKID_ONLINE_PEER 0x80
 
@@ -303,9 +304,9 @@ typedef struct port_xnet_startup_params
      registered key. It gives 127.0.0.1 for the machine's own console
      address. For another machine, the first byte of its host address
      must be between 1 and 223. The port gives each peer a secure
-     address of its own, 0.x.y.z, under the registered key. It can keep
-     up to 40 peers. The call fails if a new peer needs a slot and
-     none is available. XNetInAddrToXnAddr turns a secure address back into the peer's
+     address of its own, 0.x.y.z, under the registered key. The game asks
+     for 40 peers. The port allows up to 64. A new peer needs a free or
+     reusable slot. XNetInAddrToXnAddr turns a secure address back into the peer's
      console address and key identifier, as transport_security_resolve_address 0x7ab60 needs,
      and fails (clearing both) for anything else. A peer the port has only
      received from is known from the header of its datagrams, when its key
@@ -320,9 +321,11 @@ typedef struct port_xnet_startup_params
    - XNetConnect returns 0 for a known peer. An idle or lost channel
      becomes pending and sends a probe. XNetGetConnectStatus reports
      idle (0), pending (1), connected (2) or lost (3). A matching reply
-     or an incoming secure game packet establishes the connection.
-     A close notice, ten seconds without a first answer or 130 seconds
-     of silence on an open channel marks it lost. Loopback always
+     or secure game packet can connect unless it predates a close.
+     A current close from a known route ends an open channel. While
+     pending, only a close without a sequence number can do so.
+     The channel is lost after ten seconds without a first answer or
+     130 seconds of silence on an open channel. Loopback always
      connects immediately. For an unknown address XNetConnect
      returns 1 and the status is idle.
    - XNetUnregisterInAddr sends a close notice for a pending or connected
@@ -415,9 +418,9 @@ typedef struct port_xnqos
    0x7b7b0 needs the contacted flag) and releases it. For the others,
    each machine answers probes itself on the game port
    1002 (unused by the game) plus the port base. XNetQosListen keeps a
-   listener per key. Flag 1 starts it and returns 0 even if the port is
-   busy, because session_listing_update_probe_reply needs 0. Flag 4 sets
-   the data to answer with, up to 0x3fc bytes (cfgQosDataLimitDiv4 0xff
+   listener per key. With a slot available, flag 1 starts it and returns
+   0 even if the port is busy, as session_listing_update_probe_reply needs.
+   Flag 4 sets the data to answer with, up to 0x3fc bytes (cfgQosDataLimitDiv4 0xff
    times 4, the size of that function's buffer). Flag 8 sets the rate.
    That function adds flag 1 to both, which makes 5 and 9. Flag 0x10 stops
    the listener. XNetQosLookup schedules up to 16
@@ -429,12 +432,12 @@ typedef struct port_xnqos
    sent successfully, up to the time limit.
    If the lookup cannot start, the call returns 1 and clears the result
    pointer if supplied. On success it returns 0 with a result whose
-   fields fill in as the answers are read (each time
-   the game polls XNetGetEthernetLinkStatus, every frame): a target
-   completes if the first send fails, when all probes are answered or
-   the data request is settled, or after 2 seconds,
-   contacted or not, so cxnqosPending always reaches 0 (session_state_joining_update_lookup
-   waits for that with no limit of its own). The round trips count from
+   fields fill in as the answers are read on link polls and during
+   lookups and listens. A target completes if its address or key id
+   is missing, its address is unusable, the first send fails, the data
+   request is settled, all rounds have run and all sent probes have
+   answers, or 2 seconds elapse. session_state_joining_update_lookup waits
+   for cxnqosPending to reach 0 with no limit of its own. The round trips count from
    a probe's sending to the frame its answer is read in; the rates are the
    lookup's own (up) and the listener's or, if zero, the lookup's (down).
    The port measures no bandwidth. XNetQosRelease frees a result (0), and returns 1

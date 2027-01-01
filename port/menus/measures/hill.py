@@ -30,6 +30,7 @@ def walk_into_hill(probe, most):
     """Walk the step's player into the hill and aim well inside the edge because another player may push.
     Stop trying at MOST or when the game ends. Return the player number if the last reading
     shows the player in the hill, or None otherwise."""
+    got = None
     walker = Walker(probe, probe.pad)
     while probe.now < most:
         got, me = read_game_and_player(probe)
@@ -52,13 +53,13 @@ def walk_into_hill(probe, most):
 
 def stand_in_hill(probe, seconds):
     """The player at the step's gamepad walks into the hill and stands there for so many SECONDS: what each player's
-    score gains meanwhile, by who stands in it (hill_points), and whether this one is hidden by setting 0x65 or 0x15."""
+    score gains meanwhile, by who stands in it (hill_points), and whether this one is hidden by setting 0x65."""
     began = probe.tick
     me = yield from walk_into_hill(probe, probe.now + PROBE_MOST - 60 - seconds)
     out = [("the hill", "it walks into it",
             "it did not come there" if me is None else "after %.0f s" % ((probe.tick - began) / TICKS), me is not None)]
     if me is not None:
-        yield probe.ticks(20)           # (it stands still by then, and a camouflage has come up)
+        yield probe.ticks(20)           # Allow time to stop and for camouflage to build up.
         first = got = read_game(probe.mem, probe.at)
         start, moved, inside = probe.tick, False, None
         while got and probe.tick < start + seconds * TICKS:
@@ -97,10 +98,10 @@ def judge_points(first, last, inside, seconds):
 
 def judge_hiding(got, body):
     """Return a verdict on the camouflage of the player in the hill.
-    BODY is the reading from Level.carried. The player should be hidden if either
-    the hill setting or the setting for all players calls for camouflage.
+    BODY is the reading from Level.carried. In the hill, the hill setting replaces
+    the ordinary camouflage setting.
     The check passes if the measured camouflage matches that expectation."""
     values, _ = settings_of(got)
-    hides = bool(values[HILL_HIDES] or values[0x15])
+    hides = bool(values[HILL_HIDES])
     return ("camouflage in the hill", "setting 0x%x %s" % (HILL_HIDES, "on" if values[HILL_HIDES] else "off"),
             *check_camouflage(body, hides))

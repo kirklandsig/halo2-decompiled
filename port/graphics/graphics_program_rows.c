@@ -46,7 +46,7 @@ struct port_row_shape port_row_shape;
 /* Once port_rows_ready returns, whether port_row_steps holds the plan for the requested part */
 static int port_row_planned;
 /* How the blocks of the program that starts at port_rows_start run: by the loops, by its machine code, or by both to
-   compare them. port_rows_ready sets the two variables. */
+   compare them. port_rows_ready also selects the part to run. */
 static enum { PORT_ROWS_UNKNOWN, PORT_ROWS_LOOPS, PORT_ROWS_CODE, PORT_ROWS_BOTH } port_rows_way;
 static DWORD port_rows_start;
 static enum port_program_part port_rows_part;
@@ -226,7 +226,7 @@ static void port_row_plan_values(struct port_row_step const *row)
 static struct
 {
 	unsigned char row[PORT_ROW_INPUT];  /* a temporary's or an output's part, temporary 12 as output 0 */
-	int address;                        /* the address register */
+	int address;
 } port_row_needed;
 
 /* Returns the parts of a write that something after it needs. Takes all the parts it writes off port_row_needed, since what
@@ -682,8 +682,8 @@ int port_program_parts_pay(void)
 }
 
 /* Initializes the address register, the parts read before their first write and the rows of zeros.
-   It fills whole rows even for a short block. With a fixed row size the compiler emits four
-   stores inline. With the block's actual group count it calls the C library. */
+   It fills whole rows even for a short block so the compiler can inline
+   the fixed-size stores. */
 static void port_rows_begin(port_row *rows)
 {
 	int i;

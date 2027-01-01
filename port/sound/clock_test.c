@@ -7,7 +7,7 @@
    clock. Give four to 32 comma-separated pauses in milliseconds.
    LIVE reports a host output. MOVED counts pauses during which the device
    renders on its own. CALLBACKS gives the counts of callbacks delivered before and
-   after the third work call following a pause, then the packet order.
+   after the work call following the third pause, then the packet order.
    WORK_US is the longest work call after any pause. CPU_US and WALL_US give process CPU
    time and elapsed time. Linux also reports the clock thread's CPU time
    and voluntary context switches. CPU figures are unavailable on Windows.
@@ -65,11 +65,14 @@ static void WINAPI completed(LPVOID context, LPVOID packet_context, DWORD status
     ++delivered;
 }
 
-/* The device's frame, read with no call of the game's (the clock thread
-   may be writing it; a torn read could only show a move that happened). */
+/* Read the device's frame under the clock thread's lock without
+   advancing the mixer or making a game call. */
 static uint64_t device_frame(void)
 {
-    return *(volatile uint64_t *)&sound_device.frame;
+    sound_lock_without_mixing();
+    uint64_t frame = sound_device.frame;
+    sound_unlock();
+    return frame;
 }
 
 /* Prints the device clock thread's CPU time in microseconds and its
@@ -313,7 +316,7 @@ static int rooms(LONG room_highs, float decay_highs)
     if (!image)
         return 1;
     sound_device.image = image;
-    /* Both test rooms have faint reflections after 7 ms and a stronger echo 11 ms later.
+    /* Both rooms delay reflections by 7 ms and feed the late echo lines 11 ms later.
        Full diffusion and density exercise the filters and delay lines in both rooms.
        Only the decay times differ, so their echoes die away at different rates. */
     for (DWORD effect = second_room_effect; effect <= first_room_effect; ++effect) {
@@ -373,8 +376,8 @@ static int rooms(LONG room_highs, float decay_highs)
 }
 #endif
 
-/* Runs the part that the arguments name and returns its exit status. Returns -1 where this system has no such part or the
-   part's own arguments are not all there. */
+/* Runs the named part and returns its exit status. Returns -1 for an unknown or unavailable part,
+   a missing argument or extra arguments to rooms or jump. */
 static int run_part(int argc, char **argv)
 {
     if (argc > 2 && !strcmp(argv[1], "play"))

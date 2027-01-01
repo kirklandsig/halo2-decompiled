@@ -129,7 +129,7 @@ PORT_W_INLINE void PORT_W(fill_blocks)(struct port_wide_tile *p, struct port_pla
    of one level. SPAN gives two block columns and two block rows per
    lane, before wrapping. Move the window as needed, keeping valid bits
    where the old and new windows overlap on the same level. Check the
-   remaining blocks against their stored bytes and decode any that differ.
+   other blocks against the stored bytes and format. Decode any that differ.
    Return 0 if the span is too wide or too tall for the window. */
 __attribute__((noinline)) static int PORT_W(tile_have)(struct port_wide_tile *p,
 	struct port_plan_level const *l, int kind, __m256i const span[4])
@@ -653,8 +653,8 @@ PORT_W_INLINE int PORT_W(places_bordered)(struct PORT_W(spots) const *spot, int 
 	return port_w_bits(any);
 }
 
-/* Find texel positions for mirrored wrapping or a size that is not
-   a power of two. Only lanes that reach an edge need the full address
+/* Find texel positions for mirror mode or non-power-of-two
+   wrap. Only lanes that reach an edge need the full address
    calculation. The others keep their positions. port_wide_edges gives
    ODD lanes position 0 because they are read separately.
    Return eight bits per lane, one for each corner that takes the border
@@ -798,9 +798,9 @@ PORT_W_INLINE int PORT_W(level)(struct port_wide_read const *r, struct port_plan
 		border_lanes = PORT_W(places_bordered)(&spot, t->edges, volume, weighs_any, &at, corner_mask, &nothing);
 	else
 		border = PORT_W(places_by_lane)(levels, &spot, volume, odd, &at);
-	/* Skip the fetch if PORT_W(places_bordered) marks every corner
-	   we need as border. Blending identical border colors gives that
-	   same color. */
+	/* Skip the vector fetch if PORT_W(places_bordered) finds a border
+	   and each lane needs only the border or a separate read.
+	   Blending identical border colors gives that same color. */
 	if (border_lanes && (nothing | odd) == PORT_W_ALL)
 		PORT_W(parts_of)(port_w_splati((int)border_word), 0, out);
 	else

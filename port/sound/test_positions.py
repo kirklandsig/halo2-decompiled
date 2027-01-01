@@ -1,4 +1,4 @@
-"""Check every sample of the sounds that routing.c places and positions_test.c plays on the test clock.
+"""Check the sounds that routing.c places and positions_test.c plays on the test clock.
 Start with positions_part for the four speaker gains, room_sends_part for the sound sent to the rooms,
 moving_part for changes in gain as a sound moves, or inherited_voice_part for a sound that begins in the voice of another.
 That last part checks the onset at each ear as one voice takes over from another.
@@ -229,7 +229,7 @@ def speaker_frame(gains, values, width):
 
 
 def check_placed_sound(recording, start, at, facing, light, sound, tail=EAR_TAIL_FRAMES):
-    """Compare every sample, including the delayed end unless the sound was stopped."""
+    """Compare the sound and TAIL frames after it. Pass zero for a stop or flush."""
     angle = round(math.degrees(azimuth(at, facing)) / 3)
     gains = position_gains(at, facing, light)
     ears = Ear(), Ear()
@@ -251,6 +251,8 @@ def ear_checks(bench, check):
     """Check the delay and all taps at every step, then the six-speaker split."""
     def clicks(width):
         recording, problems = capture_places(bench, width, True, "ahead", "ears")
+        if len(recording) != 73 * 64:
+            problems.append(f"{len(recording)} frames for 73 clicks of 64 frames")
         check(f"{width} speakers record the clicks", problems)
         return [[recording.channel(c)[i:i + 64] for c in range(width)] for i in range(0, len(recording), 64)]
 
@@ -392,7 +394,7 @@ def search_turns(bench, check):
     hears it first and louder. Even if the player turns back mid-turn,
     each ear must glide smoothly from the level it reached.
 
-    L and R interrupt a glide. F and B let it finish. After the
+    L and R can interrupt a glide. F and B let it finish. After the
     shortest step (64 frames) both histories hold only the steady input.
     Only the current setting, target and time left can affect the next step.
     """
@@ -551,7 +553,7 @@ def room_sends_part(bench, check):
             bins = position_gains(at, FACINGS[listener], light)
             left, right = (1.0, 1.0) if light else (bins[6], bins[7])
             problems += check_placed_sound(recording, start, at, FACINGS[listener], light, sound)
-            # Check both the gap before the return, from the far ear's last frame on, and the filter's tail after the sound.
+            # Check the gap after the ear filters die away, then the reflections and their tail.
             sent = [(left * x + right * x) / 2 for x in sound] + [0] * (ROOM_GAP_FRAMES - ROOM_DELAY_FRAMES)
             echo = [0] * (ROOM_DELAY_FRAMES - SOUND_FRAMES - EAR_TAIL_FRAMES) + reflections(sent)
             problems += first_wrong(recording, start + SOUND_FRAMES + EAR_TAIL_FRAMES, (on_front(round(x), channels) for x in echo),
@@ -560,8 +562,8 @@ def room_sends_part(bench, check):
 
 
 # In light mode a gain moves linearly from its current value to its target.
-# A glide normally lasts as long as the interval between moves. After more than GLIDE_STILL game frames
-# or half a second at rest, use the interval between the last two commits instead.
+# A glide normally lasts as long as the interval between moves. Use the last commit interval instead
+# if the gap exceeds half a second or GLIDE_STILL times that interval (when nonzero).
 # Clamp the duration to one mixer block at minimum and half a second at maximum.
 BLOCK = 256
 GLIDE_LEAST, GLIDE_MOST, GLIDE_STILL = BLOCK, 24000, 3
@@ -695,7 +697,7 @@ def glide_text(voice):
 
 
 # "moving" changes position every two work calls. "turning" turns the listener every four.
-# Every four calls "restarting" replays the samples from the start, while "stopping" resumes where it stopped.
+# During the first 20 calls "restarting" replays from the start every four calls and "stopping" resumes.
 # Both take the new position's gains immediately.
 # For "pacing", each entry of PACE gives the interval in ms and whether the voice moves before it.
 # TURNS and PACE repeat facings and pace in positions_test.c and must agree with them. The comments beside pace there say
@@ -714,7 +716,7 @@ PACE_GLIDES = [[1920, 1920], [960, 960], [2880, 240], [256, 240], [256, 256], [9
 
 
 def moving_calls(mode, listener, light):
-    """For each work call give its length, corner gains, angle and whether the sound starts anew."""
+    """For each interval give its length, corner gains, angle and whether to reset the voice."""
     def place(at, facing):
         return position_gains(at, facing, light), round(math.degrees(azimuth(at, facing)) / 3)
 

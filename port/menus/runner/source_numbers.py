@@ -52,7 +52,7 @@ def game_files(root=ROOT):
 
 @functools.lru_cache(maxsize=None)
 def read_definitions(path):
-    """A file's own part: (the names of the files it includes, [(a name, the words it stands for)] in order)."""
+    """A file's own part: (the names in quoted includes, [(a name, the words it stands for)] in order)."""
     with open(path, errors="replace") as f:
         text = write_out(f.read(), {})
     found = []
@@ -72,8 +72,8 @@ def read_definitions(path):
 
 
 def named_numbers(file_name, root=ROOT):
-    """{name: its number, as text} of the enumerators and macros that the game file FILE_NAME sees, in itself and in the
-    headers it includes. Only recognized definitions enter the dictionary. A name whose value cannot be evaluated
+    """{name: its number, as text} for enumerators and macros in FILE_NAME and game headers reached by quoted
+    includes. Only recognized definitions enter the dictionary. A name whose value cannot be evaluated
     or differs between two definitions (#if) has None."""
     files, numbers, seen = game_files(root), {}, set()
 

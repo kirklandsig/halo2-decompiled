@@ -62,8 +62,9 @@ static inline void port_triangle_of_places(struct port_triangle *out, struct por
 /* Returns 1 and fills ROWS if a draw made now goes through the stipple pattern the game has set: the
    stipple is on and the pattern has a hole. Returns 0 otherwise and leaves ROWS as it is.
    The pattern is 32 rows of 32 pixels, the lowest row first. In each word the lowest byte is the leftmost,
-   and in each byte the highest bit. ROWS begins with the top row, and a column's bit is its number. The game keeps the stipple on for all of its objects' draws, nearly all of them under a
-   pattern with no hole. Those are drawn as without it. */
+   and in each byte the highest bit. ROWS begins with the top row, and a column's bit is its number.
+   The game enables stippling for the sorted transparent queue and five render mode passes.
+   A pattern with no hole is drawn as without it. */
 static inline int port_stipple_rows(DWORD rows[32])
 {
 	DWORD const *pattern = port_graphics.stipple;
@@ -267,7 +268,8 @@ struct port_triangle_list
 unsigned long port_raster_list(struct port_target const *target, struct port_triangle_list const *list,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel);
 /* Draws an array of triangles into the target's rectangle, writing only the color bytes covered by mask.
-   Returns the number of pixels written, or zero if the draw is left in the queue. */
+   Returns the number of pixels that pass the tests even if nothing is written,
+   or zero when the count is deferred (see port_raster_list above). */
 static inline unsigned long port_raster(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel)
 {
@@ -307,11 +309,11 @@ int port_raster_clear(struct port_target const *target, DWORD x, DWORD y, DWORD 
 int port_raster_copy(struct port_target const *target, void *out, unsigned long *ticket);
 void port_raster_copy_wait(unsigned long ticket);
 /* a visibility test's draws, queued with their counts to come.
-   port_raster_visibility_later: 1 says the device takes a test's count
-   after the draw (graphics_visibility.c says so at each test's clear,
-   while the software path alone draws); 0, a test's draw is drawn at once
-   and port_raster answers its count.
-   port_raster_visibility_queued: asked right after port_raster, 1 (once)
+   port_raster_visibility_later: 1 lets the queue defer a test's count
+   if the setting and the draw allow it. graphics_visibility.c asks for
+   this at each test's clear while the software path alone draws.
+   With 0, port_raster_list waits for the count if it queues the draw.
+   port_raster_visibility_queued: asked after port_raster_list, 1 (once)
    when that draw went into the queue with its count still to come.
    port_raster_visibility_read: the next finished count, in the draws'
    order, with the serial of the test it belongs to (1 when it gave one).
@@ -334,14 +336,14 @@ void port_raster_thread_counts(unsigned long *shared, unsigned *threads);
 /* The device's thread says so before it sleeps until a blank of the display (1) and when it has woken (0).
    If the queue has a spare drawing thread, it lets that thread work meanwhile (graphics_threads.c). */
 void port_raster_device_sleeps(int asleep);
-/* the calling thread's x87 control word: how that unit rounds; and whether that unit and the SSE unit both round to the
-   nearest (graphics_planes.c) */
+/* The calling thread's x87 control word and whether both x87 and SSE round to nearest (graphics_planes.c).
+   On other processors the port builds the x87 word from the current rounding mode. */
 unsigned short port_raster_x87_control(void);
 int port_raster_both_nearest(void);
 
 /* ---- a pixel's color and the backend's check (graphics_raster_plain.c) ---- */
 
-/* a color part exactly half-way between two bytes goes to the lower:
+/* With rounding to nearest, a color part halfway between two bytes goes to the lower:
    each part less 1/1024 of a byte's step (1 / (255 * 1024)) before it is
    rounded, in the software rasterizer and in the drawing backend's
    fragment shader alike, so the two agree where their single-precision
@@ -352,18 +354,18 @@ int port_raster_both_nearest(void);
    PORT_CLOSE_SIDE columns and rows (NULL without the check). The two paths'
    filtered texels and weighed colors can be one step apart, in places up to
    four, and their depths one, so where the software path decided a pixel on a
-   value close to the other side, one path can keep what the other drops. Each
-   such decision sets a bit. A mark is the frame's, not a draw's: any draw of
-   the frame may have set it, so the check also counts how many pixels carry
-   each mark except the blend's. It notes whether a depth that differs lies on one
-   (vulkan/check.h), then clears the map. */
+   value close to the other side, one path can keep what the other drops.
+   A bit can be set before the test runs, by any draw of the frame.
+   The color check clears the blend marks. For depths more than a step
+   apart the depth check notes the first matching mark, if any. It counts
+   pixels with each depth or alpha mark, then clears the map (vulkan/check.h). */
 #define PORT_CLOSE_SIDE 1024
 #define PORT_CLOSE_ALPHA 1u        /* the alpha within a step of the alpha test's reference */
 #define PORT_CLOSE_CLIP 2u         /* the depth within a step of the near plane's test */
-#define PORT_CLOSE_DEPTH 4u        /* the depth a step from the depth it was compared with */
+#define PORT_CLOSE_DEPTH 4u        /* the depth a step from the stored depth before testing */
 #define PORT_CLOSE_ALPHA_FOUR 8u   /* the alpha two to four steps from the reference */
 #define PORT_CLOSE_FAR 16u         /* the depth within a step of the far plane */
-#define PORT_CLOSE_BLEND 32u       /* blended with the target's pixel: the host device blends in steps of its own */
+#define PORT_CLOSE_BLEND 32u       /* software blended the color, even if a later test rejects it */
 extern unsigned char *port_close_map;
 
 #endif

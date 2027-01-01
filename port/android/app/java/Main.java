@@ -2,7 +2,7 @@
 // the last run's report. Start at onCreate for the buttons and onResume
 // for the check of the chosen disc image and installed files.
 // The game plays from copied files, or straight from the player's disc image
-// (ImageChoice), which goes first where both are there.
+// (ImageChoice), which goes first if the launcher can read and use it.
 // The launcher runs in a separate process from the game.
 // One worker checks, copies and deletes files. Only the UI thread updates
 // the buttons and shows the result.
@@ -23,7 +23,7 @@ import java.util.function.LongSupplier;
 
 public final class Main extends Activity {
     private static final int PROGRESS_UPDATE_MS = 200;
-    // What a copy leaves free on the phone, for the port's working maps and the saves.
+    // What the space check sets aside for the port's working maps and the saves.
     private static final long BYTES_FOR_WORKING_MAPS_AND_SAVES = 2L << 30;
     private static final int PICK = 1, PLAY = 2, PICK_PACKS = 3, PICK_IMAGE = 4;     // SettingsPage has 5.
     // The unfinished copy: the folder or the image it is from, and which kind it is.
@@ -219,7 +219,7 @@ public final class Main extends Activity {
     }
 
     // Opens the image and returns the page's words about it: its name, its size and whether it has films.
-    // Throws DiscImage.Unusable if the game cannot play from it.
+    // Throws DiscImage.Unusable if the image fails the native checks. Opening or reading it can also fail.
     // copied tells whether to mention an earlier copy that passes the file checks.
     private String describe(Uri document, boolean copied) throws IOException {
         Bridge.load();
@@ -230,7 +230,7 @@ public final class Main extends Activity {
         }
     }
 
-    // Plays from the disc image that the player has just chosen, if the game can.
+    // Checks the disc image that the player has just chosen and tries to keep it for play.
     private void takeImage(Uri document) {
         checking();
         worker.execute(() -> {
@@ -298,7 +298,7 @@ public final class Main extends Activity {
         return path.equals(GameFiles.level) ? getString(R.string.level) : getString(R.string.missing, path);
     }
 
-    // A line for each folder that has something of a pack and cannot be played. Empty if there is none.
+    // A line for each possible pack that the file scan left out. Empty if there is none.
     private String leftOut(GameFiles files) {
         StringBuilder lines = new StringBuilder();
         for (Map.Entry<String, GameFiles.Fault> folder : files.leftOut.entrySet())

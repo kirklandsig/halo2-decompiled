@@ -13,7 +13,7 @@
 void port_graphics_note(char const *message)
 {
 	/* All threads share the table. Callers supply stable message addresses.
-	   Once the table fills, print one warning and suppress further messages. */
+	   Warn on the first new address past capacity, then suppress all messages. */
 	static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 	static char const *seen[PORT_NOTES_MOST];
 	static int count, full;

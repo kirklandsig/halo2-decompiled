@@ -204,12 +204,12 @@ int main()
 	emit_primitive_close();
 	write_color(0xff00ff00);
 	D3DDevice_Swap(0);
-	/* frame 2: the visibility test and a primitive of 12 words */
+	/* frame 2: the visibility test and a primitive with 12 words of vertex data */
 	write_visibility();
 	write_primitive(D3DPT_TRIANGLELIST, 12);
 	D3DDevice_Swap(0);
-	/* frame 3: a primitive of 3 words, vertex data on slot 3, the end, a
-	   word the game never writes */
+	/* frame 3: a primitive with 3 words of vertex data, vertex data on slot 3,
+	   the end, an invalid header and a zero */
 	write_primitive(D3DPT_QUADLIST, 3);
 	write_vertex_data(3);
 	emit_primitive_close();

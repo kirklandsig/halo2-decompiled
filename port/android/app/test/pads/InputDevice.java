@@ -1,4 +1,4 @@
-// Stand in for a joystick with a stable ID and descriptor. A number below 0 is Android's own keyboard, a virtual device.
+// Stand in for a joystick with a stable ID and descriptor. A number below 0 stands for a virtual device.
 // Every axis spans one unit with no dead zone.
 package android.view;
 

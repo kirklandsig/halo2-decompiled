@@ -2,11 +2,11 @@
 Start with actors for each reading, foes for the list of enemies and hunt for the walk toward one.
 
 For an ordinary Actor, record is its index in the game's actor list. For a swarm creature, record is its
-object handle. The game keeps one actor for the whole swarm. sight measures how well the actor sees the unit.
+object handle. A swarm can share one actor's sight. sight measures how well the actor sees the unit.
 A value of 0 means it cannot see the unit. A value of -1 means it knows nothing about the unit.
 left is its remaining body and shield combined. sight and left are None when unread.
-rides is True for one in a vehicle or at a mounted gun. The unit fires at it, but the hunt does not go to it on foot:
-only a goal that boards an enemy's vehicle does."""
+rides is True when the driver reads a parent object, as in a vehicle or at a mounted gun. The unit can fire at
+a rider but does not hunt it on foot. A boarding goal can send the unit to an enemy's vehicle."""
 import collections
 import math
 import struct
@@ -37,8 +37,8 @@ class Enemies:
 
     def actors(self, tick, reads, pos, fw):
         """Read the game's actors into s["actors"], a swarm's creatures one by one, and see whether the unit has been hit.
-        This also calls weapon_in_hand, which can change the weapon. Every 150 ticks and at a loss of more than 0.02 of
-        the shield the log tells who is near."""
+        This also calls weapon_in_hand, which can change the weapon. When actors are read, log who is near after
+        150 ticks since the last report or at a loss of more than 0.02 of the shield."""
         s, own, sights = self.s, reads.get(watches.TEAM), self.sights(reads)
         s["actors"] = self.read_actors(reads, sights) + self.swarmers(reads, sights)
         if any(self.sees(a) for a in self.foes(pos, 12.0)):
@@ -51,7 +51,7 @@ class Enemies:
             self.tell_actors(tick, pos, fw, much)
 
     def read_actors(self, reads, sights):
-        """Every watched actor in use whose unit's place and team are read."""
+        """Every watched actor in use with a valid unit position and an integer team reading."""
         got = []
         for i in range(watches.ACTORS_WATCHED):
             used, _, squad, place, team, vitality = watches.actor_specs(i)
@@ -129,7 +129,7 @@ class Enemies:
 
     def tell_actors(self, tick, pos, fw, much):
         """To the log: the count by team, and of the nearest six within 30 the squad, team, distance, bearing from the
-        unit's facing (left is positive), height over the unit, sight, and place: where the others walk is floor."""
+        unit's facing (left is positive), height over the unit, sight, and place."""
         s, teams, words = self.s, {}, []
         for a in s["actors"]:
             teams[a.team] = teams.get(a.team, 0) + 1
@@ -200,7 +200,7 @@ class Enemies:
         return tick - since >= UNSEEN and (d > self.o["step_away"] or still)
 
     def calm(self, tick):
-        """The shield up and no hit for 150 ticks."""
+        """Shield at least 90 percent or unread, and more than 150 ticks since the last recorded hit."""
         return self.shield_now(1.0) >= 0.9 and tick - self.s.get("hit_at", -10000) > 150
 
     def alone(self, pos):
@@ -251,7 +251,7 @@ class Enemies:
         """Walk toward an enemy within reach when a script waits for a group to fall.
         Favor nearby enemies on the same floor that the unit has tried less often.
         Aim for the place where the chosen enemy stood. Choose again if the enemy no longer qualifies
-        or HUNT_FOR ticks have passed. A fight takes over when an enemy is near.
+        or more than HUNT_FOR ticks have passed. A fight takes over when an enemy is near.
         Return True while approaching and on arrival. Return False if there is nobody to pursue."""
         s, h, foes = self.s, self.s.get("hunted"), self.to_hunt(pos, reach)
         if h and (not 0 <= tick - h["t0"] <= HUNT_FOR or not any(a.record == h["who"] for a in foes)):
@@ -275,7 +275,7 @@ class Enemies:
 
     def to_hunt(self, pos, reach):
         """The enemies that may be gone to: not those left alone where they stand, nor a swarm, which comes by itself,
-        nor one in a vehicle, and in the tower's rooms only those on floor the unit can reach."""
+        nor one in a vehicle. In the tower's rooms, use the room bounds and an upper height limit."""
         goal = self.goal
         foes = [a for a in self.wanted(self.foes()) if a.squad != SWARM and not a.rides and
                 math.dist(a.place, pos) <= reach and not self.left_alone(a)]

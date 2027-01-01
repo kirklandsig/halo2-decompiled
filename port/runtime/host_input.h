@@ -23,20 +23,21 @@ void PORT_HOST_CALL port_gamepad_disconnect(int port);
 /* Connect a gamepad to the lowest free port and return its number.
    If all four are taken, use a port lent by port_gamepad_lend or return -1.
    Even before XInitDevices starts the script, a readable file named by
-   HALO2_PORT_GAMEPAD_SCRIPT reserves port 0 and every port it names
-   with "pad N". */
+   HALO2_PORT_GAMEPAD_SCRIPT reserves port 0 and every port named
+   with "pad N" in a valid step. */
 int PORT_HOST_CALL port_gamepad_claim(void);
 /* Call this when connecting a real gamepad. Until it disconnects, the
    runtime samples its buttons at each read by the game and, if a frame takes
    longer than the console's, at the console's frame rate in between. A tap
-   entirely between samples is lost. For other sources, such as scripts, the
-   runtime checks for presses at every change of state. So a press given to
-   the port before this call waits for the game's next read: it is the one
-   that brought the gamepad in, and it may be over by now. A real gamepad's
+   entirely between samples is lost. Before this call the runtime checks
+   every change for presses, as it does for scripts and keyboards except
+   a shared keyboard with a port callback. So a press that brought the
+   gamepad in, given before this call, normally waits for the game's
+   next read even if the button is up by then. A real gamepad's
    sticks also get the reach of the console's (stick_reach.h). */
 void PORT_HOST_CALL port_gamepad_device(int port);
 /* Select how the runtime treats the next stick positions on this port.
-   Use 1 for touch controls and 0 for a gamepad. A new connection starts
+   Use 1 for touch controls, 2 for touch with Fire both and 0 for a gamepad. A new connection starts
    at 0. Both sources can take turns on one port. A drag has no physical
    stick limit, so the runtime leaves its coordinates unchanged. */
 void PORT_HOST_CALL port_gamepad_touch(int port, int touch);
@@ -48,29 +49,32 @@ void PORT_HOST_CALL port_gamepad_touch(int port, int touch);
    right positive */
 void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short buttons, const unsigned char analog[8],
 	short left_x, short left_y, short right_x, short right_y);
-/* Return 1 if the game has read the latest state and no button press
-   still awaits a read, otherwise 0. The script and the window use this
+/* Return 1 for a valid port if no state change or button press awaits
+   a read, otherwise 0. The script and the window use this
    to decide when to release a tap or key.
-   The runtime can keep two presses of a button between reads. The game
-   sees down, up, down on successive reads. After more than a second
-   without a read, the runtime drops queued presses from real gamepads
-   and keeps at most one per button from other sources. Real gamepads
-   follow the sampling rule in port_gamepad_device. Only the latest
-   stick positions are kept. */
+   The runtime can keep two presses per button, counting one still down
+   at the last read. The game sees down, up, down on successive reads.
+   On a read after a gap of more than a second, the runtime drops queued
+   presses from real gamepads and keeps at most one per button from other
+   sources. Real gamepads follow the sampling rule in port_gamepad_device.
+   Only the latest stick positions are kept. */
 int PORT_HOST_CALL port_gamepad_state_read(int port);
 /* Tell the runtime when a film starts (1) or ends (0).
    Starting a film clears pending presses on all ports. During a film,
    a read also clears them on all ports if more than a second has passed
-   since the film started or that port was last read, whichever is later.
+   since both the start and that port's last read. Before its first read
+   a real pad uses the time of port_gamepad_device.
    Ending a film does not clear them. A button still held counts.
 
-   Start, Back or any of the eight analog buttons can end a film.
+   If skipping is allowed, Start, Back or any analog button can end a film.
    On the console the game misses a press that ends before the film
    starts or while the game copies a map without reading the gamepads.
-   Normally port_gamepad_set_state keeps such a press for the next read.
+   Outside films a queued press normally waits for the next read. After
+   more than a second between reads the runtime drops queued presses
+   from real gamepads but keeps up to one per button from scripts and keyboards.
 
-   port_gamepad_forgotten returns the number of times the runtime clears
-   pending presses. An input source that keeps its own presses can use
+   port_gamepad_forgotten returns the number of times film playback
+   clears pending presses. A source that keeps its own presses can use
    this count, as port/window/window_player.c does. */
 void PORT_HOST_CALL port_gamepad_film(int shown);
 unsigned PORT_HOST_CALL port_gamepad_forgotten(void);
@@ -83,17 +87,17 @@ unsigned PORT_HOST_CALL port_gamepad_forgotten(void);
    input_read_gamepads also uses the previous read. */
 int PORT_HOST_CALL port_gamepad_down(char *text, unsigned size);
 /* Write the last requested motor speeds to *left and *right.
-   Both read as zero while the player is away from this gamepad. */
+   Both read as zero if disconnected or marked away on a nonscripted port. */
 void PORT_HOST_CALL port_gamepad_rumble(int port, unsigned short *left, unsigned short *right);
 
-/* A backend that reads its devices when asked, instead of following a
-   stream of events, gives the runtime two calls (either may be NULL):
+/* A backend can give the runtime two calls (either may be NULL),
+   even if it also follows a stream of events:
    before_read(port) runs just before the game's XInputGetState copies that
-   port's state, so the game reads the device as it is at that moment (the
-   backend calls port_gamepad_set_state, or port_gamepad_disconnect when it
-   finds the gamepad gone). XGetDeviceChanges also polls all ports when
-   choosing player one. The runtime calls send_rumble() when the player
-   leaves the gamepads or comes back (port_gamepad_away) and when every motor
+   port's state, so the backend can update it with port_gamepad_set_state
+   or call port_gamepad_disconnect if the gamepad is gone. XGetDeviceChanges
+   also polls all ports when choosing player one with another pad connected.
+   The runtime calls send_rumble() when the player leaves the gamepads
+   or comes back (port_gamepad_away) and when every motor
    is to stop (port_gamepad_stop_rumble). On Android it also calls it each
    time the game sets the motor speeds. On Windows send_rumble() sends the
    speeds only at exit. At other times a thread of the backend sends them.
@@ -113,8 +117,8 @@ void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *befo
    the source that pushes it further. Each call gives the keyboard's state;
    the first plugs it in (an insertion only when the port was empty).
    port_gamepad_claim still hands the port to a gamepad, which joins the
-   keyboard. When that gamepad goes, the keyboard goes with it, so that the
-   game pauses and asks for it as it does on the console; the next call
+   keyboard. When that gamepad goes, the keyboard goes with it. The game
+   can ask for the controller again and pause campaign play. The next call
    plugs the keyboard in again, so the player may answer with a key and play
    on. port_gamepad_beside_there says whether it is in. */
 void PORT_HOST_CALL port_gamepad_beside(int port, unsigned short buttons, const unsigned char analog[8],
@@ -148,25 +152,29 @@ int PORT_HOST_CALL port_gamepad_lend(int port, unsigned short buttons, const uns
 	short left_x, short left_y, short right_x, short right_y);
 /* Return the game's port number (0 to 3) for the claimed port.
    Initially the numbers match. When the keyboard has its own port,
-   the first Start or A press at the title can swap two players so the
-   one who pressed it becomes player one. Presses during films do not
-   count. Scripts keep their own order. Calls that take a port number
-   use the claimed port except for port_gamepad_tilt, which takes the
+   a pending Start or A press can swap two players so the one who
+   pressed it becomes player one. The runtime checks for a swap only
+   outside films. Scripts keep their own order. Calls that take a port number
+   use the claimed port except for port_gamepad_tilt and port_gamepad_fire_both, which take the
    game's port. */
 int PORT_HOST_CALL port_gamepad_seat(int port);
+/* True if the last read of this seat came from touch with Fire both enabled (touch = 2). */
+int PORT_HOST_CALL port_gamepad_fire_both(int seat);
 /* How far the view turns with a phone that its player tilts, for mouse_look.cpp:
-   the turn that came with the game's last read of the first player's port, in
-   radians, right and down positive, given once. PORT is the game's. may_turn
-   is 0 in a pause, in a menu and while a script holds the view still, which
-   loses the turn; zoomed is 1 while the player looks through a scope. Returns
+   the turn from the last read of the phone's port, in radians, right and down
+   positive, given once. PORT is the game's port. Only the one for
+   claimed port 0 can turn the view or update the app. A pause,
+   a menu taking that player's input or a script holding the view still sets
+   may_turn to 0 and loses the turn. zoomed is 1 for a scope. Returns
    1 when there is a turn, and 0 with two zeros when there is none, as always
-   on a PC. On Android may_turn also tells the app whether the first player can
+   on a PC. On Android may_turn also tells the app whether the phone's player can
    look around. So make the call for every picture, even if may_turn is 0 or
-   tilting is off (port/android/host/tilt.c). */
+   tilting is off (port/android/host/tilt.c). With Fire both, may_turn is 2 when both hands can fire. */
 int PORT_HOST_CALL port_gamepad_tilt(int port, int may_turn, int zoomed, float *right, float *down);
 /* every motor off: zeroes the speeds the game asked for in all four ports
-   and at exit has the backend send them before the call returns.
-   On Windows a thread of the backend sends an earlier stop. For the way out
+   and asks the backend to send them before the call returns. On Windows
+   the backend sends them directly only at exit, and a thread of the backend
+   sends an earlier stop. For the way out
    of the program: a host may leave a gamepad's motors running after the
    program that started them has ended. The runtime calls it itself when
    the program ends through exit (the first XInitDevices registers it with
@@ -201,16 +209,17 @@ int PORT_HOST_CALL port_evdev_attach(int fd);
    at run time (HALO2_PORT_GAMEPAD_LIBRARY names another one with
    XInputGetState and optionally XInputSetState; HALO2_PORT_GAMEPADS=0 turns the backend off) and looks for a free
    port for each gamepad the library reports. It polls pads that have
-   a port or wait for one every 8 ms. With XInputSetState it sends
-   the requested motor speeds to pads in ports. A new gamepad that
+   a port or wait for one, with an 8 ms sleep between passes. It uses
+   XInputSetState when available to send the requested motor speeds
+   to pads in ports. A new gamepad that
    may duplicate a mapped gamepad waits for a button press of its own
    or for the last mapped gamepad to leave. PlayStation pads, the
    Switch Pro Controller and the Joy-Con, which the library does not report,
    are read by their own reports (gamepad_reports.c) unless the player's
    settings give them a map. Mapped pads use the system's joystick calls
    (gamepad_windows_maps.c).
-   port_windows_gamepad_library gives the name of the library in use, or
-   NULL (none found, turned off, or not started yet). */
+   port_windows_gamepad_library gives up to 259 bytes of the library name,
+   or NULL if none is in use. */
 const char *PORT_HOST_CALL port_windows_gamepad_library(void);
 /* Try to stop the motors on a crash or timeout, when exit functions
    may never run. For pads driven by their own reports, wait only briefly

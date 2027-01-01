@@ -29,7 +29,7 @@
 
 #ifdef _WIN32
 /* New pages. AT_ONCE: the program may write and run them (PAGE_EXECUTE_READWRITE),
-   else only write them (PAGE_READWRITE). Windows has no names for pages */
+   else read and write them (PAGE_READWRITE). Windows has no names for pages */
 static void *port_code_pages_new(size_t length, const char *name, int at_once)
 {
 	(void)name;
@@ -67,7 +67,6 @@ static void *port_code_pages_new(size_t length, const char *name, int at_once)
 	return result;
 }
 
-/* makes pages runnable or writable */
 static int port_code_pages_run(void *address, size_t length, int run)
 {
 	return mprotect(address, length, PROT_READ | (run ? PROT_EXEC : PROT_WRITE));

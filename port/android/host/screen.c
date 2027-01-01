@@ -1,4 +1,4 @@
-/* Share the current native window between the app and the drawing thread.
+/* Share the current native window between the app and the game thread.
    Never wait for lock or the driver while holding requests. */
 #define _GNU_SOURCE
 #include "app.h"
@@ -27,7 +27,7 @@ static int changing;
 
 static atomic_int replacement_pending;
 static int direct_refused; /* Cleared when the app replaces this window. */
-static int frame_late;                    /* the driver has held a frame for too long */
+static int frame_late;                    /* a fence timed out or the device hung */
 static atomic_int renderer_waiting_for_driver;
 
 int port_surface_replaced(void) { return replacement_pending; }
@@ -36,8 +36,8 @@ void port_android_screen_driver(int answers)
 	atomic_store(&renderer_waiting_for_driver, !answers);
 }
 
-/* Return 1 if a frame is still overdue or the renderer still needs an
-   answer from the driver. Check an overdue frame again without waiting.
+/* Return 1 if an overdue surface is still busy or the renderer still
+   needs an answer from the driver. Check again without waiting.
    Hold the lock when calling driver_is_late or replace_window. */
 static int driver_is_late(void)
 {
@@ -71,8 +71,8 @@ static void try_change_window(const struct timespec *until)
 	if (pthread_mutex_clocklock(&lock, CLOCK_MONOTONIC, until))
 		return;
 	/* The renderer takes its lock first. Never wait for it under the
-	   screen lock. A busy renderer makes the change at the next frame
-	   or when it releases the surface. */
+	   screen lock. If the renderer is busy, leave the change pending
+	   for a later frame or release. */
 	pthread_mutex_t *borrowed = port_surface_renderer();
 	if (!borrowed || !pthread_mutex_trylock(borrowed))
 	{
@@ -164,7 +164,7 @@ int port_android_show(const struct port_frame *frame)
 		pthread_mutex_unlock(&lock);
 		return 0;
 	}
-	/* The owner is about to destroy its device, even if the app has
+	/* The owner is giving up its device, even if the app has
 	   requested another window or the old one was late. */
 	if (job && (job->operation == PORT_WINDOW_RELEASE || job->operation == PORT_WINDOW_ABANDON))
 	{

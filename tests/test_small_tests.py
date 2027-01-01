@@ -3,6 +3,7 @@ Exercise the runner on made-up tests.
 """
 
 import ast
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import re
 import subprocess
@@ -111,6 +112,29 @@ def script_inputs(port, script):
                             yield folder / (name + "_test.cpp")
 
 
+def registrations(path, listing):
+    """Read the driver's registered checks in isolation. The suites change imports and environment settings."""
+    script = f"import runpy\ndriver = runpy.run_path({path.name!r})\n{listing}"
+    result = subprocess.run([sys.executable, "-B", "-c", script], cwd=path.parent, capture_output=True, text=True, check=True)
+    return [tuple(line.split()) for line in result.stdout.splitlines()]
+
+
+def check_drawing_lists(folder):
+    """Each drawing function that runs a host program must be in one of the PC suite's two drawing lists."""
+    files = list((folder / "tests").glob("drawing_*.py"))
+    if not files:
+        return
+    driver = ast.parse((folder / "test.py").read_text())
+    names = [ast.unparse(item) for node in driver.body if isinstance(node, ast.Assign)
+             and ast.unparse(node.targets[0]) in ("DRAWING", "PC_ALONE") for item in node.value.elts]
+    for path in files:
+        for fn in ast.parse(path.read_text()).body:
+            if isinstance(fn, ast.FunctionDef) and any(isinstance(call, ast.Call) and ast.unparse(call.func) == "host_test"
+                                                       for call in ast.walk(fn)):
+                name = f"{path.stem}.{fn.name}"
+                assert names.count(name) == 1, name
+
+
 def suite_files(runner):
     """Find inputs from the suite drivers independently of small test discovery."""
     port = runner.PORT
@@ -131,22 +155,47 @@ def suite_files(runner):
     android = port / "android/app"
     if (android / "test/run.sh").is_file():
         covered.update(android / name for name in re.findall(r"test/\w+_test\.c\b", (android / "test/run.sh").read_text()))
-    # winplay/test.py imports test_*.py. Each @check registers one case.
-    if (port / "winplay/test.py").is_file():
-        covered.update(p for p in (port / "winplay/tests").glob("test_*.py") if "\n@check\n" in p.read_text())
+    check_drawing_lists(port / "speed")
+    return covered
+
+
+def registered_files(port):
+    """Compare the drivers' registrations with the definitions in the source tree."""
+    covered = set()
+    for suite in ("winplay", "menus"):
+        folder = port / suite
+        if not (folder / "test.py").is_file():
+            continue
+        expected = [(path.stem, name) for path in (folder / "tests").glob("*.py")
+                    for name in re.findall(r"^@check\ndef (\w+)\(", path.read_text(), re.M)]
+        registered = registrations(folder / "test.py", "for fn in driver.get('CHECKS', []): "
+                                   "print(fn.__module__.split('.')[-1], fn.__name__)")
+        assert sorted(registered) == sorted(expected), suite
+        covered.update(folder / "tests" / (module + ".py") for module, name in registered)
+    linker = port / "link/link_test.py"
+    if linker.is_file():
+        expected = [(path.stem, name) for path in (port / "linker/tests").glob("*.py")
+                    for name in re.findall(r"^def (check_\w+)\(", path.read_text(), re.M)]
+        registered = registrations(linker, "for module, name, _ in driver['checks'](): print(module, name)")
+        assert sorted(registered) == sorted(expected), linker
     return covered
 
 
 def check_coverage(runner):
     port = runner.PORT
-    covered = suite_files(runner) | {port / name for name in runner.discover(port)}
-    missing = {name.as_posix() for name in runner.candidates(port) if port / name not in covered}
+    # Import one driver at a time while the main thread scans the source files.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        registered = pool.submit(registered_files, port)
+        covered = suite_files(runner) | {port / name for name in runner.discover(port)}
+        covered.update(registered.result())
+    candidates = set(runner.candidates(port))
+    missing = {name.as_posix() for name in candidates if port / name not in covered}
     assert not missing, "no suite reference or standalone test found for " + ", ".join(sorted(missing))
+    return candidates
 
 
 def test_each_candidate_has_a_suite_reference_or_is_discovered(runner):
-    check_coverage(runner)
-    candidates = set(runner.candidates(PORT))
+    candidates = check_coverage(runner)
     assert not (runner.separate_suites() | runner.FOLDER_TESTS) - candidates
 
 
@@ -225,6 +274,17 @@ def test_python_command_without_main_guard(tree, runner, command):
     script.write_text(f'# {command}port/args_test.py "two words"\n')
     assert list(runner.discover(tree)) == [Path(script.name)]
     assert runner.commands(script, runner.OUT) == ([], [sys.executable, "port/args_test.py", "two words"])
+
+
+def test_python_command_must_execute_the_test_with_assertions(tree, runner, monkeypatch):
+    name = Path("bad_test.py")
+    (tree.parent / "other.py").write_text("pass")
+    for option in ("-V", "-c pass", "-O", "other.py"):
+        (tree / name).write_text(f'"""python3 {option} port/bad_test.py"""\nassert False')
+        assert runner.run_one(name)[0] == "FAIL"
+    monkeypatch.setenv("PYTHONOPTIMIZE", "1")
+    (tree / name).write_text('"""python3 -B port/bad_test.py"""\nassert False')
+    assert runner.run_one(name)[0] == "FAIL"
 
 
 def test_separate_builds_and_run_arguments(tree, runner):

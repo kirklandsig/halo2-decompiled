@@ -61,8 +61,8 @@ def recovery_args(*, losses, reopenings, backend_active, pause_ms):
 
 class DriverCounts(list):
     """The numbers of the watch's CODE line, with names for the four that the tests read. A line that breaks off has
-    fewer: the names of those that are missing read as 0. CodeRuns.go() reports such a line, except for a run that the test
-    itself stops, which may break off anywhere."""
+    fewer: the names of those that are missing read as 0. CodeRuns.go() reports such a line unless until is set,
+    since the test may then stop the run at any point."""
 
     def number(self, index):
         return self[index] if index < len(self) else 0
@@ -80,6 +80,7 @@ class CodeRuns:
     def __init__(self, folder, programs):
         self.folder, self.programs = folder, programs
         self.wrong, self.runs = [], []
+        self.cache_errors = []  # Cache expectations apply only when Vulkan is available.
 
     def environment(self, root, log, settings):
         """a run's variables; log: the stand-in's report, None for a run on the host's own driver"""
@@ -150,6 +151,7 @@ class CodeRuns:
     def check(self, good, what):
         if not good:
             self.wrong.append(what)
+            self.cache_errors.append(what)
 
     def first_of(self, name, got):
         """Check that a first start compiled pipelines and gave its first device no saved code."""
@@ -191,7 +193,7 @@ class CodeRuns:
         self.check(got["code"].compiled > 0 and not nowhere.exists(), "nowhere: a folder made for the code")
 
     def damaged(self):
-        """Check that each damaged file causes a silent rebuild and preserves the picture.
+        """Check that rebuilding each damaged file preserves the picture and gives no graphics message about code.
         Check the last rebuild for reusable code."""
         home = self.root("damaged")
         first = self.go(home, "whole")
@@ -249,8 +251,8 @@ class CodeRuns:
     def lost(self):
         """Check that the first device receives saved code before a loss or hang, then test recovery.
         In the last case, start empty so the driver compiles and the cache writer asks for its bytes.
-        The driver holds that thread for 60 seconds. The program must finish in under 40.
-        The 50 ms pause per frame gives the backend time to retry while the device is unavailable."""
+        Ask the driver to delay that call by 60 seconds. The program must finish in under 40.
+        Pause 50 ms per frame while the device is lost or another card is in use, to allow retries."""
         recovered = recovery_args(losses=1, reopenings=1, backend_active=True, pause_ms=50)
         stopped = recovery_args(losses=1, reopenings=0, backend_active=False, pause_ms=50)
         hang = {"WATCH_HANG": FAILURE_SUBMISSION, "HALO2_PORT_VULKAN_WAIT": "3"}
@@ -292,6 +294,8 @@ class CodeRuns:
             return sorted(p for p in place.rglob("*") if p.is_file() and p.name != "index")
         first = self.go(home, "store-first", watch=False)
         if "backend vulkan" not in "\n".join(first["lines"]):
+            if "backend headless" not in first["lines"] or "done 0" not in first["lines"]:
+                self.wrong.append("store-first: no completed fallback")
             return None
         first_files = files()
         self.check(first_files, "store: the driver put nothing into the folder")
@@ -301,6 +305,7 @@ class CodeRuns:
         self.check(second_files == first_files,
                    "store: the cache file paths changed on the second start (before %d, after %d)" %
                    (len(first_files), len(second_files)))
+        self.check(first["hashes"], "store: no picture hashes on the first start")
         self.check(second["hashes"] == first["hashes"], "store: the picture hashes changed on the second start")
         # A driver may have replaced files on the second start. Damage the files it left behind.
         for k, path in enumerate(second_files):
@@ -341,6 +346,10 @@ def run_code_test(objs, log, report):
         for future in futures[1:]:
             future.result()
     if kept is None:
+        failed = [line for line in code.wrong if line not in code.cache_errors]
+        if failed:
+            report.extend("  FAIL code: %s" % line for line in failed)
+            return 1
         report.append("the driver's code kept: NOT RUN: no Vulkan here")
         return 0
     # (alone: the times are reported side by side)

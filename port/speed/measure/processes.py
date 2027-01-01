@@ -10,7 +10,7 @@ import tempfile
 from measure import symbols
 from measure.folders import OUT, ROOT, write
 
-NAME_MOST = 15                  # characters of a process's name that the host keeps
+NAME_MOST = 15                  # bytes compared with Linux comm
 DEVICE = "port_graphics"        # the graphics device's structure in the program (graphics_core.h)
 ThreadTimes = collections.namedtuple("ThreadTimes", "name ran waited")      # seconds at work, and ready without a processor
 SWAPS_C = """#include <stddef.h>
@@ -56,15 +56,15 @@ def processor_seconds(pid, main=False):
 
 def game_process(pid, program):
     """The game's process among those with the program's name, either PID itself, one of its descendants or one
-    with the program's path in its command. The process that only started the game keeps the name too, so of
+    with the program's path in its command. The process that started the game can keep the name too, so of
     several it is the one with the most processor time. None while there is none."""
-    name, path, own = os.path.basename(program)[:NAME_MOST], os.path.abspath(program), children(pid)
+    name, path, own = os.fsencode(os.path.basename(program))[:NAME_MOST], os.path.abspath(program), children(pid)
 
     def commanded(process):
         command = read_file("/proc/%d/cmdline" % process, "rb") or b""
         return path in command.decode(errors="replace").replace("\\", "/")
     found = [p for p in set(own + [int(d) for d in os.listdir("/proc") if d.isdigit()])
-             if (read_file("/proc/%d/comm" % p) or "").strip() == name and (p in own or commanded(p))]
+             if (read_file("/proc/%d/comm" % p, "rb") or b"").removesuffix(b"\n") == name and (p in own or commanded(p))]
     return max(found, key=lambda p: (processor_seconds(p), p)) if found else None
 
 
@@ -107,8 +107,7 @@ def frame_counter(program, map_file=None):
 
 
 def number_at(pid, address):
-    """The 32-bit number at ADDRESS of a process this one started; None when it cannot be read (not there yet, or
-    gone)."""
+    """The 32-bit number at ADDRESS of process PID, or None when it cannot be read."""
     try:
         with open("/proc/%d/mem" % pid, "rb", 0) as f:
             f.seek(address)

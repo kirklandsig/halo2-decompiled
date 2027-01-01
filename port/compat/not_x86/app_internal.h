@@ -22,8 +22,9 @@ struct port_pad_slot
 };
 /* How far the phone was turned since the game's last read of the first
    pad, in radians, and whether the first player can look around.
-   may_look is 1 if the last picture let the player turn the view. Each picture
-   that does so sets played. The app's side clears it and notes the time in
+   may_look is 1 if the last picture let the player turn the view, or 2 when
+   touch Fire fires both weapons. Each picture that lets the player turn the
+   view sets played. The app's side clears it and notes the time in
    played_at (in_play in app.c), since the game's clocks stop in a pause.
    wanted is 1 if the player's settings ask for tilting. */
 struct port_tilt_turn

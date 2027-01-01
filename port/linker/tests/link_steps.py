@@ -18,7 +18,7 @@ from .case import ROOT, failed, fresh, options_with, passed, rel, small_link, ve
 def check_work_list(link, out):
     """Check which missing names the port still has to write and which it can do without.
     game_owner must accept only the owners of the game and of its physics library.
-    platform_work must list missing platform names in order of decreasing reference count. It skips a weak
+    platform_work must list missing platform names by how many objects ask for them, most first. It skips a weak
     reference from the port alone and keeps one the game also makes.
     optional_line must name only rows marked OPTIONAL_WHERE and return None when none have that mark.
     group_missing must give that mark to a platform name that only the port refers to, and only weakly."""

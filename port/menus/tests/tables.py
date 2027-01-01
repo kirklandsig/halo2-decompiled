@@ -119,8 +119,8 @@ def the_summary_counts_paths_independently_of_the_number_of_faults():
 
 @check
 def the_speed_of_a_run_is_in_the_table():
-    """The frames a second from 100 s of a run on, past the title and the profile screens, by the harness's looks at the
-    count of frames: the same whether it looks ten times a second or once. The test also checks the longest gap
+    """The frames a second from 100 s of a run on, by the harness's looks at the count of frames.
+    Here the rate is the same whether it looks ten times a second or once. The test also checks the longest gap
     between observed increases in the count and gets nothing for a run that ends soon after."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         progress = os.path.join(d, "progress.tsv")
@@ -216,8 +216,8 @@ def dashboard_reason_in_the_stop():
 
 @check
 def a_program_without_its_films_is_told_of():
-    """A program that skips the game's films, on either system, has why in its table, in the words of the port's film
-    player; one that shows them has no such line."""
+    """On either system the table gives the film player's reason when the log says the game's films are skipped.
+    An unrelated film message gives no such line."""
     source = read_file(os.path.join(ROOT, "port", "library", "movie.c"))
     skipped, = re.findall(r'film_report_once\("(the game\'s films are skipped)", why\);', source)
     assert r'"film: %s: %s\n", name, why' in read_file(os.path.join(ROOT, "port", "library", "film_report.h"))
@@ -253,8 +253,8 @@ def taps_and_a_second_pad_are_tabled():
             (2, "start-button down", 1), (3, "dpad-up tap", 1), (5, "dpad-down tap", 1),
             (6, "pad 2: a-button down", 2), (7, "pad 2: dpad-up tap", 2)], data["presses"]
         assert [r["expected"] for r in data["presses"]] == [6, 6, 6, 6, 6], data["presses"]
-        # the stand-in game counts no button, so each tap's read is the runtime's release of it: one read, one move, on
-        # the screen then
+        # The stand-in counts no button. Each tap's release gives the read time, with one read and one move.
+        # The screen comes from a look before the tap was logged.
         taps = [r["read"] for r in data["presses"] if r["step"].endswith(" tap")]
         assert all(t and t["by"] == "runtime" and t["most"] == 1 and t["moves"] == 1 for t in taps), taps
         assert [t["second"] for t in taps] == [2.15, 3.15, 5.15], taps
@@ -264,8 +264,8 @@ def taps_and_a_second_pad_are_tabled():
 @check
 def level_mark_by_the_runtime():
     """A game-start script's level mark is the runtime's own: the script goes to port/play whole, and the table gives
-    the runtime's level lines and its making of the mark from port/play's report. The runtime counts a level whose start
-    falls between two of its looks too, and says so in the words that the table looks for."""
+    the runtime's level lines and its making of the mark from port/play's report. If a level's end goes unseen,
+    a drop to a tick the game could reach between looks counts as a new level."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         script = written(os.path.join(d, "start.txt"),
                          "# a test path for a game start\n# menus: --game-start --cache test-game\n"
@@ -299,7 +299,6 @@ def level_mark_by_the_runtime():
         assert part in words, (part, words)
     assert "which was not made (2 steps after it; the runtime's level starts: 2.4 s: level 1)" in \
         level_mark_words(levels[:1], None, 2)
-    # the table's lines
     def text_of(**settings):
         return table_text({"name": "start", "settings": settings, "runtime levels": levels, "mark": mark}, {}, 2)
     text = text_of(**{"level mark": "runtime"})
@@ -349,7 +348,8 @@ def each_picture_is_read_at_most_once():
         reader = FrameReader(frame, began - 1)
 
         def reads(what, k, late, polled=True):
-            """Puts frame K's picture or note in place at its time; how many frames two polls then read."""
+            """Put frame K's picture or note in place and return the number of frames added.
+            Poll twice if POLLED is true."""
             steps[what](frame, k)
             os.utime(frame + (".txt" if what == "note" else ""), (began + k * 0.04 + late,) * 2)
             before = len(reader.frames)
@@ -381,9 +381,8 @@ def each_picture_is_read_at_most_once():
 
 @check
 def a_levels_fade_in_is_no_black_picture():
-    """A press that began a level may leave the black its first picture fades in from, when the picture after the next
-    press is lit. It counts as a black picture when that one is black too, when nothing came after it, and when the
-    press left a screen up."""
+    """The runner infers a level start when a screen was up before a press and none is left after it.
+    It excuses a black picture then only if the next press has a picture with enough lit pixels."""
     def press(line, before, after, lit):
         return {"line": line, "note": "", "top before": before, "top after": after, "as expected": "yes",
                 "frame": None if lit is None else {"lit": lit, "pixels": 307200}}
@@ -431,11 +430,12 @@ def a_press_has_the_runtimes_own_time():
             pad.append({"line": line, "script second": at + 0.02, "run second": at + late + 0.1, "note": "",
                         "what": what + " up (read by the game)"})
         return {"summary": {"reached": {"seconds": 30.0}, "gamepad": pad}}
-    steps = [{"line": n, "note": "main menu [0x6 %d/5]: a move" % row, "action": "tap", "words": ["dpad-down"],
-              "pad": 1}
+    steps = [{"line": n, "note": "main menu [0x6 %d/5]: a move" % row, "action": "tap",
+              "words": ["dpad-up" if n == 3 else "dpad-down"], "pad": 1}
              for n, row in ((1, 1), (2, 2), (3, 3), (4, 2))]
     reads = [{"button": b, "gamepad": 0, "second": at, "before": at - 0.01, "most": 1, "top": 6, "up": at + 0.03}
              for b, at in (("dpad-down", 10.03), ("dpad-down", 12.04), ("dpad-up", 14.02))]
+    assert [s["words"][0] for s in steps[:3]] == [r["button"] for r in reads]
     focus = [[5.0, "5.4", 6, 1, 5], [10.05, "5.4", 6, 2, 5], [12.06, "5.4", 6, 3, 5], [14.04, "5.4", 6, 2, 5],
              [16.08, "5.4", 6, 3, 5]]
     # (the runtime's seconds are 0.2 behind the runner's here, and it has a step up to 0.05 after it is made)
@@ -534,3 +534,11 @@ def a_press_is_timed_to_its_first_changed_picture():
     assert lines[0].startswith("press to picture: 2 presses, median 0.10 s, longest 0.60 s"), lines
     assert "line 8, n8" in lines[1] and "0.50 to the change" in lines[1], lines
     assert answer_lines([dict(r, answer=None) for r in rows]) == []
+
+
+@check
+def rebuilding_a_table_keeps_finished_measurements():
+    """The saved settings of the level are the probe results, separate from the run settings."""
+    from runner.tables import kept_readings
+    rows = [{"said": []}]
+    assert kept_readings({"settings in the level": rows}).get("settings") == rows

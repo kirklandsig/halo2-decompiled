@@ -43,7 +43,7 @@ static void corner(float x, float y, DWORD color, float u, float v)
 	send_position(D3DVSDE_VERTEX, x, y);
 }
 
-/* one draw: a square of 32 pixels in one color, the texture once across it */
+/* one draw: a square 32 pixels on a side, one vertex color, coordinates from 0 to 16 */
 static void sheet(float x, float y, DWORD color)
 {
 	D3DDevice_Begin(D3DPT_QUADLIST);
@@ -61,7 +61,7 @@ static D3DPIXELSHADERDEF g_def;
 /* Select a pixel program that shows the first stage's texel, or the vertex color
    if READS is 0. COMPARE is its compare word (PSCompareMode), for texture modes
    that compare the coordinates with 0. The device supports none of these modes
-   and only counts the draws whose word is not 0. */
+   and counts draws with a nonzero word separately. */
 static void program(int reads, DWORD compare)
 {
 	show_register(&g_def, reads ? MODE_FLAT : 0, reads ? T0 : V0, 0, compare);
@@ -95,7 +95,7 @@ static unsigned long row[5], totals[6], others[3];
    a render state. The first four counts cover values the device uses (done),
    values that match what it does anyway (same), unknown values of states it
    reads (value), and other settings it ignores (over). The last count covers
-   draws affected by a setting in the value or over group. */
+   draws to which a setting in the value or over group applies. */
 static int row_is(int stage, DWORD state, unsigned long done, unsigned long same, unsigned long value,
 	unsigned long over, unsigned long draws)
 {

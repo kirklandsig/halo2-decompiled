@@ -223,17 +223,17 @@ class Stands:
     def look_there(self, view, pad, now, second, r, vols):
         """Face the point named by the first matching "look" line in VOLS.
         Some doors open only when the player looks at them. Return True if a line matches,
-        even if the unit already faces the point. Return False if no line matches."""
+        even if the unit already faces the point. Return False without a match or a starting frame."""
         looks = self.rules("looks")
         vol = next((v for v in vols if v in looks), None)
-        if vol is None:
+        if vol is None or self.frame is None:
             return False
         self.turn_view(view, pad, now, second, r, frame_to_world(self.frame, looks[vol]), "standing", "the place to look at")
         return True
 
     def look_round(self, view, pad, now, second, r, since=None):
         """Make one push toward a right turn of STAND_TURN degrees at intervals during a long stand.
-        SINCE is when the stand began. Without it, use the time kept in stand_for."""
+        SINCE is the start of the delay. Without it, use the time kept in stand_for."""
         if since is None:
             _, since = self.stand_for
         if second - since < LEVEL_STAND_LOOK or second - max(since, self.looked_at) < STAND_LOOK_EVERY:

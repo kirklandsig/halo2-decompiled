@@ -15,8 +15,8 @@
 #include "vulkan/light_numbers.h"
 
 /* The combiners name registers in the low four bits of each input byte.
-   Bit 4 selects alpha. Only fog's alpha can come from a corner. The final
-   RGB inputs can also name the sum of specular and R0. */
+   Bit 4 selects alpha. Of the fog channels, only alpha can come from a
+   corner. The final RGB inputs can also name the sum of specular and R0. */
 static unsigned port_light_colors(DWORD word, int final_rgb)
 {
 	unsigned inputs = 0;
@@ -99,8 +99,9 @@ static uint32_t port_light_flag(struct port_spirv *s, uint32_t number, int flag)
 }
 
 /* Match port_vk_record_light, including the order of the two products.
-   The processor supplies the rounded depth in z. Finished
-   corners, including intersections at the far plane, pass through as is. */
+   For unfinished corners the processor supplies reciprocal depth in z
+   or 0.5 without depth. Finished corners, including intersections at
+   the far plane, pass through as is. */
 static uint32_t port_light_position(struct port_spirv *s, uint32_t number, uint32_t place)
 {
 	uint32_t const scale = port_const_f(s, 1.0f / PORT_HOST_VIEWPORT_HALF);
@@ -202,7 +203,8 @@ uint32_t port_light_sampler(struct port_fragment *f, DWORD stage)
 
 /* Sample the stage's image with the card's filter and put the four channels in out.
    wanted describes coord (normalized u,v, a cube direction or a volume position).
-   kind describes the bound image. For a flat read, use the first cube face or volume slice.
+   kind describes the bound image. For a flat read, map u,v to the +X cube
+   face or set the volume coordinate w to zero.
    For a cube read from a flat image, use the coordinates on the selected face.
    port_vk_light_numbers supplies the scale and offset that recover each channel's value. */
 void port_light_sample(struct port_fragment *f, DWORD stage, uint32_t const coord[3], int wanted, uint32_t out[4])
@@ -388,8 +390,8 @@ static int port_light_mean(DWORD inputs, DWORD outputs)
    The game repeatedly blurs the same picture for glow, depth of field,
    light rays and soft shadow edges. An average often falls halfway between
    two color steps and must round down (PORT_RASTER_NUDGE). Half precision
-   can move it by up to 64 times the nudge, up as often as down. The picture
-   then grows brighter with each pass. */
+   can move it by up to 64 times the nudge in either direction. The picture
+   can then grow brighter with each pass. */
 static int port_light_averages(struct port_shader_key const *key)
 {
 	DWORD const stages = port_shader_stage_count(key);
@@ -469,8 +471,8 @@ uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count)
 	if (key->stencils)
 		out[0] = out[2];
 	/* Subtract PORT_RASTER_NUDGE as the exact shader does, so that a value halfway between two steps goes down. Half
-	   precision would lose so small a step, so neither the difference nor the shader's output is marked for it. A
-	   program that has to give such values exactly is worked out in full before it comes here (port_light_averages). */
+	   precision would lose so small a step, so neither the difference nor the shader's output is marked for it.
+	   Programs recognized by port_light_averages also use full precision in the combiners. */
 	vector = port_shader_color(s, out);
 	if (key->stipple)
 		port_shader_stipple(f, f->frag_coord);

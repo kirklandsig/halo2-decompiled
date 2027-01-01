@@ -22,9 +22,9 @@ enum { ITEM_GAMEPAD = 9, ITEM_TWO_DISPLAYS = 17, ITEM_REMOTE_DESKTOP = 21, ITEM_
 static void at_the_end(void) { _write(1, "the end\n", 8); }
 
 /* Stands for a program of the port at Ctrl+C. It is a part of its own, in a
-   console without a window. It sends itself the event and must then end
-   through exit, which at_the_end shows. If the event does not end it, it ends
-   itself with STATUS_LET_GO. */
+   console without a window. Normally it sends itself the event and must end
+   through exit, which at_the_end shows. The abrupt test ends it directly.
+   If still running after the wait, it ends itself with STATUS_LET_GO. */
 void part_break_self(void)
 {
 	void *kernel = dlopen("kernel32.dll", RTLD_NOW);
@@ -36,7 +36,7 @@ void part_break_self(void)
 		TerminateProcess(GetCurrentProcess(), ENDED_BY_CTRL_C);
 	if (send && !stands_in("deaf"))
 		send(0, 0); /* Ctrl+C, to every program of this console */
-	pause_ms(6000); /* the event ends the program long before that */
+	pause_ms(6000); /* give the event time to end the program */
 	TerminateProcess(GetCurrentProcess(), STATUS_LET_GO);
 }
 
@@ -217,8 +217,7 @@ void part_music(void)
 
 #define MICROPHONE_KEY "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone"
 
-/* Windows's switches for the microphone: for all of the PC, for the user, and for the user's programs that did not come
-   from its store */
+/* Windows's switches for the microphone: for all of the PC, for the user, and for the user's unpackaged programs */
 static void look_at_microphone_switches(void)
 {
 	static const struct { int of_pc; const char *key; } switches[] = {{1, MICROPHONE_KEY},
@@ -401,7 +400,7 @@ static void look_at_other_pads(void *library, unsigned long found)
 
 PORT_IMPORT void *__stdcall LoadLibraryExA(const char *name, void *file, unsigned long flags);
 
-/* Looks for the gamepad library where the game does (port_winpad_load in ../gamepad_windows.c), and for gamepads in it. */
+/* Tries the names in ../gamepad_windows.c. Checks the first library that loads for XInputGetState. */
 void part_gamepads(void)
 {
 	static const char *const names[] = {"xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll"};
@@ -430,7 +429,7 @@ void part_gamepads(void)
 /* a layout's language: the low bits of its handle */
 #define LANGUAGE_BITS 0x3ff
 enum { CHINESE = 0x04, JAPANESE = 0x11, KOREAN = 0x12 };
-/* how a sign is typed, in the answer's high byte: with ctrl and alt, which is what the right alt key stands for */
+/* how a sign is typed, in the answer's high byte: with Ctrl and Alt, as for Right Alt on some layouts */
 #define WITH_CTRL_AND_ALT 0x600
 #define MOST_LAYOUTS 32
 
@@ -501,7 +500,7 @@ struct port_display
 static int (__stdcall *display_information)(void *display, struct port_display *information);
 static long (__stdcall *display_scale)(void *display, int kind, unsigned int *across, unsigned int *down);
 static unsigned int scales[MOST_SCALES];
-static unsigned int displays; /* how many there are */
+static unsigned int displays;
 
 /* Counts each display Windows lists. Records the scale of the first MOST_SCALES displays
    and reports the size and scale of the first SHOWN_DISPLAYS.

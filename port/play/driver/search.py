@@ -116,8 +116,8 @@ class Search:
 
     def search_step(self, goal, b, pos, fw, tick, seconds):
         """Takes the next step of the grid search toward the volume's footprint.
-        A scheduled jump retries a blocked step first. If no route to the footprint is known,
-        the unit explores unvisited cells."""
+        Try a scheduled jump first if the unit is still in the same cell and on the same floor.
+        If no route to the footprint is known, the unit explores unvisited cells."""
         s = self.s
         search = s["search"] if "search" in s else self.begin_search(goal, b, pos, tick, seconds)
         floor, here = self.floor_of(search, pos), self.cell_of(search, pos)
@@ -176,7 +176,7 @@ class Search:
         return False
 
     def no_way(self, search, goal, pos, tick, seconds):
-        """Every way is shut: what was found shut is forgotten, twice; then the unit stands."""
+        """Clear blocked edges, penalties and short-step counts twice, then report the standstill."""
         if search["forgot"] < 2:
             search["forgot"] += 1
             search["shut"], search["fails"], search["tries"] = {}, {}, {}

@@ -414,7 +414,7 @@ static int16_t film_sound_sample(const struct library_frame *sound, unsigned cha
 typedef int (*film_sound_taker)(void *context, const int16_t *samples, unsigned frames);
 
 /* Decodes one sound packet and passes at most remaining frames to take.
-   film_file_sound has checked that the packet includes its decoded size word.
+   For file packets, film_file_sound_size checks for the decoded size word.
    Returns 1 if decoding can continue or 0 to end the sound.
    A rejected packet returns 1 with no samples so the caller can supply silence. */
 static int film_sound_decode(struct film_decoder *decoder, const uint8_t *packet, unsigned bytes, unsigned channels,

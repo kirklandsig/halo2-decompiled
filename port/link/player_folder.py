@@ -22,15 +22,15 @@ files stay in DIR and do not go into the archive. In both:
 - the page for the player, the text of the license, and built-from.txt, which
   names the commit the folder was built from.
 
-The folder contains none of the game's data. The script checks file names
+The archive contains none of the game's data. The script checks file names
 and contents for paths and names that identify this machine or its user.
 It rejects the source and home paths it checks and paths that look like
 users' folders. It also checks the user name, home folder name and computer
 name. If a name occurs as a word in the source, the script rejects that
 name only between two path separators.
 
-The script also rejects a Linux program that needs more than the system's
-C library at startup or a newer version than Ubuntu 22.04 and Debian 12
+The script also rejects a Linux program that needs libraries besides libc
+and libm at startup or a newer glibc than Ubuntu 22.04 and Debian 12
 both have. The program opens other libraries by name as it runs.
 check-pc.sh says which package supplies each one. Two builds of one state of the tree with the same
 tools and options are the same, byte for byte, wherever the tree lies:
@@ -42,20 +42,21 @@ window open unless RECOMPLAUNCHER is set.
 
 On Linux a double click on the program runs the neighboring play.sh
 (port/runtime/start_beside.c) unless HALO2_PORT_DRIVE_D has a nonempty
-value in the environment. This script adds LOGGED to play.sh to keep
-the log in the saves folder and link to it beside play.sh.
+value in the environment. This script adds LOGGED to play.sh. Unless
+logging is off, it tries to keep the log in the saves folder and link
+to it beside play.sh.
 
-    --set NAME=VALUE   a setting (port/docs/settings.md) that a player's
-                       start gives the game where the player has set none
+    --set NAME=VALUE   a default setting for startup (port/docs/settings.md)
     --build-name TEXT  this build's name, such as "test build 5": the window's
-                       title, the first line of log.txt, the page and
+                       title, log.txt, the player page and
                        built-from.txt say it. On Linux the start file checks
                        it, on Windows the program does.
     --film-decoder DIR the decoder of the game's films for a Windows PC, as
                        port/library/film_decoder_build.sh left it in DIR (a
                        Linux PC has its own)
-    --jobs N           compiles at once (all processors without it)
-    --built TAG        takes the programs of build/port/TAG as they are unless
+    --jobs N           compiles at once (by default all processors for the
+                       game and 8 for the Windows helper programs)
+    --built TAG        reuses the game in build/port/TAG unless
                        a file it checks is newer than the program. It misses
                        deleted files and changes that keep an older timestamp.
     --dry-run          says what would be done
@@ -106,9 +107,9 @@ WINDOWS_SETTINGS_WINDOW = "halo2-settings.exe"
 # Allow only libraries that come with the system's C library package.
 LINUX_LIBRARIES = {"libc.so.6", "libm.so.6"}
 MAX_GLIBC_MINOR = 35  # Highest N in GLIBC_2.N supported by both Ubuntu 22.04 (2.35) and Debian 12 (2.36).
-# what a player wants and neither the program nor play.sh does by itself: the
-# largest window that fits the display among them (the Windows program chooses
-# for a player itself, port/runtime/launch_windows.c)
+# Linux folder defaults include automatic window scaling within the limits
+# in port/window/window.c (the Windows program chooses for a player itself,
+# port/runtime/launch_windows.c).
 LINUX_SETTINGS = {"HALO2_PORT_WINDOW_COUNTS": "100", "HALO2_PORT_WINDOW_SCALE": "auto"}
 
 
@@ -331,7 +332,7 @@ def settled(image):
 
 def with_settings(image, settings):
     """a Windows program with a folder's settings in it, where its start for a player looks for them
-    (port/runtime/launch_windows.c). One without that start is refused: a double click on it would do nothing a player wants"""
+    (port/runtime/launch_windows.c). Its settings marker must occur exactly once."""
     mark = b"port folder settings:"
     available = WINDOWS_SETTINGS_CAPACITY - len(mark) - 1
     words, at = "|".join("%s=%s" % pair for pair in sorted(settings.items())).encode("ascii"), image.find(mark) + len(mark)
@@ -442,7 +443,7 @@ def films_of(demo, folder):
 
 
 def named(text, build):
-    """a page's text with the build's name under its first line"""
+    """a page's text with the build's name, if given, below the heading"""
     head, line, rest = text.split("\n", 2)
     return "\n".join([head, line, "", "This is " + build + ".\n", rest.lstrip("\n")]) if build else text
 
@@ -458,7 +459,7 @@ def encode_player_texts(words, programs, commit, command, build, newline):
 
 
 def windows_update():
-    """Return the bytes of update.cmd, with Windows's line ends. It fetches a newer build when the player starts it. The game
+    """Return the bytes of update.cmd, with Windows's line ends. It asks before fetching a newer build. The game
     knows nothing of it."""
     text = (ROOT / "port" / "runtime" / "windows" / WINDOWS_UPDATE).read_text(encoding="ascii")
     return text.replace("\n", "\r\n").encode("ascii")

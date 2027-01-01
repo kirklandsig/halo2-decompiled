@@ -19,7 +19,7 @@
      13 and up    the maker's button, the touch pad, the microphone: the
                   console's gamepad has none of them
 
-   The mapping matches Linux. Cross, circle, square and triangle become
+   By default, as on Linux, cross, circle, square and triangle become
    A, B, X and Y by position. The left and right bumpers become white and
    black, and the small buttons become back and start. Each of the 256
    stick positions gives the same value as on Linux.
@@ -42,8 +42,8 @@
    lights, the sound and the rest of the pad stay as they are. Without a
    cable the report is longer and ends in a checksum, without which the pad
    does nothing. A pad gets none before the game first asks for a rumble.
-   Speeds that are held are sent again every two seconds, since some pads
-   stop by themselves. */
+   Held speeds are due again after two seconds, since some pads stop by
+   themselves. */
 
 #ifdef _WIN32
 

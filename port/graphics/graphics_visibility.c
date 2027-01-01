@@ -1,6 +1,6 @@
 /* port/graphics/graphics_visibility.c: the visibility tests. The game asks how many
    pixels of a small draw pass its tests, for the brightness of its lens flares and for
-   whether its water is drawn at all, and reads the answer two frames later. Here are the
+   whether to draw water. It normally reads the answer two frames later. Here are the
    pixel count that the game's own push words clear and turn on, the pixels both paths
    add to it, and the two calls that end a test and read its result.
 
@@ -18,16 +18,16 @@
    screen pixel count for water (water_draw_visibility_quad). visibility_slots_read_results
    divides the pixels by the newest stored area, which can come from a later draw.
 
-   When a count comes. With the software path alone a test's draw stays in the queue like
-   any other and its count comes once it is drawn; the backend's comes with the result of
-   a query round the draw. By default a read waits for its own test's count,
-   which costs little two frames later. An older count can give the wrong answer:
-   a slot given to another flare would show that one through a wall for some frames, and
-   with "not there yet" a flare would keep its brightness for good where the card is a few
-   frames behind, as the game tests a slot again just as its count comes.
+   When a count comes. With the software path alone a test's draw can stay
+   in the queue like any other and its count comes once it is drawn. The backend
+   can use several queries per draw. By default a read waits for its own test's count,
+   which may be ready two frames later. An older count can give the wrong answer:
+   a slot given to another flare could show that one through a wall for some frames.
+   With "not there yet" the flare could keep its brightness if the game tests
+   the slot again just as its count comes.
 
-   A skipped frame (HALO2_PORT_DRAW_FRAMES, graphics_frames.c) draws nothing
-   for its tests. A read uses the slot's last known count, with the water
+   A skipped frame (HALO2_PORT_DRAW_FRAMES, graphics_frames.c) saves no new
+   count for its tests. A read uses the slot's last known count, with the water
    exception below.
 
    For a drawn test whose count is still pending, reads normally wait
@@ -65,7 +65,7 @@ struct port_visibility_test
 	unsigned long serial;     /* the clear that began the count (0 for an unused entry) */
 	unsigned long pixels;     /* the answer */
 	unsigned long software;   /* the software path's own count (with the check, of every draw) */
-	unsigned long pending;    /* draws whose counts are still out: the backend's queries, the software path's queue */
+	unsigned long pending;    /* counts still out, one per backend query or queued software draw */
 	unsigned long frame;      /* frames presented when it ended, 0 while counting */
 	unsigned long draws, triangles, drawn;   /* for the log: port_visibility_log_draw's three sums */
 	int is_water;             /* it is the water's: its answer says whether the water is drawn at all */
@@ -75,7 +75,7 @@ static struct port_visibility_test port_visibility_tests[PORT_VISIBILITY_TESTS];
 /* Draws add to the current test. Ending it saves a copy at the game's index.
    A clear starts a fresh test without changing the push buffer's counting switch. */
 static struct port_visibility_test port_visibility_now;
-static int port_visibility_counting;   /* PORT_PUSH_PIXEL_COUNT's word */
+static int port_visibility_counting;   /* PORT_PUSH_PIXEL_COUNT switch, off at test end */
 static int port_visibility_ended;      /* the current count has already been taken */
 
 /* the test that took a count, by the count's serial, for the draws whose counts come later */
@@ -203,12 +203,12 @@ void port_visibility_clear(DWORD value)
 		port_graphics_note("graphics: a report clear other than the pixel count's (method 0x17c8): passed over");
 		return;
 	}
-	/* the counts finished since the last clear go to their tests before the serial moves on */
+	/* finished software counts go to their tests before the serial moves on */
 	port_visibility_collect();
 	/* this test's draws may stay in the queue only while the software path alone draws; with the backend on, one the
 	   software path gets is drawn at once */
 	port_raster_visibility_later(!port_vulkan_on());
-	/* (0 is no test: a serial that comes round, after some 276 days, passes it by) */
+	/* Skip 0 when the serial wraps. It means no test. */
 	serial = port_visibility_now.serial + 1;
 	port_visibility_now = (struct port_visibility_test){ .serial = serial ? serial : 1 };
 	port_visibility_ended = 0;
@@ -335,9 +335,9 @@ static inline __attribute__((always_inline)) int port_visibility_index_fits(DWOR
 	return 0;
 }
 
-/* D3DDevice_EndVisibilityTest(index): the count so far becomes the test's result, counts still out go to it when they
-   come, and counting stops. The game marks the test as made only where the answer is S_OK. An index past the table,
-   which no caller passes, gets E_FAIL */
+/* D3DDevice_EndVisibilityTest(index) stops counting for a valid index. In a drawn frame the count so far
+   becomes the test's result, and late counts go to it when they come. The game marks the test as made only
+   where the answer is S_OK. An index past the table gets E_FAIL without ending the test. */
 PORT_GFX_CALL(D3DDevice_EndVisibilityTest);
 HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 {
@@ -350,7 +350,7 @@ HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 	if (!port_visibility_now.serial || port_visibility_ended)
 		port_visibility_count[PORT_VIS_UNCLEARED]++;
 	test = &port_visibility_tests[index];
-	/* A skipped frame draws nothing for this test. A read uses the
+	/* A skipped frame saves no new count for this test. A read uses the
 	   slot's last known count, with a minimum of one pixel for water.
 	   The index keeps its earlier test, which may still await counts. */
 	if (port_frame_left_out)
@@ -361,14 +361,14 @@ HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 		return S_OK;
 	}
 	port_visibility_outcome[index] = PORT_VIS_TEST_DRAWN;
-	/* what this index's earlier test still waits for is brought in first */
+	/* Collect what we can for this index's earlier test before replacing it. */
 	if (test->pending)
 	{
 		if (port_frames_visibility_waits())
 			port_visibility_settle(test);
 		else
 			port_visibility_look();
-		/* not all there without a wait: the rest goes to the slot's last known count (port_visibility_late) */
+		/* If the ring still has this test, late counts go to the slot alone (port_visibility_late). */
 		entry = &port_visibility_ring[test->serial % PORT_VISIBILITY_RING];
 		if (test->pending && entry->serial == test->serial)
 		{
@@ -439,7 +439,7 @@ HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels,
 		port_visibility_settle(test);
 	if (test->pending)
 	{
-		/* The backend went off or a query read failed. Take the software path's count where it is nonzero,
+		/* The wait left counts outstanding. Take the software path's count where it is nonzero,
 		   else the slot's last known count, at least one pixel for the water */
 		test->pixels = test->software ? test->software : port_visibility_guess(index, test->is_water);
 		test->pending = 0;

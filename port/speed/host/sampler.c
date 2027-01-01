@@ -8,7 +8,7 @@
    to the file. pthread_create sets up sampling for new threads.
 
    Each sampled thread has a timer that counts its own processor time.
-   At each tick the interrupted thread records its ID, the time and the
+   If the ring has room, each tick records the thread ID, time and
    instruction address in a ring in memory. Its samples show where it spends
    processor time. A separate thread writes samples from the ring to a file
    and sleeps for 20 ms between passes. If the run stops abruptly, samples
@@ -16,14 +16,14 @@
 
    The settings:
      HALO2_SPEED_SAMPLES      the file; without it the sampler does nothing
-     HALO2_SPEED_INTERVAL_US  a thread's processor time between two samples, in
-                              microseconds (2000)
+     HALO2_SPEED_INTERVAL_US  a thread's timer interval in microseconds
+                              (default 2000, minimum 100)
      HALO2_SPEED_EXE          the one program sampled, by its file's name
                               (image-run.elf, the run image of port/link.py)
 
-   Every two seconds it also writes two files beside the samples: FILE.maps,
+   On the first pass and about every two seconds it also writes FILE.maps,
    which program or library each code address belongs to, so that run.py can
-   name the code, and FILE.threads, every thread's name and processor time.
+   name the code, and FILE.threads, the names and CPU times it can read.
 
    Why a timer for each thread: with one timer for the whole process, a tick
    that falls to a thread which blocks the signal would go to another thread,
@@ -67,7 +67,7 @@ enum speed_header_word {
 };
 #define SPEED_MIN_INTERVAL_US 100
 #define SPEED_DRAIN_NS 20000000 /* between two looks at the ring */
-#define SPEED_LOOK_ROUNDS 100   /* the maps and the threads are written at every 100th: 2 s */
+#define SPEED_LOOK_ROUNDS 100   /* maps and threads from round 0, about every 2 s */
 
 struct speed_sample {
 	uint32_t milliseconds; /* since the sampler started */
@@ -326,9 +326,8 @@ static void *speed_thread_start(void *argument)
 	struct speed_start_of of = *(struct speed_start_of *)argument;
 	sigset_t profile;
 	free(argument);
-	/* the host Vulkan device's threads start with every signal blocked.
-	   They take the sampler's all the same: its handler is the sampler's
-	   own and touches nothing of the thread's */
+	/* A new thread can inherit a mask that blocks SIGPROF. Unblock it
+	   for sampling before setting the timer. */
 	sigemptyset(&profile);
 	sigaddset(&profile, SIGPROF);
 	if (speed_on)
@@ -337,7 +336,7 @@ static void *speed_thread_start(void *argument)
 	return of.start(of.argument);
 }
 
-/* in front of the host's thread creation: the new thread starts with its timer */
+/* Wrap the thread's start if sampling is on and allocation succeeds. */
 int pthread_create(pthread_t *thread, pthread_attr_t const *attributes, void *(*start)(void *), void *argument)
 {
 	static int (*real)(pthread_t *, pthread_attr_t const *, void *(*)(void *), void *);
@@ -426,8 +425,8 @@ __attribute__((constructor)) static void speed_begin(void)
 		return;
 	}
 
-	/* the writer starts with every signal blocked, so it takes none of the
-	   game's. It gets no timer, as speed_on is not set yet */
+	/* The writer starts with the game's signals blocked. It gets no
+	   timer, as speed_on is not set yet. */
 	sigfillset(&all);
 	pthread_sigmask(SIG_SETMASK, &all, &old);
 	if (pthread_create(&watcher, NULL, speed_watch, NULL) != 0) {

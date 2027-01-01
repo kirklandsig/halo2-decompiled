@@ -152,7 +152,7 @@ def follow_pad_release():
 
 @check
 def follow_rounds():
-    """A repeated second script is added to the copy a round at a time, each once the round before was made.
+    """Each new round of the second script waits for the note on the previous round's last action line.
     Scheduled start times stay evenly spaced on the runtime's clock. A late addition can delay execution."""
     with Stage() as stage:
         second = written(stage.dir, "second.txt", "# a step forward\n0 stick left 0 1 # forward\n1 stick left 0 0 # stop\n")
@@ -171,7 +171,7 @@ def follow_rounds():
 
 @check
 def follow_source():
-    """--pad follow is refused when port/runtime's reader does not follow its file."""
+    """--pad follow is refused when the reader's source lacks the follow setting's name."""
     with Stage() as stage:
         source, _ = follow_stage(stage)
         plain = written(stage.dir, "plain.c", "/* no following */\n")

@@ -80,9 +80,9 @@ static void play_on_the_clock(LPDIRECTSOUNDBUFFER b)
     CHECK(IDirectSoundBuffer_StopEx, !buffer_status(b) && test_cursor(b) == 8);
 }
 
-/* Gives the buffer 1,000 bytes of the game's memory in place of its own and checks that a lock writes
-   there and nowhere else. GAME_MEMORY has a spare byte at each end to show a write outside. Then takes
-   the memory away and checks that playback stops and a lock gives nothing. */
+/* Gives the buffer 1,000 bytes of the game's memory in place of its own and writes through
+   the lock. Checks the spare byte at each end and samples of the original allocation.
+   Then takes the memory away and checks that playback stops and a lock gives nothing. */
 static void play_game_memory(LPDIRECTSOUNDBUFFER b, const BYTE *owned, BYTE (&game_memory)[1002])
 {
     void *head;

@@ -1,17 +1,11 @@
-/* On Windows the sound's two threads go before ordinary threads: the one that
-   mixes every 10 ms by default (mixer.c) and the one that hands the mix to the sound
-   card (host_output.c). Both work for a moment and sleep again, and the
-   card has 0.1 s in hand.
+/* On Windows the sound's two threads ask for higher priorities. One
+   mixes every 10 ms by default (mixer.c) and the other hands the mix to
+   the sound card (host_output.c). Drawing or shader threads on a busy
+   PC could hold the sound up for longer than the card has in hand,
+   which is heard as a gap. The card's thread asks for the higher priority.
 
-   On Windows threads of one priority take turns on a busy processor, for
-   some tens of milliseconds each. A few drawing or shader threads on every
-   processor could so hold the sound up for longer than the card has, which
-   is heard as a gap. The mixer therefore goes before all ordinary threads,
-   and the card's thread, which feeds the card, before those too.
-
-   On Linux only an administrator can raise a thread. The scheduler mostly
-   lets one that slept go first. host_output.h, at sound_host_period, has how
-   long the card's thread can be held up on a busy PC. */
+   On Linux the port leaves their priorities alone. The outputs ask for
+   a 100 ms buffer (sound_host_reserve in host_output.h). */
 #ifndef PORT_SOUND_URGENT_H
 #define PORT_SOUND_URGENT_H
 
@@ -21,7 +15,7 @@ enum { sound_mixer_priority = 2, sound_card_priority = 15 }; /* Windows' own num
 #include <dlfcn.h>
 /* Tries to set the calling thread's priority. Looks up the Windows function
    by name because the runtime answers a game call of the same name
-   (port/runtime/host_windows.h). If the lookup fails, the priority stays
+   (port/runtime/clock_threads.c). If the lookup fails, the priority stays
    as it is. */
 static void sound_thread_first(int priority)
 {

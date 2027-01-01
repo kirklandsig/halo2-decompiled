@@ -1,4 +1,4 @@
-"""Copies of the objects as the linkers take them: names without '@', and a few definitions and calls changed.
+"""Copies of the objects for the Linux link, with '@' replaced where possible and a few definitions and calls changed.
 port/link.py calls read_objects, then name_for_the_linkers, then copy_objects. The steps between them fill in Renames.
 assembled makes an object from assembly text that the link writes itself."""
 
@@ -63,7 +63,7 @@ class Copy(collections.namedtuple("Copy", "source path record renames weak local
     With --reuse, the record file must match made_by for an existing copy to be kept."""
 
     def kept(self):
-        """Whether an earlier link's copy is of the same object with the same names."""
+        """Whether the copy exists and its record matches the source path, time and symbol changes."""
         try:
             return self.path.exists() and self.record.read_text() == self.made_by
         except OSError:

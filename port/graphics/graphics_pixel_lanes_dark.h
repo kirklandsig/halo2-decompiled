@@ -98,7 +98,7 @@ PORT_W_INLINE int PORT_W(dark_look)(struct PORT_W(dark_line) const *line, int k)
 	DWORD const first = (DWORD)x0 & line->wrap[0];
 	__m256i any = PORT_M(setzero_si256)();
 	int x, y;
-	/* (the words past a row's last column are not those that come round) */
+	/* (only the first texel is repeated past a row's last column) */
 	if (first + (DWORD)(x1 - x0) >= kept->width)
 	{
 		for (y = y0; y <= y1; y++)

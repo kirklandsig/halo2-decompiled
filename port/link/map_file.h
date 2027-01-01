@@ -1,4 +1,4 @@
-/* port/link/map_file.h: tells whether this program loads a map file, and
+/* port/link/map_file.h: checks a map file's header for this build and
    checks a map's contents against the checksum in its header. A map file has
    a level, the menu or what the levels share. data_maps.c and data_given_up.c
    use this for the player's copy of the game, disc_copy.c for a disc image and
@@ -27,11 +27,11 @@ extern const char port_map_game_build[];
    PORT_MAP_LOADS: the header passes this function's checks. *length is the
    file size in bytes that the header gives. The file may still be short.
    The loader also checks that the tag blocks fit in memory.
-   PORT_MAP_OF_OTHER_BUILD: it is of another build of the game, whose name
-   goes to build (PORT_MAP_BUILD bytes). *length is not set.
+   PORT_MAP_OF_OTHER_BUILD: build gets the other build's printable name
+   (PORT_MAP_BUILD bytes, first character a digit). *length is not set.
    PORT_MAP_DAMAGED: it has the marks of a header, but another field is wrong.
    *length is what the header says, right or wrong.
-   PORT_MAP_NONE: it is no map of this game. *length is not set. */
+   PORT_MAP_NONE: at least one header mark is missing. *length is not set. */
 enum port_map_kind
 {
 	PORT_MAP_LOADS,
@@ -51,8 +51,8 @@ unsigned long port_map_checksum(unsigned long sum, const unsigned char *bytes, s
 
 enum { PORT_MAP_TOO_SLOW = 2 };
 
-/* Checks a map against the checksum in its header, as the game does after
-   copying a map. Returns 1 for a match, 0 for a mismatch and -1 on failure.
+/* Checks a map against the checksum in its header, as the game does on
+   the last piece. Returns 1 for a match, 0 for a mismatch and -1 on failure.
    On failure errno holds the allocation, open or read error, or 0 if the
    file ends early.
    Before each contents block, returns PORT_MAP_TOO_SLOW if the clock's seconds

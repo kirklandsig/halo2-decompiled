@@ -1,15 +1,15 @@
 /* port/graphics/vulkan/queries.h: Collects pixel counts for visibility tests and tracks waits for the card by cause.
 
-   Start at port_vk_query_reserve. While a visibility test runs (graphics_visibility.c), each draw command
-   gets an occlusion query. It counts pixels that pass the depth and stencil tests and survive the shader.
+   Start at port_vk_query_reserve. While a visibility test runs (graphics_visibility.c), a pixel draw
+   can get an occlusion query. It counts pixels that pass depth and stencil tests and survive the shader.
    port_vk_queries_copy records commands to copy the results when a results buffer is available.
-   port_vk_queries_finished gives each count to its test once the card finishes the submission.
+   port_vk_queries_finished passes each count it can read to its test after the submission finishes.
    Start at port_vulkan_queries_settle to see what the game waits for when it asks for one test's count. */
 
 /* ---- waits for everything the card was given ----
 
-   Such a wait (port_vk_flush) keeps the game from its next frame while the card draws the last ones. So the notes count
-   them, with their time, by what asked. The two tables of names below are in this order.
+   A flush can hold up the next frame while the card draws earlier ones. The notes count attempts
+   by what asked and add the time of successful waits. The two tables of names below are in this order.
    PORT_DRAIN_PRESENT counts waits at present with the check enabled. PORT_DRAIN_IMAGE includes
    waits to release a framebuffer. PORT_DRAIN_SYNC counts waits in port_vulkan_sync before a readback. */
 enum
@@ -142,9 +142,8 @@ static int port_vk_query_reserve(unsigned long serial)
 	return query;
 }
 
-/* the card copies the results of the queries just recorded into the counts'
-   memory, once it has drawn them: recorded last, outside a pass and before
-   port_vk_host_reads, whose barrier lets the processor read them */
+/* With a results buffer, record the copies of the query counts outside
+   a pass, before port_vk_host_reads makes them visible to the processor. */
 static void port_vk_queries_copy(void)
 {
 	if (port_vk_query_copied == port_vk_query_used)

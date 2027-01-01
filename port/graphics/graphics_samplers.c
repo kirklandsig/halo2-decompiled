@@ -25,7 +25,7 @@
      scales to 1 when the bitmap's flags have 0x10 (linear)
      and to one over the width and height when not. interface_quad_set_material
      copies the scales from material +0x40 and +0x44 to the program's register 85.
-   - A swizzled texture's texels are in the order bitmap_get_swizzled_offsets gives: the
+   - A swizzled 2D texture's texels follow bitmap_get_swizzled_offsets: the
      column's bits on the even bits of the offset, the row's on the odd
      ones, as far as the shorter side's bits go, then the longer side's
      remaining bits above them.
@@ -145,7 +145,7 @@ static DWORD port_face_bytes(struct D3DPixelContainer const *texture)
 
    Finding a level walks all the levels before it (port_container_level
    in graphics_formats.c). To avoid repeating that walk at every draw,
-   the device caches layouts for textures with no size word.
+   the device caches layouts for flat and cube reads of textures with no size word.
 
    The key is the format word, whether the device made the texture and
    whether the stage reads a cube map. The texture's address matters only
@@ -274,8 +274,8 @@ static struct port_level_chain const *port_level_chain_of(struct D3DPixelContain
    is blurred away. A material's stage can ask for more (shader_state_apply_samplers
    passes its record's numbers on): the filter 3 with a largest count of
    reads, 4 in every map. (No stage record of any map has a filter value of
-   4.) The device then reads several times along the longer side, at the
-   level the shorter one asks for, and takes the mean.
+   4.) The device can then average several reads along the longer side,
+   with the level and count chosen as follows.
 
    How many and where follows the public description of anisotropic
    filtering. With A and B the texels a pixel's step across and its step
@@ -311,10 +311,10 @@ float const __attribute__((aligned(32))) port_spread_over[8] = {
 
 static int port_pixel_spread_value = -1;
 
-/* whether eight pixels' several reads of a flat stage are taken together:
+/* whether eight pixels' several reads of a flat stage may be taken together:
    the level and its filters worked out once, for they are the same in each
    read, and the sums kept in the texels' larger scale (port_wide8_flat_spread).
-   HALO2_PORT_PIXEL_SPREAD_TOGETHER: unset or 1, so; 0, a read at a time.
+   HALO2_PORT_PIXEL_SPREAD_TOGETHER: unset or 1 allows it, 0 takes one read at a time.
    The bits are the same */
 static int port_pixel_together_value = -1;
 
@@ -617,10 +617,9 @@ static void port_sampler_setup_by(DWORD stage, struct port_sampler *s, int read_
 		!port_sampler_setup_read(s, &layout, texture, stage, read_kind) ||
 		!port_sampler_fits(&layout, texture->Data, s->face_bytes))
 		return;
-	/* a texture the device draws into as well (a render target the game
-	   reads back as a texture): with the drawing backend on, its image
-	   holds the pixels; the backend reads that image as it is, and the
-	   software path brings it to the memory first (graphics_target_draw.c) */
+	/* A render target read as a texture can come from its image, a copy
+	   on the card or memory (vulkan/textures.h). A software fallback
+	   brings the pixels to memory first (graphics_target_draw.c). */
 	s->physical = texture->Data + layout.first.offset;
 	s->bits = (BYTE const *)port_video_pointer(s->physical);
 	s->format = format;
@@ -633,16 +632,15 @@ static void port_sampler_setup_by(DWORD stage, struct port_sampler *s, int read_
 
 /* Builds a stage's sampler for a flat, cube or volume read (READ_KIND).
    The sampler's ON stays 0 when the stage has no texture it can read.
-   The mode here is HALO2_PORT_PIXEL_LEVELS: 0 works the levels out at every
-   draw, 1 uses the cached layouts, and 2 (check) uses them, then builds the
-   sampler again without them and compares the two. */
+   With HALO2_PORT_PIXEL_LEVELS set to 0 each draw works out the levels.
+   1 allows cached layouts. With check the device also builds the sampler
+   without them and compares the two. */
 void port_sampler_setup(DWORD stage, struct port_sampler *s, int read_kind)
 {
 	int mode = port_level_chain_mode < 0 ? port_level_chain_read() : port_level_chain_mode;
 	port_sampler_setup_by(stage, s, read_kind, mode != 0);
 	if (mode == 2)
 	{
-		/* the check: the sampler worked out without the chain as well */
 		static struct port_sampler plain;
 		port_sampler_setup_by(stage, &plain, read_kind, -1);
 		port_level_chain_checked++;
@@ -658,9 +656,9 @@ void port_sampler_setup(DWORD stage, struct port_sampler *s, int read_kind)
 }
 
 /* the counts of the texture kinds read as another kind and of the volume
-   reads, for the tests: flat as a cube map, a volume as flat, flat as a
-   volume, pixels read from a volume, a volume as a cube map, the stages
-   set up with a depth texture and the pixels read through the shadow compare */
+   reads, for the tests: flat as a cube map, a volume as flat, flat or a
+   cube map as a volume, pixels read from a volume, a volume as a cube map,
+   stages with a depth texture and pixels read through the shadow compare */
 void port_pixel_kind_counts(unsigned long counts[7])
 {
 	counts[0] = port_pixel_counts.flat_as_cube;
@@ -673,7 +671,8 @@ void port_pixel_kind_counts(unsigned long counts[7])
 }
 
 /* Counts triangles with a calculated triangle level of detail above 0.25 on any stage, for the tests.
-   Both paths count them when port_raster_counts is on. */
+   port_raster_counts controls the wide walk. The plain walk counts on the band of the box's top row.
+   Only the exact backend adds its own count, and only for draws outside the check. */
 unsigned long port_pixel_past_level0_count(void)
 {
 	return port_pixel_counts.past_level0;

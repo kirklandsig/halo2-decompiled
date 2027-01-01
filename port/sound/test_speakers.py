@@ -9,7 +9,7 @@ SOUND_FRAMES = 24000
 SURROUND_FLAG, SURROUND_LOW_WORD = 0x10000, 2
 ANSWER = {2: "SPEAKERS 0 0", 6: f"SPEAKERS 0 {SURROUND_FLAG | SURROUND_LOW_WORD}"}
 SIX = tuple(range(6))
-# The output channel at each position in ALSA's order is front left, front right, rear left,
+# The output channel at each position in ALSA's fallback order is front left, front right, rear left,
 # rear right, center and low frequency.
 KERNEL_ORDER = (0, 1, 4, 5, 2, 3)
 
@@ -33,7 +33,7 @@ WINDOWS_SIX_OPENED = "65534 6 48000 576000 12 16 22"
 
 def answer_problems(lines, channels):
     """Return no problems if the program printed one SPEAKERS line and it holds the answer for CHANNELS.
-    Otherwise return one problem with the lines it printed."""
+    Otherwise return one problem with the SPEAKERS lines it printed."""
     said = [line for line in lines if line.startswith("SPEAKERS ")]
     return [] if said == [ANSWER[channels]] else ["the speaker answer was " + " | ".join(said)]
 
@@ -187,8 +187,8 @@ HOST_SPEAKER_CASES = (
       "SOUND_STAND_IN_SPEAKERS": "2-8/3,4,5,6,7,8"},
      6, KERNEL_ORDER, PULSE_UNANSWERED + alsa_asked(2, 8, 1, True),
      ["sound: auto output: alsa", HOST_SPEAKERS_SAID.format("alsa")], ALSA_SIX_OPENED),
-    # The stand-in's open would succeed here. The real library's open can wait forever for such a server,
-    # so auto must skip it.
+    # The stand-in's open would succeed here. Auto skips a server that
+    # did not answer the speaker query to avoid waiting for it again.
     ("auto: the server takes the connection and never answers, the card plays",
      {"HALO2_PORT_SOUND_OUTPUT": "auto", "SOUND_STAND_IN_SPEAKERS": "never"},
      2, None, PULSE_UNANSWERED + alsa_asked(0, 0, 0, False), [SERVER_SILENT, "sound: auto output: alsa"],

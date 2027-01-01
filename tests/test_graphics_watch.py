@@ -150,7 +150,7 @@ def test_shape_files_are_cleared_before_and_after_the_runs(watch, monkeypatch, t
         for path in paths:
             assert not path.exists()
             path.touch()
-        return dict(lines=[])
+        return dict(lines=["backend headless", "done 0"], status=0)
 
     monkeypatch.setattr(watch, "build_watch", lambda *args: tmp_path)
     monkeypatch.setattr(watch, "build_watch_programs", lambda *args: {})

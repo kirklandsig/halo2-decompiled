@@ -100,14 +100,14 @@ class Ground:
             return
         self.last[who] = tuple(place)
         a, b = self.cell(last) if last else None, self.cell(place)
-        if far is None or far > most or a == b:      # (another life, or through a teleporter)
+        if far is None or far > most or a == b:      # A long gap can mean a new life or a teleporter.
             return
         self.ways.setdefault(a, set()).add(b)
         if last[2] - place[2] <= 0.3 + 0.8 * math.dist(last[:2], place[:2]):
             self.ways.setdefault(b, set()).add(a)
 
     def route(self, mine, there):
-        """The known way from MINE that ends nearest to THERE: a list of cells, or None where none leads much nearer."""
+        """Return a route to the reachable cell nearest THERE, or None if too far off or only one cell long."""
         # Start the search from every nearby cell below the overhead cutoff. Neighboring cells may be disconnected.
         begins = dict((c, 2 * apart(self.places[c], mine)) for c in self.ways
                       if apart(self.places[c], mine) < 3 and self.places[c][2] - mine[2] < 0.5)
@@ -149,9 +149,15 @@ def steer(pad_line, axes, off, rise, threshold, up, walk):
     turn = stick_push(-off / 45.0, 1.0) if abs(off) > threshold else 0.0
     tilt = stick_push(rise / 30.0, 0.5) if abs(rise) > threshold else 0.0
     walk = walk and abs(off) < 50
-    pad_line("stick %s %.2f %.2f" % (axes["turn"][0], turn, tilt * up))
-    pad_line("stick %s 0 %d" % (axes["ahead"][0], walk))
+    push_sticks(pad_line, axes, turn, tilt * up, walk)
     return walk
+
+
+def push_sticks(pad_line, axes, turn, tilt, ahead):
+    """Send both axes together even when turning and walking share a stick."""
+    split = axes["turn"][0] == axes["ahead"][0]
+    pad_line("stick %s %.2f %.2f" % (axes["look"][0], 0 if split else turn, tilt))
+    pad_line("stick %s %g %d" % (axes["ahead"][0], turn if split else 0, ahead))
 
 
 def center_sticks(pad_line):
@@ -298,8 +304,8 @@ class Walker:
 def explore(probe, done, most):
     """Walk through the level until DONE() is true or probe.now reaches the deadline MOST.
     Keep one heading until progress stops, then jump and turn.
-    A missing tick or position, or a tick that goes backward, signals a lost life or a return to a save.
-    Try a new heading and turn away from places where the player fell before."""
+    With a trail, treat a missing tick or position or a backward tick as a possible death or return to a save.
+    Try a new heading and turn away from suspected drops."""
     axes, jump, up = walking_controls(probe)
     chance = random.Random(probe.pad)
     heading, last, edges, trail, side, ground, leapt = None, probe.tick, [], [], 1, ground_of(probe), -math.inf
@@ -308,7 +314,7 @@ def explore(probe, done, most):
         unit = Level(probe).object(control[0]) if control and tick is not None else None
         raw = read_block(probe.mem, unit + UNIT_PLACE, 12) if unit else None
         if tick is None or raw is None or trail and tick < last:
-            if trail:               # (a life is lost, or the level is back at its save)
+            if trail:
                 high = [place for _, place in trail if place[2] > trail[-1][1][2] + 2]
                 edges += high[-1:]
                 heading, trail = heading + math.radians(RESTART_TURN_DEGREES), []

@@ -148,7 +148,7 @@ def work_lines(w):
 
 
 def gamepad_lines(steps):
-    """The gamepad's steps that were made."""
+    """The runtime's gamepad messages, including waits and rejected lines."""
     lines = ["gamepad (script second, line, step, run second, the game's read for a step timed in reads or its tick "
              "and level for one timed on the game, the line's note):"]
     for p in steps:

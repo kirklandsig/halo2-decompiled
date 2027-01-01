@@ -93,7 +93,7 @@ def vehicle_reconsiders_after_set_back():
 
 @check
 def vehicle_idle_at_a_sharp_turn():
-    """Keep creeping after a long stop until the vehicle faces along the road again."""
+    """After 45 ticks at a stand in a sharp turn, keep creeping even as the vehicle starts to roll."""
     d = ride().driver
     r = dict(i=1, idle=0, slow=0, held=0, back=-1)
     road = ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
@@ -119,7 +119,7 @@ def vehicle_chooses_the_right_height():
 
 @check
 def vehicle_turn_limits():
-    """Clamp both axes before scaling, keep the requested yaw for the next sample and log the full error."""
+    """Clamp both axes before scaling, keep the yaw and clamped push for the next sample and log the full error."""
     w = ride()
     d, pos = w.driver, w.at
     seat = dict(seat=0, handle=7, forward=(1, 0, 0), up=(0, 0, 1), speed=(0, 0, 0))
@@ -191,7 +191,7 @@ def fifth_level_ride():
 @check
 def vehicle_of_the_fifth_level():
     """The fifth level's big one, from the level's first step to the end of its road, and not into it again there. Its
-    gun wants the trigger pulled again and again, and never held."""
+    gun gets a separate trigger pull for each shot, with at least 40 ticks between pulls."""
     w = fifth_level_ride()
     w.boxes = [(n, at(min(level5.ROAD, key=lambda q: geometry.flat(q, levels.WAYS[2000 + n][-1]))), 3.0)
                for n in (3, 9, 12, 63, 17)]
@@ -259,9 +259,9 @@ def vehicle_keeps_off_a_group():
 @check
 def gun_leads_its_target():
     """Check where the fifth level's gun aims, and how far to a side of the target the view may be when a gun fires.
-    That gun aims ahead of an enemy that it has seen twice shortly after one another, and at the place of any other.
-    At a distance of 10 it fires within 2.5 degrees of the target, since each of its shots counts. The fourth level's gun,
-    which fires all the time, does so within 6 degrees."""
+    That gun leads the same target by 6 ticks if it last aimed at it 1 to 30 ticks ago. Otherwise it uses the
+    current position. At a distance of 10 it fires within 2.5 degrees of the target. The fourth level's gun
+    keeps firing within 6 degrees at that distance."""
     (d, _, _), r = fighter([]), {}
     d.s["level"] = 5
 
@@ -336,7 +336,7 @@ def vehicle_past_one_beside_the_road():
 
 @check
 def vehicle_left_behind_on_the_road():
-    """Check that the unit goes back along the road once to fetch a vehicle.
+    """Check that the unit goes back along the road to fetch a vehicle and records it as driven.
     The vehicle is beyond the usual search distance NEAR but within the road's RIDE_BACK limit."""
     far = sum(geometry.flat(ROAD[k - 1], ROAD[k]) for k in range(N + 1, N + 4))
     assert boarding.NEAR < far < level4.RIDE_BACK, far
@@ -348,8 +348,8 @@ def vehicle_left_behind_on_the_road():
 
 @check
 def vehicle_that_points_back():
-    """One on wheels turns only as it rolls. In the seat of one that points back down the road the unit drives it round,
-    and does not stand."""
+    """One on wheels turns only as it rolls. When it points back down the road the unit drives it round
+    and makes headway within 20 seconds."""
     w = ride(ROAD[N], ROAD[N])
     w.seat, w.spot = 1, False
     w.head = w.yaw = geometry.bearing(ROAD[N], ROAD[N - 1])
@@ -359,8 +359,8 @@ def vehicle_that_points_back():
 
 @check
 def vehicle_left_before_the_last_volume():
-    """A gap lies before the last volume: the vehicle is stopped and left before it. The test places the unit at the
-    road's end. Then comes the fourth level's end, and the next level."""
+    """A gap lies before the last volume. The unit leaves the vehicle near the gap and runs on foot. The test places
+    the unit at the road's end. Then comes the fourth level's end, and the next level."""
     last = nearest(ROAD, (22.0, 921.5))
     w = ride(ROAD[last - 2], ROAD[last - 2], goal=1065)
     w.seat = 1
@@ -384,7 +384,7 @@ def vehicle_left_before_the_last_volume():
 
 @check
 def seats_not_to_be_driven():
-    """In a seat that is no driver's, or in another level: out by the action button, and the unit stays out."""
+    """With riding off, leave seat 3 on level four and the driver's seat on level three, and stay out."""
     for seat, level in ((3, 4), (0, 3)):
         w = ride((9.0, 272.0, -5.4))
         w.seat, w.place_no, w.driver.s["level"] = 1, seat, level
@@ -440,9 +440,9 @@ def let_go(samples, stick=1.0, speed=4.5):
 
 @check
 def tipping_told_from_a_slope():
-    """Over a lip the upward axis falls between two samples: let go until it is upright again. Backed up onto something:
-    let go, and then ahead, not back again; driven up on it: back from it. Along a slope at a slant it is held for a
-    moment only, and a slant that neither falls nor rises is driven on after TIP_LONG ticks."""
+    """Over this lip the driver lets go until the upward axis recovers. At low speed, backing onto something
+    clears the reverse timer on recovery here. Driving forward onto it sets 30 ticks in reverse. On this slope
+    the driver lets go only briefly. At a steady slant it drives on after TIP_LONG ticks."""
     lip = ((11, 0.98), (10, 0.93), (13, 0.01), (10, -0.58), (12, -0.99), (12, 0.40), (13, 0.98))
     assert let_go(lip)[0] == [False, False, True, True, True, True, False]
     up_on = ((8, 0.97), (6, 0.84), (6, 0.61), (6, 0.52), (6, 0.58))
@@ -460,8 +460,8 @@ def tipping_told_from_a_slope():
 @check
 def vehicle_slows_before_a_lip():
     """Check that the driver slows before a bump that can throw the vehicle into the air.
-    Near the bump the forward stick must be at SLOW_STICK and tips_at must be within the last
-    31 ticks to keep sampling at the rate used in a fight. The stick returns to full speed afterward.
+    Near the bump the forward stick must be at SLOW_STICK and tips_at less than 31 ticks old, enough to
+    request the fight sample rate. ToyRide uses its own interval. The stick returns to full speed afterward.
     Each marked bump must lie along the road."""
     k = nearest(ROAD, (-35.0, 802.7))
     w = ride(ROAD[k - 1], ROAD[k - 1], goal=1062)

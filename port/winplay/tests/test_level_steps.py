@@ -109,8 +109,8 @@ def volume_path_start():
 @check
 def way_stops_at_join():
     """way_stops() gives the rests and the switches of a way by the index of their place on it.
-    It keeps a rest that is still ahead. It keeps an unused switch even after the unit passes it
-    only on the destination's own way.
+    It keeps a rest near a running waypoint at or after the join. It keeps an unused switch even after
+    the unit passes it only on the destination's own way.
     A kind with no places left has no key."""
     lv = quiet_answer()
     lv.frame, runs = ([0, 0, 0], 0), [True, True]
@@ -125,7 +125,7 @@ def way_stops_at_join():
 @check
 def way_rejoin_limits():
     """After a shove, the unit rejoins the way at a place within WAY_JOIN (4.0, flat) and WAY_HIGH (0.6, in height).
-    A place exactly at both limits counts. Without one the unit saves the remaining way for a detour."""
+    A place exactly at both limits counts. Without one a unit with a planner saves the rest for a detour."""
     lv = quiet_answer()
     lv.planner = object()
     assert (common.WAY_JOIN, common.WAY_HIGH) == (4.0, 0.6)
@@ -294,7 +294,7 @@ def way_height_limits():
 
 @check
 def way_jump_retries():
-    """Planned jumps use odd tries. A blocked walk retries with a jump every other time if the edge permits."""
+    """Beyond WAY_FAR, planned jumps use odd tries. A blocked walk jumps every other retry if the edge permits."""
     lv = quiet_answer()
     lv.blind_jump = Mock(return_value=True)
     way = {"at": 0, "places": [(1, 0, 0)], "hows": ["jump"]}
@@ -376,7 +376,7 @@ def device_axis_feedback():
 def level_missing_unit_fields():
     """Skip units with missing vitality. Skip units with no body left unless they are marked for finishing off.
     Keep unknown teams friendly even without an alliance table.
-    The unit of team 4 has no vitality to read. The unit of team 5 is dead."""
+    The unit of team 4 has no vitality to read. The unit of team 5 has zero body strength."""
     lv = quiet_answer()
     records, objects = {}, []
     for index, team in enumerate((None, -1, 1, 2, 3, 4, 5)):

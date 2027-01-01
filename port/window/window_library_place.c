@@ -5,8 +5,8 @@
    Start with port_library_make_window for the initial size and position.
    port_library_fullscreen starts a switch, and port_library_place_turn
    checks what remains to do before each batch of events.
-   port_library_keep_displays and port_library_watch_displays guard against
-   the library freeing a display's record twice.
+   Outside app builds, port_library_keep_displays and port_library_watch_displays
+   use optional calls to guard against freeing a display's record twice.
 
    See docs/desktops.md, "A player's first hour", for what each desktop does. */
 
@@ -87,10 +87,10 @@ void port_library_size(unsigned *width, unsigned *height)
 #define PORT_LIBRARY_BACK_FROM 0.15 /* seconds: until then the window may still have its size from before the change */
 #define PORT_LIBRARY_BACK_UNTIL 2.0 /* seconds to wait for the old window size to return */
 
-/* An X window comes back lower by its title bar, since the library puts its inside
-   where its frame had been. Once it has its old size, a shift of at most 100 pixels
-   each way is undone. A larger one is another place, which the desktop chose. */
-#define PORT_LIBRARY_SHIFT 100 /* pixels */
+/* An X window can come back lower by its title bar. Once it has its old
+   size, a shift of at most 100 desktop units each way is undone.
+   A larger one is left alone. */
+#define PORT_LIBRARY_SHIFT 100 /* desktop units */
 static struct
 {
 	int x, y, width, height; /* as full screen began */
@@ -192,7 +192,7 @@ int port_library_fullscreen(int on)
 {
 	const int places = port_library.get_place && port_library.set_place;
 	int done, held;
-	if (on && places && !port_library_before.check_after) /* else the place kept is still the one to come back to */
+	if (on && places && !port_library_before.check_after) /* keep the old place during a pending return */
 		port_library_keep_place();
 	held = places && port_library_free_pointer();
 	done = port_library.set_fullscreen(port_library_window, on ? PORT_LIBRARY_FULLSCREEN_DESKTOP : 0) == 0;
@@ -239,14 +239,13 @@ int port_library_is_full(void)
    receives the event saves each block the library tries to free on that
    thread. It ignores a second request for a block still on the list.
    Other threads free memory as usual.
-   The next batch stops this collection. The saved blocks stay in memory,
-   a few hundred bytes per display. Once the list is full, each new block
-   replaces and frees the oldest one. */
+   The next batch stops this collection. The saved blocks stay in memory.
+   Once the list is full, each new block replaces and frees the oldest one. */
 #define PORT_LIBRARY_BLOCKS 256
 static struct
 {
 	void (*give_back)(void *block);    /* the library's own */
-	void *blocks[PORT_LIBRARY_BLOCKS]; /* the list of saved blocks */
+	void *blocks[PORT_LIBRARY_BLOCKS];
 	unsigned next;                     /* where the next block goes: a free entry, or the oldest block's */
 	int holding;                       /* 1 while blocks are saved: from the event to port_library_place_turn */
 	pthread_t thread;                  /* the thread that received the event */
@@ -294,7 +293,7 @@ void port_library_watch_displays(void)
 {
 }
 #else
-/* Installs a guard against the library freeing a display's record twice when the display goes away. */
+/* Tries to install the memory hook for the display guard. */
 void port_library_keep_displays(void)
 {
 	void *(*make)(size_t) = NULL, *(*make_clear)(size_t, size_t) = NULL, *(*make_again)(void *, size_t) = NULL;

@@ -96,8 +96,8 @@ struct stand_in
 static stand_in g_stand_ins[MAX_STAND_INS];
 static int g_turns; /* how many of them the backend has asked */
 
-/* Read a number that the backend's thread changes. Game files are compiled for pointers of any alignment
-   (-fmax-type-align=1). For those __atomic_load_n becomes a library call on 32-bit ARM, and __sync does not. */
+/* Read a number that the backend's thread changes. On ARM the game build allows any alignment
+   (-fmax-type-align=1). On 32-bit ARM __atomic_load_n then calls a library and __sync does not. */
 static int number_now(int *number)
 {
 	return __sync_fetch_and_add(number, 0);
@@ -355,8 +355,8 @@ static void unplug_and_wait_for_ports(stand_in *pad, DWORD wanted)
 
 static XINPUT_STATE g_state;
 
-/* Return true if only the expected control is active.
-   A null pointer or an act marked NOTHING requires all controls to be at rest. */
+/* Return true if only the expected control is active. Stick axes from -399 to 399
+   count as at rest. A null pointer or NOTHING requires all controls at rest. */
 static bool is_act(const act *one)
 {
 	const int stick_rest_limit = 400;
@@ -409,7 +409,8 @@ static int wrong_acts(stand_in *pad, HANDLE game, int *count)
 	{
 		const axis *moved = one->type == EV_ABS ? axis_of(pad->model, one->code) : 0;
 		report(pad, one->type, one->code, one->value);
-		if (!wait_for_act(game, one, ACT_READ_LIMIT) || !stays(game, one))
+		bool seen = wait_for_act(game, one, ACT_READ_LIMIT) && stays(game, one);
+		if (!seen)
 		{
 			const BYTE *analog = g_state.Gamepad.bAnalogButtons;
 			const short *stick = &g_state.Gamepad.sThumbLX;
@@ -419,7 +420,11 @@ static int wrong_acts(stand_in *pad, HANDLE game, int *count)
 				analog[3], analog[4], analog[5], analog[6], analog[7], stick[0], stick[1], stick[2], stick[3]);
 		}
 		report(pad, one->type, one->code, moved ? moved->rest : 0);
-		wait_for_act(game, 0, ACT_READ_LIMIT);
+		if (!wait_for_act(game, 0, ACT_READ_LIMIT) && seen)
+		{
+			wrong++;
+			printf("NOTE  %s: act %d did not return to rest\n", pad->model->name, *count);
+		}
 	}
 	printf("NOTE  %s: %d of %d acts right\n", pad->model->name, *count - wrong, *count);
 	return wrong;

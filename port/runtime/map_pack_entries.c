@@ -6,8 +6,9 @@
 
    The map number immediately follows the path field in a record. port_entries_find looks for both and
    logs their offsets so a report can confirm the layout. port_record_of_entry makes a record of
-   what stands from there on, if every check holds: the entries lie evenly, each is at least as long as a record from its
-   path on and at most MORE_BYTES longer, and the words, the flags and the limits of teams are as a record has them. */
+   what stands from there on if the number matches and the record fits. The paths must give a length between
+   FROM_PATH and FROM_PATH + MORE_BYTES, with at most MORE_BYTES left over in the list. The words, the flags
+   and the limits of teams must pass port_record_wrong. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -162,7 +163,7 @@ long port_entry_same(const struct port_pack_list *list, const struct port_pack_m
 /* ---- a record of an entry ---- */
 
 /* Returns the length of an entry in the list, as the paths show it: how far this map's path stands from the nearest path of
-   the pack's other maps. Returns 0 if one of the others does not stand a whole multiple of that away. With no other path
+   the pack's other maps. Returns 0 if another map matches this path or lies off that spacing. With no other path
    there it is the way to the list's end. */
 static long port_entry_length(const struct port_pack_list *list, const struct port_pack_map *maps, int count, int map_index)
 {

@@ -21,7 +21,7 @@ enum
 	FAKE_LIST_REPORT_2 = 32,
 	FAKE_LIST_REPORT_3 = 64,
 	FAKE_LIST_REPORT_4 = 128,
-	/* the pads of port_fake_switch_pads */
+	/* the two Pro Controllers in port_fake_switch_pads */
 	FAKE_LIST_SWITCH_1 = 256,
 	FAKE_LIST_SWITCH_2 = 512,
 	/* two pads of other makers and a wheel, for the joystick calls */
@@ -69,7 +69,7 @@ struct fake_report_pad
 	volatile long opened, closed, reads;
 	volatile long wireless;         /* it has no cable: longer reports, a checksum in the motor reports */
 	volatile long own_form;         /* send long wireless reports after a wireless motor write completes immediately, even if the report is invalid */
-	volatile long sound_lookups;    /* stick, trigger or direction queries on sound-only reports */
+	volatile long sound_lookups;    /* button, stick, trigger or direction queries on sound-only reports */
 	volatile long sound_only;       /* mark long wireless PlayStation 4 reports as sound only */
 	volatile long refuses;          /* it takes no motor report */
 	volatile long out_kept;         /* another program lets nobody write to it */
@@ -124,15 +124,15 @@ struct fake_switch_pad
 	   accepted requests to return to short reports. */
 	volatile long greeted, line, stays, asked, motors_on, shortened;
 	volatile long opened, closed, reads, out_opened, out_closed, writes, wrong, motor_reports;
-	volatile long processed;          /* reports followed by another ReadFile call */
-	volatile long stop_reports;       /* motor reports with both speeds zero since the last rumble */
+	volatile long processed;          /* state reports followed by another ReadFile call */
+	volatile long stop_reports;       /* consecutive motor reports with both speeds zero */
 	volatile long left_step, right_step; /* the motors: 0 to 100, or -1 for a bad encoding */
 	volatile long lamps, lamp_orders;    /* lit lamp bits (0 while blinking) and number of lamp orders */
 
 	/* The library keeps these. answer is 1 while the reply in answers waits
 	   to be read. The low four bits of turn give the next output
-	   sequence number. sent is the last
-	   short report, which the next one is compared with. */
+	   sequence number. sent holds the initial state until the first change,
+	   then the last short report, for comparison with the next one. */
 	volatile long answer;
 	volatile unsigned char answers[64];
 	volatile long turn;

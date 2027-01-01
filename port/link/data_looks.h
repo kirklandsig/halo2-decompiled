@@ -21,7 +21,7 @@
 enum
 {
 	PORT_DATA_FONT_NAME = 64,  /* the bytes for the name of a font or of the fonts folder */
-	PORT_DATA_NAMED_FILES = 8, /* the most map files, and the most fonts, named one by one */
+	PORT_DATA_NAMED_FILES = 8, /* limit per kind on individual fault lines for maps and fonts */
 	PORT_DATA_NEEDED = 3       /* the map files that other maps can require */
 };
 
@@ -75,15 +75,15 @@ char *port_data_joined(const char *folder, const char *name);
 int port_data_is_no_folder(const char *path);
 /* Opens a folder and closes it: 0, or why it does not open (errno's number). */
 int port_data_why_closed(const char *path);
-/* Says that a folder is there and does not open, for this reason. */
+/* Says why the folder could not be opened. */
 void port_data_say_closed(const char *path, int error);
 /* Whether a name has this end, letters' case aside, and more before it. */
 int port_data_ends_with(const char *name, const char *end);
-/* Whether the game takes a file for a map by its name. */
+/* Whether the folder check counts this name as a map. */
 int port_data_is_map_name(const char *name);
 /* Whether a folder holds a name, letters' case aside. match, if given, gets the
-   name as the folder has it (PORT_DATA_FONT_NAME bytes). With no name, it
-   checks whether an entry has a map file's name. */
+   spelling in the folder, cut to PORT_DATA_FONT_NAME - 1 bytes if needed.
+   With no name, it checks whether an entry has a map file's name. */
 int port_data_holds(const char *folder, const char *name, char *match);
 /* Reads up to size bytes from a file's place on. Returns how many, or -1 when it
    does not open or read. */
@@ -120,8 +120,8 @@ enum port_data_map port_data_look_at_map(const char *folder, const char *name, c
 /* Whether a map goes with other shared files than the ones in the maps folder.
    Returns 1 when it does, with the shared file's name in other_name. */
 int port_data_shared_map_mismatch(const char *folder, const char *name, const char *maps, const char **other_name);
-/* Looks at the fonts folder, as the maps folder names it. Returns how many
-   things are wrong. */
+/* Looks at the fonts folder, as the maps folder names it. Returns the
+   problem count, or 0 if the path cannot be allocated. */
 int port_data_look_at_fonts(const char *maps, const char *name);
 
 #endif

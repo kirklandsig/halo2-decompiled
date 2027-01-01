@@ -1,8 +1,8 @@
 /* port/graphics/vulkan/stencil_bytes.h: a depth buffer's stencil bytes, drawn into as colors.
 
    While something see-through is in view, such as a camouflaged figure, the game saves how much its
-   drifting fog covers each pixel (fog_sheets_depth_begin, and the transparent objects' own fog). It has no
-   target to spare, so it draws into the depth buffer as a color target and writes blue alone: the stencil
+   drifting fog covers each pixel (fog_sheets_depth_begin, and the transparent objects' own fog).
+   To save coverage it draws into the depth buffer as a color target and writes blue alone: the stencil
    byte. When a draw tests depth, it uses that same depth buffer. A card cannot use one image as both.
 
    So a depth buffer's image can have another beside it, with a byte for each pixel. The stencils move

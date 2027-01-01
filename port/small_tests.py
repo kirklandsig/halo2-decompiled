@@ -11,7 +11,8 @@ of its own (continue long lines with a backslash).
 
 A build alone means run the resulting program with no arguments. Python tests
 run as scripts, each in its own process. Give the command in the module's
-docstring if it needs arguments. Look under build/port/small for the logs.
+docstring if it needs arguments. Include "needs x86_64" in the docstring or opening
+comment for tests that build only on that host. Look under build/port/small for the logs.
 """
 
 # Start at main for test selection and the final counts. It uses discover
@@ -131,7 +132,7 @@ def python_command(comment):
 
 
 def discover(port):
-    """Yield tests outside the suites that give a command in their opening comment.
+    """Yield tests outside the suites whose opening comment looks like a build or run command.
     Also include Python scripts with a main guard and those with syntax errors so the runner reports them."""
     suites = separate_suites() | FOLDER_TESTS
     # The network suite also builds programs with standalone commands.
@@ -165,7 +166,8 @@ def commands(path, folder):
     if path.suffix == ".py":
         command = python_command(comment)
         args = shlex.split(command) if command else [source]
-        if source not in args:
+        # The script must be the interpreter's input, not an argument to a different program.
+        if source not in args or any(not re.fullmatch(r"-(?:[bBdEIPqsSuv]+|[WX].+|-)", arg) for arg in args[:args.index(source)]):
             raise ValueError("the Python command must run " + source)
         return [], [sys.executable, *args]
 
@@ -186,6 +188,8 @@ def commands(path, folder):
         raise ValueError("expected a compiler command with -o")
     build, run_separator, run = lines[line].partition("&&")
     compile_args = shlex.split(build)
+    if platform.machine().lower() == "aarch64" and path.parent == PORT / "graphics/host":
+        compile_args[1:1] = ["-Iport/compat/not_x86", "-include", "port/compat/not_x86/x86_names.h"]
     output = compile_args.index("-o") + 1
     if source not in compile_args or output >= len(compile_args):
         raise ValueError("expected " + source + " and an output file")
@@ -204,10 +208,12 @@ def commands(path, folder):
 def unavailable(path, build, run, env):
     """Return a reason for run_one to mark the test 'not run', or None to proceed.
     Probe the host separately so a failed test build counts as a failure."""
-    if not build:
-        return None
     machine = platform.machine().lower()
     comment = first_comment(path)
+    if machine != "x86_64" and "needs x86_64" in comment:
+        return "needs x86_64"
+    if not build:
+        return None
     arm = machine.startswith("arm") or machine == "aarch64"
     if "ARM Linux" in comment and (not arm or sys.platform != "linux"):
         return "needs ARM Linux"
@@ -241,6 +247,7 @@ def run_one(name):
     try:
         folder.mkdir(parents=True, exist_ok=True)
         env = test_settings.fresh(TMPDIR=str(folder), PYTHONDONTWRITEBYTECODE="1")
+        env.pop("PYTHONOPTIMIZE", None)  # Python checks use assert.
         build, run = commands(path, folder)
         reason = unavailable(path, build, run, env)
         if reason:

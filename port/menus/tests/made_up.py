@@ -73,8 +73,8 @@ class PlayedLevel(object):
     The simulation keeps game memory at fixed addresses and measures time in ticks.
     PAD selects the player's gamepad, starting at zero. The player follows the gamepad commands
     and profile except for the named FAULTS. With "speed", "inversion", "sticks", "auto level",
-    "vibration" or "looks", that saved setting has no effect. With "others", the player's sticks
-    turn the other players' views too."""
+    "vibration" or "looks", the player ignores that setting. With "others", the other players
+    follow the player's yaw but keep their pitch at zero."""
 
     def __init__(self, faults=(), pad=0, **settings):
         self.pad = pad
@@ -193,8 +193,8 @@ class PlayedLevel(object):
         """Run measurement NAME to completion and return the probe's results.
         FRAMES repeats the frame lengths in thirtieths of a second.
         LOOKS repeats the intervals between the runner's readings in sixtieths of a second.
-        As in the game's own loop, each frame updates the view using the previous frame's duration.
-        It then runs at most two ticks."""
+        Each frame updates the view using the previous frame's duration.
+        It then runs at most two ticks, as in an ordinary game frame at normal speed."""
         probe = Probe(self.line, self.names.get, lambda mem: self.session)
         assert not probe.done(name, self.pad)
         now, before, due, looks = 0, 1, 0, itertools.cycle(looks)
@@ -230,7 +230,7 @@ class PlayedGame(MemoryBuffer):
     """A made-up lobby game for GamesSeen: the options, the engine's globals and the players' records in one block of
     memory, and a clock of ticks. VARIANT gives the settings that the memory shows. WRONG gives the settings that the
     game does not keep to, each with the value it follows instead. TEAMS gives each player's side, by default a side
-    for each. GUEST: the copy of a guest, where the host's own fields stay as they were."""
+    for each. With GUEST, dies() leaves the death tick alone and over() leaves the requested round state alone."""
 
     OPTIONS, ENGINE, POOL, DATA, SIZE = 0x1000, 0x3000, 0x4000, 0x5000, 0x8000
     FIRST_UNIT = 0x10       # Object number of the first player's unit at the start of a round.

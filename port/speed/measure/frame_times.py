@@ -1,5 +1,6 @@
 """Build frame rate tables from the graphics device's timings or the frame counter in memory.
 With timings, also show late frames and where each frame spends its time."""
+import math
 import os
 
 from measure.scenes import Window, in_scene
@@ -34,7 +35,7 @@ def read_times(path):
 
 
 def read_looks(path):
-    """Read the run's measurements, one per second, as a list of dictionaries keyed by column name.
+    """Read the run's measurements, about one per second, as a list of dictionaries keyed by column name.
     Each reading gives elapsed seconds, the frame count and the host load. The processor times
     are cumulative seconds. "busy" covers all programs on the selected processors, "ran" covers
     the game and "main" covers its main thread. Return an empty list if the file is absent."""
@@ -70,8 +71,8 @@ def of_window(rows, window):
 
 def every_seconds(first, last, seconds):
     """Return full windows of SECONDS seconds, starting at the multiple that contains FIRST in its window."""
-    out, a = [], seconds * int(first / seconds)
-    while a < last:
+    out, a = [], seconds * math.floor(first / seconds)
+    while a <= last:
         out.append(Window("%.0f s" % a, a, a + seconds, None))
         a += seconds
     return out

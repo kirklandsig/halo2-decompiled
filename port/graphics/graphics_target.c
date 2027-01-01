@@ -65,11 +65,12 @@ static void port_target_describe_as(struct D3DPixelContainer const *surface, str
 	out->swizzled = 0;
 }
 
-/* Return the format of a surface in rows, or zero if the header lacks a size or data.
+/* Return the format of a surface in rows, or zero if it is swizzled or has no data.
+   A linear 1 by 1 surface can have a zero size word.
    Neither color nor depth targets in rows use format zero. */
 static inline __attribute__((always_inline)) DWORD port_row_target_format(struct D3DPixelContainer const *surface)
 {
-	if (!surface || !surface->Size || !surface->Data)
+	if (!surface || !surface->Data || (!surface->Size && !port_format_linear((surface->Format >> 8) & 0xff)))
 		return 0;
 	return (surface->Format >> 8) & 0xff;
 }
@@ -140,7 +141,8 @@ void port_raster_wait(int step)
 	uint64_t began, took;
 	port_target_counts.raster_waits++;
 	port_step_counts.waits[step]++;
-	/* (There is nothing to wait for as long as the backend makes every draw. A level's frame asks some 2,000 times) */
+	/* Skip the wait if no drawing thread has started and no texture level or written
+	   range has ever been kept. A level's frame asks some 2,000 times. */
 	if (port_raster_unused())
 		return;
 	began = step == PORT_STEP_BACKEND ? 0 : port_time_clock();
@@ -165,7 +167,6 @@ unsigned long port_memory_epoch = 1;
 
 void port_memory_changes(void)
 {
-	/* (nor is it 0 when the count comes round) */
 	if (!++port_memory_epoch)
 		port_memory_epoch = 1;
 }
@@ -323,7 +324,7 @@ void port_swizzled_count(struct port_target const *swizzled, int clear)
    - a linear color target on the first request, if neither of the last two drawn frames used it.
      Some targets alternate between two buffers, so we check both frames.
 
-   The front and back buffers are always skipped. After the limit, the game may see an older picture.
+   Linear views of the front and back buffers are skipped. After the limit, the game may see an older picture.
    It can be more than one drawing interval old if drawn frames do not update the target.
 
    A late target is one in the list below, port_late_targets: a target that a later frame may read. Its entry
@@ -413,7 +414,7 @@ int port_target_passed(int clear)
 
    A clear covers the viewport; every caller passes no rectangles. When g_frame_storage.scaled requests
    viewport scaling and the main target is the frame buffer, render_target_clear first calls
-   render_target_clear_full_screen, which sets the viewport to
+   render_target_clear_full_screen if any clear flag applies. The helper sets the viewport to
    the whole 640 x 480, clears, and puts the saved viewport back.
 
    The flags are the graphics unit's clear word. render_target_clear makes it of the game's own flags: bit 0 gives 0xf0
@@ -446,7 +447,7 @@ static void port_software_clear(struct port_target const *target, DWORD x, DWORD
 	DWORD mask, D3DCOLOR color)
 {
 	DWORD row, column;
-	/* in the queue, after the draws queued before it, without waiting for them to finish */
+	/* The clear follows earlier draws in the queue. The caller may wait for a free place. */
 	if (port_raster_clear(target, x, y, width, height, mask, color))
 	{
 		port_memory_changes();
@@ -485,7 +486,7 @@ static void port_depth_clear(DWORD flags, float z, DWORD stencil)
 		return;
 	if (!port_depth_describe((struct D3DPixelContainer const *)port_graphics.depth_target, &target))
 	{
-		/* The depth target is missing or has an unsupported format, pitch or memory range. */
+		/* The depth target is missing or its header, pitch or memory range is unusable. */
 		if (port_graphics.depth_target &&
 			((((struct D3DPixelContainer const *)port_graphics.depth_target)->Format >> 8) & 0xff) == 0x2b)
 			port_graphics_note("graphics: the floating-point depth buffer (0x2b) is not cleared: counted");
@@ -507,7 +508,7 @@ static void port_depth_clear(DWORD flags, float z, DWORD stencil)
 	port_target_counts.depth_software_clears++;
 }
 
-/* The color part on a swizzled target; 0 with no memory for its copy in rows. The backend clears its own image where
+/* The color part on a swizzled target; 0 with no memory for its copy in rows. The backend can clear its image when
    the clear writes the whole word. The copy in rows is for the check's twin, for a clear of some channels and for the
    software path */
 static int port_swizzled_clear(struct port_target const *target, DWORD mask, D3DCOLOR color)
@@ -522,6 +523,7 @@ static int port_swizzled_clear(struct port_target const *target, DWORD mask, D3D
 	{
 		port_target_counts.backend_clears++;
 		port_target_counts.swizzled_backend_clears++;
+		port_target_counts.swizzled_clears++;
 	}
 	if (done != 1)
 	{
@@ -531,7 +533,8 @@ static int port_swizzled_clear(struct port_target const *target, DWORD mask, D3D
 		port_swizzled_close(target, &rows);
 		port_target_counts.software_clears++;
 	}
-	port_target_counts.swizzled_clears++;
+	if (!done)
+		port_target_counts.swizzled_clears++;
 	port_swizzled_count(target, 1);
 	return 1;
 }

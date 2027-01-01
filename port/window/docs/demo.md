@@ -28,8 +28,8 @@ the game (a map file missing or cut short) is said at once and again after the r
 | `--unoptimized`, `--tag TAG`, and more for `port/link.py` after `--` | for work on the port |
 
 - It opens a real window on the display it finds and refuses to start where there is none.
-- Ctrl+C ends the game at once. Closing the window [saves the checkpoint and leaves the
-  session](closing.md#closed-in-a-campaign-level) first.
+- Ctrl+C leaves a session with other PCs, then ends the game without a save. Closing the window
+  [also saves the checkpoint of a solo campaign](closing.md#closed-in-a-campaign-level).
 - Settings in your environment reach the game, but for a scripted gamepad, the frame file, the sound's wave file and,
   in a silent run, the rest of the sound's. `HALO2_PORT_WINDOW_SCALE`, `HALO2_PORT_WINDOW_DRIVER` and
   `HALO2_PORT_GRAPHICS` do not count either: `--scale`, `--driver` and `--graphics` set those. `demo.py` sets

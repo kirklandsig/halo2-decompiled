@@ -12,7 +12,7 @@ MIN_STICK_TICKS = 10         # Below this the game may not have read the sticks 
 
 class Games:
     def walk(self, seconds, pads, fire=True):
-        """Move both sticks on each gamepad in pads and check the game's reading of each left stick.
+        """Move both sticks on each gamepad in pads and check the left stick where the pad is present and readable.
         With fire=False the players still jump but do not shoot."""
         end, turn = self.now + seconds, 0
         moves = [(0, 1, 0, 0), (0, 1, .6, 0), (.7, .7, -.4, .1), (0, -1, 0, 0), (-1, 0, .8, -.1), (0, 1, 0, .1)]
@@ -122,14 +122,15 @@ class Games:
             if self.shows(screens.LOBBY):
                 break
             self.tap("b-button")
-            yield from self.until(lambda: self.shows(screens.LOBBY), 12)
+            if (yield from self.until(lambda: self.shows(screens.LOBBY), 12)):
+                break
         else:
             raise GaveUp("no lobby after the statistics")
         yield from self.wait(5)
 
     def quit_campaign(self, way_out=screens.MAIN):
-        """Quit from the pause screen, behind which the level must stand still. A level of one player is saved and leads to the
-        main menu, one of several to the title."""
+        """Quit from the pause screen, behind which the level must stand still. Wait for WAY_OUT, normally the main
+        menu for one player or the title for several. Only solo play saves the campaign to the profile."""
         for _ in range(5):
             if self.game.state != CAMPAIGN:
                 break

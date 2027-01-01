@@ -206,7 +206,7 @@ static void part_tap(void)
 	check_tap_without_updates();
 }
 
-/* Follow the keyboard after the title has exchanged two players' seats.
+/* Follow the keyboard through a simulated change of player seat.
    A menu for one player need not stop play for the other. */
 static void part_menus(void)
 {
@@ -717,9 +717,8 @@ static void fail_first_recapture(void)
 	library.fails_for = 1;
 }
 
-/* Check that the next mouse motion restores capture after one failed
-   attempt to recapture a mouse that was plugged in again. Once the
-   window releases the mouse, the library reports its motion again. */
+/* After a failed recapture, wait past the retry interval. Send a motion
+   event and change the pointer position. Check that capture returns. */
 static void part_mouse_plugged_in_fails_once(void)
 {
 	driver_name = "wayland";

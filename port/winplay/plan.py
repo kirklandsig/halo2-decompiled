@@ -18,9 +18,9 @@ Each subsequent request gets one JSON line in reply.
     and with either, as wanted:
     "blocked" [[x, y, z], ...]          increase the cost of steps near these places for this and later routes
     "avoid" [[x, y, radius], ...]       increase the cost of steps inside these circles
-    "via" [[x, y, z], ...]              if the route falls short, try to join this saved route at its
-                                        last reachable point. The reply gives its zero-based index in "via".
-    "near" true                         allow a partial route when there is no floor at the target
+    "via" [[x, y, z], ...]              on a partial route, try saved points in reverse on the same grid.
+                                        The reply gives the zero-based index of a successful join in "via".
+    "near" true                         allow a partial route for a point with no floor. Boxes already allow this.
     "margins" [m, ...]                  in place of planning/search.py's MARGINS
 
 The reply repeats "id". "way" is null or a list of [x, y, z, how] points after the start.
@@ -35,8 +35,8 @@ A third request asks what can be seen from a place:
 
     {"id", "eye" [x, y, z], "at" [[x, y, z], ...]}
 
-The reply gives "id" and one boolean in "sees" per target, in order. A clear line of sight gives true.
-If the level mesh is unavailable, "sees" is null and "why" gives the reason.
+The reply gives "id" and one boolean in "sees" per target, in order. The test trims both ends and uses
+nearby surfaces and requested objects. On a level() error, "sees" is null and "why" gives the reason.
 
 If the planner raises an exception on any request, the reply gives "id", "way" set to null,
 "whole" set to false and the error in "why". This reply has no "sees" field.

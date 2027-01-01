@@ -4,8 +4,8 @@
 
    Start with setup, which runs each time the output opens. It reads the
    settings for the recording, the pace, failed writes and the held write, and
-   resets the playback clock. SOUND_STAND_IN_LOSE is read once for each load of
-   the library. The other settings are read by the calls that use them.
+   resets the playback clock. SOUND_STAND_IN_LOSE is parsed once per
+   library load. The other settings are read by the calls that use them.
    Each write that schedules playback calls take to set the time when the
    last frame finishes. A stuck Windows device accepts blocks without
    scheduling them. ahead uses the finish time and the PC's clock to count
@@ -13,7 +13,7 @@
 
    The settings come from the environment.
 
-   SOUND_STAND_IN_RECORD=FILE   the frames taken go there as raw 16-bit words,
+   SOUND_STAND_IN_RECORD=FILE   scheduled frames go there as raw 16-bit words,
        the calls to FILE.calls, one a line, and the steps of the question for
        the speakers to FILE.speakers. A write that comes after the device has
        played everything is a line too. On Windows a pause can log the gap
@@ -321,7 +321,7 @@ static void save_loss_deadline(void)
         snprintf(place, deadline_digits + 1, "%0*llu", deadline_digits, (unsigned long long)gone_until);
 }
 
-/* Read the loss settings once per library load and resume any wait saved by the previous load. */
+/* Parse the loss settings once per library load and resume any wait saved by the previous load. */
 static void read_loss_setting(void)
 {
     const char *setting = getenv("SOUND_STAND_IN_LOSE");

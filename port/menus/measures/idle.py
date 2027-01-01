@@ -11,14 +11,14 @@ MENU_TIME, LAST_PRESS, MUSIC = 0x20, 0x24, 0x1248
 # Last reset of the idle timer and delay before the title or main menu opens a film, both in milliseconds.
 LAST_FILM, IDLE_WAIT = "g_attract_mode_idle_start_time", "g_attract_mode_delay"
 PICTURE_COUNT, CURRENT_PICTURE = 0x8, 0xc  # offsets in the movie record pointed to by FILM_PLAYS
-SILENCE_ESTIMATE_MS = 100  # from the last observation with music to the estimated start of silence
+SILENCE_ESTIMATE_MS = 100  # from the last music request seen to the estimated start of silence
 PICTURE_SLACK = 5          # Pictures the runner may miss between the last reading and the film closing.
 FILM_SLACK, FILM_LONGEST = 500, 900.0                    # milliseconds off its time at most, seconds of play at most
 
 
 def wait_for_session(probe, asked):
     """Wait up to 120 seconds for N machines in the session and, if specified, this copy's host or guest role.
-    Allow time for the game to drop a silent machine after 22 seconds and settle who hosts."""
+    Allow time for the game to drop a silent machine after about 22 seconds and settle who hosts."""
     count, _, part = asked.partition(" ")
     began = probe.now
 
@@ -72,8 +72,8 @@ class IdleFilm:
         return read_word(self.probe.mem, movie + CURRENT_PICTURE), read_word(self.probe.mem, movie + PICTURE_COUNT)
 
     def look_before(self):
-        """Record the idle time, music setting, screen and selected row before the film starts.
-        While music is on, update the estimate of when silence begins."""
+        """Record the idle time, last applied music request, screen and selected row before the film starts.
+        While the request is for music, update the estimate of when silence begins."""
         self.idle_before, self.music_before = self.idle(), self.music()
         self.front_before = self.probe.front and self.probe.front()
         if self.music_before:
@@ -121,7 +121,7 @@ class IdleFilm:
                  bool(not self.shown() and count and at >= count - PICTURE_SLACK))]
 
     def look_after(self):
-        """Check that the music setting comes back on and the same screen and row regain focus."""
+        """Check that the game applies a request for music again and the same screen and row regain focus."""
         probe, closed = self.probe, self.probe.now
         yield probe.until_seconds(self.music, 20)
         out = [("the music", "again after the film",

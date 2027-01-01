@@ -20,7 +20,7 @@ enum { FLUSHED_AT_ONCE = 256 };
 
 /* ---- images ---- */
 
-/* Checks the image against the card's limits and records its properties if creation succeeds. */
+/* Checks the simulated size and sample limits with WATCH_LEAST or WATCH_CARD. Records the image on success. */
 EXPORT VkResult vkCreateImage(VkDevice d, const VkImageCreateInfo *i, const void *a, VkImage *h)
 {
 	VkResult r;
@@ -291,7 +291,7 @@ EXPORT VkResult vkBindBufferMemory(VkDevice d, VkBuffer b, VkDeviceMemory m, VkD
 		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
 	if (allocation->hollow)
 		report("a buffer in memory that has no addresses");
-	/* (the card's own memory that the processor writes) */
+	/* Count bindings to the card's own host-visible memory before the driver answers. */
 	if (memory_kind_count && (kind & both) == both)
 		seen_buffers++;
 	if (o->usage & VK_BUFFER_USAGE_TRANSFER_DST_BIT)
@@ -330,25 +330,13 @@ EXPORT VkResult vkAllocateMemory(VkDevice d, const VkMemoryAllocateInfo *i, cons
 		hollow = 1;
 	}
 	if (memory_kind_count)
-		info.memoryTypeIndex = 0;   /* Ask the host for its first type for every simulated memory type. */
+		info.memoryTypeIndex = 0;   /* Use type 0 for simulated types, even with WATCH_NODRAW. */
 	__atomic_add_fetch(&threads_allocating, 1, __ATOMIC_SEQ_CST);
 	call_slow("vkAllocateMemory");
 	r = real_vkAllocateMemory(d, &info, a, m);
 	__atomic_sub_fetch(&threads_allocating, 1, __ATOMIC_SEQ_CST);
 	if (r)
 		return r;
-	if (option_fill)
-	{
-		void *bytes;
-		if (!hollow && !real_vkMapMemory(d, *m, 0, info.allocationSize, 0, &bytes))
-		{
-			uint32_t *w = bytes;
-			size_t n = info.allocationSize / 4, k;
-			for (k = 0; k < n; k++)
-				w[k] = (uint32_t)k * 2654435761u ^ 0x5a5a5a5au;
-			real_vkUnmapMemory(d, *m);
-		}
-	}
 	pthread_mutex_lock(&watch_lock);
 	o = object_make(MEMORY, *m);
 	o->memory_kind = i->memoryTypeIndex;
@@ -371,6 +359,18 @@ EXPORT VkResult vkAllocateMemory(VkDevice d, const VkMemoryAllocateInfo *i, cons
 			report("over 4096 allocations at once (the least a card promises)");
 	}
 	pthread_mutex_unlock(&watch_lock);
+	if (option_fill)
+	{
+		void *bytes;
+		if (!hollow && !real_vkMapMemory(d, *m, 0, info.allocationSize, 0, &bytes))
+		{
+			uint32_t *w = bytes;
+			size_t n = info.allocationSize / 4, k;
+			for (k = 0; k < n; k++)
+				w[k] = (uint32_t)k * 2654435761u ^ 0x5a5a5a5au;
+			real_vkUnmapMemory(d, *m);
+		}
+	}
 	return r;
 }
 
@@ -408,8 +408,8 @@ static int has_cached_coherent_host_memory(void)
 
 /* Check the allocation and the requested range. Record the mapping and where it ends.
    WATCH_HOLLOW can give the caller an allocation with no usable addresses when a memory
-   limit is exceeded. If the allocation passes the mapping checks, the watch returns success
-   with all address bits set. */
+   limit is exceeded. For such a visible allocation the watch returns success
+   with all address bits set even if it reports a bad range or a second mapping. */
 EXPORT VkResult vkMapMemory(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDeviceSize n, VkFlags f, void **p)
 {
 	struct object *o;
@@ -429,8 +429,6 @@ EXPORT VkResult vkMapMemory(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDev
 			report("memory mapped that is mapped already");
 		if (at >= o->size || (n != VK_WHOLE_SIZE && n > o->size - at))
 			report("memory mapped past its end");
-		o->mapped = 1;
-		o->mapped_end = n == VK_WHOLE_SIZE ? o->size : at + n;
 		if (memory_kind_count && o->copied_into &&
 			!(kind_flags(o->memory_kind) & VK_MEMORY_PROPERTY_HOST_CACHED_BIT) && has_cached_coherent_host_memory())
 			report("a buffer copies go into (usage %x) in memory the processor reads uncached", o->copied_into);
@@ -439,15 +437,14 @@ EXPORT VkResult vkMapMemory(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDev
 	if (!can_map)
 		return NOT_MAPPED;
 	if (hollow)
-	{
 		*p = (void *)(uintptr_t)-1;
-		return 0;
-	}
-	VkResult const result = real_vkMapMemory(d, m, at, n, f, p);
+	VkResult const result = hollow ? VK_SUCCESS : real_vkMapMemory(d, m, at, n, f, p);
 	if (result == VK_SUCCESS)
 	{
 		pthread_mutex_lock(&watch_lock);
-		o->mapping = at ? NULL : *p;
+		o->mapped = 1;
+		o->mapped_end = n == VK_WHOLE_SIZE ? o->size : at + n;
+		o->mapping = at || hollow ? NULL : *p;
 		pthread_mutex_unlock(&watch_lock);
 	}
 	return result;
@@ -477,7 +474,7 @@ EXPORT void vkUnmapMemory(VkDevice d, VkDeviceMemory m)
 /* Check the mapped ranges, record the flush or invalidation for WATCH_STALE and pass the call to the driver.
    Return REFUSED without calling the driver if an allocation is gone or not mapped.
    Return VK_SUCCESS if the driver does not have the call.
-   A flush makes the processor's writes visible to the card. An invalidation does the reverse. */
+   The watch records a flush or invalidation for the whole allocation even if the driver returns an error. */
 static VkResult check_ranges(VkDevice d, uint32_t n, const VkMappedMemoryRange *r, int flush)
 {
 	uint32_t k;

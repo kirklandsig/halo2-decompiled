@@ -49,9 +49,9 @@
      U+80FD with the two bytes 94 5C, as Japanese Shift JIS does,
      and all else as UTF-8. 5C is the backslash's
      number. The program lies in a folder with that letter's name.
-   - Memory asked for at an address past the highest one the system says it
-     gives the program (GetSystemInfo) is refused (error 487), as a 32-bit
-     Windows refuses everything from 0x80000000 up. Wine maps it.
+   - Refuse a fixed allocation or mapping whose last byte exceeds the
+     highest address GetSystemInfo reports (error 487). The limit depends
+     on the system and the program.
    - port_strict_stopped is how many more allocation requests in another
      process fail with error 487. This simulates an address already occupied
      when the new process is created.
@@ -65,8 +65,8 @@
      halves the value that requests an infinite sleep.
 
    - port_strict_window lets the test open a console handle.
-     A console write waits up to a minute for port_strict_selecting
-     to clear, as if the player has selected text in the window.
+     A console write waits for port_strict_selecting to clear, as if the
+     player has selected text. It sleeps up to 12,000 times for 5 ms each.
      port_strict_lines counts completed writes.
      port_strict_closed counts calls to CloseHandle with the last console
      handle opened, even if the close fails.
@@ -150,7 +150,7 @@ static int strict_refuse(unsigned long error)
 	return 0;
 }
 
-/* 1 when Windows takes the form of a path; the last error set otherwise */
+/* Return 1 if the path passes these checks. Set the last error otherwise. */
 static int strict_name(const unsigned short *path, int limit)
 {
 	int length = 0, start, i;
@@ -177,7 +177,7 @@ static int strict_name(const unsigned short *path, int limit)
 	return 1;
 }
 
-enum { STRICT_FILE_IS_LINK = 0x400 }; /* a file's attribute: the mark of a link */
+enum { STRICT_FILE_IS_LINK = 0x400 }; /* FILE_ATTRIBUTE_REPARSE_POINT */
 
 /* ---- a code page with letters of two bytes ---- */
 
@@ -415,9 +415,9 @@ struct strict_rename
 /* Simulates a POSIX rename with ordinary Windows calls. Returns 1 if
    the source moves to the destination, or 0 with the last error set.
    Under the names lock, move the old destination aside, move the source
-   into place and delete the old file. If the second move fails, try to
-   restore the old destination. Moving aside replaces any file at the
-   destination's ".strict" name. */
+   into place and try to delete the old file. If the second move fails,
+   try to restore the old destination. Moving aside replaces any file
+   at the destination's ".strict" name. */
 static int strict_rename(void *file, const struct strict_rename *rename_info, unsigned long size)
 {
 	static const unsigned char after[] = ".strict";
@@ -534,7 +534,7 @@ int __stdcall port_strict_AssignProcessToJobObject(void *job, void *process)
 	return getenv("PORT_TEST_ONE_JOB") ? strict_refuse(5) : AssignProcessToJobObject(job, process);
 }
 
-/* This process's shutdown level, as last set. Each process starts at 0x280.
+/* The shutdown level last requested, initially 0x280.
    At a sign-out the process that waits is to be ended after the one it waits
    for, so its level must be in the range below. port_strict_ResumeThread
    checks that. */
@@ -582,8 +582,8 @@ int __stdcall port_strict_WriteConsoleW(void *window, const unsigned short *text
 	(void)window;
 	(void)text;
 	(void)reserved;
-	/* (the test clears it in a moment; a caller that waits here itself is
-	   let go after a minute, so that its check can fail) */
+	/* The test clears the selection. Limit the retries so that a caller
+	   waiting here itself can fail its check. */
 	for (waited = 0; port_strict_selecting && waited < 60000; waited += 5)
 		SleepEx(5, 0);
 	__atomic_fetch_add(&port_strict_lines, 1, __ATOMIC_SEQ_CST);

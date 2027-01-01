@@ -56,12 +56,12 @@ def main():
     # The TEST_ settings select cases in direct_test.c and surface_direct_test.c.
     # SUBMIT rejects a submission that reuses a window fence for other work.
     # RESET rejects the reset of that fence before submission.
-    # SLOW delays the renderer's other work while the app removes the window.
+    # SLOW makes a fence for the renderer's other work appear late while the app removes the window.
     # HANG marks the device as unresponsive during window removal.
     # QUEUE finds no graphics queue that can present when the renderer opens.
     # FAMILY rejects the renderer's queue at the first direct picture.
     # FORMAT rejects its image format at the first direct picture.
-    # DETACH removes the window while the renderer is busy, then ends the game.
+    # DETACH requests removal while the renderer is busy, then closes the renderer.
     # TEMPORARY lets the queue check fail, then succeed on the same window.
     # With no setting, compare direct pictures with uploads byte for byte and test recovery.
     # LOSS adds a lost device at the end of that comparison.
@@ -81,10 +81,12 @@ def main():
         cases.append(("1", {"TEST_WATCH": str(watch), "WATCH_LOG": str(report)}))
         cases.extend([("0", {"TEST_ORDINARY": "unset"}), ("0", {"TEST_ORDINARY": "0"}),
                       ("0", {"TEST_REFUSE": "1"}), ("1", {"TEST_SETUP": "1"})])
+    # An inherited TEST_ switch can send every run down the same branch.
     for second, case in cases:
         print("HALO2_PORT_SECOND_THREAD=" + second, *case, flush=True)
         env = test_settings.fresh(**driver, **case, HALO2_PORT_GRAPHICS="vulkan",
                                   HALO2_PORT_WINDOW="1", HALO2_PORT_SECOND_THREAD=second, LP_NUM_THREADS="2")
+        env = {key: value for key, value in env.items() if not key.startswith("TEST_") or key in case}
         if case.get("TEST_ORDINARY") != "unset":
             env["HALO2_PORT_WINDOW_DIRECT"] = case.get("TEST_ORDINARY", "1")
         result = subprocess.run([program], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

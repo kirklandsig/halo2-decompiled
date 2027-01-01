@@ -17,15 +17,15 @@
 extern "C" {
 #endif
 
-/* What the file thread was doing while the game waited. It may be
-   working on the requested file or finishing an earlier request. */
+/* File work sampled on other threads while the game waited. The last
+   kind of work can count for up to 5 ms after it was seen. */
 enum port_file_work
 {
-	PORT_WORK_NONE,       /* no file: memory of the texture cache, or another thread */
+	PORT_WORK_NONE,       /* no file work identified */
 	PORT_WORK_CHECKPOINT, /* one of the two files with a level's last checkpoints */
 	PORT_WORK_LEVEL,      /* a read from the disc drive or a map's copy */
 	PORT_WORK_COPY,       /* a disc file or map's copy written, flushed or closed */
-	PORT_WORK_SAVE,       /* a profile or a saved game */
+	PORT_WORK_SAVE,       /* a file on u:, such as a profile or saved game */
 	PORT_WORK_FILE,       /* any other file */
 	PORT_WORKS
 };
@@ -41,7 +41,7 @@ struct port_game_waits
 void PORT_HOST_CALL port_host_game_waits(struct port_game_waits *out);
 
 /* Whether a call on a file waits now for a disk that is away (lost_files.c), on any thread. The game makes no frame
-   once it needs what that call is for, until the disk is back. */
+   once it needs what that call is for, until the wait ends. */
 int PORT_HOST_CALL port_host_disk_away(void);
 
 /* A wait for a disk by host code that reads a file of the player's own copy
@@ -55,7 +55,7 @@ struct port_disk_wait
 
 enum port_disk_answer
 {
-	PORT_DISK_FAILS, /* the file cannot be read. The player has been told if its disk is away or fails */
+	PORT_DISK_FAILS, /* give up the read. The runtime checks whether to warn the player */
 	PORT_DISK_WAITS, /* the disk is away: ask once more. The call has rested for a moment */
 	PORT_DISK_BACK   /* open the file anew and try again */
 };
@@ -71,7 +71,7 @@ enum port_disk_answer
    The call starts a wait if the error indicates that drive d: is
    missing or failing and a drive that holds map copies is also missing.
    After two retries without a wait, the next failure ends the attempts.
-   If its folder is still visible but a trial write fails with ENOENT
+   If a copy drive (z: or n:) is visible but a trial write fails with ENOENT
    or a disk error, the runtime treats it as missing for up to 12 seconds.
    Other write errors count as an answer from the disk.
    Otherwise the call decides at once.

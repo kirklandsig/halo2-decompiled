@@ -84,6 +84,11 @@ static void check_palette(void)
 	test_check("the bands measure the active texture once", size_queries == 1);
 	test_check("the bands hash a palette ending just before the depth buffer",
 		draw->hashes[0] == port_raster_sampler_hash(s, s->size));
+	colors[index]++;
+	port_pipe_totals.check_failures = ~0ul;
+	port_pipe_hashes_same(draw);
+	port_pipe_hashes_same(draw);
+	test_check("a full failure count stays past the reporting limit", port_pipe_totals.check_failures > PORT_PIPE_CHECK_LINES);
 }
 
 int main(void)

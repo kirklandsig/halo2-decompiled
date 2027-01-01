@@ -425,7 +425,7 @@ def a_spite_strike_needs_a_local_attacker():
 
 @check
 def ground_that_was_walked_is_a_way():
-    """Check that routes allow drops only downhill and jumps only between takeoff and landing."""
+    """Check a one-way steep drop and a jump linking takeoff to landing with no midair points."""
     ground = Ground()
     for place in ((0.0, 0.0, 3.0), (0.6, 0.0, 3.0), (1.1, 0.0, 2.0), (1.6, 0.0, 1.0), (2.2, 0.0, 0.0),
                   (3.0, 0.0, 0.0), (3.9, 0.0, 0.4), (4.8, 0.0, 0.9)):
@@ -514,7 +514,7 @@ def record_gap(ground, gap):
 def a_walker_takes_the_way_another_found():
     """Check that a known opening saves time and a blocked one makes the walker seek another route.
     A wall stands at x = 0, with openings three units wide around each y of OPEN_GAPS. RECORDED are the openings another
-    player went through before. TOOK has the ticks of each walk from x = 18 to x = -18."""
+    player went through before. TOOK has the last tick of each walk from x = 18 toward x = -18."""
     sticks = centered_sticks()
     record_stick(sticks, "stick right -0.2 0.5".split())
     record_stick(sticks, "tap a-button".split())
@@ -607,8 +607,8 @@ def a_kill_that_ends_its_round_is_counted():
 
 @check
 def a_player_ends_its_own_life_only_straight_down():
-    """{game dies N} on a made-up player with two grenades a life: a grenade ends the life when it was thrown with the
-    view straight down, as far as it goes. On a slope it rolls away, and the next is thrown somewhere else. A player
+    """{game dies N} on a made-up player with two grenades a life. A grenade can end the life when the view is
+    more than 84 degrees below horizontal. On a slope it rolls away, and the next is thrown somewhere else. A player
     whose grenades do nothing walks away after each throw. The runner gives up after it finds no grenades
     for 30 ticks, and one look that finds none ends nothing."""
 
@@ -758,3 +758,78 @@ def a_walk_goes_on_past_edges_and_walls():
                 memory.put(0x7000 + UNIT_PLACE, "<3f", *place)
     assert place[0] < -11 and falls and sticks == {"left": (0.0, 0.0), "right": (0.0, 0.0)}, (place, falls, sticks)
     print("    over the bridge after %.0f s and %d falls" % (probe.now, len(falls)))
+
+
+@check
+def a_winning_strike_ends_the_round_before_the_bonus():
+    """At four points in a game to five the ordinary kill is enough."""
+    values = {SLAYER_BONUS: 1, SLAYER_LIMIT: 5}
+    assert points_of_a_strike(values, SLAYER, {0: 4, 1: 0}, [], 0, 1) == (1, 1)
+
+
+@check
+def a_missing_object_table_gives_no_address():
+    """No pool address is available during the read."""
+    import io
+    probe = Probe(None, {}.get, None)
+    probe.mem = io.BytesIO()
+    assert Level(probe).object(0) is None
+
+
+@check
+def a_census_with_one_unreadable_weapon():
+    """A readable header does not ensure that the object can still be read."""
+    game = PlayedGame(SLAYER, {})
+    game.install_objects((0, 0x500), (1, game.SIZE))
+    game.put(0x120 + POOL_MAXIMUM, "<I", 2)
+    game.put(0x500, "<I", 5)
+    for i in range(2):
+        game.put(0x7c00 + header_offset(i) + OBJECT_KIND_AT, "<B", 2)
+    probe = Probe(None, game.names.get, None)
+    probe.mem = game
+    assert level_census(probe) is None
+
+
+@check
+def stick_commands_follow_each_axis():
+    """Drive and walk in every layout. On split sticks the turn shares the forward stick."""
+    from measures.walking import AXES, AXIS_STEPS, steer
+    from measures.vehicles import DrivenAway
+    for names in AXES:
+        axes, sticks = dict(zip(names, AXIS_STEPS)), centered_sticks()
+        steer(lambda text: record_stick(sticks, text.split()), axes, 45, 15, 4, 1, True)
+        assert [sticks[s][int(y)] for s, x, y in AXIS_STEPS] == [dict(turn=-1, look=0.5, ahead=1, side=0)[a] for a in names]
+        probe = Probe(None, {}.get, None)
+        probe.tick = 0
+        probe.pad_line = lambda text: record_stick(sticks, text.split())
+        driver = types.SimpleNamespace(probe=probe, walker=types.SimpleNamespace(axes=axes),
+                                       vehicle=types.SimpleNamespace(home=(0, 0)), observe_vehicle=lambda: (0, 0))
+        steps = DrivenAway.drive_off(driver, 10)
+        for _ in range(8):
+            next(steps)
+        assert sticks[axes["turn"][0]][0] == 0.8 and sticks[axes["ahead"][0]][1] == -1
+
+
+@check
+def friendly_fire_in_the_last_interval():
+    """Try each possible first tick of harm and of death, including the final reading."""
+    from measures.fights import FightWithoutHarm
+    for event in ("none", "harm", "death"):
+        for when in ((None,) if event == "none" else range(4, 33, 4)):
+            probe = Probe(lambda _: None, {}.get, None)
+            players = {i: dict(unit=i, score=0, team=0) for i in range(2)}
+            game = dict(going=1, players=players)
+            level = types.SimpleNamespace(carried=lambda i: types.SimpleNamespace(position=(i, 0)),
+                                          harmed=lambda i: event == "harm" and probe.tick >= when)
+            with patch("measures.fights.read_game_and_player", return_value=(game, 0)), \
+                    patch("measures.fights.Level", return_value=level), patch("measures.fights.button_for", return_value="a"):
+                fight = FightWithoutHarm(probe, 1)
+                fight.close_in = lambda *args: 0
+                steps = fight.run()
+                for tick in range(0, 45, 4):
+                    probe.tick = tick
+                    if event == "death" and tick == when:
+                        players[1]["unit"] = -1
+                    if next(steps, None) is None:
+                        break
+                assert probe.results[0]["said"][0][-1] == (event == "none"), (event, when)

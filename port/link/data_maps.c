@@ -73,7 +73,7 @@ static enum port_data_map look_at_end(const struct port_disc_file *file, unsigne
 	unsigned char end[PORT_MAP_END];
 	unsigned long wanted = length - PORT_MAP_HEADER < PORT_MAP_END ? length - PORT_MAP_HEADER : PORT_MAP_END, i;
 	long got;
-	/* The game only needs data through the declared end, while disc_copy.c must copy the full directory entry. */
+	/* This check stops at the declared end. The game and disc_copy.c copy the whole file. */
 	if (file->size < (long long)length)
 	{
 		SAY_IF(say, "%s is cut short. %s (Found %lu bytes, expected %lu.)\n", name, mend, (unsigned long)file->size, length);

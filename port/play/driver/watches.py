@@ -127,17 +127,17 @@ def magazine_specs(i):
 
 
 def charged(reads, i):
-    """Whether the weapon in slot i fires from a charge: its definition has no magazine, or a first one that holds no
-    rounds (the rule of weapon_has_ammunition). None when the magazine count is not read."""
+    """Whether the driver counts charge for slot i when the battery is unused. Check for no magazine or
+    a first one that holds no rounds. Return None when the magazine count is unread."""
     count, most = (reads.get(w) for w in magazine_specs(i)[1:])
     return None if not isinstance(count, int) else count <= 0 or most is not None and most & 0xffff == 0
 
 
 def rounds(reads, blade=None):
     """The rounds in the unit's hands, of both weapons where it holds two, and the most of another it carries, as
-    (held, other), each None when it is not read. What is left of an energy weapon's charge counts in hundredths. The
-    weapon with the handle blade counts for nothing. The driver changes it for another only if that weapon
-    has more than BLADE_FOR rounds."""
+    (held, other), each None when no count is read. With no rounds, count charge in hundredths
+    if less than CHARGE_SPENT_LIMIT is spent and either some is spent or charged() is true.
+    The weapon with the handle blade counts for nothing."""
     held, now, other = reads.get(HELD), None, None
     if not isinstance(held, int):
         return None, None
@@ -160,7 +160,7 @@ def rounds(reads, blade=None):
 
 
 def weapon_held(reads, hand=RIGHT):
-    """The handle of the weapon in the unit's right hand, or in its LEFT one; None for none."""
+    """Return the raw handle in the right or LEFT hand's slot, or None without a valid slot or a reading."""
     held = reads.get(HELD)
     slot = held >> hand & 0xff if isinstance(held, int) else None
     return reads.get(weapon_specs(slot).handle) if slot is not None and slot < WEAPON_SLOTS else None

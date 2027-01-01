@@ -16,7 +16,7 @@ from .watches import watch_text
 
 
 def watch_additions(sampler):
-    """Return (time in seconds, number of new watches) when a recorded row first includes more watches.
+    """Return a list of (time in seconds, number of new watches) pairs as recorded rows gain watches.
     Skip watches recorded at the first sample. A time of None marks watches that no row records."""
     first = sampler.samples[0][0] if sampler.samples else None
     counts, known = [], 0
@@ -77,8 +77,8 @@ class SampleReport:
     where(address) describes an address that sampler.code cannot name.
     game_code(function) tests whether a function returned by sampler.code.function belongs to the game.
     On Windows, only samples with an answer from the start-up code have thread locations.
-    requests is a Windows sampler's WindowsPlaceRequests, or None. samples.tsv has a row for each thread
-    on Linux and on Windows once any sample has thread locations."""
+    requests is a Windows sampler's WindowsPlaceRequests, or None. samples.tsv has a row per thread
+    on Linux and on Windows once any sample has thread rows, even if they report errors."""
 
     def __init__(self, out, sampler, where, game_code):
         self.out, self.sampler, self.code, self.where, self.game_code = out, sampler, sampler.code, where, game_code
@@ -165,8 +165,8 @@ class SampleReport:
             if not is_main or place is None:
                 continue
             taken += 1
-            # None and -1 mean that the thread was in no system call (linux_thread_state). WINDOWS_IN_IMAGE is the Windows
-            # sampler's word for a thread in the program's own code.
+            # Count Linux threads reported running or stopped outside a system call.
+            # WINDOWS_IN_IMAGE is the Windows sampler's word for a thread in the program's own code.
             running += call in (None, -1, WINDOWS_IN_IMAGE)
             # Look up the current instruction as is and each caller just before its return address.
             # Skip calls marked "indirect" because their return addresses may be stale.
@@ -296,7 +296,7 @@ class SampleReport:
 
 
 def write_samples(out, sampler, where, game_code):
-    """Writes the samples' files; returns (run.txt's words, its rows)."""
+    """Write the sample files and return (summary, rows) for run.txt. With no samples, return a note and [] only."""
     if not sampler.samples:
         return "no sample taken", []
     report = SampleReport(out, sampler, where, game_code)

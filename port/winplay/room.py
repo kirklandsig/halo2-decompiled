@@ -2,7 +2,7 @@
 
 A large allocation needs a contiguous free range. Record both the mapped space and the largest free range."""
 
-ROOM_EVERY, ROOM_TOP = 60.0, 1 << 32    # seconds between two reads; the end of the addresses
+ROOM_EVERY, ROOM_TOP = 60.0, 1 << 32    # minimum seconds between attempts; the end of the addresses
 
 
 def read_room(pid):
@@ -14,6 +14,7 @@ def read_room(pid):
                 start, stop = (int(x, 16) for x in line.split(None, 1)[0].split("-"))
                 if start >= ROOM_TOP:
                     break
+                stop = min(stop, ROOM_TOP)
                 hole, end, taken = max(hole, start - end), max(end, stop), taken + stop - start
     except (OSError, ValueError):
         return None

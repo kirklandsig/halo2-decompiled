@@ -4,9 +4,9 @@ A fatal signal can leave no crash line for faults.py. FaultRecord enables core f
 memory filter is zero and the process's working directory is inside the run's folder. It checks the directory
 again during the run.
 
-Start with FaultRecord: poll() works during the run, take_report() after it. take_report() reads the registers and
-mappings (read_fault_file) and deletes the core file. It rejects records that contain any process memory beyond the
-host's own pages. It describes the accepted records with fault_words."""
+Start with FaultRecord: poll() works during the run, take_report() after it. take_report() reads recent core*
+files in the process's folder and deletes the ones read as core files. It checks the start of each stored
+segment and rejects records with bytes it cannot attribute to host pages. fault_words describes the rest."""
 
 import collections
 import os
@@ -30,9 +30,9 @@ NOTE_STATUS, NOTE_TABLE, NOTE_SIGNAL, NOTE_FILES = 1, 6, 0x53494749, 0x46494c45
 SIGNAL_MIN_BYTES = 24
 SIGNAL_ADDRESS_32, SIGNAL_ADDRESS_64 = 12, 16  # byte offsets in the signal note
 FILE_HEADER_WORDS = 2           # mapping count and page size
-FILE_MAPPING_WORDS = 3          # start, end and offset in pages
+FILE_MAPPING_WORDS = 3          # start and end addresses, then the file offset in pages
 SEGMENT_VALUES_SHOWN = 4
-# The host always keeps some of its own pages. Use entry TABLE_CALL_PAGE in the process's startup table
+# The host can keep some of its own pages. Use entry TABLE_CALL_PAGE in the process's startup table
 # to find the page used for system calls. Without that address, count no ranges as host pages.
 # Count ranges that start at that address or up to 65536 bytes below it. For a 64-bit process,
 # also count a range that starts at the old system call page, HOST_OLD_PAGE.
@@ -47,7 +47,7 @@ SEGMENTS = ("cs", "ss", "ds", "es", "fs", "gs")
 GENERAL = ("eax", "ebx", "ecx", "edx", "esi", "edi", "ebp",
            "rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15")
 SMALL = 0x10000                 # a register under this is told as a number; one that points nowhere is not kept: it may be data
-WINE_SIGNAL = 1 << 9            # the signal Wine stops its own threads with: every thread Wine made leaves it open
+WINE_SIGNAL = 1 << 9            # blocking this signal suggests a thread made outside Wine
 FOLDER_EVERY = 1.0              # seconds between checks of the process's working directory
 NAMES_EVERY, NAMES_MOST = 10.0, 4096    # seconds between two reads of the threads' names, and how many are kept
 
@@ -55,10 +55,10 @@ NAMES_EVERY, NAMES_MOST = 10.0, 4096    # seconds between two reads of the threa
 # ---- the record's file
 
 def read_fault_file(path):
-    """Read the signal, code and thread registers (faulting thread first) from a core file.
-    The address field holds a fault address only for signals that report one.
+    """Read the signal, code and registers in note order. The report takes the first thread as the faulting one.
+    The raw address field is meaningful only for signals and codes that report a fault address.
     The result also lists mapped ranges (start, end, flags) and mapped files (start, end, byte offset, name).
-    "host pages kept" and "memory kept" count bytes of host and process memory separately.
+    "host pages kept" counts bytes attributed to the host by address. "memory kept" counts the rest.
     Return None if the file cannot be read as a core file."""
     try:
         with open(path, "rb") as f:
@@ -163,8 +163,8 @@ def fault_words(record, image, places, base=None, hide=(), names=None):
 
 def whose_thread(out, threads, names):
     """Report the faulting thread's rank by thread ID and infer whether a host library made it.
-    Without an entry in NAMES, report only the rank if available. A thread that a host library makes for itself,
-    such as a worker of the software graphics driver, blocks the signal Wine uses to stop its own threads.
+    Without an entry in NAMES, report only the rank if available. A host library thread,
+    such as a worker of the software graphics driver, may block the signal Wine uses to stop its own threads.
     Treat the thread as one made by a host library only if its signal mask shows that it blocks this signal."""
     ids, own = sorted(t["id"] for t in threads if t["id"]), threads[0]["id"]
     if own in ids and len(ids) == len(threads):
@@ -178,7 +178,8 @@ def whose_thread(out, threads, names):
     of_threads = [names.get(t["id"], (None, 0)) for t in threads]
     such = sum(1 for _, signals in of_threads if (signals or 0) & WINE_SIGNAL)
     out["lines"].append("the host's name of that thread: %s; %s" % (
-        name, "it blocks the signal Wine stops its own threads with: a thread a host library made for itself, as %d of the %d "
+        name, "its signal mask is unknown" if blocked is None else
+        "it blocks the signal Wine stops its own threads with: a thread a host library made for itself, as %d of the %d "
         "threads are" % (such, len(threads)) if out["thread host-made"] else
         "it leaves Wine's own signals open, as a thread Wine made does"))
 
@@ -187,8 +188,8 @@ def segment_words(out, threads, signal):
     """Report the faulting thread's segment registers and compare FS and GS with those of the other threads.
     Suspect a second fault if a thread classified as host-made has a memory fault and its FS or GS differs
     from the one value all other threads share for that register.
-    Wine's handler loads the segment registers from a thread block that a thread Wine did not make lacks.
-    The handler then faults again."""
+    One possible cause is a fault in Wine's handler when the thread lacks the block used to load
+    its segment registers."""
     regs, lines, odd = threads[0]["regs"], out["lines"], []
     out["segments"] = dict((n, "0x%x" % regs[n]) for n in SEGMENTS)
     lines.append("its segment registers: %s" % ", ".join("%s 0x%x" % (n, regs[n]) for n in SEGMENTS))
@@ -218,7 +219,7 @@ def segment_words(out, threads, signal):
 
 
 def register_words(regs, at):
-    """Return a report line for the general registers, or an empty list if none are present.
+    """Return a list with one report line for the general registers, or an empty list if none are present.
     Show values below SMALL as numbers and describe where mapped addresses point.
     Withhold other values because they may contain process data."""
     words = []
@@ -339,8 +340,8 @@ class FaultRecord:
 
     def take_report(self, image, places, base=None, hide=()):
         """Returns the fault report from the last accepted core file in name order, or None.
-        Reads and deletes recent core files named core* in the process's folder, regardless of PID.
-        Rejects records that contain process memory."""
+        Read recent files named core* in the process's folder, regardless of PID. Delete those parsed as core files.
+        Reject records with stored segments whose start addresses do not qualify as host pages."""
         if not self.folder or not os.path.isdir(self.folder):
             return None
         found = None

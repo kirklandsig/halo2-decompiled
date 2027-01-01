@@ -6,9 +6,8 @@ Some game code relies on the order of neighboring variables. For example,
 it may declare an array of 256 words and write the 300th. A different link
 can put another variable there.
 
-A relocation gives a symbol and a byte offset. We check offsets in code
-and initial values against the largest definition of each variable in the
-link.
+We check selected 32-bit ELF REL relocations in code and initial values
+against the largest definition of each variable in the link.
 
 Optimized code can form an address outside a variable without using it
 there. For example, an index starting at 12 can be added to an address
@@ -57,8 +56,7 @@ def read(data):
         if symbol.type == whole.STT_OBJECT and symbol.binding and symbol.section and symbol.size:
             sizes[text(table.link, symbol.title)] = symbol.size
 
-    # Each relocation points into the section to patch. The four bytes
-    # there hold the offset to add to the symbol's address.
+    # For these REL relocations the four bytes at the patch site hold the addend.
     for h in heads:
         if h.kind != whole.ELF_REFERENCES:
             continue

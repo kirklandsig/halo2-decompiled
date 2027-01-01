@@ -19,7 +19,7 @@ NORMAL_GLOBAL, INVERTED_GLOBAL = 17, 18
 LOOK_COUNTS = (script_global_spec(NORMAL_GLOBAL), script_global_spec(INVERTED_GLOBAL))
 LOOK_COUNT_LABEL = f"globals {NORMAL_GLOBAL} and {INVERTED_GLOBAL}"
 LOOK_ORDER = (1, -1, 1, -1)     # the four tests' view directions: up, down, up, down
-LOOK_NORMAL_AT = 2              # global 17 at this or more after the four: the normal path (18 so: inverted)
+LOOK_NORMAL_AT = 2              # normal if global 17 reaches this, otherwise inverted if 18 does
 LOOK_DEFLECT = 0.75             # the look stick's deflection for a tap
 LOOK_RATE, TURN_RATE = 10.0, 8.0    # degrees a read of a tap, and of a turn, until they are learned
 PUSH_RATE_MIN = 0.5             # minimum degrees per read when computing a push length
@@ -31,7 +31,7 @@ TURN_MIN_DEGREES = 0.5          # smallest turn used to learn the rate and direc
 TURN_READ_LIMIT = 12            # maximum reads for the turn between walk tries
 LOOK_APPROACH, LOOK_TAP_MOST = 8.0, 3   # a tap of more than one read only while the view is short of this the asked way
 LOOK_HOLD = 30.0                # the view this far the asked way: no tap, the count is waited for
-LOOK_TAP_GAP = 0.5              # seconds between a tap's judging and the next
+LOOK_TAP_GAP = 0.5              # base delay in seconds, scaled by pace and longer with short_tap set
 LOOK_STILL = 0.6                # camera movement of this much or more during a tap suggests a scene
 LOOK_DRIFT_DEGREES = 1.0        # limit on either axis before a tap and on yaw during it
 LOOK_TAP_MOVED = 1.0            # degrees a tap must tilt the view to count as moving it
@@ -66,7 +66,7 @@ class LookTests(Pushes):
         self.seen_counts = None     # globals 17 and 18 as last read
         self.branch = None          # after the four: "normal", "inverted" or "other"
         self.push = None            # the tap, turn or walk try that is out
-        self.need_turn = False      # a walk try moved nothing: a turn comes next
+        self.need_turn = False      # a walk try fell short or lacked a reading, so a turn comes next
         self.holding = False        # whether the view is held for the count
         self.short_tap = False      # limit the next tap to one read and lengthen the pause
         self.against = 0            # clean taps in a row that moved it against the stick's way taken
@@ -213,9 +213,10 @@ class LookTests(Pushes):
         row["answered"] = self.answers > t["answers"]
         if row["answered"]:
             row["way"] = ", ".join(p["way"] for p in self.passes[-(self.answers - t["answers"]):])
+        normal_pass = row["answered"] and "normal" in row["way"]
         if after is not None:
             self.learn_look(t, after, row)
-        if row["answered"] and "normal" in row["way"]:
+        if normal_pass:
             self.way_known = True
         else:
             self.short_tap = True

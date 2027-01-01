@@ -349,8 +349,8 @@ static void port_plan_final_known_of(struct port_pixel_plan *plan, port_vec cons
 		plan->span_abc[k] = port_vsplat(plan->abc_known ? plan->abc_value[k] : 0.0f);
 }
 
-/* the program's constants, and what is made of them alone. Each band copies them
-   into its slots when it starts on the draw (port_pixel_plan_band) */
+/* the program's constants, and what is made of them alone. Each band copies
+   the constants into its slots at the start of the draw (port_pixel_plan_band) */
 static void port_plan_constants_of(struct port_pixel_plan *plan, struct port_pixel_state const *state)
 {
 	D3DPIXELSHADERDEF const *def = &state->definition;
@@ -415,7 +415,7 @@ void port_plan_program_of(struct port_pixel_plan *plan, struct port_pixel_state 
 	plan->v1_invert = (flags & PORT_FINAL_INVERT_V1) != 0;
 	plan->r0_invert = (flags & PORT_FINAL_INVERT_R0) != 0;
 	plan->sum_clamp = (flags & PORT_FINAL_CLAMP_SUM) != 0;
-	/* (nothing sets the fog's color while a draw is drawn) */
+	/* (a queued draw uses its saved fog color) */
 	plan->fog_color = port_plan_color(port_pixel_fog_word() | 0xff000000u);
 	port_plan_constants_of(plan, state);
 	plan->span_zero = (port_plan_registers_of(plan) | 1u << PORT_REG_R0) &
@@ -459,8 +459,8 @@ static inline __attribute__((always_inline)) void port_plan_stage_run(struct por
 		}
 		sum = port_plan_scaled(sum, st->scale_bias, st->scale_factor);
 	}
-	/* AB and CD scaled when a write keeps them (the values no write reads
-	   are not worked out) */
+	/* The sum uses unscaled products. Scale AB and CD themselves
+	   only when a write keeps them. */
 	if (st->need_ab && st->keep_ab)
 		ab = port_plan_scaled(ab, st->scale_bias, st->scale_factor);
 	if (st->need_cd && st->keep_cd)
@@ -796,7 +796,6 @@ void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, uns
 	port_span_turn(b->span_in[2], s[PORT_REG_FOG]);
 	for (k = 0; k < PORT_TEXTURE_STAGES; k++)
 		port_span_turn(b->span_in[3 + k], s[PORT_REG_T0 + k]);
-	/* R0 starts with stage 0's alpha */
 	s[PORT_REG_R0][3] = s[PORT_REG_T0][3];
 	/* The machine code leaves RGBA in span_work[12] through [15].
 	   In check mode run both versions from the same registers, compare

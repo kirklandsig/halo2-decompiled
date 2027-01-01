@@ -13,8 +13,8 @@
      levels  Draw successive levels, then revisit the first. Report shapes,
              pipelines, memory in MB and picture hashes for each visit.
              "whole" after the level count skips the small bitmaps.
-     quiet   Present without drawing until at most one used pipeline remains
-             or the limit of 3,000 presents is reached.
+     quiet   Twice, present without drawing until at most one used pipeline
+             remains, with at least 80 and at most 3,000 presents each time.
      few     Load a level without drawing. Check which pipelines go first.
      late    Keep drawing while slow pipeline builds finish just before
              the backend checks for unused pipelines. Count the lookups of
@@ -29,8 +29,8 @@
              refuses.
      asked   Request more shapes than fit on the list, first with small
              bitmaps and then with full ones.
-     part    Draw the first N materials or all of them. Count pipelines
-             built during the first frame and leave a list for the next run.
+     part    Draw the first N materials or all of them. Count attempts to
+             build pipelines at draws in the first frame. A run can save its list.
      back    Revisit a level after drawing some of its materials elsewhere.
              Compare the lists and count builds for each group of materials.
              The level kind is 0 for campaign, 1 for multiplayer or 2 for menus.
@@ -99,7 +99,7 @@ static inline __attribute__((always_inline)) void present_level(int level, int s
 static void levels_part(int levels, int whole, int from)
 {
 	enum { FRAMES = 40, SMALL = 12, PAGES_PER_MB = 256 };  /* assumes 4 KiB pages */
-	DWORD first = 0;
+	DWORD first[2] = {};
 	int hash_mismatches = 0;
 	for (int n = 0; n <= levels; n++)
 	{
@@ -129,8 +129,7 @@ static void levels_part(int levels, int whole, int from)
 		standing_before_wait = counts.standing;
 
 		/* Keep drawing while open pipelines stand in for the draws' own.
-		   The software driver uses one lock for drawing and building pipelines.
-		   Reading each frame back gives the build thread a chance to take it.
+		   Read each frame back and pause to give the build thread time.
 		   On an otherwise idle machine, pipeline builds take about 50 frames
 		   with readback and 190 to over 2000 without it. */
 		for (int i = 0; i < 2000 && counts.standing; i++)
@@ -142,7 +141,7 @@ static void levels_part(int levels, int whole, int from)
 		hash_mismatches += frame(level, !whole) != hashes[0];
 		hash_mismatches += frame(level, 0) != hashes[1];
 		if (n == 0)
-			first = hashes[0] ^ hashes[1];
+			memcpy(first, hashes, sizeof(first));
 		port_vulkan_level_counts(&counts);
 		port_vulkan_pipeline_counts(pipelines);
 		printf("level %d %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu\n",
@@ -154,7 +153,8 @@ static void levels_part(int levels, int whole, int from)
 		printf("memory %d %ld\n", n, memory_pages() / PAGES_PER_MB);
 		printf("hash %d %08lx %08lx\n", n, (unsigned long)hashes[0], (unsigned long)hashes[1]);
 		if (n == levels)
-			TEST_CHECK("levels", "the first level come again has the pictures it had", (hashes[0] ^ hashes[1]) == first);
+			TEST_CHECK("levels", "the first level come again has the pictures it had",
+				hashes[0] == first[0] && hashes[1] == first[1]);
 	}
 	TEST_CHECK("levels", "a shape's own pipeline draws what the open one drew before it", hash_mismatches == 0);
 }
@@ -184,8 +184,7 @@ static void quiet_part(void)
 	{
 		present_level(0, 0);
 		port_vulkan_pipeline_counts(before);
-		/* (the host device draws the frame meanwhile; on a busy computer that
-		   takes longer than the presents) */
+		/* The host device may still be drawing when the presents begin. */
 		after[HELD_USED] = before[HELD_USED];
 		for (int i = 0; i < 3000 && (i < QUIET || after[HELD_USED] > 1); i++)
 		{
@@ -256,10 +255,10 @@ static unsigned long frame_drawn(int level)
 }
 
 /* Check whether the backend releases newly built pipelines for shapes
-   that the level still uses. Draw every shape each frame so none goes
-   unused for long. Pause before every sixteenth present, when the backend
-   looks for unused pipelines. This gives the build thread time to finish
-   one or two pipelines just before the search.
+   that the level still uses. Draw with both bitmap sizes in each waiting
+   frame. Pause before every sixteenth present, when the backend looks
+   for unused pipelines. This gives workers time to finish builds
+   just before the search.
    Also print how often one frame's draws look into the tables and how many
    entries they skip there. watch_tests.py judges both numbers. */
 static void late_part(int pause)
@@ -274,7 +273,7 @@ static void late_part(int pause)
 	frame(0, 0);                         /* (the first draws of the level: its shapes asked for) */
 	hashes[0] = frame(0, 0);
 	/* The same draws again. Each pipeline has been found before, so few entries of the tables should be looked at.
-	   Most draws still use their open shape's pipeline. */
+	   With slow builds many draws can still use their open shape's pipeline. */
 	port_vulkan_lookup_counts(before);
 	frame(0, 0);
 	port_vulkan_lookup_counts(after);
@@ -319,10 +318,10 @@ static void left_part(int levels)
 	printf("left %lu %lu %lu\n", counts.told, in_time, counts.unused);
 }
 
-/* Load a level and estimate how many of its shapes have pipelines ready when the wait ends.
-   watch_tests.py slows the builds so the wait ends early enough to check which pipelines come first.
-   Subtract the game's own pipeline count (own[1]) from the total ready in time, with a minimum of zero.
-   Print the estimate and own[1]. The latter can include menu passes and builds that finish after the wait. */
+/* Count the level's shapes ready when the wait ends. Subtract the game's own
+   passes included in that count. Report all its own passes ready at the
+   same instant, including menu passes. watch_tests.py tries both a slow
+   driver and a wait long enough for all the builds. */
 static void order_part(void)
 {
 	level_counts counts;
@@ -359,8 +358,8 @@ static void refused_part(int again)
 }
 
 /* Tests whether pipeline building stops when the device is lost for good.
-   Reports the thread counts as the extra workers finish and the total number of shapes built at two times
-   after the loss. */
+   Reports the thread counts before the presents, then the level's pipeline counts at two times
+   after the presents stop or the backend turns off. */
 static void ends_part(void)
 {
 	level_counts counts;
@@ -408,8 +407,7 @@ static void stood_part(void)
 	DWORD hash;
 	arrive(0);
 	hash = frame(0, 0);
-	/* (every frame, also the one in which a draw hears that its own is
-	   refused) */
+	/* Count the draws in each frame of the loop, even when a build is refused. */
 	port_vulkan_level_counts(&level);
 	for (int i = 0; i < 1000 && (i < 60 || level.standing); i++)
 	{
@@ -591,7 +589,7 @@ static void away_part(int milliseconds)
 /* ---- damage ---- */
 
 static unsigned told, previous_chance, out_of_order, previous_far;
-/* Count a pass in told, and in out_of_order if it comes too late. Always returns 1, so that the walk goes on. */
+/* Count passes with layer below 512 in told. Count late passes in out_of_order. Return 1 to continue. */
 static int __cdecl count_pass(level_pass const *pass, void *)
 {
 	/* (the likeliest first; and after all of them the ways that
@@ -730,7 +728,7 @@ static D3DPIXELSHADERDEF trail_program(int t)
 	return p;
 }
 
-/* the states that contrail_set_shader sets for a trail, and its bitmap or the small one in its place */
+/* Trail states based on contrail_set_shader, with a test blend color and a choice of bitmap size. */
 static void trail_states(int t, int small)
 {
 	static DWORD const blends[10][3] = {
@@ -773,7 +771,7 @@ static void trail_states(int t, int small)
 	D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
 }
 
-/* A trail as a quad in its cell, with contrail_set_shader's states and program. */
+/* A trail as a quad in its cell, with the test states and the pixel program from trail_program. */
 static void trail_draw(int t, int small)
 {
 	cell_corners const corners = corners_of_cell(t);

@@ -16,28 +16,30 @@
    to eight levels. Signed pairs exclude border addressing. The test uses
    point or linear filtering on random bytes. Some of
    the bytes are written over between draws, so blocks a tile kept change under
-   it. Two draws in three try the last draw's place, so its levels are kept
-   worked out; what is told of the bytes written over is what the rasterizer
+   it. Two draws in three try the last draw's place, so its levels can stay
+   cached; what is told of the bytes written over is what the rasterizer
    tells: that memory's own change, a change anywhere, or, before some draw
    writes it, that draws write it. Its spans walk along rows near each other,
    as a triangle's do (some jump anywhere, some coordinates are NaN or far
    away), and each goes three ways, in three bands of their own: all four parts
-   and the counts must be the same bits. How many spans went the shorter way is
-   counted too, by kind, and how many cube map spans have a flat reader
+   and the counts must be the same bits. The test counts successful extra
+   flat reads by kind, and how many cube map spans have a flat reader
    available, even when the lanes select different faces. After each
    draw apart from cube maps the kept levels' bytes are compared with the
    memory. First come the kinds of notice in a fixed order (test_notices) and
    the marks of notices of some memory alone, in lists of several lengths with
-   levels anywhere in the 4 GB (test_marks), then reads with no notice between
-   them (test_beats). Volumes come before the draws, against the plain read of
+   levels anywhere in the 4 GB (test_marks), then reads in one epoch
+   (test_beats). Volumes come before the draws, against the plain read of
    each of their pixels (test_volumes).
 
    Prints "wide_reads: <draws> draws, <spans> spans, <blocks> in blocks,
    <swizzled> swizzled, <rows> in rows, <pairs> of pairs, <cubes> of cube maps,
    <kept> of kept levels, <again> levels worked out again, <stale> of them
    stale, <volumes> of volumes, <past> pixels past a border, <wrong> wrong", or
-   "wide_reads: no eight lanes here" when the chosen form is not the one under
-   test. */
+   "wide_reads: no eight lanes here" if eight lanes are unavailable or the
+   chosen form differs from the one under test. The total for
+   "levels worked out again" includes changes detected even when the
+   cache stops keeping the level. */
 
 #include "../../graphics/graphics_plan.c"
 #include "../../graphics/graphics_wide.c"
@@ -86,7 +88,7 @@ static void test_fill(size_t from, size_t past)
 #define TEST_HELD 24
 #define TEST_APART 65536u
 static struct port_sampler test_held[TEST_HELD];
-static unsigned test_place;   /* the last draw's; often the next one's too, written over between them */
+static unsigned test_place;   /* the last draw's slot, often reused and sometimes overwritten */
 
 /* Set how the texture's levels are read. With KEPT 0 they are read from the
    memory alone. Else the choice is open again, as when a draw begins, and a
@@ -352,8 +354,8 @@ static int test_cached_texel_matches(struct port_sampler const *s)
    of failed checks, including any change to port_kept_epoch.
 
    Each draw advances port_kept_beats. The cache builds a level after
-   four reads spaced at least PORT_KEPT_APART beats apart. Reads on
-   consecutive draws must not suffice. A reported change must update
+   four reads spaced at least PORT_KEPT_APART beats apart. The first
+   twelve consecutive draws must not suffice. A reported change must update
    the cached texels. A draw that writes the memory must prevent caching
    until the write is old enough. Check this again after the beat counter
    advances by more than half its range. */
@@ -484,7 +486,8 @@ TEST_STEPS static void test_random_span(struct port_sampler const *s, TEST_W(vec
 }
 
 /* eight pixels of the volume read at once, by fours, and each by itself; the
-   parts and counts that differ. *BORDERED: the pixels past a border */
+   held parts that differ, plus one for any count mismatch. *BORDERED
+   counts pixels with a border coordinate outside [0, 1) or NaN. */
 TEST_STEPS static unsigned test_volume_span(struct port_sampler const *s, struct port_plan_texture const *t, unsigned long *bordered)
 {
 	TEST_W(vec) in[TEST_INPUT_COUNT], lods[PORT_TEXTURE_STAGES], got[16][4];
@@ -723,7 +726,7 @@ static unsigned long test_draws(unsigned long draws)
 		if (test_next(6) == 0)
 			test_write();
 		if (test_next(3) == 0)
-			port_pixel_kept_moved();   /* (a level is kept once read at several times) */
+			port_pixel_kept_moved();   /* (spaced reads can lead to caching) */
 		test_stage();
 		if (!test_plan_of() || !t->fetch)
 		{

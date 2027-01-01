@@ -15,8 +15,8 @@ from demo_log import (
     FRAMES_FILE, frame_rows, frame_table, frames_file_text, physics_startup_lines, log_text, print_restored_streams,
     run_end, run_end_lines, run_lines, run_logs, run_reports, stretch_table)
 
-# At the first frame window.c writes "open: " and the opening message or "none: " and the reason.
-# NO_WINDOW_STATUS is demo.py's exit status for the latter.
+# On the first usable frame window.c reports "open: " and the opening message or "none: " and the reason.
+# demo.py returns NO_WINDOW_STATUS if the last state it reads is "none".
 WINDOW_STATE_SETTING = "HALO2_PORT_WINDOW_STATE_FILE"
 WINDOW_STATE_FILE = "window-state.txt"
 WINDOW_STATE_RE = re.compile(r"^(open|none): (.*)$")
@@ -85,8 +85,7 @@ def windows_run_asked(link):
 
 
 def windows_desktop_asked(words):
-    """Return whether these words of a link ask for the Windows program on a desktop of Wine's own (--windows-desktop,
-    alone or with =SIZE)."""
+    """Look for --windows-desktop with an optional size, separate or attached with =."""
     return any(word == WINDOWS_DESKTOP_OPTION or word.startswith(WINDOWS_DESKTOP_OPTION + "=") for word in words)
 
 
@@ -133,9 +132,9 @@ def running_game(link_pid, out):
 
 
 def ignores_interrupt(pid):
-    """whether the process ignores the interrupt signal (the ignored
-    signals' mask in /proc/PID/status): port/link.py
-    starts the game so and ends the run itself at an interrupt"""
+    """Check the ignored signals in /proc/PID/status. Return False if the mask is unreadable.
+    When the link's main thread starts the Linux game it has the game ignore
+    the interrupt signal and ends the run itself at an interrupt."""
     try:
         with open("/proc/%d/status" % pid) as f:
             for line in f:
@@ -156,7 +155,7 @@ class LinkRun:
         self.desktop = windows_desktop_asked(command)
         self.began = time.time()
         self.link = subprocess.Popen(command, cwd=tree, env=env, start_new_session=True)
-        self.handled = 0                # the interrupts so far
+        self.handled = 0                # stop requests handled, including a window failure
         self.ends_by_link = False       # the game ignores an interrupt, so the link gets them
         self.ends_by_group = False      # the link's process group gets them; a game on Wine's desktop may be outside it
 
@@ -293,9 +292,6 @@ def report_run(out, began, sound):
         print("\n".join("  " + line for line in window) or "  none: the window did not open")
         rows = frame_rows(text)
         if rows:
-            # what the window showed over the run, by its lines of counts:
-            # the rows, the stretches, and the whole table in a file
-            # beside the log
             print("the frames the window's lines of counts tell (seconds since the window opened; frames a second "
                   "since the line before):")
             print("\n".join("  " + line for line in frame_table(rows)))
@@ -310,7 +306,6 @@ def report_run(out, began, sound):
                 print("  the whole table could not be written to %s: %s" % (table_file, e.strerror))
         drawn = CARD_LINE_RE.search(text)
         if drawn:
-            # the graphics device's own word on what drew the frames
             print("what drew the game (the graphics device's line in the run's log):")
             print("  " + drawn.group(0))
             if drawn.group(1) == "off":
@@ -336,8 +331,7 @@ def report_run(out, began, sound):
             print("\n".join("  " + line for line in sound_lines) or "  none (the sound device was not made, or a host "
                                                               "output named on its own opened without a word)")
     for report in run_reports(out, began):
-        # the last thing said: why the window went away (the link's own
-        # note of the run's end, and what the run's log adds to it)
+        # The link's note of the run's end and what the matching log adds to it.
         log = report.with_name("run.log")
         ended = run_end_lines(run_end(report.read_text(errors="replace")),
                               log_text(log, began)[0] if log.is_file() else "")

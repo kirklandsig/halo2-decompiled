@@ -291,8 +291,8 @@ static int run_joypad_search(const char *, void *library)
 }
 
 /* "joypads-form": two pads of other makers with a PlayStation 4 pad's buttons
-   and axes, one of them with a trigger held as it comes, and a wheel with as
-   many buttons and axes, which is no gamepad */
+   and axes, one of them with a trigger held as it comes, and a wheel that is
+   no gamepad but has the same axes and button count as the second pad */
 static int run_with_forms(const char *, void *library)
 {
 	if (!joypads_there(library))

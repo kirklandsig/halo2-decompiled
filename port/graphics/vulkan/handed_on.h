@@ -16,9 +16,9 @@
 
    The new user writes the memory next, so an image written back later would lie
    over its data: a level's tags may lie where a render surface of the last level
-   was, and the game stops at the first damaged one. The protection asked for makes
-   no difference: each call follows a handing on, and a write back would fault on
-   pages made read-only, as the movie player's are. A texture that was made from
+   was, and the game stops at the first damaged one. Discard the images for
+   every protection requested. A write back could also fault on pages that
+   the host made read-only for the movie player. A texture that was made from
    the memory stays, as its kept copy can be compared with the memory on a later read. */
 
 /* Discards images that overlap the length bytes starting at physical while the backend is on.
@@ -57,8 +57,8 @@ unsigned port_vulkan_handed_on(DWORD physical, DWORD length)
 }
 
 /* Waits for queued software draws and clears on the affected pages, then discards Vulkan images
-   over the reassigned memory. The runtime calls it after each protection change (host_memory.h)
-   on the game thread that requested it, with no runtime lock held. */
+   over the reassigned memory. After a successful XPhysicalProtect request (host_memory.h)
+   the runtime calls it on the requesting game thread with no runtime lock held. */
 static void PORT_HOST_CALL port_vk_memory_handed_on(void *address, size_t length, unsigned long protection)
 {
 	DWORD const physical = port_video_physical(address);
@@ -66,7 +66,7 @@ static void PORT_HOST_CALL port_vk_memory_handed_on(void *address, size_t length
 	(void)protection;
 	/* The game can name either view of memory. The queue uses the cached view.
 	   Wait for whole pages, then discard the range supplied by the caller.
-	   The runtime rounds the game's request out to whole host pages. */
+	   The runtime rounds out to host pages, or to 4 KB pages on the Mac. */
 	port_raster_wait_memory(port_video_pointer(physical & ~(DWORD)page_mask),
 		((physical & page_mask) + length + page_mask) & ~page_mask);
 	if (length > 0xffffffffu)

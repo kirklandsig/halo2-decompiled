@@ -1,5 +1,5 @@
-/* The driver compiles each pipeline once, using the Vulkan cache
-   unless the player turned it off. */
+/* Workers skip the warm-up build. They use the Vulkan cache
+   if enabled and created successfully. */
 enum { port_vk_code_none = 0 };
 
 static int port_vk_cache_wanted(void)

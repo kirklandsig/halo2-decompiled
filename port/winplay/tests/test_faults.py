@@ -43,7 +43,7 @@ def files_trace():
     """Check files_opened.traced_files(), the reader of Wine's file log, on made-up lines.
     It lists each file by drive and path. Z: is the host's root, and another drive goes by the prefix's link.
     It pairs an open with its answer when another thread's lines stand between them. It counts failed opens and opens
-    for writing. The system's own files are only counted.
+    for writing. Opens outside the given drives are only counted.
     The log names the system's open call where these lines say OpenFile. The reader takes any name."""
     write = "GENERIC_READ GENERIC_WRITE  creation 4"
     with scratch_folder() as d:
@@ -84,8 +84,8 @@ def files_trace():
 
 @check
 def files_host_paths():
-    """Where a file of the program's lies on the host: by the prefix's link for its drive, none for what is no file; and in
-    whatever letters the host holds its name, for Windows names are not held to their case."""
+    """Where a file of the program's lies on the host: the prefix's drive link gives the path even for a missing file.
+    A pipe has no drive path. A separate lookup finds an existing name in the case the host uses."""
     with scratch_folder() as d:
         data, prefix = make_file_drives(d)
         assert files_opened.any_case(data, "MAPS/Capitals-1") == os.path.join(data, "maps", "CAPITALS-1")
@@ -193,9 +193,10 @@ def extended_program_count():
 
 @check
 def invalid_elf_header():
-    """Reject a short header, a bad signature and big-endian data in an open file."""
+    """Reject a short header, a bad signature, an unknown class and big-endian data in an open file."""
     header = elf_header(elf.CORE, 0)
-    for invalid in (header[:10], b"xxxx" + header[4:], header[:5] + b"\x02" + header[6:]):
+    for invalid in (header[:10], header[:4] + b"\0" + header[5:], header[:4] + b"\x02" + header[5:],
+                    b"xxxx" + header[4:], header[:5] + b"\x02" + header[6:]):
         try:
             elf.ElfFile(io.BytesIO(invalid))
         except ValueError as error:
@@ -375,8 +376,8 @@ IN_LIBRARY = [(0xf000061a, 0x7f0ff000, dict(gs=0, eax=0x10, ebx=0xf0001000, esi=
 @check
 def fault_in_host_library():
     """Check how the report identifies the thread whose fault ends the process and locates three addresses.
-    The instruction is in a host library. The thread runs out of stack space. Its stack pointer
-    and the address at fault both lie just below the stack, outside any mapped range.
+    The instruction is in a host library. The thread's stack pointer and the address at fault both lie
+    just below the stack, outside any mapped range.
     The record gives counts and locations and keeps none of the process's memory.
     The host's own pages count separately."""
     with FaultStage() as s:
@@ -451,7 +452,7 @@ def fault_thread():
         assert "the host's name of that thread" not in text and "second fault" not in text and \
             "thread name" not in got, text
         assert s.words(IN_LIBRARY, FROM_KERNEL, 0, files=files, seen={}) == (got, text)
-        blocks = 0xffffffff3ffbfaff     # every signal but 9, 11, 19, 31 and 32, as the driver's threads do
+        blocks = 0xffffffff3ffbfaff     # every signal but 9, 11, 19, 31 and 32
         faulting_id = THREAD_ID_BASE + len(IN_LIBRARY)
         seen = {faulting_id: ("pool-0", blocks),
                 THREAD_ID_BASE + 1: ("image.exe", 0),

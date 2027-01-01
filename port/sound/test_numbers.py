@@ -10,8 +10,8 @@ from typing import NamedTuple
 from test_runs import FRAMES_PER_MS, FRAMES_PER_SECOND
 from test_speakers import first_nonzero
 
-# loud_test.c: 24 looped voices of one 1 kHz sine, of which 12 are just under full scale together. Every sample must be the
-# voices' sum, cut flat where 16 bits do not hold it, each speaker by itself: the right one is 6 dB under the left.
+# loud_test.c: 24 looped voices of one 1 kHz sine, of which 12 are just under full scale together. Check both front
+# speakers against the voices' sum, with the right 6 dB under the left before clipping to 16 bits.
 LOUD_LEVEL, LOUD_FIRST, LOUD_VOICES = 2700, 12, 24
 LOUD_PARTS = (24000, 24000, 48000)      # frames with the first voices, with all, and with the first again
 
@@ -41,15 +41,15 @@ def full_scale_part(bench, check):
 # Their echoes differ, so mixing them to stereo adds about 1.8 dB over the front pair alone.
 # A click must produce many small returns. A strong delayed copy would sound like a second click.
 ECHO_DECAYS_MS = (300, 1000, 1500, 3000, 6000)
-ECHO_LEVEL_DB = 0.4             # the most the echo may be off its level (left and right are up to 0.35 dB apart from it)
+ECHO_LEVEL_DB = 0.4             # the most each speaker pair's mean power may be off its level
 ECHO_FOLDED_DB = (1.4, 2.2)
 ECHO_RUMBLE_DB = 4.0            # maximum gain below 35 Hz with the decay time set to 3 s
 ECHO_COPY_PART = 0.05           # maximum fraction of one speaker's echo energy in a single frame
 ECHO_STANDS_OUT_DB = 6.0        # maximum rise of the loudest millisecond over its neighbors' mean energy
 ECHO_LIKENESS = .2              # maximum absolute correlation between two speakers' late echoes
-NEIGHBOR_MS = 10                # compare the peak with this much sound on each side
+NEIGHBOR_MS = 10                # compare the peak with up to this much sound on each side
 ECHO_FIRST_MS = 20              # interval measured from the start of the late field
-ECHO_RETURNS = 150              # minimum frames per speaker within 20 dB of that interval's peak
+ECHO_RETURNS = 150              # minimum frames per speaker above a tenth of that interval's peak
 FRONT, CENTER, REAR = (0, 1), (2,), (4, 5)
 
 
@@ -110,6 +110,8 @@ def echo_changes(bench, check):
 
     plain = play("plain")
     without = play("no-diffusion")
+    if len(plain) != 2 * repeat or len(without) != 2 * repeat:
+        raise RuntimeError("incomplete reference recording for the two tones")
     peak = max(map(abs, plain.channel(CENTER[0])))
     for kind, change_name in (("room", "a smaller room"), ("diffusion", "diffusion off and on"),
                               ("off", "echo off and on")):
@@ -244,7 +246,7 @@ def decay_time(heard, hz, neighbors=0):
     steps = [sum(parts[i:i + measurements_per_interval]) for i in intervals]
     levels = []
     for step in steps:
-        if step < steps[0] / 316:  # 25 dB below the first measurement
+        if not step or step < steps[0] / 316:  # 25 dB below the first measurement
             break
         levels.append(10 * math.log10(step))
     if len(levels) <= 2:
@@ -272,7 +274,7 @@ def radio_gain(hz, middle, db, quality):
 
 
 TONE_AMPLITUDE = 8000           # of the tones that numbers_test.c makes (loud)
-SMALL = 1 / 256                 # distortion.c's, which bounds the gain: near 0 a sample comes out 16 times as loud
+SMALL = 1 / 256                 # the bend's gain is 16 near zero, before the second equalizer and level (distortion.c)
 
 
 def radio_tone(settings, size, hz, harmonic):
@@ -300,7 +302,12 @@ class Numbers:
         self.bench, self.check = bench, check
 
     def heard(self, what, rate, hz, *numbers, ms=NUMBER_MS):
-        return self.bench.record("numbers_test", [what, rate, float(hz), ms, *numbers]).channel(0)
+        heard = self.bench.record("numbers_test", [what, rate, float(hz), ms, *numbers]).channel(0)
+        # numbers_test.c advances in whole 10 ms steps.
+        frames = (ms + 9) // 10 * 10 * FRAMES_PER_MS
+        if len(heard) != frames:
+            raise RuntimeError(f"{what}: {len(heard)} frames, expected {frames}")
+        return heard
 
     def tone(self, what, hz, *numbers, ms=NUMBER_MS, **stretch):
         return tone_level(self.heard(what, 48000, hz, *numbers, ms=ms), hz, **stretch)
@@ -331,7 +338,7 @@ def numbers_part(bench, check):
     rows, late = [], []
     for release in (9, 18, 23):
         heard = numbers.heard("envelope", 48000, 1000, 0, release, 100, ms=600)
-        # Hold the first frame, join each pair of targets, then cut to
+        # Hold the first chip frame, join each pair of targets, then cut to
         # silence at the deadline, including the last fraction of a step.
         targets = [math.exp(-t / (2 * release)) if t < 11 * release else (15 * release - t) / (1024 * release)
                    for t in range(15 * release)]
@@ -411,8 +418,8 @@ class SourceLevels(NamedTuple):
 
 def source_highs(numbers):
     """Check how obstruction and occlusion dull a 3D source behind a wall.
-    Both reduce the 5 kHz tone by the specified level. At 100 Hz, obstruction leaves the level
-    unchanged and occlusion applies a quarter of the reduction. Skip the deeper cuts at 100 Hz.
+    Both reduce the 5 kHz tone by the specified level. At 100 Hz compare with the zero-frequency gain.
+    Expect no loss for obstruction and a quarter of the cut for occlusion. Skip the deeper cuts at 100 Hz.
     """
     plain = SourceLevels()
     whole = numbers.tone("source", 12000, *plain)
@@ -499,7 +506,7 @@ def room(numbers):
             rows.append((f"{decay} ms, highs {ratio / 1000:g} of it, at {hz} Hz", decay / 1000 * part, decay_time(heard, hz)))
     numbers.compare("a room's decay time", "s", WITHIN_DECAY, rows)
     heard = numbers.heard("room", 48000, 0, 0, 0, 1500, 800, -10000, 0, 1000, 0, 100, 100, 5000, ms=1200)
-    # Five bins 300 Hz apart, centered on 9 kHz. The console takes 0.95 s.
+    # Five bins 300 Hz apart, centered on 9 kHz. Expect a decay time of 0.95 s.
     numbers.compare("late echo, 1.5 s room with 1.2 s at 5 kHz", "s", .03,
                     [("9 kHz", .95, decay_time(heard, 9000, neighbors=2))])
 

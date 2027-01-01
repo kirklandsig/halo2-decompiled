@@ -3,7 +3,7 @@
 // Lengths are in pixels or in layout units. A layout unit is about a millimeter on a phone, and less where the usual layout
 // would not fit otherwise (wantedUnit() and Area.unit).
 // Start at arrange() for positions, moveTo(), resize() and resizeAll() for changes, and toggle() for visibility.
-// text() and read() send the layout between pages. The copy for Play also carries the double tap choices.
+// text() and read() send the layout between pages. The copy for Play also carries Fire both and the double tap choices.
 package io.github.kirklandsig.halo2port;
 
 import java.util.Arrays;
@@ -56,6 +56,7 @@ final class TouchLayout {
         final Bounds screen, drags;
         // In play the view also tells Touch when control returns to a menu and can redraw between taps.
         BooleanSupplier mayLook = () -> true;
+        BooleanSupplier twoWeapons = () -> false;
         Runnable redraw = () -> {};
         final float screenMiddle;   // Double taps split the view here. The sticks keep their old split at middle().
         final float top;            // The usual layout starts below the game's counters (countersEnd).
@@ -92,7 +93,7 @@ final class TouchLayout {
         {-23, -47.5f, 4.5f}, {17, 4.5f, 4.5f}, {-21, -32, 6}, {-7, -32, 7},                 // Next, Light, Grenade, Fire
         {23, -18, 9}, {-39, -18, 9}                                                         // the stick, Look
     };
-    // The words for the controls in a saved layout and in the report. Look cannot be changed and has none.
+    // The words for the controls in a saved layout and in the report. Look has no individual setting or name.
     private static final List<String> NAMES = Arrays.asList("UP", "DOWN", "LEFT", "RIGHT", "START", "BACK", "CROUCH", "ZOOM",
             "A", "B", "X", "Y", "NEXT", "LIGHT", "GRENADE", "FIRE", "STICK");
     // The least radius for a finger, in layout units, so about 7 mm across. A button that is smaller in the usual layout,
@@ -104,8 +105,8 @@ final class TouchLayout {
 
     private int all = USUAL_SIZE;
     private final int[] sizes = new int[NAMES.size()];
-    // The places of the controls that the player has moved, in tenths of a layout unit and counted from the edges as in
-    // USUAL. Both are 0 for a control that has not been moved.
+    // The places of moved controls in tenths of a layout unit. moveTo counts from the nearer side and uses the
+    // usual choice of upper or lower edge. Both offsets are 0 for a control that has not been moved.
     private final int[] across = new int[NAMES.size()], down = new int[NAMES.size()];
     // The width and the height of the area in which they were moved, also in tenths of a layout unit, or 0.
     private int madeWidth, madeHeight;
@@ -115,7 +116,8 @@ final class TouchLayout {
     private final boolean[] hidden = new boolean[MOVE];
     private final boolean[] hold = new boolean[MOVE];
 
-    // Main sends the double tap choices to Play with the layout. Arranging buttons leaves them alone.
+    // Main sends Fire both and the double tap choices to Play with the layout. Arranging buttons leaves them alone.
+    boolean fireBoth;
     Action doubleTapLeft = Action.NOTHING, doubleTapRight = Action.NOTHING;
 
     TouchLayout() { reset(); }
@@ -151,7 +153,7 @@ final class TouchLayout {
         Arrays.fill(hold, CROUCH + 1, MOVE, false);
     }
 
-    // Return how far down the picture's counters reach, on a surface of this size, whichever picture the player chose.
+    // Return how much room to leave at the top for the counters, whichever picture the player chose.
     // The game draws them in its two upper corners and ends them above the 80th of its 480 lines.
     // An unstretched picture sits between bars above and below if the surface is narrower than its shape.
     // The wide picture puts the counters lowest in that case.
@@ -356,8 +358,8 @@ final class TouchLayout {
         return nearest;
     }
 
-    // Return for each button and the stick whether it lies over another one. Two that touch, or reach over each other by no
-    // more than a layout unit, do not count.
+    // Return for each button and the stick whether it lies over another one. Ignore hidden buttons and overlaps
+    // of no more than a layout unit.
     static boolean[] covered(Spot[] spots, Area area) {
         boolean[] covered = new boolean[MOVE + 1];
         for (int i = 0; i <= MOVE; i++)
@@ -419,7 +421,7 @@ final class TouchLayout {
             Arrays.fill(hold, CROUCH + 1, MOVE, false);
     }
 
-    // The copy sent to Arrange or Play carries all the choices together.
+    // Both pages get the layout and holds. The copy for Play also includes Fire both and any double tap actions.
     String text() {
         StringBuilder text = new StringBuilder(arrangement());
         String holds = holds();
@@ -427,6 +429,7 @@ final class TouchLayout {
             text.append(" HOLD=").append(holds);
         if (tapToHold(CROUCH))
             text.append(" TAP_CROUCH=1");
+        if (fireBoth) text.append(" FIRE_BOTH=1");
         if (doubleTapLeft != Action.NOTHING || doubleTapRight != Action.NOTHING)
             text.append(" TAPS=").append(doubleTapLeft).append(',').append(doubleTapRight);
         return text.toString().trim();
@@ -449,33 +452,33 @@ final class TouchLayout {
     // Take one word of a saved layout. read() rejects unknown names and checks the values and their order.
     private void take(String word) {
         String[] sides = word.split("=");
-        if (sides[0].equals("HOLD")) {
-            readHolds(sides[1]);
-            return;
-        }
         String[] parts = sides[1].split(",");
-        if (sides[0].equals("OFF")) {
+        if (sides[0].equals("HOLD"))
+            readHolds(sides[1]);
+        else if (word.equals("FIRE_BOTH=1"))
+            fireBoth = true;
+        else if (word.equals("TAP_CROUCH=1"))
+            setTapToHold(CROUCH, true);
+        else if (sides[0].equals("OFF")) {
             for (String name : parts)
                 toggle(NAMES.indexOf(name));
-            return;
-        }
-        if (word.equals("TAP_CROUCH=1")) {
-            setTapToHold(CROUCH, true);
-            return;
-        }
-        if (sides[0].equals("TAPS")) {
+        } else if (sides[0].equals("TAPS")) {
             doubleTapLeft = Action.valueOf(parts[0]);
             doubleTapRight = Action.valueOf(parts[1]);
-            return;
-        }
+        } else
+            takeNumbers(sides[0], parts);
+    }
+
+    // Read a size, the frame in which the buttons were moved or a button's size and position.
+    private void takeNumbers(String name, String[] parts) {
         int[] numbers = new int[parts.length];
         for (int i = 0; i < parts.length; i++)
             numbers[i] = Integer.parseInt(parts[i]);
-        int control = NAMES.indexOf(sides[0]);
-        if (sides[0].equals("ALL")) {
+        int control = NAMES.indexOf(name);
+        if (name.equals("ALL")) {
             all = numbers[0];
         } else if (control < 0) {
-            frame = Frame.valueOf(sides[0]);
+            frame = Frame.valueOf(name);
             madeWidth = numbers[0];
             madeHeight = numbers[1];
         } else {
@@ -502,7 +505,7 @@ final class TouchLayout {
         return valid;
     }
 
-    // The player's changes in words, for the report that a player shares. Empty for the usual layout.
+    // The layout and holds for the report. TouchChoice reports Fire both, Crouch and double taps separately.
     String words() {
         StringBuilder words = new StringBuilder();
         if (all != USUAL_SIZE)

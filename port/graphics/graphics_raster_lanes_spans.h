@@ -168,8 +168,8 @@ static __attribute__((noinline)) unsigned long PORT_W(out_even)(struct port_rast
 /* Draw COUNT full groups starting at COLUMN in ROW and return the number
    of pixels that count for a visibility test: those written, and those
    that keep their color. The texture stages read by rows. The caller knows
-   that every pixel in these groups is covered. The draw has no depth
-   or stencil test. The loop can advance by a whole group without
+   that every pixel in these groups is covered. The loop needs no depth
+   or stencil test. It can advance by a whole group without
    checking edges or testing individual pixels.
 
    When every stage reads all four parts and none is gray, unscaled reads

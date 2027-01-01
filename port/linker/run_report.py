@@ -35,8 +35,9 @@ def time_end_note(ended, errs, where=None):
     exit_line = TIME_LINE_RE.search(errs)
     status = ended.get("status")
     if ended.get("killed") and ended.get("again"):
-        return "a second Ctrl+C killed it %.1f s after the signal (%s)" % (
-            ended["seconds"], "its exit had begun" if exit_line else "no exit had begun")
+        return "%s killed it %.1f s after the signal (%s)" % (
+            "a second Ctrl+C" if "interrupted" in ended else "Ctrl+C", ended["seconds"],
+            "its exit had begun" if exit_line else "no exit had begun")
     if ended.get("killed"):
         return "it was still going %d s after the signal and was killed (%s)" % (
             TIME_GRACE, "its exit had begun: an exit-time function did not finish" if exit_line else "no exit had begun")
@@ -48,7 +49,7 @@ def time_end_note(ended, errs, where=None):
                      if after else "nothing on the standard error after the exit began")
     fault = FAULT_RE.search(errs, exit_line.end()) if exit_line else None
     if fault:
-        # the exit-time functions run on time_limit.c's thread, which lets the signals of its own faults in
+        # If time_limit.c's thread enters exit first, cleanup runs there with its fault signals unblocked.
         name = where or (lambda a: "0x%08x" % a)
         overflows = runtime_overflows(errs[exit_line.end():fault.start()])
         return "its exit began, then a fault ended it: the run image reported signal %d in %s (address 0x%s)%s, " \
@@ -130,8 +131,8 @@ class Report:
         return self.where(int(address, 16) - 1) if address else ""
 
     def say_missing(self):
-        """Add missing-function reports in call order and return the last match, or None.
-        With --run-through, a returning stand-in reports only its first call.
+        """Add missing-function reports in stderr order and return the last match, or None.
+        With --run-through, concurrent first calls to a returning stand-in can produce more than one report.
         run-order.tsv includes only missing-function rows, numbered from one."""
         calls = list(MISSING_RE.finditer(self.run.err))
         for call in calls:
@@ -211,7 +212,7 @@ class Report:
                 len(callers), " <- ".join(short_place(caller) for caller in callers[:16])))
 
     def say_threads(self):
-        """Each thread as the time limit found it: what it waited in, and the program's code on its stack."""
+        """Each thread at the time limit or Ctrl+C, its state and possible callers on its stack."""
         census = self.run.census
         for thread, is_main, call, _, place, data in self.run.threads:
             words = [w for w, in struct.iter_unpack("<I", data[:len(data) // 4 * 4])]

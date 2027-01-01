@@ -33,7 +33,7 @@ extern "C" {
    when the exact name is missing. See "Console paths" in docs/files.md.
    The runtime tries to create the drive's folder and any missing parents.
    It skips this during the data check, for the player's copy named by
-   HALO2_PORT_DRIVE_D, and for a folder it has already found at that path.
+   HALO2_PORT_DRIVE_D, and for the last folder found for that drive.
    The last rule keeps it from recreating the folder after the disk is
    removed. A successful path lookup does not guarantee that the folder
    exists. A missing file stays missing.
@@ -49,9 +49,10 @@ int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, siz
 
 /* Returns the milliseconds since the last file or folder operation
    counted as a save. The result is 0 during one and -1 before the first.
-   Write-only file opens outside z: and n: count through close. Attempts
-   to create a save folder count even on failure. Deletion counts once
-   the runtime has a name and finds the save root.
+   Write-only opens outside z:, n: and the disc image count through close.
+   A failed open counts too if the runtime allocated a handle.
+   Attempts to create a save folder count even on failure. Deletion counts
+   once the runtime has a name and finds the save root.
    The count stops at 0x7fffffff milliseconds (files.c).
    A save is several files, one soon after the other, so the phone app
    waits for a quarter second of quiet before it pauses the game.

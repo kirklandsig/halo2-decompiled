@@ -25,11 +25,11 @@
 extern "C" {
 #endif
 
-/* Install the x86 fix-up ahead of other fault handlers. Each call checks
+/* Install the x86 fix-up ahead of other fault handlers. On x86 each call checks
    HALO2_PORT_SSE_FIXUP. A value of "0" removes the fix-up.
 
-   On Linux the same handler writes the runtime's crash report. So this call
-   installs or removes it for SIGSEGV, SIGBUS, SIGILL, SIGFPE and SIGABRT.
+   On x86 Linux the same handler writes the runtime's crash report. This
+   call installs or removes it for SIGSEGV, SIGBUS, SIGILL, SIGFPE and SIGABRT.
    Save the previous signal actions for faults the fix-up leaves
    unhandled. Repeated calls preserve those actions. On Windows, install
    the fix-up as the first vectored exception handler.
@@ -86,8 +86,8 @@ int PORT_HOST_CALL port_host_fault_stack(void);
    On Windows, windows/start_exit.h starts a thread that calls exit with
    status 0xc000013a. The caller continues while exit handlers run.
    If the thread cannot start, the caller runs exit itself. Further
-   calls do nothing during shutdown. Another Ctrl+C ends the process
-   immediately.
+   calls do nothing once a console event or interrupt has started shutdown.
+   Another Ctrl+C ends the process immediately.
 
    Any thread may call this. Do not call from a signal or exit handler. */
 void PORT_HOST_CALL port_host_interrupt(void);

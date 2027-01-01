@@ -136,7 +136,6 @@ static int port_vk_make_pipeline(VkShaderModule vertex, VkShaderModule fragment,
 	int made;
 	memset(&blend_state, 0, sizeof(blend_state));
 	blend_state.colorWriteMask = write;
-	/* the pipelines' time (graphics_time.c) */
 	port_time_enter(PORT_TIME_PIPELINE);
 	made = port_vk_make_pipeline_with(vertex, fragment, layout, vectors, &blend_state, NULL,
 		port_vk_passes[PORT_VK_KEPT][PORT_VK_ABSENT], 0, out);
@@ -147,8 +146,8 @@ static int port_vk_make_pipeline(VkShaderModule vertex, VkShaderModule fragment,
 /* Returns the pipeline for a clear that writes the color parts the mask names
    (the device's bits: red 1, green 2, blue 4, alpha 8), or VK_NULL_HANDLE if it
    could not be made. It is made once and kept. If there was no memory for it,
-   the processor does this one clear, and the next one asks again. Any other
-   failure turns the backend off. */
+   the processor does this one clear. The next request for the same mask
+   tries again. Any other failure turns the backend off. */
 static VkPipeline port_vk_pipeline(VkFlags write)
 {
 	write &= 15;

@@ -9,10 +9,10 @@
 
    Each scene is a row of draws on one memory. A draw is 1 to 12 four-sided
    panels of two triangles each, upright or leaning, some of them slivers. Most
-   are of one color with a texture of one color, some with a
-   texel, a corner's color or a corner's fog that differs, or with corners at
-   two depths; under every blend factor and operation, a mask, an alpha test, a
-   depth test, a stipple pattern, fog, and each rounding. A scene is drawn with
+   textures are of one color. A panel can have one different texel, colors
+   or fog that vary by corner, or corners at two depths. The test varies
+   the blend factors and operation, mask, alpha and depth tests, stipple
+   pattern, fog and rounding. A scene is drawn with
    every pixel's color worked out and with one color a triangle: color and
    depth must be the same to the last bit.
 
@@ -60,7 +60,7 @@ static struct port_pixel_counts test_counts;
 
 static float test_level(void)
 {
-	/* a color's part or a fog factor as the game gives one: a byte over 255, often 0 or 1 */
+	/* a test color component or fog factor, a byte over 255, often 0 or 1 */
 	unsigned kind = test_next(4);
 	return kind == 0 ? 0.0f : kind == 1 ? 1.0f : (float)test_next(256) / 255.0f;
 }

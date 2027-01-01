@@ -98,8 +98,8 @@ def level_stair():
     climbing each flight. Check that the wait ends and the report records the search for three starting
     positions and three wide grid sizes. Without the fine search the first starting position fails.
 
-    In stair_level() the stairs open toward the platform. The next level's stairs do not.
-    See strip_level() in test_ways.py for that layout.
+    In stair_level() the lower flights run along the platform's side. In strip_level() in test_ways.py
+    a rail and a wall block the direct approach from the platform.
 
     Also check that the fine grid stays near the box and gives up on a cell only after every approach from
     a visited neighbor fails. Check how earlier failures affect the cost of a straight step."""
@@ -234,7 +234,7 @@ def level_search():
 @check
 def level_search_none():
     """With --level-cell 0 there is no search, and the steps aside never get round the wall. A box walled in all round is left
-    alone after the search's time, and the next script's wait is answered."""
+    alone after the search's time, and the player enters the next script's box while its wait stays open."""
     w, a = level_world_run(limit=900.0, boxes=SEARCH_BOXES, waits=(12,), kind=WallWorld, walls=SEARCH_WALLS, cell=0)
     s = a.level.summary()
     assert not w.passed and not s["searches"] and s["steps aside"] > 0 and \
@@ -276,7 +276,7 @@ def level_search_judged():
 
 @check
 def level_cell_option():
-    """--level-cell is 0, no search, or a cell's width of a size that a player fits."""
+    """--level-cell is 0 for no search or a cell width from 0.25 to 8."""
     level_options = ("--dry-run", "--no-data", "--pad", "follow", "--answer-view", "--answer-device", "--answer-volume",
                      "--scripts", "--answer-level", "--level-cell")
     with Stage() as stage:
@@ -328,7 +328,7 @@ def planner_reply(number, fields):
 
 
 class WaysStub:
-    """A planner that answers the first request with the first of WAYS, and so on, the last one again and again."""
+    """Answer requests for ways with WAYS in order, repeating the last. Leave sight requests unanswered."""
     problem = None
 
     def __init__(self, ways):
@@ -451,8 +451,8 @@ def level_plan_round_things():
 
 @check
 def level_plan_walked_at_once():
-    """A plan that comes with pushes before it that gained nothing (those of a weapon's fetch) is walked at once, with no
-    search and no straight push in between."""
+    """A plan is walked at once even with high counts of blocked pushes and pushes that gained nothing.
+    There is no search or straight push in between."""
     levels = []
 
     class LateStub(WaysStub):

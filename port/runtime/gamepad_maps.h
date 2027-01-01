@@ -106,7 +106,8 @@ static inline int port_map_condition(const char *value, size_t length)
    leave the remaining bytes alone. For UTF-16 with a mark in either byte
    order, keep ASCII characters and replace each other 16-bit value with
    '?'. Only a mapping's name can need those characters. The Linux backend
-   prints the name in the log. Leave unmarked text unchanged. */
+   can log the name when the pad gets a port at attachment.
+   Leave unmarked text unchanged. */
 static inline size_t port_map_plain(char *text, size_t length)
 {
 	const unsigned char *from = (const unsigned char *)text;

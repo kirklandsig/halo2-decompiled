@@ -21,8 +21,8 @@
              check that the backend recreates at most four per frame on average.
      off     the backend turned off for good: its threads stop, and what it
              had of the device goes
-     exit    the same and the program ends at once: no thread is inside the
-             driver then
+     exit    end the program shortly after the failure. The watch checks
+             that no thread is still making a pipeline at exit.
      second  the first card cannot be opened: the next one is
      submit  the backend recovers after a submission fails for lack of memory.
              That frame may be incomplete. Every later picture must be right.
@@ -35,8 +35,8 @@
              after the second. It gives up on a software driver after one hang.
      stuck   the driver also holds a port thread. The backend gives up
              without reopening the device.
-     slow    a driver that draws on the processor was given up, but was only
-             slow: the program's end comes after it is done
+     slow    the watch simulates a temporary hang on the processor.
+             Shutdown must wait out the simulated hang.
      leave   another thread shuts down Vulkan while such a driver takes
              four seconds to make a draw's pipeline. Shutdown waits for it.
      asks    the window's question whether a piece of memory still fits:
@@ -66,7 +66,7 @@
      pieces  a frame whose corners are a little more than a part holds: the
              two pieces are of nearly one size, not a full one and a small rest,
              also where every second frame is left out
-     told    a shader the driver takes long for, in the middle of quick
+     told    a slow pipeline build in the middle of quick
              frames: the log says that this frame was slow, and why
      nothing a stage without a texture needs a substitute image. Check the
              draw that frees a texture to make room for that image.
@@ -121,7 +121,7 @@ static void load_level(int level)
 
 /* Draw and present COUNT frames. Draw each material from FROM up to but
    excluding TO in its own cell. With SMALL set, use the small substitute
-   for the bitmap whose smaller levels are still loading. */
+   in place of the full six-level bitmap. */
 static void some_frames(int level, int from, int to, int small, int count)
 {
 	for (int n = 0; n < count; n++)
@@ -133,7 +133,7 @@ static void some_frames(int level, int from, int to, int small, int count)
 	}
 }
 
-/* Draws frames until each draw has its own pipeline.
+/* Draws frames while any pipeline table entry still uses a substitute.
    An open pipeline can serve in its place while the device builds it.
    After 4,000 frames, report how many shapes still use a substitute. */
 static void settle(int level, int from, int to, int small)
@@ -305,7 +305,7 @@ static void new_target(DWORD side)
 }
 
 /* Check that pipeline workers stop and release memory when the backend shuts down.
-   With EXIT_AT_ONCE the watch checks for threads still in the driver at exit. */
+   With EXIT_AT_ONCE the watch checks for threads still building pipelines at exit. */
 static void off_part(int exit_at_once)
 {
 	enum { MAX_SHAPE_THREADS = 8 };   /* PORT_VK_SHAPES_THREADS in vulkan/shapes_ahead.h */
@@ -360,8 +360,8 @@ static void once_part(char const *part, char const *call, int target)
 			wrong += hash != want;
 		if (n > FAILURE_FRAME)
 			by_backend += port_vulkan_on() != 0;
-		/* The backend opens the device again two seconds after a shortage of memory (vulkan/lost_card.h).
-		   Move the clock past that. */
+		/* After a shortage of memory the backend can retry at a present at least two seconds later
+		   (vulkan/lost_card.h). Move the clock past that. */
 		if (n == FAILURE_FRAME || n == FAILURE_FRAME + 2)
 			test_later(5);
 	}
@@ -458,7 +458,7 @@ static void hang_part(int times, int again)
 		losses[DEVICES_LOST] == (unsigned long)times && losses[DEVICES_REOPENED] == (unsigned long)(again ? times : times - 1));
 }
 
-/* Check that shutdown waits for a slow software driver even after the backend gives up on it. */
+/* Check that the simulated hang ends during shutdown, after the backend gives up on the driver. */
 static void slow_part(void)
 {
 	int n;
@@ -534,8 +534,8 @@ static DWORD plain_frame(int from, int to)
 }
 
 /* Checks how the device answers the window's requests for memory.
-   A card always answers yes because its memory uses none of the program's
-   addresses. On the processor, check that unused textures make room,
+   The device skips the memory check on a card and answers yes.
+   On the processor, check that unused textures make room,
    recently read textures stay, and a reservation can be released.
    ROOM is the device's capacity in megabytes. */
 static void asks_part(int room, int processor)
@@ -634,7 +634,7 @@ static void between_part(int most_pipelines)
 	for (int n = 0; n < 4; n++)
 	{
 		load_level(n & 1);
-		/* (the level's own list is whole and waited for by the first frame) */
+		/* The first frame can wait up to the level's time limit for the priority pipelines. */
 		some_frames(n & 1, 0, 1, 0, 40);
 		settle(n & 1, 0, 1, 0);
 		made[n] = test_ask("asked");
@@ -696,7 +696,7 @@ static void parts_part(int parts)
 }
 
 /* Draws and presents a frame of small rectangles and returns its RGB hash.
-   Each draw has its own constants so the backend cannot join consecutive draws. */
+   Alternate the alpha reference so the backend cannot join consecutive rectangle draws. */
 static DWORD many_frame(int draws)
 {
 	clear_all(0xff203040);
@@ -1163,7 +1163,7 @@ static void beside_part(void)
    (watch_tests.py) */
 static int window_there, end_called, end_while_showing;
 static long memory_held;
-/* An end that waits for a lock of its own thread takes longer than so many seconds: port_vulkan_stop gives a lock two at least. */
+/* Stay below the shutdown deadline shared by both locks, at least two seconds from the start of the wait. */
 static double const END_WITHOUT_A_WAIT = 1.5;
 extern "C" int __cdecl __real_port_window_wanted(void);
 extern "C" int __cdecl __wrap_port_window_wanted(void)
@@ -1171,10 +1171,10 @@ extern "C" int __cdecl __wrap_port_window_wanted(void)
 	return window_there || __real_port_window_wanted();
 }
 
-/* Simulates a window that takes half a second to read the first frame.
-   Start shutdown on another thread and count the allocations still held
-   before the window returns. With end_while_showing set, shut down Vulkan
-   on this thread, as when the window's library loses its display. */
+/* With end_while_showing set, shut down Vulkan on this thread, as when
+   the window's library loses its display. Otherwise start shutdown on
+   another thread, wait half a second and count the allocations still held
+   before the window returns. */
 extern "C" int __cdecl __wrap_port_window_present(void const *, DWORD, DWORD, DWORD, DWORD)
 {
 	if (end_called)

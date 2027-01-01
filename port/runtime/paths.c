@@ -3,8 +3,8 @@
    The game names files by console paths: a drive letter, a colon and
    backslashes ("d:\maps\%s.map" in cache_copy_requests.cpp, "z:\preferences.dat"
    in saved_preferences.cpp, "t:\" for downloaded content in online_content.cpp,
-   "n:\sgf" in saved_game_storage.cpp). The port puts each drive in its own
-   folder under one host folder, chosen at run time:
+   "n:\sgf" in saved_game_storage.cpp). By default each drive has its
+   own folder under one host folder, chosen at run time:
 
    - the root: $HALO2_PORT_ROOT, else $XDG_DATA_HOME/halo2-port (a whole
      path: the desktops' convention has a relative one ignored), else
@@ -22,8 +22,8 @@
      disc_files.c locates the file in the image;
    - a path without a drive is on d:, the title's own drive; an empty
      path names nothing, and fails as a path not found;
-   - backslashes become slashes; "." is dropped and ".." goes up, never
-     above the drive's folder;
+   - backslashes become slashes. "." is dropped and ".." goes up, never
+     above the drive's folder or the starting path of a recognized pack.
    - each component is matched without regard to case when the exact name
      is missing (the console's file system ignores case and the game's
      paths mix it), so "d:\Maps\X.map" finds <root>/d/maps/x.map. Windows
@@ -88,11 +88,9 @@ int port_host_program_folder(char *folder, size_t size)
 	return 0;
 }
 
-/* the player's home: $HOME, else what the system's list of users says (a
-   program started by the system itself has no HOME), else the folder the
-   program is in (linux/play.sh has the same rule). This keeps the saves
-   in the same place regardless of where the program starts. If that folder
-   cannot be found, use the current folder. Ask for the fallback once. */
+/* the player's home: $HOME, else an absolute path from the system's list
+   of users, else the folder the program is in. If that folder cannot be
+   found, use the current folder. Ask for the fallback once. */
 static char port_home[512];
 static pthread_once_t port_home_once = PTHREAD_ONCE_INIT;
 
@@ -139,8 +137,7 @@ static int port_root_slash(const char *folder, const char *slash) { return slash
 #else
 /* the folder for the user's own files of a program, where the environment
    does not name it (a service, a task, a start with an environment of its
-   own): Windows's own answer, else the folder the program is in. This keeps
-   the saves in the same place regardless of where the program starts.
+   own): Windows's own answer, else the folder the program is in.
    If that folder cannot be found, use the current folder. Ask for the fallback once */
 static char port_local[1024];
 static pthread_once_t port_local_once = PTHREAD_ONCE_INIT;
@@ -217,7 +214,7 @@ int port_drive_folder(char letter, char *folder, size_t size)
 	return 0;
 }
 
-/* makes a folder and the folders above it */
+/* Try to make the folder and its parents. Ignore errors. */
 void port_make_folders(const char *folder)
 {
 	char path[1024];
@@ -244,8 +241,8 @@ void port_make_folders(const char *folder)
    right after a slash. Windows handles case itself. Elsewhere a match
    in the cached folder list supplies the spelling. The list also keeps
    names from unsuccessful lookups because the caller may create them.
-   Returns 0 even when no name matches. Returns -1 with errno set when
-   the host cannot tell. */
+   Returns 0 even when no name matches or the folder is missing.
+   Listing errors other than ENOENT and ENOTDIR give -1 with errno set. */
 #ifdef _WIN32
 static int port_match_case(char *path, char *name)
 {
@@ -255,15 +252,14 @@ static int port_match_case(char *path, char *name)
 }
 #else
 /* Keep two folder listings for up to a second each. Replace them in turn
-   when a folder needs a fresh listing. At each start the game deletes the
-   copies of maps that another version may have left. It looks for 28 missing
-   names in a row, alternating between z: and n:. Listing the folder for
-   each name takes four disk calls each time. That is slow when the disk
-   is on another PC.
+   when a folder needs a fresh listing. At startup cache_files_open_slots
+   tries to delete 28 files that another version may have left, alternating
+   between z: and n:. Listing the folder for each missing name is slow
+   when the disk is on another PC.
 
    A name that was missing joins the list, since the caller may make that file
    next. A file that another program puts there is found at once by its own
-   name, and in another case a second later. */
+   name. A different spelling may have to wait for a fresh listing. */
 #define PORT_LISTED_MS 1000
 struct port_listed_folder
 {
@@ -368,9 +364,9 @@ static int port_path_fails(DWORD error, int host_error)
 	return -1;
 }
 
-/* reads the next part of a console path, what stands before the next slash,
-   and moves *REST past it: its length, 0 at the end of the path, -1 when it
-   is too long for COMPONENT */
+/* Skip leading slashes and read one component. Leave *REST at the next
+   slash or the end. Return the length, 0 at the end of the path, or -1
+   when the component is too long. */
 static int port_next_component(const char **rest, char *component, size_t size)
 {
 	size_t n = 0;
@@ -387,7 +383,7 @@ static int port_next_component(const char **rest, char *component, size_t size)
 }
 
 /* the length of a host path without its last part; the first DRIVE_LENGTH
-   letters, the drive's own folder, stay */
+   bytes, the drive's own folder, stay */
 static size_t port_length_above(const char *host_path, size_t length, size_t drive_length)
 {
 	while (length > drive_length && host_path[length - 1] != '/')

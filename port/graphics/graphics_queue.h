@@ -88,7 +88,7 @@ struct port_raster_queued
 	   numbers of texture mode 6 where a stage is of that mode */
 	fenv_t environment;
 	unsigned int sse_control;
-	unsigned short x87_control;   /* ENVIRONMENT's control word */
+	unsigned short x87_control;   /* the x87 control word, synthesized on other hosts */
 	DWORD fog_word;
 	struct port_raster_holes holes;
 	DWORD push[PORT_TEXTURE_STAGES][4];
@@ -109,8 +109,8 @@ struct port_raster_queued
 
 /* Draw N occupies slot N modulo PORT_RASTER_QUEUE_DRAWS. The queue runs
    from drawn_count up to but excluding queued_count.
-   Only the device thread advances queued_count. Drawing threads advance
-   drawn_count in draw order under the queue lock. Use an acquire load
+   Only the device thread advances queued_count. Drawing threads and a
+   waiting helper advance drawn_count in order under the lock. Use an acquire load
    to read another thread's count without the lock. */
 extern struct port_raster_queued port_raster_queue[PORT_RASTER_QUEUE_DRAWS];
 extern unsigned long port_raster_queued_count, port_raster_drawn_count;
@@ -260,7 +260,8 @@ static inline int port_pipe_reached(unsigned long const *first)
 /* ---- graphics_meets.c ---- */
 
 /* Fill D's read and write ranges, then give it the preceding draw's
-   SAME_WRITES number if their writes match. BEFORE may be NULL. */
+   SAME_WRITES number if their writes match. Overlapping writes within D
+   leave the number at zero. BEFORE may be NULL. */
 void port_pipe_ranges_of(struct port_pipe_draw *d);
 void port_pipe_same_writes(struct port_pipe_draw *d, struct port_pipe_draw const *before);
 

@@ -1,6 +1,6 @@
 /* port/runtime/gamepad_evdev_rumble.c: the motors of a gamepad on Linux. The
-   kernel plays an effect that is given to the device once and is changed,
-   started and stopped from then on. */
+   backend reuses the effect number the kernel gives it. If an update
+   fails, it tries a new effect. */
 
 #define _GNU_SOURCE
 #include <fcntl.h>

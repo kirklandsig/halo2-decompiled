@@ -7,8 +7,8 @@ of which only the lengths and two numbers are known (port/docs/map_packs.md). wr
 The first map gets its record from patch.lvl. The port tries the other maps' own files for their records,
 so renumber gives a copy of a map a number of its own there.
 The maps are copies of the player's own multiplayer maps under made-up names, so a match on them can be played.
-The other files are made up as a whole. Nothing of the game's is printed or kept: whoever makes a pack makes it in a
-folder of its own and deletes that at the end (packs.py)."""
+The other files are made up as a whole. packs.py removes the temporary folder with the packs after each case.
+It keeps logs and, with --pictures, pictures of the game."""
 import binascii
 import os
 import struct
@@ -20,7 +20,7 @@ SUM_AT, KIND_AT, PATH_AT, ID_AT = 0x4, 0x8, 0xc, 0x10c
 NAMES_AT, NAME_BYTES, TEXTS_AT, TEXT_BYTES = 0x114, 0x40, 0x354, 0x100
 ORDER_AT, FLAGS_AT, TEAMS_AT, PICTURE_AT = 0xc54, 0xc58, 0xc5c, 0xc6c
 MAX_TEAMS, TEAM_LIMIT_COUNT = 8, 16         # one limit per game type
-NOBODYS_ID = 79999                          # the map that a pack with several maps names in its patch.lvl
+NOBODYS_ID = 79999                          # the absent map named in patch.lvl by write_several
 HIDDEN = 1                                  # the flag of a map that the menu hides until the campaign's last level is finished
 PICTURE_ROW, PICTURE_ROWS = 0x370, 207      # 220 points of 4 bytes, and the rows
 

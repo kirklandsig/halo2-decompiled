@@ -92,7 +92,7 @@ int port_net_host_send_frame(int socket, const struct port_net_frame *frame, con
 	return length;
 }
 
-/* After the error checks, deliver an unrelated packet and one empty poll before the reply. */
+/* Unless simulating a timeout, deliver an unrelated packet and one empty poll before the reply. */
 int port_net_host_read_frame(int socket, struct port_net_frame *frame, void *data,
 	int length, struct port_net_address *from, int no_wait)
 {

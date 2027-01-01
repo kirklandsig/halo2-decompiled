@@ -4,8 +4,8 @@
    Start at PORT_W(flat_of), the body of PORT_W(flat). It samples a level
    with PORT_W(flat_level), which finds the corners
    (PORT_W(flat_coordinates)), fetches their texels (PORT_W(flat_words)) and
-   filters them (PORT_W(weigh_large)). PORT_W(flat_level_dark) only tells
-   whether the chosen channels of the texels are all zero.
+   filters four (PORT_W(weigh_large)) or converts one (PORT_W(flat_point)).
+   PORT_W(flat_level_dark) tests the chosen channels for zero.
 
    PORT_W(flat) reads compressed blocks, swizzled texels or rows. It
    gathers each corner's eight texels together for filtering. The lanes
@@ -172,8 +172,8 @@ PORT_W_INLINE int PORT_W(flat_words)(struct port_wide_read const *r,
 	y1 &= port_w_splati(l->wrap_v);
 	if (flat == PORT_FLAT_ROWS)
 	{
-		/* (every lane gives its first texel all the weight, as a pass
-		   that copies pixel for pixel: that texel alone) */
+		/* (if every lane gives its first texel all the weight, as in a
+		   pixel-for-pixel copy, read that texel alone) */
 		if (weighs && PORT_W(none)((wide_vec)((wide_ivec)at->a | (wide_ivec)at->b)))
 			weighs = 0;
 		if (!PORT_W(beside)(l, (__m256i)x0, (__m256i)x1, (__m256i)y0, (__m256i)y1, !weighs, r->texture->rows_words, words))

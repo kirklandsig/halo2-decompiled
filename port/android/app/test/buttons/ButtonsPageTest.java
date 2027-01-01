@@ -42,7 +42,6 @@ public class ButtonsPageTest {
         return line(wanted).text.endsWith("name " + (button - BUTTON_A) + "]");
     }
 
-    // Whether A shows the controller's B and B its A.
     private boolean showsSwappedAB() {
         return shows(ConsoleButton.A, BUTTON_B) && shows(ConsoleButton.B, BUTTON_A);
     }
@@ -129,7 +128,7 @@ public class ButtonsPageTest {
         line(ConsoleButton.A).tap();
         assert !pull(CONTROLLER, 1, 1) && !pull(SECOND_CONTROLLER, 0, 1) && waits(ConsoleButton.A);
 
-        // A trigger that is a key and held sends its press again and again.
+        // A repeated key press from a held trigger must leave the line waiting.
         KeyEvent held = new KeyEvent(SECOND_CONTROLLER, KeyEvent.ACTION_DOWN, BUTTON_L2);
         held.repeats = 1;
         page.dispatchKeyEvent(held);

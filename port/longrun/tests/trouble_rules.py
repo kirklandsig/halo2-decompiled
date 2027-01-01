@@ -140,7 +140,7 @@ def unfinished(folder):
 
 
 def unfinished_at_exit(folder):
-    """Each exit must report pending saves after any fault in the exit itself."""
+    """Check that close, leave and sign_out report pending saves after any fault in the exit itself."""
     case = Trouble(SimpleNamespace(out=folder, windows=True), "signed-out")
     case.kept, case.tell_all = Kept(), mock.Mock()
     drive = case.drives / "u"
@@ -245,15 +245,16 @@ class Listed(Trouble):
 def kinds_of_start():
     """Check that Trouble.play() calls the expected methods in order for each case.
     This checks which methods start the case, but not which steps trouble() receives."""
-    expected = {name: ["trouble"] for name in CASES}
+    expected = {name: ["trouble"] for name in ("sleep-stop", "sleep-night", "card", "folder-closed",
+                                                "folder-marked", "folder-no-new", "folder-full")}
     expected.update({name: ["close"] * len(places) for name, places in CLOSES.items()})
     expected.update({"gamepads": ["gamepads"] * len(PLACES["gamepads"]), "signed-out": ["sign_out"] * len(PLACES["signed-out"]),
                      "killed-saving": ["leave" if moment is None else "kill" for moment in KILLS]})
-    wrong = []
+    wrong = [] if sorted(CASES) == sorted(expected) else ["cases: %s" % (CASES,)]
     for name in CASES:
         case = Listed(name)
         case.play()
-        if case.starts != expected[name]:
+        if not case.starts or case.starts != expected.get(name):
             wrong.append("%s: %s" % (name, case.starts))
     return check(not wrong, "each case makes its own kind of start", "; ".join(wrong))
 

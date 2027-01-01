@@ -22,8 +22,8 @@ Replacement = collections.namedtuple("Replacement", "name port_file port_size ga
 
 
 # A port file can take the place of a global or function that a game file defines. It defines the same name and marks
-# it with PORT_LINK_REPLACES. The linker gets a copy of the game's object file with that definition made weak, so all
-# references go to the port's definition.
+# it with PORT_LINK_REPLACES. If the copy succeeds, the game definition becomes weak in that copy
+# so the linker can resolve references to the port's definition.
 # port/link/member_tables.cpp needs this for two allocators of the game. Each points to a hand-built table of virtual
 # functions that expects Microsoft's calling convention, but a Linux member call passes the object on the stack. The
 # file defines both pointers again, with tables that forward the calls correctly.
@@ -126,7 +126,7 @@ def replaced_in_image(image, rows, tables, port_built, unlink):
 
 
 def mark_replaced(link):
-    """Finds the names a port object takes the place of, and has their other definitions made weak."""
+    """Schedule strong game definitions for weakening where the port supplies a marked replacement."""
     link.replaced, weaken = port_replacements(link.tables, link.built, link.port_built)
     link.renames.weak.update(weaken)
 

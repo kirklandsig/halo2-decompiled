@@ -23,8 +23,7 @@ static const port_initializer port_last_initializer = 0;
    by the text after the $, so the two bytes below stand before and after
    them ---- */
 
-/* the index the system gives the image's thread-local block; the
-   compiler's code reads it at every access */
+/* the index the compiler uses to find the image's thread-local block */
 unsigned long _tls_index = 0;
 
 #pragma section(".tls", read, write)
@@ -71,10 +70,10 @@ __asm__(".globl __tls_array\n.set __tls_array, 0x2c\n");
    controls and says that the program minds the display's scale itself.
 
    The program's own manifest has resource type 24 and name 1. A build
-   with a name (port/link.py) puts its version details first, as resource
-   type 16. They come from PORT_VERSION_FILE (port/link/version_resource.py).
-   Before both stands the icon (port/link/app_icon.py): each image as type 3
-   under its number, and the list of them as type 14 with name 1.
+   with a name (port/link.py) puts its version details before the manifest,
+   as resource type 16 (PORT_VERSION_FILE from port/link/version_resource.py).
+   With PORT_ICON_FILES the icon comes before both (port/link/app_icon.py),
+   each image as type 3 under its number and the list as type 14 with name 1.
    PORT_ICON_FILES is the start of their files' names, PORT_ICON_NUMBERS
    the images' numbers and PORT_ICON_COUNT how many there are.
    The linker takes resources from only one object, so all go here.

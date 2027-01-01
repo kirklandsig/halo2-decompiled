@@ -24,7 +24,7 @@ PREVIOUS = 0x28
 # the menus' clock in the manager, in milliseconds (src/menus_and_screens/window_manager.cpp)
 CLOCK = 0x20
 # a screen's id, and the record of the animation it plays (s_ui_transition_state at
-# c_widget::animation): its kind and its length in milliseconds
+# c_ui_widget::animation): its kind and its length in milliseconds
 ANIMATION, ANIMATION_LENGTH = 0x34, 0x34 + 0x20
 SCREEN_BYTES = SCREEN_ID + 4
 # the kinds: a screen opens (0 a new one, 1 one gone back to), goes (2 back, 3 for a new one), or plays its idle animation (4)
@@ -77,9 +77,9 @@ def sample_key(sample):
 
 
 class FrameWatcher(threading.Thread):
-    """Reads the running program PID until stop(). FIND() gives the addresses {"manager", "frames" (address, struct
-    format), "jobs"}, asked on this thread because it takes a second; WINDOWS are the channels, the topmost first; T0 is
-    the run's start, from which seconds count."""
+    """FIND() gives the addresses {"manager", "frames" (address, struct format), "jobs"} on this thread.
+    With the first two addresses and access to /proc, sample PID until stop() or the process disappears.
+    WINDOWS are the channels, the topmost first. T0 is the run's start, from which seconds count."""
 
     def __init__(self, pid, find, windows, t0, every=SAMPLE_EVERY):
         threading.Thread.__init__(self, daemon=True)
@@ -104,7 +104,7 @@ class FrameWatcher(threading.Thread):
             for place in (off, off + PREVIOUS):
                 screen = read_block(mem, struct.unpack_from("<I", block, place)[0], SCREEN_BYTES)
                 if screen is None:
-                    continue        # no screen there, or one that went in this moment
+                    continue        # no screen there, or one the runner could not read
                 kind, = struct.unpack_from("<i", screen, ANIMATION)
                 if place == off and top is None:
                     top = struct.unpack_from("<i", screen, SCREEN_ID)[0]
@@ -117,8 +117,8 @@ class FrameWatcher(threading.Thread):
         return struct.unpack_from("<I", block, CLOCK)[0], top, moving, longest[OPENS], longest[GOES]
 
     def look(self, mem, thread, files):
-        """One sample (COLUMNS), or None while the program cannot be read, and when it goes on to its next frame while it
-        is read: the screens could then be another frame's than the count, or half changed."""
+        """One sample (COLUMNS), or None if the manager or frame count cannot be read or the count changes
+        during the screen reads. The screens could then belong to another frame or be half changed."""
         address, kind = self.addresses["frames"]
         size = struct.calcsize(kind)
         count, screens = read_block(mem, address, size), self.screens(mem)
@@ -203,7 +203,7 @@ def read_parts(path):
 # the device's parts that are not its own work: the time in the game's code (its waits for a file too), and the wait for
 # the console's next picture
 GAME, PACE = "game", "pace"
-# The frame duration and the presenting thread's CPU time overlap the parts. The other columns count events.
+# The frame duration and the game thread's CPU time overlap the parts. The other columns count events.
 NON_PART_COLUMNS = ("us", "cpu", "waits", "draws", "triangles", "passes", "switches", "barriers", "copies")
 
 
@@ -242,16 +242,16 @@ def sum_timings(timings):
 
 def press_frames(samples, parts, press, read, turn, target, until):
     """Return frame counts and timings from a press to its finished screen, or None if samples are missing.
-    PRESS, READ and TURN are run seconds when the button goes down, the game reads it and the watch sees a change.
-    TARGET must be on top with no screen moving before UNTIL. Count through the next frame presentation."""
+    PRESS, READ and TURN are run seconds for the press, the observed read or release and the change seen.
+    TARGET must be on top with no screen moving before UNTIL. Count through the next observed frame increase."""
     seconds = [s.second for s in samples]
     first = bisect.bisect_right(seconds, press) - 1
     begun = bisect.bisect_right(seconds, read) - 1
     if first < 0 or begun < first:
         return None
 
-    # The frame watcher samples more often. Look for motion or a new top screen near the watch's first change.
-    # Fall back to TURN if the frame samples miss it, as when only the focus moves.
+    # Look for motion or a new top screen from the sample at or just before READ.
+    # If missing or too late, use the sample at or just before TURN, no earlier than the first one searched.
     change = next((i for i in range(begun, len(samples)) if samples[i].second < until and
                    (samples[i].moving or samples[i].top != samples[begun].top)), None)
     late = bisect.bisect_right(seconds, turn) - 1

@@ -1,4 +1,4 @@
-"""The ways to each place of rules/places.py, and the window closed there or the user signed out of Windows."""
+"""Where the player closes the window or simulates a Windows sign-out in rules/places.py's cases."""
 
 from person import screens
 from person.reading import CAMPAIGN
@@ -11,6 +11,7 @@ class Closer:
         yield from self.to(place, kept)
         if place in LEVEL:
             kept.place = self.place_of()
+            kept.unsaved = None if self.saved else kept.place
         self.note("CLOSE at %s: %s" % (place, self.game.seen()))
         yield from self.close_the_window()
 
@@ -102,7 +103,7 @@ class Closer:
                 yield from self.to_statistics()
 
     def campaign_of_two(self, kept):
-        """A level that two play on one screen. The game never saves one, so the first player's own campaign must stay as it is."""
+        """Two play on one screen. A cooperative checkpoint must not replace the first player's saved campaign."""
         if kept.second:
             self.known.add(2)
         yield from self.to_level_together(kept, 2)

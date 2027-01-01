@@ -1,5 +1,5 @@
-/* After a look-key press, log the draws and triangles covering the center
-   pixel of one full frame to stderr, including offscreen draws they sample.
+/* After a look-key press, log up to 24 draws from one full frame to stderr.
+   Show the last center hit per screen draw and hits on sampled targets.
    Only the device thread uses these calls. */
 #ifndef PORT_GRAPHICS_LOOK_H
 #define PORT_GRAPHICS_LOOK_H

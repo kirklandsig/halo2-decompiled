@@ -21,7 +21,7 @@ enum
 	PATCH_MAP_ID = 0x10c,
 	PATCH_NAMES = 0x114, /* one name per language, then one description per language, all in 16-bit characters */
 	PATCH_DESCRIPTIONS = 0x354,
-	PATCH_ORDER = 0xc54, /* its place in the menu's list */
+	PATCH_ORDER = 0xc54, /* the value the menu sorts the maps by */
 	PATCH_FLAGS = 0xc58,
 	PATCH_TEAMS = 0xc5c, /* the most teams for each type of game */
 	PATCH_PICTURE = 0xc6c,

@@ -1,6 +1,6 @@
 /* Native side of map_copies_order_test.py. Like linux/saves_test_calls.c,
-   keep files and handles real. The game's file thread takes one turn at
-   a time. The disk can refuse just that turn or all remaining turns. */
+   keep files and handles real. The test runs the file tasks itself.
+   The disk can refuse one operation or all operations of its kind. */
 #define _GNU_SOURCE
 #include <assert.h>
 #include <errno.h>
@@ -84,7 +84,7 @@ long port_disc_read(const struct port_disc_file *file, long long at, void *bytes
 
 void port_disc_close(struct port_disc_file *file) { close(file->descriptor); }
 
-/* The game keeps the slot handles open until exit. A restart forgets
+/* The game keeps usable slots open until exit. A restart forgets
    pending flush errors and recovers the lengths from the files alone. */
 static struct port_file files[12];
 static HANDLE handles[12];

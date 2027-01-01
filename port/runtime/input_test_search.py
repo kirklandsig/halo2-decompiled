@@ -1,7 +1,8 @@
 """Search input orders on 64-bit Linux. Run python3 -B port/runtime/input_test_search.py.
 
-Only the host calls are stand-ins. Use the Windows pad declarations with
-POSIX threads, and give the Windows joystick packet its 32-bit words.
+Host calls, runtime handles, video and script calls use stand-ins.
+Use the Windows pad declarations with POSIX threads and give the
+Windows joystick packet its 32-bit words.
 """
 from collections import deque
 from pathlib import Path
@@ -52,9 +53,9 @@ def links(game, driver, paths, full, order):
             game.step_link(i, ord(step[0]), reports.get(i, 0))
         changed = game.observe(key, ports, buttons, motors)
         if step == 'quiet' or (playing and step == 'out'):
-            # The next steady report may be one frame late. A press that the other
-            # link reported before this one must not become a new one in the
-            # meantime. While this link was quiet the other one went on reporting.
+            # Observe the handover before giving the other link its next
+            # report. An old HID press must not appear again. During a quiet
+            # step only the HID test keeps the other link reporting.
             other = i ^ 1
             if driver == 'H' and not held and buttons[seat] and not (step == 'quiet' and reports[other]):
                 return "old press repeated"
@@ -135,9 +136,9 @@ def search(name, depth, replay):
     return bool(broken)
 
 
-# Shortest order left for a decision, starting with Bluetooth playing.
-# Driver   Steps                         Why the game sees a disconnect
-# HID      USB opens, Bluetooth leaves   Windows waits for controls so a silent device cannot hold a port forever.
+# Starting with Bluetooth playing, the HID reader waits for a USB
+# report before claiming the port. These are the steps that change
+# the device masks if Bluetooth leaves before that report.
 LEFT = {'H': [('out', 0), ('up', 1)], 'E': []}
 
 

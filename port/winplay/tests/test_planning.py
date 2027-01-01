@@ -256,13 +256,14 @@ def way_file_check():
     assert len(asked) == 4 and all(q["margins"] == [way_check.LEG_ROOM] for q in asked)
     ways = {"start": [10.0, 20.0, 1.0, 90.0], "ways": {7: places, 9: [[0.0, 9.0, 0.0], [4.0, 9.0, 0.0]]}}
     world = way_check.world_ways(ways)
-    assert max(abs(p - q) for p, q in zip(world[7][2], [10.0, 28.0, 1.0])) < 1e-6, world[7]
+    assert max(abs(p - q) for p, q in zip(world[7][2], [10.0, 28.0, 1.0], strict=True)) < 1e-6, world[7]
     lying = [(2, 72, (4.0, 0.5, -0.3)), (4, 20, (8.6, 3.0, -0.3)), (6, 8, (2.0, 7.0, -0.3)), (7, 32, (30.0, 30.0, 0.0))]
     assert way_check.passed_by({7: places[:1]}, lying) == []
     got = way_check.passed_by(ways["ways"], lying)
     assert [(v, k, round(d, 2), one[0]) for v, k, d, one in got] == [(7, 1, 0.58, 2), (7, 4, 0.67, 4), (9, 1, 2.02, 6)], got
     assert got[0][2] < way_check.TAKEN_WITHIN < got[1][2]
-    # a floor 4 by 2 in two halves, 0.35 under the places: in its middle, 0.1 from its edge, 0.1 past it, on a floor far below
+    # A 4 by 2 floor in two halves. The first three places are 0.35 above its plane, in the middle and 0.1 on
+    # either side of the edge. The fourth is 3 above the floor.
     floors = [surfaces.surface_of([[x, 0.0, 0.0], [x + 2.0, 0.0, 0.0], [x + 2.0, 2.0, 0.0], [x, 2.0, 0.0]])
               for x in (0.0, 2.0)]
     stand = [[2.0, 1.0, 0.35], [3.9, 1.0, 0.35], [4.1, 1.0, 0.35], [1.0, 1.0, 3.0]]
@@ -282,11 +283,13 @@ def way_file_of_a_made_up_level():
         way_file = os.path.join(folder, "way.txt")
         with open(way_file, "w") as f:
             f.write("level 3\nstart 10 20 5 90\n"
-                    "way 1  0.5 -1.5 0.35  0.5 1.5 0.35  3.5 1.5 0.35  3.5 -1.5 0.35  0.5 -1.5 0.35\n")
+                    "way 1  0.5 -1.5 0.35  0.5 1.5 0.35  3.5 1.5 0.35  3.5 -1.5 0.35  0.5 -1.5 0.35\n"
+                    "way 2  0.5 -1.5 0.35  0.5 1.5 0.35\n")
         p = subprocess.run([sys.executable, "-B", os.path.join(HERE, "plan.py"), "--check", way_file, "--data", folder],
                            capture_output=True, text=True)
     assert p.returncode == 0, p.stderr
     lines = p.stdout.splitlines()
+    assert any(line.startswith("way to volume 2: 1 leg,") for line in lines), lines
     assert lines[0] == "way to volume 1: 4 legs, on structure 0; no way over the level's own floors for leg 4", lines
     assert [line.split(": ")[1] for line in lines if line.startswith("a weapon ")] == [
         "leg 3 of the way to 1 passes 0.52 from it, near enough for its rounds"], lines

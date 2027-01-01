@@ -41,7 +41,7 @@ static void test_begin_draw(void)
 }
 
 /* the bands' registers hold NaN when a draw begins: a part that its
-   way reads and nothing filled shows in the picture */
+   way reads and nothing filled can show in the picture */
 static void test_registers(void)
 {
 	unsigned band, k;

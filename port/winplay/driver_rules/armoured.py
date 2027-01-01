@@ -1,7 +1,8 @@
 """port/winplay/driver_rules/armoured.py: enemies that blows and shots from the front do next to nothing to.
 
-They come in pairs. The unit does not go up to one again: it steps back farther than from others, fires, and throws its
-grenades at it, which it fetches where they lie. With nobody else to fight, or with nothing in hand, it runs on past.
+When the nearest enemy is armored and the unit has ammunition, it can step back farther and fire.
+It looks for grenades and can throw them at an armored enemy. At a volume goal it may run past one
+if the unit has nothing to fire or no unarmored enemies are nearby.
 
 It also stocks up on grenades in the quiet before a place that sends in the next enemies: those come close together."""
 
@@ -24,8 +25,8 @@ KNOWN = {9075: (225,), 9018: (225,), 9047: (225,)}
 BLOWS = 5                       # this many close blows in one count mark a small squad as armored
 BLOW_LITTLE = 0.1               # restart the count when body and shield together fall by more than this from its first reading
 BLOWS_KEPT = 1500               # ticks after which blows without effect are forgotten
-SQUAD_MOST = 2                  # a squad of more than so many is not armored,
-HARM = 0.3                      # nor one of which a unit lost so much between two looks
+SQUAD_MOST = 2                  # largest squad to mark or keep marked unless known to be armored at this goal
+HARM = 0.3                      # for other squads also drop it if a member loses at least this much
 # What stands in for a strength that was not read, at the last look and at this one. No loss is seen then,
 # unless the other reading lies outside this range by HARM or more
 UNREAD_BEFORE, UNREAD_NOW = 0.0, 9.0
@@ -33,16 +34,16 @@ BLOW_REACH = 1.0                # a blow at an enemy farther off than this may h
 
 # the fight with one, in the game's lengths and ticks
 KEEP_APART = 4.5                # the unit steps back from one that is nearer than this
-THROW_FROM, THROW_TO = 3.0, 8.0     # one between these distances gets a grenade
+THROW_FROM, THROW_TO = 3.0, 8.0     # distance limits for a throw at an armored enemy
 THROW_EVERY = 60                # ticks between two grenades
-GRENADES_STOCK = 4              # with fewer the unit fetches more before one of the goals CLEAR,
+GRENADES_STOCK = 4              # with fewer, stock up at a CLEAR goal while calm,
 MUCH_NEARER = 2.5               # each while the nearest enemy is so many times as far away
-GRENADES_WANTED = 25.0          # with an armored enemy so near the unit fetches grenades that lie about,
+GRENADES_WANTED = 25.0          # with at most one grenade left, look for more if an armored enemy is this near,
 GRENADE_FIRST = 9.0             # one so near even before it goes on fighting,
 ENEMY_BESIDE = 2.5              # unless an enemy is as near as this
 
 # the run past one
-RUN_NEAR = 6.0                  # the unit runs when one is so near
+RUN_NEAR = 6.0                  # an armored enemy must be this near for a run past it
 RUN_TICKS = 500                 # time limit in ticks passed to the driver for a run
 RUN_PAUSE = 300                 # add this to RUN_TICKS for the minimum time between starts
 
@@ -113,7 +114,7 @@ class Armored(Rule):
         far, plain = math.dist(g.place[:2], pos[:2]), straight(self, pos, g.place)
         if far < 0.4 or tick - since_when(s, "bomb_way", g.handle, tick) > WAY_TICKS or plain and held_up(s, g.handle, far, tick):
             s["bombs_went"][g.handle], s["bomb"] = tick, None       # (come to, or out of reach)
-            s.pop("bombs_looked", None)                             # (the next one at once)
+            s.pop("bombs_looked", None)                             # allow another search at the next sample
             super().later_walk(seconds, tick, reads, pos, fw, goal)
         elif plain:
             self.push(pos, fw, g.place, 8, tick, "later")
@@ -125,7 +126,7 @@ class Armored(Rule):
     def throw(self, f, tick, pos, d, a):
         # Return a grenade press for an armored target in range if a grenade is ready and no friend is too close.
         # Otherwise return None for an armored target. Leave other targets to the driver.
-        # The driver normally saves grenades for groups or for enemies stronger than these.
+        # The driver normally looks for a group or a target at least 3 away with at least 1.5 of body and shield.
         s = self.s
         if a.squad not in s.get("armored", ()):
             return super().throw(f, tick, pos, d, a)
@@ -143,9 +144,9 @@ class Armored(Rule):
     def fight(self, seconds, tick, pos, fw, *more, **named):
         # Return False where something comes before the fight: a grenade to fetch, or a run past an armored enemy.
         # Otherwise call the driver's fight with some of its inputs changed for this one call.
-        # With nothing to fire, the armored enemies are left out of the actors.
-        # With something to fire and an armored enemy nearest, the unit steps back from farther off and strikes no blows.
-        # Temporarily remove all squads the rule considers armored from the table for this goal.
+        # With nothing to fire, leave out armored squads and individuals with at least BLOWS ineffective blows.
+        # With ammunition and an armored enemy nearest, set step_away to KEEP_APART and melee range to zero.
+        # Only then remove the armored squads from the table for this goal during the call.
         # The driver otherwise considers members of those squads only within step_away.
         # Afterwards put the options, the actors and the table back, and count a blow that was struck.
         s, around = self.s, self.s.get("actors")
@@ -154,7 +155,7 @@ class Armored(Rule):
         bomb = s.get("bomb")
         if bomb and math.dist(bomb.place, pos) <= GRENADE_FIRST and not any(
                 self.enemy(a.team) and math.dist(a.place, pos) <= ENEMY_BESIDE for a in around or ()):
-            return False                        # (that first: shots win nothing)
+            return False                        # fetch the nearby grenade first
         hard = self.note_armored(tick, around or ())
         if self.runs_past(seconds, tick, pos, around or (), hard):
             return False
@@ -178,9 +179,9 @@ class Armored(Rule):
 
     def runs_past(self, seconds, tick, pos, around, hard):
         """Start a run past a nearby armored enemy toward a trigger volume and return True if the run starts.
-        Run only if there are no other nearby enemies or the unit has nothing to fire.
-        Fetch a weapon first if needed. Wait RUN_TICKS + RUN_PAUSE ticks from the start of the previous run,
-        even if that run ends early. Skip this wait if the clock goes back before that start."""
+        Run only if there are no nearby unarmored enemies or the unit has nothing to fire.
+        Fetch a weapon first if needed. Wait RUN_TICKS + RUN_PAUSE ticks between starts, even if the run ends early.
+        Before the first run wait RUN_PAUSE ticks. Skip the wait if the clock goes back before the previous start."""
         s, dry = self.s, self.dry()
         one = any(a.squad in hard and math.dist(a.place, pos) <= RUN_NEAR for a in around)
         others = any(self.enemy(a.team) and a.squad not in hard and math.dist(a.place, pos) <= NEAR for a in around)

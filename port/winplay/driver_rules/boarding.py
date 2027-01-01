@@ -5,7 +5,7 @@ as it is there. By the level's script the fight is won when a player sits on the
 but what it cannot lose; the script looks every 30 ticks, for 150 after it has seen the player there. Then the player is
 thrown off, and a new opponent comes, whole again. So it is won in one ride or not at all. When the car is low and near,
 the unit tries to board it even with a falling shield. A guard at arm's length allows an ordinary fight. The driver
-pauses this priority between attempts. On the car it strikes as fast as the game takes it. While the car is away the
+pauses this priority between attempts. On board it leaves BLOW_EVERY ticks or more between blows. While the car is away the
 driver fights as it does elsewhere."""
 
 import math
@@ -25,7 +25,7 @@ FOOT_PASSED_ABOVE = 1.0         # height above the ramp's foot beyond which the 
 FOOT_TIMEOUT_TICKS = 600
 
 # the car is in reach
-REACH_FAR = 9.0                 # when it is no farther off than this,
+REACH_FAR = 9.0                 # when it is no farther off than this horizontally,
 REACH_UP, REACH_DOWN = 2.4, 2.0     # and no more than so far above or below the unit
 TRY_TICKS = 400                 # in reach for so long and not boarded, the guards count again,
 TRY_PAUSE = 200                 # for so long, until the next try
@@ -53,13 +53,13 @@ def chief(driver, pos):
 
 
 def in_reach(pos, place):
-    """Whether a car at a place can be walked up to and boarded from here."""
+    """Whether the car is within the distance and height limits for a boarding attempt."""
     return math.dist(place[:2], pos[:2]) <= REACH_FAR and -REACH_DOWN <= place[2] - pos[2] <= REACH_UP
 
 
 def car_first(driver, tick, pos):
     """Return True while the unit should try to board a car within reach.
-    After TRY_TICKS without boarding, pause for TRY_PAUSE ticks in case something blocks the way.
+    Keep priority through tick offset TRY_TICKS. If still in reach, pause for TRY_PAUSE ticks before retrying.
     During an attempt, fight() still lets the unit strike a guard at arm's length."""
     s, (place, _) = driver.s, chief(driver, pos) or (None, None)
     if s.get("seat") or place is None or not in_reach(pos, place):
@@ -114,7 +114,7 @@ class Boarding(Rule):
 
     def later_walk(self, seconds, tick, reads, pos, fw, goal):
         if goal == FOOT and pos[2] > FOOT_AT[2] + FOOT_PASSED_ABOVE:
-            self.later_stop()                   # (the unit is up the ramp already, where it followed the last enemy)
+            self.later_stop()                   # already above the foot of the ramp
             self.passed(seconds, tick, pos, "it is up already")
         else:
             super().later_walk(seconds, tick, reads, pos, fw, goal)
@@ -141,14 +141,14 @@ class Boarding(Rule):
 
     def shield(self, seconds, tick, pos, fw):
         # Cancel the shield retreat and return False so the driver can keep boarding or striking from the car.
-        # A retreat leads through the same guards, and the car is gone by the time the unit returns.
+        # A retreat might take the unit back through the guards and out of reach of the car.
         if car_first(self, tick, pos) or step_now(self) and self.s.get("seat"):
             return no_way_back(self)
         return super().shield(seconds, tick, pos, fw)
 
     def restored(self, seconds, tick, pos):
         # Cancel the wait after a checkpoint restore and return False while boarding takes priority.
-        # Before the hall the driver waits for a full shield as usual.
+        # Otherwise leave the wait to the other rules and the driver.
         if car_first(self, tick, pos):
             self.s.pop("restored", None)
             return False

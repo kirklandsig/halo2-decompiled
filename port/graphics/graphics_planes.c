@@ -1,5 +1,5 @@
 /* port/graphics/graphics_planes.c prepares triangles for the software and Vulkan drawing paths.
-   Both paths use the same arithmetic so their results agree bit for bit.
+   Both paths share these steps to match the plane values bit for bit.
 
    Start with port_raster_snap_corners for rounding corners to subpixel steps.
    port_triangle_texture_planes computes texture coordinate changes.
@@ -262,7 +262,7 @@ void port_triangle_texture_planes(struct port_triangle const *triangle, float dt
 }
 
 /* Store the value at corner 0, its changes per pixel in x and y, then
-   corner 0's x and y. The values are either 1/w or window z. */
+   corner 0's x and y less half a pixel. The value is 1/w or window z. */
 static inline __attribute__((always_inline)) void port_depth_plane(struct port_plane_sides const *s,
 	float d0, float d1, float d2, float plane[5])
 {
@@ -366,9 +366,9 @@ static __attribute__((noinline)) int port_lod_planes_one(struct port_triangle co
 	return 1;
 }
 
-/* The quick form computes all three reciprocals in one division and
-   all four coordinates of a stage together. It writes only the stages
-   in stages | needs. Readers use the same masks.
+/* The quick form computes a stage's four coordinates together.
+   When needed it gets all three reciprocals in one division.
+   It writes only the stages in stages | needs. Readers use the same masks.
 
    Return 1 for planes, 0 if none are needed, or -1 for a NaN that
    requires the plain form. */

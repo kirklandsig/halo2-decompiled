@@ -2,25 +2,27 @@
    or the player closes the window. Both paths allow time to save a solo campaign or tell other
    machines that this one is leaving.
 
-   The 32-bit game shares its 4 GB address space with the graphics driver.
-   If the driver runs out, it can crash before the game saves. The window
-   reserves a block at startup and tests once a second whether another
-   block fits. A failed test or a reported allocation failure releases
-   the reserve to give the game and driver room to finish.
+   The 32-bit game shares at most 4 GB of address space with the graphics driver.
+   If the driver runs out, it can crash before the game saves. On the first
+   frame the window tries to reserve a block. It normally tests once a second
+   whether another block fits. A failed test or a reported allocation failure
+   releases the reserve to give the game and driver room to finish.
 
    HALO2_PORT_WINDOW_ROOM=FITS[,HELD] sets the test and reserve sizes
-   in MB (default 48,48). FITS=0 disables the address checks.
+   in MB (default 48,48). FITS=0 or a 64-bit build disables the checks.
+   HELD=0 skips the reserve.
 
    On quitting a solo campaign, the game tries to restore the selected
    checkpoint and then tries to save the resulting state to the profile.
    The window requests the same quit as the pause screen and waits for
-   the save. Under address pressure a multiplayer or cooperative game
-   can continue while a smaller block still fits. A player closing the
-   window need only wait for a save or a session to end.
-   HALO2_PORT_WINDOW_CLOSE=now skips that wait.
+   the level to end, with extra time for the save. Under address pressure
+   a multiplayer or cooperative game can continue while a smaller block
+   still fits and no allocation failure is reported.
+   HALO2_PORT_WINDOW_CLOSE=now skips the save or session wait on a
+   player's close and the session wait on system exit.
 
-   Start at port_window_room_step. It handles a pending close first,
-   then checks the address space if the game can continue.
+   Start at port_window_room_step. A system exit takes precedence over
+   a player's close, which in turn takes precedence over address checks.
    port_window_close_waits decides whether a player's close can wait
    for the next frame.
 
@@ -66,7 +68,7 @@ volatile port_game_address port_room_options __asm__("?g_current_game@@3PAUs_cur
 unsigned char port_room_requests[0x54] __asm__("?main_globals@@3Us_main_globals@@A") __attribute__((weak)) = {0};
 #define PORT_ROOM_STATE 8 /* offset of the game type in the current game */
 #define PORT_ROOM_QUIT 0x49 /* offset of the quit byte in port_room_requests */
-#define PORT_ROOM_CAMPAIGN 1 /* a game type */
+#define PORT_ROOM_CAMPAIGN 1
 #define PORT_ROOM_SHARED 2 /* a game type: multiplayer */
 #define PORT_ROOM_COOPERATIVE 0x134 /* offset in the current game of the byte that says whether the campaign is cooperative */
 
@@ -129,11 +131,11 @@ int PORT_WINDOW_CALL __attribute__((weak)) port_host_disk_away(void)
 
 #define PORT_ROOM_MB (1u << 20)
 #define PORT_ROOM_LEAVE 60.0 /* seconds the game has to leave a level at the most */
-#define PORT_ROOM_SAVED 6.0  /* seconds the menus stand before the end. The save is whole by then, as their map loads after it */
+#define PORT_ROOM_SAVED 6.0  /* seconds the menus stand before the end. Their map loads after the save attempt */
 #define PORT_CLOSE_LEAVE 30.0 /* seconds the game has to leave a level when the player closed the window and waits */
 #define PORT_CLOSE_AGAIN 0.5 /* a close this soon after the first is the same one: one library tells it twice */
 #define PORT_ROOM_TELL 12.0  /* seconds the game has to leave the others' session at the most */
-#define PORT_ROOM_TOLD 0.5   /* and the seconds after it: the last message is on its way */
+#define PORT_ROOM_TOLD 0.5   /* extra seconds for the last message after the sessions end */
 
 static struct
 {
@@ -143,8 +145,8 @@ static struct
 	double asked_at;               /* when the last check for room was made */
 	int step;                      /* PORT_WINDOW_ROOM_... */
 	int campaign;                  /* the game was asked to leave a campaign level */
-	int ending;                    /* the end is decided: the others are told first */
-	double since, menu_since;      /* when the game was asked to leave the level; when the menus came after it (0: not yet) */
+	int ending;                    /* shutdown has begun and may be waiting for a session */
+	double since, menu_since;      /* start of shortage or quit, and start of the save delay */
 	port_window_room_call driver;  /* the graphics driver's own answer */
 	int refused;                   /* a part's allocation was: set on any thread */
 } port_room;
@@ -179,7 +181,7 @@ static struct
 {
 	int asked;         /* the stage: 0, or PORT_WINDOW_CLOSING_...; any thread sets _ASKED, the next frame _LEVEL or _SESSION */
 	double at;         /* the first close, by the caller's clock */
-	double since, menu_since; /* when a frame took up the close; when the menus came after the level (0: not yet) */
+	double since, menu_since; /* when a frame took up the close and first saw the game outside solo play */
 	const char *words; /* for the title */
 } port_close;
 static int port_system_ends; /* 1 when the system ends the program: the frames leave the session (port_window_others_told) */
@@ -246,7 +248,7 @@ static int port_room_state(void)
 	return state;
 }
 
-/* Is either session active? The caller checks the machine count separately. */
+/* Is either session active? */
 static int port_room_session(void)
 {
 	static const int sessions[2] = {PORT_ROOM_SESSION_A, PORT_ROOM_SESSION_B};
@@ -320,12 +322,14 @@ static void port_room_start(void)
 	char *end;
 	port_room.ready = 1;
 	port_room.fits = port_room.held = 48;
-	/* (a 64-bit program, the tests' tools among them, never gets there) */
+	/* A 64-bit program still handles close requests but skips address checks. */
 	port_room.off = sizeof(void *) > 4;
 	if (asked && *asked)
 	{
-		unsigned long fits = strtoul(asked, &end, 10), held = *end == ',' ? strtoul(end + 1, &end, 10) : port_room.held;
-		if (end == asked || *end || fits > 2048 || held > 2048)
+		unsigned long fits = strtoul(asked, &end, 10);
+		const char *reserve = end != asked && *end == ',' ? end + 1 : NULL;
+		unsigned long held = reserve ? strtoul(reserve, &end, 10) : port_room.held;
+		if (end == asked || end == reserve || *end || fits > 2048 || held > 2048)
 			port_window_note("HALO2_PORT_WINDOW_ROOM is not FITS[,HELD] in MB: the usual room is kept");
 		else
 		{
@@ -341,8 +345,8 @@ static void port_room_start(void)
 		port_room.driver(PORT_WINDOW_ROOM_HOLD, port_room.held);
 }
 
-/* Ends the game when the addresses run short. It tells the other machines first and
-   returns while that takes time, so port_window_room_step calls it again at each frame.
+/* Ends the game when the addresses run short. It waits for a session with
+   other machines to end or time out, a frame at a time.
    Then it says the last words to the player and closes the window */
 static void port_room_end(double now)
 {
@@ -351,8 +355,8 @@ static void port_room_end(double now)
 		return;
 	port_room.step = PORT_WINDOW_ROOM_ENDED;
 	port_player_say_end("port window: room: ", port_room.campaign ?
-		"The game was running out of memory addresses, of which a 32-bit program has 4 GB. It has saved your campaign at "
-		"its last checkpoint and closed. Start it again and choose the saved game to go on." :
+		"The game was running out of memory addresses, of which a 32-bit program has 4 GB. The window asked the game to "
+		"save your campaign before closing. Start it again and check your saved game." :
 		"The game was running out of memory addresses, of which a 32-bit program has 4 GB, and has closed before it could "
 		"crash. Your settings are saved. Start it again to go on.");
 	port_window_end();
@@ -461,8 +465,8 @@ static int port_room_is_short(double now, int refused)
 	__atomic_store_n(&port_room.refused, 0, __ATOMIC_RELEASE);
 	port_room.step = PORT_WINDOW_ROOM_SHORT;
 	port_room.since = now;
-	fprintf(stderr, "port window: room: %s; the %u MB held back are given to it, and the game is ended where nothing is "
-		"lost\n", refused ? "an allocation was refused" : "no free piece of addresses of the size asked for is left",
+	fprintf(stderr, "port window: room: %s; the %u MB held back are given to it, and the game prepares to close\n",
+		refused ? "an allocation was refused" : "no free piece of addresses of the size asked for is left",
 		port_room.held);
 	fflush(stderr);
 	return 1;
@@ -497,9 +501,9 @@ static void port_room_watch_shared(double now, int refused)
 		port_room_end(now);
 }
 
-/* Advance a pending close first. Otherwise check the available address
-   space and advance any shutdown caused by a shortage.
-   Call once per presented frame on the presenting thread with no lock held. */
+/* On system exit, handle only the session. Otherwise advance a pending
+   close before checking address space or continuing a shutdown for lack of room.
+   Call on the presenting thread with no lock held if still open after events. */
 void port_window_room_step(double now)
 {
 	int state, refused;
@@ -528,7 +532,7 @@ void port_window_room_step(double now)
 		port_room_watch_shared(now, refused);
 	/* In the menus, start shutdown at once unless the game leaves a solo campaign
 	   to save it. In that case, wait PORT_ROOM_SAVED seconds in the menus before
-	   shutdown. The menu map loads after the save finishes. */
+	   shutdown. The menu map loads after the attempt to save. */
 	else if (!port_room.campaign)
 		port_room_end(now);
 	else if (port_room.menu_since == 0)

@@ -138,8 +138,9 @@ static int port_places_take(int wait_ms)
    crash's report */
 static volatile long port_places_owner;
 
-/* how long the threads' places may take before the process ends without
-   them (a few milliseconds a thread is the usual) */
+/* A crash allows this many seconds for the thread list, plus PORT_OVERFLOW_SECONDS
+   for a stack overflow. The timed run's fallback polls for the list with up to
+   PORT_PLACES_SECONDS * 100 ten-millisecond sleeps. */
 #define PORT_PLACES_SECONDS 10
 
 /* OpenThread rights to suspend and resume, read registers and query stack bounds. */
@@ -350,9 +351,9 @@ static void port_thread_place(unsigned long id, const struct port_thread_context
 
 static unsigned long port_place_ids[PORT_PLACE_THREADS];
 
-/* Puts the IDs of this process's threads into port_place_ids, without the calling thread and LEFT_OUT.
-   Returns how many there are, or -1 after a line that says that there is no list.
-   The snapshot takes the heap's lock, so no thread may be held still meanwhile. */
+/* Stores up to PORT_PLACE_THREADS IDs from this process, skipping the calling thread and LEFT_OUT.
+   Returns the number stored, or -1 with a message if the snapshot fails.
+   The snapshot can take the heap's lock, so no thread may be held still meanwhile. */
 static long port_threads_list(unsigned long left_out)
 {
 	/* THREADENTRY32 holds its size, a count, the thread ID, the process

@@ -1,7 +1,7 @@
 """Build or reuse the Windows executables and read the linker's reports and symbol maps.
 
 Start with image_ready() to check for a reusable build or build_image() to make one.
-port/link.py builds one executable per C library DLL. A file beside them records the settings for reuse.
+port/link.py builds one executable per selected C library DLL. A file beside them records the settings for reuse.
 Scratch builds can omit optional files that fail to compile or allow undefined symbols that resolve to address 0.
 
 Use read_map() to look up the executable's symbols. load_link() gives the harness access to the script thread
@@ -178,7 +178,7 @@ def file_key(name):
 
 
 def names_missing_text(stop, missing):
-    """Return a list with one report line if a crash location refers to an undefined symbol.
+    """Return a one-line list if a source file at the fault or on the stack refers to a missing symbol.
     Check the file at the fault first, then the callers in stack order. Stop at the first file
     that refers to any of the missing symbols. Return an empty list if there is no match or no crash."""
     if not missing or stop.get("kind") != "crash":
@@ -213,7 +213,7 @@ def read_map(map_file):
 
 
 def symbol_address(rows, name):
-    """A global's address among a map's rows, or None: a C++ name is '?NAME@@...', a C one '_NAME'."""
+    """A global's address among a map's rows, or None. Look for '?NAME@@...', '_NAME' or 'NAME'."""
     return next((address for address, decorated in rows
                  if decorated.startswith("?%s@@" % name) or decorated in ("_" + name, name)), None)
 
@@ -260,8 +260,7 @@ class Stopped(BaseException):
 
 
 def stop_signal(signum, frame):
-    """Stop the script at the first signal and ignore the next ones: the timeout command sends two, and the second would
-    cut the end of the run short and leave its program running."""
+    """Raise Stopped and ignore repeats of this signal so they cannot interrupt cleanup."""
     signal.signal(signum, signal.SIG_IGN)
     raise Stopped()
 

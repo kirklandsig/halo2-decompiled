@@ -44,8 +44,7 @@ final class Report {
     static final int ADDRESS_IN_USE = 2;
 
     // Returns the lines of the log that may go into the report: only diagnostics from known subsystems, without paths.
-    // The lists of memory below 4 GB go in only if the result or log suggests a shortage of room.
-    // result is the run's result.
+    // The lists of memory below 4 GB go in only for a nonzero result and signs of a shortage of room.
     static String tail(String log, int result) {
         boolean placeTaken = result == ADDRESS_IN_USE;
         boolean noRoom = placeTaken || (result != 0 && (log.contains("no room for") || log.contains("no low address")));
@@ -69,7 +68,7 @@ final class Report {
     }
 
     // Returns the part of a line that may go into the report, or null for nothing. The line is no memory list.
-    // A path can contain spaces, and the first line of the circular log can start in the middle of a name.
+    // A path can contain spaces, and the start of the log's tail can fall in the middle of a name.
     // So a line passes only if its form or its beginning is known.
     private static String withoutPaths(String line) {
         if (line.startsWith(PLACE))

@@ -217,8 +217,8 @@ static int port_vk_is_made_by(uint32_t maker)
 }
 
 /* Indexed draws lost the ends of texts and parts of panels on a Mali-G52 (#2385).
-   Keep the phone default of separate corners except on Mali designs seen to draw
-   whole menus. The high four bits of the device number give the design. */
+   In the lighter way the phone defaults to separate corners except on ARM
+   devices with a design number of 9 or more in the high four bits. */
 static void port_vk_choose_corners(void)
 {
 	enum { ARM = 0x13b5, FIRST_SEEN_WHOLE = 9 };
@@ -277,7 +277,7 @@ static void port_vk_light_choose(port_vk_physical_device_features const *has)
 			"graphics: the lighter way of shading, as the phone's driver does not say how many pixels its chip works on at once");
 }
 
-/* Whether hidden pixels are left out before their shader has run, by the card (port_vk_nearest) and in the shader.
+/* Whether to ask for early depth tests on the card (port_vk_nearest) and in the shader.
    HALO2_PORT_VULKAN_DEPTH_READ=0 turns both off, to compare on a card whose driver gets it wrong. */
 static int port_vk_early_asked(void)
 {
@@ -396,8 +396,8 @@ static void port_vk_depth_choose(void)
 			port_vk_depth_float = (k ^ first) == 1;
 		}
 	/* An Intel Arc loses blocks of a surface's later layers with either depth format, others in each picture while the view
-	   stands still. The check at the start finds nothing there. One step nearer mends it, so Intel's cards get that step
-	   whatever the check finds. */
+	   stands still. The check at the start finds nothing there. One step nearer mends it, so Intel's cards get
+	   a minimum of one step for the automatic adjustment. */
 	port_pixel_layers_device(port_vulkan_on, port_vk_depth_float || intel ? port_vk_layer_misses : NULL);
 	port_pixel_layers_least(intel ? 1 : 0);
 	port_shader_depth_float(port_vk_depth_float);
@@ -459,7 +459,7 @@ static void port_vk_request_queue(uint32_t family, VkDeviceQueueCreateInfo *queu
 		.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .queueCreateInfoCount = 1, .pQueueCreateInfos = queue };
 }
 
-/* whether the card checks each access to a buffer: on Android, as an extra check. Other builds rely on the range checks
+/* Request robust buffer access on Android as an extra check. Other builds rely on the range checks
    before submission and save its cost. */
 #ifdef __ANDROID__
 enum { PORT_VK_CARD_CHECKS_BUFFERS = 1 };
@@ -716,9 +716,9 @@ static int port_vulkan_start_one(void)
 	if (!port_vk_passes_make())
 		return port_vulkan_fail("no render pass");
 #ifdef PORT_VK_ROOM_WATCH
-	/* where the processor draws, the window's watch over the addresses asks
-	   the driver too, and has it hold a piece back at once where it already
-	   watches (memory.h) */
+	/* Where the processor draws, the window's watch over the addresses asks
+	   the driver too. If already watching with enough room, it asks for any
+	   configured reserve at once (memory.h). */
 	port_window_room_driver(port_vk_processor ? port_vulkan_room : NULL);
 #endif
 	return 1;

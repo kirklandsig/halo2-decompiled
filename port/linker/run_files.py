@@ -59,6 +59,7 @@ def traced_files(trace, drives_root):
     folders = drive_folders(drives_root)
     longest_first = sorted(folders.items(), key=lambda item: -len(item[1]))
     uses, other = collections.defaultdict(FileUse), set()
+    cwd = (Path(trace).parent / "run").resolve()     # run_program starts the child beside the trace, in run/
     pending = {}
     try:
         with open(trace, errors="replace") as calls:
@@ -80,7 +81,7 @@ def traced_files(trace, drives_root):
         path = m["path"]
         if "\\" in path:
             path = path.encode("latin-1", "replace").decode("unicode_escape", "replace")
-        full = os.path.normpath(os.path.join(ROOT, path))
+        full = os.path.normpath(os.path.join(cwd, path))
         flags = m["flags"] or ""
         failed = int(m["result"]) < 0
         drive = next((d for d, f in longest_first if full == f or full.startswith(f + os.sep)), None)
@@ -195,7 +196,6 @@ def drive_summary(drives_root):
 
 
 def fresh_folder(folder):
-    """Delete the folder and its contents, then make it anew."""
     if folder.exists():
         shutil.rmtree(folder)
     folder.mkdir()
@@ -214,7 +214,7 @@ def run_root(port_root, run_folder):
 
 
 def run_made_folders(drives_root, before):
-    """The drives' folders the run made under its root. One that was there before is the user's and is never touched."""
+    """Return new one-character folders under the run root, excluding drives mapped by the environment."""
     return [letter for letter in drive_directories(drives_root) if letter not in before and not mapped_drive(letter)]
 
 
@@ -262,8 +262,9 @@ def keep_streams(out, streams):
         if len(text) > RUN_LOG_KEEP:
             path.write_text(text, encoding="latin-1")
             whole.append("%s (%d lines)" % (name, text.count("\n")))
-            parts.append(("%s (its last %d characters; the whole of it in %s)" % (label, RUN_LOG_KEEP, name),
-                          log_tail(text)))
+            tail = log_tail(text)
+            parts.append(("%s (its last %d characters; the whole of it in %s)" % (label, len(tail), name),
+                          tail))
         else:
             if path.exists():
                 path.unlink()
@@ -272,8 +273,8 @@ def keep_streams(out, streams):
 
 
 def remove_run_files(drives_root, before, extra=()):
-    """Try to remove the drive folders the run created and the extra files the caller supplies.
-    The drives hold about 1.5 GB of caches, saves and preferences. The extra files are the
+    """Try to remove new, unmapped drive folders and the extra files the caller supplies.
+    The drives can hold about 1.5 GB of caches, plus saves and preferences. The extra files are the
     picture and its counts. Ignore removal errors. The returned message lists every drive
     selected for removal and mentions the picture if at least one extra file was removed.
     Return an empty string if there is nothing to report."""

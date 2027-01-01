@@ -33,7 +33,7 @@ def read_amount(word):
 def read_when(word):
     """Parse a step's time as (value, clock, timing_mode). Raise ValueError on invalid input.
     "start" counts from the script's start (an absolute time or levelN).
-    "previous" counts from the preceding step (+amount or level for the next level).
+    "previous" counts from the previous action or, for the first, the batch read (+amount or level).
     "now" counts from when the runtime reads the line. "wait" gives a screen ID or player count."""
     if ":" in word:
         m = WAIT_RE.match(word)

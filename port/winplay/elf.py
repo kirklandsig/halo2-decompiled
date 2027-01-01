@@ -6,7 +6,7 @@ import struct
 # Byte offsets in the ELF identification and header.
 ELF_MAGIC = b"\x7fELF"
 EI_CLASS, EI_DATA, E_TYPE = 4, 5, 16
-ELFCLASS64, ELFDATA2LSB = 2, 1  # 64-bit words and little-endian byte order
+ELFCLASS32, ELFCLASS64, ELFDATA2LSB = 1, 2, 1
 # The two table positions are adjacent, as are their entry sizes and counts.
 # An extended program header count is stored in the first section's sh_info.
 Layout = collections.namedtuple("Layout", "header_bytes table_positions table_sizes extended_part_count_at")
@@ -30,10 +30,11 @@ class ElfFile:
     def __init__(self, f):
         self.f = f
         head = f.read(ELF64.header_bytes)
-        if len(head) < ELF32.header_bytes or not head.startswith(ELF_MAGIC) or head[EI_DATA] != ELFDATA2LSB:
-            raise ValueError("not a little-endian ELF file")
-        self.wide = head[EI_CLASS] == ELFCLASS64
+        self.wide = len(head) > EI_CLASS and head[EI_CLASS] == ELFCLASS64
         self.layout = ELF64 if self.wide else ELF32
+        if (len(head) < self.layout.header_bytes or not head.startswith(ELF_MAGIC)
+                or head[EI_CLASS] not in (ELFCLASS32, ELFCLASS64) or head[EI_DATA] != ELFDATA2LSB):
+            raise ValueError("not a little-endian ELF file")
         self.kind, self.machine = struct.unpack_from("<HH", head, E_TYPE)
         self.word, self.word_bytes = ("<Q", 8) if self.wide else ("<I", 4)
         self.parts_at, self.sections_at = struct.unpack_from(
@@ -84,7 +85,7 @@ class ElfFile:
         return [(kind, at, size, link, each) for _, kind, _, _, at, size, link, _, _, each in rows]
 
     def functions(self, wanted, max_entries):
-        """Lists the functions defined in the file by its symbol tables of type WANTED.
+        """List named functions with nonzero addresses and section indices from symbol tables of type WANTED.
         Returns distinct (address, size in bytes, name) tuples sorted by address.
         Reads at most max_entries entries from each table."""
         got, sections = set(), self.sections()

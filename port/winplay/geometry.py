@@ -4,7 +4,7 @@ Positive turns go left. Angles are in degrees except for the yaw stored in a sta
 import collections
 import math
 
-DIRECTION_LENGTH = (0.9, 1.1)     # three floats whose length is always in here are a direction
+DIRECTION_LENGTH = (0.9, 1.1)     # range used to recognize likely directions
 
 
 def distance(a, b):
@@ -51,8 +51,8 @@ def cross(a, b):
 
 
 def volume_local(point, position, forward, up):
-    """A point in a trigger volume's frame (trigger_volume_contains_point): its distance from the volume's position along
-    forward, left and up."""
+    """A point's distances along forward, left and up from the volume's position.
+    As in trigger_volume_contains_point for a volume of unit scale."""
     d = [point[i] - position[i] for i in range(3)]
     return [sum(a * b for a, b in zip(d, axis)) for axis in (forward, cross(up, forward), up)]
 
@@ -64,7 +64,7 @@ def volume_inside(point, position, forward, up, extents):
 
 
 def volume_center(position, forward, up, extents):
-    """The middle of a volume's box (trigger_volume_list_objects's center)."""
+    """The box center for unit scale, as in trigger_volume_list_objects."""
     left = cross(up, forward)
     return [position[i] + 0.5 * (extents[0] * forward[i] + extents[1] * left[i] + extents[2] * up[i])
             for i in range(3)]

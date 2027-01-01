@@ -41,6 +41,7 @@ int main()
     CHECK(IDirectSound_SetEffectData, !memcmp(map + last, words, sizeof(DWORD)));
     IDirectSound_GetEffectData(sound, _image_effect_front_right, speaker_offset, state, speaker_bytes);
     CHECK(IDirectSound_GetEffectData, !state[0] && !state[1]);
+    memset(state, 0xff, sizeof(state));
     IDirectSound_GetEffectData(sound, _image_effect_front_left, ~0ul, state, speaker_bytes);
     CHECK(IDirectSound_GetEffectData, !state[0] && !state[1]);
 

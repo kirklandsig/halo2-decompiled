@@ -130,8 +130,8 @@ def level_door_wait():
 
 @check
 def level_door_never():
-    """A shut door that never opens is waited for DOOR_WAIT seconds, then the way is pushed at, stepped back on and left; once
-    something else opens it the way is walked again."""
+    """The DOOR_WAIT timer starts when the shut door is spotted. The unit waits only when close enough.
+    After the timeout it pushes, steps back and leaves the way. Once the door opens it walks the way again."""
     w, _, walk, rows = door_run(OpenedWorld, RUN_WAY, 140.0, runs=[9])
     assert not w.passed and w.opened is None and doors.DOOR_WAIT - 2.0 <= walk["doors"][0][2] <= doors.DOOR_WAIT and \
         walk["backs"] >= 1, (w.passed, walk, rows[-8:])
@@ -176,10 +176,9 @@ class FarthestWorld(OpenedWorld):
 
 @check
 def level_stay():
-    """A way file's "stay" line: while a door across the way after the named place is shut the unit goes no further than that
-    place, pushes at nothing, and walks on once the door opens; without the line it goes up to the shut door; and a door that
-    never opens keeps it back for STAY_MOST seconds only. On a way that goes past the place twice, aside to a switch and
-    back, it is kept the last time."""
+    """A way file's "stay" line: the unit waits near the named place while a door farther on is shut.
+    It walks on once the door opens or the wait exceeds STAY_MOST seconds. Without the line it goes up to the shut door.
+    On a way that goes past the place twice, it waits the last time."""
     way, stay = [[1.0, 0.0, 0.0], [2.0, 0.0, 0.0], [3.2, 0.0, 0.0], [5.0, 0.0, 0.0], [7.0, 0.0, 0.0]], {9: [1.0, 0.0, 0.0]}
     later = type("Late", (FarthestWorld,), {"at": 90.0})
     w, _, walk, rows = door_run(later, way, 160.0, stays=stay)
@@ -290,7 +289,7 @@ def level_leave_door():
     door = [3.0, 0.4, 1.3]
 
     class OwnWorld(FireWorld):
-        """Volume 9's wait passes once the unit is in its box and out of the door's reach for 2 s.
+        """Volume 9's wait passes if the unit is in its box and has been out of the door's reach for 2 s.
         The reach is 1.9: the door's radius of 1.5 and the unit's own of 0.4."""
         clear = None
 

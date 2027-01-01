@@ -306,7 +306,7 @@ def map_letters_side_by_side():
 
 @check
 def readme_is_a_document():
-    """Check the length and line widths of the README and its pages in docs/. Check that they name the Python
+    """Check the length and non-table line widths of the README and its pages in docs/. Check that they name the Python
     and text files outside scripts/, except __init__.py, and each script. A script's name may omit -slow.
     (tests/test_links.py looks for the headings that a script names.)
     Also check for numbered rounds and lanes and runs named by a single letter.

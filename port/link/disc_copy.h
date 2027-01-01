@@ -31,7 +31,7 @@ int port_disc_image_copy(const struct port_disc_image *image, const char *folder
 	size_t size);
 
 /* Asks the disk to store an open file's bytes, before the file gets its
-   name: a power failure must not leave a name without the bytes. Returns 1
+   name. A power failure can still leave an incomplete file. Returns 1
    if fsync succeeds or reports EINVAL or EBADF, else 0 with errno set. Some
    network folders lack this operation and store the bytes in their own time. */
 int port_disc_flushed(int file);

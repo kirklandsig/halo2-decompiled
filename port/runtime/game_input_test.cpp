@@ -4,7 +4,7 @@
    objects are, and the runtime with its event-device backend. A stand-in
    for an event device that takes rumble (test_rumble.h: a socket of the
    kernel's input events, whose force-feedback calls the test answers)
-   stands in for a gamepad, so each check runs the game's code from a host
+   stands in for a gamepad, so the test runs the game's code from a host
    event to the state the game's menus and players read (input_current_buttons_and_sticks),
    and from the game's rumble request to the runtime and on to the device.
    Then it checks what the game is told as a fourth gamepad joins the
@@ -114,9 +114,8 @@ static void check_presses(int stream)
 		state->thumbsticks[_thumbstick_left_x] == 0 && state->thumbsticks[_thumbstick_left_y] == 0);
 }
 
-/* the game's request reaches the runtime and the device when the game is
-   running (input_send_rumble: options there and is_running, time not paused),
-   and stops when it is not */
+/* Check that input_send_rumble sends the requested speeds during play
+   and stops the motors when the game options are gone. */
 static void check_rumble()
 {
 	unsigned short left = 1, right = 1;

@@ -68,22 +68,26 @@ def waits_part(bench, check):
     run = bench.start("waits_test", []).finish()
     found = [match for line in run.stdout
              for match in [re.match(r"CHECK (ok|FAIL) (.*?) \(\d+ calls\)\s*$", line)] if match]
-    if not found:
-        raise RuntimeError("waits_test made no check")
+    expected = 11 if bench.system == "linux" else 10
+    if len(found) != expected or len({match[2] for match in found}) != expected:
+        raise RuntimeError(f"expected {expected} distinct checks from waits_test")
     for match in found:
         check(match[2], [] if match[1] == "ok" else ["not so"])
 
 
 def voices_part(bench, check):
-    """Check the talkers' mix directly, then compare a talker with a game buffer playing
-    the same samples on the other speaker in a wave recording."""
+    """Check the talkers' mix directly, then compare an 8 kHz talker with a game buffer playing
+    the expected 48 kHz samples on the other speaker in a wave recording."""
     bench.program("voice_source_test")
     wave = bench.folder / "voices.wav"
-    for started in (bench.start("voice_source_test", ["unit"]),
-                    bench.start("voice_source_test", ["device", wave], HALO2_PORT_SOUND_WAV=str(wave))):
-        run = started.finish()
-        for line in run.stdout:
-            if line.startswith(("PASS ", "FAIL ")):
-                result, name, *detail = line.split(" ", 2)
-                check(name.replace("test.voice.", "").replace("_", " "), detail if result == "FAIL" else [])
+    unit = bench.start("voice_source_test", ["unit"])
+    device = bench.start("voice_source_test", ["device", wave], HALO2_PORT_SOUND_WAV=str(wave))
+    for run, expected in ((unit.finish(), 43), (device.finish(), 3)):
+        results = [line for line in run.stdout if line.startswith(("PASS ", "FAIL "))]
+        if len(results) != expected:
+            raise RuntimeError(f"voice_source_test reported {len(results)} checks, expected {expected}")
+        for line in results:
+            result, name, *detail = line.split(" ", 2)
+            problems = (detail or ["failed"]) if result == "FAIL" else []
+            check(name.replace("test.voice.", "").replace("_", " "), problems)
     wave.unlink()

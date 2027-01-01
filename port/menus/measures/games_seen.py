@@ -22,7 +22,7 @@ class GamesSeen:
     look, "finish" that of the first look with the finish flag set, or None, and "over" that of the last look. "players"
     is the most players seen at once, "table" each player's row of scores at the last look. "hills" lists [round, hill,
     the tick it was first seen, the ticks it had left then]. "alive" lists [tick, round, [[team, player, whether the
-    player has a unit], ...]], one entry for each change. {game extends N} adds "extra", the expected extra time in seconds.
+    player has a unit], ...]] for changes in play. {game extends N} adds "extra", the expected extra time in seconds.
 
     A round in "rounds": "number", "began" and "ended" (a tick, None while it goes on), "sides" (the most seen), "scores"
     and "team_scores". "came" and "went" record the objects at the map's places on the first reading at least a second
@@ -80,15 +80,15 @@ class GamesSeen:
     def was_held_up(self, tick):
         """Whether what a look just read of the game is too late to belong to the look's TICK. A busy PC can stop the runner for a
         while between the two. The level's clock, read once more, tells: it has gone on by more than LOOK_TICKS, or back as
-        when another level begins, or there is none any more. The next look is a tenth of a second away.
+        when another level begins, or there is none any more. The watch aims for ten looks a second.
         If the runner gave no way to read the clock (self.clock), every reading counts."""
         level_tick = self.clock() if self.clock else tick
         return level_tick is None or not 0 <= level_tick - tick <= LOOK_TICKS
 
     def changes_round(self, got):
         """Return True if the reading catches the game partway through a round change.
-        The round number has changed and "going" says play is active, but the start tick still
-        belongs to the previous round. On the host, "going" is the requested state.
+        "going" says play is active, but the start tick matches the last recorded round
+        with a different number. On the host, "going" is the requested state.
         game_engine_apply_round_state sets the start tick after game_engine_prepare_round,
         which may have partly cleared the map. Discard the whole reading."""
         before = [r["began"] for r in self.game["rounds"] if r["number"] != got["round"]]
@@ -109,7 +109,7 @@ class GamesSeen:
         current_round["sides"] = max(current_round.get("sides", 0), len(sides))
         if got["going"] == 1:
             current_round["began"] = got["began"]
-            # what stands at the map's places as the round begins, and as it ends
+            # Keep the first placements seen at least a second into play and the latest ones seen in play.
             if tick - got["began"] >= TICKS:
                 current_round.setdefault("came", got["stands"])
                 if got["guest"]:

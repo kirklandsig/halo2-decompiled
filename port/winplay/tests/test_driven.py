@@ -33,7 +33,7 @@ def driven_pieces():
     for kept, way in ((False, "shared"), (True, "shared-kept")):
         got = d.followed_text(play, two, [], "easy", kept)[1:]
         assert got == ([], ["menus=%s:easy" % way]), got
-    for players in ("2", "4"):                  # (the program is told of a third player and a fourth)
+    for players in ("2", "4"):                  # (the four-player run sets the campaign player count)
         said = subprocess.run([sys.executable, d.__file__, "--dry-run", "--script", "split-campaign", "--opt", "players=" + players,
                                "--data", "d", "--xbe", "x"], capture_output=True, text=True, check=True).stdout
         assert ("HALO2_PORT_CAMPAIGN_PLAYERS=4" in said) == (players == "4") and "menus=shared" in said, said
@@ -82,7 +82,7 @@ def driven_pieces():
 @check
 def driven_record():
     """Check that the recorder writes a row of process memory and handle measurements at each interval
-    and one when the run ends. It writes no row for a process that has exited."""
+    and one on request when stopped by hand. It writes no row for a process that has exited."""
     with scratch_folder() as folder, mock.patch.object(d, "read_room", lambda pid: (1200, 1777)):
         path = os.path.join(folder, "held.tsv")
         record = d.Record(path, 600)
@@ -103,7 +103,7 @@ def driven_record():
 
 @check
 def driven_harm():
-    """Check that a run's account says for how many ticks nothing could hurt the unit. Scenes, times without a unit
+    """Check that a run's account says how many ticks it credited to the invulnerability mark. Scenes, times without a unit
     and the jump of the game's clock at a set back do not count."""
     class Watches:
         UNIT, SCENE = "unit->", "scene"
@@ -111,7 +111,7 @@ def driven_harm():
     hurt, unhurt = 0x0002, 0x0082
     for looks, words in (
             ([(100, hurt, 0), (104, hurt, 0), (110, hurt, 0)], "could be hurt in all of its 10 ticks"),
-            ([(100, unhurt, 0), (104, unhurt, 0), (110, hurt, 0)], "in 4 of its 10 ticks"),
+            ([(100, unhurt, 0), (104, unhurt, 0), (110, hurt, 0)], "invulnerability mark in 4 of its 10 ticks"),
             ([(100, unhurt, 1), (104, unhurt, 1), (106, hurt, 0), (108, hurt, 0)], "could be hurt in all of its 2 ticks"),
             ([(100, hurt, 0), (104, None, 0), (108, unhurt, 0), (9000, unhurt, 0), (200, unhurt, 0), (203, unhurt, 0)],
              "in 3 of its 3 ticks"),
@@ -124,7 +124,7 @@ def driven_harm():
 
 @check
 def driven_stops():
-    """Check that a run's account names a crash and a stop at a missing function, and that the command's status goes by it."""
+    """Check that a run's account names a crash and a stop at a missing function, and flags either as a crash."""
     for stop in ("port windows: crash: exception 0xc0000005 at 0x00401263 (image base 0x00400000)",
                  "port link: missing platform: void example_call(void) [?example_call@@YAXXZ]", None):
         run = SimpleNamespace(

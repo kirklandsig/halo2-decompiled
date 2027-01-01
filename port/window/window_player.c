@@ -12,10 +12,10 @@
 
    - a key held is an analog button pressed all the way, a digital button, or a stick
      pushed to one side. The walk key limits how far keys push the left stick;
-   - the mouse's speed sets the right stick's travel beyond the game's own dead
-     zone. Very slow motion can round down to zero. With
-     HALO2_PORT_WINDOW_MOUSE_AIM=1, its motion is an angle that the view turns by
-     (port_window_mouse_turn, for mouse_look.cpp);
+   - by default the mouse's speed sets the right stick's travel beyond the game's
+     own dead zone. Very slow motion can round down to zero. With
+     HALO2_PORT_WINDOW_MOUSE_AIM=1, motion mapped to the right stick gives
+     a turn of the view (port_window_mouse_turn, for mouse_look.cpp);
    - a tap shorter than a frame can wait for a read. The window shows the
      key up between two queued presses. A short timed release can merge
      two taps (port_window_pressed). If the last known read was more than
@@ -23,13 +23,15 @@
    - while game time runs, a button state stays for two reads and until the
      update count changes after the second read. A picture may have no update.
      The wait ends after 0.1 seconds even if no update comes (port_window_kept);
-   - on losing the focus the keys and mouse are let go, and no gamepad of the PC
-     plays: the player is at another program.
+   - on losing the focus the keys and mouse are let go. Once the window has
+     had focus it also asks the runtime to silence the PC's gamepads.
 
-   The state goes to the runtime just before each of the game's reads of the port,
-   and after a frame's events where the game does not read (port_window_give_state).
-   The keys come on the thread that takes the window's events, and the reads on the
-   game's: the state they share is under this file's lock. */
+   The state goes to the runtime just before reads of the window's port.
+   After frame events or an answer it can also go to the runtime when reads
+   fall quiet or a shared gamepad is removed (port_window_give_state).
+   The window's event thread takes real keys. Scripted keys come on the
+   presenting thread and reads on the game's. This file's lock protects
+   the state they share. */
 
 #include <pthread.h>
 #include <stdio.h>
@@ -46,8 +48,9 @@ extern __typeof__(port_gamepad_lend) port_gamepad_lend __attribute__((weak));
 extern __typeof__(port_gamepad_release_keys) port_gamepad_release_keys __attribute__((weak));
 extern __typeof__(port_gamepad_seat) port_gamepad_seat __attribute__((weak));
 
-/* keys the window takes for itself (USB HID usages): F11, which a setting can
-   change, and Enter and the keypad's Enter with one of the two Alt keys */
+/* keys the window takes for itself (USB HID usages). The optional look key
+   takes precedence over the full-screen key (normally F11) and Alt with
+   Enter or the keypad's Enter. */
 #define PORT_WINDOW_F11 68
 #define PORT_WINDOW_ENTER 40
 #define PORT_WINDOW_ESCAPE 41
@@ -70,27 +73,24 @@ extern __typeof__(port_gamepad_seat) port_gamepad_seat __attribute__((weak));
 /* Ignore a shorter release between timed presses if the previous press still
    counts or waits (milliseconds, port_window_pressed). */
 #define PORT_WINDOW_GAP 33
-/* what a read had is kept for an update no longer than this (seconds): the updates
-   come 30 times a second, and a game that has none for longer is doing something
-   else */
+/* the longest wait for an update after the first read of a state (seconds) */
 #define PORT_WINDOW_KEEP 0.1
 /* with no read for this long (seconds) the frames give the state in its place */
 #define PORT_WINDOW_READS_QUIET 0.5
-/* a game that read nothing for longer than this was not in a long frame but away,
-   as in a level's loading (seconds) */
+/* After this gap between known reads, keep at most one waiting press per key (seconds). */
 #define PORT_WINDOW_AWAY 1.0
 #define PORT_WINDOW_FOURTH 3 /* the port of the fourth gamepad */
 #define PORT_WINDOW_ALL_PORTS ((1u << (PORT_WINDOW_FOURTH + 1)) - 1u)
 static const char port_window_shares[] = "four gamepads are plugged in: the last one and the keyboard are one player's";
 
-/* What the game's last reads had of a key, a mouse button or the wheel. It is kept
-   until an update of the game sees it (port_window_kept). In this file a hand-over
+/* What the game's last reads had of a key, a mouse button or the wheel.
+   port_window_kept limits the wait for an update. In this file a hand-over
    gives the runtime a gamepad state for the game to read. */
 struct port_window_keep
 {
 	unsigned char shown; /* down or up; the wheel's direction */
-	unsigned char reads; /* how many reads had it, two at most; 0: none yet */
-	unsigned tick;       /* the game's time at the last of the two */
+	unsigned char reads; /* reads counted, capped at two. 0 means none yet */
+	unsigned tick;       /* update count at the first read, replaced at the second */
 	double since;        /* when the first had it */
 };
 
@@ -114,7 +114,7 @@ static struct
 {
 	/* the settings: the map, the key for full screen, the mouse's sensitivity,
 	   whether it may be captured and whether it aims itself, and how far the walk
-	   key lets the left stick go (above 0, up to 1) */
+	   key lets the left stick go (PORT_WINDOW_MIN_STICK to 1) */
 	struct port_window_map map, menu;
 	int screen;
 	double play_until; /* a report of play expires after half a second */
@@ -130,7 +130,7 @@ static struct
 	   not be plugged in */
 	int port, script_port, beside;
 	/* the window's focus, now and ever; the mouse's capture, asked for and had; and
-	   whether the window is closed: nothing changes any more */
+	   whether the window is closed to further input */
 	int focused, had_focus, capture_wanted, captured, ended;
 	/* each key's and mouse button's presses; the keys held down that the window
 	   took for itself, which reach no button, nor does their release; and the
@@ -163,8 +163,8 @@ static struct
 
 /* ---- settings ---- */
 
-/* a number with or without a point, or USUAL where it is not set or not one from
-   LOW to HIGH (WORDS then go to the log) */
+/* A number from LOW to HIGH, or USUAL if missing or invalid.
+   Only an invalid setting sends WORDS to the log. */
 static double port_window_ask_number(const char *name, double low, double high, double usual, const char *words)
 {
 	const char *value = port_window_setting(name);
@@ -193,7 +193,7 @@ static unsigned port_window_ask_key(const char *name, unsigned usual, const char
 	return usual;
 }
 
-/* Whether the window may hold the mouse's pointer. A phone has none. */
+/* Whether the window may hold the mouse's pointer. Android disables capture here. */
 #ifdef __ANDROID__
 static int port_window_ask_capture(void) { return 0; }
 #else
@@ -239,11 +239,11 @@ static inline __attribute__((always_inline)) int port_window_state_was_read(void
 }
 
 /* Record a key or mouse button going down or coming up. A tap that ends
-   before the next hand-over still reaches the game. Up to two presses
+   before the next hand-over can still reach the game. Up to two presses
    can wait, or one if the game's last read already shows the button down.
 
-   If the game still sees a press or one is waiting, ignore a release
-   shorter than one frame at 30 frames a second. A worn contact can cause
+   If the game still sees a press or one is waiting, ignore a timed release
+   shorter than PORT_WINDOW_GAP milliseconds. A worn contact can cause
    one while the player holds the key. Use the system's event times when
    both are available. A busy PC can handle a release and the next press
    at the same instant. A scripted event has no system time. */
@@ -281,8 +281,8 @@ struct port_window_ticks
 };
 
 /* Return 1 if the next read must repeat the last state, whether down or up.
-   The game reads its gamepads once per picture but acts on them in updates
-   at 30 a second. A picture can have no update, so a short press can go unseen.
+   The game normally reads its gamepads once per picture but acts on them in
+   updates at 30 a second. A picture can have no update, so a short press can go unseen.
    The game also takes an analog button's press one read after it arrives.
 
    While game time runs, keep the state for two reads and until the update
@@ -314,8 +314,8 @@ static void port_window_keep_note(struct port_window_keep *keep, int shown, cons
 }
 
 /* Set shown to the key or button state for this hand-over. Mark whether
-   reading that state consumes a waiting press. If seen is true, the game
-   has read the previous state. If away is true, more than a second has
+   reading that state consumes a waiting press. If seen is true, the window
+   counts the previous state as read. If away is true, more than a second has
    passed without a known read, as during loading. Keep at most one waiting
    press in that case. ticks is null outside a read.
 
@@ -433,7 +433,7 @@ static void port_window_block(struct port_window_press *press)
 }
 
 /* Cancel pending and active notches in the given direction, or both
-   directions for zero. A weapon switch in the other direction continues. */
+   directions for zero. A notch in the other direction continues. */
 static void port_window_cancel_wheel(int direction)
 {
 	int waiting = port_window_player.wheel_waiting;
@@ -636,9 +636,9 @@ static void port_window_hand_over(const struct port_window_pad *pad, int from_re
 	}
 	if (!port_window_player.beside)
 		return;
-	/* beside a gamepad. When that one was pulled out the game asks for it, and a
-	   key held now is the player's answer: the keyboard is in again, and the game reads
-	   the key. The mouse moved without a button is no answer: a bumped desk does that */
+	/* After a shared gamepad is pulled out, a mapped button or stick-side
+	   press brings the keyboard back. Mouse motion and the walk key alone
+	   do not. */
 	if (held && !port_gamepad_beside_there(port))
 		port_gamepad_port_calls(port, port_window_before_read);
 	if (held || port_gamepad_beside_there(port))
@@ -729,8 +729,7 @@ static void port_window_give_state(int from_read)
 		pad.axis[2] *= port_window_player.zoom_factor;
 		pad.axis[3] *= port_window_player.zoom_factor;
 	}
-	/* a turn the game did not take is over: it was in a menu, or loading, and the view
-	   must not jump when it plays again */
+	/* Discard any unused turn so the view cannot jump after a menu or a load. */
 	if (from_read)
 	{
 		port_window_player.turn_x = pad.turn[0];
@@ -955,8 +954,8 @@ void port_window_key(unsigned key, int down, int scripted)
 		}
 		else if (down && port_window_own_key(key))
 		{
-			/* the switch is made after the events (port_window_on_switch); the key is the
-			   window's until it comes up */
+			/* port_window_on_switch checks for an odd number of requests after
+			   events. The key is the window's until it comes up. */
 			port_window_player.key_taken[key] = 1;
 			port_window_player.switches++;
 		}
@@ -1069,9 +1068,10 @@ void port_window_on_wheel(int steps)
    A gamepad script takes precedence over both sharing rules. Connect
    its port here so the script finds it connected and keeps it when the
    game starts its input. Claim a free port for the keyboard or leave it
-   disconnected if none is free. This keeps the window from overwriting
-   the script's presses when it supplies the state for a read or after
-   events (docs/scripts_and_counts.md, "A gamepad script beside the window").
+   disconnected if none is free. The runtime reserves the script's
+   ports when the file opens. A port named later in a followed file
+   may have to be shared (docs/scripts_and_counts.md,
+   "A gamepad script beside the window").
 
    Register the window's call before a read for its port alone.
    The gamepad backends keep their own calls. */
@@ -1097,7 +1097,7 @@ static void port_window_plug_in(void)
 		port_gamepad_port_calls(port_window_player.port, port_window_before_read);
 }
 
-/* Reads the map and the script of keys, then plugs the window in as a gamepad. */
+/* Reads the maps and the script of keys, then tries to plug the window in as a gamepad. */
 static void port_window_connect_controls(void)
 {
 	port_window_map_read(&port_window_player.map, &port_window_player.menu, port_window_player.fullscreen_key);

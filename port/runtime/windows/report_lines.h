@@ -323,7 +323,7 @@ static size_t clean_path_at(struct wide_text *out, const port_wide *line, size_t
 	}
 	if (at + 2 < length && is_slash(line[at]) && is_slash(line[at + 1]))
 	{
-		add(out, LEFT_OUT); /* a folder on another PC */
+		add(out, LEFT_OUT); /* a possible network path */
 		return length;
 	}
 	if (is_host_path_to_hide(line, length, at) || begins_words(line, length, at, "file://"))

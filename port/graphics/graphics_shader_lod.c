@@ -119,7 +119,7 @@ static void port_shader_coordinate_at_pixel(struct port_fragment *f, DWORD stage
 		f->loaded[PORT_SHADER_W_INPUT][1], f->loaded[PORT_SHADER_W_INPUT][2], value);
 }
 
-/* Computes the stage's level of detail at the pixel when the triangle supplies no fixed level.
+/* Computes a level of detail at the pixel and uses it if the triangle's level is negative.
    It derives the changes in u and v from the planes of 1/w, u/w and v/w.
    The larger change in texels across or down the screen sets the level. */
 static uint32_t port_shader_pixel_lod(struct port_fragment *f, DWORD stage,

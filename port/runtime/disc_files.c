@@ -53,8 +53,8 @@ struct disc
 
 /* Under the lock: the last name cached and its image, or NULL if no image
    opened. A failed stat leaves the cache unchanged.
-   An image is kept for as long as the program runs: another
-   thread may still read its list after the setting has changed. */
+   Keep the image while the game runs. Another thread may still read its
+   list after the setting has changed. */
 static pthread_mutex_t drive_lock = PTHREAD_MUTEX_INITIALIZER;
 static char *drive_name;
 static struct disc *drive_disc;
@@ -80,8 +80,8 @@ static int is_handed_over(const char *name)
 	return strncmp(name, PORT_DISC_DESCRIPTOR, sizeof(PORT_DISC_DESCRIPTOR) - 1) == 0;
 }
 
-/* The disc of an image of this name; NULL where it names none. known tells
-   whether that will stay so: something that is not there may still come. */
+/* Return the disc or NULL. Set *known to cache either answer unless stat failed.
+   A missing file may still appear. */
 static struct disc *read_disc(const char *name, int *known)
 {
 	static char why[PORT_DISC_WHY]; /* (under the lock; port/link/first_start.c tells the player) */
@@ -295,7 +295,7 @@ long port_disc_read(const struct port_disc_file *file, long long place, void *by
 	}
 	if (file->in_image)
 	{
-		/* the next file's bytes follow this one's */
+		/* Bytes past the end may belong to another file in the image. */
 		if (place >= file->size)
 			return 0;
 		if ((unsigned long long)(file->size - place) < size)
@@ -346,7 +346,7 @@ struct port_disc_folder
 	char inner[PORT_DISC_NAME];    /* the folder's name there */
 	int dots;                      /* how many of "." and ".." were given */
 	size_t next;                   /* the file to look at next */
-	char name[PORT_DISC_NAME];     /* the name given last */
+	char name[PORT_DISC_NAME];     /* last name from the image's file list */
 };
 
 /* whether the image has this folder, with errno set where it does not; the folder's name there goes to inner */

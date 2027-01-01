@@ -17,8 +17,8 @@
 
    For "room", "diffusion" and "off", change the room as a short tone
    ends. The room level is -12 dB, as in test_numbers.py's ROOM.
-   Repeat the tone after the echo has died away. "plain" keeps
-   the original room and "no-diffusion" leaves diffusion off for comparison. */
+   Repeat the tone at 800 ms. "plain" keeps the original room.
+   "no-diffusion" turns diffusion off at the end of the first tone and leaves it off. */
 #include "checks.h"
 #include <math.h>
 #include <stdio.h>
@@ -54,7 +54,7 @@ static void fill_noise(const char *kind, unsigned frames)
     }
 }
 
-/* test_numbers.py compares the two bursts and the silence between them. */
+/* test_numbers.py checks the echo between the two bursts and after the second. */
 enum { change_ms = 100, restore_ms = 130, repeat_ms = 800 };
 
 static void fill_bursts(void)

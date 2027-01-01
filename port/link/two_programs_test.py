@@ -11,8 +11,8 @@ main runs the examples first and decides whether the build passes. port/linker/w
 and the exit status of link.py depends on its answer.
 
   calls  Compare the external functions each game function calls. Allow for the port's library names,
-         operations the compiler can write out directly (WRITTEN_OUT), and calls moved into a function
-         by inlining. Report other differences with the source file and function name.
+         operations the compiler can write out directly (WRITTEN_OUT), race detector calls and calls
+         moved into a function by inlining. Report other differences with the source file and function name.
 
   order  Compare call order in unoptimized builds. The compiler can evaluate arguments in a different
          order when it recognizes a library function. For example, copy(a(), b(), size) can call a first
@@ -20,7 +20,8 @@ and the exit status of link.py depends on its answer.
 
   code   Count functions with identical instructions after clearing addresses. A local call resolved by
          the Linux compiler also counts as a match if Windows names the same target at the same offset.
-         Register choices and inlining can change the bytes. The required fraction is SAME_AT_LEAST.
+         Register choices and inlining can change the bytes. This test requires a fraction of SAME_AT_LEAST.
+         link.py applies that threshold only to a full game build with functions to compare.
 
   plant  Check the test on small examples. It must catch different library calls and a change in argument
          order, accept pow(2.0, x) with the probe's flags at -O2, and distinguish padding from code.
@@ -131,7 +132,7 @@ def elf_functions(path):
                 calls.add(target)
                 left_open[name][place] = {target}
             else:
-                # A local call can name a section and give the distance from the end of the four-byte field.
+                # A local call can name a section. Its addend is four less than the target's offset.
                 local = elf.symbols[index]
                 left_open[name][place] = begins[local.section, local.value + 4 + added]
         filled[name] = {}

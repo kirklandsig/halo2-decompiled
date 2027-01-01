@@ -7,8 +7,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-// Write the line on gamepads for the report of a run, which the player can share (LastRun): the gamepads that Android lists,
-// and which of them the player has used in this run.
+// Write the line on gamepads for the report of a run, which the player can share (LastRun). Pads lists the devices
+// that pass its controller check and notes which of them the player has used in this run.
 // The report gives the numbers of a gamepad's maker and product. It filters the name and may leave it out.
 // It also says which player used it, if any, and whether a used gamepad is gone.
 final class PadList {

@@ -69,8 +69,8 @@ int port_host_path(const char *console_path, char *host_path, size_t size)
     return snprintf(host_path, size, "%s", console_path) < (int)size ? 0 : -1;
 }
 
-/* The runtime's side of the buttons that end a film: what it is told is
-   printed, and a button is down. */
+/* The runtime's side of the buttons that end a film: a button is down.
+   Print each change except in orders mode. */
 static int orders, film_shown;
 void port_gamepad_film(int shown)
 {
@@ -129,8 +129,8 @@ int __wrap_port_disc_open(const char *path, struct port_disc_file *file)
     return result;
 }
 
-/* While the disk is away no read works, but with sound_first the game's thread still reads. A file that was open when the
-   disk went can never be read again. */
+/* While the disk is away no read works, but with sound_first the game's thread still reads. After the disk returns,
+   reads on the old descriptors fail. */
 long __wrap_port_disc_read(const struct port_disc_file *file, long long place, void *bytes, size_t size)
 {
     if (orders && !pthread_equal(pthread_self(), disk.game) && file->descriptor == disk.feeder_file &&
@@ -652,7 +652,7 @@ struct play_times {
     unsigned steps_with_skips;
 };
 
-/* Decode, advance, copy and show one picture. The first picture has no timing sample. */
+/* Decode, advance, copy and show one picture. The first picture has no CPU time sample. */
 static void play_picture(struct record *movie, unsigned shown, double began, struct play_times *times)
 {
     double before = times ? worked() : 0;
@@ -766,7 +766,7 @@ static int play(void)
    behind= and asleep= are explained below.
    Memory: memory=1 gives the player the made-up game memory, and refuse=N then refuses the allocation number N.
    Surface: pitch= is the bytes from one row to the next, rows= the count of rows, x= and y= the picture's place.
-   Output: samples=1 prints each picture's checksum and pixels. quiet=1 prints no line for a picture.
+   Output: samples=1 prints a checksum and sample pixels per picture. quiet=1 prints no line for a picture.
    played=FILE keeps the sound from packets the device plays to completion. */
 static int parse_options(int argc, char **argv)
 {
@@ -889,7 +889,7 @@ static void report_results(void)
 static struct record *current;
 static int finished;
 static double check_sync_from;
-static double may_jump; /* seconds of pictures that the last step lets the film pass over */
+static double may_jump; /* extra seconds the film may skip on its next advance */
 static const char *failure;
 
 static void require(int holds, const char *rule)

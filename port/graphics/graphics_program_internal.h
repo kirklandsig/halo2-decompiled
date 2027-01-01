@@ -5,7 +5,8 @@
 #ifndef PORT_GRAPHICS_PROGRAM_INTERNAL_H
 #define PORT_GRAPHICS_PROGRAM_INTERNAL_H
 
-/* A vertex reads output registers 0 and 3 to 12. Fog and point size use one component each. */
+/* A vertex reads outputs 0 and 3 to 12, taking 7 and 8 only for two-sided lighting.
+   Fog and point size use one component each. */
 #define PORT_OUTPUT_FOG 5
 #define PORT_OUTPUT_POINT_SIZE 6
 #define PORT_OUTPUT_BACK_COLOR 7
@@ -219,8 +220,8 @@ static inline int port_row_exponent_only(int scalar_op, unsigned parts)
 }
 
 /* Computes the requested parts of a power or logarithm for four lanes when port_row_exponent_only
-   returns 1. Returns 1 if those parts match port_program_scalar bit for bit. The caller must
-   ignore z. Returns 0 if any lane needs the C library. The caller then uses it for all four lanes.
+   returns 1. With the game's usual rounding, a 1 means those parts match port_program_scalar
+   bit for bit. Ignore z. On a 0 the caller uses port_program_scalar for all four lanes.
 
    The shortcut uses the bits of a floating-point number to build a power of two or extract
    an exponent and mantissa. It falls back for values outside its range, NaNs and values

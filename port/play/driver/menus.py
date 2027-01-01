@@ -27,7 +27,7 @@ MENUS = {TITLE: ("title screen", "start-button", None), PROFILES: ("choose profi
          0x14: ("the question whether to sign in", "a-button", None)}
 SHARED_NAMES = {SIGN_IN: "sign-in", NEW_PROFILE: "the new profile", LOBBY: "lobby", SETTINGS: "lobby's settings"}
 # Split-screen campaign steps in order, each (screen, gamepad, button, target row).
-# Skip the "difficulty" steps unless a difficulty is requested. Skip the "level" steps unless resume names a level.
+# Skip the "difficulty" steps unless a difficulty is requested. Skip the "level" steps unless resume names a goal.
 # As a target row, "difficulty" and "level" mean the requested entry on the screen that lists them, and no row in the
 # lobby. "difficulty 1" and "level 0" mean rows 1 and 0 of the lobby's settings.
 # In the lobby the two entries sit side by side. A d-pad press moves focus to another widget.
@@ -43,16 +43,16 @@ SHARED_LOBBY = tuple(SharedStep(*step) for step in (
     (LOBBY, 1, "dpad-left", None), (LOBBY, 1, "a-button", None)))
 # seconds a screen is up before its press, and to the same press again when it changed nothing
 MENU_SHOWN, MENU_AGAIN = 1.5, 15.0
-MENU_TITLE = 215                            # the title takes no start before this tick
+MENU_TITLE = 215                            # first tick the driver may try Start at the title
 # seconds for the lobby's countdown and the level's loading before its start is pressed again
 MENU_COUNT = 45.0
 # The profile list can refresh between reading the focus and pressing A, opening the new-profile keyboard.
-# For an existing profile, press B to return to the title and wait this many seconds on the next profile list.
+# In solo play with a kept profile, press B to return to the title and wait this long on later profile lists.
 MENU_LATE = 8.0
 MENU_WAIT = 20.0                            # seconds before pressing A on the campaign wait screen
-MENU_PASS = 25                              # ticks after which a press that the game has read shows at any frame rate
+MENU_PASS = 25                              # tick limit on waiting for two tick changes after a press is reported
 MENU_LOST = 60.0                            # seconds after which one that the runtime never reports is given up
-ROW_WAIT = 8.0             # seconds to wait for the focused row to become readable
+ROW_WAIT = 8.0             # seconds from the screen's appearance to give up on an unreadable row
 MOVES_MOST = 12                             # presses of the direction pad to bring a list's focus to its row
 FILM_AGAIN = 2.0                            # seconds from one press that is to end a film to the next
 
@@ -90,7 +90,7 @@ class Menus:
     """The way from the title to the play. What it keeps is in s["menu"], times in seconds of the run.
 
     "screen" is the number of the screen in front and "since" when its time began to count. "at" starts the wait
-    before another menu step. That wait restarts when the runtime reports the press. "row_at" starts the wait
+    before another menu step. A report restarts an active wait. "row_at" starts the wait
     after a row adjustment, a shared dialog answer or a solo row timeout. "presses" counts menu step presses,
     including retries but excluding row adjustments and shared dialog answers. "tries" counts solo step presses
     on this screen. "moves" counts row adjustments on this screen. Solo play sets it to MOVES_MOST when the row
@@ -98,12 +98,12 @@ class Menus:
     True once the keyboard for a new profile came up where a kept one was to be chosen.
     For shared play "step" is the index of the present step, and "made_on" the (screen, focus) at its press, None
     before it.
-    "line" is the script line of the last command. "waits" is since when its report is awaited, "made" the ticks of
+    "line" is the script line being checked. "waits" is since when its report is awaited, "made" the ticks of
     the first and the last look after the report, and "seen" how many of those looks showed a new tick."""
 
     def press_menus(self, seconds, tick, reads):
-        """One look at the menus: the press of the screen in front once it is up, its list's focus brought to its row
-        first, a step at a time."""
+        """One look at the menus. Try to bring the focus to the target row before pressing the screen's button.
+        An unreadable row or the move limit can end the attempt early."""
         s, (way, _, difficulty) = self.s, self.o["menus"].partition(":")
         m = s.setdefault("menu", {"screen": None, "since": seconds, "at": -1e9, "row_at": -1e9, "presses": 0,
                                   "tries": 0, "moves": 0, "step": 0, "made_on": None})
@@ -118,9 +118,9 @@ class Menus:
 
     def move_menu_row(self, m, seconds, focus, want, prefix=""):
         """Tap the d-pad once if the focus is not on the row want.
-        Return (the focused row, whether to wait before selecting). Wait after a tap, and for up to ROW_WAIT seconds
-        while the row cannot be read. If want is None, leave the focus alone. Make at most MOVES_MOST taps on one
-        screen. prefix names the gamepad in the script line."""
+        Return (the row read, whether to wait before selecting). Wait after a tap and, for an unreadable row,
+        until ROW_WAIT seconds from screen entry. If want is None, skip the read and return (None, False).
+        Make at most MOVES_MOST taps on one screen. prefix names the gamepad in the script line."""
         if want is None:
             return None, False
         row = self.menu_row(focus)
@@ -190,7 +190,7 @@ class Menus:
             return
         k = m["step"]
         if m["made_on"] is None and k < len(steps) and steps[k].screen != screen and up:
-            # (a screen that is a step further on: what should have led to it did, unseen)
+            # Look ahead for the current screen in case an intervening step went unseen.
             k = next((i for i in range(k, len(steps)) if steps[i].screen == screen), k)
         if screen is None or not in_menus or k >= len(steps) or steps[k].screen != screen or not up or \
                 screen == TITLE and (tick or 0) < MENU_TITLE or seconds - m["row_at"] < 1.0 or \
@@ -224,7 +224,7 @@ class Menus:
                 if step.screen not in (KEYBOARD, NEW_PROFILE)]
 
     def answer_dialog(self, m, seconds, screen):
-        """Press the known button of a screen that is no step of the way: a dialog, or the question whether to sign in."""
+        """Press the known button on an extra screen, such as a dialog or the campaign wait."""
         name, button, _ = MENUS[screen]
         m["row_at"] = seconds
         self.log("%.1f s: %s (screen 0x%x): %s" % (seconds, name, screen, button))
@@ -246,7 +246,8 @@ class Menus:
             m["made"], m["seen"] = (tick, tick), 0
             if m["at"] > -1e9:
                 m["at"] = seconds       # (the time to the same press again counts from here)
-            return tick is None
+            if tick is not None:
+                return False
         elif tick is not None and m["made"][0] is not None:
             first, last = m["made"]
             m["seen"] += tick != last
@@ -271,8 +272,8 @@ class Menus:
         return None
 
     def pass_film(self, seconds, reads):
-        """Return True while a film blocks menu input. Send one skip press at a time so spare presses
-        cannot reach the menu behind it. Start timing that screen when the film ends."""
+        """Return True while a film blocks menu input. Retry a permitted skip after FILM_AGAIN seconds,
+        waiting up to MENU_LOST for a report if tracked. Start timing the menu when the film ends."""
         s, film = self.s, watches.read_film(reads)
         was = s.get("film")
         if film is None:

@@ -3,14 +3,14 @@
    at the end. It calls the checks in this order: the copies of the maps, which
    the game reads for as long as it runs; its checkpoints; the player's own
    maps in a folder and in an image; a dead file of which the system still has
-   a part; the window during a wait; calls that name a file; the saves
-   (save_lost_disk.c, lost_files_test_saves.h); a disk that is there and fails;
-   the lock on a folder whose disk was away.
+   a part; a disk whose folder stays visible; the window during a wait; calls
+   that name a file; the saves (save_lost_disk.c, lost_files_test_saves.h);
+   a disk that is there and fails; on Linux, the lock on a replacement folder.
 
    The first part of this file is the disk. The linker puts its stand-ins for
-   the host's calls in the runtime's way. While the disk is away it has no
-   names, and a file that was open as it went stays dead when it is back.
-   The test starts only in a marked folder (test_root.h). */
+   the host's calls in the runtime's way. The disk can lose all its names
+   or still show folders. Ordinary files open at removal stay dead.
+   The test requires a marked root folder (test_root.h). */
 
 #include "test.h"
 #include "test_root.h"
@@ -67,7 +67,7 @@ extern "C" unsigned long *__cdecl __doserrno(void);
 #define HOST_FILE_STATUS(prefix) prefix##port_host_fstat
 typedef int host_count;
 enum { DEVICE_IS_NOT_CONNECTED = 1167 };
-static volatile int g_system_error = DEVICE_IS_NOT_CONNECTED; /* Windows' own number for HOST_FAILS */
+static volatile int g_system_error = DEVICE_IS_NOT_CONNECTED; /* default Windows error for this test */
 static int host_error(int e)
 {
 	host_errno() = e;
@@ -79,33 +79,33 @@ static int host_error(int e)
 /* ---- the disk of n: ---- */
 
 enum { FILES = 256 };
-static char g_folder[1100];              /* of n:, on the host */
+static char g_folder[1100];              /* the simulated disk's root, initially the host folder of n: */
 static volatile bool g_away;             /* the disk has no names */
 static volatile bool g_back_at_once;     /* it is back as soon as one more open has failed */
-static volatile bool g_remembers;        /* the system has a byte of each file that was open as it went */
+static volatile bool g_remembers;        /* one-byte reads still reach the host on a dead file */
 static volatile bool g_swallows;         /* writes to a file that was open as it went seem to work */
-static volatile bool g_breaks_off;       /* it goes in the middle of the next write, and is back at once */
+static volatile bool g_breaks_off;       /* the next write breaks off halfway and leaves that file dead */
 static volatile bool g_loses_the_half;   /* what that write had done by then is not on it */
-static volatile bool g_fails;            /* it is there, and every read and write of the files it has fails */
-static volatile bool g_lacks_the_file;   /* it is there, and its files are not */
-static volatile bool g_takes_nothing;    /* the system answers for its names and takes a new file, which does not reach it */
+static volatile bool g_fails;            /* ordinary files fail reads and writes, but trial files still work */
+static volatile bool g_lacks_the_file;   /* only the root and trial files remain visible */
+static volatile bool g_takes_nothing;    /* trial files open and take writes but fail to flush */
 static volatile bool g_folders_alone;    /* only folders and trial files appear. Folders cannot be changed.
                                            Trial files fail to flush. */
 static volatile bool g_fails_once;       /* it is there, and its next write fails, and nothing after it */
 static volatile bool g_is_full;          /* it is there, and has no room for a second file of a save */
 static volatile int g_refusals;          /* so many times it is there and refuses to open one of its files; -1: always */
-static volatile bool g_open[FILES], g_dead[FILES]; /* the files on it; those that were open as it went */
+static volatile bool g_open[FILES], g_dead[FILES]; /* ordinary files on it, and those marked dead */
 static volatile bool g_trial[FILES];     /* the runtime's own trial files on it (is_trial), which are not in g_open */
-static volatile int g_error = HOST_FAILS; /* what a read of a dead file gives */
+static volatile int g_error = HOST_FAILS; /* error for a failed sequential read */
 static volatile LONG g_flushes_of_dead;
 static volatile bool g_flush_held;       /* a flush takes until this is taken back */
-static volatile LONG g_host_calls;       /* the host's calls on the disk so far */
+static volatile LONG g_host_calls;       /* calls counted by count_host_call so far */
 static volatile LONG g_goes_at_call;     /* it goes as the call with this number begins; 0: it stays */
 
 static void pull_out();
 static void (*g_goes)() = pull_out;      /* how it goes then */
 
-/* whether a host path is the folder of n: (0) or lies in it (1); -1 for any other */
+/* 0 for the simulated disk's root, 1 for a path below it, -1 for any other path */
 static int on_the_disk(const char *path)
 {
 	const unsigned long length = test_length(g_folder);
@@ -132,7 +132,7 @@ static void count_host_call()
 		g_goes();
 }
 
-/* whether this is a drive's folder or that of a save, by its name: one letter, or digits alone */
+/* Treat a single character or a string of digits as a folder name in this test. */
 static bool is_folder(const char *path)
 {
 	const char *const name = strrchr(path, '/') + 1;
@@ -199,7 +199,7 @@ extern "C" int __cdecl HOST_STATUS(__wrap_)(const char *path, void *status)
 	return names_nothing(path) ? host_error(HOST_NO_NAME) : HOST_STATUS(__real_)(path, status);
 }
 
-/* the calls that change names or list a folder */
+/* the calls that inspect or change names or list a folder */
 extern "C" int __cdecl HOST_LINK_STATUS(__real_)(const char *path, void *status);
 extern "C" int __cdecl HOST_LINK_STATUS(__wrap_)(const char *path, void *status)
 {
@@ -324,7 +324,7 @@ enum {
 	SAVE_NO_WAIT_LIMIT_MS = 10000  /* and so does a whole save, which has waits of its own for other programs */
 };
 
-/* the disk goes: every file that is open on it stays dead */
+/* the disk goes and ordinary files open on it stay dead */
 static void pull_out()
 {
 	g_away = true;
@@ -354,8 +354,8 @@ static DWORD WINAPI plug_in_soon(void *)
 	return 0;
 }
 
-/* Pulls the disk out now and has it back after AWAY_MS, while the test's next call waits for it. Returns the thread that
-   brings it back. The caller has to give that to back_again. */
+/* Pulls the disk out now and starts a thread to bring it back after AWAY_MS.
+   The caller has to give the thread handle to back_again. */
 static HANDLE pull_out_for_a_moment()
 {
 	g_goes();
@@ -580,7 +580,7 @@ static void spoil_the_start(const char *name)
 	HOST_CLOSE(__real_)(file);
 }
 
-/* a checkpoint is not flushed: part of it may be lost, and the game must not go back to half of one */
+/* The game writes a checkpoint without a flush. Here we damage a flushed file to simulate lost bytes. */
 static void checkpoint_is_not_trusted()
 {
 	const HANDLE file = open_lasting(g_checkpoint, FILE_ATTRIBUTE_NORMAL);
@@ -810,7 +810,7 @@ static DWORD WINAPI read_beside_the_game(void *file)
 	return 0;
 }
 
-/* no frame comes while the game waits for a disk, and without one the window would answer nobody */
+/* While a read holds up the next frame, the game thread must still ask the window to take events. */
 static void window_answers_meanwhile()
 {
 	const HANDLE file = open_lasting(g_copy, FILE_FLAG_NO_BUFFERING);
@@ -888,7 +888,7 @@ static void names_wait()
 enum { BEFORE_THE_OPEN, BEFORE_THE_BODY, IN_THE_BODY, BEFORE_THE_HEADER, BEFORE_THE_FLUSH, BEFORE_THE_CLOSE, STAYS };
 static char g_campaign[300];
 
-/* writes a save with a header of the letter VALUE and a body of the next one; false where the game hears of a failure */
+/* Writes a header of VALUE and a body of the next letter. Returns whether the open and writes succeeded. */
 static bool save_written(char value, int away)
 {
 	HANDLE back = NULL;
@@ -929,8 +929,8 @@ static bool save_is(char value)
 	return good;
 }
 
-/* Whether the save's folder has two files. So many has a finished save, the campaign's file and the save's name, and one more
-   would be left over from a write. Which files they are is not looked at here. */
+/* Whether this test's save folder has two files, for the campaign and the save's name.
+   An extra file could be left over from a write. Which files they are is not looked at here. */
 static bool save_has_two_files()
 {
 	char all[300];
@@ -1017,8 +1017,8 @@ static void save_over_the_old_one_fails()
 }
 
 /* Checks the saves, first with the plays of lost_files_test_saves.h. On the disk of the copies a save waits for the disk and
-   is whole in the end. On a disk of its own it fails and does not wait. The game saves a campaign once, as the player leaves
-   the level, and does not try again. */
+   is whole in the end. On a disk of its own it fails and does not wait. When the player quits a solo campaign,
+   the game asks once to save it. */
 static void save_waits_with_the_copies()
 {
 	char whole[1100];
@@ -1068,7 +1068,7 @@ static void save_waits_with_the_copies()
 	XDeleteSaveGame("u:\\", L"lost");
 }
 
-/* no call may wait for a disk that is there */
+/* A disk that fails ordinary reads and writes but answers the trial must not keep the game waiting. */
 static void failing_disk()
 {
 	const HANDLE file = open_lasting(g_copy, FILE_FLAG_NO_BUFFERING);

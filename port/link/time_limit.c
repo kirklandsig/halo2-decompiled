@@ -13,8 +13,8 @@
    holds a lock needed during shutdown. Writing one byte to the pipe lets
    the handler return and the interrupted thread continue.
 
-   A second signal can end the process immediately. The runtime gives exit
-   15 seconds (port_host_end_limit).
+   A second signal can end the process immediately. The runtime tries to limit
+   exit to 15 seconds (port_host_end_limit). At the time limit link.py waits 10 seconds.
 
    On Windows the file is empty: the start-up there has all this itself
    (port/runtime/windows/start.c). */
@@ -48,10 +48,10 @@ int port_window_others_told(void); /* port/window/window.h */
 /* the exit status of a run that the time limit ended, as on Windows (TIME_STATUS in
    port/linker/run_endings.py) */
 #define PORT_LINK_TIME_STATUS 5
-/* and of one that a signal ended, as a shell gives it: this and the signal's number */
+/* Add the signal number for the fallback status if shutdown does not end by that signal. */
 #define PORT_LINK_SIGNAL_STATUS 128
 
-/* the stack of the thread that ends the run, in bytes */
+/* requested stack size in bytes for the thread that ends the run */
 #define PORT_LINK_END_STACK 65536
 
 /* the byte that the time limit writes into the pipe; a signal from outside writes its
@@ -61,17 +61,15 @@ int port_window_others_told(void); /* port/window/window.h */
 /* the end that the thread reads and the end that the handlers write; -1: no thread
    waits */
 static int port_link_time_pipe[2] = { -1, -1 };
-/* 1 once somebody asked for the end, the time limit or a signal. Set by an atomic
-   exchange, since two handlers can run at once on two threads */
+/* The first request to end the run, a signal number or PORT_LINK_TIME_BYTE.
+   Claim it in one step so a simultaneous time limit can recognize a hang-up. */
 static volatile sig_atomic_t port_link_time_asked;
-/* the signal from outside that asked for it, 0: none did */
-static volatile sig_atomic_t port_link_signal_asked;
 
 /* The signals from outside, and which of them this file has taken. It takes one only
-   where its action is still the default when main starts. The termination request is
-   port/link.py's time limit, and the handler for faults has it wherever that is in the
-   program. link.py starts its runs with the interrupt ignored, and so does a shell
-   without job control for a program in the background. */
+   if its action is still the default when checked. Where installed, the fault handler
+   in missing_code.s takes the termination request for port/link.py's time limit.
+   When starting a run on its main thread, link.py ignores the interrupt, as does
+   a shell without job control for a program in the background. */
 static const int port_link_end_signals[] = { SIGINT, SIGTERM, SIGHUP };
 #define PORT_LINK_END_SIGNALS ((int)(sizeof(port_link_end_signals) / sizeof(port_link_end_signals[0])))
 static volatile sig_atomic_t port_link_signal_taken[PORT_LINK_END_SIGNALS];
@@ -103,13 +101,12 @@ static volatile int port_link_exit_thread;
 
 /* Ends the program through the C library's exit, on one thread alone: the first thread
    that comes goes on, and any other waits here for the process to end. The first starts
-   the runtime's limit on the end and ends the graphics backend before it calls the C
-   library's exit.
-   Several threads can come here: the one below, a thread of the game's (it launches the
-   dashboard so), and the main thread when the game's main returns. The C library would
-   hand each of them the next function of its one list: the second would get start.cpp's
-   end of the run while the first is still closing the sound, and end the program under
-   it with its own status. */
+   the runtime's limit on the end and ends the graphics backend, where available,
+   before it calls the C library's exit.
+   Several threads can come here, including the one below, a game thread
+   asking for the dashboard and the main thread when the game's main returns.
+   If two threads could take turns running exit handlers, one could reach
+   start.cpp's end of the run while the other was still closing the sound. */
 __attribute__((noreturn)) void exit(int status)
 {
 	void (*real)(int);
@@ -137,7 +134,7 @@ __attribute__((noreturn)) void exit(int status)
 }
 
 /* Waits while the game leaves a session with other machines, as at the window's close.
-   A game that shows no frames holds up the end for five seconds at the most. */
+   Limit the wait to 250 sleeps of 20 milliseconds so a stalled game cannot hold up shutdown. */
 static void port_link_tell_others(void)
 {
 	int looks = 250;
@@ -150,7 +147,7 @@ static void *port_link_time_thread(void *data)
 {
 	char byte;
 	(void)data;
-	/* the exit handlers may run here, so a stack overflow is reported here too */
+	/* The exit handlers may run here. Ask for a signal stack to report an overflow. */
 	if (port_host_fault_stack)
 		port_host_fault_stack();
 	for (;;)
@@ -175,7 +172,7 @@ static void *port_link_time_thread(void *data)
 }
 
 /* Asks the waiting thread to end the run on a signal from outside. Restores the
-   default actions so a second signal ends the process at once, but for a hang-up:
+   default actions for signals taken here so a second one ends the process, except for a hang-up:
    as a terminal's window is closed the shell sends one to its programs, and the
    system sends them another as the shell ends. Neither may cut a save off.
    Makes only calls that are safe in a signal handler. */
@@ -184,7 +181,6 @@ static void port_link_signal_handler(int signal_number)
 	int saved = errno, i;
 	unsigned char byte = (unsigned char)signal_number;
 	struct sigaction plain;
-	/* from here on another one of these signals ends the process at once, but a hang-up does nothing */
 	memset(&plain, 0, sizeof(plain));
 	sigemptyset(&plain.sa_mask);
 	for (i = 0; i < PORT_LINK_END_SIGNALS; i++)
@@ -193,7 +189,7 @@ static void port_link_signal_handler(int signal_number)
 		if (port_link_signal_taken[i])
 			sigaction(port_link_end_signals[i], &plain, 0);
 	}
-	if (__sync_lock_test_and_set(&port_link_time_asked, 1))
+	if (__sync_val_compare_and_swap(&port_link_time_asked, 0, signal_number))
 	{
 		if (signal_number == SIGHUP)
 		{
@@ -206,7 +202,6 @@ static void port_link_signal_handler(int signal_number)
 		errno = saved;
 		return;
 	}
-	port_link_signal_asked = signal_number;
 	if (write(port_link_time_pipe[1], &byte, 1) != 1)
 		raise(signal_number);
 	errno = saved;
@@ -269,10 +264,13 @@ void port_link_time_ready(void)
    Makes only calls that are safe in a signal handler. */
 int port_link_time_end(void)
 {
-	int pipe_end = port_link_time_pipe[1];
+	int pipe_end = port_link_time_pipe[1], first;
 	char byte = PORT_LINK_TIME_BYTE;
-	if (pipe_end < 0 || __sync_lock_test_and_set(&port_link_time_asked, 1))
-		return port_link_signal_asked == SIGHUP;
+	if (pipe_end < 0)
+		return 0;
+	first = __sync_val_compare_and_swap(&port_link_time_asked, 0, PORT_LINK_TIME_BYTE);
+	if (first)
+		return first == SIGHUP;
 	return write(pipe_end, &byte, 1) == 1;
 }
 
@@ -281,10 +279,10 @@ int port_link_time_end(void)
    after flushing the streams. Returns only if no signal asked for the end. */
 void port_link_signal_end(void)
 {
-	int signal_number = port_link_signal_asked;
+	int signal_number = __atomic_load_n(&port_link_time_asked, __ATOMIC_RELAXED);
 	struct sigaction plain;
 	sigset_t one;
-	if (!signal_number)
+	if (!signal_number || signal_number == PORT_LINK_TIME_BYTE)
 		return;
 	memset(&plain, 0, sizeof(plain));
 	plain.sa_handler = SIG_DFL;
@@ -293,7 +291,7 @@ void port_link_signal_end(void)
 	sigemptyset(&one);
 	sigaddset(&one, signal_number);
 	raise(signal_number);
-	/* the thread that ends the run blocks the signal: it comes now */
+	/* If the exiting thread blocks the signal, let the pending signal in. */
 	pthread_sigmask(SIG_UNBLOCK, &one, 0);
 	_exit(PORT_LINK_SIGNAL_STATUS + signal_number);
 }

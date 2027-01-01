@@ -209,10 +209,9 @@ static void port_block_texel(struct port_sampler const *s, DWORD x, DWORD y, flo
    on the left: the game draws its shadow map with the depth cleared to
    1.0, the largest depth, and a depth offset of 550 and a slope of 2
    (shadow_map_states_begin), and reads it in the shadow receivers' pass (render mode 11,
-   before the light adds its color) under 0x204, greater: so a place nothing stands in
-   front of, where the texel holds the clear or the offset depth of the
-   place itself, gives 1, lit (a choice the game's own passes support; see
-   docs/picture_rules.md) */
+   before the light adds its color) under 0x204, greater. The clear or
+   offset depth gives 1, lit, only if it exceeds the reference. The game's
+   own passes support this choice (see docs/picture_rules.md). */
 static int port_shadow_test(DWORD function, DWORD depth, float reference)
 {
 	float d = (float)depth;
@@ -387,7 +386,7 @@ static inline __attribute__((always_inline)) void port_texel_at(struct port_samp
 	port_texel(s, x, y, out);
 }
 
-/* Blend four texels across each row and then down between rows, one vector for all four channels. */
+/* Blend two texels across each row and then down between rows, one vector for all four channels. */
 static inline __attribute__((always_inline)) port_vec port_filter_four(float const t00[4], float const t10[4],
 	float const t01[4], float const t11[4], float across, float down)
 {
@@ -617,10 +616,10 @@ static inline __attribute__((always_inline)) void port_sample_face(struct port_s
    thing: it weighs four texels. A linear texture has one level, so no
    second level is weighed in for it. The level of detail (a triangle's or a
    pixel's on the stage: port_pixel_lods, port_pixel_lods_at,
-   port_lookup_lod) says how: 0 the magnifying filter on level 0; above 0
-   the minifying filter, on the level the whole part names and, with the
-   linear mip filter and a part left over, on the level after it too, the
-   two weighed by that part */
+   port_lookup_lod) says how: at 0 or below, or for NaN, the magnifying
+   filter on level 0. Above 0, the minifying filter on the level the whole
+   part names, at most the last. With linear mip filtering, weigh in the
+   next level by the fraction left over if there is a next level. */
 void port_sample_lod(struct port_pixel_state const *state, struct port_sampler const *s, size_t face_offset,
 	float u, float v, float lod, float out[4])
 {
@@ -700,14 +699,14 @@ void port_sample_volume(struct port_pixel_state const *state, struct port_sample
 }
 
 /* a cube map at a direction, as the public cube map rules give it: the
-   face is the direction's largest part and its sign (the faces in the
+   face follows the largest absolute component and its sign (the faces in the
    order +x, -x, +y, -y, +z, -z, D3DCUBEMAP_FACES' numbers 0 to 5:
    placeholder_textures_create's face loop locks them in that order); the other two
    parts over the largest give the place on the face, from -1 to 1, which
    becomes 0 to 1 across the face (graphics_lod.h's cube_place, which the
    drawing backend's shader takes too). Within a face the texels are read
    as a flat texture's with the edges clamped, at the read's level of
-   detail. */
+   detail. A zero direction gives four zeros. */
 void port_sample_cube(struct port_pixel_state const *state, DWORD stage, float const direction[3], float lod,
 	float out[4])
 {

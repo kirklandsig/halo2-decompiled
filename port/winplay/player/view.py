@@ -5,7 +5,7 @@ until it nears a control. The device answer (device.py) approaches and uses the 
 The volume answer (volume.py) walks into a trigger volume. When it detects another level,
 the level answer (level.py) takes over.
 
-For a saved game, play_resumed() waits for the opening script and the level to load.
+For a saved game, play_resumed() waits for the scheduled start and checks the volume count.
 It then runs the level answer alone."""
 
 import collections
@@ -39,7 +39,7 @@ class ViewAnswer(LookTests, Spiral, Reverts):
         self.volume = None          # the volume.VolumeAnswer after it
         self.level = None           # the level.LevelAnswer after that
         self.resume = None          # --saves-from: the count of trigger volumes that the first way file names
-        self.menu_count = None      # the first such count read: the menus' own
+        self.menu_count = None      # first available volume count, taken to be the menus' own
         self.resume_other = None    # [count, run second first read] of another level there
         self.keeper = ViewKeeper(camera)
         if device is not None:
@@ -158,7 +158,7 @@ class ViewAnswer(LookTests, Spiral, Reverts):
         return second - self.resume_other[1] < RESUME_OTHER
 
     def play_resumed(self, pad, now, second, samples):
-        """Run the level answer alone once the opening script ends and the saved level is ready."""
+        """Run the level answer alone once the start time and volume count allow it."""
         level = self.level
         if self.phase == "waiting":
             count = level.watch_value(VOLUME_COUNT_SPEC)

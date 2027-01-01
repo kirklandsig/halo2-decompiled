@@ -19,7 +19,7 @@ extern "C" {
 }
 
 /* ---- the picture in a window of another size (docs/picture.md, "The
-   picture"), worked out here again from its rule ---- */
+   picture: resizing and full screen"), worked out here again from its rule ---- */
 
 struct fit { unsigned int x, y, width, height; };
 
@@ -126,7 +126,6 @@ static drawing read_renderer()
 	return area;
 }
 
-/* Read from the backend that drew the frame. */
 static drawing read_drawing(const char *renderer, unsigned int window_id)
 {
 	return renderer ? read_renderer() : read_surface(window_id);
@@ -299,7 +298,7 @@ static bool window_is(unsigned int width, unsigned int height)
 }
 
 /* Return the number of pixels that differ from the fitted frame in the
-   renderer's last drawing. The test reads the drawing before display.
+   renderer's last drawing. The backend saves the pixels before display.
    If near is supplied, count the rounding differences allowed by
    compare_fitted_area separately in *near. Return -1 if no drawing was read. */
 static long compare_drawn(unsigned int width, unsigned int height, unsigned int pitch, long *near)
@@ -341,8 +340,8 @@ static void renderer_matches_setting(const char *group, const char *expect, cons
 	TEST_CHECK(group, "the way to draw is the one the setting and the driver give", as_expected);
 }
 
-/* Check that a renderer used for the first frame still draws the last one. The software renderer of a library
-   made on version 3 gives way to the surface at the first change of the window's size. */
+/* Check whether a renderer still draws at the end. For the software renderer
+   over SDL 3, expect the surface to have taken over by then. */
 static void renderer_at_the_end(const char *group, const char *name)
 {
 	if (name && test_same(name, "software") && library_is_layer_over_sdl3())
@@ -382,8 +381,8 @@ static const char *renderer_frames()
 	shown = port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_XRGB8888);
 	TEST_CHECK("renderer", "a frame of the other format, rows end to end, replaces it",
 		shown == 1 && shown_right(320, 240, 320 * 4, true));
-	/* a frame of another size: the window follows it (the texture of the
-	   frame's size made again), and back */
+	/* a frame of another size and back. The window follows it.
+	   A renderer still in use makes a texture of the new size. */
 	present(160, 120, 7);
 	TEST_CHECK("renderer", "a frame of another size (160 x 120): the window follows it (640 x 480)",
 		window_is(640, 480) && shown_right(160, 120, 160 * 4, true));
@@ -438,9 +437,8 @@ static void renderer_drawn_again()
 	port_window_read_status(&status);
 	TEST_CHECK("renderer", "a change of size in the frame's events: the same frame shown again at once",
 		status.frames == frames + 1 && status.redraws == redraws + 1 && shown_right(320, 240, 320 * 4, false));
-	/* the renderer's device lost (its event, as a graphics card's reset
-	   sends it): the frame's texture is made again and the frame shown
-	   again at once; the targets' event shows it again too */
+	/* The device reset makes a renderer replace the frame's texture.
+	   Both reset events ask for a redraw even on the surface. */
 	push_reset(LIBRARY_RENDER_DEVICE_RESET);
 	present(320, 240, 16);
 	port_window_read_status(&status);
@@ -493,7 +491,6 @@ static void renderer_keeps_up()
 	port_window_read_status(&status);
 	TEST_CHECK("renderer", "200 frames more, then the drawing still right", status.frames == frames + 201 &&
 		shown_right(320, 240, 320 * 4, true));
-	/* hidden: nothing drawn; shown again: the next frame drawn */
 	if (g_hide && g_show)
 	{
 		g_hide(test_window());
@@ -512,8 +509,9 @@ static void renderer_keeps_up()
 }
 
 /* Checks which renderer the driver and HALO2_PORT_WINDOW_RENDERER select and the pixels it draws.
-   Reads the renderer's pixels before display or the window's surface directly. Later sizes stay within
-   the first window because the off-screen driver's accelerated drawing buffer keeps its initial size. */
+   The backend saves the renderer's pixels before display. The test reads that copy or the window's
+   surface directly. The test keeps windowed sizes within the first window because the off-screen
+   driver's accelerated drawing buffer keeps its initial size. Full screen uses the display size. */
 static void mode_renderer()
 {
 	port_window_library_keep_drawn(1);
@@ -631,9 +629,10 @@ static void present_noise(unsigned int width, unsigned int height, unsigned int 
    window_test_lost.c makes texture updates fail for *lost frames, or
    indefinitely for -1. It adds *with to the window flags and clears *without.
 
-   The window gives the renderer up after three seconds of failures with the
-   focus. The first failure starts the interval. Sixty more at 50 ms
-   reach three seconds. Allow one extra frame for rounding. */
+   The window gives up the renderer after three seconds of counted
+   failures. The first starts the interval. Each later failure with
+   focus counts at most 100 ms. Sixty more at 50 ms reach three
+   seconds. Allow one extra frame for rounding. */
 static void mode_lost()
 {
 	window_test_clock_freeze();
@@ -765,7 +764,6 @@ static void filter_fits_smaller_frame(int filter)
 		window_is(1000, 750) && matches_filter(filter, 160, 120, 160 * 4, false));
 }
 
-/* Queue a renderer reset and present the next noise frame. */
 static void present_after_reset(unsigned int kind, unsigned int seed)
 {
 	push_reset(kind);
@@ -929,7 +927,6 @@ static void identical_step(const char *what, unsigned int width, unsigned int he
 		for (unsigned int y = 0; y < area.height; y++)
 			for (unsigned int x = 0; x < area.width; x++)
 				fourth += area.pixels[y * area.pitch + x * 4 + 3] != 0xff;
-	/* the check's text: the step, then what is checked of it */
 	printf("NOTE identical: %s: every %s\n", what, renderer ? "color of the renderer's read-back as the rule gives it" :
 		"byte of the window's surface as the rule gives it (the fourth opaque)");
 	TEST_CHECK("identical", what, read && wrong == 0 && fourth == 0 && (!exact || near == 0));

@@ -8,8 +8,8 @@
    The input callback supplies at most 7,000 bytes per call to exercise short reads.
    Ask the decoder for REQUEST bytes at a time (65,536 in the main menu,
    16,384 during play). REQUEST must be a positive multiple of four,
-   the size of one stereo frame in bytes. The test stops at the first
-   short output packet. It writes the decoded samples to OUT and
+   the size of one stereo frame in bytes. Each piece stops at the first
+   short output packet or its packet limit. The test writes samples to OUT and
    reports bytes, calls and timings. It exits with 2 if it cannot start
    (arguments, files, memory, a thread or the decoder) and with 3 if a
    decoding call fails or a sample converts incorrectly.

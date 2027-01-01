@@ -26,7 +26,7 @@ from demo_library import EM_386, EM_X86_64, WINDOW_LIBRARY_NAME, WINDOW_LIBRARY_
 from test_tools import demo_check, LOADER_LINE, new_files_alone, OUT, ROOT, run, STATE_SETTING, WINDOW
 
 # an ELF file's header, beside the numbers of demo_library.py: a shared library, ARM's machine,
-# the lowest byte first, the format's version, and the sizes of the first part and of the whole header
+# the lowest byte first, the format's version, the identification size and the padded test file size
 ET_DYN, EM_ARM = 3, 40
 ELFDATA2LSB, EV_CURRENT = 1, 1
 ELF_IDENT_SIZE, ELF_HEADER_SIZE = 16, 64
@@ -71,7 +71,7 @@ DEMO_END_TAIL = "; no missing global is at address 0 in this image; code address
 
 
 def demo_end_notes():
-    """how a run ended, from the link's report: every kind of end, and reports that tell of none"""
+    """Check how demo.py reads several kinds of run endings and reports that tell of none."""
     checks = []
     notes = {
         "a fault": (DEMO_END_HEAD + DEMO_END_FAULT + DEMO_END_TAIL + "\nsignal\t11\tmade_up_step\n", DEMO_END_FAULT),
@@ -92,8 +92,7 @@ def demo_end_notes():
         "the Windows program": ("status\t5\tstill going after 300 s (the start-up ended it)\t304.2 s\t\ndesktop\tx\n",
                                 "the Windows program ended with status 5: still going after 300 s (the start-up "
                                 "ended it)"),
-        # the link's own row of it: read before
-        # the first line's notes, whole, whatever the first line says
+        # A nonempty ended row takes precedence over the first line's notes.
         "the ended row": (DEMO_END_HEAD + "stand-ins asked\nthread\t1 (main)\tx\t\t\nended\tfault\t" +
                           DEMO_END_FAULT + "\t\t\n", DEMO_END_FAULT),
         "the ended row's whole note": (DEMO_END_HEAD + "the run ended by signal 6 (run.log); the port runtime "
@@ -122,7 +121,7 @@ def demo_end_notes():
         "nothing": ("", None),
         # only the first line's notes say it: a later row that quotes one does not
         "a later row": ("image-run.elf linked, 1 bytes\nsignal\t11\t" + DEMO_END_FAULT + "\n", None),
-        # the first line is the link's notes, never a row
+        # The first line cannot supply an ended row.
         "a first line made like the row": ("ended\tfault\t" + DEMO_END_FAULT + "\t\t\n", None),
         # a note that only holds the words is not the run's end
         "words inside a note": (DEMO_END_HEAD + "stand-ins asked; where the run stopped at signal 11 is not said", None),
@@ -287,8 +286,7 @@ def demo_library_files(base):
 
 
 def demo_library_found(d32, d64, darm, dtext, dlink, dnone):
-    """the window library's 32-bit form looked for as the system's loader would, among made-up files, so that this
-    reads the same on any host"""
+    """Check the search for a 32-bit window library among made-up files, then query the host's loader cache."""
     checks = []
     name = WINDOW_LIBRARY_NAME
     kinds = [demo_library.elf_kind(str(p)) for p in (d32 / name, d64 / name, darm / name, dtext / name, dnone / name)]
@@ -344,7 +342,7 @@ def demo_library_found(d32, d64, darm, dtext, dlink, dnone):
 
 
 def demo_state_words(base):
-    """the window's state file, and what a player is told for each reason a window did not open"""
+    """Check the window's state file and the advice for Linux window errors."""
     checks = []
     state = base / "state.txt"
     cases = [
@@ -494,8 +492,8 @@ def demo_window_opens(log, env, data, fake):
 # writes none). Where a Linux run is asked for too (--run) it then waits up to
 # 3 seconds for demo.py to remove the file. After the Windows program it
 # writes that one's report. With
-# PORT_WINDOW_TEST_HOLD the Windows program goes on until the interrupt
-# comes: a child of the link's that maps a file of the image's name in the
+# PORT_WINDOW_TEST_HOLD the Windows program waits up to 30 seconds for
+# an interrupt. A child of the link maps a file of the image's name in the
 # link's windows/ folder, as a Wine process maps the program it runs
 DEMO_WINDOWS_LINK = '''import os, pathlib, subprocess, sys, time
 args = sys.argv[1:]
@@ -617,7 +615,7 @@ def demo_windows_state(log, fake, command, game_env):
 
 def demo_windows_stopped(log, fake, command, holding_env):
     """Check Ctrl+C while the Windows program runs, and a Windows program whose window could not open.
-    command: demo.py's. holding_env: the environment in which the stand-in game goes on until the interrupt"""
+    command: demo.py's. holding_env: the environment in which the stand-in game waits up to 30 seconds."""
     checks = []
     words = command + ["--tag", "windows-stopped", "--", "--windows", "--windows-run", "30"]
     child = subprocess.Popen(words, cwd=fake, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -838,9 +836,9 @@ def demo_windows_folder(log, env, fake):
 
 # demo.py keeps the console's drives between runs. A stand-in
 # for the link in a made-up tree (it takes --port-root and
-# --keep-run-files as port/link.py does) writes as the game would: a line
-# more in a file of drive z each run, and a sparse file of a megabyte on
-# drive u (the cache partitions' kind); it counts the drives' files it
+# --keep-run-files as port/link.py does) appends a line to a file on
+# drive z each run and makes a sparse file of a megabyte on
+# drive u. It counts the drives' files it
 # found before the run in its report, holds the run PORT_WINDOW_TEST_HOLD
 # seconds, and empties a folder of its own after the run unless asked to
 # keep it
@@ -987,7 +985,7 @@ def demo_drives_kept(start, fake, kept):
 
 def demo_drives_held(log, env, data, fake, start, kept):
     """Check that a run on the folder is refused before the link starts while another holds it: first by this test's own
-    hold of the lock, then by a demo run's. Call demo_drives_kept first. Its two runs leave two lines in runs.txt, and a
+    hold of the lock, then by a demo run's. Call demo_drives_kept first. Its kept runs leave two lines in runs.txt, and a
     third line says that the holding run is under way"""
     checks = []
     runs = kept / "z" / "runs.txt"
@@ -1032,7 +1030,7 @@ def demo_kept_drives(log, env, data, fake):
 
 
 # demo.py's ways out are tested with stand-ins, so nothing is built and no
-# game runs: a driver that calls demo.py's run_link, and a "link" that does
+# game runs: a driver that calls demo_run.run_link, and a "link" that does
 # one of three things. Its argument ends_by names who takes the interrupt.
 # game:  it starts a "game" from its output folder (a copy of the system's
 #        sleep program) that takes the interrupt, and waits for it.

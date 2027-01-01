@@ -7,7 +7,7 @@
     python3 port/link/link_test.py --list
 
 Each module in port/linker/tests/ covers one subject. The checks print ok, FAIL or skip.
-The last line gives the failure count. Any failure gives exit status 1."""
+A run ends with the failure count. Failures give status 1. --list skips the run."""
 
 import argparse
 import importlib
@@ -54,14 +54,16 @@ def main():
         return 0
     for subject in set(args.only or ()) & set(WITH_SUBJECT):
         args.only.extend(WITH_SUBJECT[subject])
-    chosen = [c for c in checks() if not args.only or c[0] in args.only or c[1] in args.only]
-    if not chosen:
-        ap.error("--only: no such module or check")
+    available = list(checks())
+    unknown = set(args.only or ()) - {word for subject, name, _ in available for word in (subject, name)}
+    if unknown:
+        ap.error("--only: unknown modules or checks: " + ", ".join(sorted(unknown)))
+    chosen = [c for c in available if not args.only or c[0] in args.only or c[1] in args.only]
     folder = args.folder or "link-test" + ("" if args.compiler == "clang" and args.target == "msvc-elf" else
                                            "-gcc" if args.compiler == "gcc" else "-linux")
     out = ROOT / "build" / "port" / folder
     out.mkdir(parents=True, exist_ok=True)
-    test_settings.own(out / "root")                 # no program of the checks gets the caller's settings
+    test_settings.own(out / "root")                 # keep the caller's port settings out of the checks
     case = Case(args, out)
     print("compiled as a game file (%s)" % case.command_source)
     failures = sum(case.run(check) for _, _, check in chosen)

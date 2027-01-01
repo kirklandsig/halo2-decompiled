@@ -33,8 +33,8 @@ def waiting(passed, **state):
 
 @check
 def door_before_volume_2():
-    """It opens by the script's global 36, or is seen open by its device; 1,500 ticks are waited at most, and none
-    where nothing of it is read. The walk goes on meanwhile to the ramp's foot, by its known way and no search."""
+    """Wait up to 1,500 ticks for global 36 or a door at least halfway open. Skip the wait if both readings
+    are missing. With hints on, the walk can continue down the ramp by its known way, without a search."""
     assert waiting(46).hold(2, 1100) is None
     for opened, device, tick, holds in ((0, 0.0, 1100, True), (0, 0.0, 2500, False), (1, 0.0, 1100, False),
                                         (0, 0.8, 1100, False)):
@@ -50,8 +50,8 @@ def door_before_volume_2():
 
 @check
 def doors_before_volume_17():
-    """Either of its two doors open is enough, or 120 ticks; and once one was open the walk goes on though it shuts
-    again. Nothing is waited for where neither is read, nor before volume 4."""
+    """Either door at least a tenth open is enough, or 120 ticks since the last goal. Once one was open the walk
+    goes on though it shuts again. Nothing is waited for where neither is read, nor before volume 4."""
     assert waiting(46).hold(17, 1100) is None and waiting(46).hold(4, 1100) is None
     d = waiting(46, devices={445: 0.0, 446: None})
     assert "445" in d.hold(17, 1100) and d.hold(17, 1119) and d.hold(17, 1120) is None
@@ -144,8 +144,8 @@ def stand_on_the_ramp():
 @check
 def stand_at_the_stair_head():
     """Check that the unit holds the top of the stairs before volume 17 while an enemy from
-    script 346's squads 61 or 62 is near the doorway. The wait ends after 300 ticks without
-    a fight or 2,500 ticks in all."""
+    script 346's squads 61 or 62 is near the unit. The wait ends after more than 300 ticks without
+    a fight or more than 2,500 ticks in all."""
     foe, head, below = (18.75, -45.7, -4.0), (16.0, -47.7, -4.0), (18.7, -47.1, -5.5)
     for squad, at, holds in ((62, head, True), (63, head, False), (62, below, False)):
         d, _, log = fighter([])
@@ -216,7 +216,7 @@ def rounds_for_the_last_lift():
 @check
 def third_level_route_joins():
     """Check that known ways of the third level share the same places where one runs along another.
-    The two routes from the low floor join different points on the landing before the same stair.
+    The same approach from the low floor joins the routes to 17 and 41 at different points before the stair.
     The moving arm has no fixed height."""
     ways = level3.WAYS
     low, join = level3.LEADS[17][0]
@@ -240,7 +240,6 @@ def lines_from_the_racks():
     For goal 40 the nearest route must also pass through the doorway to avoid the wall."""
     for way in level3.NORTH_WEST_ROWS_17 + level3.SOUTH_ROWS_17:
         def distance_to_rack(line):
-            """Return the shortest horizontal distance from a waypoint to this rack."""
             return min(math.dist(q[:2], way[-1][:2]) for q in line)
 
         for goal in (41, 40):
@@ -268,7 +267,7 @@ def kept_weapons_ways():
 def driver_shut_in():
     """Check that the driver uses the pause menu to restore an older checkpoint when the unit
     stays in a small area for PEN_TICKS. It allows at most two restores per goal.
-    It skips the restore during a fight or a wait, while the unit makes progress, and on level 3.
+    It skips the restore during a fight or a door wait, when the area grows too large, and on level 3.
     It holds back commands for up to 15 seconds while it waits for the checkpoint to load.
     Otherwise the pause menu could take the button presses."""
     drive = load_drive()

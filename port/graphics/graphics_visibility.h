@@ -2,8 +2,8 @@
 
    The game begins a test with two words it writes into the push buffer itself (visibility_slots_draw): the first
    clears the pixel count, the second turns counting on. Its draw follows, then D3DDevice_EndVisibilityTest(index), and
-   two frames later D3DDevice_GetVisibilityTestResult(index) gives the pixels. While counting is on, every pixel that
-   passes a draw's stencil, depth and alpha tests is counted, whether the draw may write it or not. */
+   normally two frames later D3DDevice_GetVisibilityTestResult(index) gives the pixels. While counting is on,
+   every pixel that passes a draw's stencil, depth and alpha tests is counted, whether the draw may write it or not. */
 #ifndef PORT_GRAPHICS_VISIBILITY_H
 #define PORT_GRAPHICS_VISIBILITY_H
 
@@ -49,9 +49,9 @@ void port_visibility_mark_water(void);
 void port_visibility_query_made(unsigned long serial);
 void port_visibility_query_read(unsigned long serial, unsigned long pixels);
 /* Returns 1 with the result D3DDevice_GetVisibilityTestResult would give
-   if all counts are in and neither the check nor the log needs the read.
-   Otherwise returns 0. The game thread uses this while the second thread
-   has the device (graphics_calls.c). The caller must check that index is
+   for a drawn test with a serial if all counts are in and neither the check
+   nor the log needs the read. Otherwise returns 0. The game thread uses this
+   while the second thread has the device (graphics_calls.c). Check that index is
    below PORT_VISIBILITY_TESTS and that the test ends before the calls
    now in the queue. */
 int port_visibility_counted(DWORD index, UINT *pixels, ULONGLONG *timestamp);

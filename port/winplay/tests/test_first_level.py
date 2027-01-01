@@ -59,10 +59,10 @@ class DeviceWatcher:
 
 
 def device_answer_world(limit=400.0, inverted=False, gone_at=None, **world):
-    """The view answer in its walk, with the device answer, polled against a DeviceWorld that starts the player 1.75 from the
-    flag: (world, answer)."""
+    """The view answer in its walk, with the device answer, polled against a DeviceWorld that starts the player 1.75
+    horizontally from the flag: (world, answer)."""
     w = DeviceWorld([8.0, 4.0, 1.6], **world)
-    # the player 1.75 from the flag, from the same side whichever side of the control the flag is on
+    # Measure from the flag toward the original starting point.
     dx, dy = 8.0 - w.flag[0], 4.0 - w.flag[1]
     n = math.hypot(dx, dy)
     w.eye = [w.flag[0] + 1.75 * dx / n, w.flag[1] + 1.75 * dy / n, 1.6]
@@ -76,7 +76,7 @@ def device_answer_world(limit=400.0, inverted=False, gone_at=None, **world):
 
 
 def answer_lines(answer):
-    """The report's lines for a run's answer."""
+    """The report for a run's answer as one string."""
     return "\n".join(player_report.answer_text(dict(answer.summary(), **{"walks from run second": 1.0})))
 
 
@@ -282,7 +282,7 @@ def volume_box_test():
     assert inside([0.3, 0.0, 0.8]) and inside([0.3 + 0.35 * 0.7071, 0.35 * 0.7071, 0.8])
     assert not inside([0.9, 0.0, 0.8]) and not inside([0.3, 0.0, 1.9]), "the box test"
     c = geometry.volume_center(position, forward, up, [0.8, 0.8, 2.0])
-    assert max(abs(x - y) for x, y in zip(c, [0.3, 0.0, 0.8])) < 1e-9, c
+    assert max(abs(x - y) for x, y in zip(c, [0.3, 0.0, 0.8], strict=True)) < 1e-9, c
 
 
 @check
@@ -391,8 +391,8 @@ def volume_lifted():
 
 @check
 def volume_carried():
-    """The level carries the player out of the box along the floor (the ride from the second level's volume 3): it stands, no push
-    after it. Out of the box while a push of ours is under way: back in."""
+    """The level carries the player out of volume 0 along the floor. The player stands still after the ride.
+    If a push is still under way when the player leaves the box, it starts walking back in."""
     w, a = volume_world_run(limit=300.0, global_index=-1, carry_after=20.0)
     v = a.volume
     s = v.summary()
@@ -428,6 +428,7 @@ def volume_next():
     pos, fwd, up = w.more[1][0]
     assert geometry.volume_inside(w.unit(), pos, fwd, up, w.more[1][1])[0], w.eye
     text = answer_lines(a)
+    assert "--answer-volume 0" in text and "The volume: 0 of" in text, text
     assert "After the lift volume 2 (its box 1.00 by 1.20 by 2.00)" in text and "inside at run second" in text, text
     # the next level loads (another volume count): the answer stops
     w, a = volume_world_run(limit=300.0, global_index=-1, lift_after=20.0, more=more, watch_others=True)

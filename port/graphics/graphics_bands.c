@@ -20,8 +20,9 @@
 
    HALO2_PORT_RASTER_PIPE=check compares hashes of each stage's texture
    levels and palette before and after drawing. It skips stages that
-   overlap the draw's own target or depth buffer. The first 20 differences
-   go to the error output. The queue's notes count conflicts by cause,
+   overlap the draw's own target or depth buffer. The first 20 failures,
+   including draws wrongly seen as apart, go to the error output.
+   The queue's notes count conflicts by cause,
    including those that require no wait because the earlier draw is done. */
 
 #define _GNU_SOURCE
@@ -86,7 +87,7 @@ static int port_pipe_handing;                 /* a thread hands draws over */
 struct port_pipe_counts
 {
 	unsigned long handed, empty, shared;  /* draws handed over, empty or spanning several bands */
-	unsigned long whole_waits, row_waits; /* draws waiting for whole draws or for rows */
+	unsigned long whole_waits, row_waits; /* blocked draws, draws with row dependencies */
 	unsigned long compared, skipped;      /* stages in the drawing check */
 	unsigned long check_failures;         /* changed bytes or draws wrongly seen as apart */
 	unsigned long met[3];                 /* nonzero results of port_pipe_meets by kind */
@@ -155,7 +156,7 @@ static void port_pipe_hold(struct port_raster_queued const *q)
    HALO2_PORT_RASTER_AHEAD=0 leaves setup to the thread handing draws to
    bands. Otherwise the queue's notes count draws set up ahead. */
 static unsigned long port_pipe_claimed;       /* the next draw no thread has taken to set up */
-static unsigned long port_pipe_ahead_draws;   /* draws set up before their turn to be handed over */
+static unsigned long port_pipe_ahead_draws;   /* draws set up by idle threads */
 static int port_pipe_ahead_value = -1;
 
 static int port_pipe_ahead(void)
@@ -282,7 +283,7 @@ static unsigned port_pipe_prepare_some(unsigned limit)
 /* Delays each band of a queued draw to expose tests that read a frame
    or result before its draws finish. HALO2_PORT_RASTER_DELAY=N sets
    the delay in microseconds, up to one second. An unset or nonpositive
-   value gives no delay. The bytes and counts are the same with any N. */
+   value gives no delay. Pixels should stay the same, but wait counts can vary. */
 static void port_pipe_delay(void)
 {
 	static long delay = -1;
@@ -334,7 +335,6 @@ static void port_pipe_rows_done(struct port_raster_queued const *q, unsigned ban
 	}
 }
 
-/* band BAND's part of a draw, on this thread */
 static void port_pipe_draw_band(struct port_pipe_draw *d, unsigned band)
 {
 	struct port_raster_queued *q = d->q;
@@ -586,6 +586,12 @@ static void port_pipe_hashes(struct port_pipe_draw *d)
 		d->hashes[t] = d->bands ? port_pipe_stage_hash(d->q, t) : 0;
 }
 
+/* Count each failure up to the largest total and report only the first few. */
+static int port_pipe_report_failure(void)
+{
+	return port_pipe_totals.check_failures != ~0ul && ++port_pipe_totals.check_failures <= PORT_PIPE_CHECK_LINES;
+}
+
 /* Compares each stage's data with its saved hash and reports changes.
    Skips inactive stages and stages that overlap the draw's own target
    or depth buffer. The draw has finished and later draws cannot yet
@@ -603,7 +609,7 @@ static void port_pipe_hashes_same(struct port_pipe_draw *d)
 			continue;
 		}
 		port_pipe_totals.compared++;
-		if (port_pipe_stage_hash(d->q, i) != d->hashes[i] && ++port_pipe_totals.check_failures <= PORT_PIPE_CHECK_LINES)
+		if (port_pipe_stage_hash(d->q, i) != d->hashes[i] && port_pipe_report_failure())
 			fprintf(stderr, "raster pipe check: draw %lu, stage %u: the bytes it reads changed while it "
 				"was drawn\n", d->number, i);
 	}
@@ -716,7 +722,7 @@ static unsigned port_pipe_find_met(struct port_pipe_draw *d, unsigned long numbe
 			continue;
 		meets = port_pipe_meets(d, other, port_pipe_passes() ? needs : NULL, &passes);
 		/* the check: the long way says the same */
-		if (apart && (meets || passes) && ++port_pipe_totals.check_failures <= PORT_PIPE_CHECK_LINES)
+		if (apart && (meets || passes) && port_pipe_report_failure())
 			fprintf(stderr, "raster pipe check: draw %lu meets draw %lu, seen as apart\n", number, m);
 		if (meets)
 		{
@@ -782,7 +788,6 @@ static int port_pipe_hand_over(unsigned long number)
 		port_pipe_wait_for(d, number, met, mets);
 	else if (port_pipe_check)
 		port_pipe_hashes(d);
-	/* a draw with nothing for any band is done */
 	if (!left)
 	{
 		pthread_mutex_lock(&port_raster_queue_lock);

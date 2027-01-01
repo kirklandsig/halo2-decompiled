@@ -99,7 +99,7 @@ class Steering:
         self._push(view, pad, now, second, r, "walk", steps, words, reads=reads, **extra)
 
     def walk_to(self, view, pad, now, second, r, goal, words, least=1, most=LEVEL_SEARCH_READS, **extra):
-        """One push straight at GOAL. WORDS say what it is for, with {left} for how far off that is and {reads} for the
+        """Aim a push at GOAL, steering around holes. In WORDS, {left} gives the distance and {reads} the
         push's length."""
         u = r["unit center"]
         left = flat(u, goal)

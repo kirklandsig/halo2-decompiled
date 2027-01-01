@@ -116,9 +116,9 @@ names those that play.
   begins each of its lives before that room. On a lift or a car it stops for nothing, and what it was carried away from
   is no way back.
 
-**Could the unit be hurt?** The account, `build/winplay/NAME/driven.txt`, gives the ticks of play in which nothing
-could harm the player's unit, by the game's own mark on it. A saved game keeps that mark. In a run from the save of one
-that had set it, nothing harms the unit either, and winning there does not show that the driver can.
+**Could the unit be hurt?** The account in `build/winplay/NAME/driven.txt` counts ticks of play with the game's
+invulnerability mark on the unit. A kill volume can still kill it. A saved game keeps the mark, so a win after
+loading that save does not show whether the driver can win without it.
 
 **How a long run holds up.** `driven.py` writes a row into `held.tsv` every ten minutes (`--record`): the program's
 memory, resident and its own; the addresses taken below 4 GB and the largest free piece; the host's open files, threads
@@ -182,7 +182,7 @@ a call instruction in the image's own code). A program that ends by a signal of 
 no memory of the process: only registers, the mapped ranges and the mapped files' names, and the harness makes sure of
 it before the host may write one. Such ends are faults on threads that the host's graphics driver makes for itself with
 the Vulkan renderer, which Wine cannot take. With `--graphics software` there are no such threads. An end by signal 11
-right at the time limit, after the program's last line, is Wine losing the exit status, and no fault.
+after the program's line `still running after` is the time limit, whose exit status was lost. The time alone does not say so.
 
 **Comparing.** `--compare` puts two runs' frames side by side: those kept under one number, those with the same checksum
 under any number, and screens with the same count of lit pixels. Each kept frame has two counts against the one before:

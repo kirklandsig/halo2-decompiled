@@ -154,8 +154,8 @@ static double clock_seconds(clockid_t clock)
 	return (double)now.tv_sec + (double)now.tv_nsec / 1e9;
 }
 
-/* works until the calling thread's processor time has grown by AMOUNT
-   seconds (20 s on the steady clock at most); its processor time then */
+/* Work for AMOUNT seconds of processor time, checking the 20 s limit between
+   batches. Return the last processor time reading, or -1 if that read fails. */
 static double work_for(double amount)
 {
 	double start = clock_seconds(CLOCK_MONOTONIC), from = clock_seconds(CLOCK_THREAD_CPUTIME_ID), now;
@@ -169,8 +169,8 @@ static double work_for(double amount)
 	return now;
 }
 
-/* works for 0.2 s of its own processor time, says so, and waits to be
-   let go */
+/* Try to spend 0.2 s of processor time in work_for, report the reading
+   and wait to be let go. */
 static void *work_then_wait(void *argument)
 {
 	double own = work_for(0.2);

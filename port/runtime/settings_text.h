@@ -317,9 +317,10 @@ static int port_settings_part(const char *path, char *part, size_t room)
 	return -1;
 }
 
-/* Returns 0 if the file at PATH still holds the LENGTH bytes at OLD (NULL: no
-   file), EAGAIN if it has changed, else errno's number. An editor may have
-   saved another file of the same length, even within the same clock tick. */
+/* Return 0 if PATH holds the LENGTH bytes at OLD, or OLD is NULL and
+   PATH is absent. Return EAGAIN for a new, nonregular or different file.
+   Pass on errors such as ENOENT if the old file is gone. An editor may
+   have saved another file of the same length within the same clock tick. */
 static int port_settings_check_original(const char *path, const char *old, size_t length)
 {
 	struct stat status;
@@ -355,9 +356,9 @@ static void port_copy_permissions(int file, const char *path)
 		(void)!fchmod(file, status.st_mode & 0777);
 }
 
-/* Make the rename of PART last through a power cut during the next update.
+/* Try to make the rename of PART last through a power cut.
    Some systems cannot flush a folder. By now the new file is in place.
-   PART is cut short to its folder. */
+   Cut PART after its last slash, or use "." if it has none. */
 static void port_settings_flush_folder(char *part)
 {
 	char *slash = strrchr(part, '/');

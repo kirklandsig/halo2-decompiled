@@ -14,8 +14,8 @@ from winplay.tests.level_worlds import BackWorld, WallWorld, level_world_run
 class LedgeWorld(WallWorld):
     """WallWorld with a landing HIGH above the floor beyond x = EDGE.
     Only a crouched jump that starts within CLOSE of x = TAKEOFF clears the ledge. Walking back off it drops
-    the player to floor level. LEAPS lists the unit's x at each jump. LANDED is the second the player first
-    came past the edge."""
+    the player to floor level. LEAPS lists the unit's x at each jump request. LANDED is the second the player
+    first came past the edge."""
 
     def __init__(self, start, boxes, waits, scene_end=20.0, also=None, edge=3.1, takeoff=2.65, close=0.2, high=1.0,
                  **world):
@@ -75,8 +75,9 @@ def level_leap():
 
 
 class GapWorld(WallWorld):
-    """WallWorld with a gap between x = 3.0 and 3.9. To cross, run at least 0.3 in one push and jump
-    without crouching at x = 2.4 to 3.0. Otherwise the unit falls 3 units. Landing releases the left stick."""
+    """WallWorld with a gap between x = 3.0 and 3.9. To cross without falling, run at least 0.3 in one push
+    and jump without crouching at x = 2.4 to 3.0. Otherwise the unit falls 3 units in the gap. Reaching
+    x = 3.9 or beyond for the first time releases the left stick."""
 
     def __init__(self, *args, **world):
         WallWorld.__init__(self, *args, **world)
@@ -132,7 +133,7 @@ def check_slow_fall():
 
 @check
 def level_leap_run():
-    """Cross the gap with a running `leap`. A crouched `jump` from the same place falls short.
+    """Cross the gap with a running `leap`. A crouched `jump` without the run-up falls short.
     Check how the player recognizes a landing and how the file supplies or defaults the run-up distance."""
     check_slow_fall()
     boxes = {9: ((5.5, 0.0, 0.8), 0.0, (0.8, 1.0, 2.0), common.VOLUME_NONE)}

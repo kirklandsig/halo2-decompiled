@@ -11,9 +11,10 @@ objects (ELF). Planner.judge decides which names belong to the same record.
 It takes reviewed decisions from port/link/inside_known.tsv when present.
 
 join edits copies of 32-bit ELF or Windows (COFF) objects, which
-object_files.py reads and changes. It turns the separate definition into
-a reference and defines the name at the corresponding offset in the
-record. compare_starts checks the initial values.
+object_files.py reads and changes. It turns separate definitions into
+references except for weak COFF names, which give way on their own.
+It defines the name at the corresponding offset in the record.
+compare_starts checks the initial values.
 
 Addresses come from config/globals.csv or from names such as g_4e6978.
 A field can also reveal its record's address. For example, given
@@ -37,7 +38,7 @@ import object_files
 # An address can appear alone in g_<address> or after a word in g_<word>_<address>.
 # In the second form the number may mean something else (named_address).
 IDENT_RE = re.compile(r"^(?:\?(g_\w+)@@3|(?:_ZL\d+)?(g_\w+)$)")
-# a name with an address defined as something else: a field of a record, mostly
+# A g_ macro, mostly a field of a record. field_names checks for an address.
 FIELD_RE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(g_\w+)[ \t]+(?=\S)", re.M)
 FIELD_PLACE_RE = re.compile(r"^_?port_place_(\d+)$")
 FIELD_LINES = "port_places"                  # the file name the generated lines give the compiler's messages
@@ -55,7 +56,7 @@ LISTED = None                                # listed_globals' table, once it is
 # What plan decides about one name that starts inside a record.
 # name and record_name are the objects' spellings, ident and record the
 # source's. at is the name's offset in the record. homes are the objects that
-# define the name. record_home is the object that defines the record, or None
+# define the name. record_home is the record's first defining object, or None
 # where another join already puts the name in its place. carry lists the
 # (offset in the record, bytes) to write there. align is the alignment that
 # the record's section needs. state is "", or says what is new or differs
@@ -216,8 +217,8 @@ def listed_globals():
 
 
 def address_said(ident):
-    """(the word before the number in a global's name or "", its retail
-    address) by config/globals.csv or by the name itself, or None."""
+    """Return ("", address) for names in config/globals.csv, else
+    (text between g_ and the hex digits, address) or None."""
     listed = listed_globals()
     if ident in listed:
         return "", listed[ident]
@@ -309,7 +310,7 @@ class Global:
 
 def globals_by_address(tables, load, bases=None):
     """Return globals in address order, including those only referenced.
-    Use the address in the name or the record address inferred from its fields by bases_of."""
+    Use config/globals.csv, the name or the record address inferred by bases_of."""
     bases = bases or {}
     got = {}
     for key, syms in tables.items():
@@ -464,8 +465,8 @@ class Planner:
         # less than 16 bytes. A file may use a table of its own with
         # instructions that need 16 bytes of alignment. A compiler may give
         # the table more, but no instruction the port is built with needs
-        # more. Each of these instructions takes 16 bytes, so none of them
-        # fits a smaller variable.
+        # more. A memory operand needing 16-byte alignment here takes
+        # 16 bytes, so it cannot fit a smaller variable.
         align = min(align, 16) if t.size >= 16 else 1
         if align == 16 and off % align:
             uses = self.alignment_uses(t, state)
@@ -588,16 +589,16 @@ def join(rows, copies, read, write, load=object_files.Elf, spell=lambda name: na
                 copies[r.record_home], r.record_name, r.align))
         for off, raw in r.carry:
             obj.write(record, off, raw)
-        # (a name no file defines has no size: one byte, so that nm lists it)
+        # Give an ELF symbol of unknown size one byte so nm -S shows a size.
         obj.define(spell(r.name), record, r.at, r.size or 1)
     return dict((k, write(k, copies[k], objs[k].bytes())) for k in keys)
 
 
 def joined_tables(rows, tables):
     """Update tables in place to reflect which files define the joined names.
-    The original defining files refer to each name and the record's file
-    defines it. Keep the original size even when it is zero and join gives
-    the ELF symbol one byte so nm lists it.
+    The record's file defines each name. Other original defining files
+    refer to it. Keep the original size even when it is zero and join
+    gives the ELF symbol one byte so nm -S shows a size.
     """
     letter = {}
     for r in to_join(rows):

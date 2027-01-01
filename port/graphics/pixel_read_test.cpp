@@ -52,6 +52,8 @@ int main()
 
 	/* A failed comparison in light mode must leave the new frame as the next reference. */
 	setenv("HALO2_PORT_VULKAN_LIGHT", "1", 1);
+	TEST_CHECK("read", "software fallback keeps the exact comparison", !light_asked_for());
+	g_drawing = true;
 	missing = 0;
 	reads = 0;
 	for (int i = 0; i < LIGHT_PIXELS; i++)

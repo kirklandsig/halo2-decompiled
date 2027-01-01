@@ -68,7 +68,7 @@ def reverts_line(a):
 
 
 def device_text(d):
-    """Return the report's lines for the device answer's summary D: the control gone to and used."""
+    """Return the report's lines for the device answer's summary D: attempts to reach and use the control."""
     state = shown(d["group set at run second"], "the group set at run second %.0f",
                   "the group not set (the state at the end: %s)" % d["state at the end"])
     groups = ""
@@ -91,8 +91,7 @@ def device_text(d):
 
 
 def volume_text(v):
-    """Return the report's lines for the volume answer's summary V: the first level's trigger volume walked into, and those
-    gone to after the lift."""
+    """Return the report's lines for the volume answer's summary V, including any walks after the lift."""
     began, inside = v["began at run second"], v["inside at run second"]
     lines = ["", "The volume answer (--answer-volume %d): %s; %s" % (
         v["index"], "no walk (the state at the end: %s)" % v["state at the end"] if began is None else

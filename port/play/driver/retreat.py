@@ -18,9 +18,9 @@ OFF_TRAIL = 1.5             # so far above or below the newest of them, and stee
 FALL = 6                    # a fall is measured against each of so many newest places, for some were noted in the air
 # ticks a retreat may last, and ticks to suppress the usual shield retreat after no_use sets run_on
 RETREAT_FOR, RUN_ON_FOR = 900, 500
-PINNED, GROUND = 60, 1.0    # a walk back that gets no farther than GROUND in so many ticks is blocked,
-PAUSE = 90                  # counted anew after a fight of more ticks than this
-HURTS = 0.15                # the loss of body and shield at a retreat's end that sends the unit farther back
+PINNED, GROUND = 60, 1.0    # a walk back that moves less than GROUND in so many ticks is blocked
+PAUSE = 90                  # restart the count after a gap longer than this many ticks
+HURTS = 0.15                # loss above which to look farther back unless in known cover
 RETURN_STATE = ("return", "return_last", "return_stuck", "return_from")
 
 
@@ -36,9 +36,9 @@ class Retreat:
     # ---- where to
 
     def cover(self, pos):
-        """Return a route in world coordinates to the nearest reachable cover in the goal's COVER list.
-        Consider routes whose starting area contains the unit, so it can walk straight to the first point.
-        Reject routes that pass too close to enemies or end too close to them. Return None if none remain."""
+        """Return a route in world coordinates to the nearest qualifying cover in the goal's COVER list.
+        Consider routes whose starting area contains the unit. Check the waypoints and the destination
+        against enemies within 12 of the unit. Return None if no route qualifies."""
         s = self.s
         known = levels.COVER.get(self.goal, ()) if "goal" in s and "origin" in s else ()
         at = self.frame(pos) if known else None
@@ -74,7 +74,7 @@ class Retreat:
                 if goal in levels.CROUCHED:
                     self.crouch(tick)
             elif c["i"] >= len(way):
-                s.pop("shelter")            # (a fight since)
+                s.pop("shelter")            # (away from shelter again)
             return False
         if self.pending_push(tick):
             return True
@@ -93,7 +93,7 @@ class Retreat:
         self.s["crouched_at"] = tick
 
     def stand_up(self, tick):
-        """End the crouch if nothing asked for it at this TICK. Goals.play calls it after the choice of what to do."""
+        """End the crouch if nothing asked for it at this tick. Goals.play skips this on a checkpoint return."""
         if self.s.get("crouched_at", tick) != tick:
             self.s.pop("crouched_at")
             self.send(["+0 up left-thumb"])
@@ -142,7 +142,7 @@ class Retreat:
 
     def begin_retreat(self, seconds, tick, pos, fw, vitality):
         """Start a retreat to known cover or back along the unit's trail and try the first step.
-        Return True when the retreat starts. Return False if staying put is at least as good."""
+        Return False with no route or within 0.5 horizontally of its end. Otherwise return True."""
         s, cover = self.s, self.cover(pos)
         trail, i = s["trail"], self.back_to(pos, bool(cover))
         if i is None or flat(pos, cover[-1] if cover else trail[i]) <= 0.5:
@@ -250,8 +250,8 @@ class Retreat:
         The unit must have waited at least 60 ticks, taken a hit in the last 60 ticks and have no enemy
         within step_away. Give up the wait at an UNDYING goal when no fight is active. Otherwise, give up
         if the unit has lost at least 0.15 of its body strength since the wait began and has done no damage
-        in the last 60 ticks. Run toward the goal if it is a volume. At a fight or a wait there is nowhere
-        to run, so the unit can fight on from here."""
+        in the last 60 ticks. Start a timed run only for a volume in this second case. In all other cases
+        where the unit gives up the wait, suppress the usual retreat for RUN_ON_FOR ticks."""
         s = self.s
         if tick - s.get("retreat_from", tick) < 60 or tick - s.get("hit_at", -10000) > 60 or \
                 self.foes(pos, self.o["step_away"]):
@@ -295,7 +295,7 @@ class Retreat:
         return stuck, skipped
 
     def blocked(self, tick, pos):
-        """Whether the walk back has gained no ground for PINNED ticks: somebody or something stands in its way."""
+        """Whether the unit has moved less than GROUND horizontally for PINNED ticks on the walk back."""
         since, place, last = self.s.get("retreat_ground") or (tick, pos, tick)
         if not 0 <= tick - last <= PAUSE or flat(place, pos) >= GROUND:
             since, place = tick, pos
@@ -332,7 +332,7 @@ class Retreat:
 
     def returning(self, tick, pos, fw):
         """Walk along s["return"]: forward again after a retreat, back from a trip to a weapon, or back for a vehicle.
-        Return True while places are left. After that the walk goes on from the nearest known place.
+        Return True while waiting for a push or taking a step. On later levels stop short of a detected fall.
         Skip a place after two pushes that hardly move the unit. Give up more than 900 ticks after s["return_from"].
         Boarding.fetch sets that tick 900 ahead for a vehicle, which makes 1800."""
         s, path = self.s, self.s.get("return")

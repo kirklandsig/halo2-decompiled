@@ -1,6 +1,6 @@
 /* Test worker counts in graphics_threads.c and fast-core selection,
    restriction and reporting in graphics_cores.c. Read made-up cpuinfo
-   and sysfs files, then use the real allowed CPUs for two picture threads.
+   and sysfs files, then test two picture threads if at least three CPUs are allowed.
    port/graphics/alone_tests.py builds this on Linux. */
 #include "../graphics_threads.c"
 /* Refuse a request without depending on the host's permissions. */

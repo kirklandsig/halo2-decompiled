@@ -17,7 +17,7 @@ EXTENDED_JUMP_ROUTE = JUMP_ROUTE + [(6.0, 3.0, 1.6)]
 
 
 def on_way(way, route_goal=9, **more):
-    """Return a driver targeting volume 9, its commands and its log. Store the route under route_goal."""
+    """Return a driver targeting volume 9 by default, its commands and its log. Store the route under route_goal."""
     d, sent, log = fighter([], face=-1)
     d.ways = {route_goal: way}
     d.s.update(goal=level3.GOALS.index(9), moved_once=True, known_fails=0)
@@ -46,8 +46,8 @@ def walks_go_where_they_are_aimed():
 @check
 def pushes_of_a_run():
     """Check when the driver starts the next push and whether it turns before moving sideways.
-    In a run, pushes overlap so the unit keeps moving. On a normal walk, the driver waits 10 ticks
-    after the push ends. For goals in HURRY, it starts the next push as soon as the last one ends.
+    In a run, ordinary pushes longer than 12 ticks overlap. On a normal walk, the driver waits 10 ticks
+    after the push ends. For goals in HURRY, ordinary pushes follow one another without a wait.
     A jump gets time to finish in all three cases. A running unit moves sideways where a walking
     unit turns first."""
     way = [(0.0, 0.0, 0.0), (20.0, 0.0, 0.0)]
@@ -84,7 +84,7 @@ def run_up_is_come_to_exactly():
 @check
 def way_jump_from_a_run_up():
     """Check that the driver makes short pushes toward the run-up and jumps when it gets there.
-    A short push that barely moves the unit does not count as a failure."""
+    A small adjustment at the run-up does not count as a failure."""
     d, sent, _ = on_way(JUMP_ROUTE, known_point=1)
     tick = 1000
     for y in (2.7, 2.72, 2.74):
@@ -98,7 +98,7 @@ def way_jump_from_a_run_up():
 
 @check
 def jump_goes_on_to_its_end():
-    """A jump that has begun is allowed to end, whatever comes near meanwhile; then the fight."""
+    """A jump up to a landing delays the fight for at least 50 ticks."""
     row = watches.actor_specs(0)
     enemy = {watches.TEAM: 1, row.used: 1, row.squad: 60, row.place: struct.pack("<3f", 3.0, 0.0, 0.0), row.team: 3}
     for tick, fights in ((1010, False), (1036, False), (1051, True)):
@@ -139,7 +139,7 @@ def way_jump_onto_a_landing():
 @check
 def way_after_a_jump():
     """Check where the driver resumes the route after a jump.
-    On or past the landing, it heads for the nearest later waypoint. If it falls short, it returns to the run-up.
+    Near the landing and high enough, it resumes at the nearest later waypoint. Otherwise it retries the run-up.
     The unit may still be airborne at 37 ticks, so the driver waits at least 50 ticks to judge the jump."""
     jump = {"t0": 900, "n": 25, "from": (0.0, 3.0, 0.0), "target": (1.5, 3.0), "why": "hint", "up": True}
     for at, then in (((1.4, 3.1, 1.0), 3), ((3.1, 3.0, 1.3), 4), ((1.4, 3.1, 0.5), 1)):
@@ -181,7 +181,7 @@ def way_over_an_edge():
             assert sent[-2:] == ["+0 stick left -0.500 0.000", "+8t stick left 0 0"], sent
             d.approach(9, FAR_BOX, (0.0, 0.9, -0.7), AHEAD, 1030, 1.0)
             assert d.s.get("drops") == 1 and "pending" not in d.s and len(sent) == 2, (d.s, sent)
-    # (an edge that slopes: 0.3 lower the unit falls while its height changes, and stands once that stays the same)
+    # (an edge that slopes: 0.3 lower the unit falls while its height changes, and stands after 10 steady ticks)
     for heights, pushes in (((-0.3, -0.5, -0.8), 0), ((-0.3, -0.3, -0.3), 1)):
         d, sent, _ = before_a_drop(0.0, 0.0)
         for n, z in enumerate(heights):
@@ -219,8 +219,8 @@ def way_given_up():
 @check
 def way_from_another_line():
     """Check that the driver joins an alternate route at a much closer waypoint when the current route is blocked.
-    It follows the waypoints in route order. From the weapons south of the doorway to volume 41,
-    a corner blocks the path to the waypoint beyond the door."""
+    The unit stays by the weapons south of the doorway to volume 41,
+    short of the point at (19.8, -45.1) on the main route."""
     d, _, log = fighter([], face=-1)
     framed(d).ways = levels.WAYS
     at = in_world(d, (19.55, -47.4, -4.04))
@@ -295,8 +295,8 @@ def beside_the_way(goal, **more):
 
 @check
 def way_beside_a_stair():
-    """A unit off the side of a known way's stair goes back to the way's nearest place on its own floor; one down on the
-    low floor takes the line up from there."""
+    """After a failed push beside and below the stair, the unit goes back to the nearest earlier waypoint.
+    One down on the low floor takes the line up from there."""
     way = levels.WAYS[17]
     d, log = beside_the_way(17, known_point=7, known_fails=0, known_line=0)
     assert way[7] == (17.2, -49.3, -4.5) and d.off_side(way, 7, (17.0, -48.37, -5.5))
@@ -384,8 +384,8 @@ def search_step_reasons():
 
 @check
 def search_jumps_when_blocked():
-    """A search's blocked step is made once more with a jump from goal 43 on, then its edge is shut; before that goal it
-    is shut at once."""
+    """From goal 43 by default, try a jump once if a blocked step left the unit in the same cell on the same floor.
+    Shut the edge if the retry fails. Before that goal, shut it at once."""
     for goal, jumped in ((43, 1), (16, 0)):
         d, sent, log = fighter([], face=-1, hints=0)
         d.s.update(goal=level3.GOALS.index(goal), straight_fail=2, moved_once=True)

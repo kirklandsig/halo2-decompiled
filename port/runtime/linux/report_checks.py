@@ -12,7 +12,7 @@ import subprocess
 import report_cases
 from stand_ins import OUT, ROOT, SCRIPTS, script
 
-# a program that says its settings as the game's does (settings.c)
+# Sample settings in the game's format (settings.c), plus the check mode for the filter to remove.
 PROGRAM = """# GLIBC_2.4 GLIBC_2.17
 [ "$HALO2_PORT_DRIVE_D" ] || exec sh "$(dirname "$0")/play.sh"
 [ "$HALO2_PORT_DATA_CHECK" = settings ] || exit 9
@@ -42,7 +42,7 @@ VERSION = "Halo 2 (native port)\nSource: 0123456789 of 2026-01-02\n"
 # - a build with no name: neither the program nor play.sh names one
 # - another awk: an awk other than the system's usual one
 # - read only: the port's folder takes no file, so the report goes to the saves
-# - no start: the system cannot start the program, which says nothing
+# - no start: a loader error and status 127 in place of the game's settings
 # - ends soon: the program says its settings and ends with status 6, as it cannot play from the player's copy
 # - a double click: no terminal, so a message window shows the report
 # - a long log: a log and a version.txt that the report has to cut

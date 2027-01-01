@@ -1,10 +1,10 @@
 /* port/link/standstill.c: what the log says of a game that shows no new picture any more.
 
    A crash has its report (port/runtime/docs/crashes.md). A game that waits for ever or goes round in a loop has none:
-   the player ends it by hand, and nobody would know where it was. So start.cpp hands the count of the game's pictures
-   to port_link_pictures once a second. When it has stood still for STANDSTILL_SECONDS the log gets the places of the
-   game's threads, while there is still a game to ask. A slow PC may take as long to load a level: then a second line
-   says that the game went on.
+   the player ends it by hand, and nobody would know where it was. So the map watch in start.cpp hands the picture
+   count to port_link_pictures after each check, about once a second. After STANDSTILL_SECONDS unchanged counts it
+   tries to log the threads' places for the first STANDSTILLS_SAID stops. A slow PC may take as long to load a level.
+   Then a second line says that the game went on.
 
    On x86 Linux the main thread and the threads the program starts write their own lines when they receive a signal.
    The watch skips itself and threads that libraries start. On Windows the startup code stops one thread at a time
@@ -19,10 +19,8 @@
 
 #include "../runtime/host_faults.h"
 
-/* Longer than a level's start takes on a busy PC, and shorter than most players wait before they end the program. */
 #define STANDSTILL_SECONDS 10
-/* So many are written of one run. A slow PC has one at the start of each level, and the last may be the one that the
-   player asks about; a PC that needs so long for every picture would fill its log. */
+/* Limit the reports per run so a PC that needs so long for every picture cannot fill its log with them. */
 #define STANDSTILLS_SAID 20
 
 /* Write a line to the log. WORDS is a printf format with one %d, for SECONDS. The line goes past the C library's
@@ -32,7 +30,7 @@ static void say(const char *words, int seconds)
 	char line[160];
 	const int length = snprintf(line, sizeof(line), words, seconds);
 	if (write(2, line, (size_t)length) < 0)
-		return; /* nobody reads the log */
+		return;
 }
 
 #if defined(__linux__) && defined(__i386__)
@@ -74,7 +72,6 @@ static void say_places(void)
 
 #pragma weak port_windows_threads_places
 
-/* Have the start-up write the places of the game's threads. */
 static void say_places(void)
 {
 	if (port_windows_threads_places)
@@ -91,7 +88,7 @@ static void say_places(void)
 #endif
 
 /* Tell the watch how many pictures the game has finished so far (DRAWN), and have it write to the log when they stop and
-   when they come again. Call it once a second, always from the same thread. */
+   when they come again. Call it on each pass of the same watch thread. */
 void port_link_pictures(unsigned long drawn);
 void port_link_pictures(unsigned long drawn)
 {

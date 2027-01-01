@@ -4,13 +4,13 @@
    setting. Start at main, which has test_both make each draw twice and compares
    the two.
 
-   Random draws, each made twice on the same memory: every span worked out,
+   Random draws on the same memory, first with the zero tests off,
    then as the settings ask. If the colors match but the counts differ, the test repeats both
    draws, up to eight pairs in all (test_both says why). If the final colors match,
    the test also checks depth.
    A draw is a few triangles weighed through 1/w or
-   not, of one to four stages that read textures of every kind, half of each
-   often black or with an alpha of 0, some of one color, with borders, several
+   not, with one to four stages. Some return coordinates. Others read
+   textures, often black or transparent, some of one color, with borders, several
    levels, up to four reads a pixel and a coordinate that is NaN now and
    then; its color program is random (inputs, mappings, dot products, the
    multiplexer, the outputs' steps, the last sum), and so are its blend, its
@@ -23,8 +23,8 @@
    the same. The test compares the count of second levels weighed only when
    raster counts are on and the wide check is off.
 
-   Prints the number of draws, draws that qualify for the shortcut, passes
-   read by rows that qualify, pixels shaded, an estimate of pixels left
+   Prints the number of draws, draws that qualify for the shortcut, draws
+   with a qualifying row pass, pixels shaded, an estimate of pixels left
    unchanged and wrong draws.
    A zero in a texel, a pair of texels or a corner color can qualify
    a draw. For those draws the estimate subtracts the number of target
@@ -55,7 +55,7 @@
 
 static unsigned test_fault;
 static unsigned long test_darks;     /* Draws whose plan can skip work for a zero texel, two zero texels or a zero corner color. */
-static int test_pass;                /* A triangle read by rows had a texel or a corner that can qualify. */
+static int test_pass;                /* A pass has a zero test for a texel or a corner color. */
 
 void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state const *state, DWORD mask)
 {
@@ -164,7 +164,7 @@ static void test_pass_textures(void)
 			*s = test_textures[test_next(TEST_TEXTURES)];
 		if (stage == 0 && test_next(2))
 			test_box_texture();
-		/* (a texture in rows has any size, and comes round only on a power of two) */
+		/* (textures in rows can have arbitrary sizes, so clamp them) */
 		s->address_u = s->linear || test_next(2) ? D3DTADDRESS_CLAMP : D3DTADDRESS_WRAP;
 		s->address_v = s->linear || test_next(2) ? D3DTADDRESS_CLAMP : D3DTADDRESS_WRAP;
 		s->mip_reads = 0;
@@ -192,14 +192,14 @@ static void test_odd_corner(void)
 
 /* Turn the draw just made into a pass: two triangles that make a rectangle. Each stage's texture steps
    evenly across and down it, one texel a pixel. In half of the draws a step can be another power of two
-   or any number. Half of the passes have a corner whose number is infinite or NaN. */
+   or 0.7 or 1.3. Half of the passes have a corner whose number is infinite or NaN. */
 static void test_as_pass(void)
 {
 	static float const steps[] = { 1.0f, 0.125f, 0.25f, 0.25f, 0.5f, 2.0f, 0.7f, 1.3f };
 	float left = 8.0f * (float)test_next(4), top = (float)test_next(9), right = TEST_WIDTH - (float)test_next(30),
 		bottom = TEST_HEIGHT - (float)test_next(9), w = 100.0f + 1000.0f * test_part();
 	/* DARK chooses which corner colors are 0: 1 every part of the first color, 2 its alpha, 3 its red,
-	   4 all of it at one corner alone, 5 the second color. The other numbers leave them as they are. */
+	   4 all of it at one corner alone, 5 the second color. Otherwise the colors are random. */
 	unsigned const dark = test_next(8), scaled = test_next(2);
 	unsigned k, i, stage, part;
 	test_count = 2;
@@ -276,7 +276,7 @@ static void test_light_texture(unsigned stage)
 		if (light == TEST_ALL_DARK)
 			past = 0;                       /* none, */
 		else if (light != TEST_ALL_LIT)
-			past = from + 1 + test_next(count / 4); /* or a quarter in a row at most */
+			past = from + 1 + test_next(count / 4); /* or at most 1/4, swizzled */
 		for (k = 0; k < count; k++)
 			texels[k] = k >= from && k < past ? (test_word() | 0x01010101u) & lit : 0;
 	}
@@ -308,8 +308,8 @@ static void test_light_cube(unsigned stage)
 }
 
 /* Makes the draw just made a light's: the sum of two textures added to the picture. Where both are 0 the light adds
-   nothing to red, green and blue. One draw in four has the sum times a cube map's texel. The triangles are large, so that
-   spans without light lie side by side, and most lean away, so that the lanes of a span may read several levels.
+   nothing to red, green and blue. One draw in four has the sum times a cube map's texel. The corners can be far apart
+   and at different depths, so that the lanes of a span may read several levels.
    test_weighing_program in test_twice.h explains the words of a color program. */
 static void test_as_light(void)
 {
@@ -349,7 +349,7 @@ static void test_as_light(void)
 		}
 }
 
-/* Draw every span in full, then repeat the draw with DARK set and FAULT
+/* Draw with zero tests off, then repeat with DARK set and FAULT
    applied. Return the counts from the first draw of the last pair.
    After a few reads the renderer can recognize a solid texture and stop
    counting its levels. If the colors match but the counts differ, repeat
@@ -370,7 +370,7 @@ static struct port_pixel_counts test_both(int dark, unsigned fault)
 		test_fault = fault;
 		test_darks = darks;
 		test_make();
-		/* (stretches of a row that are left out make this count only where a setting asks for it: dark_rows_test.c) */
+		/* (ignore mip_weighed when whole stretches of a row can be skipped, as in dark_rows_test.c) */
 		if (!port_raster_counts() || port_pixel_wide_mode() == PORT_PIXEL_WIDE_CHECK)
 			test_counts.mip_weighed = first.mip_weighed;
 		if (test_color_differs() || memcmp(&first, &test_counts, sizeof(first)) == 0)

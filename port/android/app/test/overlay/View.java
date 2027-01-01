@@ -1,7 +1,6 @@
-// Stand in for a view over the game's picture. It keeps to Android's own rule for that place: what a layout found
-// invisible stays unseen until the next layout, however often it is drawn. Android asks for a layout by itself only when a
-// view changes to or from GONE, and this stand-in has no GONE. What was drawn stays as it is until the view asks to be
-// drawn anew.
+// Stand in for a view over the game's picture. Here what a layout found invisible stays unseen until the next
+// layout, however often it is drawn. Switching between VISIBLE and INVISIBLE requests no layout.
+// What was drawn stays as it is until the view asks to be drawn anew.
 package android.view;
 
 import android.content.Context;
@@ -69,7 +68,6 @@ public class View {
     protected void onDraw(Canvas canvas) {}
     public void onWindowFocusChanged(boolean gained) {}
 
-    // The window gives the view another size.
     public void resize(int newWidth, int newHeight) {
         int oldWidth = width, oldHeight = height;
         width = newWidth;
@@ -79,7 +77,6 @@ public class View {
         invalidate();
     }
 
-    // The window takes away its focus or gives it back.
     public void focus(boolean gained) {
         focused = gained;
         onWindowFocusChanged(gained);

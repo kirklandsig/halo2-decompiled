@@ -1,9 +1,9 @@
 /* port/link/map_file.c: what a map file says of itself: its header, and the
    checksum of its contents.
 
-   The game asks the same of a map (cache_header_verify,
-   src/maps/map_tags_and_load_progress.cpp) and holds its copy of one to the
-   checksum in the header (_cache_copy_state_piece_copied in
+   We check the build and minimum length as well as cache_header_verify's
+   fields (src/maps/map_tags_and_load_progress.cpp). The game checks the
+   contents against the header's checksum (_cache_copy_state_piece_copied in
    src/maps/cache_copy_state_machine.cpp, checksum_buffer_mmx). */
 
 #ifdef _WIN32

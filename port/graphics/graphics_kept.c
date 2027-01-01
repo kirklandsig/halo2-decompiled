@@ -39,11 +39,11 @@
    Otherwise the first band to ask checks the level. Other bands read
    memory while it is busy and can try again later.
 
-   Beats measure use. Each draw, queued clear or swizzled write adds one beat and each
-   advance of port_kept_epoch adds PORT_KEPT_MOVE. This counts repeated
-   draws even on a loading screen with no waits. Beat counts alone never
-   establish that a cached level still matches memory. Compare beat counts
-   by subtraction because the counter wraps.
+   Beats measure use. Each raster draw, queued clear or queued swizzled
+   write adds one beat. Each advance of port_kept_epoch adds PORT_KEPT_MOVE.
+   This counts repeated draws even on a loading screen with no waits.
+   Beat counts alone never establish that a cached level still matches
+   memory. Compare beat counts by subtraction because the counter wraps.
 
    Cache levels after repeated, sufficiently spaced reads, up to
    PORT_KEPT_BYTES in total. Bypass levels that change too often.
@@ -52,18 +52,18 @@
    HALO2_PORT_PIXEL_KEPT defaults to 1. The value 0 bypasses the cache.
    The value "check" compares even a level marked current with memory, on
    its first use in each draw, and counts stale copies. port_kept_mode
-   returns 0 or 1 for the first two and 2 for "check". */
+   returns 1 by default, 0 for "0" and 2 for "check". */
 #define PORT_KEPT_LEVELS 8192            /* a power of two; at most three quarters of them used */
 #define PORT_KEPT_BYTES ((size_t)128 << 20)
 #define PORT_KEPT_MOVE 256u              /* beats added when the epoch advances */
 #define PORT_KEPT_APART 16u              /* reads so many beats apart count as two */
-#define PORT_KEPT_TIMES 4                /* a level is worked out when so many reads counted */
+#define PORT_KEPT_TIMES 4                /* minimum counted reads before the first decode */
 #define PORT_KEPT_READS_PER_CHANGE 8u
 #define PORT_KEPT_FREE_CHANGES 8u        /* initial allowance before the read rate matters */
-#define PORT_KEPT_AHEAD (64 * PORT_KEPT_MOVE)       /* age limit in beats for checking a level at draw setup */
+#define PORT_KEPT_AHEAD (64 * PORT_KEPT_MOVE)       /* age limit in beats for port_kept_ahead */
 #define PORT_KEPT_WRITES 48              /* the ranges of memory draws write that are kept */
 #define PORT_KEPT_SCAN_INTERVAL (32 * PORT_KEPT_MOVE)  /* minimum beats between retirement scans */
-#define PORT_KEPT_UNREAD (256 * PORT_KEPT_MOVE)     /* a level not read for so many beats may be given up */
+#define PORT_KEPT_UNREAD (256 * PORT_KEPT_MOVE)     /* may retire a level unseen for more than this many beats */
 #define PORT_KEPT_WRITTEN (2048 * PORT_KEPT_MOVE)   /* age in beats at which a recorded write stops counting as recent */
 
 struct port_kept_level const port_kept_nothing;
@@ -81,7 +81,7 @@ static struct __attribute__((aligned(16))) port_kept_spans
 	struct port_kept_level *level[2 * PORT_KEPT_LEVELS];
 } port_kept_spans;
 static unsigned port_kept_span_count;
-static size_t port_kept_bytes;                   /* the memory of all levels worked out */
+static size_t port_kept_bytes;                   /* bytes reserved for levels, including allocations in progress */
 static unsigned port_kept_count;
 static int port_kept_lock, port_kept_crowded;
 static int port_kept_begun;                      /* a level or a written range has been kept */
@@ -93,8 +93,8 @@ static struct port_kept_write
 	unsigned long at;
 } port_kept_writes[PORT_KEPT_WRITES];
 /* These counters record how the cache answers requests for texture levels.
-   RIGHT counts copies already marked current. COMPARED counts copies that
-   match memory, and COMPARED_BYTES counts their source bytes.
+   RIGHT counts copies accepted on the first epoch test. COMPARED counts
+   matches. COMPARED_BYTES counts their source bytes, excluding palettes.
    WORKED_OUT counts decodes. CHANGED counts mismatches. STALE counts
    mismatches that check mode finds in copies still marked current.
 
@@ -222,8 +222,8 @@ void port_pixel_kept_moved(void)
 	__atomic_store_n(&port_kept_beats, port_kept_beats + PORT_KEPT_MOVE, __ATOMIC_RELEASE);
 }
 
-/* Returns 1 until a texture level or a range that a draw wrote is kept: there is nothing yet that port_pixel_kept_moved
-   and port_pixel_kept_tidy could change. The device thread asks, before the first drawing thread has started. */
+/* Returns 1 until a level or written range has been kept. The device thread
+   asks while no drawing threads are running, so it can skip a full wait. */
 int port_pixel_kept_none(void)
 {
 	return !port_kept_begun;
@@ -752,8 +752,8 @@ struct port_kept_level const *port_kept_of(struct port_plan_level const *l)
 
 /* Check recently used levels in the new draw plan before the bands
    start drawing. Visit the levels of each fast texture reader and all
-   six faces of a fast cube map reader. Leave any choice that
-   port_kept_ask returns as NULL for the bands to make. */
+   six faces of a fast cube map reader. A NULL choice stays open for
+   port_plan_alike_of or the bands. */
 void port_kept_ahead(struct port_pixel_plan *plan, struct port_pixel_state const *state)
 {
 	DWORD u, level, levels, face;

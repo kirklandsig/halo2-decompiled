@@ -15,8 +15,7 @@ from rules.keys import (
 # ---- with the keyboard and the mouse alone
 PAUSED = (screens.PAUSE, screens.SHARED_PAUSE)
 FULL = "w"                      # the press that gives the full speed the slow ones are held against
-# Hold a walking key for 45 input reads ("45r"), at least a second and a half of game time.
-# A player on a slow machine would barely start moving in that much real time.
+# Hold a walking key for 45 input reads ("45r"). How much game time passes can vary.
 # MOVES pairs each turn with a turn in the opposite direction.
 WALK_BACK = ("s", ["+0 press s 45r"], goes(-1, 0))
 LOOK_LEFT = ("mousex", ["+0 mouse -300 0", "+1.5 mouse 0 0"], looks(1, 0))
@@ -33,7 +32,7 @@ MOVES = (
     ("space", ["+0 press space 0.4"], jumps),
     ("s", ["+0 press s 24r"], None),    # Back up to make room. The preceding turns make the path uncertain.
     ("lctrl", ["+0 press lctrl 1.5"], acts(CROUCH, "crouch")),
-    # The body is down by the 24th read.
+    # Give the player 24 reads to crouch before walking.
     ("c w", ["+0 down c", "+24r press w 45r", "+60r up c"], slower))
 
 FIRE_RIGHT = ("mouseleft", ["+0 press mouseleft 0.6"], loads("right", False))
@@ -68,8 +67,8 @@ TWO_HANDS = (
     ("mouseright", ["+0 press mouseright 0.8"], loads("left", False)),
     ("1", ["+0 press 1 0.2"], puts_down))
 
-# R and E share a gamepad button. After about 0.2 seconds a reload can become a weapon pickup.
-# AtTheKeyboard.watched recognizes HELD_E and calls hold() to send both down and up in game time.
+# R and E share a gamepad button. Holding it past the game's threshold can turn a reload into a pickup.
+# AtTheKeyboard.watched recognizes HELD_E. Its hold() waits for 21 ticks or 30 real seconds before releasing E.
 HELD_E = ["+0 up e"]
 SWAPS = (("r", ["+0 tap r"], None), ("e", HELD_E, swaps))
 GETS_IN, GETS_OUT = ("e", HELD_E, gets_in), ("e", HELD_E, gets_out)
@@ -104,7 +103,7 @@ OWN_SETTINGS = \
   b"HALO2_PORT_WINDOW_MAP_FILE = my keys.txt\r\nHALO2_PORT_WINDOW_PLAYER = first\r\nHALO2_PORT_WINDOW_MOUSE_AIM = 1\r\n"
 OWN_FILE = b"\xef\xbb\xbf# my keys\r\nlefttrigger:f, White : v, rightstick:mouseright\r\n\r\n" \
            b"a:k, a:enter\r\nleftstickup:up, lefttriger:g\r\n"
-AIM_DEGREES_PER_PIXEL = 0.05    # how far the view turns by the mouse's motion with HALO2_PORT_WINDOW_MOUSE_AIM = 1
+AIM_DEGREES_PER_PIXEL = 0.05    # direct mouse aim at sensitivity 1 without zoom
 ZOOM_RIGHT = ("mouseright", ["+0 press mouseright 0.3"], zooms)
 OWN = (
     ("f", ["+0 press f 0.3"], throws),

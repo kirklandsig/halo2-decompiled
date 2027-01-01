@@ -1,4 +1,4 @@
-/* Exercise the startup depth check without a driver.
+/* Exercise the depth check on the first eligible draw without a driver.
    From the root on 64-bit Linux,
    clang -std=gnu99 -O2 -ffunction-sections -fdata-sections -Wl,--gc-sections \
        -Iport/platform -Wno-ignored-attributes \
@@ -62,7 +62,7 @@ static void test_when_measurement_runs(void)
 	test_check("only one check on that device", chosen(3) == 0 && reads == 1);
 }
 
-/* Use the replacement device's three-step offset for each draw below. */
+/* Check which draws take the replacement device's three-step offset. */
 static void test_which_layers_move(void)
 {
 	port_pixel_layers_device(device_on, misses);

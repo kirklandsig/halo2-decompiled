@@ -1,8 +1,8 @@
 /* port/window/window_test_windows.c: the window's Windows backend on the
    system's own window calls (window_system.h), tested with no display at
-   all: under Wine, on a desktop of Wine's own that has no display driver
-   (test.py --wine starts it there), a window still opens, takes drawing,
-   gives its pixels back and gets the messages posted to it. Windows
+   all. With test.py --wine most modes use a Wine desktop with no display
+   driver. A window still opens, takes drawing, gives its pixels back and
+   gets messages. The no-display mode uses Wine's ordinary desktop. Windows
    only; plain C over the runtime's host layer (port/runtime/windows). On
    Linux this file is empty.
 
@@ -17,13 +17,15 @@
    Start at main. It passes the first argument to run_mode, which selects one
    test for the run. The test_modes table lists the modes that take no extra
    argument. The window_test_windows_*.h files included above the table contain
-   the tests. README.md ("Tests") and docs/tests_on_windows.md list the modes.
+   the tests. README.md ("Tests") and docs/tests_on_windows.md list
+   some of the modes.
 
    Each check writes "PASS <part> <what>" or "FAIL <part> <what>" to the file
    named by the second argument. A program on another desktop has no standard
    output that the test script can read. A watchdog thread ends the program
-   after ten minutes so nothing outside has to stop it. Another writes "MOMENT display
-   <when>" each time the display stops reading a size, as it does under Wine for a
+   after ten minutes so nothing outside has to stop it. Another writes up to 50
+   "MOMENT display <when>" lines for losses of size and the first size after
+   a start without one. The size can disappear under Wine for a
    moment while another program of the prefix starts (docs/desktops.md, "Full screen and
    the display's size"). The close test also reports a MOMENT if the pointer's room
    was held and reads empty at exit. wine_test.py runs a failed mode again only
@@ -70,11 +72,11 @@ static void test_check(const char *part, const char *what, int passed)
 
 /* Give the window a clock the test can control for timing answers,
    titles and pauses. The linker routes the port's clock requests
-   through this wrapper (wine_test.py). It uses the host clock until
-   test_clock_stop freezes CLOCK_MONOTONIC. Other clocks still run.
-   Only test_sleep advances the frozen clock, without making the PC
-   wait. This gives exact timing on a busy PC when the test need not
-   wait for another thread. */
+   through this wrapper (wine_test.py). It adds the time from test_advance
+   to CLOCK_MONOTONIC even before test_clock_stop freezes the host reading.
+   Other clocks still run. With the clock frozen, test_sleep calls
+   test_advance without making the PC wait. This gives exact timing
+   on a busy PC when the test need not wait for another thread. */
 int __real_port_host_clock_gettime(clockid_t clock, struct timespec *now);
 int __wrap_port_host_clock_gettime(clockid_t clock, struct timespec *now);
 static struct timespec test_clock_at;
@@ -346,10 +348,9 @@ static int load_system(void)
 #undef TEST_FIND
 }
 
-/* the window's handle. When the window has a thread of its own (the +own
-   modes, docs/desktops.md "Held by its title bar") the two threads share one
-   state of the keyboard, so that this program can take the window's focus
-   away and give it back, as it does with a window of its own thread */
+/* Find the window. If another thread owns it and both calls are available,
+   try to share keyboard state so the test can take focus away and give it
+   back (docs/desktops.md, "Held by its title bar"). */
 static void *find_test_window(void)
 {
 	static int (TEST_SYSTEM_CALL *attach)(uint32_t one, uint32_t other, int on);
@@ -368,11 +369,10 @@ static void *find_test_window(void)
 
 /* ---- the window's own thread, waited for ----
 
-   A window with a thread of its own takes each message as it comes. The
-   +own modes run it as a player has it, and once the window is found wait at each frame and read
-   until that thread has handled all that the queue holds, so that no check
-   hangs on which of the two threads was quicker. PORT_WINDOW_TEST_SETTLE=1
-   asks for it (wine_test.py).
+   In +own modes wine_test.py sets PORT_WINDOW_TEST_SETTLE=1. Once the
+   window is found, the test waits for its queue to empty before and after
+   each frame and before each gamepad read. Each wait can time out after
+   a minute, which fails a check.
 
    settle posts MESSAGE_SETTLE at the end of the message queue.
    settling_wait stands in for GetMessageA. It takes that message off the queue
@@ -471,7 +471,7 @@ static int same_rect(const struct test_rect *a, const struct test_rect *b)
 	return a->left == b->left && a->top == b->top && a->right == b->right && a->bottom == b->bottom;
 }
 
-/* The two Windows messages the test sends that window_system.h does not name. */
+/* Two messages the test posts that window_system.h does not name. */
 enum { MESSAGE_CANCEL_MODE = 0x1f, MESSAGE_APPLICATION = 0x400 };
 
 /* Keeps the command in the first parameter of PORT_SYSTEM_COMMAND and drops the low
@@ -622,7 +622,7 @@ static const struct
 /* Run the named test with its optional argument, or NULL if absent.
    Return 1 if the name is recognized, even if a check fails.
    Return 0 if no test has that name.
-   With any word, close closes the window while its title bar is held, and held
+   With any word, close requests a close during a title-bar hold, and held
    uses a stand-in for a PC's move loop instead of Wine's own loop. For
    text-window the word says how the text window comes to the front. For walk it
    is the stick's value while the walk key is down. */

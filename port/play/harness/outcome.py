@@ -1,6 +1,6 @@
 """Read the files that link.py and the driver leave after a run.
 Start with summarize for the run's progress, stop and gamepad steps. held_frames estimates how many frames
-each press lasts. The log readers at the end check for port failures and report the driver's progress."""
+each matched press lasts. The log readers at the end check for port failures and report the driver's progress."""
 import os
 import re
 
@@ -69,7 +69,7 @@ def frames_column(progress):
 
 
 def summarize(tag_dir, letters, script_steps=()):
-    """What a run reached and where it stopped, from its files in link.py's folder."""
+    """What a run reached and where it stopped, from link.py's files in the supplied folder."""
     note, rows = read_run_txt(os.path.join(tag_dir, "run.txt"))
     progress = read_tsv(os.path.join(tag_dir, "progress.tsv"))
     pad = gamepad_steps(rows, script_steps)
@@ -87,7 +87,7 @@ def summarize(tag_dir, letters, script_steps=()):
 
 
 def reached(progress):
-    """The seconds, the frames and the draw calls of progress.tsv's last row, and when the frames last changed."""
+    """The last progress row's seconds and available counts, and when the final frame count first appeared."""
     last, column = progress[-1], frames_column(progress)
     out = {"seconds": float(last.get("seconds", 0) or 0)}
     if column:
@@ -101,7 +101,7 @@ def reached(progress):
 
 
 def stop_of(note, rows):
-    """Return the stop recorded in run.txt. At the time limit include the main thread's activity and stack.
+    """Return the stop recorded in run.txt. At the time limit add main thread details if available.
     Fall back to the ended row or the summary line if there is no detailed stop.
     A "frame" row with a number is a caller on the stack. The one without a number tells of the kept picture."""
     stop, chain, threads, ended = {}, [], [], None
@@ -140,8 +140,8 @@ def stop_of(note, rows):
 
 
 def gamepad_steps(rows, script_steps):
-    """Returns the gamepad steps the runtime logged. Adds each line's comment when the supplied steps include it.
-    Keeps unrecognized entries as text."""
+    """Return the gamepad messages logged by the runtime, including waits. Add the script comment for each
+    recognized line number when supplied. Keep unrecognized entries as text."""
     notes, pad = {s["line"]: s["note"] for s in script_steps}, []
     for r in rows:
         if r[0] != "pad" or len(r) < 3:
@@ -174,8 +174,8 @@ def files_opened(tag_dir, letters):
 
 
 def frame_instants(progress):
-    """Estimate presentation times in seconds from the first frame count onwards.
-    Give every frame between two progress rows the time of the later row."""
+    """Use the first count as a baseline. For each later frame, use the time in seconds of the first
+    progress row whose count reaches it. Ignore decreases."""
     column, out, last = frames_column(progress), [], None
     for r in progress if column else ():
         try:
@@ -189,8 +189,8 @@ def frame_instants(progress):
 
 
 def sampler_stops(note, seconds):
-    """Read the sampler's stops from the summary line. Durations are in seconds and share is a percentage
-    of the run. Return None if the line gives no stop durations."""
+    """Read the sampler's stops from the summary line. Durations are in seconds. The share is a percentage
+    of the supplied seconds, or None if missing or zero. Return None if the line gives no stop durations."""
     m = SAMPLER_RE.search(note)
     if not m or m.group(4) is None:
         return None
@@ -223,7 +223,7 @@ def pressed(what):
 def held_frames(pad, progress, around=PACE_WINDOW):
     """Count frames from each timed press to the next matching release on any pad.
     This estimates how many reads saw the press.
-    Include around seconds on either side when measuring the median and longest gaps between frames
+    Include around seconds on either side when measuring the upper median and longest gaps between frames
     and the shortest sum of two consecutive gaps."""
     instants, out = frame_instants(progress), []
     for i, p in enumerate(pad):
@@ -280,8 +280,8 @@ def driver_lines(path):
 
 
 def played_difficulty(path):
-    """The game's own difficulty, 0 easy to 3 legendary, as the driver's log read it last before a level's play began,
-    or None: the menus read normal before one is chosen."""
+    """Last difficulty read before the final "the second level (" or "the play begins" marker. A menu reading
+    can count. Return None for a missing marker or a missing or out-of-range reading."""
     now = played = None
     for line in log_lines(path):
         m = re.search(r"the game's difficulty reads (\d+)", line)

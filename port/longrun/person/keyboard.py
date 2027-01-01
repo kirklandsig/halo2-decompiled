@@ -15,8 +15,8 @@ from rules.presses import AIM_DEGREES_PER_PIXEL, BY_PAD, FULL, HELD_E, OWN
 from rules.troubles import RATE
 
 AIM_TOLERANCE_DEGREES = 0.7
-HOLD_TICKS = 21                 # 0.7 seconds of the game's time, longer than the fifth of a second that parts a hold from a tap
-LAST_LINES = 40                 # of the program's log: more than it writes between two readings
+HOLD_TICKS = 21                 # 0.7 seconds at 30 ticks a second. The game reads its hold threshold from the tag.
+LAST_LINES = 40                 # how far back made() looks for the window's report
 
 
 class AtTheKeyboard(Vehicles, Things, Walking, Player):
@@ -30,8 +30,7 @@ class AtTheKeyboard(Vehicles, Things, Walking, Player):
         self.tried = []             # (the inputs of a press, what was wrong with it or None), each in turn
 
     def made(self, last):
-        """Return whether the window has reported LAST, the last line given to its key script: for a press, that the key is up
-        again."""
+        """Look for the last script line number near the end of the log. For a press, require the key-up report."""
         mark = re.compile(r"key script: .*\(line %d,.*%s$" % (self.lines_said, " up" if " press " in last else ""))
         return any(mark.search(line) for line in self.run.lines()[-LAST_LINES:])
 

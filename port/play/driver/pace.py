@@ -51,7 +51,7 @@ class Pace:
         held = getattr(getattr(self, "sampler", None), "held", None)
         if held is None:
             return ""
-        # (a level's beginning clears what the driver keeps: its first status line has no stretch to tell of)
+        # The first status line without a previous count starts the measurement.
         since, self.s["held_told"] = self.s.get("held_told", len(held)), len(held)
         new = held[since:]
         return "; held still by %d samples for %.2f s, the longest %.2f" % (len(new), sum(new), max(new)) if new else ""

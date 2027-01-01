@@ -13,7 +13,7 @@
      gamepad-first   the gamepad came first, and a key is tapped first
      same            the gamepad came first, and is pressed first
      away            the gamepad is pressed for another program, then a key here
-     alone           the keyboard plays by itself, and a gamepad comes long after
+     alone           the keyboard starts alone, then a gamepad joins
      gone            the gamepad came first, and is pulled out before any press
      unknown         the gamepad comes with start held, unknown to the game yet */
 
@@ -54,7 +54,7 @@ static void gamepad_is(WORD buttons)
 	port_gamepad_set_state(g_gamepad, buttons, g_none, 0, 0, 0, 0);
 }
 
-/* Reads the four ports as the game does once a picture, which is one frame.
+/* Checks for changes once a picture, then closes, opens and reads by port.
    g_came and g_went get who came and who went, a bit for each of the game's
    ports. g_read gets the buttons of each port */
 static void picture()

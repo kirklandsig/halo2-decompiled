@@ -143,7 +143,7 @@ def weapon_heat():
 def level_trigger_kind():
     """What a weapon's trigger does while it is held is read from its definition: one that fires on is held whatever its
     magazine, one that fires a shot a pull, or tells a press from a hold, is pulled time after time; where the trigger is
-    not read the magazine says it."""
+    not read the largest load seen decides."""
     class Kinds:
         mem = True
         # {a weapon: what its first trigger does while held, None for a weapon without a trigger}. The key is the weapon's
@@ -182,7 +182,7 @@ OTHER_FLAG = 2  # An unrelated definition flag must leave the pickup decision to
 
 
 class ChargeWatcher(ArmsWatcher):
-    """ArmsWatcher whose lying weapon (12) has a charge: its loaded rounds stand for it. MAGAZINES: how many its definition
+    """ArmsWatcher whose lying weapon (12) has a charge given by its total rounds. MAGAZINES: how many its definition
     has; SAME: the held weapon of its kind; LIKE: the kind its definition names; FLAGS: its definition's."""
     HANDLE, HELD = 0x000c0012, {10: 0x000e0014, 11: 0x000d0010}     # its kind, and those of the held ones
     ITS, OTHER = 0x7000000, 0x7001000                               # where its definition is, and that of any other kind
@@ -243,7 +243,7 @@ def level_charge():
     """Check that a unit low on ammunition picks up a nearby weapon whose charge counts as rounds.
     The weapon has no magazine or ordinary rounds. The unit leaves a weapon with an empty magazine
     and one with no charge. Check separately that zero loaded and spare rounds mean empty and that
-    one loaded round is enough to fire."""
+    one loaded round counts as nonempty."""
     for weapon in ({"magazines": 1}, {"left": 0}):      # (an empty weapon with a magazine, and one with no charge left)
         w, _, approached = charge_run(**weapon)
         assert not approached and w.lying is not None, (weapon, approached)
@@ -589,7 +589,7 @@ def level_plan_stale():
         lv.fetch_step(None, None, 0.0, 500.2, far)
         tries.append((len(lv.planner.requests) - before, lv.current_way is not None))
     assert tries == [(1, False)] * plans.PLAN_STALES + [(1, True)] and lv.stales == plans.PLAN_STALES, tries
-    # (the same for an enemy's plan)
+    # For an enemy, retry from the requested start after one stale plan.
     lv.fetch, lv.current_way = None, None
     assert lv.ask_plan(77, {"to": [2.0, 9.0, 1.0]}, 500.0, here) and lv.take_plan(500.2, far) is None and \
         lv.planned is None and lv.plan_tries[77] == 0 and lv.current_way is None
@@ -599,8 +599,8 @@ def level_plan_stale():
 
 @check
 def level_arms_pushes():
-    """While a planned way to one weapon is walked no push goes to another that lies nearer. The pushes at one that cannot be
-    come to are counted over all the times it is gone for, and are fewer at one behind a wall, that none brings nearer."""
+    """Walking a planned route to one weapon blocks a direct approach to another. Interrupted approaches share a
+    push count. One uninterrupted approach stops sooner if the unit gets no closer."""
     beside = BesideAWeapon()
     lv = beside.answer
     pushes = beside.record_push_kinds()

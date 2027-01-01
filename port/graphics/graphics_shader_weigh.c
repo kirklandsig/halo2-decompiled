@@ -13,7 +13,7 @@
 
 /* ---- whole numbers wider than 32 bits ----
 
-   An edge at a pixel (port_edge) has more than 32 bits, and not every card has 64-bit integers, so it is worked out in
+   An edge at a pixel (port_edge) can need over 32 bits. Some cards lack 64-bit integers, so it is worked out in
    pairs of 32-bit ones. The corners and the pixel lie within the guard lines (PORT_GUARD), below 2 to the 19 steps
    either way. So a difference is below 2 to the 20, a product below 2 to the 40 and an edge below 2 to the 41. */
 
@@ -216,7 +216,6 @@ uint32_t port_shader_weigh(struct port_fragment *f, uint32_t loaded[PORT_FRAGMEN
 	memcpy(before, f->corner_vectors, sizeof(before));
 	PORT_OP(s, &s->code, OP_MERGE, merged, 0);
 	PORT_OP(s, &s->code, OP_BRANCH_IF, g.through_w, by_w, by_plane);
-	/* through 1/w */
 	PORT_OP(s, &s->code, OP_LABEL, by_w);
 	port_shader_shares(f, &g, x, y, column, row, triangle[3]);
 	for (k = 0; k < PORT_WEIGHED_PARTS; k++)

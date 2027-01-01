@@ -15,13 +15,13 @@ from test_runs import (
     wrapped_product_modulo)
 
 # clock_test.c plays three known sounds. Each pause between work calls exceeds the default queue's lead.
-# The clock thread must keep the sound playing. Only the game's work call may deliver packet completions.
+# The clock thread must keep the sound playing. In this run only the game's work call may deliver packet callbacks.
 PAUSES_MS = "1500,3000,2500,1500,500"
 PAUSES = len(PAUSES_MS.split(","))
 CUT_PREFIX_FRAMES = 10  # identify a cut sound by its first ten frames
 # Completion counts before and after the third work call following a pause, then the packet numbers in order.
 CALLBACKS = ["0", "4", "1", "2", "3", "4"]
-CLOCK_MOST_CPU = 0.02       # of one CPU: it renders what the game's next call would have, and adds only its wakes
+CLOCK_MOST_CPU = 0.02       # the Linux clock thread must use less than this share of one CPU
 WHOLE_QUEUE_MS = "8000"     # a queue that keeps everything without the clock
 ROOMS_LAST_S = 10           # the end of the rooms' run, which must be silent and cheap
 JUMP_MOST_S = 60  # most_elapsed_s in mixer.c
@@ -66,7 +66,10 @@ def sound_problems(data):
     """
     problems, places = [], []
     incomplete = 0
-    for name, sound in clock_sounds().items():
+    sounds = clock_sounds()
+    if len(sounds) != 3:
+        raise RuntimeError("expected two buffers and a packet stream")
+    for name, sound in sounds.items():
         places.append(sound_offset(data, sound))
         if places[-1] < 0:
             incomplete += 1
@@ -133,7 +136,7 @@ def pause_problems(run, moved=0):
     MOVED is the number of pauses during which the device must render without a game call.
     Check the completion counts before and after the work call and the order of the packets.
     """
-    problems = []
+    problems = [line for line in run.stdout if line.startswith("FAIL ")]
     if run.value("MOVED") != [str(moved), str(PAUSES)]:
         problems.append(f"the device rendered with no call over {run.value('MOVED')} pauses")
     if run.value("CALLBACKS") != CALLBACKS:
@@ -161,8 +164,9 @@ def clock_edges_part(bench, check):
               f"rooms, then 30 s of none: {loud_ns} ns a frame with sound, {last_ns} over the last {ROOMS_LAST_S} s, the last "
               f"{silent / FRAMES_PER_SECOND:.1f} s exactly zero)",
               ([f"{sounding} frames of the last {ROOMS_LAST_S} s not silent"] if sounding else []) +
+              (["no audible tail"] if silent >= 30 * FRAMES_PER_SECOND else []) +
               (["they cost more"] if last_ns > loud_ns else []))
-    # with an output playing, the clock's thread looks every 10 ms, so a long jump is a program that was stopped
+    # With the live output's clock ticking (10 ms by default), the mixer skips jumps longer than two seconds.
     # WANTED: the frames rendered for the jump and for the next 10 ms, then whether the 2 s sound and a looped one still play
     for label, settings, wanted, text in (
             ("no output", {}, [JUMP_MOST_FRAMES, 480, 0, 1], f"renders {JUMP_MOST_S} s of sound and goes on"),
@@ -174,8 +178,8 @@ def clock_edges_part(bench, check):
 
 
 # order_test.c makes the device three times. The first plays a long sound and is released 0.5 s in, the second plays a short
-# one whole, the third is left to the program's end. The output opens and closes with each device, the threads start with
-# the first and stay, and each device's frames are silence until its sound starts, then the sound sample for sample.
+# one whole, the third is left to the program's end. The output opens and closes with each device. Only live output
+# should raise the thread count. Each device's frames are silence until its sound starts, then the sound sample for sample.
 DEVICES = 3
 LEAST_CUT_S = {1: 0.45, 3: 0.35}    # how much of a sound that is cut must have played
 # A live output must cover at least 95% of the session and may exceed it by up to 100 ms.
@@ -252,8 +256,11 @@ def order_problems(run, devices, live):
     if not threads_match(threads, live):
         problems.append(f"threads before the first device, with it and with the third: {threads}")
     played = []
-    for number, (data, sound) in enumerate(zip(devices, order_sounds().values()), 1):
-        found, count = device_problems(data, number, sound)
+    sounds = order_sounds()
+    if sorted(sounds) != list(range(1, DEVICES + 1)):
+        raise RuntimeError("expected a reference sound for each device")
+    for number, data in enumerate(devices[:DEVICES], 1):
+        found, count = device_problems(data, number, sounds[number])
         problems += found
         played.append(count)
         us = int(lines.get(("SESSION", str(number)), ["0"])[0])
@@ -269,7 +276,7 @@ def order_problems(run, devices, live):
 
 
 def device_offsets(totals):
-    """Return the starting byte and each device's end byte from its recorded frame count."""
+    """Return byte offset zero and the offset just past each device's frames."""
     return [frames * STEREO_FRAME_BYTES for frames in accumulate(totals, initial=0)]
 
 
@@ -312,7 +319,7 @@ def order_wave_part(bench, check):
     wave.unlink()
     check(f"a wave file keeps the three devices' frames one after another ({words}, no thread)",
           problems + [f"said {line}" for line in run.stderr])
-    # Each device in wave_file_test.c prepares 256 frames with its number in every sample.
+    # Each call to record in wave_file_test.c prepares 256 frames with its number in every sample.
     # The second cannot open the file, so only blocks 1 and 3 reach it.
     bench.program("wave_file_test", ("wave_file",))
     run = bench.start("wave_file_test", [wave, bench.folder / "aside.wav"]).finish()

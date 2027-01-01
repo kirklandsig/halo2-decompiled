@@ -153,7 +153,7 @@ def guarded(check, function, *arguments):
         check(type(error).__name__, [str(error)[-2000:]])
 
 
-# The parts that play by the PC's clock, and how often one is run in all where the PC held its programs up
+# The parts that can be retried after a delay, and the maximum number of attempts in all
 BY_THE_CLOCK, RUNS = ("host outputs", "device clock", "device order", "six speakers", "host speakers"), 5
 
 
@@ -195,7 +195,12 @@ def options():
     parser.add_argument("--only", nargs="+", metavar="WORD", help="only the parts whose names have one of these words")
     parser.add_argument("--baseline", action="store_true", help="count the calls in the game's objects, and build no device")
     parser.add_argument("--prepare", action="store_true", help="prepare the platform's header for a C build, and no more")
-    return parser.parse_args()
+    args = parser.parse_args()
+    names = list(dict.fromkeys(name + system for name, _, system in PARTS))
+    unknown = [word for word in args.only or () if not any(word in name for name in names)]
+    if unknown:
+        parser.error("--only: no part's name has %s. The parts: %s" % (" or ".join(unknown), ", ".join(names)))
+    return args
 
 
 def chosen_parts(words):

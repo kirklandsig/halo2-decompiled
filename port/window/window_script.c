@@ -22,18 +22,17 @@
        TIME close               request a close, as from the title bar
 
    TIME is seconds after the window opened (30, 12.5), or after the step before
-   when it starts with a +. With an r after a whole number it counts the game's
-   reads of the window's port: 600r comes due after the 600th read,
-   and +3r three reads after the step before.
+   when it starts with a +. With an r after a whole number it counts calls to
+   port_window_before_read, including checks for the first player's seat.
+   600r comes due after the 600th call, and +3r three calls after the step before.
    HOLD gives the delay before the script releases the key or button.
-   It uses seconds or reads. For example, press space 4r sends the release
-   four reads after the press. The game can keep the button down longer
+   It uses seconds or reads. For example, the release for press space 4r
+   comes due four reads after the press. The game can keep the button down longer
    while it waits for an update.
 
    The steps are made in the file's order, each when its time has come and the
    one before it is made. A press waits if 32 presses still await release.
    A tap waits for at least two before-read callbacks after the previous tap.
-   Checks for the first player's seat count too.
    In a level the game can see a tap held longer.
 
    Start at port_window_script_read to see how the window loads the file.
@@ -52,7 +51,7 @@
 /* a followed file is looked at again after this long (seconds) */
 #define PORT_WINDOW_SCRIPT_LOOK 0.05
 #define PORT_WINDOW_SCRIPT_HOLD 0.5           /* a press without a hold of its own (seconds) */
-#define PORT_WINDOW_SCRIPT_READS 4294967295.0 /* the most reads a time can count to */
+#define PORT_WINDOW_SCRIPT_READS 4294967295.0 /* largest read count accepted in one word */
 
 enum
 {
@@ -120,8 +119,8 @@ void port_window_script_counts(struct port_window_script_counts *counts)
 
 /* ---- the file ---- */
 
-/* Parse a time into *when. Return 1 if the whole word gives seconds
-   (12.5) or a whole number of gamepad reads (600r), otherwise 0. */
+/* Parse a time into *when. Return 1 for seconds (12.5) or a whole
+   read count (600r) up to PORT_WINDOW_SCRIPT_READS, otherwise 0. */
 static int port_window_script_when(const char *word, struct port_window_when *when)
 {
 	char *end;
@@ -376,7 +375,6 @@ static int port_window_script_let_go(const struct port_window_moment *now)
 	return any;
 }
 
-/* whether the next step can be made now */
 static int port_window_script_due(const struct port_window_step *step, const struct port_window_moment *now)
 {
 	struct port_window_when at = step->at;
@@ -463,8 +461,8 @@ static void port_window_script_make(const struct port_window_step *step, const s
 	}
 }
 
-/* Make the next step if its time has come. Return 1 if it was made,
-   otherwise 0. */
+/* Make the next step if it is due and the tap or press limits allow it.
+   Return 1 if it was made, otherwise 0. */
 static int port_window_script_next(const struct port_window_moment *now)
 {
 	const struct port_window_step *step = &port_window_script.steps[port_window_script.next];

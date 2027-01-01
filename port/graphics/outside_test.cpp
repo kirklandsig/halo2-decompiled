@@ -5,8 +5,8 @@
    run skips. The triangle count includes those in skipped draws.
 
    The scenes exercise viewport edges, small w and vertices behind the eye,
-   with no depth test and with depth tested on z or w. Each pixel that passes
-   adds one to the low color byte so overlapping triangles leave a count.
+   with no depth test and with depth tested on z or w. In scene each passing
+   pixel adds one to the low color byte so overlapping triangles leave a count.
    The count saturates at 255, so the test requires a maximum below 255.
 
    Start at main. It runs scene for the triangles, then test_meshes for the

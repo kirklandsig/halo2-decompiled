@@ -5,8 +5,8 @@
    pictures of the menus, the blur and the glow, the fog, the sprites, the
    motion sensor, the weather and the like. Each is a function of the game's
    that puts a pixel program together, sets the states and draws, so its
-   shapes are known before anything is loaded. The backend makes them while
-   the game still reads its files (vulkan/level_shapes.h, port_vk_own_begin).
+   shapes are known before anything is loaded. At a clear, Vulkan can queue
+   selected passes (vulkan/level_shapes.h, port_vk_own_begin).
 
    port_own_programs holds the pixel programs without their constants.
    The comments name the game's functions they come from. Each row of
@@ -131,8 +131,7 @@ enum
 };
 
 static struct port_own_program const port_own_programs[P_COUNT] = {
-	/* interface_quad_set_material and interface_quad_draw: the interface's pictures and the films' (they take up to three;
-	   the game gives one) */
+	/* interface_quad_set_material and interface_quad_draw with one picture for the interface or a film */
 	[P_PICTURE] = {0x11102, 0x1, 0, 0xc, 0x1c00, {0x8010902, 0xa010804}, {0x89, 0xac},
 		{0x18111912, 0x1a111814}, {0x89, 0xac}},
 	/* fog_sheets_blend_begin: four of a bitmap's pictures weighed together, for the
@@ -141,8 +140,8 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 		{0x8010902, 0xa010b02, 0x9010a02}, {0x3089, 0x30ab, 0xc00}},
 	[P_MASKS_FOUR] = {0x11004, 0x8421, 0, 0x2c, 0x2c00, {0x8010902, 0xa010b02, 0x28292a2b, 0xc0d0000},
 		{0x3089, 0x30ab, 0xcd, 0xc0}},
-	/* render_filter_bloom: the glow, its first pass (with the alpha kept: the
-	   game's switch g_bloom_mask_pass_started) */
+	/* render_filter_bloom: the glow, its first pass with and without the
+	   alpha kept (the game's switch g_bloom_mask_pass_started) */
 	[P_GATHER_SHIFT] = {0x11004, 0x8421, 0, 0xf000d, 0xc110000, {0x8200920, 0xa200b20, 0xc200d20, 0xc200140},
 		{0x30c00, 0x30d00, 0x30c00, 0x20d00}, {0x18201920, 0x1a201b20, 0x1c201d20, 0x1c110000},
 		{0x30c00, 0x30d00, 0x30c00, 0x10d00}},
@@ -180,9 +179,9 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 	/* render_filter_depth_of_field: where something near stands, alone in the alpha */
 	[P_NEAR] = {0x11001, 0, 0, 0, 0x2000},
 	/* fog_flat_begin: the fog of the sky; fog_layers_begin and
-	   fog_sheets_depth_begin: the fog by a table (its depth read as a color, stages
-	   0 and 2), of the air and of the patches; fog_sheets_composite_begin: by the saved
-	   coverage of the patches */
+	   fog_sheets_depth_begin: the fog by a table (depth as color on stage 0,
+	   lookup bitmap on stage 2), of the air and of the patches;
+	   fog_sheets_composite_begin: by the saved coverage of the patches */
 	[P_FOG_FLAT] = {0x11001, 0, 0, 0x1200000, 0x1100},
 	[P_FOG_TABLE] = {0x11004, 0x2621, 0x44, 0xc, 0x1c00, {0x10a021a, 0xc3c0d3d, 0, 0x3d0c1d01}, {0xcd, 0xc00, 0, 0xc00},
 		{0x111a120a, 0x110a121a, 0x3c3d0820, 0x3d3c1d11}, {0xcd, 0xcd, 0xcd, 0xc00}},
@@ -429,7 +428,7 @@ struct port_own_ramp
 	unsigned char use, near_form;
 	unsigned char saved;                 /* the patches' coverage saved for later (P_FOG_TABLES_SAVED) */
 	unsigned char doublings;
-	unsigned char depth;                 /* the depth test, off where the ramp starts at or before the near plane */
+	unsigned char depth;                 /* 1 for depth test on, 0 for off */
 };
 
 /* The ramps the function can come to, each with the depth test and without. A ramp as long as the view is deep needs
@@ -460,7 +459,7 @@ static DWORD port_own_shift(int doublings, int from)
 	return (doublings > from + 1 ? 0x20000u : doublings > from ? 0x10000u : 0) | 0xd00u;
 }
 
-/* Returns the input word of stage 4, the first stage that doubles the ramp. Above three doublings
+/* Returns the input word of stage 4, which can double the ramp for counts above one. Above three doublings
    the word adds the ramp's alpha to itself, because the output shift alone cannot double it enough. */
 static DWORD port_own_first_input(int doublings)
 {
@@ -475,7 +474,7 @@ static DWORD port_own_final_output(int doublings)
 }
 
 /* Set up stages 0 to 3 to reconstruct depth from its bytes and subtract the ramp's start.
-   The near form changes the inputs. Air and sprites also set stage 0's alpha operation. */
+   The near form changes the inputs. Air and sprites set stage 0's alpha when finishing. */
 static void port_own_start_ramp(struct port_own_ramp const *r, struct port_own_program *p)
 {
 	/* In an alpha input, bit 4 selects alpha. The unmarked V0 and V1 inputs read blue. */
@@ -613,12 +612,11 @@ static void port_own_ramp_program(struct port_own_ramp const *r, struct port_own
 
 /* ---- the states ---- */
 
-/* The bitmap formats that shapes tell apart. A stage gets the header of a
+/* Representative bitmap formats. A stage gets the header of a
    small stand-in for the game's picture. A shape depends on whether the
    picture is linear, whether its sides are powers of two and the divisor of
    each channel, such as 255 for eight bits or 15 for four (port_level_format
-   in graphics_level_tables.c). So a bitmap in any format counts as one of
-   OWN_FORMATS. */
+   in graphics_level_tables.c). Rows marked FORMATS try all four. */
 #define OWN_FORMATS 4
 /* (8-8-8-8, which the compressed blocks count as too, 5-6-5, 4-4-4-4, 1-5-5-5) */
 static unsigned char const port_own_formats[OWN_FORMATS] = {0x06, 0x05, 0x04, 0x02};

@@ -1,5 +1,5 @@
 /* This test library makes a sound card disappear on request, ends the game
-   during a save, or signs the user out of Windows. It uses the sound test's
+   during a save, or simulates a Windows sign-out. It uses the sound test's
    stand-in for the host's sound library (port/sound/outputs_test_host.h).
    starts/stand_ins.py builds it as the Linux sound server's library and, with
    STAND_IN_WAVE, as the wave library of the Windows program.
@@ -18,9 +18,8 @@
                    anyone, as when the list of tasks ends it. It does so
                    itself, since a program under Wine is not to be ended
                    from outside
-   sign-out        the user signs out of Windows: each window of the program
-                   is told as Windows tells it, and what is left of the
-                   program then ends at once
+   sign-out        with STAND_IN_WAVE, send both sign-out messages to the
+                   program's top-level windows, then end the program
 
    The included library's write gets the name card_write. The write at the end
    of this file takes its place: it looks for a request, then calls card_write. */
@@ -155,15 +154,15 @@ static void *end_in_a_save(void *unused)
 	return NULL;
 }
 
-/* ---- the user signs out of Windows ---- */
+/* ---- simulate a Windows sign-out ---- */
 
 #ifdef STAND_IN_WAVE
-/* Windows asks each window whether the session may end, then tells each that it ends. */
+/* Ask the top-level windows about sign-out, then announce it regardless of their replies. */
 enum { QUERY_END_SESSION = 0x11, END_SESSION = 0x16 };
 
-/* Send the message if the window belongs to this program. Wait for the answer
-   as long as Windows does. Always return 1 so EnumWindows continues to the
-   next window, whatever the answer. */
+/* Send the message if the window belongs to this program. Set a five-second
+   timeout. Always return 1 so EnumWindows continues to the next window,
+   whatever the answer. */
 static int __stdcall tell_window(void *window, long message)
 {
 	enum { signs_out = -0x7fffffff - 1 /* ENDSESSION_LOGOFF */, answer_ms = 5000 };

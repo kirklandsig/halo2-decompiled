@@ -149,7 +149,7 @@ def frame_requests():
     A nonempty --frames or --at list or a nonzero --every interval requests frames.
     Only when there is no request does --answer-view supply the default interval.
     A run with a request gets a frame file and reports the frame number.
-    With a script and data but no title timing, the report also says the frame notes show no pause."""
+    With frames requested, a script and data but no title timing, the report says the frame notes show no pause."""
     def parsed(*words, **more):
         args = options.parser("").parse_args(words)
         vars(args).update(more)
@@ -208,7 +208,7 @@ def answer_watch_order():
 @check
 def dry_run():
     """The commands and the environment of a run, with nothing built or started: no display, the harness's own prefix, the
-    data only when asked, host paths spelled for Wine's Z: drive."""
+    data from --data or HALO2_PORT_DRIVE_D unless --no-data is set, host paths spelled for Wine's Z: drive."""
     with Stage() as stage:
         status, out, err = capture(stage.argv("--dry-run", "--script", "title", "--define", "A=1",
                                               "--every", "5", "--name", "dry", "--data",
@@ -241,14 +241,12 @@ def dry_run():
         assert want > 0 and lines["script delay"].startswith("%g s (auto: no title time measured here yet" % want), lines
         assert "gamepad-script.txt" in lines["run environment"], lines
         assert not os.path.exists(stage.out), "the dry run made something"
-        # no data unless asked; both libraries; software graphics
         status, out, err = capture(stage.argv("--dry-run", "--no-data", "--library", "both", "--graphics",
                                               "software"), stage.env())
         assert status == 0, err
         runs = [l for l in out.splitlines() if l.startswith("run: ")]
         assert len(runs) == 2 and runs[0].endswith("image-msvcrt.exe") and runs[1].endswith("image-ucrtbase.exe")
         assert "HALO2_PORT_DRIVE_D" not in out and "HALO2_PORT_GRAPHICS" not in out
-        # the Z: spelling of a host path
         assert paths.wine_path("/a/b") == "Z:/a/b"
     return "3 dry runs"
 

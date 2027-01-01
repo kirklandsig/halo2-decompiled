@@ -51,8 +51,7 @@ static void quad(float x0, float y0, float x1, float y1, float z, DWORD color)
 	D3DDevice_End();
 }
 
-/* a quad anywhere, some of it always inside both viewports, so that every
-   quad is drawn */
+/* Each quad overlaps both viewports. The depth test can still hide it. */
 static void random_quad(void)
 {
 	float const x = (float)(20 + next() % 510), y = (float)(10 + next() % 410);

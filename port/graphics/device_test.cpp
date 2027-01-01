@@ -65,7 +65,7 @@ static void __cdecl vblank_callback(D3DVBLANKDATA *data)
 		test_signal_stack stack;
 		g_vblank_alternate = sigaltstack(NULL, &stack) == 0 && !(stack.flags & 2) ? 1 : 0;
 	}
-	/* render_device_count_vblanks reads the number of frames presented at byte offset 4. */
+	/* render_device_count_vblanks reads the swap count at byte offset 4. */
 	DWORD word4 = ((DWORD const *)data)[1];
 	if (g_vblank_calls > 0 && word4 != g_vblank_last_word4)
 		g_vblank_changes++;
@@ -334,7 +334,7 @@ static void volume(void)
 	D3DResource_Release(volume);
 }
 
-/* texture_create_2d with row 1 uses a linear format with 400 bytes of pixels and 48 bytes of padding per row.
+/* texture_create_2d with row 1 uses a linear format. Here each row has 400 bytes of pixels and 48 of padding.
    Its size word needs the padded pitch, which surface_size_word omits. */
 static void linear_texture(void)
 {
@@ -469,7 +469,7 @@ static void vertical_blank(void)
 		blanks_keep_to(60, 200));
 	DWORD changes = g_vblank_changes;
 	D3DDevice_Swap(0);
-	/* the next blank tells of it, and the two after that of nothing more */
+	/* Poll for the change, then for two more callbacks. Expect only one change. */
 	for (int i = 0; i < MAX_POLL_ATTEMPTS && g_vblank_changes == changes; i++)
 		usleep(POLL_INTERVAL_US);
 	long const told = g_vblank_calls;
@@ -515,7 +515,7 @@ static void resets(void)
 }
 
 /* Checks the vertical blank rate after a reset to 200 Hz and then to the 50 Hz
-   that video_settings_read uses. Counting starts 40 ms after each reset.
+   that video_settings_read can use. Counting starts 40 ms after each reset.
    Half a second of counting distinguishes 50 Hz from 60 Hz. */
 static void refresh_rates(void)
 {
@@ -534,7 +534,6 @@ static void refresh_rates(void)
 		"for 500 ms at a time, with one count within tolerance in up to five tries per rate", kept);
 }
 
-/* the vertical blanks that so many frames take */
 static long blanks_of_frames(int frames)
 {
 	long const before = g_vblank_calls;
@@ -615,7 +614,6 @@ static void requested_space(void)
 	TEST_CHECK("D3D::MakeRequestedSpace", "a whole segment (the visibility tests' request)",
 		test_writable((void *)space, segment, 3));
 	device->push = (DWORD *)space + 3;
-	/* a request larger than the buffer */
 	space = D3D::MakeRequestedSpace(0x200000, 0x200000);
 	TEST_CHECK("D3D::MakeRequestedSpace", "a request larger than the buffer", test_writable((void *)space, 0x200000, 4));
 	device->push = (DWORD *)space + 1;
@@ -712,7 +710,6 @@ static void push_buffer(void)
 	visibility_tests();
 }
 
-/* the calls that draw */
 static void drawing_calls(void)
 {
 	D3DDevice_Begin(D3DPT_LINELIST);
@@ -740,7 +737,6 @@ static void drawing_calls(void)
 	TEST_CHECK("D3DDevice_DrawIndexedVertices", "returns", true);
 }
 
-/* a frame's states and shaders */
 static void states_and_shaders(void)
 {
 	D3DPIXELSHADERDEF definition;

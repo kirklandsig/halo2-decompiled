@@ -171,7 +171,7 @@ static void test_shadow_map_drawn_again(shadow_target *target, D3DTexture *map)
 }
 
 /* Checks that a shadow map's words hold the drawn depth and the cleared depth. Then runs the tests of the map's address
-   in the game, of its reads and of a map drawn again. The level's light passes make and read their maps this way. */
+   in the game, of its reads and of a map drawn again. Here the draws use w. test_light_pass_depth uses z. */
 static void test_shadow_map(void)
 {
 	static shadow_target target;
@@ -226,8 +226,8 @@ static bool depth_near(DWORD word, double depth, double within)
 	return (word & 0xffu) == 0 && got >= depth - within && got <= depth + within;
 }
 
-/* Prints a named checksum of all the words in the 64 x 32 target. test.py expects the same checksum in every
-   run. For the caster tests the backend's depth on z must match the software path word for word.
+/* Prints a named checksum of all the words in the 64 x 32 target. frame_tests.py compares the checksums
+   it collects. For the caster tests the backend's depth on z must match the software path word for word.
    The eye-plane test checks color words with depth disabled. */
 static void print_locked_words(D3DTexture *texture, char const *name)
 {

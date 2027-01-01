@@ -111,12 +111,12 @@ def judge_ties(ended):
 
 def judge_clock(ended):
     """Check the clock in rounds that end on time.
-    For a guest with a recorded arrival, check that the host's clock starts
-    above zero and within the round limit at arrival and reaches zero or less.
+    For a guest, use the first clock reading at least a second into play, if recorded.
+    Check that it is positive and within the limit and the final reading is zero or less.
     The guest counts its own ticks after joining. Either machine can run slower
     than the other, so those ticks need not agree with the host's clock.
     Otherwise, compare elapsed ticks with the round limit plus any extra time."""
-    asks, more = ended.values[0xa], ended.game.get("extra", 0.0)    # ({game extends N} held one round open for so long)
+    asks, more = ended.values[0xa], ended.game.get("extra", 0.0)    # expected extra time from {game extends N}
     shown, right = [], True
     for r in ended.ended_by("time"):
         if r.get("guest") and r.get("found"):
@@ -153,8 +153,8 @@ def judge_team_scoring(ended):
 
 def judge_map_between_rounds(ended):
     """Check whether objects at the same map locations survive between rounds.
-    Compare each occupied location's object number at the end of one round
-    with its number at the start of the next. With setting 0xb on,
+    Compare each occupied location's object number at the last reading in play
+    with the first at least a second into the next round. With setting 0xb on,
     the check expects none of the old objects to remain. With it off,
     the check expects all of them to remain. Normal respawns can still replace objects."""
     nothing, stood, stayed = (0, -1), 0, 0      # (past the map's places the table is zeros)

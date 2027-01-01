@@ -213,8 +213,8 @@ FOR_BOTH = (4014, 4017, 4021, 4022, 4119)
 
 
 def under_core(x, y):
-    """Whether the landing round the shaft's foot, under the core, has floor for 0.4 round a place of it: eight straight
-    walks between pillars, the same on both sides of either axis but for the north end, where the shaft comes down."""
+    """Whether the landing under the core has floor for 0.4 round a place on its eight straight walks between
+    pillars. The north and south limits differ from |y| = 10 on. The shaft comes down at the north end."""
     a, b = abs(x), abs(y)
     if b < 3.3:
         return (8.0 if b < 0.5 else 9.2) <= a <= 9.9
@@ -283,8 +283,8 @@ class Level7:
         return self.goal
 
     def yard_is_free(self, tick, pos, goal):
-        """Whether the hall's south door is free, from the tick on at which that was seen first: script 224 frees it
-        (367) at the end of the waves and wakes 221. (A set back to before that tick shuts it again.)"""
+        """Whether the hall's south door is free. Script 224 frees it (367) after the waves and wakes 221.
+        Before the recorded tick, check the scripts, door and unit's place again."""
         s, scripts = self.s, self.s.get("threads") or {}
         since = s.get("south7")
         if since is not None and tick >= since:
@@ -297,7 +297,8 @@ class Level7:
 
     def in_first_room(self, seconds, tick, pos, fw):
         """Waits in the first room for the far door to clear, hunting when healed.
-        The wait ends when script 171 ends, script 168 runs or the door is half open."""
+        The wait ends if script 171 disappears less than 3,000 ticks after it was seen, script 168 has
+        calls or the door is at least half open."""
         s, scripts = self.s, self.s.get("threads") or {}
         if 171 in scripts:
             s["wait7"] = tick
@@ -328,7 +329,7 @@ class Level7:
         elif height > 51.0 and flat(pos, LIFT) > 2.0:
             self.stand_in_tower("lift7", LIFT, seconds, tick, pos, fw, 1.0)
         elif flat(pos, LIFT) > 2.5 and not 0 <= tick - s.get("back7", -1000) < 40:
-            s["back7"] = tick               # (a fight's steps have taken it to the plate's side)
+            s["back7"] = tick               # space out pushes back toward the middle
             self.push(pos, fw, tuple(self.unframe(LIFT[:2])) + (pos[2],), 12, tick, "away")
         else:
             self.rest(fw, tick)
@@ -384,7 +385,7 @@ class Level7:
             s["stood7"] = tick
         if self.thread(236) or self.thread(250):
             self.passed(seconds, tick, pos, "the core's two squads have fallen and the scene is over (script 236)")
-            self.drop_trail()               # (the scene has moved the unit)
+            self.drop_trail()               # the old retreat trail may no longer lead back
             self.reset_walk()
         elif not (0 <= tick - s.get("stood7", tick + 1) < 6000 and self.healed() and
                   self.hunt(seconds, tick, pos, fw, 26.0)):
@@ -457,7 +458,7 @@ class Level7:
             self.press_scene(seconds, tick)
 
     def after_scene(self, seconds, tick, pos, fw):
-        """The scene after the flight, over once the unit stands in the last building."""
+        """After the flight, wait more than 60 ticks and check for the unit on foot near the last building."""
         since = tick - self.passed_at(tick)
         if since > 60 and not self.s.get("seat") and flat(pos, (114.9, -8.7)) < 3.0:
             self.passed(seconds, tick, pos, "the scene after the flight is over")
@@ -467,8 +468,8 @@ class Level7:
     def behind_ramp(self, seconds, tick, pos, fw):
         """Return True while guiding the unit back to the ramp's corner or waiting there.
         The climb starts at that corner, where the game makes a checkpoint. A fight can take the unit away.
-        The wait includes the walk back. Once within 2.0 of the corner, which no wall is between, the unit can leave after
-        1200 ticks.
+        The 1,200-tick wait includes the walk back but starts over at 3,000 ticks. Below height 28.8,
+        the unit must be within 2.0 horizontally of the corner to leave.
         Two squads go up the ramp to fight others above. If both are gone and the shield has recovered,
         the unit can leave after 120 ticks. Return False immediately at height 28.8 or higher."""
         s = self.s

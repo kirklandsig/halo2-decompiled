@@ -30,9 +30,8 @@
                    and returns afterward, by the same clock
 
    The queue is built in, and gets a clock that only this program moves on and a card with
-   a buffer of the usual reserve. Apart from the PC's sleep, the clock moves on only when
-   the queue's thread sleeps or waits for frames. So nothing here depends on how busy the
-   machine is: the same run gives the same counts every time.
+   a buffer of the usual reserve. In a run with PPM and SECONDS, apart from the PC's sleep,
+   the clock moves on only when the queue's thread sleeps or waits for frames.
 
    Without retry and answer it prints two lines of measurements followed by DONE.
    The measurements count frames except for the number of times the card runs dry.
@@ -62,7 +61,7 @@ static pthread_mutex_t clock_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t moved = PTHREAD_COND_INITIALIZER;
 static uint64_t now_us = 1000000, wakes;
 /* The length of the clock's tick in the runs retry and answer. There each sleep moves the
-   clock on itself, by whole ticks. 0 in the other runs, where the main thread moves the clock. */
+   clock on itself, by whole ticks. 0 otherwise, even during a simulated PC sleep. */
 static unsigned tick_us;
 /* Set while the call to the host has not started its output yet: the sleeps wait for that. */
 static int starting;
@@ -353,5 +352,5 @@ int main(int argc, char **argv)
            dry);
     pthread_mutex_unlock(&lock);
     fflush(stdout);
-    _Exit(0); /* the queue's thread stays asleep on a clock that has stopped */
+    _Exit(0); /* The writer may be waiting for more frames or for the clock to advance. */
 }

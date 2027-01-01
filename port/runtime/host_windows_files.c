@@ -84,8 +84,8 @@ int __cdecl _fstat64(int handle, struct port_stat64 *status);
 
 /* Keeps an open, a status or another rename from finding a name empty while
    a rename moves the old file aside and puts the new one in its place.
-   An open, a status and the first try at a rename hold it shared. The
-   rename that moves the old file aside holds it alone.
+   An open, a status by name and each ordinary rename attempt hold it
+   shared. The rename that moves the old file aside holds it alone.
    A delete holds it alone too. The system lets two threads mark one file
    deleted and tells both that they did it. By POSIX's rule the second
    finds nothing. */
@@ -102,8 +102,8 @@ static int port_is_link(const unsigned short *wide, unsigned long attributes);
    Windows uses flags to open the file. descriptor_flags tells the C library
    how to handle the descriptor, including text, binary and append modes.
    The caller must truncate the file if requested. *made tells the caller
-   whether the file is new, so port_opened_undo can remove it if a later
-   step fails and leave the disk as it was. */
+   whether the file is new, so port_opened_undo can try to remove it if
+   a later step fails. */
 static int port_open_file_descriptor(const unsigned short *wide, int flags, int descriptor_flags, int *made)
 {
 	/* a file is emptied through its handle, which needs the right to write */
@@ -142,7 +142,7 @@ static int port_open_file_descriptor(const unsigned short *wide, int flags, int 
 	}
 }
 
-/* Close the descriptor and remove a newly created file, preserving the original error. */
+/* Close and try to remove a new file. Keep the original error. */
 static void port_opened_undo(const unsigned short *wide, int descriptor, int made)
 {
 	int e = errno;
@@ -170,9 +170,9 @@ int port_host_open(const char *path, int flags, int mode)
 
 /* a stream on a file opened by the layer's own rules: it may be deleted or
    replaced while the stream is open, and is tried again when it is held.
-   The modes are C's: r, w or a, then in any order + (reading and writing),
-   b (bytes as they are; without it a line ends with CR LF in the file), x
-   (a new file only with w or a), and e and t, which change nothing here */
+   The mode starts with r, w or a, then in any order + (reading and writing),
+   b (bytes as they are, otherwise a line ends with CR LF in the file) and
+   x (a new file only with w or a). Other letters are ignored. */
 FILE *port_host_fopen(const char *path, const char *mode)
 {
 	unsigned short wide[PORT_HOST_WIDE_SIZE];
@@ -363,7 +363,7 @@ static off_t port_seek_for_io(int handle, off_t offset)
 	return -1;
 }
 
-/* Put the position back before unlocking, keeping the error from the read or write. */
+/* Try to restore the position before unlocking. Keep the I/O error. */
 static void port_restore_position(int handle, off_t position)
 {
 	int e = errno;
@@ -457,7 +457,7 @@ static int port_link_status(const unsigned short *wide, struct port_file_data *d
 /* Whether an entry is a link, which stands for another name. ATTRIBUTES are
    the entry's own. A service that keeps files the same on several PCs, such
    as OneDrive, gives the mark of a link to plain files and folders too, with
-   a tag of its own. An entry that cannot be asked counts as a link. */
+   a tag of its own. A marked entry that cannot be asked counts as a link. */
 static int port_is_link(const unsigned short *wide, unsigned long attributes)
 {
 	struct port_entry_tag entry;
@@ -571,9 +571,9 @@ struct port_new_name
    If the program stops between moves, or restoration or deletion fails,
    the old file can remain under its other name ("port~", 8 hex digits,
    ".old"). The digits hold the low 24 bits of the thread's ID and a
-   count. A file at that name may be replaced. The count wraps after
-   256 tries. If a file is still open and cannot be replaced, the call
-   tries the next name. */
+   count. A file at that name may be replaced. The low byte of the count
+   wraps every 256 tries. If a file is still open and cannot be replaced,
+   the call tries another name, up to 256 tries in all. */
 static __attribute__((noinline)) unsigned long port_rename_aside(const unsigned short *from, const unsigned short *to)
 {
 	static const char digits[] = "0123456789abcdef", before[] = "port~", after[] = ".old";
@@ -617,8 +617,7 @@ static __attribute__((noinline)) unsigned long port_rename_aside(const unsigned 
 	if (!MoveFileExW(from, to, 0))
 	{
 		error = RtlGetLastWin32Error();
-		/* tried again while another program holds it: without this the
-		   file would be lost from its name */
+		/* Try to restore the old name, retrying temporary failures. */
 		while (!MoveFileExW(aside, to, 0) && port_try_again(RtlGetLastWin32Error(), &restore_retries, PORT_NAME_TAKEN))
 			;
 	}
@@ -628,10 +627,11 @@ static __attribute__((noinline)) unsigned long port_rename_aside(const unsigned 
 	return error;
 }
 
-/* one try at a rename: by POSIX's rule through the file's own handle; else
-   by the system's plain call, which every file system has. Access denied
-   with a file at the new name asks the caller to move it aside. To another
-   drive it fails, as on Linux (EXDEV). 0, a system error or a PORT_NAME_ code */
+/* one try at a rename: open the source and ask for POSIX's rule through
+   its handle. If that rename fails, try the plain call unless a folder
+   would replace a file. Access denied with a file at the new name asks
+   the caller to move it aside. To another drive it fails, as on Linux
+   (EXDEV). 0, a system error or a PORT_NAME_ code */
 static unsigned long port_rename_once(const unsigned short *from, const struct port_new_name *to)
 {
 	struct port_file_data data, source;

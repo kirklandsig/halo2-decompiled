@@ -60,9 +60,9 @@ def find_game(pid, image):
 class LinuxProgram:
     """Finds and controls the Linux game process for the watch.
     WindowsProgram has the same methods for the Windows program, so some have little to do here (close).
-    Addresses are those of the executable's symbols, and seconds count from the process's start.
+    Addresses are those of the executable's symbols. The watch counts seconds from the process's start if known.
     counter gives the address and struct format of the count of frames presented, or None.
-    end asks port/link.py to end the run and write its report, or the game itself if another program started it."""
+    end asks port/link.py to stop and write its report, or sends SIGTERM to the game if its parent differs."""
 
     def __init__(self, image):
         self.image = image

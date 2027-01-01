@@ -75,7 +75,8 @@ void port_vulkan_memory_compare_counts(unsigned long long counts[PORT_COMPARED_C
 	port_vk_copy_counts(counts, port_vk_memory_compares, sizeof(port_vk_memory_compares));
 }
 
-/* Depth buffers converted to color textures on the card, then reads left to video memory. */
+/* Depth buffers converted to color textures on the card, then reads left to video memory
+   because of the layout or a failed conversion setup. */
 void port_vulkan_depth_colour_counts(unsigned long counts[2])
 {
 	pthread_mutex_lock(&port_vulkan_lock);
@@ -84,7 +85,7 @@ void port_vulkan_depth_colour_counts(unsigned long counts[2])
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* whether the host device's queue runs compute shaders: not every one does */
+/* whether the backend is on and its queue can run compute shaders */
 int port_vulkan_computes(void)
 {
 	return port_vulkan_state > 0 && port_vk_queue_computes;
@@ -103,7 +104,7 @@ unsigned long port_vulkan_depth_carried(void)
 
 /* Reports how the backend supplies depth textures.
    counts[0] counts conversions to raw shadow map depths on the host device.
-   counts[1] counts raw depth reads that go through video memory.
+   counts[1] counts raw reads left to video memory for layout or conversion setup reasons.
    counts[2] counts reads that reuse raw depths from an earlier draw because
    the shadow map is unchanged.
    counts[3] counts reads that reuse depth buffer words from an earlier draw. */

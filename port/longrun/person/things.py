@@ -63,7 +63,7 @@ class Things:
         return self.nearby(WEAPON, other)
 
     def approach_weapon(self, tried, limit, **filters):
-        """Return the first weapon reached as (handle, position), or None after LIMIT tries or no more candidates.
+        """Return (handle, position) for the first weapon reached, or None if TRIED is at LIMIT or none remain.
         Search again after each walk and count even unreachable weapons in TRIED."""
         while len(tried) < limit:
             weapon = next((w for w in self.lying(**filters) if w[1] not in tried), None)

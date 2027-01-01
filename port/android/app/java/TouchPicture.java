@@ -1,5 +1,5 @@
 // Draw the touch controls, and find the part of the screen that is free for them. Play (Overlay) and the page that arranges
-// the buttons (ArrangeView) both use it, so that the page shows every button as it is in play.
+// the buttons (ArrangeView) both use it, so that the page shows the buttons in their places, even the hidden ones.
 package io.github.kirklandsig.halo2port;
 
 import android.content.res.Resources;
@@ -87,11 +87,11 @@ final class TouchPicture {
         float pictureWidth = view.getWidth() - camera.left - camera.right;
         float pictureHeight = view.getHeight() - camera.top - camera.bottom;
         float wantedUnit = TouchLayout.wantedUnit(pixelsPerMm, pictureHeight);
-        // Android can take a swipe at the edge and still deliver a tap there. Only drags need that strip clear.
-        // A hidden navigation bar takes no room from a button.
+        // Android can take a swipe at the edge and still deliver a tap there. Free drags start outside that strip.
+        // Moved buttons can reach into it. The usual layout still leaves room for hidden bars.
         TouchLayout.Bounds screen = new TouchLayout.Bounds(camera.left, camera.top,
                 view.getWidth() - camera.right, view.getHeight() - camera.bottom, corner);
-        // Keep the old rectangular margins for drags and saved places. A quarter circle meets
+        // Keep the rectangular margins for drags and older saved places. A quarter circle meets
         // its diagonal about 0.293 radii from either edge.
         float margin = .3f * corner;
         TouchLayout.Bounds drags = bounds(view, gestures, margin);
@@ -102,11 +102,12 @@ final class TouchPicture {
             return null;
         TouchLayout.Area area = new TouchLayout.Area(margins, screen, drags, view.getWidth() / 2f, top, wantedUnit, pixelsPerMm);
         area.mayLook = Bridge::mayLook;
+        area.twoWeapons = Bridge::twoWeapons;
         area.redraw = view::invalidate;
         return area;
     }
 
-    // Draw a disc with a ring in its color, dark and half clear at rest and filled with the color while it is pressed.
+    // Draw a disc with a ring in its color, dark at rest (alpha 140) and filled with the color while pressed.
     // unit is the pixels per layout unit, as in every method here.
     void disc(Canvas canvas, float x, float y, float r, float unit, int color, boolean pressed) {
         disc(canvas, x, y, r, unit, color, pressed, false);
@@ -129,7 +130,7 @@ final class TouchPicture {
         canvas.drawCircle(x, y, r, paint);
     }
 
-    // Draw a label with its middle at x and y. size is the height of its letters in layout units. All other lengths are in
+    // Draw a label with its middle at x and y. size is the starting text size in layout units. All other lengths are in
     // pixels. The label shrinks if it is wider than width.
     void text(Canvas canvas, String label, float x, float y, float size, float width, float unit, int color) {
         paint.setStyle(Paint.Style.FILL);
@@ -159,7 +160,7 @@ final class TouchPicture {
     }
 
     // The arrangement page draws every button. A hidden one's label and ring stay faint when marked.
-    // For a label of two lines the larger letters come second, except on A, B, X and Y.
+    // Before fitting the lines to the button, the second has the larger size except on A, B, X and Y.
     void drawButton(Canvas canvas, int control, TouchLayout.Spot spot, boolean pressed) {
         float unit = spot.unit;
         int accent = control >= GRENADE ? GOLD : MINT;

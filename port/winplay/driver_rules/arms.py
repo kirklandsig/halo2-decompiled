@@ -3,9 +3,9 @@
 Start with Arms.later_sample for the search, take for a direct pickup and later_walk for a planned route.
 rounds_now corrects the ammunition readings. fight decides when a pickup takes priority and how far to fire.
 
-When ammunition runs low, sooner if it is all in one weapon, the driver checks the distance and ammunition of every
-weapon nobody carries. It goes to a nearby weapon with more ammunition than the unit has left. An empty unit can put
-off a fight to fetch one close by. Where a level holds the unit still, as on a ship, it fires farther than elsewhere."""
+When ammunition runs low, the driver looks for loose weapons. It can look sooner with ammunition only in hand.
+It favors a nearby weapon with at least WORTH_MORE extra rounds. An empty unit can put off a fight to fetch one
+close by. Where a level holds the unit still, the driver can raise its firing range."""
 
 import collections
 import math
@@ -21,11 +21,11 @@ PARENT_AT = 0x14                # who carries it
 PLACE_AT = 0x64                 # where it is
 ROUNDS_AT = 0x22a               # a weapon's rounds, the last of its record that is read
 
-# Few rounds, counted in both weapons together
+# Count the rounds in both hands and the most in any other weapon.
 ROUNDS_LOOK = 24                # with so many or fewer the unit looks round for a weapon,
 LOOK_EVERY = 45                 # every so many ticks,
 ROUNDS_FETCH = 12               # and with so many it fetches one while it has the peace for it, though it could still fire,
-FEW_RANGE = 4.5                 # and fires only at an enemy as near as this
+FEW_RANGE = 4.5                 # and usually fires only this far, unless held still or fighting armor
 
 # Which weapon is fetched
 FETCH_NEAR = 12.0               # one no farther off than this,
@@ -37,15 +37,15 @@ VAIN_MOST = 4                   # with no ammunition, choose no new weapon while
 
 # The way to it
 STRAIGHT_NEAR = 1.5             # so near the driver walks straight to it,
-STRAIGHT_KNOWN = 4.5            # and so near if it knows the floor between,
+STRAIGHT_KNOWN = 4.5            # and this far if the driver's footing check allows it,
 STRAIGHT_LEVEL = 0.5            # where the two places differ by no more than this in height; else by a planned way
 WAY_TICKS = 600                 # ticks on the way before it is given up
 NO_NEARER = 90                  # so many ticks on a straight walk without coming nearer by
-NEARER_BY = 0.25                # this: it lies behind a rim, and is given up,
+NEARER_BY = 0.25                # this much can end the walk to a weapon,
 AT_WEAPON = 1.0                 # but not from so near, where the unit reaches for it
-ON_DECK = 0.8                   # one so near the line that a car's middle goes along lies on its deck
-FIRST_NEAR = 4.0                # one so near is fetched before the fight goes on,
-FIRST_TICKS = 150               # ticks a pickup marked "few" takes priority over a fight
+ON_DECK = 0.8                   # limit on distance from the car's middle line, with a separate height check
+FIRST_NEAR = 4.0                # a weapon this near can take priority over a fight,
+FIRST_TICKS = 150               # last tick offset at which a pickup marked "few" takes priority over a fight
                                 # double this for a direct pickup when the unit has nothing to fire
 
 # Where the level keeps the unit
@@ -53,8 +53,8 @@ STILL_STEPS = ("hold", "aboard")    # these steps of a level's list keep it wher
 FIRM_FLOOR = ("hall9",)         # but at this goal it waits for a lift on a floor that does not move, and may go for a weapon;
 UNSEEN = ("last12",)            # and at this one the place it is to keep to is out of everybody's sight: the same
 WALK_STEPS = (None, "wait", "stand")    # at these it may walk to something
-BODY_APART = 0.7                # an enemy's body so far from the place the game notes for it: something carries it along
-HELD_RANGE = 14.0               # kept still it cannot go to cover, and fires at an enemy as far off as this;
+BODY_APART = 0.7                # use the body's position if it differs by more than this from the actor's
+HELD_RANGE = 14.0               # minimum fight range while held still with ammunition
 STRIKE_RANGE = 2.2              # with nothing to fire it strikes at one so near
 
 Weapon = collections.namedtuple("Weapon", "handle place left")     # one that lies about. left: its rounds, or hundredths of its charge
@@ -92,13 +92,13 @@ def lately(went, handle, tick):
 
 
 def drop_later(went, tick):
-    """Drop what was gone to at a later tick: the level was set back since, and it lies there again."""
+    """Drop visits and abandoned trips recorded after the tick the game returned to."""
     for handle in [handle for handle, at in went.items() if at > tick]:
         del went[handle]
 
 
 def beside(place, pos):
-    """Whether a place is on the unit's floor and near."""
+    """Whether a place is within the horizontal and vertical limits for a pickup."""
     return math.dist(place[:2], pos[:2]) <= FETCH_NEAR and -FETCH_DOWN <= place[2] - pos[2] <= FETCH_UP
 
 
@@ -117,8 +117,8 @@ def on_deck(driver, place, pos):
 
 
 def straight(driver, pos, to):
-    """Whether the driver may walk straight to a place: it is beside the unit, or the floor is known to go on as far. On what
-    carries the unit only the deck counts."""
+    """Within the height limit, allow STRAIGHT_NEAR or, with a footing check, STRAIGHT_KNOWN.
+    While held still, allow only a destination on the deck."""
     if held_still(driver):
         return on_deck(driver, to, pos)
     far = math.dist(to[:2], pos[:2])
@@ -127,23 +127,22 @@ def straight(driver, pos, to):
 
 
 def few(driver):
-    """Whether a few rounds are left in both weapons together, but some."""
+    """Whether a later level's ammunition count is known in hand and the total is positive but low."""
     now, other = driver.s.get("rounds") or (None, None)
     return bool(driver.s.get("later")) and now is not None and 0 < now + (other or 0) <= ROUNDS_FETCH
 
 
 def scant(driver, tick, pos):
     """Return True if the unit has a few rounds left and should fetch the weapon it found.
-    It can go when its shield is up and it has taken no recent hit. It can also go if the weapon is close
-    enough to reach by a straight walk before the next blow. A checkpoint with almost no rounds costs every life after it."""
+    It can go when its shield is up and it has taken no recent hit. It can also go if the weapon is within
+    FIRST_NEAR and the driver allows a straight walk."""
     found = driver.s.get("loose")
     return few(driver) and bool(found) and (
         math.dist(found.place, pos) <= FIRST_NEAR and straight(driver, pos, found.place) or driver.calm(tick))
 
 
 def one_only(driver, tick, pos):
-    """Whether the unit has rounds in one weapon only, and those are low, and it has the peace to fetch another one. The
-    second is empty, or it has none, as at the start of the twelfth level."""
+    """Whether the unit has a low count in hand, no known rounds in reserve and the peace to fetch a weapon."""
     now, other = driver.s.get("rounds") or (None, None)
     return bool(driver.s.get("later")) and not other and 0 < (now or 0) <= driver.parts.weapons.TAKE_UNDER and \
         driver.calm(tick) and driver.alone(pos)
@@ -155,7 +154,7 @@ def runs_low(driver, tick, pos):
 
 
 def better_in_hand(driver):
-    """Whether the weapon in hand has more left than the second one."""
+    """Whether both hands together have more rounds than the best spare with a known count."""
     now, other = driver.s.get("rounds") or (None, None)
     return other is not None and (now or 0) > other
 
@@ -180,8 +179,8 @@ def held_still(driver):
 
 
 def carried(driver, reads):
-    """The driver's list of actors with the places of their bodies. The game notes a place for each only now and then, and
-    on a car that climbs that lies far behind."""
+    """Use the body's position when it differs from the actor's by more than BODY_APART.
+    On a climbing car the actor's position can lag behind."""
     got = []
     for a in driver.s.get("actors") or ():
         at = driver.middle_of_actor(reads, a)
@@ -200,7 +199,7 @@ def since_when(s, key, handle, tick):
 
 
 def no_nearer(walk, far, tick):
-    """Whether a straight walk has come no nearer for NO_NEARER ticks. WALK keeps how near it came, and when."""
+    """Whether more than NO_NEARER ticks have passed without a gain of NEARER_BY. WALK keeps the distance and tick."""
     least, since = walk.get("least") or (None, None)
     if least is None or far <= least - NEARER_BY or since > tick:
         walk["least"] = (far, tick)
@@ -397,7 +396,6 @@ class Arms(Rule):
         # With few rounds left, skip the minimum wait at a checkpoint.
         # From the second restore of a save on, the usual minimum is STAND_MORE ticks.
         # The driver can still wait for the shield and turn toward the attacker.
-        # What lies near is taken away meanwhile.
         table = self.parts.set_backs
         usual = table.STAND_MORE
         if few(self):

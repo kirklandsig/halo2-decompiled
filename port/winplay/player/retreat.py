@@ -1,8 +1,8 @@
 """Move the unit back to let its shield recharge, then resume the walk.
 
 Start with retreat_step(). The unit follows its own track back or takes a "cover" route from the
-way file to a place out of sight. It waits there for its shield to fill. It avoids retreating near
-the center of the target volume or from a nearby enemy in sight who would only follow.
+way file to a place out of sight. It can stop early if its shield fills. It avoids starting near the
+target volume's center or, with fighting enabled, near an enemy in sight.
 
 end_retreat() rejoins the current route. If the unit takes cover while waiting without a route,
 sally_step() can lead it back out."""
@@ -16,8 +16,8 @@ from winplay.player.common import (
 from winplay.player.way_walk import places_at_height, rejoin_way, way_marks
 
 TRACK_LOOP = 0.7                # two places of the track this near are one: what lies between is a loop, and is left out
-LEVEL_RETREAT_MIN = 4.0         # without a cover line it goes back so far at least,
-RETREAT_WAY = 8.0               # and with a shorter track so far by the way's own places
+LEVEL_RETREAT_MIN = 4.0         # minimum path length without a cover line
+RETREAT_WAY = 8.0               # stop adding earlier waypoints once the path reaches this length
 RETREAT_BODY = 0.2              # at the stand, this much body loss since the leg began prompts a search farther back
                                 # if more track remains
 LEVEL_RETREAT_FILL = 9.0        # a shield that has not risen for this long also prompts a search farther back
@@ -27,7 +27,7 @@ RETREAT_AT = 0.5                # a place of it is reached this near
 RETREATS_KEPT = 80              # those the report keeps
 COVER_AT = 0.8                  # this near the last place of a cover the unit skips the earlier places
 COVER_HIGH = 1.5                # a cover with no heights of its own holds a unit this far from its first place's
-RETREAT_PUSHES = 2              # so many more pushes than its distance takes, or that brought it no nearer: a place is passed over
+RETREAT_PUSHES = 2              # extra pushes beyond the distance estimate, or pushes in a row with too little gain
 SALLY_AT = 0.5                  # a place of the way out again is reached this near
 FRESH = 2.5 * LEVEL_VITALS_EVERY    # a read of the unit no older than this says how its shield is
 
@@ -38,7 +38,7 @@ class Retreat:
     def fresh(self):
         self.retreat_on = True              # (the checks also play without the rule)
         self.retreat, self.retreats = None, []  # the one that is on; each one's note
-        self.no_back = None                 # when one last found no place to go back to
+        self.no_back = None                 # when no path was found or the center was too near without a target
         self.retreat_quiet = None           # no new one before this run second
         Retreat.begin_again(self)
 
@@ -96,12 +96,15 @@ class Retreat:
             self.end_retreat("the shield is full again (%.2f), on the way back" % v["shield"], second, r, full=True)
             return False
         places = rt["places"]
-        while rt["at"] < len(places) and flat(u, places[rt["at"]]) <= RETREAT_AT:
-            rt["walked"].append(places[rt["at"]])
+        while rt["at"] < len(places):
+            left = flat(u, places[rt["at"]])
+            if left <= RETREAT_AT:
+                rt["walked"].append(places[rt["at"]])
+            elif rt["tries"] >= self.pushes_most(rt, left):
+                rt["note"]["passed over"] += 1
+            else:
+                break
             rt["at"], rt["tries"] = rt["at"] + 1, 0
-        if rt["at"] < len(places) and rt["tries"] >= self.pushes_most(rt, flat(u, places[rt["at"]])):
-            rt["at"], rt["tries"] = rt["at"] + 1, 0
-            rt["note"]["passed over"] += 1
         if rt["at"] >= len(places):
             rt["stand"] = second
             rt["note"]["stood at"] = self.frame_place(u)
@@ -147,7 +150,7 @@ class Retreat:
         return True
 
     def fire_back(self, r):
-        """Whether the trigger is held on the way: the view stays on the enemies, so one it is on is fired at."""
+        """Whether to hold the trigger while retreating. Check horizontal aim and allies, without turning the view."""
         hand, yaw = self.in_hand(), angles(r["direction"])[1]
         return self.fight_on and hand is not None and hand["loaded"] > 0 and not self.pulls(hand) and any(
             o["distance"] <= LEVEL_THROW_FAR and abs(angle_change(yaw, bearing(r["point"], o["at"]))) <= LEVEL_FIGHT_AIM and
@@ -251,8 +254,8 @@ class Retreat:
         #   places, at, tries           the places back, the index of the one gone to, and the pushes toward it
         #   from                        the ending track index, or zero for cover or a route along the kept way
         #   walked                      the places it has gone by, for the way forward again
-        #   stand, body                 since when it stands at the end, and the body left as it began
-        #   shown, rose                 the shield at the last read of the stand, and when it last rose
+        #   stand, body                 since when it stands at the end, and the body left when the leg began
+        #   shown, rose                 last shield reading at the stand and time of the last rise over SHIELD_RISE
         #   cover, note                 the volume of the cover line it goes by, None along the track; its note in the report
         #   most, held, left, told      kept by pushes_most() for the place gone to: the pushes allowed, those in a row that
         #                               gained too little, and the distance left and the pushes made at its last look
@@ -313,6 +316,6 @@ class Retreat:
     def join_nearest(k, u):
         """Rejoin route K at the point nearest U in horizontal distance among points within WAY_HIGH in height.
         Leave the route unchanged if no such point is within WAY_JOIN."""
-        # Do not use nearby_places() here. A place that cannot be read has the distance NaN. When it comes first, it stays
-        # the nearest and the route is left as it is. nearby_places() would drop it and join another place.
+        # A first candidate with a NaN distance stays first and prevents a join.
+        # nearby_places() would drop that candidate and could allow a different join.
         rejoin_way(k, places_at_height(u, k["places"]))

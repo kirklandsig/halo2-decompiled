@@ -31,7 +31,7 @@ PROBE_LINE = "\n# the probe (syntax only)\n"
 # the log's last line: what the object, or the refusal, was made of (made_of)
 MADE_LINE = "# --reuse: made of "
 
-# a line that says the compiler was at fault (killed, out of memory, its own error), or that a header is missing
+# Driver diagnostics and signs of a fatal error or compiler failure rule out reuse.
 NOT_THE_SOURCE_RE = re.compile(r"^(?:\S*/)?(?:g\+\+|gcc|clang(?:\+\+)?(?:-\d+)?|cc1(?:plus)?|collect2|as)(?:\.\w+)?: |"
                                r"\bfatal error: |internal compiler error|PLEASE (?:submit|ATTACH)", re.M)
 
@@ -203,8 +203,8 @@ TOOL_FILES = []
 
 
 def tool_files():
-    """The files outside the tree that --reuse checks for objects. These include the compilers, selected programs
-    and libraries they use, and the host's 32-bit libraries and start-up objects, whose packages bring the headers too."""
+    """The files --reuse checks for objects. Include the compilers and their shared libraries when found.
+    With g++, also look for compiler programs, 32-bit libraries and start-up objects."""
     if not TOOL_FILES:
         found = []
         for name in HOST_COMPILERS:

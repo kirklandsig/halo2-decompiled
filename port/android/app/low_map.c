@@ -10,7 +10,7 @@
 /* Smaller parts of the Java runtime go without their names in the list of all ranges. */
 #define NAMED_BYTES (16ul << 20)
 
-/* Tells whether a file's name is the system's or the app's, so that it says nothing about the player. */
+/* Checks the path prefixes for which the report may show a file name. */
 static int known_file(const char *path)
 {
 	static const char *const folders[] = {"/memfd:", "/dev/", "/system/", "/system_ext/", "/apex/", "/vendor/",

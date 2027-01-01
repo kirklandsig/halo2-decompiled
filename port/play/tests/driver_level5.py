@@ -18,7 +18,7 @@ from tests.driver_levels import at4, level_reads
 CREW_SQUAD = 84
 # An Actor is (record, squad, team, place, sight, left, rides). Team 3 is an enemy on this level.
 # An actor with a sight above 0 sees the unit. left is its remaining body and shield combined.
-# rides is True for an actor in a vehicle. It defaults to False.
+# rides marks an actor whose unit has a parent, as at a mounted gun or in a vehicle. It defaults to False.
 EXPLOSIVE, OTHER_GUN = 7, 5  # weapon handles
 LEDGE = at4(*level5.LEDGE)
 FRONT, IN_85, HEAD = DECK_FRONT[-1], DECK_DOWN[-1], SLOPE_HEAD[-1]
@@ -103,7 +103,7 @@ class Aboard:
             pass
 
     def on_board(self, **more):
-        """Prepare the driver for a sample after the jump. The caller supplies the position and any deck state."""
+        """Prepare the driver for a sample after the jump. Pass deck state here and the position to put."""
         self.jump()
         self.sent.clear()
         self.d.reset_walk = lambda: None
@@ -133,7 +133,6 @@ class Aboard:
         return Actor(3, CREW_SQUAD, 3, self.d.platform_to_world(q), sight, 1.0)
 
     def pressed(self, button):
-        """How often a button was pressed since sent was cleared."""
         return sum(button in l for lines in self.sent for l in lines)
 
 
@@ -174,14 +173,14 @@ def jump_past_a_friend():
     d.s["actors"] = [Actor(0, 78, 1, at4(ledge[0], ledge[1] - 0.2, ledge[2]), 3, 1.0)]
     w.jump()
     assert "across" not in "".join(w.logs) and d.s["pending"]["why"] == "rim", w.logs[-3:]
-    # (it has not moved since: something else stands before that place, so the next one is tried)
+    # (the unit has moved less than 0.1, so the driver tries the next spot)
     d.platform(10400, w.reads, LEDGE)
     assert d.cross_and_fight(100.0, 10400, LEDGE, AHEAD) and rim((0.0, -0.2)) == -3.9, (d.s["rims_held"], w.logs[-3:])
 
 
 @check
 def fifth_level_ways():
-    """Its goals are its own, and their known ways are joined end to end."""
+    """Its volume goals are its own. Successive routes meet within 3 units horizontally."""
     goals = [g for g in level5.GOALS if isinstance(g, int)]
     assert level5.GOALS[-3:] == ("platform5", "aboard5", "end5") and len(set(goals)) == len(goals)
     assert not set(goals) & set(level3.GOALS + level4.GOALS)
@@ -291,7 +290,7 @@ def shelter_of_the_fifth_level():
     moved = at4(984.0, 711.0, -18.37)
     assert not d.shelter(2032, 7300, moved, AHEAD)
     assert sum(d.shelter(2032, 7340 + 40 * i, moved, AHEAD) for i in range(15)) == 12 and len(pushes) == 3 + 12, pushes
-    # (one that cannot get right into the corner crouches as near to it as it came)
+    # (after twelve pushes the unit can still crouch within 0.8 of the corner)
     del sent[:]
     assert not d.shelter(2032, 7960, at4(985.6, 715.1, -18.37), AHEAD) and sent == ["+0 down left-thumb"], sent
     assert not d.shelter(2061, 7400, moved, AHEAD)
@@ -299,7 +298,7 @@ def shelter_of_the_fifth_level():
 
 @check
 def crew_let_pass_the_niche():
-    """The unit that waits there does not fight the crew of the vehicle in the hall, but anyone who comes on foot."""
+    """While waiting in the niche, the unit ignores the vehicle crew but can fight a nearby enemy on foot."""
     d, here = on_level5(2032), at4(985.4, 715.3, -18.37)
     d.s["team"] = 1
     for rides in (True, False):
@@ -328,8 +327,8 @@ def run_down_to_the_yard():
 
 @check
 def run_through_the_hall():
-    """The hall before volume 29 is run with any shield, for 1,800 ticks, and there is no way back for the shield's
-    sake."""
+    """The hall before volume 29 is run with any shield for up to 1,800 ticks, and there is no way back for
+    the shield's sake."""
     at = at4(960.0, 707.0, -18.5)
     box = geometry.level_box(at4(981.5, 708.0, -18.6), (7.0, 8.0, 2.2))
     for goal, shield, begins in ((2029, 0.2, True), (2031, 0.2, False)):
@@ -413,7 +412,7 @@ def off_the_ledges_curb():
 @check
 def platform_is_found():
     """Check how the driver finds the platform in the object pool and tracks its body and time at rest.
-    It keeps the last reading through a brief gap and clears the platform after a long gap.
+    It reuses the last reading for less than 60 ticks and clears the position and body if the next read fails.
     The platform can be found without its body. Inactive entries and other object types do not count."""
     p = Aboard()
     d = p.d
@@ -464,7 +463,7 @@ def jump_onto_the_platform():
 
 @check
 def jump_waits_for_the_crew():
-    """An enemy on the upper floor delays the jump. An enemy below does not. Once the upper floor clears,
+    """An enemy on the upper floor can delay the jump. An enemy below does not. Once the upper floor clears,
     the driver waits 150 ticks from the last sighting in this test."""
     p = Aboard()
     d = p.d
@@ -575,7 +574,7 @@ def one_attempt_down_the_slope():
 @check
 def refuge_on_the_roof():
     """After a hit on the upper floor, a low shield sends the unit to the roof by the less crowded lane.
-    Allow 500 ticks to reach the roof. Once there, wait for the shield to recover and leave by the front edge."""
+    Allow 500 ticks to reach the roof. Leave by the front edge when healed after at least 150 quiet ticks."""
     p = Aboard()
     d = p.on_board(on_deck=20000, front_at=20000, fronts=1, fronts_due=1)
     front, roof = d.platform_to_world(FRONT), d.platform_to_world(ROOF[-1])
@@ -609,8 +608,8 @@ def refuge_on_the_roof():
 
 @check
 def seen_on_the_way_down():
-    """An enemy that sees the unit on its way down sends it back up to the front. It begins no fight on the way, for
-    360 ticks at most, and makes one more stand there."""
+    """A nearby enemy that sees the unit on its way down can send it back to the front for one more stand.
+    It begins no fight on the way for up to 360 ticks. A return can raise fronts_due from 40 to 41, no higher."""
     p = Aboard()
     d = p.on_board(on_deck=12000, lower_visit_at=13500, fronts=2, fronts_due=2)
     down = d.platform_to_world((-2.6, 0.0, 2.04))
@@ -702,3 +701,39 @@ def those_left_alone_are_enemies_again():
     for tick in (9400, 9460, 9600, 9700, 9760):
         d.forget_spent(tick)
     assert "left_alone" in d.s
+
+
+@check
+def straight_down_to_the_deck():
+    """Directly over the landing, there is no horizontal push to mark as a jump."""
+    d = on_level5("aboard5")
+    body = geometry.Axes(AHEAD, (0., 1., 0.), (0., 0., 1.), (*LEDGE[:2], LEDGE[2] - 4.))
+    d.s.update(platform={"still": 10, "body": body})
+    d.deck(10, 200, LEDGE)
+    assert d.cross_and_fight(10, 200, LEDGE, AHEAD)
+    assert not d.s.get("pending")
+
+
+@check
+def grenade_samples():
+    """No extra look between the first throw and the second should end the call."""
+    from tests.common import sample_orders
+    from driver.levels.level5_platform import CALL_INTERVAL, RETURN_DELAY
+
+    def replay(gaps):
+        p = Aboard()
+        d = p.on_board(on_deck=20000, fronts=1, fronts_due=1, grenades=(2, 1))
+        d.look_to = lambda *_: False
+        tick, second = 21000, None
+        for gap in (0,) + gaps:
+            tick += gap
+            d.call_up(tick / 30., tick, d.platform_to_world(HEAD), AHEAD)
+            if second is None and tick >= 21000 + CALL_INTERVAL:
+                second = tick
+            assert p.pressed("left-trigger") == (1 if second is None else 2)
+            if second is not None and tick >= second + RETURN_DELAY:
+                assert not d.s["call"]
+                return None
+            assert d.s["call"], "returned early"
+        return tick, second
+    sample_orders((4, 40, 48, 75), 4, replay)

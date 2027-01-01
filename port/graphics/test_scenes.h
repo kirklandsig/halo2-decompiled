@@ -43,7 +43,7 @@ static inline void set_window_registers(DWORD width, DWORD height)
 
 /* Converts a point in a window of 640 by 480 pixels to the built-in program's range of -1 to 1 and puts
    the result, multiplied by w, into place. Whole coordinates land at pixel centers.
-   Supply z before division by w. The default depth is 0.5. */
+   Supply z before division by w. The default z is 0.5. */
 static inline __attribute__((always_inline)) void window_position(float x, float y, float place[4],
 	float z = 0.5f, float w = 1.0f)
 {

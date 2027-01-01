@@ -72,8 +72,8 @@ def end_own_lives(probe, times):
 
 
 def look_at_feet(probe, dead):
-    """The step's player looks straight down, as far as the view goes, and goes on pushing it there: a grenade that is
-    thrown ahead rolls away."""
+    """Keep aiming down until the pitch settles below -60 degrees, the player dies or 400 ticks pass.
+    A grenade thrown ahead may roll away."""
     axes, wanted = feet(probe)
     lowest = [0.0, probe.tick]
 
@@ -119,12 +119,14 @@ def points_of_a_strike(values, engine, points, juggernauts, killer, victim):
         return 1, 1
     now = dict(points)
     now[killer] += 1
+    if not values.get(0x5b) and values.get(0x2) and now[killer] >= values[0x2]:
+        return 1, 1
     ahead, level = (sum(n > now[victim] for n in now.values()), sum(n == now[victim] for n in now.values()) - 1)
     return 2 + (not ahead and not level), 2 + (not ahead)
 
 
 def strike_for_spite(probe, times):
-    """One of the two players who are not a juggernaut takes TIMES lives of the other, whoever's step it is."""
+    """Have the first local non-juggernaut try to take TIMES lives from other non-juggernauts."""
     def juggernauts():
         return juggernauts_of(read_game(probe.mem, probe.at))
     kept, deadline = probe.pad, probe.now + 20          # (the game draws one by lot once somebody plays)
@@ -155,7 +157,7 @@ def fire_rounds(probe, seconds):
     """Fire for up to SECONDS and check where the rounds for a reload come from.
     After at least two changes in ammunition, stop on a reload and check that the reserve decreases.
     A juggernaut with setting 0x46 also uses up the reserve, but weapon_get_reserve_rounds
-    reports the weapon's full capacity. Keep firing until the weapon reloads from an empty reserve."""
+    reports the maximum reserve. In that case keep firing until a reload from an empty reserve."""
     fire = button_for(probe, FIRE)
     got, me = read_game_and_player(probe)
     level = Level(probe)
@@ -241,8 +243,6 @@ class Fight:
             if self.points_before is None:
                 self.points_before = got["players"][me]["score"]
             self.fired += self.FIRE_TICKS / TICKS if self.firing else 0
-            if self.CLOSE and self.is_over():
-                break
             self.count_lives(got, me)
             level = Level(probe)
             units = {i: level.carried(p["unit"]) for i, p in got["players"].items() if p["unit"] != -1}
@@ -289,7 +289,7 @@ class Fight:
         return False
 
     def close_in(self, got, me, units, far):
-        """Walk the two players toward each other for one look.
+        """Move toward the target. Move it toward the attacker too if it is local and need not stay put.
         Return how many degrees the view of the step's player is off its heading, or None during a detour or
         without control of a unit."""
         probe, other_pad = self.probe, got["players"][self.who]["pad"]
@@ -310,7 +310,7 @@ class Fight:
         return off
 
     def attack(self, off, far):
-        """Fires while the view is on the other player, and strikes from near by."""
+        """Fire or strike when the range, aim and rules of this fight allow it."""
         probe = self.probe
         fire_range = self.CLOSE_RANGE if self.CLOSE else self.FIRE_RANGE
         shoot = (off is not None and far < fire_range and abs(off) < self.FIRE_DEGREES
@@ -386,7 +386,7 @@ class FightForPoints(FightForLives):
         return least, most
 
     def whose_lives(self):
-        """The players whose lives it took, in words, with the points and the roles there were."""
+        """Describe the victims and starting scores. Include the changes of role only with SPITES."""
         words = "%d li%s of player%s %s, with %s before" % (
             len(self.taken), "fe" if len(self.taken) == 1 else "ves", "" if len(self.taken) == 1 else "s",
             " ".join(str(i + 1) for i in self.taken) or "none",
@@ -435,13 +435,13 @@ class FightForHits(Fight):
     for players in the hill, carriers and juggernauts."""
 
     CLOSE, LOOK_TICKS = True, 2
-    MIN_SHIELD_LOSS = 0.005     # Ignore smaller changes when counting hits.
+    MIN_SHIELD_LOSS = 0.005     # Count only larger losses that leave some shield.
     STRIKE_TICKS = 45           # Wait more than this many ticks between strikes.
-    WALLED_TICKS = 120      # close by for so long with nothing getting through: a wall is between the two
+    WALLED_TICKS = 120          # Try a detour after more than this many quiet ticks at close range.
 
     def __init__(self, probe, times):
         super().__init__(probe, times)
-        self.shields, self.falls = {}, []       # each player's shields as last seen, and what each shot took of them
+        self.shields, self.falls = {}, []       # last shield readings by target and losses from shots or strikes
         # the settings that count for a shot: of who fires it, and of who takes it
         self.traits = None, None
         self.quiet = probe.tick                 # since when nothing got through
@@ -453,7 +453,7 @@ class FightForHits(Fight):
         return carries_something(got, me)       # (who carries something has no weapon to fire)
 
     def stands_still(self, got, player):
-        return carries_something(got, player) or in_hill(got, player)      # (nothing hides it there)
+        return carries_something(got, player) or in_hill(got, player)
 
     def look_at_other(self, got, me, units):
         shield, before = units[self.who].shield, self.shields.get(self.who, 0)
@@ -477,7 +477,7 @@ class FightForHits(Fight):
         return off
 
     def may_fire(self):
-        return not self.firing      # (one shot at a time)
+        return not self.firing      # release the button between firing intervals
 
     def may_strike(self):
         return self.by_hand and self.probe.tick - self.struck > self.STRIKE_TICKS

@@ -22,10 +22,10 @@ extern "C" {
    and TEXT, whole sentences with no end of line, both UTF-8 or the bytes
    of a file's name.
 
-   It goes to the standard error, with an end of line, however long it is.
-   On Windows it is shown in the text window too when the standard error
+   It goes to standard error with an end of line if the line fits in memory.
+   Windows also tries to show it in the text window when standard error
    goes elsewhere, and in a message window with HALO2_PORT_WINDOW=1
-   unless HALO2_PORT_LOG=0 or HALO2_PORT_DATA_CHECK is set. On Linux, when
+   unless HALO2_PORT_LOG=0 or HALO2_PORT_DATA_CHECK is nonempty. On Linux, when
    the program keeps standard error in its own log or in memory
    (port_host_player_unread) and there is a desktop, the program also
    tries to show TEXT in a message window or a desktop notification.
@@ -52,8 +52,8 @@ int PORT_HOST_CALL port_host_player_unread(void);
    a sentence.
    HALO2_PORT_WINDOW_NEEDED=0 always lets the game continue.
    On Linux and Windows any other nonempty value requires a window.
-   Without a setting, the program ends if nobody reads standard error,
-   since the player has no way to see the game.
+   Without a setting, Windows continues. Linux ends the program if it
+   keeps standard error in its own log or in memory.
    On the Mac the program ends only when the setting is exactly "1".
    The start files set it to 1.
    Before ending with status 4, tell the player why. On Windows the

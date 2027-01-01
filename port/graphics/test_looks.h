@@ -15,8 +15,7 @@
    with a draw and without. */
 enum { RELEASED_USED, RELEASED_UNUSED, REBUILT, HELD_USED, HELD_UNUSED, PIPELINE_COUNTS };
 
-/* Each macro waits and then calls the function of the same name. The preprocessor does not expand that name again.
-   A function of graphics_test_calls.h with no line here does not wait. */
+/* Each macro waits and then calls the function of the same name. The preprocessor does not expand that name again. */
 #define port_backend_counts(...) (port_calls_finish(), port_backend_counts(__VA_ARGS__))
 #define port_backend_depth_counts(...) (port_calls_finish(), port_backend_depth_counts(__VA_ARGS__))
 #define port_backend_draw_counts(...) (port_calls_finish(), port_backend_draw_counts(__VA_ARGS__))

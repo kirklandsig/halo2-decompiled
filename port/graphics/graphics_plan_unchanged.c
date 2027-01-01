@@ -213,7 +213,6 @@ void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state 
 		   channels available in this register. */
 		unsigned held = stage < PORT_TEXTURE_STAGES ? (unsigned)plan->textures[stage].held :
 			plan->wide_reads & (stage == PORT_TEXTURE_STAGES ? PORT_WIDE_READS_V0 : PORT_WIDE_READS_V1) ? 15 : 0;
-		/* (an alpha that is always 1 is never 0) */
 		int const alpha_one = stage < PORT_TEXTURE_STAGES && plan->textures[stage].alpha_one;
 		if (stage < PORT_TEXTURE_STAGES && (plan->alike >> stage & 1))
 			continue;

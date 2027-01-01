@@ -1,6 +1,6 @@
 """Which triangles the drawing puts together, and in what order draws and their blocks are drawn."""
 from tests.common import check
-from tests.programs import host_test, right
+from tests.programs import host_test, right, told
 
 # named_corners_test.c defines the pixel stage's counts itself, so it is linked without these files
 NO_PIXELS = ["graphics_pixel.c", "graphics_samplers.c"]
@@ -22,8 +22,9 @@ def named_corners():
     check(what + ": the same triangles, cuts, counts and order as the list written out, draw by draw",
           ok and numbers[1] > 150000 and numbers[2] > 20000 and numbers[4] > 100000 and numbers[5] > 500000,
           bad or runs[0].line)
+    detected, bad = told(runs[1:], 8, 0)
     check(what + ": each fault put in on purpose is told",
-          all(r.code != 0 and r.numbers[:1] == [200000] and r.numbers[-1] for r in runs[1:]), [r.line for r in runs[1:]])
+          detected and [r.numbers[0] for r in runs[1:]] == [200000] * 4, bad)
 
 
 def queued_corners():
@@ -54,7 +55,7 @@ def hidden_blocks():
     A hidden block is eight columns by eight rows in which a triangle lies behind what is drawn. The shortcut trims
     whole hidden columns and rows of blocks from the edges of the band's triangle box before walking the rows.
     Each scene is also drawn with the shortcut's own check on.
-    The form that draws one pixel at a time has no such shortcut."""
+    The form that walks one column at a time has no such shortcut."""
     what = "hidden blocks"
     runs = host_test(what, "hidden_blocks_test.c", [(300, form) for form in (
         "as set", "four", "eight by halves", "one thread", "no queue", "every second row", "every second row and column",

@@ -1,7 +1,7 @@
 // Connect Android controllers to the game's four slots on the UI thread.
 // Pass complete snapshots to the game and send its motor requests to each pad.
-// Android's list of controllers alone changes nothing, since some phones list a part of the phone itself as one. A
-// controller with a slot available starts playing on the first button press or push of a stick, trigger or direction.
+// Listing a controller does not give it a slot, since some phones list a part of the phone itself as one. A controller
+// with a slot available starts playing on the first button press or push of a stick, trigger or direction.
 // Start at use() and at finger(), by which the first player's place changes between a controller and the touch controls.
 package io.github.kirklandsig.halo2port;
 
@@ -223,7 +223,7 @@ final class Pads implements InputManager.InputDeviceListener {
         return wanted == null ? -1 : wanted.bit;
     }
 
-    // Handle a key from a controller. Any button pressed lets the controller play. Return true if the app keeps the event.
+    // Handle a key from a controller. A new press can claim a slot. Return true if the app keeps the event.
     // Directions and the buttons that stand for one of the console's reach the game.
     // The app keeps the other buttons too, because Android can turn them into other
     // keys, such as B into Back. It keeps them all as long as the controller has a slot,
@@ -291,10 +291,10 @@ final class Pads implements InputManager.InputDeviceListener {
                 leftTrigger(device, event), rightTrigger(device, event), distance(event, AXIS_HAT_X, AXIS_HAT_Y));
     }
 
-    // Handle an event of a controller's sticks and triggers. A push lets the controller play. Return true if the app keeps
+    // Handle a controller's sticks, directions and triggers. A new push can claim a slot. Return true if the app keeps
     // the event. It keeps those of a controller that does not play too: Android would make direction keys of them.
-    // A canceled event lets go of everything that the controller holds. Android sends it when another window comes to the
-    // front. It still has the sticks' last places, so they are not read.
+    // A canceled event clears the pad that is playing but leaves the record of pushes alone.
+    // It can still have the sticks' last places, so they are not read.
     boolean motion(MotionEvent event) {
         if (!playing || !event.isFromSource(InputDevice.SOURCE_JOYSTICK))
             return false;

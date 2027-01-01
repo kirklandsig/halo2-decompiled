@@ -10,8 +10,8 @@
 
 /* The game's window manager (g_window_manager) and its count of the players in
    its session, by the game's names and defined weakly, as the time globals in
-   gamepad_script_levels.h: a program without the game has no screen and no
-   session. */
+   gamepad_script_levels.h. Unless the program supplies its own definitions,
+   the script sees no screen and no players. */
 unsigned char port_script_windows[PORT_GAME_WINDOWS_SIZE] __asm__("?g_window_manager@@3Vc_window_manager@@A")
 	__attribute__((weak)) = {0};
 LONG __attribute__((fastcall)) port_script_players(void) __asm__("?session_party_player_count@@Y" PORT_CC("I") "JXZ")
@@ -45,8 +45,8 @@ static int port_script_row_used(const unsigned char *used, int record)
 	return used[record >> 3] >> (record & 7) & 1;
 }
 
-/* the row of a list's record and how many there are; none while the list is
-   being made anew */
+/* Count the rows in use and find this record's row. Leave both at zero
+   if the pool or record is unavailable. */
 static void port_script_list_row(const unsigned char *list, int record, struct port_script_front *front)
 {
 	const unsigned char *pool = port_script_pointer(list, PORT_GAME_LIST_ROWS);

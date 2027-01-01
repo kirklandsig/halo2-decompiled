@@ -539,7 +539,7 @@ class IndexTree:
             self.faults.append(words)
 
     def compare(self, what, kept):
-        """Compare a scan with reuse against a fresh scan, including the order of names in the reports.
+        """Compare a scan with reuse against a fresh scan, including the order of names in the index.
         kept is the expected number of files read from the record. Return the scan with reuse."""
         plain, again = self.link.SourceIndex().scan(), self.link.SourceIndex().scan(self.record, True)
         wrong = [field for field in INDEX_FIELDS if format_index_field(plain, field) != format_index_field(again, field)]
@@ -667,7 +667,7 @@ def check_kept_or_built(link):
 
     def build(n):
         made.append((n, threading.get_ident()))
-        time.sleep(0.02 if n == 0 else 0)            # the first one done last
+        time.sleep(0.02 if n == 0 else 0)            # give the other jobs time to finish first
         return "built %d" % n
     nothing, itself = lambda n: None, lambda n: n
     got = list(link.kept_or_built(iter(range(10)), keep, build, 4))
@@ -891,7 +891,7 @@ def check_early_run(link, out):
             faults.append("%s: %s" % (what, tell(run)))
     run = starts.run(2.0, 1.2)
     expect("the time limit", run, run.status is None and run.ended.get("status") == 5 and run.err == wrote and 1.9 < run.took < 3.5)
-    # a shell's background program ignores Ctrl+C from its start, and so would this one
+    # A shell may start a background program with Ctrl+C ignored.
     with default_interrupt():
         run = starts.run(30.0, 0.5, press=True)
     expect("Ctrl+C before the wait", run, run.ended.get("status") == 5 and 0.3 < run.ended.get("interrupted", 0) < 2 and

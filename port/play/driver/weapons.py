@@ -27,9 +27,9 @@ FETCH_AGAIN = 1800          # ticks after which one that was gone to may be gone
 ARMS_AGAIN = 3000           # ticks after which a weapon the level keeps may be gone to again
 WALLED_AGAIN = 300          # and after a trip that ended at a wall
 TAKE_FOR, KEPT_FOR = 500, 900               # ticks a trip to a weapon that lies about and to a kept one may take
-# An energy weapon that has overheated does not fire until it is nearly cold, for some 75 ticks. So the trigger is let go
-# at the first share of that heat, for the shots that still come, and pulled again at the second. COLD is the least such
-# share, for a weapon that a shot or two overheat
+# An overheated weapon must cool below its recovery threshold, which can take some 75 ticks.
+# To allow for shots still to come, let go at HOT or sooner if one more shot would overheat it, but no
+# lower than COLD. Resume below COOL or the release threshold, whichever is lower.
 HOT, COOL, COLD = 0.7, 0.3, 0.05
 # On level 5 the driver checks for an explosive weapon initially and after a successful pickup.
 # It marks the weapon in hand if it reads no charge type and counts 1 to BURSTS_WITH rounds in both hands together.
@@ -67,8 +67,8 @@ class Weapons:
     "held" the tick it was last held, None
     before that and after a try for nothing, and "weapon" the weapon in the hand then. The rest is there where it applies.
     "via" and "back" are the places of the way there and back, for a weapon that the level keeps.
-    "had" is the rounds as the trip began: 20 more end it. "spare" says that the second weapon is given up, so it
-    comes into the hand first. "changed" is the tick the driver requests the switch.
+    "had" is the rounds as the trip began. With no press pending, 20 more end it. "spare" says that the second
+    weapon is given up, so it comes into the hand first. "changed" is the tick the driver requests the switch.
     "bursts" says that the one given up has explosive rounds.
     "left" says that the weapon is for the left hand."""
 
@@ -85,7 +85,7 @@ class Weapons:
         s["rounds"], s["weapon"] = self.rounds_now(reads, (s["blades"] or (None,))[0]), watches.weapon_held(reads)
         s["in_hand"] = makes.get(s["weapon"])
         if s["rounds"][0] and s.get("fresh") == s["weapon"]:
-            s.pop("fresh")                  # (its rounds can be read: from now on 0 means none)
+            s.pop("fresh")                  # (some rounds in hand: from now on 0 means none)
         self.left_hand(tick, reads, makes)
         self.mind_the_heat(reads, makes)
         if s["weapon"] is not None and s["weapon"] != s.get("weapon_said"):
@@ -147,7 +147,7 @@ class Weapons:
         return got
 
     def blade_in_hand(self):
-        """Whether a blade is in the hand. In a fight its trigger is let be: that blow is a leap, over any edge.
+        """Whether a blade is in the hand. In a fight its trigger is let be, for a lunge can go over an edge.
         On level 7 the driver also uses the trigger to cut the core's parts."""
         return self.s.get("weapon") in (self.s.get("blades") or ())
 
@@ -200,8 +200,8 @@ class Weapons:
 
     def dry(self):
         """Whether the weapon in hand reads empty and no rounds are known in the other. One just taken may still fire, so
-        that one is not dry for 10 full bursts of fire (count_burst in shooting.py), counted again from each that does
-        harm."""
+        that one is not dry for 10 full bursts (count_burst in shooting.py). Damage detected by Fight.target
+        restarts the count. A positive round count in hand ends the allowance."""
         s = self.s
         now, other = s.get("rounds") or (None, None)
         if s.get("fresh") is not None and s["fresh"] == s.get("weapon") and s.get("fresh_bursts", 0) < 10:
@@ -223,8 +223,8 @@ class Weapons:
 
     def spare(self, tick):
         """Whether the unit, unhurt, may change its second weapon: the first is low and the second dry, or, on board of
-        the fifth level's platform, it is the one that bursts, which is not fired there. Not with a weapon in each hand:
-        the button would put the left one down first."""
+        the fifth level's platform, it is the one that bursts, which the fight avoids firing there.
+        Not with a weapon in each hand: the button would put the left one down first."""
         s, (now, other) = self.s, self.s.get("rounds") or (None, None)
         low = bool(now) and other == 0 and now <= TAKE_UNDER
         return not s.get("left") and self.calm(tick) and (low or now is not None and self.blasts())
@@ -259,7 +259,7 @@ class Weapons:
 
     def arms(self, tick, pos, only_ask=False):
         """Return the shortest eligible route to a known weapon in ARMS, or None if none qualifies.
-        The unit must be in the route's box. A long walk back through rooms requires low ammunition.
+        The unit must be in the route's box. At RACK_GOALS the ammunition limits the walk's length.
         Skip a weapon after two fruitless trips unless both weapons are dry.
         Normally record the trip and return world coordinates from the nearest waypoint onward.
         With only_ask, return the whole route in the start's frame without recording a trip."""
@@ -313,7 +313,7 @@ class Weapons:
         s, t = self.s, self.s.get("take")
         if t and (t["t0"] > tick or tick - t["t0"] > (KEPT_FOR if t.get("via") is not None else TAKE_FOR)):
             if t.get("via") is not None and not t["tries"] and t["held"] is None:
-                # (never come to, a fight between: it may be gone to again)
+                # (no pickup attempt yet, so allow another trip)
                 s.get("arms", {}).pop(s.get("arms_last"), None)
             if t["t0"] <= tick:             # (else the level was set back)
                 self.in_vain(t)
@@ -359,8 +359,7 @@ class Weapons:
                                      had=now + (other or 0))
         if s.get("return") and s.get("retreat_cover"):
             return None                     # (first out of its cover by the way it came in: the cover's wall is between)
-        # (while an enemy is near, which can be one that the unit has just run past, it keeps the rounds it has; not so on
-        # the fifth level's platform, where some always are)
+        # (to replace a spare from the ground, wait until no enemy is near unless on the fifth level's platform)
         spare = self.spare(tick) and (s.get("on_deck") is not None or self.alone(pos))
         bursts = self.blasts()
         near = [(place, seen) for place, seen in s.get("weapons_lying", []) if seen <= tick and
@@ -439,8 +438,8 @@ class Weapons:
         return True
 
     def last_try_ends_it(self, t, tick, pos):
-        """Judge the try whose button has been let go. Return True if it ends the trip: a weapon was taken, or it was
-        the last try. There are three, each at a spot of its own, but only one for the left hand."""
+        """End the trip on a change of weapon or any rounds in hand. For a left-hand pickup check that hand instead.
+        Return True for success or the last try. Allow three tries, but only one for the left hand."""
         s, (now, _) = self.s, self.s.get("rounds") or (None, None)
         rounds = now or 0
         taken = s.get("left") if t.get("left") else s.get("weapon") != t["weapon"] or rounds

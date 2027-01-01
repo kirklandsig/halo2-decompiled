@@ -20,11 +20,11 @@
    - The constants are 192 four-float registers, the game's addresses -96
      to 95 (render_view_set_constants writes twelve at -96; interface_quad_set_material five at
      81). render_view_set_constants's registers -86 and -85 are the window's scale
-     and offset (half the width and minus half the height, 16777215 for
-     the depth; the center plus 0.5): g_vertex_shader_builtin_code's last instructions
-     multiply the position by -86, by the reciprocal of its w, and add
-     -85, so a program's position output is already in the window, its
-     depth in 24-bit steps.
+     and offset (half the scaled width and minus half the scaled height,
+     16777215 for depth, the scaled center plus 0.5).
+     g_vertex_shader_builtin_code's last instructions multiply the position
+     by -86, by the reciprocal of its w, and add -85, so a program's position
+     output is already in the window, its depth in 24-bit steps.
    - Immediate drawing writes input registers: 0 the position, 3 a
      texture coordinate, 9 a color (interface_quad_draw_corners), and the color is
      read back by the program as one input (g_vertex_shader_builtin_code moves input 9 to the
@@ -255,7 +255,7 @@ static float port_rcc(float x)
    NaN is zero (see port_word_mul). Every other result is that of the one
    x86 instruction with the first operand in the result register.
 
-   Where both operands are NaNs the host keeps the one its result register
+   Where both operands are NaNs, x86 keeps the one its result register
    held. The compiler takes a product and a sum as commutative and picks
    that register itself, so plain C keeps one NaN at one level of
    optimization and the other at another. Written so, the NaN kept is the
@@ -395,7 +395,7 @@ void port_program_scalar(DWORD scalar_op, float const c[4], float scalar[4])
 struct port_program_registers
 {
 	float temporaries[16][4], outputs[16][4];
-	float address;                       /* the address register */
+	float address;
 	int fog_written, size_written;       /* whether the program wrote the fog output, the point size output */
 };
 
@@ -425,8 +425,8 @@ static void port_registers_output(struct port_program_registers *r, int is_regis
    and negative infinity or NaN to 0. The pixel stage limits the factor
    to the range from 0 to 1 when it uses it.
    Interpolating a nonfinite corner value across a triangle can give
-   NaN at every pixel. The software path would draw black there and
-   the backend would draw the fog color. */
+   NaN at every pixel. Its effect on the color depends on how the
+   pixel program uses fog. */
 static float port_fog_end(float fog)
 {
 	return fog - fog == 0.0f ? fog : fog > 0.0f ? 1.0f : 0.0f;
@@ -495,7 +495,7 @@ static void port_operand(float out[4], DWORD kind, DWORD temporary, DWORD swizzl
 		out[i] = negate ? -value[i] : value[i];
 }
 
-/* one vertex by the words' interpreter (the reference): it takes every field out of every instruction's words at every
+/* one vertex by the words' interpreter (the reference): it reads the instruction fields it needs at every
    vertex. Returns whether the program wrote the fog */
 static int port_program_run_words(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_vertex_out *out)
 {
@@ -604,7 +604,7 @@ static int port_program_run_steps(float const inputs[PORT_VERTEX_REGISTERS][4], 
 
 /* ---- what the selected program is like ---- */
 
-/* Return 1 if the selected program sends a result to a constant.
+/* Return 1 if the selected program requests a constant write, even to an out-of-range address.
    Check instructions from the selected start through the last instruction.
    A constant write can change what the next vertex reads. Running the
    program again for a check would repeat the write. Reusing an earlier

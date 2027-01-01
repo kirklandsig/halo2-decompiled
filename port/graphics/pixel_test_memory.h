@@ -105,10 +105,10 @@ static target_transfers read_target_transfers(void)
 	return counts;
 }
 
-/* A render target read as a texture by a draw into that same target, as the title menus read the back buffer while they
-   draw on it, in every frame. A 64 x 32 target gets two clears, and then a quad over its right half that reads its left
-   half: both halves must hold the two clears. For the read the backend copies the target's image on the host device;
-   but for its check, no image comes to the memory */
+/* A render target read as a texture by a draw into that same target, as the title menus can read the back buffer
+   while they draw on it. A 64 x 32 target gets two clears, and then a quad over its right half that reads its left
+   half. Both halves must hold the two clears. For the read the backend copies the target's image on the host device.
+   Only with its check on may an image come back to memory. */
 static void test_target_read_into_itself(void)
 {
 	D3DTexture *texture = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
@@ -177,13 +177,13 @@ static void clear_for_unblended_texture_draws(void)
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
 }
 
-/* The depth buffer's memory read as a color texture, as the title menus read it once a frame. Each texel is then the
+/* The depth buffer's memory read as a color texture, as the title menus can read it. Each texel is then the
    depth buffer's word: the stencil in the blue, the 24 bits of depth in the green, the red and the alpha.
 
    The depth and the stencil are cleared to one value and in a rectangle to another, and a 64 x 32 corner is drawn on
    the back buffer, a texel a pixel. Each pixel must hold the word that a lock gives afterwards. On a card with compute
-   shaders the backend makes the words from its depth image on the host device: no image comes to the memory before the
-   lock */
+   shaders the backend makes the words from its depth image on the host device. The test counts copies to memory
+   through the draw, before reading the back buffer and locking the depth buffer. */
 static void test_depth_buffer_read_as_colors(void)
 {
 	enum { DEPTH_ON_DEVICE, DEPTH_IN_MEMORY, DEPTH_COLOR_COUNTS };
@@ -332,7 +332,7 @@ static bool strip_preserves_depth_words(D3DTexture *memory, DWORD const *depth_w
 }
 
 /* Checks that a color target over a depth target changes only the words inside its quad.
-   In every frame the title menus put a 160 x 120 color target over the first light pass's shadow map.
+   The game's first 160 x 120 target shares the start of the permanent shadow map.
    Here the strip covers the first 16 rows of a 64 x 32 target. With compute shaders and the backend's check off,
    the host device carries the depth words without copying an image to memory before the lock. */
 static void test_color_target_over_depth_target(void)
@@ -430,7 +430,7 @@ static inline __attribute__((always_inline)) void write_row(D3DLOCKED_RECT const
 
    Before it writes, the test waits until the device is done with the texture (BlockUntilNotBusy). The game waits too
    before it reuses a geometry block (fixup_group_wait_until_idle) or checks for busy targets before freeing them
-   (render_target_release). The software path makes its queued draws at that wait.
+   (render_target_release). The wait lets the software path finish any queued draws.
 
    A 64 x 32 texture is drawn, a texel a pixel; a row of it and its last texel are written; it is drawn again beside.
    The backend fills its image at both draws, as it compares the texture's bytes after the wait with the copy it kept
@@ -539,8 +539,8 @@ static void read_busy_texture_counts(busy_texture_counts *counts)
 	port_busy_counts(counts->busy);
 }
 
-/* Checks that a busy test marks only the tested texture's memory, while a test of a type 0 header marks all memory.
-   Once the test returns false, the game may reuse the memory. texture_cache_entry_busy reports that it is free.
+/* Checks that a busy test marks the tested texture's pages, while a test of a type 0 header marks all memory.
+   Once the test returns false, the game may reuse the memory. Lent or pinned cache entries can still be busy.
    The next draw must read the changed bytes.
 
    The test draws two 64 x 32 textures, A and B, three times at one texel per pixel. It first draws both as filled.
@@ -792,8 +792,8 @@ static void test_fans_into_a_swizzled_target(void)
 
 enum { AVERAGE_PASSES = 20 };
 
-/* One pass of test_picture_averaged_often: each pixel of a 64 x 32 target gets half the sum of two neighboring texels, the
-   one at its own place on stage 0 and the one to the right of it on stage 1 */
+/* One pass of test_picture_averaged_often averages RGB at each texel on stage 0 with RGB one texel
+   to the right on stage 1. At the right edge both reads clamp to the last column. */
 static void average_neighbors(D3DTexture *from, D3DSurface *to)
 {
 	float const xs[4] = { 0.0f, 64.0f, 64.0f, 0.0f }, ys[4] = { 0.0f, 0.0f, 32.0f, 32.0f };
@@ -986,7 +986,7 @@ static bool read_edited_swizzled_target(D3DTexture *texture, D3DSurface *read_le
 	return swizzled_rows_match(250, true, "a swizzled target written by the game, drawn again and read");
 }
 
-/* Copies the rectangle containing both draws and the gap between them into the expected frame.
+/* On a full read, copy both draws and the gap between them into the expected frame.
    This keeps a fault in that rectangle from failing later frame checks. */
 static void keep_swizzled_draws_in_expected_frame(void)
 {

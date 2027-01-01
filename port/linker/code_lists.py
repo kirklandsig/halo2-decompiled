@@ -27,7 +27,7 @@ def tool_failure(result):
 def loop_rows(objects, out, jobs, reuse=False):
     """Finds waits and endless loops in the objects with port/link/loops.py. Returns (rows, None) or (None, reason).
     Each row holds (kind, source, function, address, instruction count, listing).
-    With reuse, unchanged objects keep their previous results."""
+    With reuse, unchanged objects keep their previous results if the loop reader still matches."""
     by_path = dict((obj, src) for src, obj in objects)
     (out / "loops.rsp").write_text("".join(o + "\n" for _, o in objects))
     if not reuse:
@@ -46,11 +46,11 @@ def loop_rows(objects, out, jobs, reuse=False):
 
 def reach_commands(built, compile_cmd, port_built):
     """Return (source, command) pairs for the game and port, omitting -c, -o, the object and the source.
-    Game files share compile_cmd. Each port file has its own command, read from its log if necessary."""
+    Game files share compile_cmd. Use the --source replacement with its recorded command.
+    Skip port entries with neither a command nor a usable compile log."""
     out = [(r["file"], list(compile_cmd)) for r in built]
     for r in port_built:
         if r.get("command"):
-            # a file built from its --source form: the form is what is read
             out.append((r.get("built_from") or r["file"], list(r["command"])))
             continue
         log = ROOT / (r["object"][:-2] + ".log")
@@ -231,8 +231,8 @@ def list_reach(link):
 
 
 def list_loops(link):
-    """loops.tsv (--loops, --game-opt): the loops of the game's objects that only another thread's write, or nothing, ends.
-    Returns the rows, or None."""
+    """List possible waits and endless loops in the game's objects in loops.tsv.
+    Run with --loops or with --game-opt unless --no-loops is set. Return the rows, or None."""
     if not link.args.loops and (not link.args.game_opt or link.args.no_loops):
         return None
     rows, why_not = loop_rows([(r["file"], r["object"]) for r in link.built], link.out, link.args.jobs, link.args.reuse)

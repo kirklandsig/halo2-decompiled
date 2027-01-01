@@ -77,9 +77,10 @@ def sound_clock(root, environment):
 
 def sound_asked(args, environment):
     """Return the requested output or None for silence.
-    An explicit --sound takes priority. Otherwise --no-sound and invisible
-    video drivers silence the run. Use the environment's output or "auto",
-    ignoring the local environment when preparing a Windows folder."""
+    An explicit --sound takes priority. Otherwise --no-sound, --driver dummy
+    and --driver offscreen silence the run. Use the environment's output
+    ("off" for silence) or "auto", ignoring the local environment when
+    preparing a Windows folder."""
     if args.sound or args.no_sound or args.driver in SILENT_DRIVERS:
         return args.sound
     wanted = "" if args.windows_folder is not None else environment.get("HALO2_PORT_SOUND_OUTPUT", "").strip()

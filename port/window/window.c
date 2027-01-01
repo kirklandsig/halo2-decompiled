@@ -2,10 +2,11 @@
    the close. Each other subject has a file of its own (README.md names them),
    and README.md says what a player sees of all of it.
 
-   The graphics device hands frames for the window to port_window_present (window.h).
-   The first valid one opens the window through the system's backend (window_backend.h):
-   window_library.c on Linux, window_system.c on Windows. With no library or no display
-   one line of the log says so. The run then goes on without a window or ends, as
+   The graphics device hands frames in memory to port_window_present (window.h)
+   or, with a color curve on Android, to port_android_present.
+   If enabled, the first valid one starts the system's backend (window_backend.h).
+   Linux and macOS use window_library.c, Windows uses window_system.c and Android
+   supplies its own window. If opening fails, the run goes on or ends, as
    port_host_player_no_window decides. By default Windows continues. Linux ends the run
    if the program keeps its own log or holds its output in memory.
    HALO2_PORT_WINDOW_NEEDED overrides these defaults.
@@ -141,7 +142,7 @@ static struct
 	/* the window changed or was uncovered: the frame is to be shown again */
 	int redraw;
 	/* HALO2_PORT_WINDOW_VSYNC: the wait for the display's refresh asked for; whether the
-	   backend's drawing waits now, and the rate in hertz it told (0: not known) */
+	   renderer accepts the wait, and the rate in hertz it told (0: not known) */
 	int refresh_wanted, refresh_wait, refresh_hertz;
 	/* Whether a gamepad read handled events since the last frame, and the time of
 	   the last pass through port_window_events, even if it skipped the backend's pump. */
@@ -240,8 +241,8 @@ void port_window_on_switch(void)
    the backend's pump when the backend says it would take no messages. The queue
    may be empty, or the window's own thread may handle the messages. The next
    read can check again within the next frame (docs/scripts_and_counts.md,
-   "Where the events' time goes"). The frame still measures mouse speed so the
-   game gets the same result at each read. */
+   "Where the events' time goes"). The frame still samples mouse speed
+   if enough time has passed since the last sample. */
 static void port_window_events(int source)
 {
 	int pump = 1;
@@ -262,9 +263,9 @@ static void port_window_events(int source)
 		port_window_count_taking(source, now);
 	else
 		port_window_count_left_to_read();
-	/* the script's steps come after the system's own events, through the same calls. Its
-	   mouse is given up to the very instant the speed is measured at, so a turn of the
-	   processor taken between the two (a busy host) changes no speed */
+	/* the script's steps come after the system's own events, through the same calls. When
+	   speed is sampled, it uses the script's timestamp so a delay between the two
+	   does not change the speed */
 	if (port_window_state() != PORT_WINDOW_CLOSED && port_window_script_run(now - port_window.opened_at, port_window_reads()))
 		state_from = port_window_clock();
 	port_window_player_taken(source, now);
@@ -326,8 +327,8 @@ static const char port_window_closed_line[] = "port window: the window was close
 static const char port_window_closed_line[] = "port window: the window was closed; the program ends as at Ctrl+C (the interrupt signal)\n";
 #endif
 
-/* Closes the window and asks the runtime to end the run as Ctrl+C does through
-   port_host_interrupt (host_faults.h). On Linux the handler in port/link/time_limit.c
+/* Closes the window and asks the runtime to end the run through port_host_interrupt
+   (host_faults.h). On Linux the handler in port/link/time_limit.c
    normally asks a separate thread to call exit. With the default signal action,
    the interrupt ends the program without running exit handlers.
    On Windows a separate thread normally calls exit while the game's threads continue.
@@ -457,6 +458,7 @@ static void port_window_limit_scale(unsigned frame_width, unsigned frame_height,
 void port_window_first_size(unsigned free_width, unsigned free_height, unsigned *width, unsigned *height)
 {
 	unsigned max_width = PORT_WINDOW_LARGEST, max_height = PORT_WINDOW_LARGEST;
+	pthread_mutex_lock(&port_window_lock);
 	port_window.free_width = free_width;
 	port_window.free_height = free_height;
 	if (port_window.scale_auto)
@@ -468,6 +470,7 @@ void port_window_first_size(unsigned free_width, unsigned free_height, unsigned 
 			max_height = free_height;
 	}
 	port_window_limit_scale(port_window.opening_width, port_window.opening_height, max_width, max_height, width, height);
+	pthread_mutex_unlock(&port_window_lock);
 }
 
 /* The window's state at the first frame, for a script that runs the game and cannot read
@@ -490,8 +493,8 @@ static void port_window_state_write(const char *kind, const char *text)
 			"on the standard error alone");
 }
 
-/* Choose Windows's own calls or the library SDL for the window. Return 0 with
-   WHY if this system does not have what the setting asks for. */
+/* Windows uses its own calls regardless of the setting. Elsewhere, reject
+   "system" with 0 and a reason in WHY. Use SDL or the Android app otherwise. */
 #ifdef _WIN32
 static int port_window_choose_backend(const char *library, int system, char *why, size_t room)
 {
@@ -582,7 +585,7 @@ static int port_window_open(unsigned width, unsigned height)
 	port_window.opening_height = height;
 	if (!port_window_open_backend(why, sizeof(why)))
 	{
-		snprintf(text, sizeof(text), "no window (%s); the run goes on without one", why);
+		snprintf(text, sizeof(text), "no window (%s)", why);
 		port_window_note(text);
 		port_window_no_window(why);
 		return 0;
@@ -643,8 +646,8 @@ static int port_window_begin(unsigned width, unsigned height)
 }
 
 /* a frame of another size than the last: the window follows while it still has the size the
-   frames gave it, not after the player gave it another, nor in full screen (the picture is
-   fitted there instead) */
+   frames gave it, unless the program's full-screen flag is set (the picture
+   is fitted there instead) */
 static void port_window_follow(unsigned width, unsigned height)
 {
 	unsigned old_width, old_height, new_width, new_height, now_width = 0, now_height = 0;
@@ -652,7 +655,9 @@ static void port_window_follow(unsigned width, unsigned height)
 	port_window.backend->size(&now_width, &now_height);
 	if (!port_window.fullscreen && now_width == old_width && now_height == old_height)
 	{
+		pthread_mutex_lock(&port_window_lock);
 		port_window_limit_scale(width, height, PORT_WINDOW_LARGEST, PORT_WINDOW_LARGEST, &new_width, &new_height);
+		pthread_mutex_unlock(&port_window_lock);
 		if (new_width != old_width || new_height != old_height)
 			port_window.backend->resize(new_width, new_height);
 	}
@@ -689,7 +694,7 @@ static int port_window_show_frame(const struct port_window_frame *frame, struct 
 }
 
 /* a frame shown in the open window, and what goes with it: the events, the title and the
-   counts. 1 when the frame is in the window */
+   counts. 1 if the last drawing attempt succeeded */
 static int port_window_frame(const struct port_window_frame *frame)
 {
 	struct port_window_picture picture;
@@ -706,7 +711,7 @@ static int port_window_frame(const struct port_window_frame *frame)
 	/* the window's size changed in these events (the player, or the full-screen key), or a
 	   part of it was uncovered: the same frame again, so the window does not wait for the
 	   next one */
-	/* A restore or a device reset can make the first attempt possible only now. */
+	/* A restore or a device reset can make a failed first attempt worth retrying. */
 	again = port_window_changed() && !closed;
 	if (again)
 	{

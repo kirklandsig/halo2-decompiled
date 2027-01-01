@@ -1,5 +1,5 @@
-/* What port/link/loops.py has to find, and what not (check_loops, ../code_lists.py): three
-   loops with a path that can repeat forever. It must skip the list walk and the counted loop. */
+/* Without optimization, check_loops (../code_lists.py) expects port/link/loops.py to find
+   three loops that can repeat forever and skip the list walk and the counted loop. */
 struct s_port_test_wait { int buffer; bool done; bool asked; };
 struct s_port_test_link { s_port_test_link *next; int value; };
 s_port_test_wait port_test_wait;

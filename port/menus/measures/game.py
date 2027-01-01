@@ -36,12 +36,12 @@ UNIT_PLACE, UNIT_CAMOUFLAGE = 0x30, 0x2b0
 # in the rules: how near a player keeps a vehicle from being replaced
 NEAR_RULES, NEAR_BY = 0x534, 0x28
 # Flags, bombs and balls. The count precedes entries of (object, side or ball number, carrier unit, carrier player).
-THINGS, THING_SIZE, THINGS_MOST = 0xc18, 0x10, 9
+THINGS, THING_SIZE, THINGS_MOST = 0xc18, 0x10, 8
 ROUNDS_AT = 0x22a                                         # a weapon's rounds: those left over, and those loaded
 # The game type selects the engine that applies the variant's rules.
 CTF, SLAYER, ODDBALL, KING, JUGGERNAUT, TERRITORIES, ASSAULT = 1, 2, 3, 4, 7, 8, 9
 # game_engine_is_team_game reads bit 0 of the variant's rule flags (setting 0x5b).
-# The menus offer that setting for three game types. TEAM_ENGINES always use teams and LONE_ENGINES never do.
+# The menus offer it for three game types. has_teams assumes teams for TEAM_ENGINES and none for LONE_ENGINES.
 TEAM_ENGINES, LONE_ENGINES = (CTF, TERRITORIES, ASSAULT), (JUGGERNAUT,)
 # Settings 0x32 (flags) and 0x3b (bombs) use the same modes.
 ONE_SIDED, NEUTRAL_MODE = 1, 2
@@ -71,10 +71,10 @@ HILL_HIDES, HILL_HARMS, HILL_RESISTS = 0x65, 0x29, 0x2a
 JUGGERNAUT_HARMS, JUGGERNAUT_RESISTS = 0x45, 0x6c         # and a juggernaut (c_juggernaut_engine::player_has_bonus)
 WEAPONS_LISTED, WEAPON_PLACE, POWER_PLACE, GRENADE_PLACE = 0x68, 0, 8, 9     # the rules' list; the kinds of place
 EXTRAS = 0x7c, 0x84                                      # the rules' grenades, and their camouflage and overshield
-# a player's count of points, wins and lives: rows of fourteen words, read from the head of the game's record of scores
+# a player's points, wins, kills and deaths in fourteen words, read from the head of the game's record of scores
 # (s_statborg), so the points of the round are two words into a row
 SCORE_TABLE, SCORE_WORDS = 0x304, 14
-WAIT_SLACK, BACK_SLACK, CLOCK_SLACK = 3, 40, 1.5         # ticks, ticks (a slow frame is many of them) and seconds
+WAIT_SLACK, BACK_SLACK, CLOCK_SLACK = 3, 40, 1.5         # ticks, ticks (a frame can span two) and seconds
 
 Carried = namedtuple("Carried", "shield camouflage grenades weapons position")
 
@@ -135,7 +135,7 @@ def read_game(mem, address):
     "players" adds each player's score, wins and row of scores ("table") to the fields from read_players.
     "wait", "owes" and "died" are PLAYER_WAIT, PLAYER_OWES and PLAYER_DIED.
     In King of the Hill, "inside" is the player's timer in ticks.
-    "teams" maps a team to [score, rounds won]. "flags" has (whether it is away from home, seconds) for each side.
+    "teams" maps a team to [score, rounds won]. "flags" has (away from home, seconds) for the eight team slots.
     "hill" is (the hill that is on, the ticks until it moves), and "middle" (x, y, z, how far it reaches).
     "juggernauts" has a bit for each player. "territories" has the two times in ticks and the count.
     "objectives" lists (object, side or ball number, the player who carries it or -1).
@@ -206,8 +206,8 @@ def weapon_choices():
 
 
 def start_choices():
-    """multiplayer_weapon_from_setting's switch, from the source: {value of settings 0x59 and 0x5e: the listed weapon a
-    life begins with}. (0 is the type's own, 1 none, 2 one drawn by lot.)"""
+    """Map fixed choices for settings 0x59 and 0x5e to weapon list indices from multiplayer_weapon_from_setting.
+    The other choices keep the map's weapon (0), give none (1) or draw one by lot (2)."""
     text = source_in_numbers("multiplayer_starting_weapons.cpp")
     return dict((int(value), int(listed))
                 for value, listed in re.findall(r"case (\d+):\s*result = runtime->[\w>-]+\[(\d+)\]", text))
@@ -284,7 +284,7 @@ class Level:
 
 
 def check_camouflage(body, hides):
-    """Return the measured camouflage and whether it matches the expected visibility."""
+    """Return the camouflage as text and whether it matches the expected visibility, or ("no player", False)."""
     if body is None:
         return "no player", False
     amount = body.camouflage

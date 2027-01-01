@@ -31,7 +31,7 @@ WINDOW_LIBRARY_ADVICE = [
     "  elsewhere: the 32-bit (i386 or i686) package of the SDL 2 library;",
     "or name a 32-bit copy of the library's file with %s=/path/to/%s." % (WINDOW_LIBRARY_SETTING, WINDOW_LIBRARY_NAME),
 ]
-# what the window library draws by on a Wayland desktop
+# The library opengl_note looks for on a Wayland desktop.
 OPENGL_LIBRARY_NAME = "libEGL.so.1"
 # the window library's video drivers that show nothing anywhere
 SILENT_DRIVERS = ("dummy", "offscreen")
@@ -77,8 +77,8 @@ def loader_cache(name):
 
 
 def find_32_bit(name, environment, cache=None, dirs=LIBRARY_DIRS):
-    """Return (path, []) for the first 32-bit x86 library of that name, or (None, others) with the path and the kind of
-    each other file of it. Search LD_LIBRARY_PATH, the loader cache, then dirs. Pass cache as a list of paths to
+    """Return (path, []) for the first 32-bit x86 library of that name, or (None, others) with one path and kind per
+    resolved ELF path. Search LD_LIBRARY_PATH, the loader cache, then dirs. Pass cache as a list of paths to
     substitute for ldconfig's list."""
     candidates = [os.path.join(d, name) for d in environment.get("LD_LIBRARY_PATH", "").split(":") if d]
     candidates += loader_cache(name) if cache is None else list(cache)

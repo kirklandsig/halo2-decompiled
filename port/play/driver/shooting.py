@@ -16,7 +16,7 @@ from driver.weapons import OTHER_WEAPON
 
 PULL_UP = 3                 # ticks that the trigger is up between two pulls
 MAX_FIRE_DELAY_TICKS = 8    # how far ahead to schedule a shot at the end of a turn
-# ticks the trigger is held on after a sample, and at a stretch: a weapon that charges fires as it is let go
+# ticks to hold after a sample and when to pause continuous fire. Some charged shots need a release.
 HOLD, HOLD_MOST = 15, 45
 BLOW_EVERY, THROW_EVERY = 25, 90
 THROWS = 3                  # grenades in one fight
@@ -55,7 +55,7 @@ class Shooting:
 
     @staticmethod
     def on_target(f, a, pos, err):
-        """Whether the view is on the enemy, so many degrees off its middle: a near one is wide."""
+        """Whether the view is close enough to the aim point. A near enemy allows a wider angle."""
         far = max(flat(a.place, pos), 0.1)
         on = abs(err[0]) <= math.degrees(math.atan2(0.25, far)) + 1.5 and \
                 abs(err[1]) <= math.degrees(math.atan2(0.3, far)) + 1.5
@@ -63,7 +63,7 @@ class Shooting:
         return on
 
     def in_line(self, a, d, pos):
-        """Whether a friend stands nearer than the enemy a, within 10 degrees of the line to it."""
+        """Whether a friend is over 0.3 away, nearer than the enemy and within 10 degrees of its bearing."""
         way = bearing(pos, a.place)
         return any(not self.enemy(b.team) and 0.3 < math.dist(b.place, pos) < d and
                    abs(half_turn(bearing(pos, b.place) - way)) <= 10.0
@@ -110,7 +110,7 @@ class Shooting:
     def no_shot(self, f, pos, d, a, explosive):
         """Return True to skip a shot that may go to waste or hurt the unit.
         With explosive rounds, skip shots at enemies that cannot see the unit, at targets less than 2 units
-        away and between the platform's walls. With other rounds, skip a shot if the enemy cannot see the unit
+        away and while on deck. With other rounds, skip a shot if the enemy cannot see the unit
         and "on_it" counts at least two full bursts. The count resets when the target moves more than 0.5 units
         from its recorded place. Allow the shot within ambush range at an ambush. A wall often blocks the shot."""
         if explosive and (d < 2.0 or self.s.get("on_deck") is not None):
@@ -132,8 +132,8 @@ class Shooting:
 
     def count_burst(self, f, tick):
         """Count this firing sample in f["bursts"] and update the counters that measure full bursts.
-        A full burst holds the trigger for HOLD ticks. Samples can come closer together, so each adds
-        only the fraction of a burst since the previous sample, up to one full burst."""
+        A full burst counts for HOLD ticks. Add the time since the last counted sample, up to one burst.
+        A weapon change or grenade can still replace the shot."""
         s = self.s
         full = min(HOLD, max(0, tick - f.get("burst", -1000))) / HOLD
         for k in ("at_it", "on_it", "worked", "dry"):
@@ -249,8 +249,8 @@ class Shooting:
         Consider approaching when both weapons are dry, when the unit keeps a blade in hand or when
         repeated bursts do little against a nearly beaten enemy or one whose strength is unknown.
         Enter a crowd only with dry weapons or the blade. With a low shield, do so only at close range.
-        Never approach a swarm creature for a blow. Avoid a blow while the unit has ammunition and
-        holds a weapon in its left hand, since the blow makes it drop that weapon."""
+        Never approach a swarm creature for a blow. With a weapon in the left hand, approach only
+        when dry or keeping the blade."""
         blade = self.blade_in_hand() and not self.other_is_better()
         left, dry = self.left_of(a), self.dry() or blade
         empty = blade or dry and (not f.get("harm") or f.get("dry", 0) >= 2)
@@ -310,8 +310,7 @@ class Shooting:
 
     def passing_target(self, tick, pos, g):
         """The enemy to fire at in passing, or None: not with something better to do for the hands or the view,
-        nor on a retreat until it stands, for the feet follow the view as that turns, and the unit would go
-        back at half its pace."""
+        nor on a retreat until it stands, for the feet follow the view as that turns."""
         s, goal = self.s, self.goal
         if s.get("team") is None or goal in levels.NO_PASSING_SHOTS or (s.get("fight") or {}).get("on") or \
                 (s.get("pending") or {}).get("careful") or \

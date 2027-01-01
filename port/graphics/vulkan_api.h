@@ -2,8 +2,8 @@
    the backend needs no Vulkan package to build. It looks for the loader when the program runs. The names, the
    order of the members and the values are those of the public specification, version 1.0 where nothing else
    is said; what begins with port_ or PORT_ is named here. The drawing backend (graphics_vulkan.c) uses most
-   of it, the tests' stand-ins for a loader and the lists of a PC's cards the rest. Host code only: no game
-   file includes it.
+   of it. The tests' stand-ins for a loader, the lists of a PC's cards and room_test.cpp also use it.
+   No file under src/ includes it.
 
    First the handles and number types, then the constants, a kind at a time, then the structures, then
    the calls. Begin at the calls (PORT_VULKAN_CALLS, near the end): each names the structures it takes. */
@@ -132,9 +132,9 @@ typedef uint32_t VkBool32;
 #define VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT 0x10
 #define VK_MEMORY_PROPERTY_PROTECTED_BIT 0x20   /* Vulkan 1.1's */
 
-/* what a subgroup's lanes may do together: the basic operations, and the ballot ones (a value handed on from
-   the first lane is one of them). A subgroup is a group of runs of a shader that the card works on together.
-   Each run is a lane */
+/* what a subgroup's lanes may do together in Vulkan 1.1: the basic operations, and the ballot ones
+   (a value handed on from the first active lane is one of them). A subgroup is a group of runs of a shader
+   that the card works on together. Each run is a lane */
 #define VK_SUBGROUP_FEATURE_BASIC_BIT 0x1
 #define VK_SUBGROUP_FEATURE_BALLOT_BIT 0x8
 

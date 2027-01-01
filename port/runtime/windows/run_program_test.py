@@ -24,7 +24,7 @@ class RunnerTest(unittest.TestCase):
         self.game = SimpleNamespace(id=1, name=self.program.name, files={str(self.program)})
 
     def test_mapped_paths(self):
-        """Ignore anonymous mappings and keep spaces in the mapped file name.
+        """Ignore mappings without a name and keep spaces in the mapped file name.
 
         The temporary folder stands in for /proc/0: every Path() call returns it.
         """
@@ -60,6 +60,20 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual((result.how, result.status, result.left), ("itself", 0xffffffff, []))
         # Four polls, then two checks for helpers still leaving.
         self.assertEqual(scans.call_count, 6)
+
+    def test_process_gone_before_its_interrupt(self):
+        """A process that ends just before its Ctrl+C keeps none of the others from getting theirs."""
+        asked = []
+
+        def kill(number, _):
+            asked.append(number)
+            if number == 1:
+                raise ProcessLookupError
+        found = [self.game, SimpleNamespace(id=2, name=self.game.name, files=self.game.files)]
+        with patch.object(runner, "processes", return_value=found), patch.object(runner.subprocess, "run"), \
+                patch.object(runner, "PATIENCE", 0), patch.object(runner.os, "kill", kill):
+            how = runner.finish([], {}, "test", {str(self.program)}, lambda limit: bool(asked), 0, self.folder, None)
+        self.assertEqual((how, asked), ("interrupt", [1, 2]))
 
     def test_zero_limit(self):
         """At the deadline, a program still running needs an exit request."""

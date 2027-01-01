@@ -69,9 +69,9 @@ extern DWORD D3D__DirtyFlags;
 #define D3DDIRTYFLAG_TEXTURE_STATE_0 0x1
 
 /* The method words that D3DDevice_SetRenderState_Simple takes to name a
-   render state, indexed by the render state:
-   a constant table the game's build folds (sprite_set_default_states passes 0x40300
-   for D3DRS_ALPHATESTENABLE's entry) */
+   render state, indexed by the render state. The game's build folds
+   D3DRS_ALPHATESTENABLE's entry (sprite_set_default_states passes
+   0x40300). The port chooses the other entries (graphics_state.c). */
 extern DWORD const D3DSIMPLERENDERSTATEENCODE[PORT_RENDER_STATE_COUNT];
 
 #ifdef __cplusplus
@@ -96,14 +96,14 @@ extern DWORD const D3DSIMPLERENDERSTATEENCODE[PORT_RENDER_STATE_COUNT];
 #define D3DSDCP_SET_VERTEXPROGRAM_PLANES 0x2
 
 /* a push buffer callback: the game's is a cdecl function taking the
-   context word it queued (exposure_histogram_read_back, queued by exposure_update), so
-   the type says __cdecl (the port's clang would make it a fast call) */
+   context word (exposure_histogram_read_back). The type says __cdecl
+   since the port's x86 clang build defaults to fastcall */
 typedef void (__cdecl *D3DCALLBACK)(DWORD context);
 
-/* the callback kind: the insert is inline (exposure_update writes the
-   function and the context at method 0x1d8c, then two fixed method
-   words), and this is the only kind the game queues, so its value is
-   folded away; the value is the port's own */
+/* The inline insert in exposure_update writes the function and context
+   at method 0x1d8c, then two fixed method words. The only caller uses
+   reset mode, which skips the insert. The kind is folded away, so the
+   port chooses its value */
 typedef enum port_d3dcallbacktype
 {
 	D3DCALLBACK_WRITE = 1
@@ -149,8 +149,9 @@ void WINAPI D3DDevice_SetRenderState_Simple(DWORD method, DWORD value);
 void WINAPI D3DDevice_SelectVertexShaderDirect(D3DVERTEXATTRIBUTEFORMAT *attributes, DWORD address);
 
 /* inline in the game's build */
-/* Sets the push buffer size and segment size in bytes. BeginPush counts
-   4-byte words. render_device_initialize passes 0x100000 and 0x8000.
+/* Sizes are in bytes. A zero segment size keeps the old segment size.
+   BeginPush counts 4-byte words. render_device_initialize passes
+   0x100000 and 0x8000.
    The next device uses the buffer size. push_buffer_reserve reads the
    segment size from D3D::CDevice::m_PushSegmentSize. */
 void WINAPI Direct3D_SetPushBufferSize(DWORD size, DWORD segment_size);

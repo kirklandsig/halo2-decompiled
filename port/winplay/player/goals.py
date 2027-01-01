@@ -17,11 +17,11 @@ from winplay.player.common import LEVEL_GO_ON, WAY_HIGH, WAY_JOIN
 from winplay.player.scripts_read import expr_calls, structure_goal
 from winplay.player.way_files import complete, read_ways
 
-WAY_LINK = 2.0                  # a way whose last place is this near another's first leads on into it
+WAY_LINK = 2.0                  # maximum horizontal gap for linking ways that also match in height
 SETTLED = 0.5                   # degrees and distance within which two reads in a row are a settled start
 PLAN_ASK, PLAN_TOLD = "plan-now", "plan-now.txt"        # in the run's folder: ways asked for from outside, and the answers
 PLAN_ASKS = 40                  # the lines taken of one such file
-PLAN_OVER_FLOOR = 0.6           # a way asked for from a box begins so far over its floor
+PLAN_OVER_FLOOR = 0.6           # height above the box origin used for a route from a volume
 NOTES_KEPT = 40                 # the holds, and the waits that were too early, the report keeps
 
 
@@ -76,8 +76,8 @@ class Goals:
 
     def ways_here(self, count):
         """Return the way file's lines for this level, which has COUNT trigger volumes, or None if no file is for it.
-        When the file in use is for another level, switch to the right one, or turn the ways off if there is none.
-        A file with no "level" line is used in every level, and so is any file while COUNT is None."""
+        Once the ways are off, return None. Otherwise switch files on a mismatch or turn the ways off.
+        A missing "level" line or COUNT matches any level."""
         if not self.ways or self.ways_off:
             return None
         level = self.ways.get("level")
@@ -88,8 +88,8 @@ class Goals:
         return None
 
     def reread_ways(self, second):
-        """Reread a changed way file so another run can use a route learned on this run while it is still on
-        its way there. An unreadable file leaves the ways as they are. A removed goal can end the current search and wait."""
+        """Reread a changed way file so this run can use the new routes.
+        An unreadable file leaves the ways as they are. A removed goal can end the current search and wait."""
         path = self.ways.get("path") if self.ways else None
         if path is None:
             return
@@ -224,7 +224,7 @@ class Goals:
         return self.ways["goals"] if self.ways and not self.ways_off else []
 
     def tell_goals(self, second):
-        """A row for each goal's box and each that changes the structure, once a level: where it is, in the start frame."""
+        """Report readable goal and structure boxes in the start frame once per way file selection."""
         if self.goals_told or self.frame is None or not self.goals():
             return
         self.goals_told = True
@@ -267,7 +267,7 @@ class Goals:
     def goal_waits(self, waits):
         """Keep waits for unfinished volume goals, or all WAITS if the file lists no goals.
         A "once" volume is done when it or a later volume goal passes. An "over" rule uses script globals
-        to recognize a goal completed before the run began from a save."""
+        to skip the volume whenever the tests pass."""
         goals, waits = self.goals(), list(waits or [])
         if not goals:
             return waits

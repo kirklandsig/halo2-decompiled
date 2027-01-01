@@ -121,7 +121,7 @@ enum
 #define PORT_SYSTEM_MINIMIZED 1u        /* the kind of a size message */
 #define PORT_SYSTEM_HIDE 0              /* for show_window: hidden, or shown and made active */
 #define PORT_SYSTEM_SHOW 5
-#define PORT_SYSTEM_CLASS "port window" /* the name of the window's class */
+#define PORT_SYSTEM_CLASS "port window"
 
 /* ---- the system's calls (window_system_calls.c) ---- */
 
@@ -182,8 +182,8 @@ struct port_system_calls
 	int (PORT_SYSTEM_CALL *put_pointer)(int x, int y);
 	void *(PORT_SYSTEM_CALL *take_mouse)(void *window);
 	int (PORT_SYSTEM_CALL *leave_mouse)(void);
-	/* the keys and the mouse's motion. map_key: a virtual key's scan code. key_now: whether a key is down by the keys
-	   this window's thread was given, never those of another program */
+	/* the keys and the mouse's motion. map_key gives a virtual key's scan code.
+	   key_now gives the key state for the calling thread's input queue. */
 	void *(PORT_SYSTEM_CALL *focus)(void);
 	uint32_t (PORT_SYSTEM_CALL *map_key)(uint32_t code, uint32_t kind);
 	int16_t (PORT_SYSTEM_CALL *key_now)(int key);
@@ -256,8 +256,8 @@ void port_system_hold_follows(void);
 void port_system_doubt_hold(void);
 /* a press on the title bar or the frame made the window active: the pointer is the player's until its release */
 void port_system_frame_pressed(void);
-/* Around a change to full screen or back, where the program runs under Wine: the pointer let go at the
-   middle of SMALL, the window's place without full screen, and held again some time after the change. */
+/* Under Wine, release a hidden pointer at the middle of the windowed bounds
+   before a full-screen change. Resume the hold later if still requested. */
 void port_system_change_begins(const struct port_system_rect *small);
 void port_system_change_ends(void);
 /* Is a frame press still active or pointer confinement deferred? */

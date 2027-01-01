@@ -1,6 +1,6 @@
-/* Following the clock of the sound card. A card plays a few parts in a
-   million faster or slower than the PC's own clock runs, so the sound that
-   waits for it shrinks or grows for ever. This looks at how much waits in
+/* Following the clock of the sound card. A card can play a little
+   faster or slower than the PC's own clock runs, so the sound that
+   waits for it can shrink or grow. This looks at how much waits in
    the queue (host_output.c) and in the host, which is the system's sound
    library with what it holds for the card, and says when a write should
    leave out or repeat a frame or two. It knows of no thread and no lock:
@@ -25,7 +25,7 @@ struct clock_follow {
     int strikes;            /* consecutive checks beyond the threshold before correction starts:
                                positive above the target, negative below it. A suspected jump skips a check. */
     int active;             /* the sound follows the card's clock now */
-    double rate;            /* frames left out (+) or repeated (-) for each frame handed on */
+    double rate;            /* correction per queued frame, up to one period per write */
     double owed;            /* left out (+) or repeated (-) still to come */
     struct follow_parts past[2]; /* the last windows kept for comparison, the newest last */
     int past_count;

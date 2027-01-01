@@ -68,9 +68,9 @@ static void port_vk_texture_settle(struct port_vulkan_texture const *texture)
 }
 
 /* A check of that wait: whether a draw that is not finished may still read the
-   texture. It must be no, and the notes count each yes. A software driver reads
-   an image that was let go without a complaint, so a wait left out would show in
-   no picture */
+   texture. It must be no, and the notes count each yes. A software driver can
+   read an image that was let go without a complaint, so the picture alone
+   may not show a missing wait. */
 static int port_vk_texture_may_still_be_read(struct port_vulkan_texture const *texture)
 {
 	int k;
@@ -94,11 +94,11 @@ static int port_vk_texture_may_still_be_read(struct port_vulkan_texture const *t
 /* ---- the textures' memory ----
 
    A card's driver takes its time over each piece of memory, whatever the size,
-   and a view may bring ninety new textures at once. So on a card the textures'
-   images lie in blocks, each asked of the driver once, and a texture takes the
-   first run of free units that is long enough. A block with nothing left in it
-   goes back, but for one, so that a texture made and let go by turns asks for
-   nothing. An image of more than a quarter of a block has a piece of its own.
+   and a view may bring ninety new textures at once. By default on a card
+   the images share blocks. A texture takes the first aligned run of free
+   units long enough in a block of a suitable kind. Normally one empty block
+   stays for the next texture. A failed allocation can free it too.
+   An image of more than a quarter of a block has a piece of its own.
    So has every image for which no block is available. The processor draws
    without blocks by default. There a piece costs little, and
    what is let go has to give the program its addresses back at once.
@@ -155,7 +155,7 @@ static int port_vk_empty_blocks_free(int keep)
 }
 
 /* Allocate a block of device-local memory that fits the image's requirements.
-   Return NULL if the table is full or allocation fails. Skip retries in the same second. */
+   Return NULL if the table is full or allocation fails. A full table sets no retry delay. */
 static struct port_vk_block *port_vk_block_more(VkMemoryRequirements const *wanted)
 {
 	struct port_vk_block *block = NULL;
@@ -301,9 +301,9 @@ static uint64_t port_vk_draws_second[PORT_VK_TEXTURE_SECONDS + 1];
 
 /* Frees texture memory for port_vk_allocate. Returns 0 if nothing goes.
    Only textures with their own allocation or a reservation in a block
-   can go. A texture under construction has no memory yet.
+   can go. A texture awaiting its allocation has neither.
    Always keep textures the current draw reads. Unless all is set, also
-   keep those read since the next-to-last present that had draws.
+   keep those read since the next-to-last successful Vulkan present with draws.
    Free every block that is empty afterward. */
 static int port_vk_textures_release(int all)
 {

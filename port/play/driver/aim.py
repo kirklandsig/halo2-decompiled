@@ -1,4 +1,4 @@
-"""The aim: at every sample one push of the look stick, on both axes at once, to where the target will be, by the
+"""The aim: predict a push of the look stick on both axes at once toward where the target will be, by the
 game's own rule (look.py)."""
 import collections
 import math
@@ -23,7 +23,7 @@ MIN_TURN_SPEED_FRACTION, MAX_TURN_SPEED_FRACTION = 0.3, 1.1
 FRAMES = 1.0
 LEAST = 3.0                 # the ticks a push lasts at the least
 CONE = 8.0                  # degrees from a target within which the driver expects aim help to slow the view
-# how far below eye level to aim at a unit that stands at the same height, at a small creature, and at a unit's feet
+# how far below eye level at the target to aim for the body, a small creature or the feet
 MIDDLE, SMALL_MIDDLE, FEET = 0.25, 0.55, 0.6
 
 # what a sample shows: the actor aimed at by its record and its place, and the unit's own
@@ -31,7 +31,7 @@ Seen = collections.namedtuple("Seen", "second record place pos")
 
 
 def degrees_up(place, eye, below):
-    """How far up, or below 0 down, the view points at an enemy at a place, so far below its eye."""
+    """Pitch in degrees for the height difference less the offset. Use at least MIN_PITCH_DISTANCE horizontally."""
     return math.degrees(math.atan2(place[2] - eye[2] - below, max(flat(place, eye), MIN_PITCH_DISTANCE)))
 
 
@@ -43,12 +43,12 @@ class Aim:
 
     Of the last push, "at" is the second of its sample, "v" its deflections past the dead zone, "long" its seconds,
     "held" the seconds each axis has been held as it begins, "view" the view at its sample, "more" the degrees that the
-    push before it still turns, "near" whether the target is within CONE, and "lines" the numbers of the script lines
-    that start and stop it. All pairs are horizontal first."""
+    push before it still turns, "near" whether both remaining turns are within CONE, and "lines", when known,
+    the numbers of the script lines that start and stop it. All pairs are horizontal first."""
 
     def aims_below(self, squad):
-        """How far below its eye an enemy of that squad is aimed at: the middle of the body, or its feet with rounds that
-        burst, for one that goes past then does its harm on the floor beside it."""
+        """How far below eye level at the enemy's place to aim. Aim for the body, or at the feet
+        with rounds that burst so a miss can still do harm on the floor nearby."""
         return FEET if self.holds_blast() else SMALL_MIDDLE if squad == SWARM else MIDDLE
 
     def felt_after(self, pace):
@@ -132,7 +132,7 @@ class Aim:
         if first is not None:
             measured = min(MAX_INPUT_LAG_SECONDS, max(0.0, first - was["at"]))
             self.s["lag"] = 0.9 * self.s.get("lag", LAG) + 0.1 * measured
-        # (a step made is read by the game's next frame, and that frame's turn is seen after it)
+        # Estimate the delay from a reported step to the first visible turn.
         frame = FRAMES / pace
         # Keep signed frame offsets for same-frame turns. felt_after treats a negative offset as zero.
         lag = self.s.get("lag", LAG) + frame
@@ -183,14 +183,14 @@ class Aim:
     def stood(aim_state, tick):
         """Return True if the game tick is unchanged since the last check. Save this tick for the next check.
         The game can pause for seconds when a new group arrives. The script still measures time in seconds
-        and can release the stick during the pause. The next frame applies the turn for the whole pause."""
+        and can release the stick during the pause. Skip a new push while the tick is unchanged."""
         same, aim_state["aim_tick"] = aim_state.get("aim_tick") == tick, tick
         return same
 
     def send_timed(self, lines, pace, aim_state):
         """Send (ticks from now, command) pairs as script lines with delays in seconds.
         Drop pending commands for this pad. Keep the release of any press that has already taken effect.
-        Save the look stick's start and stop line numbers so push_before can find their runtime timestamps."""
+        For a push with two look lines and a known last line number, save both numbers for push_before."""
         at, out = 0.0, ["+0 drop"]
         for k, line in sorted(lines, key=lambda l: l[0]):
             out.append("+0 " + line if k <= at else "+%.3f %s" % ((k - at) / pace, line))

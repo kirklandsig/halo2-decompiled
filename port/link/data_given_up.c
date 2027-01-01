@@ -1,16 +1,14 @@
 /* port/link/data_given_up.c: says what is wrong with a map file that the game
-   gave up. Start at port_link_map_given_up. start.cpp calls it for each such
-   map: once a second while the game runs, on the thread that
-   port_link_maps_watch starts, and once more as the program ends.
+   gave up. Start at port_link_map_given_up. start.cpp calls it for each map still
+   on its list to check. The thread that port_link_maps_watch starts waits a
+   second before each look. The program looks again as it ends.
 
-   The look at the start (data_folder.c) reads little of a map. This one takes
-   the time to read the file whole, since only its contents can say that it is
-   damaged.
+   The look at the start (data_folder.c) reads little of a map. If the header and
+   end pass here, the checksum test tries to read the whole file.
 
-   The game stops trying the map while its failure record stays at the limit. On the console
-   that is right: a disc that cannot be read stays so. On a PC the copy's drive
-   may have been unplugged for a moment. Once it is back the game is told to try
-   again. */
+   The game stops trying the map while its failure record stays at the limit. On a PC
+   the copy's drive may have been unplugged for a moment. If the watcher sees
+   the copy go away and come back, it asks the game to try again. */
 
 #ifdef _WIN32
 #include "../runtime/host_windows.h" /* the same calls on Windows */
@@ -49,7 +47,7 @@ enum
 	MAP_WATCH_STACK_BYTES = 256 * 1024
 };
 
-/* the runtime's: the player hears that a drive is back (port/runtime/drives.c) */
+/* the runtime may tell the player the drive is back (port/runtime/drives.c) */
 void port_drive_back(char drive);
 
 #define DISC_WORDS "The game's own words for it are a dirty or damaged disc. "
@@ -197,9 +195,9 @@ static int look_at_given_up(const char *path)
 	return away;
 }
 
-/* Says in a line what is wrong with a map that the game gave up. Returns 1 when
-   the game is to try the map again: the drive of the player's copy was away and
-   is back now. If the game gives the map up again, that is looked at anew.
+/* Says in a line what is wrong with a map that the game gave up. Returns 1
+   during play to retry a drive D map when the copy is back after an absence.
+   Returns 0 otherwise. If the game gives the map up again, that is looked at anew.
 
    path is the name that the file has on the game's drive. start.cpp calls this
    when it finds the map given up, and as the program ends (ends: 1). Each file is

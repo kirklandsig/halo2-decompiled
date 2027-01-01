@@ -1,11 +1,11 @@
-/* port/runtime/log_limit.c: keeps the game's own log below a length. A thread
+/* port/runtime/log_limit.c: trims the game's own log as it grows. A thread
    looks at it once a second, also while the game hangs, and past the limit
-   takes the middle out, in place: the first lines (what the game began with)
+   takes the middle out in place. The first lines (what the game began with)
    and the last ones (how it ended) stay. The programs that read the log count
    how often the sound's device went and came back. If the lines taken out
-   have one of the two once more than the other, its last line stays too
-   (port_log_sound_left_out). Before reporting a crash, the program prevents
-   new cuts and waits up to two seconds for a cut already in progress.
+   have more of one kind, the last of that kind can stay too
+   (port_log_sound_left_out). Before a crash report on x86, the program
+   prevents new cuts and waits up to two seconds for one in progress.
 
    Start at port_log_watch. It reads the limit. If the program owns the log
    and the limit is nonzero, it tries once to start port_log_look,
@@ -49,8 +49,8 @@ static long long port_log_most; /* the log's limit in bytes */
 static int port_log_busy, port_log_settled;
 
 /* Tries to take the lock shared by the log trimmer and the code that moves
-   the log from memory to a file. Returns 1 with the lock held or 0 if the
-   wait reaches the limit in milliseconds. Release it with port_log_give.
+   the log from memory to a file. Returns 1 with the lock held or 0 if a failed
+   attempt finds the time up. Release it with port_log_give.
    The crash handler calls this function, so it avoids C library locks. */
 int port_log_take(int milliseconds)
 {
@@ -111,9 +111,9 @@ static long long port_log_beginning(char *part)
 }
 
 /* Looks through the lines of the log that are left out, from FROM to TO, for those that say that the sound's device went or
-   came. Who reads the log afterwards counts both kinds, which take turns. If one kind is there once more than the other,
-   copies its last line to LINE, which has PORT_LOG_SOUND bytes, for the log to have it again. Returns the line's length, or
-   0 for none. */
+   came. The readers of the log count both kinds, which normally take turns. If the counts differ, copies the last line
+   of the more frequent kind to LINE, keeping at most PORT_LOG_SOUND - 2 bytes before the newline. Returns the length
+   including the newline, or 0 for none. */
 static int port_log_sound_left_out(long long from, long long to, char *line)
 {
 	static const char *const said[2] = {LOG_LOST_SOUND, LOG_SOUND_BACK};
@@ -165,15 +165,15 @@ static int port_log_write_last(const char *bytes, size_t size, long long beginni
 	return 0;
 }
 
-/* Takes the middle out, in place: with no second file it works on a full disk,
-   and while a start file holds the log. All of the program's writes share the
+/* Takes the middle out in place, without needing room for a second file
+   or asking the start file to let go of the log. The writers share the
    descriptor's one position. That is set back to the end of the first part, the
    line on what is left out, perhaps one on the sound's device and the last part
    are written there, and the rest is cut off.
    The standard error lock holds back writers during the cut. A line written
    just before the file is shortened could otherwise disappear. On Windows
    a writer proceeds if it cannot get the lock within two seconds.
-   Crash reports and the final messages from Windows startup use
+   On x86, crash reports and the final messages from Windows startup use
    port_log_settle instead. It prevents new cuts and waits up to two
    seconds for a cut in progress. */
 static void port_log_cut(void)
@@ -198,7 +198,7 @@ static void port_log_cut(void)
 		lseek(port_log_file, beginning, SEEK_SET) == beginning)
 	{
 		const char *line_end = (const char *)memchr(last, '\n', PORT_LOG_PART);
-		const size_t from = line_end ? (size_t)(line_end + 1 - last) : 0; /* Skip through the first newline. Keep the whole block if there is none. */
+		const size_t from = line_end ? (size_t)(line_end + 1 - last) : 0;
 		const long long tail_start = status.st_size - PORT_LOG_PART + (long long)from;
 		const long long omitted = left_out + tail_start - beginning;
 		char words[PORT_LOG_WORDS + PORT_LOG_SOUND];
@@ -240,7 +240,7 @@ void port_log_settle(void)
 		port_log_give();
 }
 
-/* Logs the path to the player's copy of the game once at startup if the path is set.
+/* On the first watch of a log the program owns, log the copy's path if set.
    Keep this line near the start of the log. The Windows report looks for it only in the first part.
    The programs that prepare a report for a helper use this line to find and
    remove the path (windows/report.c, linux/check-pc.sh). The Windows report

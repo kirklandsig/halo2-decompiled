@@ -8,7 +8,7 @@
 #ifndef PORT_XTL_H
 #define PORT_XTL_H
 
-/* game files that include only this header call memset */
+/* Some game files use memset without including string.h themselves. */
 #include <string.h>
 
 #include "system_types.h"

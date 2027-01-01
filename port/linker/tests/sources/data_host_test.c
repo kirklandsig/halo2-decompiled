@@ -2,12 +2,12 @@
    (../data_folder.py). It is linked with port/link/data_folder.c, which looks at the
    game's data before main and calls the functions here. main prints "main ran", so a
    test sees that the program went on after the look.
-   port_host_path accepts only the console path d:\\maps. It looks for maps in the folder
-   that HALO2_PORT_DRIVE_D names or in $PORT_TEST_ROOT/d, ignoring case in the host
-   folder name. Even a path cut short counts as a success.
+   port_host_path accepts only the console path d:\maps. It looks for maps in the folder
+   that HALO2_PORT_DRIVE_D names or in $PORT_TEST_ROOT/d, ignoring case only in
+   the name maps. Even a path cut short counts as a success.
    Outside Windows, PORT_TEST_WAIT keeps main waiting for 3 seconds, so a test can see
    that the lines on the data come while the program still runs.
-   Outside Windows, PORT_TEST_SLOW sets how many seconds the clock advances
+   Outside Windows, PORT_TEST_SLOW sets the step in the seconds field
    between readings. */
 #ifdef _WIN32
 #include "port/runtime/host_windows.h"

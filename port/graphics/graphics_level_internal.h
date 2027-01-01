@@ -13,8 +13,8 @@
    An unmatched pointer stays null.
 
    port_level_arrived needs the tags, level structure and scenario.
-   Without any one of them, the port cannot prepare shapes from the
-   level before drawing. The light map and render globals supply
+   Without any one of them, port_vulkan_level skips the level's
+   passes. The light map and render globals supply
    textures. A missing light map can use a bitmap from the render globals.
    See port/runtime/gamepad_script_levels.h for why these symbols need weak
    definitions. */
@@ -29,7 +29,8 @@ extern volatile port_game_address port_level_globals __asm__("?g_render_globals_
 
 /* ---- the game's memory (graphics_level_tables.c) ---- */
 
-/* the bytes at an address of the game's, or NULL where they do not all lie in its memory */
+/* the bytes in cached video memory, or in the adjoining map block
+   if it holds the tag table. NULL for a range outside that memory. */
 unsigned char const *port_level_at(DWORD address, DWORD bytes);
 DWORD port_level_dword(unsigned char const *at);
 
@@ -40,7 +41,7 @@ struct port_level_table
 };
 
 struct port_level_table port_level_table_of(unsigned char const *at);
-/* a table's entry, or NULL past its end or outside the game's memory */
+/* a table's entry, or NULL for an oversized table, bad index or unreadable range */
 unsigned char const *port_level_entry_of(struct port_level_table t, DWORD index, DWORD bytes);
 
 /* a range in a table, packed in a word: the first in nine bits, how many
@@ -75,8 +76,8 @@ DWORD port_level_other(DWORD tag, DWORD index);
    and 0 otherwise. Both successful results of port_level_bitmap count as 1. */
 int port_level_global(DWORD at, DWORD index, DWORD *header, DWORD *size);
 
-/* Texture variants of a pass. port_level_stages returns a mask of other
-   variants to try, with one PORT_LEVEL_BIT per variant, or -1 for a bad table. */
+/* Texture variants of a pass. port_level_stages returns a mask of suggested
+   variants, one PORT_LEVEL_BIT each, or -1 for a missing stage entry. */
 enum
 {
 	PORT_LEVEL_LIKELIEST,

@@ -1,7 +1,7 @@
 """Check how the linker connects Linux and Microsoft names, replaces game definitions and routes C runtime calls.
 
-The bridge is an object file that the linker generates for a link with Linux names. It holds jumps between
-the Linux name and the Microsoft name of the same function.
+For a link with Linux names the linker builds a bridge object if it needs jumps or virtual function tables.
+The jumps can connect the Linux and Microsoft names of the same function.
 For game objects with Linux names, start with check_bridge for calls and globals and check_members
 for class members and the replacement of a hand-built object.
 For Microsoft names, check_replaced tests which definition wins in either link order.
@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import time
 
+from . import skipped
 from .case import ROOT, built_files, failed, fresh, linked_program, passed, read_test_symbols, rel, small_link, source, verdict
 
 
@@ -33,19 +34,17 @@ unsigned long port_test_bridge_own_release_array(void *block) { second_delete_ar
 """
 
 
-# The game calls the port's __stdcall and __fastcall functions. With llvm-undname it also calls a C++ function.
-# In the other direction the port calls the game's delete and delete[] and sets its level.
+# The game calls the port's __stdcall and __fastcall functions. With llvm-undname it also calls a C++ function
+# and the port calls the game's delete and delete[] and sets its level.
 # The second port file keeps its own delete[] for its own calls.
 BRIDGED_C = ("port_test_bridge_s", "port_test_bridge_f")
 BRIDGED_CPP, DELETE, DELETE_ARRAY, LEVEL = "_Z20port_test_bridge_cppmPKc", "??3@YAXPAX@Z", "??_V@YAXPAX@Z", "?port_test_bridge_level@@3JA"
-# and those it has to leave alone, with why
 NOT_BRIDGED = {"port_test_bridge_bad": "not bridged: the game calls it as __stdcall, 4 bytes"}
 NOT_BRIDGED_CPP = {"?port_test_bridge_wide@@3MA": "not bridged: the port names it as a number of 4 bytes; the game's is 8"}
 
 
 def port_command(link, cc):
-    """How a port C file is built here: by its runtime's command, clang, whose assembler reads a Microsoft name as a label; GCC's
-    does not."""
+    """Use the runtime's clang command for Microsoft labels, or cc with C99 and -O1 if the folder has no command."""
     return link.folder_c_command("port/runtime") or (cc + ["-std=c99", "-O1"])
 
 
@@ -88,7 +87,7 @@ def check_bridge(case, link, out):
     generated jumps, with the calls' own results and stack pointer, and a name whose declaration disagrees with the definition
     is not bridged."""
     if case.ms_names:
-        return passed("bridge: no part of a link with Microsoft names")
+        return skipped("bridge: no part of a link with Microsoft names")
     cpp, folder = bool(link.find_tool("llvm-undname")), fresh(out / "bridge")
     command = case.compile_cmd + ["-DPORT_TEST_BRIDGE_CPP=%d" % cpp]
     port_cmd = port_command(link, case.cc)
@@ -207,9 +206,9 @@ def check_members(case, link, out):
     Bridge connects the game's class members, static variable and table to their Microsoft names in the port's C code.
     Without the replacement, the program must fail or give different output."""
     if case.ms_names:
-        return passed("members: no part of a link with Microsoft names")
+        return skipped("members: no part of a link with Microsoft names")
     if not link.find_tool("llvm-undname"):
-        return passed("members: skipped (no llvm-undname, so no C++ Microsoft name is read)")
+        return skipped("members: no llvm-undname, so no C++ Microsoft name is read")
     folder = fresh(out / "members")
     game, port, replacement = built_files(link, folder, (
         ("members-game.cpp", MEMBERS_GAME, case.compile_cmd),
@@ -255,7 +254,7 @@ def check_replaced(link, compile_cmd, out, drv, cc, ms_names):
     the port's wins in either order.
     Without weakening, the first object wins. The replacement count must agree with the running program."""
     if not ms_names:
-        return passed("replaced: no part of a link with Linux names")
+        return skipped("replaced: no part of a link with Linux names")
     rdir = fresh(out / "replaced")
 
     try:
@@ -300,7 +299,7 @@ def check_replaced(link, compile_cmd, out, drv, cc, ms_names):
                     return failed("replaced: %s: the game's definition is %s, the program says %r, the count is %d of 1, %s" % (
                         what, kind, said, count, [result.location, result.verdict]))
     return passed("replaced: a port file's function in the place of the game's with a decorated name: the program calls it in "
-          "either order of the objects, with %s, and is counted so; without the mark the first one is taken" % " and with ".join(tools))
+          "either order of the objects, with %s, and is counted so; without weakening the game definition the first one is taken" % " and with ".join(tools))
 
 
 RUNTIME_GAME = source("runtime_game_test.cpp")
@@ -358,7 +357,7 @@ def runtime_answers(text):
 
 
 def runtime_faults(tested, answers, text, began):
-    """What is wrong with the answers, and with what three of the calls do beside: the time, printf's line and atexit's order."""
+    """Check the answers, file call counts, time, printf's line and the order of the exit functions."""
     faults = []
     for name in tested:
         answer = answers.get(name)
@@ -399,8 +398,8 @@ def check_runtime_answers():
 def check_runtime(case, compiler, ms_names):
     """The game's C runtime calls (game_runtime_plan): linked by the plan, each call tested reaches port/link's
     definition and gives the meaning the game relies on. The test checks the stack pointer around most calls.
-    The __cxa_pure_virtual test expects the child process to abort. The calls the game seldom
-    or never reaches give the host library's own answers."""
+    With Linux names the __cxa_pure_virtual test expects the child process to abort.
+    The host comparisons check results against the PC's own library."""
     calls = RuntimeCalls(case)
     planned, renames = calls.plan()
     # names a Linux-named build's game object may lack, with the reason for each

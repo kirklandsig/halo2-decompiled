@@ -68,7 +68,7 @@ static uint32_t TEST_SYSTEM_CALL pc_first_density(void)
 /* Adjust the rectangle for Wine's window frame and return 1 on success.
    Return 0 if the test refuses the call or Wine cannot adjust the rectangle.
    Unless the test refuses the call, record the requested density.
-   Wine uses the same frame at every density. */
+   Use Wine's ordinary frame adjustment at every simulated density. */
 static int TEST_SYSTEM_CALL pc_adjust(struct test_rect *rect, uint32_t style, int menu, uint32_t extended,
 	uint32_t density)
 {
@@ -168,7 +168,8 @@ static void *TEST_SYSTEM_CALL pc_monitor_of(void *window, uint32_t flags)
 	return flags == 0 && pc.gone && system_window_rect(window, &rect) && rect.right <= 0 ? NULL : FAKE_MONITOR;
 }
 
-/* A nonzero key_time sets the timestamp of every key message.
+/* In input mode, stamp messages with elapsed test milliseconds plus one.
+   Otherwise a nonzero key_time sets the timestamp of every key message.
    If it is odd, stamp Ctrl messages 1 ms earlier. */
 static void pc_stamp(struct test_message *message)
 {
@@ -350,7 +351,7 @@ static void pc_check_virtual_keys(int lookup_knows_no_key)
 	pc_post(TEST_VIRTUAL_PACKET, SCAN_W, 0);
 }
 
-/* Check the shared code of Pause and Num Lock, international keys and F13 and F24. */
+/* Check Pause and Num Lock with the same low scan byte, international keys and F13 and F24. */
 static void pc_check_shared_codes(void)
 {
 	pc_post(TEST_VIRTUAL_PAUSE, SCAN_PAUSE, 1);
@@ -522,7 +523,7 @@ static void pc_check_motion(void)
 	pc.raw_fails = 0;
 }
 
-/* Check how partial wheel notches accumulate and cancel. */
+/* Check that partial notches add up in one direction and reset on reversal. */
 static void pc_check_wheel(void)
 {
 	int i, presses = 0;
@@ -652,8 +653,8 @@ static void pc_answers(void)
 {
 	struct port_window_status before, after;
 	int i, frame_skipped_queue;
-	/* the game's rhythm: a read, then a frame whose events are left to the
-	   next read when the queue is empty */
+	/* the game's rhythm: a read, then a frame that can skip the queue
+	   if it is empty or the window's own thread handles it */
 	for (i = 0; i < 4; i++)
 	{
 		read_pad();
@@ -857,7 +858,6 @@ static void mode_pc_old(void)
 	test_check("densities", "without the newer calls the process is marked aware of the main display's density",
 		pc.contexts == 0 && pc.plain_aware == 1 && client_is(640, 480));
 	pc_check_input(1);
-	/* calls missing altogether, from now on */
 	port_window_system_stand_in("GetKeyState", PORT_WINDOW_SYSTEM_LACKS);
 	port_window_system_stand_in("GetClipCursor", PORT_WINDOW_SYSTEM_LACKS);
 	port_window_system_stand_in("SetCapture", PORT_WINDOW_SYSTEM_LACKS);
@@ -908,9 +908,9 @@ static void mode_pc_refused(void)
 /* ---- the end of the session ----
 
    The system may end the program once its window has answered the message
-   that says the session ends. So the window allows four seconds for
-   the program to end before it answers. The exit-time function here
-   takes a second and must finish before the answer.
+   that says the session ends. The window's own thread can wait up to two
+   seconds for other machines to be told. After requesting exit the window
+   allows four seconds for it. The one-second exit check must finish before the answer.
 
    wine_test.py looks for both checks by their words (wine_session_end).
    The last check of mode_session_end always fails. The program reaches it

@@ -175,7 +175,7 @@ def a_campaigns_steps_are_held_to_its_saves():
         assert failed_checks([("saved", *before, "a"), (step, *after, "a")]) == [step], (step, before, after)
     assert failed_checks([("saved", 400, 200, "a"), ("resumed", 230, 200, "b")]) == ["resumed"]
     assert failed_checks([("saved", 400, 200, "a"), ("restarted", 1000, None, "a")]) == ["restarted"]
-    # After a walk, leave the map for another game and resume at the tick when the walk ended.
+    # Five ticks after the walk, remember where to resume. Play another game and check the return.
     # Each level is what campaign_state returns: (the map, the difficulty, whether it has a save, the save's tick).
     probe = Probe(lambda line: None, None, None)
     with replaced(feet=walking_sticks, campaign_state=lambda mem, address: mem):
@@ -314,3 +314,21 @@ def the_later_levels_open_for_a_profile():
                         ("skips", True), ("skips 1", False)):
         name = "campaign " + words
         assert probe_name("a step {%s}" % name) == (name if asks else None), name
+
+
+@check
+def unreadable_campaign_at_the_deadline():
+    """A timed out measurement reports failure and remembers no level."""
+    from measures.campaign import level_plays, level_past_its_save
+    from unittest.mock import patch
+    with patch("measures.campaign.campaign_state", return_value=None):
+        for measure in (level_past_its_save, level_plays):
+            probe = Probe(None, {}.get, None)
+            probe.tick = 10
+            step = measure(probe, "0")
+            ready = next(step)
+            probe.now = 201
+            assert ready()
+            for ready in step:
+                assert ready()
+            assert not probe.kept and not probe.results[0]["said"][0][-1]

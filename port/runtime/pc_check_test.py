@@ -521,11 +521,14 @@ class CaseRun:
 
     def check_folder(self, before):
         """Checks that the program and local data folders keep the same entries
-        and file sizes apart from the report. Also checks for processes whose
-        command lines still name the case folder."""
+        and file sizes apart from the report, and that a folder for the saves
+        that the check had to make ("not there") is gone again. Also checks for
+        processes whose command lines still name the case folder."""
         after = [f for f in listing(self.made.own) if f[0] != REPORT] + listing(self.made.local)
         if after != before:
             self.problems.append("the folder is not as it was: %s" % sorted(set(after) ^ set(before)))
+        if (self.folder / "not there").exists():
+            self.problems.append("the folder that the check made for the saves is still there")
         # (with what ends a folder's name, since one case's may begin as another's)
         left = still_running(str(self.folder) + "/") or still_running(windows_path(self.folder) + "\\")
         if left:

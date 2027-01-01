@@ -8,8 +8,8 @@
 
    Entries from earlier runs occupy the first slots. When the pixel stage starts,
    graphics_shapes.c reads the last run's shapes first, in the order draws used them.
-   At the first clear with a depth buffer, port_vk_own_begin adds the game's passes
-   that need no material (graphics_own.c). These have room of their own even on
+   At the first clear with a depth buffer, port_vk_own_begin can add the game's
+   passes that need no material (graphics_own.c). These have room of their own even on
    the first run. A pass already in the file keeps its slot. Level materials and
    requests from draws share the remaining slots.
 
@@ -22,13 +22,13 @@
 
    A draw takes a ready pipeline from the list (port_vk_shapes_take). If its pipeline is missing,
    it can draw with an open shape (port_vk_open_shape) and ask a worker to build its own pipeline.
-   It waits if a worker is still making the open pipeline. Without an open shape,
-   the draw waits if a worker is already building the pipeline. Otherwise it cancels any pending
-   request and builds the pipeline itself.
+   It waits up to two seconds for a worker making the open pipeline. Without an open shape,
+   the draw can wait that long for its own pipeline too. If it still needs to build one,
+   it cancels a request that has not started and leaves work in progress to the worker.
    The tables of shapes and of pipelines are the drawing thread's alone: the other threads only fill the list, under
    a lock of its own and never the backend's. HALO2_PORT_SHAPES_WAIT=1 (tests and timing) waits for the file's shapes
    at the start and the game's own at the clear. */
-#define PORT_VK_SHAPES_ROOM 512          /* the most of the file's (each keeps the driver's memory) */
+#define PORT_VK_SHAPES_ROOM 512          /* the most of the file's (each pipeline keeps driver memory) */
 #ifndef PORT_VK_LEVEL_ROOM               /* (a test has fewer places) */
 #define PORT_VK_LEVEL_ROOM 1536          /* Room for a level's new entries. This also caps HALO2_PORT_LEVEL_SHAPES_MOST.
                                             Some previously drawn shapes do not count toward that limit.
@@ -71,7 +71,7 @@ static int port_vk_own_rank = -1;        /* it took the game's own passes of at 
 static struct port_vk_shape_record port_vk_own_records[PORT_VK_OWN_ROOM];
 /* of the game's own passes: put on the list, made by a thread, taken by a draw */
 static unsigned long port_vk_own_counts[3];
-static int port_vk_shapes_hurry;         /* the game waits for a level: all threads work, else port_vk_shapes_stay */
+static int port_vk_shapes_hurry;         /* all workers may take shapes, even beside the game */
 static struct
 {
 	uint32_t record_hash;
@@ -111,13 +111,11 @@ static int port_vk_shapes_fits(struct port_shader_key const *shape)
 		(!shape->depth_read || port_vk_depth_reads);
 }
 
-/* How many threads go on with a level's list when the game no longer waits for
-   it. A level has some 700 shapes, and on a computer's first visit a card's
-   driver may take 50 ms for each: one thread would come to the last half a
-   minute into the level, and a draw before its shape's turn stands still. So
-   with a card it is half the processors rounded down, minus one, with a minimum
-   of one and a maximum of eight. The game's own threads have the rest. Where the processor
-   draws it is one too, as the driver needs them all */
+/* How many workers can take shapes when port_vk_shapes_hurry is clear.
+   At 50 ms a pipeline, one thread would need 35 seconds for 700 shapes.
+   A draw before its turn may have to make its own pipeline. With a card
+   the limit is half the processors rounded down, minus one, with a minimum
+   of one and a maximum of eight. Where the processor draws it is one. */
 static int port_vk_shapes_stay = 1;
 static void port_vk_shapes_stay_set(void)
 {
@@ -127,7 +125,7 @@ static void port_vk_shapes_stay_set(void)
 }
 
 /* Returns the index of the waiting shape with the lowest turn for this worker.
-   Returns -1 if no shape waits or this worker is above the limit outside a level wait.
+   Returns -1 if none waits or the worker exceeds the limit while port_vk_shapes_hurry is clear.
    The caller holds the list's lock. */
 static int port_vk_shapes_next(int thread)
 {
@@ -204,8 +202,9 @@ static void port_vk_shapes_tell(int index, int state)
 
 static int port_vk_shapes_alive;         /* threads begun that have not ended */
 /* A worker thread. It makes the pipelines on the list one after another, the lowest turn first,
-   and sleeps while there is none for it. It ends when port_vk_shapes_end is set. A thread beyond
-   port_vk_shapes_stay also ends with the level's wait. NUMBER is its place among the threads */
+   and sleeps while there is none for it. It ends when port_vk_shapes_end is set. Workers
+   beyond port_vk_shapes_stay also end when port_vk_shapes_hurry clears. NUMBER is the
+   worker's place among the threads. */
 static void *port_vk_shapes_main(void *number)
 {
 	static unsigned looks;
@@ -217,8 +216,8 @@ static void *port_vk_shapes_main(void *number)
 		struct port_vk_shape_record record;
 		VkPipeline pipeline;
 		int i = -1;
-		/* Workers beyond port_vk_shapes_stay exit when the level wait
-		   ends. Their stacks take scarce address space in a 32-bit program. */
+		/* Workers beyond port_vk_shapes_stay exit when port_vk_shapes_hurry
+		   clears. Their stacks take scarce address space in a 32-bit program. */
 		while (!port_vk_shapes_end && (i = port_vk_shapes_next(thread)) < 0 &&
 			!(thread >= port_vk_shapes_stay && !port_vk_shapes_hurry))
 			pthread_cond_wait(&port_vk_shapes_signal, &port_vk_shapes_lock);
@@ -253,9 +252,8 @@ static void *port_vk_shapes_main(void *number)
 		port_vk_shapes[i].pipeline = pipeline;
 		port_vk_shapes_tell(i, pipeline ? PORT_VK_SHAPE_MADE : PORT_VK_SHAPE_REFUSED);
 		/* A failed pipeline is marked refused even when the device is lost.
-		   If pipeline creation has reported device loss, the workers take no
-		   more shapes. The game's thread handles the loss when one of its own
-		   calls reports it. */
+		   On failure, stop taking shapes if pipeline creation reported a loss.
+		   The drawing thread can report the loss through port_vk_broke. */
 		if (!pipeline && __atomic_load_n(&port_vk_make_lost, __ATOMIC_RELAXED))
 		{
 			port_vk_shapes_end = 1;
@@ -291,8 +289,8 @@ static void port_vk_start_workers(int wanted)
 }
 
 /* Starts threads for the list until there are WANTED of them, PORT_VK_SHAPES_THREADS at most.
-   Returns how many there are, 0 when the system gives none. More than one is for a level that
-   the game waits for (port_vk_level_hurry): port_vk_shapes_hurry is set, and all of them work */
+   Returns how many have started, 0 when the system gives none. A request for more than
+   one (port_vk_level_hurry) sets port_vk_shapes_hurry so all can work. */
 static int port_vk_shapes_start(int wanted)
 {
 	/* (those of the last level have ended, or end after the one in hand) */
@@ -338,7 +336,7 @@ static int port_vk_pipelines_most(void);
 /* which of the game's own passes are made ahead: HALO2_PORT_OWN_SHAPES, 0
    none of them, 1 those of nearly every run, 2 all; unset: all on a graphics
    card, and where the host device is the processor those of nearly every run.
-   Their rank at most, -1 none */
+   Their rank at most, -1 for none. HALO2_PORT_SHAPES=0 disables them all. */
 static int port_vk_own_rank_read(void)
 {
 	char const *some = getenv("HALO2_PORT_OWN_SHAPES");
@@ -363,8 +361,9 @@ static void port_vk_shapes_set(int i, struct port_vk_shape_record const *record,
 	port_vk_shapes[i].shown = port_vk_shown;
 }
 
-/* the file's shapes on the list and the thread begun, once for each device,
-   when the backend is ready to draw (its lock held) */
+/* Put the file's shapes on the list once per device when the backend is ready to draw.
+   If the list has entries, try to start one worker, or up to port_vk_shapes_stay
+   on macOS. The backend's lock is held. */
 static void port_vk_shapes_begin(void)
 {
 	char const *wait = getenv("HALO2_PORT_SHAPES_WAIT");
@@ -539,7 +538,7 @@ static int port_vk_shapes_take(struct port_vk_shape_record const *record, VkPipe
 
 /* ---- from level to level ----
 
-   A player goes back to the menus after every game, so what was made ahead of a
+   A player can go back to the menus between games, so what was made ahead of a
    level and not drawn yet is often on the next level's list, or on that of the
    one after it. (In 25 minutes of short games, nine pipelines of ten would else
    be made for the second time or more.) So those are put aside while the new

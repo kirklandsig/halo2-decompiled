@@ -13,17 +13,17 @@ Unless the line specifies another frame, X Y Z are relative to the start frame, 
   goals V V/W sN sN/V ..        pursue these goals in order. V/W accepts either volume. sN means reach structure N.
                                 sN/V requires the change to N through volume V.
                                 A structure is the part of the level that is loaded. See structures.py.
-  once V ..                     skip goal V once the player passes it or a later goal
+  once V ..                     skip goal V once the player passes it or a later volume goal
   over V  global G is|not N ..  leave goal V out while the tests succeed, even if a script still asks for it
                                 Both rules apply only when the file lists goals.
   hold V  global G is|not N ..  [most SECONDS]
-                                stand until the tests succeed or the time limit expires
+                                stand until the tests succeed, the wait disappears or the time limit expires
   after V  global G is|not N ..  [most SECONDS]
                                 defer V until the tests succeed or time runs out. Pursue other eligible waits meanwhile.
                                 Ignore this rule for a recorded pass of V. Before the first pass after loading a save,
                                 also ignore it if a linked onward way is within WAY_JOIN and closer than V's own way.
   onward V W [SECONDS]          start toward W this many seconds into the stand after V. The default is 40 seconds.
-                                Zero starts the way inside V or when the wait passes if entry goes unseen.
+                                Zero can start the way inside V or when the wait passes if entry goes unseen.
                                 With goals, after six seconds without a target the player can also try a nearby
                                 onward way whose delay is zero.
 
@@ -32,17 +32,19 @@ Unless the line specifies another frame, X Y Z are relative to the start frame, 
   jump V X Y Z                  the leg to this place is a crouched jump from the place before it
   leap V X Y Z [RUN]            run from the previous place and jump after covering distance RUN
   run V                         run toward V, bypassing fights and retreats where possible
-  dash V                        run with the move stick held between pushes
+  dash V                        run and keep the move stick held between pushes when possible
   rest V X Y Z                  pause here on a run to let the shield recharge. A hit or a nearby enemy can end the pause.
   avoid V X Y R                 the search excludes cells within R of (X, Y); the planner charges extra for steps there
-  hole X Y Z R                  a hole in a floor of height Z: a push that would lead over it is turned to pass it by
+  hole X Y Z R                  steer around a hole at height Z if the first step sets the move stick to at least
+                                HOLE_STICK_MIN without an explicit time
   edges V ..                    treat ground away from known paths as unsafe on the way to V and during the stand after it
 
   stand V X Y Z                 where the player stands after V's wait has passed
-  look V X Y Z                  what the view is kept on while V's wait is too early
+  look V X Y Z                  where to look while "after" delays V and no hunt or walk takes priority,
+                                or at "stand V" with "edges V" and no "onward" from V
   stay V X Y Z                  where the unit waits for a shut door on the way to V
   cover V X0 X1 Y0 Y1 [Z0 Z1]  X Y Z ..
-                                from inside that box a retreat goes by these places to the last, which is out of sight
+                                from inside that box a retreat can follow these places toward cover
   use V X Y Z                   a switch that V's wait is for
   press V X Y Z                 a switch beside the way to V, pressed on the way past it
   cut V [global G is|not N ..] A/B ..  and  blade V X Y Z ..
@@ -278,4 +280,6 @@ def read_ways(path):
     for vol, deck in got["decks"].items():
         if any(k not in deck for k in ("box", "post", "down")):
             raise ValueError("%s: volume %d's deck lines lack its box, its post or its way down" % (name, vol))
+        if len(deck["down"]) < 2:
+            raise ValueError("%s: volume %d's way down needs at least two points" % (name, vol))
     return got

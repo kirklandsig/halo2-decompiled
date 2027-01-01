@@ -2,8 +2,8 @@
    may work in half precision (graphics_shader_light.c).
 
    A phone's chip may keep what a shader marks so (RelaxedPrecision) in 16-bit floats, or some of it and
-   the rest in full. The drivers on a PC work out all of it in full, so no picture drawn there shows what
-   comes of it. Two kinds of the game's programs go wrong:
+   the rest in full. A driver that uses full precision can hide the errors, so this test rounds
+   to half precision in C. Two kinds of the game's programs can go wrong:
 
    - its fog ramps take a pixel's depth apart into bytes and ask whether one of them is at least the byte
      where the fog starts. Equal bytes come to exactly one half, the least that counts;
@@ -48,8 +48,8 @@ static float half_of(float value)
 	return nearbyintf(value / step) * step;
 }
 
-/* whether the ramps' second combiner takes a texel's byte for one at the start byte or past it: the texel less the
-   start, one half added, as a byte with its top bit set */
+/* The ramps' second combiner subtracts the start byte and adds one half.
+   The third chooses by the top bit of the resulting byte. */
 static int at_the_start(float texel, float start)
 {
 	float const moved = texel + (start - 0.5f) * -1.0f;
@@ -198,8 +198,8 @@ static void check_averaging_programs(void)
    missed counts passes of either kind that have marks or lack a shader. */
 struct pass_counts { int all, full, blurs, choose, missed; };
 
-/* whether the pass whose states are set blurs a picture: all four stages read one that lies in rows or that the game
-   has drawn into */
+/* Count a pass as a blur if each of the four stages has a picture
+   with a nonzero Size or a bit set in pass->surfaces. */
 static int pass_blurs(struct port_level_pass const *pass)
 {
 	int stage;

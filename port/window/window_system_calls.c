@@ -157,7 +157,7 @@ uint32_t port_system_now(void)
 }
 
 #define PORT_SYSTEM_WAIT_STEP_NS 10000000L /* between two looks at the queue */
-#define PORT_SYSTEM_NOBODYS 0xbfffu        /* a message that nobody sends */
+#define PORT_SYSTEM_NOBODYS 0xbfffu        /* a message the port never sends */
 void port_system_wait(uint32_t milliseconds)
 {
 	const struct timespec step = {0, PORT_SYSTEM_WAIT_STEP_NS};
@@ -165,7 +165,7 @@ void port_system_wait(uint32_t milliseconds)
 	struct port_system_message message;
 	do
 	{
-		/* Check for a message nobody sends so Wine has to contact the
+		/* Check for a message the port never sends so Wine has to contact the
 		   desktop. A check for any message can return immediately if
 		   one is already waiting. The desktop then misses the window's
 		   requests. The check also lets this thread answer requests

@@ -1,7 +1,7 @@
 """Check how a Linux desktop launch affects the game's log and messages.
 
-Start at checks, which test.py calls. Each method in Ways tests a way to
-run player_test.cpp. PlayerRun sets up the run and collects its output.
+Start at checks, which test.py calls. Ways groups the tests of
+player_test.cpp. PlayerRun sets up the run and collects its output.
 Standard error can have a reader, go unread or go to the system log.
 The tests try each message program and several kinds of crash.
 """
@@ -271,8 +271,8 @@ class Ways:
                    run.status == 0 and run.saves_are_whole(), run)
 
     def again(self):
-        # With this much room for the stack Linux puts the libraries into one of the game's fixed places
-        # (PORT_STACK_USUAL, places_linux.c), so the program has to start itself again.
+        # Ask for a 200 MiB stack without randomization to put libraries in the game's way.
+        # On restart places_linux.c tries to lower the limit to PORT_STACK_USUAL.
         run = self.new("again").start("play", before=lambda: tools.stack_limit(output_checks.PLACES_STACK["stack"])).end()
         yield said("port_player_start", "a program that starts itself again keeps its lines", run.status == 0 and
                    "again 0\n" not in run.output and "again " in run.output and run.lines() == lines_of_play(), run)
@@ -435,7 +435,7 @@ class Ways:
                        "start make-report.sh, beside the game's program, before you play twice more" in shown and "report.txt" in shown, run)
 
     def reported(self):
-        # with a report of the program's own, which can be long: the runtime's words are the first and the last line
+        # The runtime's two lines surround the program's own report at the end of standard error.
         own = "port test: a run: the program's own report"
         last = 'port runtime: the game has ended at a fault. The line further up that begins "port runtime: the game crashed" says at which'
         for mode in ("crash", "crash-library"):

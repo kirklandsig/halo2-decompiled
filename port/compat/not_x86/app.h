@@ -57,7 +57,8 @@ struct port_progress
 #if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
 	struct port_pictures pictures;
 	/* 1 while the first player can look around in a level: not in a menu,
-	   a pause, a film or a scene that holds the view. */
+	   a pause, a film or a scene that holds the view. 2 when touch Fire
+	   also fires both weapons then. */
 	int may_look;
 #endif
 };

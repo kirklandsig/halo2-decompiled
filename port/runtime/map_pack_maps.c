@@ -2,10 +2,10 @@
 
    Start at port_say_map for the length and header checks. A map can pass them and still fail to load.
 
-   When a map lacks a usable record, port_record_of_map builds one from that map's scenario entry.
-   Other maps in the same pack may still have readable records. port_map_number reads just the map
-   number. The full record also needs the names, descriptions, flags, team limits and picture.
-   The runtime checks each address and length against the available data.
+   For a damaged or unrecognized patch_v3.lvl, port_record_of_map tries to build a missing record
+   from the map's scenario entry. Other maps in the same pack may still have readable records.
+   port_map_number reads the whole entry for its number. The full record also needs the names,
+   descriptions, flags, team limits and picture. Each read must fit the available data.
 
    The offsets and layout numbers are in map_pack_layout.h. */
 
@@ -28,7 +28,7 @@
 #define MAP_LARGEST 0x5000000ul
 /* where the memory for a map's data begins (k_cache_tag_memory_base_address, map_tags_and_load_progress.h) */
 #define TAG_MEMORY 0x80061000u
-/* A match sends the first 127 letters of a map's path to the other players (k_session_scenario_path_length). In front of
+/* A match sends up to 127 bytes of a map's path to the other players (k_session_scenario_path_length). In front of
    the file's name stand the 20 of "t:\content\0001117d\" */
 #define NAME_MOST (127 - 20)
 
@@ -210,7 +210,7 @@ static int port_data_open(const char *path, struct port_map_data *data)
 	return 0;
 }
 
-/* Reads what the game has at ADDRESS once it has loaded the map. Returns 1, or 0 where the map has no such SIZE bytes. */
+/* Returns 1 if all SIZE bytes at ADDRESS lie in one data block and can be read from the file, or 0 otherwise. */
 static int port_data_read(const struct port_map_data *data, uint32_t address, void *bytes, uint32_t size)
 {
 	const uint32_t offset = address - TAG_MEMORY, second_at = data->memory - data->second;

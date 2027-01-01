@@ -1,16 +1,13 @@
 /* port/graphics/host/layer_start.c: what the graphics tests need beside the
    device where they are built for 64 bits (card_tests.py's run_layer_test).
-   There they can run under the Vulkan loader's checking layer, which reads
-   every call the backend makes and reports what the interface's rules
-   forbid; it comes for 64-bit programs alone.
+   There they can run under the Vulkan loader's checking layer,
+   which reports violations it detects.
 
-   Two of the runtime's calls are written for 32 bits on x86.
-   Here they do nothing.
+   The tests stub out the runtime's fault stack and interrupt calls.
 
-   With PORT_LAYER_WRONG set the program makes one call wrong on purpose (it
-   asks for a device with a structure that is all zero, its type too) and ends.
-   A layer that is there reports it, so the test knows that silence means no
-   fault. */
+   With PORT_LAYER_WRONG set and a device available, the program asks
+   for a device with a structure that is all zero, its type too, and ends.
+   The runner skips validation if it sees no message from the layer. */
 #include <dlfcn.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -29,7 +26,7 @@ void PORT_HOST_CALL port_host_interrupt(void)
 {
 }
 
-/* the program's end where there is no loader or no card to make the wrong call on */
+/* exit status when the test cannot reach the deliberately invalid call */
 #define LAYER_NO_CARD 3
 
 /* the wrong call, before main */
@@ -47,7 +44,7 @@ __attribute__((constructor)) static void layer_wrong(void)
 	void *loader;
 	if (getenv("PORT_LAYER_WRONG") == NULL)
 		return;
-	/* (the layer writes to the standard output) */
+	/* Keep any layer message on stdout visible even if the call fails. */
 	setvbuf(stdout, NULL, _IOLBF, 0);
 	loader = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_LOCAL);
 	if (loader == NULL)

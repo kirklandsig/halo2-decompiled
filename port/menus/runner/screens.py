@@ -21,8 +21,8 @@ DIALOG_SCREENS = (7, 8, 0xf0)
 # Several variant pages share a screen ID. Read the category or setting to distinguish them.
 # variant_category_screen_open and variant_setting_screen_open write these fields in profile_and_variant_screens.cpp.
 SCREEN_DETAILS = {0xdd: (0xc9c, "category"), 0xde: (0xc9c, "category"), 0xdf: (0x9b4, "setting")}
-# The campaign's screens. The guard ends a run that strays onto one of them.
-# Choosing Campaign on the main menu opens the options dialog (0xda).
+# The campaign screens that stop a guarded run. Choosing Campaign on the main menu opens the options dialog
+# (0xda) unless the game requires online play.
 GUARD_SCREENS = {0xda: "campaign options", 0xd1: "campaign loading", 0xb: "level select", 0xc: "difficulty"}
 
 # Follow the focused widget's parents to find its list item or button (c_ui_widget::has_focus_in_subtree).
@@ -134,7 +134,7 @@ def read_page(mem, base):
 
 def read_pool_row(mem, pool, datum):
     """The row DATUM is in a record pool and the pool's rows: (row counted from 1 or 0 for no datum, rows), or None when
-    the memory cannot be read or the pool does not hold the datum (it is being rebuilt)."""
+    a memory read or pool check fails, including when the pool does not hold the datum."""
     maximum = read_word(mem, pool + POOL_MAXIMUM)
     high = read_word(mem, pool + POOL_HIGH_WATER)
     bitmap = read_word(mem, pool + POOL_BITMAP)

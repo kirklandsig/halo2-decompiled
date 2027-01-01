@@ -7,13 +7,13 @@
    sse_fixup.c. port_fault_stack_ends and port_fault_thread_id are in
    fault_stack_linux.h, which sse_fixup.c includes before this file.
 
-   For a fault on a missing or protected page, the handler in sse_fixup.c
-   calls port_fault_overflow first. If it returns 0, the handler calls
-   port_fault_crash. Other crashes go straight to port_fault_crash.
+   The handler in sse_fixup.c reports faults it cannot fix and signals the
+   process sends itself. For SIGSEGV on a missing or protected page it calls
+   port_fault_overflow first. If it returns 0, the handler calls
+   port_fault_crash. Other reported signals go straight to port_fault_crash.
 
-   Without any fault handler the kernel ends the process and writes nothing.
-   A terminal says one word, and a player who starts the game from the file
-   manager sees the window disappear. The line says what happened and lists the callers it finds.
+   Without a handler the player may see only the game window disappear.
+   The line says what happened and lists the callers it finds.
    It gives the access for a page fault and skips the instruction for SIGABRT.
    For an instruction in a library it gives the library and the distance from
    its start. For a crash in a library or a call to where there is no code,
@@ -25,8 +25,8 @@
 #ifndef PORT_FAULT_REPORT_LINUX_H
 #define PORT_FAULT_REPORT_LINUX_H
 
-/* the signals of a crash, with their words. The first is also the one that an
-   unaligned instruction raises */
+/* The first signal also covers SSE instructions that require an aligned
+   memory operand and get an unaligned one. */
 static const struct { int number; const char *words; } port_fault_signals[] = {
 	{SIGSEGV, "a bad address"},
 	{SIGBUS, "a bus error"},
@@ -92,9 +92,8 @@ static void port_fault_say_overflow(const greg_t *r, uint32_t address, int threa
 	port_fault_write(&line);
 }
 
-/* Return 1 if a fault for a page that is not there, or that may not be used so,
-   is a stack overflow, and write its line. Only the first PORT_FAULT_REPORTS of a
-   process get one.
+/* Return 1 for a suspected stack overflow on a missing or protected page.
+   Only the first PORT_FAULT_REPORTS of a process get a line.
 
    Where the thread's stack is known the address lies below its top and not too
    far below its bottom. The stack pointer says less there: a function with a
@@ -161,8 +160,9 @@ static void port_fault_mapping_put(struct port_fault_mapping *line, char letter)
 }
 
 /* Finds the file that is mapped at the address AT. Returns 1 with the file's
-   name, without its folder, in name, and in *start the address where the run of
-   mappings of that name begins. Returns 0 if no file is mapped there. The list
+   name, without its folder, in name, and in *start the first address since
+   that name last changed. Compare up to size - 1 bytes and skip lines
+   without a slash. Return 0 if no matching mapping is found. The list
    is read a piece at a time, with nothing of the C library's that could wait for
    a lock the crashed thread holds. */
 static int port_fault_file(uint32_t at, char *name, size_t size, uint32_t *start)
@@ -191,7 +191,6 @@ static int port_fault_file(uint32_t at, char *name, size_t size, uint32_t *start
 				to = port_fault_hex(&word);
 				if (strncmp(name, file, size - 1) != 0)
 				{
-					/* another file than the last mapping's */
 					strncpy(name, file, size - 1);
 					name[size - 1] = 0;
 					*start = from;
@@ -311,8 +310,7 @@ static void port_fault_crash(int which, const siginfo_t *information, const ucon
 			r[REG_ERR] & PAGE_WRITE ? ", a write to " : ", a read of ");
 		port_fault_put_hex(&line, address);
 	}
-	/* (a program that stops itself does so in the kernel's own page, which
-	   says nothing) */
+	/* For SIGABRT the instruction can be in the code that sent the signal. */
 	if (!aborted)
 	{
 		port_fault_put(&line, caller_read ? ", where there is no code, called from " : ", at ");

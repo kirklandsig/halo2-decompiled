@@ -71,12 +71,20 @@ A search sorts saves by folder name, byte by byte, so the profiles appear in the
   The delete gives a name and no more, so the runtime cannot tell this old save from one that the player deletes.
   `port_save_is_sure_to_go` in `save_renames.c` has the rule: a save goes at once only if no new save, of any player,
   still waits for its main file. Else the runtime keeps it and hides it by renaming `savename.port` to `savename.old-`
-  followed by the new folder's number. If another program holds the name, the old save stays listed until the new one
-  is whole. If two new saves could be meant, the old one stays listed for good and the log names its folder.
+  followed by the new folder's number. A new save also waits if its file could not keep the length that the game gave it
+  and is empty, since the game does not hear of a fault at the close.
+  If another program holds the old save's name, the old save stays listed until the new one
+  is whole and the name can go. If two new saves could be meant, the old one stays listed for good and the log names
+  its folder.
 
-  If the write of the new main file fails, the old save gets its name back at once (`port_save_file_failed`). The
-  broken new save stays listed beside it until the next start, since the game may still write to it. No other save
-  gets a folder number that a `savename.old-` file names, or the old save would go once that other one is whole.
+  If the new main file cannot be opened or its write fails, the old save gets its name back at once
+  (`port_save_file_failed`). If what was written cannot be read just then, it could still be whole. Then each later call
+  for a save looks again (`port_save_finish_pair`). The broken new save stays listed beside the old one until the next
+  start, since the game may still write to it. If a part of it was written in place and could not be cut off again, that
+  part counts as player data, and the broken save stays listed until the player deletes it.
+
+  No other save gets a folder number that a `savename.old-` file names, or the old save would go once that other one is
+  whole. Where a save's folder cannot be asked for such a file just now, no number is given and the new save is not made.
 
   After an interruption the runtime checks the new main file. If it is complete, the runtime finishes the delete.
   Otherwise it restores the old name and removes the unfinished replacement if the old save still holds player data.

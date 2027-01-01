@@ -154,8 +154,8 @@ def commit_tree(name, folder):
 
 def parts(data):
     """Return (name, contents) pairs for one 32-bit ELF object. Two objects agree if their lists are equal.
-    Keep sections in object order and append symbols without sections in sorted order.
-    Compare references to named symbols by name and offset. For a reference to a section or an unnamed
+    Keep sections in object order and append defined symbols without sections in sorted order.
+    Compare REL references to named symbols by name and offset. For a reference to a section or an unnamed
     symbol, use the contents of the target string or mergeable constant when available.
     Skip the string and mergeable sections themselves."""
     elf = whole.Elf(data)
@@ -171,7 +171,7 @@ def parts(data):
             loose.append((name, (symbol.section, symbol.value, symbol.size, symbol.info)))
 
     def leads_to(index, added):
-        """Identify a target by name or contents so that moving it leaves the comparison unchanged."""
+        """Identify a target by name or contents, falling back to section and offset."""
         symbol, name = elf.symbols[index], elf.names[index]
         if symbol.type != whole.ELF_SECTION and name:
             return name, added
@@ -188,7 +188,7 @@ def parts(data):
             for at, index, kind, added in elf.references(table):
                 references_in[table.of].append((at, kind, leads_to(index, added)))
 
-    # Compare the section bytes and the references separately. Each reference occupies four bytes.
+    # Compare section bytes and references separately, treating each reference as four bytes.
     got = []
     for i, section in enumerate(elf.sections):
         if not elf.has(i) or section.flags & (whole.ELF_MERGE | whole.ELF_STRINGS):
@@ -243,7 +243,7 @@ def object_path(folder, name):
 
 
 def compile_one(tree, build, name, objects):
-    """(the object's parts, None), or (None, the compiler's first error)"""
+    """(the object's parts, None), or (None, the first error line or a message with the exit status)"""
     path = object_path(objects, name)
     q = subprocess.run(tree.commands[build] + ["-c", "-o", str(path), name], cwd=str(tree.root), env=environment(), capture_output=True,
                        text=True, errors="replace")
@@ -259,7 +259,7 @@ def compare(without, with_, builds, out, jobs):
     Objects that differ stay in out. The others are deleted.
     A file is the same in both trees by its name, whatever folder it is in.
     Each Found record lists files recompiled (changed) and files in just one tree (only).
-    differ maps files to object differences. broken gives the first error for files that compile in just one tree.
+    differ maps files to object differences. broken gives the failure for files compiling in just one tree.
     A file that fails to compile in both trees appears in neither differ nor broken."""
     both = [(without.files[name], path) for name, path in with_.files.items() if name in without.files]
     only = sorted(path for one, other in ((without, with_), (with_, without)) for name, path in one.files.items()

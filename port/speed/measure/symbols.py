@@ -67,7 +67,7 @@ def addresses_of(program, wanted):
 
 
 def source_lines(program, addresses):
-    """addr2line's answers, "path:line" each, for ADDRESSES in their order."""
+    """addr2line's output lines for ADDRESSES in their order. A line number can have a discriminator after it."""
     return output_of(["addr2line", "-e", with_lines(program)], "".join("0x%x\n" % a for a in addresses)).splitlines()
 
 
@@ -92,7 +92,7 @@ class Symbols:
         self.files = {}
 
     def function(self, address):
-        """Return the preceding symbol's (start, name), or (None, None) before the first symbol.
+        """Return (start, name) for the last symbol at or before address, or (None, None) before the first.
         Dynamic symbols can leave gaps. Past a known end, keep the start and use a "(no name in ...)" label."""
         i = bisect.bisect_right(self.addresses, address) - 1
         if i < 0:
@@ -153,7 +153,8 @@ class Namer:
 
     def name_all(self, addresses):
         """Map each address to (stage, function, file). The file is a source path for the program,
-        "??" for an unknown source path, a library name for library code, or empty without a symbol."""
+        "??" for an unknown source path, or a library name even in a gap after a dynamic symbol.
+        The file is empty when no symbol start is found."""
         out, by_file = {}, collections.defaultdict(list)        # path -> [(runtime address, symbol address)]
         for address in set(addresses):
             mapping = self.mapping(address)

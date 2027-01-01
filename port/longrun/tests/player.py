@@ -224,7 +224,7 @@ def walking(folder):
 
 
 def shared_starts(folder):
-    """Check that both ways to play split screen measure the start twelve seconds after play begins."""
+    """Check that both split screen starts measure twelve seconds after shared_begins returns."""
     bad = 0
     for plan in ("shared", "party"):
         game = Lobby()
@@ -299,7 +299,7 @@ def levels_together(folder):
         player.level, player.progress.pending_resume = "shared", ("B", 7, True)     # (as on leaving the campaign)
         yield "level for %d" % len(pads)
     player.campaign, player.level_together, player.to_menu = campaign, level, lambda: ()
-    player.now = player.length + 1                      # (time for one round, which a plan always plays)
+    player.now = player.length + 1                      # time is up, but another_round allows the first round
     steps = list(player.levels_together(kept, 4))
     return bad + check(steps == ["own campaign", "level for 4", "own campaign"] and kept.place == own,
                        "the own campaign goes on where it was left, not where the level for four was", "%s, %s" % (steps, kept.place))
@@ -341,6 +341,38 @@ def tick_waits(folder):
 
 
 def player(folder):
-    return presses(folder) + menus(folder) + faults(folder) + given_up(folder) + plan_stopped(folder) + levels(folder) + \
+    return last_lobby_press_and_resume() + presses(folder) + menus(folder) + faults(folder) + given_up(folder) + plan_stopped(folder) + levels(folder) + \
         days() + room() + button_times() + reconnecting(folder) + walking(folder) + shared_starts(folder) + \
         levels_together(folder) + own_pictures(folder) + tick_waits(folder)
+
+
+def last_lobby_press_and_resume():
+    """Try each first appearance of the lobby and carry both kinds of resume point through a fresh player."""
+    from person.player import Player
+    from person.hands import GaveUp
+    bad = 0
+
+    def wait(test, seconds):
+        """Sample the screen after each press without advancing a real clock."""
+        yield
+        return test()
+
+    for after in range(6):
+        presses = []
+        p = SimpleNamespace(to_statistics=lambda: (), wait=lambda seconds: (), measure_at=lambda where: None,
+                            shows=lambda _: len(presses) == after, tap=presses.append, until=wait)
+        try:
+            list(Player.end_shared(p))
+            returned = True
+        except GaveUp:
+            returned = False
+        bad += check(returned == (after <= 4) and len(presses) == min(after, 4), "lobby visible after %d presses" % after)
+    for saved in (False, True):
+        kept = Kept()
+        p = SimpleNamespace(progress=SimpleNamespace(pending_resume=("A", 100, saved)), level="level")
+        Player.keep_place(p, kept)
+        q = SimpleNamespace(progress=SimpleNamespace(pending_resume=None), game=SimpleNamespace(letter_for=lambda key: "B"),
+                            keep_place=lambda _: None, main_row=lambda *args: (), row=lambda _: (), tap=lambda _: None)
+        list(Player.to_level(q, kept))
+        bad += check(q.progress.pending_resume == ("B", 100, saved), "resume after leaving with checkpoint %s" % saved)
+    return bad

@@ -3,13 +3,13 @@
    player.c can move the log from memory to a file. It tries to take the
    lock for the move and when replacing the log's descriptor after a disk
    returns. Both operations proceed if the wait times out.
-   Crash reporting uses the lock to wait for these operations. */
+   The x86 crash handlers use the lock to wait for these operations. */
 #ifndef PORT_LOG_LIMIT_H
 #define PORT_LOG_LIMIT_H
 
-/* Waits for the lock, at most this many milliseconds. Returns 1 with the lock
-   held, and the caller gives it back with port_log_give. Returns 0 when
-   another still has it. */
+/* Tries to take the lock. Returns 1 with the lock held, and the caller
+   gives it back with port_log_give. Returns 0 if the lock is still busy
+   when the timeout in milliseconds is checked. */
 int port_log_take(int milliseconds);
 void port_log_give(void);
 #ifndef _WIN32

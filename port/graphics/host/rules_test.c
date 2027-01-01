@@ -11,7 +11,8 @@
 
    Start with the list at the end to find the function for NAME. RULES in card_tests.py gives
    the card the stand-in plays and the expected report or result for each case.
-   The last line is "done NAME". A line "result N" gives a call's answer or a count of refusals. */
+   A completed run ends with "done NAME". A line "result N" gives a call's answer, a refusal
+   count or 1 if the flush function is missing. */
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,8 +32,8 @@ PORT_VULKAN_CALLS(X)
 static VkResult (PORT_VKAPI *flush_ranges)(VkDevice, uint32_t, const VkMappedMemoryRange *);
 static VkResult (PORT_VKAPI *invalidate_ranges)(VkDevice, uint32_t, const VkMappedMemoryRange *);
 
-/* Match buffer_barrier in vulkan_watch.h. This program loads the watch's exports as function
-   pointers, so it cannot include the header that declares them as functions. */
+/* Match buffer_barrier in vulkan_watch.h. The header declares vkGetPhysicalDeviceProperties as a
+   function, but this program loads it as a function pointer. */
 typedef struct
 {
 	uint32_t sType;
@@ -61,7 +62,7 @@ enum
 	CACHED = VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
 	PROTECTED = VK_MEMORY_PROPERTY_PROTECTED_BIT,
 	BARRIER_OF_BUFFER = 44,                          /* buffer_barrier's structure type */
-	SIDE = 64, BYTES = SIDE * SIDE * 4                /* every image here, and the buffers for its pixels */
+	SIDE = 64, BYTES = SIDE * SIDE * 4                /* side in pixels and buffer size at four bytes per pixel */
 };
 
 enum { NS_PER_MICROSECOND = 1000, NS_PER_MILLISECOND = 1000 * NS_PER_MICROSECOND,
@@ -490,17 +491,17 @@ static void invalidate_buffer_memory(VkDeviceMemory memory)
 		stop("the memory was not asked to be seen");
 }
 
-/* What module_of's shader does. The stand-in must report the step of SUM, REMAINDER and OPEN_CLAMP.
-   It must not report the step of OWN_SUM and CLAMP.
+/* What module_of's shader does. With the settings in RULES the stand-in must report
+   SUM, REMAINDER and OPEN_CLAMP. It must not report OWN_SUM or CLAMP.
    NO_STEP: nothing.
    SUM: a plain sum of two floats.
    OWN_SUM: the same sum, marked NoContraction as a step of its own.
-   REMAINDER: a signed remainder.
+   REMAINDER: signed modulo (OpSMod).
    OPEN_CLAMP: a float held within bounds by FClamp, which leaves its answer for NaN open.
    CLAMP: the same by NClamp, which does not leave it open. */
 enum { NO_STEP, SUM, OWN_SUM, REMAINDER, OPEN_CLAMP, CLAMP };
 
-/* a compute shader with one such step and groups of ACROSS by DOWN, as the words of SPIR-V 1.0; WIDE: it names the
+/* a compute shader with up to one step and groups of ACROSS by DOWN, in the words of SPIR-V 1.0; WIDE: it names the
    capability of 64-bit integers. An instruction's first word is how many words it has and its number */
 static VkShaderModule module_of(uint32_t across, uint32_t down, int wide, int step)
 {
@@ -1240,7 +1241,7 @@ static void rule_copy_wrong_layout(int variant)
 }
 
 /* Copies one image into another one row too low, so that the copy ends a row past the other's edge.
-   The stand-in reports the copy and still passes it on. The software driver accepts it. */
+   The stand-in reports the copy and still passes it on. The test stops before submission. */
 static void rule_image_copy_past(int variant)
 {
 	VkDeviceMemory buffer_memory = 0, source_memory = 0, destination_memory = 0;
@@ -1299,7 +1300,7 @@ static void rule_buffer_copy_below(int variant)
 
 /* ---- formats ---- */
 
-/* the 24-bit depth with a stencil, which one maker's cards have not */
+/* The simulated red card lacks 24-bit depth with stencil. */
 static void rule_format_missing(int variant)
 {
 	VkImage image = 0;
@@ -1356,7 +1357,7 @@ static void rule_group(int variant)
 	module_of(16, 16, 0, NO_STEP);
 }
 
-/* Tests which sums, remainders and clamps the stand-in reports when it sees them in a compute shader. */
+/* Tests which sums, signed modulo operations and clamps the stand-in reports in a compute shader. */
 static void rule_step(int step)
 {
 	vkDestroyShaderModule(device, module_of(1, 1, 0, step), NULL);
@@ -1585,7 +1586,7 @@ static void rule_barrier_out(int variant)
 }
 
 /* Objects made and let go on several threads at once, as those that make a level's pipelines do with their shader
-   modules. (Fences: with WATCH_NODRAW the driver has no part in them, so that the threads meet all the time) */
+   modules. (Fences: with WATCH_NODRAW the driver has no part in them) */
 enum { MAKERS = 8, HELD = 8192, ROUNDS = 10 };
 static void *fences_main(void *unused)
 {
@@ -1737,8 +1738,8 @@ static void rule_ended_inside(int variant)
 /* Tests whether a new device gets its full sampler and memory limits after the first device hangs.
    The test leaves the first device open and opens another, as the backend does.
    Each device requests 3000 samplers and 768 KiB of card memory the host can write.
-   WATCH_SEEN=1 gives each device 1 MiB of that memory. Each request uses more than
-   half its limit, so counting both devices together would exceed both limits. */
+   WATCH_SEEN=1 gives each device 1 MiB of that memory. Each device uses more than
+   half of each limit, so counting both devices together would exceed both limits. */
 static void rule_room_after_hang(int variant)
 {
 	static VkSampler samplers[3000];
@@ -1817,9 +1818,8 @@ static void *memory_asked(void *unused)
 	return NULL;
 }
 
-/* Returns to main, which gives the device back, while a thread still asks it for memory. That call takes
-   seconds (WATCH_SLOW). The wait of 300 ms lets the thread reach the call first.
-   The program is over before that thread comes back. */
+/* Give the worker 300 ms to start the allocation before main gives the device back.
+   RULES sets WATCH_SLOW to delay the call for 20 seconds so it can still be in progress at exit. */
 static void rule_memory_asked(int variant)
 {
 	struct timespec const rest = { 0, 300 * NS_PER_MILLISECOND };

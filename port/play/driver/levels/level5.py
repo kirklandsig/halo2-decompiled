@@ -148,14 +148,14 @@ ROAD = (
     (767.6, 943.2, -16.7), (769.9, 942.2, -17.0), (774.0, 943.2, -17.4), (780.0, 942.2, -17.4), (786.0, 942.9, -17.4),
     (791.9, 941.2, -17.4), (796.2, 936.9, -17.4), (801.5, 933.7, -17.4), (805.9, 929.5, -17.4), (809.5, 924.5, -17.4),
     (813.9, 920.1, -17.4),)
-RIDE_TO = 806.0                             # no vehicle is gone to past this x
+RIDE_TO = 806.0                             # boarding requires x below this and a goal no later than 2073
 # the level's weapons, as the third level's
 ARMS = dict.fromkeys((2022, 2023), ((((825.45, 836.05, -14.54), (820.4, 835.55, -14.5)),
                                      (818.0, 829.0, 833.0, 838.0)),))
 # (one under the ledge the way comes along: by the ledge's end)
 ARMS[2024] = ((((807.85, 786.25, -19.07), (811.0, 785.2, -19.9)), (804.0, 809.5, 784.0, 792.0)),
               (((811.0, 785.2, -19.9),), (808.5, 822.0, 781.0, 785.8)))
-# (its six rounds burst, and the two at the yard's entrance stand up to anything else: so it is taken whatever is left)
+# Its six rounds burst, and the two at the yard's entrance stand up to anything else. Seek it with up to 1,000 rounds.
 ARMS_UNDER = {2024: 1000}
 ARMS.update(dict.fromkeys((2105, 2076), ((((1023.8, 698.2, -7.17),), (1022.5, 1025.6, 688.0, 702.0)),)))
 ARMS.update(dict.fromkeys((2089, 2066), ((((1021.8, 664.0, -7.17),), (1021.0, 1024.6, 656.0, 672.0)),)))
@@ -171,7 +171,7 @@ FIGHT_FOR = (2024,)                         # the run to volume 23 ends at the y
 NO_BACK = (2041, 2029, 2032)                # where nobody turns back to rest: it would be through that hall
 # Where the unit waits in cover: the niche's northwest corner, behind a low wall that hides only a crouched unit.
 # The rest of the niche lies open to the vehicles that come through the hall, even 0.3 short of the corner. So the last
-# place is in the wall, and the unit is there once it is pressed into the corner.
+# place is in the wall. After the approach or twelve pushes, crouch within 0.8 of it.
 SHELTER = {2032: ((985.7, 713.5, -18.37), (985.25, 715.7, -18.37))}
 CROUCHED = (2032,)
 # places out of the enemies' sight, as the third level's: by the wall of the passage into the yard before volume 24, for

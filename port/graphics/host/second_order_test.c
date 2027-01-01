@@ -44,7 +44,7 @@ struct path { unsigned char n, steps[depth]; };
 static struct path trial;
 static int releasing;
 
-/* Every parent of this length has already passed. */
+/* Every shorter nonempty prefix of this trial has already passed. */
 static void require(int good, char const *rule)
 {
 	if (good)
@@ -59,8 +59,8 @@ static void require(int good, char const *rule)
 /* Give the real reader a turn at a time. At its first idle poll it yields
    to the game. The next turn starts at the byte count it published.
    A game wait can instead expire a few times before the reader runs.
-   Use the window handoff of host/threads_test.c with the same two IDs
-   even though only one host thread is needed here. */
+   Use the window handoff of host/threads_test.c with two simulated IDs
+   on one host thread. */
 #include "../graphics_thread_id.h"
 static int reader, live, refused, failed_start, paused, ticks, threaded;
 static unsigned reader_sse;
@@ -161,8 +161,9 @@ static int wait_for_game(pthread_mutex_t *lock)
 	return 0;
 }
 
-/* A device with a single pixel. Its record includes the value of every
-   argument the game reuses and the state at every draw and read. */
+/* A device with a single pixel. Record the first and last indices,
+   depth setting and rounding mode at each indexed draw and the pixel
+   at each lock. */
 struct record
 {
 	unsigned pixel, result, swaps, shown, n;
@@ -387,7 +388,7 @@ static void play(enum step action, unsigned value)
 	case lose_card:
 	case close_window:
 		/* A present still waiting for the reader can no longer reach
-		   the old display. Count deliveries again on the next level. */
+		   the old display. A reset restores only the card. */
 		device.shown = 0;
 		if (action == lose_card)
 			card = 0;
@@ -407,9 +408,10 @@ static void play(enum step action, unsigned value)
 	}
 }
 
-/* Only the unfinished suffix can affect later steps. Keep the positions
-   too, since the same calls can need a pad at one position and none at
-   another. All paths start close to the end of the byte counter. */
+/* Keep the unfinished calls and the state left by finished ones.
+   Keep the positions too, since the same calls can need a pad at one
+   position and none at another. All paths start close to the end of
+   the byte counter. */
 struct key
 {
 	unsigned filled, written, read, flags, raw, pixel, result, setting, game_round, reader_round;
@@ -522,6 +524,7 @@ int main(void)
 				paths[n++] = trial;
 			}
 		}
+	require(searches && trial.n == depth, "orders reach the requested depth");
 	printf("PASS %u orders through %d steps, %u states expanded\n", searches, depth, n);
 	return 0;
 }

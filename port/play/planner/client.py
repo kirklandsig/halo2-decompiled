@@ -52,7 +52,7 @@ class Planner:
         return self.answers.pop(number, None)
 
     def ahead(self, structures):
-        """Build grids for upcoming structures in a low-priority process with four workers.
+        """With a grid folder, build missing grids in a low-priority process with four workers.
         A large grid can take a minute.
         If memory is short or that process is busy, leave the request for a later call.
         Once requested, a structure stays in requested_ahead even if its process fails."""

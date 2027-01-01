@@ -114,7 +114,7 @@ class SpunWorld(ClimbWorld):
 
 @check
 def level_spin():
-    """Check that the unit defeats an enemy behind it in at most three turns with the look stick fully over.
+    """Check that the unit defeats an enemy behind it in at most three fight turns, including a fast turn.
     The turn speeds up and can pass 180 degrees. The rule gives later reads more weight and can recognize
     a long turn even when the shortest angle points the other way.
 
@@ -155,7 +155,7 @@ def level_spin():
 @check
 def level_look_slow():
     """Check that the unit keeps its aim and defeats the enemy when frames come 0.2 seconds apart.
-    The game holds the stick for a whole frame, so the player plans each push for at least three frames. With that
+    The game holds the stick for a whole frame. By default the look rule plans at least three frames per push. With that
     minimum the view is on target in over 80 percent of reads. With the short pushes used at a faster
     pace the view turns too far, stays on target in under 20 percent of reads and the enemy survives."""
     got = []
@@ -236,8 +236,8 @@ def level_look_rule():
 
 @check
 def level_look_late():
-    """With a camera renewed only by a drawn picture, each 0.7 s, the look itself is read, from the control record, and the
-    enemy is gone in time; by the camera alone the view swings past it for good."""
+    """With camera updates at least 0.7 s apart, the unit uses the control record to aim and defeats the enemy
+    in time. With the camera alone the enemy survives the run."""
     _, recorded, gone = rule_run(body=0.0, limit=60.0, late=0.7)
     reads, on_target, _ = recorded.tracks
     assert gone <= 10.0 and on_target > 0.7 * reads and recorded.look_now() is not None, (gone, recorded.tracks)
@@ -251,7 +251,7 @@ def level_look_late():
 @check
 def level_look_pulls():
     """Check that trigger pulls keep the weapon's firing pace while aim updates ten times a second.
-    A single-shot weapon gets another pull sooner than a burst weapon. While tracking the enemy with
+    A quick trigger gets another pull sooner than one at the usual rate. While tracking the enemy with
     ammunition available, the unit throws no grenade. Ending tracking cancels pending commands and
     releases the trigger and the look stick."""
     w = RuleWorld([0.0, 0.0, 1.6], {}, (9,), record=False)          # (the view is the one given here)

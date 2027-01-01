@@ -1,5 +1,5 @@
 /* port/graphics/host/blank_test.c: the game's wait for the display (port_blank_wait, graphics_device.c), a host C test
-   of test.py's. The count is the game's: the vertical blank's callback adds to it. The wait ends with the blank
+   of test.py's. The test's vertical blank callback increments its own count. The wait ends with the blank
    it is for and never earlier, and the thread sleeps meanwhile. The callback holds back the next blank so a late
    wakeup on a busy PC need not change the count. See count_blank for the limit on these pauses.
    Each check prints "PASS blank <what>" or "FAIL blank <what>". */
@@ -55,13 +55,13 @@ int main(void)
 {
 	enum { WAITS = 60, DEFAULT_REFRESH_HZ = 60, BLANKS_PER_PICTURE = 2, STARTUP_BLANK_LIMIT = 1000 };
 	double const allowance_seconds = 0.05;
-	double const cpu_fraction_denominator = 20.0;   /* At most 1/20 of elapsed time on the processor. */
+	double const cpu_fraction_denominator = 20.0;   /* Under 1/20 of elapsed time on the processor. */
 	double begun, cpu, took;
 	long long first;
 	int i, late = 0, early = 0;
 	port_D3DDevice_SetVerticalBlankCallback(count_blank);
 	port_vblank_start();
-	/* If the target passed before the wait began, try again while it is below the startup limit. */
+	/* Retry a missed count while the target is below the startup limit. */
 	do
 		first = blanks + BLANKS_PER_PICTURE;
 	while (blanks_after_wait(first) != first && first < STARTUP_BLANK_LIMIT);
@@ -82,8 +82,8 @@ int main(void)
 		!early && took > BLANKS_PER_PICTURE * WAITS / (double)DEFAULT_REFRESH_HZ - allowance_seconds);
 	test_check("and it ends with that blank", !late);
 	test_check("the thread sleeps meanwhile", cpu < took / cpu_fraction_denominator);
-	/* (The count is still at AWAITED, so count_blank holds back the next blank.
-	   A wait that slept until that blank would change the count.) */
+	/* While the count is at AWAITED, count_blank holds back the next increment
+	   until its sleep budget runs out. A wait for that increment would change the count. */
 	first = blanks;
 	port_blank_wait(&blanks, first - 5);
 	port_blank_wait(&blanks, first);

@@ -186,7 +186,7 @@ static int port_evdev_join_pair(struct port_evdev_pad *pad, struct port_evdev_pa
 	port_evdev_remember_couple(pad);
 	port_evdev_put(pad, port_evdev_choose_port(0, port_evdev_who(pad)));
 	if (pad->port < 0)
-		return PORT_EVDEV_WAITS; /* four play already; a press looks for a port again (port_evdev_look) */
+		return PORT_EVDEV_WAITS; /* no port available. A press tries again (port_evdev_look) */
 	port_gamepad_device(pad->port);
 	port_evdev_publish(pad);
 	fprintf(stderr, "port runtime: gamepads: the two halves of a gamepad (%04x:%04x and %04x:%04x) play in port %d\n", other->who.id.vendor,

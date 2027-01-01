@@ -167,9 +167,9 @@ static inline __attribute__((always_inline)) void port_bytes_blocks(struct port_
 }
 
 /* Compare each byte divided by its channel's divisor with the value from
-   port_sampler_decode. Print the counts of levels compared and levels that
-   differ after each of the first 20 mismatches. Also print them after a
-   match when the number compared is a power of two. */
+   port_sampler_decode up to the first difference. Print the counts of levels
+   compared and levels that differ after each of the first 20 mismatches.
+   Also print them after a match when the number compared is a power of two. */
 static void port_bytes_checked(struct port_sampler const *sampler, DWORD level, DWORD face, size_t texels,
 	float const divisors[4], BYTE const *got)
 {
@@ -190,10 +190,10 @@ static void port_bytes_checked(struct port_sampler const *sampler, DWORD level, 
 	free(values);
 }
 
-/* Writes the texels of a level's face to out, each channel as the whole number
-   the texture has for it. Returns 1, or 0 with nothing written for a kind that
-   has none (a depth, a pair of bytes). Advances s->bits to the face even on
-   refusal. Most cases give their kind as a constant to a reader that is always
+/* Writes the texels of a level's face to out, one byte per channel.
+   One-bit alpha becomes 0 or 255. Returns 1, or 0 with nothing written for
+   an unsupported kind. Advances s->bits to the face even on refusal.
+   Most cases give their kind as a constant to a reader that is always
    inlined, so each of these kinds gets a loop of its own */
 static int port_bytes_level(struct port_sampler *s, DWORD face, uint32_t *out)
 {

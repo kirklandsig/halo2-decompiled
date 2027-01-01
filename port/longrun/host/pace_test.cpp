@@ -1,5 +1,5 @@
 /* This program checks frame timing as the vertical blank count wraps around.
-   test.py starts the count just below 2^32. Frames take 0 to 60 ms to prepare.
+   test.py starts the count just below 2^32. Each frame asks for a delay under 60 ms.
    The test allows two blanks per frame and shows a late frame at once.
    The test fails if D3DDevice_Swap takes more than four blanks after subtracting
    time that either the caller or the vertical blank thread waits for a processor.

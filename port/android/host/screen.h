@@ -13,12 +13,12 @@
 struct ANativeWindow;
 struct port_window_picture;
 
-/* Nanoseconds spent inside the window driver's calls since the library
-   opened. The bridge subtracts its reading at launch for each report. */
+/* Window timings in nanoseconds since the library opened. The bridge
+   subtracts its reading at launch for each report. */
 struct port_surface_times
 {
 	uint64_t fence, acquire, submit, present;
-	struct port_core_report cores; /* The latest completed picture of this run. */
+	struct port_core_report cores; /* Last counts received, kept across runs. */
 };
 __attribute__((visibility("default"))) struct port_surface_times port_surface_times(void);
 struct port_core_report port_android_core_report(void);
@@ -53,22 +53,22 @@ struct port_frame
 	struct port_window_picture *picture;
 	int (*fit)(const struct port_frame *, unsigned width, unsigned height, unsigned *across, unsigned *down);
 	const struct port_curve *curve; /* NULL for pixels ready to show */
-	/* After both threads finish, the game sends just their counts. */
+	/* After the swap the game sends the core report without a picture. */
 	const struct port_core_report *cores;
 };
 
-/* Shows a frame in the app's window. Returns 1 if the frame goes to the window,
-   0 if there is no window, the frame is skipped or presentation fails. */
+/* Return 1 for a picture shown, a core report or a successful queue or retry
+   request. Return 0 otherwise, including on release and abandon. */
 typedef int port_show(const struct port_frame *frame);
 port_show port_android_show;
-/* Tells the screen whether the renderer's graphics driver answers: 0 when the
-   renderer has waited for it in vain, 1 when it has answered. After a 0 the
-   screen shows no frame and keeps its window until the 1. */
+/* The renderer sends 0 if a pause times out waiting for a cache save.
+   The screen skips new pictures and defers window changes until the
+   renderer sends 1 when the wait is over. */
 typedef void port_driver_answers(int answers);
 port_driver_answers port_android_screen_driver;
 
-/* Shows a frame in the window with Vulkan. Returns what port_show returns, or
-   -1 if the driver is late and the surface must stay open. */
+/* Return 1 for a picture shown, queue accepted or deferred, release or abandon.
+   Return 0 on skip or failure, -1 if the late driver needs the surface kept open. */
 int port_surface_present(struct ANativeWindow *window, const struct port_frame *frame);
 /* A replacement or removal is pending. Stop sending work to the old window. */
 int port_surface_replaced(void);
@@ -83,6 +83,6 @@ int port_surface_idle(unsigned milliseconds);
    This waits for the driver without a time limit. Ask port_surface_idle first. */
 void port_surface_close(void);
 /* Writes a display error to the log and asks the game to stop. surface.c calls
-   it when it cannot show the game. It is in compat/not_x86/app.c. */
+   it for fatal upload errors. It is in compat/not_x86/app.c. */
 void port_surface_error(const char *what, int code);
 #endif

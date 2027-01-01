@@ -85,6 +85,44 @@ class HostChecks(unittest.TestCase):
         self.assertIn("missing llvm-nm", result.stdout)
         self.assertEqual(result.stderr.strip(), "speed test: no checks ran for 'quiet_card_windows'")
 
+    def test_frame_endpoints(self):
+        """Every timestamp belongs to exactly one interval, including the last frame."""
+        frames = runpy.run_path(str(SPEED / "test.py"))["small_pcs"].frame_times
+        for first, last in ((-0.1, 0.9), (0.5, 1.0), (0.0, 0.0)):
+            with self.subTest(first=first, last=last):
+                rows = [{"at": first}, {"at": last}]
+                windows = frames.every_seconds(first, last, 1)
+                self.assertEqual([r for w in windows for r in frames.of_window(rows, w)], rows)
+
+    def test_sample_edge(self):
+        """Converting seconds to milliseconds can move an edge just past the sample."""
+        runner = runpy.run_path(str(SPEED / "test.py"))
+        files = runner["common"].run_files
+        with temporary_build_folder() as folder:
+            samples = [(2007, 1, 1)]
+            runner["common"].write_samples(folder, samples)
+            kept = files.KeptRun(folder, "program")
+            self.assertEqual(kept.between(0, 2.007), [])
+            self.assertEqual(kept.between(2.007, 3), samples)
+            table = runner["run_table"].write_tables
+            self.assertIn("(0 samples)", table(folder, span=(0, 2.007)))
+            self.assertIn("(1 samples)", table(folder, span=(2.007, 3)))
+
+    def test_source_path_spaces(self):
+        """Keep the whole file name and drop the discriminator after the line number."""
+        lines = runpy.run_path(str(SPEED / "test.py"))["other_tables"].source_lines
+        with patch.object(lines.symbols, "source_lines", return_value=["my folder/a b.c:1 (discriminator 2)"]):
+            self.assertEqual(lines.places("program", [1]), {1: "a b.c:1"})
+
+    def test_process_name_cut(self):
+        """Linux cuts the name at 15 bytes, even in the middle of a character."""
+        processes = runpy.run_path(str(SPEED / "test.py"))["small_pcs"].processes
+        with temporary_build_folder() as folder:
+            name = Path(folder) / ("é" * 8)
+            name.symlink_to("/bin/cat")
+            with subprocess.Popen([name], stdin=subprocess.PIPE) as process:
+                self.assertEqual(processes.game_process(process.pid, str(name)), process.pid)
+
     def test_sample_header(self):
         """Reject a truncated or foreign header, but accept a header with no samples."""
         common = runpy.run_path(str(SPEED / "test.py"))["common"]

@@ -3,8 +3,8 @@
    Follow port_rc_step to see how it writes the instructions for one step of the plan.
    graphics_program_code.c includes this file on x86 and vertex_code_arm64.h on ARM64.
 
-   The code is straight-line code for one group of four vertices, run for each group of the block in turn (ebx: the
-   group's rows; esi: the groups left). Each product and sum takes its operands in the loops' order
+   The code runs one group of four vertices at a time, in order (ebx: the group's rows; esi: the groups
+   left). Each product and sum takes its operands in the loops' order
    (graphics_program_rows.c), the first operand the one in the result's register. Where a product with zero
    may give a NaN instead of zero, port_row_code_run can send the block back through the loops.
    How the code reads, makes and stores the parts:
@@ -327,8 +327,8 @@ static void port_rc_call(struct port_row_writer *c, void (*to)(__m128 *group, in
 }
 
 /* Returns 1 if port_rc_indexed may write instructions to read a constant through the address register.
-   HALO2_PORT_VERTEX_INDEXED=0 makes it return 0. The generated code then calls port_row_code_indexed
-   once per group. */
+   HALO2_PORT_VERTEX_INDEXED=0 makes it return 0. Each step with an indexed constant then
+   calls port_row_code_indexed once per group. */
 static int port_rc_indexed_inline(void)
 {
 	static int on = -1;
@@ -618,8 +618,8 @@ static void port_rc_step(struct port_row_writer *c)
 
 /* Writes instructions to check the output parts a vertex uses for NaNs.
    A minimum with a NaN in either operand sets the processor's invalid-operation
-   flag. port_row_code_run checks that flag to decide whether to rerun the block
-   in the loops. Successive pairs cycle through eight registers so checks on
+   flag. port_row_code_run checks that flag to decide whether to use the loops'
+   results. Successive pairs cycle through eight registers so checks on
    different registers can run independently. */
 static void port_rc_look(struct port_row_writer *c)
 {
@@ -627,7 +627,7 @@ static void port_rc_look(struct port_row_writer *c)
 	static unsigned char const results[] = { 0, 3, 4, 9, 10, 11, 12, PORT_OUTPUT_BACK_COLOR, PORT_OUTPUT_BACK_SPECULAR,
 		PORT_OUTPUT_FOG, PORT_OUTPUT_POINT_SIZE };
 	enum { RESULTS = sizeof(results) / sizeof(results[0]), WHOLE = RESULTS - 2 };
-	/* PORT_PROGRAM_PLACE has one result, the position (results[0]). PORT_PROGRAM_REST has all the others. */
+	/* PORT_PROGRAM_PLACE checks only the position. PORT_PROGRAM_REST checks the other written results. */
 	int const first = port_row_shape.part == PORT_PROGRAM_REST ? 1 : 0;
 	int const end = port_row_shape.part == PORT_PROGRAM_PLACE ? 1 : RESULTS;
 	int k, i, n = 0;

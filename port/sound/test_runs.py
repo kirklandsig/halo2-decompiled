@@ -14,7 +14,7 @@ STEREO_FRAME_BYTES = 4  # two 16-bit samples
 # A write that reaches LONGEST_WRITE_EVER_US could mean the mixer waits for a stalled host (test_queue.py).
 LONGEST_WRITE_US = 20000
 LONGEST_WRITE_EVER_US = 500000
-# The host keeps OUTPUT_RESERVE_US of sound ready to play. A busy machine can delay a thread
+# The host targets OUTPUT_RESERVE_US of sound in reserve. A busy machine can delay a thread
 # long enough to exhaust that reserve. Allow dry spells shorter than LONGEST_HOLD_UP_US
 # if their total for the run is also below HOLD_UPS_TOTAL_US.
 OUTPUT_RESERVE_US = 100000
@@ -75,6 +75,8 @@ class OutputRun:
 
     def numbers(self):
         """The numbers of the numbered frames"""
+        if len(self.data) % STEREO_FRAME_BYTES:
+            raise ValueError(f"incomplete numbered stereo frame ({len(self.data)} bytes)")
         samples = array.array("h", self.data)
         return [left + (right << 15) for left, right in zip(samples[0::2], samples[1::2])]
 
@@ -113,7 +115,7 @@ class OutputRun:
         return any(not self.no_frame_was_lost(line, kind) for line in self.stderr)
 
     def said(self):
-        """The lines it said, but for a busy machine's underruns that lost no frame"""
+        """The stderr lines except underrun reports with no frames dropped"""
         return [line for line in self.stderr if not self.no_frame_was_lost(line)]
 
     def write_problems(self, a_thousand=False):
@@ -236,8 +238,10 @@ class Checks:
     def take(self, later, held_up):
         """Merge the results of LATER after the PC delays programs for HELD_UP seconds.
         Keep earlier passes and replace failures that pass in LATER. Add checks that only LATER reaches.
-        If nothing fails in LATER, also clear earlier failures that have no matching check in LATER.
+        If LATER ran checks and all passed, also clear earlier failures that have no matching check in LATER.
         This includes an exception that ends the earlier run but does not recur."""
+        if later.not_run or not later.results:
+            return
         for key, (line, good) in list(self.results.items()):
             if good:
                 continue

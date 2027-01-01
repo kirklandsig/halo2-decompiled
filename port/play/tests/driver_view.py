@@ -10,7 +10,7 @@ from tests.common import AHEAD, ORIGIN, Skip, a_driver, check, facing, fighter, 
 
 @check
 def view_faces_the_way():
-    """From goal 46 onward, turn toward the walking direction before moving if the view is far enough off.
+    """By default, from goal 46 on, turn toward the walking direction before moving if the view is far enough off.
     Allow three pushes, or six with close=True to align within 5 degrees before a jump."""
     d, sent, _ = fighter([])
     assert not d.face((-5.0, 0.0), ORIGIN, AHEAD, 100) and not sent
@@ -31,8 +31,8 @@ def view_faces_the_way():
 
 @check
 def view_on_the_floor():
-    """At rest, look down once and level the view before walking. A hit delays looking down for 300 ticks.
-    Before goal 46, look down while walking if enemies are more than about 12 units away. Look up when
+    """At rest, look down once and level the view before walking. Wait over 300 ticks after a hit.
+    By default, before goal 46, look down while walking if enemies are more than about 12 units away. Look up when
     one comes within 9. Wait more than 100 ticks before looking down again. Pause the walk while the view turns."""
     d, sent, log = fighter([])
     d.rest(facing(0, 0), 1000)
@@ -117,7 +117,7 @@ def stale_view_samples():
 
 @check
 def slow_view_is_told():
-    """Log the slow view's direction and read the thread times. After 20 seconds, log how long the threads
+    """Read the thread times and log the slow view's direction. After 20 seconds, log how long the threads
     ran and waited, then turn the view away."""
     d, sent, logs = a_driver()
     d.pid = os.getpid()
@@ -133,7 +133,7 @@ def slow_view_is_told():
 
 @check
 def slow_view_is_turned_away():
-    """Once in 30 seconds; not in a game at its usual pace, nor for the ticks lost by a set back."""
+    """At most once in 30 seconds; not in a game at its usual pace, nor for the ticks lost by a set back."""
     d, sent, _ = a_driver()
     assert not any(d.pace(100.0 + k, 5000 + 10 * k) for k in range(40)) and not sent
     turned = [d.pace(140.0 + k, 5400 + k) for k in range(50)]

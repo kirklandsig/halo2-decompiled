@@ -85,7 +85,8 @@ def hs_expression(node_at, evaluator, index, depth, budget, most_arguments=None)
     depth counts the remaining levels of calls. All calls share the remaining node count in budget[0].
     most_arguments limits each call separately. None uses HS_TREE_ARGUMENTS.
     A call's value identifies its name node. The next node after the name is the first argument.
-    A limit or an unreadable expression produces ('...',). An unreadable name gives no arguments.
+    An unreadable expression or exhausted node budget gives ('...',). Depth and argument limits put
+    ('...',) in the argument list. An unreadable name gives no arguments.
     An unreadable next link or a repeated argument index ends the argument list."""
     if most_arguments is None:
         most_arguments = HS_TREE_ARGUMENTS
@@ -232,7 +233,7 @@ def read_script_bodies(read_mem, addrs, wanted, cache=None):
         return nraw[i * HS_NODE_SIZE:(i + 1) * HS_NODE_SIZE] if index != -1 and \
             (i + 1) * HS_NODE_SIZE <= len(nraw) else None
 
-    # A whole body can call the same function many times. Cache its address only for this reading.
+    # A body can call the same function many times. Look it up once per parse. Cached bodies keep the address.
     evaluators = {}
 
     def evaluator(index):
@@ -343,7 +344,7 @@ def script_bodies(args):
     texts = getattr(args, "script_body", None)
     if not texts:
         return None
-    # check_samples has already rejected invalid indexes.
+    # check_samples validates indexes up to the first "all".
     return ScriptBodies(script_body_list(texts)[0])
 
 

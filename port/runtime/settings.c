@@ -10,7 +10,8 @@
    HALO2_PORT_SETTINGS_FILE, so that a program started by this one reads the
    same file.
 
-   Each line sets NAME = value for a name under GROUP in settings_table.h.
+   Each assignment sets NAME = value for a name under GROUP in
+   settings_table.h or for HALO2_PORT_DRIVE_ with any letter A to Z.
    - Ignore surrounding spaces and tabs and one pair of matching quotes
      around the value. Keep quotes inside the value.
    - A leading # marks a comment. A # inside a value is part of it.
@@ -42,8 +43,8 @@
    A value that matches a whole alternative at its first occurrence in the
    table's list is shown as written.
 
-   Once the game has its folders to itself, port_settings_start creates
-   a file of commented defaults if the file is missing, empty or all zeros.
+   At game start or from the Windows settings window, port_settings_start
+   creates commented defaults if the file is missing, empty or all zeros.
    The last mark in the file identifies the list of setting names. Only
    when that list changes does the game append missing settings. It leaves
    existing lines alone and never appends to an unmarked file.
@@ -56,8 +57,8 @@
      settings_values.h        whether a value is one the table allows, and the
                               words that tell a player what it allows
      settings_path_posix.h,
-     windows/settings_path.h  how each system turns a relative or ~ path into
-                              a whole one
+     windows/settings_path.h  relative paths on each system and home
+                              expansion on POSIX
      settings_written.h       the file the game makes, and what it adds to it */
 
 #ifdef _WIN32
@@ -202,8 +203,8 @@ static int port_names_have(const char *list, const char *name)
 	return 0;
 }
 
-/* Mark HALO2_PORT_FILE_FIRST after printing the errors. If the program
-   restarts to reserve its memory (memory.c), it skips the same errors. */
+/* Mark HALO2_PORT_FILE_FIRST after printing the errors. With this mark
+   a restart skips all file complaints and the warning about a second file. */
 #define PORT_SAID "said"
 
 void port_settings_say(void)
@@ -235,7 +236,6 @@ void port_settings_say(void)
 		free(names.data);
 	}
 	port_complaint_count = 0;
-	/* HALO2_PORT_DATA_CHECK=settings asks for the settings too */
 	const char *check = port_setting("HALO2_PORT_DATA_CHECK");
 	if (check && strcmp(check, "settings") == 0)
 		port_settings_tell();
@@ -300,7 +300,8 @@ static const char *port_value_shown(const struct port_setting_row *row, const ch
 
 int port_setting_shown(const char *name, const char *value)
 {
-	/* a name that the table lacks: a test's own setting, or one with a slip in it, whose value may be any text */
+	/* Allow plain words for unlisted HALO2_PORT_TEST_ names.
+	   Treat other unlisted values as free text. */
 	static const struct port_setting_row test = {PORT_ROW_SETTING, NULL, "", ""}, unknown = {PORT_ROW_SETTING, NULL, "*", ""};
 	int in_file;
 	static const char test_prefix[] = "HALO2_PORT_TEST_";

@@ -73,8 +73,8 @@ static struct surface
 static struct port_window_device *direct_job;
 
 /* Report a borrowed device's failure to the renderer so it can send
-   pixels instead. An upload failure stops the game unless rotation or
-   detachment invalidated the surface, or the device was lost. */
+   pixels instead. For uploads, ask the game to stop unless the device
+   or surface was lost or the swapchain is out of date. */
 static int log_failed_call(const char *call, VkResult code)
 {
 	if (direct_job)
@@ -323,10 +323,9 @@ static int queue_supported(const struct port_window_device *job)
 
 /* Give the window to the renderer's device or to one of our own. Android
    allows a window only one surface at a time (vkCreateAndroidSurfaceKHR),
-   so the caller has closed the last one. After PORT_WINDOW_ABANDON the hung
-   driver still holds it: this fails until Android hands over a new window,
-   and the game ends with that error. The surface can refuse the renderer's
-   queue or formats, which only shows here. */
+   so the caller normally closes the last one first. After PORT_WINDOW_ABANDON
+   the hung driver can still hold it. Report creation errors through
+   log_failed_call. Check the queue and formats for this surface. */
 static int attach(ANativeWindow *window, const struct port_window_device *job)
 {
 	if (!job && !open_instance())
@@ -341,7 +340,7 @@ static int attach(ANativeWindow *window, const struct port_window_device *job)
 	view.surface = surface;
 	if (!(job ? queue_supported(job) : device_for_window()) || !open_swapchain(window) || !open_frames())
 		return 0;
-	/* Menus can present on every refresh, and Android chooses the display rate. */
+	/* Suggest 60 Hz. Android chooses the display rate. */
 	ANativeWindow_setFrameRate(window, 60.0f, ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_DEFAULT);
 	return 1;
 }
@@ -597,8 +596,8 @@ static int prepare_upload(struct frame_slot *slot, const struct port_frame *fram
 }
 
 /* Show one frame. Return PRESENTED if the queue accepts it, SKIPPED if
-   no window image is ready in time, or DRIVER_LATE if the driver still
-   holds an earlier frame after the wait. Return 0 to discard the surface. */
+   a replacement interrupts the frame or no image is ready in time, and
+   DRIVER_LATE for a hang or fence timeout. Return 0 to discard the surface. */
 static int present(ANativeWindow *window, const struct port_frame *frame, struct port_window_device *job)
 {
 	if (!view.chain || view.failed || view.borrowed != (job ? job->lock : NULL))
@@ -678,8 +677,8 @@ static int present(ANativeWindow *window, const struct port_frame *frame, struct
 	VkPresentInfoKHR show = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
 		.waitSemaphoreCount = 1, .pWaitSemaphores = &view.ready[index],
 		.swapchainCount = 1, .pSwapchains = &view.chain, .pImageIndices = &index};
-	/* A sideways phone can report suboptimal on every frame. The app
-	   reattaches the window when the size changes. */
+	/* A sideways phone can report suboptimal on every frame. A size
+	   change queues a new attachment if the app has requested a run. */
 	start = port_monotonic_ns();
 	VkResult shown = vkQueuePresentKHR(view.queue, &show);
 	elapsed(&present_ns, start);
@@ -708,8 +707,9 @@ int port_surface_present(ANativeWindow *window, const struct port_frame *frame)
 	direct_job = job;
 	int result = present(window, frame, job);
 	direct_job = NULL;
-	/* The renderer submits skipped work without an upload, retries a failed
-	   direct picture by upload and counts only pictures the window accepts. */
+	/* The renderer submits skipped work without an upload and counts only
+	   pictures the window accepts. It retries a failed direct picture by
+	   upload if Vulkan is still on. */
 	if (job && result < 0)
 		job->skipped = 1;
 	if (!result)

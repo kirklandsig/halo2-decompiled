@@ -19,8 +19,8 @@ struct completions {
     bool refill_ok;
 };
 
-/* The game's function for a packet that is over. At the second packet's end it
-   hands on another. */
+/* Stand-in for the game's completion function. When packet 2 succeeds
+   it hands on another. */
 static void WINAPI complete(void *context, void *token, DWORD result)
 {
     completions *log = (completions *)context;
@@ -197,9 +197,9 @@ static void change_pitch(LPDIRECTSOUNDSTREAM s)
     CHECK(stream.Discontinuity, stream_status(s) == DSSTREAMSTATUS_READY);
 }
 
-/* Set each of the voice's settings and read it back. The stream keeps a copy
-   of the list of bins, so a later change to PAIRS does not reach it. A new
-   level goes to every pair with its bin, here both pairs of bin 11. */
+/* Check bins, volume, headroom, filter and oscillators. The stream keeps a
+   copy of the list of bins, so a later change to PAIRS does not reach it. A
+   new level goes to every pair with its bin, here both pairs of bin 11. */
 static void set_voice(LPDIRECTSOUNDSTREAM s)
 {
     DSMIXBINVOLUMEPAIR pairs[] = {{11, 0}, {4, -600}, {11, -3}};

@@ -5,8 +5,9 @@ KEYS lists every key by subject, the parts of the driver that write it and what 
 tests/driver_state.py compares the list with the code.
 
 A tick is one of the game's, a second one of the run's, and a key that ends in _at holds the tick at which the thing was
-last done, unless the list says otherwise. A place is (x, y, z) in the world. From the fourth level on, only
-level_changes.KEPT stays as a new level begins. The third level clears selected keys instead.
+last done, unless the list says otherwise. A place is (x, y, z) in the world. From the fourth level on,
+a new level keeps level_changes.KEPT. LaterPlay.later_begin can also reuse a planner for the same volume count.
+The third level clears selected keys instead.
 A set back clears set_backs.LATER_MARKS, and Walk.reset_walk walk.WALK_STATE and WALK_MORE.
 
 The rules of port/winplay add keys of their own (winplay/driver_rules/__init__.py)."""
@@ -129,7 +130,7 @@ KEYS = {
     "fires_on": ("weapons", "the samples in a row in which rounds went with the trigger up"),
     "swapped": ("shooting, weapons", "the tick the weapon was last changed"),
     "loads_at": ("weapons", "the tick the weapon in hand was last loaded in a lull"),
-    "fresh": ("weapons", "the last weapon picked up, treated as loaded while held until its rounds can be read or "
+    "fresh": ("weapons", "the last weapon picked up, treated as loaded while held until its round count is positive or "
               "ten full bursts do no damage"),
     "fresh_bursts": ("fight, shooting, weapons", "full bursts since pickup or the last damage to a target"),
     "take": ("weapons", "{t0, place, walks, tries, held, ...}: the trip to a weapon that is on"),
@@ -169,7 +170,7 @@ KEYS = {
     "known_again": ("walk", "{goal: number of times the unit resumed the route at a later waypoint}"),
     "rejoins": ("walk", "{goal: how often another line, or an earlier place, was taken}"),
     "rejoin_bad": ("walk", "the waypoints penalized when the walk tries to rejoin, even if the attempt fails"),
-    "detours": ("walk", "the side steps round a block at this place"),
+    "detours": ("walk", "detour attempts counted along the route, including attempts without a step"),
     "aims": ("walk", "the short pushes at a jump's run-up"),
     "ups": ("walk", "the jumps up to a landing that fell short"),
     "foot": ("walk", "how often it was begun again from beside a stair"),

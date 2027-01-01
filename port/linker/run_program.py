@@ -46,7 +46,7 @@ def run_environment(args, root, script=None, picture=None):
 
 
 def trace_file(link):
-    """--trace-files: where strace writes, or None. Remove the old trace first."""
+    """Return the trace path after removing any old trace, or None if tracing is off or strace is missing."""
     if not link.args.trace_files:
         return None
     if not find_tool("strace"):
@@ -78,7 +78,7 @@ def sampler_of(link, sources, picture):
 
 def run_program(link):
     """Run the Linux program or follow an early start, then write run.log and run.txt.
-    Ctrl+C during the run stops it. An interrupt as the program exits gets a separate note in the report.
+    Ctrl+C during the run stops it. If the program exits on its own, a late interrupt gets a separate note.
     An interrupt while writing the report still makes link.py exit with INTERRUPT_STATUS."""
     args, early = link.args, link.early
     if args.run is None or not link.program_file.exists():
@@ -122,8 +122,9 @@ def run_program(link):
         report.row("stack limit", "%d KB" % args.stack_limit, "the run's soft stack limit (--stack-limit): the main thread's "
                    "stack, and the C library's threads started without a size of their own")
         report.notes.append("the run's stack limit %d KB (--stack-limit)" % args.stack_limit)
-    if "interrupted" in run.ended:
-        link.interrupted.append("the run (%s)" % report.stopped_by)
+    if "interrupted" in run.ended or run.ended.get("again"):
+        link.interrupted.append("the run (%s)" % (
+            report.stopped_by if "interrupted" in run.ended else "Ctrl+C after the time limit"))
 
     log_note = report.write_log()
     report.name_addresses(sources)
@@ -135,7 +136,7 @@ def run_program(link):
     report.say_samples()
     report.say_picture(picture)
     report.say_drives(picture)
-    if late and "interrupted" not in run.ended:
+    if late and not link.interrupted:
         came = max(0.0, late[0] - run.began)
         words = "Ctrl+C came %.1f s after the run's start, as the run ended: the report is of the run's own end, and link.py " \
             "exits with %d" % (came, INTERRUPT_STATUS)

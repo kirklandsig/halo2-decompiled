@@ -362,7 +362,8 @@ where one is on, type one of these in a terminal:
 FILMS = {True: """\
 The films play with the decoder beside the game: the two files whose names begin
 with av. film-decoder.txt says what they are made from.""", False: """\
-This folder has no decoder for the game's films, so the game passes them over."""}
+This folder has no film decoder. The game skips the films unless it finds a
+decoder in the Windows system folder."""}
 
 
 def page(words, source, demo):

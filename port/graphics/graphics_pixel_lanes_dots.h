@@ -7,8 +7,8 @@
    texel. The others take dot products with it: mode 17 saves one without
    reading a texture, mode 9 uses two as texture coordinates, and modes 11
    and 12 read a cube map along the normal or the reflected eye vector.
-   graphics_lod.h computes how fast these coordinates change across each
-   pixel.
+   For the dot products, graphics_lod.h computes how fast the lookup
+   coordinates change. Mode 6 uses the level from before the move.
 
    Vector and scalar arithmetic can preserve different bits of a NaN.
    Those bits do not affect the level-of-detail comparisons. A lane with

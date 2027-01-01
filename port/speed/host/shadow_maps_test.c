@@ -40,13 +40,13 @@
 
 #define TEST_MAP 65536u
 #define TEST_ROOM (3u * TEST_MAP)    /* a draw's three maps */
-#define TEST_WAITING 16              /* the draws between two waits */
+#define TEST_WAITING 16              /* maximum draws per batch */
 #define TEST_MEMORY (TEST_WAITING * TEST_ROOM)
 #include "test_video_memory.h"
 
 #define TEST_WIDTH 96
 #define TEST_HEIGHT 64
-#define TEST_NEAR 0.004   /* of a texel: as near an edge as the pixel stage's single precision can stand from the double here */
+#define TEST_NEAR 0.004   /* edge tolerance in texels for point sampling */
 
 struct test_draw
 {
@@ -161,8 +161,7 @@ static void test_random_map(struct test_map *map, int beside)
 		test_next(2) ? test_next(256) * 0x010101u | test_next(256) << 24 : test_word();
 	for (k = 0; k < TEST_MAP; k += 4)
 	{
-		/* sixteen depths, so whole areas are nearer or farther; the
-		   byte below, the stencil's, says nothing */
+		/* one of sixteen depths per texel, with a random stencil byte */
 		DWORD word = ((test_next(16) * 0x100000u + 0x80000u) << 8) | test_next(256);
 		memcpy(map->memory + k, &word, 4);
 	}
@@ -247,8 +246,8 @@ static size_t test_own_depth(struct port_pixel_state *pixel, struct test_map con
 	return (size_t)map->pitch * map->high;
 }
 
-/* What a wild draw does out of the ordinary, one of eight at random. Every
-   other draw is TEST_ORDINARY. The two TEST_OWN_DEPTH values do the same: they
+/* What a wild draw does out of the ordinary, one of eight at random. All
+   others use TEST_ORDINARY. The two TEST_OWN_DEPTH values do the same: they
    use the first map as the draw's own depth buffer if it is stored in rows. */
 enum test_map_case
 {

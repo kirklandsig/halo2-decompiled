@@ -23,7 +23,7 @@ static int port_test_consume_stack(int n)
 
 /* Say that the thread runs, then use up its stack. The half second in between gives
    link.py time to read the thread counters before the fault ends the program.
-   It reads them every 0.1 seconds (port/linker/progress.py). */
+   It waits 0.1 seconds between polls (port/linker/progress.py). */
 static void *port_test_overflow_thread(void *ready)
 {
 	write(2, ready, strlen(ready));

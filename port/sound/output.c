@@ -2,7 +2,7 @@
    Start at sound_output_open. It selects a wave file, a system output or
    silence from the settings. For a system output, open_host runs open_wanted
    on the queue's thread (host_output.c). That thread asks about the speakers
-   and opens the output so neither call can hold up the game for long. */
+   when needed and tries to open the output while the game waits briefly. */
 #define _POSIX_C_SOURCE 200809L
 #include "host_output.h"
 #include "wave_file.h"
@@ -71,7 +71,7 @@ struct output_entry {
     const struct sound_host *host;
     int (*open)(void);
     unsigned (*speakers)(void);     /* NULL: the system cannot be asked */
-    const char *unavailable;        /* said when it was asked for by name and its library cannot be used */
+    const char *unavailable;        /* said when no queue starts for a named output */
 };
 #if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
 #define OUTPUT_NAMES "auto or aaudio"
@@ -175,14 +175,14 @@ static int open_any(void)
     return 0;
 }
 
-/* What open_wanted leaves for open_host: the last output tried, which is the
-   one that opened or waits, if any does, and the queue to it. */
+/* What open_wanted leaves for open_host. TRIED names the output that opened,
+   the first that can retry, or the last one tried. OPENED is its queue, if any. */
 static const struct output_entry *tried;
 static const struct sound_sink *opened;
 
 /* Opens the output WANTED, or for "auto" the first of the table that opens,
    on the queue's thread.
-   - With automatic speaker detection, ask each output before opening it.
+   - With automatic speaker detection, ask each output that supports it.
      Use six channels if it reports six speakers and two otherwise.
      When auto has several outputs to try, ask even with a fixed channel
      count so a server that fails to answer can be skipped.

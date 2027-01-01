@@ -33,8 +33,8 @@ public class MotionEvent {
         return event;
     }
 
-    // An action of one finger. The places are those of all fingers on the screen, x and y by turns. The fingers count
-    // from 0 in that order, and the argument finger is the number of the one that acts.
+    // A touch event. The places are those of all fingers on the screen, x and y by turns. The fingers count
+    // from 0 in that order, and finger gives the action index for a press or release.
     public static MotionEvent touch(int action, int finger, float... places) {
         MotionEvent event = new MotionEvent(-1);
         event.action = action;

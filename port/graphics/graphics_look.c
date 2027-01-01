@@ -1,10 +1,10 @@
-/* After a key press, log the draws and triangles covering one frame's
+/* After a key press, log up to LOOK_DRAWS hits for one frame's
    center pixel to stderr. port_look_draw checks the clipped triangles
    before either rasterizer tests depth, alpha or stencil. port_look_present
    prints the report and arms the next capture.
 
    Save offscreen draws until we know which texels a screen draw reads.
-   Follow those reads one level without reading back the picture. */
+   Follow flat and bump reads one level without reading back the picture. */
 
 #include "graphics_look.h"
 #include "graphics_frames.h"
@@ -200,7 +200,6 @@ static void remember(struct look_draw const *draw, struct port_triangle const *t
 	frame.last[i] = (struct look_hit){*draw, *triangle, x, y, reader, stage};
 }
 
-/* Bytes for one saved draw, including all its triangles. */
 static size_t target_bytes(unsigned count)
 {
 	return sizeof(struct look_target_draw) + count * sizeof(struct port_triangle);
@@ -217,8 +216,8 @@ static void forget_first(void)
 }
 
 /* Save an offscreen draw until present. Discard the oldest draws first
-   to stay within LOOK_BYTES. Number each target by its first saved draw
-   in this frame. */
+   to stay within LOOK_BYTES. Reuse the target number while any matching
+   draw remains saved. Otherwise use this draw's number. */
 static void save_target(struct port_target const *target, struct port_triangle_list const *list,
 	DWORD const rectangle[4], DWORD mask, struct port_pixel_state const *p)
 {
@@ -281,8 +280,8 @@ static void check_writer(struct look_target_draw *d, unsigned x, unsigned y, uns
 }
 
 /* Match this mip level to saved targets and record the target number on
-   the reader's stage. Check every texel with nonzero weight, even across
-   a wrap or triangle edge. Report each covering draw once. */
+   the reader's stage. Check texels with nonzero weight, even across a wrap
+   or triangle edge, until the first hit for each saved draw. */
 static void follow_level(struct look_draw *reader, unsigned stage, struct port_sampler const *s,
 	unsigned level, int linear_filter, float u, float v)
 {
@@ -341,7 +340,8 @@ static void follow_samples(struct look_draw *reader, struct port_pixel_state con
 /* Find earlier draws covering the texels that flat and bump stages read
    at the screen center. For perspective, weight each corner by 1/w.
    Divide by q when nonzero. Sample water's ripple offsets with the usual
-   filter and private counters. Target pixels need no readback. */
+   filter and private counters. An active ripple stage needs coordinates
+   and readable pairs. Target pixels need no readback. */
 static void follow_reads(struct look_draw *reader, struct port_triangle const *t, float share[3],
 	struct port_pixel_state const *pixel)
 {
@@ -427,7 +427,7 @@ void port_look_draw(struct port_target const *target, struct port_triangle_list 
 	y = frame.height / 2;
 	if (!inside(rectangle, x, y))
 		return;
-	/* Keep the last triangle, but follow reads from every layer in this draw. */
+	/* Keep the last hit. Trace all hits with a program and saved draws. */
 	for (i = list->count; i; i--)
 	{
 		triangle_at(&triangle, list, i - 1);

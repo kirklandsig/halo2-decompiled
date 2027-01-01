@@ -35,7 +35,7 @@
 #define PORT_GAME_WIDGET_MOVES 0x42
 #define PORT_GAME_WIDGET_MOVING 3 /* mask of both bits in PORT_GAME_WIDGET_MOVES */
 #define PORT_GAME_SCREEN_ID 0x70
-/* Values of the type field at PORT_GAME_WIDGET_TYPE for the widgets the focus moves between. */
+/* Values at PORT_GAME_WIDGET_TYPE that the script looks for to find the focused row. */
 #define PORT_GAME_TYPE_ITEM 2
 #define PORT_GAME_TYPE_BUTTON 3
 

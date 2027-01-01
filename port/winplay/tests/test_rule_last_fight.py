@@ -11,7 +11,7 @@ from winplay.tests.arms_worlds import Actor
 from winplay.tests.support import check
 
 FIGHT_SAMPLE_TICKS = 12
-PURSUIT_PER_TICK = 0.05        # distance the opponent covers in one tick
+PURSUIT_PER_TICK = 0.05        # maximum distance the opponent covers in one tick
 PUSH_STOP_DISTANCE = 0.05     # a push brings the unit no nearer to its target than this
 LATER_GO_TICKS = 4            # the ticks of one step along a planned way
 
@@ -139,8 +139,8 @@ def globals_of(window=0, enough=0, over=0):
 
 @check
 def driven_last_fight():
-    """On the round floor the unit keeps on the outer ring and away from an opponent that runs after it, and fires only in the
-    window the scripts count down, not at arm's length."""
+    """On the round floor the unit keeps on the outer ring and regains its lead between firing windows.
+    It fires only in an open window, out of arm's reach. The test holds the window counter at 40 in each interval."""
     d, foe = unit_at((-19.5, 196.5, 21.0)), [-25.5, 197.0, 21.0]
     near, out, fired, should = [], [], [], []
     first_open, first_close = 1500, 1560
@@ -204,7 +204,7 @@ def ring_way_round():
 @check
 def ring_shots():
     """Check which shots reach the opponent through the openings and which hit a wall, pillar or block.
-    Among openings far enough from the opponent, prefer a clear shot in range, then the shortest walk."""
+    Among openings far enough from the opponent, prefer a clear shot in range, then the closest as seen from above."""
     ring, gate, shut = last_fight.ring_place, last_fight.ring_place(31.0), last_fight.ring_place(0.0)
     for start, to, reaches in ((gate, (-25.5, 199.5, 21.0), True), (shut, (-24.0, 198.0, 21.0), False), (ring(50.0), gate, False),
                                (ring(60.0), ring(80.0), True)):
@@ -224,8 +224,8 @@ def walker(at):
 
 # The checkpoint's ledge at the door's goal
 LEDGE = -7.0, 196.0, 22.7
-# At the opening the unit waits up to STILL ticks for a distant opponent to move.
-# Check the first sighting, one tick before the wait ends and one tick after it ends.
+# At the opening the unit waits through STILL ticks for a distant opponent to move.
+# Check the first sighting and one tick to either side of STILL.
 SEEN = 5400
 STILL_WAITS, WAITED = SEEN + last_fight.STILL - 1, SEEN + last_fight.STILL + 1
 
@@ -250,9 +250,9 @@ def last_fight_wait_and_search():
 
 @check
 def last_fight_stop_reasons():
-    """What the unit says as it leaves the fight. While the window is closed: that nothing hurts the opponent, however near
-    that one is. While it is open: that the opponent is too near, if it is within reach or if none is read. On the ledge:
-    that it is no place for a fight."""
+    """What the unit says as it leaves the fight. On the floor with the window closed and the opponent in the readings,
+    nothing hurts the opponent. With the window open, the opponent is too near if within reach or absent from the
+    readings. On the ledge there is no place for a fight."""
     d, _ = walker(0.0)
     pos, ahead, reasons = tuple(d.at), (0.0, 1.0), []
     d.fight_end = lambda tick, why: reasons.append(why)

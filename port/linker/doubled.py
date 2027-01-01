@@ -115,7 +115,7 @@ def write_doubled(path, rows, known, dem, file_of, image_sizes, sizes, windows):
 
 
 def write_missing(path, programs, dem, file_of):
-    """missing.tsv: every function and variable a program lacks. programs: [(which one, [whole.Lack])]."""
+    """Write missing.tsv from the supplied (program, list of whole.Lack records) pairs."""
     with open(path, "w") as f:
         f.write("program\tname\tmangled\tthe program comes to it\tasked for by\tthrough (the nearest first)\taccepted\t"
                 "why (port/link/missing_known.tsv)\n")
@@ -139,7 +139,7 @@ def find_unfilled(link):
     """Find weak placeholders in port C files that may still be in use.
     For each unqualified identifier, compare the placeholder's mangled name with that of the last
     strong game definition found. Report a difference even if an earlier definition matches.
-    If both definitions survive the link, the port still uses its placeholder.
+    The symbol tables alone do not show whether the program uses the placeholder.
     Return (port symbol, game symbol, port source file) tuples."""
     def plain_definitions(obj, kinds):
         """Yield each unqualified identifier and its Microsoft symbol for the requested definition kinds."""
@@ -270,7 +270,7 @@ def find_lacking(link):
 
 
 def list_doubled_and_missing(link):
-    """doubled.tsv and missing.tsv, for the Linux program and the Windows ones, and the summary's lines on both."""
+    """Write missing.tsv and summary lines for both systems. Keep doubled.tsv only for current or gone pairs."""
     unfilled = find_unfilled(link) if link.microsoft else []
     say_unfilled(link, unfilled)
     known = set(link.doubled_known) if link.must_be_whole else set()

@@ -1,7 +1,7 @@
 /* port/graphics/graphics_passed.c: the device's report of requests from
    the game that the drawing code ignores or handles with a fallback.
    HALO2_PORT_PASSED_OVER selects standard error (`1`) or a file by name.
-   Unset, empty or `0` turns the report off.
+   Unset, empty, `0` or a name of 1024 bytes or more turns the report off.
 
    graphics_state.c stores the game's settings. Start at port_passed_set
    to see how a setting changes the counts. It calls port_passed_kind
@@ -24,9 +24,9 @@
    pixel stage accepts that mode on that stage.
 
    A draw that reads a state the game has not set yet is counted apart. The
-   tables start at 0 (but for the color channels, all written, and a line's
-   width of one pixel), and the
-   console's device starts with values of its own; whether 0 is the same there
+   tables start at 0 except for a line's width of one pixel. Device
+   creation enables all color channels if the mask is zero. The console's
+   device starts with values of its own. Whether 0 is the same there
    is for the reader of the list to say, state by state.
 
    The report groups clears by the low byte of their flags and counts
@@ -78,10 +78,10 @@ enum
 	HOW_FILTER,      /* read: point (1), linear (2), anisotropic (3) */
 	HOW_MIP,         /* read: none, point, linear */
 	HOW_KILL,        /* 0 disables the test. 4 discards pixels whose filtered alpha rounds to byte 0. */
-	HOW_PROGRAM,     /* a word of the pixel program set as a state: goes into the program */
+	HOW_PROGRAM,     /* copied into the pixel program or its separate final constants */
 	HOW_FIXED,       /* not read; the rule's value is what the device does anyway */
 	HOW_OWN,         /* not read; a stage's own number is what the device does anyway */
-	HOW_UNUSED       /* not read; no value changes what the device draws, nor what the console does */
+	HOW_UNUSED       /* not read, every value counted as having the same effect */
 };
 
 /* a set's four kinds (the text above) */
@@ -173,19 +173,14 @@ static struct port_passed_rule const port_passed_render_rules[] = {
 	{ D3DRS_CULLMODE, HOW_CULL, 0, "D3DRS_CULLMODE" },
 	{ D3DRS_ZBIAS, HOW_ANY, 0, "D3DRS_ZBIAS" },
 	{ D3DRS_LOGICOP, HOW_FIXED, 0, "D3DRS_LOGICOP" },
-	/* shadow_map_states_begin sets 2 (four samples a pixel) for the pass that
-	   draws a light's depth map and shadow_map_states_end 0 after it. The
-	   state counts for the back buffer only, and the map is the target by
-	   then, so the console draws the map with one sample a texel, as the
-	   device does here */
+	/* shadow_map_states_begin sets 2 (four samples a pixel) only with
+	   g_render_shadow_multisample_enabled, otherwise 0. shadow_map_states_end
+	   sets 0. The port draws one sample a texel. */
 	{ D3DRS_MULTISAMPLEMODE, HOW_FIXED, 0, "D3DRS_MULTISAMPLEMODE" },
 	{ D3DRS_SHADOWFUNC, HOW_COMPARE, 0, "D3DRS_SHADOWFUNC" },
 	{ D3DRS_LINEWIDTH, HOW_ANY, 0, "D3DRS_LINEWIDTH" },
-	/* 0x110, the alpha as a pixel's share of samples: render_state_set_stipple_mode's
-	   third way, which nothing in the game asks for, and one material of
-	   every level (the bits an effect throws off), beside an alpha test
-	   that leaves out what has none. It is for a target of several samples
-	   a pixel, and the game has none: its pixels are drawn whole */
+	/* render_state_set_stipple_mode's third way sets 0x110 for alpha as
+	   a pixel's share of samples. The port draws whole pixels. */
 	{ D3DRS_SAMPLEALPHA, HOW_FIXED, 0, "D3DRS_SAMPLEALPHA" },
 	{ D3DRS_DXT1NOISEENABLE, HOW_FIXED, 0, "D3DRS_DXT1NOISEENABLE" }
 };
@@ -208,6 +203,8 @@ static struct port_passed_rule const port_passed_stage_rules[] = {
 	{ D3DTSS_BUMPENVMAT01, HOW_ANY, 0, "D3DTSS_BUMPENVMAT01" },
 	{ D3DTSS_BUMPENVMAT11, HOW_ANY, 0, "D3DTSS_BUMPENVMAT11" },
 	{ D3DTSS_BUMPENVMAT10, HOW_ANY, 0, "D3DTSS_BUMPENVMAT10" },
+	{ D3DTSS_BUMPENVLSCALE, HOW_FIXED, 0, "D3DTSS_BUMPENVLSCALE" },
+	{ D3DTSS_BUMPENVLOFFSET, HOW_FIXED, 0, "D3DTSS_BUMPENVLOFFSET" },
 	{ D3DTSS_TEXCOORDINDEX, HOW_OWN, 0, "D3DTSS_TEXCOORDINDEX" },
 	{ D3DTSS_BORDERCOLOR, HOW_ANY, 0, "D3DTSS_BORDERCOLOR" },
 	/* the key color matters with a key operation alone, which has its
@@ -222,14 +219,14 @@ struct port_passed_row
 	struct port_passed_rule const *rule;
 	unsigned long sets;                  /* how often it was set */
 	unsigned long sets_by[4];            /* by the set's kind */
-	unsigned long draws;                 /* draws made while it held a value of the last two kinds */
+	unsigned long draws;                 /* applicable draws with a value of the last two kinds */
 	/* the first values met of the last two kinds, the sets of each and
 	   the draws under each */
 	DWORD values[PASSED_VALUES];
 	unsigned long value_sets[PASSED_VALUES], value_draws[PASSED_VALUES];
 	unsigned long more_sets, more_draws; /* past those */
 	unsigned long unset_draws;           /* draws that read it before its first set (the table's 0) */
-	DWORD now;                           /* the value it holds */
+	DWORD now;                           /* last value recorded by port_passed_set, initially 0 */
 	int now_kind;
 };
 
@@ -254,8 +251,8 @@ static struct
 	   A vertex finished after the check can count toward the next draw. */
 	unsigned long draws_fog, draws_fog_unwritten, fog_unwritten_seen;
 	unsigned long clear_flags[256], clears_other_bits;
-	/* draws counted once per stage with a color sign, by the format of the
-	   texture the stage reads (carried out for every one but a depth) */
+	/* once per stage with a color sign, a bound texture and a mode that
+	   reads texels, by the format in the header */
 	unsigned long sign_stages[256];
 	/* draws with a nonzero slope and depth offset enabled on w.
 	   Only the constant offset contributes to the pixel's w. */
@@ -385,9 +382,9 @@ int port_passed_read(void)
 			port_passed.stage[stage][port_passed_stage_rules[i].state].rule = &port_passed_stage_rules[i];
 			port_passed.stage_unset[stage] += (unsigned)port_passed_reads(&port_passed_stage_rules[i]);
 		}
-	/* Two states have a value before the game sets one: the device writes
-	   every color channel (graphics_device.c), and lines are one pixel wide
-	   (graphics_state.c). */
+	/* Count the color mask and line width as set by the device.
+	   Creation fills a zero mask (graphics_device.c). The initial
+	   width is one pixel (graphics_state.c). */
 	port_passed_set_by_device(D3DRS_COLORWRITEENABLE);
 	port_passed_set_by_device(D3DRS_LINEWIDTH);
 	port_passed.ready = 1;
@@ -543,11 +540,10 @@ static int port_passed_stage_reads(unsigned stage, unsigned state, DWORD mode)
 /* the kinds of draw that the list counts by themselves */
 static void port_passed_draw_kinds(void)
 {
-	/* the fog factor is the vertex program's fog output; a program that
-	   writes none leaves it 1, no fog (graphics_program.c), as the public
-	   description of such vertex programs has it. A game that meant fog
-	   there gets none. Count draws that read fog when the number of vertices
-	   without fog output differs from the count at the previous check. */
+	/* A missing vertex fog output leaves the factor at 1. The pixel
+	   program decides how to use it. Count draws that read fog when
+	   the number of vertices without fog output differs from the
+	   count at the previous check. */
 	if (port_graphics.has_pixel_shader_program && D3D__RenderState[D3DRS_FOGENABLE] &&
 		port_pixel_reads_fog(&port_graphics.pixel_shader_program))
 	{

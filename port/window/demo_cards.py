@@ -62,7 +62,7 @@ CARD_ADVICE = {
 
 def card_program():
     """the program that lists the graphics devices (CARD_SOURCES), built
-    when it is not there or older than its sources: (its file, None), or
+    when missing or no newer than its newest source: (its file, None), or
     (None, why)"""
     sources = [ROOT / name for name in CARD_SOURCES]
     if not all(source.is_file() for source in sources):
@@ -178,16 +178,16 @@ def drivers_only_64(folders=None, cache=loader_cache, dirs=LIBRARY_DIRS):
 
 
 def installation_lines(family, version):
-    """Return package instructions with the installed NVIDIA driver number when known."""
+    """Return package instructions with the NVIDIA driver's major version when known."""
     number = (version or "").split(".")[0]
     return [line.replace("-NNN:", "-%s:" % number).replace(" (NNN: the installed driver's number)", "")
             if number.isdigit() else line for line in CARD_ADVICE[family]]
 
 
 def card_advice(cards, only_64, version=None):
-    """what a player is told when no graphics card draws: the host's cards,
-    the drivers it has in their 64-bit form alone, and what to install for
-    each maker's card. version: NVIDIA's installed driver's, when known"""
+    """what a player is told when no graphics card draws. With a known
+    maker, list the recognized cards, the 64-bit-only drivers and what
+    to install. version: NVIDIA's installed driver's, when known"""
     named = [(maker, driver) for maker, driver in cards if maker]
     if not named:
         return ["This host shows no graphics card of a maker whose Vulkan driver the port knows of%s, so there is "

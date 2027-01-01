@@ -33,9 +33,8 @@ MIXER_WITH_CLOCK = 'static const char *tick = "HALO2_PORT_SOUND_TICK_MS";\n'
 
 
 def demo_environment():
-    """what demo.py is started with here: none of the port's settings but a sound output and a script, which it must
-    take out of a silent check, and a made-up 32-bit form of the window library (an ELF header alone), so that the
-    checks read the same on a host without the library"""
+    """what demo.py is started with here: a sound output to switch off, a script to remove and a made-up 32-bit
+    form of the window library (an ELF header alone), so that the checks read the same on a host without the library"""
     env = {name: value for name, value in os.environ.items() if name not in CLEARED and not name.startswith("HALO2_PORT")}
     env.update(HALO2_PORT_SOUND_OUTPUT="pulse", HALO2_PORT_GAMEPAD_SCRIPT="presses.txt", LC_ALL="C")
     made_up_library = OUT / "demo-library" / "made-up-32" / WINDOW_LIBRARY_NAME
@@ -104,8 +103,8 @@ def demo_controls(log, lines):
     checks.append(("PASS" if "  HALO2_PORT_WINDOW_FULLSCREEN=1" not in lines and
                    any("F11, Alt+Enter" in line and "full screen" in line for line in lines) else "FAIL", "demo",
                    "demo.py's controls name the full-screen keys; full screen is not set without --fullscreen"))
-    checks.append(("PASS" if any("Ctrl+C skips both steps" in line for line in lines) else "FAIL", "demo",
-                   "demo.py warns that Ctrl+C skips the campaign save and session exit"))
+    checks.append(("PASS" if any("Ctrl+C also leaves System Link, but skips the save" in line for line in lines) else "FAIL",
+                   "demo", "demo.py warns that Ctrl+C skips the campaign save, and only that"))
     checks.append(("PASS" if "\n".join(demo.FIRST_STEPS + demo.OPENING_SCENE) in "\n".join(lines) else "FAIL", "demo",
                    "demo.py prints the first steps in the game, the way out and how an opening scene is skipped"))
     checks.append(("PASS" if sum(1 for line in lines if line.startswith("  ") and "  " in line.strip()) >=
@@ -146,7 +145,7 @@ def demo_builds(log, dry, dummy, env, p):
                    "demo.py's dry run names the one link command it would start (an hour's run with a driver that "
                    "shows nothing)"))
     # a player's own start has no limit of an hour (a game
-    # would end there, in the middle of play); a dry run opens nothing
+    # would end there, in the middle of play); a dry run starts no game
     played = run(dry, log, env=dict(env, DISPLAY=":port-window-test-no-such-display"))
     command = said_line(played, "  command: ")
     checks.append(("PASS" if played.returncode == 0 and "--run 86400" in command else "FAIL", "demo",
@@ -227,7 +226,7 @@ def demo_options(log, dry, env, lines):
 
 
 def demo_in_tree(log, env, data, lines, fake):
-    """Check that demo.py builds in the tree it lies in: this one, and a made-up one with a copy of it.
+    """Check that demo.py reports the tree it lies in for the build, here and in a copy.
     LINES: what its dry run printed here. Replace the test tree at FAKE and leave it in place for the following checks."""
     if fake.exists():
         shutil.rmtree(fake)
@@ -245,7 +244,7 @@ def demo_in_tree(log, env, data, lines, fake):
 
 def made_up_card(folder, number, kind, maker, driver):
     """a made-up device in a folder of the kernel's list of them: its
-    class, its maker's number, and a link to its kernel driver's folder"""
+    class, its maker's number, and an optional link to its kernel driver's folder"""
     place = folder / ("0000:00:%02x.0" % number)
     place.mkdir(parents=True)
     (place / "class").write_text(kind + "\n")
@@ -357,11 +356,11 @@ def demo_card_choice():
 
 
 def missing_card_refused(log, env, data, base):
-    """Check that a missing card stops the run before it builds anything."""
+    """Check that a missing card stops the run before it builds the game."""
     card = ["--card", "No Such Card"]
     dry = run(dummy_dry_run(data) + card, log, env=env)
     line = said_line(dry, "  what draws the game: ")
-    # If the probe cannot run, demo.py lets the game choose a device. That would start a real build here.
+    # If the probe cannot run, demo.py still passes the card name and would start a real build here.
     if (dry.returncode != 0 or "has the name asked for, No Such Card" not in line or
             not line.endswith("a run stops here, before the build")):
         return False
@@ -456,7 +455,7 @@ def demo_card_drivers(base):
 
 def demo_card_advice():
     """Check which drivers demo.py recommends when a graphics card cannot draw.
-    Also check the advice for a second NVIDIA card that lacks its 32-bit driver."""
+    Also check the advice for a missing 32-bit NVIDIA driver on a PC with Intel and NVIDIA cards."""
     checks = []
     nvidia = demo_cards.card_advice([("NVIDIA", "nvidia"), (None, "vmwgfx")], ["libGLX_nvidia.so.0"], "550.163.01")
     unknown = demo_cards.card_advice([("NVIDIA", "nvidia")], [])
@@ -565,9 +564,8 @@ def demo_level(log, env, data):
 
 def tree_sound():
     """what the tree's own sound says of its queue: the text of its host output, the least and the most
-    milliseconds that takes (none: not found), whether the sound device renders on a clock of its own
-    (port/sound/mixer.c reads its setting), and the most demo.py allows for its own default queue:
-    1000 ms with that clock, 2000 without it"""
+    milliseconds that takes (none: not found), whether port/sound/mixer.c names the clock setting,
+    and the cap used here for demo.py's default queue: 1000 ms with that name, 2000 without it"""
     source = (ROOT / "port" / "sound" / "host_output.c").read_text()
     least = re.search(r"least_queue_ms\s*=\s*(\d+)", source)
     most = re.search(r"most_queue_ms\s*=\s*(\d+)", source)
@@ -736,8 +734,8 @@ def run_sound_check(log, tree, sound, env, *, name="", extra=None):
 
 
 def demo_sound_trees(log, sound, quiet):
-    """the queue with another tree's sound: that one's limits are taken (a queue
-    with a lead takes up to 10000), the default is at most 2000 without the
+    """the queue with another tree's sound: that one's limits are taken (one test
+    output allows up to 10000 ms), the default is at most 2000 without the
     device's clock and at most 1000 with it; a tree whose limits cannot be read
     gives demo.py's own"""
     checks = []
@@ -811,7 +809,7 @@ def check_queue_source():
 
 
 def recognizes_measured_queue():
-    """Return True if demo.py recognizes the whole_game_queue_ms declaration correctly.
+    """Return True if demo.py recognizes the whole_game_queue_ms name correctly.
     With that name present, it returns the value of default_queue_ms or 0 if the
     number is missing. A similar name or a missing source file gives None."""
     whole = OUT / "demo-sound-whole-tree"

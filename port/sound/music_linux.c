@@ -91,6 +91,9 @@ static const char *load_error(int found)
 #else
 static const char *load_error(int found)
 {
+    if (sizeof(void *) == 8)
+        return found ? "the 64-bit libavcodec here cannot play it. Install the full version with WMA v2 support"
+                     : "install your system's 64-bit libavcodec with WMA v2 support";
     return found ? "the 32-bit libavcodec here cannot play it. On Fedora install libavcodec-freeworld.i686 "
                    "from RPM Fusion, elsewhere your system's full libavcodec, the 32-bit one"
                  : "the 32-bit libavcodec is not installed. Install libavcodec60:i386 on Ubuntu 24.04 and Mint 22 "
@@ -100,8 +103,8 @@ static const char *load_error(int found)
 #endif
 #endif
 
-/* Loads the newest supported libavcodec with the required calls and WMA v2 decoder.
-   Some distributions build libavcodec without that decoder, so the search continues after a successful load.
+/* Tries supported libavcodec names newest first by default, requiring all the calls above.
+   Some distributions omit the WMA v2 decoder, so skip any library without it.
    Android uses the app's library. Elsewhere HALO2_PORT_SOUND_MUSIC_LIBRARY selects a single library,
    including the test stand-in. docs/music.md gives the package names. */
 static const char *load(void)
@@ -262,8 +265,9 @@ static int append_frame(struct decoder *d, struct sound_music_pairs *sound)
    without sending a block if frames cannot cross blocks. Otherwise an empty block makes the library give the
    frame it holds. Draining the library would lose that frame: FFmpeg 6.1 then gives
    the fading rest of the one before it. EAGAIN asks for more input.
-   If the decoder fails before giving a frame, whole_block supplies silence
-   for the missing time. Keep frames already received. */
+   A receive error after a frame leaves the block successful. On failure
+   whole_block discards the block's pairs and tries to supply silence.
+   The final call from next_packet keeps any pairs already appended. */
 static int decode(void *made, const uint8_t *bytes, unsigned count, struct sound_music_pairs *sound)
 {
     struct decoder *d = made;

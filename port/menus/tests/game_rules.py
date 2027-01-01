@@ -84,7 +84,7 @@ def the_games_readings_are_where_the_source_keeps_them():
     scales = [float(x) for x in re.findall(r"result \*?= ([\d.]+)f;", shield)]
     assert scales == [SHIELDS[n] for n in range(3)] + [HANDICAPS[n] for n in range(4)], scales
     # Find the fields by reading the code that uses them. Check the weapon list, the two starting
-    # weapons and the postgame report tabs in the order the game displays them.
+    # weapons and the postgame report tabs in the order the game prepares them.
     weapons = read_function_body(text, "\nlong game_engine_find_swappable_weapon(")
     listed = re.search(r"(\w+) \*(\w+) = ", weapons).group(1)
     count, elements = re.search(r"if \(\w+->(\w+) > 0\).*?tag_index == \w+->(\w+)\[i\]", weapons, re.S).groups()
@@ -97,6 +97,7 @@ def the_games_readings_are_where_the_source_keeps_them():
         assert place_read(starting, words, "s_current_game") == VARIANT_AT + FIELDS[setting][1], words
     page = "c_postgame_statistics_screen"
     tabs = re.findall(r"\btab = &(\w+);", read_source("postgame_statistics.cpp"))[:len(PAGES)]
+    assert len(tabs) == len(PAGES) == 6, (tabs, PAGES)
     records = {"game_engine_shared_rules": [
         ("offsetof(s_current_game, game_mode)", STATE_AT), ("offsetof(s_current_game, simulation_mode)", MODE_AT),
         ("offsetof(s_current_game, difficulty)", DIFFICULTY), ("offsetof(s_current_game, map_path)", MAP_NAME),
@@ -209,8 +210,8 @@ def judge_setup(engine, variant, change=None, teams=None, waits=False, **setting
 
 @check
 def a_running_game_shows_what_its_variant_sets():
-    """Check that {game holds NAME} accepts a simulated game that follows its variant.
-    When one player or round setting differs, the runner must report only that setting."""
+    """Check the level rules used by {game holds NAME} on a simulated game.
+    When one player or round rule fails, the runner must report only that rule."""
     wrong = judge_setup(SLAYER, {})
     assert wrong == [], wrong
     assert judge_setup(SLAYER, {}, shields=(1.0, 1.0)) == ["shields"]
@@ -249,7 +250,7 @@ def the_things_of_a_type_are_those_its_variant_sets():
     assert judge_setup(JUGGERNAUT, juggernaut_settings, dead_juggernaut, waits=True) == ["juggernaut"]
     assert judge_setup(JUGGERNAUT, juggernaut_settings, choose_juggernaut, shields=(3.0, 0.5)) == []
     assert judge_setup(JUGGERNAUT, juggernaut_settings, choose_juggernaut, waits=True) == ["shields"]
-    # The runner waits for both shields and camouflage to build up.
+    # The runner waits for shields and camouflage to build up when the variant grants them.
     hides = juggernaut_settings | {JUGGERNAUT_HIDES: 1}
     wrong = judge_setup(JUGGERNAUT, hides, choose_juggernaut, shields=(3.0, 0.5), waits=True, hidden=0.3)
     assert wrong == ["camouflage"], wrong
@@ -379,7 +380,7 @@ def the_hills_points_go_to_whom_its_settings_say():
         return max(0.0, 9 - tick / 10.0)
 
     class LevelWithHill:
-        """Who is hidden, and where the players are: the first walks to the middle of the hill."""
+        """All units share the same camouflage and the first player's walk to the center."""
         def __init__(self, probe):
             self.probe = probe
 
@@ -585,7 +586,7 @@ def a_tie_is_nobodys_and_settled_only_by_its_setting():
 def a_game_of_two_copies_ends_the_same_on_both():
     """Check that the runner detects different final scores on two copies of the game.
     Also check that {session N} waits for N machines and, if specified, this copy's role
-    as host or guest. The wait ends after two minutes."""
+    as host or guest. An unmet request times out after two minutes."""
     shared = {}
     probes = [Probe(None, None, None, shared=shared) for _ in range(2)]
     rows = [(0, 0, 3, 1), (1, 1, 2, 0)]         # (player, team, score, rounds won)
@@ -623,7 +624,7 @@ def read_rules_source(filename):
 @check
 def a_guests_game_ends_by_what_a_guest_keeps():
     """Check that a guest can judge the game's end, clock and respawn wait from the data it receives.
-    Only the host keeps the requested round state and the tick of a death.
+    Only the simulated host writes the death tick and requests the end of the round.
     game_engine_update_round_clock checks the requested state only on a copy that is not a guest."""
     source = read_rules_source("game_engine_shared_rules.cpp")
     assert "_simulation_distributed_client = %d," % GUEST in read_source("game_loop.h")
@@ -716,8 +717,8 @@ def a_player_is_found_by_controller_after_out_of_order_sign_in():
 
 @check
 def a_measurement_waits_for_its_game():
-    """A step that measures a player can come while the lobby still counts down: it waits for the game and a living
-    player, and says after two minutes that none came."""
+    """Check that {game runs 5} waits for a living player before it starts and reports a timeout after
+    two minutes if none appears."""
     for comes, late in ((True, 40.0), (False, 125.0)):
         game = PlayedGame(SLAYER, {})
         for i in (0, 1):
@@ -1065,3 +1066,64 @@ def a_look_that_was_held_up_does_not_count():
         checked, unchecked = (simulate_hill_moves(check_clock, odd_look, odd_clock) for check_clock in (True, False))
         assert checked == (True, "4 hills in 1 rounds, each for 15.0 15.0 15.0 s"), (what, checked)
         assert not unchecked[0], (what, unchecked)
+
+
+@check
+def team_balance_excludes_players_out_of_lives():
+    """The last death on the smaller side leaves two eligible players."""
+    players = [(i // 3, i, i not in (2, 5)) for i in range(6)]
+    game = {"alive": [(30, 0, players)], "deaths": [dict(player=5, round=0, tick=20, lives=0)]}
+    limits = judge_active(game, [], {0x10: 1, 0x5a: 0, 0x6f: 1}, True)
+    assert [line[1] for line in limits] == ["2 of side 0"]
+
+
+@check
+def the_hill_controls_camouflage_inside_it():
+    """The ordinary camouflage can expire while the player remains in the hill."""
+    from measures.hill import judge_hiding
+    from types import SimpleNamespace
+    game = PlayedGame(KING, {0x15: 1, HILL_HIDES: 0})
+    assert judge_hiding(read_game(game, game.names.get), SimpleNamespace(camouflage=0.0))[-1]
+
+
+@check
+def a_hill_with_no_time_to_approach():
+    """The full remaining time is needed for scoring."""
+    from tests.made_up import PlayedLevel
+    game = PlayedLevel()
+    probe = Probe(lambda _: None, game.names.get, None)
+    probe.mem, probe.tick = game, 0
+    assert not list(stand_in_hill(probe, 540))
+    assert not probe.results[0]["said"][0][-1]
+
+
+@check
+def a_failed_rules_read_with_a_readable_tag_table():
+    """A missing index cannot select a tag."""
+    import io
+    from measures.places import rules_address
+    from measures.probe import TAGS
+    probe = Probe(None, {MAP_GLOBALS: 4, TAGS: 8}.get, None)
+    probe.mem = io.BytesIO(struct.pack("<III", 0, 128, 256))
+    assert rules_address(probe) is None
+
+
+@check
+def a_halved_second_leaves_no_weapon_countdown():
+    """A zero delay has no repeating interval."""
+    from measures.rules import judge_weapons
+    from types import SimpleNamespace
+    place = MapPlace(0, 0, 1, [0], None, 0)
+    level = SimpleNamespace(listed=lambda: [0], places=lambda _: [place])
+    look = SimpleNamespace(level=level, values={0x53: 1, 0x57: 2}, got={"began": 0}, probe=SimpleNamespace(tick=30))
+    assert all(row[-1] for row in judge_weapons(look, {}))
+
+
+@check
+def an_invalid_count_cannot_add_a_ninth_objective():
+    """Bytes beyond the eight objective slots can belong to another field."""
+    from measures.game import THINGS, THING_SIZE
+    game = PlayedGame(SLAYER, {})
+    game.put(game.ENGINE + THINGS, "<I", 9)
+    game.put(game.ENGINE + THINGS + 4 + 8 * THING_SIZE, "<i", 123)
+    assert 123 not in [row[0] for row in read_game(game, game.names.get)["objectives"]]

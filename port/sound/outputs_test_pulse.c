@@ -294,7 +294,8 @@ static int stream_step(void)
    A connection or stream state change counts as one event. Each callback
    counts as one, so the sink description and the end of the list count
    as two. With WAIT set, an idle ready stream waits for room for another
-   piece and counts that as one event. */
+   piece and counts that as one event. In the search a stalled server
+   returns -1 on a wait or after 200 turns without room. */
 int pa_mainloop_iterate(void *loop, int wait, int *result)
 {
     int did = 0;

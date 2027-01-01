@@ -17,11 +17,11 @@ AMBUSH_REACH = 7.3
 # one this near is fought even in the rest after a fight: a blow from behind can kill at once
 CLOSE = 3.0
 CROWD = 3                   # so many that see the unit begin a fight before the first hit
-SWARM_FLOOR = 1.5           # a small creature this far above or below the unit is on another floor
-# ticks a fight lasts at most (three times as long while it does harm), and those of the walk after it
+SWARM_FLOOR = 1.5           # treat a small creature farther above or below the unit as being on another floor
+# fight limit in ticks (tripled with foes left and recent target damage), and ticks of the walk after it
 MOST, REST = 450, 200
 NO_USE = 150                # ticks without harm, the shield at least 0.8, after which a fight may be left
-# ticks the current target counts as seeing the unit after any chosen target last saw it,
+# ticks a target still counts as seeing the unit after losing sight of it,
 # and ticks a new target gets extra preference
 KEEP_SIGHT, KEEP_TARGET = 40, 60
 # On level three, fight the undying squads at range once either door opens this far.
@@ -92,7 +92,7 @@ class Fight:
     # ---- whom
 
     def fight_reach(self):
-        """How far off an enemy is fought. On the fifth level's platform nothing that bursts is fired."""
+        """How far off an enemy is fought. Bursting rounds get their own range only off the platform."""
         if self.holds_blast() and self.s.get("on_deck") is None:
             return BLAST_FAR
         return FAR if self.early() else self.o["fight_range"]
@@ -104,8 +104,8 @@ class Fight:
     def fight_with(self, tick, pos, f):
         """Return the possible targets, those counted as seeing the unit, and the count of enemies that fail
         the sight test or are unreachable swarm creatures. A wall often explains a loss of sight.
-        The current target counts as seeing the unit for KEEP_SIGHT ticks after a selected target
-        last sees it. Changing targets does not reset that timer.
+        The current target counts as seeing the unit for KEEP_SIGHT ticks after it last sees the unit.
+        Changing targets resets that timer.
         Both lists contain (distance, actor) pairs. Sort by distance. Unless a target is within
         arm's reach, put the second list first and keep distance order within each group."""
         s, goal, arm = self.s, self.goal, self.o["step_away"]
@@ -175,8 +175,8 @@ class Fight:
         return d, a
 
     def leave_alone(self, tick, f, d, a):
-        """Whether the target is left alone while it stays where it is. Bursts take nothing from it and it is far enough
-        away, or it stood still under eight of them and nothing has hit the unit for 250 ticks."""
+        """Whether to leave a target alone where it stands. Check the dry burst setting and distance, with
+        exceptions for close threats, or eight bursts in place and more than 250 ticks since the last hit."""
         s, hit = self.s, tick - self.s.get("hit_at", -10000)
         if self.o["dry"] and self.left_of(a) is not None and f.get("dry", 0) >= self.o["dry"] and \
                 d > self.o["step_away"] and \
@@ -225,7 +225,7 @@ class Fight:
 
     def fight_done(self, tick, f, foes, near):
         """Return the reason to end the fight now, or None to continue.
-        The time limit triples if enemies remain and the unit has damaged a target within 120 ticks."""
+        The time limit triples if enemies remain and the driver saw a target lose vitality within 120 ticks."""
         s, long, first_away = self.s, tick - f["since"], foes[0].away if foes else 1e9
         good = bool(foes) and tick - f.get("harm_at", -10000) <= 120
         if long > MOST * (3 if good else 1):
@@ -239,9 +239,9 @@ class Fight:
 
     def fight_end(self, tick, why):
         """End an active fight and start the rest period.
-        Release the triggers and both sticks and cancel pending commands from the last sample.
-        If why is "the shield is low", the words Goals.in_danger gives in a retreat, release the triggers and the look
-        stick only.
+        Release held triggers and both sticks and cancel pending commands from the last sample.
+        If why is "the shield is low", the words Goals.in_danger gives in a retreat, release the held triggers and
+        the look stick only.
         Keep the retreat's first move command in effect."""
         s, f = self.s, self.s.get("fight")
         if not f or not f.get("on"):

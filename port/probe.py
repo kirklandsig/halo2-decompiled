@@ -18,12 +18,12 @@ Otherwise it groups failures by that error:
                    another rule that Microsoft's compiler does not hold the source to
   layout           one of the game's own checks of a size or an offset
   keyword          a Microsoft keyword, declaration form or ending of a number
-  undeclared name  a type, call, constant or header that neither the game declares nor the port: it belongs into
-                   port/platform when it is of the console's libraries, and else into port/compat
+  undeclared name  a name or header the compiler cannot find, including a missing member or template. Look in
+                   port/platform for the console's libraries and in port/compat for compiler support.
   other            anything else
 
 Start at main() to follow a probe. compile_file() runs the compiler on one file. first_error() classifies a failure.
-With --objects, symbol_survey() lists the names the compiled files need from outside.
+With --objects, symbol_survey() lists the names needed from outside if it finds objects and an nm tool.
 
 Other port tools use settings() and command() to compile game files. The section that starts with WINDOWS_START
 also supplies the tools and settings for a Windows build on Linux."""
@@ -53,7 +53,7 @@ import source_tree  # noqa: E402  (where a file of the game lies)
 # ---------------------------------------------------------------------------
 # How a game file is compiled
 
-# A header that nobody has written has an empty stand-in in build/port/shim, the last folder on the include path: one in
+# A header that nobody has written has an empty stand-in in build/port/shim, the last -I folder. A header in
 # port/platform goes before it.
 SHIM_HEADERS = ("xtl.h", "xonline.h", "xhv.h")
 
@@ -61,11 +61,11 @@ SHIM_HEADERS = ("xtl.h", "xonline.h", "xhv.h")
 GCC_FLAGS = ["-m32", "-msse", "-msse2", "-std=gnu++98", "-fsyntax-only", "-fms-extensions", "-fshort-wchar",
              "-malign-double", "-fpermissive", "-w", "-fmax-errors=50"]
 
-# For the port's own C code: arithmetic in the SSE unit, as in the game's files. Without these a compiler for 32-bit PCs
-# takes the old float unit. (On Linux it needs -mstackrealign besides, wherever the game calls it.)
+# For the port's own C code: arithmetic in the SSE unit, as in the game's files. Without these a 32-bit PC compiler
+# can use the old float unit. (On Linux it needs -mstackrealign besides, wherever the game calls it.)
 HOST_FP_FLAGS = ["-msse2", "-mfpmath=sse"]
 
-# clang for every target. port/compat/docs/compiler.md, "The compiler", has more on each.
+# clang flags adjusted for ARM in command(). port/compat/docs/compiler.md, "The compiler", has more on each.
 CLANG_COMMON = [
     "-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
     "-fms-extensions", "-fms-compatibility", "-fasm-blocks",   # Microsoft's keywords, rules and __asm blocks
@@ -86,11 +86,11 @@ CLANG_COMMON = [
     "-w", "-ferror-limit=50", "-fno-color-diagnostics"]
 
 CLANG_TARGETS = {
-    # Microsoft's layout: a pointer to a member function has 4 bytes, as the game's checks of its sizes ask
+    # Microsoft's layout: a member function pointer has 4 bytes for single inheritance
     "msvc": ["--target=i686-pc-windows-msvc", "-fms-compatibility-version=13.10"],
     # the same in ELF objects, for a program on Linux
     "msvc-elf": ["--target=i686-pc-windows-msvc-elf", "-fms-compatibility-version=13.10"],
-    # the layout of a PC's own 32-bit Linux programs, which is GCC's
+    # 32-bit PC Linux with a 16-bit wchar_t and 8-byte alignment for double
     "linux": ["--target=i686-linux-gnu", "-fshort-wchar", "-malign-double"],
     # 32-bit ARM with Microsoft's layout. clang has no such target that writes ELF objects: arm_object has the second
     # step. __ELF__ tells the headers what the objects will be.
@@ -109,15 +109,15 @@ ARM_TARGETS = ("arm", "arm-linux", "arm64", "arm64-32")
 ARM_FLAGS = [
     "-ffp-contract=off",   # a product and a sum are two roundings, as in SSE
     "-fms-volatile"]       # a volatile access keeps its place among the thread's others, as on a PC
-# The game keeps floats at addresses that are no multiple of 4. ARM's loads of floats and of several words stop the
-# program there; told this, clang takes its loads of one word, which do not.
+# The game keeps floats at addresses that are no multiple of 4. On 32-bit ARM, loads of floats or several words
+# can fault there. Limit the alignment clang assumes for accesses through pointers.
 ARM_ALIGN = "-fmax-type-align=1"
 ARM_ELF_TARGET = "armv7a-linux-gnueabihf"
 ARM_ELF_FLAGS = [
     # The float unit, one number at a time: the vector unit takes the smallest floats for zero and wants some addresses
     # to be a multiple of 16.
     "-mfpu=vfpv3",
-    # Every variable is reached by its own name alone: port/link/inside.py moves some names into another file's record.
+    # Keep globals separate. port/link/inside.py moves some names into another file's record.
     "-fno-pic", "-mno-global-merge",
     # a loop reads another thread's flag on every turn, as in port/link.py's GAME_OPT_FLAGS
     "-mllvm", "-enable-load-in-loop-pre=false"]
@@ -148,7 +148,7 @@ def host_include_dirs():
 
 def settings(**own):
     """Return the options that command() uses for the port's Linux build.
-    Each keyword argument replaces one default."""
+    Keyword arguments add options or replace defaults."""
     usual = dict(compiler="clang", target="msvc-elf", std="gnu++11", cc="fastcall", host_dirs=[], strip_asm=False,
                  tree=ROOT, compat="port/compat", platform="port/platform", as_written=False, plain_floats=False,
                  game_build=False, no_game_build=False)
@@ -195,7 +195,7 @@ def type_check_flags():
       bool    a bool that holds neither 0 nor 1
       call    a function called through a pointer of another type
       float   a float too large for the integer it becomes
-      stack   a write past a function's variables, which are narrower here
+      stack   a change to the guard word on a function's stack
     The runtime (compat/runtime/checks.h) reports them. They are given to the compiler itself, so that no library of
     clang's own is asked for."""
     wanted = [w for w in re.split(r"[,\s]+", os.environ.get("HALO2_PORT_TYPE_CHECKS", "")) if w and w != "0"]
@@ -245,7 +245,7 @@ def float_unit(args):
     With this prefix the program applies rounding only to optimized object builds of game files.
     It also adds -fno-file-reproducible if a macro prefix map is present
     and the flag is absent. The command includes a hash of
-    the program and the files it reads so the build can tell when an old
+    the program and its rounding rules so the build can tell when an old
     object needs to be rebuilt."""
     if not args.target.startswith("msvc") or not game_build(args) or getattr(args, "strip_asm", False) or \
             getattr(args, "plain_floats", False):
@@ -284,12 +284,11 @@ CAST = re.compile(r"^(\s*)(%[-\w.$]+) = fpto(s|u)i (float|double) (\S+) to i(8|1
 
 
 def pc_casts(code):
-    """clang's intermediate form with the casts of floats to integers as a PC
-    does them. A number out of the integer's range has no answer in C++, and
-    each processor gives its own: a PC 0x80000000, whose low part a narrow
-    integer takes, and the low 32 bits of a whole number for an unsigned one
-    (-1 becomes 0xffffffff); ARM the nearest integer that fits (-1 becomes 0).
-    The game's code was written on the first kind."""
+    """Give float casts in clang's intermediate form the PC's rules.
+    For an unsigned 32-bit result take the low 32 bits of a saturating
+    signed 64-bit conversion (-1 becomes 0xffffffff). Otherwise convert
+    to a signed 32-bit integer, using 0x80000000 for overflow or NaN.
+    Narrow integers take the low bits of that result."""
     used = set()
 
     def cast(m):
@@ -317,7 +316,7 @@ SHIFT = re.compile(r"^(\s*)(%[-\w.$]+ = (?:shl|lshr|ashr) (?:nuw |nsw |exact )*i
 
 
 def pc_shifts(code):
-    """clang's intermediate form with the shifts of 32-bit numbers as a PC
+    """clang's intermediate form with variable shifts of 32-bit numbers as a PC
     does them: an x86 takes the count's lowest five bits, so a shift by 32
     leaves the number as it is and one by -1 is one by 31. C++ gives no answer
     for these counts. 32-bit ARM takes eight bits of the count (32 and more
@@ -347,8 +346,8 @@ def port_module(name, path):
 
 def arm_object(cmd, obj, env):
     """Compile one ARM object with Microsoft's class layout.
-    The caller removes -fsyntax-only from the syntax check command and adds
-    the optimization level. Return the compiler result from the first step
+    Pass a compile command without -fsyntax-only. The second step uses
+    the requested optimization level. Return the result from the first step
     if it fails, or from the second step otherwise.
 
     Clang 18 gives ARM classes Microsoft's layout only for Windows targets.
@@ -400,12 +399,13 @@ KINDS = tuple((kind, re.compile(words)) for kind, words in (
 
 
 def source_lines(path, line):
-    """A line of a file and the two before it."""
+    """A line of a file and up to two before it."""
     return "\n".join((ROOT / path).read_text(errors="replace").splitlines()[max(0, line - 3):line])
 
 
 def first_error(log):
-    """Return the first error with a file and line number, its kind, any undeclared name, its message and its place.
+    """Return the first error with a file and line number, its kind, message and place.
+    For an undeclared name, include the first quoted word or .h name found.
     If none matches, return the last nonblank line or "(no message)" with kind "other"."""
     m = ERROR_RE.search(log)
     if not m:
@@ -522,13 +522,13 @@ SUPPORT_RE = re.compile(r"^(_?_chkstk|__?alloca_probe|_?_all(div|rem|mul|shl|shr
                         r"_fltused|_purecall|__CxxFrameHandler\d*|__security_\w+|_tls_\w+|"
                         r"__tls_\w+|___?(div|mod|udiv|umod)di3|__x86\.\w+|_ftol\w*|__ftol\w*|"
                         r"_GLOBAL_OFFSET_TABLE_|\?\?_7type_info@@6B@|_Init_thread_\w+)$")
-# the runtime has these for Linux alone; on Windows they are Microsoft's C library's
+# the runtime has these for 32-bit x86 ELF; on Windows they are Microsoft's C library's
 ELF_ONLY = {"_chkstk", "_alldiv", "_aulldiv", "_allrem", "_aullrem"}
 
 
 def only_stubs(names, root=ROOT):
-    """Of the outside names that start with ?name@, return the function names before a round bracket in src/stubs/
-    and nowhere in the port's C or C++ files or headers. The link leaves the stubs out
+    """Of the outside names that start with ?name@, return the words found before a round bracket in src/stubs/*.cpp
+    and nowhere in the port's .c, .cpp or .h files. The link leaves the stubs out
     and puts a stand-in in such a function's place, which stops the program
     at the first call by default. With --run-through, a Linux stand-in that knows how many argument bytes
     to pop reports the first call and returns zero on every call. Comments and files whose names end in _test before
@@ -570,8 +570,8 @@ def runtime_names(compat):
 
 
 def two_conventions(names, needed):
-    """The console library's functions whose names have more than one spelling in the objects.
-    The convention and the argument bytes can be part of the name (_f@8 __stdcall, @f@8 __fastcall, f __cdecl)."""
+    """Summary lines for console names with several spellings, with up to six users of each spelling.
+    The convention and argument bytes can be part of the name (_f@8 __stdcall, @f@8 __fastcall, _f or f __cdecl)."""
     spellings = collections.defaultdict(list)
     for name in names:
         m = re.match(r"^[_@]?([A-Za-z]\w*?)(@\d+)?$", name)
@@ -583,14 +583,15 @@ def two_conventions(names, needed):
 
 
 def symbol_survey(args, out_dir):
-    """The names the objects need that none of them defines, in groups by who has them: written to undefined.txt.
+    """The names the objects need that none of them defines, in groups by who has them: written to undefined.txt
+    if there are objects and an nm tool.
     Includes earlier objects still in obj/. Returns the summary's lines."""
     tool, objects = nm_tool(), sorted((out_dir / "obj").glob("*.o"))
     if not tool or not objects:
         return ["objects: no objects or no nm tool"]
     defined, needed = object_names(tool, objects)
     runtime, host = runtime_names(args.compat), host_library_names()
-    # a Windows object has one more "_" before a C name
+    # a 32-bit Windows object prefixes __cdecl and __stdcall C names with "_"
     windows = args.compiler == "clang" and args.target == "msvc"
 
     def group_of(name):
@@ -641,7 +642,7 @@ WINDOWS_LINK_FLAGS = [
     "/NODEFAULTLIB",        # the start above stands for the default library
     "/SAFESEH:NO",          # the game's objects have no table of safe exception handlers
     "/LARGEADDRESSAWARE",   # the game's physical memory and the graphics memory's views lie above 2 GB
-    "/STACK:8388608",       # as much as a Linux program's; Windows gives 1 MB
+    "/STACK:8388608",       # reserve 8 MiB for the stack
     "/DEMANGLE:NO"]         # the map has the names as the objects have them
 # The port's own C files. A file that needs the C library's or POSIX's headers is built with WINDOWS_HOST_HEADERS after
 # port/platform on the include path: they lead to the runtime's host layer (host_windows.h).
@@ -649,7 +650,7 @@ WINDOWS_PORT_CC = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", 
                    "-fms-extensions", "-Iport/platform"]
 WINDOWS_HOST_HEADERS = "port/runtime/windows"
 
-# where a Wine installation has its 32-bit Windows DLLs, of which only the lists of names are read
+# where a Wine installation has its 32-bit Windows DLLs, whose export lists supply the names
 WINDOWS_DLL_DIRS = ("/usr/lib/i386-linux-gnu/wine/i386-windows", "/usr/lib/wine/i386-windows",
                     "/opt/wine-stable/lib/wine/i386-windows",
                     "/opt/wine-staging/lib/wine/i386-windows",
@@ -658,8 +659,8 @@ WINDOWS_DLL_DIRS = ("/usr/lib/i386-linux-gnu/wine/i386-windows", "/usr/lib/wine/
 WINDOWS_C_LIBRARIES = ("msvcrt", "ucrtbase")
 # system DLLs for which windows_import_libraries makes plain import libraries
 WINDOWS_SYSTEM_LIBRARIES = ("ntdll", "kernel32", "winmm")
-# whose import libraries name each call with the size of its arguments (windows_decorated_libraries). One that no object
-# asks for is not imported
+# windows_decorated_libraries adds the argument size to exports matched by a definition or import
+# with that size in its name. Other exports keep their names.
 WINDOWS_DECORATED_LIBRARIES = ("kernel32", "ntdll", "ws2_32", "winmm", "user32", "gdi32", "imm32")
 # where a Wine installation keeps wine.inf, whose time a prefix's
 # .update-timestamp records
@@ -720,7 +721,7 @@ def windows_dll_dir(args):
 
 
 def exported_names(tools, dll, run):
-    """The names a DLL exports; nothing else of it is read."""
+    """The names in the export list read by llvm-readobj."""
     return re.findall(r"^\s*Name: (\S+)$", run([tools["readobj"], "--coff-exports", dll]).stdout, re.M)
 
 
@@ -733,7 +734,7 @@ def import_library(tools, win, run, dll, exports, name, *flags):
 
 
 def windows_import_libraries(tools, dll_dir, win, run):
-    """an import library for each C library and system DLL in dll_dir: {name: (its path, the COFF names it gives)}"""
+    """Import libraries built for the listed DLLs present in dll_dir: {name: (path, COFF names)}"""
     libs = {}
     for name in WINDOWS_C_LIBRARIES + WINDOWS_SYSTEM_LIBRARIES:
         dll = os.path.join(dll_dir, name + ".dll")
@@ -760,7 +761,7 @@ def windows_decorated_libraries(tools, dll_dir, win, run, objects):
       the import libraries,
       a map from Name to N for definitions spelled _Name@N,
       a map from each such _Name@N to the name of its object file,
-      a map from each shared name to the DLL that exports it."""
+      a map from each shared name to the last listed DLL found to export it."""
     own, owner, imported = {}, {}, {}
     for obj, (defined, undefined) in coff_names(tools, objects, run).items():
         for s in defined:
@@ -793,8 +794,7 @@ def windows_runtime_command(args, obj):
     """the command that compiles the compiler layer's runtime (msvc_runtime.c in args.compat) for i686-pc-windows-msvc.
     On Windows the runtime calls only plain C functions (no header's form
     of stderr, no thread-local storage: those parts are for an ELF host),
-    whose declarations are the same in every C library's headers for 32-bit
-    x86, so the host's headers stand in for Windows's. Float arithmetic in
+    so the host's headers stand in for Windows's. Float arithmetic in
     the SSE unit (HOST_FP_FLAGS), as on Linux."""
     cmd = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1"] + HOST_FP_FLAGS + ["-c",
            args.compat + "/msvc_runtime.c", "-o", str(obj)]
@@ -804,9 +804,9 @@ def windows_runtime_command(args, obj):
 
 
 def wine_ready():
-    """(the wine command, None), or (None, why not). Checks that the prefix
-    exists and that its .update-timestamp records wine.inf's time or says
-    disable. An update would run wineboot before the program, and other
+    """(the wine command, None), or (None, why not). Looks for wine.inf and the prefix's
+    drive_c. The first word of .update-timestamp must give wine.inf's time
+    or say disable. An update would run wineboot before the program, and other
     work on the host may use the same prefix."""
     wine = find_tool("wine")
     if not wine:
@@ -828,7 +828,7 @@ def wine_ready():
 # ---------------------------------------------------------------------------
 
 def expand_files(patterns):
-    """the files that names and globs stand for, from the repository's root, each once"""
+    """the paths that names and globs stand for, from the repository's root, each once"""
     files = {}
     for pattern in patterns:
         for path in sorted(ROOT.glob(pattern)):

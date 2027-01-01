@@ -233,9 +233,9 @@ class StandWorld(LevelWorld):
     """Simulate script 40 waiting for a machine, a script global or a change of structure between volume waits.
     A "machine" step normally waits for the position of object 467 to fall to 0.1 or less.
     The sleep condition uses function 18 to compare the result of function 257 with 0.1.
-    The game updates the distant machine only while its cluster is active. Here the machine moves
+    A machine can stop updating outside the active clusters. Here the machine moves
     only while the player stays within STAY of the starting point of the wait. If FACING is set,
-    the player must also face within 50 degrees of it. The machine takes SECONDS of movement.
+    the view's yaw must also be within 50 degrees of that angle. The machine takes SECONDS of movement.
     READS_AWAY counts the reads the player spends too far away.
 
     With ON_GLOBAL true, a "machine" step waits for a script global instead. That wait and a
@@ -250,7 +250,6 @@ class StandWorld(LevelWorld):
 
     def read(self):
         if self.waits and (self.waits[0] == "structure" or (self.on_global and self.waits[0] == "machine")):
-            # the structure or global wait passes once the player is in the other script's volume
             VolumeWorld.read(self)
             if self.also and self.inside_box(self.also[1]):
                 self.passed.append((self.waits.pop(0), round(self.t, 1)))
@@ -380,7 +379,7 @@ def stair_level(shift=(0.0, 0.0), island=True):
     reaches the landing from the far side. The upper flight leads back to the upper floor.
 
     With ISLAND true, a platform 0.5 high lies between the start and the box. A ramp on its far side
-    leads up to it. SHIFT moves the whole level relative to the search grid."""
+    leads up to it. SHIFT translates the layout and the starting point together."""
     sx, sy = shift
 
     def shifted_pair(x0, y0, x1, y1):
@@ -421,8 +420,8 @@ class StructureWorld(LevelWorld):
     function 13 of function 510 and WANTED) until the index is WANTED or more. The index changes to a row's other structure
     in the read that finds the unit inside the row's volume while the row's structure is the current one (not for a volume in
     DEAD); CHANGED lists the rows taken. With EARLY, script 44 waits on the index from the level's start. With FINISHED,
-    script 40's thread stays in the list once the index is WANTED, its sleep -1; with LOOP, script 44 then waits for the
-    index to be 0 again (a script that waits on it in a loop)."""
+    script 40's thread stays in the list at or above WANTED with sleep -1. With LOOP, script 44 then waits
+    for the index to be 0 again (a script that waits on it in a loop)."""
 
     def __init__(self, start, boxes, waits, scene_end=20.0, also=None, table=(), wanted=2, dead=(), early=False,
                  finished=False, loop=False, **world):
@@ -456,7 +455,7 @@ class StructureWorld(LevelWorld):
 
 
 class BackWorld(LevelWorld):
-    """LevelWorld whose level is set back once: at BACK_AT seconds the game time falls to 30 ticks, the player is put back at
+    """LevelWorld with an optional reset. At BACK_AT, the game time falls to 30 ticks, the player is put back at
     the start and the script waits again from its first volume (a revert to a checkpoint). The game time runs 30 ticks a
     second. With LATE, the watched values stay as they were for LATE seconds after the set back (the unit is not read while a
     level loads, so the harness's newest whole read is an old one)."""
@@ -489,8 +488,8 @@ class SaveWorld(BackWorld):
     """Simulate saving a level, quitting to the menu and resuming play.
     When play receives the full saves.SAVE_QUIT sequence, it schedules the menu for 5 seconds later.
     The trigger volume count then changes to the menu's count, 3 here. The two saves.SAVE_AGAIN taps
-    schedule the return for 10 seconds later. The unit stays where it stood and the game clock
-    resumes 300 ticks before the time of departure.
+    schedule the return for 10 seconds later. World reads continue in the menu. On return the
+    clock goes back to 10 seconds before departure, then advances one frame.
     DEAF gives the number of initial quit requests to ignore, as during a scene."""
 
     MENU_VOLUMES = 3

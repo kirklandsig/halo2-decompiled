@@ -3,12 +3,12 @@
 
    A queued draw's pixel state (some 3,000 bytes) is copied into the draw's
    place on the device's thread, and out of it into the band's own copy for
-   every band of every draw. Three fifths of it are the four stages' tables
+   each band that draws it. Three fifths of it are the four stages' tables
    of 16 levels, of which a stage that is on reads its mip_levels first ones
    and a stage that is off none. So the cache lines that hold only levels
    nobody reads are left out of both copies. On x86 the partial copy into the place
    uses streaming stores, as the triangles' does (graphics_queue_triangles.c).
-   The drawing threads read the place, and the lines were last in their caches.
+   The drawing threads read the place, and the lines may still be in their caches.
 
    Start at port_raster_state_keep. With HALO2_PORT_RASTER_KEEP unset or 1,
    both copies omit unused lines. Set it to 0 to copy the whole state.
@@ -70,11 +70,10 @@ static inline __attribute__((always_inline)) void port_raster_state_parts(struct
 	int check = port_raster_keep_mode == 2;
 	for (stage = 0; stage <= PORT_TEXTURE_STAGES; stage++)
 	{
-		/* Each turn copies one part of the state. The first part goes from
-		   the state's start to the last level that the first stage reads.
-		   The next ones go from their stage's first byte to the last level
-		   it reads. The last part has no stage: it goes from the end of the
-		   stages to the end of the state. */
+		/* Take each stage through the last level it reads. Include the
+		   start of the state with the first stage and take the part after
+		   the stages on the last turn. Round out to whole lines, skipping
+		   lines already copied. Leave any partial line at the end for later. */
 		size_t begin = stage ? offsetof(struct port_pixel_state, samplers) + stage * sizeof(struct port_sampler) : 0;
 		size_t end = sizeof(*from);
 		if (stage < PORT_TEXTURE_STAGES)

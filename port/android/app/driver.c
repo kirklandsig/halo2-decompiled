@@ -30,8 +30,8 @@ static void line(struct report *out, const char *format, ...)
 		out->left = 0;
 }
 
-/* List instance extensions when gpu is NULL. For a device, also query
-   the driver and attachment features its Vulkan version and extensions expose. */
+/* List instance extensions when gpu is NULL. For a device with Vulkan 1.1
+   or later, also query the driver and attachment features where available. */
 static void extensions(struct report *out, VkPhysicalDevice gpu, uint32_t version)
 {
 	VkExtensionProperties list[512];

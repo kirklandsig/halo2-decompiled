@@ -21,7 +21,6 @@ def scripts_read():
         name = os.path.relpath(path, ROOT)
         assert not problems, "%s: %s" % (name, problems)
         assert steps, "%s has no step" % name
-        # known times in order on the seconds and reads clocks
         for clock in ("seconds", "reads"):
             times = [s["time"] for s in steps if s["clock"] == clock and s["time"] is not None]
             assert times == sorted(times), "%s: %s steps out of time order" % (name, clock)
@@ -51,6 +50,7 @@ def waiting_steps(name):
         assert s["wait"] and s["time"] is None and s["action"] in ("tap", "focus", "mark"), (name, s)
         words = s["wait"].split(":")
         out.append((words[0], int(words[1], 0), int(words[2]) if len(words) > 2 else None, s["action"], s["words"]))
+    assert not out or out[-1][3] != "focus", "%s: a final focus without a tap" % name
     for a, b in zip(out, out[1:]):
         if a[3] == "focus":
             assert b[:4] == ("screen", a[1], int(a[4][0]), "tap"), \
@@ -99,8 +99,8 @@ def check_press_spacing(presses):
 @check
 def scripts_campaign_order():
     """The timed campaign scripts press start on the title screen first, then move only forward: start on the title and
-    on the name keyboard, A on every other screen, at least 20 s apart (a menu frame takes up to a second in software
-    and a press during a screen's change is lost), and nothing that goes back (B or back)."""
+    on the name keyboard, A on every other screen, at least 20 s apart (a software menu frame can take about a second
+    and a press during a screen's change can be lost), and nothing that goes back (B or back)."""
     for name in ("campaign-timed", "campaign-slow"):
         campaign_order(bundled_script(name))
 
@@ -169,8 +169,8 @@ def scripts_level_list():
 
 @check
 def scripts_end_the_film():
-    """Checks that the run copy of a timed script taps X to end the opening film before it can consume the Start
-    press meant for the title. If Start is delayed, later steps timed in seconds move with it.
+    """Checks that with_film adds X taps before a timed title press to end the opening film.
+    If Start is delayed, later absolute times in seconds move with it.
     Scripts that wait for the title stay unchanged."""
     data = os.path.join(scratch(), "film-data")
     os.makedirs(os.path.join(data, "maps"), exist_ok=True)
@@ -213,7 +213,7 @@ def scripts_end_the_film():
 @check
 def scripts_main_menu():
     """The main-menu script presses start on the title, A on the profile choice and start on the name
-    keyboard, each held longer than a slow menu frame and 30 s apart or more, and nothing after that.
+    keyboard, each held for at least 4 s and 30 s apart or more, and nothing after that.
     The game then waits on the main menu unless it offers online sign-in first."""
     path = bundled_script("main-menu")
     steps, problems = pad_script.read_script(path)
@@ -567,3 +567,10 @@ def reader_pads_and_ticks():
         assert [s["time"] for s in steps] == [5, None, None, None, None, None, 7, 8], steps
         assert [s["clock"] for s in steps] == ["seconds"] * 3 + ["ticks"] * 2 + ["reads"] + ["seconds"] * 2
         assert [n for n, _ in problems] == [9, 10, 11], problems
+
+
+@check
+def focus_needs_a_tap():
+    """The last step of a script cannot leave a focus without its tap."""
+    with temporary_script("screen:10 focus 1\n") as path:
+        check_rejected(waiting_steps, [path[:-4]], AssertionError)

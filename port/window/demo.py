@@ -622,7 +622,8 @@ def print_plan(args, programs, settings, removed, command, said):
         print("  note: %s" % ("each of the two programs has a blank console of its own" if args.fresh else
                               "the two programs use the same drives, one after the other"))
     print("  command: " + " ".join(command))
-    print("Close the game window once to save a solo checkpoint or leave System Link. Ctrl+C skips both steps.")
+    print("Close the game window once to save a solo checkpoint or leave System Link. "
+          "Ctrl+C also leaves System Link, but skips the save.")
     print("Default controls")
     print("\n".join("  " + line for line in controls_table()))
     print("\n".join(FIRST_STEPS + OPENING_SCENE))

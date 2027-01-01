@@ -136,7 +136,6 @@ void *port_video_alloc(size_t size, size_t alignment)
 		port_video_blocks[place].size = length;
 		port_video_block_count++;
 		result = port_video_cached + at;
-		/* a block comes back zero-filled, as fresh memory does */
 		memset(result, 0, length);
 	}
 	pthread_mutex_unlock(&port_video_lock);
@@ -209,10 +208,9 @@ void *port_video_pointer(DWORD physical)
 /* ---- the program's own addresses ---- */
 
 #ifndef _WIN32
-/* The megabytes of addresses a 32-bit program has on Linux: 4 GB, or 3 where the
-   system itself is a 32-bit one. The first thread's stack lies at their end, so
-   this is looked at once as the program starts: another thread's stack may lie
-   anywhere */
+/* Estimate a 32-bit process's address space from the initial stack.
+   Count 4 GB if it reaches above 3 GB, otherwise 3 GB. Another thread's
+   stack may lie anywhere. */
 static unsigned port_addresses_all;
 __attribute__((constructor(102))) static void port_addresses_count(void)
 {

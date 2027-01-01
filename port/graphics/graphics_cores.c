@@ -1,6 +1,7 @@
 /* Optionally restrict the game and drawing threads to fast cores (HALO2_PORT_FAST_CORES).
-   Each thread samples its core when it finishes its part of a picture.
-   On Android, sample even when the restriction is off.
+   On Linux each thread can sample its core when it finishes its part of a
+   picture. The Android app checks even with the restriction off. Sampling
+   requires a known method and cores that are not all alike.
    The game thread chooses the fast cores once before the drawing
    thread starts. Workers started later by either thread keep
    the original set of cores the host allows. */
@@ -89,7 +90,7 @@ static void read_cpuinfo(const char *name, enum core_kind *kinds)
 	{
 		if (!strchr(line, '\n'))
 		{
-			/* A longer line, such as the list of features, names no core. Skip the rest of it. */
+			/* Skip the rest of a line that did not fit, such as a list of features. */
 			for (int c = 0; c != '\n' && c != EOF; )
 				c = fgetc(file);
 			continue;
@@ -166,8 +167,8 @@ static int mixed_kinds(const char *folder, const char *cpuinfo, const cpu_set_t 
 	return CPU_COUNT(small) && !CPU_EQUAL(small, allowed);
 }
 
-/* Treat an unfamiliar part as fast only if it matches or beats every
-   small core on the same measure. */
+/* Select by kind only if every unfamiliar part keeps up with the
+   fastest small core. Otherwise use the half-pace rule. */
 static int unknown_keep_up(const cpu_set_t *small, const cpu_set_t *unknown, const long *pace)
 {
 	long fastest_small = 0, slowest_unknown = LONG_MAX;
@@ -270,7 +271,7 @@ static void describe_cores(const char *method, int alike)
 	strcat(names, method);
 }
 
-/* End the restriction: for this thread now, for the other one at its next check. */
+/* Try to restore this thread's cores now and the other thread's at its next check. */
 static void give_up(void)
 {
 	if (__atomic_exchange_n(&active, 0, __ATOMIC_RELAXED))
@@ -308,7 +309,7 @@ static void restrict_thread(void)
    starts a thread. Return true if the parent needs its restriction
    restored afterward. Linux gives the child the parent's set of cores,
    even when the drawing thread is the parent.
-   Device creation starts the vertical blank thread through here first.
+   Device creation starts the vertical blank thread before port_cores_game.
    Standalone builds without this hook must leave the parent alone. */
 int port_cores_before_create(void)
 {

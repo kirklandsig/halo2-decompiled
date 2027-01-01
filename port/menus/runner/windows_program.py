@@ -34,8 +34,8 @@ GRACE_SECONDS = 60
 FIND_EVERY = 0.2
 CALLERS_SHOWN = 6
 OWN_SECOND_RE = re.compile(r"^(?P<own>[\d.]+) s: ")
-# A game on the network asks for an online account after the player chooses a profile.
-# Scripts for a single copy expect no such question. Keep the game offline unless the script sets PORT_ONLINE_*.
+# A game on the network can ask for an online account after the player chooses a profile.
+# Single copies expect no such question. Default to offline unless given loopback bases or PORT_ONLINE_*.
 NETWORK_SETTINGS, NETWORK_OFF = "PORT_ONLINE_", "PORT_ONLINE_ADDRESS=off"
 
 
@@ -150,7 +150,7 @@ class WindowsProgram:
         return got
 
     def find(self, pid):
-        """The game's process once the start-up has called main, or None."""
+        """The game PID after the log announces main, or None."""
         now = time.time()
         if now - self.looked < FIND_EVERY:
             return None

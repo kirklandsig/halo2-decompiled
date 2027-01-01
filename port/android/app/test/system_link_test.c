@@ -110,7 +110,7 @@ ssize_t __wrap_recvmsg(int s, struct msghdr *message, int flags)
 	return PORT_NET_FRAME_SIZE + 1;
 }
 
-/* Check that one read skips up to 63 datagrams from outside this Wi-Fi.
+/* Check that one read can deliver a packet after 63 refusals.
    After 64 refusals it must leave the next datagram for a later read. */
 static void check_receive(int socket)
 {
@@ -164,12 +164,14 @@ int __wrap_getifaddrs(struct ifaddrs **list)
 }
 
 /* how often the card worker was done with the interfaces */
-static int lists_read;
+static int lists_read, hold_answer;
 
 void __wrap_freeifaddrs(struct ifaddrs *list)
 {
 	assert(list == interfaces);
 	__atomic_add_fetch(&lists_read, 1, __ATOMIC_RELEASE);
+	while (__atomic_load_n(&hold_answer, __ATOMIC_ACQUIRE))
+		usleep(100);
 }
 
 /* Advance the clock, let the real worker read the interfaces and take its
@@ -179,12 +181,25 @@ static void advance(int elapsed, int cards)
 {
 	enum { poll_us = 1000, wait_limit_us = 2 * 1000000 };
 	const int before = __atomic_load_n(&lists_read, __ATOMIC_ACQUIRE);
+	unsigned int busy = 0;
+	__atomic_store_n(&hold_answer, 1, __ATOMIC_RELEASE);
 	seconds += elapsed;
+	port_net_newest_cards();
 	for (int tries = 0; tries < wait_limit_us / poll_us; tries++)
 	{
-		const int count = port_net_newest_cards()->count;
-		if (count == cards && __atomic_load_n(&lists_read, __ATOMIC_ACQUIRE) != before)
-			return;
+		if (__atomic_load_n(&lists_read, __ATOMIC_ACQUIRE) != before)
+		{
+			/* Take the old look while publication is impossible. With the
+			   clock stopped, only the answer can advance the number again. */
+			const struct port_net_card_list *list = port_net_newest_cards();
+			if (__atomic_load_n(&hold_answer, __ATOMIC_RELAXED))
+			{
+				busy = list->check_number;
+				__atomic_store_n(&hold_answer, 0, __ATOMIC_RELEASE);
+			}
+			else if (list->check_number != busy && list->count == cards)
+				return;
+		}
 		usleep(poll_us);
 	}
 	assert(0 && "card worker did not answer");

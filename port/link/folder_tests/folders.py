@@ -131,7 +131,8 @@ def check_films(check, decoder, windows, linux):
     check("windows: the films' decoder", {name: (name.encode(), False) for name in names} == films and names <= set(whole) and
           not maker.films_of(None, None))
     pages = [" ".join(text.decode().split()) for text in (whole[maker.PAGE][0], windows[maker.PAGE], linux[maker.PAGE])]
-    says = ["The films play with the decoder beside the game" in text for text in pages], ["so the game passes them over" in text for text in pages]
+    says = ["The films play with the decoder beside the game" in text for text in pages], \
+        ["unless it finds a decoder in the Windows system folder" in text for text in pages]
     check("the pages say what becomes of the films", says == ([True, False, False], [False, True, False]) and
           "The music and the films need" in pages[2] and all("the folder bink" in " ".join(text.split()) for text in pages), says)
     check("the pages say how a film ends and which line leaves a game", all(

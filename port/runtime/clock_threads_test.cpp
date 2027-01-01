@@ -183,9 +183,9 @@ static void test_performance_counter()
 		ticks * 1000 >= frequency * 49 && ticks < frequency * 2);
 }
 
-/* the time stamp counter: 733,333,333 a second whatever the PC's own does, the rate the game has as a number. One
-   pair of performance counter readings lies between the time stamp readings and one surrounds them. Both pairs
-   surround the sleep, so a busy machine cannot fail the test */
+/* Check the time stamp counter against the game's rate of 733,333,333 ticks a second. One pair of performance
+   counter readings lies between the time stamp readings and one surrounds them. Allow one microsecond on either
+   side of these bounds, however long the sleep takes. */
 static void test_time_stamp()
 {
 	__int64 frequency, outer[2], inner[2], stamps[2];
@@ -244,7 +244,8 @@ static long fill_queue(HANDLE thread)
 			SetThreadPriority(thread, 1);
 			TEST_CHECK("SetThreadPriority", "both threads may set the worker's priority", GetLastError() == 0);
 		}
-		if (previous_count < 0 || previous_count > semaphore_maximum)
+		/* At most the i earlier posts can still be pending. */
+		if (previous_count < 0 || previous_count > i)
 			counts_right = false;
 		expected += i + 1;
 	}
@@ -280,8 +281,12 @@ static void wait_for_queue(long expected)
 static void test_refused_releases(HANDLE full_semaphore)
 {
 	LONG previous_count = -1;
+	SetLastError(0);
 	ReleaseSemaphore(full_semaphore, 1, &previous_count);
-	TEST_CHECK("ReleaseSemaphore", "a release past the maximum is refused", previous_count == 1);
+	bool refused = previous_count == 1 && GetLastError() != 0;
+	WaitForSingleObject(full_semaphore, 0);
+	ReleaseSemaphore(full_semaphore, 1, &previous_count);
+	TEST_CHECK("ReleaseSemaphore", "a release past the maximum is refused", refused && previous_count == 0);
 
 	SetLastError(0);
 	ReleaseMutex(g_count_mutex);

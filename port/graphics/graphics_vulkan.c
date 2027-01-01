@@ -12,9 +12,9 @@
    then never goes back there; what the game itself writes is found by a comparison with a copy, and
    at each drawn frame's present image and memory are compared.
 
-   When the loader, a card or a later call fails, the log says so once and the software path draws
-   on. After a loss the backend tries to open a card again unless retries are disabled
-   or the loss limit is reached (vulkan/lost_card.h).
+   If startup fails or the backend shuts down after an error, the log says why and the software path
+   draws on. After a loss the backend may try to open a card again, depending on the retry setting,
+   recent losses and whether the driver hung (vulkan/lost_card.h).
 
    This file finds the loader, chooses the card and opens it. Start at port_vulkan_on.
    On the first call it checks the settings. If Vulkan is requested, port_vulkan_start
@@ -55,18 +55,16 @@
 enum { PORT_WINDOW_ROOM_FITS, PORT_WINDOW_ROOM_HOLD, PORT_WINDOW_ROOM_LET_GO };
 #endif
 
-/* PORT_VULKAN_SIZE stops the build if a structure does not have the size the loader expects.
-   The loader was built for the host's own 32-bit rules: on Linux a 64-bit
-   member sits on a 4-byte boundary, on Windows on an 8-byte one (so a
+/* PORT_VULKAN_SIZE checks structure sizes except on x86-64.
+   With a 32-bit x86 loader, a 64-bit member sits on a 4-byte
+   boundary on Linux, on Windows on an 8-byte one (so a
    structure with one there may be padded within and at its end). A build
    of this file that lays structures out another way (the alignment switch
    the game's own code is compiled with, say) would hand the loader
    structures it reads wrongly, so such a build stops here. The sizes are
    counted from the specification's member lists, each for its host's
-   rule: PORT_VULKAN_SIZE(type, Linux, Windows, 64-bit ARM). (The 64-bit test program
-   under the loader's checking layer has the 64-bit loader's own rule,
-   every member at its natural place, which its compiler follows: the
-   layer reads each structure there.) */
+   rule: PORT_VULKAN_SIZE(type, x86 Linux, x86 Windows or ARM, 64-bit ARM).
+   The x86-64 test program uses the loader's native alignment. */
 #if defined(__x86_64__)
 #define PORT_VULKAN_SIZE(type, bytes, windows_bytes, arm64_bytes)
 #elif defined(__aarch64__)
@@ -170,9 +168,9 @@ static void port_vk_report_failure(const char *what)
 #endif
 
 /* Turns off the Vulkan backend, saves the reason and returns 0.
-   The software path takes over. The images stay as they are and
-   nothing reads them again. Report the failure once, unless startup
-   is trying a card or the device loss is already reported.
+   The software path takes over if startup cannot try another card.
+   Report the failure unless startup is trying a card or the
+   device loss is already reported.
    port_vulkan_again uses the saved reason after a loss. */
 static int port_vulkan_fail(char const *what)
 {
@@ -357,8 +355,8 @@ static struct port_vk_card port_vk_card_of(VkPhysicalDevice device)
 /* the card to open, of those an instance has. HALO2_PORT_VULKAN_DEVICE names it by a part of its
    name. Without that, at the start (ANY), it is the first card of its own, else the first that
    shares the processor's memory, else the first that is not a software device, else the first.
-   After a loss FIRST is the card the game began with and no other, and OTHER the best of the other
-   cards, never a software device: the software path draws meanwhile and is no slower. PASSED are
+   After a loss FIRST matches the original card by port_vk_card_same, and OTHER takes the best
+   of the other cards, never a software device. PASSED are
    those that could not be used, a bit each. Returns the place of the one taken, or -1 and why; LEFT
    is how many graphics cards are to be tried after it */
 #define PORT_VK_MAX_DEVICES 16
@@ -444,8 +442,8 @@ static int port_vk_subgroups_of(VkPhysicalDeviceSubgroupProperties *subgroups)
 }
 
 /* port_vulkan_pick chooses the card and its queue family, and notes what the shaders must know of
-   the card. It returns 1, or 0 through port_vulkan_fail if there is no card or no queue that draws.
-   The family is the first that draws and computes, or the first that draws.
+   the card. It returns 1, or 0 through port_vulkan_fail if there is no card or no suitable queue.
+   Among the first 16 families it takes the first that draws and computes, or the first that draws.
    The choice of the card: */
 static int port_vk_take;                         /* which: PORT_VK_TAKE_ANY until a card is lost */
 static unsigned port_vk_passed;                  /* those that could not be used */
@@ -476,10 +474,9 @@ static int port_vulkan_pick(void)
 		port_vk_few_parts = properties.rest.limits.maxVertexOutputComponents < 4 * PORT_VULKAN_CORNER_VECTORS ||
 			properties.rest.limits.maxFragmentInputComponents < 4 * PORT_VULKAN_CORNER_VECTORS;
 		port_shader_set_few_outputs(port_vk_few_parts);
-		/* make sure that the name ends */
 		properties.deviceName[sizeof(properties.deviceName) - 1] = 0;
-		/* llvmpipe divides by the processor's own instruction. At Vulkan 1.1 its shaders can also
-		   read a triangle's flat numbers from their subgroup's first lane (vulkan/state.h) */
+		/* Assume llvmpipe on the CPU divides by the processor's own instruction. With Vulkan 1.1
+		   its shaders may read flat numbers from their subgroup's first lane (vulkan/state.h) */
 		port_vk_divides = port_vk_processor && strstr(properties.deviceName, "llvmpipe") != NULL;
 		port_vk_first_lane = !(lane && !strcmp(lane, "0")) && !port_vk_few_parts && port_vk_instance_11 && properties.apiVersion >= VK_API_VERSION_1_1 &&
 			strstr(properties.deviceName, "llvmpipe") != NULL;
@@ -518,9 +515,9 @@ static int port_vulkan_pick(void)
 
 static void port_vulkan_stop(void);
 
-/* the backend's end. The program calls it before any exit-time function runs:
-   the game's exit does (port/link/time_limit.c, port/runtime/windows/start.c),
-   and a test's main before it returns (test.h's test_end). No exit-time
+/* the backend's end. The game's exit calls it before the registered
+   functions run (port/link/time_limit.c, port/runtime/windows/start_exit.h).
+   Tests can call it directly or through test.h's test_end. No exit-time
    function does it: a driver, a checking layer or an overlay makes a part of
    its data when that is first used, and registers then what destroys it. That
    is later than anything registered here could be, and what is registered
@@ -562,7 +559,7 @@ enum { PORT_VK_OWN, PORT_VK_SHARED, PORT_VK_CHIP };
 static int port_vk_corner_mode;
 static size_t port_vk_corner_range = PORT_VULKAN_VERTEX_BYTES;
 /* Byte offset of this part in the corner buffer. In the lighter way, each
-   part stores its corner numbers immediately after the space for corners. */
+   part reserves room for corner numbers immediately after the space for corners. */
 static size_t port_vk_corners_at(size_t part)
 {
 	return part * (PORT_VULKAN_VERTEX_BYTES + (port_vk_light ? PORT_VULKAN_NUMBER_BYTES : 0));
@@ -602,10 +599,10 @@ static int port_vulkan_start_one(void);
 static void port_vk_release(void);
 int PORT_WINDOW_CALL port_vulkan_room(int what, unsigned megabytes);
 
-/* Starts the backend on the best card that can be used. Returns 1, or 0 through
-   port_vulkan_fail if none can. A card that cannot be opened, cannot draw on the
-   game's color images or has no queue that draws gives its place to the next
-   unless a card was asked for by name */
+/* Tries the highest ranked device first. Returns 1 on success, or 0 through
+   port_vulkan_fail if none of the attempts succeed. After a failure it tries
+   the next eligible graphics card unless a device was asked for by name.
+   It does not fall back to a CPU driver after a card fails. */
 static int port_vulkan_start(void)
 {
 	port_vk_passed = 0;

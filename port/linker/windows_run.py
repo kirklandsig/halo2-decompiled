@@ -172,7 +172,7 @@ class WindowsRun:
                                      self.sampler) if self.fields or self.sampler else None
 
     def go(self, wine):
-        """Runs the program: its output goes to files, since a pipe can outlive it, and the PC's address randomization is off."""
+        """Use files since a pipe can outlive the program. Ask Linux to disable address randomization for Wine."""
         self.folder.mkdir()
         self.root, self.root_before, self.root_shown = run_root(self.args.port_root, self.folder)
         self.out_file, self.err_file = self.folder / "stdout.txt", self.folder / "stderr.txt"
@@ -198,9 +198,9 @@ class WindowsRun:
 
     def run_on_desktop(self, wine, env, told, turn_off_randomization):
         """--windows-desktop: on a desktop of Wine's own with no display driver, where its windows open and nothing reaches a
-        display. Its output and status come back through files; the status is waited for up to the time limit and
-        WINDOWS_DESKTOP_GRACE more. The program is then an orphan a few processes down, so when reading its memory link.py
-        tries to become its parent. A system may let a process read only its descendants' memory."""
+        display. Its output and status come back through files. Normally the status deadline is the time limit plus
+        WINDOWS_DESKTOP_GRACE. Ctrl+C can change it. To read the program's memory, link.py tries to become the parent
+        of the orphaned process. A system may let a process read only its descendants' memory."""
         for name in WINDOWS_DESKTOP_UNSET:
             env.pop(name, None)
         self.desktop = "halo2-port-run-%d" % os.getpid()

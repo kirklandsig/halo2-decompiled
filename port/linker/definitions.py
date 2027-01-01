@@ -36,13 +36,13 @@ def find_duplicates(link):
     """Return Double rows for multiple strong definitions and for data with conflicting sizes.
     Distinguish weak definitions that disagree with each other from those overridden by a strong definition
     of a different size. In the latter case the strong definition comes first in the row.
-    Skip weak names whose readable form ends in ")". They are functions, not data."""
+    Treat weak names whose readable form ends in ")" as functions unless nm identifies a data object."""
     symbols, plain, found = link.symbols, link.plain, []
     for name, definitions in symbols.strong.items():
         if len(definitions) > 1:
             found.append(Double(name, STRONG, definitions, len(definition_sizes(definitions)) == 1))
     for name, definitions in symbols.weak.items():
-        if plain.get(name, name).endswith(")"):
+        if name not in symbols.weak_data and plain.get(name, name).endswith(")"):
             continue
         strong = symbols.strong.get(name, [])
         if not strong and len(definition_sizes(definitions)) > 1:

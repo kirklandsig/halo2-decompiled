@@ -8,11 +8,11 @@
    on standard error. drives_line_checks in output_checks.py checks what
    the runtime tells the player.
 
-   test.py makes these folders under HALO2_PORT_ROOT before the run, since a
-   Windows program cannot make them: "full", whose files are links to a
-   device that is always full; "forbidden", which nobody may write in;
-   "held", with a file nobody may open; "failing", with a file that cannot
-   be read; and "unlisted", which this user may not list.
+   output_checks.py makes these folders under HALO2_PORT_ROOT before the run:
+   "full", whose files are links to a device that is always full, "forbidden",
+   which the test user may not write in, "held", with a link into a folder
+   the user cannot enter, and "failing", with a file that fails on a read.
+   In the default Linux run test.py adds "unlisted", which this user may not list.
 
    HALO2_PORT_TEST_MODE:
    - unset or empty: the game starts with working folders, then the test
@@ -56,7 +56,7 @@ static char g_root[600];
 static bool g_player_told, g_watch_trials;
 static char g_trial[1100];
 
-/* The linker's --wrap option sends the runtime's calls of
+/* The linker's --wrap option (/WRAP on Windows) sends the runtime's calls of
    port_player_say_end and unlink (port_host_unlink on Windows) to the
    __wrap_ functions below. Each notes something for the test, then makes
    the real call. The first notes that the player has been told why the
@@ -244,7 +244,7 @@ static void check_map_copies_and_other_files(bool keep)
 		TEST_CHECK("XMountSecondaryUtilityDrive", "keeps the copy of the menu's map where a setting asks for it",
 			count == MENU_COPY_SIZE && kept == MENU_COPY_SIZE);
 	else
-		/* (with another length the game would delete the copies of the levels) */
+		/* The first unexpected slot length makes the game delete the later slots. */
 		TEST_CHECK("XMountSecondaryUtilityDrive", "takes the header off the copy of the menu's map, and leaves its length",
 			count == MENU_COPY_SIZE && zeros == MENU_COPY_HEADER && kept == MENU_COPY_SIZE - MENU_COPY_HEADER);
 	for (const auto &sample : g_map_copy_cases)
@@ -449,7 +449,7 @@ static void ask_for_room(const char *mode)
 	DWORD blocks = 1, count;
 	char path[100];
 	const bool can_save = !test_same(mode, "room-forbidden") && !test_same(mode, "room-away");
-	/* two saves, 300,000 bytes of profile data in all */
+	/* Where the test can save, two saves hold 300,000 bytes of profile data in all. */
 	for (int i = 0; i < 2 && can_save; i++)
 	{
 		static char bytes[150000];
@@ -513,9 +513,9 @@ static void only_a_look()
 }
 
 /* Checks that startup locks the drive folders, removes its test files
-   and lets the game use its own saves. The default and keep modes also
-   check files from an earlier run. Only the default mode goes on to
-   test drive warnings. */
+   and lets the game use its own saves. All modes here except one-folder
+   check earlier saves. The default and keep modes also check map copies.
+   Only the default mode goes on to test drive warnings. */
 static void a_start(const char *mode)
 {
 	const bool keep = test_same(mode, "keep"), after_another = keep || test_same(mode, "");

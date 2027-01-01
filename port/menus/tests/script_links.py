@@ -117,8 +117,8 @@ def third_joins_first(second, third):
 
 
 def second_pad_signs_in(path, before):
-    """Check that the second gamepad of PATH's copy signs in with a new profile before BEFORE, a time in seconds from
-    the script's start."""
+    """Check for two presses by the second gamepad on the profile list or name keyboard.
+    Both must come before BEFORE, a time in seconds from the script's start."""
     signs = [step["time"] for step in presses(steps_of(path))
              if step.get("pad", 1) == 2
              and expected_screen(step["note"]) in (CHOOSE_PROFILE, PROFILE_NAME_KEYBOARD)]
@@ -216,9 +216,9 @@ def the_lead_is_handed_on_by_the_games_rules():
     c_potential_squad_leader_player_list::fill lists remote players in reverse slot order.
     network_session_member_is_better_host favors the copy that reaches the most others, then the one with fewer
     players. A leader that does not host requests a handover from the host, which accepts requests only from
-    the leader. With one local non-guest account and more than two machines, the leader's B in the lobby opens
-    the squad leader screen. In these games a quit signs out only the player who asks if another account stays
-    signed in on that copy."""
+    the leader. With one local non-guest account and more than two machines, that account's B in the lobby
+    opens the squad leader screen on the leader's copy. In these games a quit signs out only the player who
+    asks if another account stays signed in on that copy."""
     fill = source_function("settings_and_options_screens.cpp", "c_potential_squad_leader_player_list::fill")
     assert "players[count++] = i;" in fill and "while (--count >= 0)" in fill, "the list begins with another"
 
@@ -308,7 +308,7 @@ def guest_with_two_players_goes_on(host, guest):
     """The guest's second gamepad signs in before the join; the host starts 60 s after the join at least, and quits. The
     guest's second player opens the pause screen 40 s after that at least and leaves the game; the first plays on, and
     its B on the post-game statistics comes 60 s later at least."""
-    # Check the second pad between the join and start checks so a missed sign-in is reported first.
+    # A sign-in error takes precedence over a bad start time, after the join check passes.
     joined = guest_join_time(guest)
     second_pad_signs_in(guest, joined)
     check_start_after_join(host, joined)
@@ -344,7 +344,7 @@ def lead_and_two_player_games_keep_their_order():
 def lead_goes_there_and_back(host, second, third):
     """In the lobby: the host makes the second copy the leader; that one, 25 s later at least, asks for the host to lead
     again (the second entry of its list: the host's player); the host gives the lead to the second copy once more, which
-    then asks for the third; each time 25 s after the step before at least. The third copy starts the game.
+    then asks for the third. The next list opens at least 25 s after each handover. The third starts the game.
     The A on the second entry follows the move down within 4 s, since a list can change under the focus."""
     joined, _ = third_joins_first(second, third)
     host_opens = menu_seconds(host, SESSION_LOBBY, "b-button", "squad leader")
@@ -445,7 +445,7 @@ def handed_on_lead_and_two_player_leaders_quit_keep_their_order():
 
 def check_leader_return():
     """Check that only the leader's B on the results returns the session to the lobby.
-    On any other copy B offers a choice to leave."""
+    On other copies B offers a choice to leave. When reviewing results from the lobby, B just closes them."""
     source = source_in_numbers("postgame_statistics.cpp")
     m = re.search(r"\nbool c_postgame_statistics_screen::handle_back\(.*?\n\{(.*?)\n\}", source, re.S)
     returns = (r"else if \(is_leader\)\s*\{\s*session_party_return_to_lobby\(\);\s*\}\s*"
@@ -755,7 +755,7 @@ def check_host_quits_with_one_guest(host, guest):
 
 def check_host_quits_with_two_guests(host, second, third):
     """Check that the scripts give the third copy, first to join, the leader's actions after the host quits.
-    Both guests close pause at least 5 s before the quit because the joining screen would close it for them.
+    Both guests close pause at least 5 s before the quit. A copy waiting to play may see the joining screen.
     They wait at least 60 s to press Start again. Only the leader gets End Game.
     The second picks a handicap at least 40 s before the third
     ends the game. The second allows at least 30 s for the finish countdown before pressing B on the results.
@@ -773,9 +773,8 @@ def check_host_quits_with_two_guests(host, second, third):
 @check
 def link_games_keep_their_order():
     """Check the team game and both host departures on system link.
-    Each copy names its partners' bases and counts from its own level start. When all guests are in the lobby
-    the levels start within 2.3 s of one another. With three copies, the third joins before the second
-    and the host allows at least 60 s after the last join before starting."""
+    Each copy names its partners' bases and counts from its own level start. With three copies, the third
+    joins before the second and the host allows at least 60 s after the last join before starting."""
     paths = scripts_by_name()
     groups = [("game-link-three-host", "game-link-three-guest", "game-link-three-third"),
               ("game-link-host-quits", "game-link-guest-takes-over"),

@@ -64,7 +64,7 @@ static void write_fixed(struct writer *writer, unsigned symbol)
 		write_code(writer, 192 + symbol - 280, 8);
 }
 
-/* The last range that begins at VALUE or below. */
+/* Index of the last range that begins at VALUE or below. */
 static unsigned range_index(const struct code_range *ranges, unsigned last, unsigned value)
 {
 	while (value < ranges[last].first)
@@ -187,7 +187,7 @@ enum { header_bytes = 2, checksum_bytes = 4, container_bytes = header_bytes + ch
    capacity on entry and the packed size on success. Return block_ok on
    success or an error code with *destination_size unchanged.
    A short buffer may hold part of the trial block.
-   Level 0 stores the input. Levels 1 to 9 search progressively more candidates.
+   Level 0 stores the input. Levels 1 to 9 raise the limit on candidates searched.
    Level -1 selects 6. Supply both memory callbacks or leave both NULL. */
 long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, const byte *source, long source_size,
 	long level, block_allocate allocate, block_free release, void *opaque)

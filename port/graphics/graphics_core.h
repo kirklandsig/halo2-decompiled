@@ -52,10 +52,10 @@ void __stdcall port_XGSetPaletteHeader(D3DPALETTESIZE size, IDirect3DPalette8 *p
 
 /* ---- the device object ---- */
 
-/* the words of the device the game reads and writes itself:
-   +0 the push pointer and +4 the push limit (immediate_primitive_end,
-   immediate_draw_line_strip, push_buffer_reserve: a write of n words needs push + n + 1 <
-   limit + 0x80 words, so 0x200 bytes past the limit must be writable),
+/* the device words used by the game and the depth clip setter:
+   +0 the push pointer and +4 the push limit. immediate_primitive_end and
+   immediate_draw_line_strip ask for space at or past the limit. push_buffer_reserve
+   tests push + n + 1 < limit + 0x80 words, allowing 0x200 bytes of slack.
    +8 the state flags (immediate_primitive_end clears 0x1800 and asks for a fence
    when 0x1000 was set), and the depth clip planes at +0x1c10 and +0x1c14
    with their flag word at +0x1c18 (D3DDevice_SetDepthClipPlanes in graphics_state.c) */
@@ -153,7 +153,6 @@ int port_container_level(struct D3DPixelContainer const *container, DWORD face, 
 DWORD port_container_bytes(struct D3DPixelContainer const *container);
 /* The format and size words of a linear resource. Returns its row pitch in bytes. */
 DWORD port_linear_layout(DWORD format, DWORD width, DWORD height, DWORD *format_word, DWORD *size_word);
-/* the size word of a linear container */
 DWORD port_linear_size_word(DWORD width, DWORD height, DWORD pitch);
 /* A device-created resource starts with the header the game sees.
    The device keeps its bookkeeping after the header.
@@ -241,7 +240,7 @@ struct port_graphics_state
 	struct D3DPalette *palettes[PORT_TEXTURE_STAGES];
 	struct D3DResource *indices;
 	UINT index_base;
-	/* the vertex streams that D3DDevice_SetVertexShaderInputDirect last gave */
+	/* up to 16 streams from the last nonempty D3DDevice_SetVertexShaderInputDirect call */
 	DWORD streams[16][PORT_STREAM_WORDS];
 	UINT stream_count;
 	/* immediate drawing */
@@ -294,7 +293,7 @@ void port_push_words(DWORD const *words, DWORD count);
 void port_push_resync(void);
 void port_push_vertex_anew(void);
 void port_inline_attributes(void const *table);
-/* push words read, and those passed over (methods not run) */
+/* push words read, and words passed over, including the rest of an unsupported block */
 void port_push_counts(unsigned long *read, unsigned long *passed);
 /* The device and recorder reject the same command bits and read the same word count.
    The recorder keeps the subchannel bits in its method number. If a command runs past the end of the block,
@@ -305,9 +304,9 @@ static inline DWORD port_push_word_count(DWORD header)
 	return (header >> 18) & 0x7ff;
 }
 
-/* the push recorder (graphics_record.c): with HALO2_PORT_PUSH_RECORD naming a
-   file, every space request goes through it, so each block of words the
-   game writes is read and counted under the game function that asked */
+/* the push recorder (graphics_record.c): with a valid path in HALO2_PORT_PUSH_RECORD,
+   each successful space request starts a block under the caller's return address.
+   The first block has no caller yet. */
 #define PORT_RECORD_HEADROOM_WORDS 0x80
 void port_record_open(void);
 int port_record_active(void);

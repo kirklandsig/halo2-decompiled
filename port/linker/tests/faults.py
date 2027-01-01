@@ -44,7 +44,7 @@ long port_test_shape_word() { return port_test_shaped.words[4]; }
 CALL_ORDER = ["port_test_c", "port_test_std", "port_test_fast", "port_test_cpp_std", "port_test_cpp_fast",
               "port_test_cpp_float", "member", "std_member", "fast_member", "port_test_wide", "port_test_small",
               "port_test_make", "port_test_cpp_make", "port_test_reg_make"]
-SAME_STATUS = 16            # the program's exit status when two classes' functions of one name were linked as one
+SAME_STATUS = 16            # the exit status if either class's same() gives the wrong result
 LAST_WORDS = "port test: last words\n"      # what calls_test.cpp writes in the runtime's place at a report's end
 
 
@@ -191,7 +191,7 @@ def check_fault(calls):
     """Check the reports of a read of a missing global, which lies at address 0, and of a write past a null pointer.
     The write goes 0x14 bytes past the pointer, in a program with a stand-in for every missing global. In that program a
     read of a global must cause no fault.
-    The number of arguments picks the case in calls_test.cpp: one reads the globals, three write."""
+    With "fault" first, the argument count picks the case in calls_test.cpp. One reads the globals, three write."""
     link, faults = calls.link, []
     for mode, words, access, address, said in (("stop", ["fault"], "read", range(link.PAGE_SIZE), "missing global"),
                                                ("globals", ["fault", "null", "write"], "write", (0x14,), "past a null pointer")):
@@ -207,12 +207,12 @@ def check_fault(calls):
     if status or "port link: signal" in text:
         faults.append("a read of a global with a stand-in: exit %s, %r" % (status, text[:200]))
     return verdict("fault", faults, "a read of a missing global and a write past a null pointer named, the runtime's words "
-                   "last; a global with a zero-filled stand-in reads as zero")
+                   "last; reading a global with a zero-filled stand-in caused no fault")
 
 
 def check_traps(calls):
     """Faults the processor gives no address for, named from the instruction: the compiler's trap for unreachable code, and an
-    aligned store to an address that is not, with the operand's address from the registers."""
+    aligned store to a misaligned address, with the operand's address from the registers. Both use inline assembly."""
     link, faults = calls.link, []
     for word, expected_signal, trap, instruction, said in (
             ("unreachable", signal.SIGILL, link.INVALID_OPCODE_TRAP, "ud2", ["unreachable"]),
@@ -305,7 +305,7 @@ def check_time_limit(calls, out):
     """A program still going at the time limit says where it was. A thread that was running gives its place once it is stopped;
     one that waits gives the system call, and the program's code on its stack."""
     link, faults = calls.link, []
-    # calls_test.cpp selects these two cases by argument count. Two arguments spin and five wait in pause (call 29).
+    # With "fault" first, calls_test.cpp spins for two arguments and waits in pause (call 29) for five.
     # A row of run.threads is (thread ID, is main, system call number, stack pointer, instruction pointer, stack bytes).
     # The number is -1 for a thread stopped outside a system call and None if its registers are unavailable.
     run = link.Run(calls.program("stop"), out, 2, ["fault", "spin"]).go()

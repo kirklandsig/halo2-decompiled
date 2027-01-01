@@ -62,7 +62,7 @@ def charges_are_read():
     """Check how the driver counts an energy weapon's remaining charge in hundredths.
     With no rounds, it counts the charge once some is spent and treats 98 percent spent or more as empty.
     A full charge counts only if the weapon definition shows no magazine or a magazine that holds no rounds.
-    An empty gun with a magazine that holds rounds stays empty."""
+    With a magazine that holds rounds and zero charge spent, an empty gun stays empty."""
     first = 0x24 + 0x6c
     for spent, left in ((0.0, 0), (0.25, 75), (0.97, 3), (0.99, 0), (1.0, 0), (None, 0)):
         for value in (spent, as_read(spent)):
@@ -196,8 +196,8 @@ def weapon_that_two_shots_overheat():
 def blade_by_need():
     """Check when the driver switches between a blade and a gun.
     It switches to a gun with more than two rounds.
-    It switches back when the gun is empty, except on later levels or while a newly picked up gun
-    has yet to report its rounds. It skips either switch during a pickup trip or while seated.
+    It switches back when the gun reads empty and the other weapon shows no rounds, except on later levels.
+    A new gun gets ten full bursts without damage. It skips either switch during a pickup trip or while seated.
     It also waits 60 ticks after strike checks for enemies and 150 ticks after the switch recorded in swapped.
     A blade counts as empty whether held or carried."""
     there = LyingAbout()
@@ -225,7 +225,7 @@ def loaded_in_a_lull():
     """Check when the driver reloads a weapon with a 36-round magazine.
     It needs fewer than 18 rounds loaded, spare rounds and no enemy nearby. It reloads at most once
     every 150 ticks. It waits during a fight even with a distant enemy, after a hit, during a run,
-    on a trip to another weapon, at a vehicle or while holding the same button at a control.
+    on a trip to another weapon, while boarding, seated, getting out or holding the same button at a control.
     It skips these reloads on later levels."""
     there, near = LyingAbout(), Actor(3, 60, 3, (6.0, 0.0, 0.0), 0, 2.0)
     for left, loaded, more, presses in (
@@ -295,7 +295,7 @@ def blade_kept_in_hand():
 def weapon_gone_to():
     """Check how the driver picks up a weapon when both carried weapons are empty.
     It goes to the nearest weapon with enough ammunition and holds the action button.
-    A change of weapon or a reading of rounds in hand confirms the pickup.
+    A change of weapon or a positive count of rounds in hand confirms the pickup.
     A new weapon counts as usable for 10 full bursts even if it reports no rounds.
     The count restarts when the driver detects damage to its target in a fight.
     After three failed attempts the driver ignores that weapon for a while.
@@ -481,8 +481,9 @@ def same_horizontal_position(a, b):
 
 @check
 def racks_when():
-    """Checks when the driver goes to a nearby weapon rack for more rounds. It stays away if below the rack,
-    just hit or short of shield. With both weapons dry, it can go with the shield half down after a quiet spell."""
+    """Checks when the driver goes to a nearby weapon rack for more rounds. It stays away if just hit, short of shield,
+    or more than 0.5 above or below the nearest waypoint. With both weapons dry,
+    it can go with the shield half down after a quiet spell."""
     for more, at, takes in (({}, DOORWAY, True), ({"rounds": (170, 40)}, DOORWAY, False),
                             ({"hit_at": 950}, DOORWAY, False), ({"vitality": Vitality(30.0, 70.0, 1.0, 0.5)}, DOORWAY, False),
                             ({}, (28.6, -45.49, -4.0), False), ({}, (19.75, -45.49, -5.4), False),
@@ -542,7 +543,7 @@ def rack_gone_to_again():
 
 @check
 def each_rack_once():
-    """Checks that the driver selects each weapon rack only once until enough time passes or the level is set back.
+    """Check that the driver tries each rack once and can try again after a setback.
     From the far side of the doorway it chooses a route back through the door only when low on rounds."""
     d, _, _ = near_the_racks()
     far = (28.4, -56.9, -4.0)

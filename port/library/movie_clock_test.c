@@ -2,9 +2,9 @@
    test.py links with the linker's --wrap for clock_gettime, nanosleep, pthread_create and pthread_join. A call of one
    of these then reaches the __wrap_ function here, and the name with __real_ in front is the host's own function.
    So the tests use the game's player object unchanged.
-   One thread runs at a time, in the order of the wake times. When it sleeps, the clock jumps to the next wake time
+   On the simulated clock one thread runs at a time, in wake order. On sleep the clock jumps to the next wake time
    if that time is still ahead.
-   Each read of CLOCK_MONOTONIC also advances the clock by look_ns so a loop that polls without sleeping can finish. */
+   Each simulated read of CLOCK_MONOTONIC advances the clock by look_ns so a busy poll can finish. */
 #define _GNU_SOURCE
 #include <pthread.h>
 #include <stdint.h>

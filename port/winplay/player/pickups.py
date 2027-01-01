@@ -21,7 +21,7 @@ NOTES_KEPT = 60                 # the walks to a weapon that the report keeps, o
 # On a run a planned fetch goes no further than FAR either.
 ARMS_FEW, ARMS_LEAST, ARMS_MORE, ARMS_FAR = 40, 10, 8, 6.0
 ARMS_PROGRESS = 0.1             # a push must beat the best distance by more than this to reset the count
-ARMS_VAIN = 4                   # so many pushes that came no nearer: a wall stands before it
+ARMS_VAIN = 4                   # pushes without enough progress before giving up
 ARMS_TRIES = 2                  # so often the button is held over it
 ARMS_LET = 300.0                # then it is left alone for so long
 BRIM_NEAR = 10                  # treat a weapon within this many rounds of its estimated capacity as full
@@ -35,9 +35,9 @@ FETCH_GAIN = 20                 # this gain in rounds counts as success even wit
 FETCH_ROUND, FETCH_ROUND_LEAST = 3.0, 4.0
 # A weapon within FETCH_BY needs only the gain FETCH_BY_MORE. With a low shield or an enemy close by, no other counts.
 FETCH_BY, FETCH_BY_MORE = 4.0, 16
-FETCH_CALM = 9.0                # an enemy this close restricts fetching to nearby weapons with a healthy shield
+FETCH_CALM = 9.0                # an enemy this close limits the fetch to nearby weapons or rules it out
 FETCH_AHEAD, FETCH_PASSED = 8, 1.0  # skip a detour if the next few waypoints pass close to the weapon
-FETCH_NEARER = 0.3              # the way must also come more than this much closer than the unit is now
+FETCH_NEARER = 0.3              # a waypoint must come closer by more than this to skip the detour
 FETCH_READ_DELAY = 0.2          # a fresh ammunition reading must be more than this many seconds past arrival
 FETCH_READ = 3.0                # seconds waited over the weapon for a new read of what the unit holds
 
@@ -238,8 +238,8 @@ class Pickups:
         #   index, place, kinds         the weapon, where it lies, and the kinds of weapon it may be
         #   way, walk, came             the planner's places; that way as it is walked; and how far along it the unit came
         #   old                         the way that was walked before, for afterwards
-        #   pushes, tries, there        the last steps to it, the presses over it, and since when the unit is there
-        #   swapped, note               whether the other weapon was taken in hand first; the note in the report
+        #   pushes, tries, there        the last steps to it, the presses over it, and when the wait for a reading began
+        #   swapped, note               whether a weapon switch was requested; the note in the report
         self.fetch = {"id": number, "asked": second, "index": index, "place": list(at), "tries": 0, "from": list(u), "note": {
             "run second": round(second, 1), "away": round(away, 2), "rounds": rounds,
             "had": sum(rounds_of(x) for x in self.held_arms()), "length": None, "taken": None, "ended": None}}
@@ -364,6 +364,6 @@ class Pickups:
         self._row(second, "the fetch of a weapon ends: %s" % why, r)
         old, (_, going_for) = f["old"], self.target or (None, None)
         if old is None or old["volume"] is not None and going_for != old["volume"]:
-            return False                        # (there was none, or its wait has passed meanwhile)
+            return False                        # (no old way, or its volume is no longer the target)
         self.current_way = self.resume_way(f, old)
         return False

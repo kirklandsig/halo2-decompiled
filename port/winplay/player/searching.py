@@ -16,7 +16,7 @@ SEARCH_BLOCKED = 2              # consecutive blocked walks that start a search
 SEARCH_AFTER = 3                # consecutive walks below the minimum gain that start a search
 SEARCH_MIN_GAIN = 0.1           # minimum progress toward the box center or a waypoint
 SEARCH_GAIN = 0.3               # a step that misses its cell fails below this share of a free walk's gain
-SEARCH_SLID = 0.75              # so did one that ended in a third cell with less than this share of it: it slid along a wall
+SEARCH_SLID = 0.75              # minimum share of the expected gain when the unit ends in a third cell
 SEARCH_TRIES = 4                # and one whose cell the unit is not in after this many pushes
 SEARCH_FORGIVE = 2              # with no way left, the failed steps are forgotten so often: what stood there may have moved
 LEVEL_SEARCH_MOST = 1500.0      # seconds a search goes on at most; then that wait is left alone
@@ -24,11 +24,11 @@ CLIMB_DISTANCE = 0.1            # minimum horizontal movement for a step to coun
 CLIMB_RISE = 0.1                # minimum rise to try another step in the same direction toward a box above
 LEVEL_FINE_CELL = 0.5           # the finer grid's cells; 0: no finer search (--level-fine)
 LEVEL_FINE_FLOOR = 0.5          # and its floors
-FINE_CLIMB = 3.0                # extra cost of a possible floor change into an unexplored cell
+FINE_CLIMB = 3.0                # extra cost of a possible floor change on an unexplored step
 FINE_BEGIN = 2.5                # add this to half the box's horizontal diagonal for the fine search radius at entry
 LEVEL_FINE_MOST = 1200.0        # time limit for the fine search in seconds
 TRAIL_MOST = 20000              # the places kept of where the unit stood during a search
-# Distance to rejoin a way in the file, maximum attempts per wait until the way changes, and seconds before trying.
+# Distance to rejoin a way in the file, attempts per wait before a reset or route change, and seconds before trying.
 SEARCH_TO_WAY, SEARCH_JOINS, SEARCH_JOIN_AFTER = 1.5, 2, 8.0
 
 
@@ -281,8 +281,8 @@ class Searching:
 
     def judge_step(self, step, grid, before, after, reads):
         """Record the outcome of STEP, a pair of starting place (x, y, floor) and target cell (x, y).
-        Record the floor actually reached on success. Block the step after too little progress,
-        a slide into another cell or too many attempts."""
+        Record the floor actually reached on success. Block a missed step after too many attempts or too little
+        gain. A slide into a third cell must also gain at least SEARCH_SLID times the expected gain."""
         self.blocked = 0
         for other in (self.search, self.fine):
             if other is not None and other is not grid:

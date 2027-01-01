@@ -31,7 +31,7 @@ struct port_window_device
 	unsigned slot;
 	uint64_t image;
 	/* The renderer clears a slot's fence before reset and restores it
-	   after each successful submission, even one without a picture. */
+	   after a successful submission using that fence, even without a picture. */
 	const uint64_t *fences;
 	const int *hung; /* nonzero once the device has stopped answering */
 	int (*submit)(uint64_t acquired, uint64_t ready);

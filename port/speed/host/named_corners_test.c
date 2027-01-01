@@ -10,8 +10,8 @@
    compares the triangles in order.
 
    The test generates random draws of every primitive the cull accepts.
-   Indexed draws have 3 to 90 corners that refer to up to 40 vertices.
-   Other draws use each of 1 to 40 vertices once. Some vertices need
+   Indexed draws start with 3 to 90 corners among up to 40 vertices.
+   Other draws start with 1 to 40 vertices. Some vertices need
    clipping, some share a position and some have a NaN texture coordinate.
    The test varies the cull mode, depth test and depth clipping. Some
    rectangles leave many triangles outside. In one draw in six the test

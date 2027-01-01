@@ -64,6 +64,8 @@
             android:layout_height="wrap_content" android:text="@string/arrange" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:paddingBottom="16dp" android:text="@string/arrange_about" />
+        <CheckBox android:id="@+id/fire_both" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="@string/fire_both" />
         <CheckBox android:id="@+id/tap_to_crouch" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:text="@string/tap_to_crouch" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"

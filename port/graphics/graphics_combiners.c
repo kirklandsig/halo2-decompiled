@@ -9,10 +9,9 @@
    Start at port_plan_code_of. It calls port_code_stage for each stage
    in order and port_code_final for the output color.
 
-   The four-pixel code serves processors without SSE4.1 and draws that
-   graphics_combiners_eight.c cannot handle. If neither compiler can
-   handle a draw, port_span_combine in graphics_plan_color.c runs
-   the combiners in C. */
+   On 32-bit x86 the four-pixel code serves processors without SSE4.1
+   and draws that graphics_combiners_eight.c cannot handle. Four-pixel
+   spans without code use port_span_combine in graphics_plan_color.c. */
 
 #define _GNU_SOURCE
 #include <math.h>
@@ -25,8 +24,8 @@
 
 /* ---- the plan's combiners as machine code ----
 
-   port_plan_code_of decides once per draw which instructions to run
-   for every span. The draw's description stays the same throughout
+   port_plan_code_of chooses instructions at draw setup for the
+   four-pixel spans. The draw's description stays the same throughout
    the draw. The C function port_span_combine reads it for each span.
    It checks which slot and part supply each input, whether to clamp
    or negate it, and which products, sums and writes the stage needs.
@@ -84,8 +83,9 @@ int port_pixel_code_mode(void)
    the pool's plans in order, then the one plan of a draw drawn at once.
    A plan's code is written only while its draw is set up. All bands of the
    draw that had the plan before are done by then (port_pixel_plan_end), so
-   no thread is in the old code. Queued draws are set up ahead, on the
-   drawing threads. Two plans begun at the same time write two regions. */
+   no thread is in the old code. Queued draws can be set up ahead, even by
+   the waiting device thread. Two plans begun at the same time write
+   two regions. */
 #define PORT_CODE_REGIONS (PORT_PLAN_POOL + 1)
 
 #if PORT_CODE_HOST
@@ -485,16 +485,16 @@ unsigned char *port_code_region(struct port_pixel_plan const *plan)
 	static unsigned char *memory;
 	static int failed;
 	unsigned char *mapping = __atomic_load_n(&memory, __ATOMIC_ACQUIRE);
-	if (failed)
+	if (!mapping && __atomic_load_n(&failed, __ATOMIC_RELAXED))
 		return NULL;
 	if (!mapping)
 	{
-		/* the block's name in the process's map tells a profile this
-		   code from the host device's (port/speed) */
+		/* On Linux, ask for a name in the process map so a profile
+		   can tell this code from the host device's (port/speed). */
 		void *mapped = port_host_code_memory((size_t)PORT_CODE_REGION_BYTES * PORT_CODE_REGIONS, "port pixel code");
 		if (!mapped)
 		{
-			failed = 1;
+			__atomic_store_n(&failed, 1, __ATOMIC_RELAXED);
 			return NULL;
 		}
 		/* two threads may come here at once: the first block put in place is

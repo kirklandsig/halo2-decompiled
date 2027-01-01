@@ -3,9 +3,9 @@
 
    - the order drawn (VK_EXT_rasterization_order_attachment_access), for what draws wrote. The device's features, the
      subpass and the pipeline that reads all have to ask for it, each for the color and the depth apart;
-   - a barrier inside the pass, which the subpass allows by a dependency on itself. The port has one after a clear inside
-     the pass, as a driver may count only draws in the order drawn. That is the port's own rule: the specification may
-     ask for less. */
+   - a barrier inside the pass, which the subpass allows by a dependency on itself. The port puts one before
+     a draw that reads a part cleared since the last barrier, as a driver may count only draws in the order drawn.
+     That is the port's own rule: the specification may ask for less. */
 
 #include "vulkan_watch.h"
 
@@ -153,8 +153,8 @@ void check_target_read(struct object *image, VkFlags parts)
 			resource_description(image));
 }
 
-/* Returns the parts of a pass's images whose writes such a barrier brings to the shaders that read them. A clear writes
-   the depth in both stages of the depth test. */
+/* Returns the parts of a pass's images whose writes such a barrier brings to the shaders that read them. The watch
+   counts a depth clear in both stages of the depth test. */
 static VkFlags parts_brought(VkFlags src, VkFlags dst, VkMemoryBarrier const *barrier)
 {
 	if (!(dst & VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT) || !(barrier->dstAccessMask & VK_ACCESS_INPUT_ATTACHMENT_READ_BIT))

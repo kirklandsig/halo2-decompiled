@@ -291,7 +291,8 @@ PORT_W_INLINE int PORT_W(try_one_face)(struct port_wide_read const *r, int const
 }
 
 /* Use each lane's direction to select a face and a place on it, then
-   sample at LOD. Invalid directions give zero and do not count as reads.
+   sample at LOD. Invalid directions give zero and count toward neither
+   cube_lookups nor mip_weighed.
    Return a bit for each lane whose face coordinates fall outside the
    vector reader's range at either level. A cube map that always reads
    lanes separately sets bits only for those exceptions. */
@@ -386,7 +387,7 @@ static __attribute__((noinline)) int PORT_W(spread)(struct port_wide_read const 
 }
 
 /* Load two adjacent texels per lane into separate vectors for the first and second texels.
-   These rows lack the padding that PORT_W(load_pairs) needs for four-word loads. */
+   Two-word loads need no padding around the pairs. */
 PORT_W_INLINE void PORT_W(load_pairs_at)(__m64 const *const pairs[PORT_WIDE_LANES], wide_ivec out[2])
 {
 #define PORT_W_TWO(lane) _mm_loadh_pi(_mm_loadl_pi(_mm_setzero_ps(), pairs[lane]), pairs[lane + 1])
@@ -447,8 +448,8 @@ struct PORT_W(shadow_filter)
 };
 
 /* Project the coordinates and find the first texel and filter weights in each lane.
-   Set a bit in F->odd for each lane out of range: a coordinate in texels lies 2^23
-   or further from 0, or is a NaN. A zero q puts the lane out of range.
+   Set a bit in F->odd for each lane out of range: after the half-texel adjustment,
+   u or v is NaN or at least 2^23 from 0. A zero q puts the lane out of range.
    port_sample_shadow then uses the original coordinates. */
 PORT_W_INLINE void PORT_W(project_shadow)(struct port_plan_texture const *t, struct port_sampler const *s,
 	struct PORT_W(shadow_input) const *in, struct PORT_W(shadow_filter) *f)

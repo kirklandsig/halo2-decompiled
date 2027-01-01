@@ -282,7 +282,7 @@ static const char *loading_event(struct desktop *d, enum action action)
 	return action == restore ? check_restore(d, shown) : NULL;
 }
 
-/* Try the shortest path to each desktop and every next step. */
+/* Replay one path. The search expands each new state below the depth limit. */
 static const char *replay(struct path p, unsigned *key)
 {
 	struct desktop d = {0};
@@ -333,7 +333,7 @@ int main(void)
 	}
 	port_library.destroy_texture = release_texture;
 	port_library.next_event = next_event;
-	/* A restore may be the only event between the failed handover
+	/* A restore may be the only event between the skipped drawing
 	   and a second chance to show this frame. */
 	library.flags |= PORT_LIBRARY_MINIMIZED;
 	push_window(RESTORED);

@@ -1,4 +1,4 @@
-// Expose the native game calls to the two Android activities.
+// Expose the native game calls to the launcher and the game activity.
 // The launcher asks about the graphics driver and about disc images. The game activity owns the running game.
 package io.github.kirklandsig.halo2port;
 
@@ -8,7 +8,7 @@ final class Bridge {
     static void load() { System.loadLibrary("bridge"); }
 
     // The game's disc drive as a file that is open already, in the place of a folder's path (port/runtime/disc_image.h).
-    // Keep the file open until the game has stopped.
+    // Keep the file open until stop() returns.
     static String openFile(int descriptor) { return "descriptor:" + descriptor; }
 
     // Asks the native library to start the game and returns zero if it accepts the request.
@@ -37,10 +37,10 @@ final class Bridge {
     static native int resume();
     static native int stop();
 
-    // Ask the game to end as the close of a PC's window does. In a solo campaign it tries to save the last checkpoint
-    // before stopping. It waits six seconds after leaving the level. If the level stays open, it stops waiting
-    // after 30 seconds, counting at most one second between frames.
-    // Anywhere else it stops at its next frame. It is silent meanwhile.
+    // Ask the game to end as the close of a PC's window does. It is silent meanwhile. With HALO2_PORT_WINDOW_CLOSE=now
+    // it stops at the next frame. Otherwise a solo campaign tries to save the last checkpoint. It waits six seconds
+    // after leaving the level, or 30 seconds if the level stays open, counting at most one second between frames.
+    // In a session with other machines it tries to leave first. Anywhere else it stops at its next frame.
     // Returns zero when it has asked, or -1 when there is no running game to ask.
     static native int close();
 
@@ -75,9 +75,11 @@ final class Bridge {
     // Return true while the first player can look around in a level: not in a menu, a pause, a film or a scene that holds
     // the view.
     static native boolean mayLook();
+    // True while the player on the touch controls can fire a weapon in each hand.
+    static native boolean twoWeapons();
     // The game's exit status once it has finished. The control calls above return their own status.
     static native int result();
-    // Return the end of the game's log with the counts of its pictures and times, as UTF-8 text.
+    // Return the end of the game's log as UTF-8, with picture counts and times if the report can be built.
     // It can be read during a run and after it. Save it before the next start.
     static native byte[] last();
     // Give the game the Surface to draw on, or take it away with null. The call normally waits until the old Surface

@@ -14,7 +14,7 @@
 struct port_input_button
 {
 	BYTE down; /* as the last look had it */
-	BYTE given; /* as the game's last read had it */
+	BYTE given; /* down as last reported by this source, before combining sources */
 	BYTE waiting; /* presses the game has not had yet, two at most */
 	BYTE highest; /* highest down pressure since port_input_taken last left no presses waiting, including that sample */
 	BYTE threshold; /* an analog button is down above this */
@@ -24,8 +24,8 @@ struct port_input_button
 struct port_input_presses
 {
 	struct port_input_button button[PORT_INPUT_BUTTONS];
-	uint64_t last_look_ns; /* the console's last look (port_input_console_looks) */
-	uint64_t last_read_ns; /* the game's last read; both in nanoseconds, 0: none yet */
+	uint64_t last_look_ns; /* start of the current sampling interval */
+	uint64_t last_read_ns; /* last read or initial setup in ns, 0 before either */
 };
 
 /* the console's game reads its gamepads once a picture, and a picture lasts
@@ -35,9 +35,9 @@ struct port_input_presses
 #define PORT_INPUT_PICTURE_50 40000000ull
 static uint64_t port_input_picture_ns = PORT_INPUT_PICTURE_60;
 /* The longest gap between two reads that still counts as a long frame, in
-   nanoseconds. After a longer one the game itself was away (a level's
-   loading), as the console's game is then. This is not the player being away
-   from the gamepad (held_over, port_input_leave_out). */
+   nanoseconds. A longer gap counts as a pause in play, as when loading
+   a level. The player being away from the gamepad is a separate matter
+   (held_over, port_input_leave_out). */
 #define PORT_INPUT_LONG_GAP_NS 1000000000ull
 
 /* The console drops light pressure before the game compares it with
@@ -101,7 +101,8 @@ static void port_input_console_looks(struct port_input_presses *presses,
 
 /* Replaces the source's state. For a real gamepad it samples the old state
    up to the time of the change (when, in monotonic nanoseconds).
-   For keys, scripts and other sources it samples every new state. */
+   A shared keyboard with a window callback leaves taps to the window.
+   Other keys and scripts are sampled at every change. */
 static void port_input_change(struct port_input_presses *presses, int is_real_gamepad, uint64_t when,
 	struct port_input_gamepad *pad,
 	WORD buttons, const BYTE analog[PORT_ANALOG_COUNT], short left_x, short left_y, short right_x, short right_y)

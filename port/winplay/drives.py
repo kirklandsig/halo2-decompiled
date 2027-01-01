@@ -1,8 +1,8 @@
 """port/winplay/drives.py: manage a run's temporary drives and the saves kept between runs.
 
-The run's writable drives hold copies of maps, saved games and the player's profile. The harness removes these
-drives after the run. To check the user's original data, it compares the file count, total size and most recent
-modification time before and after the run."""
+The run's writable drives hold copies of maps, saved games and the player's profile. run.py removes these
+drives after the run. driven.py can keep them with --keep-root. When given a data folder, run.py compares
+its file count, total size and most recent modification time before and after the run."""
 
 import os
 import shutil
@@ -11,7 +11,7 @@ from winplay.paths import OUT
 
 SAVES_DRIVES = ("u", "t")       # the drives a player's profile and its saved games are on
 SAVES_FOLDER = "saves"          # build/winplay/saves/NAME: the profiles that --keep-saves kept
-SCRATCH_FOLDERS = ("frames", "root", "live", "work")    # what --clean deletes of a run
+SCRATCH_FOLDERS = ("frames", "root", "live", "work")    # --clean handles the side folder separately
 
 
 def files_of(folder):
@@ -36,7 +36,7 @@ def file_state(path):
 
 
 def data_state(folder):
-    """(a folder's file count, bytes, newest modification time)"""
+    """File count, total bytes and newest modification time for files that could be checked."""
     states = [s for s in map(file_state, files_of(folder)) if s]
     return len(states), sum(size for size, _ in states), max([changed for _, changed in states], default=0)
 

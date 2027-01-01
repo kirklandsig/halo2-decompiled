@@ -32,10 +32,10 @@ EVERY_MODES = ("headless-every", "vulkan-every", EVERY_CHECK_MODE)
 # the frame file's notes alone, every frame, in frame_test.cpp: no picture written, the last presented frame's notes
 # left, no temporary file
 NOTES_MODE = "headless-notes"
-# Run each frame test with a ring part that is used up every few triangles. The rings are the backend's buffers for
-# triangle corners, uniform slots and texels. In this run each command buffer has its own part of them (vulkan/state.h).
-# TURNS_ROOM is the size in bytes of a part for the corners. When it is used up, the commands go on to the card
-# without a wait and the other command buffer takes the next ones. The notes count these turns.
+# Limit the space for triangle corners so even a short run can use up a ring part. Each command buffer has
+# its own part of the rings for corners, uniform slots and texels (vulkan/state.h). TURNS_ROOM limits the bytes
+# usable for corners in each part. If a part fills while recording, submit without waiting and switch buffers.
+# The notes count these turns.
 TURNS_MODE = "vulkan-turns"
 TURNS_ROOM = 8192
 VERTEX_MODES = ("headless-vertex-words", "headless-vertex-check")
@@ -71,7 +71,7 @@ SETTING_MODES = {
                           "the queued swizzled copies compared with the device's own"),
     SWIZZLED_OPEN_MODE: (("pixel_test",), {"SWIZZLED_QUEUE": "open"},
                          "the swizzled copies into rows in the queue, those back the device's own"),
-    # who reads a frame, a texture or a count without waiting for the draws it needs reads it too early here
+    # a delay makes it easier to catch a frame, texture or count read too early
     DELAY_MODE: (("pixel_test",), {"RASTER_DELAY": str(DELAY_US)}, "every band of a queued draw kept back %d us" % DELAY_US),
     EARLY_OFF_MODE: (("pixel_test",), {"VULKAN_DEPTH_READ": "0"}, "no early depth test"),
     # the depths read as colors, the shadow maps and the carried depths are then made from floats
@@ -112,10 +112,9 @@ def frame_times_fine(path, mode):
     Rows must run from frame 1 through at least FRAME_FILE_NUMBER. Each frame's times
     must add up to its total, allowing for rounding to whole microseconds.
     The second thread can work alongside the game, so the sum can exceed the total.
-    This check allows that excess whenever HALO2_PORT_SECOND_THREAD has a nonempty
-    value, even "0", which turns the thread off.
+    A missing setting, an empty setting and "0" all turn the second thread off.
     Check drawing time, device waits and render passes against the selected backend.
-    The cpu column measures the presenting thread's own processor time in microseconds."""
+    The cpu column measures the game thread's own processor time in microseconds."""
     try:
         lines = path.read_text().splitlines()
     except OSError:
@@ -137,10 +136,11 @@ def frame_times_fine(path, mode):
     if not rows or numbers != list(range(1, len(rows) + 1)) or len(rows) < FRAME_FILE_NUMBER:
         return False, "FAILS (frames %r)" % numbers[:10]
     column = {name: i for i, name in enumerate(header)}
+    second = os.environ.get("HALO2_PORT_SECOND_THREAD") not in (None, "", "0")
     for row in rows:
         elapsed = sum(row[2:2 + len(parts)])
         more = elapsed - row[1]
-        if more < -len(parts) - 1 or (more > len(parts) + 1 and not os.environ.get("HALO2_PORT_SECOND_THREAD")):
+        if more < -len(parts) - 1 or (more > len(parts) + 1 and not second):
             return False, "FAILS (frame %d: parts %d us, frame %d us)" % (row[0], elapsed, row[1])
 
     def total(name):
@@ -195,7 +195,7 @@ MODE_SETTINGS = {
     "vulkan-every": EVERY_FRAME,
     EVERY_CHECK_MODE: dict(EVERY_FRAME, HALO2_PORT_FRAME_FILE_QUEUE="check"),
     NOTES_MODE: dict(EVERY_FRAME, HALO2_PORT_FRAME_NOTES="1"),
-    # one drawing thread; every other run has four, whatever the PC's processors: the same bytes
+    # ask for one drawing thread instead of four and check for the same bytes
     "headless-one-thread": {"HALO2_PORT_RASTER_THREADS": "1"},
     TURNS_MODE: {"HALO2_PORT_VULKAN_RING_PARTS": "1", "HALO2_PORT_VULKAN_RING_ROOM": str(TURNS_ROOM)},
     # the card's image and the headless device's memory side by side, compared at every presented frame
@@ -220,7 +220,7 @@ class Run:
         name = "%s-%s" % (stem, mode)
         self.frame_file = OUT / (name + ".bmp")
         self.notes_file = OUT / (name + ".bmp.txt")
-        # a line for each visibility test ended and each result read
+        # pixel_test logs drawn tests at their end and reads of their own results
         self.visibility_log = OUT / (name + "-visibility.txt")
         # where each frame's time went, a row a frame
         self.times_file = OUT / (name + "-times.tsv")
@@ -376,7 +376,12 @@ class FrameTest:
     def look_at(self, run):
         """what one run must show by itself; those that leave the plain run's frame are kept for compare"""
         headless_or_using_vulkan = run.mode == "headless" or run.on_card
-        self.window(run)
+        if self.window(run) is False:
+            checks, good = run.frame_checks()
+            if not run.whole or not checks or good != len(checks):
+                self.record_check(False, "  FAIL frame (%s): %d checks passed out of %d, exit %s" % (
+                    run.mode, good, len(checks), run.result["status"]))
+            return
         if run.mode in ("headless", "vulkan") and headless_or_using_vulkan:
             self.times(run)
         if run.mode in ("headless", "vulkan", "vulkan-check") and headless_or_using_vulkan:
@@ -445,7 +450,7 @@ class FrameTest:
         """Check whether the window receives frames when enabled and stays idle when disabled.
         With the window off, the device must leave the library unloaded and skip the window calls.
         With it on, check the driver, the calls and how far the display trails the presented frames.
-        Report the window check as skipped if the window fails to open."""
+        Report the window check as skipped if the window fails to open and return False in that case."""
         # "window <state> <frames shown> <width> <height> <scale> <library loaded>" (test.h): 0 off, 1 open, 2 failed
         state = run.numbers("window", 6)
         # the calls of the window's answer from the draws, made and left out
@@ -460,14 +465,13 @@ class FrameTest:
         if state is not None and state[0] == 2:
             self.report.append("window (%s, %s): NOT RUN: no window here (%s)" % (
                 self.test, run.mode, said[0] if said else "no note"))
-            return
+            return False
         try:
             presented = max(len(run.times_file.read_text().splitlines()) - 1, 0)
         except OSError:
             presented = 0
-        # the window may be a frame behind the present on the software path or two on Vulkan. The software path's
-        # frame is copied in the queue's order and shown at the next present, a card's comes from the copy the
-        # present's own commands made
+        # allow a lag of one frame in the headless window run and two in the Vulkan window run.
+        # The software path can queue a copy for the next present. Vulkan can copy with the present's commands.
         headless = run.mode == "headless-window"
         opened = [line for line in said if " x " in line and "video driver %s" % WINDOW_DRIVER in line]
         fine = state is not None and state[0] == 1 and presented > 0 and \
@@ -599,8 +603,8 @@ class FrameTest:
 
     def newest_file(self, run):
         """Check that the file holds a frame the test presents.
-        Without a frame number the writer saves the first frame, then the newest at most once
-        a second. Check the frame named in the notes first. If that fails, accept any matching
+        By default the presenting thread saves the first frame. Later captures are at least
+        a second apart. Check the frame named in the notes first. If that fails, accept any matching
         presented frame because the writer can still be updating the notes at exit."""
         held, number, how = frame_file_known(run.frame_file, run.picture, run.frames, run.drawn)
         presented = max([0, *run.frames, *run.drawn])
@@ -743,11 +747,11 @@ class FrameTest:
 
     def queued_copies(self, counts):
         """The swizzled targets' copies into rows that went into the software path's queue, the frames copied there, and the
-        check's copies compared and different. How much the queue takes is its own choice: what it leaves the device does after
-        a wait, as WAITS_MODE does everything. The backend queues none, as it draws on its own image"""
+        check's copies compared and different. The device makes any remaining swizzled copies after a wait.
+        WAITS_MODE queues neither kind of copy. On Vulkan the test checks only the swizzled copy count."""
         plain, one, waits, vulkan, checked, opened = (counts.get(mode) for mode in (
             "headless", "headless-one-thread", WAITS_MODE, "vulkan", SWIZZLED_CHECK_MODE, SWIZZLED_OPEN_MODE))
-        # (the check compares each copy into rows and each copy back)
+        # (the check compares each queued copy into rows and each queued copy back)
         self.report_count_comparison(
             plain and plain[0] > 0 and plain[2] == 0 and waits == [0, 0, 0, 0] and
             self.visibility_late.get("headless") is not None and self.visibility_late.get(WAITS_MODE) == 0 and
@@ -765,7 +769,8 @@ class FrameTest:
 
     def resource_waits(self, counts):
         """Count waits by memory range, comparisons and differences.
-        Locks use the container's range. Type 0 busy tests use the page containing the start address."""
+        On the software path, rectangle locks can wait for the container's range and type 0 busy tests
+        for the page containing the start address."""
         plain, waits, checked = (counts.get(mode) for mode in ("headless", WAITS_MODE, SWIZZLED_CHECK_MODE))
         self.report_count_comparison(
             plain and plain[0] > 0 and plain[1:] == [0, 0] and waits == [0, 0, 0] and checked == [plain[0], plain[0], 0],
@@ -875,10 +880,13 @@ class FrameTest:
         """Compare the light passes' depth checksums and the eye-plane test's color checksum across runs.
         Skip vulkan-refused and Vulkan runs that do not use Vulkan."""
         words = self.depth_words
-        if not any(words.values()):
+        if self.stem != "pixel_test" and not any(words.values()):
             return
         first = words.get("headless")
-        same = first and all(each == first for each in words.values())
+        names = ("range", "behind", "offset", "slanted", "eye")
+        complete = first and len(first) == len(names) and all(
+            re.fullmatch(name + r" [0-9a-f]{8}", line) for name, line in zip(names, first))
+        same = complete and all(each == first for each in words.values())
         self.record_check(same, "depth words (%s): %s in %s: %s" % (
             self.test, "the same" if same else "DIFFERENT", ", ".join(words), "; ".join(first) if same else
             "; ".join("%s: %s" % (mode, " ".join(each)) for mode, each in words.items())))
@@ -890,7 +898,8 @@ class FrameTest:
         Report differences for vulkan-check without failing this comparison.
         Report the host blend separately because its rounding can differ."""
         drawn = {mode: run.said("drawn ") for mode, run in self.runs.items()}
-        if not any(drawn.values()):
+        expected = {"draw_test": (5,), "pixel_test": (5, 8, 9, 10, 11)}.get(self.stem)
+        if not expected and not any(drawn.values()):
             return
         first = drawn.get("headless", [])
         several = len(first) > 1
@@ -901,6 +910,12 @@ class FrameTest:
             """Return the test's pixel difference counts, or '?' if it printed none."""
             return "; ".join(self.runs[mode].said("apart ") if mode in self.runs else []) or "?"
         verb = ("equal" if several else "equals") if same else ("differ from" if several else "differs from")
+        if expected:
+            for mode, lines in drawn.items():
+                if len(lines) != len(expected) or any(
+                        not re.fullmatch(r"%d [0-9a-f]{8}" % number, line) for number, line in zip(expected, lines)):
+                    self.record_check(False, "  FAIL %s (%s): expected drawn frames %s, got %s" % (
+                        self.test, mode, expected, lines))
         self.record_check(first, "drawn frames (%s): the headless device's checksum%s %s %s: %s%s" % (
             self.test, "s" if several else "", verb, run_names(others) or "no other run's", "; ".join(first) or "none printed",
             "" if same else " (pixels apart, with the check: %s)" % apart("vulkan-check")))
@@ -959,7 +974,6 @@ def run_frame_tests(objs, log, report, require_vulkan=False):
     turned = [test.turned for test in tests if test.turned is not None]
     fine = True
     if given:
-        # (some present gave its commands without a wait)
         fine = sum(given) > 0
         report.append("presents without a wait (the frame tests on Vulkan): %d in all%s" % (sum(given), "" if fine else " FAILS"))
     if turned:

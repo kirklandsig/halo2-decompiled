@@ -112,7 +112,7 @@ VkDevice open_device;
 
 /* Return 1 if the object that a call names is there, or if the call names none (handle 0).
    Otherwise report it and return 0. The caller must then not pass the call on, because the
-   host's driver would read memory it has freed. */
+   host's driver could read memory it has freed. */
 int check_there(int kind, uint64_t handle, char const *what)
 {
 	if (!handle || object_find(kind, handle))
@@ -320,7 +320,7 @@ static void access_add(struct object *o, uint32_t stage, uint32_t access, int wr
 }
 
 /* Check for a flush of the allocation in the current submission before the card reads a mapped
-   buffer in noncoherent memory.
+   buffer in simulated noncoherent memory.
    Record card writes so vkFreeMemory can check for invalidation. check_ranges in
    vulkan_watch_memory.c records both flushes and invalidations. */
 static inline __attribute__((always_inline)) void check_buffer_coherence(struct object *memory, int write)
@@ -343,7 +343,6 @@ void access_check(struct object *o, uint32_t stage, uint32_t access, int write, 
 	int i;
 	if (!o)
 		return;
-	/* it is there, and used from now on */
 	object_use(o);
 	memory = find_checked_memory(o);
 	check_ahead_of_frame(o);
@@ -353,7 +352,8 @@ void access_check(struct object *o, uint32_t stage, uint32_t access, int write, 
 	if (memory_kind_count && o->kind == BUFFER && memory && stage != VK_PIPELINE_STAGE_HOST_BIT)
 		check_buffer_coherence(memory, write);
 	/* Check overlapping ranges where either access writes. An earlier write must be available
-	   and visible to the later stage. An earlier read need only finish before a write. */
+	   to the later stage. Only a later read also needs its access mask covered. An earlier read
+	   need only finish before a write. */
 	for (i = 0; i < o->count; i++)
 	{
 		struct access *a = &o->list[i];
@@ -361,7 +361,7 @@ void access_check(struct object *o, uint32_t stage, uint32_t access, int write, 
 		if (a->start >= end || start >= a->end || (!a->write && !write))
 			continue;
 		if (in_pass && a->pass == pass_number)
-			continue;       /* Attachments follow draw order. The watch skips all accesses in the same pass. */
+			continue;       /* The watch skips all accesses in the same pass here. See check_target_read. */
 		if (a->write)
 			safe = a->avail && (a->seen_stage & stage) && (write || (a->seen_access & access) == access);
 		else

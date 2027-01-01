@@ -156,8 +156,8 @@ def room_level_problems(recording, light):
 
 
 def loss_filter(highs):
-    """What sound_bands_set (environment.c) makes of a level of the highs, with the lows at full level: the gains of the
-    sound and of its low band, and the step of the one-pole filter that gives the band."""
+    """With the lows at full level, give the gains of the sound and its low band as loss_on (routing.c) does,
+    and the step of the one-pole filter from sound_bands_set (environment.c)."""
     share = level_gain(highs)
     return ((1.0, 0.0) if share == 1 else (0.0, 1.0)), wall_step(share)
 
@@ -190,11 +190,11 @@ def loss_problems(recording, light):
 # The second leaves 1 ms of silence after the seek. The third seeks again while playing at -6 dB.
 # Bin 14 sends half the sample to each front speaker.
 IMPULSE_STARTS, IMPULSE_CHECK_MS = 3, 50
-# The first three packets play for RESTART_WORK frames, then move toward row 1 for RESTART_CUT frames.
+# Packets 1 to 3 play for RESTART_WORK frames, then target row 1 for RESTART_CUT frames. Light mode glides.
 # A flush ends each of the first two, so the next packet starts at its own level.
-# The third ends naturally. The fourth finishes its glide within the next RESTART_WORK frames.
+# The third ends naturally. In light mode the fourth finishes the glide within the next RESTART_WORK frames.
 # Each RESTART_PACKETS entry gives the row set for the packet and whether the previous glide continues.
-# A new sound starts at that row. A continuing sound keeps moving toward it from the previous packet's gains.
+# A new sound starts at that row. In light mode a continuing sound glides on from the previous packet's gains.
 RESTART_LEVELS = ((0, -600), (-1200, -300), (-300, -1500))
 RESTART_PACKETS = ((0, False), (2, False), (0, False), (1, True))
 RESTART_WORK, RESTART_CUT = 2880, 240
@@ -234,8 +234,8 @@ def restart_problems(recording, light):
         else:
             start_gains = rows[row]
             steady_frames, glide_elapsed, packet_frames = RESTART_WORK, 0, packet_spacing
-        # The gains at the glide's start and end, its length and the frames of it that are over. A glide lasts as long as
-        # the voice has gone without a move, here the RESTART_WORK frames since the sound's start.
+        # The gains at the glide's start and end, its length and the frames of it that are over. In light mode the
+        # glide lasts the RESTART_WORK frames since the sound's start. Plain mode changes the gains at once.
         state = start_gains, rows[1], RESTART_WORK if light else 0, glide_elapsed
         sides = [[start_gains[side]] * steady_frames + side_gains(state, side, packet_frames - steady_frames)
                  for side in (0, 1)]

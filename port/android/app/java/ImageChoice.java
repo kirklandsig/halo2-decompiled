@@ -30,13 +30,13 @@ final class ImageChoice {
         return image == null ? null : Uri.parse(image);
     }
 
-    // What the player calls the document.
+    // The name the provider gives the document, or "The file" if the name is unavailable.
     String name(Uri document) {
         try (Cursor cursor = resolver.query(document, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
             if (cursor != null && cursor.moveToFirst() && cursor.getString(0) != null)
                 return cursor.getString(0);
         } catch (RuntimeException unknown) {
-            // The provider has no name for it.
+            // Use the same fallback as for an empty result.
         }
         return "The file";
     }
@@ -48,7 +48,7 @@ final class ImageChoice {
             if (file != null)
                 return file;
         } catch (RuntimeException refused) {
-            // The right to read it is gone, or the provider has stopped.
+            // The right to read it may be gone, or the provider may have stopped.
         }
         throw new FileNotFoundException();
     }

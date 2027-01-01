@@ -19,7 +19,7 @@ import test_tools as tools
 # how the names of the analyzer's checkers for such values begin; it has other checkers too, which are not this test's
 CHECKERS = ("core.CallAndMessage", "core.UndefinedBinaryOperatorResult", "core.uninitialized")
 JOBS = 6
-WARNING = re.compile(r"^(\S+?):(\d+):\d+: warning: (.*) \[(\S+)\]$", re.M)
+WARNING = re.compile(r"^(.+?):(\d+):\d+: warning: (.*) \[(\S+)\]$", re.M)
 FUNCTION = re.compile(r"^\w[^;={}]*?\b(\w+)\([^;{}]*\)\s*\{", re.M)
 
 # the places where the analyzer is wrong, by file and function: what it cannot know. Every answer there is passed over
@@ -36,7 +36,10 @@ def analyze(source, compiler):
     done = subprocess.run([*options, str(source)], cwd=tools.ROOT, capture_output=True, text=True, errors="replace")
     answers = [(tools.ROOT / file, int(line), what) for file, line, what, checker in WARNING.findall(done.stderr)
                if checker.startswith(CHECKERS)]
-    return answers, [line for line in done.stderr.splitlines() if "error: " in line]
+    errors = [line for line in done.stderr.splitlines() if "error: " in line]
+    if done.returncode and not errors:
+        errors.append("analyzer exited with status %d" % done.returncode)
+    return answers, errors
 
 
 def function_at(text, line):
@@ -52,13 +55,16 @@ def main():
     files = sorted(tools.RUNTIME.glob("*.c"))
     windows = [source for source in files if source.name in suite.WINDOWS_RUNTIME]
     jobs = [(source, suite.RUNTIME_CC) for source in files] + [(source, suite.WINDOWS_CC) for source in windows]
-    wrong = []
+    missing = set(suite.WINDOWS_RUNTIME) - {source.name for source in windows}
+    wrong = ["missing Windows source: " + name for name in sorted(missing)]
+    if not files or not windows:
+        wrong.append("no sources for one or both targets")
     with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:
         for (source, _), (answers, errors) in zip(jobs, pool.map(lambda job: analyze(*job), jobs)):
             wrong += ["%s: %s" % (source.name, error) for error in errors]
             wrong += ["%s:%d: %s" % (file.name, line, what) for file, line, what in answers
                       if (file.name, function_at(file.read_text(), line)) not in KNOWN]
-    wrong = list(dict.fromkeys(wrong))      # (a file of both systems has a fault once)
+    wrong = list(dict.fromkeys(wrong))      # Count identical messages from both builds once.
     for line in wrong:
         print("FAIL " + line)
     print("%d files read for Linux, %d for Windows: %s" % (

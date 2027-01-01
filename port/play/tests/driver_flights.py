@@ -20,7 +20,7 @@ LINE = ((0.0, 0.0, 2.0), (0.0, 30.0, 12.0), (40.0, 60.0, 16.0))         # the wa
 LANDING = (70.0, 60.0, 1.0)
 WAITED_FOR = 900            # global 7 becomes true more than this many ticks after arrival at the end of LINE
 # A level in the form that driver/levels/later.py explains. Its wait "air" boards a parked vehicle, flies along LINE
-# until global 7 is set, and lands. It starts again if the unit is out of the vehicle on the way.
+# until global 7 is set, and lands. It starts again if on foot more than 30 ticks into the fly step.
 LEVEL = one_wait(air=(("take", (5, 6), ("seated",)),
                       ("fly", LINE, ("dropped",), ("global", 7)),
                       ("land", (LINE[-1], LANDING), ("afoot",))))
@@ -94,7 +94,7 @@ class Air:
         # Each vehicle is a position list shared with its pilot while occupied.
         self.vehicles = {5: [3.0, 0.0, 0.5], 6: [3.0, 12.0, 0.5]}
         self.one, self.other, self.tick, self.logs = Flyer((0.0, -3.0, 0.0)), Flyer((-1.0, -3.0, 0.0)), 0, []
-        # Arrival tick, greatest distance from LINE before arrival, and positions while waiting there.
+        # Arrival tick, greatest distance from LINE through arrival, and positions while waiting there.
         self.came, self.off, self.held = None, 0.0, []
         drive = load_drive()
         self.d = d = drive.Driver(self.send, lambda: "", self.logs.append,

@@ -15,7 +15,7 @@ from winplay.geometry import flat, rotate_from_node, volume_center, volume_insid
 from winplay.planning.surfaces import Surfaces, bounds
 
 UNIT_UP = 0.35          # the unit's center over its floor when the height found is outside the limits
-UNIT_LEAST, UNIT_MOST = 0.1, 0.9        # a height over the floor outside these is a unit in the air
+UNIT_LEAST, UNIT_MOST = 0.1, 0.9        # use UNIT_UP for heights outside this range
 GOAL_FLOOR_OFFSET = 0.2      # height above the estimated floor to probe for a destination
 BLOCKED_FLOOR_OFFSET = 0.1   # height to probe at a place that held the player
 LEG = 2.0               # maximum horizontal distance when combining straight walking steps
@@ -170,12 +170,11 @@ class Planner(Surfaces):
     def shortened(self, way):
         """Shortens WAY by combining walking steps into straight legs up to LEG apart horizontally.
         Returns (place, how) pairs after the start without skipping jumps or drops.
-        Rejects a shortcut if a sample along it falls in a column that held up the unit."""
+        Rejects a shortcut if a sample falls in a column with a penalty for a blocked place on any floor."""
         w, out, i, cell = self.ways, [], 0, self.source.CELL
         held = set(p[:2] for p in w.worse)
 
         def free(p, q):
-            # no straight leg over a place that held the unit
             a, b = w.point(p), w.point(q)
             n = int(flat(a, b) / (0.5 * cell)) + 1
             return not any((int(math.floor((a[0] + (b[0] - a[0]) * k / n) / cell)),

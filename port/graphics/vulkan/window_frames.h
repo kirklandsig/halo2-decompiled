@@ -6,7 +6,7 @@
 
 /* ---- when the window can take a frame ----
 
-   With the window on (port/window), or when the frame file's writer thread wants the frame, the present's
+   On the copy path, when the window or the frame file needs the frame, the present's
    own commands try to copy the image into a buffer of host memory. The frame is handed on
    once the card has finished it. At a present the window gets the newest earlier frame it has not had yet (its submission
    waited for if need be), and otherwise this present's own frame if that one is known finished.

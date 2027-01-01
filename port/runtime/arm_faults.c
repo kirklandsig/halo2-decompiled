@@ -1,5 +1,5 @@
 /* port/runtime/arm_faults.c: what sse_fixup.c does for faults on x86, for ARM
-   Linux: a crash's report, a signal stack for each thread, and the program's own
+   Linux: a crash's report, optional per-thread signal stacks, and the program's own
    interrupt (host_faults.h). A report goes to the standard error: the signal,
    the registers, and the words on the stack that may be callers. The handler
    restores the previous signal action. It leaves abort() to raise SIGABRT
@@ -25,7 +25,7 @@
 
 #define PORT_FAULT_STACK 65536u /* bytes of a thread's signal stack */
 
-/* the ends of the program's code, from the linker */
+/* the start of the executable and the end of its text, from the linker */
 extern const char __executable_start[] __attribute__((weak));
 extern const char etext[] __attribute__((weak));
 
@@ -48,8 +48,8 @@ static void port_fault_put_named(struct port_fault_line *line, const char *name,
 
 /* Restore the previous signal handler and report the crash. A faulting
    instruction runs again on return, so the previous handler gets the fault.
-   An abort continues on its own. Raise the division signal again after the
-   report because the division would otherwise continue.
+   An abort continues on its own. Raise a presumed division signal again
+   after the report because the division helper could otherwise return.
    For other signals sent by a thread or process, skip the report and raise
    the signal again. There is no faulting instruction to retry. */
 static void port_fault_handler(int signal, siginfo_t *info, void *context)
@@ -68,8 +68,8 @@ static void port_fault_handler(int signal, siginfo_t *info, void *context)
 	uintptr_t pc = at->pc, caller = at->regs[30], sp = at->sp;
 #endif
 	const uintptr_t *stack = (const uintptr_t *)(sp & ~(sizeof(uintptr_t) - 1));
-	/* 64-bit ARM divides by zero without a fault. 32-bit ARM divides whole numbers in a function of the compiler's
-	   library, and that raises the signal itself for a zero */
+	/* A 32-bit ARM division helper can raise SIGFPE for a zero divisor. On either ARM target, treat a
+	   thread-directed SIGFPE from this process as a division fault. */
 	const int divided = signal == SIGFPE && info->si_code == SI_TKILL && info->si_pid == getpid();
 	struct port_fault_line line = {{0}, 0};
 	int i, said = 0, which = 0;
@@ -93,10 +93,10 @@ static void port_fault_handler(int signal, siginfo_t *info, void *context)
 	for (i = 0; i < (int)(sizeof(names) / sizeof(names[0])); i++)
 		port_fault_put_named(&line, names[i], registers[i]);
 	port_fault_write(&line);
-	/* Report up to 40 stack words that point into the program's code.
+	/* Report up to 40 stack words in the range [__executable_start, etext).
 	   Stop at the next 4096-byte boundary because the next page may be absent.
 	   If reading the stack raises the same fault signal again, that signal
-	   is blocked here. The process ends as it would on the first fault.
+	   is blocked here.
 	   A different fault signal can still run its own handler. */
 	port_fault_put(&line, "port runtime: on the stack:");
 	for (i = 0; said < 40 && (i == 0 || ((uintptr_t)(stack + i) & 0xfff)); i++)
@@ -107,7 +107,7 @@ static void port_fault_handler(int signal, siginfo_t *info, void *context)
 		}
 	port_fault_write(&line);
 	if (divided)
-		raise(signal); /* the division would go on after a return */
+		raise(signal); /* a division helper could otherwise return */
 }
 
 /* ---- the x86 fix-up's calls (host_faults.h): there is none here ---- */
@@ -124,9 +124,10 @@ unsigned long PORT_HOST_CALL port_sse_fixup_count(unsigned long *places)
 	return 0;
 }
 
-/* ---- each thread's stack for the handler, given back when the thread ends ---- */
+/* ---- stacks allocated here for the handler, given back when the thread ends ---- */
 
 static pthread_key_t port_fault_key;
+static int port_fault_keyed;
 static pthread_once_t port_fault_once = PTHREAD_ONCE_INIT;
 
 static void port_fault_thread_ends(void *memory)
@@ -139,7 +140,7 @@ static void port_fault_thread_ends(void *memory)
 
 static void port_fault_make_key(void)
 {
-	pthread_key_create(&port_fault_key, port_fault_thread_ends);
+	port_fault_keyed = pthread_key_create(&port_fault_key, port_fault_thread_ends) == 0;
 }
 
 int PORT_HOST_CALL port_host_fault_stack(void)
@@ -151,18 +152,26 @@ int PORT_HOST_CALL port_host_fault_stack(void)
 		return 0;
 	if (!(stack.ss_flags & SS_DISABLE))
 		return 1;
+	/* Arrange for cleanup before installing a new stack. */
+	pthread_once(&port_fault_once, port_fault_make_key);
+	if (!port_fault_keyed)
+		return 0;
 	stack.ss_sp = mmap(NULL, PORT_FAULT_STACK, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 	if (stack.ss_sp == MAP_FAILED)
 		return 0;
 	stack.ss_size = PORT_FAULT_STACK;
 	stack.ss_flags = 0;
-	if (sigaltstack(&stack, NULL) != 0)
+	if (pthread_setspecific(port_fault_key, stack.ss_sp) != 0)
 	{
 		munmap(stack.ss_sp, PORT_FAULT_STACK);
 		return 0;
 	}
-	pthread_once(&port_fault_once, port_fault_make_key);
-	pthread_setspecific(port_fault_key, stack.ss_sp);
+	if (sigaltstack(&stack, NULL) != 0)
+	{
+		if (pthread_setspecific(port_fault_key, NULL) == 0)
+			munmap(stack.ss_sp, PORT_FAULT_STACK);
+		return 0;
+	}
 	return 1;
 }
 

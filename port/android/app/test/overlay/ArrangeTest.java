@@ -35,7 +35,7 @@ public class ArrangeTest {
 
     private void finger(int action, float x, float y) { view.onTouchEvent(MotionEvent.touch(action, 0, x, y)); }
 
-    // The middles and the radii of the 16 buttons as play shows them with this layout. They are drawn in their order.
+    // The middles and the radii of the visible buttons in play with this layout. They are drawn in their order.
     private static List<List<Float>> inPlay(String layout) {
         Overlay overlay = new Overlay(new Context(), 1, TouchLayout.read(layout));
         overlay.resize(WIDTH, HEIGHT);

@@ -10,7 +10,8 @@
    gets the requested registers as rows, with all other rows spoiled. Its output for
    the whole program must match port_program_run_block on the full registers bit for
    bit. Each part runs separately and must match the whole program for the
-   results it writes. It must leave the other results untouched. */
+   results it writes. It must leave the other results untouched. The separate
+   checks stop before the back colors. */
 
 #define _GNU_SOURCE
 #include <math.h>
@@ -95,14 +96,13 @@ static struct
 };
 enum { TEST_ATTRIBUTE_TYPES = sizeof(test_attribute_types) / sizeof(test_attribute_types[0]) };
 
-/* what the two checks count */
 static struct
 {
 	unsigned long attributes, at_end;     /* attributes made and those deliberately placed at the end */
 	unsigned long kinds[TEST_ATTRIBUTE_TYPES][5];   /* of each type and count of parts */
 	unsigned long lanes_read, different;
 	unsigned long programs, vertices, out_different;
-	/* vertices run by both parts, differences counted separately for each part, the registers the parts ask for,
+	/* vertices run by both parts, differences summed over both parts, the registers the parts ask for,
 	   and programs estimated to save work if two in five vertices run the second part */
 	unsigned long part_vertices, part_different, place_asked, rest_asked, pay;
 } counts;
@@ -190,7 +190,7 @@ static void test_short_limit(BYTE const *bytes)
 		port_stream_rows_try(first, stride, format, index, 4) == 0);
 }
 
-/* Select up to 24 random instructions and random constants. Return true if the program can run in blocks.
+/* Select up to 24 random instructions and random constants. Return true if blocks can take input rows.
    Bits 21 to 24 of w[1] hold the vector operation. In w[3], bits 12 to 15 hold the output mask, bit 11 sends the
    output to a register instead of a constant, and bit 0 marks the last instruction.
    This test draws operand bits before the vector operation. program_test.c draws

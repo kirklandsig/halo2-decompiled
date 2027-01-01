@@ -54,7 +54,7 @@ long test_ask(char const *what);
 
 static pthread_t beside;
 static long end_answers[2];              /* what test_end_answers gives */
-static int looks_most;                   /* how often to look for a thread inside the driver, 2 ms apart */
+static int looks_most;                   /* maximum number of 2 ms sleeps between checks */
 
 static void *end_beside(void *end)
 {
@@ -72,7 +72,7 @@ static void *end_beside(void *end)
 }
 
 /* Starts a thread that calls end. Returns 1 if the thread starts and 0 otherwise.
-   If inside is zero, the thread calls end immediately. Otherwise it waits for the
+   With inside zero it polls once without sleeping. Otherwise it waits for the
    watch to report a thread creating a pipeline or requesting memory.
    It requests up to 10,000 sleeps of 2 ms each, then calls end even if the watch
    reports no such thread. */

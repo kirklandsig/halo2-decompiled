@@ -14,7 +14,7 @@
 /* The main space as the copying collector has it. Collectors that move or protect the whole space at once use names
    such as "main space" and "main space 1". */
 #define LENDER "main space (region space)"
-/* The game's library borrows from this one by itself (compat/not_x86/app_mappings.h). */
+/* The game's library can borrow from this one for the first place only (compat/not_x86/app_mappings.h). */
 #define LIBRARY_LENDER "free list large object space"
 /* The free parts are open like the rest. Android 9 and 10 close them, and so does a runtime made for finding faults,
    which uses the whole space in turn. */
@@ -117,7 +117,7 @@ static int lend(struct range loan)
 	return 0;
 }
 
-/* Writes the names and ranges of what lies in a place. Returns zero if it is free. */
+/* Writes the names and ranges of up to three occupants of a place. Returns zero if it is free. */
 static int write_holders(const struct low_map *map, struct range place, FILE *report)
 {
 	enum { MOST_HOLDERS = 3 };

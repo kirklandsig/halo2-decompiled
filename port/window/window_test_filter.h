@@ -70,8 +70,8 @@ static inline __attribute__((always_inline)) double magnified_byte(const struct 
    of the picture along that axis. A half is taken off, so whole numbers are the
    centers of magnified pixels.
    With rounded set, the place is rounded to a 256th of a magnified pixel,
-   halves up, as in the window's own drawing. The library renderer uses exact
-   coordinates here (docs/picture.md). */
+   halves up, as in the window's own drawing. For the library renderer the test
+   uses unrounded coordinates (window_test_picture.h). */
 static inline __attribute__((always_inline)) double filter_place(unsigned at, unsigned magnified, unsigned count, int rounded)
 {
 	double place = (at + 0.5) * magnified / count;

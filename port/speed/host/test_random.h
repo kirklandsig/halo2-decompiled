@@ -1,6 +1,6 @@
 /* port/speed/host/test_random.h: the random numbers of the host tests. Each
-   test draws the same row of them every time, so a draw that went wrong can be
-   made again. */
+   test can draw the same row again with the same arguments to repeat a draw
+   that went wrong. */
 
 #ifndef PORT_SPEED_TEST_RANDOM_H
 #define PORT_SPEED_TEST_RANDOM_H

@@ -9,13 +9,13 @@
    gathers vertices in blocks and can use port_stream_rows_fill to read
    attributes straight into the vertex program's rows. port_stream_run_named
    runs each distinct index once and gives the triangles its result number.
-   It may work out only where the vertices lie. Once the triangles to draw
-   are known, port_vertices_finish works out the other results of their
-   vertices (see "where a draw's vertices lie, first" below).
+   It may work out only where the vertices lie. port_vertices_finish fills
+   in the other results for triangles that need clipping and for those left
+   to draw (see "where a draw's vertices lie, first" below).
 
-   An indexed draw can reuse a result unless the program writes constants
-   that a later vertex may read. Settings can turn reuse off or run a
-   repeated vertex again to check the result. */
+   An indexed draw can reuse a result unless the program writes constants.
+   Settings can turn reuse off or run a repeated vertex again to check
+   the result. */
 
 #define _GNU_SOURCE
 #include <stdlib.h>
@@ -33,7 +33,8 @@
 /* where a stream's vertices are: the buffer word is a resource header
    whose data word is the vertices' physical address (decal_vertex_cache_initialize sets
    it to the buffer & 0x0fffffff, decal_vertex_cache_get_vertices reads the vertices at data
-   | 0x80000000); NULL when the header or its data cannot be the game's */
+   | 0x80000000). Return NULL for a missing stream, a buffer below PORT_STREAM_HEADER_MIN
+   or a masked address outside physical memory. */
 static inline __attribute__((always_inline)) BYTE const *port_stream_base(DWORD stream)
 {
 	struct D3DResource const *header;
@@ -50,7 +51,6 @@ static inline __attribute__((always_inline)) BYTE const *port_stream_base(DWORD 
 	return (BYTE const *)port_video_pointer(data);
 }
 
-/* Report a format neither vertex reader can decode. */
 static inline __attribute__((always_inline)) void port_stream_note_unsupported(void)
 {
 	port_graphics_note("graphics: a stream attribute type the device does not read: the draw is not drawn");
@@ -91,7 +91,7 @@ enum { PORT_STREAM_OFF, PORT_STREAM_ON, PORT_STREAM_CHECK };
    the streams, the attribute table and the vertex registers do not
    change (no call of the game's comes between its vertices), so each
    attribute's place in vertex 0 (the stream's base, the stream's offset,
-   the table's offset), the stream's vertex size, the type and the count
+   the table's offset), the stream's stride, the type and the count
    are the same for every vertex, though port_stream_registers above looks
    for them at each. port_stream_plan fills the list. Each vertex then reads
    only its attributes. The other registers keep the values from the
@@ -103,8 +103,8 @@ enum { PORT_STREAM_OFF, PORT_STREAM_ON, PORT_STREAM_CHECK };
    HALO2_PORT_VERTEX_PLAN=check asks us to run that vertex again. */
 struct port_stream_read
 {
-	BYTE const *first;      /* the attribute in the draw's vertex 0 */
-	DWORD stride;           /* the stream's vertex size */
+	BYTE const *first;      /* the attribute in vertex 0 of this stream */
+	DWORD stride;           /* byte step from one vertex to the next, possibly zero */
 	unsigned char reg, type, count;
 };
 static struct port_stream_read port_stream_reads[PORT_VERTEX_REGISTERS];
@@ -354,9 +354,10 @@ static int port_stream_vertex(UINT index, struct port_vertex_out *out)
    four vertices at a time, and its parts written where the rows' runner reads them
    (graphics_program_rows.c). The same bytes, conversions and divisions as port_stream_read_vertex's
    (whole numbers a float holds exactly, then one division a part, a lane each), and floats moved
-   with their bits as they are, so every number is the same, bit for bit. Only the registers the
-   program reads are filled; those no stream gives take the vertex registers in every lane. No byte
-   is read that the attribute does not name (a last vertex may end where the game's memory does).
+   with their bits as they are, so every number is the same, bit for bit. Outside the check only
+   the registers the program reads are filled. Those no stream gives take the vertex registers
+   in every lane. No byte is read that the attribute does not name (a last vertex may end where
+   the game's memory does).
    HALO2_PORT_STREAM_ROWS selects how to read the attributes. Unset or 1
    reads them straight into the rows. 0 reads one vertex at a time.
    In check mode we also read one vertex at a time and compare every
@@ -537,7 +538,7 @@ static void port_stream_rows_fill(void const *what, int lanes, DWORD wanted, flo
 		if (!(wanted & (1u << read->reg)))
 			continue;
 		wanted &= ~(1u << read->reg);
-		/* attributes of one stream lie one vertex size apart */
+		/* Reuse the vertex offsets for attributes with the same stride. */
 		if (!known || read->stride != stride)
 		{
 			stride = read->stride;
@@ -580,8 +581,8 @@ static unsigned port_stream_rows_check(UINT const *index, int lanes)
 }
 
 /* a caller's own attributes through the check (host/stream_test.c): one
-   for each register with a format, the first vertex's place and the vertex
-   size its own; the lanes that differ */
+   for each register with a format, its own starting address and stride.
+   Return the number of lanes that differ. */
 unsigned port_stream_rows_try(BYTE const *const first[16], DWORD const stride[16], DWORD const format[16],
 	UINT const *index, int lanes)
 {
@@ -607,7 +608,6 @@ static void port_stream_rows_run(enum port_program_part part, UINT const *at, UI
 	int l, lanes = (n + 3) & ~3;
 	for (l = 0; l < n; l++)
 		outs[l] = &port_draw_vertices[at ? at[l] : first + l];
-	/* the lanes past n repeat lane 0 */
 	for (; l < lanes; l++)
 	{
 		index[l] = index[0];
@@ -657,8 +657,8 @@ static unsigned long port_stream_draws, port_stream_vertices, port_stream_undraw
    a program runs every vertex. The table holds, for each 16-bit index, the draw
    that ran it last (a draw's stamp) and where its result is in the draw's
    vertices. HALO2_PORT_VERTEX_REUSE=0 runs every vertex; with
-   HALO2_PORT_VERTEX_PLAN=check each vertex reused is run again too, and the two
-   compared bit for bit. */
+   HALO2_PORT_VERTEX_PLAN=check each vertex reused is run again too. The check
+   compares the results bit for bit, including back colors only for two-sided lighting. */
 #define PORT_STREAM_INDICES 65536
 static DWORD port_stream_stamps[PORT_STREAM_INDICES];
 static DWORD port_stream_places[PORT_STREAM_INDICES];
@@ -692,9 +692,7 @@ static int port_stream_later_room_for(UINT count)
 }
 
 /* whether every vertex a draw names lies in the console's memory (port_stream_plan's last vertex).
-   A vertex past it is memory the host does not have, and reading it would end the game. The indices
-   are looked through only where the largest a word can hold would pass the end, which takes
-   vertices near the end of the memory */
+   Scan the indices only if the base plus the largest 16-bit index would pass that limit. */
 static int port_stream_all_within(UINT count, UINT start, WORD const *indices)
 {
 	UINT i, most = 0;
@@ -711,11 +709,11 @@ static int port_stream_all_within(UINT count, UINT start, WORD const *indices)
 /* A named draw runs each distinct index once in blocks and gives each
    result a number in order of first use. The triangles refer to those
    numbers. The other path copies all 152 bytes of a result each time
-   the index repeats. Each later step then visits every copy.
+   the index repeats.
    HALO2_PORT_VERTEX_NAMED allows named draws when unset or 1. Set it
    to 0 to use copies. A named draw requires vertex reuse, direct reads
-   into rows and a target that accepts numbered vertices
-   (port_target_places_on). No check may require a second run of a vertex.
+   into rows and port_target_places_on() enabled. The target can still
+   fall back to ordinary assembly. No check may require a second run of a vertex.
    The table entry for each index holds the last draw that used it in
    the upper 16 bits and the result number in the lower 16 bits.
    A draw has at most 65,536 distinct indices. */
@@ -724,7 +722,7 @@ static DWORD port_stream_named_draw;
 static unsigned *port_stream_order;
 static UINT *port_stream_different, port_stream_order_room;
 static int port_stream_named_mode = -1;
-/* Return 1 if the setting and the target allow a named draw and the lists
+/* Return 1 if both settings allow a named draw and the lists
    have room for count indices. Return 0 to use copies. The caller checks
    the other conditions above. */
 static int port_stream_named_for(UINT count)
@@ -851,7 +849,7 @@ void port_stream_parts_counts(unsigned long counts[2])
 }
 
 /* Returns 1 if a named draw of USED vertices is to work out first only where they lie, and notes them all as unfinished.
-   Returns 0 if they are to run whole: a small draw, one that does not gain by it, or no memory for the lists */
+   Returns 0 for a small draw, a disabled setting, an unsuitable target or program, or too little memory. */
 static int port_stream_parts_begin(D3DPRIMITIVETYPE primitive, UINT count, UINT used)
 {
 	if (used < PORT_STREAM_PARTS_LEAST || !port_stream_parts_on() || !port_target_takes_unfinished(primitive, count) ||
@@ -1089,17 +1087,17 @@ static inline __attribute__((always_inline)) int port_stream_run_vertices(D3DPRI
 }
 
 /* Draw count vertices from the streams the game set (graphics_state.c keeps
-   them) with the attribute table its program selection passed. With indices,
+   them) with the attribute table set by either direct shader call. With indices,
    vertex i is indices[i] plus D3DDevice_SetIndices's base, which its one
    caller gives as 0. With NULL the vertices follow one another from start.
-   Each different vertex is read from the streams and goes through the vertex
-   program. The primitive is then drawn as an immediate one.
+   Unless the draw can be skipped, the vertex program runs before
+   port_target_draw, which can use either copies or numbered vertices.
 
    D3DDevice_DrawVertices and D3DDevice_DrawIndexedVertices both come here.
    Four game files call them (render_device.cpp, render_queue.cpp,
    render_visibility_lists.cpp, particle_mesh.cpp): DrawVertices for quads
-   and lists from a first vertex, DrawIndexedVertices for strips and lists
-   through 16-bit indices the game passes itself. */
+   and lists from a first vertex, DrawIndexedVertices for strips, triangles
+   and quads through 16-bit indices the game passes itself. */
 static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start, WORD const *indices)
 {
 	UINT used = 0;                       /* the different vertices, where the triangles name them (port_stream_name) */
@@ -1131,7 +1129,6 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 	port_time_enter(PORT_TIME_VERTEX);
 	if (port_stream_reuse < 0)
 		port_stream_settings_read();
-	/* the draw's stream reads, once */
 	if (!port_stream_plan())
 	{
 		port_time_leave();
@@ -1158,7 +1155,7 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 		return;
 	port_target_draw(primitive, port_draw_vertices, used ? used : count, port_draw_room, used ? port_stream_order : NULL,
 		count);
-	/* (the vertices that no triangle left names stay as they are) */
+	/* Any vertices still unfinished need no further work. */
 	port_stream_parts.used = 0;
 }
 

@@ -1,4 +1,4 @@
-// List every Android and Java member that the app's sources use, for api.py to check against the app's minimum API.
+// List Android and Java fields, methods and constructors for api.py to check against the app's minimum API.
 // The arguments are the boot class path and then the source files.
 // javac tells which overload and which field each source expression uses.
 // Looking only at the class files would miss inlined constants.

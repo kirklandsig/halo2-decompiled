@@ -103,8 +103,8 @@ static volatile int g_overflow_never;
    program may end before the main thread has written it */
 static volatile long g_overflow_go;
 
-/* Calls itself until the stack is full. Each call keeps 1,000 bytes of
-   variables and uses its callee's result (no tail call). Nothing sets
+/* Calls itself until the stack is full. Each call writes both ends of a
+   1,000-byte array and uses its callee's result (no tail call). Nothing sets
    g_overflow_never. It is volatile, so the compiler has to allow for an end
    to the calls. */
 static __attribute__((noinline)) int overflow_stack(int level)
@@ -202,8 +202,8 @@ static void __cdecl event_heard(unsigned long number, unsigned short left, unsig
 	_flushall();
 }
 
-/* the test's exit-time function: after the first Ctrl+C it never finishes
-   (the second press ends the process), after the closing it returns */
+/* the test's exit-time function: after the first Ctrl+C it waits up to
+   30 seconds for the second press. After a close it returns */
 static void __cdecl event_exit_function(void)
 {
 	g_exit_begun = 1;

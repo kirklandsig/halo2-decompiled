@@ -1,7 +1,7 @@
 /* port/runtime/windows/start.c: the program's start on Windows. port_windows_start is the image's entry point: it sets the
    crash report, makes the C library's arguments and environment, tries to reserve the program's fixed places in memory,
-   runs the constructors and main, and ends with main's result. When a player started the program, the launcher
-   (port/runtime/launch_windows.c) takes over before the fixed places, and this process ends with the launcher's status.
+   runs the constructors and main, and ends with main's result. If the launcher (port/runtime/launch_windows.c)
+   handles a player's start, this process ends with the launcher's status before reserving the fixed places.
    What the two C libraries differ in is in start_msvcrt.c and
    start_ucrtbase.c.
 
@@ -16,8 +16,8 @@
 
    A console event, a time limit or a crash can end the program while a thread holds a C library or driver lock.
    The reports use system calls that avoid those locks where possible. Taking a snapshot of the threads or flushing
-   streams can still block. A separate thread lists the threads after a crash. Each way of ending the program has
-   its own time limit. */
+   streams can still block. A separate thread can list the threads after a crash. The crash filter limits its
+   wait for that thread. Exit starts a watchdog if it can. */
 
 #ifdef _WIN32
 
@@ -60,8 +60,8 @@ int __cdecl main(int argc, char **argv, char **environment);
 static void port_system_rules(void)
 {
 	enum { PROCESS_POWER_THROTTLING = 4, IGNORE_TIMER_RESOLUTION = 4, THROTTLING_VERSION = 1 };
-	/* Keep the requested timer period while the window is hidden.
-	   Take control of the rule that ignores timer requests and turn it off. */
+	/* Ask to keep the timer period while the window is hidden.
+	   Turn off the rule that ignores timer requests if the system supports it. */
 	struct { unsigned long version, control_mask, state_mask; } throttling =
 		{THROTTLING_VERSION, IGNORE_TIMER_RESOLUTION, 0};
 	void *library;
@@ -77,7 +77,7 @@ static void port_system_rules(void)
 
 /* ---- the entry point ---- */
 
-/* whether a file is beside the program; PROGRAM is the program's own path */
+/* Look for FILE relative to the program name in argv[0]. */
 static int port_is_beside(const char *program, const char *file)
 {
 	char path[1024];
@@ -143,7 +143,7 @@ void __cdecl port_windows_start(void)
 	for (p = &port_first_initializer + 1; p < &port_last_initializer; p++)
 		if (*p)
 			(*p)();
-	/* Only a run with a time limit says that main begins. port/winplay/faults.py looks for the line. */
+	/* A positive limit announces main even if the watcher failed. port/winplay/faults.py looks for it. */
 	if (seconds > 0)
 		port_say("port windows: start-up done; calling main\n");
 	status = main(argc, argv, environment);

@@ -14,11 +14,40 @@ import picture_tests as pictures
 
 
 class PictureTests(unittest.TestCase):
+    @patch.dict(os.environ, HALO2_PORT_ROOT="build")
+    def test_window_absent_requires_the_checks_but_no_picture(self):
+        """A skipped display can still have a failed check or a stopped run."""
+        import frame_tests as frames
+
+        for done, state in ((True, "PASS"), (False, "PASS"), (True, "FAIL")):
+            report = []
+            test = frames.FrameTest("frame_test.cpp", report, False)
+            with patch.object(frames, "picture_rows", return_value=None):
+                run = frames.Run("stub", "headless-window").look(dict(
+                    output="window 2 0 0 0 0 0\nframe 4 1 1 00000000", status=0, done=done,
+                    checks={"frame": [(state, "one frame")]}))
+            test.look_at(run)
+            self.assertEqual(test.failed, not done or state == "FAIL", report)
+            self.assertTrue(any("NOT RUN" in line for line in report))
+
+    def test_saved_frame_reports_the_comparison_it_made(self):
+        """The saved picture has only a size and a checksum to compare with."""
+        from types import SimpleNamespace
+        import watch_tests as watch
+
+        run = SimpleNamespace(frame_file=None, kind="window", env={"HALO2_PORT_FRAME_NUMBER": "4"})
+        with patch.object(watch, "picture_rows", return_value=(1, 1, b"abcd")):
+            ok, message = watch.check_saved_frame(run, ["frame 4 1 1 %08x" % watch.checksum(b"abcd")], True)
+        self.assertTrue(ok, message)
+        self.assertIn("checksum", message)
+
     def test_numbered_checksums(self):
         lines = ["water 12 abcdef01", "combine 2 12345678", "water 0 12345678", "water 1 abcdef01",
                  "water 1 1234567", "water 2 ABCDEF01", "water 3 12345678 more", "water ? 00000000"]
         self.assertEqual(pictures.numbered_checksums(lines, "water"), ["abcdef01", "12345678", "abcdef01"])
         self.assertEqual(pictures.numbered_checksums(lines, "spread"), [])
+        self.assertEqual(pictures.numbered_checksums(lines[2:], "water", sequential=True), ["12345678", "abcdef01"])
+        self.assertEqual(pictures.numbered_checksums(lines[2:4] + lines[3:4], "water", sequential=True), [])
 
     def test_named_checks(self):
         result = dict(status=0, done=True, checks={"merge": [("PASS", "a"), ("FAIL", "b"), ("FAIL", "c")]})
@@ -59,6 +88,13 @@ class PictureTests(unittest.TestCase):
                     summary % "headless",
                     "%s (%s_test.cpp, vulkan): NOT RUN: no Vulkan here" % (subject, name),
                     summary % "vulkan-check" + "; frames compared %d, different 0" % compared])
+            def crash(test, objs, log, env, tag):
+                if tag == "vulkan":
+                    return dict(status=-11, done=False, checks={}, output="")
+                return run(test, objs, log, env, tag)
+
+            with patch.object(pictures, "run_test", crash):
+                self.assertEqual(runner([], [], []), 1)
             report = []
             with patch.object(pictures, "run_test", return_value=None):
                 self.assertEqual(runner([], [], report), 1)
@@ -144,9 +180,9 @@ class PictureTests(unittest.TestCase):
 
         def run(test, log, env, tag):
             if test == pictures.SIDES_TEST:
-                return dict(status=0, output=backend, checks={"twosided": [("PASS", "side")] * pictures.SIDES_CHECKS})
+                return dict(status=0, done=True, output=backend, checks={"twosided": [("PASS", "side")] * pictures.SIDES_CHECKS})
             frames.append(tag)
-            return dict(status=0, output="shown " + env["HALO2_PORT_FRAME_NUMBER"] + " 000000" * 4)
+            return dict(status=0, done=True, output="shown " + env["HALO2_PORT_FRAME_NUMBER"] + " 000000" * 4)
 
         pictures.OUT.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=pictures.OUT) as folder, patch.object(pictures, "OUT", Path(folder)), \

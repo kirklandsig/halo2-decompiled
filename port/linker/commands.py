@@ -11,7 +11,7 @@ from .common import ROOT, load_file, run
 
 # What a GCC link adds to the probe's command for its objects: the port's code generation flags, which clang's command has
 # (port/probe.py's CLANG_COMMON), and no stack protector, which a PC's GCC may turn on by itself and the console's compiler
-# never had. They change the object code, not what compiles.
+# never had. Disabling RTTI or exceptions can make GCC reject source that passed the syntax check.
 GCC_OBJECT_FLAGS = ["-fcheck-new", "-fno-rtti", "-fno-exceptions", "-fno-stack-protector"]
 
 # --game-opt LEVEL limits optimizations that conflict with the game's use of pointer aliasing,
@@ -27,8 +27,8 @@ GAME_OPT_FLAGS = {
             "-fno-omit-frame-pointer"],
 }
 
-# System link is part of the game, so a link builds port/online's network code; without this macro every call is answered as
-# a console with no network cable answers it (--no-online-native).
+# System link uses port/online's native network code by default. Without this macro the port
+# reports the network link down (--no-online-native).
 ONLINE_NATIVE_DEFINE = "-DPORT_ONLINE_NATIVE"
 
 
@@ -162,8 +162,8 @@ def folder_c_command(folder):
     return None if words is None else list(words)
 
 
-# The Linux program lies at a fixed address (-no-pie). A Linux compiler builds code that may lie anywhere unless it is told
-# not to, and keeps a register for that, one of the seven a 32-bit program has.
+# The Linux program lies at a fixed address (-no-pie). Position-independent code
+# can cost a 32-bit program a register for the global offset table.
 NO_PIC_FLAG = "-fno-pic"
 PIC_WORD = re.compile(r"-f(no-)?(pic|PIC|pie|PIE)")
 

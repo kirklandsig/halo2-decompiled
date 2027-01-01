@@ -1,4 +1,4 @@
-"""Pass each game sample from port/link.py to the campaign driver.
+"""Pass game samples with readings from port/link.py to the campaign driver.
 Reload the driver when its files change, preserving the state of the run."""
 import importlib.util
 import os

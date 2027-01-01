@@ -12,19 +12,22 @@
    about twice that once it has drawn; a card's driver keeps far less. So those no draw has used for
    long go:
 
-   - with more than a room full of them (drawn with, and made ahead for a draw), the ones longest unused,
-     but none used within the last twenty seconds: a view that needs more than the room keeps them all;
-   - where the processor draws, one unused for ten minutes, except the current level's undrawn ones
-     while there is room.
+   - above the limit, those longest unused, after twenty seconds by default.
+     HALO2_PORT_VULKAN_PIPELINES takes the seconds after a comma. After ten
+     minutes the age test passes whatever the setting. The game's own passes
+     in their own slots get the full ten minutes.
+   - within the limit, only where the processor draws, those unused for ten
+     minutes except the current level's undrawn ones.
 
    Both only after thirty presents without it too, so that a run that shows a frame a minute keeps
    its own. One the card may still be drawing with stays until its submission is finished. What is
    given back is made again if a draw comes for it.
 
-   The room (HALO2_PORT_VULKAN_PIPELINES, 0 disables periodic eviction) is 2,048 on a card: a level's list, the
-   game's own passes and what the draws of a long game settle have to be there together, or what the
-   level has not drawn yet goes after twenty seconds and is made at its first draw in the middle of a
-   fight. It is 240 where the processor draws, with 120 the usual limit for a level's list. */
+   The room (HALO2_PORT_VULKAN_PIPELINES, 0 disables periodic eviction) defaults to 2,048 on a card.
+   A level's list, the game's own passes and what the draws of a long game settle have to be there
+   together, or a pipeline the level has not drawn with yet may go and have to be made at its first
+   draw in the middle of a fight. The default is 240 where the processor draws, with 120 the usual
+   limit for a level's list. */
 #define PORT_VK_PIPELINES_PROCESSOR 240
 #define PORT_VK_PIPELINES_CARD 2048
 #define PORT_VK_PIPELINES_SECONDS 20
@@ -106,7 +109,7 @@ static int port_vk_drawn_of(struct port_vk_shape_record const *record)
 	return i;
 }
 
-/* Has any level drawn this pass with any texture level settings? */
+/* Has this run recorded the same open shape hash, whatever the texture level settings? */
 static int port_vk_drawn_before(uint32_t open_shape_hash)
 {
 	int i;
@@ -256,7 +259,7 @@ static int port_vk_pipelines_held(void)
    qualifies. The caller checks whether it has been unused long enough.
    When *ahead is 0, the index is in port_vk_pipeline_table. When *ahead
    is 1, it is in port_vk_shapes and no draw has taken the pipeline yet.
-   *second gives the time of last use.
+   *second gives the second from which the entry ages.
    A pipeline made ahead at a draw's request starts aging when
    port_vk_pipelines_held first counts it after it is ready.
 
@@ -290,8 +293,8 @@ static int port_vk_pipelines_oldest(int roomy, int *ahead, uint64_t *second)
 			port_vk_shapes[i].shown + PORT_VK_PIPELINES_SHOWN <= port_vk_shown &&
 			(port_vk_shapes[i].second < oldest || (port_vk_shapes[i].second == oldest &&
 			(!*ahead || port_vk_shapes[i].turn > port_vk_shapes[at].turn))) &&
-			/* (the game's own passes are drawn on most maps, some only
-			   after minutes: not for the room's sake) */
+			/* Some of the game's own passes may first be drawn minutes
+			   into a level. Keep their slots for at least ten minutes. */
 			!(i >= port_vk_shapes_filed && i < port_vk_shapes_listed &&
 			port_vk_shapes[i].second + PORT_VK_PIPELINES_OLD > port_vk_second))
 		{
@@ -716,8 +719,7 @@ static VkPipeline port_vk_pixel_pipeline(struct port_vulkan_pipeline_key const *
 		return VK_NULL_HANDLE;
 	entry = &port_vk_pipeline_table[i];
 	stood = entry->stands;
-	/* the pipelines' time: the host device compiles the shader here, or a thread that has it in
-	   hand is waited for */
+	/* Time spent finding a pipeline, waiting for a worker or making it here. */
 	port_time_enter(PORT_TIME_PIPELINE);
 	port_vk_pipeline_record(key, &record);
 	listed = port_vk_shapes_find(&record);

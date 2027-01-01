@@ -2,8 +2,8 @@
    keyboard or another menu so the window can choose its controls.
    Follow the game's dispatch order and stop at the first window with
    a current or next screen. Only the current screen can give Escape
-   a special role. A dialog over either screen still takes B.
-   Only the game's input thread reads these records. */
+   a special role. With the default bindings a dialog over either screen
+   still takes B. The window checks these records in the before-read callback. */
 #include "window.h"
 #ifndef __ANDROID__
 #include "window_channels.h"

@@ -1,6 +1,6 @@
 /* Reserve the fixed ranges before the game runs. Start at port_windows_places.
-   If a range is taken, port_start_again creates a suspended copy and
-   reserves its ranges before any other libraries load.
+   If the first missing range fits below the address limit, the original
+   process can try to reserve all ranges in a suspended child before it runs.
    In port_again_stand_by the parent lets the child run, waits for it
    and exits with its status. If every attempt fails, memory.c handles
    the missing range when it is needed. */
@@ -151,7 +151,7 @@ int port_host_pages_given(const void *start, size_t length)
    The handler is port_again_event. port_again_events is 1 once the handler
    has begun. It does not count the events. */
 static int port_again_events;
-/* the job the second process is in (port_again_job) */
+/* the job created for the child, or NULL if creation failed */
 static void *port_again_job_handle;
 static int port_again_job_rules(unsigned long flags);
 
@@ -160,10 +160,9 @@ static int __stdcall port_again_event(unsigned long event)
 	__atomic_store_n(&port_again_events, 1, __ATOMIC_RELEASE);
 	/* At the text window's closing, a sign-out and a shutdown the system
 	   asks each process by itself, one after another, and ends each. Were
-	   this one asked first, its end would take the second one along, maybe
-	   in the middle of a save. So the rule is lifted, and this one lets
-	   itself be ended at once: the second one has all the time it is given
-	   for itself. */
+	   this one asked first, the job could end the child in the middle
+	   of a save. Try to lift that rule so the parent can exit at once
+	   and the child has its own time to finish. */
 	if (event >= EVENT_CLOSE && port_again_job_rules(0))
 		return 1;
 	NtWaitForSingleObject(GetCurrentProcess(), 0, NULL);
@@ -194,8 +193,8 @@ static int port_again_job_rules(unsigned long flags)
 }
 
 /* Create a Windows job that ends its processes when the last handle
-   closes. The parent keeps the only handle. port_again_stand_by puts
-   the child in the job before it runs. The parent tries to lift the rule
+   closes. The parent keeps the only handle. port_again_stand_by tries
+   to add the child before it runs. The parent tries to lift the rule
    when the console closes, the user signs out or the system shuts down.
    If that fails, the event handler waits for the parent process to end.
    The program continues if it cannot create the job or add the child.
@@ -207,7 +206,7 @@ static void port_again_job(void)
 	port_again_job_rules(JOB_ENDS_AT_CLOSE);
 }
 
-/* a standard handle, made inheritable for the new process and later ones */
+/* Try to make a standard handle inheritable for the new process and later ones. */
 static void *port_again_handle(unsigned long which)
 {
 	void *handle = GetStdHandle(which);
@@ -227,8 +226,8 @@ static int port_hold_in(void *process, const struct port_host_place *places, int
 	return 1;
 }
 
-/* what the new process is started with: the same as this one, so that it
-   gets the C library's own open files too */
+/* Keep the parent's startup information, including the C library's file
+   data, but pass the current standard handles in place of any shortcut key. */
 static void port_again_start_up(struct port_start_up *start)
 {
 	GetStartupInfoW(start);

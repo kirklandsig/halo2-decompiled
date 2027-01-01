@@ -155,7 +155,7 @@ static struct port_vulkan_texture *port_vk_target_snapshot(struct port_sampler c
 }
 
 /* Returns one texture on the card that combines the target images, with held at level 0.
-   render_target_fill_levels draws each mip level into a separate target.
+   render_target_fill_levels draws each mip level into a separate surface of the same target.
    The copy stays valid until a level changes. Reusing it avoids a wait for each
    level when many draws read the same light's texture.
    Returns NULL if a level lacks a matching image or the copy fails. */
@@ -204,7 +204,7 @@ static struct port_vulkan_texture *port_vk_target_levels(struct port_sampler con
 enum { PORT_VK_READ_WORDS, PORT_VK_READ_RAW, PORT_VK_READ_KINDS };
 static struct
 {
-	unsigned long made, left, again;   /* made on the card, left to the way through the memory, made at an earlier draw */
+	unsigned long made, left, again;   /* made, skipped for layout or conversion setup, reused */
 } port_vk_depth_read_counts[PORT_VK_READ_KINDS];
 
 /* Returns a texture that the card makes from a depth image: the depth buffer's words as 32-bit colors, or a

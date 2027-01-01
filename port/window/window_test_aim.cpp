@@ -8,6 +8,7 @@
    src/players/player_control_view.cpp). A phone's tilt is made up too, since the
    runtime of a PC has none. */
 
+#define port_gamepad_fire_both aim_test_fire_both
 #define port_gamepad_tilt aim_test_tilt
 #include "mouse_look.cpp"
 
@@ -36,6 +37,16 @@ s_game_time_globals *g_game_time_globals = &g_test_time;
 byte g_input_gamepad_globals[sizeof(s_player_gamepad_storage)];
 s_record_pool *g_object_headers = &g_test_objects;
 s_tag_header_globals *g_globals_tag = &g_test_globals;
+
+/* The game supplies the hand test. Stand in for the slot, network and weapon tag. */
+#include "../../src/characters/unit_dual_wielding.cpp"
+static bool touch_both, guest, objective;
+static int hands;
+
+int aim_test_fire_both(int seat) { return touch_both && seat == 0; }
+bool player_slot_is_guest(long controller) { return guest; }
+bool game_is_distributed_client() { return g_test_game.simulation_mode == _simulation_distributed_client; }
+short weapon_get_special_kind(long weapon) { return objective ? _weapon_objective_flag_or_bomb : 0; }
 
 /* Every active zoom level in this test uses the same magnification. */
 real unit_zoom_level_scale(long unit_index, short zoom_level)
@@ -68,7 +79,7 @@ void aim_test_stun(real amount, real most)
 	g_test_player_rules.turn_and_jump_stun_penalty = most;
 }
 
-/* Resets the records to one player at this gamepad who may turn freely: a
+/* Resets the first player to use this gamepad and turn freely: a
    game that runs, no script, no zoom, not stunned, nothing turned round.
    A pending turn of the phone stays. */
 void aim_test_player(long port)
@@ -145,8 +156,7 @@ void aim_test_ride_zoomed()
 	g_test_magnification = 4;
 }
 
-/* The turn of a phone that comes with the next picture, in radians, and two things that the game said with the last
-   picture: whether the player was zoomed in, and whether the player could look around. */
+/* The phone's pending turn in radians and the zoom and turn flags from the last call to aim_test_tilt. */
 static real g_test_tilt_right, g_test_tilt_down;
 static bool g_test_tilt_zoomed, g_test_tilt_may_turn;
 
@@ -181,6 +191,7 @@ int aim_test_tilt(int port, int may_turn, int zoomed, float *right, float *down)
 	*down = turns ? g_test_tilt_down : 0;
 	g_test_tilt_right = g_test_tilt_down = 0;
 	g_test_tilt_zoomed = zoomed != 0;
+	hands = may_turn;
 	g_test_tilt_may_turn = may_turn != 0;
 	return turns;
 }
@@ -206,8 +217,8 @@ void aim_test_invert(long port, bool always, bool in_flight, bool flies)
 	g_test_flies = flies;
 }
 
-/* a script's part: the view held still; the ways it blocks and the buttons
-   it waits for (input_lock_mask) */
+/* A script can hold the view still. input_lock_mask blocks directions
+   and buttons. action_mask records what the script can see. */
 void aim_test_script(bool holds_view, unsigned long locks)
 {
 	g_test_control.look_restrictions = holds_view ? k_restrict_look : 0;
@@ -241,8 +252,114 @@ static bool action_buttons(const signed char expected[PORT_WINDOW_ACTION_COUNT])
 	return memcmp(actions.button, expected, sizeof(actions.button)) == 0;
 }
 
+/* Play one sample exactly where the action builder adds the turn. No automatic
+   shot may set the grenade bit, even on the first Fire sample after a drop. */
+static bool touch_shot(int expected, bool fire = true, bool left = false)
+{
+	s_player_input_sample sample = {};
+	if (fire)
+	{
+		sample.main_fire_pressure = 1;
+		sample.action_buttons = 1 << _input_primary_fire_held_bit;
+	}
+	const dword other = (1 << _input_offhand_primary_fire_bit) | (1 << _input_secondary_fire_held_bit) |
+		(1 << _input_boost_bit) | (1 << _input_offhand_trigger_14_bit);
+	if (left)
+	{
+		sample.offhand_fire_pressure = 1;
+		sample.action_buttons |= other;
+	}
+	bool second = left || (fire && expected == 2);
+	dword buttons = sample.action_buttons | (second ? other : 0);
+	hands = -1;
+	port_mouse_look(0, &sample.yaw_delta, &sample.pitch_delta);
+	return hands == expected && sample.action_buttons == buttons &&
+		sample.main_fire_pressure == (fire ? 1 : 0) && sample.offhand_fire_pressure == (second ? 1 : 0);
+}
+
+/* Follow the first player through a pickup and loss of either weapon, then
+   take away control of the same weapons without changing the slots. */
+static bool touch_weapons()
+{
+	aim_test_player(0);
+	g_test_game.is_running = true;
+	g_test_game.simulation_mode = _simulation_local;
+	g_test_unit.weapon_object_indices[0] = 2;
+	g_test_unit.weapon_object_indices[1] = 4;
+	touch_both = true;
+	bool ok = touch_shot(1);
+	g_test_unit.secondary_weapon_slot = 1;
+	ok &= touch_shot(2) && touch_shot(2, false, true) && touch_shot(2, false);
+	/* Pressures come from this read, the button counts from the previous one.
+	   Drop the second weapon between those two parts of the very first press. */
+	s_player_input_sample press = {};
+	press.main_fire_pressure = 1;
+	port_mouse_look(0, &press.yaw_delta, &press.pitch_delta);
+	ok &= press.offhand_fire_pressure == 1 && !press.action_buttons;
+	g_test_unit.secondary_weapon_slot = NONE;
+	ok &= touch_shot(1);
+	g_test_unit.secondary_weapon_slot = 1;
+	ok &= touch_shot(2, true, true);
+	for (int hand = 0; hand < 2; hand++)
+	{
+		g_test_unit.weapon_slots[hand] = NONE;
+		ok &= touch_shot(1);
+		g_test_unit.weapon_slots[hand] = hand;
+		ok &= touch_shot(2);
+	}
+	g_test_unit.weapon_object_indices[0] = NONE;
+	ok &= touch_shot(1);
+	g_test_unit.weapon_object_indices[0] = 2;
+	g_test_unit.weapon_object_indices[1] = NONE;
+	ok &= touch_shot(1);
+	g_test_unit.weapon_object_indices[1] = 4;
+	g_test_unit.parent_index = 1;
+	ok &= touch_shot(1);
+	g_test_unit.parent_index = NONE;
+	g_test_unit.vitality_flags = k_hud_vitality_body_depleted_flag;
+	ok &= touch_shot(1);
+	g_test_unit.vitality_flags = 0;
+	guest = true;
+	ok &= touch_shot(1);
+	guest = false;
+	objective = true;
+	ok &= touch_shot(1);
+	objective = false;
+	g_test_game.simulation_mode = _simulation_distributed_client;
+	ok &= touch_shot(1);
+	g_test_game.simulation_mode = _simulation_synchronous_client;
+	ok &= touch_shot(1);
+	g_test_game.simulation_mode = _simulation_distributed_authority;
+	ok &= touch_shot(2);
+	aim_test_menu(true);
+	ok &= touch_shot(0);
+	aim_test_menu(false);
+	aim_test_pause(true);
+	ok &= touch_shot(0);
+	aim_test_pause(false);
+	aim_test_script(true, 0);
+	ok &= touch_shot(0);
+	aim_test_script(false, 0);
+	g_test_player.controller_index = 1;
+	ok &= touch_shot(1);
+	g_test_player.controller_index = 0;
+	touch_both = false;
+	ok &= touch_shot(1);
+	touch_both = true;
+	g_test_game.is_running = false;
+	ok &= touch_shot(1);
+	g_test_game.is_running = true;
+	aim_test_no_unit();
+	ok &= touch_shot(1);
+	touch_both = false;
+	g_test_game = {};
+	return ok;
+}
+
 bool aim_test_layouts()
 {
+	if (!touch_weapons())
+		return false;
 	enum { lt = _gamepad_button_left_trigger, rt = _gamepad_button_right_trigger, b = _gamepad_button_b,
 		zoom = _gamepad_button_right_stick };
 	aim_test_player(1);
@@ -290,7 +407,8 @@ bool aim_test_layouts()
 }
 
 /* Return the primary weapon index and write the vehicle or mount index
-   to holder. With no primary slot, return NONE and leave holder alone. */
+   to holder. Try the first child if the vehicle has no primary slot.
+   If neither has one, return NONE and leave holder alone. */
 long __stdcall unit_find_usable_weapon(long vehicle_index, long *holder)
 {
 	auto vehicle = UNIT_RECORD_AT(vehicle_index);

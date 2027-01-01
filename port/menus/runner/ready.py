@@ -7,10 +7,10 @@ from measures.probe import probe_name
 from runner.groups import group_clocks
 from runner.scripts import expected_row, expected_screen, level_offsets, read_steps
 
-# With --ready the runner makes a script's steps itself, one by one, through the followed copy of the script: each at
-# its time, but a press waits for its screen and row or until its wait runs out, and comes as a tap, which the
-# runtime holds until the game has read it once. On a machine so loaded that the game stands still for some seconds, a
-# press by the clock would come before its screen.
+# With --ready the runner follows a shared clock and appends steps to a copy of the script. A press waits for
+# its named screen and row or until its wait runs out. It goes as a tap, held until read once.
+# The runner sends a level mark with the preceding step and handles {program stops} itself. On a busy machine
+# a press by the clock alone could come before its screen.
 READY_LEAST, READY_MOST = 5.0, 600.0        # how long a press may be told to wait for its screen, in seconds
 # The run ends when this many steps other than level marks exhaust their waits.
 READY_FAILS = 2
@@ -31,7 +31,7 @@ def ready_steps(play, path):
     Each step has its line number and the text the runner uses. The level and press flags identify level marks
     and button presses. The pad index starts at 0. A press has a button and may name a screen ID and a row
     in its comment. The row is [row, row count]. An unspecified screen or row is None.
-    The probe field names the requested measurement. The stops flag tells the runner to end the program.
+    The probe field names a measurement or "program stops". The stops flag asks the runner to end the program.
     The runner knows seconds and the start of the level. Times in game reads or ticks are problems."""
     steps, _ = read_steps(play, path)
     offsets, mark = level_offsets(path)
@@ -105,9 +105,9 @@ def ready_copy(path, out_dir, write=True):
 
 
 class ReadyClock:
-    """The clock of the COPIES of one game: it starts when the last of them runs and stands still while any has a step
-    that waits. It also knows which copies have made their last step, how many steps other than level marks
-    exhaust their waits, and why the whole group ends early (FAILED), if it does."""
+    """The clock of the COPIES of one game. It uses the start time supplied by the last copy to check in
+    and stands still during step waits and films. It also knows which copies have made their last step, how many
+    steps other than level marks exhaust their waits, and why the whole group ends early (FAILED), if it does."""
 
     def __init__(self, copies):
         self.copies = copies

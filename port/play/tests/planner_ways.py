@@ -25,7 +25,8 @@ from tests.maps import write_made_up_map
 from tests.worlds import made_up_level
 
 AXES = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
-WORLD = Frame((10.0, 20.0, 5.0), math.radians(90.0)).world          # the made-up map's start
+FRAME = Frame((10.0, 20.0, 5.0), math.radians(90.0))          # the made-up map's start
+WORLD = FRAME.world
 START = WORLD((0.5, -1.5, 0.0))
 
 
@@ -53,7 +54,7 @@ def check_tag_references():
 @check
 def answers_of_the_process():
     """Check how the planner process answers route requests and reuses saved floor grids.
-    Ask for routes to a volume and a point, including a route around a place where the unit got stuck.
+    Ask for routes to a volume and a point, including a request that penalizes a place where the unit got stuck.
     Expect "near" where the floors end and "no floor" when the unit starts in the air.
     The process reports a failed request and answers the next one.
     In this process, check that the grid includes the machine's arm only when the level names it."""
@@ -83,7 +84,7 @@ def answers_of_the_process():
     # (between two structures the game has none loaded)
     assert got[6]["end"] == "failed" and got[7]["end"] == "there", got[6:]
     mid = got[1]["way"]
-    assert max(math.dist(q[:2], WORLD((2.0, -0.5, 0.0))[:2]) for q in mid) > 1.5, mid         # The route reaches more than 1.5 units from this point. The start alone meets that test.
+    assert any(FRAME.into(q)[1] > 1.0 for q in mid), mid  # Go around the end of the wall.
     path = os.path.join(kept, "3.0.pickle")
     before = os.stat(path).st_mtime_ns
     held = WORLD((1.5, 1.5, 0.0))
@@ -209,7 +210,7 @@ def found_way(grid, start, goal, doors=()):
 
 @check
 def ways_keep_from_falls_and_climbs():
-    """No way along a ledge beside a fall, nor up a rock face, where there is another."""
+    """On these grids the planner takes the longer way around a ledge or a steep climb."""
     grid = grid_of(dict(((x, y), (0.0,)) for x in range(41) for y in range(21) if y < 3 or y > 8 or x < 6 or x > 34))
     found, line = found_way(grid, (2, 1, 0), (38, 1, 0))
     assert max(y for _, y, _ in found) > 9, found
@@ -344,7 +345,7 @@ def columns_and_switches():
 @check
 def footing_by_the_ground():
     """Check which steps the driver allows by the planner's map of the ground round the unit. It allows none toward the
-    fall at the floor's end or along its brink. It allows any other, and one up to a wall. Grid.deep, the search's
+    fall at the floor's end or along its brink. It allows a step back and one up to a wall. Grid.deep, the search's
     own score of a fall, counts a column without a floor, but not one with a wall in it."""
     floors = dict(((x, y), (0.0,)) for x in range(20) for y in range(12) if x != 5)
     floors.update(((x, y), (3.0,)) for x in range(22, 40) for y in range(12))

@@ -117,8 +117,10 @@ def check_file(path, folder):
     level, _ = map_file.level_file(folder, ways["level"])
     points, lines = world_ways(ways), []
     for v, (index, bad, off) in sorted(check_routes_by_structure(level, map_file, points).items()):
-        lines.append("way to volume %d: %d legs, on structure %d; %s" % (
-            v, len(points[v]) - 1, index, "no way over the level's own floors for leg" + numbered(bad) if bad else "each can be walked"))
+        legs = len(points[v]) - 1
+        result = "no way over the level's own floors for leg" + numbered(bad) if bad else "each can be walked"
+        lines.append("way to volume %d: %d %s, on structure %d; %s" % (
+            v, legs, "leg" if legs == 1 else "legs", index, result))
         for under, what in ((False, "no floor under place"), (True, "a floor's edge within %g of place" % FOOT_ROOM)):
             some = [k for k, right in off if right == under]
             if some:

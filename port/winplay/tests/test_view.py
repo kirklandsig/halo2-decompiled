@@ -26,13 +26,14 @@ class LookWorld(DeviceWorld):
     Otherwise global 17 counts a pass when the pitch reaches 15 degrees in the requested direction.
     Each counter resets the other to zero. As in the level, the slots contain other bits above the counts.
     WALL: the move stick does nothing while the player faces within 45 degrees of turn angle 0. SECOND_VIEW: every third read
-    of the camera is a turned view offset by 57 along x, 3 along y and 9 along z. SCENE_UNTIL: a scene's camera until then."""
+    of the camera is a turned view offset by 57 along x, 3 along y and 9 along z. Before SCENE_UNTIL the other reads
+    show a scene's camera."""
 
     def __init__(self, start, tests_from=10.0, gap=3, wall=False, second_view=False, pitch_at=0.0, scene_until=0.0,
                  **world):
         DeviceWorld.__init__(self, start, **world)
         self.pitch = pitch_at
-        self.scene_until = scene_until     # until then the camera is a scene's, its point still, tilting on its own
+        self.scene_until = scene_until     # the scene camera tilts on its own without moving
         self.tests_from, self.gap, self.wall, self.second_view = tests_from, gap, wall, second_view
         self.test, self.g17, self.g18, self.wait_reads = 0, 0, 0, 0
         self.camera_reads = 0
@@ -91,15 +92,15 @@ def look_world_run(limit=300.0, **world):
 
 @check
 def look_by_counts():
-    """--answer-view: the four look tests answered by taps of a few reads, each judged by the level's globals 17 and 18,
-    never held on into the next test. The normal and inverted paths, then walk tries with a turn after a failed try.
+    """--answer-view: the four look tests judged by globals 17 and 18. A test can pass at once. When needed,
+    taps last a few reads and end before the next test. The normal and inverted paths, then a turn after a failed walk try.
     The render view's second view dropped."""
     notes = []
     for case in ({}, {"pitch": 20.0, "gap": 1}, {"pitch": 1.5}, {"pitch_at": 40.0}, {"tests_from": 60.0},
                  {"second_view": True}, {"wall": True}, {"pitch": -4.0}, {"scene_until": 40.0, "tests_from": 42.0}):
         w, a = look_world_run(**case)
         s = a.summary()
-        # (an inverted look's stick: each answer fits the inverted look, and the level sets it so)
+        # with the stick inverted the four passes count toward the inverted branch
         way = "inverted" if case.get("pitch", 4.0) < 0 else "normal"
         assert [p[1] for p in w.passes] == [way] * 4, (case, w.passes, a.rows[-6:])
         assert s["branch"] == way and s["look answers"] == 4 and a.phase == "walk", (case, s)
@@ -222,8 +223,8 @@ def look_options():
 
 class RevertWorld(LookWorld):
     """Simulates a level start, a return to a checkpoint or a change of level. After the look counts, values()
-    returns game time (6 ticks per read) and the trigger volume count (7). At level_start the clock reads 6
-    again, before any look test.
+    returns game time (normally 6 ticks per read) and the trigger volume count (initially 7). The clock
+    starts at 500 ticks. At level_start it reads 6, before any look test in this check.
 
     At revert_at the player returns to the start. The clock resets to 7 ticks and stays there for hold more
     reads to simulate loading. The four look tests restart 5 seconds after revert_at. With other set, the

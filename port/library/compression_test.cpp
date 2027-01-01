@@ -86,9 +86,13 @@ static void round_trip(int level)
 		reader_pool->free == reader_pool->size && !reader_pool->first && !reader_pool->last);
 
 	// Just enough room, a wrong checksum, and a byte too little room.
+	static byte original[sizeof(wire)];
+	memcpy(original, wire, sizeof(wire)); // A constant size is copied in place.
+	memset(wire, 0xa5, used);
 	long exact = used;
 	CHECK("exact output capacity",
-		zlib_pack_buffer(wire, &exact, source, sizeof(source), level, 0, 0, 0) == 0 && exact == used);
+		zlib_pack_buffer(wire, &exact, source, sizeof(source), level, 0, 0, 0) == 0 && exact == used &&
+		!memcmp(original, wire, used) && wire[used] == 0xa5);
 	wire[used - 1] ^= 1;
 	length = sizeof(source);
 	CHECK("game rejects changed trailer", zlib_unpack_buffer(decoded, &length, wire, used, 0, 0, 0) == _zlib_data_error);
@@ -255,7 +259,8 @@ static void large_blocks()
 			stream.output_left = match_length - copied;
 			CHECK("raw finish keeps following bytes",
 				zlib_inflate_stream_run(&stream, _zlib_finish) == _zlib_stream_end &&
-				stream.input_left == 2 && *stream.input == 0xa5);
+				stream.input_left == 2 && stream.input == wire + suffix_offset + sizeof(suffix) - 2 &&
+				stream.input[0] == 0xa5 && stream.input[1] == 0x5a);
 			CHECK("full distance survives wrapping",
 				!memcmp(source, decoded, window_size) && !memcmp(source, decoded + window_size, match_length));
 		}
@@ -284,6 +289,7 @@ static void search_depth()
 		long decoded_size = cursor;
 		CHECK("search depth encodes",
 			zlib_pack_buffer(wire, &sizes[i], input, cursor, i ? 9 : 3, 0, 0, 0) == 0);
+		memset(decoded, 0xa5, cursor);
 		CHECK("search depth decodes",
 			zlib_unpack_buffer(decoded, &decoded_size, wire, sizes[i], 0, 0, 0) == 0 &&
 			decoded_size == (long)cursor && !memcmp(decoded, input, cursor));

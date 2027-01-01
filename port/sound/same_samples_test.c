@@ -58,7 +58,7 @@ static uint32_t next(void)
     return seed;
 }
 
-/* a number from -SIZE to SIZE */
+/* a number strictly between -SIZE and SIZE */
 static double random_number(double size)
 {
     return size * ((double)next() / 2147483648.0 - 1);
@@ -198,7 +198,7 @@ static double sum_products(float values[8])
     return values[0];
 }
 
-/* Read eight neighboring frames from the original bytes every time.
+/* Read eight neighboring frames one at a time for each output frame.
    At nearly four times the output rate, one block has to refill the
    resampler's source chunk. A step can jump over a whole short loop. */
 static int same_loop(struct sound_format format, const BYTE *data, unsigned bytes)
@@ -271,7 +271,7 @@ static void curve_error(void)
 }
 
 /* Compare an odd-sized mono read with the same channel of a stereo
-   read. Start either side of the first position that needs no history.
+   read. Start at and just before the first frame needing no history.
    At the mix rate also compare directly with the original integers. */
 static int same_mono(void)
 {
@@ -318,8 +318,8 @@ static void test_loops(void)
 
 /* Give two streams the same samples. One packet lets the resampler
    read ahead. Packets shorter than an oscillator step force separate
-   reads. Restart the attack between steps so the end of its rise
-   also cuts a step in two. */
+   reads. Start the attack partway through a step so the end of its
+   rise also cuts a step in two. */
 static int same_steps(LPDIRECTSOUND device)
 {
     WAVEFORMATEX wave = {WAVE_FORMAT_PCM, 1, 32000, 64000, 2, 16, 0};
@@ -390,9 +390,9 @@ static struct {
     float x;
     LONG volume[streams];
 } now;
-/* the pitch of a sound of 22,050 samples a second (sound_format_pitch) */
+/* sound_format_pitch rounded for a sound of 22,050 samples a second */
 enum { pitch_of_22050 = -4597 };
-/* no rise, and a fall of two steps, 20 ms, after a flush */
+/* no rise, and a fall of two release units, 20 ms, after a flush */
 static const DSENVELOPEDESC falling = {.dwEG = DSEG_AMPLITUDE, .dwMode = DSEG_MODE_ATTACK, .dwRelease = 2, .dwSustain = 255};
 static const DSI3DL2BUFFER blocked = {.lDirect = -300, .lDirectHF = -900, .lRoom = -500, .lRoomHF = -200};
 
@@ -443,8 +443,8 @@ static int open_play(void)
     return 1;
 }
 
-/* A frame of the game's: its work call, new places and levels, now and then a flush that lets a stream fall silent, and the
-   commit. */
+/* A frame of the game's: its work call, a refill if needed, new levels and pitches, now and then a flush that lets a
+   stream fall silent, then new places and the commit. */
 static void play_one_game_frame(unsigned number)
 {
     DirectSoundDoWork();

@@ -10,7 +10,7 @@ from winplay.report import hold_text, then_text
 
 
 def environment_text(env, beside):
-    """The run's own settings; the player's executable and the data folder are not named."""
+    """Show the run's settings with descriptions in place of the drive D and loader values."""
     hidden = {"HALO2_PORT_DRIVE_D": "(a folder of two links: the data's maps folder and the player's executable)" if beside
               else "(the data folder)", LOADER_SETTING: "(the player's executable)"}
     return ", ".join("%s=%s" % (k, hidden.get(k) or tidy(env[k])) for k in sorted(env)

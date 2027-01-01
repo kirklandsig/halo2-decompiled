@@ -193,7 +193,6 @@ static void port_shader_early_depth_test(struct port_fragment *f, uint32_t whole
 	struct port_spirv *s = &f->s;
 	uint32_t pixel = port_shader_attachment_pixel(f, f->depth_target);
 	uint32_t stored, difference, margin = port_const_f(s, (float)PORT_DEPTH_READ_MARGIN), fails;
-	/* the fraction times the steps in it */
 	stored = port_glsl1(s, GLSL_ROUND_EVEN, port_mul(s, port_extract(s, pixel, 0),
 		port_const_f(s, port_shader_float_depth ? 16777216.0f : (float)PORT_DEPTH_MAX)));
 	/* The difference is positive when the pixel lies behind the stored depth. */
@@ -441,8 +440,8 @@ static void port_fragment_loads(struct port_fragment *f)
 				port_binary_int(s, OP_IADD, f->number, port_const_int(s, at / 4)));
 			vector = port_load(s, s->t_vec4, pointer);
 		}
-		/* with key->first_lane, the triangle's place in the corners' buffer as the subgroup's first lane has it: every
-		   lane holds the same, and the host device then reads the corners once for all of them */
+		/* With key->first_lane, broadcast the first lane's triangle input to the subgroup.
+		   This assumes the lanes share a triangle and lets the device share corner loads. */
 		if (i == PORT_SHADER_TRIANGLE_INPUT && s->first_lane)
 		{
 			uint32_t first = port_new_id(s);
@@ -503,7 +502,7 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	port_fragment_targets(f);
 	port_fragment_entry(f, interface, n, key->depth == D3DZB_USEW && port_shader_nearest);
 	port_fragment_loads(f);
-	/* the stipple and depth tests go first, so that a pixel they leave out is spared the rest */
+	/* the stipple and early depth tests go first, so that a pixel they leave out is spared the rest */
 	if (key->stipple)
 		port_shader_stipple(f, f->frag_coord);
 	if (key->depth)

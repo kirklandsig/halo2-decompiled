@@ -90,8 +90,8 @@ def say_ending(link, status):
             "; ".join(link.interrupted), INTERRUPT_STATUS))
     link.tell("end", "time: compile %.0f s, total %.0f s" % (link.compiled_after, link.seconds()))
     if link.differ:
-        link.tell("differ", "NOT THE SAME GAME ON BOTH SYSTEMS: a network game between a Linux and a Windows PC can drift apart "
-                  "(each program is good by itself): %s%s. A flag in port/probe.py or a name in compat's headers mends it "
+        link.tell("differ", "NOT THE SAME GAME ON BOTH SYSTEMS: a network game between a Linux and a Windows PC can drift apart: "
+                  "%s%s. A flag in port/probe.py or a name in compat's headers mends it "
                   "(port/link/docs/program.md, \"The Windows image\")%s" % (
                       "; ".join(link.differ[:4]), "" if len(link.differ) < 5 else "; and %d more" % (len(link.differ) - 4),
                       "; link.py exits with %d" % status if status == DIFFER_STATUS else ""))

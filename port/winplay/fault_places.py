@@ -105,7 +105,7 @@ class FaultPlaces:
         return next((f for f in self.record["files"] if f.start <= address < f.end), None)
 
     def kind(self, address):
-        """Return the category and the matching file or memory range, if any."""
+        """Return the category and the matching file or memory range. Image and unmapped addresses get None."""
         if 0 <= address - self.base < self.extent:
             return "image", None
         file = self.file_at(address)

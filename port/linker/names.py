@@ -36,7 +36,7 @@ def bare_name(text):
     i = parameter_start(t)
     if i is not None:
         t = t[:i].rstrip()
-        if t.endswith(")"):             # a pointer to a function: its name is in the first group
+        if t.endswith(")"):             # For a function pointer, look inside the group before the parameters.
             t = t[t.rfind("(") + 1:-1]
     m = re.search(r"((?:[A-Za-z_]\w*(?:<[^<>]*>)?::)*~?[A-Za-z_][\w.]*)$", t)
     return m.group(1) if m else text
@@ -100,7 +100,7 @@ def strip_params(d):
     if i is None:
         return d
     base = d[:i]
-    # A template function's demangled name starts with its return type.
+    # A template function's demangled name can start with its return type.
     if " " in base and "operator" not in base:
         base = base.rsplit(" ", 1)[-1]
     return base
@@ -222,11 +222,28 @@ def split_signature(d):
     return d[:i].rstrip(), d[i + 1:-1], tail
 
 
+# The parts of a mangled Linux name that hold digits. Only the group is the length of the identifier after it.
+MANGLED_PART_RE = re.compile(r"S[0-9A-Z]*_|T\d*_|L[a-z]n?\d+E|A\d+_|C[123]|D[012]|(\d+)|.", re.S)
+
+
+def in_identifier(name, at):
+    """Whether the letter at this place of a mangled Linux name belongs to an identifier, which follows its length."""
+    begin = end = len("_Z")
+    while end <= at:
+        begin, part = end, MANGLED_PART_RE.match(name, end)
+        end = part.end() + int(part[1] or 0)
+    return begin < at
+
+
 def other_variant(name):
-    """The other Linux name of a constructor or destructor (complete-object C1 and D1, base-object C2 and D2), or None. Without
-    a virtual base the two are one function."""
+    """Swap the Linux constructor or destructor markers (complete-object C1 and D1, base-object C2 and D2),
+    or return None. The bridge checks for virtual bases before using the other variant."""
+    if not name.startswith("_ZN"):
+        return None
     for a, b in (("C1E", "C2E"), ("C2E", "C1E"), ("D1E", "D2E"), ("D2E", "D1E")):
         k = name.rfind(a)
-        if name.startswith("_Z") and k > 0:
+        while k > 0 and in_identifier(name, k):
+            k = name.rfind(a, 0, k)
+        if k > 0:
             return name[:k] + b + name[k + 3:]
     return None

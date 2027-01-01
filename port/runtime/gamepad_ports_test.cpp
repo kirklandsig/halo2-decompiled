@@ -3,7 +3,7 @@
    and how the search goes through the devices in its folder
    (gamepad_evdev_search.c).
 
-   Two pads of one model differ only in their own number and in the socket
+   Two pads of one model can differ in their own number or in the socket
    they are plugged into. If the backend mixed them up, two players would
    trade places when their pads come back. The pads are stand-ins
    (test_stand_in_pads.h).

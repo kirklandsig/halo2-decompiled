@@ -1,6 +1,7 @@
 """Measure variant settings during editing and play, and check which changes the game keeps.
 Start with variant_measurement, which makes the reading for {variant WHAT NAME}, and judge_variant, which judges it.
-WHAT is begins, kept, plays, places or puts. docs/measuring.md explains them ("A player's settings")."""
+WHAT is begins, kept, plays, places or puts. For puts, NAME is the first setting-value pair.
+See docs/measuring.md ("A player's settings")."""
 from measures.level_things import level_census
 from measures.places import judge_map_places, watch_map_places
 from measures.variant import FIELDS, SHARED, VARIANT_AT, VARIANT_SIZE, values_of
@@ -35,7 +36,7 @@ def judge_variant(got, results):
     Check map placements for places and each setting written by the runner for puts.
     A begins reading supplies the starting values and has no checks of its own.
     Compare the edited variant before the save press with its starting settings.
-    Compare a running variant's menu settings with those read before the save press, after any runner writes.
+    Compare a running variant with the last matching kept or puts reading, falling back to saved settings.
     RESULTS supplies the other readings for the same variant."""
     if got["what"] == "places":
         return judge_map_places(got)

@@ -21,7 +21,7 @@ void port_draw_end(void);
    immediately or on a block of saved registers. */
 void port_vertex_end(void);
 
-/* A stream's PORT_STREAM_BUFFER is the address of its buffer's header. A smaller number than this cannot be one. */
+/* A stream's PORT_STREAM_BUFFER is a header address. port_stream_base rejects addresses below this value. */
 #define PORT_STREAM_HEADER_MIN 0x10000u
 
 /* the game's attribute entry (vertex_shader_build_inputs's output) */
@@ -63,7 +63,7 @@ static inline float port_packed_part(DWORD value, int shift, int bits)
    word regardless of count. Color supplies four parts and packed supplies
    three. Other types read up to four parts as specified by count.
    Missing parts keep their defaults from (0, 0, 0, 1).
-   graphics_streams.c checks its planned vertex reader against this one. */
+   In check mode graphics_streams.c compares its planned vertex reader with this one. */
 static inline int port_attribute_read(DWORD type, DWORD count, BYTE const *p, float value[4])
 {
 	unsigned k;

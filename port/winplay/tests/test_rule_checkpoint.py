@@ -14,15 +14,15 @@ TIMED_REQUEST, OPEN_ENDED_REQUEST = checkpoint.WAITING
 SAMPLE_TICKS = 4
 WALK_PER_TICK = 0.066
 
-# The game judges safety here. The driver allows extra time and distance in checkpoint.py.
+# The corridor's safety limits. The driver allows extra time and distance in checkpoint.py.
 GAME_SIGHT_TICKS = 90
 DANGER_ALWAYS, DANGER_SEEN_RECENTLY, DANGER_VISIBLE = 4.0, 12.0, 15.0
 
 
 class Corridor:
     """What the rule finds of the driver, in a small world: a corridor along x with a corner at 0, so that who stands past 0 is
-    seen from (9, 0). The game asks for a checkpoint and checks for enemies every 12 ticks. It gives up if it cannot
-    make the checkpoint on the first check at or after 240 ticks."""
+    seen from (9, 0). During a timed request the corridor checks for enemies every 12 ticks. It gives up if
+    it cannot make the checkpoint on the first check at or after 240 ticks."""
 
     def __init__(self, x=1.0, foe=(9.0, 0.0, 0.0)):
         self.at, self.x, self.foe = [], x, foe
@@ -79,7 +79,7 @@ class Corridor:
         return self.shield(0.0, tick, pos, None)
 
     def play(self, ticks, walks=0.05):
-        """The world for so many ticks: the unit's own rules, else it walks on; and the game's look every twelve."""
+        """Play the unit's rules or walk on. Check a timed request every twelve ticks."""
         for self.tick in range(self.tick, self.tick + ticks, SAMPLE_TICKS):
             pos = (self.x, 0.0, 0.0)
             if self.x > 0.0:
@@ -118,8 +118,8 @@ def stands_until_made(unit):
 @check
 def driven_checkpoint():
     """While the game waits to make a checkpoint the unit goes back round a corner and gets it; one without the rule, which
-    stays to fight, does not. Near the middle of its volume, where the driver skips the shield, the rule holds too. With
-    nobody in the way the unit stands still until the checkpoint is made."""
+    stays to fight, does not. The rule holds too when the driver skips the shield check.
+    With nobody in the way the unit stands still until the checkpoint is made."""
     without, unit = Corridor(), WithRule()
     without.play(400)
     unit.play(400)
@@ -147,8 +147,8 @@ def driven_checkpoint_added():
 @check
 def driven_checkpoint_not():
     """The unit does not stop on a ship, in a seat, with a low shield, on a level without the later rules, soon after a
-    checkpoint or a failed stop, during a retreat, or in a lift as long as that carries it. It does not turn its back on
-    an enemy at arm's length, but uses the time that is left once that one is beaten."""
+    checkpoint or a failed stop, during a retreat, or while a lift carries it and briefly afterward. It does not turn
+    its back on an enemy at arm's length, but uses the time left once that one is far away."""
     for state in ({"goal": 1, "later_step": {"there": (1, 0)}}, {"seat": {"seat": 0}}, {"vitality": Vitality(30.0, 70.0, 1.0, 0.2)},
                   {"later": None}, {"checkpoint": 950}, {"gave_up_at": 900}, {"retreat": 990}):
         unit = WithRule()
@@ -195,7 +195,7 @@ def driven_checkpoint_stepped_off():
         unit.stage = TIMED_REQUEST if tick >= unit.since else IDLE
         unit.asked_at(tick, (x, 0.0, 0.0))
         assert not unit.s.get("retreat_path"), (tick, unit.s["retreat_path"])
-        unit.s.setdefault("trail", []).append((x, 0.0, 0.0))        # (as the driver notes it, after the rule's look)
+        unit.s.setdefault("trail", []).append((x, 0.0, 0.0))        # here every sample goes in, even while standing
         # (carried at 0.3 a tick as far as 30.0, where the enemy at 40.0 is in the way; three samples on foot; then it stands)
         x += SAMPLE_TICKS * (0.3 if tick < ride_ends else WALK_PER_TICK if tick < stands_from else 0.0)
     assert len([line for line in unit.said if "waits to make" in line]) == 1, unit.said

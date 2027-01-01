@@ -90,8 +90,8 @@ char const *port_backend_name(void)
 
 /* the gamma ramp (D3DDevice_SetGammaRamp) works on the picture that is
    shown, never on the back buffer's memory. The window and the frame file
-   can be handed a frame a few presents late, so each present keeps the ramp
-   it was made with, by its number (port_gamma_present). bent is 1 if the
+   can be handed a frame a few presents late, so each drawn frame keeps
+   its ramp by number (port_gamma_present). bent is 1 if the
    game set a ramp that changes at least one channel value */
 enum { PORT_GAMMA_KEPT = 64 };
 static struct { int bent; D3DGAMMARAMP ramp; } port_gamma_kept[PORT_GAMMA_KEPT];
@@ -160,12 +160,12 @@ static void const *port_gamma_picture(void const *pixels, DWORD width, DWORD hei
 
 /* ---- the window (port/window) ----
 
-   It is handed drawn frames on the presenting thread, before the flip. It is off unless HALO2_PORT_WINDOW is 1,
+   The game thread hands it drawn frames before the flip. It is off unless HALO2_PORT_WINDOW is 1,
    except on Android where it is on unless the setting is 0. With the window off, only the frame file can need a
    copy here. The window shows only the device's two linear 32-bit color formats (the back buffer's) and never fails
    the caller. */
 
-/* The last result of port_window_wanted, or -1 before the first call. port_target_window_answer reads it to decide
+/* Whether to answer window events, or -1 before the first check here. port_target_window_answer reads it to decide
    whether to let the window take its waiting events (port_window_answer). The draws and push runs come there tens of
    thousands of times a second. When the window was not wanted (off, failed or closed) that call is left out: a window
    opens only at a present (port_window_present) */
@@ -210,8 +210,8 @@ struct port_window_delivery
 };
 
 #ifdef PORT_ANDROID_APP
-/* Only the first visible picture and a window capture need corrected
-   rows after the upload. Otherwise lend the window the saved curve. */
+/* Keep corrected rows while checking for the first visible picture
+   and for a window capture. Otherwise lend the window the saved curve. */
 static int port_window_lend_curve(struct port_window_delivery *picture, unsigned long frame)
 {
 	static unsigned long capture;
@@ -306,9 +306,9 @@ static void port_window_show(void const *pixels, DWORD width, DWORD height, DWOR
 /* The software path's frames for the window, in the queue's order. The frame
    is copied by the queue between the draws queued before this present and
    after it (port_raster_copy: each band of rows copies its own rows in its
-   turn), so the presenting thread does not wait for this frame's draws; the
-   window gets the frame before this one, whole once its copy's ticket is drawn
-   (a frame behind the present, as on the drawing backend). */
+   turn). Before queuing this copy, show any pending frame in the other
+   slot, waiting for its ticket if necessary. Normally that frame is one
+   present behind, as on the drawing backend. */
 static struct port_window_copy
 {
 	unsigned char *pixels;
@@ -329,10 +329,8 @@ static void port_window_frame_queued(struct port_target const *target, unsigned 
 		port_window_taken = before->number;
 		before->queued = 0;
 	}
-	/* a copy of this slot's last turn still queued (no hand-over came
-	   between: the window was off or not open at the frame after it) is
-	   waited for and dropped before its buffer is used again: the queue
-	   writes it until its ticket is drawn */
+	/* Skipped presents can leave this slot's last copy queued. Wait
+	   for its ticket before dropping it and reusing its buffer. */
 	if (copy->queued)
 	{
 		port_raster_copy_wait(copy->ticket);
@@ -566,8 +564,8 @@ static int port_present_on_card(struct port_target const *target, enum port_fram
 }
 #endif
 
-/* Present a drawn frame to the window and the frame file unless the
-   device is lost during the frame.
+/* Present a drawn frame. Direct window delivery comes before the
+   loss check that can withhold the usual window and file delivery.
    The frame includes every draw queued before this present. The backend
    waits before reading the back buffer's memory. The file and the window
    also wait unless the queue makes their copies in draw order.
@@ -591,8 +589,8 @@ static void port_target_present_drawn(void)
 	due = port_frame_due();
 	if (port_vulkan_on() && port_present_on_card(&target, due, &copied))
 		return;
-	/* the device was lost in this frame, and what it had drawn of it went with it: the window and the frame file keep
-	   their last frame, and the next drawn frame uses the device or the software path */
+	/* A loss since the last present may have cost us some of this frame.
+	   Leave the window and the frame file with their last frame. */
 	if (port_losses_now() != port_present_losses)
 	{
 		port_present_kept_back++;
@@ -617,9 +615,9 @@ int port_film_on_screen(void)
 
 /* Handle the game's present for a drawn or skipped frame. Give Vulkan
    a chance to reopen a lost device before the next frame.
-   The check and the frame file have separate timers. The frame file's
-   timer includes delivery to the window except when a drawn frame
-   first collects a pending Vulkan copy after skipped presents. */
+   The check and the frame file have separate timers. The file timer
+   here covers the usual window delivery, but excludes direct delivery
+   and the first collection after skipped presents. */
 void port_target_present(void)
 {
 	port_time_enter(PORT_TIME_PRESENT);

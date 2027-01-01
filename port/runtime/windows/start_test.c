@@ -8,7 +8,7 @@
    A plain C program, linked with the start-up for each Windows C library and started under Wine in several modes
    (HALO2_PORT_TEST_MODE). The ordinary runs have the arguments "first" and "two words" and HALO2_PORT_TEST_VALUE=start
    in their environment.
-   It prints a line for each check ("ok ..." or "FAIL ...") and one for each exit-time function ("exit-time ...").
+   It prints a line for each check ("ok ..." or "FAIL ..."). The plain run logs its exit functions in order.
    windows_start_tests.py starts it and checks the lines, their order, the exit status and what the start-up says.
 
    PORT_TEST_PLAIN_MAIN builds it a second time with main under the plain symbol "main", in place of the C name _main
@@ -443,8 +443,8 @@ __attribute__((noinline)) static int port_overflow(int level)
 	return port_overflow(level + 1) + room[999];
 }
 
-/* ---- a window of the test's (window-open, -deaf, -stuck), by the
-   system's calls found by name ---- */
+/* ---- a window of the test's (window-open, -short, -deaf, -stuck),
+   by the system's calls found by name ---- */
 
 struct port_window_class
 {
@@ -469,7 +469,7 @@ static int port_window_deaf;
 
 static long __stdcall port_window_procedure(void *window, unsigned int message, unsigned int word, long data)
 {
-	if (message != 0x0010)           /* its close button */
+	if (message != 0x0010)           /* WM_CLOSE */
 		return port_window_rest(window, message, word, data);
 	printf("the window is asked to close\n");
 	_flushall();
@@ -538,7 +538,7 @@ static int mode_crash(void)
 	return port_crash();
 }
 
-/* on a thread whose stack ends a few words above the crash, where the report's scan of the stack has to stop */
+/* Crash on a new thread. The scan must stay below the top of its stack. */
 static int mode_crash_thread(void)
 {
 	_flushall();
@@ -610,7 +610,7 @@ static int mode_crash_divide(void)
 	return 5 / none;
 }
 
-/* a call into data, which the system lets nobody run */
+/* A call into data. The test expects execution protection to stop it. */
 static int mode_crash_data(void)
 {
 	void (__cdecl *volatile call)(void) = (void (__cdecl *)(void))(unsigned long)port_no_code;
@@ -762,8 +762,7 @@ static unsigned int port_play_status(void)
 	return status ? (unsigned int)atoi(status) : 0;
 }
 
-/* A game that the system ends with port_play_status. The start first runs the program for a look at the game data, and that
-   run ends well by itself. */
+/* End the simulated game with port_play_status. A launcher's preliminary file check returns 0. */
 static int mode_play_status(void)
 {
 	if (!getenv("HALO2_PORT_DATA_CHECK"))
@@ -781,7 +780,7 @@ static int mode_play_standstill(void)
 	return mode_play_status();
 }
 
-/* one that was running out of memory addresses and closed itself, by the way of its window's close */
+/* Simulate a game low on address space by reporting it and ending with the window-close status. */
 static int mode_play_addresses(void)
 {
 	static const char line[] = "port window: room: The game was running out of memory addresses, says a stand-in, and has closed.\n";
@@ -805,7 +804,7 @@ static int mode_play_refused(void)
 	return 2;
 }
 
-/* a game that goes on until there is a file "go" in the current folder, a minute at most */
+/* Outside the file check, poll for "go" in the current folder up to 600 times with 100 ms sleeps. */
 static int mode_play_wait(void)
 {
 	int i;
@@ -849,7 +848,7 @@ static int port_interrupt_and_wait(void)
 	return 1;
 }
 
-/* A hanging exit function after the window closes. */
+/* Simulate a window close with an interrupt and a hanging exit function. */
 static int mode_window_hang(void)
 {
 	atexit(port_hangs);
@@ -890,8 +889,8 @@ static int mode_library_window(void)
 }
 
 /* These four modes test how windows/run_program.py closes a window.
-   window-open and window-short request an interrupt at once, as the game does when it closes without waiting.
-   They wait up to 60 and 15 seconds, respectively.
+   window-open and window-short request an interrupt when asked to close.
+   Otherwise they poll for messages for about 60 and 15 seconds, respectively.
    window-deaf and window-stuck ignore the request. In window-stuck,
    an exit-time function also fails to finish in time. */
 static int mode_window_open(void)

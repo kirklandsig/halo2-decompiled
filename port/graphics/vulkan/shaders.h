@@ -2,7 +2,7 @@
    Start at port_vk_key_of for the draw's state and port_vk_fixed_of for each texture stage.
    port_vk_shader_of finds or creates the table entry for a key. port_vk_shader_module makes
    its fragment shader only when a draw needs to build its own pipeline.
-   On first use, port_vk_pixel_start makes the exact vertex shader and the layouts for the pixel stage.
+   On first use, port_vk_pixel_start makes the layouts and, on the exact path, the vertex shader.
    Part of graphics_vulkan.c. */
 
 #include "../graphics_shader_internal.h"  /* PORT_LOD_ fields shared with the fragment shader */
@@ -98,8 +98,8 @@ static VkDescriptorSetLayout port_vk_pixel_set_layout;
 static VkPipelineLayout port_vk_pixel_layout;
 static int port_vk_pixel_ready;          /* 0 not tried yet, 1 ready, -1 failed */
 
-/* Makes the table of shapes, the exact vertex shader and the layouts at the first call.
-   Returns 1 when they are ready. A failure is kept: every later call returns 0 at once */
+/* Makes the table of shapes, layouts and, for exact shading, the vertex shader.
+   Returns 1 when ready. After a failure, calls on this device return 0 at once. */
 static int port_vk_pixel_start(void)
 {
 	VkDescriptorSetLayoutBinding bindings[PORT_TEXTURE_STAGES + 4];
@@ -122,13 +122,14 @@ static int port_vk_pixel_start(void)
 			return 0;
 	}
 	memset(bindings, 0, sizeof(bindings));
-	/* the four textures, the uniform buffer, the corners' buffer, the
-	   target's color image as an input attachment (binding 6, read by the
-	   shaders that blend themselves). The uniform buffer and the corners'
-	   buffer are the vertex shader's too, so it can read a triangle's
-	   corners and work out what is the triangle's once a vertex rather
-	   than at every pixel (a vertex shader reading a storage buffer asks
-	   no feature of the host). The depth buffer's depth part as an input
+	/* the four textures, the uniform buffer, the corners' buffer and,
+	   with port_vk_blend_reads, the target's color image as an input
+	   attachment (binding 6, read by the shaders that blend themselves).
+	   The uniform buffer and the corners' buffer are the vertex shader's
+	   too, so it can read a triangle's corners and work out what is the
+	   triangle's once a vertex rather than at every pixel (a vertex shader
+	   reading a storage buffer asks no feature of the host). With
+	   port_vk_depth_reads the depth buffer's depth part is an input
 	   attachment too (binding 7, read by the shaders with the early depth
 	   test) */
 	for (i = 0; i < places; i++)

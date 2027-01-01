@@ -75,7 +75,7 @@ public class OverlayTest {
         sendLastFingerEvent(ACTION_DOWN, ACTION_POINTER_DOWN, places);
     }
 
-    // Lift the last finger in the list. A short button press lasts 66 ms from the initial touch unless reset.
+    // Lift the last finger in the list. Unless reset, a short tap lasts 66 ms from the touch, except with tap to hold.
     // Only overlay.tick() advances the clock, one sample at a time.
     private void up(float... places) {
         sendLastFingerEvent(ACTION_UP, ACTION_POINTER_UP, places);
@@ -98,7 +98,7 @@ public class OverlayTest {
         manager.count = 1;
         overlay.resize(LONG_SIDE, SHORT_SIDE);
         assert seesNoCircles();
-        // Settings and Arrange join each label. The buttons in play still show two lines.
+        // Settings and Arrange join each label. The test labels still show two lines in play.
         assert TouchPicture.singleLineLabels(overlay.getResources())[Touch.START].equals("one two");
         pads.listen();
         assert seesButtons();
@@ -116,7 +116,7 @@ public class OverlayTest {
         return new float[]{disc.get(CENTER_X), disc.get(CENTER_Y)};
     }
 
-    // A finger brings the buttons back and presses nothing, wherever it lands. The next one presses, even beside it.
+    // A finger brings the buttons back and presses nothing, wherever it lands. A second finger can press Start.
     private void comesBack() {
         float[] start = buttonCenter(Touch.START);
         tapGamepad();
@@ -247,6 +247,65 @@ public class OverlayTest {
             assert gameSeesButton(button) == held;
             assert overlay.picture().fills.get(button) == (held ? TouchPicture.GOLD : TouchPicture.INK);
         }
+    }
+
+    // A held Fire follows a pickup and a drop with no finger event. Neither creates a Grenade press.
+    private void fireBoth() {
+        manager.count = 2;
+        layout.fireBoth = true;
+        overlay.resize(LONG_SIDE, SHORT_SIDE);
+        pads.listen();
+        Bridge.mayLook = true;
+        pads.poll();
+        float[] fire = buttonCenter(Touch.FIRE);
+        down(fire);
+        assert gameSeesButton(Touch.FIRE) && !gameSeesButton(Touch.GRENADE);
+        assert overlay.picture().fills.get(Touch.GRENADE) == TouchPicture.INK;
+        Bridge.twoWeapons = true;
+        overlay.tick();
+        assert overlay.picture().fills.get(Touch.GRENADE) == TouchPicture.GOLD;
+        assert overlay.picture().fills.get(Touch.FIRE) == TouchPicture.GOLD;
+        overlay.onTouchEvent(MotionEvent.touch(ACTION_MOVE, 0, FREE));
+        overlay.tick();
+        assert Bridge.states[0][Pad.STICKS + Pad.RIGHT_X] != 0 && Bridge.states[0][Pad.TOUCH] == 2;
+        assert gameSeesButton(Touch.FIRE) && !gameSeesButton(Touch.GRENADE);
+        Bridge.twoWeapons = false;
+        overlay.tick();
+        assert overlay.picture().fills.get(Touch.GRENADE) == TouchPicture.INK && gameSeesButton(Touch.FIRE);
+        Bridge.twoWeapons = true;
+        overlay.tick();
+        up(FREE);
+        checkTriggers(false);
+
+        layout.setTapToHold(Touch.FIRE, true);
+        down(fire);
+        up(fire);
+        overlay.tick();
+        assert gameSeesButton(Touch.FIRE) && overlay.picture().fills.get(Touch.GRENADE) == TouchPicture.GOLD;
+        Bridge.mayLook = false;
+        overlay.tick();
+        checkTriggers(false);
+        Bridge.mayLook = true;
+        down(fire);
+        pads.pause();
+        assert !gameSeesButton(Touch.FIRE) && !gameSeesButton(Touch.GRENADE);
+        pads.listen();
+        checkTriggers(false);
+
+        // A controller can take over, and a second controller can play beside touch.
+        assert pads.motion(new MotionEvent(0).with(AXIS_RTRIGGER, 1));
+        assert gameSeesButton(Touch.FIRE) && !gameSeesButton(Touch.GRENADE) && Bridge.states[0][Pad.TOUCH] == 0;
+        assert pads.motion(new MotionEvent(1).with(AXIS_RTRIGGER, 1));
+        down(fire);
+        up(fire);
+        checkTriggers(false);
+        down(fire);
+        assert Bridge.states[0][Pad.TOUCH] == 2 && Bridge.states[1][Pad.TOUCH] == 0;
+        assert Bridge.states[1][7] == 0 && Bridge.states[1][8] == 255;
+        overlay.onTouchEvent(MotionEvent.touch(ACTION_CANCEL, 0, fire));
+        checkTriggers(false);
+        Bridge.twoWeapons = false;
+        System.out.println("PASS Fire follows both hands through aiming, holds and releases, only on touch");
     }
 
     private void holdTriggers() {
@@ -401,6 +460,7 @@ public class OverlayTest {
         test.wrongDots();
         test.hintsInPlay();
         new OverlayTest().hintsEndUnderRestingFinger();
+        new OverlayTest().fireBoth();
         new OverlayTest().tapToCrouch();
         new OverlayTest().heldTriggers(2340, 1080);
         new OverlayTest().heldTriggers(1080, 2340);

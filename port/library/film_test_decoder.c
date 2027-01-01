@@ -1,11 +1,11 @@
 /* Stands in for FFmpeg's two libraries in the tests that play a film in the app's own library.
    Those tests run 64-bit ARM programs in an emulator. The Linux test supplies its own pair of libraries.
    The Android test links the decoder into a static program.
-   Each picture comes out gray. The sound has the length that its packet names, with a tone of its own on each side:
-   441 Hz on the left, and 220.5 Hz at half the amplitude on the right.
+   Each picture comes out gray. The sound fills as many whole frames as the packet's byte count allows.
+   At 44100 frames a second the tone is 441 Hz. In stereo the right channel has 220.5 Hz at half the amplitude.
    port/compat/not_x86/film_in_app.py looks for them.
-   Built as two shared libraries it is found by name. Linked into a program with Android's C library,
-   which loads none, it answers dlopen and dlsym itself (PORT_TEST_FILM_LINKED). */
+   Built as two shared libraries it is found by name. In the static Android test it answers
+   dlopen and dlsym itself (PORT_TEST_FILM_LINKED). */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <pthread.h>

@@ -90,10 +90,10 @@ __attribute__((section(".preinit_array"), used)) static void (__cdecl *const g_f
    test.py links this function in place of personality. Queries still
    go to the system.
    PORT_TEST_NO_PERSONALITY refuses changes, as some containers do.
-   PORT_TEST_FIXED_LAYOUT keeps the layout fixed so the system's libraries
-   stay clear of all three ranges. With a random layout, a library occupies
-   the second view about once in twelve starts. A test that occupies only
-   the first view could then lose both. */
+   PORT_TEST_FIXED_LAYOUT asks to keep randomization off on retries.
+   With a random layout, a library occupies the second view about once
+   in twelve starts. A test that occupies only the first view could
+   then lose both. */
 extern "C" int __cdecl __real_personality(unsigned long persona);
 extern "C" int __cdecl __wrap_personality(unsigned long persona)
 {
@@ -109,7 +109,7 @@ extern "C" int __cdecl __wrap_execve(const char *path, char *const *words, char 
 }
 
 /* Takes the place of memfd_create. With PORT_TEST_NO_SHARED_MEMORY it fails with EPERM, as in some
-   sandboxes. The host then gives no memory that two addresses can show. */
+   sandboxes. The runtime then cannot create the file for the two views. */
 extern "C" int __cdecl __real_memfd_create(const char *name, unsigned int flags);
 extern "C" int __cdecl __wrap_memfd_create(const char *name, unsigned int flags)
 {
@@ -213,7 +213,7 @@ void (__stdcall *const port_test_sits_first)(void *, unsigned long, void *) = si
 /* ---- the checks ---- */
 
 /* Return true if the text ends in " sits there" and has at least one
-   character before that suffix, as port_host_place_holder requires. */
+   character before that suffix, as expected for an occupied range. */
 static bool says_who(const char *text)
 {
 	static const char end[] = " sits there";
@@ -295,9 +295,9 @@ static void check_starts(int again, const char *there, int count, char **words)
 }
 
 #ifdef __ELF__
-/* Checks which kind of start the program had: with a fixed layout first, and laid out anew where that did not help.
-   It also checks that the list of tasks has the program's own name, and that a refused start leaves the
-   stack's size as it was. */
+/* Check the final layout against the mode and restart count.
+   Also check the program's name and that a refused start leaves the
+   stack limit as it was. */
 static void check_layout(int again, const char *mode)
 {
 	char name[16] = "";
@@ -394,7 +394,6 @@ static void check_long_holder()
 /* ---- the ends a run is asked for ---- */
 
 #ifndef __ELF__
-/* Write the diagnostic to standard error before the process exits. */
 static void write_diagnostic(const char *text)
 {
 	_write(2, text, test_length(text));

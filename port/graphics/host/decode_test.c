@@ -2,9 +2,10 @@
    (graphics_texels.c's port_sampler_decode_bytes) with the same texels as values
    (port_sampler_decode, the software path's reads).
 
-   Random bytes are read as every format, swizzled and in rows, as flat textures,
-   cube maps and a volume's first slice, at every level, with sizes that are no power
-   of two among them. A byte divided by its channel's steps has to be the value, bit
+   Random bytes are read in each listed format and layout, at every generated
+   level and face. Some swizzled textures use a volume's first slice. Rows and
+   blocks can have sizes that are no power of two.
+   A byte divided by its channel's steps has to be the value, bit
    for bit; a format with no such bytes must say so and write nothing. The two images
    made for the card, texel by texel and in groups of four, must hold these texels.
    The counts follow on a line of their own, with each method's total time for all
@@ -86,8 +87,8 @@ static void pack_texel_fours(uint32_t const *bytes, DWORD width, DWORD height, u
 		}
 }
 
-/* 1 where a level's images, of bytes and of fours, are made of its texels BYTES, and nothing is written past them,
-   where the next face or level may start */
+/* 1 where both images match the texels BYTES and the word immediately
+   after each image keeps its original value */
 static int test_image(struct port_sampler const *s, DWORD level, DWORD face, float const divisors[4], uint32_t const *bytes)
 {
 	static uint32_t wanted[4 * TEST_SIDE * TEST_SIDE], made[4 * TEST_SIDE * TEST_SIDE + 1];
@@ -140,7 +141,7 @@ static int test_rewrite(void)
 
 /* What the random textures came to. A level counts once for each of its faces.
    levels: all of them. refused: those that port_sampler_decode_bytes refused, in formats without such bytes.
-   untouched: of these, the ones where nothing was written. past: those written past the last texel.
+   untouched: of these, the ones with all markers intact. past: changes to the word after the last texel.
    decoded_faces: those read as bytes. different: of these, the ones whose images for the card are wrong.
    texels: those in formats with such bytes. seen: the textures of each format.
    wrong: for each format, the texels that differ or were not read. For a format without such bytes, the

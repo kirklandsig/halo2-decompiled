@@ -6,9 +6,8 @@
    mode_keys runs a keyboard and mouse script. mode_script checks how
    the window shares gamepad ports with a gamepad script. */
 
-/* Give the test's window the keyboard focus if it lacks it. Then present a
-   frame so the window processes the change before the next read. If note is
-   not NULL, write it to the results before the focus changes. */
+/* If the test window lacks focus, log note if supplied, give the
+   window focus and present a frame before the next read. */
 static void focus_test_window(const char *note)
 {
 	if (system_get_focus() == test_window)
@@ -108,9 +107,9 @@ static void input_taps(void)
 static void input_presses(void)
 {
 	enum { DISTINCT_PRESS_MS = 80 };
-	/* One letter for each read: D for held, a dot for nothing held and
-	   ? for anything else. The bounce test writes a dot for both of the
-	   last two. */
+	/* One character per read. D marks the expected press and a dot
+	   marks an idle pad. The bounce test also uses a dot for unexpected
+	   input that the other tests mark with a question mark. */
 	char found[5];
 	int i;
 	/* Separate the taps by 80 ms so their message timestamps show two
@@ -230,7 +229,7 @@ static void input_focus(void)
 	test_line("NOTE", "input", text);
 }
 
-/* keys, taps, the mouse, the wheel and the focus, in that order in one run */
+/* keys, taps, repeated presses, the mouse, the wheel and the focus, in that order in one run */
 static void mode_input(void)
 {
 	struct port_window_status status;
@@ -372,7 +371,6 @@ static int prepare_walk(int high)
 	return 1;
 }
 
-/* Check that pressing left Shift alone leaves the gamepad idle. */
 static void left_shift_alone_leaves_pad_idle(void)
 {
 	post_key(SCAN_LEFT_SHIFT, 1, 0);
@@ -500,7 +498,6 @@ static void held_shift_and_w_walk_before_focus_loss(int high)
 	test_check("walk", "held: left shift and W", sticks_are(0, high, 0, 0));
 }
 
-/* Check that losing focus releases the held controls. */
 static void losing_focus_releases_all_controls(void)
 {
 	system_set_focus(NULL);
@@ -521,7 +518,6 @@ static void w_has_full_travel_after_focus_returns(void)
 		sticks_are(0, 32767, 0, 0));
 }
 
-/* Check that releasing W clears the gamepad again. */
 static void releasing_w_leaves_pad_idle(void)
 {
 	post_key(SCAN_W, 0, 0);

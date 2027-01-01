@@ -79,8 +79,8 @@ static void part_follow(void)
 #include "window_test_game.h"
 unsigned char *volatile test_options __asm__("?g_current_game@@3PAUs_current_game@@A") = options;
 
-/* Checks that closing during a campaign level lets the game leave the level
-   and save before the program ends. The window close and program quit events
+/* Check that a campaign close requests a level exit and waits through
+   a simulated return to the menus. The window close and program quit events
    from one click on the title bar count as one request. */
 static void part_close_level(void)
 {
@@ -138,8 +138,7 @@ static void part_close_shared(void)
 	check("close", "in a split screen game too: there is nothing to save", interrupts == 1 && !QUIT);
 }
 
-/* Checks that port_window_answer handles a close during loading when
-   the game presents no new frame. */
+/* Check that port_window_answer handles a close between frames in the menus. */
 static void part_close_loading(void)
 {
 	set_game_mode(MENUS);

@@ -25,9 +25,9 @@ enum { alsa_latency_us = sound_host_reserve / (sound_output_rate / 1000) * 1000 
 static void *library;
 static struct alsa_stream *stream;
 /* The channels the device was opened with: the output's, or two when it
-   has no six (sound_fold_down). The library's usual device takes any
-   number, but of six on a device of two it plays the front pair alone. So
-   the device itself is asked first (try_six_channels). */
+   has no six (sound_fold_down). A device can accept six channels but
+   play only the front pair. Check what it takes without channel
+   conversion first (try_six_channels). */
 static unsigned device_channels;
 
 /* The speaker question loaded the library and left it to the open (output_linux.h). */
@@ -58,8 +58,8 @@ static void quiet(const char *file, int line, const char *function, int error, c
 
 /* Six channels go to the library in the order its device gives for them
    (its channel map), or in the library's usual order for six speakers
-   when the device does not say, as its channel maps document it: front
-   left, front right, rear left, rear right, center, low frequency. */
+   when the device gives no usable map: front left, front right, rear
+   left, rear right, center, low frequency. */
 static const unsigned char usual_order[6] = {speaker_front_left, speaker_front_right, speaker_rear_left,
                                              speaker_rear_right, speaker_center, speaker_low};
 static unsigned char alsa_order[6];
@@ -104,8 +104,8 @@ static int six_places(const struct alsa_map *map, unsigned char order[6])
 /* Writes the frames in the device's channel order. Returns 1 if the
    device takes every frame, or 0 if playback fails.
    A device that runs dry reports a broken pipe (an underrun).
-   The library prepares the device again or resumes it after a suspend.
-   Playback then retries the unwritten frames. */
+   If the library prepares or resumes the device, retry the unwritten
+   frames up to four times without progress. A zero write fails at once. */
 static int alsa_play(const int16_t *samples, unsigned frames)
 {
     unsigned retries = 0, width = device_channels;
@@ -147,9 +147,9 @@ static unsigned alsa_holding(void)
     return delay && delay(stream, &frames) >= 0 && frames >= 0 ? (unsigned)frames : sound_host_unknown;
 }
 
-/* Unloads the sound library. It gives back the configuration first that the library read
-   at an open: unloading alone leaves that behind (about 70 KB each time), and a wait for
-   a card opens the library every second. */
+/* Unloads the sound library. If available, free the global configuration first.
+   Repeated opens while waiting for a card can otherwise leave about 70 KB
+   behind each time. */
 static void release(void)
 {
     int (*forget_settings)(void) = dlsym(library, "snd_config_update_free_global");
@@ -285,8 +285,8 @@ static int take_shape(unsigned channels)
 
 const struct sound_host sound_alsa_host = {"alsa", alsa_play, alsa_finish, 0, sound_host_reserve, alsa_holding};
 
-/* Opens the playback device. Returns 1 on success, 0 if a later attempt
-   may succeed, or -1 if the library or a required part is missing.
+/* Opens the playback device. Returns 1 on success, -1 for a missing
+   library or required call or for ENXIO, and 0 for other failures.
    HALO2_PORT_SOUND_ALSA_DEVICE selects a device in place of the default.
    If the device has no six channels or refuses them, the output tries stereo. */
 int sound_alsa_open(void)
@@ -328,8 +328,8 @@ int sound_alsa_open(void)
         stream = NULL;
     }
     release();
-    /* ENXIO: the library lacks a part of its own that the device needs, such
-       as the 32-bit way to the desktop's sound server. No wait brings that. */
+    /* ENXIO can mean the library lacks a part the device needs, such
+       as the 32-bit way to the desktop's sound server. */
     return usable && error != -ENXIO ? 0 : -1;
 }
 

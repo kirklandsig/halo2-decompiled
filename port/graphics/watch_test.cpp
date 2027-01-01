@@ -12,11 +12,11 @@
              the other
      two     one draw that reads two depth buffers of one size as colors,
              one on each of two stages
-     hours   296 textures read in turn while the backend's count of draws
-             goes past 32 bits (built with PORT_VK_DRAWS_FROM just before);
-             the watch counts the memory allocations made
-     room    300 textures read again in each of three frames: none let go
-             with 300 or more slots, each made again in every frame
+     hours   256 textures read once, then 40 read 20 times each while the
+             draw count passes 2^32 (PORT_VK_DRAWS_FROM just below it).
+             The watch counts the memory allocations made.
+     room    300 textures read again in each of three frames. On Vulkan,
+             none let go with 300 or more slots, at least 600 evictions
              with room for 256 (HALO2_PORT_VULKAN_TEXTURE_ROOM, as the
              hours part has)
      fresh   a new texture in each frame. The software driver must finish
@@ -24,8 +24,8 @@
      kill    the stages' alpha kill, in a draw that writes color and in one
              that writes the depth alone
      card    says which host device was opened (WATCH_CARDS)
-     full    more textures than the device has room for, eight to a target:
-             the backend goes on (WATCH_MB)
+     full    eight textures to a target, first to measure memory use,
+             then with less room to check the backend goes on (WATCH_MB)
      lost    draws, reads back, and ends; the watch says the device is lost on
              the way (WATCH_FAIL)
      ends    another thread ends the program during recovery. The watch
@@ -34,28 +34,28 @@
      unusable
              a card opens but cannot be used. The test checks that the
              backend keeps trying and spaces out its attempts.
-     again   the device is lost on the way and can be opened again:
+     again   drawing with or without device loss and recovery:
              frames with a texture, a target drawn anew and read, the depth
              buffer and a visibility test, the frames read back checked
              except those a device was lost in, on whichever path (WATCH_LOST)
      slept   says when it is ready to be stopped from outside; the blanks
              given in the second after it is let go on
-     days    the counts that come round after days: visibility tests while the backend's number of its
-             submissions goes past 2^32, and frames late while the blanks'
-             count does (built with PORT_VK_GIVEN_FROM and PORT_BLANKS_FROM
+     days    visibility tests while the submission count passes 2^32,
+             and late frames while the vertical blank count wraps
+             (built with PORT_VK_GIVEN_FROM and PORT_BLANKS_FROM
              just before). The second argument gives the number of blanks
              before their count wraps.
      stop    the vertical blanks the game is given while a call of the
              device takes long: its own marks around a wait, and
-             a lock, a draw and a present on a host device whose waits or
-             pipelines take a second and more (WATCH_SLOW)
+             a lock, command buffer reuse and a draw on a host device whose
+             waits or pipelines take a second and more (WATCH_SLOW)
      work    random work on render targets that share memory: clears, draws,
              levels, cube faces and depth buffers read as textures, locks
-             that read and write, visibility tests and presents, a line
-             "hash" for everything read. The lines of the backend's runs are
-             the headless run's, with little device memory (WATCH_MB) and
-             with a card's kinds of memory. The watch checks command order
-             and looks for slow memory reads. */
+             that read and write, visibility tests and presents. The "hash"
+             lines give lock and target checksums and visibility counts.
+             Where there is a headless run, its lines must match. The watch
+             checks command order and, with simulated memory kinds, looks
+             for uncached readback when cached coherent memory is available. */
 #include "test_scenes.h"
 #include "graphics_shader_internal.h"
 
@@ -226,10 +226,9 @@ static void inside_part(void)
 
 /* Clears two targets that share memory in turn and checks that a lock finds
    what was cleared last. When one target takes over the memory, the backend
-   parks the other's image: it copies the newer pixels to the carry buffer on
-   the card (vulkan/carried_ranges.h). Each clear after the first parks the
-   other's image, whose pixels overlap those parked before, with no read of
-   them between. */
+   parks the other's image (vulkan/shared_memory.h). It tries to carry newer
+   pixels in a buffer, falling back to a copy to game memory. On the carry path
+   the parked ranges overlap, with no read of them between clears. */
 static void carry_part(void)
 {
 	static D3DSurface wide, small;
@@ -392,7 +391,7 @@ static void hours_part(void)
 		if (n % COLUMNS == COLUMNS - 1 && n + 1 < TILE_DRAWS)
 			D3DDevice_Swap(0);
 	}
-	/* the last of them is on the screen as it was written */
+	/* Check the top-left pixel of the last tile. */
 	read_back();
 	printf("note the last texture's corner %08lx\n", g_pixels[seen_y * WIDTH + seen_x]);
 	TEST_CHECK("hours", "the last draws' texture is on the screen", g_pixels[seen_y * WIDTH + seen_x] == seen_want);
@@ -657,10 +656,10 @@ static void *__cdecl ends(void *)
 }
 /* Tests shutdown from another thread during recovery from device loss,
    as when the window closes. The other thread waits MS milliseconds after
-   the loss, shuts down the backend and exits. The game's thread keeps
-   drawing for another second. The stand-in checks for vkCreateInstance calls
-   still in progress when it checks the count or started after it receives
-   the shutdown signal. */
+   the loss, shuts down the backend and exits. The exit handler waits a
+   second while the game thread can still draw. The stand-in checks for
+   vkCreateInstance calls still in progress when it checks the count or
+   started after it receives the shutdown signal. */
 static void ends_part(int ms)
 {
 	unsigned long counts[LOSS_COUNT_SIZE], thread;
@@ -771,8 +770,8 @@ static DWORD again_ground(int n) { return 0xff000000 | (n * 0x030201); }
 static DWORD again_mark(int n) { return 0xff000000 | (0x10 + n * 0x040302); }
 
 /* Draws frame n. When *once is 0, the target waits for a replacement card.
-   The first frame on that card fills the target and sets *once to 1. Later frames read it.
-   After another loss the caller sets *once to -1 and the scene skips that target. */
+   The first frame on that card fills the target and sets *once to 1. That frame and later ones
+   read it. A loss after the fill sets *once to -1 and the scene skips that target. */
 static void again_scene(int n, int *once)
 {
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
@@ -965,16 +964,16 @@ static void stop_lock(void)
 	D3DSurface_UnlockRect(back);
 }
 
-/* Checks that long stops inside device calls give the game at most 15 vertical blanks
-   per frame, a quarter of a second. "marks" puts the stop markers around a sleep.
-   "lock" delays a buffer lock, "fence" a wait during presentation, and "make" the
-   creation of a pipeline. On a busy machine the thread that delivers blanks can run
+/* Checks the total blanks given during stops, allowing 15 vertical blanks
+   per frame plus a margin. "marks" puts the stop markers around a sleep.
+   "lock" delays a buffer lock, "fence" the reuse of a command buffer, and
+   "make" the creation of a pipeline. The thread that delivers blanks can run
    late. The checks allow a few blanks to arrive on either side of a stop boundary. */
 static void stop_part(char const *what)
 {
 	enum { MOST = 15, SPARE = 8 };
 	bool const marks = !strcmp(what, "marks"), lock = !strcmp(what, "lock"), fence = !strcmp(what, "fence");
-	bool const make_pipeline = what[0] == 'm' && !marks;   /* "make", also any other m word except "marks" */
+	bool const make_pipeline = what[0] == 'm' && !marks;
 	int const frames = fence ? 3 : 1;
 	struct port_stop_counts before, after;
 	long from, stopped, again, outside, next;
@@ -1061,8 +1060,8 @@ static void slept_part(void)
 	port_stop_counts_get(&before);
 	printf("ready\n");
 	fflush(NULL);
-	/* Wait for the stop for at most 1200 blanks, 20 seconds. The blanks are read every few
-	   milliseconds, so what came at once after it shows */
+	/* Poll for the stop until 1200 blanks arrive (20 seconds at 60 Hz).
+	   Sample every few milliseconds to see how many came at once. */
 	burst = 0;
 	from = blanks_given;
 	do
@@ -1105,7 +1104,7 @@ static inline __attribute__((always_inline)) void present_ten_frames(void)
 }
 
 /* Checks frame timing when the vertical blank counter wraps and visibility results
-   when the submission counter wraps. BEFORE is the number of blanks until the first wrap. */
+   when submissions pass 2^32. BEFORE is the number of blanks until the wrap. */
 static void days_part(long before)
 {
 	enum { FRAMES = 160, LAYERS = 24, TESTS = 4 };
@@ -1137,7 +1136,7 @@ static void days_part(long before)
 	{
 		clear_all(0xff000000);
 		begin_pixel_count(g_device);
-		/* (the frames' tests differ, so an older count shows) */
+		/* Each reuse of a test slot changes the width. */
 		int const width = 64 * (1 + i % 7);
 		for (int layer = 0; layer < LAYERS; layer++)
 			draw_solid_rect(0, 0, width, HEIGHT, 0xff000000 + layer);

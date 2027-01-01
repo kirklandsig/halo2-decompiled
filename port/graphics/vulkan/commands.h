@@ -10,8 +10,8 @@
 
 /* What the last draw set in the command buffer; stencil has the two masks and the reference, and
    numbers_set says that the lighter way's corner numbers are bound. The next
-   draw records only what differs, as a driver keeps every command, llvmpipe in memory of its own. The
-   state survives a change of render pass. Every graphics pipeline takes the viewport and the scissor from the
+   draw can skip whole groups of settings that have not changed. The state
+   survives a change of render pass. Every graphics pipeline takes the viewport and the scissor from the
    commands, but some have the blend color and the stencil's values fixed, so those are set again
    after a change of pipeline. All of it is forgotten when recording begins, and after any other
    command that binds a pipeline or sets the viewport (port_vk_state_forget). */
@@ -32,9 +32,9 @@ static void port_vk_state_forget(void)
 	port_vk_kept_state.numbers_set = 0;
 }
 
-/* The waits for the card. Each waits for fences, in pieces of 100 ms, and has an end. A driver that
-   notices that its card is stuck reports a lost device, but one that does not would keep the game and
-   its window waiting for ever. So after HALO2_PORT_VULKAN_WAIT seconds (20 on a card, 120 where the
+/* The waits for the card. Each waits for fences in pieces of 100 ms. A driver that
+   notices that its card is stuck reports a lost device, but one that does not could keep the game and
+   its window waiting forever. So after HALO2_PORT_VULKAN_WAIT seconds (20 on a card, 120 where the
    processor draws; 0: no limit) a wait gives VK_TIMEOUT, and port_vk_broke takes the device for hung.
    A piece counts as 200 ms at most, so that a PC that slept or a program that was stopped does not use
    up the time. A driver call that never returns cannot be ended from here.
@@ -71,7 +71,7 @@ static VkResult port_vk_wait_fences(uint32_t count, VkFence const *fences)
 			limit = (uint64_t)port_vk_patience() * 1000000000u;
 		if (limit && waited >= limit)
 			break;
-		/* On the game's thread the window takes its waiting events meanwhile.
+		/* On the game's thread a requested window takes its waiting events meanwhile.
 		   A host device that compiles its programs or draws with the processor
 		   can keep one wait for many seconds (port/window/window.h) */
 		port_target_window_answer();
@@ -197,9 +197,8 @@ static void port_vk_leave_all(int leave)
 #undef X
 }
 
-/* The fences of what a hung device still had to do, for the program's end to wait for
-   (port_vulkan_stop). They are kept only where the driver draws on this PC's processor: such a driver
-   is just slow, and does come to the end of its work. */
+/* Keep a hung device's fences only where the driver draws on this PC's processor.
+   It may just be slow, so port_vulkan_stop can wait again until its deadline. */
 static struct
 {
 	VkDevice device;
@@ -379,7 +378,7 @@ static void port_vk_pass_on(struct port_vulkan_image *color, struct port_vulkan_
 			clears[pass.clearValueCount++] = images[i]->clear.clearValue;
 		}
 	pass.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-	/* (a clear of all the stencils empties their bytes' image, so none waits here: stencil_bytes.h) */
+	/* A full stencil clear discards the separate copy and clears the depth image's stencil (clears.h). */
 	pass.renderPass = color && color->stencil_bytes ? port_vk_stencil_pass : port_vk_passes[starts[0]][starts[1]];
 	pass.framebuffer = color && depth ? color->both_framebuffer : drawn->framebuffer;
 	pass.renderArea.extent.width = drawn->width;

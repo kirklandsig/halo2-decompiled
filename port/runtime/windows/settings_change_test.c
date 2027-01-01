@@ -65,7 +65,7 @@ static int is_there(const char *name)
 	return stat(name, &status) == 0;
 }
 
-/* a name with a usual value in the table, one without, one that takes any text, and a path */
+/* two names with defaults, a card name, a network address and a folder */
 #define FULL "HALO2_PORT_WINDOW_FULLSCREEN" /* 0|1, usual 0 */
 #define MOUSE "HALO2_PORT_WINDOW_MOUSE"     /* 0.0..100.0, usual 1 */
 #define CARD "HALO2_PORT_VULKAN_DEVICE"
@@ -220,7 +220,7 @@ static void test_refusals(void)
 }
 
 /* Write BYTES and run port_settings_change with CHANGES. Return 1 if it
-   returns WANT, the file still matches BYTES and no temporary file remains.
+   returns WANT, the file still matches BYTES and the file at PART is absent.
    Otherwise return 0. */
 static int stays(const char *bytes, size_t length, const struct port_setting_change *changes, size_t count, int want)
 {
@@ -274,7 +274,7 @@ static void test_failures(void)
 	}
 }
 
-/* A window has the file open, the player changes it in an editor, and then the window saves: both changes stay. */
+/* Hand edits to other settings stay. For a setting changed both ways the last save wins. */
 static void test_edited_meanwhile(void)
 {
 	static const char before[] = "#" FULL " = 0\n#" MOUSE " = 1\n",

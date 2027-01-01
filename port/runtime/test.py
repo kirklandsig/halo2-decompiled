@@ -6,15 +6,15 @@ game objects are and linked with the runtime, each started in a folder of its ow
     python3 port/runtime/test.py --family files                 # one family, by its name or its file
     python3 port/runtime/test.py --windows --wine               # as Windows programs under Wine (windows_tests.py)
 
-It also holds the runtime's names against the game: each exported game call's name has to be in the game's source,
+On Linux it also checks the runtime's names. Each exported game call's name has to be in the game's source,
 its symbol the one a game object asks for. The output is in build/port/runtime/: objects, programs, logs and summary.txt.
 
 No test touches the player's own folders. Each starts with none of the port's settings but those it is given
 (test_tools.test_environment). Tests that call test_own_root() in test_root.h refuse a root without this script's mark.
-The runner starts them twice more to check that. The Windows control, startup and host layer message tests can run
-without a marked root.
-Tests can write in their own folders. The stand-ins for the player's folders must stay as they were
-(test_tools.StandIns).
+The runner starts them twice more to check that. The Windows control, startup, settings change and host layer
+message tests can run without a marked root.
+Linux tests run from the checkout's root with a data folder per family. The stand-ins for the player's folders
+must stay as they were (test_tools.StandIns).
 
 Start at main. It sends Windows tests to windows_tests.run_all and Linux tests to run_linux.
 On Linux, run_family builds and runs one family's test. A full Linux run also calls check_port to check the
@@ -162,8 +162,8 @@ FAMILIES = [
 
 LINK = ["clang", "--target=i686-linux-gnu", "-no-pie"]
 
-# The tests with a stand-in device: the linker's --wrap hands them the ioctl calls of this object. HOST_IOCTL tells them
-# the C library's name for the call, which depends on the size of its times.
+# For tests with a stand-in device, this object gives the C library's name for ioctl.
+# HOST_IOCTL names it for the test and --wrap redirects references to that name at link time.
 IOCTL_CALLER = "gamepad_evdev_maps.o"
 IOCTL_NAMES = ("ioctl", "__ioctl_time64")
 IOCTL_TESTS = ("gamepad_test.cpp", "game_input_test.cpp", "gamepad_map_test.cpp", "gamepad_range_test.cpp",
@@ -219,9 +219,9 @@ LINUX_TEST_WRAPS = {"gamepad_script_test.cpp": CLOCK_WRAPS,
                     "drives_test.cpp": ["unlink", "port_player_say_end"],
                     "settings_file_test.cpp": ["fsync", "close", "ftruncate64"],
                     "files_test.cpp": ["readdir64", "opendir"],
-                    # (the clock's name with 32 and with 64 bits)
+                    # (the clock's names on 32-bit Linux and 64-bit ARM)
                     "map_copies_test.cpp": ["write", "fsync", "ftruncate64", "__clock_gettime64", "clock_gettime"],
-                    # (a file's status with 32 and with 64 bits)
+                    # (file status calls on 32-bit Linux and 64-bit ARM)
                     "lost_files_test.cpp": ["open64", "read", "pread64", "write", "fsync", "close", "ftruncate64",
                                             "__stat64_time64", "stat64", "__fstat64_time64", "fstat64", "__lstat64_time64",
                                             "lstat64", "rename", "unlink", "mkdir", "rmdir", "opendir"],
@@ -323,9 +323,9 @@ def run_family(name, test, runtime, log):
 def run_once(test, program, data, env, shows, extra, outcome, log):
     """Run one Linux test case and return its standard output.
     Remove the old folder and all its files before starting the program.
-    Record the checks, unexpected exit status and missing completion line
-    in outcome. If the case needs a small disk and none is available,
-    record a note and return an empty string without running the case."""
+    Record extra checks, unexpected exit status and missing completion lines
+    in outcome. run_family reads the printed checks. If a required small disk
+    is unavailable, record a note and return an empty string without running."""
     mode, small = extra.get("HALO2_PORT_TEST_MODE"), None
     if "SMALL" in extra.values():
         if not tools.small_disk():
@@ -381,7 +381,7 @@ def run_once(test, program, data, env, shows, extra, outcome, log):
 # ---------------------------------------------------------------------------
 # The runtime's names
 
-# the calls the game's objects make most, by how many of them make each
+# the fixed list of game calls whose coverage report_calls counts separately
 RANKED = [
     "GetTickCount", "XGetLanguage", "SwitchToThread", "GetLastError",
     "XPhysicalProtect", "ReadFile", "SetFilePointer", "SetLastError",
@@ -405,7 +405,7 @@ HOST_CALLS = ["port_host_path", "port_host_saves_rest", "port_host_game_waits",
 
 
 def game_source_words():
-    """every word of the game's source"""
+    """Names matching the identifier pattern in game source and headers, including comments and strings."""
     words = set()
     for path in tools.source_tree.by_name().values():
         words.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", (ROOT / path).read_text(errors="replace")))
@@ -414,7 +414,7 @@ def game_source_words():
 
 def screen_exports(runtime, log):
     """(the runtime's exported game calls, the ones whose names are absent from the game's source, the ones a game
-    object asks for by another symbol). The symbols are read from a game object that takes the address of every call."""
+    object does not reference by the exported symbol). The test object takes the address of every call."""
     exports = {}
     for obj in runtime:
         for symbol in tools.symbols(obj, True):
@@ -565,7 +565,7 @@ def check_host_calls(runtime, report):
 
 
 def check_port(report):
-    """three checks that reach beyond the runtime: the settings and the READMEs that explain them, the probe's list, and the
+    """three checks that reach beyond the runtime: the settings and port/docs/settings.md, the probe's list, and the
     lines of the log that other programs look for"""
     import settings_test   # (here, since other folders' tools load this file without it on their path)
     checks = [settings_test.check()]

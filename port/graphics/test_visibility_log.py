@@ -11,7 +11,7 @@ from frame_tests import FrameTest, SWIZZLED_CHECK_MODE, SWIZZLED_OPEN_MODE, WAIT
 
 class VisibilityLogTests(unittest.TestCase):
     def test_four_counts(self):
-        """Two depth tests finish before their reads. The alpha tests reuse slot zero."""
+        """Both depth tests end before either read. One query is still pending. The alpha tests reuse slot zero."""
         log = """what	frame	index	serial	pixels	software	queries out	draws	triangles	drawn
 end	4	13	1	0	0	1	1	2	1
 end	4	23	2	2800	2800	0	1	2	1

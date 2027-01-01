@@ -2,12 +2,9 @@
    waits.c, which is host C. Built as a game file is, since the routine has
    the game's own calling convention and name.
 
-   Not in a cutscene of the campaign: its picture stands still while the
-   driver works, and words and music that went on would be ahead of the lips
-   and of the scene for the rest of it. There the sounds stop with the
-   picture, once what the game has handed over is played. (The menus' map
-   counts as a cutscene too for its first seconds, and has nothing to be
-   ahead of.) */
+   Skip the update in a campaign cutscene. While the picture stands still,
+   feeding more words and music could put them ahead of the scene. The
+   mixer still plays what the game has handed over. */
 
 #include "base_definitions.h"
 #include "globals.h"

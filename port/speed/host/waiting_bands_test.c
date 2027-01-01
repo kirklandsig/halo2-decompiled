@@ -25,10 +25,11 @@
    the queue's notes come at the end.
 
    Argument 1: how many scenes.
-   Argument 2 holds the program to that many processors, as a small PC has.
+   Argument 2 asks for a limit of that many allowed processors.
    In automatic mode with 2 to 16 workers, all start active. After the
-   first sleep, the last worker is active only while the device's thread
-   reports that it sleeps. It checks the limit between calls for work.
+   first device sleep, the last worker is active only while the device's
+   thread reports that it sleeps. The worker checks the limit between
+   calls for work.
    With argument 3 three
    of four requests for a list's memory are refused while the draws go through
    the queue. A draw refused a place is made at once, in pieces if its
@@ -37,7 +38,8 @@
    Prints "waiting_bands: <scenes> scenes, <draws> draws, <met> draws waiting
    for a whole earlier draw, <passes> draws depending on specific rows,
    <opened> bands opened, <slept> sleeps, <called> called, <waited> waits
-   by a second thread, <wrong> wrong". Each draw counts at most once in
+   by a second thread, <wrong> wrong". The draw total includes
+   clears, copies and direct writes. Each draw counts at most once in
    each of <met> and <passes>. A draw counts in <passes> even if the rows
    are ready when needed. <opened> is how often a waiting band was opened
    again. <slept> and <called> are how often a thread went to sleep and was
@@ -212,9 +214,9 @@ static void test_clear(struct port_target *target)
 		}
 }
 
-/* a draw's state: a texel times the first color, and a constant; the texture
-   most often what the draw before wrote (BEFORE), else anything, the depth
-   buffers among it */
+/* a draw's state: a texel times the first color plus a zero constant.
+   Each texture can be the previous target (BEFORE) or a random place,
+   including a depth buffer */
 static void test_random_state(struct test_memory *m, struct port_pixel_state *p, struct test_place target, struct test_place before)
 {
 	unsigned k, stages;
@@ -367,8 +369,8 @@ static void *test_waits(void *argument)
 	return NULL;
 }
 
-/* Check four groups of processors. Return true if each count includes
-   exactly those processors at least half as fast as the fastest one. */
+/* Check four groups of processors. Return true if each count matches
+   the number of processors at least half as fast as the fastest one. */
 static int test_fast_ones(void)
 {
 	static long const alike[4] = { 1024, 1024, 1024, 1024 }, phone[8] = { 290, 290, 290, 290, 780, 780, 780, 1024 };
@@ -419,7 +421,6 @@ int main(int argc, char **argv)
 		for (k = 0; k < TEST_BLOCKS * TEST_BLOCK; k++)
 			test_before.words[k] = k >= (TEST_BLOCKS - 2) * TEST_BLOCK ? 0x00c00000u + k * 977u % 0x400000u : k * 2654435761u;
 		state = test_state;
-		/* a draw after the other, no queue */
 		port_raster_queue_mode = PORT_QUEUE_OFF;
 		test_scene(&test_after[0], state);
 		port_raster_queue_mode = PORT_QUEUE_ON;

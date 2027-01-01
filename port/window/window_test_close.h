@@ -134,7 +134,7 @@ static void mode_close_handler(bool quit)
 
 /* Ctrl+C and the termination signal after the library has started: the
    library's own handlers are off, so each keeps its default (the process
-   ends by it, with no frame and no event read) */
+   ends by it, without another frame or event read) */
 static void mode_signal(int number)
 {
 	start_input();

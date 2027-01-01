@@ -49,8 +49,9 @@ See [what can survive an interruption](saves.md#how-the-port-protects-a-save).
 
 `python3 -B port/runtime/save_renames_order_test.py` does the same for new names and deletes, on a disk made up in
 memory. Two players rename or delete their profiles at once, in every order. The disk fills up or goes away with each
-error code, another program holds a save's files, and the program starts again. After every step each player still has
-one whole profile and one whole campaign on the disk. Its five searches run side by side and take about half a minute.
+error code, another program holds a save's files or the new one being written, and the program starts again. After every
+step each player still has one whole profile and one whole campaign on the disk, and the list shows no save too many once
+nothing is in the way. Its five searches run side by side and take about half a minute.
 Its [`LEFT`](../save_renames_order_test.py) works the same way.
 
 ## Interrupting a map copy

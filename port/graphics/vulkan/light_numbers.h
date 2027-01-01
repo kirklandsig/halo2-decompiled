@@ -14,7 +14,7 @@ enum
 	PORT_VK_CORNER_NUMBER = (1 << 27) - 1, /* Index in the corner buffer. */
 	PORT_VK_CORNER_USE_W = 1 << 27,        /* Multiply the position by the corner's w. Otherwise use 1. */
 	PORT_VK_CORNER_OUTSIDE = 1 << 28,      /* Move a triangle outside the depth range off screen. */
-	PORT_VK_CORNER_FARTHEST = 1 << 29,     /* Use depth 0 when all w values reach the largest depth word. */
+	PORT_VK_CORNER_FARTHEST = 1 << 29,     /* Use depth 0 for PORT_VK_FARTHEST (depth on w). */
 	PORT_VK_CORNER_FINISHED = 1 << 30      /* Pass through the position the processor already finished. */
 };
 

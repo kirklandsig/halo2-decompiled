@@ -34,8 +34,8 @@ WAIT_WORDS = {number: words for number, _, words in WAIT_CALLS}
 
 
 def linux_thread_state(call, stopped):
-    """Describe a thread by its system call. call is None for a thread that was running when it was read,
-    and -1 for one that was stopped while it ran its own code. stopped gives the report's words for the second."""
+    """Describe a thread by its system call. None means /proc reported "running" or gave too few fields.
+    Use stopped for -1, a thread stopped outside a system call."""
     if call is None:
         return "running"
     if call == -1:
@@ -117,8 +117,8 @@ def read_maps(pid):
     return got
 
 
-# port/link/thread_start.c tries to give each thread an alternate signal stack to report stack overflows.
-# --wrap catches the port's calls to pthread_create. Exporting pthread_create catches calls from libraries.
+# In port/link/thread_start.c, port_link_thread_begin requests an alternate stack to report stack overflows.
+# --wrap catches the port's calls to pthread_create. Exporting pthread_create can catch calls from libraries.
 # progress.tsv counts threads started and stacks supplied separately for each group.
 THREAD_WRAP = "pthread_create"
 THREAD_ENTRY, THREAD_REAL = "__wrap_" + THREAD_WRAP, "__real_" + THREAD_WRAP
@@ -130,17 +130,16 @@ THREAD_EXPORT_FLAG = "-Wl,--export-dynamic-symbol=" + THREAD_WRAP
 
 
 def defines_symbol(tables, name):
-    """Return whether any object has a strong definition of name."""
     return any(n == name and kind in STRONG_TYPES for symbols in tables.values() for n, kind, _ in symbols)
 
 
 def thread_wrap_on(tables):
-    """Whether an object of the link defines THREAD_ENTRY, so that THREAD_WRAP is wrapped. tables: {object: its symbols}."""
+    """Whether a strong definition of THREAD_ENTRY enables wrapping THREAD_WRAP. tables: {object: its symbols}."""
     return defines_symbol(tables, THREAD_ENTRY)
 
 
 def thread_library_on(tables):
-    """Whether an object of the link defines THREAD_WRAP itself, which the program then exports for the libraries' starts."""
+    """Whether a strong definition of THREAD_WRAP makes the host link request its export for library calls."""
     return defines_symbol(tables, THREAD_WRAP)
 
 

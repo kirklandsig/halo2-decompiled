@@ -122,7 +122,7 @@ struct port_evdev_bind
 #define PORT_MAP_AXIS_MAX 32767
 
 /* Who a gamepad is: its bus, vendor, product and version, its unique
-   identifier as the kernel gives it (number; empty: it has none) and where
+   identifier as the kernel gives it (number, empty if unavailable) and where
    it is plugged in. Two records are compared byte by byte, so clear one
    whole before you fill it. Keep "where" last: a comparison that leaves it
    out stops at its offset. */
@@ -180,14 +180,14 @@ struct port_evdev_pad
 	long long least, most; /* the shortest and the longest time from that pad's press to its own */
 
 	/* how its keys and axes are read by the kernel's names (gamepad_evdev_layout.c) */
-	int described; /* it answers an event device's calls (a pipe in a test does not) */
+	int described; /* the device answered EVIOCGID (a pipe in a test does not) */
 	unsigned char axes[ABS_MAX / 8 + 1]; /* a bit for each axis it reports */
 	int z_is_stick; /* ABS_Z and ABS_RZ are the right stick, and it has no ABS_RX and ABS_RY */
 	int turned;     /* ABS_Z and ABS_RZ are the right stick, and ABS_RX and ABS_RY the triggers */
 	int settled;    /* "turned" is known, or needs no look any more (port_evdev_rest) */
-	int silent;     /* the device has not told of its sticks yet (port_evdev_is_silent) */
+	int silent;     /* the sticks appear to have no readings yet (port_evdev_is_silent) */
 	unsigned char slides; /* a bit for each hat that slides */
-	int clicks;     /* it has keys for the direction pad */
+	int clicks;     /* it reports BTN_DPAD_UP */
 	int swap_xy;    /* BTN_X is the game's Y: the maker's pads are read so, or the player's setting says it */
 	int no_bumpers; /* it has neither BTN_TL nor BTN_TR */
 	int timed;      /* its events carry the steady clock's time */
@@ -244,8 +244,8 @@ extern struct port_evdev_last port_evdev_last[PORT_EVDEV_PORTS];
 
 /* ---- gamepad_evdev.c. WHO is NULL for a stream that is no device ---- */
 
-/* Finds the other link of a gamepad that is there twice, by its cable and by Bluetooth, or NULL. The kernel gives
-   both the same maker, model and number. A gamepad whose number is empty or all zeros has no other link. */
+/* Finds the other link of a gamepad that is there twice, by its cable and by Bluetooth, or NULL. Look for a
+   physical whole pad with the same maker, model and number. Ignore empty and all-zero numbers. */
 struct port_evdev_pad *port_evdev_link(const struct port_evdev_identity *who);
 /* Adds an open device or stream as a gamepad. Returns its port number or
    PORT_EVDEV_WAITS if the backend accepts it without a port.
@@ -268,7 +268,7 @@ void port_evdev_publish(const struct port_evdev_pad *pad);
 
 /* ---- gamepad_evdev_search.c ---- */
 
-/* Scans the input folder once for gamepads the backend has yet to attach. */
+/* Scans the input folder for unattached gamepads unless HALO2_PORT_GAMEPADS starts with 0. */
 void port_evdev_search(void);
 
 /* ---- gamepad_evdev_maps.c ---- */
@@ -276,7 +276,7 @@ void port_evdev_search(void);
 /* Loads the player's and launcher's gamepad mappings and SDL's lists of
    devices to ignore or allow. Call once when the backend starts. */
 void port_evdev_load_maps(void);
-/* what a device says of itself; 0: it is no event device */
+/* what a device says of itself, or 0 if the ID query fails */
 int port_evdev_describe(int fd, struct port_evdev_description *description);
 /* whether SDL's device lists leave it out */
 int port_evdev_ignored_device(const struct port_evdev_description *description);
@@ -323,8 +323,8 @@ unsigned port_evdev_down(const struct port_evdev_pad *pad, unsigned short *butto
    show that a program's pad copies a real one, or get a port for a pad that
    has none. */
 void port_evdev_look(struct port_evdev_pad *pad);
-/* Tries to claim a port for each virtual pad that has none once its press
-   goes unmatched by a physical pad long enough. Returns 1 if any press
+/* Tries to claim a port for each virtual pad that has none once its button
+   press goes unmatched by a physical pad long enough. Returns 1 if any press
    still awaits a match, or 0 otherwise. */
 int port_evdev_settle(void);
 

@@ -29,8 +29,8 @@ over, and the game's own texture and push buffer code on the device. The other t
 Start at main. It calls build_all to build the shared files, then runs the functions in PARTS in report order.
 
 Two checks cover the names the device exports for the game. The first looks for each unqualified name as a word
-in the game's source or headers. The second compiles a file that references the exports through the declarations
-the game sees. It checks the resulting symbols for the name, calling convention and argument bytes.
+in the game's source or headers. The second compiles a file that references the exports through test.h.
+It compares the resulting symbol names, including calling conventions and argument sizes where encoded.
 Output goes to build/port/graphics/ (objects, programs, their output, summary.txt, test.log).
 """
 
@@ -51,7 +51,7 @@ import test_settings  # noqa: E402  (port/test_settings.py)
 from alone_tests import run_alone_tests  # noqa: E402
 from card_tests import (
     run_cardless_test, run_layer_test, run_least_test, run_light_test, run_made_test, run_rules_test, run_told_test,
-    vulkan_line, write_layer_headers)
+    write_layer_headers)
 from code_tests import run_code_test
 from frame_tests import run_frame_tests
 from graphics_tools import (
@@ -193,8 +193,8 @@ def game_source_words():
 def screen_exports(objs, log):
     """Return the exports, names absent from the game's source and headers, and symbols that fail to match.
 
-    Look for the last part of each name as a word. Compile a reference file with the game's declarations
-    to check the symbols. If compilation fails, report every export as a mismatch.
+    Look for the last part of each name as a word. Compile a reference file with test.h to check
+    the symbols. If compilation fails, report every export as a mismatch.
     """
     exports = {}
     for obj in objs:
@@ -257,14 +257,13 @@ def write_pixel_headers(folder):
         raise ValueError("%s: %s was not found" % GAME_PROGRAM)
 
 
-# the device built so that a number turned into a whole one that cannot hold it, or an address past the end of the
-# address space, stops the program
+# trap out-of-range floating-point conversions to integers and pointer arithmetic overflow in the device
 STOPS_CC = ["-fsanitize=float-cast-overflow,pointer-overflow", "-fsanitize-trap=all"]
 
 
 def run_stops_tests(objs, log, report):
-    """Run the host C tests on a build of the device made with STOPS_CC. It stops at a number too large for the whole
-    number it is turned into, and at an address past the end of the address space. Return 0 when every test passes."""
+    """Run the host C tests on a build of the device made with STOPS_CC. It traps floating-point conversions outside
+    the integer range and pointer arithmetic overflow. Return 0 when every test passes."""
     objdir = OUT / "obj-stops"
     objdir.mkdir(parents=True, exist_ok=True)
 
@@ -284,10 +283,12 @@ def run_stops_tests(objs, log, report):
     with concurrent.futures.ThreadPoolExecutor(len(tests)) as pool:
         got = list(pool.map(lambda test: run_host_test(test, built, log, "-stops"), tests))
     wrong = []
-    for test, result in zip(tests, got):
+    for (test, kind, _, _), result in zip(HOST_TESTS, got):
         if result is None:
             wrong.append("%s: did not build" % test)
             continue
+        if not result["checks"].get(kind):
+            wrong.append("%s: no %s checks" % (test, kind))
         wrong.extend("%s: %s" % (test, what) for checks in result["checks"].values() for state, what in checks if state != "PASS")
         if result["status"] != 0 or not result["done"]:
             wrong.append("%s: stopped early or failed (exit %s)" % (test, result["status"]))
@@ -316,7 +317,8 @@ def output_with_errors(output, errors):
 
 
 def checks_in_output(output, status):
-    """Return the pass count, failures in order and whether the run exited cleanly with checks and a done 0 line."""
+    """Return the pass count, failures in order and whether the run exited cleanly with checks
+    and a line starting with done 0."""
     checks = re.findall(r"^(PASS|FAIL) (.*)$", output, re.M)
     failed = [what for state, what in checks if state == "FAIL"]
     complete = status == 0 and "\ndone 0" in output and bool(checks)
@@ -351,7 +353,8 @@ def run_faults_test(objs, log, report):
         lines, bad = [], []
         passed = failed_checks = 0
         backends = [backend_name(got[mode, part][0].splitlines()) for part in FAULTS_PARTS[mode]]
-        if mode == "vulkan" and not any(b.startswith("vulkan") for b in backends):
+        if mode == "vulkan" and all(b == "headless" for b in backends) and all(
+                checks_in_output(*got[mode, part])[2] for part in FAULTS_PARTS[mode]):
             report.append("single places in the drawing (%s, vulkan): NOT RUN: no Vulkan here" % FAULTS_TEST)
             continue
         for part in FAULTS_PARTS[mode]:
@@ -488,7 +491,8 @@ def check_passed_rows_match_scene(where, rows, lines):
     if not any("stages with a texture format not read, stages in a texture mode not run" in line for line in rows):
         lines.append("  the list in %s does not count unread formats and modes by stage" % where)
     for table, state, kind, counted in PASSED_ROWS:
-        if not any(line.split("\t")[1:2] == [table] and state in line and kind in line and counted in line
+        counts = re.compile(r"\b" + re.escape(counted) + r"\b")
+        if not any(line.split("\t")[1:2] == [table] and state in line and kind in line and counts.search(line)
                    for line in rows):
             lines.append("  the list in %s has no row: %s, %s, %s, %s" % (where, table, state, kind, counted))
 
@@ -594,7 +598,8 @@ def run_passed_test(objs, log, report):
         return 1
     for mode in PASSED_MODES:
         runs = run_passed_cases(exe, mode)
-        if mode == "vulkan" and not any(vulkan_line(out) for out, _, _ in runs.values()):
+        if mode == "vulkan" and all(backend_name(out.splitlines()) == "headless" and checks_in_output(out, status)[2]
+                                    for out, _, status in runs.values()):
             report.append("what the device passes over (%s, vulkan): NOT RUN: no Vulkan here" % PASSED_TEST)
             continue
         if report_passed_runs(mode, runs, report):
@@ -691,7 +696,7 @@ NOT_RUN = 77
 
 
 def run_own_program_tests(_objs, log, report):
-    """Run each of OWN_PROGRAM_TESTS and copy its PASS and NOT RUN lines to the report. Return 1 if one fails."""
+    """Copy PASS and NOT RUN lines for successful or skipped runs of OWN_PROGRAM_TESTS. Return 1 if any run fails."""
     status = 0
     for test in OWN_PROGRAM_TESTS:
         result = run([sys.executable, "-B", GRAPHICS / test], log)
@@ -699,7 +704,12 @@ def run_own_program_tests(_objs, log, report):
             report.append(f"FAIL {test} (exit {result.returncode}), see test.log")
             status = 1
             continue
-        report.extend(f"{test} {line}" for line in result.stdout.splitlines() if line.startswith(("PASS ", "NOT RUN")))
+        lines = result.stdout.splitlines()
+        expected = "NOT RUN" if result.returncode == NOT_RUN else "PASS "
+        if not any(line.startswith(expected) for line in lines):
+            report.append(f"FAIL {test}: no {expected.strip()} line, see test.log")
+            status = 1
+        report.extend(f"{test} {line}" for line in lines if line.startswith(("PASS ", "NOT RUN")))
     return status
 
 
@@ -806,9 +816,8 @@ def main():
     test_settings.own(OUT / "root", keep=KEPT_SETTINGS)
     graphics_tools.COMPAT = args.compat.rstrip("/")
     OUT.mkdir(parents=True, exist_ok=True)
-    # nothing here may read or write the player's own folder: a run that names none of its own finds none there. And
-    # the driver keeps its finished code where it always does, in the one store of all of the computer's programs (a
-    # word of the caller's on that store is enough for the device to leave it alone: graphics_code.c)
+    # nothing here may read or write the player's own folder: a run that names none of its own finds none there.
+    # Setting the Mesa cache limit leaves the caller's choice of cache directory alone (graphics_code_posix.h).
     os.environ["XDG_DATA_HOME"] = str(OUT / "home")
     os.environ.setdefault("MESA_SHADER_CACHE_MAX_SIZE", "1G")
     log, report, watch_report = [], [], []
@@ -827,8 +836,7 @@ def main():
         needs = {"require_vulkan": args.require_vulkan} if part is run_frame_tests else {}
         if part(objs, log, report, **needs):
             status = 1
-    # what the stand-in for the Vulkan loader (build_watch) reported in the runs that asked nothing else of it
-    # (run_built)
+    # Diagnostics from building the stand-in for the Vulkan loader.
     report.extend(watch_report)
     report.append("the specification's rules in every other run on the Vulkan backend (%s): %d runs, %d reports" % (
         WATCH_FILE, WATCHED["runs"], len(WATCHED["faults"])))

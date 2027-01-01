@@ -14,7 +14,7 @@ public class SensorManager {
     }
 
     public boolean registerListener(SensorEventListener listener, Sensor sensor, int microseconds) {
-        // Android refuses more than 200 events a second without a permission.
+        // Keep within the 200 Hz limit for this app on Android 12 and later.
         assert sensor == gyroscope && microseconds >= 5000 && this.listener == null;
         if (refuses)
             return false;

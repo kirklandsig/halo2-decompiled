@@ -27,7 +27,8 @@ def places(program, addresses):
     """Map each instruction address to "filename:line", using the inlined function's line when available."""
     out = {}
     for address, line in zip(addresses, symbols.source_lines(program, addresses) if addresses else ()):
-        path, _, number = line.partition(" ")[0].rpartition(":")
+        path, _, number = line.rpartition(":")
+        number = number.partition(" ")[0]
         out[address] = "%s:%s" % (os.path.basename(path) or "??", number or "?")
     return out
 

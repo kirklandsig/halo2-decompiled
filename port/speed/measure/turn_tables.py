@@ -19,7 +19,8 @@ def order_of(count, rounds):
 
 
 def turn_of(form, number, a, b):
-    """Measure one turn between two FrameEnd readings. Work is CPU ms per frame and got is average processors used.
+    """Measure one turn between two FrameEnd readings. Work is CPU ms per frame and got is average processors used
+    by the threads counted (the main thread alone with --main).
     The 32-bit frame and draw counters can wrap."""
     frames, seconds = float(max(1, (b.frames - a.frames) & 0xffffffff)), b.second - a.second
     return {"form": form, "round": number, "at": a.second,

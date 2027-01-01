@@ -265,8 +265,8 @@ static inline __attribute__((always_inline)) void port_wide_fetch_blocks(struct 
 			_mm_store_si128((__m128i *)(void *)t[lane], port_wide_two_pairs(p + k, p + k + PORT_WIDE_TILE_ROW));
 			continue;
 		}
-		/* across blocks: each texel's word taken before the next block is
-		   looked up (two blocks may share a place) */
+		/* The pairs may cross blocks or repeat a texel. Save each word
+		   before looking up another block that may share its place. */
 		{
 			unsigned k1 = PORT_WIDE_TILE_ROW * (y0 & 3) + (x1 & 3);
 			BYTE const *across = row + (x1 >> 2) * block_bytes;

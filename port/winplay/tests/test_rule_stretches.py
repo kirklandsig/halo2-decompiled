@@ -83,8 +83,9 @@ def stretches_blades():
 
 @check
 def stretches_cleared():
-    """At the ramp foot and volume 6082, hunt nearby enemies until the area stays quiet or time runs out.
-    Move on at 6082 when the script starts sending enemies endlessly. A unit already up the ramp skips its foot."""
+    """At the ramp foot and goal 6082, hunt nearby enemies until the area stays quiet or time runs out.
+    Move on at 6082 when the script starts sending enemies endlessly. A unit already up the ramp hunts
+    before skipping its foot."""
     foe = Actor(9, 131, 3, (6.0, 0.0, 1.0), 3, 2.0)
     d, seen = driver_with_rules(Stretches, goal=HALL), []
     for tick, actors in ((1000, [foe]), (1050, []), (1000 + stretches.QUIET - 1, []), (1000 + stretches.QUIET, [])):
@@ -114,7 +115,7 @@ def stretches_out_of_reach():
 
 @check
 def stretches_awaited():
-    """At volume 9075, move back and wait for the enemies, but not for armored ones, nor where one stands. After AWAIT_MOST
+    """At goal 9075, move back and wait for the enemies, but not for armored ones, nor where one stands. After AWAIT_MOST
     ticks, hunt until the area stays quiet for QUIET ticks or clearing reaches CLEAR_MOST ticks in all.
     A unit that starts farther than NEAR from the waiting point skips clearing.
     After a restore, it skips the shield wait more than THERE and at most AHEAD from that point."""
@@ -156,7 +157,7 @@ def stretches_kept_to():
         d.goals = ["kept"]
         assert tried(d, 100, foe, pos=(95.0, 0.0, 0.0)) == (not runs,) * 4, (step, d.calls)
         assert tried(d, 101, foe, pos=place) == (True,) * 4, (step, d.calls)
-    for goal, runs in (("kept", True), (stretches.UNSEEN[0], False)):       # (to a weapon first only where nobody sees it)
+    for goal, runs in (("kept", True), (stretches.UNSEEN[0], False)):       # fetch first only at an UNSEEN goal
         d = driver_with_rules(Stretches, loose="a weapon", spent_all=True)
         d.later_level = lambda goal=goal: {"waits": {goal: (("keep", place, ("ticks", 9000)),)}}
         d.goals = [goal]

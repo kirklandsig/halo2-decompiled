@@ -123,8 +123,33 @@ static void search(int real)
 	printf("%d pressure states through %d steps (%s)\n", count, DEPTH, real ? "sampled" : "every change");
 }
 
+/* A poll can pass the pad back to a controller before the game maps its last read. */
+static void touch_handoff(void)
+{
+	connect_pads(1);
+	for (int i = 0; i < 2; i++)
+	{
+		port_gamepad_touch(i, 2);
+		read_pad(i);
+	}
+	port_gamepad_touch(0, 0);
+	assert(port_gamepad_fire_both(0) && !port_gamepad_fire_both(1) && !port_gamepad_fire_both(-1));
+	read_pad(0);
+	assert(!port_gamepad_fire_both(0));
+	port_gamepad_touch(0, 1);
+	read_pad(0);
+	assert(!port_gamepad_fire_both(0));
+	BYTE keyboard[8] = {0};
+	keyboard[7] = 255;
+	port_gamepad_touch(0, 0);
+	port_gamepad_beside(0, 0, keyboard, 0, 0, 0, 0);
+	assert(read_pad(0).bAnalogButtons[7] == 255 && !port_gamepad_fire_both(0));
+	puts("PASS Fire both belongs to the last read of touch alone");
+}
+
 int main(void)
 {
+	touch_handoff();
 	for (int real = 0; real <= 1; real++)
 	{
 		search(real);

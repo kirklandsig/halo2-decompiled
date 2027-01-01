@@ -76,7 +76,7 @@ def build_windows(out):
         quiet(probe.WINDOWS_PORT_CC + ["-I" + probe.WINDOWS_HOST_HEADERS, *source, "-c", "-o", objects[name]])
 
     symbols = quiet([tools["nm"], *objects.values(), *host])
-    # Imported symbols encode the argument size in bytes after @.
+    # The decorated imports matched here encode the argument size in bytes after @.
     wanted = dict(re.findall(r" U __imp__(\w+)@(\d+)$", symbols, re.M))
     imports = [import_library(out, tools, name, os.path.join(libraries, name + ".dll"),
                               {} if name == "msvcrt" else wanted)

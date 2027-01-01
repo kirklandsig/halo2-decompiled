@@ -102,8 +102,8 @@ static void PORT_VKAPI test_device_memory(VkPhysicalDevice physical, VkPhysicalD
 }
 
 /* Open the device for a request as the port makes it, or refuse. It asks for one queue at priority 1: at the start from the last
-   family, which can compute, with exact queries and the anisotropic filter and without depth clamp, and as it probes a lost
-   card from the first family with no features. */
+   family that fits, which can compute, with exact queries and the anisotropic filter and without depth clamp, and as it
+   probes a lost card from the first family with no features. */
 static VkResult PORT_VKAPI test_open_device(VkPhysicalDevice physical, VkDeviceCreateInfo const *info,
 	void const *allocator, VkDevice *device)
 {
@@ -381,6 +381,7 @@ static void test_differences(void)
 	/* The eighth difference gets a line and the ninth does not. The runner expects exactly one. */
 	port_target_counts.depth_different = 7;
 	port_vk_compared_tell(&image, &found);
+	found.first.column = 3;  /* A report of the ninth cannot stand in for the eighth. */
 	port_vk_compared_tell(&image, &found);
 }
 
@@ -1141,7 +1142,7 @@ static void test_texel_encoding(void)
 	port_vk_texture_bytes_mode = mode;
 }
 
-/* Reuse a view only for the target's layout. A mip read also needs the next level.
+/* Reuse a view only for the target's layout. A swizzled mip read needs a target for each level.
    In the calls, 7 to 11 are draw numbers and 16 is the address of the target that the draw draws into. */
 static void test_target_reads(void)
 {
@@ -1361,7 +1362,7 @@ static void test_worker_ends_beside_the_game(void)
 	port_vk_level_seconds = -1.0;
 }
 
-/* After a film the menus' shapes are made beside the game, by all threads and only until the time limit. */
+/* After a film all workers can make menu shapes beside the game. Only the extra workers leave when that time ends. */
 static void test_level_after_a_film(void)
 {
 	DWORD *scenario = port_video_alloc(PORT_VIDEO_PAGE, PORT_VIDEO_PAGE);
@@ -1435,7 +1436,7 @@ static VkResult PORT_VKAPI test_make_pass(VkDevice device, VkRenderPassCreateInf
 	return VK_ERROR_OUT_OF_DEVICE_MEMORY;
 }
 
-/* Only optimal tiling with the sampled-image bit permits a texture read. */
+/* The backend checks the sampled-image bit for optimal tiling even when linear tiling has it. */
 static void PORT_VKAPI test_format(VkPhysicalDevice device, uint32_t format, VkFormatProperties *properties)
 {
 	properties->linearTilingFeatures = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;

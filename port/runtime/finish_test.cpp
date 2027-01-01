@@ -2,26 +2,26 @@
    being written (files.c, port_files_finish): the player closes the window
    in the middle of a save.
 
-   In the window and exit tests, a thread writes a save the way the game
-   does (signed_file_write_work in saved_game_file_tasks.cpp). It opens
-   the old save for writing only. After writing the ninth of 16 pieces,
-   it signals the main thread to begin shutdown. The writer finishes
+   In the window and exit tests, a thread opens the old save for writing
+   only. Its mark stands for the signature that signed_file_write_work
+   in saved_game_file_tasks.cpp writes last. After writing the ninth of 16
+   pieces, it signals the main thread to begin shutdown. The writer finishes
    the pieces, writes the mark last and closes the file. It then tries
    to make a new save, with the folder first and the file a moment later.
    HALO2_PORT_TEST_MODE says how, and what else is going on:
 
    - window: through the program's own interrupt, as the window's close;
    - exit: through exit;
-   - again: through exit, while the thread saves the same file repeatedly
-     without end;
+   - again: through exit, while the thread keeps trying to save the same
+     file until shutdown bars new writes.
    - copy: through exit, while the thread repeatedly writes a file open
      for reading and writing, as the game's map copies are. Shutdown can
      wait for a write in progress. It need not wait for a pause between
      saves because the thread writes no save.
    - stuck: through exit, while a save's file is open and nobody goes on
      with it, as on a disk that hangs;
-   - late: through exit, and nothing was written before: an exit-time
-     function writes a file while another thread begins its first.
+   - late: through exit, and nothing was written before. An exit-time
+     function starts a writer thread and then writes a file itself.
 
    What the player finds is on the disk after the end: port/runtime/output_checks.py
    reads the files (finish_file_checks) and the end's own lines below. */

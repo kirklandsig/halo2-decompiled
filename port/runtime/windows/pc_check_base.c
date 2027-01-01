@@ -111,8 +111,8 @@ static int holds_address(const char *text)
 }
 
 /* a name from outside as the text file may hold it: plain letters, digits
-   and a few signs, 60 at most; or the words for one left out, when a
-   user's or the computer's name, a folder or an address is in it */
+   and a few signs, 60 at most. Use placeholders for empty results and
+   for matches on local names or signs of a path or address. */
 const char *outside_words(char *to, size_t size, const char *from)
 {
 	static const char *const settings[] = {"USERNAME", "COMPUTERNAME", "USERDOMAIN"};
@@ -180,8 +180,8 @@ const char *saves_words(int kind)
 		kind == SAVES_NAMED ? "the folder that HALO2_PORT_ROOT names" : "its folder for saves and settings";
 }
 
-/* The copy beside this program, where a start looks first (launch_windows.c): the program's folder itself when it holds
-   the maps folder, else the folder that the files of a disc's image were all copied to. 1, or 0 when there is none */
+/* Try the program's folder (or . if unknown), then its "game files" folder. Return 1 for the first
+   with a maps folder and no copy-begun.txt file, or 0 if neither qualifies. */
 int copy_beside(char *folder, size_t size)
 {
 	static const char *const places[] = {"", "\\" PORT_GAME_FILES};
@@ -200,8 +200,8 @@ int copy_beside(char *folder, size_t size)
 	return 0;
 }
 
-/* the copy the program wrote down beside the saves
-   (port/link/first_start.c): 1, or 0 when there is none */
+/* Return 1 if data-folder.txt beside the saves gives a nonempty
+   path, else 0. choose_copy checks whether the path still exists. */
 int remembered_copy(char *folder, size_t size)
 {
 	char saves[PATH_ROOM], path[PATH_ROOM + 32];
@@ -312,7 +312,7 @@ static void widen(port_wide *to, size_t size, const char *from)
 	to[i] = 0;
 }
 
-/* a key of the user's settings or the PC's (its 64-bit half) */
+/* request the 64-bit view of a key in either the user's or the PC's settings */
 static void *open_key(const struct settings_calls *calls, int of_pc, const char *key)
 {
 	port_wide wide[300];
@@ -321,7 +321,7 @@ static void *open_key(const struct settings_calls *calls, int of_pc, const char 
 	return calls->open(root, wide, 0, KEY_READ | KEY_WOW64_64KEY, &opened) == 0 ? opened : NULL;
 }
 
-/* a value as text: words in narrow's letters, a number in decimal */
+/* a DWORD in decimal, a string in narrow's letters, or empty text for other types */
 static void value_text(char *text, size_t size, unsigned long kind, const void *data, unsigned long bytes)
 {
 	port_wide wide[SETTING_ROOM];

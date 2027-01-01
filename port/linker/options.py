@@ -154,7 +154,6 @@ def add_windows_options(ap):
 
 
 def stop_unless(good, message):
-    """Ends link.py with the message unless what the options ask for is good."""
     if not good:
         sys.exit(message)
 

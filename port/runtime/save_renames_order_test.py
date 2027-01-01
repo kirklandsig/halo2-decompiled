@@ -7,6 +7,9 @@ one whole profile and one whole campaign of each player are on the disk,
 unless the player asked to delete them. The searches go in order of length
 and run side by side.
 
+held new file, new file not flushed: A renames a profile, alone or with a rename of
+B's begun. Another program holds A's new main file, or the disk fails its flushes,
+for a part of one step or up to its end.
 interruptions: B follows A. Interrupt one game step or next-day restart at
 any disk call, or fill the disk and free it between steps.
 two at once, lost marks: the steps of both players mix in every order, with a
@@ -21,19 +24,25 @@ the disk before host call N. @-N brings the folders back first.
 
 With two at once, T and H fail the marker with the indicated errno. T yields
 before the retry. S writes and closes. P also refuses the cleanup truncation.
-K holds the files of an original or lets them go. E deletes an original at
-its player's wish. After a failed write Q deletes the original and Y the
-broken new save. With held files the disk is full during P alone.
+O cannot even open the new file, which another program holds. K holds the files
+of an original or lets them go. N makes a save while the disk does not answer
+one look for a marker. E deletes an original at its player's wish. After a
+failed write Q deletes the original and X the broken new save. With held files
+the disk is full during P alone. Whenever the disk has room and no file is
+held, the list shows an original after a failed write, and none beside its
+whole new save unless its delete could mean two of them.
 """
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor
 import ctypes as c
 import errno
+from itertools import combinations, product
 from pathlib import Path
 import subprocess
 import tempfile
 
 DEPTH = 24
+NEVER = 2**31 - 1  # the number of a host call that does not come
 HELD_DEPTH = 13  # Held files multiply the states. The other searches end before DEPTH, with every state seen.
 # Shortest orders left for a decision. A change to one must fail this test.
 LEFT = {
@@ -57,11 +66,11 @@ def compile_test(folder):
 
 def show(order):
     """Use the same notation as the table of outstanding cases."""
-    return " ".join(("AB"[i] if action in "MLCDXWFTHSPQKEY" else "") + action +
+    return " ".join(("AB"[i] if action in "MNLCDXWFTHSPOQKE" else "") + action +
                     (f"@{errno.errorcode[at]}" if action in "TH" else f"@{at}" if at else "") for action, i, at in order)
 
 
-def advance(jobs, i, action, result, full):
+def advance(jobs, i, action, result):
     """Uppercase gives the next step, with E for closing after a write error.
     At rest expect the original (o), new (n), or deleted (d) save. A failed
     write (f) awaits recovery (u). A kill before close (r) can keep either
@@ -163,6 +172,7 @@ def single_faults(game):
             found.check("invalid root", not game.bad_root(root, error), (root, error))
     for error in REFUSED:
         found.check("failed delete marker", game.refused(error), "AD " + errno.errorcode[error])
+        found.check("delete to make room", game.empty_file_fails(error), "AM, its empty file " + errno.errorcode[error] + ", BD")
     for at in range(1, game.other_disk(0) + 1):
         found.check("save on another disk", game.other_disk(at), f"AM@-{at}")
     for error in ERRORS:
@@ -189,9 +199,31 @@ def single_faults(game):
     return found, f"{found.checks} single faults, {len(ERRORS + REFUSED)} error codes"
 
 
+def new_file(game, errors):
+    """One rename of A's while another program holds the new main file, or while the disk fails its flushes with one of
+    ERRORS, from any host call of one step up to any other one or for good."""
+    found = Failures()
+    # The disk fills up at the last write. For the length that is the worst case, and the only one played.
+    for action, full, beside in [("L", 1, 0), ("L", 1, 1), *product("WF", (0, 1), (0, 1))]:
+        calls = range(1, game.held_write(ord(action), 0, 0, NEVER, 0, full, beside) + 2)
+        holds = [(start, end, NEVER) for start, end in [*combinations(calls, 2), *product(calls, [NEVER])]]
+        if action == "F" and not any(errors):  # The other program comes back after a while.
+            holds += [(start, start + held, start + held + gap) for start, held, gap in
+                      product(calls, range(1, 21), range(5, 30, 5))]
+        for error, hold in product(errors, holds):
+            found.check("new file not flushed" if error else "new file held",
+                        game.held_write(ord(action), *hold, error, full, beside),
+                        f"{'BM BL BC ' * beside}AM AL AC AD AW AF, " +
+                        (f"no flush, {errno.errorcode[error]}," if error else "held") +
+                        f" at A{action} from call {hold[0]} to {hold[1]}" +
+                        (f" and from {hold[2]}" if hold[2] != NEVER else "") + ", full" * full)
+    return found, f"{found.checks} ways to " + ("fail the new file's flushes" if any(errors) else "hold the new file")
+
+
 def choices(jobs, full, used, trouble):
     """The steps that can come next, each with its player. Both start alike, so A goes first.
     TROUBLE is T, H or K. USED counts these steps: one failed mark, or one to hold files and one to let them go.
+    A look for a marker fails only beside held files, since a marker outlives its new save nowhere else.
     """
     steps = [("R", 0), ("?", 0)]
     if trouble != "K":
@@ -199,14 +231,34 @@ def choices(jobs, full, used, trouble):
     for i, job in enumerate(jobs):
         if i and jobs == "MM":
             continue
-        moves = {"M": "ME", "L": "LX", "C": "CDX", "D": "DX", "S": "SP" if full or trouble == "K" else "S", "X": "X",
-                 "f": "Y" if full else "YQ", "-": ""}[job]
+        moves = {"M": "MEN" if trouble == "K" and used else "ME", "L": "LX", "C": "CDX", "D": "DX",
+                 "S": "SPO" if trouble == "K" else "SP" if full else "S", "X": "X",
+                 "f": "X" if full else "XQ"}.get(job.replace("s", "S"), "")
         if "D" in moves and not used and trouble != "K":
             moves += trouble
         steps.extend((move, i) for move in moves)
     if trouble == "K" and used < 2:
         steps.extend(("K", i) for i in range(1 if used else 2))
     return steps
+
+
+def next_stage(jobs, i, action, result):
+    """The stages after a step: made (L), with its length (C) and its campaign (D), its original deleted (S), given up (X),
+    whole (n), failed (f) or at an end (-). With s the delete could name no new save, as the other player's waits too or
+    the delete of another original got there first: that original may stay for good.
+    """
+    deleted = "s" if jobs[1-i] in "CDXSs-" else "S"
+    stage = {"M": "L", "N": "L", "L": "C", "C": "D", "X": "-", "T": "D", "D": deleted, "H": deleted, "E": "-", "Q": "-",
+             "P": "f", "O": "f", "S": "f" if not result else "n" if jobs[i] == "S" else "-"}[action]
+    if action in "MNLC" and not result:
+        stage = "X"
+    return jobs[:i] + stage + jobs[i+1:]
+
+
+def wrong_list(jobs, result):
+    """Does the list lack a save that it has to show, or show an original beside its whole new save?"""
+    shown = [(result >> i) & (1 | 8) for i in range(2)]
+    return any(mask != {"n": 8, "f": 1}.get(stage, mask) for stage, mask in zip(jobs, shown))
 
 
 def two_at_once(game, trouble):
@@ -231,14 +283,15 @@ def two_at_once(game, trouble):
                 size = game.advance(steps, len(order), out, key)
                 edges += 1
                 result, _, lost, _, wrong = out
-                if action in "THK" and result < 0:
-                    continue  # There was no marker to fail, or nothing to hold.
+                if action in "THKN" and result < 0:
+                    continue  # There was no marker to fail or to look at, or nothing to hold.
                 after = order + ((action, i, error),)
                 broken = [rule for rule, good in (
                     ("wrong player", not wrong),
                     ("lost retry", action != "T" or result),
                     ("failed step on a free disk", result or full or trouble == "K" or action not in "MLCS"),
                     ("delete refused for no reason", action not in "DEQ" or result >= 0),
+                    ("wrong list", action != "?" or full or (trouble == "K" and used == 1) or not wrong_list(jobs, result)),
                     ("lost profile or campaign", not lost)) if not good]
                 for rule in broken:
                     found.check(rule, False, show(after))
@@ -247,12 +300,8 @@ def two_at_once(game, trouble):
                 following = jobs
                 if action in "RI":
                     following = "--"
-                elif action in "MLCDXTHSPEQY":
-                    stage = {"M": "L", "L": "C", "C": "D", "X": "-", "T": "D", "H": "S", "E": "-", "Q": "-", "Y": "-",
-                             "D": "S", "P": "f", "S": "-" if result else "f"}[action]
-                    if action in "MLC" and not result:
-                        stage = "X"
-                    following = jobs[:i] + stage + jobs[i+1:]
+                elif action not in "?+-K":
+                    following = next_stage(jobs, i, action, result)
                 space = (full or action == "+") and action != "-"
                 state = following, space, used + (bool(error) or action == "K"), key[:size]
                 if len(after) < depth and state not in seen:
@@ -305,7 +354,7 @@ def interruptions(game):
                     restarts[cache] = outcomes
             for (result, lost, folders, memory, _), at in outcomes.items():
                 after = order + ((action, i, at),)
-                next_jobs = advance(jobs, i, action, result, full)
+                next_jobs = advance(jobs, i, action, result)
                 for rule in violations(next_jobs, action, result, lost, folders, at, order):
                     found.check(rule, False, show(after))
                 space = (full or action == "+") and action != "-"
@@ -318,6 +367,8 @@ def interruptions(game):
 
 SEARCHES = {
     "single faults": (single_faults, {}),
+    "held new file": (lambda game: new_file(game, (0,)), {}),
+    "new file not flushed": (lambda game: new_file(game, (errno.EIO, errno.ENOSPC)), {}),
     "lost marks": (lambda game: two_at_once(game, "T"), {}),
     "refused marks": (lambda game: two_at_once(game, "H"), {}),
     "held files": (lambda game: two_at_once(game, "K"), {}),

@@ -75,14 +75,14 @@ class DeviceWorld:
     to the player's upward angle. The angle stays between -85 and 85 degrees.
 
     The flag is 0.49 units from the control in the horizontal plane, normally in front. The player targets
-    the control when a line one unit long from the eyes along the view enters its bounding sphere from the
-    front. If the control has power and the right object type, any press command sets its group to 1.0
-    while the player targets it. The simulation ignores the button name.
+    the control when a line one unit long from the eyes along the view passes inside its bounding sphere
+    and the view points at or along the front face. If the control has power and the right object type,
+    any press sets its group to 1.0 while targeted. The simulation ignores the button name.
 
     The pad follows the script lines the harness adds, as in port/runtime. "+0" starts the first step on
     the next read. A later "+0" runs on the same read as the preceding step. "+Nr" waits N reads after
-    the preceding step. A press lasts for the specified number of reads. The pad records each step by
-    line number when it starts and records a press again on its last read."""
+    the preceding step. A press lasts for the specified number of reads unless another replaces it.
+    The pad records each step by line number at its start and a press again when its count runs out."""
 
     FRAME = 0.2
     POWER_GROUP_INDEX = 151
@@ -90,9 +90,9 @@ class DeviceWorld:
     def __init__(self, start, turn=-6.0, pitch=4.0, kind=DEVICE_TYPE, walk=0.06, yaw=0.0, power_group=1.0,
                  switched_at=None, flag_side=0.0, forward=True, switch_within=None):
         self.center, self.radius = [10.0, 5.0, 1.0], 0.3
-        self.front = 200.0      # the control's front faces this turn angle; the flag is 0.49 from it, FLAG_SIDE
-                                # degrees round from the front
-        self.forward = forward  # the control's forward vector is read
+        self.front = 200.0      # the control faces this turn angle. The flag is 0.49 away horizontally,
+                                # FLAG_SIDE degrees round from the front
+        self.forward = forward  # whether the control's forward vector is read
         a = math.radians(self.front + flag_side)
         self.flag = [self.center[0] + 0.49 * math.cos(a), self.center[1] + 0.49 * math.sin(a), 0.4]
         self.eye, self.yaw, self.pitch = list(start), yaw, 0.0
@@ -102,10 +102,10 @@ class DeviceWorld:
         self.wait = 0           # reads before the queue's first step is made
         self.made_lines, self.ready = {}, True
         self.held, self.held_line = 0, None
-        self.downs, self.pressed = set(), None      # the buttons held down until an up
+        self.downs, self.pressed = set(), None      # buttons held until an up, and the current press line
         self.group, self.uses = 0.0, 0
         self.power_group = power_group  # the control's power group's value: usable only at 1.0
-        self.switched_at = switched_at  # and set to 1.0 at this second (the level's script switches it on)
+        self.switched_at = switched_at  # switch on at the first read at or after this second, if set
         self.switch_within = switch_within  # or once the player stands this near its center, on its front
         self.reads, self.t = 0, 0.0
 
@@ -191,12 +191,12 @@ class DeviceWorld:
         y = math.radians(self.yaw)
         step = [ly * math.cos(y) + lx * math.sin(y), ly * math.sin(y) - lx * math.cos(y)]
         moved = [self.eye[0] + step[0] * self.walk, self.eye[1] + step[1] * self.walk]
-        # the control's body stops the player 0.4 from its center
+        # reject a step that would end less than 0.4 horizontally from the control's center
         if geometry.flat(moved, self.center) >= 0.4:
             self.eye[0], self.eye[1] = moved
 
     def read(self):
-        """One of the game's reads: the steps due are made, then the sticks and the action button act for a frame."""
+        """Apply the steps due, then the sticks and any held press for one frame."""
         self.reads += 1
         self.t = round(self.t + self.FRAME, 3)
         if self.switched_at is not None and self.t >= self.switched_at:
@@ -318,7 +318,7 @@ BOX_BEYOND_DOOR = ((8.0, -3.0, 0.8), 0.0, (1.0, 1.0, 2.0), VOLUME_NONE)
 
 
 def read_machine_at(world, spot, reach):
-    """Advance one frame of a StandWorld and return True if the machine moved.
+    """Advance one frame of a StandWorld and return True if the unit is within REACH of SPOT horizontally.
     Only time within REACH of SPOT counts toward the wait. Leaving the spot pauses the timer."""
     VolumeWorld.read(world)
     if geometry.flat(world.unit(), spot) <= reach:

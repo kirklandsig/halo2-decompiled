@@ -55,10 +55,11 @@ def test_sample_order_and_boundaries(speed_path, tmp_path):
     assert [stage for _, _, stage, _ in tied["functions"]] == [stages.VERTEX_CODE, stages.PIXEL_CODE]
     _, empty = table.make(5, (7, 8), 0)
     assert (empty["groups"], empty["stages"], empty["functions"]) == ({}, [], [])
-    # The main table scales bounds to milliseconds. 2.007 * 1000 is slightly above 2007.
+    # All three readers include the sample at the start and exclude the one at the end.
     span = (2.007, 6)
     _, kept = table.make(5, span, 0)
-    assert kept["groups"] == {"main thread": 1}
+    assert kept["groups"] == {"main thread": 2}
+    assert run.between(*span) == [samples[2], samples[0]]
     assert source_lines.samples_of(run, span, None) == [samples[0], samples[2]]
 
 

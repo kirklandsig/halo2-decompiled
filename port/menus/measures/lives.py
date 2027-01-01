@@ -48,7 +48,7 @@ def judge_deaths(game, values, teams):
     """Return verdicts on respawn waits and remaining lives under the game's settings.
     Check recorded waits against game_engine_player_death, including any betrayal penalty.
     When the number of active players is limited, count time with a place free.
-    In a single round with only self-inflicted deaths, also check any score penalties.
+    In a single Slayer round with only self-inflicted deaths, also check any score penalties.
     With limited lives, check each death against the rules of player_is_out_of_lives."""
     out, deaths = [], [death for death in game["deaths"] if death["asked"] is not None]
     if deaths:
@@ -91,7 +91,7 @@ def judge_deaths(game, values, teams):
     return out
 
 
-def places_of(players, values, teams):
+def places_of(players, values, teams, out=()):
     """Return {side: maximum active players} for sides that cannot field all their players at once.
     PLAYERS contains [side, player, whether the player is active] for each player.
     Setting 0x5a limits active players per side, or across all players under the key None
@@ -101,31 +101,33 @@ def places_of(players, values, teams):
     who are not queued (player_respawn_is_balance_limited).
     Use the lower of the limits that apply."""
     sides, caps = [side for side, _, _ in players], {}
+    eligible = [side for side, i, active in players if active or i not in out]
     for side in set(sides) if teams else (None,):
         size = sides.count(side) if teams else len(sides)
         least = [values[0x5a]] if values[0x5a] else []
         if teams and values.get(0x6f) and len(set(sides)) > 1:
-            least.append(max(2, min(map(sides.count, set(sides)))))
+            balanced = max(2, min(map(eligible.count, set(sides))))
+            if eligible.count(side) > balanced:
+                least.append(balanced)
         if least and min(least) < size:
             caps[side] = min(least)
     return caps
 
 
 def judge_active(game, deaths, values, teams):
-    """Check each side's active player limit and each player's time waiting with a place free.
+    """Check the active count when it rises, for sides limited in the last reading.
     Return no verdicts if the last reading has no limit or there are no readings.
     places_of gives the limits. Players who die first have priority. Count time only while
     a place is free after allowing for players ahead who still have lives this round
     (game_engine_update_player_respawn).
-    A player who returns must be within BACK_SLACK ticks of the assigned wait.
-    For a player who never returns, check only the upper bound."""
+    For deaths with a recorded wait and lives left, allow BACK_SLACK ticks either way
+    on the time with a place free. If the player never returns, check only the upper bound."""
     def add_limits(reading):
-        """The whole lineup sets the limit. Only players still in play can take a place."""
+        """Only players still in play count for team balance or take a place."""
         tick, number, players = reading
-        caps = places_of(players, values, teams)
         out = {d["player"] for d in last_lives if d["round"] == number and d["tick"] <= tick}
         eligible = [(side, i, active) for side, i, active in players if active or i not in out]
-        return tick, eligible, caps
+        return tick, eligible, places_of(players, values, teams, out)
 
     def active_count(players, side):
         """Count occupied places on this side, or across all players without teams."""

@@ -66,7 +66,7 @@ def run_on_watch_clock(*args, env=None, timeout=600):
 
 def wait_for(event, most=300.0):
     """Call EVENT() until its result tests true and return that result.
-    If MOST seconds pass, return the last result so a stalled check cannot wait forever."""
+    After MOST seconds, return the last result. EVENT itself must return on its own."""
     until, got = time.monotonic() + most, event()
     while not got and time.monotonic() < until:
         time.sleep(0.02)

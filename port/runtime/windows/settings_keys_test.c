@@ -79,6 +79,17 @@ static void test_labels(void)
 	check_words("NoNe", "No key");
 	check_words("mouseleft", "mouseleft");
 	check_words("unknown", "unknown");
+	char long_name[PORT_KEY_ROOM + 2], prefix[PORT_KEY_ROOM];
+	memset(long_name, 'z', PORT_KEY_ROOM);
+	long_name[PORT_KEY_ROOM] = 0;
+	memcpy(prefix, long_name, PORT_KEY_ROOM - 1);
+	prefix[PORT_KEY_ROOM - 1] = 0;
+	check_words(prefix, prefix);
+	check_words(long_name, prefix);
+	/* A two-byte character straddles the cut. */
+	strcpy(long_name + PORT_KEY_ROOM - 2, "\xc3\xa9z");
+	prefix[PORT_KEY_ROOM - 2] = 0;
+	check_words(long_name, prefix);
 }
 
 /* A press normally carries its own scan code. Windows supplies missing codes
@@ -109,6 +120,15 @@ static void press(unsigned message, unsigned key, long place, enum port_key expe
 
 static void test_presses(void)
 {
+	/* Check the ordinary rows independently of the map used for the full sweep below. */
+	static const struct { unsigned scan; const char *names; } rows[] = {
+		{0x02, "1234567890"}, {0x10, "qwertyuiop"}, {A_SCAN, "asdfghjkl"}, {0x2c, "zxcvbnm"}};
+	for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++)
+		for (unsigned j = 0; rows[i].names[j]; j++)
+		{
+			char name[] = {rows[i].names[j], 0};
+			press(KEY_DOWN, 'A', (rows[i].scan + j) << SCAN_SHIFT, PORT_KEY_TAKEN, name);
+		}
 	/* Try each code in the message and again with Windows supplying it for the same virtual key. */
 	for (unsigned scan = 1; scan < 256; scan++)
 		for (int extended = 0; extended <= 1; extended++)

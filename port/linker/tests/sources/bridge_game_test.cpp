@@ -1,7 +1,7 @@
 /* This is the game's side of check_bridge (../linux_names.py). It tests the bridge: the
    jumps and renames that join the game's Linux names to the port's Microsoft names in a
-   link with Linux names. The game calls three functions that the port defines under
-   Microsoft names only (bridge_port_test.c). The other way round, the port calls the
+   link with Linux names. With C++ names the game calls three functions defined
+   only under Microsoft names (bridge_port_test.c). The other way round, the port calls the
    game's operator delete and operator delete[] and fills a global of the game's.
    The program prints the three results followed by "same". Another word there says
    what went wrong:

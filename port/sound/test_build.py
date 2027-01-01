@@ -46,7 +46,7 @@ WINDOWS_STAND_IN_EXPORTS = {"waveOutOpen": "_stand_in_open@24", "waveOutPrepareH
                             "waveOutGetPosition": "_stand_in_position@12",
                             "CoInitializeEx": "_stand_in_setup@8", "CoUninitialize": "_stand_in_let_go@0",
                             "CoCreateInstance": "_stand_in_make@20", "CoTaskMemFree": "_stand_in_free@4",
-                            # and the music decoder's one call (music_test_windows.c)
+                            # and the music decoder's class lookup (music_test_windows.c)
                             "DllGetClassObject": "_stand_in_class@12"}
 
 

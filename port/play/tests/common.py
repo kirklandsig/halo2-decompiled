@@ -38,7 +38,7 @@ EVEN_LOOK = look.Look([0.0, 1.0], 2.0, ((0.0, 1.0), (0.0, 1.0)), (100.0, 100.0))
 def walk_of(x, y):
     """Return the movement (right, forward) for a stick position (x, y), relative to the view.
     Remove each axis's dead zone to get the direction. Add the dead zone back to the length so a straight
-    push keeps its original strength. The runtime rejects either axis outside [-1, 1]."""
+    push beyond the dead zone keeps its original strength. The runtime rejects either axis outside [-1, 1]."""
     assert all(abs(float(v)) <= 1.0 for v in (x, y)), (x, y)
     past = [math.copysign(max(0.0, abs(float(v)) - look.DEAD), float(v)) for v in (x, y)]
     long = math.hypot(*past)
@@ -286,3 +286,21 @@ class Waits:
 
     def presses(self, button):
         return sum(button in l for l in self.lines_sent)
+
+
+def sample_orders(steps, depth, replay):
+    """Replay short sample orders breadth first. Keep only the first path to each driver state."""
+    seen, layer = set(), [()]
+    for _ in range(depth):
+        following = []
+        for prefix in layer:
+            for step in steps:
+                order = prefix + (step,)
+                try:
+                    state = replay(order)
+                except AssertionError as error:
+                    raise AssertionError("samples %s: %s" % (order, error)) from error
+                if state is not None and state not in seen:
+                    seen.add(state)
+                    following.append(order)
+        layer = following

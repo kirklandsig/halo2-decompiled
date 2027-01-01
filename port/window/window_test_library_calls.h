@@ -152,7 +152,7 @@ static void part_needs_another(void)
 	port_window_read_status(&status);
 	check("loading", "a library whose own needed library is missing: the line names that one, and not that the "
 		"window library is not there", status.state == PORT_WINDOW_FAILED && said("no window (") == 1 &&
-		said("libmade-up-codec.so.4") == 1 && said("is not there)") == 0);
+		said("libmade-up-codec.so.4") == 1 && said("is not there)") == 0 && no_promise_to_continue());
 }
 
 static void part_wrong_kind(void)
@@ -160,7 +160,7 @@ static void part_wrong_kind(void)
 	library.loader_says = "libSDL2-2.0.so.0: wrong ELF class: ELFCLASS64";
 	present();
 	check("loading", "a library of another kind of program: the line gives the loader's reason",
-		said("no window (the window library cannot be loaded (") == 1 && said("wrong ELF class") == 1);
+		said("no window (the window library cannot be loaded (") == 1 && said("wrong ELF class") == 1 && no_promise_to_continue());
 }
 
 static void part_missing(void)
@@ -168,7 +168,7 @@ static void part_missing(void)
 	library.loader_says = "libSDL2-2.0.so.0: cannot open shared object file: No such file or directory";
 	present();
 	check("loading", "no library at all: the line says it is not there",
-		said("no window (the window library libSDL2-2.0.so.0 is not there)") == 1);
+		said("no window (the window library libSDL2-2.0.so.0 is not there)") == 1 && no_promise_to_continue());
 }
 
 static void part_system(void)
@@ -176,12 +176,12 @@ static void part_system(void)
 	setenv("HALO2_PORT_WINDOW_LIBRARY", "system", 1);
 	present();
 	check("loading", "the setting for Windows's own calls on this host: the line says it is for Windows",
-		said("no window (HALO2_PORT_WINDOW_LIBRARY=system is for Windows alone)") == 1);
+		said("no window (HALO2_PORT_WINDOW_LIBRARY=system is for Windows alone)") == 1 && no_promise_to_continue());
 }
 
 /* The case under test, which the child process inherits. tested_call is an
    index into calls[], and tested_way is one of the four ways below.
-   tested_surface is 1 to draw on the window's surface and 0 for the renderer. */
+   tested_surface requests the surface at 1 and sharp filtering at 0. */
 
 enum { CALL_MISSING, FAIL_FROM_START, FAIL_AFTER_DELAY, FAIL_TEMPORARILY, FAILURE_MODES };
 static int tested_call, tested_way, tested_surface;
@@ -226,6 +226,8 @@ static int check_one_case(void)
 	shown_of(400);
 	late = shown_of(30);
 	port_window_read_status(&status);
+	if (!no_promise_to_continue())
+		return EVERY_OPEN_CHECK_FAILED;
 	/* A missing required call must prevent opening and be named in the reason. */
 	if (tested_way == CALL_MISSING && calls[tested_call].required_to_open)
 		return status.state != PORT_WINDOW_OPEN && said("no window (") == 1 && said(call_name) == 1 ? 0 :
@@ -233,8 +235,8 @@ static int check_one_case(void)
 	if (status.state != PORT_WINDOW_OPEN)
 		return tested_way == FAIL_FROM_START && said("no window (") == 1 && said("no reason given") == 0 ?
 			0 : EVERY_OPEN_CHECK_FAILED;
-	/* If any of the last 30 frames fails to reach the display, expect a
-	   warning. SDL_RenderPresent returns no result to report a failure. */
+	/* Expect a warning if the handover count for the last 30 frames
+	   differs from 30. SDL_RenderPresent returns no result to report a failure. */
 	if (late != 30 && said("shows none until it does") == 0 && strcmp(call_name, "SDL_RenderPresent") != 0)
 		wrong |= EVERY_SILENT;
 
@@ -279,8 +281,8 @@ static int run_case_in_child(void)
 	return case_result(child);
 }
 
-/* Try each library call in four ways, with both the renderer and the
-   surface. Each combination runs in a fresh child process. One check
+/* Set up four failures per call, first with sharp filtering, then with
+   the surface requested. Each case runs in a fresh child. One check
    reports the number of failed cases and lists as many as fit. */
 static void test_every_call(void)
 {
@@ -368,6 +370,7 @@ static int threads(void)
 	int i, k;
 	setenv("HALO2_PORT_WINDOW", "1", 1);
 	setenv("HALO2_PORT_WINDOW_TITLE_RATE", "1", 1);
+	setenv("HALO2_PORT_WINDOW_SCALE", "auto", 1);
 	slow_window = 1;
 	alarm(60);
 	if (pthread_create(&first, NULL, reader, NULL) || pthread_create(&second, NULL, asker, NULL))

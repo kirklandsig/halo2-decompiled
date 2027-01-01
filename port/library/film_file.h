@@ -15,9 +15,9 @@
 #include <string.h>
 #include "../runtime/disc_files.h"
 
-/* Width and height follow the decoder's limits. The frame size limit applies
-   to the whole frame on disk. The player needs two buffers that large,
-   with room to spare in a 32-bit address space. */
+/* Width and height follow FFmpeg's Bink probe limits. The frame size limit
+   applies to the whole frame on disk. The player needs two buffers that
+   large, with room to spare in a 32-bit address space. */
 enum {
 	film_header_bytes = 44,
 	film_track_entry_bytes = 4,
@@ -25,7 +25,7 @@ enum {
 	film_most_frames = 1000000,
 	film_most_width = 7680,
 	film_most_height = 4800,
-	film_most_rate = 1000, /* pictures a second */
+	film_most_rate = 1000, /* whole pictures a second */
 	film_most_whole_seconds_per_picture = 1, /* Integer division accepts periods under two seconds. */
 	film_most_tracks = 256,
 	film_most_frame_bytes = 64 * 1024 * 1024
@@ -36,7 +36,7 @@ enum {
 enum { film_track_stereo = 0x2000, film_track_cosine = 0x1000 };
 
 struct film_file {
-	struct port_disc_file pictures, sounds; /* the file, open once for each of the player's two threads */
+	struct port_disc_file pictures, sounds; /* separate handles even if the film is silent */
 	uint32_t size;                    /* file length in bytes, capped at UINT32_MAX */
 	uint32_t tag;                     /* the four bytes it begins with */
 	uint32_t frames;                  /* as many as the header says */
@@ -149,7 +149,7 @@ static int film_read_header(struct film_file *file, const char **why)
 
 /* Opens separate handles for the picture and sound threads and reads the header.
    Returns 1 on success. The caller can then allocate the index and call film_file_read_index.
-   On failure this function closes both handles, sets *why and errno and returns 0. */
+   On failure it closes any open handles, sets *why and returns 0. errno can be zero. */
 static int film_file_open(struct film_file *file, const char *name, const char **why)
 {
 	int error;

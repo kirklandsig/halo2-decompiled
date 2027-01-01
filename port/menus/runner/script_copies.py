@@ -23,7 +23,7 @@ def write_if_changed(path, text):
 # The presses, screens and rows are the script's own. Shorten holds no further than PACE_HOLD seconds and leave
 # shorter holds at their original duration before rounding. Round times and holds to two decimal places.
 # PACE_LEAST is the smallest FACTOR that --pace takes.
-# PACE_ROOM reserves time at every pace for the game's own waits (a countdown, a level's load, the finish countdown).
+# PACE_ROOM adds time to scaled limits for the game's own waits (a countdown, a level's load, the finish countdown).
 PACE_LEAST, PACE_HOLD, PACE_ROOM = 0.05, 2.0, 45.0
 DEFAULT_HOLD_SECONDS = 0.5  # PORT_SCRIPT_DEFAULT_HOLD in port/runtime/gamepad_script_lines.h
 PACE_STEP_RE = re.compile(r"^(?P<at>\s*\+?)(?P<time>[0-9.]+)\s+(?P<pad>pad\s+\d+\s+)?"
@@ -50,9 +50,9 @@ def pace_line(line, pace):
 
 def pace_copy(path, pace, out_dir, reads=False):
     """Write a copy of the script to OUT_DIR, line for line, with its waits at PACE. Return the copy's path.
-    The time limit is scaled by PACE too and gets PACE_ROOM seconds more.
-    READS tells that the runner takes the measurements that the steps ask for. One in a game ({game ...}) walks and
-    fights as long as the game takes for it, whatever the pace, so a script with such a step keeps its limit."""
+    Scale a --seconds limit on a # menus: line by PACE and add PACE_ROOM seconds.
+    With READS, keep the limit if a line starts with a digit after optional spaces and a possible + and its
+    comment contains "{game ". The runner's walks and fights can take as long at any pace."""
     os.makedirs(out_dir, exist_ok=True)
     copy = os.path.join(out_dir, os.path.basename(path))
     with open(path) as f:

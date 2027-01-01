@@ -9,7 +9,7 @@
 
 static unsigned char record[PATCH_BYTES];
 
-/* The first occurrence of the name is a decoy without a map number.
+/* The map number is four bytes too far from the first name.
    Only the second leads to a complete record, including its last pixel. */
 static void entry(void)
 {

@@ -1,36 +1,35 @@
-/* Stands in for the host's Vulkan loader and a graphics card that takes no
-   time and draws nothing. Start at vkGetPhysicalDeviceProperties for the
+/* Stands in for the host's Vulkan loader and a graphics card that
+   draws nothing. Start at vkGetPhysicalDeviceProperties for the
    card the game sees. MAKES and DROPS handle objects that need only a
    number. The function answer writes the visibility results that the game
    reads back.
 
-   Without a graphics card the Vulkan path is drawn by a driver that works on
-   the processor. It takes the processors, the caches and the memory from the
-   game, so what the game's own thread needs for a frame cannot be measured
-   beside it. Here every call comes back at once: a submission is finished as
-   it is given, a pipeline is made as it is asked for, a copy moves nothing.
-   What is left on the game's thread is the port's own work.
+   A software Vulkan driver shares processors, caches and memory with the
+   game. Here a submission is finished as it is given, a pipeline is made
+   as it is asked for and buffer and image copies move nothing. The game's
+   thread still pays for the calls, including allocations and logging.
 
    The card says that it is a discrete one with memory of its own, some of which
-   the processor can write, beside the computer's; and that every format can do
-   everything. As on most players' cards a pass cannot read its own colors in the
-   order the pixels are drawn, so the port has the card blend. The memory the program maps is plain memory: what a
+   the processor can write, beside the computer's; and that all formats have
+   the features the port checks. By default a pass cannot read its own colors in
+   the order the pixels are drawn, so the port has the card blend.
+   The memory the program maps is plain memory: what a
    real card's bus adds to a write is not in the measure.
 
    The settings:
-     QUIET_PIXELS   the pixel count for each occlusion query (1000), so that
-                    what the game draws only when a test saw something is drawn
+     QUIET_PIXELS   the pixel count for each occlusion query (default 1000).
+                    Set it to 0 to report no pixels seen.
      QUIET_ORDER    set to anything: a card with those ordered reads, of depths too
      QUIET_LOG      a file with counts for the calls in PORT_VULKAN_CALLS
                     and the bytes that copies from buffers to images and between
                     buffers would move. Every 256 calls to vkQueueSubmit rewrite the file.
-                    A normal exit writes it once more. The game ends by _exit
-                    (port/link/start.cpp), which does not run its
-                    libraries' final functions, so its log ends with
-                    the last rewrite.
+                    The library writes it again on Windows process detach
+                    or when its Linux destructor runs. The game's _exit
+                    (port/link/start.cpp) skips both, so its log ends at the last rewrite.
 
-   run.py --graphics quiet builds this file into the run's folder, which it puts
-   first in the program's library path; small_pc.py does the same for Windows.
+   With --graphics quiet, run.py and small_pc.py put the run's quiet folder
+   first on the library path for Linux. For Windows, small_pc.py puts
+   vulkan-1.dll beside the program and tells Wine to use it.
    It is no part of the port. */
 #define _GNU_SOURCE
 #include <stddef.h>
@@ -57,7 +56,7 @@ int __cdecl fprintf(FILE *file, const char *format, ...);
 int __cdecl fclose(FILE *file);
 void *VirtualAlloc(void *at, size_t size, unsigned long type, unsigned long protection);
 int VirtualFree(void *at, size_t size, unsigned long type);
-/* (the system's own names and numbers for these) */
+/* (Windows flags combined for VirtualAlloc) */
 #define MEM_COMMIT_AND_RESERVE 0x3000
 #define MEM_RELEASE 0x8000
 #define PAGE_READWRITE 4
@@ -280,7 +279,7 @@ void vkGetPhysicalDeviceFormatProperties(VkPhysicalDevice p, uint32_t format, Vk
 {
 	(void)p; (void)format;
 	COUNT(vkGetPhysicalDeviceFormatProperties);
-	out->linearTilingFeatures = out->optimalTilingFeatures = out->bufferFeatures = 0x0001ffff;   /* every one of them */
+	out->linearTilingFeatures = out->optimalTilingFeatures = out->bufferFeatures = 0x0001ffff;   /* all flags used */
 }
 void vkGetPhysicalDeviceFeatures(VkPhysicalDevice p, port_vk_physical_device_features *out)
 {

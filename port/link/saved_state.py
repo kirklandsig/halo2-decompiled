@@ -5,12 +5,11 @@
 
 The game saves a campaign as its state lies in memory, 0x3fe000 bytes at one address,
 and reads it back the same way. The console has one program for ever, so an
-address in the state stayed right there. The port's program is another one in
-each version, on each system, and on Windows at another place after each start
-of the PC. So a function or a variable whose address the state holds is not
-there any more when the save is loaded, and the game has to set it again, or
-never use it, before something calls it. A machine that joins a running game
-is sent the host's state in the same way.
+address in the state stayed right there. The port's program can differ
+between builds and systems, and Windows can load it at another address.
+The game must reset stale addresses before use or leave them unused.
+A machine joining a synchronous game in progress receives the host's
+compressed state in pieces.
 
 SAVE is a saved campaign, or a folder that has some below it, such as the folder
 of the console's drive u: with the saves. Of several the newest is taken.
@@ -21,8 +20,8 @@ in the program. This can rule out a program and says how far Windows may have
 moved it.
 
 The report lists words that match the start of a function, variable or class
-table in the program. It gives each name, its location in the state's tables
-and the number of matches. It checks the names against saved_known.tsv,
+table in the program. It gives each name and place, with a count for
+repeated matches. It checks the names against saved_known.tsv,
 which explains why each known address does no harm.
 
 The summary also gives the state's size and base address. It counts other
@@ -138,7 +137,7 @@ def program(path):
         loads, names = windows_program(data, path)
     else:
         raise Unusable("%s is no 32-bit program" % path)
-    # the compiler's own constants are no variables: nothing keeps the address of one
+    # Exclude compiler constants from the names checked against saved_known.tsv.
     names = {a: n for a, n in names.items() if not n.startswith(("__xmm@", "__real@", "__ymm@"))}
     if not names:
         raise Unusable("%s names none of its functions" % path)
@@ -146,7 +145,7 @@ def program(path):
 
 
 def plain(name):
-    """a Microsoft name as the source has it: the function or variable, or whose table of functions it is"""
+    """Simplify recognized Microsoft names for functions, variables and tables. Leave others as they are."""
     table = re.match(r"\?\?_7(\w+)@", name)
     if table:
         return table.group(1) + "'s table of functions"

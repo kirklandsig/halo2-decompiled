@@ -10,8 +10,8 @@ RATE = 30                                               # the game's ticks a sec
 WAKE_EXTRA_SECONDS = 1
 WAKE_RATE_MARGIN = 0.15
 WAKE_EXTRA_TICKS = 6
-# How long a close may take. The program cuts its own end off after 15 seconds and says so (port/runtime: program_end_linux.h, and
-# windows/start_exit.h); a level is left and saved before that.
+# How long a close may take. The 15-second limit on exit work starts after any attempt to leave a solo level
+# (port/runtime/program_end_linux.h and port/runtime/windows/start_exit.h).
 END_SECONDS, LEVEL_END_SECONDS = 20, 45
 CUT_OFF = "did not finish in"
 
@@ -78,7 +78,7 @@ def judge_sleep(place, tick_on_waking, tick_after_wait, seconds, state_before_sl
 
 
 def judge_card(ticks, heard_before, heard_after, lines):
-    """Check ticks per second without the card, audible buffer counts before and after, and the log.
+    """Check the pace without the card, the log and counts of unpaused buffers playing with positive gain.
     The port reports the first loss and recovery individually. judge_cards checks the final count."""
     faults = []
     if ticks < 1:

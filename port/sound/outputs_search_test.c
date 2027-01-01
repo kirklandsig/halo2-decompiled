@@ -48,7 +48,7 @@ int wave_running(void);
 int alsa_running(void);
 int pulse_running(void);
 int reject_write, stop_playing;
-static int freeze; /* the next wait lasts an hour: the whole program is stopped in it */
+static int freeze; /* add an hour to the next simulated wait */
 static const char *fault;
 
 int read_clock(clockid_t which, struct timespec *t)
@@ -74,7 +74,7 @@ static const char *const names[] = {"play", "unplug", "pair", "six", "dry", "sle
 enum layout { surround_output, stereo_output, stereo_after_bad_rate };
 static enum layout layout;
 static int absent, delay_write;
-static unsigned number, received;
+static unsigned number, received, center_channel;
 
 /* Check what reached the library, including the center at 181/256
    after a fold. PulseAudio itself handles the speaker change. */
@@ -89,7 +89,8 @@ void heard(const int16_t *data, unsigned frames, unsigned channels, int server)
         fault = "wrong speaker count";
     for (unsigned i = 0; i < frames; ++i, data += channels) {
         int center = channels == 2 ? 181 : 0;
-        if (data[0] != center + (int)received || data[1] != center - (int)received)
+        if (data[0] != center + (int)received || data[1] != center - (int)received ||
+            (channels == 6 && data[center_channel] != 256))
             fault = "wrong frame or missing center";
         received++;
     }
@@ -227,7 +228,8 @@ static void write_block(void)
 }
 
 /* A replacement disconnects the old handle. The next attempt gets
-   the new format. A stuck driver takes a reserve and gives none back. */
+   the new format. A stuck wave device holds its blocks. The other
+   outputs stop taking frames. */
 static void step(int action)
 {
     if (action == close_device) {
@@ -296,6 +298,7 @@ int main(void)
     int failures = 0;
     for (unsigned i = 0; i < sizeof adapters / sizeof *adapters; ++i) {
         test = &adapters[i];
+        center_channel = test->output == &sound_alsa_host ? 4 : 2;
         printf("%s ", test->output->name);
         failures += search(names, test->choices, 6, replay);
     }

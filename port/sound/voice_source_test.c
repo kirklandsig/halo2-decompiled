@@ -2,8 +2,8 @@
    Start at unit() for the "unit" checks of the talkers' mix and queues.
    The checks share one clock and run in the order listed there.
    For "device FILE", start at device(). It records the device on the test clock
-   and compares a talker on the left with a game buffer playing the same samples
-   on the right, frame by frame. Both modes print PASS or FAIL lines and DONE. */
+   and compares an 8 kHz talker on the left with its 48 kHz reference on the
+   right, frame by frame. Both modes print PASS or FAIL lines and DONE. */
 #include "checks.h"
 #include "voice_source.h"
 #include <math.h>
@@ -126,7 +126,7 @@ static long differs(const double *side, unsigned frames, double (*want)(unsigned
 {
     for (unsigned i = 0; i < frames; ++i) {
         double w = want(i);
-        if (tolerance ? fabs(side[i] - w) > tolerance * (1 + fabs(w)) : side[i] != w)
+        if (tolerance ? !(fabs(side[i] - w) <= tolerance * (1 + fabs(w))) : side[i] != w)
             return (long)i;
     }
     return -1;
@@ -265,8 +265,8 @@ static void late_talk(void)
     sound_voice_enable(12, 0);
 }
 
-/* Checks that batches of speech arriving with varying network delays
-   cause at most three mid-word breaks, all in the first ten seconds of playback. */
+/* Allow at most three mid-word breaks in a minute of delayed batches.
+   Allow none from ten seconds into the test. */
 static void late_batches(void)
 {
     static int16_t more[sound_voice_rate];
@@ -327,7 +327,7 @@ static void everybody_talks(void)
     silent_frames(check_frames);
     mix_frames(check_frames);
     for (unsigned i = 0; i < check_frames; ++i)
-        wrong += fabs(left[i] - want_all[0]) > 1e-6 || fabs(right[i] - want_all[1]) > 1e-6;
+        wrong += !(fabs(left[i] - want_all[0]) <= 1e-6 && fabs(right[i] - want_all[1]) <= 1e-6);
     snprintf(detail_of, sizeof(detail_of), "(%u frames wrong; %.1f for %.1f, %.1f for %.1f)", wrong, left[0], want_all[0],
              right[0], want_all[1]);
     check("all_twenty_at_once_are_their_sum", !wrong, detail_of);
@@ -351,7 +351,7 @@ static void what_is_left(void)
     sound_voice_feed(14, tone, 60 * samples_per_ms);
     got[2] = sound_voice_left(14); /* 60 ms, and the 120 the talk waits */
     silent_frames(80 * frames_per_ms);
-    got[3] = sound_voice_left(14); /* 80 ms later */
+    got[3] = sound_voice_left(14);
     sound_voice_feed(14, tone, 60 * samples_per_ms);
     got[4] = sound_voice_left(14); /* enough to start: only what it holds */
     silent_frames(50 * frames_per_ms);
@@ -399,8 +399,8 @@ static void talk_begins(void)
     sound_voice_enable(14, 0);
 }
 
-/* Feed one sample short of the lead, then the last sample. Return whether playback
-   started early and leave the second mixer block in left and right for the caller. */
+/* Feed one sample short of the lead, then the last sample. Return whether the
+   first block ends with sound on the left. Leave the second block in left and right. */
 static int feed_to_lead(unsigned talker, const int16_t *samples, unsigned lead)
 {
     sound_voice_feed(talker, samples, lead - 1);
@@ -727,9 +727,9 @@ static int16_t quantized(double value)
     return (int16_t)lrint(value);
 }
 
-/* The whole device on the test clock: a game buffer of 48 kHz one-channel
-   samples on bin 1 and the talker with the same samples on bin 0, started
-   at the same moment between two of the mixer's updates. */
+/* The whole device on the test clock: an 8 kHz talker on bin 0 and a game
+   buffer of its expected 48 kHz mono output on bin 1, started at the same
+   moment between two of the mixer's updates. */
 static void device(const char *capture)
 {
     enum { before_play_ms = 100, after_play_ms = 150, first_play_frame = before_play_ms * frames_per_ms,

@@ -219,6 +219,7 @@ static int facing(unsigned count, int plant)
 
 int main(void)
 {
+	unsigned i;
 	if (!port_corner_room_for(VERTICES + 3, 0, VERTICES))
 		return 1;
 	/* Set plant to spoil one result in each test and check that the comparison catches it. */
@@ -226,7 +227,7 @@ int main(void)
 	test_check("detect a wrong point size", !stores(1));
 	test_check("detect a wrong rectangle mark", !inspect(7, 1));
 	test_check("detect a wrong cull count", !facing(7, 1));
-	for (unsigned i = 0; i < ROUNDS; i++)
+	for (i = 0; i < ROUNDS; i++)
 	{
 		/* every remainder that a block of vertices can leave, with VERTICES as the largest number */
 		unsigned const n = VERTICES - PORT_PROGRAM_BLOCK + 1 + i % PORT_PROGRAM_BLOCK;
@@ -248,6 +249,7 @@ int main(void)
 			return test_done();
 		}
 	}
-	test_check("over a million vertices and triangles agree", 1);
+	/* Even the shortest round covers this many vertices and triangles. */
+	test_check("over a million vertices and triangles agree", i * (VERTICES - PORT_PROGRAM_BLOCK + 1) > 1000000);
 	return test_done();
 }

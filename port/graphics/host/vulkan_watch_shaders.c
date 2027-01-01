@@ -1,9 +1,9 @@
 /* port/graphics/host/vulkan_watch_shaders.c checks SPIR-V instructions, layouts and pipelines
    against the card's limits, the enabled features and the port's shader rules.
    Start at vkCreateShaderModule to see how the watch reads a shader and records its bindings.
-   vkCreateGraphicsPipelines checks the pipeline and collects the bindings from its shaders.
-   With WATCH_CODE set, it calls driver_compiles to simulate the driver's graphics pipeline
-   cache and compilation time. */
+   vkCreateGraphicsPipelines checks the first pipeline and collects the bindings from its shaders.
+   It calls driver_compiles, which simulates the driver's graphics pipeline cache and compilation
+   time when WATCH_CODE is set. */
 
 #include "vulkan_watch.h"
 #include "../vulkan/light_numbers.h"
@@ -228,11 +228,11 @@ enum { SPIRV_VERSION_1_0 = 0x00010000 };
 struct shader_read
 {
 	uint32_t stage, bindings;
-	uint32_t parts;                       /* components passed between the vertex and fragment stages, four per variable */
-	uint32_t blocks[8], block_count;      /* the blocks a buffer holds, */
+	uint32_t parts;                       /* vertex outputs or fragment inputs, four components per variable */
+	uint32_t blocks[8], block_count;      /* IDs of structures marked BufferBlock, */
 	uint32_t read_only[32][2], read_only_count;   /* and their members marked read-only (block, member) */
 	uint32_t id_bound;                    /* one past the highest result ID the watch can track in this module */
-	uint32_t *no_contraction_bits;        /* one bit per result the driver must keep separate */
+	uint32_t *no_contraction_bits;        /* one bit per tracked ID, set for NoContraction */
 };
 
 /* Record what one decoration says: a binding, a result the driver must keep separate or a buffer block.
@@ -284,9 +284,9 @@ static void shader_step(struct shader_read const *s, uint32_t op, uint32_t const
 }
 
 /* Check whether the shader can use a SPIR-V capability on this device.
-   If the capability requires a device feature, check that the backend enabled it.
-   WATCH_LEAST accepts only Shader (1) and InputAttachment (40).
-   Subgroup capabilities require Vulkan 1.1 or later. */
+   For the capabilities listed below, check that the backend enabled the corresponding feature.
+   WATCH_LEAST reports every capability except Shader (1) and InputAttachment (40).
+   The watch requires Vulkan 1.1 or later for subgroup capabilities 61 through 68. */
 static void shader_capability(uint32_t capability)
 {
 	static struct { uint32_t capability; int feature; } const features[] = { { 2, F_GEOMETRY }, { 3, F_TESSELLATION },
@@ -299,7 +299,6 @@ static void shader_capability(uint32_t capability)
 	for (k = 0; k < sizeof(features) / sizeof(features[0]); k++)
 		if (features[k].capability == capability)
 			check_feature(features[k].feature, "a shader's capability");
-	/* (the subgroups' are Vulkan 1.1's) */
 	if (capability >= 61 && capability <= 68 && asked_version < VK_API_VERSION_1_1)
 		report("a shader reads its subgroup on an instance of Vulkan 1.0");
 }

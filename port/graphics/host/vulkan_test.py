@@ -23,7 +23,7 @@ def main():
         sys.exit(why)
 
     # These host tests normally link the 32-bit device. Run them here too
-    # so a host without 32-bit libraries can check the same draws.
+    # so a host without 32-bit libraries can check vertices and texture data.
     device = sorted((folder / "obj").glob("*.o"))
     env = test_settings.fresh(MALLOC_ARENA_MAX="1", MALLOC_MMAP_MAX_="0", HALO2_PORT_RASTER_THREADS="2")
     for name in ("boundaries_test", "stream_test", "decode_test"):
@@ -51,10 +51,10 @@ def main():
         sys.stderr.write(orders.stderr[-2000:])
         sys.exit("Vulkan order search failed")
     result = subprocess.run([program], env=env, stderr=subprocess.PIPE, text=True)
-    # The test submits the same stencil difference twice. Only the eighth difference
+    # The two stencil differences have distinct coordinates. Only the eighth difference
     # should produce a report. The ninth should produce none.
     stencil = "most apart (0 depth steps) at 4, 2: 00123400 against 00123401"
-    if result.returncode or result.stderr.count(stencil) != 1:
+    if result.returncode or result.stderr.count("most apart (0 depth steps)") != 1 or stencil not in result.stderr:
         sys.stderr.write(result.stderr)
         sys.exit("Vulkan tests failed or the stencil report did not identify the differing pixel")
 

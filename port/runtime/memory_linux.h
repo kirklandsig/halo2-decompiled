@@ -109,7 +109,7 @@ static void *port_pages_map(void *address, size_t length, int protection)
 	return result;
 }
 
-/* Where to try next when the low range is full. */
+/* What to do if the low search fails. */
 #ifdef PORT_APP
 static void *port_pages_above_low(size_t length, int protection)
 {
@@ -176,7 +176,8 @@ static int port_create_memory_file(const char *name, size_t size)
 }
 
 /* port_map_reserved_pages maps new pages over a part of a reservation in one
-   step (MAP_FIXED), so no other mapping can come between. It returns what mmap does. */
+   step (MAP_FIXED), so no other mapping can come between. It returns the address
+   or MAP_FAILED, including when the app cannot create the file. */
 #ifdef PORT_APP
 /* On a phone the addresses can be on loan from the Java heap, whose runtime tells the system from time to time to
    drop the pages of its free parts (MADV_DONTNEED). That would empty private pages. A file in memory keeps them. */
@@ -210,8 +211,8 @@ static int port_pages_to_reservation(void *address, size_t length)
 /* a new mapping starts on a page boundary; protections for the twin
    block's pages */
 #ifdef PORT_LOW_IMAGE
-/* On a phone's 16 KB pages the two views start 4 KB into a
-   page. Share that page with the game's tail as on Windows. */
+/* The two views start 4 KB into a 16 KB unit, even on a 4 KB kernel.
+   The game's last 4 KB share the first view's unit. */
 #define PORT_HOST_UNIT 0x4000u
 #else
 #define PORT_HOST_UNIT 0x1000u
@@ -222,9 +223,9 @@ static int port_pages_to_reservation(void *address, size_t length)
 static int port_pages_protect(void *start, size_t length, int protection)
 {
 #ifdef PORT_LOW_IMAGE
-	/* The last 4 KB of the game's memory share a host page with live graphics
-	   memory. They cannot be protected separately on a 16 KB kernel, so they
-	   stay as they are and the call reports success. */
+	/* On a 16 KB kernel the game's last 4 KB can share a page with
+	   graphics memory. Leave that page alone for any request starting
+	   there that fits in one page, even before the views are mapped. */
 	const uintptr_t tail = (PORT_PHYSICAL_BASE | PORT_PHYSICAL_END) & ~(uintptr_t)(PORT_HOST_UNIT - 1);
 	if ((uintptr_t)start == tail && sysconf(_SC_PAGESIZE) == PORT_HOST_UNIT && length <= PORT_HOST_UNIT)
 		return 0;

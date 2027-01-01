@@ -1,4 +1,4 @@
-"""Check the guide in the saves folder on 64-bit Linux without starting the game.
+"""Check the guide beside settings.txt on 64-bit Linux without starting the game.
 
     python3 port/runtime/settings_guide_test.py
 """
@@ -30,7 +30,7 @@ int main(int argc, char **argv)
 
 
 def marked_guide(edition=0, end=b"\n"):
-    """A different build's guide, with the mark of port_guide_mark: the FNV-1a sum of the edition and the text."""
+    """Use port_guide_mark's FNV-1a hash of the text, with the edition XORed into the initial value."""
     body = b"u   Your profiles and saves." + end
     number = 2166136261 ^ edition
     for byte in body:

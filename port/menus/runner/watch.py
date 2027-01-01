@@ -3,9 +3,9 @@
 Start with Watch.run. Once it finds the game, it calls look repeatedly. With --ready, the watch also
 gives the script driver the latest readings so it can send the next step and decide when to end the run.
 
-Read the screens and focused row ten times a second and again when a button first goes down.
-Read button counts at every look. The guard can stop the run when a campaign screen opens or a game
-starts without the script asking for it. port/play handles those runs."""
+Read screens and focus regularly, on button downs and briefly at every look after a d-pad press.
+Check button counts at each look unless the guard stops the run. The guard can stop a run when a
+campaign screen opens or a game starts unasked. The harness is port/play or port/winplay."""
 import os
 import struct
 import subprocess
@@ -40,12 +40,12 @@ ROW_LOST_AFTER = 1.0
 # for so many seconds after a d-pad press the row is read at every look: a press can come a frame or two after the move,
 # and would else be held to the row from before it
 CLOSER_LOOKS = 1.0
-# a game whose screens cannot be read at all for so many seconds is stopped too: the guard would see nothing
+# With the guard on, stop a live game after more than this many seconds without readable screens.
 BLIND_AFTER = 20.0
 
 
 class Changes:
-    """The values of one reading, [second, ...], each time they changed."""
+    """Readings [second, ...] kept on the first look and key changes."""
 
     def __init__(self):
         self.rows, self.last = [], None
@@ -113,7 +113,7 @@ class Watch:
     # finding the game
 
     def attached(self, pid):
-        """Whether the game that PID started runs and can be read."""
+        """Whether the watch has memory open and a PID still in /proc."""
         if self.game is not None and os.path.exists("/proc/%d" % self.game):
             return True
         self.game = self.program.find(pid)
@@ -204,8 +204,8 @@ class Watch:
 
     def look_at_state(self, now):
         """Read the screens, the session, the player slots and what the game holds about its teams, and keep each reading
-        that changed. Read the built-in variants too when they are due. Then let the guard judge the screens and the
-        session."""
+        whose comparison key changed. Read the built-in variants too when they are due. If the screens can be
+        read and the guard is on, let it judge the screens and session."""
         self.screens = self.look_at_screens()
         session = read_session(self.mem, self.at[SESSION_MANAGER]) if self.at[SESSION_MANAGER] is not None else None
         if session is not None:

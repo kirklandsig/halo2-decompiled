@@ -1,6 +1,7 @@
 // Show the app's settings over the first page and keep what the player chooses.
 // The choices take effect the next time the game starts. The game gets most of them directly.
-// The touch controls get the camera speed, crouch choice, double taps and layout. The gamepads get the choice of buttons.
+// The touch controls get the camera speed, Fire both, crouch choice, double taps and layout.
+// The gamepads get the choice of buttons.
 // Start at show() for the page, forGame() for the settings the game receives and forReport() for the player's report.
 package io.github.kirklandsig.halo2port;
 
@@ -30,6 +31,7 @@ final class SettingsPage {
     private static final String CHIP_CORNERS = "chip-corners";
     private static final String SLIM_CONTROLLER = "slim-controller";
     private static final String TOUCH_SPEED = "touch-speed";
+    private static final String FIRE_BOTH = "fire-both";
     private static final String TAP_TO_CROUCH = "tap-to-crouch";
     private static final String DOUBLE_TAP_LEFT = "double-tap-left";
     private static final String DOUBLE_TAP_RIGHT = "double-tap-right";
@@ -113,11 +115,12 @@ final class SettingsPage {
         return layout.text();
     }
 
-    // Return the layout with Tap to crouch and the two double tap actions for Play.
+    // Return the layout with Fire both, Tap to crouch and the two double tap actions for Play.
     // Play gets the camera speed separately from cameraSpeed().
     String touchForPlay() {
         TouchLayout layout = layout();
         TouchChoice choice = touch();
+        layout.fireBoth = choice.fireBoth;
         layout.doubleTapLeft = choice.left;
         layout.doubleTapRight = choice.right;
         return layout.text();
@@ -224,6 +227,7 @@ final class SettingsPage {
     private TouchChoice touch() {
         TouchChoice choice = new TouchChoice();
         choice.speed = preferences.getInt(TOUCH_SPEED, choice.speed);
+        choice.fireBoth = preferences.getBoolean(FIRE_BOTH, false);
         choice.tapToCrouch = preferences.getBoolean(TAP_TO_CROUCH, false);
         choice.left = doubleTap(DOUBLE_TAP_LEFT);
         choice.right = doubleTap(DOUBLE_TAP_RIGHT);
@@ -231,7 +235,8 @@ final class SettingsPage {
     }
 
     void keep(TouchChoice choice) {
-        preferences.edit().putInt(TOUCH_SPEED, choice.speed).putBoolean(TAP_TO_CROUCH, choice.tapToCrouch)
+        preferences.edit().putInt(TOUCH_SPEED, choice.speed).putBoolean(FIRE_BOTH, choice.fireBoth)
+                .putBoolean(TAP_TO_CROUCH, choice.tapToCrouch)
                 .putString(DOUBLE_TAP_LEFT, choice.left.name()).putString(DOUBLE_TAP_RIGHT, choice.right.name()).apply();
     }
 
@@ -336,12 +341,10 @@ final class SettingsPage {
         return () -> keep(choice);
     }
 
-    // Checks the button at this place in the group.
     private static void checkPlace(RadioGroup group, int place) {
         group.check(group.getChildAt(place).getId());
     }
 
-    // Returns the place in the group of the button that is checked.
     private static int checkedPlace(RadioGroup group) {
         return group.indexOfChild(group.findViewById(group.getCheckedRadioButtonId()));
     }
@@ -438,6 +441,8 @@ final class SettingsPage {
             activity.startActivityForResult(ArrangePage.intent(activity, touchLayout(), shown), ARRANGE);
         });
         TouchChoice choice = touch();
+        CheckBox fireBoth = page.findViewById(R.id.fire_both);
+        fireBoth.setChecked(choice.fireBoth);
         crouch = page.findViewById(R.id.tap_to_crouch);
         crouch.setChecked(choice.tapToCrouch);
         Spinner left = tapMenu(page, R.id.double_tap_left, choice.left);
@@ -450,6 +455,7 @@ final class SettingsPage {
             number.setText(activity.getString(R.string.touch_speed, choice.speedText()));
         });
         return () -> {
+            choice.fireBoth = fireBoth.isChecked();
             choice.tapToCrouch = crouch.isChecked();
             choice.left = Action.values()[left.getSelectedItemPosition()];
             choice.right = Action.values()[right.getSelectedItemPosition()];

@@ -21,10 +21,10 @@ import test_settings
 from shape_tests import LEVELS_SHAPES, LEVELS_TEST, numeric_rows
 from graphics_tools import (
     GRAPHICS, LINK, OUT, ROOT, RUNTIME_CC, SOFTWARE_VULKAN_DEVICE, WINDOW, build_test, build_watch,
-    compile_and_link_test, game_cxx, run, run_built, run_test_program, symbols)
+    compile_and_link_test, game_cxx, headless_fallback, run, run_built, run_test_program, symbols)
 
-# The checking layer needs 64-bit programs. Build the tests in LAYER_RUNS with 32-bit console words
-# and keep their memory below 4 GB so that the game's addresses still fit.
+# Build the tests in LAYER_RUNS for the 64-bit checking layer with 32-bit console words.
+# Keep the game's pointers below 4 GB so that its addresses still fit.
 # Each run gives its name, source file, command-line arguments and settings.
 LOOK_TEST = "host/look_test.c"
 LAYER_START = "host/layer_start.c"
@@ -56,12 +56,13 @@ LAYER_RUNS = (("pixels", "pixel_test.cpp", [], {}),
               ("levels", LEVELS_TEST, ["levels", 2], {"HALO2_PORT_VULKAN_OPEN_SHAPES": "0",
                                                             "HALO2_PORT_VULKAN_PIPELINES": "96,0"}))
 LAYER_MESSAGE = re.compile(r"^((?:VUID|SYNC|UNASSIGNED)-[\w-]+)", re.M)
+LAYER_NO_CARD = 3  # host/layer_start.c
 LAYER_AT_ONCE = 3
 
 # Compare the same pictures with the headless device on both sets of simulated cards.
 CARD_PICTURE_TESTS = ("draw_test.cpp", "pixel_test.cpp", "twosided_test.cpp", "water_test.cpp")
 
-# The least card the specification allows, alone and with its queues in separate families.
+# The least card with the driver's queue families, a draw-only family then a combined one, or just draw-only.
 # LEAST_TOLD has the line that pixel_test.cpp must print on each. "counts 1" means that the card
 # gives exact pixel counts, and "computes 1" that the backend can run compute shaders there.
 LEAST_TOLD = {"least": "card counts 0 computes 1", "families": "card counts 0 computes 1", "draws": "card counts 0 computes 0"}
@@ -76,9 +77,9 @@ CARDLESS_TESTS = {"pixel_test.cpp": 100, "draw_test.cpp": 5, "water_test.cpp": 2
 
 # made-up cards that answer as the usual ones of the three big makers do (host/vulkan_watch.c's WATCH_CARD), and
 # one whose first kind of memory the processor sees is not coherent (WATCH_STALE): the same tests, the same pictures.
-# LAYERS_AS_LAID keeps the game's own depths on the made-up Intel cards. There port_vk_depth_choose moves later layers
-# a step nearer, and pixel_test.cpp expects the equal test to refuse a layer that is even one step nearer.
-# layers_test.c checks the step itself
+# LAYERS_AS_LAID keeps the game's own depths on the made-up Intel cards. There port_vk_depth_choose sets a minimum
+# of one step nearer for the automatic adjustment of later layers. pixel_test.cpp expects the equal test to refuse
+# a layer that is even one step nearer. layers_test.c checks the step itself
 LAYERS_AS_LAID = {"HALO2_PORT_LAYERS_NEARER": "0"}
 MADE_CARDS = {"green": {"WATCH_CARD": "green"}, "red": {"WATCH_CARD": "red"},
               "blue": dict(LAYERS_AS_LAID, WATCH_CARD="blue"),
@@ -93,8 +94,8 @@ MADE_DEVICE = "watch"                        # prefix of every simulated card's 
 MADE_CARD = {"HALO2_PORT_VULKAN_DIVISION": "reciprocal", "HALO2_PORT_VULKAN_LIGHT": "0"}
 
 # LIGHT_RUNS requests lighter shading on the software driver and simulated phones. "own" and "mali-old" give each
-# triangle corners of its own, "chip" runs use a vertex attribute, the rest an index buffer. HALF_RUNS draws HALF_TEST on two
-# chips that keep in 16-bit floats what a shader marks for half precision: all of it, and the texture reads alone.
+# triangle corners of its own, "chip" runs use a vertex attribute, the rest an index buffer. HALF_RUNS draws HALF_TEST
+# rounding eligible marked results to half precision in one run and only marked texture reads in the other.
 # pixel_test.h gives the allowed differences.
 # LIGHT_CHOICES checks which way the backend takes in a phone's build (PHONE_BUILD) and in a PC's, by its line for the app's
 # report. Each entry gives the name of the case, whether the build is a phone's, the settings and the expected line.
@@ -162,8 +163,8 @@ CORNER_CHOICES = (
     ("a phone's chip in the exact way", True, WIDE_CHIP, None),
     ("a PC's card in the lighter way", False, {"WATCH_CARD": "blue", "HALO2_PORT_VULKAN_LIGHT": "1"}, "shared"),
     ("a PC's card", False, {"WATCH_CARD": "green"}, None))
-# what a player is told, and what draws, when the drawing cannot start as asked (TOLD_TEST behind the stand-in): the
-# stand-in's and the port's settings, parts of the lines the log must have, and whether a card draws in the end.
+# what a player is told when drawing cannot start as asked (TOLD_TEST behind the stand-in): the stand-in's and
+# the port's settings, parts of the lines the log must have, and whether the test reports Vulkan at startup.
 # "empty": the loader's file is there and is no library, as on a PC with no Vulkan at all; "lacks": the loader has no
 # such call. WATCH_AGAIN covers a card lost while drawing.
 # WATCH_FAIL gives the call name, first call to override, number of calls to override
@@ -368,7 +369,7 @@ def run_cardless_test(objs, log, report):
     jobs = [(test, card) for card in cards for test in CARDLESS_TESTS] if file else []
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         got = dict(zip(jobs, pool.map(one, jobs)))
-    if not any(vulkan_line(result["output"]) for result in got.values()):
+    if not file or (got and all(headless_fallback(result) for result in got.values())):
         report.append("a card's driver without its card: NOT RUN: none here opens so")
         return 0
     wrong, shapes, longest = [], 0, 0.0
@@ -376,8 +377,9 @@ def run_cardless_test(objs, log, report):
         made = next((re.match(r"DRIVER made (\d+) pipelines, [\d.]+ ms each, ([\d.]+)", line) for line in result["told"]
                      if line.startswith("DRIVER ")), None)
         wrong += ["%s, %s: %s" % (test, card, line) for line in result["told"] if line.startswith("REPORT ")]
-        if not result["done"]:
-            wrong.append("%s, %s: ended with %s before its end" % (test, card, result["status"]))
+        # WATCH_NODRAW can fail pixel comparisons. A crash is never an expected result.
+        if not result["done"] or result["status"] not in (0, 1):
+            wrong.append("%s, %s: incomplete or failed (exit %s)" % (test, card, result["status"]))
         if made is None or int(made.group(1)) < CARDLESS_TESTS[test]:
             wrong.append("%s, %s: the driver made %s shapes" % (test, card, made.group(1) if made else "no"))
         else:
@@ -392,12 +394,18 @@ def blends_apart(pictures):
     """Return an empty list if the blend frame has one or two distinct results, or a list with one error otherwise.
     This frame need not match the headless device. The shaders can produce one result and
     the cards that blend on their own can produce another. Those cards share one driver."""
-    frames = set(line for (test, _), lines in pictures.items() for line in lines if (test, line.split()[1]) == EVERY_BLEND)
+    frames = set()
+    for (test, card), lines in pictures.items():
+        if test == EVERY_BLEND[0]:
+            blend = [line for line in lines if line.split()[1] == EVERY_BLEND[1]]
+            if len(blend) != 1:
+                return ["%s: expected one blend frame, got %d" % (card, len(blend))]
+            frames.add(blend[0])
     return ["the frame of every blend: %s" % ", ".join(sorted(frames))] if not 1 <= len(frames) <= 2 else []
 
 
 def run_card_pictures(objs, log, report, name, cards, check_card, title, summary=None):
-    """Compare each card with a headless run of the same test. Return 0 on success or without Vulkan.
+    """Compare each card with a headless run of the same test. Skip if all cards fall back cleanly.
     Check the blend frame separately because some cards blend in hardware. Each card check
     adds its own diagnostics to the failures for that run."""
     folder = build_watch(name, log, report)
@@ -422,17 +430,20 @@ def run_card_pictures(objs, log, report, name, cards, check_card, title, summary
     jobs = [(test, card) for test in built for card in ["headless"] + list(cards)]
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         results = list(pool.map(one, jobs))
+    if all(headless_fallback(result) and not result["faults"] for result in results):
+        report.append("%s: NOT RUN: no Vulkan here" % title)
+        return 0
     wrong, good, compared, pictures = [], 0, 0, {}
     for (test, card), result in zip(jobs, results):
         lines = result["output"].splitlines()
         backend = vulkan_line(result["output"])
-        if card != "headless" and backend is None:
-            report.append("%s (%s): NOT RUN: no Vulkan here" % (title, test))
-            return 0
         passed, failures = check_results(result, result["faults"])
         good += passed
         if card != "headless":
-            check_card(test, card, backend, lines, failures)
+            if backend is None:
+                failures.append("no Vulkan backend (exit %s)" % result["status"])
+            else:
+                check_card(test, card, backend, lines, failures)
         wrong.extend("%s, %s: %s" % (test, card, failure) for failure in failures)
 
         frames = [line for line in lines if re.match(r"(frame|water|picture) \d+ .*[0-9a-f]{8}$", line)]
@@ -608,9 +619,12 @@ def run_layer_test(objs, log, report, look_only=False):
         return status
     clean.update(VK_INSTANCE_LAYERS="VK_LAYER_KHRONOS_validation", VK_KHRONOS_VALIDATION_VALIDATE_SYNC="1",
                  VK_LAYER_ENABLES="VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT")
-    # one call wrong on purpose: a layer that is there says so
+    # one call wrong on purpose to see whether the layer reports it
     wrong = run_built(programs["water_test.cpp"], log, dict(clean, PORT_LAYER_WRONG="1"), "layer-wrong")
     if not LAYER_MESSAGE.search(wrong["output"]):
+        if wrong["status"] not in (0, LAYER_NO_CARD):
+            report.append("FAIL validation probe exited with %s without a layer report" % wrong["status"])
+            return 1
         report.append("the checking layer: NOT RUN: no layer here that reports a wrong call")
         return status
 
@@ -663,7 +677,8 @@ def run_with_light(exe, test, name, settings, folder, log):
     else:
         result = run_built(exe, log, env, "light-" + name)
     faults = watch_reports(kept)
-    if "WATCH_HALF" in settings and not any(re.match(r"HALF rounded [1-9]", line) for line in watch_lines(kept)):
+    if "WATCH_HALF" in settings and not headless_fallback(result) and not any(
+            re.match(r"HALF rounded [1-9]", line) for line in watch_lines(kept)):
         faults.append("nothing was rounded to half precision")
     way = re.search(r"graphics: the (?:lighter|exact) way of shading, .*", result["output"])
     corners = re.search(r"graphics: corners: (own|shared|chip)$", result["output"], re.M)
@@ -686,7 +701,7 @@ def run_light_test(objs, log, report):
     These runs must use lighter shading, pass their checks and produce no watch reports.
     For LIGHT_CHOICES, check only the shading message and the exit status. For CORNER_CHOICES, check the line on
     corners, the exit status and the watch reports.
-    Return 0 if all checks pass. Skip with 0 without Vulkan."""
+    Return 0 if all checks pass or if every run falls back cleanly."""
     title = "the lighter way of shading"
     folder = build_watch("light", log, report)
     lacking = build_watch("light-lacking", log, report, LIGHT_LACKS)
@@ -707,7 +722,7 @@ def run_light_test(objs, log, report):
               settings, folder) for number, (name, phone, settings, _) in enumerate(CORNER_CHOICES)]
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         got = list(pool.map(lambda job: run_with_light(*job, log), jobs))
-    if not vulkan_line(got[0]["output"]):
+    if all(headless_fallback(result) and not result["faults"] for result in got):
         report.append("%s: NOT RUN: no Vulkan here" % title)
         return 0
     wrong, good = [], 0
@@ -734,7 +749,7 @@ def run_light_test(objs, log, report):
 def run_told_test(objs, log, report):
     """Run TOLD_TEST in each of TOLD_RUNS. Return 0 when the log has each run's lines, the test's own checks pass and
     the backend reported at startup matches the table.
-    Unexpected layer notices and loader reports also fail the test. Skip with 0 without Vulkan."""
+    Unexpected layer notices and loader reports also fail the test. Skip with 0 if every run falls back cleanly."""
     folder = build_watch("told", log, report)
     lacking = build_watch("told-lacking", log, report, TOLD_LACKS)
     exe = build_test(TOLD_TEST, objs, log)
@@ -760,7 +775,7 @@ def run_told_test(objs, log, report):
         return dict(result, faults=watch_reports(kept))
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         got = list(pool.map(one, TOLD_RUNS))
-    if not any(vulkan_line(result["output"]) for result in got):
+    if all(headless_fallback(result) and not result["faults"] for result in got):
         report.append("what a player is told (%s): NOT RUN: no Vulkan here" % TOLD_TEST)
         return 0
     wrong, good = [], 0
@@ -821,8 +836,9 @@ def run_rules_test(_objs, log, report):
         return {"output": output, "status": state, "faults": [line for line in found if line.startswith("REPORT ")]}
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         got = dict(zip(runs, pool.map(one, runs)))
-    if any("could not: no Vulkan loader" in result["output"] or "could not: no instance" in result["output"] or
-           "could not: no card" in result["output"] for result in got.values()):
+    unavailable = {"could not: no Vulkan loader", "could not: no instance", "could not: no card"}
+    if got and all(result["status"] == 2 and unavailable.intersection(result["output"].splitlines())
+                   for result in got.values()):
         report.append("the rules the stand-in holds (%s): NOT RUN: no Vulkan here" % RULES_TEST)
         return 0
     wrong = []

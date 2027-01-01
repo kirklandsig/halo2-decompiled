@@ -5,13 +5,13 @@
 
 #include "host_waits.h"
 
-/* Yield the processor. On the game thread, count one turn of the wait
-   identified by the return address of the SwitchToThread call. */
+/* Yield the processor. Once port_host_game_waits marks the game thread,
+   count its turns by the return address of the SwitchToThread call. */
 void port_wait_turn(const void *place);
 
-/* Returns 1 if the game thread is still polling and the wait has lasted
-   at least two turns and two milliseconds. A turn must be in progress
-   or have ended less than a millisecond ago.
+/* Returns 1 if at least two turns have begun and two milliseconds have
+   passed since the first began. A turn must be in progress or have
+   ended less than a millisecond ago.
    The file thread can then stop waiting for a map flush while the flush
    continues in the background (map_copies.c). */
 int port_game_waits_long(void);

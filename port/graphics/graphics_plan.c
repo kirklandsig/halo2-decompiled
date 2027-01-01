@@ -35,7 +35,7 @@
 
    - the color program decoded, its constants as floats (graphics_plan_color.c);
    - each stage's level-of-detail numbers (port_stage_lod_numbers');
-   - each level of a flat texture or of a cube map's face as a sampler of its own,
+   - a sampler for each flat or cube face level the plan reads itself,
      with its swizzle's masks and how its texels are read;
    - whether the draw's spans may go side by side (graphics_wide.c).
 
@@ -50,8 +50,8 @@
 
 /* the bands' own parts, one for each band, shared by every plan: with a
    set a plan, a band's thread would work in other memory at every draw,
-   and each plan in the pool would cost 600,000 bytes more. A band is
-   drawn by one thread at a time, a draw after the other
+   and each plan in the pool would cost 576 KiB more on 32-bit x86.
+   A band is drawn by one thread at a time, a draw after the other
    (graphics_bands.c; a draw drawn at once only when no queued draw is
    left), and port_pixel_plan_band sets a band's part for the draw before
    any pixel of it: the constants and, under the check, the plain way's
@@ -63,8 +63,8 @@ struct port_plan_band port_plan_bands[PORT_PLAN_BANDS];
    it busy and goes the plain way */
 static struct port_pixel_plan port_plan;
 struct port_pixel_plan port_plan_pool[PORT_PLAN_POOL];
-/* the draws given a plan, and those given machine code and left to the
-   combiners, over every plan (the checks' lines count them) */
+/* the draws given a plan, the draws counted with machine code
+   and the failed attempts at four-pixel code, over every plan */
 static unsigned long port_plan_draws_all;
 unsigned long port_code_draws_all, port_code_refused_all;
 /* the bands' waiting spans (the band's, whichever plan its draw has: a
@@ -92,9 +92,9 @@ int port_pixel_plan_mode(void)
 	return mode;
 }
 
-/* HALO2_PORT_PIXEL_SPAN: unset or 1, a draw's pixels go through the plan's
-   combiners a span (four or eight pixels) at a time; 0, one pixel at
-   a time */
+/* HALO2_PORT_PIXEL_SPAN: unset or 1, allow a planned pixel program's
+   combiners to run on four or eight pixels at a time. With 0 they
+   run on one pixel at a time. */
 int port_pixel_span_mode(void)
 {
 	static int mode = -1;
@@ -116,7 +116,7 @@ int port_pixel_rounds_nearest(void)
 	return lrintf(a) == 2 && lrintf(b) == 4 && (a + c) - c == 2.0f && (b + c) - c == 4.0f;
 }
 
-/* A power-of-two size wraps by masking. All other cases leave the coordinate unchanged. */
+/* Wrap mode masks a power-of-two size. All other cases leave the coordinate unchanged. */
 static inline __attribute__((always_inline)) DWORD port_wrap_mask(DWORD address, DWORD size)
 {
 	return address == D3DTADDRESS_WRAP && !(size & (size - 1)) ? size - 1 : ~(DWORD)0;
@@ -180,7 +180,7 @@ static void port_plan_face_level_of(struct port_plan_level *l, struct port_sampl
 	port_plan_level_finish(l, level);
 }
 
-/* 1 when the final combiner reads V1 + R0 as it is (not inverted, not its
+/* 1 when A, B, C or D reads V1 + R0 as it is (not inverted, not its
    alpha) and the program does not hold the sum at 1: the sum then runs to
    2. No draw of the game is known to do so */
 static int port_final_sum_open(struct port_pixel_state const *state)
@@ -289,14 +289,12 @@ static struct port_pixel_plan *port_plan_begin_in(struct port_pixel_plan *plan, 
 	if (state->program)
 		port_plan_program_of(plan, state);
 	plan->spans = state->program && port_pixel_span_mode();
-	/* the combiners as machine code; for eight pixels where the draw's
-	   spans go eight side by side, and for four where they do not, or both
-	   ways are drawn and compared */
+	/* Try four-pixel code first for the code check. Otherwise try
+	   the eight-pixel program first. The wide check can use both. */
 	plan->code = NULL;
 	plan->code_check = 0;
 	if (port_pixel_code_mode() == PORT_PIXEL_CODE_CHECK)
 		port_plan_code_of(plan);
-	/* the spans' pixels side by side */
 	port_plan_wide_of(plan, state);
 	plan->alike = 0;
 	plan->dark = 0;
@@ -536,7 +534,6 @@ void port_pixel_plan_shade(struct port_pixel_plan *plan, unsigned band, struct p
 		if (plan->fog)
 			r[PORT_REG_FOG][3] = port_clamp(fog, 0.0f, 1.0f);
 		port_pixel_textures(state, texture, (float (*)[4])r);
-		/* R0 starts with stage 0's alpha */
 		r[PORT_REG_R0][3] = r[PORT_REG_T0][3];
 		port_plan_combine(plan, r, out);
 		state->counts->shaded++;
@@ -601,8 +598,9 @@ static int port_plan_finish_run(struct port_pixel_plan const *plan, struct port_
 			return 0;
 		}
 	}
-	/* the blend's four parts at once, each part the steps port_pixel_finish
-	   takes on it (the products, the operation, port_clamp's two choices) */
+	/* the blend's four parts at once. As in port_pixel_finish, min and
+	   max compare the original parts. The other operations combine the
+	   products. Clamp each result. */
 	if (state->blend)
 	{
 		port_vec c = port_vload(color), dv = port_plan_color(destination), v;

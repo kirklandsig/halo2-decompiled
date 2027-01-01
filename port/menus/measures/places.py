@@ -30,10 +30,10 @@ COLLECTIONS = b"cmti", b"chev"                          # the tags that name sev
 MapPlace = collections.namedtuple("MapPlace", "index kind seconds names stands wait")
 # The saved table omits the list of tags the map names.
 SavedPlace = collections.namedtuple("SavedPlace", "index kind seconds stands wait")
-# Watch a full countdown if it fits PLACES_WATCH game seconds with slack. Allow PLACES_SLOW real seconds.
+# Allow PLACES_SLOW real seconds if the countdown fits PLACES_WATCH game seconds with slack.
 PLACES_WATCH, PLACES_SLOW = 150.0, 220.0
-# The game checks each place at its own tick of every second (game_engine_update_map_items), so in a level's first second
-# places are still empty that will not stay so. The reading begins this many ticks into the level.
+# The host spreads placement checks over each second (game_engine_update_map_items).
+# Wait for this many level ticks before reading unless PLACES_SLOW real seconds pass first.
 PLACES_FILLED = 2 * TICKS
 # how far from its time a wait may run out: the count is in whole seconds
 CAME_SLACK = 3.0
@@ -69,8 +69,9 @@ def respawn_seconds(seconds, respawn):
 
 def wait_right(asks, seen, tick):
     """Check the longest countdown SEEN against the requested delay ASKS in seconds.
-    The game subtracts one second as it starts a countdown. Accept either that initial value
-    or the time left at TICK if the countdown started with the level."""
+    The game subtracts one second as it starts a positive countdown. Accept that value or allow
+    COUNTDOWN_TOLERANCE_SECONDS either way on the time left at TICK for a countdown begun with the level.
+    For a negative ASKS, require a negative reading."""
     if asks < 0:
         return seen < 0
     return seen == asks - 1 or abs(asks - 1 - (tick or 0) // TICKS - seen) <= COUNTDOWN_TOLERANCE_SECONDS
@@ -201,7 +202,7 @@ def map_places(probe):
 def watch_map_places(probe):
     """Record the initial placements and the longest countdown at each empty place.
     Record the first tick when an object appears (came) or the countdown restarts without one (again).
-    On a map reset, game_engine_restart_map_items sets every countdown to 1. Only active placements count down,
+    On a map reset, game_engine_restart_map_items sets each host countdown to 1. Only active placements count down,
     so a place that stays at 1 goes in others. A countdown that rises has restarted only if an earlier wait was above 1:
     the first rise from the 1 of a reset is its start."""
     slow = probe.seconds(PLACES_SLOW, lambda: None)     # (a level that never gets so far is read as it is)
@@ -233,7 +234,7 @@ def watch_map_places(probe):
     if waits:
         delays = (respawn_seconds(p.seconds, got["respawn"]) for p in places if p.index in waits)
         longest = max(max(delays) * 1.1 + 5, 20.0)
-        # For longer countdowns, sample for PLACES_WATCH real seconds and judge the remaining time.
+        # For longer countdowns, sample for up to PLACES_WATCH real seconds and judge the remaining time.
         if longest <= PLACES_WATCH:
             whole, limit = probe.ticks(longest * TICKS), PLACES_SLOW
         else:

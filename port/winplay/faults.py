@@ -29,8 +29,8 @@ EXCEPTIONS = {"c0000005": "an access violation", "c000001d": "an illegal instruc
               "c0000096": "a privileged instruction", "80000003": "a breakpoint",
               "c000008e": "a floating-point division by zero", "c0000090": "a floating-point fault",
               "c000013a": "the console's interrupt"}
-IMAGE_MOST = 0x4000000          # an address this far over the image's base is none of its
-FUNCTION_MOST = 0x100000        # and one this far over the name before it is in no function
+IMAGE_MOST = 0x4000000          # exclusive limit on offsets treated as part of the image in a crash line
+FUNCTION_MOST = 0x100000        # exclusive limit on offsets attributed to the preceding map symbol
 # Byte offsets from the PE signature and from the optional header, respectively.
 PE_SECTION_COUNT, PE_OPTIONAL_SIZE, PE_OPTIONAL_HEADER = 6, 20, 24
 PE_IMAGE_BASE, PE_IMAGE_SIZE = 28, 56
@@ -74,8 +74,8 @@ def stop_lines(texts):
 
 
 def plain_names(names, tool="llvm-undname"):
-    """{decorated name: readable name}, for the C++ names by the compiler tools' own reader when it is there; a C name loses
-    the underscore a Windows object puts in front of it."""
+    """Map decorated names to readable names. Use the compiler tool for C++ names when available.
+    For C names starting with a single underscore, drop it and any suffix beginning with @."""
     got = dict((n, n[1:].split("@")[0]) for n in names if n.startswith("_") and not n.startswith("__"))
     decorated = [n for n in names if n.startswith("?")]
     exe = next(filter(None, map(shutil.which, [tool] + ["%s-%d" % (tool, v) for v in range(22, 13, -1)])), None)
@@ -101,7 +101,7 @@ def source_of(owner, game_files):
 
 
 class Places:
-    """Addresses of a run's image named by its map: function, offset and source file."""
+    """Name image addresses by the preceding map symbol, offset and source file or object name."""
 
     def __init__(self, map_file):
         self.rows, self.owner = read_map(map_file)
@@ -133,7 +133,7 @@ class ImageCode:
     """The image file's own bytes by address."""
 
     def __init__(self, image):
-        self.sections, self.data, self.base = [], b"", IMAGE_BASE   # (start, bytes in the file, their place, in memory, code?)
+        self.sections, self.data, self.base = [], b"", IMAGE_BASE   # (RVA, readable bytes, file offset, memory size, code?)
         try:
             with open(image, "rb") as f:
                 data = f.read()

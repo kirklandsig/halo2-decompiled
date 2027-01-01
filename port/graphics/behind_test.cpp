@@ -3,19 +3,18 @@
    for the three passes. watch_tests.py runs them with one drawing thread.
 
    A lock before presentation can drain the queue and hide a missing wait.
-   Each scene blends enough full-screen quads to keep the thread busy for
-   about a tenth of a second or more.
+   Each scene blends 40 full-screen quads to keep the thread busy.
 
    Pass 1 locks the front buffer after each present. The lock waits for
    every draw, so the checksum describes the complete scene.
 
    Pass 2 presents the same scenes without waiting for the draws. It prints
-   the checksums from pass 1 and sleeps briefly between frames. The next
-   present must wait for the copy queued by the previous one. The file
-   writer accepts a copy only when idle, so this may take several frames.
-   After the first present, a wait of at least 10 ms ends the pass.
-   Without such a wait the test fails, even if the drawing thread simply
-   kept up. watch_tests.py checks the saved
+   the checksums from pass 1 and sleeps briefly between frames. A present
+   can wait for the copy queued by the last one. The file writer accepts
+   a copy only when idle, so this may take several frames.
+   After the first present, a present taking at least 10 ms ends the pass.
+   If none takes that long the test fails, even if the drawing thread
+   simply kept up. watch_tests.py checks the saved
    frame against its checksum, using the first frame of pass 2 for the
    window and any frame of pass 2 for the file.
 
@@ -123,14 +122,14 @@ static DWORD shown_checksum(void)
 	return sum;
 }
 
-/* a frame's line, as the window's test reads it: what was presented, and its bytes' sum */
+/* a frame's line, as the window's test reads it: what was presented, and its checksum */
 static void frame_shown(DWORD sum)
 {
 	static unsigned long frame;
 	printf("frame %lu %d %d %08lx\n", ++frame, WIDTH, HEIGHT, (unsigned long)sum);
 }
 
-/* pass 1: each frame read back, and its sum kept */
+/* pass 1: each frame read back, and its checksum kept */
 static void read_pass(DWORD sums[SCENES])
 {
 	bool apart = true;
@@ -147,7 +146,7 @@ static void read_pass(DWORD sums[SCENES])
 }
 
 /* pass 2: the same scenes in turn, the last read back, each present at once
-   after the draws, until one after the first waited */
+   after the draws. Stop at MOST or when a later present takes 10 ms or more. */
 static void present_pass(DWORD const sums[SCENES])
 {
 	double last_ms = 0;
@@ -174,8 +173,8 @@ static void present_pass(DWORD const sums[SCENES])
 }
 
 /* Check that only the texture in use has to wait and that the queued draw saw its original color.
-   Try up to eight times, until a wait is long enough to count or a pixel is wrong.
-   Each try reads four pixels of the textured quad, in column 150. */
+   Try up to eight times for a wait of at least 10 ms with the other calls taking under half as long.
+   Check four pixels in column 150 of the textured quad, stopping at the first wrong color. */
 static void lock_pass(D3DSurface *back)
 {
 	D3DTexture *read = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
