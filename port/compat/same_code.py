@@ -289,7 +289,7 @@ def texts(tree):
 def how_built(tree):
     """What every file's compile depends on: the port's headers for the game, its rules for floats and the options."""
     port = tree / "port"
-    kinds = ("probe.py", "link.py", "compat/float_*.*", "compat/float_rules/*.py")
+    kinds = ("probe.py", "link.py", "compat/float_*.*", "compat/sum_orders.txt", "compat/float_rules/*.py")
     files = [p for kind in kinds for p in port.glob(kind)]
     # The C++ library headers (such as <new>) have no extension.
     for folder in ("compat", "platform"):

@@ -242,6 +242,13 @@ EXPECTED = {
     "product_beside_a_product": ("ed3dca48", None),
     "turned_to_both_sides": ("030a3fa9", None),
     "turned_in_each_arm": ("c5b23867", None),
+    "root_with_a_chosen_sign": ("9aeeb44e", None),
+    "parts_of_a_color": ("b40858bb", None),
+    "minus_of_a_zero": ("9e8a6a92", "7750ed92"),
+    "root_of_a_constant": ("7631e0cb", None),
+    "rest_of_a_copied_vector": ("cbfe1d7f", None),
+    "rest_of_a_filled_vector": ("6be11396", None),
+    "rest_of_a_vector_elsewhere": ("3a76578e", None),
 }
 # The start of the program that runs the patterns: the functions that they call, the inputs and the checksum (FNV-1a).
 # RUN calls one pattern 20,000 times. Its call can use the numbers a to d, the 16 inputs in, and the outputs o, whose last 16
@@ -318,6 +325,8 @@ def pattern_argument(kind, numbers):
         return "in"
     if kind == "double":
         return next(numbers) + " * 1.000000123"         # (a double that is no float)
+    if kind == "bool":
+        return next(numbers) + " > 1.5f"
     return next(numbers)
 
 

@@ -33,6 +33,27 @@ static int none(const char *why)
 	return 0;
 }
 
+/* why there is no instance: no driver, or one that is there and does not start. The second
+   has the graphics device's words (port_vk_refused in port/graphics/graphics_vulkan.c) for
+   each error that a call without extensions, as this one is, can get */
+static int none_started(VkResult result)
+{
+	char text[240];
+	const char *why = "could not start Vulkan: the driver refused";
+	if (result == -9) /* VK_ERROR_INCOMPATIBLE_DRIVER */
+		why = "found no driver a 32-bit program can load";
+	else if (result == -6) /* VK_ERROR_LAYER_NOT_PRESENT */
+		why = "could not start Vulkan: a layer that another program adds to every Vulkan program is not there; "
+			"install that program again or take it out";
+	else if (result == -3) /* VK_ERROR_INITIALIZATION_FAILED */
+		why = "could not start Vulkan: the driver could not start; if it comes again after a restart of the PC, "
+			"install it anew";
+	else if (result == -1 || result == -2) /* VK_ERROR_OUT_OF_HOST_MEMORY, VK_ERROR_OUT_OF_DEVICE_MEMORY */
+		why = "could not start Vulkan: no memory for it; end other programs";
+	snprintf(text, sizeof(text), "the Vulkan loader %s (its error %ld)", why, (long)result);
+	return none(text);
+}
+
 int main(int count, char **words)
 {
 	const char *name = count > 1 ? words[1] : "libvulkan.so.1";
@@ -47,7 +68,6 @@ int main(int count, char **words)
 	VkInstance instance = NULL;
 	uint32_t devices_count = 0, i;
 	size_t at;
-	char text[160];
 	VkResult result;
 
 	/* the loader, as the graphics device takes it */
@@ -69,11 +89,7 @@ int main(int count, char **words)
 	info.pApplicationInfo = &application;
 	result = create(&info, NULL, &instance);
 	if (result != VK_SUCCESS)
-	{
-		snprintf(text, sizeof(text), "the Vulkan loader found no driver a 32-bit program can load (its error %ld)",
-			(long)result);
-		return none(text);
-	}
+		return none_started(result);
 
 	/* its devices. With more than MOST_DEVICES the second call has a warning, a
 	   number above 0, and the first of them: no error, in the graphics device too */

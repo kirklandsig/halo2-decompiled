@@ -1,8 +1,9 @@
-"""Reorder sums of three or more products to match the console compiler's SSE arithmetic.
+"""Reorder sums of three or more products as the console's compiler does in a file with SSE.
 
 Clang groups t1 + t2 + t3 as (t1 + t2) + t3. The console often computes (t2 + t3) + t1.
-The grouping can change the last bit of a float. The difference rarely shows in x87 sums,
-which use double precision.
+The grouping can change the last bit of a float. The float unit (x87) adds in double, as
+under a square root. There the grouping changes the last bit of a double, which seldom shows
+in the float.
 
 Only consider products in one expression. Keep sums built across statements in source order.
 
@@ -20,11 +21,16 @@ For three products, move t1 to the end only if t3 ranks above t1. Further rules 
   pointer and the function is not marked for inlining. The console reads these values again even when clang
   reuses a stored result.
   In an inline function, a pointer can refer to a local variable of the caller.
+  For squares in double, memory means memory outside the function's own variables (from_elsewhere).
 - For other products, keep the original order if t2 ranks above t3.
   Also keep it if the first factors of t1 and t2 come through one pointer in descending offset order,
   or if either factor of t1 comes from offset zero through a pointer variable assigned more than once.
 - A longer sum (the four squares of a quaternion) is reordered only if each product ranks above the one before it, and then
   from its last product back to its first: ((t3 + t4) + t2) + t1.
+
+- The console's compiler ranks some numbers by their place in its own tables, which these rules cannot see.
+  sum_orders.txt lists sums of three products that come out in another order for that reason. after() gives them the
+  listed order.
 
     python3 port/compat/float_order.py FILE.ll       # what it makes of one file
 
@@ -44,6 +50,7 @@ without_marks() removes both flags before code generation.
 
 These rules reproduce the console compiler's order in about 19 out of 20 sums in the game."""
 
+import os
 import re
 import sys
 from typing import NamedTuple, Optional
@@ -57,22 +64,29 @@ OWN = "contract"
 SQUARE, READS_FIELD = "afn", "arcp"
 
 # LLVM's text: the name of a value, a name or a number, and the lines that are looked at.
-# The groups of STEP: the value, the operation, its flags, the two operands and the rest of the line.
+# The groups of STEP: the value, the operation, its flags and its type, the two operands and the rest of the line.
 # The groups of READER: the line up to and with its flags, the line from "float" on, and in that the two operands.
 IDENTIFIER = r'(?:"[^"]*"|[-\w$.]+)'
 NAME = '%' + IDENTIFIER
 VALUE = r'(?:%s|[-+.\w]+)' % NAME
 FLAGS = r'(?:(?:nnan|ninf|nsz|arcp|contract|afn|reassoc|fast) )*'
-STEP = re.compile(r'^  (%s) = (fadd|fmul) (%s)float (%s), (%s)(.*)$' % (NAME, FLAGS, VALUE, VALUE))
+STEP = re.compile(r'^  (%s) = (fadd|fmul) (%s(?:float|double)) (%s), (%s)(.*)$' % (NAME, FLAGS, VALUE, VALUE))
 LOAD = re.compile(r'^  (%s) = load (?:volatile )?[^,]+, ptr (%s|@%s)' % (NAME, NAME, IDENTIFIER))
+# A change of width. The group is the value that it is made from.
+WIDENED = re.compile(r'^  %s = (?:sext|zext|trunc|bitcast|fpext) %s\S+ (%s) to ' % (NAME, FLAGS, NAME))
+# The name of a number that clang reads for a copy of a record
+COPIED = re.compile(r'\.copyload\d*(?:\.|"?$)')
 PLACE = re.compile(r'^  (%s) = getelementptr (?:inbounds |nuw |nusw )*(.*)$' % NAME)
 ANY = re.compile(r'^  (%s) = ' % NAME)
+ARITHMETIC = re.compile(r'^  %s = f(?:add|sub|mul|neg) %s(?:float|double) (%s)(?:, (%s))?' % (NAME, FLAGS, VALUE, VALUE))
 STORE = re.compile(r'^  store (?:volatile )?[^,]+, ptr (%s)' % NAME)
 READER = re.compile(r'^(  %s = (?:fadd|fsub|fmul) %s)(float (%s), (%s).*)$' % (NAME, FLAGS, VALUE, VALUE))
 FLAGGED = re.compile(r'^(  %s = f(?:add|sub|mul) )(%s)' % (NAME, FLAGS), re.M)
 # The attributes of functions marked for inlining
 INLINE = re.compile(r'^attributes (#\d+) = \{[^}]*\b(?:alwaysinline|inlinehint)\b', re.M)
 TYPE = re.compile(r'^(%s) = type (.*)$' % NAME, re.M)
+# A function of the game: its name and its class
+DEFINED = re.compile(r'^define [^@]*@"?(?:\\01)?\?(\w+)@(?:(\w+)@)?@')
 # One word or bracket of a type
 PIECE = re.compile(r'\s*(<\{|\}>|[{}\[\],]|x(?=\s)|%s|[\w.]+)' % NAME)
 
@@ -84,6 +98,22 @@ class Layout(NamedTuple):
     offsets: Optional[list] = None
     members: Optional[list] = None
     element: Optional["Layout"] = None
+
+
+def listed_sums(path):
+    """Read sum_orders.txt and return the sums by function name. A class's function is CLASS::FUNCTION.
+    Each sum lists three products in the order in which the console adds them. Each product is the set of offsets it reads."""
+    sums = {}
+    with open(path) as file:
+        for line in file:
+            words = line.split("#")[0].split()
+            if words:
+                products = [frozenset(int(offset, 16) for offset in word.split("*")) for word in words[1:]]
+                sums.setdefault(words[0], []).append(products)
+    return sums
+
+
+LISTED = listed_sums(os.path.join(os.path.dirname(os.path.abspath(__file__)), "sum_orders.txt"))
 
 
 class Types:
@@ -212,12 +242,28 @@ class Body:
         m = LOAD.match(line)
         if m and depth < MAX_LOOKUP_DEPTH:
             return ("read",) + self.where(m.group(2), depth + 1)
-        m = re.match(r'^  %s = (sext|zext|trunc|bitcast) \S+ (%s) to ' % (NAME, NAME), line)
-        return self.what(m.group(2), depth + 1) if m and depth < MAX_LOOKUP_DEPTH else value
+        m = WIDENED.match(line)
+        return self.what(m.group(1), depth + 1) if m and depth < MAX_LOOKUP_DEPTH else value
+
+    def load(self, value):
+        """Return the match of the line that reads a value from memory, or None. The value can be the double form of it."""
+        m = WIDENED.match(self.text(value))
+        return LOAD.match(self.text(m.group(1) if m else value))
+
+    def is_variable(self, base):
+        """Return whether the base of an address is a variable of the function."""
+        return isinstance(base, str) and " = alloca " in self.text(base)
+
+    def from_elsewhere(self, value):
+        """Return whether a number is read from memory outside the function's own variables.
+        If the source copies a record to a variable, clang can read the original instead. It calls such a read
+        .copyload, and the number counts as the variable's."""
+        m = self.load(value)
+        return bool(m) and not COPIED.search(m.group(1)) and not self.is_variable(self.where(m.group(2))[0])
 
     def higher(self, a, b):
         """Whether factor a ranks above factor b, or None if this cannot be told."""
-        a, b = LOAD.match(self.text(a)), LOAD.match(self.text(b))
+        a, b = self.load(a), self.load(b)
         if not a or not b:
             return None
         (base_a, offset_a), (base_b, offset_b) = self.where(a.group(2)), self.where(b.group(2))
@@ -239,7 +285,7 @@ class Body:
 
     def reads_field(self, value):
         """Whether a value is loaded through a pointer that was itself loaded, at a constant distance from it."""
-        m = LOAD.match(self.text(value))
+        m = self.load(value)
         return bool(m and self.where(m.group(2))[0][0] == "read")
 
     def ranks_last(self, steps):
@@ -262,7 +308,7 @@ class Body:
 
     def at_changed(self, value):
         """Whether a factor is read from offset zero through a pointer variable that is assigned more than once."""
-        m = LOAD.match(self.text(value))
+        m = self.load(value)
         if not m:
             return False
         base, offset = self.where(m.group(2))
@@ -296,6 +342,29 @@ class Body:
         m = STEP.match(self.lines[i]) if i is not None else None
         return m if m and m.group(2) == "fadd" and OWN in m.group(3) else None
 
+    def offsets(self, value, depth=0):
+        """Return the offsets from their pointers of all the numbers in memory that go into a value.
+        Leave out the function's own variables."""
+        line = self.text(value)
+        m = LOAD.match(line)
+        if m:
+            base, offset = self.where(m.group(2))
+            return set() if self.is_variable(base) else {offset}
+        m = ARITHMETIC.match(line) or WIDENED.match(line)
+        if not m or depth == MAX_LOOKUP_DEPTH:
+            return set()
+        return set().union(*(self.offsets(side, depth + 1) for side in m.groups() if side))
+
+    def three_products(self, i):
+        """Return the lines of the two additions and the names of the three products if line i ends such a sum, else None.
+        The product added last comes last. The optimizer may have swapped the two sides of an addition."""
+        outer = self.addition(i)
+        for inner, last in (outer.group(4, 5), outer.group(5, 4)) if outer else ():
+            step = self.addition(self.line.get(inner))
+            if step and all(product(self, value) for value in (*step.group(4, 5), last)):
+                return [self.line[inner], i], [*step.group(4, 5), last]
+        return None
+
     def square(self, step):
         """Whether both factors of a product are the same value."""
         return self.what(step.group(4)) == self.what(step.group(5))
@@ -305,6 +374,11 @@ def product(body, value):
     """Return the match of the line that makes a value if it is a product of the game's own lines, else None."""
     m = STEP.match(body.text(value))
     return m if m and m.group(2) == "fmul" and OWN in m.group(3) else None
+
+
+def in_double(step):
+    """Return whether a step, a match of STEP, is worked out in double, as under a square root (math.h)."""
+    return step.group(3).endswith("double")
 
 
 def with_mark(line):
@@ -324,7 +398,7 @@ def add_last_pair_first(lines, additions, products):
     steps, text = [STEP.match(lines[i]) for i in additions], []
     left, rest = products[-2], [products[-1]] + products[-3::-1]
     for step, right in zip(steps, rest):
-        text.append("  %s = fadd %sfloat %s, %s%s" % (step.group(1), step.group(3), left, right, step.group(6)))
+        text.append("  %s = fadd %s %s, %s%s" % (step.group(1), step.group(3), left, right, step.group(6)))
         left = step.group(1)
     for i in additions[:-1]:
         lines[i] = None
@@ -403,13 +477,51 @@ def marked_sum(marked, name):
 
 
 def after(text):
-    """Reorder the sums of squares that before() has marked, after optimization, unless all their numbers are loads."""
+    """Reorder the sums whose order depends on what the optimizer has left."""
+    return as_listed(squares(text))
+
+
+def as_listed(text):
+    """Put the sums of three products that sum_orders.txt lists in the order that it has for them."""
+    types = Types(text)
+
+    def work(lines):
+        name = DEFINED.match(lines[0])
+        sums = LISTED.get("::".join(filter(None, (name.group(2), name.group(1))))) if name else None
+        if sums:
+            put_in_order(lines, Body(list(lines), types), sums)
+
+    return functions(text, work)
+
+
+def put_in_order(lines, body, sums):
+    """Give the sums of three products in lines the order listed for their function. body is the unchanged function."""
+    waiting, whole_text = list(sums), "\n".join(body.lines)
+    for i in range(len(body.lines)):
+        additions, products = body.three_products(i) or ([], [])
+        read = [frozenset(body.offsets(value)) for value in products]
+        listed = [s for s in waiting if set(s) == set(read)]
+        if not listed:
+            continue
+        if len(listed) > 1:             # (the last one listed is for all that follow)
+            waiting.remove(listed[0])
+        inner_sum = ANY.match(body.lines[additions[0]]).group(1)
+        if listed[0][-1] != read[-1] and times_named(inner_sum, whole_text) == NAMED_IN_ONE_SUM:
+            first, second, last = (products[read.index(offsets)] for offsets in listed[0])
+            add_last_pair_first(lines, additions, [last, first, second])
+
+
+def squares(text):
+    """Reorder the sums of squares that before() has marked, unless all their numbers come from memory
+    (outside the function's own variables for sums in double)."""
     if " %s " % SQUARE not in text:
         return text
 
+    types = Types(text)
+
     def work(lines):
-        at, marked = definition_lines(lines), {}
-        for name, i in at.items():
+        body, marked = Body(list(lines), types), {}
+        for name, i in body.line.items():
             step = STEP.match(lines[i])
             if step and SQUARE in step.group(3):
                 marked[name] = step
@@ -420,12 +532,13 @@ def after(text):
             additions, products = marked_sum(marked, name)
             if len(products) < 3 or products[0] is None:
                 continue
-            squares = [STEP.match(lines[at[value]]) if value in at else None for value in products]
-            if all(m and LOAD.match(lines[at[m.group(4)]] if m.group(4) in at else "") for m in squares):
+            steps = [STEP.match(body.text(value)) for value in products]
+            in_memory = body.from_elsewhere if in_double(step) else body.load
+            if all(m and in_memory(m.group(4)) for m in steps):
                 continue
             whole_text = "\n".join(line for line in lines if line)
             if all(times_named(value, whole_text) == NAMED_IN_ONE_SUM for value in additions[:-1]):
-                add_last_pair_first(lines, [at[value] for value in additions], products)
+                add_last_pair_first(lines, [body.line[value] for value in additions], products)
 
     return functions(text, work)
 

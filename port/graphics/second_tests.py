@@ -3,20 +3,20 @@ run_second_test compares pictures from second_test.cpp with the thread off and o
 The test reuses memory between calls. The pictures must match even when
 the thread runs late, except as SECOND_ROUNDED allows. A separate run deliberately
 overwrites vertices to check that the memory check catches it.
-run_race_test runs second_test.cpp and merge_test.cpp under ThreadSanitizer."""
+run_race_test runs second_test.cpp, merge_test.cpp and host/fallback_test.c under ThreadSanitizer."""
 
 import concurrent.futures
 import os
 import re
 
 import test_settings
-from card_tests import build_layer_tests
-from graphics_tools import OUT, WATCHED, ROOM_256, SOFTWARE_VULKAN_DEVICE, build_test, headless_fallback, run, run_built
+from card_tests import LAYER_CC, build_layer_tests
+from graphics_tools import GRAPHICS, OUT, WATCHED, ROOM_256, SOFTWARE_VULKAN_DEVICE, build_test, headless_fallback, run, run_built
 
 SECOND_TEST = "second_test.cpp"
-# Three pictures of thirteen rows, eight checks within a picture, twelve
+# Three pictures of thirteen rows, nine checks within a picture, fifteen
 # across the swap, one for the queue order and one for device shutdown.
-SECOND_CHECKS = 3 * 13 + 8 + 12 + 2
+SECOND_CHECKS = 3 * 13 + 9 + 15 + 2
 SECOND_PICTURES = 4             # those three, and the one rounded another way
 VULKAN = {"HALO2_PORT_GRAPHICS": "vulkan"}
 # the runs compared with the first one. In "late" queued calls start when the game's thread waits
@@ -42,6 +42,15 @@ RACE_TESTS = (SECOND_TEST, "merge_test.cpp")
 # Request notes often enough to read the counters while workers draw this short scene.
 RACE_WORDS = ("-fsanitize=thread", "-DPORT_RASTER_NOTE_DRAWS=8")
 RACE_LEFT_OUT = "race:port_vblank_main\n"
+FALLBACK_TEST = "host/fallback_test.c"
+# VkResult, raster settings and workers still active after a blank wait on two cores.
+FALLBACK_RUNS = (
+    ("device-lost", -4, {}, 1),
+    ("device-memory", -2, {}, 1),
+    ("timeout", 2, {}, 1),
+    ("host-memory", -1, {"HALO2_PORT_RASTER_THREADS": "2"}, 2),
+    ("other-error", -3, {"HALO2_PORT_RASTER_FOLLOW": "0"}, 2),
+)
 
 
 def vulkan_device():
@@ -160,8 +169,9 @@ def run_race_test(_objs, log, report):
                TSAN_OPTIONS="ignore_noninstrumented_modules=1 exitcode=0 suppressions=%s" % left_out)
     env.setdefault("LP_NUM_THREADS", "2")
 
-    def check_race(test, settings, backend):
-        result = run_built(programs[test], log, settings, "race-" + test.split("_")[0] + "-" + backend)
+    def check_race(test, settings, backend, words=()):
+        program = programs[test]
+        result = run_built(program, log, settings, "race-" + program.name.split("_")[0] + "-" + backend, words=words)
         if backend == "vulkan" and headless_fallback(result):
             report.append("accesses without order (%s): NOT RUN: no Vulkan here" % test)
             return 0
@@ -194,4 +204,16 @@ def run_race_test(_objs, log, report):
     status |= check_race(SECOND_TEST, checked, "headless-queue-check")
     for test in programs:
         status |= check_race(test, vulkan, "vulkan")
+
+    # The host test includes the backend and the workers to inject a failure and inspect the active count.
+    folder = OUT / "race"
+    objects = [obj for obj in sorted((folder / "obj").glob("*.o"))
+               if obj.name not in ("graphics_graphics_vulkan.o", "graphics_graphics_threads.o")]
+    programs[FALLBACK_TEST] = folder / "fallback_test"
+    if run([*LAYER_CC, *RACE_WORDS, "-I", folder / "platform", GRAPHICS / FALLBACK_TEST, *objects,
+            "-no-pie", "-lm", "-ldl", "-lpthread", "-o", programs[FALLBACK_TEST]], log).returncode:
+        report.append("accesses without order: %s did not build" % FALLBACK_TEST)
+        return 1
+    for name, error, settings, after in FALLBACK_RUNS:
+        status |= check_race(FALLBACK_TEST, dict(env, HALO2_PORT_SECOND_THREAD="1", **settings), name, (str(error), str(after)))
     return status

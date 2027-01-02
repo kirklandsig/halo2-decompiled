@@ -66,6 +66,7 @@ enum
 };
 
 void *port_system_window;
+int port_system_hidden;
 int port_system_threaded;
 
 static uint32_t port_system_asked_at; /* when the queue was last asked for a message */
@@ -199,6 +200,8 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 		return 0;
 	case PORT_SYSTEM_SET_FOCUS:
 	case PORT_SYSTEM_KILL_FOCUS:
+		if (!port_system_window)
+			port_system_window = window; /* the first focus comes before the call that makes the window returns */
 		port_window_on_event();
 		port_system_focus_came(message == PORT_SYSTEM_SET_FOCUS);
 		return 0;
@@ -466,6 +469,7 @@ static int port_system_hide(void)
 	if (port_system_elsewhere())
 		return port_system_call(PORT_SYSTEM_DO_HIDE, 0, 0);
 	port_system_front.turns = 0;
+	port_system_hidden = 1;
 	port_system.show_window(port_system_window, PORT_SYSTEM_HIDE);
 	return 1;
 }

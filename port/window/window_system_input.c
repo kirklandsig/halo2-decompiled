@@ -44,6 +44,7 @@
 enum
 {
 	PORT_SYSTEM_MOUSE_LEFT = 1, PORT_SYSTEM_MOUSE_RIGHT = 2, PORT_SYSTEM_PAUSE_KEY = 0x13, PORT_SYSTEM_ALT = 0x12,
+	PORT_SYSTEM_SNAPSHOT = 0x2c,
 	PORT_SYSTEM_LEFT_CONTROL = 0xa2, PORT_SYSTEM_RIGHT_CONTROL = 0xa3,
 	PORT_SYSTEM_LEFT_SHIFT = 0xa0, PORT_SYSTEM_RIGHT_SHIFT = 0xa1, PORT_SYSTEM_TEXT_KEY = 0xe7,
 	PORT_SYSTEM_LEFT_WINDOWS_KEY = 0x5b /* the right Windows key comes next */
@@ -74,9 +75,8 @@ static struct
 	uint32_t message_time;
 	/* one of the system's own loops is under way: a move, a sizing, a menu */
 	int looping;
-	/* The left and right Shift and Ctrl keys held. The window tracks them by their messages.
-	   It also checks both Shift keys with Windows. */
-	int shifts[2], controls[2];
+	/* Shift presses have a separate state until Windows confirms them. */
+	int shifts[2], controls[2], print_screen;
 	unsigned buttons; /* the mouse's buttons held, a bit each */
 	int wheel_part;   /* the part of a wheel's notch turned so far */
 	/* For absolute motion, the position accounted for so far, in 1/65535 of a pixel.
@@ -126,7 +126,8 @@ int port_system_hold_waits(void)
 /* the keys that this file knows by themselves, by their USB HID usages */
 enum
 {
-	PORT_SYSTEM_ESCAPE = 41, PORT_SYSTEM_KEY_LEFT_CONTROL = 224, PORT_SYSTEM_KEY_LEFT_SHIFT = 225,
+	PORT_SYSTEM_ESCAPE = 41, PORT_SYSTEM_PRINT_SCREEN = 70,
+	PORT_SYSTEM_KEY_LEFT_CONTROL = 224, PORT_SYSTEM_KEY_LEFT_SHIFT = 225,
 	PORT_SYSTEM_KEY_RIGHT_CONTROL = 228, PORT_SYSTEM_KEY_RIGHT_SHIFT = 229
 };
 
@@ -156,33 +157,26 @@ static int port_system_made_up_control(void)
 		next.wparam == PORT_SYSTEM_ALT && (next.lparam & PORT_SYSTEM_EXTENDED) && next.time == port_system_input.message_time;
 }
 
-/* Sends the game the first Shift release that Windows can omit when both keys are down.
-   The release is missing if the window still tracks both keys but Windows reports just one down.
-   A release message from another program still counts even when the system's key state
-   does not reflect it. */
+enum { PORT_SYSTEM_SHIFT_UP, PORT_SYSTEM_SHIFT_MESSAGE, PORT_SYSTEM_SHIFT_CONFIRMED };
+
+/* Windows can omit the first Shift release. Both keys may be up by the next poll.
+   A posted press leaves the key state unchanged and needs its own release message. */
 static void port_system_check_shifts(void)
 {
-	int left, right;
-	if (!port_system_input.shifts[0] || !port_system_input.shifts[1])
-		return;
-	left = port_system_is_down(PORT_SYSTEM_LEFT_SHIFT);
-	right = port_system_is_down(PORT_SYSTEM_RIGHT_SHIFT);
-	if (left == right)
-		return;
-	port_system_input.shifts[left ? 1 : 0] = 0;
-	port_window_on_event();
-	port_window_on_key(left ? PORT_SYSTEM_KEY_RIGHT_SHIFT : PORT_SYSTEM_KEY_LEFT_SHIFT, 0);
-}
-
-/* Record which Shift keys Windows reports as down without sending
-   presses to the game. Do this when the window gains focus or a Windows
-   loop ends. The game waits for a new press. We need to track both keys
-   because Windows can omit the first release when both are down, even
-   if the window saw only one press. */
-static void port_system_shifts_now(void)
-{
-	port_system_input.shifts[0] = port_system_is_down(PORT_SYSTEM_LEFT_SHIFT);
-	port_system_input.shifts[1] = port_system_is_down(PORT_SYSTEM_RIGHT_SHIFT);
+	for (int side = 0; side < 2; side++)
+	{
+		int *state = &port_system_input.shifts[side];
+		if (*state == PORT_SYSTEM_SHIFT_UP)
+			continue;
+		if (port_system_is_down(side ? PORT_SYSTEM_RIGHT_SHIFT : PORT_SYSTEM_LEFT_SHIFT))
+			*state = PORT_SYSTEM_SHIFT_CONFIRMED;
+		else if (*state == PORT_SYSTEM_SHIFT_CONFIRMED)
+		{
+			*state = PORT_SYSTEM_SHIFT_UP;
+			port_window_on_event();
+			port_window_on_key(side ? PORT_SYSTEM_KEY_RIGHT_SHIFT : PORT_SYSTEM_KEY_LEFT_SHIFT, 0);
+		}
+	}
 }
 
 /* Translate a Windows key press or release to the key number the gamepad
@@ -213,9 +207,23 @@ static void port_system_key(uintptr_t virtual_key, intptr_t lparam, int down)
 	key = port_system_key_of(code, extended);
 	if (!key)
 		return;
-	port_window_on_key(key, down);
+	if (key == PORT_SYSTEM_PRINT_SCREEN)
+	{
+		/* Windows can report Print Screen only on release, including with Alt. */
+		if (!down && virtual_key == PORT_SYSTEM_SNAPSHOT && !port_system_input.print_screen && !port_system_input.looping)
+		{
+			port_system_player_is_here();
+			port_window_on_key(key, 1);
+		}
+		port_system_input.print_screen = down;
+	}
 	if (key == PORT_SYSTEM_KEY_LEFT_SHIFT || key == PORT_SYSTEM_KEY_RIGHT_SHIFT)
-		port_system_input.shifts[key == PORT_SYSTEM_KEY_RIGHT_SHIFT] = down;
+	{
+		const int right = key == PORT_SYSTEM_KEY_RIGHT_SHIFT;
+		port_system_input.shifts[right] = down ? PORT_SYSTEM_SHIFT_MESSAGE : PORT_SYSTEM_SHIFT_UP;
+		port_system_check_shifts();
+	}
+	port_window_on_key(key, down);
 	if (key == PORT_SYSTEM_KEY_LEFT_CONTROL || key == PORT_SYSTEM_KEY_RIGHT_CONTROL)
 		port_system_input.controls[key == PORT_SYSTEM_KEY_RIGHT_CONTROL] = down;
 }
@@ -246,9 +254,17 @@ static void port_system_restore_shortcuts(void)
 {
 	int i;
 	for (i = 0; i < PORT_SYSTEM_HELP_COUNT; i++)
-		if (__atomic_exchange_n(&port_system_help_changed[i], 0, __ATOMIC_ACQ_REL))
+		if (__atomic_exchange_n(&port_system_help_changed[i], 0, __ATOMIC_SEQ_CST))
 			port_system.parameter(port_system_help_kinds[i].set, port_system_help_kinds[i].size,
 				&port_system_help_before[i], 0);
+}
+
+/* At the program's exit another thread runs this, and the focus can still come to the window after it. */
+static int port_system_exiting;
+static void port_system_shortcuts_at_exit(void)
+{
+	__atomic_store_n(&port_system_exiting, 1, __ATOMIC_SEQ_CST);
+	port_system_restore_shortcuts();
 }
 
 /* Save and disable active shortcuts only for features the player has turned off. */
@@ -256,21 +272,24 @@ static void port_system_disable_unused_shortcuts(void)
 {
 	static int at_exit;
 	int i;
-	for (i = 0; i < PORT_SYSTEM_HELP_COUNT; i++)
+	for (i = 0; i < PORT_SYSTEM_HELP_COUNT && !__atomic_load_n(&port_system_exiting, __ATOMIC_SEQ_CST); i++)
 	{
 		struct port_system_help help;
 		memset(&help, 0, sizeof(help));
 		help.size = port_system_help_kinds[i].size;
-		if (port_system_help_changed[i] || !port_system.parameter(port_system_help_kinds[i].get, help.size, &help, 0) ||
+		if (__atomic_load_n(&port_system_help_changed[i], __ATOMIC_SEQ_CST) ||
+			!port_system.parameter(port_system_help_kinds[i].get, help.size, &help, 0) ||
 			(help.flags & PORT_SYSTEM_HELP_ON) || !(help.flags & PORT_SYSTEM_HELP_SHORTCUT))
 			continue;
 		port_system_help_before[i] = help;
 		help.flags &= ~(PORT_SYSTEM_HELP_SHORTCUT | PORT_SYSTEM_HELP_ASKS);
 		if (port_system.parameter(port_system_help_kinds[i].set, help.size, &help, 0))
-			__atomic_store_n(&port_system_help_changed[i], 1, __ATOMIC_RELEASE);
+			__atomic_store_n(&port_system_help_changed[i], 1, __ATOMIC_SEQ_CST);
 	}
 	if (!at_exit)
-		at_exit = atexit(port_system_restore_shortcuts) == 0;
+		at_exit = atexit(port_system_shortcuts_at_exit) == 0;
+	if (__atomic_load_n(&port_system_exiting, __ATOMIC_SEQ_CST)) /* the exit came meanwhile */
+		port_system_restore_shortcuts();
 }
 
 /* Infers from focus loss with Ctrl held whether Windows took Escape for its Start menu.
@@ -605,11 +624,12 @@ static int port_system_motion_counts(const struct port_system_raw_input *input)
 
 /* ---- what the window tells ---- */
 
-/* Forget held buttons, Shift keys, partial wheel turns and the last absolute mouse position. */
+/* Forget held buttons, Shift keys, Print Screen, partial wheel turns and the last absolute mouse position. */
 static void port_system_clear_input(void)
 {
 	port_system_input.buttons = 0;
-	port_system_input.shifts[0] = port_system_input.shifts[1] = 0;
+	port_system_input.shifts[0] = port_system_input.shifts[1] = PORT_SYSTEM_SHIFT_UP;
+	port_system_input.print_screen = 0;
 	port_system_input.wheel_part = 0;
 	port_system_input.place_known = 0;
 }
@@ -632,10 +652,7 @@ void port_system_focus_came(int gained)
 {
 	const int start = !gained && port_system_start_kept();
 	if (gained)
-	{
-		port_system_shifts_now();
 		port_system_disable_unused_shortcuts();
-	}
 	else
 	{
 		port_system_let_input_go();
@@ -663,7 +680,6 @@ void port_system_loop(int on)
 	port_system_clear_input();
 	if (!on)
 	{
-		port_system_shifts_now();
 		/* The loop may have consumed a release. Keep only Ctrl presses the game saw. */
 		port_system_input.controls[0] &= port_system_is_down(PORT_SYSTEM_LEFT_CONTROL);
 		port_system_input.controls[1] &= port_system_is_down(PORT_SYSTEM_RIGHT_CONTROL);

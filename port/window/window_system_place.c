@@ -278,7 +278,7 @@ static void port_system_keep_maximized(void)
 {
 	const uint32_t now = port_system_now();
 	struct port_system_placement placement;
-	if (!port_system_maximize.wanted)
+	if (!port_system_maximize.wanted || port_system_hidden) /* to ask would show a hidden window again */
 		return;
 	if (port_system_keeper.at_work)
 		port_system_maximize.since = now;
@@ -611,6 +611,8 @@ static void port_system_full_off(void)
 	if (port_system.wine_version)
 	{
 		port_system_wait(PORT_SYSTEM_DESKTOP_MS);
+		if (port_system_hidden)
+			return;
 		if (had_focus)
 			port_system_begin_keeping();
 	}
@@ -630,7 +632,8 @@ static void port_system_full_off(void)
 	port_system_back_density();
 	port_system_find_place();
 	port_system_sizes.asking = 0;
-	port_system_check_asked();
+	if (!port_system_full.was_maximized) /* the system gives a maximized one its size, and the display may be smaller now */
+		port_system_check_asked();
 }
 
 int port_system_fullscreen_here(int on)
@@ -642,6 +645,8 @@ int port_system_fullscreen_here(int on)
 	if (on)
 		port_system.window_rect(port_system_window, &small);
 	port_system_change_begins(&small);
+	if (port_system_hidden) /* perhaps only since the wait in there. Either switch would show the window again */
+		return 1;
 	if (on)
 		done = port_system_full_on();
 	else

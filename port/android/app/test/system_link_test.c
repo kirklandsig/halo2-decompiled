@@ -10,6 +10,7 @@
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <netinet/in.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,7 +19,9 @@
 /* Include the phone's part to test its interface name check directly. */
 #include "../../../online/online_host_android.c"
 
-static int opened, closed, sent, lookups, lost_source;
+static int opened, closed, lookups, lost_source;
+static unsigned sent;
+static pthread_t game_thread;
 static void (*finish)(void);
 static time_t seconds;
 
@@ -63,17 +66,31 @@ static const unsigned char loopback[] = {127, 0, 0, 1};
 static const unsigned char station[] = {192, 0, 2, 68}, hotspot[] = {198, 51, 100, 1};
 static const unsigned char station_all[] = {192, 0, 2, 127}, hotspot_all[] = {198, 51, 100, 255};
 
-/* Check the source of each successful send in order, first the Wi-Fi
-   station, then loopback, then the hotspot. With lost_source set, report
-   that the address disappeared and expect the same source on retry. */
+/* The interface can disappear after getifaddrs returns. */
+unsigned __wrap_if_nametoindex(const char *name)
+{
+	assert(!pthread_equal(pthread_self(), game_thread));
+	if (!strcmp(name, "wlan0"))
+		return 7;
+	if (!strcmp(name, "ap_br_wlan2"))
+		return 23;
+	return 0;
+}
+
+/* With lost_source set, expect the same source and interface on retry. */
 ssize_t __wrap_sendmsg(int s, const struct msghdr *message, int flags)
 {
+	static const struct { const unsigned char *source; int index; } expected[] = {
+		{ station, 7 }, { station, 7 }, { loopback, 0 }, { hotspot, 23 },
+		{ hotspot, 23 }, { station, 7 }
+	};
 	const struct cmsghdr *header = CMSG_FIRSTHDR(message);
 	assert(s > 100 && (flags & MSG_DONTROUTE) && (flags & MSG_DONTWAIT));
 	assert(header && header->cmsg_level == IPPROTO_IP && header->cmsg_type == IP_PKTINFO);
 	const struct in_pktinfo *info = (const struct in_pktinfo *)CMSG_DATA(header);
-	const unsigned char *expected[] = {station, loopback, hotspot};
-	assert(sent < 3 && !memcmp(&info->ipi_spec_dst, expected[sent], 4));
+	assert(sent < sizeof(expected) / sizeof(expected[0]));
+	assert(!memcmp(&info->ipi_spec_dst, expected[sent].source, 4));
+	assert(info->ipi_ifindex == expected[sent].index);
 	if (lost_source)
 	{
 		errno = EADDRNOTAVAIL;
@@ -236,8 +253,13 @@ static int send_one(int socket, const unsigned char *ip)
 static void check_card_requests(void)
 {
 	struct port_net_card_list list;
-	assert(port_net_wifi_interface("wifi") && port_net_wifi_interface("softap12"));
-	assert(!port_net_wifi_interface("wlan0a") && !port_net_wifi_interface("apn0"));
+	static const struct { const char *name; int usable; } cases[] = {
+		{ "wifi", 1 }, { "softap12", 1 }, { "br_ap0", 1 },
+		{ "wlan0a", 0 }, { "apn0", 0 }, { "ap_br_", 0 }, { "ap_br_tun0", 0 },
+		{ "ap_br_wlan2-p2p", 0 }, { "ap_br_ap_br_wlan1", 0 }
+	};
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+		assert(port_net_wifi_interface(cases[i].name) == cases[i].usable);
 	assert(port_net_host_cards(list.cards, PORT_NET_CARDS_MAX) == 0 && lookups == 1);
 	port_net_ask_for_cards(&list);
 	assert(list.count == 0 && lookups == 1);
@@ -288,11 +310,12 @@ static void check_wifi(int socket, unsigned char name[PORT_NET_NAME])
 	assert(!port_net_own(name, others) && port_net_is_zero(others));
 	assert(port_net_broadcast(ways, 4) == 1 && !memcmp(ways[0].address, station_all, 4));
 	check_receive(socket);
+	assert(send_one(socket, player) == 1);
 	/* A network can go away after the last card check but before sendmsg. */
 	lost_source = 1;
 	assert(send_one(socket, station_all) < 0 && port_net_last_reason() == PORT_NET_ERROR_UNREACHABLE);
 	lost_source = 0;
-	assert(send_one(socket, station_all) == 1 && send_one(socket, hotspot) < 0 && sent == 1);
+	assert(send_one(socket, station_all) == 1 && send_one(socket, hotspot) < 0 && sent == 2);
 	puts("PASS only Wi-Fi, with the system's /26 broadcast and no distant peers");
 }
 
@@ -302,15 +325,16 @@ static void check_hotspot_switch(int socket, const unsigned char name[PORT_NET_N
 	unsigned char own[4], again[PORT_NET_NAME], others[PORT_NET_OTHERS * 4];
 	port_net_keep(1);
 	interfaces = NULL;
+	add_interface("wlan4", station, 26, up);
 	advance(1, 0);
 	assert(!port_net_link() && !port_net_broadcast(ways, 4));
 	assert(send_one(socket, station_all) < 0);
 	assert(send_one(socket, loopback) == 1);
-	add_interface("br_ap0", hotspot, 24, up);
+	add_interface("ap_br_wlan2", hotspot, 24, up);
 	advance(3, 1);
 	assert(!port_net_title(own, NULL) && !memcmp(own, station, 4));
 	assert(port_net_broadcast(ways, 4) == 1 && !memcmp(ways[0].address, hotspot_all, 4));
-	assert(send_one(socket, station_all) < 0 && send_one(socket, hotspot_all) == 1 && sent == 3);
+	assert(send_one(socket, station_all) < 0 && send_one(socket, hotspot_all) == 1 && sent == 4);
 	assert(!port_net_own(again, others) && !memcmp(name, again, sizeof(again)));
 	port_net_keep(0);
 	advance(1, 1);
@@ -320,6 +344,11 @@ static void check_hotspot_switch(int socket, const unsigned char name[PORT_NET_N
 	port_net_reload();
 	assert(!port_net_title(own, NULL) && !memcmp(own, hotspot, 4));
 	puts("PASS the match keeps its name across a short loss and the menu takes the hotspot address");
+
+	add_interface("wlan0", station, 26, up);
+	advance(1, 2);
+	assert(send_one(socket, hotspot_all) == 1 && send_one(socket, player) == 1);
+	puts("PASS with Wi-Fi and the hotspot both up, each send selects its own interface");
 }
 
 static void check_long_loss_and_shutdown(void)
@@ -339,6 +368,7 @@ static void check_long_loss_and_shutdown(void)
 int main(void)
 {
 	unsigned char name[PORT_NET_NAME];
+	game_thread = pthread_self();
 	int socket = check_socket_restrictions();
 	check_wifi(socket, name);
 	check_hotspot_switch(socket, name);

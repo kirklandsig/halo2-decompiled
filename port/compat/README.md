@@ -34,6 +34,7 @@ before changing [host services](../runtime/README.md#another-host).
 | `xmmintrin.h`, `mmintrin.h` | the vector type and the calls the game makes on it |
 | `float_unit.py`, `float_rules/` | a compiler pass over LLVM's text form that applies the [float rounding rules](docs/float_rounding.md) |
 | `float_order.py` | the part of the float rounding step that adds three or more products in the console's order |
+| `sum_orders.txt` | the sums of products whose order the rules of `float_order.py` do not give, read from the console's code |
 | `float_returns.txt` | the functions whose float results the rounding step must leave rounded |
 | `kept_objects.py` | reuses optimized PC game objects across builds when you set `HALO2_PORT_KEPT_OBJECTS` to a cache folder |
 | `reciprocal.h` | tables of one Intel processor's approximate reciprocals and reciprocal square roots. The console's results are [unknown](docs/c_library.md#host-differences) |

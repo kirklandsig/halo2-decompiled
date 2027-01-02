@@ -21,8 +21,8 @@
    and each read of it waits for the pad's next report. A thread for each pad
    waits in the read and passes changes on once the pad has a port.
 
-   One pad can have two paths, its cable and Bluetooth. They share its port
-   (port_report_link_speaks).
+   Bluetooth and successive cable paths share one player's port
+   (port_report_player_for).
 
    A pad can claim a port once a report supplies its state. Another program
    may have selected a report format we cannot read. A wireless adapter may
@@ -101,6 +101,7 @@ static int port_report_load(void *library)
 /* ---- the pads ---- */
 
 struct port_report_pad port_report_pads[PORT_REPORT_PADS];
+static struct port_report_player port_report_players[PORT_REPORT_PADS];
 int port_report_beside;
 static long long port_report_last_arrival_ms; /* when the last gamepad of the library came */
 pthread_mutex_t port_report_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -190,13 +191,13 @@ static int port_report_is_early(const struct port_report_pad *pad)
 	return 0;
 }
 
-static void port_report_give(const struct port_report_pad *pad, const struct port_report_state *state)
+static void port_report_give(const struct port_report_player *player, const struct port_report_state *state)
 {
-	port_gamepad_set_state(pad->port, state->buttons, state->analog, state->stick[0], state->stick[1], state->stick[2],
+	port_gamepad_set_state(player->port, state->buttons, state->analog, state->stick[0], state->stick[1], state->stick[2],
 		state->stick[3]);
 }
 
-/* ---- a pad with two links: its cable and Bluetooth, each with a path of its own ---- */
+/* ---- a pad and its paths ---- */
 
 /* Returns the pad's own number, its Bluetooth address, or 0 if it does not tell. Over Bluetooth Windows has it as
    a serial number of twelve hexadecimal digits. On a cable each kind of pad is asked in its own way. The two halves
@@ -222,135 +223,112 @@ static uint64_t port_report_number(const struct port_report_pad *pad)
 	return number;
 }
 
-/* Whether OTHER has spoken and matches this pad's model and nonzero number on another path. */
-static int port_report_is_same(const struct port_report_pad *pad, const struct port_report_pad *other)
+int port_report_port(const struct port_report_pad *pad)
 {
-	return other != pad && other->spoke && pad->number && other->number == pad->number && other->model == pad->model;
+	return pad->player && pad->player->active == pad ? pad->player->port : -1;
 }
 
-/* Whether they are the two links of one pad. Copies of a maker's pad can all have one number, so two cables are two pads. */
-int port_report_are_links(const struct port_report_pad *pad, const struct port_report_pad *other)
+/* Two live cables can have the same number. Prefer a returning path,
+   then the other live link, then a previous socket. Without a number,
+   only the same path can reclaim a player. Both locks are held. */
+static struct port_report_player *port_report_player_for(const struct port_report_pad *pad, int cable)
 {
-	return port_report_is_same(pad, other) && pad->kind->cable(pad) != other->kind->cable(other);
-}
-
-/* Moves the player from one link to the other, with what the game knows of the pad, so that no press counts twice. */
-static void port_report_move(struct port_report_pad *from, struct port_report_pad *to)
-{
-	to->port = to->last_port = from->port;
-	to->copy_port = 0;
-	to->last = from->last;
-	from->port = -1;
-}
-
-/* A link without a port has reported. If the pad plays on its other link, the newer of the two takes over, or the
-   older once the newer has been quiet for a while. Returns 1 if the pad plays, on either of them. Otherwise it asks
-   for the port that its other link had last, or a pad without a port of its own for that of a path that has gone, as
-   when a cable moves to another socket. The caller holds the turn lock and the table's. */
-static int port_report_link_speaks(struct port_report_pad *pad)
-{
-	struct port_report_pad *other;
-	for (other = port_report_pads; other < port_report_pads + PORT_REPORT_PADS; other++)
+	if (pad->player && !pad->player->link[cable] && (!pad->number || pad->number == pad->player->number))
+		return pad->player;
+	struct port_report_player *best = NULL;
+	for (int i = 0; pad->number && i < PORT_REPORT_PADS; i++)
 	{
-		if (!port_report_is_same(pad, other))
+		struct port_report_player *player = &port_report_players[i];
+		if (pad->model != player->model || pad->number != player->number || player->link[cable])
 			continue;
-		if (!port_report_are_links(pad, other))
-		{
-			if (pad->last_port < 0 && !other->open)
-				pad->last_port = other->last_port;
-			continue;
-		}
-		if (other->port < 0)
-		{
-			if (other->last_port >= 0 && (pad->last_port < 0 || other->gone > pad->gone))
-			{
-				pad->last_port = other->last_port;
-				pad->gone = other->gone;
-			}
-			continue;
-		}
-		if (pad->arrival > other->arrival || port_monotonic_ms() - other->reported > PORT_REPORT_SILENT_MS)
-			port_report_move(other, pad);
-		return 1;
+		if (player->link[!cable])
+			return player;
+		if (!best || player->gone > best->gone)
+			best = player;
 	}
-	return 0;
-}
-
-/* A link goes while the pad plays on it. Returns 1 if the other link has taken over. The game gets what that one said
-   last if it said it later, such as a release: a link that reports only changes would not say it again. Both locks
-   are held. */
-static int port_report_link_goes(struct port_report_pad *pad)
-{
-	struct port_report_pad *other;
-	for (other = port_report_pads; other < port_report_pads + PORT_REPORT_PADS; other++)
+	if (!best && pad->player && !pad->player->number)
 	{
-		if (!other->open || other->silent || !port_report_are_links(pad, other))
-			continue;
-		port_report_move(pad, other);
-		if (other->reported > pad->reported)
-		{
-			other->last = other->compared;
-			port_report_give(other, &other->last);
-		}
-		return 1;
+		best = pad->player;
+		best->number = pad->number;
 	}
-	return 0;
+	return best;
 }
 
-/* Try to give a port to a pad that has none: its last one if that is free,
-   otherwise any other. Returns 1 if the pad has a port now. A pad that has
-   neither a last port nor one that its Xbox copy got (copy_port) has to wait
-   in line while port_report_is_early returns 1.
-   The caller holds the table lock. */
+/* Prefer an empty record to one remembered by number alone. If every
+   record has a path, each has exactly one and we can reuse this path's. */
+static struct port_report_player *port_report_new_player(const struct port_report_pad *pad)
+{
+	struct port_report_player *player = pad->player;
+	int used[PORT_REPORT_PADS] = {0};
+	for (struct port_report_pad *other = port_report_pads; other < port_report_pads + PORT_REPORT_PADS; other++)
+		if (other->player)
+			used[other->player - port_report_players] = 1;
+	for (int i = 0; i < PORT_REPORT_PADS; i++)
+		if (!used[i])
+		{
+			player = &port_report_players[i];
+			if (!player->model)
+				break;
+		}
+	*player = (struct port_report_player){.model = pad->model, .number = pad->number, .port = -1};
+	return player;
+}
+
+/* Only a new player waits for earlier paths. Try the player's port first,
+   even if the Xbox copy was the last to use it. The table lock is held. */
 static int port_report_claim(struct port_report_pad *pad)
 {
-	const int preferred = pad->last_port >= 0 ? pad->last_port : pad->copy_port - 1;
-	pad->in_line = preferred < 0 && port_report_is_early(pad);
+	struct port_report_player *player = pad->player;
+	pad->in_line = player->port < 0 && port_report_is_early(pad);
 	if (pad->in_line)
 		return 0;
-	pad->port = port_gamepad_claim_port(preferred);
-	if (pad->port < 0)
-		pad->port = port_gamepad_claim();
-	if (pad->port < 0)
+	int port = port_gamepad_claim_port(player->port);
+	if (port < 0)
+		port = port_gamepad_claim();
+	if (port < 0)
 		return 0;
-	pad->last_port = pad->port;
-	pad->copy_port = 0;
-	/* (a press given before port_gamepad_device waits for the game's read) */
+	player->port = port;
+	player->active = pad;
+	player->copy = 0;
+	/* A press given before port_gamepad_device waits for the game's read. */
 	if (pad->by_press)
-		port_report_give(pad, &pad->press);
-	port_gamepad_device(pad->port);
+		port_report_give(player, &pad->press);
+	port_gamepad_device(port);
 	return 1;
 }
 
-/* Send the pad's state to the game on a new claim or when the state
-   changes. If it has no port, try to claim one only when the duplicate
-   check allows it. Send nothing if it still has no port. Forget the
-   press that was to bring it in, except while the pad waits in line. */
+/* The newer link plays until it goes quiet. A pad without a port can
+   claim one once the duplicate check allows it. */
 static void port_report_publish(struct port_report_pad *pad, const struct port_report_state *state)
 {
-	int claimed_port = 0, warn_possible_duplicate = 0, may_play;
+	struct port_report_player *player = pad->player;
+	struct port_report_pad *active = player->active;
+	int claimed_port = 0, warn_possible_duplicate = 0;
 	pthread_mutex_lock(&port_report_lock);
-	const int linked = pad->port < 0 && port_report_link_speaks(pad);
-	may_play = !port_report_beside || __atomic_load_n(&pad->apart, __ATOMIC_RELAXED) ||
-		(pad->last_port >= 0 && port_report_last_arrival_ms <= pad->gone);
-	if (!linked && pad->port < 0 && !may_play && !pad->told_out)
-		warn_possible_duplicate = pad->told_out = 1;
 	pad->in_line = 0;
-	if (!linked && pad->port < 0 && may_play)
-		claimed_port = port_report_claim(pad);
+	if (!active)
+	{
+		if (!port_report_beside || player->apart ||
+			(!player->copy && player->port >= 0 && port_report_last_arrival_ms <= player->gone))
+			claimed_port = port_report_claim(pad);
+		else if (!player->copy && !pad->told_out)
+			warn_possible_duplicate = pad->told_out = 1;
+	}
+	else if (pad->arrival > active->arrival || port_monotonic_ms() - active->reported > PORT_REPORT_SILENT_MS)
+		player->active = pad;
 	if (!pad->in_line)
 		pad->by_press = 0;
-	if (pad->port >= 0 && (claimed_port || memcmp(state, &pad->last, sizeof(*state)) != 0))
+	if (player->active == pad && (claimed_port || memcmp(state, &player->last, sizeof(*state)) != 0))
 	{
-		pad->last = *state;
-		port_report_give(pad, state);
+		player->last = *state;
+		port_report_give(player, state);
 	}
 	if (claimed_port && pad->other_half)
 		fprintf(stderr, "port runtime: gamepads: the two halves of a gamepad (%04lx:%04lx and %04lx:%04lx) play in port %d\n",
-			pad->model >> 16, pad->model & 0xffff, pad->other_half->model >> 16, pad->other_half->model & 0xffff, pad->port + 1);
+			pad->model >> 16, pad->model & 0xffff, pad->other_half->model >> 16, pad->other_half->model & 0xffff, player->port + 1);
 	else if (claimed_port)
 		fprintf(stderr, "port runtime: gamepads: a %s (%04lx:%04lx) plays in port %d\n", pad->kind->name, pad->model >> 16,
-			pad->model & 0xffff, pad->port + 1);
+			pad->model & 0xffff, player->port + 1);
 	pthread_mutex_unlock(&port_report_lock);
 	if (warn_possible_duplicate)
 		fprintf(stderr, "port runtime: gamepads: a %s (%04lx:%04lx) is there beside an Xbox pad. It may be the same "
@@ -358,18 +336,27 @@ static void port_report_publish(struct port_report_pad *pad, const struct port_r
 			pad->model >> 16, pad->model & 0xffff);
 }
 
-/* Take the pad out of its port, if it has one, and record when it left.
-   An open, active second link can take over. Otherwise the pad is
-   disconnected and keeps last_port to ask for the same port again.
-   The caller holds the turn lock and the table's. */
+/* A link that reports only changes may already have sent a release
+   that the game has yet to see. Both locks are held. */
 static void port_report_leaves(struct port_report_pad *pad)
 {
-	if (pad->port < 0)
+	struct port_report_player *player = pad->player;
+	if (!player || player->active != pad)
 		return;
-	if (!port_report_link_goes(pad))
-		port_gamepad_disconnect(pad->port);
-	pad->port = -1;
-	pad->gone = port_monotonic_ms();
+	struct port_report_pad *other = player->link[!pad->kind->cable(pad)];
+	if (!other || other->silent)
+	{
+		port_gamepad_disconnect(player->port);
+		player->active = NULL;
+		player->gone = port_monotonic_ms();
+		return;
+	}
+	player->active = other;
+	if (other->reported > pad->reported)
+	{
+		player->last = other->compared;
+		port_report_give(player, &player->last);
+	}
 }
 
 /* Checks a complete pad's state for a duplicate and tries to publish the state.
@@ -387,6 +374,21 @@ static void port_report_compare_and_publish(struct port_report_pad *front, const
    and try to send the state to the game. */
 static void port_report_take(struct port_report_pad *pad, struct port_report_state *state)
 {
+	const int cable = pad->kind->cable(pad);
+	struct port_report_player *old = pad->player;
+	if (!old || old->link[cable] != pad || (pad->number && old->number != pad->number))
+	{
+		pthread_mutex_lock(&port_report_lock);
+		struct port_report_player *player = port_report_player_for(pad, cable);
+		if (old && old != player && old->link[cable] == pad)
+		{
+			port_report_leaves(pad);
+			old->link[cable] = NULL;
+		}
+		pad->player = player ? player : port_report_new_player(pad);
+		pad->player->link[cable] = pad;
+		pthread_mutex_unlock(&port_report_lock);
+	}
 	struct port_report_pad *front = pad->kind->half ? port_report_join(pad, state) : pad;
 	pad->reported = port_monotonic_ms();
 	if (front)
@@ -409,12 +411,18 @@ static void port_report_out(struct port_report_pad *pad, int closed)
 	front = port_report_front(pad);
 	port_report_leaves(front);
 	port_report_forget_presses(front);
+	front->down = 0;
 	if (pad->other_half)
 		port_report_part(pad);
 	pad->half = PORT_REPORT_WHOLE;
-	pad->in_line = front->in_line = 0;
+	pad->in_line = 0;
 	if (closed)
+	{
+		const int cable = pad->kind->cable(pad);
+		if (pad->player && pad->player->link[cable] == pad)
+			pad->player->link[cable] = NULL;
 		pad->open = 0;
+	}
 	pthread_mutex_unlock(&port_report_lock);
 }
 
@@ -432,7 +440,7 @@ int port_report_is_silent(struct port_report_pad *pad, long long now)
 		return was;
 	if (pad->silent)
 	{
-		if (port_report_front(pad)->port >= 0)
+		if (port_report_port(port_report_front(pad)) >= 0)
 			fprintf(stderr, "port runtime: gamepads: nothing comes from the %s (%04lx:%04lx) any more: it is out of reach, or its battery is "
 				"empty. It plays on as soon as it is back.\n", pad->kind->name, pad->model >> 16, pad->model & 0xffff);
 		port_report_out(pad, 0);
@@ -589,9 +597,7 @@ static struct port_report_pad *port_report_place(const char *name)
 
 /* Prepare a table entry for a pad before opening it. Return NULL if
    the path already has a reader or no slot is available.
-   A returning path keeps its previous port, remembered partner and
-   evidence that it is distinct from the library's pads. Clear that
-   history when a different path takes the slot. */
+   A returning path remembers its player and partner. */
 static struct port_report_pad *port_report_new(const struct port_host_pad *found, const struct port_report_kind *kind, int swap_xy)
 {
 	static unsigned arrival;
@@ -603,20 +609,10 @@ static struct port_report_pad *port_report_new(const struct port_host_pad *found
 		if (strcmp(pad->name, found->name) != 0 || pad->model != found->model)
 		{
 			port_report_forget_half(pad);
-			pad->last_port = -1;
-			pad->copy_port = 0;
-			pad->apart = 0;
-			pad->last_number = 0;
-		}
-		else if (pad->spoke)
-		{
-			pad->last_number = pad->number;
-			pad->last_cable = pad->kind->cable(pad);
+			pad->player = NULL;
 		}
 		*pad = (struct port_report_pad){.kind = kind, .model = found->model, .swap_xy = swap_xy, .arrival = ++arrival,
-			.last_number = pad->last_number, .last_cable = pad->last_cable, .copy_port = pad->copy_port,
-			.port = -1, .like = -1, .last_port = pad->last_port, .last_half = pad->last_half, .apart = pad->apart,
-			.gone = pad->gone, .presses = pad->presses, .turn = pad->turn};
+			.player = pad->player, .like = -1, .last_half = pad->last_half, .presses = pad->presses, .turn = pad->turn};
 		strcpy(pad->name, found->name);
 	}
 	pthread_mutex_unlock(&port_report_lock);
@@ -663,7 +659,10 @@ int port_report_pads_away(void)
 	int k, away = 0;
 	pthread_mutex_lock(&port_report_lock);
 	for (k = 0; k < PORT_REPORT_PADS; k++)
-		away |= port_report_pads[k].name[0] && !port_report_pads[k].open && port_report_pads[k].last_port >= 0;
+	{
+		const struct port_report_player *player = port_report_pads[k].player;
+		away |= !port_report_pads[k].open && player && !player->active && !player->copy && player->port >= 0;
+	}
 	pthread_mutex_unlock(&port_report_lock);
 	return away;
 }

@@ -19,6 +19,8 @@ void port_player_keep(void) {}
 const char *port_settings_place(void) { return 0; }
 /* whether the log is the port's own file, which log_limit.c may then cut: here it is the shell's, and stays whole */
 int port_log_own(void) { return 0; }
+/* so it is not opened again either when a disk returns (drives.c) */
+void port_player_log_back(void) {}
 
 /* Report why the window failed to open. If HALO2_PORT_WINDOW_NEEDED=1, as in the application bundle,
    flush the output and exit with status 4 so the game does not run out of sight. */

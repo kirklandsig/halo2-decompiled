@@ -206,12 +206,38 @@ static void part_tap(void)
 	check_tap_without_updates();
 }
 
+/* In play the game reads the gamepad first and reports play after that, once a frame. Hold W
+   and the trigger through frames of a given length. Before player one is chosen a frame can
+   read twice. */
+static void check_slow_frames(void)
+{
+	static const double seconds[] = {0.6, 0.6, 3, 1.0 / 60, 0.51, 20};
+	unsigned i;
+	int held = 1;
+	push_button(1, 1);
+	read_pad();
+	for (i = 0; i < sizeof(seconds) / sizeof(seconds[0]); i++)
+	{
+		port_window_report_input_mode(1, 0);
+		advance_test_clock(seconds[i]);
+		read_pad();
+		held &= pad.left_y == 32767 && pad.analog[_gamepad_button_right_trigger] == 255;
+		read_pad();
+		held &= pad.left_y == 32767 && pad.analog[_gamepad_button_right_trigger] == 255;
+	}
+	check("menus", "frames that take long in play leave the held keys and the mouse button down", held);
+	push_button(1, 0);
+	port_window_report_input_mode(1, 0);
+	read_pad();
+}
+
 /* Follow the keyboard through a simulated change of player seat.
    A menu for one player need not stop play for the other. */
 static void part_menus(void)
 {
 	enum { start = 0x10, up = 1 };
 	const double play_report_timeout = 0.5, ten_milliseconds = 0.01;
+	int i;
 	reported_screen = PORT_WINDOW_TITLE_SCREEN;
 	present();
 	tap(KEY_ESCAPE);
@@ -263,8 +289,10 @@ static void part_menus(void)
 	push_key(KEY_ESCAPE, 0);
 	push_key(KEY_W, 1);
 	read_pad();
+	check_slow_frames();
 	advance_test_clock(play_report_timeout + ten_milliseconds);
-	read_pad();
+	for (i = 0; i < 3; i++)
+		read_pad();
 	check("menus", "loading without a report lets go of the running key", nothing_held());
 	push_key(KEY_W, 0);
 	tap(KEY_W);
@@ -915,6 +943,19 @@ static void part_pads_fourth(void)
 	push_focus(0);
 	present();
 	check("pads", "from then on the player is away from that gamepad too", pads_away == ALL_PORTS && lent == before);
+}
+
+static void part_pads_fourth_away(void)
+{
+	present();
+	push_focus(0);
+	present();
+	pad_joined = 1;
+	present();
+	check("pads", "a fourth gamepad plugged in while another program is in front is silent too", pads_away == ALL_PORTS);
+	push_focus(1);
+	present();
+	check("pads", "and is the game's with the focus", pads_away == 0);
 }
 
 static void part_pads_no_focus(void)

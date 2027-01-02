@@ -65,10 +65,10 @@ static enum port_data_map look_at_header(const unsigned char *header, const char
    Read the last PORT_MAP_END bytes up to that point, or all the contents
    after the header if shorter. Return PORT_DATA_MAP_WHOLE if the full range
    was read and contains a nonzero byte. A header alone also passes.
-   Otherwise return PORT_DATA_MAP_FAULTY. If say is set, show the problem
-   and the advice in mend. */
+   Otherwise return PORT_DATA_MAP_FAULTY, with a failed read's error in
+   *error. If say is set, show the problem and the advice in mend. */
 static enum port_data_map look_at_end(const struct port_disc_file *file, unsigned long length, const char *name, const char *mend,
-	int say)
+	int say, int *error)
 {
 	unsigned char end[PORT_MAP_END];
 	unsigned long wanted = length - PORT_MAP_HEADER < PORT_MAP_END ? length - PORT_MAP_HEADER : PORT_MAP_END, i;
@@ -86,8 +86,8 @@ static enum port_data_map look_at_end(const struct port_disc_file *file, unsigne
 		return PORT_DATA_MAP_WHOLE;
 	if (got < 0)
 	{
-		const int error = errno;
-		SAY_IF(say, "%s cannot be read to the end. %s (%s)\n", name, mend, strerror(error));
+		*error = errno;
+		SAY_IF(say, "%s cannot be read to the end. %s (%s)\n", name, mend, strerror(*error));
 	}
 	else if (got < (long)wanted)
 		SAY_IF(say, "%s ended during the read. %s (Read %ld of the last %lu bytes.)\n", name, mend, got, wanted);
@@ -106,7 +106,7 @@ enum port_data_map port_data_look_at_map(const char *folder, const char *name, c
 	char *path = port_data_joined(folder, name);
 	unsigned long length;
 	long used = -1;
-	int there;
+	int there, error = 0;
 	if (!path)
 		return PORT_DATA_MAP_WHOLE;
 	there = port_disc_look(path, &status) == 0;
@@ -114,8 +114,9 @@ enum port_data_map port_data_look_at_map(const char *folder, const char *name, c
 		SAY_IF(say, "%s is not a regular file. %s\n", shown, port_data_copy_again(path));
 	else if (!there || port_disc_open(path, &file) != 0 || (used = port_disc_read(&file, 0, header, sizeof(header))) < 0)
 	{
-		const int error = errno;
-		SAY_IF(say, "%s cannot be read. Check read permissions. %s (%s)\n", shown, port_data_copy_again(path), strerror(error));
+		error = errno;
+		SAY_IF(say, "%s cannot be read.%s %s (%s)\n", shown, error == EACCES || error == EPERM ? " Check read permissions." : "",
+			port_data_copy_again(path), strerror(error));
 	}
 	else
 	{
@@ -123,10 +124,11 @@ enum port_data_map port_data_look_at_map(const char *folder, const char *name, c
 		if (used < PORT_MAP_HEADER)
 			SAY_IF(say, "%s has an incomplete map header. %s (Read %ld of %d bytes.)\n", shown, mend, used, PORT_MAP_HEADER);
 		else if ((state = look_at_header(header, shown, mend, say, &length, build)) == PORT_DATA_MAP_WHOLE)
-			state = look_at_end(&file, length, shown, mend, say);
+			state = look_at_end(&file, length, shown, mend, say, &error);
 	}
 	port_disc_close(&file);
 	free(path);
+	errno = error;
 	return state;
 }
 

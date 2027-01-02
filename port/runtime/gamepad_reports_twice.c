@@ -62,8 +62,7 @@ static unsigned port_report_down(const struct port_report_state *state, int swap
 void port_report_forget_presses(struct port_report_pad *pad)
 {
 	pad->pressed = 0;
-	pad->by_press = 0;
-	pad->down = 0;
+	pad->by_press = pad->in_line = 0;
 	pad->shared = pad->pushed = 0;
 }
 
@@ -101,12 +100,13 @@ static void port_report_count_shared(struct port_report_pad *pad)
    library pad was playing at the last update. */
 int port_report_compare(struct port_report_pad *pad, const struct port_report_state *state)
 {
+	struct port_report_player *player = pad->player;
 	const long long now = port_monotonic_ms();
 	long long when = 0;
 	const unsigned down = port_report_down(state, pad->swap_xy), fresh = down & ~pad->down;
 	int i;
 	pad->compared = *state;
-	if (fresh && (!pad->copy_port || (fresh & ~port_windows_gamepad_held(pad->copy_port - 1))))
+	if (fresh && (!player->copy || (fresh & ~port_windows_gamepad_held(player->port))))
 	{
 		pad->presses++;
 		if (!pad->pressed)
@@ -136,8 +136,8 @@ int port_report_compare(struct port_report_pad *pad, const struct port_report_st
 		pad->shared = pad->pushed = 0;
 		if (__atomic_load_n(&port_report_beside, __ATOMIC_RELAXED))
 		{
-			pad->by_press = !pad->apart;
-			__atomic_store_n(&pad->apart, 1, __ATOMIC_RELAXED);
+			pad->by_press = !player->apart;
+			player->apart = 1;
 		}
 		return 0;
 	}
@@ -150,42 +150,25 @@ int port_report_press_is_due(const struct port_report_pad *pad)
 	return pad->pressed && port_monotonic_ms() - pad->pressed >= PORT_REPORT_AFTER_MS + PORT_REPORT_QUIET_MS;
 }
 
-static void port_report_yield_link(struct port_report_pad *pad, int port)
-{
-	if (port >= 0)
-		pad->copy_port = port + 1;
-	pad->port = pad->last_port = -1;
-	pad->told_out = 1;
-	pad->pressed = 0;
-	pad->by_press = pad->in_line = 0;
-	pad->shared = pad->pushed = 0;
-	__atomic_store_n(&pad->apart, 0, __ATOMIC_RELAXED);
-}
-
 void port_report_give_way(struct port_report_pad *pad)
 {
-	int port;
-	pthread_mutex_lock(&port_report_lock);
-	port = pad->port;
-	/* The port may have moved while this link was comparing the press. */
-	for (struct port_report_pad *other = port_report_pads; other < port_report_pads + PORT_REPORT_PADS; other++)
-	{
-		if (port >= 0 && other->port >= 0)
-			continue;
-		const int starting = !other->spoke && pad->number && pad->number == other->last_number &&
-			pad->model == other->model && pad->kind->cable(pad) != other->last_cable;
-		if (!starting && !port_report_are_links(pad, other))
-			continue;
-		if (other->port >= 0)
-			port = other->port;
-		port_report_yield_link(other, port);
-	}
-	port_gamepad_disconnect(port);
-	port_report_yield_link(pad, port);
-	pthread_mutex_unlock(&port_report_lock);
-	if (port < 0)
+	struct port_report_player *player = pad->player;
+	const int port = player->active ? player->port : -1;
+	const int copy_port = port_windows_gamepad_moves(pad->like, port);
+	if (copy_port < 0)
 		return;
-	port_windows_gamepad_moves(pad->like, port);
+	pthread_mutex_lock(&port_report_lock);
+	player->active = NULL;
+	player->port = copy_port;
+	player->copy = 1;
+	player->apart = 0;
+	/* Either reader can still be comparing the same press. */
+	for (int i = 0; i < 2; i++)
+		if (player->link[i])
+			port_report_forget_presses(player->link[i]);
+	pthread_mutex_unlock(&port_report_lock);
+	if (port != copy_port)
+		return;
 	fprintf(stderr, "port runtime: gamepads: the %s (%04lx:%04lx) in port %d is shown to Windows as an Xbox pad "
 		"too, and plays as that one now\n", pad->kind->name, pad->model >> 16, pad->model & 0xffff, port + 1);
 }

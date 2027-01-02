@@ -396,12 +396,13 @@ def exec_ranges(image):
 
 def text_symbols(image):
     """Return (address, name) pairs for code symbols in address order.
-    Restrict them to executable segments when the segment ranges are available."""
+    Restrict them to executable segments when the segment ranges are available.
+    Leave out GCC's own labels inside a function (.L81), which would stand in the function's place in a report."""
     definitions = nm_definitions(image, "-n", maxsplit=2)
     ranges = exec_ranges(image)
     out = []
     for parts in definitions:
-        if len(parts) == 3 and parts[1] in NM_TEXT_TYPES:
+        if len(parts) == 3 and parts[1] in NM_TEXT_TYPES and not parts[2].startswith(".L"):
             try:
                 a = int(parts[0], 16)
             except ValueError:

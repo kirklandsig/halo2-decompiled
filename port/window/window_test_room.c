@@ -67,6 +67,7 @@ int __attribute__((fastcall)) test_machines(void) { return machines; }
 void __attribute__((fastcall)) test_leave(_Bool at_once) __asm__("?session_lobby_leave_both@@Y" PORT_CC("I") "X_N@Z");
 
 static int failed, closes, says, notes;
+static int let_go, said_while_held; /* the mouse was let go; the last words came before that */
 static char said[600];
 static double now = 100.0;
 
@@ -77,11 +78,13 @@ static void check(int good, const char *what)
 }
 
 void port_window_end(void) { closes++; }
+void port_window_player_end(void) { let_go = 1; }
 void port_window_note(const char *text) { (void)text; notes++; }
 void PORT_WINDOW_CALL port_player_say_end(const char *prefix, const char *text)
 {
 	(void)prefix;
 	says++;
+	said_while_held |= !let_go;
 	snprintf(said, sizeof(said), "%s", text);
 }
 
@@ -246,6 +249,7 @@ static void case_campaign(void)
 	check(closes == 1 && says == 1 && strstr(said, "asked") && !strstr(said, "saved your campaign"), "the player is told, and the game closed");
 	frames(30);
 	check(closes == 1 && says == 1 && port_window_room() == PORT_WINDOW_ROOM_ENDED, "once");
+	check(!said_while_held, "the mouse is free while the player reads the last words");
 }
 
 static void case_stuck(void)

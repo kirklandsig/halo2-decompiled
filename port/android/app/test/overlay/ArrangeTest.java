@@ -3,6 +3,7 @@
 package io.github.kirklandsig.halo2port;
 
 import android.content.Context;
+import android.util.DisplayMetrics;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
@@ -245,6 +246,30 @@ public class ArrangeTest {
         System.out.println("PASS the keys resize the marked control or all, and bring the usual layout back");
     }
 
+    private static void enlargeFromMinimum() {
+        record Phone(int width, int height, int shrinkStart, int shrinkAll, int larger) {}
+        DisplayMetrics.stated = 320;
+        for (Phone phone : List.of(new Phone(WIDTH, HEIGHT, 3, 1, 90), new Phone(1280, 720, 0, 2, 120))) {
+            ArrangeTest test = new ArrangeTest("");
+            test.view.resize(phone.width(), phone.height());
+            List<Float> start = discs(test.view.picture()).get(START + 1);
+            test.finger(ACTION_DOWN, start.get(CENTER_X), start.get(CENTER_Y));
+            test.finger(ACTION_UP, start.get(CENTER_X), start.get(CENTER_Y));
+            for (int i = 0; i < phone.shrinkStart(); i++)
+                test.view.resize(-1);
+            for (int i = 0; i < phone.shrinkAll(); i++)
+                test.view.resizeAll(-1);
+            float minimum = discs(test.view.picture()).get(START + 1).get(RADIUS);
+            test.view.resize(-1);
+            assert test.view.layout().size(START) == 100 - 10 * phone.shrinkStart();
+            test.view.resize(1);
+            assert test.view.layout().size(START) == phone.larger() : test.text();
+            assert discs(test.view.picture()).get(START + 1).get(RADIUS) > minimum;
+        }
+        DisplayMetrics.stated = DisplayMetrics.REAL_DPI;
+        System.out.println("PASS one tap on + enlarges Start after shrinking all buttons to the minimum");
+    }
+
     // A drag that Android takes back, as it does with a palm or for its Back gesture, leaves the layout as it was before.
     private static void takenBack() {
         String layout = "SCREEN=1360,533 FIRE=120,-400,-300";
@@ -345,6 +370,7 @@ public class ArrangeTest {
         hiddenButton();
         tapToHold();
         sizes();
+        enlargeFromMinimum();
         takenBack();
         keepsButtonPositionAcrossResizeAndReopen();
         hidesKeys();

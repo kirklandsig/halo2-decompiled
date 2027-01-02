@@ -69,6 +69,7 @@ static void restart(void)
 	memset(&port_system_full, 0, sizeof port_system_full);
 	memset(&port_close, 0, sizeof port_close);
 	port_window_answerable = 1;
+	port_system_hidden = 0;
 	displays[1].there = 1;
 	half_seconds = 200;
 	port_room_clock.last = 100;

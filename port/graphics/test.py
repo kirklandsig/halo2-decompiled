@@ -97,9 +97,9 @@ HOST_TESTS = (
 # with eight drawing threads, and on the backend the parts that say something of it (room, wrap and half are the
 # software queue's). A literal: port/macos/graphics/build.py reads it
 FAULTS_TEST = "faults_test.cpp"
-FAULTS_PARTS = {"headless": ["filter", "kill", "caster", "room", "wrap", "half", "sliver", "zcut", "blue", "range", "sum",
+FAULTS_PARTS = {"headless": ["filter", "kill", "caster", "room", "wrap", "half", "sliver", "zcut", "rain", "blue", "range", "sum",
                              "self", "bias", "nowhere", "busy", "tint", "strips", "larger", "border", "counted"],
-                "vulkan": ["filter", "kill", "caster", "sliver", "zcut", "blue", "range", "sum", "self", "bias", "nowhere",
+                "vulkan": ["filter", "kill", "caster", "sliver", "zcut", "rain", "blue", "range", "sum", "self", "bias", "nowhere",
                            "busy", "tint", "strips", "larger", "border", "counted"]}
 
 # the game's built-in vertex program, which draw_test.cpp and others run: its words are read from the game's source (the

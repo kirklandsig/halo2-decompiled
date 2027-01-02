@@ -116,7 +116,7 @@ static int port_line_eighths(float width)
    The two corners at an end carry that end's vertex, its depth, colors, coordinates and fog, so a value changes along the line
    alone. If the ends coincide after rounding or the width rounds to zero, there is no triangle. */
 static unsigned port_line_triangles(struct port_triangle *out, struct port_vertex_out const *a,
-	struct port_vertex_out const *b, float width)
+	struct port_vertex_out const *b, float width, float near)
 {
 	struct port_vertex_out corner[4];
 	float const half = port_line_eighths(width) / 16.0f;
@@ -124,6 +124,26 @@ static unsigned port_line_triangles(struct port_triangle *out, struct port_verte
 	int i;
 	corner[0] = *a;
 	corner[1] = *b;
+	/* Across the eye the sides trade places. Cut the center line before giving it width.
+	   Only x, y and z have been divided by w, with a limited reciprocal even at zero (port_rcc). */
+	if (near > 0 && (a->w < near || b->w < near))
+	{
+		enum { PARTS = offsetof(struct port_vertex_out, point_size) / sizeof(float) };
+		struct port_vertex_out *cut = &corner[a->w < near ? 0 : 1];
+		struct port_vertex_out const *in = a->w < near ? b : a;
+		float from[PARTS], to[PARTS];
+		if (!(in->w > near))
+			return 0;
+		float const along = (in->w - near) / (in->w - cut->w);
+		float const w = __builtin_copysignf(fmaxf(fabsf(cut->w), 1.0f / 1.884467e19f), cut->w);
+		float const projected = along * w / near;
+		memcpy(from, in, sizeof(from));
+		memcpy(to, cut, sizeof(to));
+		for (i = 0; i < PARTS; i++)
+			to[i] = from[i] + (to[i] - from[i]) * (i < 3 ? projected : along);
+		memcpy(cut, to, sizeof(to));
+		cut->w = near;
+	}
 	for (i = 0; i < 2; i++)
 	{
 		corner[i].x = floorf(corner[i].x * PORT_LINE_SUBPIXELS) * (1.0f / PORT_LINE_SUBPIXELS);
@@ -241,7 +261,7 @@ static inline __attribute__((always_inline)) void port_assemble_one(struct port_
 }
 
 unsigned port_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
-	struct port_triangle *out, unsigned room, float stroke_width, int sprites)
+	struct port_triangle *out, unsigned room, float stroke_width, int sprites, float line_near)
 {
 	unsigned made = 0, i;
 	switch ((int)primitive)
@@ -252,11 +272,11 @@ unsigned port_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const 
 		break;
 	case D3DPT_LINELIST:
 		for (i = 0; i + 1 < count && made + 1 < room; i += 2)
-			made += port_line_triangles(&out[made], &vertices[i], &vertices[i + 1], stroke_width);
+			made += port_line_triangles(&out[made], &vertices[i], &vertices[i + 1], stroke_width, line_near);
 		break;
 	case D3DPT_LINESTRIP:
 		for (i = 0; i + 1 < count && made + 1 < room; i++)
-			made += port_line_triangles(&out[made], &vertices[i], &vertices[i + 1], stroke_width);
+			made += port_line_triangles(&out[made], &vertices[i], &vertices[i + 1], stroke_width, line_near);
 		break;
 	case D3DPT_TRIANGLELIST:
 		for (i = 0; i + 2 < count && made < room; i += 3)

@@ -159,7 +159,7 @@ static unsigned test_device(D3DPRIMITIVETYPE kind, struct port_vertex_out const 
 	struct port_triangle **at)
 {
 	static struct port_triangle between[2048];
-	unsigned made = port_assemble(kind, list, count, a, 512, 1.0f, 0);
+	unsigned made = port_assemble(kind, list, count, a, 512, 1.0f, 0, near);
 	*at = a;
 	if (pixel->depth == D3DZB_USEW)
 	{

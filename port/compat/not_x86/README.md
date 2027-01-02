@@ -80,9 +80,10 @@ seed, the objects and their places are equal in every one:
 
 - through the first 400 ticks of all 15 levels of the campaign, with a player who walks, turns and shoots;
 - in a game of each of the seven types for four players on one screen, each on another map, 7,560 ticks in all;
-- in the campaign's second level from its start to its end, and on into the fights of the third. Here the presses were
-  kept from a play that won these levels on a PC, and given to the ARM program again. That took a changed copy of the
-  recorder (`port/checks/host/states.cpp`), which the repository does not have.
+- in the campaign's second level from its start to its end and on into the fights of the third, in the twelfth level for
+  33,200 ticks, in the fourth for 32,200, in the seventh and the eighth for 10,500 each and in the sixth for 8,800; on 32-bit
+  ARM in the tenth for 19,100. Here the presses were kept from plays on a PC and given to the ARM program again. That took a
+  changed copy of the recorder (`port/checks/host/states.cpp`), which the repository does not have.
 
 These differ:
 
@@ -90,14 +91,17 @@ These differ:
 - a few bytes in the records of actors and of the places they fire from, for the same reason: a place on a path has two
   bytes after its first number that the game never sets or reads. A vehicle has such a word too (`ground_bsp_key`): the
   game sets and reads it only where the vehicle stands on an object. It shows in the sum of the objects;
-- antennas and the surfaces of liquids. Only a drawn picture moves them, and the emulator draws fewer.
+- antennas and the surfaces of liquids. Only a drawn picture moves them, and the emulator draws fewer;
+- the last digits of a number near zero, for a single tick now and then: how fast a unit turns its look
+  (`look_angular_velocity`), at 7e-9. It is made with an arc cosine, which the PC's program takes from the processor's own
+  instructions and ARM's from its C library.
 
-**On a busy PC an ARM run can go another way.** When other programs have the processors, the emulator falls behind the
-clock. Of four runs into the second level on such a PC two parted, at ticks 548 and 610, and two did not. The scripts'
-threads (`hs_thread` in the summary) part first and the objects some ticks later. The likely cause is a script that waits
-for a line of speech: it goes on at once when the sound device had no room to play the line
-(`sound_impulse_get_remaining_ticks` in the game's source). Run it again on a quiet PC before looking for a fault: what
-ARM's arithmetic does wrong comes at the same tick each time.
+**The clock can take an ARM run another way.** A script that waits for a line of speech goes on once the sound device has
+played it (`sound_impulse_slot_release_on_completion` in the game's source), and the device goes by the clock. The emulator
+often runs fewer than 30 ticks a second, so the line ends some ticks early. A busy PC makes that worse: of four runs into
+the second level on one, two parted, at ticks 548 and 610. The scripts' threads (`hs_thread` in the summary) part first and
+the objects some ticks later. Run it again on a quiet PC before looking for a fault: what ARM's arithmetic does wrong comes
+at the same tick each time.
 
 ## What is surprising here
 

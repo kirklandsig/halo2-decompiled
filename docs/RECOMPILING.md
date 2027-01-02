@@ -26,7 +26,7 @@ Bink and the rest of the SDK. The console's library code matches in a project of
 [halo2-xbox-libs](https://github.com/andrewnakas/halo2-xbox-libs). A console build links the SDK's own libraries,
 and the native port replaces them (see [Native port](#native-port)).
 
-## Latest whole-game build (2026-12-30)
+## Latest whole-game build (2027-01-02)
 
 Run `python tools/game_build.py --stubs --data` with the SDK and retail XBE.
 Run `python tools/game_build.py` without options for unresolved symbols.
@@ -456,6 +456,7 @@ the README keeps a few of them.
 | 2026-12-27, after the pull requests up to #2499 | all 1929 | yes | 18 | 5 (counted on 2026-12-25) | 8 of 2767 |
 | 2026-12-29, after the pull requests up to #2546 and the mend of a stand-in and a starting value | all 1929 | yes | 19 | 5 (counted on 2026-12-25) | 8 of 2762 |
 | 2026-12-30, after the pull requests up to #2576 | all 1929 | yes | 19 | 5 (counted on 2026-12-25) | 8 of 2767 |
+| 2027-01-02, after the pull requests up to #2612 | all 1929 | yes | 19 | 5 (counted on 2026-12-25) | 8 of 2767 |
 
 The goal is 0 in the last three columns, apart from library code: the
 symbols still unresolved are all library code, which the console build takes

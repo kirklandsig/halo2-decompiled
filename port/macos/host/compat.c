@@ -108,6 +108,21 @@ int port_mac_fallocate(int file, int mode, long long at, long long size)
     return -1;
 }
 
+/* Makes a pipe. O_CLOEXEC, the only flag taken, keeps both ends from a program started later.
+   The Mac has the call from macOS 27 on. */
+int port_mac_pipe2(int ends[2], int flags)
+{
+    if (flags & ~O_CLOEXEC) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (pipe(ends) != 0)
+        return -1;
+    for (int i = 0; flags && i < 2; ++i)
+        fcntl(ends[i], F_SETFD, FD_CLOEXEC);
+    return 0;
+}
+
 /* ---- sockets (port/online/online_host_posix.c) ---- */
 
 #ifdef __APPLE__ /* test/on_linux_test.py builds this file too */

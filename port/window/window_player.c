@@ -79,6 +79,9 @@ extern __typeof__(port_gamepad_seat) port_gamepad_seat __attribute__((weak));
 #define PORT_WINDOW_READS_QUIET 0.5
 /* After this gap between known reads, keep at most one waiting press per key (seconds). */
 #define PORT_WINDOW_AWAY 1.0
+/* Play reports after the read of its picture, so the read after a slow picture comes before
+   the report is due. So many late reads in a row mean that play is over. */
+#define PORT_WINDOW_LATE_READS 3
 #define PORT_WINDOW_FOURTH 3 /* the port of the fourth gamepad */
 #define PORT_WINDOW_ALL_PORTS ((1u << (PORT_WINDOW_FOURTH + 1)) - 1u)
 static const char port_window_shares[] = "four gamepads are plugged in: the last one and the keyboard are one player's";
@@ -117,7 +120,8 @@ static struct
 	   key lets the left stick go (PORT_WINDOW_MIN_STICK to 1) */
 	struct port_window_map map, menu;
 	int screen;
-	double play_until; /* a report of play expires after half a second */
+	double play_until; /* a report of play expires after half a second, */
+	unsigned late_reads; /* and not before PORT_WINDOW_LATE_READS reads after that */
 	int uses_actions, actions_current;
 	struct port_window_actions actions;
 	int crouching; /* left stick button on the last read */
@@ -468,7 +472,7 @@ static int port_window_keyboard_controller(void)
 
 /* Update the keyboard's input mode and return 1 when its player needs
    action bindings in play. Ignore other players' menus in split screen.
-   After half a second without a play report, check the front menu again. */
+   After half a second and some reads without a play report, check the front menu again. */
 int PORT_WINDOW_CALL port_window_report_input_mode(int controller, int menu_or_pause)
 {
 	int report_actions = 0;
@@ -476,6 +480,7 @@ int PORT_WINDOW_CALL port_window_report_input_mode(int controller, int menu_or_p
 	if (port_window_player.port >= 0 && controller == port_window_keyboard_controller())
 	{
 		port_window_player.play_until = menu_or_pause ? 0 : port_window_clock() + 0.5;
+		port_window_player.late_reads = 0;
 		if (!menu_or_pause || port_window_player.screen == PORT_WINDOW_PLAY)
 			port_window_change_screen(menu_or_pause ? PORT_WINDOW_MENU : PORT_WINDOW_PLAY);
 		report_actions = !menu_or_pause && port_window_player.uses_actions;
@@ -652,21 +657,28 @@ static void port_window_refresh_screen(int from_read, double now)
 	(void)now;
 }
 #else
-/* Standalone graphics tests link the window without the game's menus.
-   They keep the initial play map. */
-extern __typeof__(port_window_menu_screen) port_window_menu_screen __attribute__((weak));
+/* window_menu.cpp's takes the place of this one. Standalone graphics tests link the window
+   without the game's menus and keep the initial play map. On the Mac the game is a program of
+   its own, and only a weak definition with a name of the game's leads there. */
+int PORT_WINDOW_CALL __attribute__((weak)) port_window_menu_screen(void)
+{
+	return -1;
+}
 
 /* Check the front menu on the game thread once play reports stop.
    Keep any key already waiting at the first read, such as Start. */
 static void port_window_refresh_screen(int from_read, double now)
 {
-	if (!from_read || !port_window_menu_screen)
+	if (!from_read)
 		return;
-	if (port_window_player.play_until && now <= port_window_player.play_until)
+	if (port_window_player.play_until && (now <= port_window_player.play_until ||
+		++port_window_player.late_reads < PORT_WINDOW_LATE_READS))
+		return;
+	const int screen = port_window_menu_screen();
+	if (screen < 0)
 		return;
 	port_window_player.actions_current = 0;
 	port_window_player.zoomed_controller = -1;
-	const int screen = port_window_menu_screen();
 	if (!port_window_player.port_read_at)
 		port_window_player.screen = screen;
 	else
@@ -754,9 +766,23 @@ static void port_window_sample(double now)
 
 /* ---- the hand-overs ---- */
 
+static void port_window_pads_away(void);
+
+/* Unlocks after a hand-over. A gamepad that came into the keyboard's port with it (ALONE before)
+   is silent too while another program is in front. */
+static void port_window_given(int alone)
+{
+	const int joined = alone && port_window_player.beside;
+	pthread_mutex_unlock(&port_window_player_lock);
+	if (joined)
+		port_window_pads_away();
+}
+
 void port_window_player_taken(int source, double now)
 {
+	int alone;
 	pthread_mutex_lock(&port_window_player_lock);
+	alone = !port_window_player.beside;
 	/* not within a long frame: the game reads the speed of the last sample alone, so the
 	   way the mouse had made before it would be lost. The sample of the frame's end, or of
 	   the read, then has all of it */
@@ -765,15 +791,17 @@ void port_window_player_taken(int source, double now)
 	if (source != PORT_WINDOW_AT_READ && (now - port_window_player.port_read_at > PORT_WINDOW_READS_QUIET ||
 		(port_window_player.beside && !port_gamepad_beside_there(port_window_player.port))))
 		port_window_give_state(0);
-	pthread_mutex_unlock(&port_window_player_lock);
+	port_window_given(alone);
 }
 
 void port_window_player_read(void)
 {
+	int alone;
 	pthread_mutex_lock(&port_window_player_lock);
+	alone = !port_window_player.beside;
 	port_window_give_state(1);
 	port_window_player.port_read_at = port_window_clock();
-	pthread_mutex_unlock(&port_window_player_lock);
+	port_window_given(alone);
 }
 
 int port_window_player_port(void)
@@ -837,22 +865,38 @@ int PORT_WINDOW_CALL port_window_mouse_turn(int controller, int zoomed, float *r
 
 /* ---- the focus and the capture ---- */
 
-/* the mouse held in the window, or let go: the backend's call, made without the lock */
-static void port_window_capture(int on)
+/* The two functions below pass the focus on to the backend and to the runtime, without the
+   lock. On Windows it can change on the window's own thread during the call, and the calls
+   for the old and the new focus can then arrive in either order. So each looks again after
+   its call and repeats it until the last one fits the focus. */
+
+/* the mouse held in the window while it has the focus, or let go */
+static void port_window_capture(void)
 {
-	int done;
+	int on, done;
 	pthread_mutex_lock(&port_window_player_lock);
-	on = on && port_window_player.may_capture;
-	port_window_player.capture_wanted = on;
-	pthread_mutex_unlock(&port_window_player_lock);
-	done = port_window_backend_used()->capture(on);
-	pthread_mutex_lock(&port_window_player_lock);
-	if (port_window_player.capture_wanted == on) /* else the focus went or came during the call */
-		port_window_player.captured = on && done;
+	do
+	{
+		on = port_window_player.capture_wanted = port_window_player.focused && port_window_player.may_capture;
+		pthread_mutex_unlock(&port_window_player_lock);
+		done = port_window_backend_used()->capture(on);
+		pthread_mutex_lock(&port_window_player_lock);
+	}
+	while (on != (port_window_player.focused && port_window_player.may_capture));
+	port_window_player.captured = on && done;
 	pthread_mutex_unlock(&port_window_player_lock);
 	if (on && !done)
 		port_window_note("the window library cannot capture the mouse here; its motion still reaches the "
 			"game while the pointer is over the window");
+}
+
+/* the ports whose gamepads are to be silent now (lock held) */
+static unsigned port_window_silent_ports(void)
+{
+	if (port_window_player.focused || !port_window_player.had_focus)
+		return 0;
+	return PORT_WINDOW_ALL_PORTS &
+		~(port_window_player.port >= 0 && !port_window_player.beside ? 1u << port_window_player.port : 0);
 }
 
 /* Ask the runtime to silence the PC's gamepads when the window loses
@@ -863,16 +907,21 @@ static void port_window_capture(int on)
    Keep the gamepads active until the window first gains focus. On a
    desktop without a keyboard, the window may never get focus and a
    gamepad may be the player's only control. */
-static void port_window_pads_away(int away)
+static void port_window_pads_away(void)
 {
-	unsigned ports = 0;
+	unsigned ports;
+	if (!port_gamepad_away)
+		return;
 	pthread_mutex_lock(&port_window_player_lock);
-	if (away && port_window_player.had_focus)
-		ports = PORT_WINDOW_ALL_PORTS &
-			~(port_window_player.port >= 0 && !port_window_player.beside ? 1u << port_window_player.port : 0);
-	pthread_mutex_unlock(&port_window_player_lock);
-	if (port_gamepad_away)
+	do
+	{
+		ports = port_window_silent_ports();
+		pthread_mutex_unlock(&port_window_player_lock);
 		port_gamepad_away(ports);
+		pthread_mutex_lock(&port_window_player_lock);
+	}
+	while (ports != port_window_silent_ports());
+	pthread_mutex_unlock(&port_window_player_lock);
 }
 
 void port_window_on_focus(int gained)
@@ -896,8 +945,8 @@ void port_window_on_focus(int gained)
 	pthread_mutex_unlock(&port_window_player_lock);
 	if (ended)
 		return;
-	port_window_pads_away(!gained);
-	port_window_capture(gained);
+	port_window_pads_away();
+	port_window_capture();
 }
 
 void port_window_player_end(void)
@@ -909,8 +958,8 @@ void port_window_player_end(void)
 	port_window_player.wheel_reads_down = port_window_player.wheel_reads_up = 0;
 	port_window_give_state(0);
 	pthread_mutex_unlock(&port_window_player_lock);
-	port_window_pads_away(1);
-	port_window_capture(0);
+	port_window_pads_away();
+	port_window_capture();
 }
 
 /* ---- the keys, the mouse and the wheel, as they come ---- */
@@ -999,7 +1048,7 @@ void port_window_button(unsigned button, int down, int scripted)
 	}
 	pthread_mutex_unlock(&port_window_player_lock);
 	if (recapture)
-		port_window_capture(1);
+		port_window_capture();
 }
 
 void port_window_moved(double dx, double dy, int scripted)
@@ -1118,6 +1167,7 @@ void port_window_player_open(void)
 	port_window_connect_controls();
 	port_window_player.sampled_at = port_window_clock();
 	pthread_mutex_unlock(&port_window_player_lock);
+	port_window_pads_away(); /* if the focus went before the port was known */
 }
 
 void port_window_player_status(struct port_window_status *status)

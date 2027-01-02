@@ -327,6 +327,11 @@ final class TouchLayout {
         float radius = spots(area)[control].radius;
         sizes[control] = Math.max(SMALLEST, Math.min(before + steps * SIZE_STEP, LARGEST));
         Spot[] spots = spots(area);
+        // After shrinking all buttons, several sizes can still give the same minimum radius.
+        while (steps > 0 && spots[control].radius == radius && sizes[control] < LARGEST) {
+            sizes[control] += SIZE_STEP;
+            arrange(area, spots);
+        }
         if (spots[control].radius == radius || meetsAnother(control, spots, area))
             sizes[control] = before;
     }

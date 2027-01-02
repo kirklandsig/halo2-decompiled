@@ -88,7 +88,10 @@ static int port_vk_draw_shape(struct port_vk_draw *draw, struct port_pixel_state
 		if (!texture)
 			return PORT_VKP_TEXTURE;
 		bytes = port_vk_texture_of_bytes(texture);
-		by_hand = port_vk_light && port_vk_light_by_hand(&pixel->samplers[stage], bytes && !texture->biased, draw->stencils);
+		by_hand = port_vk_light && port_vk_light_by_hand(&pixel->samplers[stage], bytes && !texture->biased,
+			texture->texel_bytes == PORT_VK_FLOAT_TEXEL, draw->stencils);
+		if (by_hand && (texture->cube || texture->volume))
+			return PORT_VKP_TEXTURE;
 		shape->fixed[stage] = port_vk_fixed_of(&pixel->samplers[stage], mode, shape->shadow_functions[stage] != 0, bytes,
 			texture->texel_bytes == PORT_VK_FOURS ? texture->divisors : NULL, by_hand);
 		/* (a texture's own bytes hold the sign already) */

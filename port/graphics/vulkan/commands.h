@@ -179,6 +179,7 @@ static void PORT_VKAPI port_vk_leave_one(VkDevice device, uint64_t handle, void 
 	X(vkDestroyQueryPool) X(vkDestroyRenderPass) X(vkDestroyFence) X(vkDestroyPipelineCache)
 static void port_vk_leave_all(int leave)
 {
+	pthread_mutex_lock(&port_vk_room_lock);
 #define X(name) \
 	{ \
 		static void *kept; \
@@ -195,6 +196,7 @@ static void port_vk_leave_all(int leave)
 	}
 	PORT_VK_LET_GO_CALLS(X)
 #undef X
+	pthread_mutex_unlock(&port_vk_room_lock);
 }
 
 /* Keep a hung device's fences only where the driver draws on this PC's processor.

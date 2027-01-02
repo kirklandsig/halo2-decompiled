@@ -137,6 +137,9 @@ struct port_net_card
 	unsigned char address[4];
 	unsigned char mask[4];
 	unsigned char broadcast[4];
+#ifdef __ANDROID__
+	unsigned int interface_index;
+#endif
 };
 #define PORT_NET_CARDS_MAX 32
 

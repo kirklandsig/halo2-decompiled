@@ -19,6 +19,7 @@ GAME = r"""
 static int notes, closes;
 void port_window_note(const char *text) { notes++; }
 void port_window_end(void) { closes++; }
+void port_window_player_end(void) {}
 
 int main(int argc, char **argv)
 {

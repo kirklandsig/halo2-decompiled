@@ -11,6 +11,7 @@
    half     and past 2^31, where a signed number turns negative
    sliver   how far thin triangles' depths and blue values stray outside their corners' ranges
    zcut     the cut at the depth range, a corner behind the eye among them
+   rain     a trail across the eye keeps its width and blends only once
    blue     which product's blue goes to its register's alpha
    range    the depth clip control's three values
    sum      the final combiner's sum of two registers (V1 + R0) past 1
@@ -547,6 +548,60 @@ static void zcut_part(void)
 			behind ? "a corner behind the eye" : "before the eye", wrong, expected_visible);
 		TEST_CHECK("zcut", behind ? "each triangle with a corner behind the eye draws the pixels it covers (within 1,000)" :
 			"each triangle before the eye draws the pixels it covers (within 1,000)", wrong == 0 && expected_visible > 60);
+	}
+}
+
+/* At w = 100 the line from (380.25, -900) to (420.25, 900) reaches x = 580.25.
+   The end at w = 0 has the same position there, given before division as in the game.
+   The strip at y = 160 is the opposite-sign edge in the console test w_zero_len_line_strip. */
+static void rain_part(void)
+{
+	static struct
+	{
+		char const *what;
+		DWORD test;
+		float y, x, w, front_x, front_w, z, front_z;
+		int row, right;
+	} const cases[] = {
+		{ "rain crossing the near plane", D3DZB_USEW, 240.5f, 380.25f, -900, 420.25f, 900, 0, 0, 240, 580 },
+		{ "the trail starts on the eye plane", D3DZB_USEW, 240.5f, 0, 0, 420.25f, 900, 0, 0, 240, 580 },
+		{ "the console's strip goes right in row 159 alone", 0, 160, 220, -8.24472f, 420, 0.980577f, 0, 0, 159, WIDTH },
+		{ "a strip crosses the eye with no depth test", 0, 240.5f, 380.25f, -900, 420.25f, 900, 0, 0, 240, WIDTH },
+		{ "the strip reaches z zero", 1, 240.5f, 380.25f, -900, 420.25f, 900, -500, 400, 240, 580 },
+		{ "the strip reaches the largest z", 1, 240.5f, 380.25f, -900, 420.25f, 900, -400, 500, 240, 580 }
+	};
+	show_vertex_color();
+	D3DDevice_SetDepthClipPlanes(100, DEPTH_STEPS, D3DSDCP_SET_VERTEXPROGRAM_PLANES);
+	float width = 1.0f;
+	D3DDevice_SetRenderState(D3DRS_LINEWIDTH, *(DWORD *)&width);
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
+	D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+	D3DDevice_SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+	D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+	for (auto const &c : cases)
+	{
+		clear_all(0x80000000);
+		depth_states(c.test, D3DCMP_LESSEQUAL, 0, 1);
+		bool const reverse = c.test == 1;
+		D3DDevice_Begin(c.test == D3DZB_USEW ? D3DPT_LINELIST : D3DPT_LINESTRIP);
+		D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, 0x80ffffff);
+		if (reverse)
+			set_window_vertex(c.front_x, c.y, c.front_z, c.front_w);
+		if (c.w == 0)
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, 56.25f, 0, 0, 0);
+		else
+			set_window_vertex(c.x, c.y, c.z, c.w);
+		if (!reverse)
+			set_window_vertex(c.front_x, c.y, c.front_z, c.front_w);
+		D3DDevice_End();
+		read_back();
+		int wrong = 0;
+		for (int y = 0; y < HEIGHT; y++)
+			for (int x = 0; x < WIDTH; x++)
+				wrong += g_pixels[y * WIDTH + x] != (y == c.row && x >= 420 && x < c.right ? 0x80808080u : 0x80000000u);
+		if (wrong)
+			printf("note %d pixels differ\n", wrong);
+		TEST_CHECK("rain", c.what, !wrong);
 	}
 }
 
@@ -1480,6 +1535,7 @@ int main(int count, char **words)
 		{ "half", wrap_part },
 		{ "sliver", sliver_part },
 		{ "zcut", zcut_part },
+		{ "rain", rain_part },
 		{ "blue", blue_part },
 		{ "range", range_part },
 		{ "sum", sum_part },

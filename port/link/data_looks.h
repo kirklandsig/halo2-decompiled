@@ -112,6 +112,7 @@ enum port_data_map
    are not checked.
    PORT_DATA_MAP_FAULTY: the file cannot be read, is not whole or has a wrong
    header. It gets a line unless say is 0. shown is its name in that line.
+   errno is then the error of the read that failed, or 0 for another fault.
    PORT_DATA_MAP_OTHER_BUILD: the build's name goes to build (PORT_MAP_BUILD
    bytes), and the caller writes the line.
    If it cannot allocate the path, it returns PORT_DATA_MAP_WHOLE without

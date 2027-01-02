@@ -581,18 +581,24 @@ unsigned port_windows_gamepad_held(int port)
 	return buttons;
 }
 
-void port_windows_gamepad_moves(int number, int port)
+int port_windows_gamepad_moves(int number, int port)
 {
 	struct port_winpad *pad = &port_winpads[number];
 	pthread_mutex_lock(&port_winpad_lock);
-	if (pad->port >= 0 && port_gamepad_claim_port(port) == port)
+	if (pad->port >= 0 && port >= 0)
 	{
-		port_gamepad_disconnect(pad->port);
-		pad->port = pad->last_port = port;
-		port_gamepad_device(port);
-		port_winpad_publish(pad, &pad->last);
+		port_gamepad_disconnect(port);
+		if (port_gamepad_claim_port(port) == port)
+		{
+			port_gamepad_disconnect(pad->port);
+			pad->port = pad->last_port = port;
+			port_gamepad_device(port);
+			port_winpad_publish(pad, &pad->last);
+		}
 	}
+	port = pad->port;
 	pthread_mutex_unlock(&port_winpad_lock);
+	return port;
 }
 
 /* Return true if any of the first COUNT slots has a game port. */

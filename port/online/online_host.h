@@ -130,6 +130,7 @@ struct port_net_frame
    PC takes the next base, PORT_NET_PORT_BASE_STEP higher, and so on up to
    PORT_NET_PORT_BASES of them */
 #define PORT_NET_PORT_FIRST 1000
+#define PORT_NET_PROBE_PORT 1002
 #define PORT_NET_PORT_LAST 1006
 #define PORT_NET_PORT_BASE_DEFAULT 30000
 #define PORT_NET_PORT_BASE_STEP 100
@@ -346,9 +347,10 @@ int PORT_NET_CALL port_online_account(int index, char *name);
      addresses of local Wi-Fi and hotspot networks. It has no fallback.
    - PORT_ONLINE_LINK_BASES: the port bases of other copies of the port a
      broadcast reaches as well, a list of numbers separated by commas.
-   At each address a broadcast is for this copy's own base, since a console
-   hears its own broadcasts, and, from a base the port chose, for the default
-   one. port_everybody also lists recently heard copies,
+   Each address gets this copy's own base first, since a console hears
+   its own broadcasts. A copy that chose its ports also tries the default
+   base and, after any configured bases, the others it passed over.
+   port_everybody also lists recently heard copies,
    using their source addresses and the port bases they advertise.
    port_net_broadcast gives each address (4 bytes, network order) with
    each base, this copy's own first, at most room of them; it returns how

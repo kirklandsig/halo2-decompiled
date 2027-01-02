@@ -9,6 +9,7 @@
    for a nested wait and how the clocks distinguish work from sleep. */
 
 #define _GNU_SOURCE
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -84,6 +85,50 @@ static void test_steady(void)
 	int i;
 	for (i = 0; i < 200; i++)
 		test_frame(33, (unsigned long)i / 30);
+}
+
+/* Closing the window can run the exit handlers on another thread.
+   One frame can finish on either side of the summary. The last one
+   finishes while an earlier exit handler is still running. */
+static pthread_t game;
+
+/* The game's thread and the one that closes wait here for each other. */
+static void test_meet(void)
+{
+	static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+	static pthread_cond_t met = PTHREAD_COND_INITIALIZER;
+	static unsigned came;
+	pthread_mutex_lock(&lock);
+	const unsigned meeting = came++ / 2;
+	pthread_cond_broadcast(&met);
+	while (came / 2 == meeting)
+		pthread_cond_wait(&met, &lock);
+	pthread_mutex_unlock(&lock);
+}
+
+static void *test_draw_until_exit(void *unused)
+{
+	(void)unused;
+	test_frame(33, 0);
+	test_frame(90, 1);
+	test_meet();
+	test_frame(4300, 5); /* both the longest frame and the total cross 32 bits in nanoseconds */
+	test_meet();
+	test_frame(150, 6);
+	return NULL;
+}
+
+static void test_after_summary(void)
+{
+	test_meet();
+	pthread_join(game, NULL);
+}
+
+static void test_close_while_drawing(void)
+{
+	if (atexit(test_after_summary) || pthread_create(&game, NULL, test_draw_until_exit, NULL))
+		_exit(1);
+	test_meet();
 }
 
 /* Log a single slow frame after a steady run and a quick frame that made shaders. */
@@ -739,6 +784,11 @@ int main(void)
 	said = test_said(test_log_one_slow_frame);
 	test_line_lists_longest_causes_first(said);
 	test_summary_totals_the_causes(said);
+	said = test_said(test_close_while_drawing);
+	test_check("the exit report counts only whole frames and ends the slow frame log",
+		test_lines(said, "slow frames in this run:") == 1 && !strstr(said, "150 ms") &&
+		(strstr(said, "1 of 2, the longest 90 ms, 90 ms together: 90 ms the game's own work and its drawing\n") ||
+		 strstr(said, "2 of 3, the longest 4300 ms, 4390 ms together: 4390 ms the game's own work and its drawing\n")));
 	said = test_said(test_wait_overflow);
 	test_check("equal causes keep their order and the last wait reason collects overflow", strstr(said,
 		"8 ms shaders were put together; 8 ms waited for the card (its commands; first; second; third)") != NULL &&

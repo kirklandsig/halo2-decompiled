@@ -76,14 +76,6 @@ static int port_vk_room_for(unsigned megabytes, VkDeviceMemory *memory)
 }
 static int port_vk_room_make(void);
 
-/* The window can call here without the backend's lock. Registering the
-   callback can also request a reservation with that lock held. The program
-   may end on another thread meanwhile. So the driver is asked, and the device goes
-   (port_vk_release_device), with this lock held, and a device that is gone is
-   not asked. It is taken with the backend's lock held or without, and that one
-   never while this is held */
-static pthread_mutex_t port_vk_room_lock = PTHREAD_MUTEX_INITIALIZER;
-
 /* Tests whether the driver can allocate this many megabytes and immediately
    frees the allocation. Returns 0 only if allocation fails. If the device
    disappears before the lock is taken, there is nothing to test. */
@@ -126,7 +118,7 @@ static int port_vk_room_hold(int hold, unsigned megabytes)
 int PORT_WINDOW_CALL port_vulkan_room(int what, unsigned megabytes)
 {
 	int fits;
-	if (!port_vk_device || !port_vk_processor)
+	if (!port_vk_processor)
 		return 1;
 	if (what != PORT_WINDOW_ROOM_FITS)
 		return port_vk_room_hold(what == PORT_WINDOW_ROOM_HOLD, megabytes);

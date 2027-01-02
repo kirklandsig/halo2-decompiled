@@ -79,7 +79,7 @@ static void corners(corner_words *to, int cell, int row, DWORD color, DWORD othe
 	}
 }
 
-static void given_rectangle(int cell, int row, DWORD color)
+static void begin_rectangle(int cell, int row, DWORD color)
 {
 	corner_words four[4];
 	corners(four, cell, row, color, color);
@@ -91,6 +91,11 @@ static void given_rectangle(int cell, int row, DWORD color)
 		D3DDevice_SetVertexData4f(texture_program[0].from, coordinates[0], coordinates[1], coordinates[2], coordinates[3]);
 		D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, four[i].place[0], four[i].place[1], four[i].place[2], four[i].place[3]);
 	}
+}
+
+static void given_rectangle(int cell, int row, DWORD color)
+{
+	begin_rectangle(cell, row, color);
 	D3DDevice_End();
 }
 
@@ -788,10 +793,10 @@ static bool sixty_pictures(bool queued)
 /* Read the front buffer after reusing a resource. The first call of
    each new tick must protect the old draw by itself. No test helper
    that drains the queue comes between Swap and the reuse. */
-static bool front_is(DWORD color)
+static bool front_is(DWORD color, int cell = 0)
 {
 	D3DSurface *front = D3DDevice_GetBackBuffer2(-1);
-	DWORD const pixel = surface_word_at(front, CELL_WIDTH / 2, CELL_HEIGHT / 2);
+	DWORD const pixel = surface_word_at(front, cell * CELL_WIDTH + CELL_WIDTH / 2, CELL_HEIGHT / 2);
 	D3DResource_Release(front);
 	return (pixel | 0xff000000u) == color;
 }
@@ -838,19 +843,58 @@ static void lock_movie_texture(void)
 
 static void reuse_bitmap_page(void)
 {
+	static struct
+	{
+		char const *what;
+		bool after_swap, protect;
+	} const uses[] = {
+		{ "a bitmap page after the cache tests it", true, false },
+		{ "a page lent for a screen capture during the picture", false, true },
+		{ "a page lent for a movie after the swap", true, true }
+	};
 	static D3DTexture cached;
+	for (unsigned i = 0; i < sizeof(uses) / sizeof(uses[0]); i++)
+	{
+		begin_picture();
+		cached = *texture;
+		cached.Data = (DWORD)port_video_physical(texels[0]);
+		fill(texels[0], color_of(4));
+		texture_colors();
+		D3DDevice_SetTexture(0, &cached);
+		given_rectangle(0, 0, WHITE);
+		if (uses[i].after_swap)
+			swap_picture();
+		fill(texels[1], CLEARED); /* a different page is free immediately */
+		if (uses[i].protect)
+			XPhysicalProtect(texels[0], SIDE * SIDE * 4, PAGE_READWRITE);
+		else
+			D3DResource_IsBusy(&cached);
+		bool const ready = !port_calls_away;
+		fill(texels[0], color_of(6));
+		if (!uses[i].after_swap)
+		{
+			given_rectangle(1, 0, WHITE);
+			swap_picture();
+			check("the new bitmap at the same address without a lock", front_is(color_of(6), 1));
+		}
+		check(uses[i].what, front_is(color_of(4)) && ready);
+	}
+
 	begin_picture();
-	cached = *texture;
-	cached.Data = (DWORD)port_video_physical(texels[0]);
-	fill(texels[0], color_of(4));
+	cached.Data = (DWORD)port_video_physical(texels[1]);
+	fill(texels[1], color_of(7));
 	texture_colors();
 	D3DDevice_SetTexture(0, &cached);
-	given_rectangle(0, 0, WHITE);
+	begin_rectangle(0, 0, WHITE);
+	/* immediate_primitive_end advances the push pointer without EndPush. */
+	DWORD *end = D3DDevice_MakeSpace();
+	end[0] = D3DPUSH_ENCODE(D3DPUSH_SET_BEGIN_END, 1);
+	end[1] = 0;
+	((struct port_device_words *)PORT_LOAD(void *, D3D__pDevice))->push = PORT_STORE(end + 2);
+	XPhysicalProtect(texels[1], SIDE * SIDE * 4, PAGE_READWRITE);
+	fill(texels[1], CLEARED);
 	swap_picture();
-	fill(texels[1], CLEARED); /* a different page is free immediately */
-	D3DResource_IsBusy(&cached);
-	fill(texels[0], CLEARED);
-	check("a bitmap page after the cache tests it", !port_calls_away && front_is(color_of(4)));
+	check("the last push command reads the bitmap before its page changes hands", front_is(color_of(7)));
 }
 
 static void rewrite_palette(void)

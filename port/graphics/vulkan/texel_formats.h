@@ -2,6 +2,8 @@
    Start at port_vk_texel_encoding to see which representation a sampler uses.
    Part of graphics_vulkan.c. */
 
+#include "../graphics_plan.h"   /* PORT_TEXEL_PAIR */
+
 /* Textures as images of bytes. The software path reads each channel of most formats as a
    whole number k over that channel's divisor d, and an image of bytes holds each k. On
    the exact path the shaders recover k over d (port_shader_texel_of_bytes), so the value
@@ -56,15 +58,27 @@ PORT_VK_INLINE int port_vk_lacks_exact_bytes(struct port_sampler const *s, unsig
 	return s->volume || signs || s->format >= sizeof(port_vk_bytes_refused) || port_vk_bytes_refused[s->format];
 }
 
-/* Returns 1 if the lighter path should consider rounding this texture's texels to bytes.
-   That is a volume, a signed channel marked in s->signs, a format outside the byte format table or a
-   format that failed exact byte encoding.
-   A pair (PORT_TEXEL_PAIR, two bytes a texel) stores its signs in s->kind, so they do not count here.
-   The caller decides whether to use rounded bytes. The lighter path
-   makes an exception for raw shadow depths. */
+PORT_VK_INLINE int port_vk_cannot_filter_floats(struct port_sampler const *s)
+{
+	return !port_vk_float_linear && (s->mag_filter == D3DTEXF_LINEAR || s->min_filter == D3DTEXF_LINEAR ||
+		s->mip_filter == D3DTEXF_LINEAR);
+}
+
+PORT_VK_INLINE unsigned port_vk_byte_signs(struct port_sampler const *s)
+{
+	return port_wide_kind(s->kind) == PORT_TEXEL_PAIR ? (unsigned)(s->kind - PORT_TEXEL_PAIR) : s->signs & 15;
+}
+
+/* The lighter path rounds volumes, signed textures other than pairs and formats
+   that failed exact byte encoding or fall outside its table, even with a border.
+   Round other pairs only if the card cannot filter floats as requested and
+   neither U nor V uses a border. Hardware borders lack the sign bias.
+   The game's signed reads are flat and wrap on both axes. */
 PORT_VK_INLINE int port_vk_rounds(struct port_sampler const *s)
 {
-	return port_vk_lacks_exact_bytes(s, s->signs & 15);
+	return port_vk_lacks_exact_bytes(s, s->signs & 15) ||
+		(port_wide_kind(s->kind) == PORT_TEXEL_PAIR && port_vk_cannot_filter_floats(s) &&
+		 s->address_u != D3DTADDRESS_BORDER && s->address_v != D3DTADDRESS_BORDER);
 }
 
 /* Set the divisors for an exact byte image or return 0 for an unsupported format.
@@ -210,6 +224,7 @@ PORT_VK_INLINE unsigned port_vk_channel_sign_bit(unsigned channel)
    removes the offset. */
 static int port_vk_texels_rounded(struct port_sampler const *s, DWORD level, DWORD face, unsigned char *out)
 {
+	unsigned const signs = port_vk_byte_signs(s);
 	VkExtent2D const extent = port_vk_level_extent(s, level);
 	size_t const values = 4 * (size_t)extent.width * extent.height;
 	size_t i;
@@ -217,7 +232,7 @@ static int port_vk_texels_rounded(struct port_sampler const *s, DWORD level, DWO
 		return 0;
 	for (i = 0; i < values; i++)
 	{
-		int const biased = s->signs & port_vk_channel_sign_bit(i & 3);
+		int const biased = signs & port_vk_channel_sign_bit(i & 3);
 		float const k = biased ? port_vk_decoded[i] * 127.5f + 128.0f : port_vk_decoded[i] * 255.0f;
 		out[i] = (unsigned char)(k > 0.0f ? k < 255.0f ? k + 0.5f : 255.0f : 0.0f);
 	}

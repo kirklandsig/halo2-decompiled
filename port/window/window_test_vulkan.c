@@ -14,6 +14,9 @@
          An empty or unset variable gives a loader whose drivers report
          no devices.
      PORT_WINDOW_TEST_LOADER=refuse   no instance (no driver to load)
+     PORT_WINDOW_TEST_LOADER=layer    no instance (a layer that is not there)
+     PORT_WINDOW_TEST_LOADER=start    no instance (a driver that does not start)
+     PORT_WINDOW_TEST_LOADER=memory   no instance (no memory for one)
      PORT_WINDOW_TEST_LOADER=fault    a driver that faults as it is asked
      PORT_WINDOW_TEST_LOADER=wait     a driver that never answers
 
@@ -60,6 +63,12 @@ VkResult PORT_VKAPI vkCreateInstance(const VkInstanceCreateInfo *info, const voi
 	const char *mode = getenv("PORT_WINDOW_TEST_LOADER");
 	if (mode && !strcmp(mode, "refuse"))
 		return -9;      /* the specification's word for no driver that fits */
+	if (mode && !strcmp(mode, "layer"))
+		return -6;
+	if (mode && !strcmp(mode, "start"))
+		return -3;
+	if (mode && !strcmp(mode, "memory"))
+		return -1;
 	if (mode && !strcmp(mode, "fault"))
 		raise(SIGSEGV);
 	while (mode && !strcmp(mode, "wait"))

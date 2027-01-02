@@ -10,12 +10,13 @@ live_range(line)[2] gives the block control comes from and the block whose phi t
 
 import unittest
 
-from float_rules.compiling import free_to_inline, with_uses_named
+from float_rules.compiling import ROOT, constant_roots_back, constant_roots_kept, free_to_inline, with_uses_named
 from float_rules.divisions import divisions
 from float_rules.forms import OF_A_DOUBLE
 from float_rules.function import Function
 from float_rules.on_the_unit import Beside, on_the_stack
-from float_rules.source_form import arms, bits_as_floats, branches, equal_results, in_floats, index_names, signs, widened_at_use
+from float_rules.source_form import (
+    arms, bits_as_floats, branches, equal_results, in_floats, index_names, minus_signs, signs, widened_at_use)
 from float_rules.waiting import in_memory, lasting, reaches, read_back
 
 
@@ -132,6 +133,41 @@ class FloatRules(unittest.TestCase):
         self.assertNotIn(lines[2], signs(lines))
         lines.insert(4, "  %again = fneg float %neg")
         self.assertIn(lines[2], signs(lines))
+
+    def test_sign_that_a_parameter_chooses_is_a_whole_number(self):
+        lines = ["define float @sign(float %x, i1 %minus) {", "  %neg = fneg float %x",
+                 "  %mul = select i1 %minus, float %neg, float %x", "  ret float %mul"]
+        self.assertEqual(signs(lines), [
+            lines[0], '  %"mul.whole" = select i1 %minus, i32 -1, i32 1', '  %"mul.sign" = sitofp i32 %"mul.whole" to float',
+            '  %mul = fmul contract float %x, %"mul.sign"', lines[3]])
+
+    def test_only_roots_of_constants_are_kept(self):
+        text = """  %a = call double @sqrt(double noundef 5.0) #1
+  %b = call contract double @"?sqrt@@YANM@Z"(float noundef 1.5e+01) #2
+"""
+        kept = constant_roots_kept(text)
+        self.assertEqual(kept.splitlines()[:2], ["  %%a = call double %s(double noundef 5.0) #1" % ROOT,
+                                                 "  %%b = call contract double %s(double noundef 1.5e+01) #2" % ROOT])
+        back = constant_roots_back(kept)
+        self.assertEqual((back.count(ROOT), back.count("= call"), back.count("declare")), (0, 2, 1))
+        self.assertEqual(constant_roots_back(kept + "declare double @llvm.sqrt.f64(double) #20\n").count("declare"), 1)
+        of_a_variable = "  %a = call double @sqrt(double noundef %x) #1\n"
+        self.assertEqual(constant_roots_kept(of_a_variable), of_a_variable)
+
+    def test_minus_signs_of_the_source_alone(self):
+        lines = ["  %fneg = fneg contract float %x", "  %.pre = fneg float %x, !dbg !1", "  %mul = fneg contract float %x",
+                 "  %fneg.unrounded = fneg double %y"]
+        self.assertEqual(minus_signs(lines), [
+            "  %fneg = fsub contract float 0.000000e+00, %x", "  %.pre = fsub float 0.000000e+00, %x, !dbg !1", *lines[2:]])
+
+    def test_parts_of_a_color_are_cut_on_the_unit(self):
+        lines = ["define i32 @color(float %a, float %b) {", "  %conv = fptosi float %a to i32",
+                 "  %conv1 = fptosi float %b to i32", "  %high = shl i32 %conv, 8", "  %both = or i32 %high, %conv1",
+                 "  ret i32 %both"]
+        cuts = lambda text: [Function(text).cut_on_the_unit(i) for i in (1, 2)]
+        self.assertEqual(cuts(lines), [True, True])
+        self.assertEqual(cuts([line.replace("%conv1", "%n1") for line in lines]), [True, False])
+        self.assertEqual(cuts([line.replace(" or ", " add ") for line in lines]), [False, False])
 
     def test_widen_once_per_use_line_unless_a_phi_reads_it(self):
         lines = ["define double @wide(float %x) {", "entry:", "  %unused = fpext float %x to double",

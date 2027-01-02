@@ -70,7 +70,7 @@ Each command has `--help`.
 | `app_icon.py` | draws the program's icon, and a cog in it for the settings window: the images in the Windows programs, and the Android app's drawables with `--write` |
 | `version_resource.py` | makes the build and program details shown in the Windows file's properties |
 | `data_folder.c`, `data_fonts.c` | the look at the game's data at the start; the fonts' part of it |
-| [data_given_up.c](data_given_up.c) | `say_contents` reports a bad checksum when the game gives up on a map |
+| [data_given_up.c](data_given_up.c) | says what is wrong with a map that the game gave up, and has the game try it again once its drive can be read |
 | `data_looks.c`, `data_looks.h`, `data_maps.c` | what those two looks share: the lines for the player, the look at one map |
 | `game_runtime.c` | on Linux the calls of the game's code that go to the PC's C library |
 | `member_tables.cpp` | the game's hand-built objects in a Linux-named link |

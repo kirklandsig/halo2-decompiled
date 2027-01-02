@@ -96,10 +96,13 @@ static VkResult submit_frame(VkQueue queue, uint32_t count, const VkSubmitInfo *
 /* A driver that keeps the frames it was given. */
 static int keeps_frames, keep_presented_frame;
 static VkFence late_fence;
+static void (*during_idle)(void);
 
 static VkResult wait_idle(VkDevice device)
 {
 	assert(!keeps_frames && !late_fence); /* This wait would never return. */
+	if (during_idle)
+		during_idle();
 	return vkDeviceWaitIdle(device);
 }
 

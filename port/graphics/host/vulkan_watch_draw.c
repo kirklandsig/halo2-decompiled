@@ -358,7 +358,8 @@ EXPORT VkResult vkCreateSampler(VkDevice d, const VkSamplerCreateInfo *i, const 
 	{
 		uint32_t limit;
 		pthread_mutex_lock(&watch_lock);
-		object_make(SAMPLER, *s)->linear = i->magFilter == VK_FILTER_LINEAR || i->minFilter == VK_FILTER_LINEAR;
+		object_make(SAMPLER, *s)->linear = i->magFilter == VK_FILTER_LINEAR || i->minFilter == VK_FILTER_LINEAR ||
+			i->mipmapMode == VK_SAMPLER_MIPMAP_MODE_LINEAR;
 		limit = own_limits.maxSamplerAllocationCount;
 		if (++samplers_live == (limit ? limit : LEAST_SAMPLERS) + 1ul)
 			report("more samplers at once than this card makes (%lu)", samplers_live - 1);

@@ -36,8 +36,16 @@ struct s_cache_file
 #include "cache_file_table.h"
 #include "cache_copy_requests.h"
 extern __typeof__(g_cache_file_table) g_cache_file_table __attribute__((weak));
+/* the game's box that speaks of a dirty or damaged disc, and what is loaded behind it */
+#include "disc_error_overlay.h"
+#include "main_map_resources.h"
+extern __typeof__(g_disc_error_active) g_disc_error_active __attribute__((weak));
+extern __typeof__(g_main_map_state) g_main_map_state __attribute__((weak));
+extern long g_disc_error_image_buffer __attribute__((weak));
+extern void __stdcall disc_error_on_buffer_reclaim(long address, long unused) __attribute__((weak));
 extern "C" int __cdecl port_link_map_given_up(char const *path, int ends) __attribute__((weak));
 extern "C" void __cdecl port_link_maps_watch(void (__cdecl *look)(void)) __attribute__((weak));
+extern "C" int __cdecl port_drive_read_failed(char drive) __attribute__((weak));
 /* the graphics device's: has call called on the game's thread before each picture */
 extern "C" void __cdecl port_graphics_before_picture(void (__cdecl *call)(void)) __attribute__((weak));
 
@@ -196,22 +204,41 @@ static s_given_up_map *given_up_place(char const *path)
 	return map;
 }
 
+/* 1 if the last picture had the box about the disc and no menu behind it. The game opens the menu there after a level that
+   could not be loaded. Where the menu itself could not be loaded as the game started, nothing comes. */
+static long is_box_alone;
+
+/* Takes the box down. The game itself never does, and A or Start on it ends the program: a console can only start again.
+   Its picture is 0 until the game has unpacked it, and after the game took that memory back. */
+static void close_disc_box(void)
+{
+	if (g_disc_error_image_buffer)
+		disc_error_on_buffer_reclaim(g_disc_error_image_buffer, 0);
+	g_disc_error_active = false;
+}
+
 /* The graphics device calls this on the game's thread before each picture (port_graphics_before_picture).
    First it clears the failure count for each requested retry that still has a record. This lets the game try the
-   map again if it requests it. Then it puts the maps that are given up into the list. The game itself stops retrying
-   at the limit in map_location_get and names no file. */
+   map again if it requests it. The box about the disc goes then too, so a retry waits until the menu is behind it. Last it
+   puts the maps that are given up into the list. The game itself stops retrying at the limit in map_location_get and names
+   no file. */
 static void __cdecl hand_over_maps(void)
 {
 	if (!&g_cache_file_table)
 		return;
+	bool const is_box_up = &g_disc_error_active && &g_main_map_state && g_disc_error_active;
+	bool const is_alone = is_box_up && g_main_map_state != _main_map_caches_active;
+	write_shared(&is_box_alone, is_alone);
 	long const count = read_shared(&given_up_count);
 	for (long i = 0; i < count; i++)
 	{
-		if (read_shared(&given_up_maps[i].state) != _given_up_try_again)
+		if (is_alone || read_shared(&given_up_maps[i].state) != _given_up_try_again)
 			continue;
 		for (int k = 0; k < k_cache_copy_failure_record_count; k++)
 			if (is_same_map(given_up_maps[i].path, g_cache_file_table.failures[k].path))
 				g_cache_file_table.failures[k].failure_count = 0;
+		if (is_box_up)
+			close_disc_box();
 		write_shared(&given_up_maps[i].state, _given_up_not_now);
 	}
 	for (int i = 0; i < k_cache_copy_failure_record_count; i++)
@@ -226,16 +253,23 @@ static void __cdecl hand_over_maps(void)
 
 /* Check the states in the shared list, passing ends through so the report can distinguish shutdown.
    Checking a file can take seconds. A retry request stays in the list until the game's thread takes it,
-   and the map is not reported again before that. */
+   and the map is not reported again before that.
+   While nothing is behind the box, no map is looked at once a read of the drive has failed: the game loads neither its menu
+   nor its fonts again, so no line may say that it goes on. The player has to start it anew. */
 static void look_at_maps(int ends)
 {
 	if (!port_link_map_given_up)
 		return;
 	long const count = read_shared(&given_up_count);
 	for (long i = 0; i < count; i++)
-		if (read_shared(&given_up_maps[i].state) == _given_up_now &&
-			port_link_map_given_up(given_up_maps[i].path, ends))
+	{
+		long const state = read_shared(&given_up_maps[i].state);
+		char const drive = given_up_maps[i].path[0] == 't' ? 't' : 'd';
+		if ((state == _given_up_now || (ends && state == _given_up_try_again)) &&
+			(ends || !read_shared(&is_box_alone) || !port_drive_read_failed || !port_drive_read_failed(drive)) &&
+			port_link_map_given_up(given_up_maps[i].path, ends) && !ends)
 			write_shared(&given_up_maps[i].state, _given_up_try_again);
+	}
 }
 
 /* Check for maps the game gives up copying and pass the renderer's frame counter

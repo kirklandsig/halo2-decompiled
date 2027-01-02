@@ -817,6 +817,20 @@ final class TouchTest {
             thumb.down(control);
             assert thumb.read() == 0;
         }
+        // The tap can begin and end between two reads. Only a control that aims stops the turn.
+        for (int control : new int[]{A, LOOK, FIRE, GRENADE}) {
+            Thumb thumb = flick(2);
+            assert thumb.read() == 1;
+            thumb.down(control);
+            thumb.touch.up(thumb.id, false);
+            assert thumb.read() == (control == A ? 1 : 0) : control;
+        }
+        // A drag that keeps the stick all the way over adds to the turn.
+        Thumb continued = flick(2);
+        continued.down(LOOK);
+        assert continued.drag(1.5f) == 1;
+        continued.touch.up(continued.id, false);
+        assert continued.read() == 1;
         // A palm that Android takes back is no flick, and neither is a pause.
         Thumb palm = new Thumb(SCREENS.get(0), 6, LOOK);
         assert palm.drag(6) == 1;
@@ -838,6 +852,13 @@ final class TouchTest {
     // A finger that holds Fire trembles a little. It neither ends the thumb's flick nor makes one of a shorter drag by being
     // lifted. Its own drag beyond full deflection the other way turns the view back at once.
     private static void flicksWhileFiring() {
+        // Fire lands just before the flick starts, in the same sample as the lift.
+        Thumb lifting = new Thumb(SCREENS.get(0), 6, LOOK);
+        assert lifting.drag(6) == 1;
+        press(lifting.touch, 9, FIRE);
+        lifting.touch.up(lifting.id, false);
+        assert lifting.read() == 1;
+
         Thumb thumb = new Thumb(SCREENS.get(0), 6, LOOK);
         press(thumb.touch, 9, FIRE);
         Place fire = thumb.touch.places[FIRE];

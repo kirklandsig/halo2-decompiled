@@ -32,13 +32,14 @@ from float_rules.forms import CALL, FLOAT_RESULT, RETURN  # noqa: E402
 # LLVM's optimiser ahead of the roundings: float_rules/compiling.py says the same to clang, and why
 OPTIMISER = ["-vectorize-loops=false", "-vectorize-slp=false", "-enable-load-in-loop-pre=false"]
 # It goes other ways for another processor, and by what it knows of the C library, and the roundings follow it. So for this one
-# run the text is a PC's: its processor, and its names of these functions, of which the optimiser knows nothing (../math.h)
+# run the text is a PC's: its processor, and its names of these functions, of which the optimizer knows only what ../math.h says
 PC_PROCESSOR = [
     'target datalayout = "e-m:e-p:32:32-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32-a:0:32-S32"',
     'target triple = "i686-pc-windows-msvc-elf"']
 PC_FEATURES = "+sse2"
 PC_NAME = "port_x87_"
-PC_NAMED = re.compile(r"@(?=(?:sin|cos|tan|asin|acos|atan|atan2|log|log10)\()")
+OF_THE_HEADER = r"(?=(?:sin|cos|tan|asin|acos|atan|atan2|log|log10)\()"
+PC_NAMED, OWN_NAMED = re.compile("@" + OF_THE_HEADER), re.compile("@" + PC_NAME + OF_THE_HEADER)
 PROCESSOR = re.compile(r"^target .*$", re.M)
 C_NAME = r"[A-Za-z_][\w.]*"
 C_FLOAT = re.compile(r"^declare [^@\n]*?\bfloat @(?!llvm\.)%s\(.*" % C_NAME, re.M)
@@ -74,7 +75,7 @@ def optimised(code):
                            "-o", "-", "-"], input=code, capture_output=True, text=True, errors="surrogateescape")
     if done.returncode:
         sys.exit(done.stderr)
-    code = PROCESSOR.sub(lambda line: next(own), done.stdout).replace("@" + PC_NAME, "@")
+    code = OWN_NAMED.sub("@", PROCESSOR.sub(lambda line: next(own), done.stdout))
     # (another word in the place of the PC's vector unit: a group of attributes may not be empty)
     return code.replace('"target-features"="%s"' % PC_FEATURES, '"port-optimised"')
 

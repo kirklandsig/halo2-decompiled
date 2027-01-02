@@ -5,7 +5,7 @@
 
    Cases outside this check                         Why a second warning can be missed
    Lose, read on the same open handle, lose again  No name lookup reaches drives.c between the losses.
-   Lose a pack or t:, reconnect it, lose it again  Neither has a probe that confirms its return.
+   Lose a pack or t:, reconnect it, lose it again  Only the map watcher confirms a return, for a map the game gave up.
    Lose d:, read another file, lose d: again       If the menu stays unreadable, the probe cannot confirm recovery. */
 #define _GNU_SOURCE
 #include <assert.h>
@@ -211,6 +211,32 @@ static void twice(void)
 	}
 }
 
+/* The map watcher asks whether reads of a drive have failed in this run. A file that is not there is no such failure, nor
+   is a failed write. It tells of a pack's return once, and a second loss has its line again. */
+static void failed_reads(void)
+{
+	assert(!port_drive_make('d', "./d") && !port_drive_make('u', "./u"));
+	gone = silent = 0;
+	port_drive_fault('d', ENOENT, PORT_DRIVE_READ);
+	port_drive_fault('u', EIO, PORT_DRIVE_WRITE);
+	assert(!port_drive_read_failed('d') && !port_drive_read_failed('u'));
+	port_drive_fault('d', EIO, PORT_DRIVE_READ);
+	assert(port_drive_read_failed('d') && !port_drive_read_failed('u') && !port_drive_read_failed('t'));
+	gone = 1;
+	warnings = notes = 0;
+	port_pack_file_fault("elsewhere/pack/a.map", ENOENT);
+	assert(port_drive_read_failed('t') && warnings == 1);
+	gone = 0;
+	port_drive_back('t');
+	port_drive_back('t');
+	assert(notes == 1);
+	seconds += 3600;
+	gone = 1;
+	port_pack_file_fault("elsewhere/pack/a.map", ENOENT);
+	assert(warnings == 2);
+	gone = 0;
+}
+
 /* A test write from the save retry code can also establish recovery.
    The saves and the game files can be on different disks. */
 static void separate_disks(void)
@@ -320,6 +346,7 @@ int main(void)
 	FILE *menu = fopen("d/Maps/MainMenu.map", "w");
 	assert(menu && fputc('x', menu) == 'x' && !fclose(menu));
 	int failed = 0;
+	failed_reads();
 	for (const char *p = "udzn"; *p; p++)
 	{
 		drive = *p;

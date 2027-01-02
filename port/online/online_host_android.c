@@ -110,39 +110,39 @@ int port_net_source_lost(int detail)
 
 /* ---- datagrams ---- */
 
-/* Return the phone's address on the destination's subnet, loopback for
+/* Return the phone's card on the destination's subnet, loopback for
    127.0.0.1, or NULL if neither applies. Check even replies against
    the current cards. A remembered peer and the game's title address
    can still belong to the previous network. */
-static const unsigned char *port_net_local_source(const unsigned char *destination)
+static const struct port_net_card *port_net_local_source(const unsigned char *destination)
 {
-	static const unsigned char loopback[] = { 127, 0, 0, 1 };
+	static const struct port_net_card loopback = { .address = { 127, 0, 0, 1 } };
 	const struct port_net_card_list *list;
 	int i;
 	/* The game's two loopback endpoints talk to each other on this
 	   phone. Never advertise loopback as a way for other players. */
-	if (!memcmp(destination, loopback, 4))
-		return loopback;
+	if (!memcmp(destination, loopback.address, 4))
+		return &loopback;
 	list = port_net_newest_cards();
 	for (i = 0; i < list->count; i++)
 	{
 		const struct port_net_card *card = &list->cards[i];
 		if (port_net_same_subnet(destination, card->address, card->mask))
-			return card->address;
+			return card;
 	}
 	return NULL;
 }
 
 int port_net_send_message(int s, struct msghdr *message, const struct port_net_address *to)
 {
-	/* Keep the wildcard bind for incoming broadcasts. Select the Wi-Fi
-	   source per packet and forbid a gateway even between card checks. */
+	/* Keep the wildcard bind for incoming broadcasts. The source address
+	   alone need not select Wi-Fi when mobile data is the default. */
 	union
 	{
 		struct cmsghdr align;
 		unsigned char bytes[CMSG_SPACE(sizeof(struct in_pktinfo))];
 	} control = {.bytes = {0}};
-	const unsigned char *source = port_net_local_source(to->address);
+	const struct port_net_card *source = port_net_local_source(to->address);
 	if (!source || to->family != PORT_NET_FAMILY_IPV4)
 		return port_net_fail(PORT_NET_ERROR_UNREACHABLE);
 	message->msg_control = control.bytes;
@@ -152,7 +152,8 @@ int port_net_send_message(int s, struct msghdr *message, const struct port_net_a
 	header->cmsg_type = IP_PKTINFO;
 	header->cmsg_len = CMSG_LEN(sizeof(struct in_pktinfo));
 	struct in_pktinfo *info = (struct in_pktinfo *)CMSG_DATA(header);
-	memcpy(&info->ipi_spec_dst, source, 4);
+	info->ipi_ifindex = source->interface_index;
+	memcpy(&info->ipi_spec_dst, source->address, 4);
 	return port_net_send_payload(s, message, MSG_DONTWAIT | MSG_DONTROUTE);
 }
 
@@ -179,9 +180,12 @@ int port_net_host_way_to(const unsigned char *to, unsigned char *from)
 static int port_net_wifi_interface(const char *name)
 {
 	static const char *const names[] = { "wlan", "swlan", "wifi", "ap", "softap", "br_ap" };
+	static const char bridge[] = "ap_br_";
 	size_t i;
 	if (!name)
 		return 0;
+	if (!strncmp(name, bridge, strlen(bridge)))
+		name += strlen(bridge);
 	for (i = 0; i < sizeof(names) / sizeof(names[0]); i++)
 	{
 		size_t length = strlen(names[i]);
@@ -201,7 +205,10 @@ int port_net_take_interface(const struct ifaddrs *entry, const unsigned char *ow
 		!own[0] || own[0] == loopback_network || own[0] >= first_multicast_byte)
 		return 0;
 	port_net_copy_card(entry, own, card);
-	return !port_net_is_zero(card->broadcast);
+	if (port_net_is_zero(card->broadcast))
+		return 0;
+	card->interface_index = if_nametoindex(entry->ifa_name);
+	return card->interface_index != 0;
 }
 
 int port_net_host_cards_on_game_thread(struct port_net_card *cards, int room)

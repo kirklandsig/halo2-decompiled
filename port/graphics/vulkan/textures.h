@@ -42,7 +42,7 @@ static void port_vk_texture_init_from_sampler(struct port_vulkan_texture *textur
 {
 	memset(texture, 0, sizeof(*texture));
 	texture->used = 1;
-	texture->biased = port_vk_light && texel_bytes == PORT_VK_BYTE_TEXEL ? s->signs & 15 : 0;
+	texture->biased = port_vk_light && texel_bytes == PORT_VK_BYTE_TEXEL ? port_vk_byte_signs(s) : 0;
 	texture->texel_bytes = texel_bytes == PORT_VK_BYTE_TEXEL || texel_bytes == PORT_VK_FOURS ?
 		texel_bytes : PORT_VK_FLOAT_TEXEL;
 	if (texture->texel_bytes != PORT_VK_FLOAT_TEXEL)
@@ -204,10 +204,9 @@ static size_t port_vk_texture_spans(struct port_sampler const *s, DWORD levels, 
 	return op == PORT_VK_SPANS_COMPARE ? 0 : at;
 }
 
-/* Records that the kept copy matches the memory in the current epoch, and marks the pages those bytes
-   lie in (compared_pages.h). A possible change to texture memory usually starts a new epoch
-   (graphics_target.h's port_memory_epoch). A busy test of a known range clears the comparison
-   epoch of overlapping textures instead. */
+/* Record the match for this epoch and mark the texture and palette pages (compared_pages.h).
+   A busy test of a known range or a successful XPhysicalProtect clears the comparison
+   epoch only for textures whose bytes or palette overlap that range. */
 static void port_vk_texture_compared(struct port_vulkan_texture *texture)
 {
 	texture->compared_epoch = port_memory_epoch;
@@ -281,10 +280,8 @@ enum { PORT_VK_TEXTURES_COMPARED, PORT_VK_TEXTURES_CHANGED, PORT_VK_TEXTURES_CUR
 
 /* Returns 1 if the image still matches the texture in game memory.
    Returns 0 if the saved copy is missing or differs from the source.
-   A match lasts for the current memory epoch (port_memory_epoch in graphics_target.h).
-   The game may write to memory after checking whether it is busy.
-   port_vulkan_memory_marked clears the comparison epoch for overlapping
-   textures so the next draw checks their bytes again. */
+   A match lasts until port_memory_epoch changes or port_vulkan_memory_marked
+   clears it after a busy test or a successful XPhysicalProtect on an overlapping range. */
 static int port_vk_texture_unchanged(struct port_vulkan_texture *texture, struct port_sampler const *s, DWORD levels,
 	DWORD runs)
 {
@@ -395,8 +392,7 @@ static int port_vk_texture_of_floats(struct port_vulkan_texture *texture, struct
 	size_t *need)
 {
 	port_vk_byte_counts[PORT_VK_BYTES_FAILED]++;
-	port_graphics_note("graphics: a texture's channel is not a whole number over its divisor: its image made "
-		"of four floats, and its format's since (counted)");
+	port_graphics_note("graphics: could not store a texture as bytes, trying four floats per texel (counted)");
 	*need = *need / port_vk_texel_size(texture->texel_bytes) * PORT_VK_FLOAT_TEXEL;
 	port_vk_texture_destroy(texture);
 	if (*need > PORT_VULKAN_STAGING_BYTES || !port_vk_texture_create(texture, s, PORT_VK_FLOAT_TEXEL, NULL))
@@ -431,10 +427,8 @@ static int port_vk_texture_staged(struct port_vulkan_texture *texture, struct po
 		*offset = PORT_VK_PART * PORT_VULKAN_STAGING_BYTES + ((port_vk_texture_staging_used + mask) & ~mask);
 		if (port_vk_texture_to_staging(texture, s, upload->faces, upload->levels, *offset, regions))
 			return 1;
-		/* A channel cannot be represented exactly with its divisor, or the decoder
-		   runs out of scratch space. The exact path uses floats for this format
-		   until the port releases the Vulkan device. */
-		if (s->format < sizeof(port_vk_bytes_refused))
+		/* Only a failed exact encoding rules out exact bytes for later draws. */
+		if (!rounded && s->format < sizeof(port_vk_bytes_refused))
 			port_vk_bytes_refused[s->format] = 1;
 		/* The lighter path tries rounded bytes first because small chips cannot
 		   filter four floats. If rounded bytes also fail, retry with floats. */

@@ -605,7 +605,9 @@ static int present(ANativeWindow *window, const struct port_frame *frame, struct
 		if (!port_surface_idle(PORT_APP_PAUSE_MS))
 			return DRIVER_LATE;
 		port_surface_close();
-		if (port_surface_replaced() || !attach(window, job))
+		if (port_surface_replaced())
+			return SKIPPED;
+		if (!attach(window, job))
 			return 0;
 	}
 	struct frame_slot *slot = &view.slots[job ? job->slot : view.next];

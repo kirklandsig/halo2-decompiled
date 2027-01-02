@@ -589,6 +589,8 @@ def made_up_runs(window_objs, log):
     for thread in ("1", "0"):
         runs += [("made-up-system-%s-thread-%s" % (mode, thread), "system", [mode, thread])
                  for mode in ("all", "no-placement", "refused", "wine")]
+        runs += [("made-up-keys-%s-thread-%s" % (mode, thread), "walk", ["keys", mode, thread])
+                 for mode in ("shifts", "printscreen", "fullscreen", "look")]
     runs += [("made-up-threads", "library_threads", ["threads"]),
              ("made-up-system-threads", "system_threads", ["busy", "1"])]
     runs += [("made-up-room-" + case, "room", [case, setting]) for case, setting in ROOM_CASES]
@@ -616,7 +618,7 @@ def made_up_runs(window_objs, log):
         if name == "walk":
             args, extra = args[:2] + args[3:], {"HALO2_PORT_WINDOW_THREAD": args[2]}
         c, out, err = run_mode(exes[name], label, args, extra, said)
-        if name in WALK_SEEDS:
+        if name in WALK_SEEDS and args[0] != "keys":
             seed = args[0] + (", " + args[2] if name == "library_walk" else "")
             expected = "seed %s: %d steps, no rule broken" % (seed, WALK_STEPS)
             if ("PASS", "walk", expected) not in c:
@@ -688,6 +690,13 @@ def screen_checks(window_objs, win_objs, checks, probe):
     checks.append(("PASS" if not heard else "FAIL", "screen",
                    "no file asks the system for keys outside the window (%s)" % (", ".join(heard) or "none")))
     checks.append(names_check())
+    # The Mac's loader has the window's C files alone. A name that only a .cpp file here defines stays open there,
+    # unless it is a name of the game's ("?...") with a weak stand-in, which port/macos/pass/host_bias.cpp leads to the game.
+    defined = {s for obj in window_objs if os.path.exists(obj) for s in symbols(obj, False)}
+    lacking = sorted({s for obj in window_objs if os.path.exists(obj) for s in symbols(obj, True)
+                      if s.startswith("port_window_")} - defined)
+    checks.append(("PASS" if not lacking else "FAIL", "screen", "the window's C files call no window function that only the "
+                   "game's side defines, which the Mac's loader lacks (%s)" % (", ".join(lacking) or "none")))
     foreign = sorted({s for obj in window_objs if os.path.exists(obj) for s in symbols(obj, False, weak=False)
                       if not re.match(r"port_(window_|library(_|$))", s.lstrip("_"))})
     checks.append(("PASS" if not foreign else "FAIL", "screen", "every name the window defines begins with port_window_ or "
@@ -932,8 +941,7 @@ def aim_runs(exe, log, checks):
     aims = dict(driver_settings("offscreen"), HALO2_PORT_WINDOW_MOUSE_AIM="1")
     for label, words, extra in (("aim", ["aim", "1"], aims),
                                 ("aim-map", ["aim-map"], dict(aims, HALO2_PORT_WINDOW_MOUSE="2.5",
-                                                              HALO2_PORT_WINDOW_MAP="keyboard,round,"
-                                                              "rightx:mousex,righty:mousey~,"
+                                                              HALO2_PORT_WINDOW_MAP="righty:mousey~,"
                                                               "leftweapon:mouseright,zoom:mouseright,grenade:g")),
                                 ("aim-off", ["aim", "0"], driver_settings("offscreen")),
                                 ("aim-unknown", ["aim", "0"], dict(aims, HALO2_PORT_WINDOW_MOUSE_AIM="yes"))):

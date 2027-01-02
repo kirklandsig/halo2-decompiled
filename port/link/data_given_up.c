@@ -7,8 +7,10 @@
    end pass here, the checksum test tries to read the whole file.
 
    The game stops trying the map while its failure record stays at the limit. On a PC
-   the copy's drive may have been unplugged for a moment. If the watcher sees
-   the copy go away and come back, it asks the game to try again. */
+   the drive may have been unplugged for a moment, or it fails now and then. That is
+   no fault of the map's: the watcher waits until the file can be read, and asks the
+   game to try again. A system can go on answering for the names of a drive that is
+   gone, so only a read tells whether it is there. */
 
 #ifdef _WIN32
 #include "../runtime/host_windows.h" /* the same calls on Windows */
@@ -43,12 +45,20 @@ enum
 	   own table has 8 (include/maps/cache_file_table.h) */
 	GIVEN_UP = 8,
 	GIVEN_UP_PATH = 256, /* the bytes of a map's path, as in the game's table (include/maps/map_file_path.h) */
+	/* how often a place in a file is read in vain, a second apart, before the player hears that it is bad. An unplugged
+	   drive can look the same: the system has the rest of the file in memory. The runtime has told of that by then. */
+	BAD_PLACE_LOOKS = 10,
+	/* how often the game may try a map again that can be read whole, since something else may be wrong */
+	TRIES_MOST = 10,
 	/* the stack of the thread that watches, with room for some names of 4 KB */
 	MAP_WATCH_STACK_BYTES = 256 * 1024
 };
 
-/* the runtime may tell the player the drive is back (port/runtime/drives.c) */
+/* the runtime's, of a drive by its letter (port/runtime/runtime.h): it may tell the player that the drive is back;
+   whether errno's number e says that the drive is away or fails; whether a read of it has failed so in this run */
 void port_drive_back(char drive);
+int port_drive_lost(char drive, int e);
+int port_drive_read_failed(char drive);
 
 #define DISC_WORDS "The game's own words for it are a dirty or damaged disc. "
 
@@ -74,6 +84,15 @@ struct given_up
 	const char *shown; /* what the lines call it */
 	char *whole;       /* folder and name in one, to be freed */
 	int pack;          /* it is a map pack's */
+	char drive;        /* the letter of the game's drive it is on */
+};
+
+/* what a look at such a file comes to */
+enum map_look
+{
+	LOOK_SETTLED,   /* nothing more to do: a line says what is wrong, or the runtime has said it */
+	LOOK_TRY_AGAIN, /* the file can be read now, and a read of its drive had failed */
+	LOOK_WAITS      /* its drive is away or fails */
 };
 
 /* Builds the host path and the name to show the player from the game's
@@ -92,17 +111,21 @@ static int find_given_up(const char *path, struct given_up *map)
 	*name++ = 0;
 	map->name = name;
 	map->pack = is_of_pack(path);
+	map->drive = map->pack ? 't' : 'd';
 	map->shown = map->pack ? PACK_MAP : name;
 	map->whole = port_data_joined(map->folder, name);
 	return map->whole != NULL;
 }
 
-/* whether the player's copy of the game, a folder or an image, is there now */
-static int is_copy_there(void)
+/* Whether the map's place has gone, by its name: the player's copy of the game, a folder or an image, or the pack's folder.
+   A player in a system link match may never have had the pack. No read of it has failed then. */
+static int is_away(const struct given_up *map)
 {
 	char copy[4096];
 	struct port_disc_status status;
-	return port_host_path("d:\\", copy, sizeof(copy)) == 0 && port_disc_look(copy, &status) == 0;
+	if (map->pack)
+		return port_drive_read_failed(map->drive) && port_disc_look(map->folder, &status) != 0;
+	return port_host_path("d:\\", copy, sizeof(copy)) != 0 || port_disc_look(copy, &status) != 0;
 }
 
 /* the line for a file that is not there */
@@ -126,84 +149,196 @@ static void say_other_build(const struct given_up *map, const char *build)
 			map->name, build, port_map_game_build);
 }
 
-/* The line for a file whose header and end are as they should be: what is wrong with its contents, or with the files
-   beside it. None where all of it is right. */
-static void say_contents(const struct given_up *map)
+/* the line for a file with a place that cannot be read, for the reason errno gives; 0: the file ends before its time */
+static void say_unread(const struct given_up *map)
+{
+	SAY("%s cannot be read to its end: %s. " DISC_WORDS "%s\n", map->shown, errno ? strerror(errno) : "it ends early",
+		port_data_copy_again(map->whole));
+}
+
+/* Looks at the contents of a file whose header and end are as they should be, and at the files beside it, and says what is
+   wrong. If its drive fails on the way, *unread is the place, and there is a line only as the program ends. may_retry: the
+   game can still be asked to try the map again. */
+static enum map_look look_at_contents(const struct given_up *map, int ends, int may_retry, long long *unread)
 {
 	char maps[4096];
 	const char *other;
-	const int agrees = port_map_file_agrees(map->whole, SUM_SECONDS);
+	const enum map_look if_right = may_retry && port_drive_read_failed(map->drive) ? LOOK_TRY_AGAIN : LOOK_SETTLED;
+	const int agrees = port_map_file_agrees(map->whole, SUM_SECONDS, unread);
 	if (agrees == 0)
 		SAY("%s is damaged: its contents do not agree with the checksum in it, so the game could not play it. " DISC_WORDS "%s\n",
 			map->shown, port_data_copy_again(map->whole));
+	else if (agrees < 0)
+	{
+		if (!ends && port_drive_lost(map->drive, errno))
+			return LOOK_WAITS;
+		say_unread(map);
+	}
 	else if (agrees == PORT_MAP_TOO_SLOW)
+	{
+		if (if_right == LOOK_TRY_AGAIN)
+			return LOOK_TRY_AGAIN;
 		SAY("the game could not use %s, and the file is read too slowly to say why. " DISC_WORDS "Copy %s to a disk of this PC.\n",
 			map->shown, port_disc_in_image(map->whole) ? "the image of your disc" : "the file again,");
-	else if (agrees < 0)
-		SAY("%s cannot be read to its end: %s. " DISC_WORDS "%s\n", map->shown, errno ? strerror(errno) : "it ends early",
-			port_data_copy_again(map->whole));
+	}
 	else if (port_host_path("d:\\maps", maps, sizeof(maps)) != 0 || !port_data_shared_map_mismatch(map->folder, map->name, maps, &other))
-		return;
+		return if_right;
 	else if (map->pack)
 		SAY(PACK_MAP " was made for other shared map files than the ones in your maps folder. " DISC_WORDS "This "
 			"program plays only packs that go with your disc.\n");
 	else
 		SAY("%s and %s are of two different discs and do not go together. " DISC_WORDS "Copy the whole maps folder "
 			"from one disc.\n", map->name, other);
+	return LOOK_SETTLED;
 }
 
-/* Says in a line what is wrong with a map file while the player's copy is there. */
-static void diagnose_available_map(const struct given_up *map)
+/* Looks at the file's header and end. *lost is 1 if its drive fails there. A fault has a line only if say is set. */
+static enum port_data_map look_at_both_ends(const struct given_up *map, int say, char *build, int *lost)
+{
+	const enum port_data_map state = port_data_look_at_map(map->folder, map->name, map->shown, say, build);
+	*lost = state == PORT_DATA_MAP_FAULTY && errno && port_drive_lost(map->drive, errno);
+	return state;
+}
+
+/* Looks at a file the game gave up and says in a line what is wrong with it. An unplugged drive is the runtime's to report
+   (port/runtime/drives.c). *unread is the place where a read failed, if one did past the header. */
+static enum map_look look_at_given_up(const struct given_up *map, int ends, int may_retry, long long *unread)
 {
 	struct port_disc_status status;
 	char build[PORT_MAP_BUILD];
+	int lost;
+	if (is_away(map))
+		return LOOK_WAITS;
 	if (port_disc_look(map->whole, &status) != 0 && errno == ENOENT)
 	{
 		say_no_map(map);
-		return;
+		return LOOK_SETTLED;
 	}
-	switch (port_data_look_at_map(map->folder, map->name, map->shown, 1, build))
+	switch (look_at_both_ends(map, ends, build, &lost))
 	{
 	case PORT_DATA_MAP_OTHER_BUILD:
 		say_other_build(map, build);
 		break;
 	case PORT_DATA_MAP_WHOLE:
-		say_contents(map);
-		break;
+		return look_at_contents(map, ends, may_retry, unread);
 	case PORT_DATA_MAP_FAULTY:
-		break; /* cut short, or no map at all: the look has said it */
+		if (ends)
+			break; /* the look has said it: a second one may find the drive well again */
+		if (lost)
+			return LOOK_WAITS;
+		look_at_both_ends(map, 1, build, &lost);
 	}
+	return LOOK_SETTLED;
 }
 
-/* Checks a map the game gives up and reports any fault it finds.
-   Returns 1, without a report, if the player's copy of the game cannot
-   be found now. This lets the caller retry when the copy is available
-   again. The runtime reports an unplugged drive itself
-   (port/runtime/drives.c). A map of a map pack is checked even when the
-   copy is away. Returns 0 if the map was checked, or if its path cannot
-   be built. */
-static int look_at_given_up(const char *path)
+/* Whether a block of the file can be read from PLACE on. errno says why not. */
+static int is_block_readable(const char *path, long long place)
+{
+	char *block = malloc(PORT_MAP_BLOCK);
+	const int readable = block && port_data_read(path, place, block, PORT_MAP_BLOCK) > 0;
+	const int error = errno;
+	free(block);
+	errno = error;
+	return readable;
+}
+
+/* a map that the game gave up, as it is kept in mind */
+struct known_map
+{
+	char path[GIVEN_UP_PATH]; /* on the game's drive */
+	enum
+	{
+		MAP_TO_LOOK_AT, /* new, or the game has tried it again since */
+		MAP_SETTLED,
+		MAP_WAITS
+	} state;
+	int tries;        /* how often the game was asked to try it again though it could be read whole */
+	long long unread; /* where a read failed, 0 for the header */
+	int looks;        /* how often that place was read in vain since */
+};
+
+/* Whether a map that waits for its drive can be read now, also where a read had failed. Where the rest can be read
+   and that place cannot for a while, the player hears of it once. */
+static int can_be_read(struct known_map *known, const struct given_up *map)
+{
+	char build[PORT_MAP_BUILD];
+	int lost;
+	if (is_away(map))
+		return 0;
+	look_at_both_ends(map, 0, build, &lost);
+	if (lost)
+		return 0;
+	if (!known->unread || is_block_readable(map->whole, known->unread))
+		return 1;
+	if (++known->looks == BAD_PLACE_LOOKS)
+	{
+		const int error = errno;
+		port_data_begin_late_report(0);
+		errno = error;
+		say_unread(map);
+	}
+	return 0;
+}
+
+/* Looks at a map that is given up now. Returns 1 if the game is to try it again. */
+static int look_again(struct known_map *known, int ends)
 {
 	struct given_up map;
-	int away;
-	if (!find_given_up(path, &map))
+	int again = 0;
+	if (!find_given_up(known->path, &map))
 		return 0;
-	away = !map.pack && !is_copy_there();
-	if (!away)
-		diagnose_available_map(&map);
+	if (known->state == MAP_WAITS)
+		again = !ends && can_be_read(known, &map);
+	else if (known->state == MAP_TO_LOOK_AT)
+	{
+		enum map_look look;
+		known->unread = 0;
+		known->looks = 0;
+		port_data_begin_late_report(ends);
+		look = look_at_given_up(&map, ends, !ends && known->tries < TRIES_MOST, &known->unread);
+		again = look == LOOK_TRY_AGAIN;
+		known->tries += again;
+		known->state = look == LOOK_WAITS ? MAP_WAITS : MAP_SETTLED;
+	}
+	if (again)
+	{
+		known->state = MAP_TO_LOOK_AT;
+		port_drive_back(map.drive);
+	}
 	free(map.whole);
-	return away;
+	return again;
 }
 
-/* Says in a line what is wrong with a map that the game gave up. Returns 1
-   during play to retry a drive D map when the copy is back after an absence.
-   Returns 0 otherwise. If the game gives the map up again, that is looked at anew.
+/* The place where a map is kept in mind, or NULL when all are taken. One that the game tries again can lose its place, but
+   the place with the fewest tries goes first, an empty one before all: a lost count would begin anew without end. */
+static struct known_map *known_place(const char *path)
+{
+	static struct known_map known[GIVEN_UP];
+	struct known_map *free_place = NULL;
+	int i;
+	for (i = GIVEN_UP - 1; i >= 0; i--)
+	{
+		if (strncmp(known[i].path, path, GIVEN_UP_PATH - 1) == 0)
+			return &known[i];
+		if (known[i].state == MAP_TO_LOOK_AT && (!free_place || !known[i].path[0] ||
+			(free_place->path[0] && known[i].tries <= free_place->tries)))
+			free_place = &known[i];
+	}
+	if (free_place)
+	{
+		memset(free_place, 0, sizeof(*free_place));
+		snprintf(free_place->path, GIVEN_UP_PATH, "%s", path);
+	}
+	return free_place;
+}
 
-   path is the name that the file has on the game's drive. start.cpp calls this
-   when it finds the map given up, and as the program ends (ends: 1). Each file is
-   checked once while its record is kept. New files go unchecked while all eight
-   records are in use. If the check finds no fault, it prints no line. The runtime
-   reports drive problems separately (port/runtime/drives.c).
+/* Says in a line what is wrong with a map that the game gave up. Returns 1 during play if the game is to try it
+   again: its drive was away or failed, and the file can be read now. Returns 0 otherwise. If the game gives the map
+   up again, that is looked at anew.
+
+   path is the name that the file has on the game's drive. start.cpp calls this each second for a map that is
+   given up, and as the program ends (ends: 1). New files go unchecked while all eight places are in use. If the
+   check finds no fault, it prints no line. The runtime reports drive problems separately (port/runtime/drives.c).
 
    The game itself names no file. It plays a map from a copy that it makes on its
    own drive and holds the copy to the checksum in the map's header. After three
@@ -213,32 +348,15 @@ int port_link_map_given_up(const char *path, int ends);
 int port_link_map_given_up(const char *path, int ends)
 {
 	static pthread_mutex_t one_at_a_time = PTHREAD_MUTEX_INITIALIZER;
-	static struct
-	{
-		char path[GIVEN_UP_PATH];
-		int away; /* the drive was, when the file was looked at */
-	} known[GIVEN_UP];
-	static int count;
-	int i, again = 0;
 	const int on_drive_d = (path[0] == 'd' || path[0] == 'D') && path[1] == ':';
+	struct known_map *known;
+	int again;
 	if (!on_drive_d && !is_of_pack(path))
 		return 0;
 	/* (the program's end waits here for a look that goes on) */
 	pthread_mutex_lock(&one_at_a_time);
-	for (i = 0; i < count && strncmp(known[i].path, path, GIVEN_UP_PATH - 1) != 0; i++)
-		;
-	if (i == count && count < GIVEN_UP)
-	{
-		snprintf(known[count++].path, GIVEN_UP_PATH, "%s", path);
-		port_data_begin_late_report(ends);
-		known[i].away = look_at_given_up(path);
-	}
-	else if (i < count && !ends && known[i].away && is_copy_there())
-	{
-		port_drive_back('d');
-		known[i] = known[--count];
-		again = 1;
-	}
+	known = known_place(path);
+	again = known && look_again(known, ends);
 	pthread_mutex_unlock(&one_at_a_time);
 	return again;
 }

@@ -252,8 +252,8 @@ def float_unit(args):
         return []
     if not FLOAT_UNIT:
         path = ROOT / "port" / "compat" / "float_unit.py"
-        text = b"".join(part.read_bytes() for part in [path, path.with_name("float_order.py"), path.with_name("float_returns.txt"),
-                                                       *sorted((path.parent / "float_rules").glob("*.py"))])
+        beside = [path.with_name(name) for name in ("float_order.py", "float_returns.txt", "sum_orders.txt")]
+        text = b"".join(part.read_bytes() for part in [path, *beside, *sorted((path.parent / "float_rules").glob("*.py"))])
         # (the program itself comes first where it may be run: port/link/reach.py asks a command's first word for clang's opt)
         FLOAT_UNIT[:] = ([] if os.access(path, os.X_OK) else [sys.executable]) + [
             str(path), "--version=" + hashlib.sha1(text).hexdigest()[:12]]

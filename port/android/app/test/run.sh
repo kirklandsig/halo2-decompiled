@@ -28,15 +28,16 @@ if test -f "$platform/data/api-versions.xml"; then
         exit 1
     fi
     python3 test/api.py "$out"
-    # Two pages. The one of the controller's buttons has stand-ins for its window and for the controller.
+    # Check Settings against the SDK, then use both pages with stand-ins for the windows and controller.
     resources="$out/io/github/kirklandsig/halo2port/R.java"
     buttons="$gamepads java/Pads.java java/ButtonsPage.java"
     "$JAVA_HOME/bin/javac" -encoding UTF-8 -cp "$sdk" -d "$out/settings" "$resources" $buttons java/Bridge.java $drawn \
         java/ArrangePage.java java/SettingsPage.java $choices test/Preferences.java test/SettingsPageTest.java
     "$JAVA_HOME/bin/java" -ea -cp "$out/settings:$sdk" io.github.kirklandsig.halo2port.SettingsPageTest
-    "$JAVA_HOME/bin/javac" -encoding UTF-8 -cp "$sdk" -d "$out/buttons" "$resources" $buttons \
-        test/Preferences.java test/buttons/*.java test/pads/*.java
-    "$JAVA_HOME/bin/java" -ea -cp "$out/buttons:$sdk" io.github.kirklandsig.halo2port.ButtonsPageTest
+    "$JAVA_HOME/bin/javac" -encoding UTF-8 -cp "$out/settings:$sdk" -d "$out/buttons" $buttons java/SettingsPage.java \
+        test/buttons/*.java test/pads/*.java test/settings/*.java test/tilt/Sensor.java test/tilt/SensorManager.java
+    "$JAVA_HOME/bin/java" -ea -cp "$out/buttons:$out/settings:$sdk" io.github.kirklandsig.halo2port.ButtonsPageTest
+    "$JAVA_HOME/bin/java" -ea -cp "$out/buttons:$out/settings:$sdk" io.github.kirklandsig.halo2port.SettingsDialogTest
 else
     echo "Not run: API, Settings and Controller buttons need platforms/android-35/data/api-versions.xml under ANDROID_HOME."
 fi
@@ -44,7 +45,7 @@ fi
 online=../../online
 clang -std=gnu11 -O2 -Wall -Wextra -Werror -D__ANDROID__ -DPORT_ONLINE_NATIVE -pthread \
     -Wl,--wrap=socket,--wrap=bind,--wrap=close,--wrap=sendmsg,--wrap=recvmsg \
-    -Wl,--wrap=getifaddrs,--wrap=freeifaddrs,--wrap=clock_gettime,--wrap=atexit \
+    -Wl,--wrap=getifaddrs,--wrap=freeifaddrs,--wrap=if_nametoindex,--wrap=clock_gettime,--wrap=atexit \
     test/system_link_test.c "$online/online_host.c" \
     "$online/online_host_posix.c" "$online/online_host_cards.c" "$online/online_host_lag.c" \
     "$online/online_host_trace.c" -o "$out/system_link_test"

@@ -376,7 +376,7 @@ void port_pipe_follow_look(unsigned long number)
 
 void port_raster_device_sleeps(int asleep)
 {
-	if (!port_pipe_spare)
+	if (!__atomic_load_n(&port_pipe_spare, __ATOMIC_ACQUIRE))
 		return;
 	pthread_mutex_lock(&port_pipe_lock);
 	port_pipe_set_active(asleep ? port_pipe_threads : port_pipe_threads - 1);
@@ -629,8 +629,10 @@ int port_pipe_start(void)
 		port_graphics_note("graphics: the host gave fewer threads to draw with than were asked for: drawing is slower");
 	port_pipe_follow_least = port_pipe_follow_most = port_pipe_active < made ? port_pipe_active : made;
 	port_pipe_threads = made;
-	/* The spare worker first parks on port_raster_device_sleeps(0), after a blank wait. */
-	port_pipe_spare = !counted && follow == PORT_PIPE_AUTOMATIC && made > 1 && made <= port_pipe_floor;
+	/* The second thread can start these workers during a blank wait.
+	   Publish their counts before the game can park the spare. */
+	__atomic_store_n(&port_pipe_spare, !counted && follow == PORT_PIPE_AUTOMATIC && made > 1 && made <= port_pipe_floor,
+		__ATOMIC_RELEASE);
 	return made != 0;
 }
 

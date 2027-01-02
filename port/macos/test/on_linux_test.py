@@ -7,8 +7,9 @@ Start at main() for the list of checks. The Python checks compile small C progra
 and files in port/macos/app and port/macos/host. HEADERS and CALLS stand in for Apple's headers and functions.
 
 The programs test disc copying, the application launcher, pages, heap blocks, streams, player messages,
-thread stacks, shutdown, language selection and the answers the game gets without a headset.
+thread stacks, questions to the player, shutdown, language selection and the answers the game gets without a headset.
 The sound check examines the file lists in port/macos/sound/build.py.
+The loader check looks for names that the shared files in build_host.py's list ask for and the Mac lacks.
 The keyboard check tests which lines of a key mapping apply to the Mac.
 
 These checks cover the port's own code. They cannot test Apple's implementation.
@@ -18,6 +19,7 @@ import ast
 import concurrent.futures
 import os
 import pathlib
+import re
 import shutil
 import signal
 import struct
@@ -33,6 +35,7 @@ HEADERS = {
     "apple.h": """
 #define _GNU_SOURCE
 #include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -40,6 +43,7 @@ HEADERS = {
 #include <sys/mman.h>
 #include <sys/types.h>
 #include <time.h>
+#include <unistd.h>
 int pthread_main_np(void);
 uint64_t clock_gettime_nsec_np(clockid_t clock);
 int pthread_cond_timedwait_relative_np(pthread_cond_t *cond, pthread_mutex_t *mutex, const struct timespec *rest);
@@ -247,6 +251,26 @@ static int numbers(void)
     return here == there ? printf("two threads have the number %#x\n", here), 1 : 0;
 }
 int main(int count, char **words) { return words[1][0] == 's' ? stacks() : numbers(); }
+"""
+
+QUESTION = r"""
+/* a question to the player through a desktop's program; the status is the answer */
+#include <assert.h>
+#include <fcntl.h>
+#include "../../../port/link/ask_player.h"
+int port_mac_pipe2(int ends[2], int flags);
+int main(void)
+{
+    const struct port_question question = {"Copy?", "Yes", "No", 1, "no", "or nothing"};
+    int ends[2];
+    assert(port_mac_pipe2(ends, O_CLOEXEC | O_NONBLOCK) == -1 && errno == EINVAL);
+    return port_ask_yes_or_no(&question);
+}
+"""
+# The desktop's program. It answers with WINDOW_ANSWER, or fails if it was handed an end of the pipe beside its output
+WINDOW = """#!/bin/sh
+for end in 3 4; do [ -e /proc/$$/fd/$end ] && exit 5; done
+exit $WINDOW_ANSWER
 """
 
 VOICE = r"""
@@ -650,6 +674,59 @@ def threads():
     return bad
 
 
+def loader_names():
+    """Build the loader's shared files on Linux, without those of graphics and sound, and check the names they ask for.
+    None of the listed system calls newer than the loader's oldest macOS may appear. Each of the port's own names must be defined in
+    these files or stand in the Mac's own, in graphics or in sound: build_host.py leaves out port/runtime/player.c and others."""
+    newer = {"strchrnul": "15.4", "pipe2": "27.0"}  # the macOS that has the call first; the loader is for macOS 15
+    sys.path.insert(0, str(ROOT / "port"))
+    from linker.common import load_file
+    host = load_file(MAC / "build_host.py", "build_host")
+    shared = host.port_files()
+    files = [f for f in shared if not f.startswith(("port/graphics/", "port/sound/"))]
+    objects = OUT / "loader"
+    objects.mkdir()
+
+    def names(file):
+        made = objects / (file.replace("/", "__") + ".o")
+        command = CC + ["-O0", "-U__linux__", "-DPORT_LOW_LINK", "-fms-extensions", "-Dst_mtimespec=st_mtim", "-Iport/platform",
+                        "-Iport/runtime", "-include", "port/macos/host/compat.h", *host.flags_for(file), "-c", file, "-o", str(made)]
+        done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+        if done.returncode:
+            raise SystemExit("on_linux_test.py: %s does not build:\n%s" % (file, done.stderr[:2000]))
+        listed = [line.split() for line in subprocess.run(["nm", str(made)], capture_output=True, text=True).stdout.splitlines()]
+        return {w[-1] for w in listed if len(w) == 3 and w[1] in "TDBRCVW"}, {w[-1] for w in listed if len(w) == 2}
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        symbols = list(pool.map(names, files))
+    defined, asked = (set().union(*sets) for sets in zip(*symbols))
+    bad = check(not asked & newer.keys(), "the loader's shared files ask for no listed call that macOS 15 lacks",
+                ", ".join("%s: macOS %s" % (name, newer[name]) for name in sorted(asked & newer.keys())))
+    others = [ROOT / f for f in shared if f not in files] + list((MAC / "host").glob("*.c"))
+    known = set(re.findall(r"\w+", "\n".join(path.read_text() for path in others)))
+    known.update(re.findall(r"-Wl,-U,_(\w+)", (MAC / "build_host.py").read_text()))
+    lacks = sorted(name for name in asked - defined - known if name.startswith("port_"))
+    return bad + check(not lacks, "the loader's %d shared files outside graphics and sound: the port's names they ask for are all there"
+                       % len(files), ", ".join(lacks))
+
+
+def question():
+    """port/link/ask_player.c with the Mac's calls in the place of Linux's still asks the player."""
+    ported = OUT / "ask_player_ported.o"
+    subprocess.run(CC + ["-include", str(MAC / "host" / "compat.h"), "-c", str(ROOT / "port/link/ask_player.c"), "-o", str(ported)], check=True)
+    program = build("question", (QUESTION, CALLS), ["host/window.c", "host/compat.c"], [str(ported)])
+    window = OUT / "desktop" / "zenity"
+    window.parent.mkdir()
+    window.write_text(WINDOW)
+    window.chmod(0o755)
+    # KDE's own program is looked for first, in every folder of PATH, and is not there
+    desktop = {"PATH": "/none:%s" % window.parent, "DISPLAY": ":0", "XDG_CURRENT_DESKTOP": "KDE"}
+    bad = 0
+    for answer, want in (("0", 1), ("1", 0)):
+        done = run(program, stdin=subprocess.DEVNULL, env=dict(desktop, WINDOW_ANSWER=answer))
+        bad += check(done.returncode == want, "a window's answer %s arrives, and its program gets one end of the pipe" % answer, str(done))
+    return bad
+
+
 # ---- without a headset
 def voice():
     done = run(build("voice", (VOICE,), ["host/voice_off.c"], ["-I" + str(ROOT / "port" / "online")]))
@@ -769,7 +846,7 @@ def main():
         path = OUT / "apple" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("#pragma once\n" + text)
-    parts = disc_images, application, heap, host_calls, threads, voice, language, ends, keyboard_lines, sound_lists
+    parts = disc_images, application, heap, host_calls, threads, loader_names, question, voice, language, ends, keyboard_lines, sound_lists
     with concurrent.futures.ThreadPoolExecutor(len(parts)) as pool:
         bad = sum(pool.map(lambda part: part(), parts))
     print("%d failed" % bad)

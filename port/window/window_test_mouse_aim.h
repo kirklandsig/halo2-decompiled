@@ -26,6 +26,7 @@ void aim_test_zoom(float magnification);
 void aim_test_split();
 void aim_test_change_weapon();
 void aim_test_ride_zoomed();
+void aim_test_grenade_seat(bool weapons, bool boarding, long marker, bool melee_on_trigger);
 void aim_test_stun(float amount, float most);
 void aim_test_pause(bool paused);
 void aim_test_menu(bool open);
@@ -510,4 +511,30 @@ static void mode_aim_map()
 	TEST_CHECK("aim", "the right click in the play map presses zoom alone",
 		g_state.Gamepad.wButtons == PAD_RIGHT_STICK && !g_state.Gamepad.bAnalogButtons[_gamepad_button_left_trigger]);
 	push_button(3, false);
+
+	static const struct
+	{
+		bool weapons, boarding;
+		long marker;
+		bool melee_on_trigger;
+		int b, trigger;
+		const char *what;
+	} cases[] = {
+		{true, false, 0, false, 0, 255, "G presses the grenade trigger in an armed passenger seat"},
+		{false, true, 7, true, 255, 0, "G presses B to plant when melee is on the trigger"},
+		{false, true, 0, false, 0, 0, "G does nothing while boarding without a grenade marker"},
+		{true, true, 0, false, 0, 0, "boarding still needs a marker when the seat allows weapons"},
+		{false, false, 7, false, 0, 0, "a marker alone does not enable G in a seat without weapons"}
+	};
+	for (auto const &seat : cases)
+	{
+		aim_test_grenade_seat(seat.weapons, seat.boarding, seat.marker, seat.melee_on_trigger);
+		aim_frame();
+		push_key(KEY_G, true);
+		aim_frame();
+		aim_frame();
+		TEST_CHECK("aim", seat.what, !g_state.Gamepad.wButtons && analog_is(0, seat.b, 0, 0, 0, 0, seat.trigger, 0));
+		push_key(KEY_G, false);
+		aim_frame();
+	}
 }

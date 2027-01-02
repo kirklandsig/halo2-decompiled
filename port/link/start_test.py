@@ -69,6 +69,8 @@ struct s_cache_file
 	byte unread[0x804];
 };
 #include "cache_file_table.h"
+#include "disc_error_overlay.h"
+#include "main_map_resources.h"
 extern "C" void __cdecl port_test_game(void);
 /* The game gives up after three failed copies. Maps one and three reach or pass
    that limit. Map two falls short. Five slots are free. An empty path marks
@@ -95,6 +97,29 @@ extern "C" int __cdecl port_test_failures_of_last(void)
 extern "C" void __cdecl port_test_fail_last_again(void)
 {
 	g_cache_file_table.failures[7].failure_count = 3;
+}
+/* the game's box about a damaged disc, with its menu behind it or nothing. Its picture has to be given back, and the
+   game writes in front of it then */
+bool g_disc_error_active;
+long g_main_map_state, g_disc_error_image_buffer;
+void __stdcall disc_error_on_buffer_reclaim(long address, long)
+{
+	if (address == g_disc_error_image_buffer)
+	{
+		((long *)address)[-1] = 0;
+		g_disc_error_image_buffer = 0;
+	}
+}
+extern "C" void __cdecl port_test_show_box(int menu_behind, int has_picture)
+{
+	static long block[2];
+	g_disc_error_active = true;
+	g_main_map_state = menu_behind ? _main_map_caches_active : _main_map_texture_cache_only;
+	g_disc_error_image_buffer = has_picture ? (long)&block[1] : 0;
+}
+extern "C" int __cdecl port_test_box_is_up(void)
+{
+	return g_disc_error_active || g_disc_error_image_buffer;
 }
 /* One of two maps with long names has the first record, at the limit. */
 extern "C" void __cdecl port_test_long_name(int second)
@@ -133,6 +158,8 @@ void port_test_take_over(void);
 int port_test_failures_of_last(void);
 void port_test_fail_last_again(void);
 void port_test_long_name(int second);
+void port_test_show_box(int menu_behind, int has_picture);
+int port_test_box_is_up(void);
 /* the graphics device's: start.cpp gives it what the game's thread does before each picture; an older start.cpp does not */
 static void (*before_picture)(void);
 void port_graphics_before_picture(void (*call)(void))
@@ -166,6 +193,21 @@ static int is(const char *name)
 {
 	return strcmp(test_case, name) == 0;
 }
+/* whether the game shows its box about a damaged disc */
+static int is_box(void)
+{
+	return strncmp(test_case, "box", 3) == 0;
+}
+/* whether the report comes while the game runs, else it comes at the end */
+static int reports_while_it_runs(void)
+{
+	return is("given up") || is("tried again") || is("taken over") || is_box();
+}
+/* the runtime's: whether a read of the drive has failed. Else map three is damaged */
+int port_drive_read_failed(char drive)
+{
+	return drive == 'd' && !is("box alone, damaged map");
+}
 /* SIGUSR1 stands in for the time limit's signal */
 static void on_limit(int number)
 {
@@ -184,14 +226,19 @@ int port_link_map_given_up(const char *path, int ends)
 		mixed_names += strspn(path, *path == 'a' ? "a" : "b") != 200;
 		return 0;
 	}
-	/* report while it runs in these cases alone, else at the end */
-	if ((is("given up") || is("tried again") || is("taken over")) == ends)
+	if (reports_while_it_runs() == ends)
 		return 0;
 	/* the game goes on while the file is looked at */
 	if (is("taken over") && three)
 		port_test_take_over();
 	say(strstr(path, "one") ? "given up one\n" : strstr(path, "three") ? "given up three\n" : "given up another\n");
-	return !is("given up") && three; /* its drive is back */
+	/* the menu cannot be loaded either, and a picture shows that before the report comes to map three */
+	if (is("box alone in the report") && !three)
+	{
+		port_test_show_box(0, 1);
+		picture();
+	}
+	return !is("given up") && three && port_drive_read_failed('d'); /* its drive is back */
 }
 void port_link_maps_watch(void (*look)(void))
 {
@@ -291,6 +338,7 @@ static void *looks(void *data)
 }
 /* In "whole names" the game's thread can be held anywhere in its record or in the list. The report has to
    look on all the same. If the hold lasts 100,000 sleeps, the test treats the report as stuck. */
+#define LONGEST_HOLD 100000
 #define HOLDS 200
 #define LOOKS_IN_A_HOLD 200
 static pthread_t game;
@@ -299,9 +347,9 @@ static void on_hold(int number)
 {
 	int turn;
 	(void)number;
-	for (turn = 0; held && turn < 100000; turn++)
+	for (turn = 0; held && turn < LONGEST_HOLD; turn++)
 		usleep(100);
-	if (held)
+	if (turn == LONGEST_HOLD) /* (held can be set again for the next hold) */
 		waits_for_game = 1;
 }
 static void hold_game(void)
@@ -336,6 +384,7 @@ static void whole_names(void)
 	for (i = 0; !looked; i++)
 	{
 		port_test_long_name(i & 1);
+		port_test_show_box(i & 1, 0);
 		picture();
 	}
 	pthread_join(thread, 0);
@@ -372,12 +421,29 @@ void port_test_game(void)
 		stacks();
 	if (is("stops"))
 		stops();
-	if (is("given up") || is("tried again") || is("taken over"))
+	if (is_box() && !is("box as the menu loads") && !is("box alone in the report"))
+	{
+		port_test_show_box(!strstr(test_case, "alone"), !is("box without its picture"));
+		picture();
+	}
+	if (reports_while_it_runs())
 		test_look();
 	if (is("taken over"))
 	{
 		picture();
 		say(port_test_failures_of_last() == 2 ? "four failed twice\n" : "four begins anew\n");
+	}
+	if (is("box as the menu loads"))
+	{
+		port_test_show_box(0, 0);
+		picture();
+		port_test_show_box(1, 1);
+	}
+	if (is_box())
+	{
+		picture();
+		say(port_test_box_is_up() ? "the box is up\n" : "the box is down\n");
+		say(port_test_failures_of_last() == 0 ? "three begins anew\n" : "three stays given up\n");
 	}
 	if (is("tried again"))
 	{
@@ -423,9 +489,15 @@ void port_test_library_thread(void *(*routine)(void *), void *argument)
 
 # The cases "given up" and "tried again" report abandoned maps during the run. In "tried again" the report wants another try
 # for map three. A look before the next picture and one after it name map one alone. Then the game gives map three up again.
+# In "box" the game shows its box about a damaged disc with the menu behind it, and the box goes with the new try, also
+# without its picture, whose memory the game can have taken back. In "box as the menu loads" the new try is wanted before
+# the menu is there: the box goes once it is. In "box alone" the menu could not be loaded either, and the box stays. A read
+# of the drive has failed, so no map is reported from the first picture with that box on, also in the middle of a report.
+# With no failed read the map is damaged, and it is reported all the same.
 # In "taken over" map three's record goes to another map in the middle of its report, which has to name map
 # three all the same and leave the other one's count alone. In "whole names" two maps take turns at one record while the
-# report looks at the list. The rest except "second interrupt" do so after the handlers.
+# report looks at the list, and the menu comes and goes behind the box (port/checks looks for races there). The rest
+# except "second interrupt" do so after the handlers.
 SLOW, LAST = ["slow begins", "slow done"], ["last function", "given up one", "given up three"]
 # Each case gives its name, expected messages in order and exit status. A negative status names a signal.
 ENDS = (
@@ -433,6 +505,12 @@ ENDS = (
     ("return", SLOW + LAST, 0),
     ("given up", LAST[1:] + SLOW + LAST[:1], 7),
     ("tried again", LAST[1:] + LAST[1:2] + ["three begins anew"] + LAST[1:2] + LAST[1:] + SLOW + LAST[:1], 7),
+    ("box", LAST[1:] + ["the box is down", "three begins anew"] + SLOW + LAST[:1], 7),
+    ("box without its picture", LAST[1:] + ["the box is down", "three begins anew"] + SLOW + LAST[:1], 7),
+    ("box as the menu loads", LAST[1:] + ["the box is down", "three begins anew"] + SLOW + LAST[:1], 7),
+    ("box alone", ["the box is up", "three stays given up"] + SLOW + LAST[:1], 7),
+    ("box alone in the report", LAST[1:2] + ["the box is up", "three stays given up"] + SLOW + LAST[:1], 7),
+    ("box alone, damaged map", LAST[1:] + ["the box is up", "three stays given up"] + SLOW + LAST[:1], 7),
     ("taken over", LAST[1:] + ["four failed twice"] + SLOW + LAST[:1], 7),
     ("whole names", ["whole names"] + SLOW + LAST, 7),
     ("limit", SLOW + LAST, 5),
@@ -447,7 +525,7 @@ ENDS = (
     ("second interrupt", SLOW[:1] + ["second"], -signal.SIGINT),
 )
 END_LINES = set(SLOW + LAST + ["second", "given up another", "four failed twice", "four begins anew", "three begins anew",
-                               "three stays given up", "whole names", "mixed names", "the report waits"])
+                               "three stays given up", "the box is up", "the box is down", "whole names", "mixed names", "the report waits"])
 
 # KB of stack: of a thread that names no size, of one that names 512; the C library may add its guard
 STACKS = (("unnamed", 2048), ("named", 512))

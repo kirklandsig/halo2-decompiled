@@ -158,6 +158,31 @@ void aim_test_ride_zoomed()
 	g_test_magnification = 4;
 }
 
+void aim_test_grenade_seat(bool weapons, bool boarding, long marker, bool melee_on_trigger)
+{
+	static s_unit_record vehicle;
+	static s_unit_definition definition;
+	static s_unit_seat_definition seats[2];
+	g_test_unit.parent_index = 1;
+	g_test_unit.parent_seat_index = 1;
+	g_test_headers[1].object = &vehicle;
+	vehicle.object_type = _object_kind_vehicle;
+	vehicle.driver_index = vehicle.gunner_index = NONE;
+	g_test_tags[0].bytes = (byte *)&definition;
+	definition.unit.seats = {2, seats};
+	seats[1].flags.allows_weapons = weapons;
+	seats[1].flags.is_boarding_seat = boarding;
+	seats[1].grenade_marker_name = marker;
+
+	auto pads = (s_player_gamepad_storage *)g_input_gamepad_globals;
+	long port = g_test_player.controller_index;
+	auto buttons = pads->preferences[port].button_map;
+	buttons[_gamepad_action_throw_grenade] = melee_on_trigger ? _gamepad_button_b : _gamepad_button_left_trigger;
+	buttons[_gamepad_action_melee] = melee_on_trigger ? _gamepad_button_left_trigger : _gamepad_button_b;
+	pads->mapped[port].dual_fire_action_index = melee_on_trigger ? _gamepad_action_melee : _gamepad_action_throw_grenade;
+	pads->mapped[port].b_button_action_index = melee_on_trigger ? _gamepad_action_throw_grenade : _gamepad_action_melee;
+}
+
 /* The phone's pending turn in radians and the zoom and turn flags from the last call to aim_test_tilt. */
 static real g_test_tilt_right, g_test_tilt_down;
 static bool g_test_tilt_zoomed, g_test_tilt_may_turn;

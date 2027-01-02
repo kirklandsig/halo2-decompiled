@@ -75,7 +75,7 @@ static struct
 	   when; and the loops' time by the last message of that thread */
 	int own_thread, looping;
 	double loop_began, loop_time_seen;
-} port_window_counted;
+} port_window_counted, port_window_told; /* told: as the lines of the log print them */
 
 void port_window_counts_ask(void)
 {
@@ -280,9 +280,9 @@ unsigned long port_window_reads(void)
 	return reads;
 }
 
-/* ---- the lines of the log. port_window_counts_lines computes the frame
-   checksum before it takes the counts lock. It holds the lock while the
-   port_window_line_* functions print the report. ---- */
+/* ---- the lines of the log. port_window_counts_lines copies the counts under
+   the lock. The port_window_line_* functions print the copy without it, as the
+   log can wait for a disk and the window's own thread counts its messages. ---- */
 
 /* how much a time grew since the last lines, for each of COUNT frames or reads, in parts of
    a second (1e3: milliseconds, 1e6: microseconds) */
@@ -295,7 +295,7 @@ static double port_window_each(double now, double last, unsigned long count, dou
    0, or -1 where they have none. */
 static void port_window_line_frames(double since, int port)
 {
-	const struct port_window_sums *now = &port_window_counted.now, *last = &port_window_counted.last;
+	const struct port_window_sums *now = &port_window_told.now, *last = &port_window_told.last;
 	const unsigned long frames = now->frames - last->frames, reads = now->reads - last->reads;
 	double part[PORT_WINDOW_PARTS];
 	char waiting[120] = "", read[60] = "no gamepad port to read";
@@ -315,7 +315,7 @@ static void port_window_line_frames(double since, int port)
 		port_window_each(now->show_time, last->show_time, frames, 1e3), part[PORT_WINDOW_PART_COPY],
 		part[PORT_WINDOW_PART_DRAW], part[PORT_WINDOW_PART_HANDOVER],
 		port_window_each(now->events_time, last->events_time, frames, 1e3),
-		port_window_each(now->read_time, last->read_time, reads, 1e6), reads, port_window_counted.longest_frame * 1e3,
+		port_window_each(now->read_time, last->read_time, reads, 1e6), reads, port_window_told.longest_frame * 1e3,
 		now->open_time + now->show_time + now->events_time + now->read_time, waiting);
 }
 
@@ -324,7 +324,7 @@ static void port_window_line_frames(double since, int port)
    stand at PORT_WINDOW_AT_FRAME (0) and PORT_WINDOW_AT_READ (1) */
 static void port_window_line_events(void)
 {
-	const struct port_window_sums *now = &port_window_counted.now, *last = &port_window_counted.last;
+	const struct port_window_sums *now = &port_window_told.now, *last = &port_window_told.last;
 	const unsigned long per[2] = {now->frames - last->frames, now->reads - last->reads};
 	double part[2][PORT_WINDOW_EVENT_PARTS];
 	unsigned long kind[2][PORT_WINDOW_MESSAGE_KINDS], takings[2];
@@ -355,37 +355,36 @@ static void port_window_line_events(void)
 
 static void port_window_line_unanswered(void)
 {
-	const struct port_window_sums *now = &port_window_counted.now, *last = &port_window_counted.last;
+	const struct port_window_sums *now = &port_window_told.now, *last = &port_window_told.last;
 	fprintf(stderr, "port window: unanswered: the longest stretch between two takings of the events %.3f s since the "
 		"last line (%.3f s in the run); stretches of half a second or more %lu since the last line (%lu in the run); "
-		"%lu answers within frames so far (%.3f s in them)\n", port_window_counted.longest_since,
-		port_window_counted.longest_stretch, now->unanswered - last->unanswered, now->unanswered, now->answers,
+		"%lu answers within frames so far (%.3f s in them)\n", port_window_told.longest_since,
+		port_window_told.longest_stretch, now->unanswered - last->unanswered, now->unanswered, now->answers,
 		now->answer_time);
-	port_window_counted.longest_since = 0;
 }
 
 /* the window's own thread and the system's own loops, once there is anything to tell */
 static void port_window_line_thread(double at)
 {
-	const struct port_window_sums *now = &port_window_counted.now, *last = &port_window_counted.last;
-	const int looping = port_window_counted.looping;
+	const struct port_window_sums *now = &port_window_told.now, *last = &port_window_told.last;
+	const int looping = port_window_told.looping;
 	unsigned long messages = 0;
 	int i;
-	if (!port_window_counted.own_thread && !now->loops)
+	if (!port_window_told.own_thread && !now->loops)
 		return;
 	for (i = 0; i < PORT_WINDOW_MESSAGE_KINDS; i++)
 		messages += now->thread_messages[i] - last->thread_messages[i];
 	fprintf(stderr, "port window: %s: %lu messages since the last line, %.3f ms in them; held by its title bar, a "
 		"border or its menu %lu times so far, %.3f s, %lu frames shown meanwhile%s\n",
-		port_window_counted.own_thread ? "the window's own thread" : "no thread of the window's own", messages,
+		port_window_told.own_thread ? "the window's own thread" : "no thread of the window's own", messages,
 		(now->thread_time - last->thread_time) * 1e3, now->loops,
-		now->loop_time + (looping ? at - port_window_counted.loop_began : 0.0), now->loop_frames,
+		now->loop_time + (looping ? at - port_window_told.loop_began : 0.0), now->loop_frames,
 		looping ? " (held now)" : "");
 }
 
 static void port_window_line_picture(const struct port_window_picture *picture, int fullscreen)
 {
-	const struct port_window_sums *now = &port_window_counted.now;
+	const struct port_window_sums *now = &port_window_told.now;
 	fprintf(stderr, "port window: the picture %u x %u at %u, %u in the window's %u x %u%s; full-screen switches %lu, "
 		"frames shown again %lu, full screen fitted to its display again %lu, frames not drawn %lu\n",
 		picture->width, picture->height, picture->x, picture->y, picture->area_width, picture->area_height,
@@ -397,7 +396,7 @@ static void port_window_line_picture(const struct port_window_picture *picture, 
 static void port_window_line_frame(const struct port_window_frame *frame, unsigned long lit, unsigned long sum, double at)
 {
 	fprintf(stderr, "port window: frame %lu, %.2f s after the window opened: %u x %u, %lu of %lu pixels not black, "
-		"checksum %08lx\n", port_window_counted.now.frames, at - port_window_counted.opened_at, frame->width,
+		"checksum %08lx\n", port_window_told.now.frames, at - port_window_told.opened_at, frame->width,
 		frame->height, lit, (unsigned long)frame->width * frame->height, sum);
 }
 
@@ -440,15 +439,17 @@ void port_window_counts_lines(const struct port_window_frame *frame, const struc
 	sum = port_window_frame_sum(frame, &lit);
 	now = port_window_clock();
 	pthread_mutex_lock(&port_window_counts_lock);
-	port_window_line_frames(now - port_window_counted.last_at, port);
+	port_window_told = port_window_counted;
+	port_window_counted.last = port_window_counted.now;
+	port_window_counted.last_at = now;
+	port_window_counted.longest_since = 0;
+	pthread_mutex_unlock(&port_window_counts_lock);
+	port_window_line_frames(now - port_window_told.last_at, port);
 	port_window_line_events();
 	port_window_line_unanswered();
 	port_window_line_thread(now);
 	port_window_line_picture(picture, fullscreen);
 	port_window_line_frame(frame, lit, sum, now);
-	port_window_counted.last = port_window_counted.now;
-	port_window_counted.last_at = now;
-	pthread_mutex_unlock(&port_window_counts_lock);
 }
 
 /* ---- the status ---- */

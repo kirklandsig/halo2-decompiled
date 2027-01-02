@@ -371,10 +371,10 @@ def pad_test(build, host_cc, env):
 
 
 def host_parts_test(build, host_cc, env):
-    """Check port and wait limits and the packet trace with a stand-in for socket()."""
+    """Check broadcasts, port and wait limits and the packet trace with stand-ins for socket and bind."""
     return standalone_test(build, host_cc, env, "online_host_parts_test",
-                           [NATIVE_FLAG, "-ffunction-sections", "-Wl,--gc-sections", "-Wl,--wrap=socket"],
-                           ("online_host.c", "online_host_posix.c", "online_host_trace.c", "online_host_lag.c"))
+                           [NATIVE_FLAG, "-ffunction-sections", "-Wl,--gc-sections,--wrap=socket,--wrap=bind"],
+                           ("online_host.c", "online_host_posix.c", "online_host_cards.c", "online_host_trace.c", "online_host_lag.c"))
 
 
 def windows_parts_test(build, host_cc, env):

@@ -41,7 +41,7 @@ static float line_width(float requested)
 {
 	struct port_vertex_out a = { 0 }, b = { .x = 16 };
 	struct port_triangle triangles[2];
-	if (!port_line_triangles(triangles, &a, &b, requested))
+	if (!port_line_triangles(triangles, &a, &b, requested, 0))
 		return 0;
 	return triangles[0].y[2] - triangles[0].y[0];
 }
@@ -70,7 +70,7 @@ static void test_corners(void)
 	struct port_triangle t[2];
 	float const step = 1.0f / PORT_RASTER_STEP;
 	test_check("a sloping line has two parallel sides and square ends",
-		port_line_triangles(t, &a, &b, 2) == 2 &&
+		port_line_triangles(t, &a, &b, 2, 0) == 2 &&
 		t[0].x[0] == 0.5f + step && t[0].y[0] == -1 &&
 		t[0].x[1] == 4.5f + step && t[0].y[1] == 1 &&
 		t[1].x[1] == 3.5f + step && t[1].y[1] == 3 &&
@@ -79,6 +79,13 @@ static void test_corners(void)
 	test_check("a sprite includes the far edges and supplies a fourth texture component of one",
 		port_point_triangles(t, &b, 1) == 2 && t[0].x[2] == 5.5f + step &&
 		t[0].y[2] == 3.5f + step && t[0].texture[2][3][3] == 1);
+	a = (struct port_vertex_out){ .x = 4, .w = -2 };
+	b = (struct port_vertex_out){ .x = 8, .w = 6, .fog = 1, .color[3] = 1, .specular[0] = 1, .texture[3][2] = 1 };
+	test_check("halfway to the head of a trail the new end has half the alpha, specular, texture and fog",
+		port_line_triangles(t, &a, &b, 2, 2) == 2 && t[0].x[0] == 10 + step && t[0].w[0] == 2 &&
+		t[0].color[0][3] == 0.5f && t[0].specular[0][0] == 0.5f && t[1].texture[2][3][2] == 0.5f &&
+		t[1].fog[2] == 0.5f && t[0].color[1][3] == 1);
+	test_check("a trail short of the near plane has no pixels", !port_line_triangles(t, &a, &b, 2, 8));
 }
 
 int main(void)

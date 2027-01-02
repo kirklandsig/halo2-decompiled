@@ -173,6 +173,7 @@ final class Touch {
     private final boolean direct;
     private final LookAxis yaw = new LookAxis(), pitch = new LookAxis();
     private boolean flicked;    // A finger has lifted and any remaining turn may continue.
+    private boolean interruptedFlick;    // A new aiming finger can land and lift between samples.
 
     // Takes the player's camera speed, 1 for the usual one, and the layout. At 2 half the drag does the same.
     Touch(float speed, TouchLayout layout) {
@@ -266,8 +267,10 @@ final class Touch {
         p.owner = id;
         p.lastX = x;
         p.lastY = y;
-        if (looks(p))
+        if (looks(p) && flicked) {
+            interruptedFlick = true;
             flicked = false;
+        }
         if (index == MOVE) {
             p.x = x;
             p.y = y;
@@ -376,8 +379,10 @@ final class Touch {
         if (direct)
             return;
         float travel = area.pixelsPerMm * 80 / speed * seconds;
-        float x = yaw.push(dx / travel, seconds, speed, flicked);
-        float y = pitch.push(dy * vertical / travel, seconds, speed * vertical, flicked);
+        boolean coasting = flicked && !interruptedFlick;
+        interruptedFlick = false;
+        float x = yaw.push(dx / travel, seconds, speed, coasting);
+        float y = pitch.push(dy * vertical / travel, seconds, speed * vertical, coasting);
         pad.look(x, y);
         turning = x != 0 || y != 0;
         flicked = flicked && (yaw.rest != 0 || pitch.rest != 0);
@@ -441,7 +446,7 @@ final class Touch {
         turning = false;
         dx = dy = 0;
         yaw.rest = pitch.rest = 0;
-        flicked = false;
+        flicked = interruptedFlick = false;
         placeStickAtRest();
         pad.look(0, 0);
     }

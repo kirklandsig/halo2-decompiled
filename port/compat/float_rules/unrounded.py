@@ -8,7 +8,8 @@ import re
 
 from float_rules.forms import DEFINE, EDGE, FLOAT_RESULT, IN_PLACE, LABEL, plain, written_in_place
 from float_rules.function import Function
-from float_rules.source_form import arms, bits_as_floats, branches, equal_results, in_floats, named, returns, signs, widened_at_use
+from float_rules.source_form import (
+    arms, bits_as_floats, branches, equal_results, in_floats, minus_signs, named, returns, signs, widened_at_use)
 from float_rules.divisions import divisions
 from float_rules.on_the_unit import held
 from float_rules.waiting import in_memory, lasting, read_back
@@ -33,9 +34,9 @@ def rewrite(lines, whole, needed, in_place=IN_PLACE):
         f.part()
     f.sink()
     on, stored = held(f)
-    if not on and not FLOAT_RESULT.match(lines[0]):
-        return lines, 0
-    return Unrounded(f, on, stored, needed).text(), len(on)
+    if on or FLOAT_RESULT.match(lines[0]):
+        lines = Unrounded(f, on, stored, needed).text()
+    return lines if whole else minus_signs(lines), len(on)
 
 
 class Unrounded:

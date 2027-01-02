@@ -58,12 +58,28 @@ static int at, available, connected, opened, writing, lost, found, quitting, lat
 static unsigned state, mixed, last, held;
 static long returned, next_mix, retry_due;
 static const char *fault;
+static int pause_next, paused, stop_paused;
 
 int port_host_fault_stack(void) { return 0; }
 unsigned sound_output_channels(void) { return 2; }
 void port_app_output_begin(void) { writing++; }
 void port_app_output_end(void) { writing--; }
 int port_app_closing(void) { return closing; }
+
+void port_app_wait(void)
+{
+    if (!paused)
+        return;
+    if (pthread_mutex_trylock(&lock))
+        fault = "pause blocks the mixer";
+    else
+        pthread_mutex_unlock(&lock);
+    if (writing)
+        fault = "pause waits for its own write";
+    paused = 0;
+    if (stop_paused)
+        closing = quitting = 1;
+}
 
 void port_app_keep(enum port_app_kept about, const char *line)
 {
@@ -110,6 +126,19 @@ static void elapse(long duration, int playing)
 static int advance(const struct timespec *t, struct timespec *left)
 {
     (void)left;
+    /* Pause during the first sleep. Only resume can advance the game clock. */
+    if (pause_next) {
+        pause_next = 0;
+        paused = 1;
+        if (opened != !actions.length)
+            fault = "pause at the wrong wait";
+        return 0;
+    }
+    if (paused) {
+        fault = "writer keeps waking while paused";
+        paused = 0;
+        return 0;
+    }
     elapse(t->tv_sec * 1000 + (t->tv_nsec + 999999) / 1000000, 1);
     return 0;
 }
@@ -262,7 +291,7 @@ static const char *replay(struct path p, unsigned *key)
     } else if (!sound_host_start(&output, try_open))
         abort();
     next_mix = ms + 10;
-    while (count < lead)
+    while (count < lead - (pause_next && !p.length ? sound_host_period : 0))
         mix();
     if (pthread_create(&thread, NULL, feed, NULL) || pthread_join(thread, NULL))
         abort();
@@ -278,9 +307,24 @@ static const char *replay(struct path p, unsigned *key)
 int main(void)
 {
     unsetenv("HALO2_PORT_SOUND_QUEUE_MS");
+    static const struct { const char *where; struct path path; int stop; } pauses[] = {
+        {"resume during lead", {{0}, 0}, 0}, {"stop during lead", {{0}, 0}, 1},
+        {"resume after unplug", {{unplug}, 1}, 0}, {"stop after unplug", {{unplug}, 1}, 1}
+    };
+    int failures = 0;
+    for (unsigned i = 0; i < sizeof pauses / sizeof *pauses; i++) {
+        unsigned key;
+        pause_next = 1;
+        stop_paused = pauses[i].stop;
+        const char *why = replay(pauses[i].path, &key);
+        if (!why && (pause_next || paused))
+            why = "writer did not wait";
+        printf("%s %s%s%s\n", why ? "FAIL" : "PASS", pauses[i].where, why ? ": " : "", why ? why : "");
+        failures |= !!why;
+    }
     int choices = sizeof names / sizeof *names;
     printf("playing ");
-    int failures = search(names, choices, 6, replay);
+    failures |= search(names, choices, 6, replay);
     late_start = 1;
     printf("late open ");
     failures |= search(names, choices, 6, replay);

@@ -289,6 +289,8 @@ void port_push_destroy(void);
    vertex program. The table from vertex_shader_build_inputs describes
    the layout of the inline vertex array. NULL leaves the table in place. */
 void port_push_run(void);
+/* Finish queued calls and the commands the game wrote without EndPush before it reuses memory. */
+void port_calls_sync(void);
 void port_push_words(DWORD const *words, DWORD count);
 void port_push_resync(void);
 void port_push_vertex_anew(void);

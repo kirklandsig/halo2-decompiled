@@ -71,6 +71,7 @@ def build(port, checked=False):
     flags = ["-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-g"] if checked else ["-O1"]
     q = subprocess.run(["clang", "--target=i686-linux-gnu", "-std=c99", "-Wall", "-Werror", "-mstackrealign"] + flags +
                        ["-I" + str(ROOT), "-Wl,--wrap=write,--wrap=statvfs64,--wrap=rename,--wrap=fsync,--wrap=clock_gettime",
+                        "-Wl,--wrap=port_disc_read",
                         "-o", str(image), str(HERE / "stand_in_game.c")] +
                        [str(port / name) for name in SOURCES],
                        capture_output=True, text=True)

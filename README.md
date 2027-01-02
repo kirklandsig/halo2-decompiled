@@ -277,7 +277,7 @@ Matching is done. What goes on is making it all easy to read, and the port:
 | | Where it stands |
 | --- | --- |
 | The game's source, easy to read | Review and corrections are complete for 3,751 of 3,762 files. The [marks table](docs/TRACKER.md#how-a-file-is-marked) covers 3,751 files. Of those, 3,374 (90%) earned full marks from the first reader. The average was 4.81 out of 5. |
-| The port's code, easy to read | Review and corrections are complete for 2,182 of 2,199 files: two strict readers went through each, and every remark that holds is mended. Four of the others wait for the contributor who looks after that part, and 13 are new test files that have yet to be read. The [tracker](docs/TRACKER.md#how-a-file-is-marked) also has the marks from before the corrections. |
+| The port's code, easy to read | Review and corrections are complete for 2,182 of 2,211 files: two strict readers went through each, and every remark that holds is mended. Four of the others wait for the contributor who looks after that part, and 25 are new files, nearly all of them tests, that have yet to be read. The [tracker](docs/TRACKER.md#how-a-file-is-marked) also has the marks from before the corrections. |
 | The port, playable | The campaign has been played to its end on Windows and on Android. Split screen and map packs work on Windows, Linux, Android and the Mac. System link works on Windows and Linux, and between two copies on one Mac. On Android it is in too, off at the start, and waits for its first two real phones. [What works where](docs/TRACKER.md#the-port) |
 
 **Full marks is a high bar:** a strict reader who has never seen the project
@@ -314,6 +314,7 @@ values with the retail XBE. Reachability is measured separately.
 | 2026-12-27, after the pull requests up to #2499 | all 1929 | yes | 18 | 5 (counted on 2026-12-25) | 8 of 2767 |
 | 2026-12-29, after the pull requests up to #2546 and the mend of a stand-in and a starting value | all 1929 | yes | 19 | 5 (counted on 2026-12-25) | 8 of 2762 |
 | 2026-12-30, after the pull requests up to #2576 | all 1929 | yes | 19 | 5 (counted on 2026-12-25) | 8 of 2767 |
+| 2027-01-02, after the pull requests up to #2612 | all 1929 | yes | 19 | 5 (counted on 2026-12-25) | 8 of 2767 |
 
 The goal is 0 in the last three columns, apart from library code: the 19 symbols
 still unresolved are all library code, which the console build takes from the
@@ -483,7 +484,7 @@ who don't.
 | --- | --- | --- |
 | Matching | done: every function of the game and of the physics library, and the library code [in its own project](https://github.com/andrewnakas/halo2-xbox-libs) | nothing |
 | Readable source | 3,751 of 3,762 files [are finished](docs/TRACKER.md#when-a-file-is-finished) | fresh eyes: whatever still stops you. [The first reader's list](docs/tracker/open_files.tsv) shows where to look first |
-| Readable port | 2,182 of 2,199 files [are finished](docs/TRACKER.md#when-a-file-is-finished) | the same, and new code as it comes in |
+| Readable port | 2,182 of 2,211 files [are finished](docs/TRACKER.md#when-a-file-is-finished) | the same, and new code as it comes in |
 | The port itself | playable on four systems | system link on Android between real phones, and on two Macs; slow phones; untried hardware; a comparison with a real console |
 | The whole-game build | links and is measured | [5 functions and one starting value](docs/RECOMPILING.md#what-is-needed-now) |
 

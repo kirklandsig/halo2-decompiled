@@ -9,8 +9,8 @@ import re
 
 from float_rules.forms import (
     BINARY, BLOCK_END, CALL, CALLEE, CHOICE, COMPARE, DOUBLED, EDGE, EDGES, FIELD, FROM_INTEGER, INTRINSIC, IN_DOUBLE, IN_PLACE,
-    LABEL, LIBRARY, LOW_BYTE, MATHS, MERGED, NARROW, NEGATE, PART, PHI, PLACE, RESULT, RETURN, TOKEN, TO_INTEGER, TURNS, TWO_WAYS,
-    WIDEN, gives_rounded, is_call, is_vector_root, plain)
+    JOINED_BITS, LABEL, LIBRARY, LOW_BYTE, MATHS, MERGED, NARROW, NEGATE, PART, PHI, PLACE, RESULT, RETURN, SHIFTED, TOKEN,
+    TO_INTEGER, TURNS, TWO_WAYS, WIDEN, gives_rounded, is_call, is_vector_root, plain)
 
 
 class Function:
@@ -312,10 +312,24 @@ class Function:
         return kind == "binary" and self.of_the_source(i) and plain(m.group(1)).startswith("conv")
 
     def cut_on_the_unit(self, i):
-        """Is line i a float made an unsigned number, or a number of which only the low byte is used"""
+        """Return whether line i converts a float that the float unit truncates.
+        That holds for a conversion to an unsigned number. The source can also write (long)x and keep the result in an
+        unsigned number, where clang writes a signed conversion. Such a one shows by its uses: only the low byte is read, or
+        the number is a part of a color. A part must have clang's name for a cast in the source (conv). Under another name
+        clang has moved it into an arm of a branch. The source then truncates a variable that the arms have set and rounded."""
         kind, m = self.steps[i]
-        return kind == "to" and (m.group(2) == "fptoui" or bool(self.reads(i)) and all(
-            LOW_BYTE.match(self.lines[u]) for u in self.reads(i)))
+        if kind != "to" or m.group(2) == "fptoui":
+            return kind == "to"
+        name, uses = m.group(1), [self.lines[u] for u in self.reads(i)]
+        return bool(uses) and all(LOW_BYTE.match(line) for line in uses) or \
+            plain(name).startswith("conv") and self.joined_with_others(name)
+
+    def joined_with_others(self, number):
+        """Return whether an integer is used only to build larger ones from several parts, as in alpha << 24 | red << 16."""
+        uses = [self.lines[u] for u in self.uses.get(number, ())]
+        shifted = [m and m.group(1) for m in map(SHIFTED.match, uses)]
+        return bool(uses) and all(JOINED_BITS.match(line) or name and self.joined_with_others(name)
+                                  for line, name in zip(uses, shifted))
 
     def operands(self, i):
         """Return the floats that step i works with, as names or numbers in the order of the text.

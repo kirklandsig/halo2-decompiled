@@ -231,9 +231,24 @@ static port_window_actions play_actions(s_player_datum const *player)
 	actions.seat = unit->parent_seat_index;
 	if (unit->parent_index != NONE)
 	{
-		if (actions.seat != NONE && OBJECT_DATUM_AT(unit->parent_index)->object_type == _object_kind_vehicle)
+		if (actions.seat < 0)
+			return actions;
+		auto parent = OBJECT_DATUM_AT(unit->parent_index);
+		if (parent->object_type == _object_kind_vehicle)
 			vehicle_actions(actions, unit->parent_index, player->unit_index, offhand,
 				buttons[_gamepad_action_jump], buttons[mapped.b_button_action_index]);
+		else if (parent->object_type != _object_kind_biped)
+			return actions;
+
+		auto definition = (s_unit_definition const *)g_tag_instances[parent->definition_index & k_tag_index_mask].bytes;
+		auto const &seats = definition->unit.seats;
+		if (actions.seat < seats.count)
+		{
+			auto const &seat = ((s_unit_seat_definition const *)seats.address)[actions.seat];
+			/* unit_grenade_begin_throw requires a marker on every boarding seat. */
+			if (seat.flags.is_boarding_seat ? seat.grenade_marker_name != 0 : seat.flags.allows_weapons)
+				actions.button[PORT_WINDOW_GRENADE] = buttons[_gamepad_action_throw_grenade];
+		}
 	}
 	else if (unit->primary_weapon_slot != NONE && unit->secondary_weapon_slot != NONE)
 		actions.button[PORT_WINDOW_LEFT_WEAPON] = offhand;

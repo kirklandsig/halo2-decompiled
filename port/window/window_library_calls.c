@@ -120,9 +120,10 @@ static int port_library_load(char *why, size_t room)
 	if (port_library_loaded)
 		return 1;
 	/* The loader may name a missing dependency first. Keep its words so the player
-	   knows which file to look for. */
+	   knows which file to look for. The Mac's names its own call first, whatever is wrong. */
 	said = dlerror();
-	if (said && strncmp(said, port_library_file, strlen(port_library_file)) != 0)
+	if (said && (strncmp(said, "dlopen(", 7) == 0 ? strstr(said, "Library not loaded") != NULL :
+		strncmp(said, port_library_file, strlen(port_library_file)) != 0))
 		snprintf(why, room, "the window library %s cannot be loaded, as a library it needs is not there or not "
 			"right (%s)", port_library_file, said);
 	else if (said && !strstr(said, "No such file"))

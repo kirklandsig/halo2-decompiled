@@ -237,7 +237,7 @@ static void port_report_pad_send(struct port_report_pad *pad, long long now)
 	silent = port_report_is_silent(pad, now);
 	/* (a pad that reports only changes may send nothing more that would end the comparison of its press) */
 	port_report_judge_press(pad);
-	port = port_report_front(pad)->port;
+	port = port_report_port(port_report_front(pad));
 	pthread_mutex_unlock(&port_report_turn_lock);
 	if (port_report_settled(pad, silent, now) && !silent && (pad->out || !pad->refused) &&
 		!port_report_begin(pad, port_gamepad_seat(port), now))

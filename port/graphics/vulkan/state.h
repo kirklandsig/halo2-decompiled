@@ -7,9 +7,18 @@ static pthread_mutex_t port_vulkan_lock = PTHREAD_MUTEX_INITIALIZER;
 /* held while the window reads a frame's pixels (port_vulkan_window_frame), so that the program's end does not free them;
    taken before the other */
 static pthread_mutex_t port_vk_window_lock = PTHREAD_MUTEX_INITIALIZER;
+/* The window can call port_vulkan_room without the backend's lock. Registering the
+   callback can also request a reservation with that lock held. The program
+   may end on another thread meanwhile. So the driver is asked, a hung device's
+   calls are taken from it (port_vk_leave_all) and the device goes
+   (port_vk_release_device) with this lock held, and a device that is gone is
+   not asked. It is taken with the backend's lock held or without, and that one
+   never while this is held */
+static pthread_mutex_t port_vk_room_lock = PTHREAD_MUTEX_INITIALIZER;
 static __thread int port_vk_window_held; /* set on the thread that holds it for the window */
 extern __thread int port_second_showing; /* showing the reader's picture in port_second_take_window */
-static int port_vulkan_state;            /* 0 not tried yet, 1 on, -1 off */
+/* The game can read a completed visibility test while the drawing thread loses the card. */
+static _Atomic int port_vulkan_state;    /* 0 not tried yet, 1 on, -1 off */
 static int port_vulkan_check;            /* HALO2_PORT_GRAPHICS_CHECK: the memory kept alongside and compared */
 /* Keep small helpers in the loops that record draws and write corners. */
 #define PORT_VK_INLINE static inline __attribute__((always_inline))

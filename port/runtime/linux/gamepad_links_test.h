@@ -279,10 +279,10 @@ EXPOSE int observe(unsigned char *key, int *ports, int *buttons, int *motors)
 	for (int i = 0; i < 6; i++)
 	{
 		struct port_report_pad *p = hid(i);
-		ports[i] = driver == 'E' ? (events[i] ? events[i]->port : -1) : p ? p->port : -1;
+		ports[i] = driver == 'E' ? (events[i] ? events[i]->port : -1) : p ? port_report_port(p) : -1;
 		motors[i] = motor[i];
 		key[4 + i] = driver == 'E' ? (events[i] ? 1 + events[i] - port_evdev_pads : 0) :
-			port_report_pads[i].last_port + 1;
+			port_report_pads[i].player ? port_report_pads[i].player->port + 1 : 0;
 	}
 	return changed;
 }
@@ -376,14 +376,15 @@ EXPOSE void check_one_number(int source)
 	step_link(1, 'r', 0);
 	step_link(3, 'i', 0);
 	step_link(3, 'r', 0);
-	assert(source == 'E' ? events[1]->port == 0 && events[3]->port == 1 : hid(1)->port == 0 && hid(3)->port == 1);
+	assert(source == 'E' ? events[1]->port == 0 && events[3]->port == 1 :
+		port_report_port(hid(1)) == 0 && port_report_port(hid(3)) == 1);
 	if (source == 'H')
 	{
 		step_link(1, 'o', 0);
 		step_link(3, 'o', 0);
 		step_link(3, 'i', 0);
 		step_link(3, 'r', 0);
-		assert(hid(3)->port == 1);
+		assert(port_report_port(hid(3)) == 1);
 	}
 	else
 	{
@@ -404,7 +405,7 @@ EXPOSE void check_quiet_cable(void)
 	step_link(1, 'i', 0);
 	step_link(1, 'r', 0);
 	step_link(1, 'q', 0);
-	assert(hid(1)->port == 0 && !port_gamepad_removals);
+	assert(port_report_port(hid(1)) == 0 && !port_gamepad_removals);
 }
 
 EXPOSE void check_pending_stop(void)
@@ -510,7 +511,7 @@ EXPOSE void check_returning_link(int xbox)
 	start_links('H', 0);
 	step_link(0, 'i', 0);
 	step_link(0, 'r', 0);
-	assert(hid(0)->port == 0);
+	assert(port_report_port(hid(0)) == 0);
 	if (!xbox)
 	{
 		step_link(0, 'o', 0);
@@ -518,7 +519,7 @@ EXPOSE void check_returning_link(int xbox)
 	}
 	step_link(1, 'i', 0);
 	step_link(1, 'r', 0);
-	int seat = hid(1)->port;
+	int seat = port_report_port(hid(1));
 	assert(seat == !xbox);
 	if (xbox)
 	{
@@ -531,7 +532,7 @@ EXPOSE void check_returning_link(int xbox)
 		port_gamepad_disconnect(0);
 	step_link(1, 'i', 0);
 	step_link(1, 'r', 0);
-	assert(hid(1)->port == seat && !hid(1)->told_out);
+	assert(port_report_port(hid(1)) == seat && !hid(1)->told_out);
 	port_report_pads_beside(0, 0);
 }
 
@@ -556,7 +557,7 @@ EXPOSE void check_quiet_radio(int cable, int xbox)
 	port_report_pads_beside(xbox, port_monotonic_ms());
 	step_link(0, 'i', 0);
 	step_link(0, 'r', 0);
-	assert(hid(0)->port == (xbox ? -1 : 0));
+	assert(port_report_port(hid(0)) == (xbox ? -1 : 0));
 	if (cable)
 	{
 		step_link(1, 'i', 0);
@@ -739,7 +740,7 @@ EXPOSE void check_split_pairs(int closed, int reverse)
 		p->open = 1;
 		report_sample(p);
 	}
-	assert(hid(0)->port == 0 && hid(2)->port == 1);
+	assert(port_report_port(hid(0)) == 0 && port_report_port(hid(2)) == 1);
 	port_report_out(hid(1 + reverse), closed);
 	record_messages();
 	port_report_out(hid(2 - reverse), closed);
@@ -752,7 +753,7 @@ EXPOSE void check_split_pairs(int closed, int reverse)
 	struct port_report_state right = {.analog = {[PORT_ANALOG_BLACK] = 255}};
 	port_report_take(hid(0), &left);
 	port_report_take(hid(3), &right);
-	assert(hid(0)->other_half == hid(3) && hid(0)->port == 0);
+	assert(hid(0)->other_half == hid(3) && port_report_port(hid(0)) == 0);
 }
 
 static unsigned long xbox_copy(unsigned long number, struct port_winpad_state *s)
@@ -761,25 +762,34 @@ static unsigned long xbox_copy(unsigned long number, struct port_winpad_state *s
 	return library_read(number, s);
 }
 
-static void start_xbox(void)
+static void start_xbox(int port)
 {
 	start_links('H', 0);
+	if (port)
+		port_gamepad_connect(0);
 	port_winpad_get = xbox_copy;
 	windows_sample(0, 1);
 	port_report_pads_beside(1, port_monotonic_ms());
+	if (port)
+		port_gamepad_disconnect(0);
+}
+
+static void play_beside_xbox(int path)
+{
+	step_link(path, 'i', 0);
+	step_link(path, 'r', 1);
+	search_time += 160000000;
+	step_link(path, 'r', 0);
+	assert(port_report_port(hid(path)) == 1);
 }
 
 static void xbox_links(int cable)
 {
-	start_xbox();
-	step_link(!cable, 'i', 0);
-	step_link(!cable, 'r', 1);
-	search_time += 160000000;
-	step_link(!cable, 'r', 0);
-	assert(hid(!cable)->port == 1);
+	start_xbox(0);
+	play_beside_xbox(!cable);
 	step_link(cable, 'i', 0);
 	step_link(cable, 'r', 0);
-	assert(hid(cable)->port == 1 && hid(!cable)->port == -1);
+	assert(port_report_port(hid(cable)) == 1 && port_report_port(hid(!cable)) == -1);
 }
 
 EXPOSE void check_xbox_copy(int cable, int delay, int judge, int center)
@@ -813,22 +823,23 @@ EXPOSE void check_xbox_copy(int cable, int delay, int judge, int center)
 				port_report_judge_press(hid(!cable));
 			else
 				port_report_take(hid(!cable), &down);
-			assert(hid(!cable)->port < 0 && !port_gamepad_connected(0));
+			assert(port_report_port(hid(!cable)) < 0 && !port_gamepad_connected(0));
 		}
 		port_report_take(hid(!cable), &up);
-		assert(hid(!cable)->port < 0);
+		assert(port_report_port(hid(!cable)) < 0);
 		search_time += 50000000;
 		port_report_take(hid(!cable), &up);
 	}
 	search_time += 250000000;
 	port_report_judge_press(hid(!cable));
 	assert(port_winpads[0].port == 1 && !port_gamepad_connected(0));
-	assert(!hid(0)->apart && !hid(1)->apart && hid(0)->port < 0 && hid(1)->port < 0);
+	assert(!hid(0)->player->apart && !hid(1)->player->apart);
+	assert(port_report_port(hid(0)) < 0 && port_report_port(hid(1)) < 0);
 	/* A new press the Xbox pad did not make can still bring in a player. */
 	step_link(!cable, 'd', 1);
 	search_time += 150000000;
 	step_link(!cable, 'u', 0);
-	assert(hid(!cable)->port == 0 && port_winpads[0].port == 1);
+	assert(port_report_port(hid(!cable)) == 0 && port_winpads[0].port == 1);
 	port_report_pads_beside(0, 0);
 }
 
@@ -844,35 +855,69 @@ static struct port_report_pad *switch_link(int cable)
 	return pad;
 }
 
-static void switch_ready(struct port_report_pad *pad, int down)
+static void switch_play(struct port_report_pad *pad, int down)
 {
 	struct port_report_state state;
 	unsigned char bytes[64] = {0x30, [4] = down ? 2 : 0, 0, 0xd0, 7, 125, 0xd0, 7, 125};
+	pad->begun.step = PORT_SWITCH_OVER;
+	assert(port_switch_read(pad, bytes, sizeof(bytes), &state) == PORT_REPORT_READ);
+	port_report_heard(pad, bytes[0]);
+	pad->spoke = 1;
+	port_report_take(pad, &state);
+}
+
+static void switch_ready(struct port_report_pad *pad, int down)
+{
 	if (port_switch_cable(pad))
 	{
+		struct port_report_state state;
 		unsigned char reply[64] = {0x21, [13] = 0x80, 2, [19] = 2, 0, 0x5e, 0xab, 0xcd, 1};
 		pad->begun.step = PORT_SWITCH_WHICH;
 		assert(port_switch_read(pad, reply, sizeof(reply), &state) == PORT_REPORT_NOTHING);
 	}
 	assert(pad->number == 0x02005eabcd01ull);
-	pad->begun.step = PORT_SWITCH_OVER;
-	assert(port_switch_read(pad, bytes, sizeof(bytes), &state) == PORT_REPORT_READ);
-	pad->spoke = 1;
-	port_report_take(pad, &state);
+	switch_play(pad, down);
+}
+
+EXPOSE void check_switch_restart(int radio_first)
+{
+	start_links('H', 0);
+	struct port_report_pad *usb = switch_link(1);
+	unsigned char command[64] = {0};
+	usb->begun.speaks = 1;
+	for (int i = 0; i < PORT_SWITCH_TRIES; i++)
+	{
+		assert(port_switch_begin(usb, -1, port_monotonic_ms(), command) == 64 && command[10] == 2);
+		search_time += PORT_SWITCH_ANSWER_MS * 1000000;
+	}
+	assert(port_switch_begin(usb, -1, port_monotonic_ms(), command) == 64 && command[10] == 0x10);
+	switch_play(usb, 0);
+	assert(!usb->number && port_report_port(usb) == 0);
+	step_link(1, 'q', 0);
+	assert(usb->begun.step == PORT_SWITCH_GREET && port_report_port(usb) < 0);
+	struct port_report_player *first = usb->player;
+	if (radio_first)
+		switch_ready(switch_link(0), 0);
+	switch_ready(usb, 1);
+	if (!radio_first)
+		switch_ready(switch_link(0), 1);
+	assert(port_gamepad_connected(0) && !port_gamepad_connected(1));
+	assert(usb->player == hid(0)->player && usb->player->number == usb->number);
+	assert(first == usb->player || !first->link[1]);
 }
 
 EXPOSE void check_starting_link(int kept)
 {
-	start_xbox();
+	start_xbox(0);
 	struct port_report_state down = {.buttons = PORT_PAD_START, .stick = {20000}}, up = {0};
 	struct port_report_pad *usb = switch_link(1);
 	switch_ready(usb, 1);
 	search_time += 160000000;
 	port_report_take(usb, &up);
-	assert(usb->apart && usb->port == 1);
+	assert(usb->player->apart && port_report_port(usb) == 1);
 	struct port_report_pad *radio = switch_link(0);
 	switch_ready(radio, 0);
-	assert(radio->port == 1 && usb->port < 0);
+	assert(port_report_port(radio) == 1 && port_report_port(usb) < 0);
 	port_report_close(usb);
 	for (int i = 0; i < 12; i++)
 	{
@@ -885,7 +930,7 @@ EXPOSE void check_starting_link(int kept)
 			busy = kept;
 			usb = switch_link(1);
 			busy = 0;
-			assert(!usb->spoke && !usb->number && usb->apart && usb->last_port == 1);
+			assert(!usb->spoke && !usb->number && usb->player->apart && usb->player->port == 1);
 		}
 		search_time += 50000000;
 		pressed = 0;
@@ -898,7 +943,7 @@ EXPOSE void check_starting_link(int kept)
 	if (kept)
 		usb = switch_link(1);
 	switch_ready(usb, 0);
-	assert(usb->port < 0 && radio->port < 0 && !port_gamepad_connected(0));
+	assert(port_report_port(usb) < 0 && port_report_port(radio) < 0 && !port_gamepad_connected(0));
 	port_report_pads_beside(0, 0);
 }
 
@@ -918,6 +963,22 @@ static void copy_state(int halves, int path, int down)
 		hid(id)->spoke = 1;
 		port_report_take(hid(id), &state);
 	}
+}
+
+static void eleven_matches(int halves, int active)
+{
+	for (int i = 0; i < 11; i++)
+	{
+		copy_state(halves, 2, 1);
+		copy_state(halves, active, 1);
+		search_time += 150000000;
+		copy_state(halves, 2, 0);
+		copy_state(halves, active, 0);
+		if (hid(2 * halves + !active))
+			copy_state(halves, !active, 0);
+		search_time += 50000000;
+	}
+	assert(hid(halves ? 2 : active)->shared == 11);
 }
 
 EXPOSE void start_comparison(int source, int halves, int active)
@@ -940,7 +1001,7 @@ EXPOSE void start_comparison(int source, int halves, int active)
 	{
 		if (halves)
 		{
-			start_xbox();
+			start_xbox(0);
 			device(2, 1, 0);
 			device(3, 1, 0);
 			copy_state(1, 0, 0);
@@ -950,17 +1011,7 @@ EXPOSE void start_comparison(int source, int halves, int active)
 		}
 		else
 			xbox_links(active);
-		for (int i = 0; i < 11; i++)
-		{
-			copy_state(halves, 2, 1);
-			copy_state(halves, active, 1);
-			search_time += 150000000;
-			copy_state(halves, 2, 0);
-			copy_state(halves, active, 0);
-			copy_state(halves, !active, 0);
-			search_time += 50000000;
-		}
-		assert(hid(halves ? 2 : active)->shared == 11);
+		eleven_matches(halves, active);
 	}
 	port_gamepad_connect(2);
 	port_gamepad_device(2);
@@ -1034,6 +1085,214 @@ EXPOSE void step_comparison(int halves, int path, int step)
 		copy_state(halves, path, step == 'd');
 }
 
+static void twelfth_press(int halves, int path)
+{
+	eleven_matches(halves, path);
+	copy_state(halves, 2, 1);
+	copy_state(halves, path, 1);
+	struct port_report_pad *pad = hid(halves ? 2 : path);
+	assert(pad->pressed && pad->like == 0);
+}
+
+static void only_player(int port, int xbox)
+{
+	assert(port_winpads[0].port == (xbox ? port : -1));
+	int playing = 0;
+	for (int i = 0; i < PORT_REPORT_PADS; i++)
+		if (port_report_port(&port_report_pads[i]) >= 0)
+		{
+			assert(!xbox);
+			assert(port_report_port(&port_report_pads[i]) == port);
+			playing++;
+		}
+	assert(playing == !xbox);
+	for (int i = 0; i < 4; i++)
+		assert(port_gamepad_connected(i) == (i == port));
+}
+
+/* Finish the comparison on the returning path, then remove the copy.
+   A lower free port must not draw the player away. */
+static void check_return(int path, int port, int held)
+{
+	copy_state(0, 2, held);
+	assert(port_monotonic_ms() - port_winpads[0].pressed > 40);
+	step_link(path, 'r', held);
+	search_time += 150000000;
+	sample(path);
+	only_player(port, 1);
+	step_comparison(0, 2, 'o');
+	step_link(path, 'r', held);
+	only_player(port, 0);
+	assert(port_report_port(hid(path)) == port);
+	assert(JNI(read)(NULL, NULL, port) == (held ? 3 : 0));
+}
+
+/* Force the next new path to reuse the first path's table slot. */
+static void fill_paths(void)
+{
+	for (int i = 1; i < PORT_REPORT_PADS; i++)
+	{
+		struct port_host_pad other = {.model = PORT_PSPAD_PS5, .name = {'K' + i}};
+		assert(port_report_new(&other, &port_playstation_kind, 0) == port_report_pads + i);
+	}
+}
+
+EXPOSE void check_first_link(int cable, int during, int leave, int held)
+{
+	start_xbox(0);
+	play_beside_xbox(!cable);
+	twelfth_press(0, !cable);
+	if (during)
+		arrive(cable);
+	search_time += 150000000;
+	copy_state(0, !cable, 1);
+	only_player(1, 1);
+	if (leave)
+		step_link(!cable, 'o', 0);
+	if (leave == 2)
+		fill_paths();
+	if (!during)
+		arrive(cable);
+	check_return(cable, 1, held);
+}
+
+EXPOSE void check_xbox_first(int port, int held, int silent, int missing_first, int missing_next)
+{
+	start_xbox(port);
+	failed_read = missing_first;
+	arrive(0);
+	failed_read = 0;
+	step_link(0, 'r', 0);
+	only_player(port, 1);
+	twelfth_press(0, 0);
+	search_time += 150000000;
+	copy_state(0, 0, 1);
+	only_player(port, 1);
+	if (silent)
+	{
+		step_link(0, 'q', 0);
+		assert(hid(0)->silent);
+	}
+	else
+	{
+		step_link(0, 'o', 0);
+		failed_read = missing_next;
+		arrive(0);
+		failed_read = 0;
+	}
+	check_return(0, port, held);
+}
+
+EXPOSE void check_xbox_pair(int port, int side)
+{
+	start_xbox(port);
+	device(2, 1, 0);
+	device(3, 1, 0);
+	copy_state(1, 0, 0);
+	only_player(port, 1);
+	twelfth_press(1, 1);
+	search_time += 150000000;
+	copy_state(1, 1, 1);
+	device(side, 0, 0);
+	device(side, 1, 0);
+	copy_state(1, 1, 1);
+	search_time += 150000000;
+	copy_state(1, 1, 1);
+	only_player(port, 1);
+	step_comparison(1, 2, 'o');
+	copy_state(1, 1, 1);
+	only_player(port, 0);
+}
+
+/* A second cable with the same serial, or the same path with a different
+   serial, can still bring in another player. */
+EXPOSE void check_other_player(int cable, int held)
+{
+	start_xbox(0);
+	play_beside_xbox(cable);
+	twelfth_press(0, cable);
+	search_time += 150000000;
+	copy_state(0, cable, 1);
+	only_player(1, 1);
+	if (!cable)
+		step_link(0, 'o', 0);
+	one_number = 1;
+	serial_text = "02005eAbCD02";
+	const int other = cable ? 3 : 0;
+	arrive(other);
+	serial_text = NULL;
+	one_number = 0;
+	step_link(other, 'r', 1);
+	search_time += 150000000;
+	step_link(other, 'r', 0);
+	assert(port_report_port(hid(other)) == 0 && port_winpads[0].port == 1);
+	if (!cable)
+	{
+		step_link(other, 'o', 0);
+		arrive(1);
+		check_return(1, 1, held);
+	}
+}
+
+EXPOSE void check_replaced_path(int evict)
+{
+	start_links('H', 0);
+	port_gamepad_connect(0);
+	arrive(0);
+	sample(0);
+	assert(port_report_port(hid(0)) == 1);
+	step_link(0, 'o', 0);
+	port_gamepad_disconnect(0);
+	if (evict)
+		fill_paths();
+	const int other = evict ? 2 : 0;
+	serial_text = "02005eAbCD02";
+	arrive(other);
+	serial_text = NULL;
+	sample(other);
+	assert(port_report_port(hid(other)) == 0);
+	step_link(other, 'o', 0);
+	arrive(1);
+	sample(1);
+	assert(port_report_port(hid(1)) == 1 && !port_gamepad_connected(0));
+}
+
+EXPOSE void check_three_links(int first, int second, int third, int judge, int leave, int held)
+{
+	const int order[] = {first, second, third};
+	start_xbox(0);
+	one_number = 1;
+	/* Reserve the three table slots without a single state report. */
+	for (int i = 0; i < 3; i++)
+	{
+		arrive(order[i]);
+		assert(hid(order[i]) == port_report_pads + i);
+		step_link(order[i], 'o', 0);
+	}
+	play_beside_xbox(1);
+	arrive(0);
+	step_link(0, 'r', 0);
+	assert(port_report_port(hid(0)) == 1);
+	step_link(1, 'o', 0);
+	twelfth_press(0, 0);
+	const uint64_t start = search_time;
+	arrive(3);
+	step_link(3, 'r', 1);
+	assert(port_report_port(hid(3)) == 1 && port_report_port(hid(0)) < 0);
+	search_time = start + (judge ? 250 : 150) * 1000000;
+	if (judge)
+		port_report_judge_press(hid(0));
+	else
+		copy_state(0, 0, 1);
+	only_player(1, 1);
+	step_link(3, 'o', 0);
+	if (leave)
+		step_link(0, 'o', 0);
+	arrive(1);
+	check_return(1, 1, held);
+	one_number = 0;
+}
+
 EXPOSE int comparison_ports(int halves, int *ports)
 {
 	for (int i = 0; i < 2; i++)
@@ -1045,7 +1304,7 @@ EXPOSE int comparison_ports(int halves, int *ports)
 			ports[i] = pad && pad->fd >= 0 ? pad->port : -1;
 		}
 		else
-			ports[i] = hid(id) ? port_report_front(hid(id))->port : -1;
+			ports[i] = hid(id) ? port_report_port(port_report_front(hid(id))) : -1;
 	}
 	ports[2] = driver == 'E' ? (events[4] ? events[4]->port : -1) : port_winpads[0].port;
 	int mask = 0;

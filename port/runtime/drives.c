@@ -37,7 +37,8 @@
      the player's own counts with the game's data. Packs outside t: share
      one record of losses for the run.
    - port_drive_back, after a wait for z: or n: (lost_files.c) or when the
-     map watcher sees d: again (port/link/data_given_up.c).
+     map watcher can read a map on d: or in a pack again, before the game
+     tries it once more (port/link/data_given_up.c).
    - port_drives_want_room, as the game asks for the console's page on
      which a player made room for saves. The port has no such page and
      ends (console.c), so the player is told which folder it is about.
@@ -167,6 +168,7 @@ static unsigned port_said; /* reasons other than a loss or failure, a bit for ea
 enum { PORT_EXTERNAL_PACK = 26 };
 static unsigned port_losses[PORT_EXTERNAL_PACK + 1];
 static int port_data_away; /* The map watcher still owes the player a line when it retries a map. */
+static unsigned port_reads_failed; /* a bit for each drive a read of which failed in this run, by its letter */
 
 static enum port_drive_group port_group_of(char drive)
 {
@@ -372,12 +374,23 @@ static void port_say_fault(char drive, enum port_drive_kind kind, const char *fo
 			"right to it. End programs that copy or sync that folder (but leave a virus scanner on). If it comes again, give your "
 			"account the right to the folder.", shown, use == PORT_DRIVE_READ ? "reading" : "writing");
 	else if (kind == PORT_KIND_FAILS)
-		snprintf(line, sizeof(line), "%s %s: %s. The drive was unplugged, its network is down, or it is failing. Plug it in again "
-			"and start the game again. If it comes again, copy what is on it to another drive.", shown,
+		snprintf(line, sizeof(line), "%s %s: %s. The drive was unplugged, its network is down, or it is failing. Plug it in again, "
+			"and start the game again if it does not go on. If it comes again, copy what is on it to another drive.", shown,
 			use == PORT_DRIVE_READ ? "cannot be read" : "cannot be written to", strerror(e));
 	else
 		return;
 	port_say(line);
+}
+
+static void port_note_failed_read(char drive, enum port_drive_kind kind, enum port_drive_use use)
+{
+	if (use == PORT_DRIVE_READ && (kind == PORT_KIND_GONE || kind == PORT_KIND_FAILS))
+		__atomic_fetch_or(&port_reads_failed, 1u << (drive - 'a'), __ATOMIC_RELAXED);
+}
+
+int port_drive_read_failed(char drive)
+{
+	return (__atomic_load_n(&port_reads_failed, __ATOMIC_RELAXED) >> (drive - 'a')) & 1;
 }
 
 void port_drive_fault(char drive, int e, enum port_drive_use use)
@@ -387,6 +400,7 @@ void port_drive_fault(char drive, int e, enum port_drive_use use)
 	if (port_drive_folder(drive, folder, sizeof(folder)) == 0)
 	{
 		enum port_drive_kind kind = port_kind_of(drive, folder, e, use);
+		port_note_failed_read(drive, kind, use);
 		if (kind != PORT_KIND_NONE)
 			port_say_fault(drive, kind, folder,
 				port_disc_in_image(folder) ? "image of your disc" : "folder of your copy of the game", e, use);
@@ -419,6 +433,7 @@ void port_pack_file_fault(const char *host_path, int e)
 	/* (the search has found the pack there, so a folder that is missing now has gone. port_kind_of can tell that only of the
 	   drives' own folders) */
 	kind = port_disc_look(folder, &status) != 0 ? PORT_KIND_GONE : port_kind_of('t', folder, e, PORT_DRIVE_READ);
+	port_note_failed_read('t', kind, PORT_DRIVE_READ);
 	if (kind != PORT_KIND_NONE)
 		port_say_fault(0, kind, folder, "folder of a map pack", e, PORT_DRIVE_READ);
 	errno = saved;
@@ -847,14 +862,18 @@ static void port_drives_lock_again(void)
 
 /* Once a lost drive is back, try to lock the folders again. For d: report the return only
    if a warning went out and a menu read cleared the loss. For the other drives report
-   it once per recorded loss. Ask port_player_log_back to reopen the runtime's own log. */
+   it once per recorded loss. For t: the map watcher calls this, after it has read a pack's
+   map. Ask port_player_log_back to reopen the runtime's own log. */
 void port_drive_back(char drive)
 {
 	char folder[PORT_PATH_SIZE], line[PORT_LINE_SIZE], shown[PORT_PATH_SIZE];
+	/* (the packs beside the maps folder lie on no drive's folder) */
+	if (drive == 't' && __atomic_exchange_n(&port_losses[PORT_EXTERNAL_PACK], 0, __ATOMIC_RELAXED))
+		port_host_player_note(PREFIX, "the folder of the map pack is there again, and the game goes on.");
 	if (port_drive_folder(drive, folder, sizeof(folder)) != 0)
 		return;
 	port_drives_lock_again();
-	/* The map watcher saw the folder. Only a read can confirm its return. */
+	/* The map watcher has read its map. The loss itself ends with a read of the menu (port_check_return). */
 	if (drive == 'd')
 	{
 		if (__atomic_load_n(&port_losses[drive - 'a'], __ATOMIC_RELAXED) ||

@@ -131,7 +131,7 @@ static void port_library_place_back(void)
 static struct
 {
 	int displays; /* how many there were as full screen began */
-	int original, gone; /* the index of the display it began on (-1: not known), and whether that one went away */
+	int original, gone; /* the index of the display it began on (-1: not known), and whether that one may have gone */
 	int wanted;   /* the window is to be shown again after a short wait */
 	double at;
 } port_library_anew = {.original = -1};
@@ -140,9 +140,9 @@ static struct
    behind one that goes away move up by one. */
 void port_library_disconnected(unsigned display)
 {
-	if (port_library_anew.original < 0 || port_library_anew.gone)
+	if (port_library_anew.gone)
 		return;
-	if (display == (unsigned)port_library_anew.original)
+	if (port_library_anew.original < 0 || display == (unsigned)port_library_anew.original)
 		port_library_anew.gone = 1;
 	else if (display < (unsigned)port_library_anew.original)
 		port_library_anew.original--;
@@ -210,11 +210,11 @@ int port_library_fullscreen(int on)
 		{
 			port_library_anew.displays = port_library.displays();
 			port_library_anew.original = port_library.window_display ? port_library.window_display(port_library_window) : -1;
-			port_library_anew.gone = 0;
 		}
 		port_library_anew.wanted = !on && port_library_on_wayland() &&
 			(port_library_anew.gone || port_library.displays() < port_library_anew.displays);
 		port_library_anew.at = port_window_clock() + PORT_LIBRARY_BACK_FROM;
+		port_library_anew.gone = 0;
 		if (!on)
 			port_library_anew.original = -1;
 	}

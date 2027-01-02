@@ -5,7 +5,10 @@
    way the maps that the game gives up: as the program ends, or with PORT_TEST_RUNS while it runs. PORT_TEST_ENDS is explained
    at end_early. PORT_TEST_UNPLUGGED is another name for the copy: main moves it there before the game gives up a map, as if
    the copy's drive had been taken out. With PORT_TEST_RUNS too the copy gets its own name back, and the game gives the maps up
-   twice more. main prints those that it is to try again.
+   twice more. main prints those that it is to try again. PORT_TEST_PASSES is how often the game gives its maps up.
+   PORT_TEST_UNREAD, such as "2048 3", has a place in a file and a number: each read that begins there fails until the game
+   has given its maps up so often. A third number is how many such reads fail at most. PORT_TEST_READ_FAILED=1: a read of
+   the drive failed before, as the runtime knows it.
 
    On Linux, for writes of at least 1024 bytes, PORT_TEST_FULL and
    PORT_TEST_KILLED set the byte counts after which writes fail or the process dies. PORT_TEST_OPENED (a file) holds the
@@ -36,6 +39,7 @@
 #include <time.h>
 #include <unistd.h>
 #endif
+#include "port/runtime/disc_files.h"
 /* Whether a rename of this path has to fail now, by PORT_TEST_HELD. Counts each rename that it refuses. */
 static int is_held(const char *path)
 {
@@ -199,7 +203,6 @@ int port_host_program_folder(char *folder, size_t size)
 	return 0;
 }
 #endif
-#include "port/runtime/disc_files.h"
 /* every file of a folder on drive d:, by the calls of the port's own readers: its name from the drive's top, its length
    and its checksum (CRC-32) */
 static void list_files(const char *drive, const char *inner)
@@ -279,6 +282,28 @@ static char *next_word(char **rest)
 }
 void port_drive_back(char drive);
 void port_drive_back(char drive) { fprintf(stderr, "drive %c is back\n", drive); }
+int port_drive_lost(char drive, int e);
+int port_drive_lost(char drive, int e) { return (void)drive, e == EIO; }
+int port_drive_read_failed(char drive);
+int port_drive_read_failed(char drive) { return (void)drive, getenv("PORT_TEST_READ_FAILED") != NULL; }
+static int passes; /* how often the game has given its maps up */
+/* A read that begins at the place PORT_TEST_UNREAD names fails, until the game has given its maps up often enough. */
+long __real_port_disc_read(const struct port_disc_file *file, long long place, void *bytes, size_t size);
+long __wrap_port_disc_read(const struct port_disc_file *file, long long place, void *bytes, size_t size);
+long __wrap_port_disc_read(const struct port_disc_file *file, long long place, void *bytes, size_t size)
+{
+	static int failed;
+	const char *unread = getenv("PORT_TEST_UNREAD");
+	char *until = NULL, *most = NULL;
+	if (passes && unread && strtol(unread, &until, 10) == place && passes <= strtol(until, &most, 10) &&
+		(!*most || failed < atoi(most)))
+	{
+		failed++;
+		errno = EIO;
+		return -1;
+	}
+	return __real_port_disc_read(file, place, bytes, size);
+}
 int port_link_map_given_up(const char *path, int ends);
 /* The game gives up each map that PORT_TEST_GIVEN_UP names. */
 static void give_maps_up(void)
@@ -288,6 +313,7 @@ static void give_maps_up(void)
 	const char *seconds = getenv("PORT_TEST_MAP_SECONDS");
 	map_seconds = seconds ? atoi(seconds) : 0;
 #endif
+	passes++;
 	while ((name = next_word(&rest)) != NULL)
 		if (port_link_map_given_up(name, !getenv("PORT_TEST_RUNS")))
 			printf("to be tried again: %s\n", name);
@@ -297,6 +323,7 @@ int main(void)
 {
 	const char *folder = getenv("HALO2_PORT_DRIVE_D"), *unplugged = getenv("PORT_TEST_UNPLUGGED");
 	char *settings = getenv("PORT_TEST_SETTINGS"), *name;
+	const int more_passes = getenv("PORT_TEST_PASSES") ? atoi(getenv("PORT_TEST_PASSES")) : 1;
 	printf("main ran [%s]\n", folder ? folder : "");
 	if (getenv("PORT_TEST_LIST"))
 		list_files(folder, "");
@@ -306,7 +333,9 @@ int main(void)
 	/* the maps that the game gives up reading, with the copy's drive taken out before that if a test asks for it */
 	if (unplugged && rename(folder, unplugged) != 0)
 		return 1;
-	give_maps_up();
+	do
+		give_maps_up();
+	while (passes < more_passes);
 	if (unplugged && getenv("PORT_TEST_RUNS"))
 	{
 		if (rename(unplugged, folder) != 0)

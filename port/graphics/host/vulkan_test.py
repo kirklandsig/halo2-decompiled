@@ -38,7 +38,7 @@ def main():
     subprocess.run([*card_tests.LAYER_CC, "-I", folder / "platform", GRAPHICS / "host/vulkan_test.c",
                     *objects, "-Wl,--wrap=port_pixel_push_words,--wrap=port_triangle_perspective,--wrap=pthread_create",
                     "-Wl,--wrap=fopen,--wrap=fwrite,--wrap=fclose,--wrap=fsync,--wrap=port_file_replace",
-                    "-Wl,--wrap=pthread_cond_wait,--wrap=pthread_cond_clockwait",
+                    "-Wl,--wrap=pthread_cond_wait,--wrap=pthread_cond_clockwait,--wrap=port_window_room_driver",
                     "-no-pie", "-lm", "-ldl", "-lpthread", "-o", program], check=True)
     requested_slots = 5  # The backend raises this to 8, its minimum.
     requested_megabytes = 4096 + 3  # The backend keeps the low twelve bits, which give 3 MB.

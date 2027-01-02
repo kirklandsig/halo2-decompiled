@@ -92,8 +92,9 @@ enum { PORT_WINDOW_MENU, PORT_WINDOW_TITLE_SCREEN, PORT_WINDOW_TYPING, PORT_WIND
 int PORT_WINDOW_CALL port_window_report_input_mode(int controller, int menu_or_pause);
 
 /* Return PORT_WINDOW_TITLE_SCREEN for the title, PORT_WINDOW_TYPING for
-   name entry and PORT_WINDOW_MENU for any other or missing front screen. */
-int PORT_WINDOW_CALL port_window_menu_screen(void);
+   name entry and PORT_WINDOW_MENU for any other or missing front screen.
+   Without the game it returns -1. */
+int PORT_WINDOW_CALL port_window_menu_screen(void) __asm__("?port_window_menu_screen@@YAHXZ");
 
 /* One gamepad button per play action, or -1 while the action does not
    apply. A seat change also ends a press when both seats have the same

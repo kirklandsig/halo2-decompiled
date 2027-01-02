@@ -219,6 +219,9 @@ void port_pack_file_fault(const char *host_path, int e);
 /* Return 1 for a missing folder previously found for this drive or a disk
    failure reported for a present folder. With e zero only check the folder. */
 int port_drive_lost(char drive, int e);
+/* Return 1 if a read of the drive has failed in this run because the
+   drive was away or failing. */
+int port_drive_read_failed(char drive);
 /* Test a drive the game writes to by writing and removing a small file.
    Return 0 if the test reports ENOENT or a disk error. Return 1 for
    other results. Skip the test and return 1 if the drive has not been
@@ -423,8 +426,11 @@ int port_gamepad_ending(void);
 int port_windows_gamepad_like(const short stick[4], long long since, long long *when);
 /* The current press count of a pad found by port_windows_gamepad_like. */
 unsigned port_windows_gamepad_presses(int number);
-/* Move a library pad to another port if it can claim that port. */
-void port_windows_gamepad_moves(int number, int port);
+/* Buttons still held on the library pad playing in this port. */
+unsigned port_windows_gamepad_held(int port);
+/* Hand the report pad's port to its copy. With -1, keep the copy in
+   place. Return the copy's actual port or -1 if it left. */
+int port_windows_gamepad_moves(int number, int port);
 
 /* a gamepad's state in the game's terms, for the device backends
    (input_read_gamepads, input_gamepads.cpp, reads digital button j from bit

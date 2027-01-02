@@ -17,9 +17,9 @@ void direct_hang(int hangs);
 VkPhysicalDevice direct_gpu(void);
 void direct_check_disabled(void);
 
-static void *detach(void *unused)
+static void *change_window(void *window)
 {
-	port_window(NULL);
+	port_window(window);
 	return NULL;
 }
 
@@ -67,6 +67,45 @@ static void upload_picture(void)
 	struct port_window_picture picture;
 	assert(port_android_window_show((const unsigned char *)pattern, width, height, width * 4, &picture, NULL));
 	assert(view.chain && !view.borrowed);
+}
+
+static ANativeWindow *replacement;
+static pthread_t app;
+
+static void interrupt_close(void)
+{
+	during_idle = NULL;
+	assert(!pthread_create(&app, NULL, change_window, replacement));
+	while (!port_surface_replaced())
+		sched_yield();
+}
+
+static int no_upload(const struct port_frame *frame)
+{
+	assert(!frame->pixels);
+	return port_android_show(frame);
+}
+
+/* The first direct picture closes the upload device. Android can remove
+   or replace the window before that device finishes. */
+static void check_interrupted_close(ANativeWindow *wide, ANativeWindow *turned)
+{
+	ANativeWindow *changes[] = {NULL, turned};
+	for (unsigned i = 0; i < sizeof changes / sizeof *changes; i++)
+	{
+		port_window(wide);
+		upload_picture();
+		replacement = changes[i];
+		during_idle = interrupt_close;
+		host.show = no_upload;
+		assert(draw(1) == 1 && !during_idle && step == AFTER_FENCE);
+		assert(!pthread_join(app, NULL));
+		assert(!wide->refs && !wide->surfaces && !view.device);
+		if (replacement)
+			assert(draw(0) == 1 && step == AFTER_PRESENT && view.borrowed);
+		host.show = port_android_show;
+	}
+	puts("PASS removal or rotation while closing the upload device skips the direct frame without a retry");
 }
 
 static void check_refusal(ANativeWindow *window, ANativeWindow *other)
@@ -168,7 +207,7 @@ static void check_late_attachment(ANativeWindow *window)
 	assert(!vkDeviceWaitIdle(view.device));
 	late_fence = VK_NULL_HANDLE;
 	/* Even a partial attachment needs the renderer lock to close. */
-	direct_busy(detach);
+	direct_busy(change_window);
 	assert(window->refs == 1 && window->surfaces == 1);
 	assert(draw(0) == 1 && !window->refs && !window->surfaces);
 	port_window(window);
@@ -215,6 +254,7 @@ static void compare_window(ANativeWindow *window)
 
 static void check_pictures(ANativeWindow *wide, ANativeWindow *turned)
 {
+	check_interrupted_close(wide, turned);
 	compare_window(wide);
 	preferred = VK_FORMAT_R8G8B8A8_UNORM;
 	compare_window(turned);
@@ -236,7 +276,7 @@ static void check_pictures(ANativeWindow *wide, ANativeWindow *turned)
 	port_window(NULL);
 	assert(turned->refs == 1 && view.borrowed);
 	port_android_screen_driver(1);
-	direct_busy(detach);
+	direct_busy(change_window);
 	assert(turned->refs == 1 && view.borrowed);
 	assert(draw(1) == 1 && step == AFTER_FENCE);
 	assert(!turned->refs && !view.device);
@@ -323,7 +363,7 @@ int main(void)
 	else if (getenv("TEST_DETACH"))
 	{
 		assert(draw(0) == 1 && view.borrowed);
-		direct_busy(detach);
+		direct_busy(change_window);
 		assert(wide.refs == 1);
 		direct_end();
 		assert(!wide.refs && !view.device);

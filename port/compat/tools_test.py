@@ -13,6 +13,7 @@ import hashlib
 import io
 import locale
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -36,6 +37,7 @@ import limits
 import msvc_runtime_test as runtime
 import narrow_parameters
 import replaced_names_test
+import same_code
 import two_forms_test as two_forms
 import type_reports
 import x86_in_c_test
@@ -182,6 +184,61 @@ mov ebx, esi
   %sum = fadd afn float %z, %pair
 }"""
         self.assertEqual(float_order.after(text), text.replace("%y, %x", "%y, %z").replace("%z, %pair", "%pair, %x"))
+
+    def test_squares_in_double(self):
+        """Under a root the squares are added in double. Of a copy that the source makes, the last two come first."""
+        text = """define double @sum(ptr %p) {
+  %q = getelementptr float, ptr %p, i32 1
+  %r = getelementptr float, ptr %p, i32 2
+  %a = load float, ptr %p
+  %b = load float, ptr %q
+  %c = load float, ptr %r
+  %wide.a = fpext float %a to double
+  %wide.b = fpext float %b to double
+  %wide.c = fpext float %c to double
+  %x = fmul contract afn double %wide.a, %wide.a
+  %y = fmul contract double %wide.b, %wide.b
+  %z = fmul contract double %wide.c, %wide.c
+  %pair = fadd contract afn double %x, %y
+  %sum = fadd contract afn double %pair, %z
+}"""
+        self.assertEqual(float_order.after(text), text)
+        for name in "abc":
+            text = re.sub(r"%%%s\b" % name, "%%own.sroa.%s.copyload" % name, text)
+        self.assertEqual(float_order.after(text), text.replace("%x, %y", "%y, %z").replace("%pair, %z", "%pair, %x"))
+
+    def test_listed_sums(self):
+        # the same sum twice: the first listed order is for the first one, the second for the other
+        text = """define float @"?sum@@YI@Z"(ptr %p) {
+  %q = getelementptr float, ptr %p, i32 1
+  %r = getelementptr float, ptr %p, i32 2
+  %a = load float, ptr %p
+  %b = load float, ptr %q
+  %c = load float, ptr %r
+  %x = fmul contract float %a, %a
+  %y = fmul contract float %b, %b
+  %z = fmul contract float %c, %c
+""" + "".join("""  %%pair%d = fadd contract float %%x, %%y
+  %%sum%d = fadd contract float %%z, %%pair%d
+""" % (n, n, n) for n in range(2)) + "}"
+        x, y, z = (frozenset([offset]) for offset in (0, 4, 8))
+        second = "%pair1 = fadd contract float "
+        with patch.object(float_order, "LISTED", {"sum": [[x, y, z], [z, y, x]]}):
+            self.assertEqual(float_order.after(text), text.replace(second + "%x, %y", second + "%z, %y").replace(
+                "%z, %pair1", "%pair1, %x"))
+
+    def test_the_list_of_sums(self):
+        """Each function is one of the game's source, and the three products of each sum can be told apart."""
+        source = "\n".join(path.read_text(errors="replace") for path in (game_tests.ROOT / "src").rglob("*.cpp"))
+        for name, sums in float_order.LISTED.items():
+            with self.subTest(function=name):
+                self.assertTrue(re.search(r"^\w[^;\n]*\b%s\([^;]*$" % name, source, re.M))
+                self.assertEqual({len(set(products)) for products in sums}, {3})
+
+    def test_changed_lists_select_every_file(self):
+        """The rounding step reads two lists. same_code.py has to compare all the game's files when one of them changes."""
+        lists = {"compat/float_returns.txt", "compat/sum_orders.txt"}
+        self.assertLessEqual(lists, set(same_code.how_built(game_tests.ROOT)))
 
 
 class DriverTests(unittest.TestCase):

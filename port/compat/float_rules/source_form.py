@@ -152,7 +152,8 @@ def folded_operand(step, folded):
 
 def signs(lines):
     """The function with each product by a sign as the source has it. Of `sign = c ? 1.0f : -1.0f; ... x * sign` clang makes a choice
-    between x and -x, where the product stands. Here it is x * sign again, and the sign is chosen where c is worked out."""
+    between x and -x, where the product stands. Here it is x * sign again, and the sign is chosen where c is worked out. If c is
+    a parameter or a phi, the sign is an integer (c ? 1 : -1) chosen just ahead of the product."""
     negated = {m.group(1): m.group(4) for m in map(NEGATE.match, lines) if m}
     # A sign choice can follow any definition except a phi. All phis must stay together at the start of the block.
     made = {m.group(1) for m in map(RESULT.match, lines) if m and " = phi " not in m.string}
@@ -162,13 +163,19 @@ def signs(lines):
         name, _, condition, first, second, _ = choice.groups() if choice else [None] * 6
         minus_first = negated.get(first, "") == second
         product = name and name.startswith("%mul")         # (the choice has the name that clang gave the product)
-        if product and condition in made and (minus_first or negated.get(second, "") == first):
-            sign = '%%"%s.%s"' % (plain(condition), "minus" if minus_first else "plus")
-            chosen.setdefault(condition, {})[sign] = "  %s = select i1 %s, float %s, float %s" % (
-                (sign, condition) + (("-1.000000e+00", "1.000000e+00") if minus_first else ("1.000000e+00", "-1.000000e+00")))
+        if product and (minus_first or negated.get(second, "") == first):
+            if_true, if_false = (-1, 1) if minus_first else (1, -1)
+            if condition in made:
+                sign = '%%"%s.%s"' % (plain(condition), "minus" if minus_first else "plus")
+                chosen.setdefault(condition, {})[sign] = "  %s = select i1 %s, float %.6e, float %.6e" % (
+                    sign, condition, if_true, if_false)
+            else:
+                sign, whole = '%%"%s.sign"' % plain(name), '%%"%s.whole"' % plain(name)
+                out += ["  %s = select i1 %s, i32 %d, i32 %d" % (whole, condition, if_true, if_false),
+                        "  %s = sitofp i32 %s to float" % (sign, whole)]
             line = "  %s = fmul contract float %s, %s" % (name, second if minus_first else first, sign)
         out.append(line)
-    if not chosen:
+    if out == lines:
         return lines
     read = set()
     for line in out:
@@ -183,6 +190,20 @@ def signs(lines):
         m = RESULT.match(line)
         with_choices += chosen.get(m.group(1), {}).values() if m else ()
     return with_choices
+
+
+def minus_signs(lines):
+    """Write each minus sign of the source (-x) that SSE computes as the console does, 0 - x.
+    clang flips the sign bit instead. That gives zero a sign that it does not have on the console, and an arc tangent of it
+    then lies half a turn to the other side. Keep the flip that clang makes of a product with -1: there the console's
+    zero gets its sign too."""
+    out = []
+    for line in lines:
+        m = NEGATE.match(line)
+        if m and (plain(m.group(1)).startswith("fneg") or "contract" not in m.group(3) and "mul" not in m.group(1)):
+            line = "  %s = fsub %sfloat 0.000000e+00, %s%s" % (m.group(1), m.group(3), m.group(4), m.group(5))
+        out.append(line)
+    return out
 
 
 def branches(lines):
