@@ -16,7 +16,7 @@
    so the card does the filtering. */
 static uint32_t port_vk_texture_layers(struct port_sampler const *s)
 {
-	return s->volume ? (s->depth ? s->depth : 1) : s->cube ? 6 : 1;
+	return s->volume ? (s->depth ? s->depth : 1) : port_vk_six_faces(s) ? 6 : 1;
 }
 
 /* Returns how many faces or slices one mip level has. faces is the count at level 0.
@@ -80,8 +80,10 @@ static int port_vk_texture_image(struct port_vulkan_texture *texture, struct por
 		info.extent.depth = texture->layers;
 		info.arrayLayers = texture->layers = 1;
 	}
-	else if (port_vk_light && s->cube)
+	else if (port_vk_light && port_vk_six_faces(s))
 		info.flags = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
+	else if (s->cube && s->face_bytes && texture->layers == 1)
+		return 0;   /* distinct rectangular faces need the software path */
 	if (port_vk_image_make(&info, &texture->image))
 		return 1;
 	if (!port_vk_image_kind_fits(info.format, info.imageType, info.flags, info.usage, &info.extent, info.mipLevels,
@@ -112,7 +114,7 @@ PORT_VK_INLINE int port_vk_texture_view(struct port_vulkan_texture *texture,
 	uint32_t format)
 {
 	VkImageViewCreateInfo view_info = port_vk_describe_view(texture->image, format, VK_IMAGE_ASPECT_COLOR_BIT);
-	if (texture->cube || texture->volume)
+	if ((texture->cube && texture->layers == 6) || texture->volume)
 		view_info.viewType = !port_vk_light ? VK_IMAGE_VIEW_TYPE_2D_ARRAY :
 			texture->volume ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_CUBE;
 	view_info.subresourceRange.levelCount = texture->levels;

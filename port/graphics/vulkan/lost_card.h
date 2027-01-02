@@ -100,13 +100,23 @@ static int port_vk_broke(VkResult result, char const *what)
 	char const *again = getenv("HALO2_PORT_VULKAN_AGAIN");
 	int asked = !(again && !strcmp(again, "0"));
 	int const short_of = result == VK_ERROR_OUT_OF_HOST_MEMORY || result == VK_ERROR_OUT_OF_DEVICE_MEMORY;
-	int const hangs = result == VK_TIMEOUT;
+	int const hangs = result == VK_TIMEOUT, first_hang = hangs && !port_vk_hung;
+	int const same_loss = port_vulkan_state < 0 && !port_vk_trying;
 	if (result == VK_ERROR_DEVICE_LOST)
 		port_vk_gone = 1;
-	if (hangs && !port_vk_hung)
+	if (first_hang)
 	{
 		port_vk_hangs++;
 		port_vk_leave_hung();
+	}
+	/* Work handed in after a failed wait fails too. That is the same loss. */
+	if (same_loss)
+	{
+		/* (a try that has begun settles what follows itself) */
+		if (!first_hang || !port_vk_lost || port_vk_tries)
+			return 0;
+		/* The hang takes the place of the failure before it: what follows is as after a hang alone. */
+		port_vk_lost = 0;
 	}
 	if ((result != VK_ERROR_DEVICE_LOST && !short_of && !hangs) || port_vk_lost)
 		return port_vulkan_fail(what);
@@ -116,9 +126,12 @@ static int port_vk_broke(VkResult result, char const *what)
 	port_vk_why = what;
 	port_vk_lost_at = port_vk_milliseconds();
 	port_vk_again_at = port_vk_lost_at + (short_of ? PORT_VK_SHORT_REST : 0);
-	port_vk_losses_near = port_vk_loss_count[1] && port_vk_lost_at - port_vk_opened_at < PORT_VK_LOSS_NEAR ?
-		port_vk_losses_near + 1 : 1;
-	port_vk_loss_count[0]++;
+	if (!same_loss)
+	{
+		port_vk_losses_near = port_vk_loss_count[1] && port_vk_lost_at - port_vk_opened_at < PORT_VK_LOSS_NEAR ?
+			port_vk_losses_near + 1 : 1;
+		port_vk_loss_count[0]++;
+	}
 	port_vk_tries = hangs;           /* (the first try, on this thread, is left out) */
 	port_vk_software_said = 0;
 	/* the card the game began with is remembered, to be asked for again */
@@ -252,9 +265,11 @@ static void port_vk_release_drawing(void)
 	PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, port_vk_texture_staging_memory);
 	port_vk_texture_staging_bytes = NULL;
 	port_vk_texture_staging_used = 0;
-	PORT_VK_DESTROY_AND_CLEAR(vkDestroyPipelineLayout, port_vk_pixel_layout);
+	if (!port_vk_shapes_detached)
+		PORT_VK_DESTROY_AND_CLEAR(vkDestroyPipelineLayout, port_vk_pixel_layout);
 	PORT_VK_DESTROY_AND_CLEAR(vkDestroyDescriptorSetLayout, port_vk_pixel_set_layout);
-	PORT_VK_DESTROY_AND_CLEAR(vkDestroyShaderModule, port_vk_pixel_vertex);
+	if (!port_vk_shapes_detached)
+		PORT_VK_DESTROY_AND_CLEAR(vkDestroyShaderModule, port_vk_pixel_vertex);
 	port_vk_pixel_ready = 0;
 	port_vk_pixel_drawing = 0;
 	/* (how the next device reads its texels is settled again) */
@@ -366,7 +381,10 @@ static void port_vk_release(void)
 		port_vk_release_images();
 		port_vk_release_drawing();
 		port_vk_release_buffers();
-		port_vk_release_device();
+		/* A detached compiler can still read the device and passes.
+		   No new device can open in this case. */
+		if (!port_vk_shapes_detached)
+			port_vk_release_device();
 	}
 	if (port_vk_instance && !port_vk_hung)
 		vkDestroyInstance(port_vk_instance, NULL);
@@ -375,10 +393,7 @@ static void port_vk_release(void)
 	/* (with a thread still in the driver the calls stay as they are, and no
 	   device is opened again) */
 	if (port_vk_hung == 1)
-	{
-		port_vk_hung = 0;
 		port_vk_leave_all(0);
-	}
 }
 
 int port_vulkan_lost(void)

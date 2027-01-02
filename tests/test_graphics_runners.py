@@ -150,7 +150,8 @@ def test_level_counts_and_exact_lists():
            "young": {"kept": [none_released]}, "settled": {"lines": ["list 49 0"]},
            "quiet": {"lines": ["quiet 25 1 24 0"] * 2}, "few": {"lines": ["few 62 20 0"]},
            "trails": {"lines": ["trails 0 made at a draw, 1 drawn"], "hash": ["a", "b"]},
-           "trails-headless": {"hash": ["a", "b"]}}
+           "trails-headless": {"hash": ["a", "b"]},
+           "layers": {"lines": ["PASS layers taken"]}, "layers-light": {"lines": ["PASS layers taken"]}}
     wrong, check = shapes.check_runs({})
     shapes.check_levels_made(got, check)
     shapes.check_levels_other(got, check)
@@ -161,6 +162,11 @@ def test_level_counts_and_exact_lists():
     shapes.check_levels_other(got, check)
     assert len(wrong) == 2
     assert wrong[0].endswith("[['49', '00']]") and wrong[1].endswith("[['62', 'missing', '0']]")
+    wrong.clear()
+    got["few"]["lines"] = ["few 62 20 0"]
+    got["layers"]["lines"] = ["backend headless", "done 0"]
+    shapes.check_levels_other(got, check)
+    assert wrong == ["layers: nothing was checked"]
 
 
 def test_memory_ignores_revisit_and_requires_samples():

@@ -61,6 +61,8 @@
              to make room for more corners.
              With one part for both, the game waits again and again.
              The picture is the same either way.
+     split   no descriptor set for the second piece of a draw. Check
+             that each square blends and counts once.
      many    a frame of more draws than there are uniform slots: the same
              picture, and a card is given it in two pieces
      pieces  a frame whose corners are a little more than a part holds: the
@@ -1013,6 +1015,51 @@ static void plain_states(D3DPIXELSHADERDEF *program, bool blue)
 	show_register(program, 0, VERTEX_COLOR_REGISTER);
 }
 
+/* Fill slot zero, then use it again for the first piece of a draw.
+   Refuse the first set in the next part. Each square adds red once. */
+static void split_part(void)
+{
+	enum { SIDE = 8, SQUARES = WIDTH / SIDE, DIFFERENT = 2, QUERIES = 4 };
+	D3DPIXELSHADERDEF program;
+	UINT pixels = 0;
+	unsigned long counts[PORT_VISIBILITY_COUNTS], before[CARRY_COUNTS], after[CARRY_COUNTS];
+	clear_all(0xff000000);
+	plain_states(&program, false);
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
+	D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+	D3DDevice_SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
+	D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+	window_quad(0, 0, 4, 4, 0xff000000);
+	port_backend_read_back_buffer((unsigned char *)g_pixels, sizeof(g_pixels));
+	clear_all(0xff000000);
+	port_vulkan_carry_counts(before);
+	test_fail("vkAllocateDescriptorSets", 1, VK_ERROR_OUT_OF_DEVICE_MEMORY);
+	begin_pixel_count(g_device);
+	D3DDevice_Begin(D3DPT_QUADLIST);
+	for (int i = 0; i < SQUARES; i++)
+		for (int k = 0; k < 4; k++)
+		{
+			D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, 0xff300000);
+			send_position(D3DVSDE_VERTEX, (float)(SIDE * (i + (k == 1 || k == 2))), k >= 2 ? SIDE : 0);
+		}
+	D3DDevice_End();
+	D3DDevice_EndVisibilityTest(0);
+	port_backend_read_back_buffer((unsigned char *)g_pixels, sizeof(g_pixels));
+	HRESULT const result = D3DDevice_GetVisibilityTestResult(0, &pixels, NULL);
+	port_visibility_counts(counts);
+	port_vulkan_carry_counts(after);
+	printf("note %lu queries, %u pixels, first and last %08lx %08lx\n", counts[QUERIES], pixels,
+		g_pixels[WIDTH + 1], g_pixels[WIDTH + SQUARES * SIDE - 2]);
+	TEST_CHECK("split", "one piece used the card and the rest used software",
+		after[CARRY_TURNS] == before[CARRY_TURNS] + 1 && counts[QUERIES] == 1 && port_vulkan_on());
+	TEST_CHECK("split", "the visibility test counts each square once",
+		result == S_OK && pixels == SQUARES * SIDE * SIDE && !counts[DIFFERENT]);
+	int wrong = 0;
+	for (int i = 0; i < SQUARES; i++)
+		wrong += (g_pixels[WIDTH + SIDE * i + 1] & 0xffffff) != 0x300000;
+	TEST_CHECK("split", "each square blends once", !wrong);
+}
+
 /* Read the picture's depth buffer as a color texture. It is larger than
    the fog coverage buffers, so the card needs more space in the buffer
    it uses to separate depth and stencil values. */
@@ -1286,6 +1333,8 @@ int main(int count, char **words)
 		pieces_part(number_at(count, words, 2, 1));
 	else if (!strcmp(part, "many"))
 		many_part(number_at(count, words, 2));
+	else if (!strcmp(part, "split"))
+		split_part();
 	else if (!strcmp(part, "blocks"))
 		blocks_part(number_at(count, words, 2));
 	else if (!strcmp(part, "emptied"))

@@ -138,7 +138,7 @@ static int port_vk_make_key_pipeline(VkShaderModule module, struct port_shader_k
 		uint32_t *words = port_shader_light_vertex(shape, &count, port_vk_corner_mode == PORT_VK_CHIP);
 		VkShaderModuleCreateInfo info = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
 			.codeSize = count * sizeof(*words), .pCode = words };
-		made = words && vkCreateShaderModule(port_vk_device, &info, NULL, &vertex) == VK_SUCCESS;
+		made = words && !port_vk_unresponsive() && vkCreateShaderModule(port_vk_device, &info, NULL, &vertex) == VK_SUCCESS;
 		free(words);
 		if (!made)
 			return 0;
@@ -146,6 +146,6 @@ static int port_vk_make_key_pipeline(VkShaderModule module, struct port_shader_k
 	made = port_vk_make_pipeline_with(vertex, module, port_vk_pixel_layout, 0, &blend_state,
 		has_depth ? &depth_state : NULL, pass, 1, out);
 	if (shape->light)
-		vkDestroyShaderModule(port_vk_device, vertex, NULL);
+		__atomic_load_n(&vkDestroyShaderModule, __ATOMIC_ACQUIRE)(port_vk_device, vertex, NULL);
 	return made;
 }

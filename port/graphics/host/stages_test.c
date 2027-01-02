@@ -5,8 +5,11 @@
    bitmap_headers builds the bitmap tag and its entries in device memory.
    check_ramp examines each pass that port_own_passes visits. */
 #define _GNU_SOURCE
+#include <fenv.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include "../graphics_level_internal.h"
-#include "../graphics_plan.h"
+#include "../graphics_combiners.h"
 #include "../graphics_queue.h"
 #include "../graphics_passed.h"
 #include "../graphics_shapes.h"
@@ -408,6 +411,114 @@ static void cube_projection(void)
 		!valid && u == 0.5f && v == 0.5f && port_lodc_cube_rho(zero, 8, 8) == 0);
 }
 
+#if PORT_CODE_HOST
+/* The compiler reads its setting once. Keep the other tests on the usual path. */
+static void checked_code(void)
+{
+	int status;
+	pid_t child = fork();
+	if (!child)
+	{
+		struct port_pixel_state state = {.program = 1};
+		setenv("HALO2_PORT_PIXEL_PLAN", "1", 1);
+		setenv("HALO2_PORT_PIXEL_SPAN", "1", 1);
+		setenv("HALO2_PORT_PIXEL_WIDE", "1", 1);
+		setenv("HALO2_PORT_PIXEL_KILL", "1", 1);
+		setenv("HALO2_PORT_PIXEL_CODE", "check", 1);
+		struct port_pixel_plan *plan = port_pixel_plan_begin(&state);
+		test_check("the check counts a draw with code", plan && plan->code_check && port_code_draws_all == 1);
+		port_pixel_plan_end(plan);
+		state.kill = 1;
+		state.texture_modes[0] = PORT_MODE_FLAT;
+		state.samplers[0].on = 1;
+		plan = port_pixel_plan_begin(&state);
+		test_check("alpha kill passes over code without counting it", !plan && port_code_draws_all == 1);
+		port_pixel_plan_end(plan);
+		state.kill = 0;
+		state.definition.PSCombinerCount = 1;
+		state.definition.PSRGBOutputs[0] = 0x4000 | (PORT_REG_R0 << 8);
+		fesetround(FE_DOWNWARD);
+		plan = port_pixel_plan_begin(&state);
+		test_check("a multiplexer with directed rounding counts one refusal",
+			plan && !plan->code && port_code_refused_all == 1);
+		port_pixel_plan_end(plan);
+		exit(test_failures != 0);
+	}
+	test_check("code check totals", child > 0 && waitpid(child, &status, 0) == child && !status);
+}
+#endif
+
+/* Stage zero supplies only the displacement or only the final alpha.
+   Only the bottom right texel of stage one is white. */
+static void gray_reads(void)
+{
+	static struct { int kind, filter, bump; } const cases[] = {
+		{PORT_TEXEL_Y8, D3DTEXF_POINT, 1}, {PORT_TEXEL_Y8, D3DTEXF_LINEAR, 1},
+		{PORT_TEXEL_AY8, D3DTEXF_LINEAR, 1}, {PORT_TEXEL_A8Y8, D3DTEXF_LINEAR, 1},
+		{PORT_TEXEL_A8, D3DTEXF_LINEAR, 1}, {PORT_TEXEL_A8, D3DTEXF_LINEAR, 0},
+		{PORT_TEXEL_A8Y8, D3DTEXF_LINEAR, 0}
+	};
+	static DWORD const white[4] = {0, 0, 0, 0xffffffffu};
+	float const matrix[4] = {0.75f, 0, 0, 0.75f};
+	DWORD words[PORT_TEXTURE_STAGES][4] = {0};
+	float __attribute__((aligned(32))) in[25][8] = {0}, out[4][8] = {0};
+	if (port_form() == PORT_FORM_FOUR || !port_pixel_wide_mode() || !port_pixel_span_mode() ||
+		port_pixel_plan_mode() != 1 || port_pixel_code_mode() == PORT_PIXEL_CODE_CHECK)
+		return;
+	memcpy(words[1], matrix, sizeof(matrix));
+	port_pixel_push_hold(words);
+	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+	{
+		int const bump = cases[i].bump;
+		static BYTE gray[16];
+		struct port_pixel_counts counts = {0};
+		struct port_pixel_state state = {.program = 1, .counts = &counts};
+		struct port_sampler *s = state.samplers;
+		struct port_pixel_plan *plan;
+		state.texture_modes[0] = PORT_MODE_FLAT;
+		state.texture_modes[1] = bump ? PORT_MODE_BUMP : 0;
+		state.definition.PSFinalCombinerInputsABCD = bump ? PORT_REG_T0 + 1 : 0;
+		state.definition.PSFinalCombinerInputsEFG = (PORT_INPUT_ALPHA | (PORT_REG_T0 + bump)) << PORT_FINAL_G_SHIFT;
+		*s = (struct port_sampler){.on = 1, .swizzled = 1, .width = 2, .height = 2, .depth = 1,
+			.address_u = D3DTADDRESS_CLAMP, .address_v = D3DTADDRESS_CLAMP, .mip_levels = 1,
+			.kind = PORT_TEXEL_ARGB8888, .bits = (BYTE const *)white, .bytes = 4,
+			.mag_filter = D3DTEXF_POINT, .min_filter = D3DTEXF_POINT};
+		if (bump)
+			s[1] = *s;
+		s->kind = cases[i].kind;
+		s->bits = gray;
+		s->bytes = port_wide_bytes(s->kind);
+		s->min_filter = s->mag_filter = cases[i].filter;
+		memset(gray, 192, sizeof(gray));
+		if (!bump)
+		{
+			s->mip_reads = 1;
+			s->mip_levels = 2;
+			s->mip_filter = D3DTEXF_LINEAR;
+			s->mips[1] = (struct port_sampler_level){4 * s->bytes, 1, 1, s->bytes, s->bytes, 1, s->bytes};
+			memset(gray + 4 * s->bytes, 64, s->bytes);
+			state.lods[0] = 0.5f;
+		}
+		plan = port_pixel_plan_begin(&state);
+		int right = plan && plan->wide && (plan->code_eight || plan->steps);
+		if (right)
+		{
+			port_pixel_plan_band(plan, 0, &state);
+			port_wide_triangle_begin(plan, 0, &state, NULL);
+			PORT_FORM(span)(plan, 0, 8, &state, NULL, NULL, in, out);
+			for (int lane = 0; lane < 8; lane++)
+				right &= bump ? out[0][lane] == 1 : plan->textures[0].held == 8 &&
+					fabsf(out[3][lane] - 128.0f / 255.0f) < 0.00001f && counts.mip_weighed == 8;
+		}
+		if (!right && plan)
+			printf("kind %d filter %d bump %d wide %d held %d red %f alpha %f mip %lu\n", s->kind, cases[i].filter,
+				bump, plan->wide, plan->textures[0].held, out[0][0], out[3][0], counts.mip_weighed);
+		test_check(bump ? "a gray texel moves both coordinates" : "only alpha is kept for the mip blend", right);
+		port_pixel_plan_end(plan);
+	}
+	port_pixel_push_hold(NULL);
+}
+
 /* The first coordinate is 4 + 2x - y. Both edges slope, so each derivative
    needs both edge differences. The level calculation also divides by w. */
 static void texture_slopes(void)
@@ -523,6 +634,9 @@ static void stage_bounds(void)
 int main(void)
 {
 	struct ramp_counts counts = {0};
+#if PORT_CODE_HOST
+	checked_code();
+#endif
 	saved_span();
 	stage_bounds();
 	bitmap_headers();
@@ -549,6 +663,7 @@ int main(void)
 	check_lookup_modes();
 	check_combiner_products();
 	cube_projection();
+	gray_reads();
 	texture_slopes();
 	texture_levels();
 	test_check("no report yet", empty_row(0, D3DTSS_ADDRESSU));
@@ -557,6 +672,6 @@ int main(void)
 	port_passed_stage_state(0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
 	test_check("no row beyond a table", empty_row(PORT_TEXTURE_STAGES, 0) && empty_row(0, PORT_TEXTURE_STATE_COUNT) &&
 		empty_row(-1, PORT_RENDER_STATE_COUNT) && !empty_row(0, D3DTSS_ADDRESSU));
-	printf("stages checked %d, depth ramps %d\n", test_checks, counts.ramps);
+	printf("stages checked with %d depth ramps\n", counts.ramps);
 	return test_done();
 }

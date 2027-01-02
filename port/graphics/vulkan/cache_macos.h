@@ -1,3 +1,5 @@
+#include "../graphics_settings.h"
+
 /* MoltenVK stores Metal source and recompiles it serially when it
    opens the cache. Only an explicit request enables the cache file. */
 static int port_vk_cache_wanted(void)
@@ -15,12 +17,7 @@ static __thread int port_vk_code_none;
 static int port_vk_mac_warm(void)
 {
 	static int wanted = -1;
-	if (wanted < 0)
-	{
-		char const *v = getenv("HALO2_PORT_MAC_WARM");
-		wanted = !(v && v[0] == '0' && !v[1]);
-	}
-	return wanted;
+	return port_graphics_enabled(&wanted, "HALO2_PORT_MAC_WARM");
 }
 
 /* Defined in shapes_ahead.h. */
@@ -31,13 +28,13 @@ static void port_vk_warm_pipeline(struct port_vk_shape_record const *record, VkS
 {
 	/* Warm Metal's cache with a separate module before compiling with
 	   the shared Vulkan cache locked. */
-	if (port_vk_mac_warm() && port_vk_code)
+	if (port_vk_code && port_vk_mac_warm())
 	{
 		VkPipeline warm;
 		port_vk_code_none = 1;
 		warm = port_vk_make_shape_pipeline(record, info);
 		if (warm)
-			vkDestroyPipeline(port_vk_device, warm, NULL);
+			__atomic_load_n(&vkDestroyPipeline, __ATOMIC_ACQUIRE)(port_vk_device, warm, NULL);
 		port_vk_code_none = 0;
 	}
 }

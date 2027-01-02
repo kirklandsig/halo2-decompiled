@@ -63,22 +63,19 @@ static unsigned long port_target_raster(struct port_target const *target, struct
 	struct port_target rows;
 	unsigned long pixels;
 	port_time_enter(PORT_TIME_RASTER);
-	if (!target->swizzled)
-		pixels = port_raster_list(target, list, at[0], at[1], at[2], at[3], mask, pixel);
-	else if (!port_swizzled_open(target, &rows))
+	int const ready = !target->swizzled || port_swizzled_open(target, &rows);
+	if (ready)
+		pixels = port_raster_list(target->swizzled ? &rows : target, list, at[0], at[1], at[2], at[3], mask, pixel);
+	else
 	{
 		port_target_no_memory();
 		port_target_counts.undrawn++;
 		pixels = 0;
 	}
-	else
-	{
-		pixels = port_raster_list(&rows, list, at[0], at[1], at[2], at[3], mask, pixel);
-		port_swizzled_close(target, &rows);
-	}
-	/* A draw may have changed memory or may still be queued. Mark textures for comparison
-	   even if the swizzled copy failed (port_memory_epoch). */
+	/* Count the draw even on failure. The copy back expects this epoch and advances it again. */
 	port_memory_changes();
+	if (ready && target->swizzled)
+		port_swizzled_close(target, &rows);
 	port_time_leave();
 	return pixels;
 }
@@ -465,9 +462,26 @@ static enum port_draw_result port_target_dispatch(struct port_target const *targ
 		port_vulkan_pixel_draw(target, list->triangles, list->count, at[0], at[1], at[2], at[3], mask, state) :
 		port_vulkan_pixel_draw_places(target, list->vertices, list->used, list->corners, list->count, at[0], at[1], at[2], at[3], mask,
 			state);
-	if (!done)
+	if (done <= 0)
 	{
-		port_target_software(target, list, at, mask, pixel);
+		struct port_triangle_list rest = *list;
+		if (done < 0)
+		{
+			unsigned const first = (unsigned)-done;
+			if (port_vulkan_checking())
+			{
+				/* The card supplies the visibility count for these triangles. */
+				rest.count = first;
+				port_target_drawn(port_target_raster(target, &rest, at, mask, pixel), 0);
+				port_vulkan_software_drew(target, at[0], at[1], at[2], at[3], state);
+			}
+			if (rest.triangles)
+				rest.triangles += first;
+			else
+				rest.corners += first;
+			rest.count = list->count - first;
+		}
+		port_target_software(target, &rest, at, mask, pixel);
 		return PORT_DRAW_FALLBACK;
 	}
 	port_target_counts.backend_draws++;

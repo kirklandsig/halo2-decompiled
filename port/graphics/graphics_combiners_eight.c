@@ -781,9 +781,17 @@ static void port_mix_reads(struct port_pixel_plan *plan, struct port_mix_made co
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
 		struct port_plan_texture *t = &plan->textures[stage];
+		int const gray = t->gray == 4 ? PORT_MIX_RGBA : t->gray == 3 ? PORT_MIX_RGB : 0;
 		t->parts = (int)made->reads[stage] | t->fed;
-		t->held = t->parts | (t->alpha_one ? PORT_MIX_ALPHA : 0) |
-			(t->gray == 4 ? PORT_MIX_RGBA : t->gray == 3 ? PORT_MIX_RGB : 0);
+		t->held = t->parts | (t->alpha_one ? PORT_MIX_ALPHA : 0);
+		/* A bump can need green and blue alone. Copy red only when a reader needs the gray. */
+		if (t->parts & gray)
+		{
+			t->parts |= 1;
+			t->held |= gray;
+		}
+		else
+			t->gray = 0;
 		t->own = port_wide_own(t);
 	}
 	if (!(made->vertex_color_mask & (1u << PORT_REG_V0)))

@@ -230,6 +230,8 @@ extern int port_pipe_check;   /* HALO2_PORT_RASTER_PIPE=check */
 
 /* the bands made ready for THREADS threads, before the first of them starts */
 void port_pipe_bands_start(unsigned threads);
+/* Release the corner lists after draining the queue. */
+void port_pipe_lists_empty(void);
 /* Returns 1 when there is work that no thread has taken: an open band, or a
    draw to hand over or to set up. Returns 0 otherwise. */
 int port_pipe_work_waits(void);

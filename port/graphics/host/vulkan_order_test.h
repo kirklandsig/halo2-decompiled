@@ -315,12 +315,17 @@ static VkResult PORT_VKAPI submit(VkQueue q, uint32_t n, VkSubmitInfo const *inf
 	return VK_SUCCESS;
 }
 
+static int lose_at_wait;
+static VkResult readback_error;
+
 static VkResult PORT_VKAPI wait_for(VkDevice device, uint32_t n, VkFence const *fences, VkBool32 all, uint64_t ns)
 {
 	require(n && all && ns && ns <= PORT_VK_WAIT_PIECE, "a picture waits in bounded pieces");
 	for (unsigned i = 0; i < n; i++)
 		require(fences[i] <= last && objects[fences[i]].live && objects[fences[i]].submitted,
 			"only submitted work can signal a fence");
+	if (lose_at_wait && !--lose_at_wait)
+		return readback_error;
 	if (fault == fail_wait)
 	{
 		fault = actions;
@@ -839,6 +844,47 @@ static void search(unsigned steps, int limit)
 	printf("PASS vulkan %d orders through %d steps, %d states expanded (thread %d, parts %d%s)\n",
 		tried, limit, count, threaded, parts, !reset_error ? "" :
 		reset_error == VK_ERROR_DEVICE_LOST ? ", lost at reset" : ", no memory at reset");
+}
+
+static int shown;
+int PORT_WINDOW_CALL __wrap_port_window_wanted(void) { return port_graphics.back_buffer != NULL; }
+int PORT_WINDOW_CALL __wrap_port_window_present(void const *data, unsigned width, unsigned height, unsigned pitch,
+	unsigned format)
+{
+	require(*(BYTE const *)data == wanted[0], "the window receives the drawn pixels");
+	shown++;
+	return 1;
+}
+
+/* With no room for a window copy, lose the card during the wait for the
+   draw or the wait for the download. A numbered capture reads first. */
+static int test_readback(int wait)
+{
+	struct port_resource back = { 0 };
+	BYTE out[bytes];
+	install_card();
+	open_card();
+	pixels = port_video_alloc(PORT_VIDEO_PAGE, PORT_VIDEO_PAGE);
+	require(pixels != NULL, "a page for the back buffer");
+	physical = back.header.container.Data = port_video_physical(pixels);
+	port_linear_layout(0x12, bytes_a_row / 4, rows, &back.header.container.Format, &back.header.container.Size);
+	port_graphics.exists = 1;
+	port_graphics.back_buffer = &back;
+	memset(pixels, 0x11, bytes);
+	test_check("before the first draw the memory is current",
+		port_backend_read_back_buffer(out, bytes) == bytes && !memcmp(out, pixels, bytes));
+	paint_rows(rows);
+	fault = target_buffer;
+	lose_at_wait = wait;
+	readback_error = wait == 1 ? VK_ERROR_DEVICE_LOST : VK_ERROR_OUT_OF_HOST_MEMORY;
+	port_target_present();
+	test_check("only a failed read loses the card", port_vk_loss_count[0] == !!wait && !lose_at_wait);
+	test_check("only a complete frame reaches the window", shown == !wait);
+	test_check("no incomplete frame reaches the file", !wait || !port_target_counts.frames_written);
+	test_check("a lost frame is counted once", port_frames_kept_back() == !!wait);
+	close_card(0);
+	port_video_free(pixels);
+	return test_done();
 }
 
 static int test_orders(void)

@@ -139,6 +139,22 @@ static void count_by_exchange(void)
 	}
 }
 
+/* The threads meet at a barrier before each turn. They use the value one after the other. */
+#ifndef _WIN32
+static pthread_barrier_t both_here;
+static int behind_barrier;
+
+static void take_barrier_turns(int mine)
+{
+	for (int i = 0; i < TIMES; i++)
+	{
+		pthread_barrier_wait(&both_here);
+		if (i % 2 == mine)
+			behind_barrier++;
+	}
+}
+#endif
+
 static void answer_waiter(void)
 {
 	pthread_mutex_lock(&lock);
@@ -620,6 +636,9 @@ static void *beside(void *file_to_race)
 	take_turns(1);
 	take_atomic_turns(1);
 	count_by_exchange();
+#ifndef _WIN32
+	take_barrier_turns(1);
+#endif
 	answer_waiter();
 	use_own_block();
 	if (library_count)
@@ -682,6 +701,9 @@ int main(int count, char **words)
 		pthread_create(&thread, NULL, (void *(*)(void *))use_own_block, NULL);
 		pthread_join(thread, NULL);
 	}
+#ifndef _WIN32
+	pthread_barrier_init(&both_here, NULL, 2);
+#endif
 	given = calloc(8, sizeof(int));
 	given_back = malloc(sizeof(long_text));
 	memset(long_text, 'a', sizeof(long_text) - 1);
@@ -693,6 +715,9 @@ int main(int count, char **words)
 	take_turns(0);
 	take_atomic_turns(0);
 	count_by_exchange();
+#ifndef _WIN32
+	take_barrier_turns(0);
+#endif
 	seen = wait_for_answer();
 	use_own_block();
 	if (library_count)

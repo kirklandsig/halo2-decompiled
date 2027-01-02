@@ -225,7 +225,7 @@ static int port_plan_kill_of(struct port_pixel_state const *state)
 {
 	DWORD stage;
 	if (!port_graphics_enabled(&port_pixel_kill_value, "HALO2_PORT_PIXEL_KILL") ||
-		!state->program || !port_pixel_wide_mode())
+		!state->program || !port_pixel_wide_mode() || (PORT_CODE_HOST && port_pixel_code_mode() == PORT_PIXEL_CODE_CHECK))
 		return 0;
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		if ((state->kill >> stage & 1) && ((state->texture_modes[stage] != PORT_MODE_FLAT &&
@@ -309,7 +309,8 @@ static struct port_pixel_plan *port_plan_begin_in(struct port_pixel_plan *plan, 
 		port_kept_ahead(plan, state);
 		port_plan_alike_of(plan, state);
 	}
-	if (!plan->code && (!port_plan_eight_of(plan, state) || port_pixel_wide_mode() == PORT_PIXEL_WIDE_CHECK))
+	if (!plan->code && (!port_plan_eight_of(plan, state) || port_pixel_wide_mode() == PORT_PIXEL_WIDE_CHECK) &&
+		port_pixel_code_mode() != PORT_PIXEL_CODE_CHECK)
 		port_plan_code_of(plan);
 	/* (one step, plans being begun on several threads) */
 	plan->draws = __atomic_add_fetch(&port_plan_draws_all, 1, __ATOMIC_RELAXED);

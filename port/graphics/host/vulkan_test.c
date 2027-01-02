@@ -11,7 +11,9 @@
    Every function marked PORT_VKAPI stands in for a driver call. main calls the
    tests and makes a few checks itself. With the word orders behind it
    the built program runs the order search alone. The word cache selects
-   the search of saved files and workers in cache_order_test.h. */
+   the search of saved files and workers in cache_order_test.h.
+   The words failures and compilers select the driver failures and
+   compiler threads in vulkan_failure_test.h. */
 /* Hold the clock just for the deadline check. The worker threads need real time. */
 #define _GNU_SOURCE
 #include <time.h>
@@ -76,9 +78,10 @@ static void PORT_VKAPI test_queue_families(VkPhysicalDevice device, uint32_t *co
 }
 
 /* Use a time just short of the next second to test truncation in the recovery clock. */
+static long elapsed;
 int test_vk_clock(clockid_t which, struct timespec *out)
 {
-	*out = (struct timespec){ 123, 999999999 };
+	*out = (struct timespec){ 123 + elapsed, 999999999 };
 	return 0;
 }
 
@@ -219,7 +222,7 @@ static void test_pending_fences(void)
 	port_vk_leave_hung();
 	test_check("a hung card leaves no fences to wait for", !port_vk_left_at_work.count && !port_vk_idle_out);
 	port_vk_leave_all(0);
-	port_vk_hung = port_vk_pending[1] = port_vk_idle_fence = 0;
+	port_vk_pending[1] = port_vk_idle_fence = 0;
 }
 
 /* Fill the table with one-byte gaps, then bridge several ranges in one insertion. */
@@ -990,6 +993,50 @@ static void PORT_VKAPI release_handle(VkDevice device, uint64_t handle, void con
 	released = 10 * released + (unsigned)handle;
 }
 
+static void test_cube_views(void)
+{
+	static struct
+	{
+		char const *what;
+		DWORD shape;
+		int light;
+		DWORD layers, view;
+	} const cases[] = {
+		{ "a cube read repeats a rectangular image", 2 << 4, 1, 1, VK_IMAGE_VIEW_TYPE_2D },
+		{ "a cube read repeats the first rectangular slice", (3 << 4) | (1 << 28), 1, 1, VK_IMAGE_VIEW_TYPE_2D },
+		{ "six square faces use the card's cube", (2 << 4) | PORT_FORMAT_CUBEMAP | (1 << 24), 1, 6, VK_IMAGE_VIEW_TYPE_CUBE },
+		{ "six distinct rectangular faces stay in software", (2 << 4) | PORT_FORMAT_CUBEMAP, 1, 0, 0 },
+		{ "the exact shader still selects an array layer", 2 << 4, 0, 6, VK_IMAGE_VIEW_TYPE_2D_ARRAY }
+	};
+	struct D3DBaseTexture header = { .Data = PORT_PHYSICAL_START };
+	int const light = port_vk_light;
+	port_graphics.textures[0] = &header;
+	for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); i++)
+	{
+		struct port_sampler s;
+		struct port_vulkan_texture texture;
+		struct port_vk_texture_upload upload;
+		int const cube = cases[i].view == VK_IMAGE_VIEW_TYPE_CUBE;
+		port_vk_light = cases[i].light;
+		header.Format = (D3DFMT_A8R8G8B8 << 8) | (1 << 16) | (3 << 20) | (2 << 24) | cases[i].shape;
+		port_sampler_setup(0, &s, PORT_IMAGE_CUBE);
+		port_vk_measure_texture(&s, &upload);
+		DWORD const fixed = port_vk_fixed_of(&s, PORT_MODE_CUBE, 0, 0, NULL, 0);
+		requested_image.arrayLayers = requested_view.image = 0;
+		port_vk_texture_create(&texture, &s, PORT_VK_FLOAT_TEXEL, NULL);
+		if (!cases[i].layers)
+			test_check(cases[i].what, s.on && s.face_bytes && !requested_image.arrayLayers && !requested_view.image);
+		else
+			test_check(cases[i].what, s.on && s.cube && upload.faces == cases[i].layers &&
+				requested_image.arrayLayers == upload.faces && !!(requested_image.flags & VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT) == cube &&
+				requested_view.image && requested_view.viewType == cases[i].view &&
+				(!port_vk_light || PORT_LIGHT_KIND_OF(fixed) == (cube ? PORT_IMAGE_CUBE : PORT_IMAGE_FLAT)));
+		port_vk_texture_destroy(&texture);
+	}
+	port_graphics.textures[0] = NULL;
+	port_vk_light = light;
+}
+
 static void test_image_views(void)
 {
 	struct port_vulkan_image depth = { .used = 1, .depth = 1, .width = 8, .height = 4 };
@@ -1032,6 +1079,7 @@ static void test_image_views(void)
 		requested_image.mipLevels == 1 && requested_view.subresourceRange.levelCount == 1 &&
 		requested_view.components.r == VK_COMPONENT_SWIZZLE_R && requested_view.components.g == VK_COMPONENT_SWIZZLE_R &&
 		requested_view.components.b == VK_COMPONENT_SWIZZLE_R && requested_view.components.a == VK_COMPONENT_SWIZZLE_R);
+	test_cube_views();
 	port_vk_texture_top = 0;
 }
 
@@ -1103,7 +1151,6 @@ static void test_image_in_use(void)
 		port_vk_hung && waited_count == 1 && waited_fences[0] == port_vk_fences[1] &&
 		!port_vk_idle_out && !released && !target.used);
 	port_vk_leave_all(0);
-	port_vk_hung = 0;
 	reset_result = VK_SUCCESS;
 
 	/* A previous flush submitted work but could not wait for it. The wait fails again. */
@@ -1116,7 +1163,6 @@ static void test_image_in_use(void)
 	test_check("a failed wait leaves the image with the driver and clears its slot",
 		waited_count == 1 && waited_fences[0] == port_vk_idle_fence && !released && !target.used);
 	port_vk_leave_all(0);
-	port_vk_hung = 0;
 	wait_result = VK_SUCCESS;
 }
 
@@ -1295,7 +1341,7 @@ static void test_record_failure(void)
 static unsigned modules_destroyed;
 static void PORT_VKAPI destroy_module(VkDevice device, VkShaderModule module, void const *allocator)
 {
-	modules_destroyed++;
+	__atomic_add_fetch(&modules_destroyed, 1, __ATOMIC_RELAXED);
 }
 
 static VkResult PORT_VKAPI create_module(VkDevice device, VkShaderModuleCreateInfo const *info,
@@ -1373,7 +1419,7 @@ static void test_shader_slots(void)
 static int orders;
 int __real_pthread_create(pthread_t *thread, pthread_attr_t const *attr, void *(*start)(void *), void *argument);
 
-/* The order search runs the real graphics thread. The worker count test
+/* The order and hung driver tests run real threads. The worker count test
    simulates two successful starts followed by a refusal. */
 int __wrap_pthread_create(pthread_t *thread, pthread_attr_t const *attr, void *(*start)(void *), void *argument)
 {
@@ -1837,9 +1883,16 @@ static void test_open_records(void)
 
 #include "vulkan_order_test.h"
 #include "cache_order_test.h"
+#include "vulkan_failure_test.h"
 
 int main(int argc, char **argv)
 {
+	if (argc == 2 && !strcmp(argv[1], "compilers"))
+		return test_late_compilers();
+	if (argc == 2 && !strcmp(argv[1], "failures"))
+		return test_failures_on_card();
+	if (argc == 3 && !strcmp(argv[1], "readback"))
+		return test_readback(atoi(argv[2]));
 	if (argc == 2 && !strcmp(argv[1], "cache"))
 		return test_cache_orders();
 	orders = argc == 2 && !strcmp(argv[1], "orders");

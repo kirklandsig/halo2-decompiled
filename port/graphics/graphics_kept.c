@@ -347,13 +347,13 @@ void port_pixel_kept_tidy(unsigned long queued, unsigned long drawn)
 		}
 	}
 	/* when room was short, but not again at once */
-	if (retiring || !__atomic_load_n(&port_kept_crowded, __ATOMIC_ACQUIRE) ||
+	if (retiring || !__atomic_load_n(&port_kept_crowded, __ATOMIC_RELAXED) ||
 		port_kept_beats - looked < PORT_KEPT_SCAN_INTERVAL)
 		return;
 	looked = port_kept_beats;
-	port_kept_crowded = 0;
+	__atomic_exchange_n(&port_kept_crowded, 0, __ATOMIC_ACQUIRE);
 	for (i = 0; i < PORT_KEPT_LEVELS; i++)
-		if (port_kept_levels[i].texels &&
+		if (__atomic_load_n(&port_kept_levels[i].room, __ATOMIC_ACQUIRE) &&
 			port_kept_beats - __atomic_load_n(&port_kept_levels[i].seen, __ATOMIC_RELAXED) > PORT_KEPT_UNREAD)
 		{
 			__atomic_store_n(&port_kept_levels[i].retired, 1, __ATOMIC_RELEASE);
@@ -527,7 +527,7 @@ static int port_kept_add(struct port_kept_level *k, struct port_kept_level const
 	int added = 0;
 	port_kept_take();
 	if (port_kept_count >= PORT_KEPT_LEVELS / 4 * 3)
-		port_kept_crowded = 1;
+		__atomic_store_n(&port_kept_crowded, 1, __ATOMIC_RELEASE);
 	else if (!k->hash)
 	{
 		k->bits = key->bits;
@@ -597,7 +597,7 @@ static enum port_kept_told port_kept_room_for(struct port_kept_level *k)
 	if (fits)
 		port_kept_bytes += room;
 	else
-		port_kept_crowded = 1;
+		__atomic_store_n(&port_kept_crowded, 1, __ATOMIC_RELEASE);
 	port_kept_leave();
 	if (!fits)
 		return PORT_TOLD_LEFT_NO_ROOM;
@@ -610,11 +610,17 @@ static enum port_kept_told port_kept_room_for(struct port_kept_level *k)
 		k->times = 0;
 		return PORT_TOLD_LEFT_NO_ROOM;
 	}
-	__atomic_store_n(&k->room, room, __ATOMIC_RELAXED);
 	k->row = row;
 	k->from = (BYTE *)k->memory + (room - kept);
 	k->texels = (uint32_t *)(((size_t)k->memory + mask) & ~mask) + PORT_KEPT_PAD_TEXELS;
+	/* A scan that sees the allocation must also see the read that earned it. */
+	__atomic_store_n(&k->room, room, __ATOMIC_RELEASE);
 	return 0;
+}
+
+static int port_kept_changing(struct port_kept_level const *k)
+{
+	return k->changes > PORT_KEPT_FREE_CHANGES + k->times / PORT_KEPT_READS_PER_CHANGE;
 }
 
 /* Decides whether a changed level changes too often to keep in the cache.
@@ -630,8 +636,8 @@ static enum port_kept_told port_kept_record_change(struct port_kept_level *k, in
 			fprintf(stderr, "raster kept levels: a level of %lu by %lu (kind %d) changed in the memory with no wait\n",
 				(unsigned long)k->width, (unsigned long)k->height, k->kind);
 	}
-	if (++k->changes * PORT_KEPT_READS_PER_CHANGE <=
-		k->times + PORT_KEPT_FREE_CHANGES * PORT_KEPT_READS_PER_CHANGE)
+	k->changes++;
+	if (!port_kept_changing(k))
 		return 0;
 	__atomic_store_n(&k->checked, 0, __ATOMIC_RELEASE);
 	return PORT_TOLD_LEFT_CHANGING;
@@ -732,6 +738,12 @@ struct port_kept_level const *port_kept_ask(struct port_plan_level const *l, int
 	{
 		port_kept_tell(PORT_TOLD_LEFT_BUSY, 1);
 		return NULL;
+	}
+	/* The saved bytes stopped tracking memory. Let the level age out even if draws continue. */
+	if (port_kept_changing(k))
+	{
+		__atomic_store_n(&k->busy, 0, __ATOMIC_RELEASE);
+		return port_kept_leave_to_memory(l, PORT_TOLD_LEFT_CHANGING);
 	}
 	if (!k->times || beats - k->last >= PORT_KEPT_APART)
 	{

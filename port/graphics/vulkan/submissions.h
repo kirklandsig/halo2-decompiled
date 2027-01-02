@@ -55,7 +55,9 @@ static void port_vk_wait_pending(void)
 	waited = port_vk_wait_fences(count, fences);
 	if (waited == VK_ERROR_DEVICE_LOST)
 		waited = vkDeviceWaitIdle(port_vk_device);   /* as in port_vk_release */
-	if (waited != VK_SUCCESS && waited != VK_ERROR_DEVICE_LOST)
+	if (waited == VK_TIMEOUT)
+		port_vk_broke(waited, "the host device did not finish the commands");
+	else if (waited != VK_SUCCESS && waited != VK_ERROR_DEVICE_LOST)
 		port_vk_leave_hung();
 	else
 		port_vk_idle_out = 0;
@@ -132,7 +134,8 @@ static int port_vk_ring_turn(void)
 }
 
 /* Submits the recorded commands with their buffer's fence without waiting.
-   Returns 1 on success, including when there are no commands to submit.
+   Returns 1 on success, including when there are no commands to submit. Returns 0 if the backend has
+   gone off, even with no commands: the picture is lost.
    After a submission the next commands go into the other buffer.
    If present is set, the submission counts as a frame presented without a wait. */
 static int port_vk_submit(int present, uint64_t acquired, uint64_t ready)
@@ -141,6 +144,8 @@ static int port_vk_submit(int present, uint64_t acquired, uint64_t ready)
 	VkSubmitInfo submit;
 	VkResult result;
 	memset(&submit, 0, sizeof(submit));
+	if (port_vulkan_state < 0)
+		return 0;
 	if (!port_vk_recording)
 		return 1;
 	if (!(submit.commandBufferCount = port_vk_commands_end(buffers)))

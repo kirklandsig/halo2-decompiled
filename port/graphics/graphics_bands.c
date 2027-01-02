@@ -169,15 +169,28 @@ static int port_pipe_ahead(void)
 	return port_pipe_ahead_value;
 }
 
-/* Return space for the draw's list of triangle corners. Grow the slot's
-   allocation if necessary. Return NULL if the draw needs no list or
-   the allocation fails. */
+static void port_pipe_list_free(struct port_pipe_draw *d)
+{
+	free(d->memory);
+	d->memory = d->list = NULL;
+	d->room = 0;
+}
+
+void port_pipe_lists_empty(void)
+{
+	for (unsigned i = 0; i < port_pipe_flight; i++)
+		port_pipe_list_free(&port_pipe_draws[i]);
+}
+
+/* Give each slot a share of the retention limit so workers need no
+   shared counter. A larger draw can still get a list of its own. */
 static struct port_raster_corners *port_pipe_list_of(struct port_pipe_draw *d, unsigned count)
 {
 	size_t const bytes = port_raster_list_bytes(count);
+	size_t const keep = PORT_QUEUED_KEPT / port_pipe_flight;
 	if (bytes > d->room)
 	{
-		size_t const room = d->room * 2 > bytes ? d->room * 2 : bytes;
+		size_t const room = d->room <= keep / 2 && d->room * 2 > bytes ? d->room * 2 : bytes;
 		struct port_raster_corners *grown = realloc(d->memory, room);
 		if (!grown)
 			return NULL;
@@ -202,7 +215,8 @@ static void port_pipe_prepare(unsigned long number)
 	d->plan = NULL;
 	d->list = NULL;
 	d->done = 0;
-	d->blocked = 0;
+	/* A band that gave up this slot can still be rechecking BLOCKED. */
+	__atomic_store_n(&d->blocked, 0, __ATOMIC_RELAXED);
 	d->bands = 0;
 	d->weighed = 0;
 	memset(d->followers, 0, sizeof(d->followers));
@@ -398,6 +412,8 @@ static void port_pipe_count_done(struct port_pipe_draw *d)
 		port_census_draw(d, written, &all);
 	port_pixel_plan_end(d->plan);
 	d->plan = NULL;
+	if (d->room > PORT_QUEUED_KEPT / port_pipe_flight)
+		port_pipe_list_free(d);
 }
 
 /* Count completed draws and free their slots in queue order. Start with

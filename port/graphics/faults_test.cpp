@@ -1,12 +1,13 @@
 /* port/graphics/faults_test.cpp: tests of drawing rules whose effects are hard to see in a game.
    The command-line argument selects one test. Start at main. Its parts table names the
    function for each test. set_for selects settings before the device starts.
-   test.py runs all the tests on the software path and all but room, wrap and half on Vulkan too.
+   test.py runs all the tests on the software path and all but room, rows, wrap and half on Vulkan too.
 
    filter   a filter of 3 weighs four texels where a texture is magnified
    kill     alpha kill leaves a pixel untouched when the texel has zero alpha
    caster   the same for a draw into the depth buffer alone
    room     the memory the queue's lists hold, during and after long draws
+   rows     a swizzled draw and its copy back age the texture cache once each
    wrap     the queue's draw numbers past 2^32
    half     and past 2^31, where a signed number turns negative
    sliver   how far thin triangles' depths and blue values stray outside their corners' ranges
@@ -326,6 +327,31 @@ static void room_part(void)
 	TEST_CHECK("room", "the queue's lists stay under 272 MB while long draws follow each other", after[1] <= peak_limit);
 	TEST_CHECK("room", "and under 136 MB once small draws have gone round the queue", again[0] <= retained_limit);
 	TEST_CHECK("room", "the last long draw's pixels are all there", wrong == 0);
+}
+
+extern "C" unsigned long port_kept_beats;  /* graphics_plan.h */
+
+static void rows_part(void)
+{
+	unsigned long copies[4];
+	D3DTexture *t = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
+	D3DSurface *level = D3DTexture_GetSurfaceLevel2(t, 0);
+	read_back();   /* The first wait enables queuing. */
+	show_vertex_color();
+	D3DDevice_SetRenderTarget(level, NULL);
+	set_viewport(0, 0, 64, 64);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0, 1.0f, 0);
+	port_calls_finish();
+	unsigned long const before = port_kept_beats;
+	for (int i = 0; i < 2; i++)
+		sheet(0, 0, 32, 32, 0.5f, 0xff223344 + i, 0, 0, 0, 0);
+	port_queued_copy_counts(copies);
+	printf("note %lu copies into rows, %lu beats for two draws\n", copies[0], port_kept_beats - before);
+	TEST_CHECK("rows", "two queued draws and copies back cost four beats", copies[0] == 3 && port_kept_beats - before == 4);
+	TEST_CHECK("rows", "the last color reaches the swizzled texture", surface_word_at(level, 0, 0) == 0xff223345);
+	D3DDevice_SetRenderTarget(back, depth);
+	D3DResource_Release(level);
+	D3DResource_Release(t);
 }
 
 /* ---- wrap and half ---- */
@@ -1505,6 +1531,11 @@ static void counted_part(void)
 /* the settings that a part needs, before the device is there */
 static void set_for(char const *part)
 {
+	if (!strcmp(part, "rows"))
+	{
+		setenv("HALO2_PORT_RASTER_QUEUE", "1", 1);
+		setenv("HALO2_PORT_SWIZZLED_QUEUE", "1", 1);
+	}
 	/* Start 400 entries before the boundary. The queue ignores a new starting
 	   number once its threads start.
 	   Keep the 900 rectangles separate so the first three frames cross it. */
@@ -1531,6 +1562,7 @@ int main(int count, char **words)
 		{ "kill", kill_part },
 		{ "caster", caster_part },
 		{ "room", room_part },
+		{ "rows", rows_part },
 		{ "wrap", wrap_part },
 		{ "half", wrap_part },
 		{ "sliver", sliver_part },

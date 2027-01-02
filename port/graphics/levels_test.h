@@ -139,6 +139,7 @@ static void material_program(int level, int m, int second_block, D3DPIXELSHADERD
 /* the render states a pass has of its own, five bytes each in its table */
 enum { MAX_MATERIAL_STATES = 5 };
 struct own_state { DWORD state, value; };
+static bool equal_layers;
 static int material_states(int m, own_state out[MAX_MATERIAL_STATES])
 {
 	int n = 0;
@@ -158,6 +159,8 @@ static int material_states(int m, own_state out[MAX_MATERIAL_STATES])
 	{
 		own_state const no_write = { D3DRS_ZWRITEENABLE, 0 };
 		out[n++] = no_write;
+		if (equal_layers)
+			out[n++] = { D3DRS_ZFUNC, D3DCMP_EQUAL };
 	}
 	return n;
 }
@@ -336,21 +339,33 @@ static void build_template(int m, DWORD tags, DWORD index)
 	place(places)[0] = TEXTURE_SLOT;
 }
 
-/* Write three consecutive tags for the material, its template and its pass. */
+/* Write three consecutive tags: a material, its template and its pass. The first material's tag is a
+   sprite particle, which holds the same parameters in a table of its own. */
 static void build_material(int level, int m, DWORD tags)
 {
 	enum
 	{
 		MATERIAL_GROUP = 0x73686164, MATERIAL_BYTES = 0x4c, PARAMETERS = 0x24,
+		SPRITE_GROUP = 0x70727433, SPRITE_BYTES = 0xbc, SHADERS = 0x8c,
 		MATERIAL_SWITCH_4 = 0x3e, MATERIAL_SWITCH_5 = 0x40,
 		PARAMETER_BYTES = 0x40, BITMAPS_TABLE = 4, BITMAP_ENTRY_BYTES = 12
 	};
 	DWORD const mine = TAG_MATERIALS + TAGS_PER_MATERIAL * m;
-	DWORD const material = take(MATERIAL_BYTES), parameters = take(PARAMETER_BYTES), bitmaps = take(BITMAP_ENTRY_BYTES);
-	tag_at(tags, mine, MATERIAL_GROUP, material);
-	dword_at(material + PARAMETERS, parameters);
-	word_at(material + MATERIAL_SWITCH_4, m & 1);
-	word_at(material + MATERIAL_SWITCH_5, 0);
+	DWORD const parameters = take(PARAMETER_BYTES), bitmaps = take(BITMAP_ENTRY_BYTES);
+	if (m == 0)
+	{
+		DWORD const sprite = take(SPRITE_BYTES);
+		tag_at(tags, mine, SPRITE_GROUP, sprite);
+		table_at(sprite + SHADERS, 1, parameters);
+	}
+	else
+	{
+		DWORD const material = take(MATERIAL_BYTES);
+		tag_at(tags, mine, MATERIAL_GROUP, material);
+		dword_at(material + PARAMETERS, parameters);
+		word_at(material + MATERIAL_SWITCH_4, m & 1);
+		word_at(material + MATERIAL_SWITCH_5, 0);
+	}
 	dword_at(parameters, handle_of(mine + 1));
 	table_at(parameters + BITMAPS_TABLE, 1, bitmaps);
 	dword_at(bitmaps, handle_of(TAG_BITMAP + kinds[m % 4].bitmap));

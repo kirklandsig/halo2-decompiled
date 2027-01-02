@@ -34,7 +34,7 @@ static int port_vk_reached(VkDeviceMemory memory, VkDeviceSize size, VkFlags kin
    Returns 1 on success or 0 with *memory set to VK_NULL_HANDLE. */
 static int port_vk_piece(VkMemoryAllocateInfo const *info, VkDeviceMemory *memory)
 {
-	if (vkAllocateMemory(port_vk_device, info, NULL, memory) == VK_SUCCESS)
+	if (!port_vk_unresponsive() && vkAllocateMemory(port_vk_device, info, NULL, memory) == VK_SUCCESS)
 	{
 		if (port_vk_reached(*memory, info->allocationSize, port_vk_memory.memoryTypes[info->memoryTypeIndex].propertyFlags))
 			return 1;
@@ -84,7 +84,7 @@ static int port_vk_room_fits(unsigned megabytes)
 	VkDeviceMemory memory;
 	int fits = 1;
 	pthread_mutex_lock(&port_vk_room_lock);
-	if (port_vk_device)
+	if (port_vk_device && !port_vk_unresponsive())
 	{
 		fits = port_vk_room_for(megabytes, &memory);
 		if (fits)
@@ -101,7 +101,7 @@ static int port_vk_room_hold(int hold, unsigned megabytes)
 {
 	int held = 1;
 	pthread_mutex_lock(&port_vk_room_lock);
-	if (port_vk_device)
+	if (port_vk_device && !port_vk_unresponsive())
 	{
 		PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, port_vk_room_held);
 		held = !hold || port_vk_room_for(megabytes, &port_vk_room_held);
@@ -169,13 +169,16 @@ static int port_vk_allocate(VkMemoryRequirements const *requirements, VkFlags wa
 	uint32_t i;
 	int pass, found = 0;
 	port_vk_short = 0;
-	for (pass = 0; pass < 5; pass++)
+	*memory = VK_NULL_HANDLE;
+	for (pass = 0; pass < 5 && !port_vk_hung; pass++)
 	{
 		int const any = pass == 2 || pass == 4;
 		if (any && (wanted & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))
 			continue;
 		if ((pass == 1 || pass == 3) && (!found || !port_vk_textures_release(pass == 3)))
 			continue;
+		if (port_vk_hung)
+			break;
 		for (i = 0; i < port_vk_memory.memoryTypeCount && i < 32; i++)
 			if (port_vk_memory_eligible(requirements, i, any ? 0 : wanted))
 			{

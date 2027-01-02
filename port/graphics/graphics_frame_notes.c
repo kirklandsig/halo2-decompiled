@@ -492,7 +492,7 @@ static void port_frame_notes_pixels(struct port_notes *notes)
 	PORT_NOTE(notes, "pixels read from a volume\t%lu\n", port_pixel_counts.volume_lookups);
 	PORT_NOTE(notes, "texture stages set up with a depth texture for the shadow compare, pixels so read\t%lu, %lu\n",
 		port_pixel_counts.shadow_stages, port_pixel_counts.shadow_lookups);
-	PORT_NOTE(notes, "of the two, read under the minifying filter (past level 0), in memory\t%lu (%lu)\n",
+	PORT_NOTE(notes, "cube-map and dot-product lookups under the minifying filter (level of detail above 0.25), in memory\t%lu (%lu)\n",
 		port_pixel_counts.lookups_minified, port_pixel_counts.lookups_past_level0);
 	PORT_NOTE(notes, "draws with fog on whose pixel program reads the fog register (the vertex program's fog factor)\t%lu\n",
 		port_pixel_counts.fog_reads);
@@ -530,7 +530,7 @@ static void port_frame_notes_backend_pixels(struct port_notes *notes, unsigned l
 
 	PORT_NOTE(notes, "draws through the drawing backend's pixel stage\t%lu\n", c[PORT_VKP_DRAWN]);
 	PORT_NOTE(notes, "of them, drawn in the depth buffer's pass alone (no color written)\t%lu\n", c[PORT_VKP_DEPTH_ONLY]);
-	PORT_NOTE(notes, "of them left to the software path: shader refused, texture, depth buffer, "
+	PORT_NOTE(notes, "draws left to the software path: shader refused, texture, depth buffer, "
 		"other\t%lu, %lu, %lu, %lu\n", c[PORT_VKP_SHADER], c[PORT_VKP_TEXTURE], c[PORT_VKP_DEPTH], c[PORT_VKP_OTHER]);
 	PORT_NOTE(notes, "the backend's texture images made, texture uploads\t%lu, %lu\n", c[PORT_VKP_TEXTURES_MADE], c[PORT_VKP_UPLOADS]);
 	PORT_NOTE(notes, "the backend's pixel stage pipelines made (refused)\t%lu (%lu)\n", c[PORT_VKP_PIPELINES], c[PORT_VKP_PIPELINES_REFUSED]);

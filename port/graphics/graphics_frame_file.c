@@ -134,11 +134,16 @@ static int port_frame_write(char const *path, unsigned char const *pixels, DWORD
 }
 
 /* a job's notes beside its picture */
-static void port_frame_notes_write(char const *path, struct port_frame_job const *job)
+static int port_frame_notes_write(char const *path, struct port_frame_job const *job)
 {
+	static int said;
 	char name[1024];
-	if (job->notes.text && snprintf(name, sizeof(name), "%s.txt", path) < (int)sizeof(name))
-		port_file_put(name, job->notes.text, job->notes.used, "w");
+	if (job->notes.text && (size_t)snprintf(name, sizeof(name), "%s.txt", path) < sizeof(name) &&
+		port_file_put(name, job->notes.text, job->notes.used, "w"))
+		return 1;
+	if (!__atomic_exchange_n(&said, 1, __ATOMIC_RELAXED))
+		fprintf(stderr, "graphics: the frame notes could not be written\n");
+	return 0;
 }
 
 /* ---- the frame file's writer ----
@@ -159,7 +164,7 @@ static unsigned long port_frame_number;  /* HALO2_PORT_FRAME_NUMBER: that frame 
 static long long port_frame_interval;    /* nanoseconds between taking frames */
 static int port_frame_threaded;          /* later frames by the writer */
 static int port_frame_notes_only;        /* HALO2_PORT_FRAME_NOTES=1: the notes with no picture */
-static int port_frame_any;               /* the first frame is taken */
+static int port_frame_any;               /* the first capture has been tried */
 /* when the last frame was taken: the interval starts there, before the writer finishes */
 static struct timespec port_frame_file_at;
 /* Number of the Vulkan frame whose pixels are still due, or 0 for none.
@@ -407,8 +412,8 @@ static int port_frame_file_picture(struct port_target const *target, size_t byte
 {
 	unsigned char *pixels = malloc(bytes);
 	int const taken = pixels && port_backend_read_back_buffer(pixels, (unsigned)bytes) == bytes &&
-		port_frame_picture(&port_frame_job, pixels, target->width, target->height, (size_t)target->width * 4,
-			port_graphics.swaps + 1);
+		!port_present_lost() && port_frame_picture(&port_frame_job, pixels, target->width, target->height,
+			(size_t)target->width * 4, port_graphics.swaps + 1);
 	free(pixels);
 	return taken;
 }
@@ -467,16 +472,17 @@ void port_frame_file(struct port_target const *target, enum port_frame_due due, 
 	}
 	/* the presenting thread's: the notes alone, the numbered frame, the first
 	   frame, or every frame when there is no writer */
+	port_frame_any = 1;
 	if (!port_frame_notes_only && !(port_frame_file_picture(target, bytes) &&
 		port_file_put(port_frame_path, port_frame_job.picture, port_frame_job.picture_bytes, "wb")))
 	{
 		port_graphics_note("graphics: the frame file could not be written");
 		return;
 	}
-	port_frame_any = 1;
 	port_target_counts.frames_written++;
 	port_frame_notes(&port_frame_job.notes, target);
-	port_frame_notes_write(port_frame_path, &port_frame_job);
+	if (!port_frame_notes_write(port_frame_path, &port_frame_job) && port_frame_notes_only)
+		port_target_counts.frames_written--;
 }
 
 int port_frame_file_awaits(void)

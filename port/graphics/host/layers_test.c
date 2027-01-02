@@ -50,14 +50,20 @@ static void test_when_measurement_runs(void)
 	test_check("no draw while preparing shapes", chosen(3) == 0 && !reads);
 	port_pixel_ahead = 0;
 	counting = 1;
+	port_pixel_layers_prepare();
 	test_check("no draw during a visibility count", chosen(3) == 0 && !reads);
 	counting = 0;
 
 	static DWORD holes[32];
 	port_graphics.stipple = holes;
 	D3D__RenderState[D3DRS_STIPPLEENABLE] = 1;
+	port_pixel_layers_prepare();
 	test_check("no draw through a stipple pattern", chosen(3) == 0 && !reads);
 	memset(holes, 0xff, sizeof(holes));
+	float const previous = port_pixel_layers_nearer_choose(0);
+	port_pixel_layers_prepare();
+	test_check("an explicit setting skips the level check", !reads);
+	port_pixel_layers_nearer_choose(previous);
 	test_check("a clean comparison keeps strict equality", chosen(0) == 0 && reads == 1);
 	test_check("only one check on that device", chosen(3) == 0 && reads == 1);
 }
@@ -135,6 +141,9 @@ static void test_minimum_offset(void)
 {
 	port_pixel_layers_device(device_on, misses);
 	port_pixel_layers_least(1);
+	int const before = reads;
+	port_pixel_layers_prepare();
+	test_check("a known minimum leaves the check for the first draw", reads == before);
 	port_pixel_ahead = 1;
 	test_check("the least counts for shapes made ahead of the check", chosen(0) == 1);
 	port_pixel_ahead = 0;

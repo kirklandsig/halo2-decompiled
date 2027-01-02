@@ -55,8 +55,8 @@ static void port_vk_pipeline_made(void) {}
 static int port_vk_ask_driver_for_pipeline(VkGraphicsPipelineCreateInfo const *info, VkPipeline *out)
 {
 	VkPipelineCache code = port_vk_code_none ? VK_NULL_HANDLE : port_vk_code;
-	VkResult made = vkCreateGraphicsPipelines(port_vk_device, code, 1, info, NULL, out);
-	if (made != VK_SUCCESS)
+	VkResult made = port_vk_unresponsive() ? VK_TIMEOUT : vkCreateGraphicsPipelines(port_vk_device, code, 1, info, NULL, out);
+	if (made != VK_SUCCESS || port_vk_unresponsive())
 	{
 		*out = VK_NULL_HANDLE;
 		/* (for the threads that make them ahead) */

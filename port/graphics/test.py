@@ -94,10 +94,10 @@ HOST_TESTS = (
     ("host/threads_end_test.c", "threads-end", "threads ended ", "the drawing threads' end when an app stops the game"))
 
 # checks of single places in the drawing (faults_test.cpp), a run of the program for each part: on the headless device
-# with eight drawing threads, and on the backend the parts that say something of it (room, wrap and half are the
+# with eight drawing threads, and on the backend the parts that say something of it (room, rows, wrap and half are the
 # software queue's). A literal: port/macos/graphics/build.py reads it
 FAULTS_TEST = "faults_test.cpp"
-FAULTS_PARTS = {"headless": ["filter", "kill", "caster", "room", "wrap", "half", "sliver", "zcut", "rain", "blue", "range", "sum",
+FAULTS_PARTS = {"headless": ["filter", "kill", "caster", "room", "rows", "wrap", "half", "sliver", "zcut", "rain", "blue", "range", "sum",
                              "self", "bias", "nowhere", "busy", "tint", "strips", "larger", "border", "counted"],
                 "vulkan": ["filter", "kill", "caster", "sliver", "zcut", "rain", "blue", "range", "sum", "self", "bias", "nowhere",
                            "busy", "tint", "strips", "larger", "border", "counted"]}
