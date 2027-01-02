@@ -66,6 +66,8 @@ static int made_up_close(void *library);
 #define dlopen made_up_open
 #define dlsym made_up_call
 #define dlclose made_up_close
+static void (*exit_function)(void); /* what the backend leaves for the program's exit */
+#define atexit(function) (exit_function = (function), 0)
 #define _WIN32 1
 #include "window_system_calls.c"
 #include "window_system_input.c"
@@ -122,7 +124,8 @@ enum { STICKY_KEYS, TOGGLE_KEYS, FILTER_KEYS };
 #define KEY_PREVIOUSLY_DOWN (1u << 30)
 #define KEY_RELEASE_BIT (1u << 31)
 
-static const struct port_system_rect display_place = {0, 0, 1280, 1024}, second_place = {1280, 0, 3840, 1440};
+static const struct port_system_rect display_place = {0, 0, 1280, 1024};
+static struct port_system_rect second_place = {1280, 0, 3840, 1440};
 
 static struct
 {
@@ -153,8 +156,10 @@ static struct
 	int left_held, control_held, shifts[2];
 	/* the shortcuts of the keyboard: the flags of the three helps (sticky, toggle and filter
 	   keys), the presses of a shift key in a row, and what the shortcuts opened: the question of
-	   the sticky keys, the start menu */
+	   the sticky keys, the start menu. How often a help was set, and whether the program's exit
+	   comes just before the next time */
 	uint32_t helps[3];
+	int help_sets, exits_at_set;
 	int shift_presses, questions, start_menus;
 	/* the session's end is told and not answered yet; the window was hidden by then */
 	int session_ends, hidden_in_time;
@@ -288,6 +293,9 @@ static void *PORT_SYSTEM_CALL my_create(uint32_t extended, const char *class_nam
 	queue.owner = port_host_thread_id();
 	made_up.style = style;
 	made_up.at = made_up.normal = at;
+	/* a window created visible has the focus before the call returns */
+	if (made_up.wine && style & PORT_SYSTEM_VISIBLE)
+		made_up.procedure(THE_WINDOW, PORT_SYSTEM_SET_FOCUS, 0, 0);
 	return THE_WINDOW;
 }
 /* Wine takes WINDOW for the one in front, and tells the game's window what that means for it. */
@@ -558,7 +566,13 @@ static int PORT_SYSTEM_CALL my_parameter(uint32_t what, uint32_t number, void *v
 		return 0;
 	else
 	{
+		if (what & 1 && made_up.exits_at_set)
+		{
+			made_up.exits_at_set = 0;
+			exit_function();
+		}
 		pthread_mutex_lock(&made_up_lock);
+		made_up.help_sets += what & 1;
 		if (what == SET_STICKY_KEYS || what == SET_TOGGLE_KEYS || what == SET_FILTER_KEYS)
 			made_up.helps[help] = words[1];
 		else
@@ -1084,6 +1098,34 @@ static void display_checks(int bar_on_top)
 	my_place(THE_WINDOW, NULL, before.left, before.top, before.right - before.left, before.bottom - before.top, 0);
 }
 
+/* A maximized window on a second display that gets smaller during full screen, and is smaller
+   than the main one. Back from there it fills the work area as it is now. */
+static void smaller_display_checks(void)
+{
+	const struct port_system_rect before = made_up.at, usual = second_place;
+	struct port_system_rect work;
+	made_up.second = 1;
+	second_place.right = second_place.left + 1100;
+	second_place.bottom = 900;
+	my_place(THE_WINDOW, NULL, 1400, 100, 500, 400, 0);
+	maximize();
+	port_window_system_backend.fullscreen(1);
+	second_place.right = second_place.left + 800;
+	second_place.bottom = 600;
+	tell(PORT_SYSTEM_DISPLAY_CHANGE, 32, 0);
+	later();
+	port_window_system_backend.fullscreen(0);
+	later();
+	later();
+	work = work_of(1);
+	check("displays", "maximized on a second display that got smaller during full screen: the window fits it again",
+		made_up.style & MAXIMIZED && made_up.at.right == work.right + FRAME && made_up.at.bottom == work.bottom + FRAME);
+	restore();
+	second_place = usual;
+	made_up.second = 0;
+	my_place(THE_WINDOW, NULL, before.left, before.top, before.right - before.left, before.bottom - before.top, 0);
+}
+
 /* the display is kept on for a player at a gamepad, but not for a window put away in the task
    bar */
 static void rest_checks(void)
@@ -1105,6 +1147,31 @@ static double seconds(void)
 	struct timespec now;
 	clock_gettime(CLOCK_MONOTONIC, &now);
 	return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
+}
+/* The console window is closed: another thread runs the exit functions, and the desktop hands the
+   focus to the game's window meanwhile. */
+static void shortcuts_at_exit_checks(void)
+{
+	static const uint32_t usual[3] = {0x1fe, 0x1e, 0x7e};
+	int sets;
+	memcpy(made_up.helps, usual, sizeof(usual));
+	go(1);
+	check("end", "with the focus the shortcuts are off", memcmp(made_up.helps, usual, sizeof(usual)) != 0);
+	exit_function();
+	check("end", "the program's exit gives the player's shortcuts back", !memcmp(made_up.helps, usual, sizeof(usual)));
+	sets = made_up.help_sets;
+	go(0);
+	go(1);
+	/* set and put back at once would leave them off if the system ends the program in between */
+	check("end", "and the focus that comes back after that leaves them alone",
+		!memcmp(made_up.helps, usual, sizeof(usual)) && made_up.help_sets == sets);
+	go(0);
+	port_system_exiting = 0;
+	made_up.exits_at_set = 1;
+	go(1);
+	check("end", "an exit that comes while the focus turns them off gives them back too",
+		!made_up.exits_at_set && !memcmp(made_up.helps, usual, sizeof(usual)));
+	go(0);
 }
 static void *session_ends(void *unused)
 {
@@ -1622,6 +1689,12 @@ int main(int count, char **words)
 	check("system", "the window has a thread of its own unless the setting says 0", own_threads ==
 		(strcmp(thread_word, "0") != 0) && (queue.owner != port_host_thread_id()) == (strcmp(thread_word, "0") != 0));
 	window->pump();
+	if (made_up.wine)
+	{
+		check("wine", "the window opens with the focus: the pointer is hidden once it is held, so that it is locked",
+			is_held() && made_up.locked);
+		tell(PORT_SYSTEM_KILL_FOCUS, 0, 0);
+	}
 	if (strcmp(mode, "busy") == 0)
 		return busy();
 	first = made_up.at;
@@ -1640,6 +1713,8 @@ int main(int count, char **words)
 	gone_display_checks(&first, all);
 	for (bar_on_top = 0; all && bar_on_top < 2; bar_on_top++)
 		display_checks(bar_on_top);
+	if (all)
+		smaller_display_checks();
 	pointer_checks();
 	wheel_checks();
 	hold_checks();
@@ -1653,6 +1728,7 @@ int main(int count, char **words)
 	check("system", "a thread of the window's own asked for the timer at which it looks after the window",
 		(timer_asked != 0) == (own_threads != 0));
 	check("system", "and the window had nothing to say in the log", notes == 0);
+	shortcuts_at_exit_checks();
 	end_checks();
 	return finished();
 }

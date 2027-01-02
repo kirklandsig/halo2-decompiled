@@ -82,7 +82,7 @@ static inline __attribute__((always_inline)) void quad(texture_test_corner const
 
 /* ---- the textures of parts one and two ---- */
 
-static D3DTexture *one_pair, *one_block, *one_word;     /* the same all over: by_rule fills them */
+static D3DTexture *one_pair, *one_block, *one_word;     /* by_rule fills them */
 static D3DTexture *pairs[2], *blocks;                   /* random: pairs swizzled and in rows, and compressed */
 static D3DTexture *colors[BUMP_STAGE_COUNT];            /* what the stages 1 to 3 read */
 
@@ -144,8 +144,8 @@ static void fill_textures(void)
 /* ---- part one: single reads against the rule ----
 
    All four corners of the rectangle have the same texture coordinates.
-   Every texel of stage 0 supplies the same pair of bytes, so the test can
-   calculate the expected pixel. Stage 0 reads a texture of byte pairs.
+   Every texel of stage 0 supplies the same pair of bytes, except in the
+   filter test where neighboring columns differ by the low byte's sign bit.
    It also tries a compressed texture, as when a level loads, and a
    texture of whole colors. */
 
@@ -175,7 +175,7 @@ enum { PAIR, BLOCKS, WORDS };
    Returns 1 if red, green and blue match, or 0 otherwise. number chooses the pair
    and the texture coordinates. Each bit of signed_parts marks a signed channel.
    Blue uses 8, green 4, red 2 and alpha 1. */
-static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD signed_parts, int kind)
+static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD signed_parts, int kind, DWORD filter = D3DTEXF_POINT)
 {
 	/* the pair's low byte (its blue, the first part) and its high one (its
 	   green, the second) */
@@ -186,7 +186,9 @@ static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD signed_par
 	texture_test_corner corners[4];
 	D3DLOCKED_RECT locked;
 
-	/* the pair all over stage 0's texture */
+	/* In the swizzled pairs bit zero of the index is bit zero of the column.
+	   At u = 0.5 the linear filter takes half of each of two columns. */
+	DWORD const other = filter == D3DTEXF_LINEAR ? low ^ 128 : low;
 	D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
 	if (kind == BLOCKS)
 	{
@@ -204,15 +206,17 @@ static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD signed_par
 		if (kind == WORDS)
 			((DWORD *)locked.pBits)[i] = 0x80550000u | high << 8 | low;
 		else
-			((WORD *)locked.pBits)[i] = (WORD)(high << 8 | low);
+			((WORD *)locked.pBits)[i] = (WORD)(high << 8 | (i & 1 ? other : low));
 	D3DTexture_UnlockRect(texture, 0);
-	double const a = offset_from_byte(low, (signed_parts & SIGNED_BLUE) != 0);
+	double a = offset_from_byte(low, (signed_parts & SIGNED_BLUE) != 0);
+	if (filter == D3DTEXF_LINEAR)
+		a = (a + offset_from_byte(other, (signed_parts & SIGNED_BLUE) != 0)) * 0.5;
 	double const b = offset_from_byte(high, (signed_parts & SIGNED_GREEN) != 0);
 
 	D3DDevice_SetTexture(0, texture);
 	D3DDevice_SetTexture(stage, colors[stage - 1]);
 	for (DWORD i = 0; i < PORT_TEXTURE_STAGES; i++)
-		set_sampler_states(i, D3DTEXF_POINT, 0, D3DTEXF_NONE, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
+		set_sampler_states(i, i ? D3DTEXF_POINT : filter, 0, D3DTEXF_NONE, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
 	D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, signed_parts << COLOR_SIGN_SHIFT);
 	set_displacement(stage, m);
 	use_pixel_program(1u << stage, 0, 0, stage);
@@ -563,7 +567,7 @@ static void begin_picture(void)
 
 /* part one checks the texture reads of stages 1 through 3 against the rule for every way the four parts
    of stage 0's texture can be signed. It tries pairs of bytes, compressed textures and textures of whole colors. */
-static void reads_by_rule(void)
+static void reads_by_rule(DWORD filter)
 {
 	int right[BUMP_STAGE_COUNT] = {}, others[2] = {};
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);
@@ -572,7 +576,7 @@ static void reads_by_rule(void)
 	for (DWORD signed_parts = 0; signed_parts < COLOR_SIGN_COUNT; signed_parts++)
 		for (DWORD stage = 1; stage < PORT_TEXTURE_STAGES; stage++)
 		{
-			right[stage - 1] += by_rule(g_back, signed_parts, stage, signed_parts, PAIR);
+			right[stage - 1] += by_rule(g_back, signed_parts, stage, signed_parts, PAIR, filter);
 			others[0] += by_rule(g_back, signed_parts, stage, signed_parts, BLOCKS);
 			others[1] += by_rule(g_back, signed_parts, stage, signed_parts, WORDS);
 		}
@@ -729,8 +733,9 @@ static void drawn_by_the_path_asked_for(bool on_backend)
 		"without the backend every draw was the software path's", draws[PORT_VKP_DRAWN] == (on_backend ? g_quads : 0));
 }
 
-int main()
+int main(int argc, char **argv)
 {
+	bool const ripples = argc == 2 && !strcmp(argv[1], "ripples");
 	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	void *device = NULL;
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
@@ -751,11 +756,14 @@ int main()
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	load_own_program(textures_program, PORT_TEXTURE_STAGES);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
-	reads_by_rule();
+	reads_by_rule(ripples ? D3DTEXF_LINEAR : D3DTEXF_POINT);
 	random_frames();
-	reads_what_was_drawn();
-	reads_in_shared_memory();
-	reads_levels_that_were_drawn();
+	if (!ripples)
+	{
+		reads_what_was_drawn();
+		reads_in_shared_memory();
+		reads_levels_that_were_drawn();
+	}
 	drawn_by_the_path_asked_for(on_backend);
 	D3DResource_Release(g_depth);
 	printf("done %d failures\n", test_failures);

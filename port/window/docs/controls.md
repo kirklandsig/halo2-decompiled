@@ -130,7 +130,7 @@ line to switch grenade types with H. You can add vehicle actions too.
 | Name | What the key does | When it works |
 | --- | --- | --- |
 | `zoom` | Zoom in or out | On foot without a second weapon in hand |
-| `grenade` | Throw the selected grenade | On foot without a second weapon in hand |
+| `grenade` | Throw or plant the selected grenade | On foot without a second weapon in hand, riding where you can use your own weapons, or boarding where you can plant a grenade |
 | `leftweapon` | Fire the left weapon | On foot with a weapon in each hand |
 | `boost` | Boost | Driving a vehicle with boost |
 | `brake` | Brake | Driving on wheels, tracks or skids |

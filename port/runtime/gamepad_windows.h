@@ -42,9 +42,6 @@ struct port_winpad_state
 #define PORT_WINPAD_X 0x4000
 #define PORT_WINPAD_Y 0x8000
 
-/* Buttons still held on the library pad playing in this port. */
-unsigned port_windows_gamepad_held(int port);
-
 /* ---- a pad of another kind (gamepad_windows_maps.c) ---- */
 
 /* one element of its map: where it is read, and what it is in the state */

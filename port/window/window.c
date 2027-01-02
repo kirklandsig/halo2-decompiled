@@ -218,18 +218,26 @@ static void port_window_fullscreen(int on)
 /* Switches to full screen or back if the last keys asked for it, once each time. An even
    number of presses in one turn of the events leaves the window as it was. The desktop may
    have switched the window itself since the last time, so the backend is asked how it is
-   (is_full). Where it has no such call, what this program last switched to counts */
+   (is_full). Where it has no such call, what this program last switched to counts.
+
+   On Windows the presenting thread and the window's own both come here. One of them
+   switches. It also takes a press that comes meanwhile, since only it knows how its own
+   switch ended. */
 void port_window_on_switch(void)
 {
-	int on;
-	if (port_window_state() != PORT_WINDOW_OPEN || port_window_player_switches() % 2 == 0)
-		return;
+	static int switching;
+	int goes;
 	pthread_mutex_lock(&port_window_lock);
-	on = !port_window.fullscreen;
+	goes = port_window.state == PORT_WINDOW_OPEN && !switching;
+	switching |= goes;
 	pthread_mutex_unlock(&port_window_lock);
-	if (port_window.backend->is_full)
-		on = !port_window.backend->is_full();
-	port_window_fullscreen(on);
+	if (!goes)
+		return;
+	while (port_window_player_switches() % 2 != 0)
+		port_window_fullscreen(!(port_window.backend->is_full ? port_window.backend->is_full() : port_window.fullscreen));
+	pthread_mutex_lock(&port_window_lock);
+	switching = 0;
+	pthread_mutex_unlock(&port_window_lock);
 }
 
 /* ---- the events ---- */
@@ -625,7 +633,7 @@ static int port_window_open(unsigned width, unsigned height)
 static int port_window_begin(unsigned width, unsigned height)
 {
 	const double began = port_window_clock();
-	int opened = port_window_open(width, height);
+	int opened = port_window_open(width, height), focused = 0;
 	pthread_mutex_lock(&port_window_lock);
 	if (port_window.state == PORT_WINDOW_CLOSED)
 		opened = 0; /* closed while it opened */
@@ -635,8 +643,10 @@ static int port_window_begin(unsigned width, unsigned height)
 	pthread_mutex_unlock(&port_window_lock);
 	if (!opened)
 		return 0;
-	if (port_window.backend->query_focus())
-		port_window_on_focus(1);
+	/* asked again after each answer is passed on: on the window's own thread the focus
+	   may have gone or come meanwhile */
+	while (!port_window.backend->query_focus() != !focused)
+		port_window_on_focus(focused = !focused);
 	if (port_window.fullscreen_at_start)
 		port_window_fullscreen(1);
 	port_window.opened_at = port_window_clock();

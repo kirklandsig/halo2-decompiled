@@ -142,6 +142,33 @@ public class OverlayTest {
         System.out.println("PASS the finger that brings the buttons back presses nothing, and the next one does");
     }
 
+    // The finger that brings the buttons back can miss the overlay entirely.
+    private void missedFirstFinger() {
+        float[] start = buttonCenter(Touch.START);
+        for (boolean unfocused : new boolean[]{true, false}) {
+            tapGamepad();
+            assert seesNoCircles();
+            if (unfocused) {
+                overlay.focus(false);
+                pads.letGo();
+                down(start);
+                overlay.focus(true);
+            } else {
+                pads.pause();
+                pads.finger();
+                pads.listen();
+                // The first finger found no touch target. Only Play sees the second finger land.
+                assert seesNoCircles();
+                pads.finger();
+            }
+            assert seesButtons() && !gameSeesButton(Touch.START);
+            down(start);
+            assert gameSeesButton(Touch.START) : unfocused ? "focus" : "resume";
+            up(start);
+        }
+        System.out.println("PASS the first tap on visible buttons works after regaining focus or resuming");
+    }
+
     // Lifting the movement thumb hides the stick, whether or not another finger is still looking around.
     // The thumb comes down one dot to the left of FREE, in the half of the screen where a drag moves the player.
     private void releasesStick() {
@@ -455,6 +482,7 @@ public class OverlayTest {
         OverlayTest test = new OverlayTest();
         test.startsWithButtons();
         test.comesBack();
+        test.missedFirstFinger();
         test.releasesStick();
         test.comesBackAfterInterruptions();
         test.wrongDots();

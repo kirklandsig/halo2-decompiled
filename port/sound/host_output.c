@@ -108,6 +108,9 @@ static void rest(unsigned long us)
     const struct timespec pause = {0, (long)us * 1000};
     pthread_mutex_unlock(&lock);
     nanosleep(&pause, NULL);
+#ifdef PORT_APP
+    port_app_wait();
+#endif
     pthread_mutex_lock(&lock);
 }
 

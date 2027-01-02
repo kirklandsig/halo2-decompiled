@@ -315,11 +315,8 @@ static void port_vk_release_device(void)
 		PORT_VK_DESTROY_AND_CLEAR(vkDestroyFence, port_vk_fences[i]);
 	PORT_VK_DESTROY_AND_CLEAR(vkDestroyFence, port_vk_idle_fence);
 	port_vk_idle_out = 0;
-#ifdef PORT_VK_ROOM_WATCH
-	port_window_room_driver(NULL);
-#endif
 	/* (the program may end while the game's thread has the window's question
-	   with the driver: port_vulkan_room) */
+	   with the driver: port_vulkan_room, which also answers without a device) */
 	pthread_mutex_lock(&port_vk_room_lock);
 	PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, port_vk_room_held);
 	if (!port_vk_hung)

@@ -286,6 +286,8 @@ final class SettingsPage {
     // Opens the page. Only OK keeps the changes. The page of the controller's buttons and the one that arranges the touch
     // buttons open over it and keep their own.
     void show() {
+        if (crouch != null)
+            return;
         View page = activity.getLayoutInflater().inflate(R.layout.settings, null);
         CheckBox link = page.findViewById(R.id.system_link);
         link.setChecked(systemLink());
@@ -450,8 +452,9 @@ final class SettingsPage {
         TouchChoice choice = touch();
         CheckBox fireBoth = page.findViewById(R.id.fire_both);
         fireBoth.setChecked(choice.fireBoth);
-        crouch = page.findViewById(R.id.tap_to_crouch);
-        crouch.setChecked(choice.tapToCrouch);
+        CheckBox tapToCrouch = page.findViewById(R.id.tap_to_crouch);
+        tapToCrouch.setChecked(choice.tapToCrouch);
+        crouch = tapToCrouch;
         Spinner left = tapMenu(page, R.id.double_tap_left, choice.left);
         Spinner right = tapMenu(page, R.id.double_tap_right, choice.right);
         TextView number = page.findViewById(R.id.touch_speed_text);
@@ -471,7 +474,7 @@ final class SettingsPage {
         return () -> {
             choice.direct = checkedPlace(modes) == 1;
             choice.fireBoth = fireBoth.isChecked();
-            choice.tapToCrouch = crouch.isChecked();
+            choice.tapToCrouch = tapToCrouch.isChecked();
             choice.left = Action.values()[left.getSelectedItemPosition()];
             choice.right = Action.values()[right.getSelectedItemPosition()];
             keep(choice);

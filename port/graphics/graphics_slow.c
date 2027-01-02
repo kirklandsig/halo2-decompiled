@@ -26,6 +26,7 @@
    before it. A rate that stays low has a line of its own, with the time of
    a picture by its parts (the last section). */
 
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -334,26 +335,34 @@ void port_slow_text(char *out, size_t room, struct port_slow_frame const *f)
 
 /* ---- the frames ---- */
 
-static struct
+/* Exit can run on another thread while the game still finishes frames.
+   Keep the totals together and write both kinds of line outside the lock. */
+static pthread_mutex_t port_slow_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct port_slow_run
 {
 	unsigned long frames, slow, left_out;
 	uint64_t usual, longest, slow_ns, causes[SLOW_CAUSES];
 	double lines_left;                   /* fractions accrue between frames */
 	unsigned long second;                /* last update of lines_left, in seconds */
-	int at_exit;
+	int at_exit, done;
 } port_slow;
 
 static void port_slow_at_exit(void)
 {
+	struct port_slow_run run;
 	char text[900];
 	uint64_t ns;
 	int most, any = 0;
-	if (!port_slow.slow)
+	pthread_mutex_lock(&port_slow_lock);
+	run = port_slow;
+	port_slow.done = 1;
+	pthread_mutex_unlock(&port_slow_lock);
+	if (!run.slow)
 		return;
 	text[0] = 0;
 	port_slow_add(text, sizeof(text), "graphics: slow frames in this run: %lu of %lu, the longest %lu ms, %lu ms together",
-		port_slow.slow, port_slow.frames, port_slow_ms(port_slow.longest), port_slow_ms(port_slow.slow_ns));
-	while ((most = port_slow_take_cause(port_slow.causes, &ns)) >= 0)
+		run.slow, run.frames, port_slow_ms(run.longest), port_slow_ms(run.slow_ns));
+	while ((most = port_slow_take_cause(run.causes, &ns)) >= 0)
 		port_slow_add(text, sizeof(text), "%s%lu ms %s", any++ ? ", " : ": ", port_slow_ms(ns), port_slow_short[most]);
 	fprintf(stderr, "%s\n", text);
 }
@@ -380,13 +389,18 @@ static void port_steady_frame(struct port_slow_frame const *f);
    Keep the pending reason until the next wait for the card. */
 void port_slow_frame(struct port_slow_frame *f)
 {
+	pthread_mutex_lock(&port_slow_lock);
+	if (port_slow.done)
+	{
+		pthread_mutex_unlock(&port_slow_lock);
+		return;
+	}
 	uint64_t const before = port_slow.usual;
 	uint64_t split[SLOW_CAUSES];
-	int i;
+	int i, write_line = 0;
 	port_slow.frames++;
 	if (port_slow_judge(&port_slow.usual, f->frame_ns, port_slow_over()))
 	{
-		char text[1200];
 		if (!port_slow.at_exit)
 		{
 			port_slow.at_exit = 1;
@@ -413,11 +427,17 @@ void port_slow_frame(struct port_slow_frame *f)
 			port_slow.lines_left -= 1;
 			f->left_out = port_slow.left_out;
 			port_slow.left_out = 0;
-			port_slow_format(text, sizeof(text), f, split);
-			fprintf(stderr, "%s\n", text);
+			write_line = 1;
 		}
 		else
 			port_slow.left_out++;
+	}
+	pthread_mutex_unlock(&port_slow_lock);
+	if (write_line)
+	{
+		char text[1200];
+		port_slow_format(text, sizeof(text), f, split);
+		fprintf(stderr, "%s\n", text);
 	}
 	port_steady_frame(f);
 	memset(port_slow_counts, 0, sizeof(port_slow_counts));

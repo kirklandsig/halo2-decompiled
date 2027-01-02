@@ -82,30 +82,13 @@ a made-up message, such as no game sends, is read to another end; where the two 
 	game_results_update_decode
 
 last digits: the console adds the numbers of a sum, or multiplies those of a product, in another order
-	actor_get_local_movement_direction
-	axes_rotate_by_vector
-	biped_ragdoll_align_to_ground
 	biped_update_tumble_rotation
 	c_hill_game_engine::prepare_round
-	cloth_move_vertices
 	device_motion_start
-	effect_part_scatter_direction
-	firing_position_apply_common_scores
-	firing_position_score_search_area
 	hill_build_polygon
-	hill_spline_evaluate_cubic
-	light_shape_build_projections
-	matrix4x3_rotation_between_vectors
-	particle_emitter_set_transform
-	point_to_segment_distance_squared
 	polygon_clip_to_plane
 	portal_get_projection
-	quaternion_from_two_directions
-	quaternion_transform_invert
-	quaternion_transform_multiply
-	render_project_displacement
 	s_hill_polygon::hill_set
-	sound_portal_compute_angles
 	spherical_harmonics_rotate
 	unit_get_wander_direction
 	unit_turn_direction_within_limits
@@ -114,17 +97,14 @@ last digits: the console adds the numbers of a sum, or multiplies those of a pro
 last digits: the console keeps a number unrounded on the float unit, or rounds it, where the port does not
 	actor_behavior_cover_wait_start
 	actor_behavior_ranged_attack_start
-	actor_solve_grenade_trajectory
 	camera_effects_apply_motion
 	camera_view_update_projection
-	cloth_get_wind
 	collision_trace_shapes
 	light_build_projection_constants
 	looping_sound_choose_offset
 	new_hud_apply_widget_transform
 	object_lighting_apply_parameters
 	path_corner_get_tangent_point
-	projectile_solve_ballistic_arc
 	projectile_solve_launch_trajectory
 	screen_quad_get_vertex_attribute
 	sound_class_apply_ducking
@@ -136,12 +116,8 @@ last digits: the console keeps a number unrounded on the float unit, or rounds i
 	sound_listener_get_doppler_pitch
 	sound_speaker_get_gain
 	spherical_harmonics_evaluate_direction
-	swarm_creature_solve_launch_velocity
 	view_project_sphere
 	weapon_barrel_aim
-
-a zero with the other sign
-	unit_snap_facing_to_axis
 
 last digits: the cause has not been looked for
 	actor_behavior_driver_evasion_evaluate

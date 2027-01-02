@@ -52,17 +52,15 @@ void port_target_window_answer(void);
    run), and where the device does (a software draw or clear, a swizzled copy given back, the backend's images and
    carried bytes brought to the memory).
 
-   Between two of these a busy test can mark individual textures for comparison again (port_memory_changes_of).
+   Between two of these a busy test or XPhysicalProtect can mark individual textures for comparison again.
    Otherwise the Vulkan backend compares a texture's bytes with its kept copy once an epoch, not at every draw.
    Presenting a frame does not by itself move the epoch. A successful call to port_vk_download does.
    The game locks textures for direct pixel updates. The texture cache loads new levels into reserved
    memory and checks whether old textures are busy before reusing their memory. */
 extern unsigned long port_memory_epoch;
 void port_memory_changes(void);
-/* the same for some memory alone, by a busy test of the resource it belongs to (graphics_resources.c's
-   port_busy_memory): the kept textures whose bytes or palette lie there are compared again at their next draw, and the
-   others keep their epoch. Returns how many were newly marked. A mark stays until that compare, so a write
-   of the game's at any time before the draw is seen */
+/* Mark textures whose bytes or palette overlap this range for comparison on their next draw.
+   Return the number newly marked. Other textures keep their epoch. */
 unsigned port_memory_changes_of(void const *bits, size_t bytes);
 
 /* ---- targets ---- */

@@ -413,13 +413,22 @@ static void open_card(void)
 	port_vk_shapes_count = 1;
 }
 
+/* The thread that shows the picture can be asking the driver for room as the program ends on another one. */
+static int room_drivers;
+void PORT_WINDOW_CALL __wrap_port_window_room_driver(port_window_room_call call)
+{
+	room_drivers++;
+}
+
 static void close_card(int lost)
 {
+	const int drivers = room_drivers;
 	if (lost)
 		port_vk_broke(VK_ERROR_DEVICE_LOST, "test loss");
 	else if (port_vulkan_state > 0)
 		port_vk_flush(PORT_DRAIN_END);
 	port_vk_release();
+	require(room_drivers == drivers, "the window keeps its call to the driver, which answers without a card too");
 	require(!port_vk_idle_out && !port_vk_given_since_flush && !port_vk_gone, "a new card inherits no waits");
 	for (int i = 0; i < PORT_VULKAN_SUBMITS; i++)
 		require(!port_vk_pending[i], "no picture waits on the old card");

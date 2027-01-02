@@ -280,12 +280,21 @@ static int film_sound_send(struct film *film)
     return result == S_OK;
 }
 
+/* The app can end the thread here. Hold no film or device lock. */
+static void film_wait_for_resume(void)
+{
+#ifdef PORT_APP
+    port_app_wait();
+#endif
+}
+
 /* Returns the next free slot for the feeder to fill.
    If the queue is full, waits for the device to finish the oldest slot.
    Returns NULL if the film is closing. */
 static int16_t *film_wait_for_slot(struct film *film)
 {
     static const struct timespec moment = {0, film_slot_poll_ns};
+    film_wait_for_resume();
     for (;;) {
         unsigned slot, pending;
         int stop;
@@ -300,6 +309,7 @@ static int16_t *film_wait_for_slot(struct film *film)
         if (pending < film_slots)
             return film->slots + (size_t)slot * film_slot_frames * film->channels;
         nanosleep(&moment, NULL);
+        film_wait_for_resume();
         film_poll_stream(film);
     }
 }
@@ -366,6 +376,7 @@ static int film_feeder_waits(struct film *film, int error)
     pthread_mutex_unlock(&film->lock);
     do {
         nanosleep(&moment, NULL);
+        film_wait_for_resume();
         pthread_mutex_lock(&film->lock);
         asks = film->feeder_asks;
         given_up = film->stop || film->unreadable;
@@ -425,10 +436,12 @@ static void *film_feeder(void *given)
     if (film_has(port_host_fault_stack))
         port_host_fault_stack();
     for (frame = 0; good && frame < film->file.complete_frames; ++frame) {
+        film_wait_for_resume();
         if (!film_feeder_read(film, frame, &bytes))
             break;
         if (!bytes)
             continue;
+        film_wait_for_resume();
         good = film_feed_packet(film, bytes);
     }
     if (good && film->filling && film->filled)
@@ -642,15 +655,16 @@ static double film_follow_sound(struct film *film, double step, double time)
     return time;
 }
 
-/* Returns the picture clock in seconds since playback starts.
+/* Updates the picture clock in seconds since playback starts.
+   Returns 1 if sound held the picture clock still while the host clock advanced.
    The mixer runs ahead of the speakers, so subtract the queued output.
    While the device is stalled its last delay stands, or the pictures would jump.
    Never move the picture clock backward if that delay increases. */
-static double film_now(struct film *film)
+static int film_update_clock(struct film *film)
 {
     double host, step, time;
     if (!film->running)
-        return film->heard;
+        return 0;
     host = film_host_seconds();
     step = host - film->last_update;
     if (step > FILM_ASLEEP)
@@ -663,9 +677,10 @@ static double film_now(struct film *film)
     if (film->stream && !film->device_stalled && film_has(sound_output_behind))
         film->behind = (double)sound_output_behind() / sound_output_rate;
     time -= film->behind;
-    if (film->heard < time)
-        film->heard = time;
-    return film->heard;
+    if (time <= film->heard)
+        return film->stream && step > 0;
+    film->heard = time;
+    return 0;
 }
 
 /* The clock can run a little ahead of the device. Before closing or rewinding,
@@ -1053,10 +1068,11 @@ int __stdcall bink_is_frame_pending(void *movie)
     if (!film->running)
         film_start(film);
     periods = film->wrapped ? film->record.frames : film->record.number - 1;
-    left = periods * film->period - film_now(film);
+    int held = film_update_clock(film);
+    left = periods * film->period - film->heard;
     if (left <= 0 && !film_last_sound_pending(film))
         return 0;
-    if (left <= 0 || left > FILM_SLEEP_THRESHOLD_SECONDS)
+    if (held || left <= 0 || left > FILM_SLEEP_THRESHOLD_SECONDS)
         nanosleep(&moment, NULL);
     return 1;
 }
@@ -1080,7 +1096,8 @@ int __stdcall bink_decode_current_frame(void *movie)
         film_rewind(film);
     number = target = film->record.number;
     if (film->running && number < film->record.frames) {
-        double pictures = film_now(film) / film->period;
+        film_update_clock(film);
+        double pictures = film->heard / film->period;
         uint32_t most = film->record.frames - 1, due;
         if (most - number > film_skip_limit)
             most = number + film_skip_limit;

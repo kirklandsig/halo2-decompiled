@@ -733,7 +733,7 @@ static int port_target_draw_places(D3DPRIMITIVETYPE primitive, struct port_targe
 /* the vertices as triangles: how many, 0 for none. A list of n vertices makes
    at most 2 n, whatever its kind (a strip of lines two for each line) */
 static unsigned port_target_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
-	struct port_target_list *triangles)
+	struct port_target_list *triangles, float line_near)
 {
 	float stroke_width;                  /* (the line width state's bits are a float's) */
 	DWORD const bits = D3D__RenderState[D3DRS_LINEWIDTH];
@@ -742,7 +742,7 @@ static unsigned port_target_assemble(D3DPRIMITIVETYPE primitive, struct port_ver
 		return 0;
 	memcpy(&stroke_width, &bits, sizeof(stroke_width));
 	made = port_assemble(primitive, vertices, count, triangles->at, triangles->room, stroke_width,
-		D3D__RenderState[D3DRS_POINTSPRITEENABLE] != 0);
+		D3D__RenderState[D3DRS_POINTSPRITEENABLE] != 0, line_near);
 	if (made && primitive == D3DPT_POINTLIST)
 		port_target_counts.point_draws++;
 	else if (made && !port_primitive_culled(primitive))
@@ -759,6 +759,7 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_target_v
 	static struct port_target_list triangles;
 	struct port_vertex_out const *corners;
 	struct port_pixel_state pixel;
+	float line_near = 0.0f;
 	DWORD at[4], mask = port_write_mask();        /* the rectangle: left, top, right, bottom */
 	unsigned made;
 	int pixel_on = -1, room;
@@ -768,7 +769,15 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_target_v
 		return;
 	port_vertices_finish_all();
 	corners = port_target_corners(vertices);
-	made = corners ? port_target_assemble(primitive, corners, vertices->count, &triangles) : 0;
+	if (corners && (primitive == D3DPT_LINELIST || primitive == D3DPT_LINESTRIP))
+	{
+		pixel_on = port_pixel_begin(&pixel);
+		if (pixel.depth == D3DZB_USEW)
+			line_near = pixel.depth_near > 0.0f ? pixel.depth_near : 1.0f;
+		else if (!pixel.depth || port_depth_culled())
+			line_near = PORT_EYE_NEAR;
+	}
+	made = corners ? port_target_assemble(primitive, corners, vertices->count, &triangles, line_near) : 0;
 	if (!made)
 	{
 		port_target_counts.undrawn++;

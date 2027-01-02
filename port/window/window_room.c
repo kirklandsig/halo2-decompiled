@@ -45,7 +45,7 @@
 #include "window.h"
 #include "../platform/game_address.h"
 #include "../compat/symbol_names.h"
-#include "window_backend.h"
+#include "window_parts.h"
 
 #ifdef _WIN32
 /* Windows's calls for the reserve. VirtualAllocEx and VirtualFreeEx take a process.
@@ -354,6 +354,7 @@ static void port_room_end(double now)
 	if (port_others_wait(now))
 		return;
 	port_room.step = PORT_WINDOW_ROOM_ENDED;
+	port_window_player_end(); /* the player needs the pointer for the message */
 	port_player_say_end("port window: room: ", port_room.campaign ?
 		"The game was running out of memory addresses, of which a 32-bit program has 4 GB. The window asked the game to "
 		"save your campaign before closing. Start it again and check your saved game." :

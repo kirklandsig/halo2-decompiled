@@ -83,7 +83,10 @@ static int port_vk_pass_record(struct port_level_pass const *pass, struct port_v
 			return 0;                    /* the software path's */
 		if (s->format != PORT_SHADOW_FORMAT)
 			bytes = pass->surfaces & 1u << stage ? 4 : port_vk_texel_encoding(s, divisors);
-		by_hand = port_vk_light && port_vk_light_by_hand(s, (pass->surfaces & 1u << stage) != 0, stencils);
+		by_hand = port_vk_light && port_vk_light_by_hand(s, (pass->surfaces & 1u << stage) != 0,
+			bytes == PORT_VK_FLOAT_TEXEL, stencils);
+		if (by_hand && (s->cube || s->volume))
+			return 0;
 		record.shape.fixed[stage] = port_vk_fixed_of(s, mode, record.shape.shadow_functions[stage] != 0, bytes == 4,
 			bytes == PORT_VK_FOURS ? divisors : NULL, by_hand);
 		if (bytes == 4 && (!port_vk_light || (pass->surfaces & 1u << stage)))

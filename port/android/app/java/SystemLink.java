@@ -73,11 +73,13 @@ final class SystemLink {
     // Checking only the phone's Wi-Fi connection would miss its own hotspot.
     // Keep the interface names in step with port_net_wifi_interface.
     static boolean usable(String name, InetAddress address, short prefix) {
-        if (!(address instanceof Inet4Address) || prefix < 1 || prefix > 30)
+        if (name == null || !(address instanceof Inet4Address) || prefix < 1 || prefix > 30)
             return false;
+        final String bridge = "ap_br_";
+        if (name.startsWith(bridge))
+            name = name.substring(bridge.length());
         int first = address.getAddress()[0] & 255;
-        return first > 0 && first != 127 && first < 224 && name != null
-                && name.matches("(wlan|swlan|wifi|ap|softap|br_ap)[0-9]*");
+        return first > 0 && first != 127 && first < 224 && name.matches("(wlan|swlan|wifi|ap|softap|br_ap)[0-9]*");
     }
 
     // Return true if an interface to a network, one that is up, has a usable address: not the phone's own loopback and no

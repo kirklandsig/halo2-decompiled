@@ -1210,6 +1210,13 @@ T root_with_a_sign(float *o, float a, float b, float c) {
 	o[0] = (float)sqrt(a * b) * sign * c;
 }
 
+/* A sign that a parameter chooses is a whole number. That takes no branch, so what follows the root has it unrounded */
+T root_with_a_chosen_sign(float *o, bool plus, float a, float b, float c) {
+	float t = ((float)sqrt(a) * (plus ? 1 : -1) + b) / (c * 2.0f);
+	if (t > 0.0f)
+		o[0] = (float)sqrt(t);
+}
+
 /* a total that a loop adds up is stored ahead of each call and read back; so it is if a vector call takes the same number */
 struct weighed { struct { float volume, mass; } of; };
 struct pile { v3 place; weighed const *parts; int count; };
@@ -1357,6 +1364,49 @@ T turned_to_both_sides(float *o, float const *v, float a, float b) {
 	o[2] = c * v[0] - s * v[1];
 	o[3] = v[0] * s + c * v[1];
 	o[4] = c * b;
+}
+
+/* A signed number that is kept in an unsigned one, as each part of a color is here, is cut on the float unit. The factor is
+   larger than a color's, so that many products lie so close below a whole number that rounding would make them that number */
+T parts_of_a_color(float *o, float a, float b, float c) {
+	unsigned long color = (long)(a * 85000.0f);
+	color = (color << 8) | (long)(b * 85000.0f);
+	color = (color << 8) | (long)(c * 85000.0f);
+	o[0] = (float)(color & 0xffff);
+	o[1] = (float)(color >> 16);
+}
+
+/* The root of a constant lies on the float unit in double. clang works it out ahead, and would make it a float */
+T root_of_a_constant(float *o, float a, float b) {
+	float five = (float)sqrt(5.0);
+	o[0] = five * (a * 3.0f - 1.0f) * b;
+}
+
+/* Three squares under a root are added in double: (k + j) + i if the numbers lie in a variable of the function, a copy or one
+   that a call has filled, and in the source's order if they are read from elsewhere. What rounding takes off the root shows
+   the last digit of the double */
+T rest_of_a_copied_vector(float *o, float const *v) {
+	v3 own = *(v3 const *)v;
+	float length = PORT_ROUNDED((float)sqrt(own.i * own.i + own.j * own.j + own.k * own.k));
+	o[0] = (float)sqrt(own.i * own.i + own.j * own.j + own.k * own.k) - length;
+}
+T rest_of_a_filled_vector(float *o) {
+	v3 own;
+	fill(&own);
+	float length = PORT_ROUNDED((float)sqrt(own.i * own.i + own.j * own.j + own.k * own.k));
+	o[0] = (float)sqrt(own.i * own.i + own.j * own.j + own.k * own.k) - length;
+}
+T rest_of_a_vector_elsewhere(float *o, float const *v) {
+	float length = PORT_ROUNDED((float)sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]));
+	o[0] = (float)sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) - length;
+}
+
+/* SSE has no instruction that turns a sign, so the console works out 0 - x, and the minus of a zero has no sign (o[0] and o[4]
+   are zeros). The float unit has one, and a product with -1 gives a zero its sign too */
+T minus_of_a_zero(float *o, float a) {
+	o[1] = -o[0];
+	o[2] = -a;
+	o[3] = o[4] * -1.0f;
 }
 
 /* A sine and a cosine that each arm of a branch works out for itself stay there. clang would take the cosine of one angle out

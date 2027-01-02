@@ -39,12 +39,14 @@ public class SystemLinkTest {
 
     private static void addresses() throws Exception {
         InetAddress phone = InetAddress.getByAddress(new byte[]{(byte)192, 0, 2, 7});
-        for (String name : new String[]{"wlan0", "wlan1", "swlan0", "wifi0", "ap0", "softap0", "br_ap0"}) {
+        for (String name : new String[]{"wlan0", "wlan1", "swlan0", "wifi0", "ap0", "softap0", "br_ap0",
+                "ap_br_wlan2", "ap_br_ap0"}) {
             assert SystemLink.usable(name, phone, (short)26);
             for (short prefix : new short[]{-1, 0, 31, 32})
                 assert !SystemLink.usable(name, phone, prefix);
         }
-        for (String name : new String[]{null, "lo", "tun0", "rmnet_data0", "eth0", "apn0", "wlan0-p2p"})
+        for (String name : new String[]{null, "lo", "tun0", "rmnet_data0", "eth0", "apn0", "wlan0-p2p",
+                "ap_br_", "ap_br_tun0", "ap_br_wlan2-p2p", "ap_br_ap_br_wlan1"})
             assert !SystemLink.usable(name, phone, (short)24);
         for (byte[] ip : new byte[][]{new byte[16], new byte[4], {127, 0, 0, 1}, {(byte)224, 1, 2, 3}})
             assert !SystemLink.usable("wlan0", InetAddress.getByAddress(ip), (short)24);

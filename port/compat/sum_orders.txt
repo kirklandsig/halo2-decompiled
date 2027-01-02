@@ -1,0 +1,85 @@
+# port/compat/sum_orders.txt: sums of three products that the console adds in an order which float_order.py's rules do not give.
+#
+# The console's compiler ranks the products by their factors, and for some factors the rank is a place in the compiler's own
+# tables. So the order of these sums is read from the console's code: each line has a function, a class's as CLASS::FUNCTION,
+# then the two products that are added first and the one that is added last.
+# A product is written as the offsets, in hexadecimal, at which its numbers lie behind their pointers: 10*4 is a->up.i * b->j if
+# up.i lies 0x10 bytes into a's record. A factor that is no number in memory is left out.
+# A sum with the same offsets several times in a function has one line for each, in the order of the code. Its last line holds
+# for all that follow.
+actor_ally_is_leaving_cover            238 23c 240
+actor_behavior_leap_melee_move         1c 20 24
+actor_get_local_movement_direction     4 8 0
+actor_get_local_movement_direction     0 8 4
+actor_is_grenade_target_valid          0*238 8*240 4*23c
+actor_prepare_burst_aim                22c 234 230
+actor_vehicle_turn_toward              0 4 8
+axes_rotate_by_vector                  0 8 4
+axes_rotate_by_vector                  0 8 4
+axes_rotate_by_vector                  4 8 0
+biped_ragdoll_align_to_ground          4 8 0
+biped_ragdoll_align_to_ground          0 8 4
+breakable_surface_play_effects         1c 4 10
+breakable_surface_play_effects         20 8 14
+breakable_surface_play_effects         18 c 24
+cloth_move_vertices                    38 40 3c
+collision_point_inside_instance        0*3c 44*8 4*40
+decal_project_onto_mesh                44*48 48*4c 44*4c
+dynamic_firing_points_can_attach       88 8c 90
+effect_part_scatter_direction          0 4 8
+firing_position_apply_common_scores    88 8c 90
+firing_position_score_search_area      34*66c 3c*674 38*670
+firing_position_select_best_candidate  c*620 14*628 10*624
+hill_spline_evaluate_cubic             0 8 4
+item_update_motion                     158 15c 160
+item_update_motion                     158*70 15c*74 160*78
+light_connect_to_map                   20*74 6c*8 14*70
+light_connect_to_map                   24*74 6c*c 18*70
+light_connect_to_map                   20*80 78*8 14*7c
+light_connect_to_map                   24*80 78*c 18*7c
+light_shape_build_projections          0*58*5c 4*54*5c 54*58*8
+light_shape_build_projections          44*50 40*4c 3c*48
+light_shape_build_projections          30*44 2c*40 28*3c
+machine_tick                           30 38 34
+matrix4x3_rotation_between_vectors     0 4 8
+matrix4x3_rotation_between_vectors     4*8*c 8 4*c
+matrix4x3_rotation_between_vectors     4*8*c c 4*8
+matrix4x3_rotation_between_vectors     1c*20 1c*20*24 24
+matrix4x3_rotation_between_vectors     14 18 10
+matrix4x3_rotation_between_vectors     10*14*18 14 10*18
+matrix4x3_rotation_between_vectors     10*14*18 18 10*14
+object_render_state_update_lighting    10*30 18*38 14*34
+particle_emitter_set_transform         28*a4 1c*a0 10*9c
+particle_resolve_collisions            28 30 2c
+particle_system_advance_tree           28 2c 30
+path_find_firing_position_detour       4 8 0
+path_find_firing_position_detour       4 8 0
+path_find_firing_position_detour       0 4 8
+path_find_firing_position_detour       0 8 4
+point_to_segment_distance_squared      4 8 0
+point_to_segment_distance_squared      0 8 4
+point_to_segment_distance_squared      4 8 0
+polygon_clip_to_plane                  0 8 4
+projectile_resolve_collision           0*28 2c*4 30*8
+quaternion_from_two_directions         0 4 8
+quaternion_transform_invert            0*10 14*4 18*8
+quaternion_transform_invert            14*c 0*10*14*18*4*8 0*10*18*8*c
+quaternion_transform_invert            0*10*14*4*c 0*10*14*18*4*8 18*c
+quaternion_transform_multiply          0*10 14*4 18*8
+render_project_displacement            0*4 0*1c*8 0*10*4
+render_project_displacement            0*8 0*20*8 0*14*4
+render_project_displacement            0*14*4 0*20*8 0*8
+render_project_displacement            0*8 0*20*8 0*14*4
+render_project_displacement            0*c 0*24*8 0*18*4
+simulation_object_move_at_once         0*64 6c*8 4*68
+sound_portal_compute_angles            10*20*8 0*18*8 1c*4*c
+sound_portal_compute_angles            28*4*c 0*24*8 10*2c*8
+swarm_creature_update_steering         1f0 1f4 1f8
+unit_get_aim_origin                    0 8 4
+unit_turn_direction_within_limits      0 8 4
+vehicle_update_flight_physics          0 8 4
+vehicle_update_flight_physics          94 98 9c
+vehicle_visit_animation_values         70*78*7c*84 74*78*80*84 70*74*7c*80
+visibility_submit_clusters             54*58 5c*60 64*68
+visibility_submit_clusters             64*68 54*58 5c*60
+weather_particles_update               4 8 0

@@ -229,6 +229,7 @@ void port_system_wait(uint32_t milliseconds);
 /* ---- the window (window_system.c) ---- */
 
 extern void *port_system_window; /* NULL until it is there */
+extern int port_system_hidden;   /* the program ends: the window is not to be seen again */
 /* the window has a thread of its own (HALO2_PORT_WINDOW_THREAD) */
 extern int port_system_threaded;
 /* the player has pressed something in this window: from now on a text window in front of it is their doing */

@@ -106,11 +106,16 @@ final class Pads implements InputManager.InputDeviceListener {
     // The player puts a finger on the screen. Bring the touch controls back if a controller plays for the first player.
     // It gets the place again when it is used again. A finger during a film is for the film alone.
     void finger() {
-        if (!playing || slots.touch() || Bridge.film(false))
+        if (!playing)
             return;
-        stopMotor(0);
-        slots.useTouch();
-        overlay.showForFinger();
+        boolean reveal = !slots.touch();
+        if (reveal) {
+            if (Bridge.film(false))
+                return;
+            stopMotor(0);
+            slots.useTouch();
+        }
+        overlay.beforeFinger(reveal);
     }
 
     // Stop the motors of the controller in a slot at once.

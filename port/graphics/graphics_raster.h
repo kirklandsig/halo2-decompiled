@@ -91,8 +91,9 @@ static inline int port_stipple_rows(DWORD rows[32])
 
 /* Builds triangles from the vertices of a primitive and returns the number
    written to out. It accepts triangle lists, strips and fans, and quad
-   lists and strips. port_line_triangles makes two triangles unless the
-   endpoints coincide after rounding down to sixteenths of a pixel or the
+   lists and strips. A positive line_near clips lines before widening.
+   A visible segment makes two triangles unless its endpoints
+   coincide after rounding down to sixteenths of a pixel or the
    width rounds to zero. It rounds stroke_width to eighths of a pixel, 511 at
    most, and takes 1 pixel for a negative width or NaN.
    Each point becomes a square of two triangles
@@ -101,7 +102,7 @@ static inline int port_stipple_rows(DWORD rows[32])
    (port_point_triangles). The function writes at most room triangles.
    A list of n vertices makes at most 2n triangles. */
 unsigned port_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
-	struct port_triangle *out, unsigned room, float stroke_width, int sprites);
+	struct port_triangle *out, unsigned room, float stroke_width, int sprites, float line_near);
 /* the kind of a strip of quads, by the graphics unit's own numbers (points
    1, quads 8), which the game's fog layers are given in (weather_layer_draw) */
 #define PORT_PRIMITIVE_QUADSTRIP 9

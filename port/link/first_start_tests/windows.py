@@ -17,7 +17,7 @@ from linker.commands import load_probe
 
 from . import places
 from .common import CHOOSER, COPIED, HERE, OUT, QUESTION, ROOT, SAID, SOURCES, ended, image_files, listed, listing
-from .damaged import GIVEN_UP, check_given_up, spoiled
+from .damaged import GIVEN_UP, FAILING_DRIVES, check_failing_drives, check_given_up, spoiled
 
 IDOK, IDCANCEL, IDYES, IDNO = 1, 2, 6, 7
 
@@ -72,7 +72,7 @@ def build_windows(port, defines=()):
     system = probe.windows_decorated_libraries(tools, dll_dir, out, run, [test_dialogs] + objects + list(starts.values()))[0]
     exe = out / "first.exe"
     begin = ["/ENTRY:" + rt.WINDOWS_ENTRY, starts["start"], starts["msvcrt"]]
-    wrap = ["/WRAP:port_host_rename", "/WRAP:port_host_statvfs"]
+    wrap = ["/WRAP:port_host_rename", "/WRAP:port_host_statvfs", "/WRAP:port_disc_read"]
     for words in (begin + wrap + ["/OUT:" + str(exe), test_dialogs] + objects,
                   begin + wrap + ["/OUT:" + str(out / "real.exe"), system_dialogs] + objects,
                   begin + ["/OUT:" + str(out / "player.exe"), player] + host,
@@ -174,7 +174,10 @@ def windows_cases(base, new, whole):
             ("said before", base, damaged, [], {"PORT_TEST_GIVEN_UP": "d:\\maps\\shared.map", "PORT_TEST_RUNS": "1",
                                                 "HALO2_PORT_DATA_SAID": "1"})] + \
         [("given up " + file, base, damaged, [], {"PORT_TEST_GIVEN_UP": "d:\\maps\\" + file})
-         for file in [file for file, _, _ in GIVEN_UP] + ["single_player_shared.map"]]
+         for file in [file for file, _, _ in GIVEN_UP] + ["single_player_shared.map"]] + \
+        [("failing, " + what, base, w(whole) if file == "a.map" else damaged, [],
+          dict(settings, PORT_TEST_GIVEN_UP="d:\\maps\\" + file))
+         for what, file, settings, _, _ in FAILING_DRIVES]
 
 
 def check_windows(check, port):
@@ -210,6 +213,7 @@ def check_windows(check, port):
           "SAY|port link: game data: shared.map is damaged" in starts.got("said before")[2] and
           "\nport link: game data: b.map is cut short" in "\n" + starts.got("said before")[2], starts.got("said before"))
     check_given_up(check, "Windows", lambda f: [x for x in starts.got("given up " + f)[2].splitlines() if x.startswith("END|")])
+    check_failing_drives(check, "Windows", lambda what, file, settings: starts.got("failing, " + what))
     return "%d starts, and %d at the system's own windows" % (starts.count, check_real_windows(check, wine, env))
 
 

@@ -171,6 +171,23 @@ static void part_missing(void)
 		said("no window (the window library libSDL2-2.0.so.0 is not there)") == 1 && no_promise_to_continue());
 }
 
+/* the Mac's loader puts its own call in front of every reason */
+static void part_missing_mac(void)
+{
+	library.loader_says = "dlopen(libSDL2-2.0.so.0, 0x0006): tried: 'libSDL2-2.0.so.0' (no such file)";
+	present();
+	check("loading", "a Mac without the library: the line gives the loader's reason and blames no other library",
+		said("no window (the window library cannot be loaded (dlopen(libSDL2") == 1 && said("a library it needs") == 0);
+}
+
+static void part_needs_another_mac(void)
+{
+	library.loader_says = "dlopen(libSDL2-2.0.so.0, 0x0006): Library not loaded: @rpath/libmade-up.dylib";
+	present();
+	check("loading", "a Mac where the library needs one that is missing: the line says so",
+		said("as a library it needs is not there or not right") == 1 && said("libmade-up.dylib") == 1);
+}
+
 static void part_system(void)
 {
 	setenv("HALO2_PORT_WINDOW_LIBRARY", "system", 1);

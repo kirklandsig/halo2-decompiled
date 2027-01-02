@@ -82,12 +82,13 @@ void PORT_NET_CALL port_net_set_last(int reason, int detail)
 
 /* A port that could not be bound (online_host.h). The game retries its ports
    about once a second. The probes retry their port when they next need it.
-   While the refusal lasts, it is reported again only for another set of ports
-   or another reason. One try can be refused two ports of a set, which is one thing. */
+   While the refusal lasts, it is reported again only for another set of ports,
+   another reason, or a link-closing refusal after a probe-only one. */
 static unsigned long port_net_bind_report_count;
 static struct
 {
 	int said;
+	int probe_only;
 	unsigned int port;                    /* the host's port that was named */
 	unsigned int base;
 	int detail;
@@ -102,10 +103,13 @@ void PORT_NET_CALL port_net_report_bind(unsigned game_port, const struct port_ne
 {
 	int reason = port_net_host_last_reason(), detail = port_net_host_last_detail();
 	unsigned host_port = address ? port_read_be16(address->port) : 0;
+	const int probe_only = game_port == PORT_NET_PROBE_PORT && !port_net_base_error;
 	char text[96];
-	if (port_net_refused.said && port_net_refused.base == port_net_base && port_net_refused.detail == detail)
+	if (port_net_refused.said && port_net_refused.base == port_net_base && port_net_refused.detail == detail &&
+		(!port_net_refused.probe_only || probe_only))
 		return;
 	port_net_refused.said = 1;
+	port_net_refused.probe_only = probe_only;
 	port_net_refused.port = host_port;
 	port_net_refused.base = port_net_base;
 	port_net_refused.detail = detail;
@@ -117,9 +121,12 @@ void PORT_NET_CALL port_net_report_bind(unsigned game_port, const struct port_ne
 			"and so on up to %u). System Link stays closed until this copy gets one", PORT_NET_PORT_BASES,
 			PORT_NET_PORT_BASE_DEFAULT + PORT_NET_PORT_FIRST, PORT_NET_PORT_BASE_DEFAULT + PORT_NET_PORT_LAST,
 			PORT_NET_PORT_BASE_DEFAULT + (PORT_NET_PORT_BASES - 1) * PORT_NET_PORT_BASE_STEP + PORT_NET_PORT_LAST);
+	else if (probe_only)
+		fprintf(stderr, "Probes and hellos have to wait. This copy tries again when it needs the port\n");
 	else
 		fprintf(stderr, "Another program, or another copy of the game, may have it. System Link stays closed until this copy gets it");
-	fprintf(stderr, "; it tries again every second\n");
+	if (!probe_only)
+		fprintf(stderr, "; it tries again every second\n");
 	fflush(stderr);
 	port_net_host_set_last(reason, detail);
 }
@@ -335,7 +342,7 @@ int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address)
    The system closes the reservation socket when the copy ends. */
 static int port_net_claim_base(unsigned int base)
 {
-	static const unsigned int ports[] = { 1003, 1000, 1001, 1002, 1004, 1005, 1006 };
+	static const unsigned int ports[] = { 1003, 1000, 1001, PORT_NET_PROBE_PORT, 1004, 1005, 1006 };
 	int claim = -1;
 	unsigned int i;
 	for (i = 0; i < sizeof(ports) / sizeof(ports[0]); i++)
@@ -774,7 +781,7 @@ static int port_net_add_ways(struct port_net_way *ways, int count, int room, con
 	return count;
 }
 
-int PORT_NET_CALL port_net_broadcast(struct port_net_way *ways, int room)
+static int port_net_broadcast_list(struct port_net_way *ways, int room)
 {
 	const struct port_net_card_list *list;
 	unsigned char host[4];
@@ -812,6 +819,33 @@ int PORT_NET_CALL port_net_broadcast(struct port_net_way *ways, int room)
 		const unsigned char *fallback = port_net_host_broadcast_fallback();
 		if (fallback)
 			return port_net_add_ways(ways, 0, room, fallback, bases, base_count);
+	}
+	return count;
+}
+
+/* A copy that passed over several bases can introduce itself to each
+   earlier copy. Leave the configured destinations in place even when
+   the list fills up. Each address already has our base exactly once. */
+int PORT_NET_CALL port_net_broadcast(struct port_net_way *ways, int room)
+{
+	int listed = port_net_broadcast_list(ways, room), count = listed;
+	if (listed <= 0 || !port_net_base_own_choice)
+		return listed;
+	for (unsigned int other = PORT_NET_PORT_BASE_DEFAULT + PORT_NET_PORT_BASE_STEP;
+		other < port_net_base && count < room; other += PORT_NET_PORT_BASE_STEP)
+	{
+		int i;
+		for (i = 0; i < port_net_link_base_count && port_net_link_bases[i] != other; i++)
+			;
+		if (i < port_net_link_base_count)
+			continue;
+		for (i = 0; i < listed && count < room; i++)
+		{
+			if (ways[i].base != port_net_base)
+				continue;
+			ways[count] = ways[i];
+			ways[count++].base = other;
+		}
 	}
 	return count;
 }

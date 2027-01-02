@@ -28,7 +28,7 @@ of the game's caller.
 | Open movie (0x3e0af0) | Setup at 0x156090 passes a name and either 0 or 0x08002000 | Check the file header, load the library, allocate the record and check the picture list. Open the picture decoder, try to make a sound stream and allocate the buffers. Pause the stream before starting its thread. Return the film's record, or null on failure. The flag value changes nothing. |
 | Select track outputs (0x3e2630) | Setup at 0x156090 passes track zero, a bin array and a count of two or four | Give the sound stream those outputs, eight at most, each at full level. Return 1, or 0 for another track, an invalid handle, a missing input array or no stream. The arrays belong to the caller. |
 | Set track gains (0x3e2680) | The same setup passes the selected bins and a parallel gain array | Set each named output already in use to the [film volume](#the-sound) the game gives it. Return 1 or 0 as above and leave the input arrays alone. |
-| Frame wait (0x3e2330) | Update at 0x155f80 negates the result when polling and loops while it is nonzero when waiting | The first wait normally starts the clock and sound. Return 1 while waiting for a picture or the last sound, sleeping 1 ms if more than 2 ms remain or only sound is pending. Return 0 when ready, finished, waiting for disk or given an invalid handle. |
+| Frame wait (0x3e2330) | Update at 0x155f80 negates the result when polling and loops while it is nonzero when waiting | The first wait normally starts the clock and sound. Return 1 while waiting for a picture or the last sound. Sleep 1 ms if more than 2 ms remain, sound holds the picture clock still, or only sound is pending. Return 0 when ready, finished, waiting for disk or given an invalid handle. |
 | First frame step (0x3e2870) | Frame preparation at 0x1568d0 | Decode the picture whose number the record holds. A film behind its clock goes on to the picture that is due, decoding each on the way, 30 further at most and never past the last but one. Return 1 on a successful decode that passed over pictures, else 0. The caller ignores the result. |
 | Second frame step (0x3e2e50) | The next call in frame preparation at 0x1568d0 | Advance past the decoded picture. Hold the number while waiting for it on disk and set it to the last picture on error. After the last picture the number is 1 again. Return void. |
 | Copy the frame (0x3e2830) | Frame preparation at 0x1568d0 passes locked pixels, pitch, height, offsets and flags | Copy the last decoded picture as 32-bit pixels. Return 1 for a decoded picture even if fully clipped. Return 0 for no picture, an invalid handle, a null destination or another format. |
@@ -82,6 +82,9 @@ A thread of the player's decodes the film's first sound track into packets of 51
 rate and channel count, and hands them to one stream that the game's sound device makes for the film, 128 packets ahead
 at most. The stream starts paused and plays to the front pair at full level when the clock starts, unless the game
 selects other outputs or levels. The game can change either during playback.
+
+When the app pauses, the sound thread waits for resume or shutdown between packets and slots.
+It does the same if the pause comes while it waits for a free slot or for the disk.
 
 On a skip, close pauses a running stream with sound still to come before waiting for the sound thread. The thread checks for a stop before
 reading each packet length and again before reading the packet itself. Once the thread has finished, close
@@ -266,6 +269,10 @@ picture. For each distinct combination of picture numbers, disk and sound progre
 and possible next steps, it extends just the first order. The test prints a shortest order for each failure.
 Two exceptions are listed in `LEFT`. Both need a disk that disappears in the last tenth of a second of a film: the last
 picture or the end of the sound is then missing.
+
+Run `python3 port/small_tests.py movie_pause movie_queue` for the feeder and clock. These tests check that a paused
+feeder waits without holding the film lock and that a picture held up by sound lets the game thread sleep even in
+the last 2 ms before the picture is due.
 
 Run `python3 port/library/test.py` from the repository's root ([the port's tests](../../docs/tests.md)).
 `movie_test.py` writes small films of revisions `i` and `k` with known colors and tones. It also cuts films short

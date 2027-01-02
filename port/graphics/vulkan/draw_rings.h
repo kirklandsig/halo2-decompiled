@@ -253,11 +253,15 @@ static int port_vk_host_buffer(VkDeviceSize size, VkFlags usage, int use, VkBuff
 	return 1;
 }
 
+static int port_vk_float_linear;
+
 /* Can a shader sample an image of this format in the card's own layout? */
 static int port_vk_can_sample(uint32_t format)
 {
 	VkFormatProperties properties = { 0 };
 	vkGetPhysicalDeviceFormatProperties(port_vk_physical, format, &properties);
+	if (format == VK_FORMAT_R32G32B32A32_SFLOAT)
+		port_vk_float_linear = (properties.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT) != 0;
 	return (properties.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) != 0;
 }
 

@@ -24,7 +24,7 @@ class Overlay {
         if (on)
             Bridge.pad(0, new Pad(true).snapshot());
     }
-    void showForFinger() { enable(true); }
+    void beforeFinger(boolean reveal) { if (reveal) enable(true); }
     void setAlpha(float value) {}
     void setMayLook(boolean now) {}
 }

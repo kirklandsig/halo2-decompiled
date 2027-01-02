@@ -127,19 +127,27 @@ maps it gave up copying. The program checks this list once a second and again at
 each file's fault once in the log and in a message window. The game copies the next map during play, so its line
 comes before the level ends.
 
-**A drive that was away for a while** would cost the player the end of the level in the same way: the game's three tries
-at the next map are over in no time, and it never tries again. On the console that is right, since a disc that cannot be
-read stays so. When the check finds the drive available again, it asks for another try (`data_given_up.c`). Before the next
-picture the game's thread clears the failure count for that map so the game can copy it again.
+**A drive that was away for a while, or fails now and then,** would cost the player the end of the level in the same
+way: the game's three tries at the next map are over in no time, and it never tries again. On the console that is right,
+since a disc that cannot be read stays so. Here a failed read is no fault of the map's. The check waits until the file can
+be read, also at the place where a read had failed, and asks for another try (`data_given_up.c`). It goes by reads, since a
+system can go on answering for the names on a drive that is gone. Before the next picture the game's thread clears the
+failure count for that map, and the game copies it again. The maps of a map pack are treated the same way.
+
+If the level ends while the drive is still away, the game goes to its menu and shows the box about the disc over it. It
+never takes that box down. Once the drive can be read, the port does (`close_disc_box` in `start.cpp`), and the player
+chooses the level again. Where the menu's own map failed as the game started, there is nothing behind the box, and the
+fonts may be missing too. Then the box stays and no map is tried again: the player starts the game anew. If the
+menu's map is damaged and no read of its drive has failed, its line comes while the box is up.
 
 | The map the game gave up | What the line says |
 | --- | --- |
 | does not agree with its checksum | that it is damaged, and to copy it again, or to make the image again |
 | is not there, is cut short or cannot be read to its end | that, and to copy it, or the image |
 | is of another build, or was made for other shared files than those beside it | which build; or which two files are of two discs, and to copy the whole folder from one |
-| is read too slowly to be looked at in 8 seconds | to copy it, or the image, to a disk of this PC |
-| went with its drive, folder or image and all | nothing: the runtime has said that the drive is gone, and the game tries again once it is back |
-| has nothing wrong with it | nothing: its copy could not be written, and the runtime has said why ([When a drive fails](../../runtime/docs/files.md#when-a-drive-fails)) |
+| is read too slowly to be looked at in 8 seconds | to copy it, or the image, to a disk of this PC. If a read of its drive had failed, the game first tries again, up to ten times |
+| cannot be read, because its drive is away or fails | nothing: the runtime has said that, and the game tries again once the file can be read. A single place that stays unreadable for ten seconds has a line: that the file cannot be read to its end |
+| has nothing wrong with it | nothing. If a read of its drive had failed, the game tries again, up to ten times. If not, its copy could not be written, and the runtime has said why ([When a drive fails](../../runtime/docs/files.md#when-a-drive-fails)) |
 
 ## Where a player reads the lines
 

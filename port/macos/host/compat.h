@@ -12,6 +12,7 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "window.h"
 
@@ -35,6 +36,7 @@ int port_mac_getcpuclockid(pthread_t, clockid_t *);
 int port_mac_cond_clockwait(pthread_cond_t *, pthread_mutex_t *, clockid_t, const struct timespec *);
 int port_mac_mutex_clocklock(pthread_mutex_t *, clockid_t, const struct timespec *);
 int port_mac_fallocate(int, int, long long, long long);
+int port_mac_pipe2(int[2], int);
 void *port_mac_dlopen(const char *, int);
 #ifdef __APPLE__ /* test/on_linux_test.py builds with this header too */
 #include "sockets.h"
@@ -54,9 +56,17 @@ ssize_t port_mac_recvmsg(int, struct msghdr *, int);
 #define pthread_cond_clockwait port_mac_cond_clockwait
 #define pthread_mutex_clocklock port_mac_mutex_clocklock
 #define fallocate port_mac_fallocate
+#define pipe2 port_mac_pipe2
 #define dlopen port_mac_dlopen
 /* glibc's call to hand freed memory back to the system does nothing here */
 static inline int malloc_trim(size_t keep) { (void)keep; return 0; }
+/* the letter's first place in the text, or the text's end. The Mac has the call from macOS 15.4 on */
+static inline char *port_mac_strchrnul(const char *text, int letter)
+{
+    const char *found = strchr(text, letter);
+    return (char *)(found ? found : text + strlen(text));
+}
+#define strchrnul port_mac_strchrnul
 
 /* ---- threads and blocks inside the window ---- */
 

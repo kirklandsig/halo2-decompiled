@@ -180,7 +180,8 @@ the card's filter.
   A lock, an unlock, a wait on a resource, a callback or the device's own writes
   advance it. So does a busy test of the device or of memory whose size is unknown.
   Normally one comparison per texture per epoch is enough. A busy test of a known
-  range marks every texture whose bytes or palette overlap its pages for another comparison.
+  range or a successful `XPhysicalProtect` marks every texture whose bytes or
+  palette overlap that range for another comparison.
   A present leaves the counter alone.
 - **Images of bytes, of fours, or of four floats.** [The texels of an
   image](#the-texels-of-an-image) has which texture becomes what.

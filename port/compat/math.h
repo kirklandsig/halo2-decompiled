@@ -21,13 +21,18 @@ double __cdecl sqrt(double x);
    and acos whose exact steps are unknown. The port uses the arc tangent
    with x and sqrt((1 - x)(1 + x)).
 
+   None of these functions changes memory. So the console works out the sine of one number once. A number that it
+   stored before an instruction such as a sine is still at hand after it, unrounded. PORT_NUMBERS_ONLY tells clang
+   that memory stays as it is.
+
    PORT_X87 declares a function. For C++ files of the game on an x86, where
    msvc.h has defined PORT_C_LABEL, it also writes it out: code leaves the
    result on top of the x87 stack. The symbol is port_x87_NAME there, so
    that the port's C files still get the host library's function. */
+#define PORT_NUMBERS_ONLY __attribute__((const))
 #if defined(__cplusplus) && defined(__i386__) && defined(PORT_C_LABEL)
 #define PORT_X87(name, arguments, code) \
-	double __cdecl name arguments PORT_C_LABEL("port_x87_" #name); \
+	PORT_NUMBERS_ONLY double __cdecl name arguments PORT_C_LABEL("port_x87_" #name); \
 	inline __attribute__((naked)) double __cdecl name arguments { __asm__(code "ret" : ); }
 /* An instruction with a double at a byte offset from ESP, in AT&T and in Intel syntax. The first argument lies at 4 and
    the second at 12. */
@@ -35,7 +40,7 @@ double __cdecl sqrt(double x);
 /* sqrt((1 - x)(1 + x)) for the first argument */
 #define PORT_X87_ROOT "fld1\n\t" PORT_X87_WITH("fsub", "4") "fld1\n\t" PORT_X87_WITH("fadd", "4") "fmulp\n\tfsqrt\n\t"
 #else
-#define PORT_X87(name, arguments, code) double __cdecl name arguments;
+#define PORT_X87(name, arguments, code) PORT_NUMBERS_ONLY double __cdecl name arguments;
 #endif
 PORT_X87(sin, (double x), PORT_X87_WITH("fld", "4") "fsin\n\t")
 PORT_X87(cos, (double x), PORT_X87_WITH("fld", "4") "fcos\n\t")
@@ -46,6 +51,7 @@ PORT_X87(atan, (double x), PORT_X87_WITH("fld", "4") "fld1\n\tfpatan\n\t")
 PORT_X87(atan2, (double y, double x), PORT_X87_WITH("fld", "4") PORT_X87_WITH("fld", "12") "fpatan\n\t")
 PORT_X87(log, (double x), "fldln2\n\t" PORT_X87_WITH("fld", "4") "fyl2x\n\t")
 PORT_X87(log10, (double x), "fldlg2\n\t" PORT_X87_WITH("fld", "4") "fyl2x\n\t")
+#undef PORT_NUMBERS_ONLY
 #undef PORT_X87
 #undef PORT_X87_WITH
 #undef PORT_X87_ROOT

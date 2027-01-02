@@ -204,7 +204,7 @@ static int is_there(const struct copy *copy, const struct port_disc_image_file *
 		done += (unsigned long)part;
 	}
 	close(fd);
-	return same && (!map || port_map_file_agrees(copy->path, 0) == 1);
+	return same && (!map || port_map_file_agrees(copy->path, 0, NULL) == 1);
 }
 
 static int make_folder(const char *path)

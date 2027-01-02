@@ -110,6 +110,7 @@ LIGHT_RUNS = {"asked": {}, "power": {"WATCH_CARD": "power"}, "adreno": {"WATCH_C
               "chip": {"HALO2_PORT_VULKAN_CORNERS": "chip", "WATCH_CARD": "mali-old"},
               "chip-adreno": {"HALO2_PORT_VULKAN_CORNERS": "chip", "WATCH_CARD": "adreno"}}
 LIGHT_DEPTH_TEST = "depth_test.cpp"
+LIGHT_WATER_TEST = "water_test.cpp"
 HALF_TEST = "pixel_test.cpp"
 HALF_RUNS = {"half": {"WATCH_HALF": "1"}, "half texels": {"WATCH_HALF": "texels"}}
 PHONE_BUILD = ["-DPORT_VK_PHONE=1"]
@@ -674,6 +675,8 @@ def run_with_light(exe, test, name, settings, folder, log):
     # Only the equality checks apply to both paths. The offset checks require exact per-pixel arithmetic.
     if test == LIGHT_DEPTH_TEST:
         result = run_built(exe, log, env, "light-" + name, words=("equal",))
+    elif test == LIGHT_WATER_TEST:
+        result = run_built(exe, log, env, "light-" + name, words=("ripples",))
     else:
         result = run_built(exe, log, env, "light-" + name)
     faults = watch_reports(kept)
@@ -697,7 +700,7 @@ def build_phone_test(test, objs, log):
 
 def run_light_test(objs, log, report):
     """Test lighter shading and the backend's choice of shading with and without the player's setting.
-    Run LIGHT_TESTS on each card in LIGHT_RUNS, HALF_TEST on each in HALF_RUNS and LIGHT_DEPTH_TEST once.
+    Run LIGHT_TESTS on each card in LIGHT_RUNS, HALF_TEST on each in HALF_RUNS and the depth and water parts once.
     These runs must use lighter shading, pass their checks and produce no watch reports.
     For LIGHT_CHOICES, check only the shading message and the exit status. For CORNER_CHOICES, check the line on
     corners, the exit status and the watch reports.
@@ -705,7 +708,7 @@ def run_light_test(objs, log, report):
     title = "the lighter way of shading"
     folder = build_watch("light", log, report)
     lacking = build_watch("light-lacking", log, report, LIGHT_LACKS)
-    built = {test: build_test(test, objs, log) for test in (*LIGHT_TESTS, LIGHT_DEPTH_TEST)}
+    built = {test: build_test(test, objs, log) for test in (*LIGHT_TESTS, LIGHT_DEPTH_TEST, LIGHT_WATER_TEST)}
     built["a phone's build"] = build_phone_test(LIGHT_CHOICE_TEST, objs, log)
     if None in (folder, lacking) or None in built.values():
         report.append("%s: did not build: %s" % (title, ", ".join(t for t, exe in built.items() if exe is None)))
@@ -714,6 +717,7 @@ def run_light_test(objs, log, report):
             for name, settings in LIGHT_RUNS.items()]
     runs += [(HALF_TEST, name, dict(settings, HALO2_PORT_VULKAN_LIGHT="1")) for name, settings in HALF_RUNS.items()]
     runs.append((LIGHT_DEPTH_TEST, "equal", {"HALO2_PORT_VULKAN_LIGHT": "1"}))
+    runs.append((LIGHT_WATER_TEST, "least", {"HALO2_PORT_VULKAN_LIGHT": "1", "WATCH_LEAST": "1"}))
     jobs = [(built[test], test, name, settings, folder) for test, name, settings in runs]
     jobs += [(built["a phone's build" if phone else LIGHT_CHOICE_TEST], LIGHT_CHOICE_TEST, name,
               {key: value for key, value in settings.items() if key != "lacks"}, lacking if "lacks" in settings else folder)

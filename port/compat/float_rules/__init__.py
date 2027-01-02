@@ -79,8 +79,10 @@ where it is made to its last use, and an edge leads from one block to another:
   condition, are branches on the console, though clang folds them: a basic block ends there, and of (a || b) the way to the
   arm is open as soon as a holds. A product by a sign that such a choice made is a product, though clang chooses between x
   and -x;
+- SSE has no instruction that turns a sign: there -x is 0 - x, and the minus of a zero has no sign;
 - a float that becomes a byte or another unsigned number, (byte)(x * 255.0f), is worked out on the unit and cut off there;
-  in a file with SSE, a signed conversion calls for the float unit if only the low byte is used.
+  in a file with SSE, a signed conversion calls for the float unit if only the low byte is used, or if the number
+  goes into a larger one beside others, as the parts of a color do.
   Otherwise the usual expression rules decide which unit computes the number.
 - Without SSE, when the game adds a value read through another pointer to a field (field += *step),
   only the first use after the store can read the unrounded sum. It must be in the same basic block,
@@ -95,7 +97,8 @@ and constants. A divisor that the source writes out in each quotient, instead of
 time if what is divided has to be worked out too, or is a constant other than 1. A repeated root, sine or similar
 call reuses the first result if the calls match after earlier substitutions and every path to the second
 passes through the first. A float widened for both calls counts as a variable then, and one of SSE if it
-starts from there.
+starts from there. In a file with SSE, the root of a constant is a double on the unit: compiling.py hides it from
+clang's optimizer, which would work it out and round it.
 
 clang marks the arithmetic of the game's own lines with "contract", which compat/msvc.h switches on and which changes
 nothing on a processor without fused steps; the vector calls of compat/xmmintrin.h do not have it: each of them is one

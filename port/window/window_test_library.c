@@ -399,13 +399,13 @@ static void part_read_back(void)
 
 int main(int argc, char **argv)
 {
-	static void (*const parts[])(void) = {part_focus, part_pads, part_pads_beside, part_pads_fourth,
+	static void (*const parts[])(void) = {part_focus, part_pads, part_pads_beside, part_pads_fourth, part_pads_fourth_away,
 		part_pads_no_focus, part_script, part_held_keys, part_scale_limits, part_read_back,
 		part_notes, part_hours, part_no_size, part_no_size_later, part_no_surface, part_sharp_texture, part_sharp_half,
-		part_needs_another, part_wrong_kind, part_missing, part_system,
+		part_needs_another, part_wrong_kind, part_missing, part_missing_mac, part_needs_another_mac, part_system,
 		part_tap, part_menus, part_actions, part_crouch, part_mouse_crouch, part_mouse_zoom,
 		part_loads, part_disk, part_dark, part_loads_rate, part_loads_without,
-		part_place, part_place_without, part_unplugged, part_unplugged_without, part_desktop_switches,
+		part_place, part_place_without, part_unplugged, part_unplugged_desktop, part_unplugged_without, part_desktop_switches,
 		part_display_gone, part_display_gone_without,
 		part_late_mouse, part_mouse_plugged_in, part_mouse_plugged_in_fails_once, part_placed_pointer, part_pointer_back,
 		part_freed_pointer, part_freed_pointer_not, part_freed_pointer_without, part_capture_fails_once,

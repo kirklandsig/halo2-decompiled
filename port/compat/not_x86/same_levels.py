@@ -14,7 +14,8 @@ DIR is the folder with the game's maps folder, FILE the player's default.xbe; bo
 build/port/same-levels and same-levels-TARGET, and a later call builds only what has changed (--keep-game: none of ARM's game
 files). build/port/same-levels/play has each run's lines, its log and summary.txt; the drives of a run are deleted.
 
-Needs what README.md beside this file names. The exit status is 1 when a table differs between the PC and ARM alone."""
+Needs what README.md beside this file names. The exit status is 1 when a table differs between the PC and ARM alone, and when
+a run stopped early: a fault that both programs have shows no difference."""
 
 import argparse
 import os
@@ -38,6 +39,9 @@ CLOCK = "_GetTickCount@0"           # the one function in front of a system call
 RUNS = ("pc", "pc-again", "arm")
 # tables that only a drawn picture moves, beside those of states_compare.SEEN: the emulator draws fewer pictures than the PC
 DRAWN = {"antenna", "liquid"}
+# tables that hold copies of a place on a path, whose last two bytes nobody sets or reads: every run of one program has there
+# what its stack held, and the other program has something else. What an actor does shows in the objects' places
+HALF_SET = {"actor", "dynamic_firing_points", "prop", "tracking"}
 # an ARM program hands its game code's open lists of values over as one address (docs/arm64.md)
 FORMAT = re.compile(r"^int __cdecl states_format\(.*$", re.M)
 FORMAT_ON_ARM = """int __cdecl _vsnprintf(char *out, unsigned int size, const char *format, __builtin_va_list values);
@@ -123,8 +127,9 @@ def settings(args, name, drives):
 
 
 def play(args, programs):
-    """The three runs side by side, until each has ended itself or --seconds are over: {run: its lines}"""
-    going = {}
+    """The three runs side by side, until each has ended itself or --seconds are over: ({run: its lines}, whether all came to
+    the last tick by themselves)"""
+    going, whole = {}, True
     try:
         for name in RUNS:
             drives = OUT / ("drives-" + name)
@@ -137,18 +142,20 @@ def play(args, programs):
                                                stderr=subprocess.STDOUT, env=settings(args, name, drives))
         for name, run in going.items():
             print("same_levels: %s ended with %d" % (name, run.wait()), flush=True)
+            whole = whole and run.returncode == 0
     finally:
         for name, run in going.items():
             if run.poll() is None:
                 run.terminate()
                 run.wait()
             shutil.rmtree(OUT / ("drives-" + name), ignore_errors=True)     # copies of the player's maps, and saves
-    return {name: states_compare.read_states(OUT / (name + ".tsv")) for name in RUNS}
+    return {name: states_compare.read_states(OUT / (name + ".tsv")) for name in RUNS}, whole
 
 
 def summary(runs):
-    """Prints what the runs have to say of each other, and keeps it; 1 when a table parts between the PC and ARM alone."""
-    states_compare.SEEN |= DRAWN
+    """Prints what the runs have to say of each other, and keeps it; 1 when a table parts between the PC and ARM alone, but for
+    those of states_compare.SEEN and the two sets above, which the summary names in one line."""
+    states_compare.SEEN |= DRAWN | HALF_SET
     lines, apart = states_compare.compare(runs["pc"], runs["arm"], runs["pc-again"])
     print("\n".join(lines))
     (OUT / "summary.txt").write_text("\n".join(lines) + "\n")
@@ -173,7 +180,11 @@ def command_line():
 def main():
     args = command_line()
     OUT.mkdir(parents=True, exist_ok=True)
-    return summary(play(args, build(args)))
+    runs, whole = play(args, build(args))
+    status = summary(runs)
+    if not whole:
+        print("same_levels: a run stopped before its last tick; its log in %s says why" % OUT.relative_to(ROOT))
+    return status if whole else 1
 
 
 if __name__ == "__main__":

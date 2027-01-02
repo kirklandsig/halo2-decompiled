@@ -318,6 +318,14 @@ def demo_card_list(here):
                    "signal 11" in fault[1] and waits[0] is None and "did not answer in 1 s" in waits[1] else "FAIL",
                    "demo", "and says why when it gets none: no device, no driver, no loader; and when a driver faults "
                    "or never answers (the program is stopped after its time), that they are not known"))
+    for mode, reason, error in (("layer", "a layer that another program adds", -6),
+                                ("start", "the driver could not start", -3), ("memory", "no memory for it", -1)):
+        devices, why = demo_cards.graphics_devices(dict(here, PORT_WINDOW_TEST_LOADER=mode))
+        line, notes, stops = demo_cards.graphics_said(devices, why, None, "")
+        checks.append(("PASS" if devices == [] and reason in why and "error %d" % error in why and "found no driver" not in why
+                       and "its slowest" in line and not notes and not stops else "FAIL", "demo",
+                       "a driver that is there and gives no start (error %d): the reason is that, and no advice to "
+                       "install a driver follows (%s; %d lines of advice)" % (error, why, len(notes))))
     return checks
 
 

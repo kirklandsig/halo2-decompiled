@@ -1,7 +1,7 @@
 // Show the touch controls over the game's picture and follow fingers on the UI thread.
 // Send button changes immediately and sample the accumulated drag on a timer.
 // Start at onTouchEvent() for the fingers, at arrange() for the places and at onDraw() for the picture. enable() shows and
-// hides the controls, and showForFinger() brings them back while a gamepad plays.
+// hides the controls, and beforeFinger() brings them back while a gamepad plays.
 package io.github.kirklandsig.halo2port;
 
 import android.content.Context;
@@ -23,7 +23,7 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
     private int rotation;
     private boolean hints = true;   // The player has yet to touch Move or Look while free to look around.
     private boolean mayLook;        // The player can look around now, by the game's own word.
-    private boolean skipFinger;     // The next finger to come down presses nothing.
+    private boolean skipFinger;     // This finger brought the controls back.
     private TouchLayout.Area area;  // the part of the screen for the controls, or null while there is no room for them
 
     // Takes the player's camera speed, 1 for the usual one, and the player's layout of the controls.
@@ -47,12 +47,12 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
         reset();
     }
 
-    // Shows the touch controls again because a finger is coming down. Call this before the view gets that finger's event.
-    // The player could not see what lies under the finger, so it presses nothing. Every other finger presses as usual, even
-    // while this one stays down.
-    void showForFinger() {
-        enable(true);
-        skipFinger = true;
+    // Play sees every finger before dispatch, even one that never reaches this view.
+    // Only the finger that reveals the controls presses nothing.
+    void beforeFinger(boolean reveal) {
+        if (reveal)
+            enable(true);
+        skipFinger = reveal;
     }
 
     // Takes whether the player can look around in the game now. The hints that say where to drag are shown only then,

@@ -12,9 +12,7 @@
 #include "graphics_cores.h"
 #include "graphics_target.h"
 
-/* Finish even the commands the game wrote without calling EndPush.
-   A lock can immediately overwrite memory those commands read. */
-static void port_calls_sync(void)
+void port_calls_sync(void)
 {
 	port_calls_finish();
 	port_push_catch_up();

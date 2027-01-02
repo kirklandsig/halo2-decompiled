@@ -74,6 +74,28 @@ static void part_unplugged(void)
 	check("unplugged", "and so on X11, which puts it back itself", back_from_full("x11", 2, 1) == 0);
 }
 
+/* The desktop's own key or menu made the window full screen, so nothing was noted as it began. */
+static void part_unplugged_desktop(void)
+{
+	int shown;
+	driver_name = "wayland";
+	library.displays = 2;
+	present();
+	library.flags |= FLAG_FULL;
+	shown = library.shown;
+	queue_event(DISPLAY_EVENT)[EVENT_SUBTYPE] = DISPLAY_DISCONNECTED;
+	library.displays = 1;
+	frames(1);
+	tap(KEY_F11);
+	frames(3);
+	check("unplugged", "Wayland, full screen by the desktop's own key and the display unplugged: F11 shows the window "
+		"anew, once", library.shown == shown + 1 && library.hidden == library.shown);
+	library.flags |= FLAG_FULL;
+	tap(KEY_F11);
+	frames(3);
+	check("unplugged", "and the next way back leaves it alone", library.shown == shown + 1);
+}
+
 /* Check that one press of F11 is enough after the desktop's own key or menu
    switched the window to full screen or back. This is for Wayland, where SDL
    hears of such a switch. On X11 it does not. */

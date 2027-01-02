@@ -38,6 +38,9 @@ WIDEN = re.compile(r'^  (%s) = fpext (%s)float (%s) to double(.*)$' % (NAME, FLA
 FROM_INTEGER = re.compile(r'^  (%s) = (sitofp|uitofp) ((?:nneg )?)(i\d+) (%s) to float(.*)$' % (NAME, VALUE))
 # a whole number of which only the low byte is used: made a byte, or masked
 LOW_BYTE = re.compile(r'^  %s = (?:trunc (?:nuw |nsw )*i32 %s to i8|and i32 %s, 255)(?:$|,| )' % (NAME, NAME, NAME))
+# an integer joined with another in the same 32 bits, and one shifted to its place there
+JOINED_BITS = re.compile(r'^  %s = or (?:disjoint )?i32 ' % NAME)
+SHIFTED = re.compile(r'^  (%s) = shl (?:nuw |nsw )*i32 %s, ' % (NAME, NAME))
 TO_INTEGER = re.compile(r'^  (%s) = (fptosi|fptoui) float (%s) to (i\d+)(.*)$' % (NAME, VALUE))
 CALL = re.compile(r'^  (%s) = ((?:tail |notail |musttail )?call) ([^@%%(]*?)\bfloat ((?:@(?:"[^"]*"|[-\w$.]+)|%s)\(.*)$' %
                   (NAME, NAME))

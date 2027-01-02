@@ -12,7 +12,7 @@ The game file's // @flags line has the flags of the console's compiler. With /ar
 --whole treats all float arithmetic as x87 arithmetic. --sse allows both SSE and x87 arithmetic.
 Any other option with -- ahead of clang++ is ignored. port/probe.py passes --version=DIGEST, so that its command changes
 when the rules do.
-In SSE mode, float_order.py reorders sums of products before optimization and sums of squares after it.
+In SSE mode, float_order.py reorders sums of products before optimization, and sums of squares and the sums in sum_orders.txt after it.
 In both modes, float_rules/ adjusts rounding in LLVM's text form before clang writes the object file.
 
 The script skips the rounding pass for commands that do not build an optimized object file.
@@ -90,8 +90,8 @@ def compile_or_find(command, whole):
     import kept_objects
     # The cache key covers the wrapper itself, even when an included file supplies the flags.
     source = source_arguments(command)[-1]
-    made_by = [os.path.join(HERE, name) for name in ("float_unit.py", "float_order.py", "float_returns.txt")] + sorted(
-        glob.glob(os.path.join(HERE, "float_rules", "*.py")))
+    made_by = [os.path.join(HERE, name) for name in ("float_unit.py", "float_order.py", "float_returns.txt", "sum_orders.txt")]
+    made_by += sorted(glob.glob(os.path.join(HERE, "float_rules", "*.py")))
     try:
         kept = kept_objects.KeptObject(folder, command, source, made_by + ["whole" if whole else "with SSE"])
         if kept.find():

@@ -22,7 +22,7 @@
    sets up a listener. docs/how_it_works.md, "The
    probes, call by call", has what the game's callers rely on and what the port does. */
 
-const unsigned port_qos_game_port = 1002;
+const unsigned port_qos_game_port = PORT_NET_PROBE_PORT;
 const DWORD port_qos_data_room = 0xff * 4;     /* the most that cfgQosDataLimitDiv4, a byte, can ask for */
 static DWORD port_qos_data_limit = port_qos_data_room;     /* what the game asked for (port_probes_start) */
 const unsigned port_qos_wait = 2000;           /* milliseconds a target has to answer */

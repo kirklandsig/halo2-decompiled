@@ -54,10 +54,11 @@ enum { PORT_MAP_TOO_SLOW = 2 };
 /* Checks a map against the checksum in its header, as the game does on
    the last piece. Returns 1 for a match, 0 for a mismatch and -1 on failure.
    On failure errno holds the allocation, open or read error, or 0 if the
-   file ends early.
+   file ends early, and *unread, where given, the place of the read that
+   failed.
    Before each contents block, returns PORT_MAP_TOO_SLOW if the clock's seconds
    field has advanced by more than the limit since the check began. A limit
    of 0 allows any time. The last read can run past the limit. */
-int port_map_file_agrees(const char *path, unsigned seconds);
+int port_map_file_agrees(const char *path, unsigned seconds, long long *unread);
 
 #endif

@@ -18,8 +18,8 @@
    over its data: a level's tags may lie where a render surface of the last level
    was, and the game stops at the first damaged one. Discard the images for
    every protection requested. A write back could also fault on pages that
-   the host made read-only for the movie player. A texture that was made from
-   the memory stays, as its kept copy can be compared with the memory on a later read. */
+   the host made read-only for the movie player. Keep cached textures but
+   compare their source bytes again on the next read. */
 
 /* Discards images that overlap the length bytes starting at physical while the backend is on.
    If the backend is still on, it also drops any newer bytes the carry buffer holds for that
@@ -56,14 +56,13 @@ unsigned port_vulkan_handed_on(DWORD physical, DWORD length)
 	return dropped;
 }
 
-/* Waits for queued software draws and clears on the affected pages, then discards Vulkan images
-   over the reassigned memory. After a successful XPhysicalProtect request (host_memory.h)
-   the runtime calls it on the requesting game thread with no runtime lock held. */
+/* After XPhysicalProtect succeeds, the runtime calls this on the requesting thread with no runtime lock held. */
 static void PORT_HOST_CALL port_vk_memory_handed_on(void *address, size_t length, unsigned long protection)
 {
 	DWORD const physical = port_video_physical(address);
 	size_t const page_mask = PORT_VK_PAGE - 1;
 	(void)protection;
+	port_calls_sync();
 	/* The game can name either view of memory. The queue uses the cached view.
 	   Wait for whole pages, then discard the range supplied by the caller.
 	   The runtime rounds out to host pages, or to 4 KB pages on the Mac. */
@@ -72,6 +71,8 @@ static void PORT_HOST_CALL port_vk_memory_handed_on(void *address, size_t length
 	if (length > 0xffffffffu)
 		length = 0xffffffffu;
 	port_vulkan_handed_on(physical, (DWORD)length);
+	if (length)
+		port_memory_changes_of(port_video_pointer(physical), length);
 }
 
 unsigned long port_vulkan_images_dropped(void)

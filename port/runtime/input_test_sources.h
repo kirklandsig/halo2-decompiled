@@ -14,12 +14,12 @@ static uint64_t search_time;
 #define port_monotonic_ns() search_time
 #define port_monotonic_ms() ((long long)(search_time / 1000000))
 #include "input.c"
+#define PORT_ANDROID_TEST
 #include "../window/window_player.c"
 /* Keep the device logs only while a test reads them. */
 static FILE *pad_log;
 #define fprintf(stream, ...) (pad_log ? fprintf(pad_log, __VA_ARGS__) : 0)
 #include "../window/window_map.c"
-#define PORT_ANDROID_TEST
 #include "../android/host/pads.c"
 #undef PORT_ANDROID_TEST
 
@@ -228,7 +228,7 @@ JNIEXPORT jint JNICALL JNI(port)(ARGS, jint id)
 	if (driver == 'H')
 	{
 		struct port_report_pad *p = port_report_place_by_id(id);
-		return p && p->open ? port_report_front(p)->port : -1;
+		return p && p->open ? port_report_port(port_report_front(p)) : -1;
 	}
 	return number[id] < 0 ? -1 : port_winpads[number[id]].port;
 }
@@ -267,7 +267,10 @@ JNIEXPORT void JNICALL JNI(reset)(ARGS, jint source, jboolean window, jboolean s
 			port_evdev_pads[i].fd = -1;
 	}
 	if (source == 'H')
+	{
 		memset(port_report_pads, 0, sizeof(port_report_pads));
+		memset(port_report_players, 0, sizeof(port_report_players));
+	}
 	if (source == 'X' || source == 'J')
 	{
 		memset(port_winpads, 0, sizeof(port_winpads));
@@ -419,7 +422,8 @@ JNIEXPORT jbyteArray JNICALL JNI(memory)(ARGS, jboolean window, jboolean ports)
 			else if (driver == 'H')
 			{
 				SAVE(port_report_pads[i].name[0]);
-				SAVE(port_report_pads[i].last_port);
+				const int port = port_report_pads[i].player ? port_report_pads[i].player->port : -1;
+				SAVE(port);
 				*out++ = port_report_pads[i].last_half != NULL;
 			}
 			else

@@ -840,6 +840,10 @@ static void listener_data()
 	XNetStartup(&limits);
 	check(reloads == 1 && closes == 1 && bound_port == (int)probe_port && nonblocking,
 		"start rereads settings and closes a refused nonblocking probe socket");
+	const int start_binds = binds;
+	check(XNetGetEthernetLinkStatus() == XNET_ETHERNET_LINK_ACTIVE &&
+		XNetGetEthernetLinkStatus() == XNET_ETHERNET_LINK_ACTIVE && binds == start_binds + 2,
+		"the link stays up and each hello retries the busy probe port");
 	check(XNetQosLookup(1, &target, &session, NULL, 0, 0, 0, 1, 0, 0, 0, &result) && !result,
 		"no measurement can start while the probe port is taken");
 	bind_fails = false;

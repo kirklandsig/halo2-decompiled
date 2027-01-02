@@ -5,6 +5,7 @@ Use the Windows pad declarations with POSIX threads and give the
 Windows joystick packet its 32-bit words.
 """
 from collections import deque
+from itertools import permutations, product
 from pathlib import Path
 import argparse
 import ctypes as c
@@ -209,6 +210,28 @@ def search_copies(game):
     return bool(broken)
 
 
+def search_handoffs(game):
+    count = 0
+    for cable, held in product(range(2), repeat=2):
+        for during, leave in [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1)]:
+            game.check_first_link(cable, during, leave, held)
+            count += 1
+    for port, held in product(range(2), repeat=2):
+        game.check_xbox_first(port, held, 1, 0, 0)
+        count += 1
+        for missing_first, missing_next in product(range(2), repeat=2):
+            game.check_xbox_first(port, held, 0, missing_first, missing_next)
+            count += 1
+    for port, side in product(range(2), (2, 3)):
+        game.check_xbox_pair(port, side)
+        count += 1
+    for order in permutations((1, 0, 3)):  # USB socket A, Bluetooth, USB socket B
+        for judge, leave, held in product(range(2), repeat=3):
+            game.check_three_links(*order, judge, leave, held)
+            count += 1
+    print(f"Xbox handoffs, {count} orders")
+
+
 def search(name, depth, replay):
     seen, pending, broken = set(), deque([()]), {}
     count = 0
@@ -286,6 +309,13 @@ def check_links(game):
         game.check_returning_link(xbox)
     for cable, xbox in [(0, 0), (1, 0), (0, 1)]:
         game.check_quiet_radio(cable, xbox)
+    game.check_other_player(1, 0)
+    for held in (0, 1):
+        game.check_other_player(0, held)
+    for radio_first in (0, 1):
+        game.check_switch_restart(radio_first)
+    for evict in (0, 1):
+        game.check_replaced_path(evict)
     for cable in (0, 1):
         for delay, judge, center in [(10, 0, 0), (10, 0, 1), (45, 0, 0), (45, 1, 0)]:
             game.check_xbox_copy(cable, delay, judge, center)
@@ -298,6 +328,7 @@ def check_links(game):
     for driver in "EH":
         game.check_one_number(ord(driver))
     failed = search_copies(game)
+    search_handoffs(game)
     failed |= search("motors", 8, lambda order: motors(game, order))
     for driver in "EH":
         for paths, full in [((0, 1), 0), ((1, 0), 3), ((0, 1, 2, 3), 2), ((4, 5), 0)]:

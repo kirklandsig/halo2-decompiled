@@ -133,15 +133,37 @@ INLINE_GROUP_OFFSET = 100000
 A_CALL = '"port-a-call"'         # what as_calls() marks a function with
 
 
+# The root of a constant: a call of the C function, or of ../math.h's overload for a float, with a number as its argument.
+# ROOT stands for the function until the rounding rules have run. The optimizer knows only that ROOT changes no memory.
+CONSTANT_ROOT = re.compile(r'(= call [^@\n]*\bdouble )@(?:sqrt\(double|"\?sqrt@@YANM@Z"\(float)(?= noundef [-\d])')
+ROOT = "@port_x87_sqrt"
+
+
+def constant_roots_kept(text):
+    """Return LLVM text that hides roots of constants from the optimizer. It would work each one out and round it to a
+    float. The console keeps them in double on the float unit."""
+    text, found = CONSTANT_ROOT.subn(lambda m: m.group(1) + ROOT + "(double", text)
+    return text + "\ndeclare double %s(double) nounwind willreturn memory(none)\n" % ROOT if found else text
+
+
+def constant_roots_back(text):
+    """Return LLVM text with the hidden roots as LLVM's own. clang's last run works them out in double."""
+    if ROOT not in text:
+        return text
+    text = re.sub(r"^declare [^\n]*%s\(.*\n" % ROOT, "", text, flags=re.M).replace(ROOT + "(", "@llvm.sqrt.f64(")
+    declared = re.search(r"^declare [^\n]*@llvm\.sqrt\.f64\(", text, re.M)
+    return text if declared else text + "\ndeclare double @llvm.sqrt.f64(double)\n"
+
+
 def before_optimiser(text, whole):
     """What clang reads out of a file of the game, as its optimizer is to get it."""
-    return text if whole else as_calls(with_uses_named(float_order.before(text)))
+    return text if whole else as_calls(with_uses_named(constant_roots_kept(float_order.before(text))))
 
 
 def after_optimiser(text, whole):
     """What the optimizer has left, with the console's roundings settled."""
     text = text if whole else float_order.after(text)
-    return float_order.without_marks(free_to_inline(convert(text, whole)[0]))
+    return constant_roots_back(float_order.without_marks(free_to_inline(convert(text, whole)[0])))
 
 
 def rewritten(path, change):

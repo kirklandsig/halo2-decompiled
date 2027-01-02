@@ -1,7 +1,7 @@
 /* Exercise the film clock and the two ends of a full sound queue on 64-bit Linux.
    Use the app tests' decoder and a device which advances only when polled.
    clang --target=x86_64-linux-gnu -std=c99 -O2 -fms-extensions -Wno-ignored-attributes -ffunction-sections \
-       -Wl,--gc-sections -Wl,--wrap=nanosleep port/library/movie_queue_test.c -pthread -lm \
+       -Wl,--gc-sections -Wl,--wrap=nanosleep -Wl,--wrap=clock_gettime port/library/movie_queue_test.c -pthread -lm \
        -o build/movie_queue_test && build/movie_queue_test */
 #include "movie.c"
 #include "film_test_decoder.c"
@@ -86,16 +86,30 @@ static void picture_clock(void)
     assert(fabs(time - 512.0 / 44100) < 1e-9);
 }
 
-/* A device can finish a slot before either thread checks it. Start
-   one slot short of full. D finishes a packet, R retires completed
-   packets and S submits one. On a full queue S has to poll the device,
-   which then completes exactly one packet. */
 static const char *order;
-static unsigned sleeps;
+static unsigned sleeps, now_us, delay_ms;
 
-/* A second sleep without progress means the feeder forgot to poll. */
+unsigned sound_output_behind(void) { return delay_ms * (sound_output_rate / 1000); }
+
+/* As in movie_clock_test.c, a busy poll advances the clock by ten microseconds. */
+int __wrap_clock_gettime(clockid_t clock, struct timespec *now)
+{
+    assert(clock == CLOCK_MONOTONIC);
+    now_us += 10;
+    *now = (struct timespec){now_us / 1000000, (now_us % 1000000) * 1000};
+    return 0;
+}
+
 int __wrap_nanosleep(const struct timespec *time, struct timespec *left)
 {
+    if (time->tv_nsec == film_picture_poll_ns) {
+        assert(!pthread_mutex_trylock(&film_open[0]->lock));
+        pthread_mutex_unlock(&film_open[0]->lock);
+        ++sleeps;
+        now_us += time->tv_nsec / 1000;
+        return 0;
+    }
+    /* A second sleep without progress means the feeder forgot to poll. */
     if (++sleeps > 1) {
         fprintf(stderr, "Feeder stuck after %s\n", order);
         abort();
@@ -103,7 +117,60 @@ int __wrap_nanosleep(const struct timespec *time, struct timespec *left)
     return 0;
 }
 
-/* Try up to six steps. A submit can also finish a packet.
+/* The second picture at 30 Hz is due at 33.33 ms. Stop just short of it
+   at the end of slot 11, at the limit after slot 9, or when the output
+   delay grows by 5 ms. Keep polling as the game does until it is due. */
+static void frame_waits(void)
+{
+    static const struct {
+        const char *name;
+        unsigned slots_played, pending, delay_ms, extra_ms, held_ms;
+    } cases[] = {
+        {"late feeder", 11, 0, 95, 0, 1000},
+        {"stalled device", 9, 1, 94, 0, 1000},
+        {"longer output delay", 11, 1, 100, 5, 5},
+        {"steady output", 11, 1, 100, 0, 0},
+        {"silent film", 0, 0, 0, 0, 0}
+    };
+    int failures = 0;
+    for (unsigned i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        struct film film = {.record.number = 2, .period = 1.0 / 30, .running = 1, .file.track_rate = 44100,
+                            .stream = cases[i].slots_played ? player.stream : NULL,
+                            .played = cases[i].slots_played * film_slot_frames, .pending = cases[i].pending,
+                            .status = {XMEDIAPACKET_STATUS_PENDING}};
+        snprintf(film.name, sizeof film.name, "%s", cases[i].name);
+        assert(!pthread_mutex_init(&film.lock, NULL));
+        assert(film_replace_handle(NULL, &film));
+        unsigned start_us = film.stream ? 132000 : 32000;
+        now_us = start_us;
+        delay_ms = cases[i].delay_ms;
+        sleeps = 0;
+        assert(bink_is_frame_pending(&film));
+        assert(film.heard > film.period - 0.002 && film.heard < film.period);
+        double due_us = start_us + cases[i].held_ms * 1000 + (film.period - film.heard) * 1e6;
+        delay_ms += cases[i].extra_ms;
+        unsigned polls = 1;
+        while (bink_is_frame_pending(&film)) {
+            ++polls;
+            assert(now_us < 2000000);
+        }
+        /* Only the last two milliseconds of a moving clock need busy polls. */
+        int ok = now_us >= due_us && now_us <= due_us + 2000 && polls <= sleeps + 200 &&
+                 (cases[i].held_ms ? sleeps > 0 : sleeps == 0);
+        fprintf(stderr, "%s %s (%u polls, %u sleeps, picture at %u us)\n",
+                ok ? "PASS" : "FAIL", film.name, polls, sleeps, now_us);
+        failures += !ok;
+        assert(film_replace_handle(&film, NULL));
+        assert(!pthread_mutex_destroy(&film.lock));
+    }
+    assert(!failures);
+}
+
+/* A device can finish a slot before either thread checks it. Start
+   one slot short of full. D finishes a packet, R retires completed
+   packets and S submits one. On a full queue S has to poll the device,
+   which then completes exactly one packet.
+   Try up to six steps. A submit can also finish a packet.
    All packets are the same size, and the oldest slot is retired first. */
 static void queue_orders(void)
 {
@@ -171,6 +238,7 @@ int main(void)
     player.feeder_done = 0;
     decode_sound();
     picture_clock();
+    frame_waits();
     queue_orders();
     pthread_mutex_destroy(&player.lock);
     puts("film sound queue and clock passed");
