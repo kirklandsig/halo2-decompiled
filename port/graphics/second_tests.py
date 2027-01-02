@@ -3,7 +3,7 @@ run_second_test compares pictures from second_test.cpp with the thread off and o
 The test reuses memory between calls. The pictures must match even when
 the thread runs late, except as SECOND_ROUNDED allows. A separate run deliberately
 overwrites vertices to check that the memory check catches it.
-run_race_test runs second_test.cpp, merge_test.cpp and host/fallback_test.c under ThreadSanitizer."""
+run_race_test checks drawing, worker startup, slot reuse and device failure under ThreadSanitizer."""
 
 import concurrent.futures
 import os
@@ -43,6 +43,7 @@ RACE_TESTS = (SECOND_TEST, "merge_test.cpp")
 RACE_WORDS = ("-fsanitize=thread", "-DPORT_RASTER_NOTE_DRAWS=8")
 RACE_LEFT_OUT = "race:port_vblank_main\n"
 FALLBACK_TEST = "host/fallback_test.c"
+WORKER_TEST = "host/worker_test.c"
 # VkResult, raster settings and workers still active after a blank wait on two cores.
 FALLBACK_RUNS = (
     ("device-lost", -4, {}, 1),
@@ -205,15 +206,26 @@ def run_race_test(_objs, log, report):
     for test in programs:
         status |= check_race(test, vulkan, "vulkan")
 
-    # The host test includes the backend and the workers to inject a failure and inspect the active count.
+    # Each host test includes the files whose private state it needs.
     folder = OUT / "race"
-    objects = [obj for obj in sorted((folder / "obj").glob("*.o"))
-               if obj.name not in ("graphics_graphics_vulkan.o", "graphics_graphics_threads.o")]
-    programs[FALLBACK_TEST] = folder / "fallback_test"
-    if run([*LAYER_CC, *RACE_WORDS, "-I", folder / "platform", GRAPHICS / FALLBACK_TEST, *objects,
-            "-no-pie", "-lm", "-ldl", "-lpthread", "-o", programs[FALLBACK_TEST]], log).returncode:
-        report.append("accesses without order: %s did not build" % FALLBACK_TEST)
+    for test, includes in ((WORKER_TEST, ("bands",)), (FALLBACK_TEST, ("vulkan", "threads"))):
+        skip = {"graphics_graphics_%s.o" % name for name in includes}
+        objects = [obj for obj in sorted((folder / "obj").glob("*.o")) if obj.name not in skip]
+        programs[test] = folder / (GRAPHICS / test).stem
+        if run([*LAYER_CC, *RACE_WORDS, "-I", folder / "platform", GRAPHICS / test, *objects,
+                "-no-pie", "-lm", "-ldl", "-lpthread", "-o", programs[test]], log).returncode:
+            report.append("accesses without order: %s did not build" % test)
+            return 1
+    status |= check_race(WORKER_TEST, env, "workers")
+    mac = "host/mac_warm_test.c"
+    programs[mac] = folder / "mac_warm_test"
+    if run([*LAYER_CC, *RACE_WORDS, GRAPHICS / mac, "-no-pie", "-pthread", "-o", programs[mac]], log).returncode:
+        report.append("accesses without order: %s did not build" % mac)
         return 1
+    for name, settings in (("no-cache", {}), ("warm", {"HALO2_PORT_DRIVER_CODE": "1"}),
+                           ("on", {"HALO2_PORT_DRIVER_CODE": "1", "HALO2_PORT_MAC_WARM": "2"}),
+                           ("off", {"HALO2_PORT_DRIVER_CODE": "1", "HALO2_PORT_MAC_WARM": "0"})):
+        status |= check_race(mac, dict(env, **settings), name)
     for name, error, settings, after in FALLBACK_RUNS:
         status |= check_race(FALLBACK_TEST, dict(env, HALO2_PORT_SECOND_THREAD="1", **settings), name, (str(error), str(after)))
     return status

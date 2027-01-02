@@ -193,7 +193,7 @@ enum { PORT_LAYER_SIDE = 64, PORT_LAYER_SAMPLES = PORT_LAYER_SIDE * PORT_LAYER_S
    misses returns the total missed by the two tests, or -1 on an incomplete draw.
    A negative offset requests the control with both comparisons set to always.
    Pass NULL for misses to disable the check on a device that needs none. */
-void __cdecl port_pixel_layers_device(int (*on)(void), int (*misses)(int steps, int *equal, int *less_equal));
+void __cdecl port_pixel_layers_device(int (__cdecl *on)(void), int (__cdecl *misses)(int steps, int *equal, int *less_equal));
 /* Set the fewest steps by which later layers move nearer on that device, whatever the check finds.
    The number stays until the next call. HALO2_PORT_LAYERS_NEARER comes before it, also as 0. */
 void __cdecl port_pixel_layers_least(int steps);
@@ -243,9 +243,9 @@ int __cdecl port_surface_taken(void const *surface);
    "vulkan: " or "vulkan, checked against the device's memory: " and the host device's name */
 char const *__cdecl port_backend_name(void);
 /* the back buffer's pixels in rows of width * 4 bytes with no padding.
-   Reads the backend's image if synchronization and readback succeed.
-   Otherwise reads the device's memory. Returns the bytes written, or 0
-   for NULL pixels, no usable back buffer or too little room. */
+   Reads the backend's image, or the device's memory where the backend has none
+   or is off. Returns the bytes written, or 0 for NULL pixels, no usable back buffer,
+   too little room or a card that was lost during the read. */
 unsigned __cdecl port_backend_read_back_buffer(unsigned char *pixels, unsigned room);
 /* Reports eight counts for targets and frames.
    [0] Color clears in memory.
@@ -258,9 +258,9 @@ unsigned __cdecl port_backend_read_back_buffer(unsigned char *pixels, unsigned r
    [7] Those more than one step apart in a byte. */
 void __cdecl port_backend_counts(unsigned long counts[PORT_BACKEND_COUNTS]);
 /* the depth and stencil buffer's words, width words a row.
-   Reads the backend's image if synchronization and readback succeed.
-   Otherwise reads the device's memory. Returns the bytes written, or 0
-   for NULL words, no usable depth buffer or too little room. */
+   Reads the backend's image, or the device's memory where the backend has none
+   or is off. Returns the bytes written, or 0 for NULL words, no usable depth buffer,
+   too little room or a card that was lost during the read. */
 unsigned __cdecl port_backend_read_depth_buffer(unsigned char *words, unsigned room);
 /* clears of depth buffers in memory, by the backend, and not done; depth buffers checked against the
    memory, and those with depths more than one step apart or different stencils */

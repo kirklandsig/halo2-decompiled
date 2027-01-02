@@ -31,6 +31,7 @@
              bitmaps and then with full ones.
      part    Draw the first N materials or all of them. Count attempts to
              build pipelines at draws in the first frame. A run can save its list.
+     layers  Draw equal-depth layers on a card that needs a correction.
      back    Revisit a level after drawing some of its materials elsewhere.
              Compare the lists and count builds for each group of materials.
              The level kind is 0 for campaign, 1 for multiplayer or 2 for menus.
@@ -441,6 +442,26 @@ static void some_draw(int first, int end)
 	D3DDevice_Swap(0);
 }
 
+static int __cdecl layer_misses(int steps, int *equal, int *less_equal)
+{
+	*equal = *less_equal = steps == 0;
+	return *equal + *less_equal;
+}
+
+static void layers_part(void)
+{
+	level_counts counts;
+	if (!port_vulkan_on())
+		return;
+	equal_layers = true;
+	port_pixel_layers_device(port_vulkan_on, layer_misses);
+	port_pixel_layers_least(0);
+	arrive(0);
+	some_draw(2, 3);
+	port_vulkan_level_counts(&counts);
+	TEST_CHECK("layers", "the first corrected layer uses its prepared pipeline", counts.taken == 1 && !counts.own);
+}
+
 static void draw_partial_level(int many)
 {
 	level_counts counts;
@@ -617,10 +638,21 @@ static void damage_part(int tries)
 	port_level_passes(count_pass, NULL);
 	sound = told;
 	/* 17 materials have one program and 4 have two. Count each program
-	   with and without stipple. The other 3 materials each have four
-	   variants: stencil on and off, each with and without stipple. */
+	   with and without stipple. The other 3, the sprite particle among
+	   them, have four variants each: stencil on and off, with and
+	   without stipple. */
 	TEST_CHECK("damage", "every way of every material is told of", sound == (17 + 4 * 2) * 2 + 3 * 4);
 	TEST_CHECK("damage", "the passes come in the order of how likely a draw is", out_of_order == 0 && previous_far);
+	DWORD const sprite = *(DWORD *)place(tags + TAG_MATERIALS * TAG_ENTRY_BYTES + 8);
+	DWORD const counts[] = {0, 0xffffffffu};
+	for (unsigned i = 0; i < sizeof(counts) / sizeof(counts[0]); i++)
+	{
+		dword_at(sprite + 0x8c, counts[i]);
+		told = 0;
+		port_level_passes(count_pass, NULL);
+		TEST_CHECK("damage", "an empty shader table drops just the sprite's four passes", told + 4 == sound);
+	}
+	dword_at(sprite + 0x8c, 1);
 	memcpy(render, D3D__RenderState, sizeof(render));
 	memcpy(stages, D3D__TextureState, sizeof(stages));
 	for (int i = 0; i < tries; i++)
@@ -848,6 +880,8 @@ int main(int count, char **words)
 		asked_part();
 	else if (!strcmp(part, "part"))
 		draw_partial_level(material_count_at(count, words, 2));
+	else if (!strcmp(part, "layers"))
+		layers_part();
 	else if (!strcmp(part, "back"))
 		back_part(count > 2 ? atoi(words[2]) : 0, material_count_at(count, words, 3));
 	else if (!strcmp(part, "menus"))

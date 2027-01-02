@@ -303,33 +303,45 @@ static int port_layer_check(void)
 	return steps > 0 ? steps : 0;
 }
 
-/* Move read-only w layers with EQUAL or LESSEQUAL nearer and test both
-   with LESSEQUAL. This lets a layer pass when rounding puts it just beyond
-   its surface. Leave layers with a polygon offset alone.
-   In automatic mode the first w draw on an active device can run the check
-   outside shape preparation, visibility counts and stipple patterns. Apply
-   the result only while that device is active and ZBIAS is zero.
-   An explicit setting bypasses the check and the ZBIAS guard. Zero disables the move. */
-static void port_pixel_begin_layer(struct port_pixel_state *state)
+static void port_layer_prepare(void)
 {
-	float steps;
-	if (state->depth != D3DZB_USEW)
-		return;
 	if (port_pixel_layers_nearer == -1.0f)
 	{
 		char const *asked = getenv("HALO2_PORT_LAYERS_NEARER");
 		int const value = asked ? atoi(asked) : 0;
 		port_pixel_layers_nearer = !asked || !*asked ? -2.0f : value > 0 ? (float)value : 0.0f;
 	}
+	if (port_pixel_layers_nearer < 0.0f && port_layer_steps < 0 && !port_pixel_ahead &&
+		!port_visibility_serial() && port_layer_device_on())
+	{
+		DWORD rows[32];
+		if (!port_stipple_rows(rows))
+			port_layer_steps = port_layer_check();
+	}
+}
+
+/* A minimum offset already settles the comparison for the level's pipelines.
+   In that case the first w draw can still measure the offset. */
+void port_pixel_layers_prepare(void)
+{
+	if (port_layer_steps < 0 && !port_layer_least)
+		port_layer_prepare();
+}
+
+/* Move read-only w layers with EQUAL or LESSEQUAL nearer and test both
+   with LESSEQUAL. This lets a layer pass when rounding puts it just beyond
+   its surface. Leave layers with a polygon offset alone.
+   Apply the automatic result only while that device is active and ZBIAS is zero.
+   An explicit setting bypasses the check and the ZBIAS guard. Zero disables the move. */
+static void port_pixel_begin_layer(struct port_pixel_state *state)
+{
+	float steps;
+	if (state->depth != D3DZB_USEW)
+		return;
+	port_layer_prepare();
 	steps = port_pixel_layers_nearer;
 	if (steps < 0.0f)
 	{
-		if (port_layer_steps < 0 && !port_pixel_ahead && !port_visibility_serial() && port_layer_device_on())
-		{
-			DWORD rows[32];
-			if (!port_stipple_rows(rows))
-				port_layer_steps = port_layer_check();
-		}
 		/* (the least counts while the check is pending too, so that shapes made ahead are those that the draws need) */
 		steps = (float)(port_layer_steps > port_layer_least ? port_layer_steps : port_layer_least);
 		/* port_target_bias handles ZBIAS separately at the corners. */

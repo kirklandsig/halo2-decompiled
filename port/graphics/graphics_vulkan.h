@@ -196,7 +196,9 @@ void port_vulkan_window_shown(void);
    set to 1 for the target and any depth or stencil buffer in use.
    Returns 1 if Vulkan draws the triangles. Returns 2 if Vulkan draws
    them and the check also requires the same draw in memory. Call
-   port_vulkan_software_drew after that software draw. */
+   port_vulkan_software_drew after that software draw.
+   A negative result means Vulkan drew only the first -result triangles.
+   Check those if requested and draw the rest in software. */
 int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel);
 /* the same draw from its vertices, USED of them, and its triangles' places in

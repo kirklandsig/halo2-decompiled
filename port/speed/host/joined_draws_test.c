@@ -22,6 +22,7 @@
 
 #include <fenv.h>
 #include <math.h>
+#include <stddef.h>
 #include <stdio.h>
 
 #include "../../graphics/graphics_queue.c"
@@ -312,6 +313,8 @@ static void test_scene(int join_and_index, struct test_memory *m, unsigned long 
 			}
 		test_depth_in(&drawn, m->depth, TEST_SIDE, TEST_SIDE);
 		target = test_target_of(m->targets[c.at], TEST_SIDE, TEST_SIDE);
+		/* A fresh target description can leave different padding before the pixel pointer on every draw. */
+		memset((BYTE *)&target + sizeof(target.physical), n, offsetof(struct port_target, bits) - sizeof(target.physical));
 		fesetround(c.rounding);
 		if (join_and_index && number >> 4 & 1)
 		{

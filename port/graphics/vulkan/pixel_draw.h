@@ -446,7 +446,8 @@ static int port_vk_draw_checked(struct port_vk_draw const *draw)
 	return (draw->stencils ? draw->depth : draw->drawn)->shadow != NULL;
 }
 
-/* the whole draw recorded: 1, or 0 when it could not be */
+/* A later part can lack a descriptor set after the first part has gone
+   to the card. Return the number of triangles already drawn, negated. */
 static int port_vk_draw_record(struct port_vk_draw *draw)
 {
 	struct port_vk_recording recording;
@@ -479,12 +480,15 @@ static int port_vk_draw_record(struct port_vk_draw *draw)
 	/* (with the check the software path counts them) */
 	if (!port_vk_light && !port_vk_draw_checked(draw))
 		port_pixel_counts.past_level0 += recording.past_level0;
-	return some >= 0 && port_vulkan_state > 0;
+	if (port_vulkan_state <= 0)
+		return 0;
+	return some < 0 ? -(int)first : 1;
 }
 
 /* The draw by the backend. Return 0 when the software path has to do it
    (the reason is counted if the backend stays on), 1 when done, 2 when
-   done with the check and the caller draws the same in memory. */
+   done with the check and the caller draws the same in memory.
+   Pass a partial draw's negative count on to the caller. */
 static int port_vk_draw_done(struct port_vk_draw *draw, DWORD mask)
 {
 	/* Keep this scratch copy outside the zero-initialized draw. Only a
@@ -506,13 +510,15 @@ static int port_vk_draw_done(struct port_vk_draw *draw, DWORD mask)
 		(reason = port_vk_draw_targets(draw)) == 0)
 	{
 		reason = PORT_VKP_OTHER;
-		if (port_vk_begin() && port_vk_nothing_ready() && port_vk_draw_record(draw))
+		if (port_vk_begin() && port_vk_nothing_ready() && (done = port_vk_draw_record(draw)) != 0)
 		{
-			done = port_vk_draw_checked(draw) ? 2 : 1;
+			int const checked = port_vk_draw_checked(draw);
+			if (checked && done > 0)
+				done = 2;
 			reason = PORT_VKP_DRAWN;
-			if (done == 1 && draw->image)
+			if (!checked && draw->image)
 				draw->image->image_newer = 1;
-			if (done == 1 && draw->depth)
+			if (!checked && draw->depth)
 				draw->depth->image_newer = 1;
 			port_vk_stipple_draws += draw->shape.stipple != 0;
 			port_vk_pixel_count[PORT_VKP_DEPTH_ONLY] += (unsigned long)draw->depth_only;

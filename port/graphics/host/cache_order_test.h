@@ -591,6 +591,63 @@ static void cache_shapes(void)
 	port_vk_shapes_stop();
 }
 
+/* Hold the first size query while another pipeline finishes or the game
+   leaves the device with the worker. */
+static pthread_barrier_t probe;
+static VkResult PORT_VKAPI held_query(VkDevice device, VkPipelineCache code, size_t *size, void *out)
+{
+	pthread_barrier_wait(&probe);
+	pthread_barrier_wait(&probe);
+	return cache_data(device, code, size, out);
+}
+
+static void *first_pipeline(void *unused)
+{
+	port_vk_shapes_make(&saved_shape);
+	return NULL;
+}
+
+static void cache_probe(void)
+{
+	static char const *const cases[] = {
+		"another pipeline can start the writer while the first query waits",
+		"the game can close a hung cache and a late answer starts no writer"
+	};
+	pthread_barrier_init(&probe, NULL, 2);
+	for (int close = 0; close < 2; close++)
+	{
+		pthread_t worker, writer;
+		port_vk_code_open();
+		vkGetPipelineCacheData = held_query;
+		assert(!__real_pthread_create(&worker, NULL, first_pipeline, NULL));
+		pthread_barrier_wait(&probe);
+		int const available = !pthread_mutex_trylock(&port_vk_code_lock);
+		vkGetPipelineCacheData = cache_data;
+		if (available)
+		{
+			pthread_mutex_unlock(&port_vk_code_lock);
+			if (close)
+			{
+				port_vk_hung = 2;
+				port_vk_code_close();
+			}
+			else
+			{
+				port_vk_code_more();
+				writer = port_vk_code_thread;
+			}
+		}
+		pthread_barrier_wait(&probe);
+		pthread_join(worker, NULL);
+		test_check(cases[close], available && (close ? !port_vk_code_runs :
+			port_vk_code_runs == 1 && pthread_equal(writer, port_vk_code_thread) && port_vk_code_made == 2));
+		if (port_vk_code)
+			port_vk_code_close();
+		port_vk_hung = 0;
+	}
+	pthread_barrier_destroy(&probe);
+}
+
 /* The driver answers after the deadline so an unbounded join fails promptly too. */
 static VkResult PORT_VKAPI slow_cache(VkDevice d, VkPipelineCache c, size_t *size, void *out)
 {
@@ -628,6 +685,7 @@ static int test_cache_orders(void)
 	interrupted_writes();
 	cache_growth();
 	cache_shapes();
+	cache_probe();
 	cache_quit();
 	return test_done();
 }

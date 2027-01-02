@@ -266,8 +266,10 @@ static void port_vk_texture_destroy(struct port_vulkan_texture *texture)
 	if (!texture->used)
 		return;
 	/* nothing recorded or not finished may still read it */
-	port_vk_texture_settle(texture);
-	port_vk_texture_lets[PORT_VULKAN_SETTLES] += (unsigned long)port_vk_texture_may_still_be_read(texture);
+	if (!port_vk_hung)
+		port_vk_texture_settle(texture);
+	if (!port_vk_hung)
+		port_vk_texture_lets[PORT_VULKAN_SETTLES] += (unsigned long)port_vk_texture_may_still_be_read(texture);
 	PORT_VK_DESTROY_AND_CLEAR(vkDestroyImageView, texture->view);
 	if (!texture->target)   /* A target owns its image even when a texture uses it. */
 		PORT_VK_DESTROY_AND_CLEAR(vkDestroyImage, texture->image);

@@ -32,6 +32,12 @@ static int port_vk_image_fits(uint32_t format, VkFlags usage, VkExtent3D const *
 
 static int port_vk_hung;   /* 1: the device hangs, 2: a thread of the port hangs in its driver too */
 
+/* A compiler can still be in the driver when a fence times out. */
+static int port_vk_unresponsive(void)
+{
+	return __atomic_load_n(&port_vk_hung, __ATOMIC_ACQUIRE);
+}
+
 /* Checks whether the card supports the requested image and returns 1 if it creates the image.
    Skip a hung device. The wait to free resources for this image may reveal the hang.
    On failure IMAGE is empty, whatever the driver left there. */

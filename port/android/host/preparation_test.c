@@ -1,6 +1,7 @@
 /* The app's picture accounting and driver cache, with a stand-in driver. */
 #define _GNU_SOURCE
 #include <assert.h>
+#include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -135,11 +136,12 @@ static void vkDestroyPipelineCache(VkDevice device, VkPipelineCache cache, void 
 
 /* driver_stuck is 1 while the stand-in driver does not answer. driver_answers is what the app's screen was told last:
    0 that the driver does not answer, 1 that it has answered, -1 nothing yet. */
-static atomic_int driver_stuck, driver_answers = -1;
+static atomic_int driver_stuck, driver_answers = -1, size_queries;
 void port_android_driver_answers(int answers) { driver_answers = answers; }
 
 static VkResult vkGetPipelineCacheData(VkDevice device, VkPipelineCache cache, size_t *size, void *data)
 {
+	size_queries += !data;
 	while (driver_stuck)
 		usleep(1000);
 	if (data)
@@ -188,6 +190,29 @@ static void stuck_driver(void)
 	puts("PASS a pause goes on without a driver that does not answer, and the screen is told of both");
 }
 
+static void *first_pipeline(void *unused)
+{
+	port_vk_code_more();
+	return NULL;
+}
+
+/* A worker asks for the cache's size before there is a writer. A pause must not wait for that answer. */
+static void stuck_size_query(void)
+{
+	pthread_t worker;
+	driver_stuck = 1;
+	assert(!pthread_create(&worker, NULL, first_pipeline, NULL));
+	while (!size_queries)
+		usleep(1000);
+	alarm(10);   /* a pause that waits would never end */
+	port_android_keep_programs();
+	alarm(0);
+	assert(driver_stuck && !port_vk_code_runs);
+	driver_stuck = 0;
+	pthread_join(worker, NULL);
+	puts("PASS a pause goes on while a worker waits for the size of the driver's cache");
+}
+
 int main(int argc, char **argv)
 {
 	assert(argc == 2 && chdir(argv[1]) == 0);
@@ -197,7 +222,7 @@ int main(int argc, char **argv)
 	/* The first save must happen without a pause or a device close.
 	   counts[1] gives the last size in bytes and counts[2] the number of saves. */
 	cache_bytes = cache_data.header_bytes + sizeof(cache_data.code[0]);
-	port_vk_code_more();
+	stuck_size_query();
 	unsigned long counts[3];
 	enum { poll_interval_us = 10000, first_save_limit_us = 5 * 1000000 };
 	for (int i = 0; i < first_save_limit_us / poll_interval_us; i++)

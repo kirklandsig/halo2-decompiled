@@ -44,15 +44,21 @@ static int port_depth_buffer_target(struct port_target *out)
 /* Copy the target into rows of width * 4 bytes and return the byte count.
    Return 0 if out is NULL or the rows do not fit.
    First try the backend's image after sending it newer pixels from the
-   game's writes and the software draws. Otherwise read from memory. */
+   game's writes and the software draws. Use memory if there is no image.
+   If the device failed during the read, memory may still hold an older frame. */
 static unsigned port_target_read(struct port_target const *target, unsigned char *out, unsigned room)
 {
 	size_t const row = (size_t)target->width * 4, bytes = row * target->height;
 	DWORD y;
 	if (!out || room < bytes)
 		return 0;
-	if (port_vulkan_on() && port_vulkan_sync(target) && port_vulkan_read(target, out))
-		return (unsigned)bytes;
+	if (port_vulkan_on())
+	{
+		if (port_vulkan_sync(target) && port_vulkan_read(target, out))
+			return (unsigned)bytes;
+		if (!port_vulkan_on())
+			return 0;
+	}
 	for (y = 0; y < target->height; y++)
 		memcpy(out + y * row, target->bits + (size_t)y * target->pitch, row);
 	return (unsigned)bytes;
@@ -423,6 +429,11 @@ static unsigned long port_losses_now(void)
 	return losses[0];
 }
 
+int port_present_lost(void)
+{
+	return port_losses_now() != port_present_losses;
+}
+
 unsigned long port_frames_kept_back(void)
 {
 	return port_present_kept_back;
@@ -587,19 +598,22 @@ static void port_target_present_drawn(void)
 	port_presents_left_out = 0;
 	port_gamma_present();
 	due = port_frame_due();
-	if (port_vulkan_on() && port_present_on_card(&target, due, &copied))
+	int const on_card = port_vulkan_on();
+	if (on_card && port_present_on_card(&target, due, &copied))
 		return;
 	/* A loss since the last present may have cost us some of this frame.
 	   Leave the window and the frame file with their last frame. */
-	if (port_losses_now() != port_present_losses)
+	if (!port_present_lost())
 	{
-		port_present_kept_back++;
-		return;
+		port_time_enter(PORT_TIME_FILE);
+		port_frame_file(&target, due, copied);
+		/* A capture can lose the device before the window reads the same frame. */
+		if (!port_present_lost() && (!on_card || port_vulkan_on()))
+			port_window_frame(&target, copied);
+		port_time_leave();
 	}
-	port_time_enter(PORT_TIME_FILE);
-	port_frame_file(&target, due, copied);
-	port_window_frame(&target, copied);
-	port_time_leave();
+	if (port_present_lost())
+		port_present_kept_back++;
 }
 
 int port_film_came_last;
@@ -627,7 +641,7 @@ void port_target_present(void)
 		port_target_present_drawn();
 	unsigned const presses = port_window_look_presses();
 	if (presses)
-		port_look_present(presses, !port_frame_left_out && port_present_losses == port_losses_now());
+		port_look_present(presses, !port_frame_left_out && !port_present_lost());
 	if (!port_second_here())
 	{
 		port_present_complete();

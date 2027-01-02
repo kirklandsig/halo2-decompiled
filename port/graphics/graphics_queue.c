@@ -531,6 +531,13 @@ static int port_raster_reads_pushed(struct port_pixel_state const *pixel)
 		pixel->texture_modes[3] == PORT_MODE_BUMP;
 }
 
+/* On 64-bit hosts the padding between physical and bits can differ from draw to draw. */
+static int port_raster_target_same(struct port_target const *a, struct port_target const *b)
+{
+	return a->physical == b->physical && a->bits == b->bits && a->width == b->width && a->height == b->height &&
+		a->pitch == b->pitch && a->format == b->format && a->depth == b->depth && a->swizzled == b->swizzled;
+}
+
 /* Tries to append a small draw's triangles to the held draw.
    The draws must match in their target, rectangle, mask, pixel state,
    rounding controls, fog color and active stipple pattern. The comparison
@@ -547,7 +554,7 @@ static int port_raster_join(struct port_target const *target, struct port_triang
 	   round them, so each goes by itself) */
 	if (port_queued_bytes > PORT_QUEUED_KEPT || q->triangles.band_list.count + list->count > PORT_RASTER_JOIN_MOST ||
 		q->x0 != x0 || q->y0 != y0 || q->x1 != x1 || q->y1 != y1 || q->mask != mask ||
-		memcmp(&q->target, target, sizeof(*target)) != 0 ||
+		!port_raster_target_same(&q->target, target) ||
 		q->sse_control != (_mm_getcsr() & ~PORT_SSE_MARKS) || q->x87_control != port_raster_x87_control() ||
 		q->fog_word != port_pixel_fog_word() || !port_raster_state_same(&q->pixel, pixel))
 		return 0;
@@ -573,6 +580,7 @@ void port_raster_lists_empty(struct port_queued_triangles const *but)
 	unsigned i;
 	port_raster_drain();
 	port_raster_lists_emptied++;
+	port_pipe_lists_empty();
 	for (i = 0; i < PORT_RASTER_QUEUE_DRAWS; i++)
 		if (&port_raster_queue[i].triangles != but)
 			port_queued_triangles_free(&port_raster_queue[i].triangles);

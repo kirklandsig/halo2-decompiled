@@ -26,6 +26,7 @@ ALONE_TESTS = {
     "tests/bands_test.c": ([GRAPHICS / "graphics_planes.c"], []),
     "host/threads_test.c": ([], []),
     "host/cores_test.c": ([], []),
+    "host/kept_test.c": ([GRAPHICS / "graphics_texel_reads.c"], []),
     "host/storage_test.c": ([GRAPHICS / ("graphics_%s.c" % name) for name in (
         "draw", "files", "formats", "frame_file", "frames", "log", "present")], []),
     "host/pixel_checks_test.c": ([], []),

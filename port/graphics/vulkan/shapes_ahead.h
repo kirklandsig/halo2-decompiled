@@ -166,11 +166,11 @@ static VkPipeline port_vk_make_shape_pipeline(struct port_vk_shape_record const 
 {
 	VkShaderModule module;
 	VkPipeline pipeline = VK_NULL_HANDLE;
-	if (vkCreateShaderModule(port_vk_device, info, NULL, &module) != VK_SUCCESS)
+	if (port_vk_unresponsive() || vkCreateShaderModule(port_vk_device, info, NULL, &module) != VK_SUCCESS)
 		return VK_NULL_HANDLE;
 	if (!port_vk_make_key_pipeline(module, &record->shape, &record->pipeline, &pipeline))
 		pipeline = VK_NULL_HANDLE;
-	vkDestroyShaderModule(port_vk_device, module, NULL);
+	__atomic_load_n(&vkDestroyShaderModule, __ATOMIC_ACQUIRE)(port_vk_device, module, NULL);
 	return pipeline;
 }
 
@@ -249,6 +249,8 @@ static void *port_vk_shapes_main(void *number)
 		pthread_mutex_unlock(&port_vk_shapes_lock);
 		pipeline = port_vk_shapes_make(&record);
 		pthread_mutex_lock(&port_vk_shapes_lock);
+		if (port_vk_shapes_detached)
+			break;
 		port_vk_shapes[i].pipeline = pipeline;
 		port_vk_shapes_tell(i, pipeline ? PORT_VK_SHAPE_MADE : PORT_VK_SHAPE_REFUSED);
 		/* A failed pipeline is marked refused even when the device is lost.
@@ -702,8 +704,14 @@ static void port_vk_shapes_stop(void)
 		struct timespec const rest = { 0, 5000000 };
 		for (i = 0; __atomic_load_n(&port_vk_shapes_alive, __ATOMIC_ACQUIRE) > 0 && i < 400; i++)
 			nanosleep(&rest, NULL);
+		/* Until detachment, level_off still needs each worker to return its slot. */
+		pthread_mutex_lock(&port_vk_shapes_lock);
 		if (__atomic_load_n(&port_vk_shapes_alive, __ATOMIC_ACQUIRE) > 0)
-			port_vk_hung = 2;
+		{
+			port_vk_shapes_detached = 1;
+			__atomic_store_n(&port_vk_hung, 2, __ATOMIC_RELEASE);
+		}
+		pthread_mutex_unlock(&port_vk_shapes_lock);
 	}
 	for (i = 0; i < port_vk_shapes_started; i++)
 		if (port_vk_hung == 2)

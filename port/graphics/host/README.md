@@ -10,9 +10,10 @@ between the port and the host's Vulkan loader. From the repository's root run
 the report and which tests can be skipped when there is no Vulkan device.
 
 The [standalone tests](../alone_tests.py) need no driver. Each includes the file it checks.
-This folder supplies [vulkan_test.c](vulkan_test.c), [threads_test.c](threads_test.c), [storage_test.c](storage_test.c),
-[pixel_checks_test.c](pixel_checks_test.c), [texture_cache_test.c](texture_cache_test.c), [cores_test.c](cores_test.c),
-[triangle_draw_test.c](triangle_draw_test.c), [vertices_test.c](vertices_test.c) and [watch_limits_test.c](watch_limits_test.c).
+This folder supplies [vulkan_test.c](vulkan_test.c), [threads_test.c](threads_test.c), [kept_test.c](kept_test.c),
+[storage_test.c](storage_test.c), [pixel_checks_test.c](pixel_checks_test.c), [texture_cache_test.c](texture_cache_test.c),
+[cores_test.c](cores_test.c), [triangle_draw_test.c](triangle_draw_test.c), [vertices_test.c](vertices_test.c) and
+[watch_limits_test.c](watch_limits_test.c).
 The last also links the stand-in. [bands_test.c](../tests/bands_test.c) checks queue slots during draw comparisons.
 
 Leave the `WATCH_` variables unset. From the repository's root run
@@ -37,7 +38,7 @@ Leave the `WATCH_` variables unset. From the repository's root run
 | `limits_test.c` | the device at its limits: a vertex past the end of memory, a primitive longer than the room, no memory or thread to be had, a texture released while it is set, hundreds of resets and thousands of textures |
 | `boundaries_test.c` | when a push vertex ends, which texture levels fit in memory and when a queued draw must copy its inputs |
 | `decode_test.c` | a texture's texels as bytes against the same texels as values |
-| `stages_test.c` | texture headers, depth ramps, queued copies, channel rounding, texture levels and state counters |
+| `stages_test.c` | texture headers, depth ramps, queued copies, channel rounding, gray bump maps, texture levels, state counters and the check of generated code |
 | `fraction_test.c` | every depth word to a depth buffer's fraction and back; the shaders' exact inverse and square root |
 | `half_test.c` | which of the lighter way's shaders may work in half precision, what goes wrong in the fog's ramps and in a mean of two colors where a chip works so, and how many of the game's own passes are worked out in full |
 | `corners_test.c`, `corners_test.py` | Compare the vertex shader's corners with the processor's, then check depth, buffer limits and all 11 pictures in `own`, `shared` and `chip` on 64-bit Linux. |
@@ -45,14 +46,22 @@ Leave the `WATCH_` variables unset. From the repository's root run
 | `shapes_test.c`, `code_test.c` | the two files kept from run to run, the shapes and the driver's finished code: whole, damaged, cut off, another card's |
 | `slow_test.c` | the log's lines about slow frames |
 | `blank_test.c` | the wait for a vertical blank ends at the requested count and the thread sleeps meanwhile |
-| `vulkan_test.c`, [vulkan_order_test.h](vulkan_order_test.h), `cache_order_test.h` | the backend's tables, device setup and draw settings, plus a search for unsafe reuse of memory while the card finishes earlier draws and one for errors saving and reusing files |
-| `vulkan_test.py` | builds the rest of the device and runs `boundaries_test.c`, `stream_test.c`, `decode_test.c` and `vulkan_test.c` on 64-bit Linux. Also checks the report of a difference in the stencil byte |
+| `vulkan_test.c`, [vulkan_order_test.h](vulkan_order_test.h), `cache_order_test.h`, `vulkan_failure_test.h` | the backend's tables, device setup and draw settings, a search for unsafe reuse of memory while the card finishes earlier draws, one for errors saving and reusing files, and a card that is lost, hangs or runs out of memory |
+| `vulkan_test.py` | builds the rest of the device and runs `capture_test.c`, `boundaries_test.c`, `stream_test.c`, `decode_test.c`, `stages_test.c` and `vulkan_test.c` on 64-bit Linux. Also checks the report of a difference in the stencil byte |
+| `capture_test.c` | the frame file: when a failed picture is tried again, notes that cannot be written, and a card lost while the picture is read. `vulkan_test.py` runs it |
 | `watch_limits_test.c` | checks the stand-in's limits and reports with driver calls supplied by the test |
 | `threads_test.c` | which workers the drawing queue wakes, when it wakes the device and how many blanks reach the game while the window shows a picture |
 | `cores_test.c` | which cores count as fast, that only the game's two threads are held to them, and that the threads they start get all cores |
 | `threads_end_test.c` | the drawing threads end one after the other, as when an app stops the game, and the last ones read nothing of those that are gone |
+| `worker_test.c` | two threads that start making shaders together, the bands' places in the queue and their lists of corners. [`second_tests.py`](../second_tests.py) runs it under the thread checker |
+| `mac_warm_test.c` | on a Mac, two threads that make shaders and read `HALO2_PORT_MAC_WARM` for the first time together. `second_tests.py` runs it under the thread checker |
+| `fallback_test.c` | the second drawing thread loses the card while the game reads a visibility test and waits for a blank. `second_tests.py` runs it |
+| `second_order_test.c` | the second drawing thread gives the same picture and the same answers in the same order. `python3 -B port/small_tests.py second_order_test` runs it |
+| `queue_room_test.c` | the queue's ring when its reader runs only when told, and a clear with no memory for its comparison. `port/small_tests.py` runs it |
+| `plan_parts_test.c` | the plan for a draw's pixels before any generated code runs. `port/small_tests.py` runs it |
 | `storage_test.c` | what the software path keeps between draws, also when two entries want the same place, and what goes into a file of the window's picture |
 | `pixel_checks_test.c` | the software path's room for the brightness curve, its guess that a pixel's alpha is zero, texture coordinates that wrap, and its reports on compared pixels |
+| `kept_test.c` | two threads that read unpacked texture levels while the device makes room for others, and textures that change all the time. `alone_tests.py` and `port/small_tests.py` run it |
 | `texture_cache_test.c` | when the backend copies a target or a texture's bytes again, and when it keeps the copy it has |
 | `host_test.h` | what these share: random numbers, a line for each check, the last line `test.py` reads |
 | **The stand-in for the Vulkan loader** | |

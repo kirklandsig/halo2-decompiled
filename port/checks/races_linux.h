@@ -253,6 +253,8 @@ RACES_OVER(pthread_mutex_unlock, (pthread_mutex_t *mutex), (mutex),
 	{ RACES_GIVE(mutex); return call(mutex); })
 RACES_OVER(pthread_cond_wait, (pthread_cond_t *condition, pthread_mutex_t *mutex), (condition, mutex),
 	RACES_WAITED((condition, mutex), mutex))
+RACES_OVER(pthread_barrier_wait, (pthread_barrier_t *barrier), (barrier),
+	RACES_WAITED((barrier), barrier))
 
 /* A wait with an end has two names in the C library: the one that ends in 64 is for a program with times of 64 bits, as the
    port is, and the other for one with times of 32, as some of its tests are. (races.c takes _TIME_BITS out, which would make one name

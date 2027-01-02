@@ -223,6 +223,8 @@ enum { PORT_DEVICE_ARGB4444_LINEAR = 0x1d };
 void port_level_header_swizzled(DWORD format, int type, int levels, DWORD *header, DWORD *size);
 void port_level_bind_texture(struct D3DBaseTexture *headers, DWORD stage, DWORD format, DWORD size);
 
+/* Resolve the level's depth comparison before taking the backend lock. The check draws. */
+void port_pixel_layers_prepare(void);
 /* Gather the state as port_pixel_begin does, without counting or logging the draw. */
 int port_pixel_begin_ahead(struct port_pixel_state *state);
 /* Whether the depth clip control leaves out a pixel outside the depth range.

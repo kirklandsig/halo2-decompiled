@@ -8,6 +8,8 @@
 
 /* Grow a frame buffer if needed. Return 0 on failure and leave the buffer and capacity intact. */
 int port_grow_pixels(unsigned char **pixels, size_t *room, size_t bytes);
+/* A loss since the last present can leave the back buffer's memory out of date. */
+int port_present_lost(void);
 
 /* ---- the gamma ramp (graphics_present.c) ---- */
 

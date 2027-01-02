@@ -185,10 +185,14 @@ static void port_vk_queries_read_to(uint64_t end)
 	}
 }
 
-/* Tries to read all outstanding queries into their visibility tests once the card has finished everything. */
+/* Even after a flush the last queries may belong to a command buffer
+   that failed to end or submit. They will never get results. */
 static void port_vk_queries_read(void)
 {
-	port_vk_queries_read_to(port_vk_query_used);
+	uint64_t end = port_vk_query_done;
+	while (end != port_vk_query_used && port_vk_query_number[end % PORT_VULKAN_QUERIES] <= port_vk_finished)
+		end++;
+	port_vk_queries_read_to(end);
 }
 
 /* which submissions the card has finished by now, asked of their fences with
@@ -204,13 +208,10 @@ static void port_vk_finished_look(void)
 /* the queries of the submissions finished by now, read without waiting on a fence */
 static void port_vk_queries_finished(void)
 {
-	uint64_t end = port_vk_query_done;
-	if (end == port_vk_query_used)
+	if (port_vk_query_done == port_vk_query_used)
 		return;
 	port_vk_finished_look();
-	while (end != port_vk_query_used && port_vk_query_number[end % PORT_VULKAN_QUERIES] <= port_vk_finished)
-		end++;
-	port_vk_queries_read_to(end);
+	port_vk_queries_read();
 }
 
 void port_vulkan_queries_look(void)

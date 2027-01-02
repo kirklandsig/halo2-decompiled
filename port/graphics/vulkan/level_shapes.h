@@ -772,6 +772,7 @@ void port_vulkan_level(void)
 	/* This may take some seconds. On the game's thread, port_stop_begin limits vertical blanks
 	   until port_stop_end. */
 	port_stop_begin();
+	port_pixel_layers_prepare();
 	pthread_mutex_lock(&port_vulkan_lock);
 	if (port_vulkan_state <= 0 || !port_vk_pixel_draw_ready())
 	{

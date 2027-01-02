@@ -165,7 +165,8 @@ static VkResult port_vk_wait_idle(uint32_t given, VkCommandBuffer const *command
 
 /* Does nothing in place of a hung device's destroy and free calls. The driver may still be using the
    resources, so releasing them could wait forever or free them while in use. port_vk_leave_all(1) installs
-   this substitute, port_vk_release forgets the handles, and port_vk_leave_all(0) restores the driver's calls. */
+   this substitute and marks the device as hung, port_vk_release forgets the handles, and port_vk_leave_all(0)
+   restores the driver's calls and clears the mark. */
 static void PORT_VKAPI port_vk_leave_one(VkDevice device, uint64_t handle, void const *with)
 {
 	(void)device;
@@ -186,7 +187,7 @@ static void port_vk_leave_all(int leave)
 		if (leave && !kept) \
 		{ \
 			memcpy(&kept, &name, sizeof(kept)); \
-			name = port_vk_leave_one; \
+			__atomic_store_n(&name, port_vk_leave_one, __ATOMIC_RELEASE); \
 		} \
 		else if (!leave && kept) \
 		{ \
@@ -196,6 +197,8 @@ static void port_vk_leave_all(int leave)
 	}
 	PORT_VK_LET_GO_CALLS(X)
 #undef X
+	/* The mark comes after the calls. A compiler that sees it takes no lock before it destroys its module. */
+	__atomic_store_n(&port_vk_hung, leave, __ATOMIC_RELEASE);
 	pthread_mutex_unlock(&port_vk_room_lock);
 }
 
@@ -213,7 +216,6 @@ static struct
    can wait for them at program exit. */
 static void port_vk_leave_hung(void)
 {
-	port_vk_hung = 1;
 	port_vk_leave_all(1);
 	port_vk_left_at_work.device = port_vk_device;
 	port_vk_left_at_work.count = 0;

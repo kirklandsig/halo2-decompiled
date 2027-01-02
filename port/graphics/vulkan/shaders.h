@@ -264,6 +264,13 @@ static DWORD port_vk_spread_of(struct port_sampler const *s, DWORD mode)
 	return mode == PORT_MODE_FLAT && s->on && !s->cube && !s->volume && s->format != PORT_SHADOW_FORMAT ? port_sampler_spread(s) : 1;
 }
 
+/* A native cube needs square faces. For a repeated rectangular face
+   port_light_sample can use a flat image and the same cube coordinates. */
+static int port_vk_six_faces(struct port_sampler const *s)
+{
+	return s->cube && (!port_vk_light || s->width == s->height);
+}
+
 /* Returns the PORT_FIXED_ bits for one texture stage in the shader key (graphics_shader.h).
    These encode flags and modes from port_vk_pixel_uniforms. Texture sizes stay in the uniform buffer.
    bytes means the stage reads the texel's channels as bytes. With fours, each texel holds
@@ -287,7 +294,8 @@ static DWORD port_vk_fixed_of(struct port_sampler const *s, DWORD mode, int shad
 	/* in the lighter way the card's sampler has all of it, but for the one
 	   read by hand */
 	if (port_vk_light && !by_hand)
-		return (DWORD)(s->cube ? PORT_IMAGE_CUBE : s->volume ? PORT_IMAGE_VOLUME : PORT_IMAGE_FLAT) << PORT_FIXED_LIGHT_KIND;
+		return (DWORD)(port_vk_six_faces(s) ? PORT_IMAGE_CUBE : s->volume ? PORT_IMAGE_VOLUME : PORT_IMAGE_FLAT)
+			<< PORT_FIXED_LIGHT_KIND;
 	if (!port_vk_fixed_state && !port_vk_light)
 		return fixed;
 	fixed |= PORT_FIXED_SET;

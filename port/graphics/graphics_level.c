@@ -797,8 +797,12 @@ static void port_level_walk(void)
 			material_switches[1] = port_word16(at + 0x40);
 			port_level_material(port_level_dword(at + 0x24), material_switches);
 		}
-		else if (group == PORT_LEVEL_PARTICLE)
-			port_level_material(data + 0x10, material_switches);   /* a particle's own material */
+		else if (group == PORT_LEVEL_PARTICLE && (at = port_level_at(data, 0x94)))
+		{
+			/* particle_render_sprite_pass uses the first shader in s_particle_tag_view. */
+			if ((int32_t)port_level_dword(at + 0x8c) > 0)
+				port_level_material(port_level_dword(at + 0x90), material_switches);
+		}
 		else if (group == PORT_LEVEL_TRAIL)
 			port_level_trail_keep(data);
 	}

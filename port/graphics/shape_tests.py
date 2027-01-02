@@ -32,6 +32,9 @@ LEVELS_FEW = 8          # and than those its first frame draws with
 LEVELS_AGAIN, LEVELS_KEPT = 10, 20     # materials drawn before their level comes again, and the room then
 LEVELS_SETTLED = 3      # measure memory growth from this level on
 LEVELS_GROWN = 100      # MB of growth allowed with pipeline releases
+# Floating-point depth has the backend measure layers at a level's start, with pipelines of its own. They would take
+# places in a small room, so the runs that count such a room leave the measurement out.
+LEVELS_SMALL_ROOM = {"HALO2_PORT_VULKAN_DEPTH_FLOAT": "1", "HALO2_PORT_LAYERS_NEARER": "0"}
 # The runs of levels_test.cpp: a name, the program's arguments and the settings. None selects the headless device.
 # HALO2_PORT_VULKAN_PIPELINES gives the target pipeline count and, after a comma, the idle time in seconds
 # for releasing excess pipelines. Eligible pipelines can go after 600 seconds even with a longer setting.
@@ -43,14 +46,16 @@ LEVELS_RUNS = (("damage", ["damage", 4000], None), ("headless", ["levels", LEVEL
                ("off", ["levels", LEVELS], {"HALO2_PORT_LEVEL_SHAPES": "0", "HALO2_PORT_VULKAN_PIPELINES": "0"}),
                ("young", ["levels", 2], {"HALO2_PORT_VULKAN_PIPELINES": "%d,600" % LEVELS_ROOM}),
                ("quiet", ["quiet"], {"HALO2_PORT_VULKAN_PIPELINES": "1,0"}),
+               ("layers", ["layers"], {"HALO2_PORT_VULKAN_DEPTH_FLOAT": "1", "HALO2_PORT_VULKAN_OPEN_SHAPES": "1"}),
+               ("layers-light", ["layers"], {"HALO2_PORT_VULKAN_LIGHT": "1", "HALO2_PORT_VULKAN_OPEN_SHAPES": "1"}),
                ("trails-headless", ["trails"], None), ("trails", ["trails"], {"HALO2_PORT_OWN_SHAPES": "0"}),
-               ("few", ["few"], {"HALO2_PORT_VULKAN_PIPELINES": "20,0"}),
+               ("few", ["few"], dict(LEVELS_SMALL_ROOM, HALO2_PORT_VULKAN_PIPELINES="20,0")),
                # The level comes again with less room than its shapes need. It drew some of them before another level
                # stayed for 1 or 40 frames of 40 ms: just now, or longer ago than the 1 second in the setting.
-               ("kept", ["kept", LEVELS_AGAIN, LEVELS_KEPT, 1], {"HALO2_PORT_VULKAN_PIPELINES": "%d,1" % LEVELS_KEPT,
-                                                                 "HALO2_PORT_OWN_SHAPES": "0"}),
-               ("stayed", ["kept", LEVELS_AGAIN, LEVELS_KEPT, 40], {"HALO2_PORT_VULKAN_PIPELINES": "%d,1" % LEVELS_KEPT,
-                                                                    "HALO2_PORT_OWN_SHAPES": "0"}),
+               ("kept", ["kept", LEVELS_AGAIN, LEVELS_KEPT, 1],
+                dict(LEVELS_SMALL_ROOM, HALO2_PORT_VULKAN_PIPELINES="%d,1" % LEVELS_KEPT, HALO2_PORT_OWN_SHAPES="0")),
+               ("stayed", ["kept", LEVELS_AGAIN, LEVELS_KEPT, 40],
+                dict(LEVELS_SMALL_ROOM, HALO2_PORT_VULKAN_PIPELINES="%d,1" % LEVELS_KEPT, HALO2_PORT_OWN_SHAPES="0")),
                # open shapes alone, as where the processor draws
                ("open", ["levels", LEVELS], {"HALO2_PORT_VULKAN_OPEN_SHAPES": "1",
                                              "HALO2_PORT_VULKAN_PIPELINES": "%d,0" % LEVELS_ROOM}))
@@ -393,6 +398,9 @@ def check_levels_other(got, check):
     # Count pipelines prepared, those kept after presents alone and those kept at a likelier candidate's expense.
     few = record_fields(got["few"]["lines"], "few")
     check(few == [[str(LEVELS_SHAPES), "20", "0"]], "few: not the least likely shapes given back: %s" % few)
+    # (without Vulkan this part ends before its check)
+    for name in ("layers", "layers-light"):
+        check(any(line.startswith("PASS layers ") for line in got[name]["lines"]), "%s: nothing was checked" % name)
 
 
 def levels_memory(got, check):
