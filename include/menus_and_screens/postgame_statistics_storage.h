@@ -43,7 +43,7 @@ struct s_postgame_player
 	/* For quick kills (bits 0 to 5) and kills in a row (13 to 17), only the highest medal earned
 	   in each group has its bit set. The screen shows up to eight names, scanning bits 23 down to 0. */
 	dword medals;
-	/* The next three fields total shots fired, shots that hit and headshots, respectively,
+	/* The next three fields total shots fired, hits and headshot kills, respectively,
 	   across damage categories 5 through 38. */
 	long shots_fired;
 	long shots_hit;

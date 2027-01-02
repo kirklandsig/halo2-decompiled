@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Plans the route of a flying actor to its goal, at most four points long.
-   Begin at path_build_flight_route. It first tries a straight flight to the destination or to the start
-   of a perch or landing animation. If the way is blocked, path_find_firing_position_detour
+   Begin at path_build_flight_route. It first tries a straight flight to the destination or to the
+   flying idle aligned with a perch or landing. If blocked, path_find_firing_position_detour
    looks for a route through flight points linked to the firing area.
    A firing area is a group of firing positions, the places from which actors fight. Flight points are
    places in the air, kept in ordered groups, by which a flying actor can reach the area.
@@ -79,7 +79,7 @@ PRIVATE __forceinline real path_waypoint_distance_squared(point3f const *from, p
 	return offset_x * offset_x + (offset_y * offset_y + offset_z * offset_z);
 }
 
-// Sets a waypoint in world coordinates with no node binding, surface or sector.
+// Sets a waypoint in world coordinates with no node binding, link or sector.
 PRIVATE __forceinline void path_initialize_world_step(s_actor_point_entry *step, point3f const *position)
 {
 	step->type = NONE;
@@ -152,7 +152,7 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 							continue;
 						bit_vector_set(visited_groups, group, true);
 
-						// Mark the consecutive links for this group and find the one closest to the destination.
+						// Mark this group's consecutive links and find the nearest to the firing position.
 						dword linked_points[k_flight_point_mask_words] = {0};
 						short first_linked_point = area_links->links[area_link_index].point_index;
 						short last_linked_point = first_linked_point;
@@ -187,10 +187,10 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 								break;
 							}
 
-						// Walk both ways from the link nearest the destination. Pair each possible entry
+						// Walk both ways from the link nearest the firing position. Pair each entry
 						// with the most recent linked point as its exit, initially the nearest link.
-						// A linked entry is its own exit. After improving the best route, stop at
-						// the first point past the outermost link in this direction. Otherwise keep
+						// A linked entry is its own exit. After improving the best route, stop past
+						// the last listed link going forward or the first going back. Otherwise keep
 						// testing entries to the end of the group.
 						short walk_step = 1;
 						short current_point = nearest_point;
@@ -306,7 +306,7 @@ CHECK_OFFSET(s_actor_flight_request, goal_facing, 0x2c);
 
 // Builds a flight route and returns true if a route exists, even if the last step does not fit.
 // Tries a direct flight first. If the way is blocked, a fixed firing position allows a detour
-// through flight points. Uses the perch or landing animation's start when available.
+// through flight points. Aligns flying idle with a perch or landing if possible.
 // A final perch approach can override the facing.
 // @retail 0x29e730
 bool __stdcall path_build_flight_route(s_actor_flight_request *request, long actor_index, point3f const *start_position,
@@ -317,7 +317,7 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 	// Both actor lookups, including the one on failure, are written out to match the original's code.
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * (long)sizeof(s_actor_view));
 
-	// Both the direct test and the detour search ignore the flying unit's root.
+	// New tests ignore the unit's root. Detours can reuse earlier tests.
 	long own_root_index;
 	if (actor->unit_index != NONE)
 		own_root_index = object_get_root(actor->unit_index);
@@ -327,10 +327,10 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 	s_path_node_position final_point;
 	s_path_node_position approach_point;
 
-	// Place the start of the perch animation relative to the firing position node.
+	// Store the aligned flying idle relative to the firing position node.
 	if (request->goal_type == _goal_perch)
 	{
-		/* The perch facing is horizontal. The animation starts facing along alignment_direction. */
+		/* The perch facing is horizontal. alignment_direction gives the facing for flying idle. */
 		vector3f facing;
 		vector3f alignment_direction;
 		point3f animation_position;
@@ -352,7 +352,7 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 			goto use_requested_point;
 		final_point.binding_index = position_definition->binding_index;
 		point3f approach_position;
-		/* The optional approach point lies 1.5 units from the animation start along the perch facing. */
+		/* The optional approach point lies 1.5 units from the aligned idle along the perch facing. */
 		approach_position.x = animation_position.x + facing.i * k_perch_approach_distance;
 		approach_position.y = animation_position.y + facing.j * k_perch_approach_distance;
 		approach_position.z = animation_position.z + facing.k * k_perch_approach_distance;

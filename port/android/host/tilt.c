@@ -1,10 +1,11 @@
-/* Aiming by tilting the phone, the game's side. The app hands on how far the phone was turned (port_tilt in app.h).
-   With tilting on, each read of the first player's pad takes the turn since the read before, as a mouse's motion
-   is taken (port/window/window_player.c). mouse_look.cpp can add it once, without scaling by frame time.
+/* Aiming by drag and tilt. The app sends angles in port_pad and port_tilt (app.h).
+   Each read of the first player's pad takes the turn since the read before, as a mouse's motion
+   is taken (port/window/window_player.c). mouse_look.cpp takes the drag before aim assist and the tilt after.
    A long gap between reads drops the turn, as does a menu that takes the player's input.
    port_android_tilt also tells the app whether the first player can look around, even with tilting off. */
 #include "app_internal.h"
 #include "tilt.h"
+#include "../../runtime/host_input.h"
 #include "../../runtime/host_settings.h"
 #include <stdio.h>
 #include <string.h>
@@ -52,17 +53,29 @@ void port_android_tilt_settings(void)
 
 void port_android_tilt_read(void)
 {
-	if (mode == TILT_OFF)
-		return;
 	uint64_t now = port_monotonic_ns();
 	pthread_mutex_lock(&session->input);
 	struct port_tilt_turn *tilt = &session->tilt;
 	int in_time = now - last_read <= LONGEST_PICTURE_NS;
+	tilt->read_drag = in_time ? tilt->pending_drag : (struct port_drag){0};
+	tilt->pending_drag = (struct port_drag){0};
 	turn_right = in_time ? tilt->right * right_scale : 0;
 	turn_down = in_time ? tilt->down * down_scale : 0;
 	tilt->right = tilt->down = 0;
 	last_read = now;
 	pthread_mutex_unlock(&session->input);
+}
+
+int PORT_HOST_CALL port_gamepad_drag(int seat, float *right, float *down)
+{
+	if (seat != port_gamepad_seat(0))
+		return 0;
+	pthread_mutex_lock(&session->input);
+	*right = session->tilt.read_drag.right;
+	*down = session->tilt.read_drag.down;
+	session->tilt.read_drag = (struct port_drag){0};
+	pthread_mutex_unlock(&session->input);
+	return *right != 0 || *down != 0;
 }
 
 /* Gives the turn of the game's last read of the first player's pad, once, and returns whether there is one.
@@ -76,6 +89,9 @@ int port_android_tilt(int may_turn, int zoomed, float *right, float *down)
 	*right = turns ? turn_right : 0;
 	*down = turns ? turn_down : 0;
 	turn_right = turn_down = 0;
+	session->tilt.read_drag = (struct port_drag){0};
+	if (!may_turn)
+		session->tilt.pending_drag = (struct port_drag){0};
 	session->tilt.may_look = may_turn;
 	if (may_turn)
 	{

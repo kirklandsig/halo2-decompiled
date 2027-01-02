@@ -14,8 +14,8 @@ struct s_biped_physics_move;
 
 /* A fallen biped keeps this state in the space used for a lunge. Contact updates track the ground
    and any platform ride. Movement updates track speed and choose the collision sphere.
-   Each count of ticks stops at 254. grounded_ticks counts ticks in a row with the ground normal less than
-   60 degrees from straight up. An inactive body counts as grounded even without a contact.
+   Counts stop at 254. grounded_ticks counts ticks in a row with the normal less than 60 degrees from up.
+   Resting contacts skip this test. Inactive bodies count even without contact.
    slow_ticks counts ticks in a row below 1.5 world units per second or at rest, fast_ticks all others.
    In biped_death_physics.cpp, s_fallen_biped exposes only the start of this state. Its base,
    s_biped_record, ends with ground_normal.i. The extension holds the other two components

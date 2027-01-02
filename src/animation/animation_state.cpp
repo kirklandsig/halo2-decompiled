@@ -29,7 +29,7 @@
 
 // The default weapon class the graph gives one weapon type. The graph's weapons are sorted by weapon type.
 // names_resolve uses weapon_class in place of the requested class, unless weapon_class is NONE or any
-// or the requested class is dual.
+// or the resolved class is dual.
 struct s_graph_weapon_class_entry
 {
 	long weapon_type;
@@ -280,7 +280,7 @@ real s_animation_state::blend_fraction_get()
 }
 
 /* Resolves the mode, weapon class, weapon type and set for an animation lookup.
-   _string_id_current uses the stored name or falls back to _string_id_default.
+   _string_id_current uses the stored name or that field's default.
    NONE selects the default class or "any" type but stays NONE for mode or set.
    The graph can override the class for the resolved type unless the class is dual. */
 // @retail 0x1cc2f0
@@ -372,8 +372,8 @@ void animation_channel_set_time(c_animation_channel *channel, real seconds)
 	}
 }
 
-// Maps each model node to a graph node of the same name and returns true if all match.
-// Writes the model node count and puts NONE in the map for each missing node.
+// Maps model nodes by name and returns true if every node gets a graph index.
+// Writes the model node count and puts NONE in the map for each unmapped node.
 // @retail 0x1cbdb0
 bool s_animation_state::node_map_build(long render_model_tag_index, long *node_count, long *node_map)
 {
@@ -1266,8 +1266,8 @@ inline bool channel_allows_blend_out(c_animation_channel const *channel)
 #define k_transition_end_blend_seconds 0.267f
 
 // Updates active channels and returns true if the state has a graph or no channels are active.
-// A missing state graph stops the channel loop. Freezing skips playback but still checks the graph.
-// Even when frozen or missing the state graph, check for a transition ending and align the strides.
+// A missing state graph stops the channel loop. A frozen state checks the graph but skips ticks.
+// In either case a transition can still end and the slow stride can advance and send events.
 // @retail 0x1cb710
 bool s_animation_state::update(animation_event_callback callback, long user, long node_count,
 	s_blend_orientation *previous_orientations, s_blend_orientation const *current_orientations)
@@ -1303,7 +1303,7 @@ bool s_animation_state::update(animation_event_callback callback, long user, lon
 	}
 
 	// Match the slow stride to the base clip's playback fraction, even while frozen.
-	// The base stride advances before we choose which stride sends events. The slow stride advances
+	// Any base advance comes before we choose which stride sends events. The slow stride advances
 	// afterward, so a switch can let both strides or neither send events this tick.
 	update_blend_flags();
 	if (g_animation_movement_blend_enabled && channel_valid(&channels[_animation_channel_slow_movement]))

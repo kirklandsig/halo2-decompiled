@@ -192,7 +192,6 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 			}
 		}
 		long object_index = source->object_index;
-		// The tint of the object
 		if (object_index != NONE && !(definition->render_flags & k_contrail_without_object_tint_flag))
 		{
 			point3f tint = *g_color_rgb_white;
@@ -371,8 +370,7 @@ void __stdcall contrail_set_draw_state(s_contrail_draw_input *input)
 }
 
 // Queues one ribbon of a contrail for sorted drawing. Each of the object's markers that the contrail follows has a
-// ribbon of its own, up to four. The ribbon is left out while its texture is not loaded yet. A fade by angle needs
-// a normal for each point.
+// ribbon of its own, up to four. A substitute texture suffices. A fade by angle needs a normal for each point.
 // @retail 0x43740
 void contrail_queue_ribbon(s_contrail_datum *source, s_contrail_definition *definition, short slot)
 {
@@ -403,7 +401,7 @@ void contrail_queue_ribbon(s_contrail_datum *source, s_contrail_definition *defi
 	}
 }
 
-// Queues each ribbon that has at least two points and a loaded texture.
+// Queues ribbons of two or more points if the texture request succeeds.
 // Bit n of mask selects ribbons whose e_contrail_mode is n.
 // @retail 0x42b20
 void __stdcall contrails_queue_all_ribbons(dword mask)

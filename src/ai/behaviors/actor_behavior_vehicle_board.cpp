@@ -144,7 +144,7 @@ void __stdcall actor_behavior_vehicle_board_stop(long actor_index, s_slot *slot)
 // Decides whether to continue the approach or the attack from the boarding seat.
 // The actor must still target the same rider and perceive it, have just lost it or regard it
 // as a recent threat. On approach the abort speed is higher than the speed allowed at the start.
-// Once aboard, the actor waits for entry to finish before it attacks.
+// Once aboard, the actor waits for idle to request the attack.
 PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_actor_view *actor = actor_get(actor_index);
@@ -169,7 +169,7 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index,
 			target_still_seated = target->parent_index == state->boarding.vehicle_index &&
 				target->seat_index == state->boarding.target_seat_index;
 
-			// On foot, abandon the route if the rider leaves or the vehicle gets away.
+			// Quit if the rider leaves. Only actors that can fire check range.
 			if (actor->vehicle_index == NONE)
 			{
 				state->boarding.entry_complete = false;
@@ -197,7 +197,7 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index,
 			}
 			else if (unit->parent_index == state->boarding.vehicle_index && unit->seat_index == state->boarding.boarding_seat_index)
 			{
-				// Wait for entry to finish before attacking from the boarding seat.
+				// Only _animation_enter counts as entry here.
 				if (state->boarding.entry_complete)
 				{
 					if (!target_still_seated && state->boarding.requested_boarding_action)
@@ -289,8 +289,8 @@ bool __stdcall actor_behavior_vehicle_board_start(long actor_index, s_slot *slot
 }
 
 // Handles the approach, entry and attack, and returns true while boarding can continue.
-// Once idle in the boarding seat, the actor requests the boarding action once. During this action the unit
-// tries to eject the rider and can take the rider's seat (unit_action_vehicle_board in unit_actions.cpp).
+// Once idle in the boarding seat, the actor requests the boarding action once. Only a seat with a
+// designated target allows the action. The unit can eject the occupant and take that seat.
 // Even a refused request counts as the attempt. On each later call while idle,
 // the actor requests a strike if the rider is still there.
 // @retail 0x1bff80
@@ -305,8 +305,6 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 	s_boarding_state *state = &((s_vehicle_board_slot_state *)slot)->boarding;
 	s_slot_object_view *target = object_get(prop_node_get(actor->current_target_prop_ref_index)->object_index);
 
-	// Aboard, request the boarding action once and strike on later calls.
-	// Even a refused boarding request counts as the one attempt.
 	if (state->entry_complete)
 	{
 		if (unit->parent_index == state->vehicle_index &&
@@ -340,7 +338,6 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 	}
 	else if (actor->vehicle_index == NONE)
 	{
-		// Enter only when close enough and facing the seat.
 		s_seat_approach_result approach;
 		if (actor_score_seat_approach(actor_index, state->vehicle_index, state->boarding_seat_index,
 			false, true, state->approach_vertically, &approach))
@@ -360,8 +357,8 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 			{
 				// A detour goes beside or above the vehicle. Only the final goal names the vehicle as its target.
 				// Failed path searches can change which saved links the next search avoids. A failure at zero
-				// jumps straight to the last mask, which excludes no links and ends retries if the actor cannot
-				// set a goal. A flying actor gives up on the first failure.
+				// jumps straight to the last mask, which excludes no links. At that mask or in flight, failure
+				// to find an approach point or set a goal ends boarding.
 				if (actor->can_update_path)
 				{
 					bool is_detour;

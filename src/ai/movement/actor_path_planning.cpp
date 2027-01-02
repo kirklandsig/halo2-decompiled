@@ -2,7 +2,7 @@
 
 // Plans an actor's ground or flight path to its movement goal and records arrival or failure.
 // Start at actor_plan_path, at the end.
-// A ground route crosses sectors (patches of walkable ground). A point bound to a node
+// A ground route crosses sectors (surface patches). A point bound to a node
 // moves with the object that owns the node.
 // For movement relative to the actor's facing, see actor_get_local_movement_direction.
 
@@ -51,7 +51,7 @@ enum
 
 #define OWNER_STATE(index) ((s_behavior_actor_view *)(g_actors->data + ((index) & k_record_pool_index_mask) * sizeof(s_behavior_actor_view)))
 
-// Checks whether the actor has a path, including one just completed.
+// Arrival sets this flag. Path following can clear it the same tick.
 // @retail 0x1f8640
 byte actor_has_valid_route(long actor_index)
 {
@@ -215,7 +215,7 @@ real actor_get_remaining_path_length(long actor_index)
 
 	if (actor->has_valid_path && actor->route_status == k_route_following)
 	{
-		// Accumulate world distances even when adjacent points use different frames.
+		// Use world coordinates, or the stored point if conversion fails.
 		real total = 0.0f;
 		// The second actor lookup keeps the original code for the first segment.
 		point3f previous = actor_moving_get(actor_index)->position;
@@ -338,7 +338,7 @@ void __stdcall actor_get_local_movement_direction(bool full_frame, vector3f cons
 // Turn the actor's goal into a destination: a point, its sector and the radius for stopping short.
 // Return true if the planner can proceed to the route checks.
 // Direct goals and flying perches select a flight route.
-// A character without perch movement keeps its previous destination for a perch goal.
+// Perches need movement settings. A missing perch flag keeps the old destination.
 static __forceinline bool actor_resolve_goal_destination(long actor_index, s_actor_view *actor, short *route_mode, bool *use_flight_route)
 {
 	switch (actor->goal_type)
@@ -460,7 +460,7 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 			// The flight flag selects between sector and flight routes.
 			short route_mode = actor->is_flying != 0;
 			{
-				/* A perched unit that can take off switches to flight. */
+				/* A perched unit can plan a flight before takeoff. */
 				if (unit_action_get_pose_mode(actor->unit_index).value == _unit_pose_perch)
 				{
 					s_actor_creation_definition *general_settings = character_general_settings_get(actor->character_index);
@@ -591,9 +591,9 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 				}
 			}
 
-			// A usable route clears the count of consecutive nonempty ground searches for firing positions
-			// that measure no approach shorter than FLT_MAX while the actor is on the ground.
-			// The actor must have no sector or a successful search with fewer than eight nodes.
+			// A usable route clears the isolation count. Nonempty ground searches can raise it when no
+			// firing position has an approach shorter than FLT_MAX. The grounded actor must lack a sector
+			// or the search must succeed with fewer than eight nodes.
 			if (route_found)
 			{
 				actor->route_status = k_route_following;

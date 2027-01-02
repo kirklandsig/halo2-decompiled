@@ -32,7 +32,7 @@ bool __fastcall particle_sprite_bind_shader_pass(
 /* Draws one sprite, a quad whose corners share the sprite attributes and have distinct corner coordinates.
    direction is the velocity of a particle or the forward vector of a beam.
    size scales the quad and angle turns it, in radians.
-   A frame_blend of 0 shows the primary texture frame and 1 the secondary.
+   frame_blend gives the fraction between the two texture frames.
    Each bounds array holds four reals in order, the corner's x and y, then width and height.
    A negative texture width or height flips that axis.
    Skips the quad if drawing is disabled or the push buffer has no room. */

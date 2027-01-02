@@ -22,7 +22,7 @@ long __stdcall antenna_chain_create(long tag_index, long object_index);
 
 void __stdcall antenna_chain_release(long antenna_index);
 
-/* Resets the idle counter of a swinging antenna. If more than five frame updates have passed since the last reset,
+/* Resets the idle counter of a swinging antenna. If the count exceeds five,
    the antenna first catches up with three steps of a twentieth of a second each. */
 void __stdcall antenna_catch_up(long unused, long antenna_index);
 
@@ -30,8 +30,8 @@ void __stdcall antenna_catch_up(long unused, long antenna_index);
 void __stdcall antenna_queue_draw(short render_group, long antenna_index);
 
 /* Advances swinging antennas that still have an object. Each call increments the idle counter
-   before testing whether it is below five. Nothing calls antenna_catch_up to reset it, so simulation
-   stops on the fifth update.
+   before the test. Simulation pauses while the count is five or more.
+   Nothing calls antenna_catch_up to reset the counter.
    dt is in seconds. Each step takes at most a fifteenth of a second. */
 void __stdcall antennas_chains_advance_all(real dt);
 

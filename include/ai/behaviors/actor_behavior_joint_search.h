@@ -1,4 +1,4 @@
-/* Actors searching together share the latest sighting and a time limit. */
+/* Searchers share a deadline and exchange observations on joining. */
 
 #ifndef ACTOR_BEHAVIOR_JOINT_SEARCH_H
 #define ACTOR_BEHAVIOR_JOINT_SEARCH_H

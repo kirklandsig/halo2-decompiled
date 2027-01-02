@@ -1,8 +1,8 @@
 /* Manages the AI's squads and groups of squads. It creates both and gives them orders. It spawns, wakes and suspends
    squads. Start with squad_update_all and squad_spawn, the last two functions. The top of squad_management.cpp explains
    the words used here. Two functions decide whether another character spawns in place of the squad's own
-   (squad_get_character_substitution_chance and squad_roll_character_substitution). AI squads share orders, search
-   areas, vehicles and a team. Groups pass orders down and collect statistics. Visibility helps decide which members
+   (squad_get_character_substitution_chance and squad_roll_character_substitution). Squads share orders, areas and
+   vehicles. Teams can vary. Groups pass orders down and collect statistics. Visibility helps decide which members
    stay awake. Individual actors check for blocked fire and request dialogue gestures. */
 
 #ifndef SQUAD_MANAGEMENT_H
@@ -12,10 +12,9 @@
 #include "layout_checks.h"
 
 /* The types of areas in an order (s_order_area_selection), and the flags that ask squad_begin_area_search for them.
-   When an actor searches an order's area list, the type filter always includes preferred areas.
-   Their positions give an actor on foot a bonus.
-   Search areas count while s_actor_view::uses_search_areas is set, as during a search. Default areas can be left out,
-   but not if the list has no preferred area. */
+   Order area filters include preferred areas. Their positions give an actor on foot a bonus.
+   Patrols use default and preferred areas. Firing position searches include search areas when
+   s_actor_view::uses_search_areas is set. They can skip default areas only if the list has a preferred area. */
 enum
 {
 	_area_type_default = 0,
@@ -56,7 +55,7 @@ struct s_squad_area_search
 	bool unused_search_flag; /* A search with a valid squad clears this flag and never reads it. */
 	bool ignores_vehicle_filter;
 	byte unknown0d[3];
-	s_scenario_order *order; /* Without an order (NULL) or a target, the search uses the supplying squad's starting zone. */
+	s_scenario_order *order; /* With neither a target nor an order, use the supplying squad's starting zone. */
 };
 CHECK_OFFSET(s_squad_area_search, current, 2);
 CHECK_OFFSET(s_squad_area_search, zone_index, 6);
@@ -108,7 +107,7 @@ short __fastcall squad_find_next_area(s_squad_area_search *iterator);
    NONE checks the unassigned actors. An empty list or inactive AI gives true. */
 bool __fastcall squad_is_in_position(long squad_index);
 
-/* Returns true if every actor in the squad rides a vehicle or is itself a vehicle.
+/* True if each actor's unit is a vehicle or has a vehicle parent.
    NONE checks the unassigned actors. An empty list or inactive AI gives true. */
 bool __fastcall squad_is_fully_mounted(long squad_index);
 
@@ -171,7 +170,7 @@ void __fastcall squad_board_transport_vehicles(long squad_index, long other_squa
 
 /* Recount units and combatants and average vitality by stored actor count. A swarm counts
    as one actor but one unit per creature. Multiply the sum of actor positions by unit count.
-   Only actors tracking a prop contribute to peak alertness and signal combat at level 7 or up.
+   Only actors targeting a prop count for peak alertness and signal combat at level 7 or up.
    Orders targeting players or borrowing areas request target areas initially and after more
    than two seconds. Player orders select the last qualifying player's unit or NONE.
    Without a target, only the selection time changes in the area list update. */

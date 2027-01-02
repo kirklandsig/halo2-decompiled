@@ -34,7 +34,7 @@ struct s_path_object_node
 };
 
 /* An owner: a placed object or a structure instance (a piece of geometry placed in the level) that has sectors
-   of its own, first_sector through last_sector. Only an object has ranges, which tie its sectors to its nodes. */
+   of its own, first_sector through last_sector. An object's ranges tie its sectors to its nodes. */
 struct s_pathfinding_sector_owner
 {
 	dword has_node_bindings : 1;

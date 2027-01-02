@@ -409,7 +409,7 @@ bool actor_behavior_start_at_level(long actor_index, short type, s_slot *state, 
 	return started;
 }
 
-/* Asks a group to try an extra child for some ticks. Returns true if the request gets a place in the queue.
+/* Queues an extra child for a number of successful decisions. Returns true if the request fits.
    The queue stores and compares queue_priority as a signed short. A full queue requires a value
    above its lowest priority. The group scores the child separately when it chooses. */
 // @retail 0x1a8220
@@ -699,7 +699,7 @@ short __stdcall actor_behavior_wait_evaluate(long actor_index, s_slot *slot, boo
 }
 
 /* Chooses what the actor does while it waits. It requests a hold and aims at its target if it has one.
-   Returns the type of the child with the best priority, the continue result to keep the current child,
+   Returns the chosen child's type, the continue result to keep the current child,
    or NONE to end the wait. */
 // @retail 0x1bd350
 short __stdcall actor_behavior_wait_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
@@ -873,7 +873,7 @@ void __stdcall actor_behavior_vehicle_board_control(long actor_index, s_slot *sl
 	}
 }
 
-/* Tells the running weapon deployment, if any, which weapon object the actor has just placed.
+/* Tells the first deployment on the stack, if any, which weapon the actor just placed.
    Always clears the actor's flag for a weapon it can deploy. */
 // @retail 0x1c1540
 void actor_behavior_record_deployed_weapon(long actor_index, long deployed_weapon_index)
@@ -889,8 +889,8 @@ void actor_behavior_record_deployed_weapon(long actor_index, long deployed_weapo
 }
 
 // Gives the close approach high priority when it is enabled for the actor, otherwise none.
-// The behavior brings the actor close to its target. Beyond 5 units the actor moves
-// toward the target. Within 1.75 units it looks for a firing position away from enemies.
+// On path updates the actor tries to close gaps over 5 units. Below 1.75 units it starts
+// looking for a firing position away from enemies.
 // A squad order or a script enables it.
 // In the PC version the actor also needs a target. The console can give the behavior high priority without one.
 // If it runs without a target, the callbacks below can read a missing target.

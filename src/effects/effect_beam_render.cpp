@@ -178,7 +178,6 @@ void __stdcall effect_beam_draw_pass(s_effect_beam *definition, point3f const *p
 	long pass_tag = TABLE_ENTRY(s_shader_pass_entry const, passes, entry_index)->pass_tag;
 	s_shader_pass_tag *pass_definition = (s_shader_pass_tag *)BEAM_TAG_BYTES(pass_tag);
 	s_shader_pass_variant *variant = pass_definition->definition->variants;
-	// The size and the color
 	s_tag_data const *width_curve = &definition->width;
 	real width = tag_function_evaluate_fraction(width_curve, progress, 0.0f);
 	s_tag_data const *length_curve = &definition->length;
@@ -231,8 +230,8 @@ void __stdcall effect_beam_draw_pass(s_effect_beam *definition, point3f const *p
 enum { k_beam_add_no_stages = 0 };
 #define k_beam_minimum_rotation 0.0001f
 
-// Queues a beam for the view, if there is room. It starts at the place of the transform and goes along its forward axis,
-// turned by the yaw and the pitch of the definition. The transparent stage of its material has a queue of its own.
+// Queues a beam if there is room. It starts at the transform's position along its forward axis, turned by yaw and
+// pitch unless both are below 0.0001 radians in magnitude. The transparent stage has its own queue.
 // @retail 0x156b60
 void effect_beam_queue_draw(s_effect_beam *definition, real progress, transform4x3f const *matrix)
 {

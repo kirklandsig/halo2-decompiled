@@ -1,5 +1,5 @@
-/* Dialogue rules choose a speaker and a line for an event. Each side queues the chosen recordings and keeps track of
-   when it can use each line again.
+/* Dialogue rules choose a speaker and a line for an event. Each side queues lines below immediate priority
+   and tracks when it can reuse each line.
    There are two sets of records. Start at s_vocalization_table for the dialogue tag with its events, rules and lines,
    and at s_vocalization_queue for the lines that wait in play. A line type is an index in the table's entries. */
 
@@ -21,7 +21,6 @@ enum
 	/* The look of an actor at the other side of a line: its priority, and that its target is an object. */
 	k_dialogue_look_priority = 0,
 	_dialogue_look_at_object = 6,
-	/* The subject of a rule. */
 	_vocalization_subject_target = 0,
 	_vocalization_subject_source = 1
 };
@@ -86,7 +85,7 @@ struct s_vocalization_record
 	};
 	short priority;
 	s_vocalization_context context;
-	byte has_started;  /* the queue has handed the line to the unit. The unit starts the sound on its next update. */
+	byte has_started;  /* the queue has handed the line to the unit. The unit tries playback on its next update. */
 	byte listeners_notified;
 	byte unknown42[0x2];
 	long parent;  /* record this line answers, or NONE */
@@ -133,8 +132,8 @@ CHECK_OFFSET(s_vocalization_queue, first, 0x7d0);
 CHECK_OFFSET(s_vocalization_queue, count, 0x7d4);
 CHECK_OFFSET(s_vocalization_queue, filter_object_index, 0x7d8);
 
-/* A flag of s_vocalization_reply. The rules of its event_type choose the reply, with the listener as the target of
-   the event. */
+/* A flag of s_vocalization_reply. Without a direct line, try event_type if the listener is a unit.
+   It becomes the target. */
 enum { k_reply_from_event_rules_flag = 2 };
 
 /* Who speaks a direct reply. The numbers differ from those of e_vocalization_speaker for the same speakers. */
@@ -249,17 +248,17 @@ struct s_vocalization_definition
 	/* Compared with the priority of the preceding line. If another unit speaks that line, this one waits for its
 	   end only if that priority is higher than this value. */
 	short overlap_priority;
-	real cooldown_minutes;  /* sound cooldown after all recordings have been used */
+	real cooldown_minutes;  /* cooldown requested when a pick reports all used */
 	real allowed_delay;  /* how late the queue may start this line */
 	real start_delay;
-	real notification_delay;  /* Seconds from the start of a queued line until the listener handler runs.
-	                             It runs sooner if playback and the pause both finish first. */
+	real notification_delay;  /* Delay in seconds. The first playback tick counts toward it.
+	                             The handler runs sooner if the sound and pause end first. */
 	real post_playback_delay;
 	real cooldown_seconds;  /* side cooldown for this line type, starting at submission */
 	real weight;
 	real speaker_pause;
 	real target_pause;
-	/* One-based animation channels for the speaker and listener. Zero disables the animation. */
+	/* One-based channels for queued lines. Zero skips the blend for that participant. */
 	short playing_channel;
 	short response_animation_channel;
 	real player_silence_probability;  /* used when the target or source is player controlled */

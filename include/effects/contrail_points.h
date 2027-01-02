@@ -32,7 +32,7 @@ enum
 /* In s_contrail_shader, by the field that holds them */
 enum
 {
-	k_contrail_has_bright_core_flag = 2,  /* in combiner_flags: white where the bitmap is bright */
+	k_contrail_has_bright_core_flag = 2,  /* in combiner_flags, blends x^4 and x per RGB channel */
 
 	/* in sampler_flags */
 	k_contrail_unsmoothed_flag = 1,

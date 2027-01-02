@@ -21,7 +21,6 @@ enum
 // The script flag defaults to zero. Nothing writes this byte.
 byte g_default_script_flag_570;
 
-/* the options that the game in progress keeps */
 #define CURRENT_OPTIONS ((s_game_options *)&g_current_game->game_mode)
 
 // Copies the options, seeds the random numbers shared by all machines and resets flags and counters.

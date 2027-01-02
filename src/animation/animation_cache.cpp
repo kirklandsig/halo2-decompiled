@@ -335,7 +335,7 @@ void animation_cache_deactivate(void)
 
 // Advances the active cache's clock, clears the allocator's eight page limits and retries queued requests.
 // A page limit is the smallest page count that failed this tick for one minimum age, from 0 to 7 ticks.
-// The allocator refuses requests at least that large until the limit is cleared.
+// For ages 1 to 7 the limit blocks requests that large or larger for the tick.
 // Advance reads protect blocks for 30 or 50 ticks. Both values select the blocks pointer just past
 // the array as their page limit, so clearing the array has no effect on those reads.
 // An immediate read passes a minimum age of zero, which bypasses the limits.
@@ -406,8 +406,8 @@ long animation_cache_allocate_block(s_cache_resource *resource, long minimum_age
 }
 
 /* Reserves a block and returns its load record, or NULL if allocation fails.
-   The allocator's limits array holds the smallest page count that failed this tick for each
-   minimum age. The allocator clamps both advance reads' minimum ages (30 and 50 ticks) to index 8,
+   The allocator's limits array holds the smallest failed page count this tick for ages
+   0 through 7. The allocator clamps both advance reads' minimum ages (30 and 50 ticks) to index 8,
    one past the end of that array. It reads the adjacent blocks pointer as a page limit and
    rejects requests at or above that limit before looking for space. */
 // @retail 0x123550

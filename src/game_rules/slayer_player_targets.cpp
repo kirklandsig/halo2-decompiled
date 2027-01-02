@@ -21,7 +21,7 @@ enum
 // With four separate fields the port compiler clears them together. Array access splits the store.
 struct s_slayer_state
 {
-	// Slayer never reads these four words after map setup.
+	// Slayer never reads these four longs after map setup.
 	long unknown00;
 	long unknown04;
 	long unknown08;
@@ -48,7 +48,6 @@ bool c_kill_scoring_engine::set_up_for_map()
 	return true;
 }
 
-// Clears the joining player's target.
 // @retail 0x2bbf70
 void c_kill_scoring_engine::on_player_joined(long player_index)
 {
@@ -78,7 +77,7 @@ void c_kill_scoring_engine::on_player_ready(long player_index)
 	}
 }
 
-// Updates every player targeting the old slot to follow the target to its new slot.
+// Updates targets matching the full old player index, including its salt.
 // @retail 0x2bc110
 void c_kill_scoring_engine::on_player_index_changed(long old_player_index, long new_player_index)
 {

@@ -11,8 +11,8 @@ void __fastcall ai_actor_vehicle_exit_started(long actor_index);
    request for dialogue. */
 void __fastcall ai_player_vehicle_entered(long player_index, long vehicle_index);
 
-/* When the player leaves a seat, reserve it for ten seconds. Actors on a team that is not hostile to the player
-   team do not take it. The timer runs only when the player's center is at least
+/* Without an AI record, do nothing. On exit, reserve the seat for ten seconds. Teams not hostile
+   to the player team leave it free. The timer runs only when the player's center is at least
    three units beyond the vehicle's bounding sphere. Actors still aboard start with two seconds
    of attention to the player already accumulated. Once a driver on such a team has more than two seconds,
    halting for the player gets high priority. */
@@ -22,8 +22,8 @@ void __fastcall ai_player_vehicle_exited(long player_index, long vehicle_index, 
    stay with the vehicle's squad or wait ten seconds for reassignment. */
 void __fastcall ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_index);
 
-/* Creates and activates actors on the driver's team for mounted turrets with a turret character,
-   replacing any on another team. Releases them when there is no driver. */
+/* For turrets with a turret character, replaces other teams' actors and tries to wake new ones
+   on the driver's team. Releases them when there is no driver. */
 void __fastcall ai_vehicle_driver_changed(long object_index);
 
 #endif

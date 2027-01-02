@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* A loop allocator is a pool of memory that keeps its blocks in address order. The object pool can move blocks
-   together to recover space. The voice and UI pools keep addresses fixed and reuse gaps.
-   loop_allocate chooses the place of a new block. A block that can move remembers the caller's pointer as its
-   owner, and loop_compact updates that pointer after a move. */
+   together to recover space. The voice and UI pools disable compaction and reuse gaps.
+   loop_allocate chooses the place of a new block. With compaction, a block keeps the caller's pointer
+   as its owner, and loop_compact updates that pointer after a move. */
 
 #include "base_definitions.h"
 #include "globals.h"

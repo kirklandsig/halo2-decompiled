@@ -127,7 +127,7 @@ bool actor_can_fire(long actor_index)
 	return result;
 }
 
-// Writes the point a unit would aim from if it stood at reference. mode chooses the eyes, the head or the weapon.
+// Writes the unit's aim origin. Depending on mode, use the eyes, head, weapon or offsets from reference.
 // actor_unit_management.h describes the modes, when reference is ignored and when forward and offsets apply.
 // Other objects use their bounds center.
 // @retail 0x1e3b00
@@ -498,10 +498,9 @@ void actor_clear_bsp_locations(long actor_index)
 	}
 }
 
-// Releases firing positions and, while AI is active, moves the actor to the requested squad.
-// The actor goes on the unassigned list for NONE or if it cannot activate. In the latter case it
-// stores the request in intended_squad_index even with inactive AI. For an actor that can activate,
-// NONE leaves intended_squad_index unchanged.
+// Release firing positions. With AI active, move the actor to the requested squad or put it on
+// the unassigned list for NONE or if it cannot activate. An actor that cannot activate saves the
+// request in intended_squad_index even with inactive AI. Otherwise NONE leaves that field unchanged.
 // @retail 0x1e3400
 void actor_reassign_squad_membership(long actor_index, short squad_index)
 {

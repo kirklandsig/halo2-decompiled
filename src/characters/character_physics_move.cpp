@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Computes the next move of a character from its physics state and input: the code of the current mode sets
-   the velocity and the movement animation. When a crouching biped tries to stand, the move also
+/* Computes a character's velocity and movement animation direction from its physics state
+   and input. When a crouching biped tries to stand, the move also
    reports whether its standing collision shape fits.
    Some characters also move immediately by one tick of velocity. */
 #include "character_physics_records.h"
@@ -48,7 +48,7 @@ public:
 // Each mode owns the storage immediately after the common header.
 #define MODE_STATE(type) ((type *)((byte *)state + (long)sizeof(s_character_motion_header)))
 
-// Computes this tick's motion, chooses a movement animation and tests whether the character can stand.
+// Computes this tick's motion and animation direction. A requested shape triggers the standing check.
 // Some definitions also move the object immediately.
 // @retail 0x1e55d0
 void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *physics,

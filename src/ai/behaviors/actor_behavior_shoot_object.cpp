@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Two behaviors in which an actor shoots an object that is in the way. shoot_obstacle clears the actor's route.
-// Path planning queues it. shoot_blocker clears the actor's view of its target. A joint search can choose it.
+// An actor can shoot an object in its way. Path planning can queue shoot_obstacle to clear the route.
+// A joint search can choose shoot_blocker to clear the actor's view of its target.
 
 #include "actor_behavior_shoot_object.h"
 #include "actor_behavior.h"

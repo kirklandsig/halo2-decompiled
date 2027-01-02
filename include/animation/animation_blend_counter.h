@@ -6,7 +6,7 @@
 
 #include "base_definitions.h"
 
-/* The state of one timed blend. Each tick moves progress_ticks by one toward duration_ticks or zero.
+/* The state of one timed blend. During a blend, progress_ticks steps toward duration_ticks or zero.
    A duration of zero disables blending. animation_state.h names the values of curve_type
    (e_animation_blend_curve) and the bits of blend_flags (k_animation_blend_counts_up_flag and
    k_animation_blend_has_finished_flag).
@@ -26,7 +26,7 @@ struct s_blend_orientation;
 /* Sets the duration and direction of a blend, with duration in seconds. Pass 1 for counts_up to
    count toward full weight or 0 toward zero. Rounds duration to at most 127 ticks and stores one
    tick less. One tick or less disables blending. A new blend starts one tick along. Changing an
-   existing blend rescales its progress. Repeating the same stored duration and direction leaves
+   existing blend rescales its progress. Repeating a nonzero stored duration and direction leaves
    the counter alone, even if finished. */
 void __fastcall animation_blend_counter_set(s_blend_counter *counter, char counts_up, real duration);
 

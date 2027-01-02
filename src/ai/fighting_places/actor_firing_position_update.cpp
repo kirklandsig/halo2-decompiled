@@ -23,10 +23,10 @@ enum
 #define k_reposition_path_length 1.0f
 #define k_minimum_range_tolerance 0.66f
 
-// Decides whether to change firing positions and returns true unless a search fails after the first arrival.
+// Decides whether to change firing positions. Only an empty search with the arrival flag set returns false.
 // Only a non-passenger allowed to update its path can change positions to regain range or a clear shot.
 // A blocked shot from the planned destination requests a new position on the next path update.
-// A failed search before the first arrival still returns true and sets has_failed_search.
+// With the arrival flag clear, an empty search returns true and sets has_failed_search.
 // @retail 0x1af810
 bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 {

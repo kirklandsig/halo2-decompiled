@@ -7,8 +7,8 @@
 
 // Returns true for the online solo and cooperative campaign memory stages.
 // The game selects them while signed in for local or synchronous play.
-// In synchronous play the host sends each simulation update to the clients.
-// Distributed campaigns use the shared stage. The host decides outcomes and the clients predict them.
+// In synchronous play the host sends tick updates to clients.
+// Distributed campaigns use the shared stage.
 // @retail 0x18eea0
 bool game_stage_is_connected_campaign(long stage)
 {

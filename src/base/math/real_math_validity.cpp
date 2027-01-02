@@ -59,7 +59,7 @@ bool facing_angles_are_valid(real const *angles)
 	return false;
 }
 
-// Shortens the vector in place if it exceeds maximum. Returns true only when it changes the length.
+// Scales the vector in place and returns true if its squared length exceeds maximum squared.
 // It is inline to match the original's code in its callers.
 // @retail 0xa75d0
 inline bool __stdcall vector3f_limit_length(vector3f *vector, real maximum)

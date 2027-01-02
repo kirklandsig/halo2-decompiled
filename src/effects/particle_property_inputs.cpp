@@ -141,7 +141,7 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, s_particle_
 		if (particle)
 			result = particle_wrap_rotation(&particle->rotation_phase);
 		break;
-	case _particle_input_rotation_along_view: // the rotation, scaled by the cosine between the view and the particle
+	case _particle_input_rotation_along_view: // scale by the dot product with camera forward, then wrap
 		if (particle && location)
 		{
 			vector3f view_direction;
@@ -177,7 +177,6 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, s_particle_
 	return result;
 }
 
-// Returns one input of the particle properties.
 // @retail 0x248df0
 real particle_get_property_input(long input_index, s_particle_system_datum *system,
 	s_particle_location_datum *location, s_particle_datum const *particle)

@@ -189,7 +189,7 @@ real main_time_advance_frame(void)
 	if (main_time_is_synced_to_vblank())
 	{
 		g_frame_timing.requested_interval = g_runtime_device_configuration.interval;
-		// Gameplay, the main menu and the Press Start screen all require at least two blanks.
+		// Require at least two blanks in play or with Main Menu or Press Start in focus.
 		if (g_current_game->is_running && (g_current_game->game_mode != _game_mode_main_menu ||
 			window_manager_main_menu_focused()))
 			g_frame_timing.requested_interval = g_frame_timing.requested_interval > k_minimum_vblank_interval ?

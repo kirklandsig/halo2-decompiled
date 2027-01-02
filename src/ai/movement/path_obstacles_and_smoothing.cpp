@@ -311,8 +311,8 @@ static inline s_obstacle_object_view *obstacle_object_get(long object_index)
 
 /* Appends ground circles from nearby objects' collision spheres. Supply settings and initialized lists.
    radius is how far around position to search. The circles do not grow by it.
-   Objects the actor can act on go into blocking_obstacles. When the actor is in a vehicle, so do friendly
-   vehicles ahead that have a driver and move forward or whose driver moves forward.
+   Objects the actor can smash or get over go into blocking_obstacles. For an actor in a vehicle, so do
+   friendly units ahead with a driver if the unit or driver moves forward.
    Both are skipped if that list is NULL. Other obstacles go into obstacles.
    Each list holds 64 circles. */
 // @retail 0x2c0d60
@@ -461,7 +461,6 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
 		{
 			s_obstacle_device_definition const *device = (s_obstacle_device_definition const *)
 				g_tag_instances[obstacle_object_get(object_index)->definition_index & k_tag_index_mask].bytes;
-			/* At position 1 the machine is fully open. */
 			if (!(device->machine_flags & k_machine_is_obstacle_flag) ||
 				((device->machine_flags & k_machine_is_clear_when_open_flag) &&
 					(obstacle_object_get(object_index)->machine_position == 1.0f ||
@@ -484,7 +483,6 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
 			continue;
 		s_object_definition const *definition =
 			(s_object_definition const *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
-		// The bit field picks out the exclusion bit in the definition flags.
 		if (TEST_FIELD_BIT(((s_obstacle_definition_flags const *)&definition->flags)->no_obstacle))
 			continue;
 		s_obstacle_ai_properties *ai_properties = NULL;
@@ -496,7 +494,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
 		// Decide whether the actor can ignore the object or act on it: smash, jump over, vault, leap onto or climb it.
 		// An object it can act on counts as blocking. skip_classification keeps friendly bipeds, and friendly
 		// vehicles for an actor on foot, as ordinary obstacles.
-		// Treat the transition object as an ordinary obstacle to avoid repeating a maneuver.
+		// Treat the transition object as an ordinary obstacle.
 		if (settings->transition_object_index != object_index && !skip_classification)
 		{
 			short priority = 0;
@@ -678,8 +676,8 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
 				difference.k * difference.k * k_obstacle_vertical_weight_squared;
 			if (!(squared <= (bounding_reach + radius) * (bounding_reach + radius)))
 				continue;
-			// Flag spheres ahead on fast forward-moving bipeds. If the detour search in avoidance_search.cpp
-			// finds no way, it can run once more. A normal retry ignores the flagged circles.
+			// Flag ordinary circles ahead on fast forward-moving bipeds. A normal retry in
+			// avoidance_search.cpp ignores the flagged circles in ray tests.
 			dword ordinary_obstacle_flags = 0;
 			if (object->type == _object_kind_biped)
 			{
@@ -1017,9 +1015,9 @@ PRIVATE __forceinline bool path_edge_sector_is_open(s_pathfinding_data const *pa
 }
 
 /* Returns true if it finds and writes the corner where the boundary turns away from the circle around origin.
-   The boundary separates open sectors from closed ones. The walk along it starts at edge_index.
-   Returns false if an edge on the walk has no open sector, the walk returns to its first vertex
-   or it finds no next edge. It also fails if it circles one vertex or advances more than 50 times around it.
+   The walk starts at edge_index and follows edges with at least one open side.
+   Returns false for an edge with no open sector, a return to the first vertex after visiting another
+   or a missing next edge. It also fails if it circles one vertex or advances more than 50 times around it.
    As seen from the first open sector, right_side selects the right corner if true and the left if false.
    A portal is a link of type _pathfinding_link_edge that joins two edges. It can restart the walk on another
    edge and reset the first-vertex check. The second parameter is unused. */
@@ -1295,7 +1293,7 @@ bool path_is_right_corner_preferred(point2f const *previous_point, point2f const
 // Only path_smooth_steps below needs the sector traces.
 #include "path_sector_traces.h"
 
-/* Writes a shorter route to result. Skips walking steps where a straight path is clear, keeps special moves
+/* Smooths the route into result. Skips walking steps where a straight path is clear, keeps special moves
    (jumps, climbs and vertical moves) and tries waypoints around blocking edges.
    It tries a waypoint only if it finds both corners and accepts it only if both legs trace clear.
    Supply at least one step. The scan stops at four steps or after a step more than 20 units from the start.
@@ -1318,7 +1316,6 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 			short index = 0;
 			short emitted_count = 0;
 			bool copied_last = false;
-			// Horizontal distances use only the first two coordinates of each point.
 			point2f origin = *(point2f *)&source->point;
 			long sector = points[0].sector_index;
 			while (index < count)
@@ -1466,7 +1463,6 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 					next = index + 1;
 				}
 
-				/* Emit the smoothed step and check the step and distance limits. */
 emit:
 				s_actor_point_entry *out = &result[emitted_count++];
 				out->sector_index = sector;

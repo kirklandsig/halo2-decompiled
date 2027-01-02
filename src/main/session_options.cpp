@@ -256,8 +256,8 @@ static inline long controller_index_next(long index)
 	return next;
 }
 
-// Replaces the roster with count players on this machine. Connected controllers come first and unused indices fill
-// any remaining places. The chosen indices are sorted before the players get their slots.
+// Replaces the roster with count players on this machine. Selects connected controllers first and fills
+// any remaining places with unused indices. Sorts the indices before assigning slots.
 // @retail 0x138640
 void __stdcall session_options_add_local_players(long count, s_game_options *options)
 {

@@ -42,6 +42,9 @@ struct port_winpad_state
 #define PORT_WINPAD_X 0x4000
 #define PORT_WINPAD_Y 0x8000
 
+/* Buttons still held on the library pad playing in this port. */
+unsigned port_windows_gamepad_held(int port);
+
 /* ---- a pad of another kind (gamepad_windows_maps.c) ---- */
 
 /* one element of its map: where it is read, and what it is in the state */
@@ -76,6 +79,8 @@ struct port_joypad
    SDL_GAMECONTROLLER_IGNORE_DEVICES takes precedence over
    SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT. */
 int port_joypad_mapped(unsigned long model);
+/* Would a map let the player use an otherwise unrecognized pad? */
+int port_joypad_needs_map(unsigned long model);
 /* Return 1 if gamepad_reports.c must skip this model. The player supplied
    a map through HALO2_PORT_GAMEPAD_MAP or its file, or a launcher's lists
    exclude the model. */

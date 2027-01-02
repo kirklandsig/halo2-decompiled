@@ -159,8 +159,8 @@ long character_movement_settings_get(long character_index)
 	return result;
 }
 
-// Returns the address of the delays before the character speaks its first and second lines to a player who stares at
-// it (s_player_stare_delays), or zero.
+// Returns the address of the delays before requesting the first and second lines in response to a player's stare
+// (s_player_stare_delays), or zero.
 // @retail 0x1e4a90
 long character_get_player_stare_delays(long character_index)
 {

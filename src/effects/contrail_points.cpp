@@ -455,7 +455,6 @@ short contrail_count_due_points(long contrail_index, real dt)
 	return count;
 }
 
-// Returns the setting multiplied by scale when its flag is set, or the setting unchanged.
 static inline real contrail_scale_if_enabled(word flags, word mask, real scale, real setting)
 {
 	if (flags & mask)

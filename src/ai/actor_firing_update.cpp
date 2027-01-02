@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // actor_update_weapon_fire decides what the actor fires each tick. A pending grenade attempt
-// takes priority over gunfire even if the throw fails. Follow allow_fire through the weapon
+// skips ordinary fire even on failure. Follow allow_fire through the weapon
 // and target checks. Losing permission resets firing_state to idle. Otherwise the state and
 // timer govern the burst. The final trigger commands also account for blocked shots,
 // held triggers and the weapon's firing rate.
@@ -171,9 +171,9 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	else
 		actor_set_weapon_lowered(actor_index, actor->alert_state < k_raise_weapon_alertness);
 
-	// Check now whether the weapon and the unit permit firing. If they do not, the range tests below
-	// pass at any distance. After the timers advance,
-	// the actor checks again for gunfire if no grenade attempt or firing ban intervenes.
+	// Check now whether the weapon and the unit permit firing. A failure bypasses the range
+	// tests for starting a burst. After the timers advance, the actor checks again for gunfire
+	// if no grenade attempt or firing ban intervenes.
 	bool could_fire_before_timer_update = actor_can_fire(actor_index);
 
 	if (actor->firing_state_ticks > 0)
@@ -439,7 +439,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		allow_fire = false;
 	}
 
-	// Losing permission to fire cancels the sequence. Otherwise advance when the timer expires.
+	// Losing permission resets the sequence. A burst must start within the aim tolerance.
 	if (!allow_fire)
 		actor->firing_state = _actor_firing_idle;
 
@@ -543,7 +543,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			real projectile_speed;
 
 			// Start from the aim position saved before scatter, even on the first tick of the burst.
-			// Track movement from that position, then lead by the projected flight time.
+			// For props, tracking movement and leading by flight time are optional.
 			path_point_get_world_position(&actor->aim_base, &actor->aim_point_base);
 			if (actor->target_type == k_actor_target_prop)
 			{

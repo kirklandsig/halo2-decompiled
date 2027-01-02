@@ -20,7 +20,7 @@
 // like rooms.
 // A zone groups firing areas in one section of the level. Each area holds positions actors can fight from.
 // A swarm is a single actor that controls many small creatures.
-// A prop is a record of an object that an actor knows about, such as its target.
+// A prop records what actors know about an object or swarm.
 // A tag is a definition stored in the map, such as the settings for a character or vehicle.
 // A pool index can include a salt in its high word to distinguish successive occupants of the same slot.
 
@@ -115,7 +115,7 @@ enum
 	k_squad_block_player_entry_flag = 0x2000,
 
 	// s_vehicle_record::state_flags
-	// The squad flag above sets _unit_block_player_entry_bit on the vehicle.
+	// Block player entry on the seat owner or, without a seat, the vehicle.
 	k_vehicle_block_player_entry_flag = 1 << _unit_block_player_entry_bit,
 
 	// s_squad_starting_location::flags
@@ -534,11 +534,10 @@ void squad_update_group_totals(void)
 }
 
 // Counts shots that fall short so actor_has_obstructed_fire can detect an obstacle.
-// Only shots that are aimed straight (without aims_with_gravity) from a biped's current burst count, if the actor has
-// not moved during the burst and still aims at a prop.
-// A shot adds one if it ends at least half a unit short of the burst's aim distance, unless it hits the target or an
-// object in the same tree of attached objects. The distance leaves out the step that hits. Any other of these shots
-// subtracts two, down to zero.
+// Skip shots with aims_with_gravity. Use the biped the shot ignores, even if it just pierced that biped.
+// Its actor must aim at a prop and have stayed still since the burst began. The burst must start after tick zero
+// and be at least as old as the shot. Add one if travel before the impact step falls at least half a unit short
+// of aim distance, unless the hit and target share a root object. Otherwise subtract two, down to zero.
 // @retail 0x200240
 void actor_on_projectile_impact(long projectile_index, long hit_object_index)
 {
@@ -607,7 +606,7 @@ CHECK_OFFSET(s_squad_order_view, order_index, offsetof(s_squad_datum, order_inde
 
 // Starts a search for the areas in which a squad fights. squad_find_next_area then gives them one at a time.
 // If the squad's order borrows the areas of another squad, that squad supplies them, and so on along the chain.
-// The supplying squad's target areas come before everything else while it has a target. Without one the search uses the
+// A target limits the search to the supplying squad's target areas. Without one the search uses the
 // areas of its order or, without an order, its starting zone.
 // Bit n of flags requests order areas of type n. A mode of k_vehicle_areas selects areas for vehicles,
 // k_foot_and_vehicle_areas accepts both kinds and any other mode selects areas for troops on foot.
@@ -785,9 +784,8 @@ done:
 	return result;
 }
 
-// Returns true if an obstacle seems to block the actor's fire: its firing line was blocked for more than one second's
-// worth of ticks, or the count of shots falling short kept by actor_on_projectile_impact exceeds six.
-// Only ticks on which the actor tests the line and finds it blocked count. A clear line resets them.
+// Returns true after more than a second's worth of blocked firing-line checks or when the count of shots
+// falling short kept by actor_on_projectile_impact exceeds six. A clear check resets the blocked count.
 // @retail 0x2003a0
 long actor_has_obstructed_fire(long actor_index)
 {
@@ -1103,7 +1101,7 @@ bool squad_is_in_position(long squad_index)
 	return result;
 }
 
-// Returns true if every squad member rides a vehicle or is itself a vehicle.
+// Returns true if each member's unit is a vehicle or has a vehicle parent.
 // An empty squad or inactive AI gives true.
 // @retail 0x2032b0
 bool squad_is_fully_mounted(long squad_index)
@@ -1149,13 +1147,12 @@ void squad_remove_actor(long actor_index, bool keep_count)
 				squad->actor_count--;
 			actor->next_actor_index = NONE;
 			actor->squad_index = NONE;
-			// The flag lies in the upper byte.
 			squad->flags_high |= k_squad_update_statistics_flag >> CHAR_BIT;
 		}
 	}
 }
 
-// Puts the actor on the unassigned list, records now as the last time it was in a visible cluster and releases its
+// Puts the actor on the unassigned list, starts its visibility timer and releases its
 // claims on firing positions. Does nothing while the AI is inactive.
 // @retail 0x203f60
 void actor_add_to_unassigned_list(long actor_index)
@@ -1760,8 +1757,8 @@ void squad_board_transport_vehicles(long squad_index, long other_squad_index)
 }
 
 /* Chooses the squad's target areas, up to ten areas around its target, and releases its members' claims elsewhere.
-   For an order that targets players, the target first becomes the unit of the last player who has one, or NONE.
-   Without a target, only the update time changes.
+   Orders targeting players take the last qualifying player's unit or clear the target.
+   Without a target, update the time and keep the areas and claims.
    The areas come from the order's active list or, if that is empty, from the starting zone. The first ten whose centers
    are closer to the target than their radius plus the order's reach are taken, or the one with the nearest center if
    none qualifies. A list without a valid area leaves the squad with no target areas.
@@ -1924,7 +1921,6 @@ bool squad_wake_members(long squad_index)
 	// Taking the member address directly changes the code for this walk.
 	short *flags = (short *)((byte *)squad + offsetof(s_squad_datum, signed_flags));
 
-	// Check the binding before waking any members.
 	if (squad_get(squad_index)->bsp_index == g_scenario_loaded_structure)
 	{
 		if (!(*flags & k_squad_active_flag))
@@ -1951,7 +1947,7 @@ bool squad_wake_members(long squad_index)
 	return (bool)((((dword)*flags) >> k_squad_active_bit) & 1);
 }
 
-// Updates unit and combatant counts, average health per actor, position and alertness.
+// Updates counts, position and alertness. Vitality uses the stored actor count.
 // Only actors with a current target prop contribute to peak alertness. They signal combat at level 7 or higher.
 // Orders that follow players or borrow areas request target areas initially and after more than two seconds.
 // @retail 0x203360
@@ -2017,8 +2013,7 @@ void squad_update_statistics(long squad_index)
 	}
 	squad->flags &= ~k_squad_update_statistics_flag;
 
-	// The squad position is meant as the center of the squad. As in the original, the sum of the actor positions is
-	// multiplied by the unit count instead of averaged, so it is not the center (docs/notes/original_faults.md).
+	// The squad position used to test player distances is the sum of actor positions times the unit count.
 	s_squad_actor_iterator position_iterator;
 	squad_actors_begin(&position_iterator, squad_index);
 	point3f *position = &squad->position;
@@ -2114,9 +2109,9 @@ PRIVATE __forceinline s_squad_datum *squad_datum_walk_next(s_squad_datum_walk *w
 	return squad;
 }
 
-// Wakes or suspends squads and unassigned actors. Each call advances squad timers by one second.
-// In the loaded BSP, an always-active flag, a keep-awake order or a visible member able to
-// activate resets inactivity. Different swarm creatures can pass the activation and visibility tests.
+// Wakes or suspends squads and unassigned actors. Squad timers use one-second steps.
+// In the loaded BSP, an always-active flag, a keep-awake order or a member able to activate in a visible
+// cluster resets inactivity. Different swarm creatures can pass the activation and cluster tests.
 // A successful wake test resets the suspension delay to five seconds. On failure, an active squad
 // loses one second of delay if more than one remains. Otherwise it suspends.
 // @retail 0x201ea0
@@ -2203,7 +2198,7 @@ void squad_update_activation(void)
 	}
 
 	// Unassigned actors that can activate wake in visible clusters. While one follows a valid path,
-	// a visible point just above its destination can keep it awake for less than 15 seconds after it
+	// a visible cluster just above its goal can keep it awake for under 15 seconds after it
 	// joins the list or last passes the cluster test, whichever comes later.
 	long actor_index = g_ai_shared_state->first_unassigned_actor_index;
 	long current_time = g_game_time_globals->game_time;
@@ -2262,7 +2257,7 @@ void squad_update_pending_statistics(void)
 
 // Counts down the wait of an actor that needs a new squad and then searches for a nearby one. Any winner ends the
 // search, even the current squad. The actor joins a new squad or waits unassigned until it can activate.
-// The search mode is 1 (k_vehicle_areas) for an actor that rides a vehicle or is one.
+// Use 1 (k_vehicle_areas) if the unit is a vehicle or has a vehicle parent.
 // Other actors use 0 (areas for troops on foot).
 // If no squad qualifies, the actor waits three seconds' worth of updates before retrying. Its dynamic firing points
 // can lengthen the wait or end it (dynamic_firing_points_update_actor).
@@ -2336,7 +2331,7 @@ void __stdcall squad_set_orders(long squad_index, short order_index, long is_own
 			short style_index = order->style_index;
 
 			// NONE sets every bit of the squad's mask. An invalid style index or missing tag leaves the mask alone.
-			// Vehicle and character styles can restrict the mask further (actor_behavior_get_allowed_types).
+			// Vehicle or character style can restrict the mask (actor_behavior_get_allowed_types).
 			if (style_index == NONE)
 			{
 				memset(&SQUAD_FIELD(squad, dword, enabled_types), 0xff, sizeof(squad->enabled_types));
@@ -2349,7 +2344,7 @@ void __stdcall squad_set_orders(long squad_index, short order_index, long is_own
 					SQUAD_FIELD(squad, s_behavior_type_set, enabled_types) = ((s_style_mask const *)g_tag_instances[style_tag_index & k_tag_index_mask].bytes)->enabled_types;
 			}
 
-			// Reset each clump, a group of nearby teammates, and recheck its alertness from its members' threat levels.
+			// For a positive minimum, reset each clump and recheck alertness from members' threat levels.
 			if (order->minimum_alertness > 0)
 			{
 				long last_clump_index = NONE;
@@ -2402,7 +2397,7 @@ PRIVATE __forceinline s_squad_datum *squad_find_next_allocated(s_squad_pool_iter
 	return result;
 }
 
-// Spawns the squads that are there from the start of the map.
+// Requests spawns for squads marked to start on the map.
 // @retail 0x200d80
 void squad_spawn_on_map_start(void)
 {
@@ -2885,7 +2880,7 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
 				if (vehicle_type_index != NONE && location->vehicle_seat_mode != k_spawn_actor_only)
 				{
 					// Looks for a seat in a matching vehicle spawned by this call. k_driver_seat and
-					// k_spawn_vehicle_only always give NONE, so they create a new vehicle.
+					// k_spawn_vehicle_only skip reuse and try to create a new vehicle.
 					vehicle_index = squad_choose_vehicle_for_seat(first_new_vehicle, (short)vehicle_type_index,
 						location->vehicle_seat_mode, &seat);
 					if (vehicle_index == NONE)

@@ -194,9 +194,9 @@ struct s_animation_state
 	/* Returns the graph for the state. Requires a valid graph tag index. */
 	s_graph_tag *graph_get();
 
-	/* Choose which stride sends events. The base stride sends them below 0.45 movement_blend,
-	   the slow stride above 0.55. In between, the same stride keeps sending events.
-	   Without a movement blend the base stride sends them. */
+	/* Enable base events below 0.45 movement_blend or without a blend, slow ones above 0.55.
+	   Keep the flags in between. The choice falls between the two advances,
+	   so both or neither can send events on a switch. */
 	void update_blend_flags();
 	/* Clears all three channels and keeps the saved lookup names. */
 	void channels_clear();
@@ -208,10 +208,10 @@ struct s_animation_state
 	/* Return movement_blend biased slightly toward the slow stride and clamped to [0, 1].
 	   Leave the stored weight unchanged. */
 	real blend_fraction_get();
-	/* Request the clip and its linked variants. Does nothing without a graph or an active animation cache. */
+	/* With a graph and active cache, request the clip and every variant after the first in the list. */
 	void animation_touch(c_animation_in_graph animation_id);
-	/* Map model nodes to graph nodes by name and return true if every node matches.
-	   Write the model node count and one graph index per model node. Missing nodes get NONE. */
+	/* Write the model node count and map nodes by name as in animation_graph_map_model_nodes.
+	   Return true if all nodes are mapped. Unmapped nodes get NONE. */
 	bool node_map_build(long render_model_tag_index, long *node_count, long *node_map);
 
 	/* Advance the channel and return true if the state has a graph and the channel has a graph
@@ -275,9 +275,9 @@ struct s_animation_state
 	   The root transition offset obeys node_mask but ignores arm restrictions. */
 	void sample(long render_model, real weight, dword const *node_mask, real_quaternion_transform *transforms,
 		long unused, long object_index, long node_count);
-	/* Write movement and turn per second to velocity and turn_rate. Both are zero without an active
-	   clip or while the object's awake_ticks is positive, the short countdown that keeps a new
-	   animated object awake. Pass NONE to skip the object check. */
+	/* Write movement and turn per second to velocity and turn_rate. A paused clip still counts.
+	   Both are zero without a clip or while awake_ticks is positive, the short countdown that
+	   keeps a new object awake. Pass NONE to skip the object check. */
 	void movement_rate_get(long object_index, vector3f *velocity, real *turn_rate);
 	/* Read the current position key and velocity per second and return true if all required channels
 	   have clips. Blend both values for movement. A clip without position keys contributes zero
@@ -319,7 +319,7 @@ struct s_animation_state
 	   Indexed clips, transitions and clips without a source kind also clear and return false. */
 	bool channel_refresh(c_animation_channel *channel, long weapon_class, long weapon_type);
 	/* Update active channels and return true with a graph or no active channels. Synchronize
-	   strides when movement blending is enabled. With one tick or less left, clear the transition
+	   strides when movement blending is enabled. Clear a transition marked ending or ended
 	   and release the base clip. If blending out is allowed, copy the current pose to
 	   previous_orientations and start a 0.267-second blend unless there are no nodes or a longer blend remains. */
 	bool update(animation_event_callback callback, long user, long node_count,

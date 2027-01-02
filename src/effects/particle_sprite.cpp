@@ -15,7 +15,6 @@
 
 // @flags /O2 /arch:SSE /Gr
 
-/* Whether a sprite is turned over */
 enum
 {
 	k_sprite_flips_horizontally_flag = 1,
@@ -79,7 +78,7 @@ void __stdcall particle_on_sprite_draw(s_particle_datum *particle, s_particle_in
 	s_particle_tag_view const *definition = SPRITE_CONTEXT->definition;
 	inputs->particle_inputs_ensure(definition->input_mask & k_particle_inputs_of_particle);
 	real angle = particle_evaluate_scalar_property(&definition->angle, inputs->values) * k_radians_per_turn;
-	// The color: that of the tag, of the particle and of the emitter
+	// Tag and emitter colors, with an optional particle tint
 	color4f tint;
 	particle_evaluate_color_property(&definition->color, inputs->values, &tint.rgb);
 	tint.alpha = particle_evaluate_scalar_property(&definition->alpha, inputs->values) * color->alpha;
@@ -110,7 +109,7 @@ void __stdcall particle_on_sprite_draw(s_particle_datum *particle, s_particle_in
 	dword packed_color = pack_color4f(&tint);
 
 	// The quad can blend the current frame and the next one unless the tag disables blending.
-	// A fixed quad uses the same texture coordinates for both. Otherwise a sprite sequence supplies them.
+	// A fixed quad uses the same coordinates for both. Other quads can use a sprite sequence.
 	// For a nonfixed quad, both sets of coordinates start out covering the whole image.
 	u_sprite_rectangle quad;
 	u_sprite_rectangle current_uv, next_uv;

@@ -26,8 +26,8 @@ long __fastcall game_engine_get_team_rank(long team, long mode);
 long __fastcall game_engine_get_player_rank(long player, long excluded_team, long mode);
 
 /* Ranks all players, including those who left, and all teams that have had players.
-   With break_ties_by_team_index set, the lower team index comes first for display order only.
-   Teams tied on all other criteria share a rank. */
+   With break_ties_by_team_index set, tied teams sort by index and share a rank.
+   Player ranks can then miss better players on later teams. */
 void __fastcall game_engine_build_standings(s_standings *standings, long mode, bool break_ties_by_team_index);
 
 /* Announces changes in the lead and saves the new standings after a score change in an active round.

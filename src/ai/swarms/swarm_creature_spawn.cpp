@@ -33,7 +33,7 @@ struct s_object_ai_data;
 /* The upper limit is straight up. Double precision preserves the original rounding of the pitch range. */
 static const double k_maximum_launch_pitch = 1.5707964;
 
-// Finds the spawn point in world coordinates. A missing or invalid binding leaves the point as stored.
+// Finds the spawn point in world coordinates. Uses the stored point if the object or node is missing.
 __forceinline void swarm_spawn_get_world_position(s_path_node_position const *path_position, point3f *world_position)
 {
 	if (path_position->binding_index == NONE || !path_node_point_to_world(path_position->binding_index, &path_position->point, world_position))
@@ -106,7 +106,7 @@ long swarm_spawn_creature(long swarm_handle, long character_index, long object_d
 		}
 	}
 
-	// Without an override, choose among the variants least used by actors of this character with units.
+	// Without an override, use the sole variant or a least-used eligible variant of this character.
 	if (!creature_placement->variant)
 		creation.model_variant_override = actor_choose_character_variant(character_index);
 	else

@@ -47,14 +47,15 @@
 #define PORT_REPORT_PUSHED_LEAST 4   /* and so many of them with a stick pushed: the same pad */
 #define PORT_REPORT_PUSHED 12000     /* a stick reading past this is a push. Matching axes differ by less than PORT_WINPAD_ALIKE (gamepad_windows.c) */
 
-/* the buttons as bits: the eight digital ones, then A, B, X, Y, black, white
-   (no trigger, which a copy may have elsewhere) */
-static unsigned port_report_down(const struct port_report_state *state)
+/* Use the library's bits to recognize a held button across a reconnection. */
+static unsigned port_report_down(const struct port_report_state *state, int swap_xy)
 {
+	const unsigned analog[] = {PORT_WINPAD_A, PORT_WINPAD_B, swap_xy ? PORT_WINPAD_Y : PORT_WINPAD_X,
+		swap_xy ? PORT_WINPAD_X : PORT_WINPAD_Y, PORT_WINPAD_RIGHT_BUMPER, PORT_WINPAD_LEFT_BUMPER};
 	unsigned down = state->buttons;
 	int i;
 	for (i = 0; i < PORT_ANALOG_LEFT_TRIGGER; i++)
-		down |= state->analog[i] ? 0x100u << i : 0;
+		down |= state->analog[i] ? analog[i] : 0;
 	return down;
 }
 
@@ -102,10 +103,10 @@ int port_report_compare(struct port_report_pad *pad, const struct port_report_st
 {
 	const long long now = port_monotonic_ms();
 	long long when = 0;
-	const unsigned down = port_report_down(state);
+	const unsigned down = port_report_down(state, pad->swap_xy), fresh = down & ~pad->down;
 	int i;
 	pad->compared = *state;
-	if (down & ~pad->down)
+	if (fresh && (!pad->copy_port || (fresh & ~port_windows_gamepad_held(pad->copy_port - 1))))
 	{
 		pad->presses++;
 		if (!pad->pressed)
@@ -149,18 +150,39 @@ int port_report_press_is_due(const struct port_report_pad *pad)
 	return pad->pressed && port_monotonic_ms() - pad->pressed >= PORT_REPORT_AFTER_MS + PORT_REPORT_QUIET_MS;
 }
 
+static void port_report_yield_link(struct port_report_pad *pad, int port)
+{
+	if (port >= 0)
+		pad->copy_port = port + 1;
+	pad->port = pad->last_port = -1;
+	pad->told_out = 1;
+	pad->pressed = 0;
+	pad->by_press = pad->in_line = 0;
+	pad->shared = pad->pushed = 0;
+	__atomic_store_n(&pad->apart, 0, __ATOMIC_RELAXED);
+}
+
 void port_report_give_way(struct port_report_pad *pad)
 {
 	int port;
 	pthread_mutex_lock(&port_report_lock);
 	port = pad->port;
-	if (port >= 0)
-		port_gamepad_disconnect(port);
-	pad->port = pad->last_port = -1;
-	pad->told_out = 1;
+	/* The port may have moved while this link was comparing the press. */
+	for (struct port_report_pad *other = port_report_pads; other < port_report_pads + PORT_REPORT_PADS; other++)
+	{
+		if (port >= 0 && other->port >= 0)
+			continue;
+		const int starting = !other->spoke && pad->number && pad->number == other->last_number &&
+			pad->model == other->model && pad->kind->cable(pad) != other->last_cable;
+		if (!starting && !port_report_are_links(pad, other))
+			continue;
+		if (other->port >= 0)
+			port = other->port;
+		port_report_yield_link(other, port);
+	}
+	port_gamepad_disconnect(port);
+	port_report_yield_link(pad, port);
 	pthread_mutex_unlock(&port_report_lock);
-	pad->shared = pad->pushed = 0;
-	__atomic_store_n(&pad->apart, 0, __ATOMIC_RELAXED);
 	if (port < 0)
 		return;
 	port_windows_gamepad_moves(pad->like, port);

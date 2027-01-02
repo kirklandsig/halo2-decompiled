@@ -106,8 +106,8 @@ bool __stdcall actor_consider_unit_hazard(long actor_index, long prop_ref_index)
 __declspec(noinline) long unit_animation_get_overlay_name(long object_index);
 
 // Updates the actor's current hazard and the sphere around its predicted path.
-// If a projectile sticks to the actor, requests a callout, rules out a dive and queues the flee projectile
-// and threat aggression behaviors.
+// Requests a callout when a projectile sticks. While it stays attached, disables diving and requests
+// threat aggression, then fleeing.
 // Drops the hazard if its object or prop reference is gone. Moving vehicles can slow down
 // below the entry speed before the actor stops avoiding them.
 // @retail 0x265680
@@ -247,7 +247,6 @@ finished:
 	actor->is_hazard_attached = attached;
 	if (attached)
 	{
-		// Diving cannot carry the actor away from a projectile stuck to it.
 		actor->can_dive = false;
 		actor_behavior_queue_request(actor_index, _behavior_threat_aggression, k_flee_request_ticks,
 			k_flee_request_priority, _behavior_top, NONE, _default_insertion_mode);
@@ -469,7 +468,7 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 			((byte *)categories)[offsetof(s_prop_tracking_view, speed_category)] = _prop_speed_moderate;
 		else
 			((byte *)categories)[offsetof(s_prop_tracking_view, speed_category)] = _prop_speed_fast;
-		// Only sustained motion toward the actor counts as an approach.
+		// Consecutive approach samples set is_approaching.
 		real approach = 0.0f - (direction->k * velocity.k + direction->j * velocity.j + direction->i * velocity.i);
 		if (approach < -k_fast_speed)
 			categories->approach_category = _prop_receding_fast;
@@ -766,7 +765,7 @@ void actor_refresh_sight_and_memory(long actor_index)
 		}
 	}
 	while (node);
-	// Recent sightings count as threats. Perception, just-lost contact or a recent hit resets the timer.
+	// The flag and timer use the tracked target's threat level, even if another prop rates higher.
 	if (actor_get_target_threat_level((s_actor_view *)actor) >= _threat_recently_seen)
 		actor->has_detected_threat = true;
 	if (actor_get_target_threat_level((s_actor_view *)actor) >= _threat_perceived)
@@ -905,7 +904,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 
 // Combines sight, sound and recent events to rate how well the actor detects the prop.
 // A mounted weapon in a vehicle takes the driver's detection levels instead.
-// For a tracked prop, the actor records the last contact and updates its target and interest scores.
+// Tracked props get new target and interest scores. Clear or better detection updates contact time.
 // @retail 0x264b50
 void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 	s_actor_perception_origin *sample, s_prop_motion_sample *motion)
@@ -996,7 +995,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 		else
 			root_index = object_get_controlling_parent(reference->object_index);
 		// The cluster index uses a byte offset to match the original's code. Direct access changes register allocation.
-		// Only the current target needs the nearest blocker.
+		// Only the target's center ray seeks the nearest hit.
 		short sight = ai_rate_line_of_sight(sample->location.cluster_index, &sample->sight_point,
 			&motion->sight_point, *(short *)((byte *)motion + (long)offsetof(s_prop_motion_sample, location.cluster_index)),
 			root_index, prop->is_player_controlled && prop->is_hostile ? _sight_probe_offset_target : _sight_probe_center,

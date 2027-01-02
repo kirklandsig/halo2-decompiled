@@ -105,7 +105,7 @@ CHECK_SIZE(s_ai_trigger, 0x30);
 
 extern void *g_ai_trigger_latched_flags;
 
-// Starts the script of an order, if it has one, for the squad or squad group of the ai index.
+// Requests the order's script, if any, for the squad or group named by ai_index.
 // @retail 0x291740
 void ai_order_start_script(short order_index, long ai_index)
 {
@@ -144,7 +144,7 @@ CHECK_SIZE(s_ai_scene_assignment, 0x8c);
 // A dialogue is a voice, and a role can list the dialogues it accepts.
 // Keeping the current dialogue adds one point. A role without a dialogue list earns that bonus too.
 // An actor already cast, without a unit or unable to supply a required unused dialogue scores zero.
-// Only a dialogue change sets model_variant_index to a value other than NONE.
+// Only an alternative dialogue supplies a model variant index.
 // @retail 0x291800
 real ai_scene_score_candidate(long actor_index, s_ai_scene_role const *role,
 	s_ai_scene_assignment const *partial_cast, short filled_role_count, long *dialogue_name, short *model_variant_index)
@@ -282,7 +282,7 @@ short ai_order_choose_transition(short order_index, long squad_index, long squad
 	return (short)next_order_index;
 }
 
-// Finds a trigger by its name, in upper or lower case. Returns -1 if there is none.
+// Matches up to 32 characters ignoring case. Returns the first index or NONE.
 // @retail 0x291790
 short ai_trigger_find_by_name(char const *name)
 {
@@ -631,7 +631,7 @@ bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_sq
 		(s_squad_datum *)(g_squads->data +
 			(tested_squad_index & k_record_pool_index_mask) * (long)sizeof(s_squad_datum)) : NULL;
 
-	// Until the squad's orders are initialized, return false and skip the inversion.
+	// Only these tests skip inversion if the squad has no initialized orders.
 	switch (parameters->condition_type)
 	{
 	case _condition_minimum_units:
@@ -735,7 +735,7 @@ bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_sq
 			*missing_trigger_volume_out = true;
 		break;
 
-	// Use the highest alertness among members tracking a prop.
+	// Use peak alertness among members targeting a prop.
 	// A prop is a record of an object or swarm shared by a clump of actors that track targets together.
 	case _condition_minimum_alertness:
 		if (squad)
@@ -842,7 +842,7 @@ bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *condition, long
 	long group_index = parameters->squad_group_index != NONE ? parameters->squad_group_index : *group_index_reference;
 	s_ai_trigger_group_state *group = (s_ai_trigger_group_state *)squad_group_get(group_index);
 
-	// Until the group's orders are initialized, return false and skip the inversion.
+	// Only these tests skip inversion if the group has no initialized orders.
 	switch (parameters->condition_type)
 	{
 	case _condition_minimum_units:
@@ -929,7 +929,7 @@ bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *condition, long
 			**missing_volume_reference = true;
 		break;
 
-	// Use the highest alertness among members tracking a prop.
+	// Use peak alertness among members targeting a prop.
 	case _condition_minimum_alertness:
 		if (group)
 			is_met = group->maximum_alertness >= parameters->count_or_tick_limit;

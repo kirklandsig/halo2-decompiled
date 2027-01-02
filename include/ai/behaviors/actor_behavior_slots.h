@@ -21,8 +21,8 @@ struct s_slot
 {
 	short type; /* _behavior_... in actor_behavior.h, or NONE for an empty slot */
 	short state; /* _slot_running (0), _slot_stopped (1) or _slot_failed (2) in actor_behavior.h */
-	/* For a group, the position of the selected child in its list, or NONE. A selected request has the position of
-	   the child that it is linked to. */
+	/* Index in a group's child list, or NONE. A request uses its linked child's index.
+	   Command scripts choose without a list. */
 	short child_index;
 	byte unknown6[2];
 	long time; /* The game tick when the behavior started, NONE in a slot that was never used. */

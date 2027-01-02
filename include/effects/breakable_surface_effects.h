@@ -16,7 +16,7 @@ struct s_surface_shatter_event
 	long definition_index; /* Damage effect tag. NONE prevents a shatter. */
 	dword flags; /* k_damage_collision replaces the random break test with a resistance limit of 10. */
 	s_damage_owner owner;
-	long owner_object_index; /* NONE if no object is responsible. */
+	long owner_object_index; /* Striking object or NONE. */
 	long ignored_object_index; /* Skipped in cover tests and when passing damage to riders, or NONE. */
 	s_location location;
 	point3f position; /* Center of the search for objects in a blast. */

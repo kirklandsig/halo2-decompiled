@@ -68,7 +68,7 @@ bool main_start_loaded_map(s_game_options const *options)
 			((c_simulation_world_state *)g_simulation_shared_game)->view_creation_enabled = true;
 		game_engine_start_game();
 		game_launch_file_wake_script();
-		// Campaign and multiplayer games spawn squads here unless this machine is a distributed client.
+		// Spawn marked squads in campaign and multiplayer unless this machine is a distributed client.
 		long simulation_mode = g_current_game->simulation_mode;
 		long game_mode = g_current_game->game_mode;
 		if (simulation_mode != _simulation_distributed_client &&
@@ -147,7 +147,7 @@ done:
 #pragma inline_depth(255)
 
 // Starts the loaded map again from its beginning. The restart flag preserves the players and simulation.
-// The running game keeps a copy of its start options from game_mode through the player roster.
+// The options run from game_mode through the four bytes after the player roster.
 // If the starting BSP is still loaded, the game ends its use but keeps its data in memory.
 // Otherwise the game unloads the current BSP first.
 // If the map does not start again, recovery tries the main menu.

@@ -1,8 +1,8 @@
 // @flags /O2 /Gr
 // Manages the AI's swarms, chains of creatures that one actor can lead. An actor is a character that the game controls.
 // Start at swarm_leader_attach to see how the actor takes charge of the swarm and its creatures.
-// The file sets up swarm storage, deletes swarms, removes creatures and walks over swarm members. It gives one creature
-// or all of them a team, an impulse, a request to die or to stand idle, and hands each creature its next movement.
+// The file sets up swarm storage, deletes swarms, removes creatures and walks over swarm members. It sets the team,
+// applies impulses, requests death or idleness and hands each creature its next movement.
 // It also finds the place of a target and keeps the spawn slots. An effect reserves a slot to launch creatures from an
 // object or a point in the world. A slot is free while its event duration is zero or less.
 // See swarm_behaviors.cpp and swarm_creature_steering.cpp for the creatures' behavior.
@@ -105,8 +105,8 @@ __forceinline s_object_controller_view *swarm_creature_iterator_step(s_swarm_cre
 	return object;
 }
 
-/* Clears each creature's location index in the tree that divides the level into regions (BSP).
-   Resetting the creature's position also clears it. Nothing reads the index, so its exact meaning is unknown. */
+/* Clears bsp_location_index on each creature when the actor gives up its BSP locations.
+   Resetting the creature's position also clears it. Nothing reads the index. */
 // @retail 0x28fdf0
 void swarm_creatures_clear_bsp_locations(long swarm_handle)
 {
@@ -459,7 +459,6 @@ bool swarm_target_get_location(long target_index, short target_type, long *objec
 		case _swarm_target_type_object:
 		{
 			// s_swarm_object declares bounds_center as a vector, the type that aim_point points to.
-			// The object still comes from object_controller_view_get.
 			s_swarm_object *object = (s_swarm_object *)object_controller_view_get(target_index);
 			*object_index = target_index;
 			object_get_world_position(target_index, position);

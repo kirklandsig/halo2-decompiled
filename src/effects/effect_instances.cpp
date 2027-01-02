@@ -112,7 +112,7 @@ enum
 	k_effect_default_node = 0,
 	k_first_effect_event = 0,
 	k_first_effect_location = 0,
-	_tag_code_coln = 'coln',  /* a tag group that only effect_create_part names, so its purpose is unknown */
+	_tag_code_coln = 'coln',  /* only effect_create_part handles this group */
 };
 
 #define k_effect_initial_step_seconds 1.0f
@@ -1207,7 +1207,7 @@ void effect_remove_particle_system(long effect_index, long particle_system_index
 	effect_remove_particle_system_slot(effect_index, particle_system_index);
 }
 
-// Tells whether the effect is on the unit of the player with the given user index.
+// Tests whether the given user controls the biped or vehicle carrying the effect.
 // @retail 0x17afd0
 bool effect_is_on_user_unit(long effect_index, long user_index)
 {
@@ -1369,7 +1369,7 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters)
 	return result;
 }
 
-// Tests whether an effect is close enough to the nearest local camera to create. Below distance_lower
+// Uses the nearest view across all local slots, even unassigned ones. Below distance_lower
 // it passes. From distance_lower through distance_upper its source cluster must be visible.
 // Cutscenes, a missing tag, source or source cluster, or either limit set to zero bypass both tests.
 // @retail 0x176210
@@ -1451,7 +1451,7 @@ long effect_new_from_impact(
 }
 
 // Starts an effect driven by object functions and returns its index or NONE on failure.
-// Each named function supplies one scale. A nonzero tint_color_index selects an object color.
+// Each named function supplies one scale. A valid nonzero tint index selects a color.
 // @retail 0x1766b0
 long effect_new_as_object_attachment(
 	long object_index, long tag_index, long scale_a_function, long scale_b_function, short tint_color_index)
@@ -1974,7 +1974,7 @@ s_particle_system_datum *effect_create_particle_system(long effect_index, long d
 				if (!effect_can_create_in_environment(placement, &location->matrix.position, &effect->location))
 					return 0;
 
-				// Allocate only after the first usable location passes the water test.
+
 				long particle_system_index = particle_system_create(definition, effect_index, effect->tag_index,
 					definition_index, effect->event_index);
 
@@ -2332,7 +2332,7 @@ static inline bool effect_is_attached_in_sky(s_effect_datum *effect)
 // Deterministic effects use the shared mask. Others use the local mask. Both can include the scripted
 // camera and use the menu camera in the main menu. Cutscenes and sky attachments bypass the test
 // if a cluster exists.
-// Hiding ends effects neither sustained nor driven by object functions. Returns true on deletion.
+// Newly hidden effects finish unless sustained or function-driven. Returns true on deletion.
 // @retail 0x179730
 bool effect_hide_or_end_unseen(long effect_index)
 {
@@ -2449,7 +2449,7 @@ void effect_apply_accelerations(s_effect_datum *effect)
 					}
 					vector3f impulse;
 
-					// All machines draw the impulse from the same random stream.
+					// Even cosmetic effects use the deterministic seed here.
 					random_vector_in_cone(&g_random_seeds->deterministic_seed, &direction,
 						acceleration->inner_cone_angle, acceleration->outer_cone_angle, &impulse);
 					normalize3d(&impulse);
@@ -2457,7 +2457,7 @@ void effect_apply_accelerations(s_effect_datum *effect)
 
 					s_object_common_datum *object = OBJECT_DATUM_AT(effect->object_index);
 
-					// Credit the push to the effect owner.
+
 					object->owner_object_index = effect->owner.object_index;
 					object->credited_player_index = effect->owner.player_index;
 					object->owner_team = effect->owner.team;
@@ -2571,7 +2571,7 @@ void effect_create_part(
 		}
 		break;
 	case _tag_code_coln:
-		// This part consumes a random radius even though nothing uses it.
+
 		random_real_between(&g_random_seeds->local_seed, __FILE__, __LINE__, part->radius_lower, part->radius_upper);
 		break;
 	case _tag_code_damage:
@@ -2719,7 +2719,7 @@ void __stdcall effect_create_event_parts(s_effect_datum *effect)
 		long next_index = effect->location_indices[location_index];
 		s_effect_location_datum *location;
 
-		// Only third person markers supply positions for these parts.
+
 		while ((location = effect_location_next(effect, &next_index, _effect_location_third_person)) != 0)
 		{
 			bool detached = TEST_FIELD_BIT(part->is_detached);
@@ -3003,7 +3003,7 @@ void __stdcall effect_submit_flares_sprite_beams_and_liquids(s_effect_datum *eff
 					effect_direction_to_world(&matrix, &up, &up);
 				}
 
-				// Each flare fades along its own curve and uses a six-bit index within the effect.
+				// Each flare has a six-bit index and fades by its curve for nonzero durations.
 				if (part->group_tag == _tag_code_lens_flare)
 				{
 					if (flare_index < k_effect_flare_limit)
@@ -3041,7 +3041,7 @@ void __stdcall effect_submit_flares_sprite_beams_and_liquids(s_effect_datum *eff
 				}
 				else if (part->group_tag == _tag_code_liquid)
 				{
-					// Liquids stay opaque unless the event has a positive duration.
+					// Use full opacity for nonpositive durations.
 					real remaining = 1.0f;
 					if (effect->event_phase_duration > 0.0f)
 						remaining = effect_event_fraction_remaining(effect);
@@ -3257,8 +3257,8 @@ bool effect_sustain_with_motion(
 	return result;
 }
 
-// Rebuilds marker locations after a model change for the first effect slot only. An empty effect slot ends
-// the search even if later slots have effects.
+// Rebuilds markers for the first effect slot after a permutation change.
+// An empty effect slot ends the search even if later slots have effects.
 // @retail 0x17b1d0
 void object_update_effect_locations(long object_index)
 {
@@ -3410,7 +3410,7 @@ bool effect_restart_if_same_tag(long effect_index, long tag_index)
 }
 
 // Sets the effect's colors from supplied colors or the root object's cached lighting.
-// With search set, tries the impact surface next, then a ray down from the first marker.
+// With search set, tries the impact, then a ray down from the head of marker list zero.
 // Saves new colors in the caller's parameters if supplied. Failure leaves colors unchanged.
 // @retail 0x17b5d0
 void effect_choose_colors(s_effect_datum *effect, long object_index, s_effect_parameters *parameters, bool search)

@@ -20,14 +20,13 @@
 #define k_stream_checkpoint_count 4
 #define k_stream_warning_buffer_bytes 256
 
-/* What a stream is used for at the moment. */
 enum e_bitstream_mode
 {
 	_bitstream_mode_none,
 	_bitstream_mode_writing,
 	_bitstream_mode_written,
 	_bitstream_mode_reading,
-	/* Nothing selects this mode. Acknowledgements would be read without updating delivery
+	/* Nothing selects this mode. Acknowledgments would be read without updating delivery
 	   times, and entity updates would start from creation data instead of the latest state. */
 	_bitstream_mode_skipping,
 	_bitstream_mode_read

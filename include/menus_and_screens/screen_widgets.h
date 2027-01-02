@@ -28,7 +28,6 @@ enum
 	k_ui_model_name_capacity = 32,
 	k_ui_camera_axis_count = 3,
 	k_text_tab_stop_limit = 8,
-	/* the size of s_player_appearance in words of four bytes */
 	k_ui_appearance_words = sizeof(s_player_appearance) / sizeof(dword)
 };
 
@@ -664,7 +663,6 @@ public:
 	virtual void set_text(word *string);
 	virtual word *get_characters() { return buffer.text; }
 
-	/* The short buffer also starts with an empty string. */
 	struct s_text_32
 	{
 		s_text_32()
@@ -1592,7 +1590,7 @@ void profile_edit_save();
 
 /* Removes the screen from its window and frees it.
    The window manager becomes inactive when no window has a current or queued screen.
-   It then clears the screen from the removal queue. */
+   It clears the queue entry in either case. */
 void window_manager_remove_screen(c_ui_screen *screen);
 
 /* Sets the row's label at text_index from the first table entry matching the record's item value

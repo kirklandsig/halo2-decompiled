@@ -15,7 +15,7 @@ enum { k_behavior_type_mask_words = 5 };
    as longs. The chooser treats next as a pointer and reads only the low short of order. */
 struct s_child_node
 {
-	short type; /* child behavior type */
+	short type;
 	union
 	{
 		short flags;
@@ -67,7 +67,7 @@ struct s_behavior_type_set
 /* Has every type, for actors and squads without a style of their own. */
 extern s_behavior_type_set g_actor_behavior_default_types;
 
-/* Marks the handlers of all behaviors the actor runs now with a new stamp. No code reads the stamp. */
+/* Stamps every handler on the actor's stack, even for stopped slots. No code reads the stamp. */
 void __fastcall actor_behavior_stamp_running(long actor_index);
 
 /* Builds the child list of every behavior group for each actor class. Merges the group's own children

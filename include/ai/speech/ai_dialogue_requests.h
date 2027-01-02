@@ -7,8 +7,7 @@
 
 #include "layout_checks.h"
 
-/* Message types 2 and 4 count as handled without changing the listener.
-   Their subjects are unknown. */
+/* Message types 2 and 4 count as handled without changing the listener. */
 enum
 {
 	_ai_message_none = 0,
@@ -34,7 +33,7 @@ enum { _ai_sound_dialogue = 1 };
 /* Events that more than one file names. The number selects a group of rules in the dialogue tag. */
 enum
 {
-	_dialogue_vehicle_upright = 0x55, /* a vehicle lands upright after a jump, or seems about to */
+	_dialogue_vehicle_upright = 0x55, /* upright on landing or with ground in probe range */
 	_dialogue_reached_cover = 0x8a,
 	_dialogue_ranged_attack = 0x96,
 	_dialogue_allegiance_change = 0xc2,
@@ -83,8 +82,8 @@ CHECK_OFFSET(s_ai_unit_event, data.incident_type, 0x10);
 
 /* Returns true if the chosen speaker accepts an immediate line or the line enters the queue.
    The dialogue rules choose the line and speaker for the event. They know the two objects
-   as the event's target and source. With event_target_index set to NONE, the squad or group
-   named by ai_index supplies the speaker. The rules can test event_detail, such as the damage type.
+   as the event's target and source. Without a target, rules can choose from the group named
+   by ai_index or its enemies. The rules can test event_detail, such as the damage type.
    Disabled or silenced voices cannot submit a line. */
 bool __stdcall vocalization_request(short event_type, long event_target_index, long event_source_index, long ai_index,
 	short event_detail, s_ai_event_payload const *listener_event);

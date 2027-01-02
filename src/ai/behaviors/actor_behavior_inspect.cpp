@@ -102,8 +102,8 @@ bool __stdcall actor_behavior_inspect_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Finishes the inspection on arrival, allowing one request to peek first even if the unit refuses it.
-// Checking the last sighting can end the search early unless there is a separate investigation point.
+// Finishes on arrival after at most one peek request per cover goal, even if refused.
+// Checking the last known position can end inspection early unless there is a separate investigation point.
 // @retail 0x1b89d0
 void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot)
 {
@@ -144,7 +144,7 @@ void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot)
 		state->is_finished = true;
 }
 
-// Raises the weapon, sets aim and allows flight boost or half throttle when appropriate.
+// Requests a raised weapon, sets aim and can allow flight boost or half throttle.
 // Looks toward the target or investigation point unless the actor can look ahead along the path.
 // Only an obstruction near the actor counts down the delay before looking ahead. Near the goal,
 // the actor keeps watching the search point.
@@ -156,7 +156,7 @@ void __stdcall actor_behavior_inspect_update_controls(long actor_index, s_slot *
 	if (actor->current_target_prop_ref_index != NONE)
 	{
 		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->current_target_prop_ref_index));
-		PORT_LEAVE_IF(!view); // the tick can end the search before the controls run
+		PORT_LEAVE_IF(!view); // the tick can finish inspection before controls run
 		s_inspection_state *state = &((s_inspection_slot *)slot)->inspection;
 
 		actor->wants_weapon_raised = true;

@@ -87,7 +87,7 @@ struct s_first_person_weapon
 	long node_count; /* View-relative matrices built from the pose. Cleared when the slot is rebuilt. */
 	transform4x3f nodes[MAXIMUM_FIRST_PERSON_NODES];
 	long sound_index;
-	short sound_animation; /* Low half of the animation name that started the sound, or NONE. */
+	short sound_animation; /* Low half of the current set name at the sound event, or NONE. */
 	byte unknown100e[2];
 };
 

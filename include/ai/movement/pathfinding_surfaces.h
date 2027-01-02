@@ -28,13 +28,13 @@ enum
 #define k_pathfinding_sector_up_negative_y_flag 0x80
 #define k_pathfinding_sector_up_positive_x_flag 0x100
 #define k_pathfinding_sector_up_negative_x_flag 0x200
-/* A path cannot go directly between two sectors that both have this flag. */
+/* The search skips moves between two sectors that both have this flag. */
 #define k_pathfinding_sector_blocks_same_kind_bit 12
 #define k_pathfinding_sector_blocks_same_kind_flag 0x1000
 
 /* Flags of an edge (s_pathfinding_edge::flags). */
 #define k_pathfinding_edge_ends_corner_walk_flag 0x40 /* a walk of path_find_boundary_corner that starts here ends here */
-#define k_pathfinding_edge_requires_clearance_bit 7 /* the search compares its length with the actor's width */
+#define k_pathfinding_edge_requires_clearance_bit 7 /* marks boundary edges for width checks and retries */
 #define k_pathfinding_edge_requires_clearance_flag 0x80
 #define k_pathfinding_edge_jump_transition_flag 0x200 /* see s_path_trace_result in path_sector_traces.h */
 

@@ -153,7 +153,7 @@ bool __fastcall actor_has_reached_waypoint(
 bool __fastcall actor_can_jump_to_point(long actor_index, point3f const *origin, point3f const *target);
 
 /* Tries a jump to target. Returns true if the solver succeeds and any perched unit accepts the leap.
-   Low jumps can succeed without queuing a launch. Normal movement handles them.
+   Low jumps can succeed without queuing a launch.
    A mask requires movement settings. Normally one of its six height bits must be set.
    The lowest set bit selects the initial speed up to the character's class, or zero
    without a class. With force, any nonzero mask or a positive class qualifies.

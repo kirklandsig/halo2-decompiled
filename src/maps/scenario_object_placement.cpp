@@ -3,9 +3,9 @@
    them when the game switches between structure BSPs, the sections of a map. One BSP is loaded at a time.
    A placement describes one object in the map. It selects the object's tag through a palette, the list of
    tags for its object type. Only some object types have placements.
-   Map loading creates named objects, persistent objects and objects that are not bound to their origin BSP.
-   Loading a BSP creates its other objects. A BSP switch hides named and persistent objects that cannot stay.
-   It deletes the others that cannot stay unless they are replicated on a distributed client.
+   Map loading tries automatic placements that are named, persistent or lack an origin-only policy.
+   BSP loading tries missing unnamed, nonpersistent placements. A switch hides named or persistent objects
+   that cannot stay. It deletes the others that cannot stay unless replicated on a distributed client.
    object_placement_can_persist tells which objects are persistent.
    Trigger volumes can limit which objects cross from one BSP to another.
    Start at object_placement_spawn_map_objects, object_placement_on_bsp_change and object_placement_on_bsp_load. */
@@ -368,7 +368,7 @@ bool __stdcall bsp_transition_reference_less_than_key_reversed(long key, s_bsp_t
 }
 
 // Returns the first reference whose key is not smaller than the requested key, or last without one.
-// The references are sorted by key.
+// Assumes a sorted table.
 // @retail 0xd5ac0
 s_bsp_transition_volume_reference *bsp_transition_lower_bound(s_bsp_transition_volume_reference *first,
 	s_bsp_transition_volume_reference *last, long const *key,
@@ -394,10 +394,9 @@ s_bsp_transition_volume_reference *bsp_transition_lower_bound(s_bsp_transition_v
 	return first;
 }
 
-/* Gives the end of the range of references to test. That should be the first larger key, but the reversed
-   comparison makes the search advance past keys greater than or equal to the requested key. In a sorted
-   table it returns last if the middle reference has such a key and first otherwise. The range can
-   therefore include other BSP pairs or be empty. */
+/* Gives the end of the range of references to test. The comparison makes the search advance past
+   keys greater than or equal to the requested key. In a sorted table it returns last if the middle
+   reference has such a key and first otherwise. The range can include other BSP pairs or be empty. */
 // @retail 0xd5b10
 s_bsp_transition_volume_reference *bsp_transition_upper_bound(s_bsp_transition_volume_reference *first,
 	s_bsp_transition_volume_reference *last, long const *key,

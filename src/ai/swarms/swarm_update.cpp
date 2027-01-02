@@ -68,8 +68,8 @@ void __stdcall swarm_update(long actor_index)
    If the creature belongs to a swarm, removes it from the swarm and requests its deletion even if actor creation fails.
    If the leader belongs to a clump, a group of nearby actors of one team who share what they observe,
    the new actor joins it. If the leader has a target, the game then tries to pass the leader's
-   observation of that target to the new actor. With or without a clump, if the leader is eligible
-   for cleanup, the game may also remove the new actor when no player is near it or sees it. */
+   observation of that target to the new actor. A leader marked for cleanup passes the flag on
+   even without a clump. */
 // @retail 0x28fe50
 void __stdcall swarm_creature_convert_parent_unit(long object_index)
 {
@@ -92,8 +92,8 @@ void __stdcall swarm_creature_convert_parent_unit(long object_index)
 					squad_index = (short)leader->squad_index;
 				}
 
-				// Only a dead biped is revived. body_marker_side tells which revival marker of the body faces
-				// upward, and selects the animation variant.
+				// Only a dead biped is revived. body_marker_side selects the animation for the marker
+				// chosen when the creature claimed the body.
 				if (TEST_FIELD_BIT(parent->body_depleted))
 				{
 					long created_actor_index = actor_revive_ridden_body(((s_swarm_object *)object)->team, parent_index,
@@ -137,7 +137,7 @@ bool creature_get_pending_launch_velocity(long object_index, point3f *velocity)
 	return result;
 }
 
-// Lets a swarm creature revive the dead biped that it rides when its animation has ended
+// Lets a swarm creature revive the dead biped that it rides when its animation request ends
 // (swarm_creature_convert_parent_unit).
 // @retail 0x2116c0
 void creature_on_animation_end(long object_index, long current_mode, long current_set)

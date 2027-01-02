@@ -25,13 +25,13 @@ enum
 /* The layer determines when the decal is drawn and how its color blends with the surface. */
 enum e_decal_layer
 {
-	_decal_layer_before_lights = 0,  /* so that the lights shine on it */
+	_decal_layer_before_lights = 0,  /* before object shadows and lights */
 	_decal_layer_after_lights = 1,
 	_decal_layer_double_multiply = 2,  /* a middle gray changes nothing */
 	_decal_layer_multiply = 3,
 	_decal_layer_maximum = 4,  /* maximum per color channel */
 	_decal_layer_inverse_alpha = 5,  /* covers where the alpha of its bitmap is low */
-	_decal_layer_test = 6,  /* plain red, in front of everything */
+	_decal_layer_test = 6,  /* solid red, no depth test */
 	k_decal_layer_count = 7,
 };
 

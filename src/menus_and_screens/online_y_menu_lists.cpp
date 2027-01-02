@@ -54,7 +54,7 @@ c_y_menu_friends_list::c_y_menu_friends_list(word user_flags) :
 }
 
 /* Initializes the base of a friends or clan list with no controller assigned.
-   Outside the main menu, asks the texture cache to prefer shared data. */
+   A map other than the main menu sets the shared data preference. */
 // @retail 0x2b2e6b abstract
 c_y_menu_list::c_y_menu_list(word user_flags) :
 	c_list_widget_with_items(user_flags),
@@ -90,7 +90,7 @@ void c_y_menu_friends_list::initialize()
 	((c_widget *)this)->c_widget::initialize();
 }
 
-// Updates the friends list and reassigns its rows when the number of friends changes.
+// Reassigns rows when the count changes. The Add Friend row counts too.
 // @retail 0x2b2e31
 void c_y_menu_friends_list::update_tree()
 {
@@ -110,7 +110,6 @@ void c_y_menu_friends_list::update_tree()
 	((c_widget *)this)->c_widget::update_tree();
 }
 
-// Returns the reusable row widgets of the friends tab.
 // @retail 0x2b3ef5
 void *c_y_menu_friends_list::get_item_data()
 {
@@ -246,9 +245,9 @@ void recent_player_get_name_request(s_recent_player const *player, s_player_name
 }
 
 /* Selecting a recent player with an account ID opens a pending game invitation or, if none exists, the
-   player's actions. The first check rejects a slot only if all bytes from the salt (the slot generation)
-   through the account ID are zero. It does not compare the salt with the one in datum_index. The menu
-   makes the player its target before the second check, which tests the ID alone. */
+   player's actions. After rejecting NONE, the menu skips slots with all zeros from the salt (slot generation)
+   through the account ID. It does not compare the salt with the one in datum_index. The menu
+   makes the player its target before testing the ID alone. */
 // @retail 0x2b3e4d
 void c_y_menu_recent_players_list::handle_item(s_widget_event_header **controller, long *datum_index)
 {

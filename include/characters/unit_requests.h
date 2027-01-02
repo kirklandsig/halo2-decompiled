@@ -76,7 +76,7 @@ struct s_unit_request
 			point3f point;
 			vector3f facing;
 		} positioned_pose;
-		/* Start flying. An immediate takeoff skips the animation. */
+		/* Start flying. Immediate takeoff requires flying idle. */
 		struct
 		{
 			bool immediate;
@@ -254,7 +254,7 @@ struct s_unit_request
 		} revival;
 		/* Request one squad member at the selected starting location.
 		   A living vehicle tries to spawn it when the timer reaches zero.
-		   A zero-tick delay never triggers a spawn. */
+		   A zero delay allows a retry. */
 		struct
 		{
 			union

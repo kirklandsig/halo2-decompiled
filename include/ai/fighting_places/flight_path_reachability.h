@@ -26,7 +26,7 @@ short __fastcall path_get_flight_point_access(
 	short cached_index, point3f const *origin, s_flight_point_list *flight_point_cache,
 	long ignored_object_index);
 
-/* Returns true if the actor can fly straight to the position given by position_record.
+/* Returns true for direct flight to the position or a reachable linked group.
    Pass NULL for flight_point_cache to test only the direct path.
    If that path is blocked, a cache and a reference to a position in a scenario zone
    allow a second test. Any reachable cached point in a flight group (an ordered list of flight

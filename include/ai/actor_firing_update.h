@@ -73,7 +73,7 @@ struct s_actor_combat_view
 	short firing_state; /* _actor_firing_idle through _actor_firing_primary_only in actor_datum.h. */
 	short firing_state_ticks;
 	short firing_delay_ticks;
-	short shot_delay; /* This counts down to the next primary shot. A held trigger can bypass the delay. */
+	short shot_delay; /* Ticks until another timed primary shot is allowed. Continuous fire skips this. */
 	short blocked_ticks; /* Capped at 60 seconds. A clear firing line resets the count. */
 	short special_cooldown_ticks;
 	/* Vehicle charge attempts with a gunner special weapon still needed before another special attack.
@@ -86,11 +86,11 @@ struct s_actor_combat_view
 	real firing_pattern_blend_fraction;
 	bool has_moved_during_burst;
 	byte unknown715[3];
-	long burst_start_time; /* Start tick of the latest burst. NONE initially and during timed primary fire. */
+	long burst_start_time; /* Last burst start tick. NONE initially and on primary-only fire with settings. */
 	real burst_distance; /* Head to initial aim point in world units, including scatter. */
 	/* Counts shots that fall short of the target, so actor_has_obstructed_fire can detect an obstacle.
-	   Movement resets this count across bursts and stops counting for the current burst. Only shots fired since
-	   the latest burst began with aims_with_gravity clear count. The biped must target a prop at impact.
+	   Movement resets the count until the next burst. At impact the biped must target a prop.
+	   Require burst_start_time > 0, age_ticks no greater than the ticks since then and aims_with_gravity clear.
 	   Add one if travel before
 	   the impact step falls at least 0.5 units short of burst_distance, unless the hit object and target share the same
 	   outermost parent. Otherwise subtract two, down to zero. */
@@ -111,7 +111,7 @@ struct s_actor_combat_view
 	bool is_target_cluster_inactive;
 	byte unknown73d;
 	short visibility; /* A _sight_ rating from ai_visibility_probes.h. It can change during a burst. */
-	bool has_valid_fire_target; /* Passed this tick's sight and range checks. A continuing burst skips both
+	bool has_valid_fire_target; /* Sight and range permit fire or are waived. A continuing burst skips both
 	                               and leaves this false. Aim and blast safety may still block fire. */
 	byte unknown741[3];
 	s_path_node_position aim_position;

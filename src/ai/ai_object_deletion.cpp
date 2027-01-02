@@ -24,7 +24,7 @@
 enum { k_object_had_prop_flag = 2 };
 
 // A list of units with room for eight. The count and list lie inside s_ai_globals::unit_list_storage.
-// Map startup clears the count. No other code in src/ names the list, so its purpose is unknown.
+// Map startup clears the count. Deleting a listed unit reduces it.
 struct s_ai_unit_list
 {
 	byte unknown000[0x342];

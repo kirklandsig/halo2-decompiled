@@ -24,7 +24,7 @@ long __stdcall actor_behavior_retreat_move(long actor_index, s_slot *slot)
 	if (route->threat_actor_index == NONE && actor->threat_prop_ref_index == NONE)
 		goto stop_retreat;
 
-	// A destination is useful only while the actor still holds the claim.
+	// Any claimed firing position suffices here, even a different one.
 	if (REFERENCE_EQUAL(route->destination_reference, g_firing_position_none))
 	{
 		route->needs_new_position = true;

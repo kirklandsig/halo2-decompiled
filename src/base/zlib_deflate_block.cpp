@@ -54,9 +54,8 @@ struct s_deflate_stream
 };
 CHECK_SIZE(s_deflate_stream, 0x38);
 
-/* These functions of the library prepare a stream and pack its input. With flush set to _zlib_finish,
-   zlib_deflate_stream_compress tries to finish the stream and returns _zlib_stream_end when all output has
-   been written. */
+/* zlib_pack_buffer expects _zlib_ok from initialization and _zlib_stream_end from compression.
+   The stand-ins in src/stubs/compression.cpp both return _zlib_stream_error. */
 long __stdcall zlib_deflate_stream_initialize(s_deflate_stream *stream, long level, long method, long window_bits,
 	long memory_level, long strategy, char const *version, long stream_size);
 long __stdcall zlib_deflate_stream_compress(s_deflate_stream *stream, long flush);
@@ -84,7 +83,7 @@ long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, byte 
 	if (result != _zlib_ok)
 		return result;
 
-	// This is the only compression call. Even _zlib_ok means the output buffer was too small to finish.
+	// This is the only compression call. The wrapper treats _zlib_ok as a buffer error.
 	result = zlib_deflate_stream_compress(&stream, _zlib_finish);
 	if (result != _zlib_stream_end)
 	{

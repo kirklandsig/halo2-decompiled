@@ -110,7 +110,6 @@ PRIVATE inline long animation_data_size(s_animation_data_sizes const *sizes)
 		sizes->position_data_size + sizes->static_data_size + sizes->additional_data_size + sizes->animated_data_size;
 }
 
-// Deselects every node.
 PRIVATE inline void node_mask_clear(dword *mask)
 {
 	memset(mask, 0, k_animation_node_mask_words * sizeof(dword));
@@ -207,7 +206,7 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 			}
 		}
 
-		// Inherited clips have their own node count and a map to destination nodes.
+		// A node map lets the sampler visit the clip's full node count.
 		g_sampling_settings.node_kind = _animation_nodes_own;
 		if (g_sampling_settings.inheritance)
 		{
@@ -512,11 +511,10 @@ __declspec(align(16)) real_quaternion_transform g_animation_parent_corrections[k
 		(mask)[(index) >> k_bit_vector_dword_shift] &= ~(1 << ((index) & k_bit_vector_dword_mask)); \
 	}
 
-// Computes a correction for each child of the nodes that the clip places in object space. It is meant
-// to put the child where it would be if its parent stood at the transform stored in the clip.
+// Computes one correction per listed parent and copies it to each child in range.
 // The results go by child index to g_animation_parent_corrections and the three masks of corrected nodes.
 // Returns true for any listed parent and child in range, regardless of the destination mask or
-// correction flags. Inherited parents need a mapping.
+// correction flags. With a map, the parent's bit must be set.
 // Each correction gives the authored parent transform relative to its current object-space
 // transform. Zero scale uses 10000 as its inverse. Parent flags select child components.
 // The samplers add all three offsets to the first position coordinate (i), leaving j and k unchanged.
@@ -594,7 +592,6 @@ inline void node_mask_and(dword *mask, dword const *other)
 	}
 }
 
-/* the samplers, defined and explained below */
 void animation_write_masked_frames(void);
 void animation_write_masked_pose(void);
 void animation_write_frames(void);
@@ -1153,8 +1150,8 @@ void animation_dispatch_node_sampler(void)
    into the destination, so the blend reads a stale first buffer. Neither stores the mix
    in the destination. write assumes component_apply is unreachable (__assume(0)).
    rebase corrects only the second buffer, then resets the output pointer to the first.
-   For _animation_nodes_own the loop advances past that buffer and the next decoded node
-   writes beyond it. Inherited nodes reset the pointer for each first sample. */
+   For _animation_nodes_own the next node decoded in that pass writes past the first buffer.
+   Inherited nodes reset the pointer for each first sample. */
 
 /* Sample buffers for one node component. The first also holds the mixed result. */
 PRIVATE __declspec(align(16)) s_animation_output g_animation_second_frame_output;
@@ -1342,7 +1339,7 @@ __forceinline void component_blend_frames(long component)
 }
 
 /* Scales the inherited source root's Z translation by root_z_scale in the first buffer.
-   Direct writes bypass scaling. */
+   Direct writes keep Z unscaled. */
 __forceinline void root_offset_scale(long node_kind, long component, long node_index)
 {
 	if (component == _animation_component_translation && node_kind != _animation_nodes_own && node_index == 0)

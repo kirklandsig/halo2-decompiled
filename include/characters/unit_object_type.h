@@ -304,7 +304,6 @@ void __fastcall unit_revive(long unit_index);
 void __fastcall unit_locate_head(long unit_index, point3f *position);
 void __fastcall unit_get_body_marker_position(long unit_index, point3f *position);
 
-/* Writes the direction in which the unit aims now. */
 void __fastcall unit_get_aim_direction(long unit_index, vector3f *aim);
 
 /* Return the first weapon object held in neither hand, or NONE if none is stowed. */
@@ -512,7 +511,7 @@ void __stdcall unit_on_weapon_state_changed(long unit_index, long weapon_index, 
    The offhand ignores select_next. */
 void __fastcall unit_drop_weapon(long unit_index, long weapon_index, bool select_next);
 
-/* Return true if the center of mass of the outermost parent's main body lies inside solid world geometry.
+/* Return true if the root body's center of mass has no BSP leaf or lies inside a geometry instance.
    The object at the top of the parent chain must be active, belong to a region of the map and have a main body moved by physics. */
 bool __stdcall object_root_is_outside_world(long object_index);
 
@@ -541,8 +540,8 @@ void __fastcall unit_push_off_parent(long unit_index);
    For a living biped on foot, _aim_origin_current gives its present eyes, _aim_origin_standing and
    _aim_origin_crouching its eye height at origin, and _aim_origin_weapon_offset adds offsets to origin
    along forward, horizontal left and world up.
-   Other units use their eyes for _aim_origin_current and their head for standing and crouching.
-   For _aim_origin_weapon_offset they use their first barrel or fall back to their head.
+   Others use the eyes for _aim_origin_current and the first barrel if found for _aim_origin_weapon_offset.
+   All other cases use the head marker or the first node.
    They shift that point by the displacement from the unit's position to origin. A biped riding a vehicle uses the
    vehicle's ground position as the reference when available. */
 void __stdcall unit_predict_aim_origin(

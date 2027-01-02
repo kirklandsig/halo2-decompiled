@@ -12,8 +12,8 @@
 
 // Moves position toward target for one time step and returns true if it snaps to the target and stops.
 // The step uses limits on speed and acceleration. On success, position is the target clamped to the
-// interval from lo to hi and velocity is zero. With wrap set, the interval is a circle, such as a
-// full turn, and the shorter way around it counts.
+// interval from lo to hi and velocity is zero. With wrap set, the shorter path counts
+// when both positions are in the interval.
 // @retail 0x11eed0
 bool real_approach_with_acceleration(
 	real *position,
@@ -36,7 +36,7 @@ bool real_approach_with_acceleration(
 	real next_velocity;
 	real next_position;
 
-	// Wrap the distance to the shorter path around the interval.
+	// Wrap once if the distance exceeds half the interval.
 	if (wrap)
 	{
 		real half_range = (hi - lo) * 0.5f;
@@ -102,7 +102,7 @@ bool real_approach_with_acceleration(
 			next_position = (velocity_change * 0.5f + next_velocity) * time_step + initial_position;
 		}
 
-		// Wrap and clamp the stepped position into the interval.
+		// Wrap once if requested, then clamp to the interval.
 		if (wrap)
 		{
 			if (lo > next_position)

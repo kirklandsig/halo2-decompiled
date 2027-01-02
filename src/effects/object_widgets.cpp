@@ -59,15 +59,14 @@ CHECK_OFFSET(s_object_definition, widgets, 0x9c);
 
 #define WIDGET_GET(index) TABLE_ENTRY(s_widget, g_object_widgets->data, ((index) & k_record_pool_index_mask))
 
-// Does nothing. Fills the catch_up and draw slots of cloth, which needs neither operation.
-// The widget code calls only draw. Nothing calls catch_up.
+// Cloth uses this empty callback for catch_up and draw. Only draw is called.
 static void __stdcall widget_null_callback(long, long)
 {
 }
 
 // The routines of the three widget types, in the field order of s_widget_type. The second value is unknown04.
 // Any later zero means that the type has no such routine.
-// The table passes handles and function addresses in 32-bit slots for all three widget types.
+// The table stores function addresses. Each widget holds its own handle.
 s_widget_type g_object_widget_type_table[k_object_widget_type_count] =
 {
 	{
@@ -149,7 +148,7 @@ void object_widgets_initialize(void)
 	}
 }
 
-// Empties and enables the widget pool and activates each widget type for a new map.
+// Enables and empties the widget pool and activates each widget type for a new map.
 // @retail 0xd4890
 void object_widgets_on_map_load(void)
 {
@@ -375,7 +374,7 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long gro
 // Submits an object's widgets for drawing in a render queue. group is a _render_queue_* and flags holds the
 // k_visible_item_*_flag bits of the listed object. Cloth enters the queue at a fixed screen size.
 // Antennas queue an empty draw callback in the player view. Liquids skip this path.
-// In a light's queues the listed object's visibility flags apply to its whole attachment tree.
+// The same flags apply to the listed object, its following siblings and their descendants.
 // @retail 0xd4cf0
 void __stdcall object_widgets_submit_for_draw(long object_index, short group, dword flags)
 {

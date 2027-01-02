@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* The level is divided into clusters, about a room each, which open to each other through flat portals. This file finds
+/* The level is divided into clusters that open to each other through flat portals. This file finds
    the clusters that a sphere or a cone reaches through the portals. Start at structure_flood_from_sphere, which calls
    itself for each cluster it enters, or structure_flood_from_cone, which keeps a stack. Both leave a stamp on every
    cluster they visit so that none counts twice. For the sphere the caller starts a new stamp, the cone search does so
@@ -227,7 +227,6 @@ short structure_flood_from_cone(short cluster_index, real cosine, point3f const 
 		}
 		cluster_count++;
 
-		// Follow each portal to the cluster on its opposite side.
 		for (short i = 0; i < cluster->portal_count; i++)
 		{
 			short *portal_indices = cluster->portal_indices;

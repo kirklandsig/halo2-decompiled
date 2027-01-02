@@ -43,8 +43,8 @@ void __fastcall main_map_unload_caches(void);
    and startup callbacks. */
 void __fastcall game_memory_switch_stage(s_game_options const *options);
 
-/* Requests the menu map with one local player. If the menu map is already running, the window manager opens
-   the requested screen immediately. reason is an e_menu_open_reason. */
+/* Requests the menu map with one local player. If it is already running, passes reason directly to the
+   window manager to choose a screen. reason is an e_menu_open_reason. */
 void __stdcall main_menu_request(long reason);
 
 /* Asks the main loop to load a map with a copy of these options. Null requests an unload. An active game or

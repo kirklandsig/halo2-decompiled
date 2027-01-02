@@ -45,8 +45,8 @@ long __fastcall game_results_get_statistic(long player_slot, long team_index, lo
 /* Finds the machine in the results that is marked as the host of the game, or -1. */
 long __fastcall game_results_find_host_machine(byte *results_from_valid);
 
-/* Refreshes teams, players and machine connections each running tick while recording is enabled
-   and the results are still open. A score change also refreshes standings. */
+/* Refreshes teams, players and machine connections each running tick while recording open results.
+   Updates standings if the score change flag is set. */
 void __fastcall game_results_update(void);
 
 /* Marks results final. Builds postgame rows if an engine is active.
@@ -63,7 +63,7 @@ void __fastcall game_results_finish_incomplete(void);
    Ignores the snapshot if the local results are already final. */
 void __fastcall game_results_load_snapshot(s_game_results_snapshot *record);
 
-/* Stores the end time. If there is no host, the local machine becomes host if it is in the results. */
+/* Stores the end time. If the results lack a host, marks the local machine as host if listed. */
 void __fastcall game_results_set_end_time(void);
 
 /* Moves records and statistics to current roster slots by player ID while recording open results.

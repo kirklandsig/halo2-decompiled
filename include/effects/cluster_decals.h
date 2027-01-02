@@ -8,8 +8,8 @@
    A group is a decal with its copies in other clusters. */
 void __fastcall decals_clear_structure_clusters(void);
 
-/* Places the level's decals in the clusters that have become visible and deletes them in those that no
-   longer are. The addresses are those of two visibility masks with one bit per cluster. */
+/* Places level decals as their clusters come into view. On leaving view, those clusters lose
+   permanent groups whose first decal is there. Both masks have one bit per cluster. */
 void __stdcall decals_update_visible_clusters(long previous_mask_address, long current_mask_address, long cluster_count);
 
 #endif

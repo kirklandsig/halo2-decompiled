@@ -139,7 +139,6 @@ PRIVATE inline void timed_effect_interpolate_clamped(real initial, real target, 
 	*result = PIN((1.0f - fraction) * initial + fraction * target, 0.0f, 1.0f);
 }
 
-// Replaces a black tint with green.
 PRIVATE inline void timed_effect_replace_black_tint(point3f *tint)
 {
 	if (memcmp(tint, g_color_rgb_black, sizeof(point3f)) == 0)

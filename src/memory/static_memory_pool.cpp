@@ -24,7 +24,7 @@ void static_memory_pool_mark_initialized(void)
 
 // Cuts a named pool of records from the static memory, on a 4-byte boundary, adds its size to the
 // checksum and returns it. It does not check that the block has room. The caller must activate the
-// pool (set valid and clear its records with record_pool_release_all) before allocating records.
+// pool (set valid and call record_pool_release_all) before allocating records.
 // @retail 0x11cc20
 s_record_pool *record_pool_new_in_static_memory(long maximum_count, const char *name, long record_size)
 {

@@ -59,8 +59,8 @@ real direction_roll_to_forward_vector(vector3f const *axis, real angle, vector3f
 void bitstream_write_logarithmic_real(s_bitstream *stream, real value, real lo, real hi, long bits);
 
 /* Reads a string of 16-bit characters up to its terminating zero. The buffer must hold count words, at least
-   one, and the terminator counts toward the limit. With no terminator, replaces the last word with zero and
-   sets the stream error. */
+   one, including the terminator. If it reads count nonzero words, it replaces the last with zero
+   and sets the stream error. */
 void bitstream_read_wide_string(s_bitstream *stream, word *buffer, long count);
 
 /* Reads a value that bitstream_write_logarithmic_real wrote with the same bounds and number of bits.

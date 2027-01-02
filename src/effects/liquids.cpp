@@ -42,7 +42,7 @@ s_record_pool *g_liquids;
    from fade_start_time (in game seconds) and end at endpoint, the origin until a projectile supplies a position. */
 struct s_liquid_instance
 {
-	short salt; /* Generation number of this slot, stored in the high half of the liquid index. */
+	short salt; /* The pool's allocation counter supplies the high half of the liquid index. */
 	byte flags;
 	byte unused03;	/* Creation clears this byte. Nothing reads it. */
 	real fade_start_time;	/* k_liquid_no_fade_time for an effect-driven liquid */
@@ -292,7 +292,7 @@ long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
 
 #include "object_markers.h"
 
-// Queues the liquid for drawing, on pass zero only. In first person, the weapon or arms model supplies the marker.
+// Queues on pass zero only. In first person, only objects on the viewer's biped use weapon or arms markers.
 // An effect-driven liquid keeps its assigned opacity and uses time -1 to skip the age test. Other liquids fade
 // to zero over a third of a second.
 // @retail 0xc3cf0
@@ -357,7 +357,7 @@ void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
 }
 
 // Queues the active liquids for drawing. A liquid normally stays hidden if its object or any parent is hidden or
-// marked for deletion. An item held in hand still shows it.
+// marked for deletion. A held item bypasses this test.
 // @retail 0xc3e90
 void liquids_submit_visible()
 {

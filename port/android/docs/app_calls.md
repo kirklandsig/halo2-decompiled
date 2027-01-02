@@ -27,12 +27,15 @@ the game finds its memory.
   the changes that the player [made to them](playing.md#arrange-the-touch-buttons).
   [ArrangeView](../app/java/ArrangeView.java) shows and changes the same layout, and both draw it by
   [TouchPicture](../app/java/TouchPicture.java).
-- [Touch](../app/java/Touch.java) keeps each finger on the control it touched first. A drag that looks around is added
-  up for about 33 ms and becomes the right stick's place. It counts in millimeters, so the screen's size and density do
-  not matter. At the usual camera speed 80 mm a second is the whole way, at twice [the speed](playing.md#look-around-by-touch)
-  40 mm, and a faster swipe turns no faster. Above the usual speed a finger that is lifted in such a swipe leaves the rest
-  of its turn behind: the stick stays pushed for up to 0.2 seconds for each step of 1.0 above it, or until a finger comes
-  down to look. The game's own sensitivity, acceleration and zoom come on top.
+- [Touch](../app/java/Touch.java) keeps each finger on the control it touched first.
+  A drag on Look, Fire or Grenade turns the view in one of [two ways](playing.md#look-around-by-touch).
+  Both use millimeters. Both sliders start at 1.0. Multiply **Speed** by **Up and down** for the vertical axis.
+  - **Like a thumbstick** samples about every 33 ms. At 1.0, 80 mm a second pushes the right stick all the way.
+    At 2.0 it takes 40 mm a second. A faster flick can leave the stick pushed after the finger lifts for up to
+    0.2 seconds per 1.0 above 1.0 on that axis. The game applies its response curve, acceleration and rates.
+    On foot the base vertical rate is half the horizontal one. A seat can supply either rate itself.
+  - **Directly** sends the [angle of each drag](#the-phones-turn) in the next snapshot, including on release.
+    The right stick stays centered. At 1.0 a millimeter gives 1.5 degrees on each axis.
 - [Pads](../app/java/Pads.java) reads the gamepads. One gets a slot when it is first used: by a button pressed, or by a
   stick, a trigger or a direction pushed at least half way. That Android lists it is not enough, since some phones list a
   part of the phone itself as a gamepad. The first player's slot stays connected when a gamepad takes over from touch or
@@ -84,8 +87,10 @@ you have one. The library copies the settings before `port_start` returns. Any
   (`HALO2_PORT_FAST_CORES`), triangles that the graphics chip finishes (`HALO2_PORT_VULKAN_CORNERS`) and a picture that
   the chip shows with no upload (`HALO2_PORT_WINDOW_DIRECT`).
 
-The controller's buttons, the camera's speed by touch, the layout of the touch buttons, the buttons that a tap holds and
-the double taps are no settings of the game's. The app itself works them in before `port_pad`.
+The app handles controller buttons, touch layout, holds, double taps and both drag speeds and modes before
+`port_pad`. [TouchChoice](../app/java/TouchChoice.java) supplies the report. `SettingsPage.touchForPlay()`
+sends the drag mode and vertical multiplier with the layout. The overall speed travels separately as
+`cameraSpeed`. These choices need no settings in `port_start`.
 
 ## System Link
 
@@ -197,6 +202,9 @@ port_last(tail, sizeof tail);
     or 2 for **Fire both weapons with one button**. The left trigger still reports only **Grenade**.
     In `mouse_look.cpp` the game checks both hands for that frame before copying Fire to the left weapon.
     A queued left trigger could first reach the game after the player dropped a weapon.
+  - On slot zero with touch, `drag_right` and `drag_down` give radians since the last call, positive right and down.
+    Set both to zero for stick aiming or when nothing moved. The app appends the two float bit patterns to the
+    14 words of a direct touch snapshot. Build the bridge and library together so `port_pad_state` agrees.
   - The game looks at the state at its own reads, so a tap that is over between two of them is missed.
 * **`port_rumble`** gives the strength of both motors. Poll it, scale it to the vibrator there is, and cancel the
   vibration when a gamepad goes, at a pause and at a stop.
@@ -236,9 +244,20 @@ library's list out only when a fixed place was taken (result 2):
 
 ## The phone's turn
 
-Aiming by tilting goes the way of [the mouse that aims itself](../../window/docs/mouse_aim.md), not that of a stick. A
-stick says how fast the view turns, once it passes the dead zone, and the game speeds it up. A turn of the phone is an angle, and
-the view turns by that angle at any frame rate.
+A direct drag and a tilt each give an angle, like [the mouse](../../window/docs/mouse_aim.md).
+The two angles add. Neither depends on the frame rate.
+
+**Direct drag.** `port_pad` adds the touch angles while the first player can look around.
+`host/tilt.c` takes their sum at the next pad read, even with tilt off. A read replaces any unused turn.
+A gap over 250 ms, a menu, a pause, a scene that holds the view or a gamepad taking over drops the drag.
+
+In [mouse_look.cpp](../../window/mouse_look.cpp), `port_touch_look` takes that turn once, applies the game's
+look inversion and divides the angle by the frame time. The game adds these rates after the stick's response,
+seat rates and acceleration. It applies zoom, stun and aim assist, then multiplies by the same frame time.
+Scripts see both the resulting turn and the vertical direction of the finger before inversion.
+The game still limits pitch and the turn in a seat.
+
+**Tilt.**
 
 1. **`Tilt.java`** multiplies the gyroscope's rates by the time between two events. It takes them along the edges of the
    picture, for each way the phone can be held. Turning the phone like a steering wheel does nothing. Less than 0.3
@@ -256,8 +275,9 @@ the view turns by that angle at any frame rate.
 within the last half second. So the sensor rests in menus, films and scenes that hold the view, while a level loads,
 and whenever the app is not in front. With `zoomed` it runs in the whole level, since it takes a moment to start.
 
-**The help with the aim stays**, unlike with the mouse. The player's thumb is still on a stick, whose help the game
-gives as before: the view slows down on a target only for the stick's part of the turn, and a shot bends toward it.
+**Help with the aim.** Shots can bend toward a target in both modes. The game slows stick turns and direct
+drags over a target. Either a turn or movement can make the view follow it. Tilt alone neither starts that
+tracking nor gets slowed. It adds its angle after aim assist and has its own inversion switches.
 
 ## Whether the player can look around
 

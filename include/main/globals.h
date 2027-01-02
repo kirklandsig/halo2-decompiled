@@ -54,8 +54,8 @@ enum
 };
 
 /* A structure BSP is a part of the level's geometry that loads as a whole (s_structure_bsp_tag).
-   A tree of planes divides its space (binary space partitioning). It is divided into clusters, about one
-   for each room. A visibility mask has one bit per cluster of the loaded BSP. */
+   A tree of planes divides its space (binary space partitioning). It is divided into clusters.
+   A visibility mask has one bit per cluster of the loaded BSP. */
 enum
 {
 	k_maximum_clusters = 512,
@@ -197,9 +197,9 @@ struct s_current_game
 		long round_time_limit;
 		short round_time_limit_low;
 	};
-	long menu_setting_0e;  /* Menu option 0x0e accepts values from 0 to 2. Its effect on play is unknown. */
+	long menu_setting_0e;  /* Menu option 0x0e accepts values from 0 to 2. The default is 0. */
 	byte unknown198[0x1b0 - 0x198];
-	long menu_setting_0f;  /* Menu option 0x0f accepts values from 0 to 16. Its effect on play is unknown. */
+	long menu_setting_0f;  /* Menu option 0x0f accepts values from 0 to 16. The default is 16. */
 	long living_player_limit;  /* Per team or shared in individual games. Zero for no limit. */
 	long lives_per_round;  /* 0 for unlimited lives. */
 	long respawn_time;  /* Seconds. */
@@ -485,7 +485,7 @@ struct s_game_engine_player_state
 	word death_marker_duration_ticks;
 	word death_marker_remaining_ticks;
 	byte marker_activity;
-	byte activity_ticks_remaining;  /* Ticks left on this activity. */
+	byte activity_ticks_remaining;
 	char queued_activity;
 	byte unknown17;
 };
@@ -700,12 +700,12 @@ struct s_multiplayer_match_state
 	real local_fades[k_local_player_limit];  /* 0 for clear, 1 for black. */
 	byte geometry_wait_flags;  /* One bit per view waiting for geometry or lightmaps.
 	   The wait keeps the view black while the player has a unit. It can time out. */
-	byte geometry_wait_draws[k_local_player_limit];  /* Draws of each view while waiting for geometry. */
+	byte geometry_wait_draws[k_local_player_limit];  /* Draws per view while geometry is missing. */
 	byte unknownf9;
 	short inactive_ticks;  /* Consecutive ticks outside active play. */
 
 	s_game_type_state_prefix game_type_state;
-	byte game_type_state_tail[0x304 - 0x120];  /* The rest of game_type_state. */
+	byte game_type_state_tail[0x304 - 0x120];
 	s_statborg_score_view score_view;
 	s_game_engine_player_state players[k_variant_player_limit];
 	long update_time;  /* Last game tick the engine checked all player slots for connection updates. */
@@ -761,7 +761,7 @@ struct s_local_engine_player
 		byte notice_data[2 * sizeof(long)];
 		struct
 		{
-			long notice_reset_value;  /* No separate read is known. */
+			long notice_reset_value;  /* Cleared but never read. */
 			long notice_definition_index;  /* Index in the multiplayer globals, or NONE. */
 		};
 	};
@@ -772,7 +772,7 @@ struct s_local_engine_state
 {
 	/* Counts up to a quarter second rounded to whole ticks, then back down when the scoreboard closes. */
 	byte scoreboard_open_ticks[k_local_player_limit];
-	byte round_end_updates;  /* Shared end-of-round delay. Each local player with a controller advances it. */
+	byte round_end_updates;  /* Each local player with a controller advances it outside active rounds. */
 	byte unknown05[3];
 	real scoreboard_scroll[k_local_player_limit];  /* Vertical offset in pixels. */
 	s_local_engine_player players[k_local_player_limit];
@@ -1251,7 +1251,7 @@ struct s_loaded_scenario
 
 	/* Command scripts use the name at the start of each 0x28-byte entry to find a recording. */
 	long recording_name_count;
-	char *recording_names;  /* Command scripts read names from records 0x28 bytes apart. */
+	char *recording_names;
 	byte unknown1a0[0x1b4 - 0x1a0];
 	long script_literal_data; /* Add this address to each string expression's source offset. */
 	long script_count;
@@ -1577,7 +1577,7 @@ struct s_structure_bsp_tag
 	long scroll_axes_count;
 	s_surface_scroll_axes *scroll_axes;
 	byte unknownbc[0xc4 - 0xbc];
-	long pathfinding_count;  /* Zero for a level without pathfinding data. */
+	long pathfinding_count;
 	s_pathfinding_data *pathfinding;
 	byte unknowncc[0xd4 - 0xcc];
 	long background_sound_count;
@@ -1608,7 +1608,7 @@ struct s_structure_bsp_tag
 	byte unknown1e8[0x1ec - 0x1e8];
 	point3f physics_lower;  /* The physics world extends 64 units past these two corners. */
 	point3f physics_upper;
-	long surface_tree_count;  /* Positive when the level supplies a surface tree. */
+	long surface_tree_count;
 	long surface_tree_handle;
 	s_breakable_surface_bounds_block breakable_surface_bounds;
 	long water_plane_count;
@@ -2421,8 +2421,7 @@ public:
 class c_allocator
 {
 public:
-	/* Releases a network heap block. The game passes NONE for size so the allocator
-	   uses the recorded block size. */
+	/* Releases a network heap block. The game passes NONE for size. */
 	virtual void release(void *block, long size) {}
 	/* Checks the block and returns true if it is live.
 	   Writes the requested byte count when the caller supplies size_out. */
@@ -2560,7 +2559,7 @@ struct s_voice_player_settings
 	bool uses_squared_distance_gain;
 	byte unknown191[3];
 	long talk_start_time[k_variant_player_limit];  /* Both timers count game ticks and read zero when idle. */
-	/* Silence clears both. After timeout or death, the start time stays set until both talk buttons are up. */
+	/* Silence clears both timers with the buttons up. Timeout or death leaves the start set until release. */
 	long last_talk_time[k_variant_player_limit];
 };
 
@@ -2712,7 +2711,7 @@ extern s_player_slots_storage g_player_slots;
 extern byte g_input_gamepad_globals[sizeof(s_player_gamepad_storage)];
 
 /* The simulation tracks the shared world and its session. Failure to queue a tick or apply
-   a player change requests a halt at the next running update. Watcher failure halts immediately. */
+   a player change asks to halt on the next running update. Watcher failure calls simulation_halt. */
 extern byte g_simulation_initialized;
 extern s_simulation_world *g_simulation_shared_game;
 extern s_simulation_world_owner *g_simulation_session_tracker;

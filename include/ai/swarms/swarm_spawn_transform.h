@@ -1,5 +1,4 @@
-/* Builds the placement of a swarm that an effect spawns: at the effect's position, facing along the effect's
-   forward axis. */
+/* Builds a swarm placement from the effect's position and the yaw and pitch of its forward axis. */
 
 #ifndef SWARM_SPAWN_TRANSFORM_H
 #define SWARM_SPAWN_TRANSFORM_H

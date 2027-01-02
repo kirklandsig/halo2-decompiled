@@ -14,7 +14,7 @@ union vector3f;
    A barrel with a projectile reports success even if the solver falls back to the
    minimum-speed arc, the slowest launch that reaches the target. When two flight times
    are possible, high_arc selects the longer one.
-   For a falling projectile, the distance to the target and the weapon settings
+   With aims_with_gravity and positive gravity_scale, range and weapon settings
    choose a time scale. A positive scale multiplies the flight time of the minimum-speed arc.
    A scale of zero requests no adjustment.
    The solver can use it to lower the launch speed. For other shots on foot, use the

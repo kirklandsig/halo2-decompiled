@@ -5,7 +5,7 @@
 #ifndef PROFILE_SELECTION_CALLBACKS_H
 #define PROFILE_SELECTION_CALLBACKS_H
 
-/* How many saved game requests are outstanding. The profile list refreshes its cache only at zero. */
+/* How many saved game requests are outstanding. A positive count delays the profile cache refresh. */
 extern long g_saved_game_request_count;
 
 /* All controllers share one automatic online sign-in attempt. When sign-in is allowed,

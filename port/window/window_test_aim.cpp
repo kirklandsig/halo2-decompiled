@@ -1,5 +1,6 @@
 /* port/window/window_test_aim.cpp: the game's side of window_test.cpp's aim
    mode. aim_test_player sets up one player for mouse and phone aiming.
+   aim_test_drag_frame runs the gamepad reader on foot and in a slow seat.
    aim_test_split adds another local player on a separate controller.
    aim_test_layouts checks action buttons on foot with one or two weapons.
    aim_test_seats checks driver and gunner roles and mounted weapons.
@@ -9,6 +10,7 @@
    runtime of a PC has none. */
 
 #define port_gamepad_fire_both aim_test_fire_both
+#define port_gamepad_drag aim_test_drag
 #define port_gamepad_tilt aim_test_tilt
 #include "mouse_look.cpp"
 
@@ -508,4 +510,76 @@ bool aim_test_seats()
 	g_test_game.game_mode = _game_mode_multiplayer;
 	expected[PORT_WINDOW_SECONDARY] = NONE;
 	return ok && action_buttons(expected);
+}
+
+/* Run the game's stick, seat and aim calculations. No carrier, jumping or weapon change. */
+#include "../../src/players/player_control_gamepad_input.cpp"
+s_input_globals g_input_globals;
+s_cutscene_globals *g_cutscene_globals;
+s_record_pool *g_physlib_components;
+bool biped_is_airborne(long) { return false; }
+bool weapon_can_zoom(long) { return false; }
+real magnitude3d(vector3f const *) { return 0; }
+short physlib_component_main_body_index(s_physlib_component const *) { return NONE; }
+void s_physlib_component::rigid_body_matrix_get(long, transform4x3f *) {}
+vector2f *vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *) { return angles; }
+
+static real drag_right, drag_down;
+static bool target;
+
+int aim_test_drag(int seat, float *right, float *down)
+{
+	if (seat != 0)
+		return 0;
+	*right = drag_right;
+	*down = drag_down;
+	drag_right = drag_down = 0;
+	return *right || *down;
+}
+
+void __stdcall player_find_aim_target(long, s_aim_target *, vector3f *rates)
+{
+	rates->i = target ? 1 : 0;
+	rates->j = 0;
+	rates->k = target ? 1 : 0;
+}
+
+/* One picture of a drag or a full push, on foot or in a seat that replaces both rates. */
+void aim_test_drag_frame(bool riding, bool stick, bool tracking, float *yaw, float *pitch)
+{
+	static s_unit_record vehicle;
+	static s_unit_definition definition;
+	static s_unit_seat_definition seat;
+	static s_player_look_settings settings;
+	static real curve[] = {0, 1};
+	g_test_headers[0].type = _object_kind_vehicle; /* no biped carrier */
+	g_test_headers[1].object = &vehicle;
+	g_test_tags[0].bytes = (byte *)&definition;
+	definition.unit.seats.address = &seat;
+	seat.blend_yaw_lower = 24;
+	seat.blend_pitch_lower = 12;
+	g_test_unit.parent_index = riding ? 1 : NONE;
+	g_test_unit.parent_seat_index = riding ? 0 : NONE;
+	g_test_globals.player_control_settings = &settings;
+	settings.ramp_threshold = 1;
+	settings.yaw_ramp.seconds = settings.pitch_ramp.seconds = 1;
+	settings.yaw_ramp.multiplier = settings.pitch_ramp.multiplier = 1;
+	settings.response_curve_count = 2;
+	settings.response_curve = curve;
+	settings.aim_slowdown = settings.aim_tracking = .5f;
+	target = tracking;
+	g_input_globals.gamepads[0] = &g_test_unit;
+	auto pads = (s_player_gamepad_storage *)g_input_gamepad_globals;
+	pads->preferences[0].look_sensitivity_horizontal = 120;
+	pads->preferences[0].look_sensitivity_vertical = 60;
+	pads->mapped[0].look_yaw = stick ? -1 : 0;
+	pads->mapped[0].look_pitch = stick ? 1 : 0;
+	drag_right = stick ? 0 : 30 * k_radians_per_degree;
+	drag_down = -drag_right;
+	s_player_control_input_context context = {};
+	s_player_input_sample sample;
+	player_control_read_gamepad(0, 0, .25f, .25f, &context, &sample);
+	port_mouse_look(0, &sample.yaw_delta, &sample.pitch_delta);
+	*yaw = sample.yaw_delta;
+	*pitch = sample.pitch_delta;
 }

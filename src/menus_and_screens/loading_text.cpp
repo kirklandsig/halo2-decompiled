@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* The label of the loading screen in the console's language, and a line of text that grows piece by piece. */
+/* The label of the loading screen in the game's language, and a line of text that grows piece by piece. */
 
 #include "base_definitions.h"
 #include "language.h"

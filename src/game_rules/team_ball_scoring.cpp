@@ -4,7 +4,7 @@
 // Also counts kills by and of carriers, tells a carrier that they hold a ball and lets balls influence where players
 // spawn.
 // oddball_update_ball is one tick of a ball's life. c_ball_possession_engine::update in game_engine_defaults.cpp
-// calls it for each ball with a home marker, or oddball_spawn_ball if the ball is missing. That file also starts a
+// calls it for each ball with a home marker, or oddball_spawn_ball if it has no entry. That file also starts a
 // ball's scoring timer on pickup and stops it on drop. Each ball has its own objective slot.
 // Its weapon tag, the definition stored in the map, identifies the item as a ball.
 
@@ -119,7 +119,7 @@ bool c_ball_possession_engine::player_has_bonus(long player_index, long bonus_ty
 }
 
 // Returns the ball carrier status message if the player holds a ball, or NONE.
-// Sets allow_shared_message so that the general status messages of all game types take precedence.
+// Round and life notices can override it. The usual standings cannot.
 // @retail 0x2bcd20
 long c_ball_possession_engine::get_player_status_message(long player_index, byte *allow_shared_message)
 {
@@ -144,7 +144,7 @@ void oddball_return_ball_home(long ball_index)
 	}
 }
 
-/* Creates a ball at its home marker, registers it as an objective item and announces the spawn. */
+/* Spawns and announces a ball at home. Registration needs a free objective entry. */
 // @retail 0x2bc1f0
 void oddball_spawn_ball(long ball_index)
 {
@@ -194,9 +194,9 @@ void c_ball_possession_engine::add_spawn_influences(long player_index, long list
 
 void oddball_award_carrier_point(long player_index);
 
-/* Runs one tick of a ball. Returns a loose one after 40 seconds away from home or a fall below the kill plane, a
-   height that the map sets.
-   The carrier can score once a second. Every fifth interval triggers an announcement. */
+/* Returns a loose ball in a cluster after 40 seconds away from home or a fall below the kill plane.
+   The carrier can score once a second. Announce possession when the one-byte interval count
+   is divisible by five. */
 // @retail 0x2bc990
 void __stdcall oddball_update_ball(long ball_index)
 {
@@ -267,7 +267,7 @@ void __stdcall oddball_update_ball(long ball_index)
 					game_results_add_player_counter(entry->carrier_player_index, game_engine_is_team_game(),
 						_statistic_ball_time, 1);
 
-					// Announce every fifth completed interval, even if the carrier earns no point.
+					// Even an interval without a point counts. The counter can wrap.
 					if (g_oddball_game_state->possession_intervals[ball_index] % k_ball_tally_announce_interval == 0)
 					{
 						s_event event;

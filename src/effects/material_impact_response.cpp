@@ -372,8 +372,8 @@ void material_effects_select_tags(
 	long *secondary_sound_tag_index, long *secondary_effect_tag_index)
 {
 	s_global_material *hit_material = global_material_at(g_globals_tag, hit_material_index.m_index);
-	/* Sliding shares the rolling sound event, while keeping its own effect event.
-	   Both continuous events use fixed sound and effect variant slots on the hit material. */
+	/* Sliding uses rolling sounds. An empty sliding effect list falls back to rolling.
+	   Both use fixed slots for extra variants from the hit material. */
 	long sound_event_index = event_index == _material_effect_sliding ? _material_effect_rolling : event_index;
 	long primary_sound = NONE;
 	long primary_effect = NONE;
@@ -382,7 +382,7 @@ void material_effects_select_tags(
 	long secondary_sound = NONE;
 	long secondary_effect = NONE;
 
-	// Skip both searches outside the event radius unless the caller forces playback.
+	// ignore_distance bypasses the radius test for both searches.
 	if (ignore_distance || camera_observer_is_near_point(_camera_distance_unscaled, point,
 		material_effects_get_distance_limit(event_index)))
 	{
@@ -505,7 +505,7 @@ void material_effects_play(
 	sound_tag_indices[_material_slot_hit_material] = NONE;
 	sound_tag_indices[_material_slot_secondary] = NONE;
 
-	// Choose tags at the supplied point but offset playback along the surface normal.
+	// Test range at the hit. Only positioned sounds share the effect offset.
 	effect_point.x = surface_normal->i * k_material_effect_surface_offset + point->x;
 	effect_point.y = surface_normal->j * k_material_effect_surface_offset + point->y;
 	effect_point.z = surface_normal->k * k_material_effect_surface_offset + point->z;

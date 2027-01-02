@@ -1,7 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 /* The game combines rotations and scaled transforms to place objects and their parts.
-   matrix4x3_concatenate is the one behind every attached part: it combines a parent's transform with that of the
-   part. The functions for plain rotations come first, and others move groups of points and surface planes between
+   matrix4x3_concatenate combines a parent's transform with a node's local transform.
+   The functions for plain rotations come first, and others move groups of points and surface planes between
    coordinate systems. matrix4x3.cpp builds and inverts the transforms. */
 
 #include "base_definitions.h"
@@ -96,7 +96,6 @@ matrix3x3 *matrix3x3_concatenate(
 	return out;
 }
 
-// Rotates a vector by the supplied matrix.
 // Keep the vector transform out of line for the original compiler.
 __declspec(noinline) vector3f *matrix3x3_apply_to_vector(
 	matrix3x3 const *matrix, vector3f const *vector, vector3f *out);

@@ -26,7 +26,7 @@ enum
 	k_cache_location_map_shift = 30,
 	k_cache_location_offset_mask = 0x3fffffff,
 
-	/* Slots beyond those of the game, whose files are deleted if there are any. */
+	/* Upper bound, exclusive, for deleting extra slots. */
 	k_deleted_cache_file_slot_limit = 20
 };
 
@@ -141,8 +141,8 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 	header->current_map.map_name[0] = 0;
 }
 
-/* Opens the cache files of all slots and deletes those of slots that the game does not have. The first size
-   mismatch also deletes all later slots before resizing begins. Invalid maps lose their in-memory headers. The
+/* Tries to delete files for slots 6 through 19, then opens slots 0 through 5. The first size mismatch
+   also tries to delete all later slots before resizing begins. Invalid maps lose their in-memory headers. The
    campaign shared map must have the identifier of its source file. */
 // @retail 0x213970
 void cache_files_open_slots(void)

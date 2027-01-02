@@ -111,10 +111,10 @@ void __fastcall animation_cache_initialize(void);
 /* Release the load and request pools and their page allocator if initialized. */
 void __fastcall animation_cache_dispose(void);
 
-/* Starts streaming, with no loads and no requests. */
+/* If initialized and inactive, starts streaming with empty pools. */
 void __fastcall animation_cache_activate(void);
 
-/* Stops streaming, frees every block and marks the arrays as not valid. */
+/* If active and initialized, stops streaming, frees all blocks and invalidates both pools. */
 void __fastcall animation_cache_deactivate(void);
 
 /* Advance the cache clock and retry queued reads, urgent ones first.

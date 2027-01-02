@@ -131,7 +131,7 @@ public:
 	long animation_delay_time; /* milliseconds before the opening animation starts */
 	byte can_wrap_focus; /* focus can jump between the first and last rows */
 	byte wraps; /* records can cycle through the rows while focus stays put */
-	byte notify_screen; /* assign_items selects the focused record's pane when available */
+	byte notify_screen; /* assign_items uses the focused slot as a pane offset */
 	byte owns_record_pool; /* dispose frees the records only for an owned pool */
 	byte focus_handlers[sizeof(s_list_head)];
 	byte item_handlers[sizeof(s_list_head)];
@@ -178,8 +178,8 @@ struct s_list_item_animation
 };
 
 /* The start of a list's skin: its scroll arrows and row animations. The rest is in s_widget_group_definition
-   (screen_widgets.h). The arrow positions are in pixels, to the right of the list's left edge and up from its
-   bottom, and give the top left of each arrow. */
+   (screen_widgets.h). Arrow offsets give the top left pixel from bounds.left and bounds.bottom.
+   The list counts bottom up from top. */
 struct s_list_skin
 {
 	byte unknown00[8];

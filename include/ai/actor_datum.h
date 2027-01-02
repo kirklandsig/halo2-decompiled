@@ -32,8 +32,8 @@ enum
 	k_character_default_team_count = 20
 };
 
-/* The values of s_actor_view::behavior_class that the code asks for. g_actor_types_table in actor_props.cpp
-   has the names of all 20 classes. */
+/* The values of s_actor_view::behavior_class that the code asks for. In actor_props.cpp,
+   g_actor_types_table maps 20 classes to 16 kinds. */
 enum
 {
 	_behavior_class_elite = 0,
@@ -217,7 +217,7 @@ enum
 };
 
 /* s_cs_state::action_flags, what the order has the actor or creature do */
-#define k_cs_action_move_direction 1 /* move along direction */
+#define k_cs_action_move_direction 1
 #define k_cs_action_update_facing 2 /* Turn direction with the actor or object. No order sets this bit. */
 #define k_cs_action_jumping 4
 #define k_cs_action_jump_requested 8
@@ -540,7 +540,7 @@ struct s_actor_view
 	vector3f impulse_direction;
 	long support_ally_index; /* The ally that asked this actor for covering fire, or NONE. */
 	short support_ally_behavior_type; /* What that ally must be running while it is supported. Not an order to this actor. */
-	short support_dialogue_type; /* Spoken reply when the support starts, or NONE. */
+	short support_dialogue_type; /* Reply requested as support starts, or NONE. */
 	real felt_threat;
 	real smoothed_threat;
 
@@ -571,7 +571,7 @@ struct s_actor_view
 	   failures, so only failed attachment tests can raise the count above one. */
 	long dynamic_firing_points_index; /* The set of these points in g_ai_dynamic_firing_points, or NONE. */
 	long dynamic_firing_set_owner_index; /* The object that these points surround, or NONE. */
-	short dynamic_firing_set_failed_update_ticks; /* Ticks for which the actor has failed to attach to a set. */
+	short dynamic_firing_set_failed_update_ticks; /* Failed updates, including invalid sets. */
 	short position_history_index; /* The index starts at the last slot and advances only for new entries, wrapping to zero. */
 	s_reference_entry firing_position_history[k_firing_position_history_count];
 	s_reference claimed_firing_position; /* g_firing_position_none until the actor claims one. */
@@ -895,11 +895,11 @@ struct s_actor_view
 		byte moved_during_burst_flag;
 	};
 	byte unknown715[3];
-	long burst_start_time; /* Game tick of the last burst start. NONE initially and during primary-only fire. */
+	long burst_start_time; /* Last burst start tick. NONE initially and on primary-only fire with settings. */
 	real burst_distance; /* Head to initial target in world units, including scatter. */
 	/* Counts shots that fall short of the target, so actor_has_obstructed_fire can detect an obstacle.
-	   Movement resets this count across bursts and stops counting for the current burst. Only shots with
-	   aims_with_gravity clear and fired since the latest burst began count. The biped must target a prop at impact.
+	   Movement resets the count until the next burst. At impact the biped must target a prop.
+	   Require burst_start_time > 0, age_ticks no greater than the ticks since then and aims_with_gravity clear.
 	   Add one if travel before
 	   the impact step falls at least 0.5 units short of burst_distance, unless the hit object and target share the same
 	   outermost parent. Otherwise subtract two, down to zero. */
@@ -975,7 +975,6 @@ struct s_actor_view
 	s_cs_state order;
 };
 
-/* Layout checks for the records above, then for the fields of s_actor_view. */
 CHECK_SIZE(s_joint_invitation, 0xc);
 CHECK_OFFSET(s_joint_invitation, participant_index, 0x2);
 CHECK_OFFSET(s_joint_invitation, joint_index, 0x4);

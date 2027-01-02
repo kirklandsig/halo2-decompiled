@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// Looking down draws the eye toward the camera marker, or the head if the marker is absent.
+// Looking down uses the saved offset from the camera marker, head or root, in that order.
 
 #include "base_definitions.h"
 #include "globals.h"

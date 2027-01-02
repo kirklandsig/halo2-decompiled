@@ -348,7 +348,6 @@ bool __stdcall vocalization_has_object_type(long object_index, long kind_name, r
 	return result;
 }
 
-// Adds one weight to a sum.
 static inline void vocalization_add_weight(real *sum, real weight)
 {
 	*sum += weight;
@@ -661,7 +660,7 @@ PRIVATE inline long vocalization_response_ticks(real seconds)
 
 // As the line starts, asks the speaker to look at the subject and gesture. Either participant can pause.
 // The look lasts for the queued duration plus one second, or 1.5 seconds without a record.
-// A directed gesture requests a two-second look unless a higher-priority look takes precedence.
+// With a target, a directed gesture requests a two-second look unless a higher priority wins.
 // @retail 0x20d220
 void vocalization_on_playback_start(long record_index, long object_index, short line_type,
 	s_vocalization_context const *context)
@@ -779,7 +778,6 @@ PRIVATE __forceinline bool vocalization_speaker_knows_object(s_unit_record *unit
 	return false;
 }
 
-// Tells whether the object is the one that the actor targets now.
 PRIVATE __forceinline bool vocalization_speaker_targets_object(s_actor_view *actor, long object_index)
 {
 	if (object_index != NONE)
@@ -826,7 +824,7 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 			source = candidate;
 		}
 	}
-	// Close approach blocks all lines. Aggressive pursuit and retreat groups allow only immediate priority or higher.
+	// Close approach blocks all lines. Aggressive pursuit and retreat require priority 13 or more before fallback.
 	if (type >= 0 && type < table->count)
 	{
 		s_vocalization_definition *definition = &table->entries[type];
@@ -1412,7 +1410,7 @@ long vocalization_choose_joint_speaker(long target_index, s_vocalization_table *
 
 // Chooses the best speaker less than 8 units from the target in a hostile clump, or a nonhostile one if nonenemy.
 // Neither participant counts. Proximity adds up to 50 percent to the ranking score only.
-// Both class tests require a target actor. With require_related, the speaker's class must lead the target's class.
+// Skip class tests without a target actor. With require_related, the speaker's class must lead the target's class.
 // Otherwise, same_type requires a class match. Without a target, it searches the group or its first actor's enemies.
 // Without either index, it returns NONE and leaves the outputs untouched.
 // @retail 0x20e720
@@ -1459,7 +1457,6 @@ long vocalization_choose_nearby_speaker(bool nonenemy, long ai_index, s_vocaliza
 				continue;
 			if (actor)
 			{
-				// Apply the role restriction only when the target has an actor.
 				bool related = true;
 				if (require_related)
 					related = actor_can_follow_type(object->actor_index, iterator.result_index);
@@ -1733,7 +1730,6 @@ void vocalization_evaluate_rule(s_vocalization_table *table, s_vocalization_rule
 				&tag, &chosen_type, &weight, &player_weight);
 			break;
 		}
-		// Combine the rule, speaker and player weights for the final draw.
 		real final_weight = player_weight * weight * base_weight;
 		if (chosen != NONE && final_weight > 0.0f)
 		{
@@ -1886,7 +1882,6 @@ void vocalization_queues_update(void)
 						if (TEST_FIELD_BIT(speaker->body_depleted) && line_priority != k_dead_speaker_priority)
 							goto next_record;
 						short current_priority = dialogue_state->request.priority;
-						// Check interruption rules before replacing an active line.
 						if (current_priority)
 						{
 							bool can_interrupt;

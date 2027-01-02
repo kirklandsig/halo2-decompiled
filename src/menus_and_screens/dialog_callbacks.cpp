@@ -37,9 +37,8 @@ bool __stdcall dialog_callback_dashboard_network_configuration(long controller)
 	return true;
 }
 
-/* Starts the update of the game that the online service demands. The console then restarts into its updater, so what
-   follows only happens if that fails: it leaves both sessions, requests the main menu and returns true to close the
-   dialog. */
+/* Requests the required game update. If the call returns, leaves both sessions,
+   ends the online logon, requests the main menu and returns true to close the dialog. */
 // @retail 0x236926
 bool __stdcall dialog_callback_update_title(long controller)
 {

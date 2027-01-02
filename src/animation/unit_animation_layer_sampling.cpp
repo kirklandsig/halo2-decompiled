@@ -22,7 +22,7 @@
 enum
 {
 	k_periodic_peak_countdown = 3,
-	k_periodic_idle_frame = 17 /* shown for a moment now and then while the unit is silent */
+	k_periodic_idle_frame = 17 /* shown briefly at zero layer weight */
 };
 #define k_periodic_idle_frame_position 17.0f
 
@@ -49,7 +49,7 @@ CHECK_OFFSET(s_sound_animation_view, sound_tag_index, 0x38);
 // Curve n gives the weight of frame n of periodic_animation. The definition's attack_weight is the
 // fraction of the way from the previous weights to the new ones. If it is not above zero, 0.95 is used.
 // Without a periodic animation the function only stores the sound tag.
-// During a scripted base animation, filters_sound_curves makes curves 18 through 20 blend toward zero.
+// During a scripted base animation, filters_sound_curves skips curves 18 through 20.
 // Cutscenes set this flag at the start and clear it at the end. Scripts can also change it.
 // @retail 0x10e480
 void unit_animation_apply_sound_curves(long object_index, long sound_tag_index, s_sound_animation_curve_set *curves, real time)
@@ -98,8 +98,8 @@ struct s_animation_node_mark_view : s_animation_data
 	}
 };
 
-// Adds the channel blend to the pose: each named pose that has a weight, at a point between its two frames that
-// the sound layer's weight selects. Marks the clip's nodes in affected_nodes even where the mask excludes them.
+// Adds each weighted pose whose frame is in range. The sound layer's weight selects the point between
+// its two frames. Marks the clip's nodes in affected_nodes even where the mask excludes them.
 // @retail 0x10ec00
 void unit_animation_channel_blend_sample(long object_index, s_animation_state *state, long render_model, dword const *node_mask,
 	long node_count, real_quaternion_transform *transforms, byte *affected_nodes)
@@ -203,7 +203,7 @@ void unit_animation_periodic_layer_sample(long object_index, s_animation_state *
 	else if (control->periodic_layer.periodic_animation.index != NONE && control->periodic_frame_countdown > 0 &&
 		control->periodic_frame_countdown < k_periodic_frame_countdown_limit)
 	{
-		// Between sounds, frame 17 reaches full weight with three ticks left.
+		// Frame 17 reaches full weight with three ticks left.
 		c_animation_channel channel;
 		if (state->channel_play(&channel, control->periodic_layer.periodic_animation, 0) &&
 			channel.animation_channel_get_clip()->frame_count > k_periodic_idle_frame)

@@ -34,8 +34,8 @@ enum e_camera_point_type
 	_camera_point_stays /* it is placed by the object once and then stays there */
 };
 
-/* The state of the point mode. type is an e_camera_point_type. right is
-   forward crossed with up, only the line it lies on matters. */
+/* The state of the point mode. type is an e_camera_point_type. For side motion,
+   right is forward crossed with up, then normalized. */
 struct s_camera_point_state
 {
 	short point_index;
@@ -65,12 +65,12 @@ struct s_camera_animation_state
 };
 
 /* The scripted camera. Its mode selects the settings of a point, a pan or an animation at the end of the record.
-   The first-person mode uses none of these and looks through the eyes of the unit in object_index.
+   First person uses the unit's eyes or a vehicle camera marker requested by its seat.
    The game loop advances the field of view in seconds and counts down the ticks on a point or animation. */
 struct s_camera_scripting_storage
 {
 	bool is_enabled;
-	bool has_new_command; /* Cleared when the director takes the command. */
+	bool has_new_command; /* Cleared on each scripted camera update. */
 	short mode; /* See camera_scripting_view.h. */
 	struct
 	{

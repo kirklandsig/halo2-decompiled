@@ -13,7 +13,7 @@ enum
 };
 
 /* Returns true for an awake, unattached walker or fallen body whose airborne flag is set
-   and whose timer has reached k_airborne_delay_seconds. biped_mark_airborne skips the delay. */
+   and whose timer covers 0.18 seconds rounded to ticks. biped_mark_airborne skips the wait. */
 bool __fastcall biped_is_airborne(long object_index);
 
 #endif

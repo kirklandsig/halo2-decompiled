@@ -41,10 +41,10 @@ bool g_main_map_unload_requested;
 dword g_main_map_change_request_time;
 long g_texture_cache_wait_frame_count;
 
-// Returns true if a request to the main loop is pending or the game is waiting for textures or geometry.
-// The tick loop then skips the remaining ticks of the frame. Player input is dropped except for a new confirm
-// press. In a running campaign, a true result delays the fade back in after a revert.
-// Pending game requests and frames reserved for loading textures or geometry stop ticks.
+// Returns true for a pending map change, BSP switch, restart, revert, save or quit to the menu,
+// or a wait for textures or geometry. The tick loop then skips the remaining ticks of the frame.
+// Player input is dropped except for a new confirm press. In a running campaign, a true result
+// delays the sound fade back in after a revert.
 // A pending core load, which restores the game's memory from a file, does not stop ticks by itself.
 // @retail 0x12be90
 bool main_has_pending_request(void)
@@ -84,7 +84,7 @@ void main_perform_level_restart(void)
 /* Turns the player's request to go back to a checkpoint into a pending revert if the cutscene allows it.
    Clears the player's request in any case and returns true if it queues a revert.
    The cutscene can forbid a revert or block it while the next campaign map is pending.
-   A missing map counts as pending even before it enters the queue. The wait ends when the map is cached
+   An uncached next map counts as pending even before queuing. The wait ends when the map is cached
    or its copy fails three times.
    An accepted revert asks to keep ordinary music and loops with separate front and rear effect levels.
    It clears the request to keep cinematic music.
@@ -175,8 +175,8 @@ void main_request_checkpoint_save(void)
 }
 
 // Requests a BSP switch, replacing any pending destination. Invalid indices have no effect.
-// The first local campaign player gets a start notice. Requesting the current BSP cancels
-// a pending switch and requests the completion message instead.
+// Requesting the current BSP cancels a pending switch. In campaign, requests a notice
+// for the first local player on starting or canceling a switch.
 // @retail 0x12b850
 void main_ask_to_change_bsp(short bsp_index)
 {
@@ -209,7 +209,7 @@ void main_ask_to_change_bsp(short bsp_index)
 }
 
 // Requests a profile save unless one is already pending.
-// In a running campaign, only a new request triggers a saving notice for the first local player.
+// In a running campaign, only a new request asks for a saving notice for the first local player.
 // @retail 0x12b980
 void main_request_profile_save(void)
 {

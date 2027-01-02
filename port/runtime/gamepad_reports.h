@@ -114,11 +114,14 @@ struct port_report_pad
 	long long opened; /* since then, */
 	unsigned arrival; /* its place in the order in which the paths were found */
 	uint64_t number; /* the pad's Bluetooth address, or 0 if it does not tell (port_report_number) */
+	uint64_t last_number; /* previous identity on this path, only to withdraw a claim during startup */
+	int last_cable;
 	long long reported; /* when its last state came */
 	int spoke;     /* and has had a state from it, or heard that no pad is there */
 	int in_line;   /* waiting for an earlier entry or for halves to report */
 	int port;      /* the backend's port, or -1 */
 	int last_port; /* the port it had last, or -1 */
+	int copy_port; /* one plus the port given to the Xbox copy, or 0 */
 	int swap_xy;
 	int told_out;  /* it was said why it does not play */
 	long long gone; /* departure time for reclaiming a port, possibly from the other link */
@@ -169,12 +172,13 @@ struct port_report_pad
 	struct port_report_overlapped pending_write;
 	unsigned char report[PORT_REPORT_MOST]; /* the report, which has to stay until then */
 	int refused;              /* consecutive motor report failures, or the limit if the pad does not open */
+	int stop_tries;           /* attempts to stop the last running speeds */
 	unsigned char turn;       /* a PlayStation 5 pad without a cable wants its reports numbered */
 	struct port_switch_pad begun; /* the start-up of one of Nintendo's */
 	char name[PORT_HOST_PAD_NAME]; /* path kept for a returning pad's port and partner */
 };
 
-#define PORT_REPORT_REFUSED_MOST 3 /* motor retries rest at this limit unless stopping running motors */
+#define PORT_REPORT_REFUSED_MOST 3 /* failures before resting, with a fresh allowance to stop running motors */
 
 extern const struct port_report_kind port_playstation_kind;
 extern const struct port_report_kind port_switch_kind;
@@ -244,6 +248,7 @@ extern struct port_report_calls
 } port_report_calls;
 
 /* gamepad_reports.c */
+int port_report_are_links(const struct port_report_pad *pad, const struct port_report_pad *other);
 /* Open an existing pad for shared access, to read (PORT_ACCESS_READ) or to
    write (PORT_ACCESS_WRITE). Each byte of its name gives one wide character.
    Returns NULL if the open fails. */
@@ -293,8 +298,7 @@ struct port_report_pad *port_report_join(struct port_report_pad *pad, struct por
    partner. Call this when a table entry changes hands or a half takes
    a new partner. The caller holds the table lock. */
 void port_report_forget_half(struct port_report_pad *pad);
-/* Tell the player a half is waiting. If another pair's half is waiting
-   too, explain how to pair them. */
-void port_report_tell_half(const struct port_report_pad *pad, int other_pair_waiting);
+/* Split a pair and tell the player how the remaining half can play. Both locks held. */
+void port_report_part(struct port_report_pad *pad);
 
 #endif

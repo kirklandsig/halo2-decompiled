@@ -115,9 +115,9 @@ c_gamertag_select_list::c_gamertag_select_list(word user_flags) :
 // @retail 0x24aee4 destructor c_gamertag_select_list
 // @retail 0x24aec6 deleting c_gamertag_select_list
 
-/* Acts on the entry that a controller chooses. Choosing an account starts sign-in for the player slot.
-   If the account requires a passcode, the player must enter it first. The offline entry signs in without
-   an account if the slot is not already signed in, or only makes a sound when online play is required.
+/* Choosing an account requests sign-in after any required passcode check.
+   Play Offline requests local sign-in for a signed-out slot and closes the picker.
+   If online play is required, it only sounds an error.
    The new account entry asks first because it leaves the game for the console's own menu. */
 // @retail 0x24b2ea
 void c_gamertag_select_list::handle_item(s_widget_event_header **controller, long *item_index)
@@ -128,7 +128,6 @@ void c_gamertag_select_list::handle_item(s_widget_event_header **controller, lon
 
 		if (datum->type == _gamertag_entry_new_account)
 		{
-			// The player confirms before leaving for the console menu.
 			dialog_choice_show(_window_channel_submenu, _dialog_create_account, k_window_channel_shared_window,
 				1 << (*controller)->controller_index, dialog_callback_dashboard_account_signup, 0, 0);
 		}
@@ -195,8 +194,8 @@ inline char const *online_user_get_gamertag(XONLINE_USER const *user)
 }
 
 // Builds the list of sign-in choices. Offers offline play when no player slot has an online user.
-// Each stored account gets one row, in storage order. If the account is in use and has a free guest
-// number, its row offers to join as that guest. Otherwise the row offers the account itself.
+// Each account gets one row in the order returned by online_get_users. An account in use with a free
+// guest number offers that guest. Otherwise the row offers the account itself.
 // The last entry offers to create an account.
 // @retail 0x24af1a
 void c_gamertag_select_list::initialize()
@@ -214,7 +213,6 @@ void c_gamertag_select_list::initialize()
 	long account_index;
 	long user_count;
 
-	// Offer offline play only while no controller has an online account.
 	play_offline[0] = 0;
 	create_account[0] = 0;
 	((c_widget *)screen)->screen_get_string(_text_create_account, create_account);
@@ -314,7 +312,7 @@ void c_gamertag_select_list::bind_item_row(c_ui_widget *widget, long index)
 	}
 }
 
-/* Moves the focus to the gamertag that the controller's profile last signed in with. */
+/* Focuses the first account that matches the profile's saved gamertag. */
 // @retail 0x24b1fb
 void c_gamertag_select_list::focus_signed_in_gamertag()
 {
@@ -361,7 +359,7 @@ void c_gamertag_select_list::focus_signed_in_gamertag()
 	}
 }
 
-/* Opens the screen anew when a memory unit was put in or taken out, since accounts can be stored on one. */
+/* Reopens the picker to refresh the accounts after a memory unit change. */
 // @retail 0x24b1bf
 void c_gamertag_select_list::reload_if_changed()
 {
@@ -403,7 +401,6 @@ c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameter
 	return screen;
 }
 
-// Pairs the account selection screen with its list for the chosen controllers.
 // @retail 0x24b4e7
 c_gamertag_select_screen::c_gamertag_select_screen(long channel, long window_slot, word user_flags) :
 	c_screen_with_menu(_screen_choose_account, channel, window_slot, user_flags, &list),
@@ -415,7 +412,7 @@ c_gamertag_select_screen::c_gamertag_select_screen(long channel, long window_slo
 // @retail 0x24b519 deleting c_gamertag_select_screen
 
 /* Handles controller events and returns true when this screen or its base screen handles the event.
-   Back or B closes the screen and saves and ends any profile editing under way.
+   Back or B closes the screen and tries to save before ending a profile edit.
    The base screen handles other events. */
 // @retail 0x24b54c
 bool c_gamertag_select_screen::on_event(s_widget_event *event)
@@ -457,7 +454,6 @@ void c_gamertag_select_screen::update_tree()
 	c_ui_widget::update_tree();
 }
 
-// Returns the function that reopens this screen.
 // @retail 0x24ae45
 screen_load_proc c_gamertag_select_screen::get_load_proc()
 {

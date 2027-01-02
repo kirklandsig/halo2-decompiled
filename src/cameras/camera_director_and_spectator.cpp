@@ -188,7 +188,6 @@ finished:
 
 #define PLAYER(array, index) ((s_player_datum *)((array)->data + sizeof(s_player_datum) * (index)))
 
-// Returns true for a multiplayer match.
 PRIVATE __forceinline bool camera_spectator_is_multiplayer(void)
 {
 	return g_current_game->game_mode == _game_mode_multiplayer;
@@ -366,8 +365,8 @@ long camera_spectator_find_scenery(void)
 #define k_spectator_blend_seconds 3.f
 #define k_spectator_start_distance 0.5f
 
-/* The fall limit. After this time the camera stops following a falling biped, stays where it is and turns
-   toward it. The time converts to game ticks but counts camera updates with a biped from the first fall flag. */
+/* The fall limit. Convert seconds to game ticks, then count camera updates with a biped from the first fall flag.
+   At the limit the camera aims from its previous position. */
 #define k_spectator_fall_seconds 0.33f
 
 /* The spectator aims 27 to 63 degrees down and blends to a distance of 2 to 6 world units before wall checks. */
@@ -385,8 +384,8 @@ PRIVATE inline real camera_spectator_random_range(real minimum, real maximum)
 	return minimum + (maximum - minimum) * random;
 }
 
-// Starts at the local camera and picks a random distance, yaw and pitch. The spectator tries the
-// watcher's current unit, then the previous unit, then searches for another target.
+// Saves the camera position to aim at if needed. Picks a random distance, yaw and pitch.
+// Tries the watcher's current unit, then the previous unit, then searches for a target.
 // If suppress_auto_advance differs from NONE, neither a timeout nor a press of A changes the target until the
 // first search, which restores both.
 // @retail 0x23da00
@@ -594,9 +593,8 @@ PRIVATE __forceinline s_object *camera_spectator_get_target_object(long object_i
 }
 
 // Builds the spectator's view and decides when to search for another target. The camera normally looks at the
-// target from the chosen distance and angles. At the fall limit (k_spectator_fall_seconds) it stays where it is
-// and turns toward the target. To do so, each update that finds a biped saves the previous camera position as
-// the point to look from.
+// target from the chosen distance and angles. At the fall limit (k_spectator_fall_seconds) it turns toward the
+// target. Each update with a biped at that limit saves the previous camera position to look from.
 // During a pause the timer runs, but only a press of A can skip a target that is still there.
 // @retail 0x23de50
 void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_command *output)

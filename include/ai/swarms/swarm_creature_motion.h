@@ -20,8 +20,8 @@ bool __fastcall swarm_creature_solve_launch_velocity(
 	vector3f *launch_velocity);
 
 /* Returns true if a running script sets forward and supplies full forward movement_input.
-   Requires a swarm-controlled creature. The script must give a direction or a destination at
-   nonzero distance. Otherwise clears movement_input, leaves forward alone and returns false. */
+   Requires a swarm-controlled creature. The script must give a direction or a destination
+   at least 0.0001 units away. Otherwise clears movement_input, keeps forward and returns false. */
 bool __fastcall swarm_creature_get_script_movement(
 	long object_index, vector3f *forward, vector3f *movement_input);
 
@@ -29,7 +29,7 @@ bool __fastcall swarm_creature_get_script_movement(
    the object's axes if that fails. Other creatures derive up from their facing. */
 void __fastcall swarm_creature_align_facing(long object_index, s_object_ai_data *creature);
 
-/* Adds wandering to the creature's movement. On the gather order, a nonzero wander direction
+/* On the gather order, a wander vector at least 0.0001 long
    replaces the facing and sets forward throttle to wander_strength. On other orders, adds the
    scaled wander direction to the throttle. Clamps each input to [-1, 1].
    Requires swarm control and character swarm settings. */

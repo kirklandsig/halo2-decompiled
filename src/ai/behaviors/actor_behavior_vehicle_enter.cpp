@@ -716,8 +716,8 @@ static inline real actor_vehicle_reach_distance_squared(point3f const *start, po
 }
 
 /* Returns true if the vehicle is fit and close enough to enter. A destroyed or tipped vehicle (up.k below 0.5)
-   always fails. Unless force is set, body vitality must be at least 0.1 and distance less than the selected radius. The
-   far radius also limits speed to 0.5, even at close range. */
+   always fails. Unless force is set, body vitality must be at least 0.1 and distance less than the selected radius.
+   Only the far radius test without force limits speed to 0.5. */
 // @retail 0x1ba990
 bool actor_vehicle_is_in_reach(long actor_index, long unit_index, bool force, real near_radius, real far_radius, bool use_near_radius)
 {
@@ -1400,7 +1400,6 @@ long __stdcall actor_behavior_vehicle_enter_join(long actor_index, s_slot *slot)
 				joint_decline(actor_index, iterator.reference.entry_index);
 		}
 
-		// Start a group if no invitation worked.
 		if (joint_index == NONE)
 		{
 			long created_joint_index = joint_create(actor_index);
@@ -1434,8 +1433,8 @@ long __stdcall actor_behavior_vehicle_enter_join(long actor_index, s_slot *slot)
 					selection->near_radius, selection->far_radius, false))
 				goto failed;
 
-			// Actors able to fire a powerful weapon defer their choice and keep the last eligible seat open for such
-			// actors.
+			// Actors able to fire a powerful weapon defer their choice. New searches leave the
+			// last eligible seat for them.
 			if (actor_has_powerful_weapon(actor_index) && actor_can_fire(actor_index))
 			{
 				selection->seat_index = NONE;
@@ -1481,8 +1480,8 @@ done:
 }
 
 // Updates squad membership on entry while AI is active. The entered unit identifies the driver, who can claim an
-// unassigned or hostile vehicle. A passenger without a driver skips squad changes. Otherwise the actor joins a friendly
-// controlling vehicle's squad. Even when squad changes are skipped, the actor forgets its previous seat, clears its
+// unassigned or hostile vehicle. A passenger without a driver skips squad changes. The actor can join
+// the controlling vehicle's nonhostile squad. Either way it forgets its previous seat, clears its
 // crouch request and starts a ten-second exit delay.
 // @retail 0x1bb570
 void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
@@ -1592,7 +1591,6 @@ event:
 			}
 		}
 done:
-		// Forget the previous seat and clear the crouch request.
 		actor->last_vehicle_index = NONE;
 		actor->last_seat_index = NONE;
 		actor->vehicle_memory_ticks = NONE;
@@ -1639,7 +1637,6 @@ bool __stdcall actor_behavior_vehicle_enter_move(long actor_index, s_slot *slot,
 		return result;
 	}
 
-	// Try to reserve the chosen seat and save the entry direction.
 	s_seat_approach_result approach;
 	if (!actor_update_seat_selection(actor_index, selection, false, joint, &approach))
 	{

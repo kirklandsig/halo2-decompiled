@@ -14,10 +14,10 @@ struct s_flight_path_result;
 
 /* Builds a direct flight route in route, or searches for a detour through the area's flight points,
    and returns true for a usable route. The result is still true when the remaining steps need another search.
-   The route leads to requested_point, or to the animation start for a perch or landing that supplies one.
+   The route leads to requested_point or to the flying idle aligned with a perch or landing.
    A final perch approach can also set the facing in request.
-   Both searches ignore the flying unit's root. The direct test also ignores the supplied target
-   object, either the tracked object's root or an explicit target.
+   New tests ignore the unit's root. Cached tests may not. Only the direct test also
+   ignores the tracked object's root or explicit target.
    Only fixed firing positions allow a detour. Pass NULL for flight_point_cache to collect the area's points here. */
 bool __stdcall path_build_flight_route(
 	s_actor_flight_request *request, long actor_index, point3f const *start_position,

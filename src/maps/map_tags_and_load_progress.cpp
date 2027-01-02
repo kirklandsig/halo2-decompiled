@@ -5,7 +5,7 @@
    with its place in that table in the low 16 bits.
    The loader updates the table when it loads a structure BSP, a section of the level, and its optional lightmap.
    The end of the file estimates how much of a map has been copied from the disc to the hard disk. The estimate
-   includes the shared maps a level needs.
+   counts shared maps by map type.
    Start at cache_files_load_map for tags or map_load_get_progress near the end for copy progress. */
 
 #include "base_definitions.h"
@@ -38,7 +38,7 @@ enum
 };
 
 /* A kind of tag, such as weapons, with the kinds it belongs to in turn, such as items and objects.
-   All three are four-character codes (e_tag_code). NONE stands for a missing parent. */
+   Each group has a four-character code. NONE stands for a missing parent. */
 struct s_cache_tag_group
 {
 	long group_tag;
@@ -117,7 +117,7 @@ static inline long cache_file_sector_align(long size)
 
 /* Loads the tags of a map that already has a cache slot and returns true on success. The tags go into physical
    memory, and the tag index gives the places of the scenario and globals. A failed read or an invalid tag index
-   resets the saved cache version so cache_files_reset_and_open discards the files on the next startup.
+   resets the saved version so cache_files_reset_and_open tries to delete the files at startup.
    The PC version also returns false if the two data blocks do not fit in memory or the tag list or a vehicle lies
    outside it. If the map names a scenario, the scenario and common settings must also lie in memory (level_limits.h).
    */
@@ -138,7 +138,7 @@ bool cache_files_load_map(char const *map_name)
 		result = cache_file_globals.tag_memory != NULL;
 		if (result)
 		{
-			// Read the tag index first. A failed read invalidates the cache for the next startup.
+			// Read the tag index first. A failed read requests a cache reset at startup.
 			result = cache_file_read_and_wait(cache_file_location_make(NONE, cache_file_globals.header.tag_data_offset),
 				cache_file_sector_align(cache_file_globals.header.tag_data_size), cache_file_globals.tag_memory);
 			if (!result)
@@ -214,7 +214,7 @@ bool cache_files_load_map(char const *map_name)
 }
 
 // Waits for pending reads, releases the map's cache slot and clears the cache's tag pointers.
-// The caller manages the map heap and clears the scenario and globals pointers.
+// This leaves the heap and the scenario and globals pointers alone.
 // @retail 0x122af0
 void cache_files_dispose_map(void)
 {
@@ -233,9 +233,8 @@ void cache_files_dispose_map(void)
 
 // Loads a structure BSP and its optional lightmap and returns true on success.
 // A structure BSP holds one part of the level's geometry. Both share one read, rounded up to whole sectors.
-// The block must carry the 'sbsp' signature. The PC version also refuses a part that would lie over the
-// level's other data or outside its memory, or that has too many clusters. Only then do the tag entries
-// point into the new block.
+// The block must carry the 'sbsp' signature. The PC version checks the unrounded size against the gap
+// between tag blocks and rejects excess clusters before setting the tag addresses.
 // @retail 0x122b40
 bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp)
 {
@@ -368,8 +367,8 @@ s_cache_tag_group *cache_tag_group_get(long group_tag)
 	return result;
 }
 
-// Reads from a map file into buffer and returns true only if the read delivers exactly size bytes.
-// Waits until the read ends. The read queue uses only the offset half of the location.
+// Waits for a map read and compares its reported byte count with size. A failed first seek can leave
+// the count unset. The queue uses only the offset half of the location.
 // @retail 0x122d60
 bool cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer)
 {
@@ -460,7 +459,7 @@ real __stdcall map_load_get_progress(byte *map_name, long mode, long type)
 		shared_progress = 1.0f;
 	if (campaign_shared_state == _map_location_failed)
 		campaign_shared_progress = 1.0f;
-	// For the introduction, the campaign shared map always counts as complete.
+	// An exact intro path counts the campaign shared map as complete.
 	if (!strcmp((char const *)map_name, g_map_introduction_path))
 		campaign_shared_progress = 1.0f;
 

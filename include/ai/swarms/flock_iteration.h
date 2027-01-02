@@ -1,4 +1,4 @@
-/* The AI updates each flock once per tick. */
+/* Flocks update once per AI tick. */
 
 #ifndef FLOCK_ITERATION_H
 #define FLOCK_ITERATION_H

@@ -50,7 +50,7 @@ CHECK_OFFSET(s_effect_beam_render_entry, progress, 0x1c);
 extern s_effect_beam_render_entry g_effect_beam_queue[k_effect_beam_queue_limit];
 
 /* Queues a beam for the material's transparent and other passes.
-   The beam starts at the marker's position and follows its forward vector turned by the beam's yaw and pitch.
+   Starts at the marker. Yaw and pitch turn its forward axis unless both magnitudes are below 0.0001 radians.
    Skips the beam if the material is NONE or the beam queue is full. */
 void __fastcall effect_beam_queue_draw(s_effect_beam *definition, real progress, transform4x3f const *matrix);
 

@@ -7,7 +7,7 @@
 // The leap solver writes a vector into pending_velocity, stored as a point with the same three components.
 // The orders come from swarm_behaviors.cpp and actor_behavior_command_script.cpp. Neither gives
 // _swarm_order_gather. It is the zero that remains when actor_run_behavior_tick clears the actor's orders
-// each tick and no behavior sets another.
+// for an actor that can update and no behavior sets another.
 
 #include "string_handles.h"
 #include "ai_object_iterators.h"
@@ -88,7 +88,7 @@ CHECK_OFFSET(s_swarm_steering_object, controller_type, offsetof(s_creature_datum
 CHECK_OFFSET(s_swarm_steering_object, physics_mode, offsetof(s_creature_datum, mode));
 CHECK_OFFSET(s_swarm_steering_object, ground_normal, 0x1f0);
 
-// The distances of s_character_swarm_settings.
+// The part of s_character_swarm_settings for scattering and holding back.
 struct s_swarm_steering_distances
 {
 	byte unknown00[4];
@@ -150,7 +150,7 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 			vector3f direction;
 			long target_object_index;
 			vector3f target_aim_point;
-			// Steer toward the target's position but aim leaps at its sight point, head or bounds center.
+			// In an attack, run toward the target's position but aim at its sight point, head or bounds center.
 			bool has_target = swarm_target_get_location(order_target_index, order_target_type,
 				&target_object_index, &target_position, &target_aim_point);
 
@@ -285,7 +285,7 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 				break;
 			case _swarm_order_claim_body:
 				// Approach the chosen body marker. Give up if it is missing.
-				// At a nonzero distance under 0.2 units, try to attach before testing the ground.
+				// At distances in [0.0001, 0.2), try to attach before testing the ground.
 				// From farther away, a grounded walker gives up if the direction to the marker points
 				// almost straight into the ground, or almost straight out of it on slopes under 45 degrees.
 				if (has_target)
@@ -330,9 +330,9 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 				}
 				break;
 			case _swarm_order_scatter:
-				// Scatters: runs from the target up to scatter_distance, then stops and turns to it. On the
-				// way it is pushed away from the middle of the swarm. The push shrinks to zero over 3 seconds and then
-				// becomes a pull, which grows until second 5.
+				// Run from the target up to scatter_distance, then face it with zero throttle before wander.
+				// The push away from the swarm center shrinks to zero over 3 seconds and then becomes a pull,
+				// which grows until second 5.
 				if (has_target)
 				{
 					// Here target_direction points away from the target.

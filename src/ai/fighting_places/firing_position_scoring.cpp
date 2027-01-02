@@ -451,7 +451,7 @@ void __stdcall firing_position_apply_common_scores(
 	}
 }
 
-// Gets the cover point, normal and side of a dynamic position from its object marker.
+// Gets the point and normal from the marker and the side from the candidate.
 // Returns true if the marker's up axis points less than 45 degrees from the bearing from the target
 // to the position and its point and up axis convert to path coordinates. Returns false without markers.
 // A failed angle test clears the cover side. On success, the caller gets the existing side, which can be zero.
@@ -488,7 +488,7 @@ static __forceinline bool firing_position_cover_side(s_firing_position_search_co
 
 // Finds the cover at each position. Usable cover with a nonzero side earns 4 points, and the candidate
 // keeps its cover point, normal and side.
-// The 0.35-unit trace from a scenario position toward the target must hit a cover edge.
+// Trace 0.35 units from the stored point along the world bearing to find a cover edge.
 // In combat and inspection with a target, a scenario position at a right or left corner moves to
 // a peek point, 0.15 units back from the edge and 0.25 units past the corner. Dynamic positions stay put.
 // @retail 0x25e430
@@ -816,7 +816,7 @@ PRIVATE __forceinline double vector3d_dot_product_double(vector3f const *first, 
 // Weights the score by how closely the bearing from the target follows the preferred direction
 // or its reverse. Only combat uses this rule. It normally leaves needs_target_path_direction clear
 // and skips the rule. When requested, the bearing is straight because combat needs no target route.
-// A perpendicular bearing or the unmeasured direction of a reused claim gives a score of zero.
+// A perpendicular bearing or a reused claim's unmeasured direction zeroes the score so far.
 // @retail 0x25eb00
 void __stdcall firing_position_weight_alignment(
 	long actor_index,
@@ -1410,7 +1410,7 @@ void __stdcall firing_position_score_squad_spacing(
 				long tag_index = actor->character_index;
 
 				// Inherit the first movement block defined by the character or a parent.
-				// The block address points to bytes. Its first field holds all 32 movement flags.
+				// Read the movement flags as a dword and test bit 2.
 				while (tag_index != NONE)
 				{
 					s_character_definition *character = (s_character_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;

@@ -121,7 +121,6 @@ enum
 #define k_silent_line_seconds 1.5f
 #define k_sound_overlay_step 0.1f
 
-// Counts and sizes.
 enum
 {
 	k_mirrored_move_count = 4,
@@ -149,8 +148,8 @@ enum
 	k_unit_watch_player = 1 /* in eye_tracking_flags */
 };
 
-// Sets of animations. Nothing in the game's code asks for _animation_play_once, the two turns or a set with
-// a number or "other" in its name. They are named for how the lists below treat them.
+// Sets of animations. The switches test _animation_play_once, both move turns and the numbered and
+// "other" sets below. No request uses these names directly.
 enum
 {
 	_animation_play_once = 0x700000d,
@@ -218,8 +217,8 @@ struct s_unit_animation_object
    delay as an unsigned byte and the angle limits as longs. The stance lookup decrements a signed delay. An aiming
    screen is a grid of animation frames, one for each step of yaw and pitch. Its frame counts and angle steps give
    the limits, which are written here as reals.
-   playing_impulse is set when an impulse (a single requested animation), an indexed hit reaction or a script
-   starts. unit_adjust_node_matrices clears it after the call to unit_animation_hold_weapon.
+   The unit sets playing_impulse when it accepts an impulse or starts an indexed hit reaction or script.
+   unit_adjust_node_matrices clears it after the call to unit_animation_hold_weapon.
    That requires control updates, a graph, a base clip, a primary weapon slot and both weapon names.
    flags, besides the named ones: bit 2 the unit keeps its death pose, bit 3 the death reaction is for a hit
    from behind, bit 4 a scripted animation plays, bits 5 and 6 the limits of the aiming and the look angles
@@ -318,8 +317,8 @@ CHECK_OFFSET(s_unit_record, eye_target_point, 0x1a4);
 bool g_unit_player_animation_transitions_enabled;
 bool g_unit_eye_tracking_enabled = true;
 
-// Tells whether the base animation can repeat at its end. A seat entry or a listed set gives way to idle
-// unless another set is requested. Scripts that loop or hold their last pose bypass this check.
+// Tells whether the base animation can repeat at its end. For a seat entry or a listed set, the caller
+// requests idle by default. Scripts that loop or hold their last pose bypass this check.
 // @retail 0x111010
 bool unit_animation_state_can_repeat(long unit_index)
 {
@@ -420,8 +419,8 @@ short dialogue_sound_get_duration_ticks(long sound_tag_index, s_sound_permutatio
 	return dialogue_seconds_to_ticks(k_silent_line_seconds);
 }
 
-// Tells whether the unit has eyes that may turn and something for them to follow, an explicit target
-// (k_unit_eye_target) or the player. Eye tracking and control updates must be enabled and a base clip present.
+// Tests for an eye node and a request to follow a target (k_unit_eye_target) or the player.
+// Eye tracking and control updates must be enabled and a graph and base clip present.
 // One eye is enough. The caller checks the target, head marker, node bounds and mask.
 // @retail 0x113260
 bool unit_eyes_can_look(long unit_index)
@@ -483,7 +482,6 @@ PRIVATE inline point3f *transform_point_to_local_space(transform4x3f const *matr
 	return out;
 }
 
-/* Converts an eye movement limit from degrees to radians. */
 PRIVATE __forceinline real eye_limit_degrees_to_radians(real degrees)
 {
 	return degrees * k_eye_radians_per_degree;
@@ -609,7 +607,7 @@ bool unit_animation_allows_layer(long unit_index, long bit)
 // Bends limbs toward paired markers on another object. A marker is a named point and orientation on a model.
 // The graph lists the pairs by mode and optionally weapon class, with "any" as a fallback. The caller passes
 // an iterator that stands before its first pair. The first complete pair claims each node, even one out of
-// reach. Weights above zero through 1 blend position but use the full target rotation.
+// reach. Weights near 1 skip the position blend. Rotation uses the full target.
 // @retail 0x113980
 void __stdcall unit_animation_pull_limbs_to_object(long object_index, long target_index, bool uses_weapon_class, real weight,
 	s_animation_state *state, s_graph_pair_iterator *iterator, long node_count, transform4x3f *nodes)
@@ -961,7 +959,7 @@ void unit_animation_find_overlays(long unit_index)
 		control->raised_aim_animation = state->overlay_or_animation_get(weapon_class, raised_set, weapon_type);
 		control->lowered_aim_animation = state->overlay_or_animation_get(weapon_class, lowered_set, weapon_type);
 		control->look_animation = state->overlay_or_animation_get(weapon_class, _animation_look, weapon_type);
-		// Each weapon gets a pose and grip. Offhand type NONE uses the current type.
+		// Dual weapons get poses and grips. Offhand type NONE uses the current type.
 		if (weapon_class == _animation_dual_weapon_class)
 		{
 			control->primary_dual_animation = state->overlay_or_animation_get(weapon_class, _animation_dual_pose, weapon_type);
@@ -997,7 +995,7 @@ void unit_animation_find_overlays(long unit_index)
 	}
 }
 
-// Switches the running overlays to those for the unit's new mode and weapons. Clears channels without a match.
+// Refreshes all three overlay channels for the new mode and weapons. Clears channels without a match.
 // @retail 0x113740
 void unit_animation_refresh_channels(long unit_index)
 {
@@ -1237,7 +1235,6 @@ bool __stdcall unit_animation_play_name(long unit_index, long name, real blend,
 	return false;
 }
 
-// Requests a base mode and set with the current weapon and returns true if unit_animation_base_change succeeds.
 // @retail 0x10f5c0
 bool unit_animation_set_mode(long unit_index, real blend, long flags, long mode, long set)
 {
@@ -1259,8 +1256,8 @@ long unit_animation_get_name(long unit_index)
 	return result;
 }
 
-// Requests weapon animations and normally returns true if the base accepts the names. A dead unit returns true
-// unchanged. Switching to two weapons saves the primary class and offhand type but returns false when the cleared
+// Requests weapon animations and normally returns true. A dead unit returns true unchanged. Switching to
+// dual by an offhand request saves the primary class and offhand type but returns false when the cleared
 // offhand channel fails to refresh. Dropping the offhand requests the saved class.
 // @retail 0x10fd40
 bool unit_animation_set_weapon(long unit_index, long weapon_type, long weapon_class, bool primary)
@@ -1276,7 +1273,7 @@ bool unit_animation_set_weapon(long unit_index, long weapon_type, long weapon_cl
 	if (TEST_FIELD_BIT(unit->body_depleted))
 		return true;
 
-	// Offhand changes keep the current base weapon type.
+	// Offhand changes request the current weapon type.
 	long base_weapon_type = weapon_type;
 	if (takes_offhand)
 	{
@@ -1907,7 +1904,6 @@ bool unit_is_playing_hit_reaction(long object_index);
 // Declared here so that the compiler inlines the test, which matches the original's code.
 PRIVATE __forceinline bool unit_channel_has_animation(c_animation_channel const *channel);
 
-/* Returns true if the absolute value is below k_real_epsilon and counts as zero. */
 PRIVATE __forceinline bool real_is_near_zero(real value)
 {
 	return fabs(value) < k_real_epsilon;
@@ -1989,7 +1985,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 	if (!bit_vector_test(&definition->unit.flags, _unit_skip_control_update_bit) && state->has_graph())
 	{
 		flags = 0;
-		// A unit without lip poses (periodic_animation) plays a fallback overlay as strongly as the sound asks.
+		// A unit without lip poses (periodic_animation) uses the sound's smoothed overlay weight.
 		// This is the set _animation_overlay_default, not the _animation_flinch_channel_overlay on the flinch channel.
 		// The test looks up the unit's animation control again to read periodic_animation.
 		if (unit->default_overlay_weight > 0.0f &&
@@ -2099,7 +2095,6 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 				}
 				unit_aim_fade_set_active(&control->fades[_fade_aim], active);
 				active = false;
-				// The look pose needs a weapon slot selected for the primary hand or a player who controls the unit.
 				if (unit->primary_weapon_slot != NONE || unit->controlling_player != NONE)
 				{
 					c_animation_in_graph id = control->look_animation;
@@ -2158,8 +2153,8 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 }
 
 // Pulls the unit's limbs toward matching markers on its parent and primary weapon.
-// Each hold fades in over 0.267 seconds and out over a quarter of that, rounded to ticks.
-// With two weapons, the pull toward the primary weapon continues as it fades out.
+// Each hold requests 0.267 seconds in and a quarter of that out, rounded to ticks.
+// With two weapons, the pull toward the primary weapon can drop to zero at once.
 // @retail 0x1130f0
 void __stdcall unit_adjust_node_matrices(long unit_index, long node_count, transform4x3f *nodes)
 {
@@ -2248,7 +2243,7 @@ bool unit_dialogue_request_entry(short entry_index, short fallback_index, long u
 }
 
 // Selects an injury or death cry and returns true if the unit accepts it for playback.
-// Death cries bypass the injury timers. A severe flinch that queues a line blocks further
+// Death cries bypass the injury timers. An accepted severe flinch cry blocks further
 // injury cries for two seconds.
 // @retail 0x1147e0
 bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real recent_body_damage,
@@ -2321,7 +2316,7 @@ bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real r
 		else
 		{
 			// Ordinary cries wait half a second, or two after the third. Three remembered cries block them.
-			// During speech or its pause, only 40% reach the priority check.
+			// During speech or its pause, the chance to proceed is 40%.
 			if (state->cry_pause_ticks || state->cry_count >= k_cry_count_limit)
 				goto finish;
 			if (state->request.priority && !(random_draw_fraction(&g_random_seeds->deterministic_seed) < k_cry_during_speech_chance))
@@ -2520,7 +2515,7 @@ void unit_dialogue_spoken_line_advance(long unit_index)
 				dialogue_state->pause_ticks = (short)(pause_ticks - 1);
 		}
 	}
-	// Pass the line's target and message to the listener handler once, even if AI is inactive or the line ends early.
+	// Call the listener handler once, even with AI inactive or a delay longer than the line and its pause.
 	if (dialogue_state->request.priority > 0 && !dialogue_state->notification_ticks && !dialogue_state->listeners_notified)
 	{
 		vocalization_notify_listeners(dialogue_state->request.entry_index, dialogue_state->request.record_index, unit_index,
@@ -2559,7 +2554,6 @@ PRIVATE __forceinline bool unit_channel_has_animation(c_animation_channel const 
 	return channel->graph_tag_index != NONE && channel->animation_id.index != NONE;
 }
 
-/* Returns true if the animation state has its frozen flag set. */
 static inline bool animation_state_frozen(s_animation_state const *state)
 {
 	return (bool)(state->flags & k_animation_state_is_frozen_flag);
@@ -2572,10 +2566,10 @@ static inline bool animation_channel_running(c_animation_channel const *channel)
 	return (channel->flags & k_channel_plays_flag) && !(channel->status_flags & (k_channel_is_paused_flag | k_channel_has_ended_flag));
 }
 
-// Advances the unit's animations one tick, starts the requested or following ones and returns true while any is
-// active. That is a running multi-frame base clip, an unfinished base after a change attempt, a running overlay
-// or an active fade, lip animation or blend between 13 poses. The last three can count while frozen. An ending action
-// can choose the next clip. The end of a grounded death can request deletion.
+// Advances the unit's animations one tick and tries to start requested or following clips.
+// Returns true for a running multi-frame base, an unfinished base after a change attempt, a running
+// overlay or a fade, sound layer or blend of 13 poses that reports activity. These last three count even
+// while frozen. An ending action can choose the next clip. The end of a grounded death can request deletion.
 // @retail 0x111650
 bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_request)
 {
@@ -2591,8 +2585,8 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_
 	bool allow_idle = false;
 	long change_flags = 0;
 	bool is_running = unit_animation_layer_weights_advance(unit_index);
-	// allow_idle lets a turn, opening, closing or squad spawn return to idle. It counts only with a set that is
-	// neither zero nor NONE, such as _string_id_current.
+	// Read allow_idle only for a set other than zero or NONE. It lets a turn, opening, closing or
+	// squad spawn yield to a request for idle.
 	if (animation_request[k_animation_request_mode_word] != NONE && animation_request[k_animation_request_mode_word])
 		next_mode = animation_request[k_animation_request_mode_word];
 	if (animation_request[k_animation_request_set_word] != NONE && animation_request[k_animation_request_set_word])
@@ -2702,7 +2696,7 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_
 							}
 						}
 						break;
-					// Pause enabled clips on all three channels when opening or closing ends.
+					// Pause all three channels, if enabled, just before open or close ends.
 					case _animation_open:
 					case _animation_close:
 						if (unit_channel_has_animation(&state->channels[_animation_channel_transition]) &&

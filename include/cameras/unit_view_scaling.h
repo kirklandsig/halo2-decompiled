@@ -1,5 +1,5 @@
 /* Declares unit_zoom_level_scale, the magnification of a unit's zoom level, and s_unit_player_settings,
-   the player settings of the globals tag. A unit can use its own zoom when its weapon has no sight.
+   the player settings of the globals tag. A unit can use its own zoom without a usable sight.
    The player settings supply that zoom. They also govern crouching, melee, grenade release, stun and
    the sounds of camouflage and the flashlight. */
 
@@ -15,8 +15,8 @@ struct s_unit_player_settings
 {
 	byte unknown00[0x2c];
 	real melee_reference_speed; /* Forward speed in world units per second. Above 90% of a positive
-	                              reference speed, a melee attack starts at half damage scale.
-	                              A biped airborne for more than 15 ticks starts at full scale instead. */
+	                              reference speed, melee starts at 127/255 damage scale.
+	                              A biped with airborne_ticks above 15 starts at full scale instead. */
 	byte unknown30[0x3c - 0x30];
 	real crouched_forward; /* Speed of a player who crouches forward, in world units per second. */
 	byte unknown40[0x60 - 0x40];
@@ -62,8 +62,8 @@ CHECK_OFFSET(s_unit_player_settings, zoom_out_sound, 0xd0);
 CHECK_OFFSET(s_unit_player_settings, toggle_sounds, 0xe4);
 
 /* Returns the magnification for the unit's zoom level. Pass a zero-based level or NONE for
-   normal magnification (1). A usable weapon sight takes precedence. Its levels progress
-   geometrically, with a single level at the minimum.
+   normal magnification (1). Usable weapon zoom comes first. Levels progress
+   geometrically. One level uses the minimum or 1 if nonpositive.
    An out-of-range weapon level gives 1. If the weapon blocks unit zoom, the fallback is 1.
    Otherwise the unit's levels are evenly spaced, with a single level at the maximum.
    The caller must keep the unit level in range. */

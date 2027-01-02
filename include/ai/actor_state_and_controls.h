@@ -53,7 +53,7 @@ bool __fastcall actor_change_activation(long actor_index, bool active);
 bool __fastcall actor_is_in_active_clusters(long actor_index, const dword *clusters);
 
 /* Release firing positions and apply the order's alertness, camouflage and movement rules.
-   An actor avoiding vehicles asks to get out unless a command script controls it. NULL clears the
+   An actor avoiding vehicles asks to get out unless a command script is queued. NULL clears the
    order without changing alertness. */
 void __fastcall actor_apply_squad_orders(long actor_index, s_scenario_order const *order);
 

@@ -4,9 +4,8 @@
 #define GAME_MEMORY_STAGE_CALLBACKS_H
 
 /* A memory stage is a division of the heap among the subsystems. Only one stage is in use at a time.
-   The shared stage serves multiplayer, the menus and distributed campaigns (network games where
-   the host decides and other machines predict). Other campaigns have stages of their own, chosen by
-   cooperative play and whether the player is signed in online. */
+   The shared stage serves multiplayer, the menus and distributed campaigns. Other campaigns have
+   stages of their own, chosen by cooperative play and whether the player is signed in online. */
 enum e_game_memory_stage
 {
 	_game_memory_stage_none,

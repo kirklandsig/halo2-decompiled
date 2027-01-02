@@ -223,7 +223,7 @@ bool __fastcall session_user_has_ui_focus(long session_user_index);
 void __fastcall window_manager_dispatch_controller_event(s_controller_event *event);
 
 /* Chooses the initial screen for an e_menu_open_reason. Statistics through match over request
-   the match report except for the campaign lobby, which only tries to host a game.
+   the match report. The campaign lobby instead sets up a game if it can host.
    Campaign completion and higher values sign everyone out first. Normally sign-in and player
    count determine whether Press Start, Main Menu or Xbox Live opens. */
 void __stdcall window_manager_open_initial_screen(long reason);
@@ -251,8 +251,8 @@ void __stdcall window_manager_update(real elapsed);
 void __fastcall window_manager_render(long index, long fallback_index, c_render_window *window);
 
 /* Stores the type of the new map (e_map_type), or NONE without a scenario, and prepares the windows for it.
-   In the main menu, resets the built-in file list and adds variant presets when available. Tries any pending
-   join on every type of map. */
+   On the menu map, resets the cached built-in count if UI globals exist and adds available presets.
+   Tries pending joins on all maps. */
 void window_manager_initialize_for_map();
 
 #endif

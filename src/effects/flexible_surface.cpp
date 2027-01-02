@@ -99,7 +99,7 @@ struct s_surface_attachment
 };
 
 // origin is the owner's last bounds center. speed is the linear speed of its root object.
-// A pinned vertex follows its marker when found and stays pinned when missing.
+// Pins stay set when a marker search finds nothing.
 struct s_surface_record
 {
 	short salt, unknown02;
@@ -120,7 +120,7 @@ struct s_surface_rest_vertex
 	real u, v;
 };
 
-// Each solver pass moves the free ends of a link toward its target length.
+// Each pass adjusts free endpoints using an estimate of the link length.
 struct s_surface_link
 {
 	long unknown00;
@@ -246,7 +246,7 @@ long __stdcall cloth_new(long tag_index, long object_index)
 	return result;
 }
 
-// Deletes the cloth if its owner is a dead biped that has been inactive for over ten seconds.
+// Requests cloth removal for a dead biped over ten seconds past last_active_time.
 // The call removes the owner's first widget (an attached antenna, cloth or liquid) with this handle.
 // Each widget type has its own pool, so a widget of another type can have the same handle and go instead.
 // @retail 0x117080
@@ -510,7 +510,7 @@ void cloth_follow_object(long index)
 }
 
 // Copies a unit vector and keeps it at least angle radians from vertical for angles from 0 to pi/2.
-// A negative cosine reverses the vertical component's sign.
+// A negative cosine flips k's sign (zero goes negative).
 // The heading defaults to positive X if both horizontal magnitudes are below 0.01.
 // @retail 0x117c80
 void vector3f_limit_steepness(vector3f const *input, vector3f *output, real angle)

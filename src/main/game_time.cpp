@@ -244,7 +244,6 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 	}
 }
 
-// Returns true when the game clock is active and paused.
 // @retail 0x146840
 long game_time_is_paused(void)
 {

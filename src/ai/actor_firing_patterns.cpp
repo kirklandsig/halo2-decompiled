@@ -53,8 +53,8 @@ enum
 #define k_scatter_half_turn k_unit_half_turn
 #define k_scatter_clearance 0.1f
 
-// Returns true if the actor can attempt delayed special fire. The actor must have no firing target,
-// still track a threat at least as high as _threat_remembered and have lost contact at least 2.5 seconds ago.
+// Delayed special fire requires no firing target, a tracked threat of _threat_remembered
+// or higher and at least 2.5 seconds on the actor's lost_contact_ticks counter.
 PRIVATE __forceinline bool actor_can_use_delayed_special(s_actor_moving *actor)
 {
 	bool result = false;
@@ -273,8 +273,8 @@ bool actor_can_commit_special_fire(long actor_index, short special_type)
 	return result;
 }
 
-// Returns true if the actor redirects the pending grenade throw. The old target stands if grenade
-// settings are missing or a nonhostile actor or player is inside the friendly blast radius.
+// Returns true if the actor saves a new grenade destination. Missing settings or a nonhostile
+// actor or player inside the friendly blast radius leave the old destination in place.
 // @retail 0x1fef40
 bool actor_try_set_grenade_target(s_path_node_position const *target, long actor_index)
 {
@@ -306,7 +306,7 @@ bool actor_try_set_grenade_target(s_path_node_position const *target, long actor
 // The firing rate can space the trigger presses.
 // A burst supplies direction and spread, and a ballistic burst also supplies speed.
 // Primary-only fire and failure leave all three alone.
-// The optional object index gets the burst target's object index when available.
+// A burst gives the object index at _prop_perceived or higher if requested.
 // All other cases set it to NONE, even on failure.
 // @retail 0x1fddd0
 bool actor_get_shot_aim(long actor_index, point3f const *origin, vector3f *direction,

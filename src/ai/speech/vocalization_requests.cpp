@@ -115,7 +115,6 @@ bool __stdcall vocalization_request(short event_type, long event_target_index, l
 			if (selected_index != NONE)
 			{
 				long game_time = g_game_time_globals->game_time;
-				// Reuse the count slot for the queued record index.
 				if (vocalization_submit_selection(table, game_time, group_index, &selections[selected_index],
 					listener_event, NONE, &candidate_count_or_record_index))
 					submitted = true;
@@ -182,7 +181,7 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
 					rule.distance_test = _vocalization_any;
 					rule.style_default_index = 0;
 
-					// The original speaker becomes the subject. The listener is the source.
+					// The prior speaker is the subject. The source is the listener or NONE.
 					switch (reply->speaker)
 					{
 					case _reply_nearby_nonenemy:

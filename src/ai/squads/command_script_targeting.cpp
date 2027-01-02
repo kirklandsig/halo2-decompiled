@@ -117,7 +117,7 @@ void command_script_start_object_follow(long object_index, real stop_distance, r
 	}
 }
 
-// Enables or disables both looking and aiming at the specified script point.
+// Look and aim at the point, or disable both current targets.
 // @retail 0x276f80
 void command_script_target_point(bool enable, long point_index)
 {
@@ -217,7 +217,7 @@ void command_script_look_at_player(bool enable)
 	}
 }
 
-// Enables or disables both looking and aiming at the specified object.
+// Look and aim at the object, or disable both current targets.
 // @retail 0x277060
 void command_script_target_object(bool enable, long object_index)
 {
@@ -228,10 +228,9 @@ void command_script_target_object(bool enable, long object_index)
 	}
 }
 
-// Orders the actor to move the given distance along the heading. The facing angle is relative to that heading.
+// Move until progress along the heading exceeds distance. The facing angle is relative to that heading.
 // A biped faces forward within 45 degrees and right from 135 degrees on either side.
 // Between those limits positive angles face backward and negative angles face left.
-// The mapping looks wrong but is what the code does: 180 degrees faces right, not backward.
 // @retail 0x277120
 void command_script_move_by_heading(real heading_degrees, real distance, real facing_degrees)
 {
@@ -355,8 +354,8 @@ void command_script_set_formation(short formation_mode, long ai_index, long star
 
 /* Sets the vehicle's velocity along its forward axis and saves the signed speed as the script override.
    Only the driver can set the speed. Path steering treats zero as the default speed scale.
-   For strafing and arc-steering vehicles, also sets the previous throttle, from which steering limits its
-   next increase. It becomes full forward or reverse, or zero for a speed below 1.5 in either direction.
+   For strafing and arc steering, sets the previous throttle to zero below 1.5 in either direction,
+   otherwise full forward or reverse. A positive rise limit applies only to positive demand.
    The first steering pass of a tick saves the current throttle in the same field. */
 // @retail 0x277680
 void __stdcall command_script_set_vehicle_speed(real forward_speed)

@@ -31,7 +31,7 @@ struct s_path_node_position;
    Times are in seconds, angles in radians and lengths in world units. */
 struct s_firing_pattern
 {
-	real firing_rate; /* Primary shots per second. An effective rate below 0.0001 selects continuous fire. */
+	real firing_rate; /* Base primary shots/sec. An effective rate below 0.0001 selects continuous fire. */
 	real tracking_fraction; /* Fraction of target movement applied to the aim point. */
 	real lead_fraction; /* Fraction of the target's predicted movement during the projectile's flight added to the aim point. */
 	real origin_radius; /* Initial miss distance before the angle limits apply. */
@@ -99,7 +99,7 @@ bool __fastcall actor_try_set_grenade_target(s_path_node_position const *target,
 
 /* Gives the direction, spread and speed of a shot.
    Returns true during a burst or primary-only fire and false in all other states.
-   Primary-only fire needs no target. It requests primary fire until the timer expires or firing stops.
+   Primary-only fire needs no target. With weapon settings it requests fire until stopped or timed out.
    A burst writes direction and spread, keeping the shot within 30 degrees of the weapon.
    Direct shots aim from origin. Ballistic shots use the launch direction and write the optional speed.
    Primary-only fire and failure leave direction, spread and speed alone. On every call the optional object

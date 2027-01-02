@@ -13,7 +13,6 @@
 struct s_reference;
 struct s_object_marker;
 
-/* The two types of set */
 enum { _dynamic_firing_set_rings = 0, _dynamic_firing_set_cover = 1 };
 
 #define k_dynamic_firing_point_limit 32
@@ -75,10 +74,10 @@ long __fastcall dynamic_firing_points_create_cover(long object_index);
    relative to an object node or in world space. Returns false for a ring set. An invalid starting sector
    counts as clear, so the caller has to reject the ending sectors NONE and k_pathfinding_invalid_index.
    Success gives the path point, ending sector and optional world point. Failure can change output.
-   cover_side (e_cover_side) must be right, left or center. The marker's up axis points away from the target, so its
-   left axis is on the left of an actor facing the target. _cover_side_right steps 0.25 world units along the
-   horizontal left axis, _cover_side_left as far against it and _cover_side_center not at all, but even the
-   center needs that axis. All three add 0.15 times the horizontal part of the up axis. */
+   cover_side (e_cover_side) must be right, left or center. Mirroring can reverse the marker's left axis.
+   _cover_side_right steps 0.25 world units along the horizontal left axis, _cover_side_left as far against it
+   and _cover_side_center not at all, but even the center needs that axis. All three add 0.15 times the
+   horizontal part of the up axis. */
 bool __fastcall dynamic_firing_points_project_marker(
 	long set_index, s_object_marker const *marker, short cover_side, point3f *output_world_point,
 	s_path_node_position *output, long *output_sector);
@@ -86,7 +85,7 @@ bool __fastcall dynamic_firing_points_project_marker(
 /* Returns the index of the first set of this type for the object, or NONE. */
 long __fastcall dynamic_firing_points_find(long owner, short type);
 
-/* Counts the actor as a user unless already attached to this set. The caller releases any old set. */
+/* Counts the actor unless already attached to this set. Any old set keeps its count. */
 void __fastcall dynamic_firing_points_attach_actor(long set_index, long actor_index);
 
 /* Returns the referenced firing point, or null for an out-of-range or inactive slot.

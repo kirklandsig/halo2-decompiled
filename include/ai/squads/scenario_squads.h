@@ -305,8 +305,8 @@ struct s_area_flight_link
 };
 CHECK_SIZE(s_area_flight_link, 4);
 
-/* A firing area groups consecutive firing positions in a zone, the places from which actors fight. A squad
-   can wake when a cluster in the area's mask is active. */
+/* A firing area groups consecutive firing positions in a zone, the places from which actors fight. A visible
+   cluster in the area's mask can wake the squad. */
 struct s_firing_area
 {
 	byte unknown00[0x20];
@@ -318,7 +318,7 @@ struct s_firing_area
 	dword clusters[k_game_cluster_mask_words];
 	byte unknown7c[4];
 	long link_count;
-	s_area_flight_link *links; /* Each link contributes its entire group of flight points. */
+	s_area_flight_link *links; /* Links name points. The cache adds groups until full. */
 };
 CHECK_SIZE(s_firing_area, 0x88);
 CHECK_OFFSET(s_firing_area, flags, 0x20);

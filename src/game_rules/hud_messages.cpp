@@ -31,7 +31,7 @@ long const g_hud_message_string_ids[k_campaign_modifier_message_count] =
 	0x11000701, /* no cooperative respawn */
 	0x11000702, /* double vitality */
 	0x11000703, /* double enemy fire rate */
-	0 /* same noise has no message text */
+	0 /* same noise */
 };
 
 /* The player information block of the globals tag, as far as this file reads it: a single sound for all the
@@ -44,8 +44,8 @@ struct s_hud_message_sounds
 
 /* Enables a campaign modifier and announces it once. Invalid indices and repeat requests do nothing.
    Clears all local message queues and fades the screen in from white.
-   The first active local player gets the message if the HUD finds nonempty text.
-   The configured sound plays even if the message has no text. */
+   Queues any nonempty text for the first local user with a player.
+   Requests the configured sound even if the message has no text. */
 // @retail 0x1df3e0
 void campaign_modifier_enable(long modifier_index)
 {

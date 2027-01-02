@@ -1,4 +1,4 @@
-/* The conversion from real to long that rounds instead of truncating. */
+/* Converts real to long using the x87 rounding mode. */
 
 #ifndef X87_ROUND_H
 #define X87_ROUND_H

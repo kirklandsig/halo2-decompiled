@@ -67,7 +67,7 @@ short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slo
 short __stdcall actor_behavior_cover_passenger_trigger(long actor_index, s_slot *slot);
 
 // Start the area search and return true if the actor has a target.
-// A prop reference records what this actor knows about one object.
+// A prop reference tracks an object or swarm for this actor.
 // Record the area already searched. Before choosing a point, one actor can
 // announce the search for the group.
 // @retail 0x1b6930
@@ -313,7 +313,7 @@ short __stdcall actor_behavior_cover_proximity_trigger(long actor_index, s_slot 
 	return result;
 }
 
-// Selects cover when recent body damage to the vehicle exceeds its configured threshold.
+// Selects cover when recent vehicle body damage exceeds a positive threshold.
 // @retail 0x1b7190
 short __stdcall actor_behavior_cover_vehicle_trigger(long actor_index, s_slot *slot)
 {
@@ -403,7 +403,6 @@ PRIVATE __forceinline real actor_cover_direction_dot_product(vector3f const *fir
 		first_direction->j * second_direction->j + first_direction->k * second_direction->k;
 }
 
-// Reports whether the current animation blocks a new action.
 PRIVATE __forceinline bool actor_cover_unit_is_busy(long unit_index)
 {
 	bool is_busy = false;
@@ -622,8 +621,8 @@ s_slot_group_handler g_actor_behavior_cover_group =
 };
 static c_slot_mask_initializer actor_cover_group_initialize_mask(g_actor_behavior_cover_group.head.mask, g_actor_behavior_cover_group_mask);
 
-// Choose melee for a clearly detected target in range and outside a vehicle. The first attack
-// needs no cooldown. Later attacks must wait longer than the delay scaled by difficulty.
+// Choose melee for a clearly detected target in range and outside a vehicle.
+// The difficulty-scaled delay runs from the end of ordinary or vehicle melee.
 // @retail 0x1b7000
 short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slot)
 {

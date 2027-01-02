@@ -1,4 +1,4 @@
-/* An actor on foot can dive away from a dangerous unit, a projectile or a vehicle about to hit or explode. */
+/* An actor on foot can dive away from projectiles and from moving or damaged vehicles. */
 
 #ifndef ACTOR_BEHAVIOR_DIVE_TRIGGER_H
 #define ACTOR_BEHAVIOR_DIVE_TRIGGER_H

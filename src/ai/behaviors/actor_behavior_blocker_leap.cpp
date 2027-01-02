@@ -91,8 +91,8 @@ done:
 }
 
 // Decides whether to continue the leap through landing recovery. The actor needs a target and a saved blocker,
-// which must stay nearly still until the jump request succeeds and hide the target until the actor is seen
-// airborne. After recovery the actor requests a flinch facing the target if possible and the behavior ends.
+// which must stay nearly still until the jump request succeeds and match sight_blocker_index
+// until takeoff is seen. After recovery the actor can request a flinch toward the target. The leap ends.
 // candidate_slot_byte is the low byte of the address of the slot for a replacement behavior. It is ignored here.
 // @retail 0x1be6e0
 short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
@@ -129,7 +129,7 @@ short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *s
 
 // Writes a landing point on the object and always returns true.
 // Chooses the upward-facing leap marker whose origin is nearest to the actor.
-// The marker defines a line segment. The actor lands at the nearest point on that segment,
+// The marker defines a line segment. The jump target is its nearest point to the actor,
 // leaving room for the character's radius at both ends if the segment is long enough.
 // Without a suitable marker, the landing point is the top of the bounding sphere.
 // @retail 0x1be410
@@ -185,7 +185,6 @@ void __stdcall actor_behavior_blocker_leap_stop(long actor_index, s_slot *slot)
 
 // Returns true if the leap behavior can continue, even while the actor is still on the ground.
 // Moves the actor toward the object until a jump request succeeds, then watches for takeoff.
-// Returns false to give up.
 // @retail 0x1be840
 bool __stdcall actor_behavior_blocker_leap_move(long actor_index, s_slot *slot)
 {

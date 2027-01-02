@@ -58,9 +58,9 @@ int __stdcall matrix4x3_apply_to_point_array(
    use the output transform and ignore the integer result. */
 int __fastcall matrix4x3_concatenate(transform4x3f const *outer, transform4x3f const *inner, transform4x3f *result);
 
-/* Converts a plane to local coordinates, optionally in place. Supply a nonzero scale. The function divides
-   both the normal and the translated distance by the scale. At zero scale it clears the distance but still
-   divides by zero when computing the normal. */
+/* Converts a plane to local coordinates at unit scale, optionally in place. It divides both the normal
+   and the translated distance by the scale. At zero scale it clears the distance but still divides
+   by zero when computing the normal. */
 plane3f *__fastcall matrix4x3_unapply_plane(transform4x3f const *matrix, plane3f const *plane, plane3f *out);
 
 #endif

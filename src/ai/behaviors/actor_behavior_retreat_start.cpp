@@ -34,8 +34,8 @@ short __stdcall actor_behavior_retreat_priority(long actor_index)
 // Starts the retreat and returns true if the actor has a current threat or a remembered threat actor.
 // A remembered actor alone requires an initialized route.
 // The provoke ally behavior (actor_behavior_provoke_ally.cpp) can fill in the route before the start with
-// the actor to flee from and a minimum duration. The start preserves both. Otherwise it uses the current
-// threat and sets no minimum. Even a failed start stops the actor using search areas.
+// the actor to flee from and a retreat timer. It keeps both. Otherwise it uses the current
+// threat and clears the timer. Even a failed start stops the actor using search areas.
 // @retail 0x1afe50
 bool __stdcall actor_behavior_retreat_start(long actor_index, s_slot *slot)
 {

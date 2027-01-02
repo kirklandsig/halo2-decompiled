@@ -61,8 +61,8 @@ struct s_unicode_escape
 	long replacement;
 };
 
-// The time in milliseconds after which the next warning about an unknown escape is due. The first unknown escape
-// after it sets a new one, a minute later, although no warning is printed.
+// The first unknown nonzero escape after this time sets it to the current tick count plus 60000 milliseconds.
+// No warning is printed.
 dword g_unicode_escape_warning_time;
 
 // Appends as much of source as fits, reserving one character for the terminator, and returns destination.
@@ -483,7 +483,7 @@ bool unicode_character_cannot_end_line(utf32 character)
 	case 0x5b:
 	case 0x5c:
 	case 0x7b:
-	// Opening quotation marks and brackets
+	// Quotes, reversed prime and brackets
 	case 0x2018:
 	case 0x201c:
 	case 0x2035:

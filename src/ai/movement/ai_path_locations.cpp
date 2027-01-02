@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 // Pathfinding stores a ground point and sector for each actor and each observation of a prop,
-// an object or swarm known to the group. A sector is a walkable region of the map.
+// an object or swarm known to the group. A sector is a patch of surface.
 // Start at actor_update_path_location for an actor or prop_update_path_location for
 // an observation. Both can use path_find_root_ground_point to find the ground under
 // an object or its outermost parent. A point bound to a node moves with the object beneath it.
@@ -256,7 +256,7 @@ bool biped_can_update_ground_location(long object_index)
 }
 
 // Tells whether pathfinding can update the location of the root object.
-// Returns false only for an airborne biped or creature in walking mode.
+// Reject airborne walkers. For creatures, use the last contact test.
 // @retail 0x26be90
 bool path_can_update_root_location(long object_index)
 {
@@ -292,7 +292,7 @@ bool path_can_update_root_location(long object_index)
 
 // Tells whether pathfinding can use the root object's ground contact.
 // A root biped qualifies if it has a ground surface or checked for one this tick.
-// A root creature qualifies unless it is walking and airborne. Other roots never qualify.
+// Creatures fail only if walking with the airborne contact flag set. Other roots fail.
 // @retail 0x26bf10
 bool path_can_use_ground_contact(long object_index)
 {

@@ -270,8 +270,8 @@ void actor_melee_update_target_reachability(long actor_index, real distance, boo
 	}
 }
 
-// Sets the controls of ordinary melee. The actor aims at the target. The timer that
-// keeps it crouched in a player's line of fire is cancelled.
+// Aims at the target and cancels the timer that requests a crouch
+// in a player's line of fire.
 // Requests precise facing while the actor follows a valid path, even during a pause.
 // The repeated assignments are written this way to match the original's code.
 // @retail 0x1aa6e0
@@ -297,7 +297,7 @@ void __stdcall actor_behavior_melee_face_target(long actor_index, s_slot *slot)
 }
 
 // Starts ordinary melee and returns true on success. The airborne flag must be clear,
-// as it can be for a biped off the ground for under 0.2 seconds or held up by a pose.
+// as it can be for a biped off the ground for under 0.2 seconds or in a pose.
 // A successful start enables aggressive pursuit when the melee settings call for it.
 // @retail 0x1aa990
 bool __stdcall actor_behavior_melee_start(long actor_index, s_slot *slot)
@@ -661,8 +661,8 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 // Recovery, abort or approach failure takes effect on the next call.
 // Preparing a leap or strike assumes the melee settings and tracked target are still available.
 // The actor closes on the target and uses its predicted distance to decide whether to leap at its current position.
-// Before a strike starts or a leap is pending or requested, a nonflying target inside the minimum distance
-// prompts ordinary melee. A prediction alone can abort the leap without requesting a switch.
+// Before a leap or strike, a nonflying target below the minimum can prompt melee within pursuit range.
+// A prediction alone can abort the leap without requesting a switch.
 // @retail 0x1aab50
 bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 {
@@ -766,7 +766,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 						}
 						else if (settings->maximum_leap_distance > target_distance)
 						{
-							// Both attempts use normal gravity and the low arc (the shorter flight).
+							// Both attempts request normal gravity and the low arc (shorter flight).
 							// If the low arc fails and the minimum launch speed is below the retry limit, retry just
 							// above that minimum.
 							real speed = settings->launch_speed;
@@ -937,8 +937,7 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 						result = k_actor_priority_high;
 					else
 					{
-						// Inability to fire or a possible rear strike bypasses cooldown, even if restrictions block the
-						// strike.
+						// Urgent priority bypasses cooldown. The rear test can pass even for a restricted strike.
 						bool use_urgent_priority = !actor_can_fire(actor_index) || (target_view &&
 							settings->strike_range > target_prop->distance &&
 							k_rear_strike_cosine > target_view->direction_to_object.k * facing->k +

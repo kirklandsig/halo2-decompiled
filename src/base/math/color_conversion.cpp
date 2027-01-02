@@ -24,7 +24,7 @@ enum
 	_hue_sector_magenta_to_red
 };
 
-// Converts a color from red, green and blue to hue, saturation and value, each from 0 to 1. The hue goes from
+// Converts red, green and blue in [0, 1] to hue, saturation and value in [0, 1]. The hue goes from
 // red (0) over green (1/3) and blue (2/3) back to red; it is 0 for a gray.
 // @retail 0x1318d0
 hsv3f *red_green_blue_to_hue(const color3f *rgb, hsv3f *hsv)

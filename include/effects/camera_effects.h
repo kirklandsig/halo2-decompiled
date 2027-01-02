@@ -27,8 +27,8 @@ void camera_effects_initialize(void);
 /* Cancels the local flash unless local_index is NONE. */
 void __fastcall camera_effects_clear_flash(long local_index);
 
-/* Warns a player blocking a teleporter with a white flash, shake and rumble. Each tick, scale is
-   the fraction of the three seconds before damage that has passed. Does nothing for NONE. */
+/* Warns a player blocking a teleporter with a white flash, shake and rumble. scale is
+   the warning counter as a fraction of three seconds. Does nothing for NONE. */
 void __fastcall camera_effects_warn_of_damage(long local_index, real scale);
 
 /* Stops steady rumble for the player at player_index, a player pool handle rather than a local slot.
@@ -52,10 +52,10 @@ void __fastcall camera_effects_request_flash(
 
 /* Shows a hit to a local player with a flash, rumble, a kick and shake of the view, sounds and the indicators
    that tell where it came from. Does nothing for user_index NONE.
-   The first response of the damage tag that suits the unit's shields supplies rumble and a sound track. It
-   requests a flash only if both duration in seconds and amount exceed 0.05. The kick, the shake and the tag's own
-   sound need no such response.
-   flash_scale controls the flash, and feedback_scale weights rumble, kick and shake. direction points to a vector3f
+   For an active player with a unit, the first response matching its shields supplies rumble and a sound track.
+   It requests a flash only if duration in seconds and amount both exceed 0.05. The kick, shake and tag's own
+   sound need no such response. flash_scale controls the flash.
+   feedback_scale sets rumble strength and kick and shake priority. direction points to a vector3f
    for the kick. With lights_indicators, owner points to an s_damage_owner. An object index of NONE
    suppresses the indicators. A hit can force the lower indicator. Otherwise a valid unit, owner object
    and view let the indicators show the direction to that object. */

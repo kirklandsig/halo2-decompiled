@@ -42,7 +42,7 @@ enum
 struct s_multiplayer_vehicle_references;
 
 /* Distances, effects and a material that the rules of a match use for vehicles, goals and objective items.
-   A player within vehicle_protection_radius keeps a vehicle from being replaced. Hills and assault sites
+   A player within vehicle_protection_radius delays destruction on respawn. Hills and assault sites
    share the ring material. Flags and bombs share the pickup radius, even when the bomb is planted.
    The detonation and return effects belong to the bomb.
    s_spawn_motion_settings in player_spawn_influences.cpp describes the first 0x28 bytes.

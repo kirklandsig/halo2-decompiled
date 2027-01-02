@@ -58,7 +58,7 @@ void game_engine_tick_gameplay()
 {
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
-		// Advance the round clock and update objects placed on the map.
+		// In distributed play the host updates the clock and map items.
 		game_engine_update_round_clock();
 		game_event_sound_queue_update();
 		game_engine_remove_abandoned_objects();
@@ -134,7 +134,7 @@ void game_engine_tick_gameplay()
 			++globals->inactive_ticks;
 
 		// Fade each view after prolonged inactivity. Also fade it when a player still in play
-		// has no unit and the respawn countdown has reached zero or less.
+		// has no unit and no whole seconds left to respawn.
 		for (long local = first_user_with_a_player(); local != NONE; local = local_player_next_inline(local))
 		{
 			long index = player_get_index(local);
@@ -177,7 +177,6 @@ void game_engine_tick_gameplay()
 	}
 }
 
-// Sets the start of the round and gives back the same match state.
 PRIVATE __forceinline s_multiplayer_match_state *transition_start_time_set(s_multiplayer_match_state *globals, long time)
 {
 	globals->round_start_time = time;
@@ -260,7 +259,7 @@ void game_engine_update_round_transitions()
 	{
 		if (!g_current_game->finish_countdown_started)
 		{
-			// A finished round leads to a wait before the next round starts.
+			// Wait for another round unless the round limit is reached.
 			switch (globals->round_state)
 			{
 			case _match_round_waiting:
@@ -336,7 +335,7 @@ PRIVATE __forceinline s_statborg *transition_statistics(s_multiplayer_match_stat
 // place and the same for all who tie. Once the finish countdown starts, use_totals ranks by the whole game
 // (_rank_whole_game). That ranking adds the last round's score to totals that already include it. The scores
 // recorded here are the totals alone.
-// Players who left keep their scores but get no credit for completion or a win.
+// Skip teamless players. Those who left get scores but no wins or completions.
 // A tie for first counts as a win unless everyone ties. A lone free-for-all player counts as a winner.
 // @retail 0x15c6f0
 void game_engine_record_final_scores()
@@ -412,7 +411,7 @@ void game_engine_record_final_scores()
 					game_results_set_player_score(slot, score, (short)standing);
 					if (!(player->flags & k_player_has_left_flag))
 					{
-						// Every remaining player with a team completes the game. A tie among all players gives no wins.
+						// No wins if two or more players remain and all of them rank first.
 						game_results_set_statistic(slot, NONE, _game_statistic_games_completed, 1);
 						if (!all_tied)
 						{

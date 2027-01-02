@@ -15,10 +15,10 @@ enum
 	k_swarm_spawn_use_angles_flag = 4
 };
 
-/* Where a swarm starts and how many creatures it gets. The record has the layout of s_squad_starting_location,
+/* Where a swarm starts and how many spawns to try. The record has the layout of s_squad_starting_location,
    from which the swarm reads the path point, and of s_actor_spawn_placement, from which it reads the full flags.
-   It has no constructor, because swarm_build_spawn_placement constructs an effect's placement only after it
-   has checked the source node. */
+   For effects, swarm_build_spawn_placement calls the s_actor_spawn_placement constructor
+   after checking the source node, if any. */
 struct s_swarm_placement
 {
 	long location_name;

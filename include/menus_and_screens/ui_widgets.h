@@ -23,7 +23,7 @@ void __fastcall widget_populate_item_groups(s_widget_item *items, c_ui_widget *w
 /* Tells whether the widget is opening or closing. */
 bool __fastcall widget_is_transitioning(c_widget *widget);
 
-/* Project the bounds and draw the substituted text at the given opacity once its glyphs are ready.
+/* Project the bounds and draw the substituted text when glyphs are ready. Pulsing scales alpha.
    The projected clip supplies both the clipping rectangle and the width used to scale the text.
    A NULL clip uses the projected bounds. A nonnegative text->cursor advances one character at a time.
    The user interface globals' typing_delay gives the interval in milliseconds.

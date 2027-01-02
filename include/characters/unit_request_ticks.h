@@ -78,8 +78,8 @@ struct s_unit_actions
 	vector3f leap_target; /* Copied as a vector. The leap uses this destination point to find the minimum launch speed
 	                       and then the launch direction. */
 
-	long melee_name; /* Strike animation or NONE. */
-	byte suppress_melee_hit_damage; /* A replicated strike still plays its impact. */
+	long melee_name; /* Also set for lunges. */
+	byte suppress_melee_hit_damage; /* A replicated strike can still play a sound. */
 	char melee_damage_scale; /* Read unsigned, 0xff for full damage. */
 	char melee_elapsed_ticks; /* since the attack began */
 	char melee_damage_ticks; /* Tick of the blow, or NONE. */
@@ -88,7 +88,7 @@ struct s_unit_actions
 
 	short pose_mode; /* e_unit_pose */
 
-	short squad_spawn_ticks; /* Ticks until the squad member emerges, or NONE before timing starts. */
+	short squad_spawn_ticks; /* Ticks to a spawn attempt, or NONE before timing starts. */
 	short squad_index;
 	short squad_starting_location_index;
 

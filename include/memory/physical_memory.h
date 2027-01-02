@@ -21,8 +21,7 @@ enum
 
 /* How physical_memory_allocator_reserve compares two runs of pages that both have room for a new block.
    The allocator frees blocks that overlap the requested pages at the start of the chosen run.
-   The most recently used block in a run gives the age of the whole run. Free space counts as last
-   used at time zero. */
+   A run uses its largest unsigned timestamp. Free space counts as time zero. */
 enum e_page_cache_choice
 {
 	_page_cache_frees_oldest,       /* The smaller run wins ties. */
@@ -76,7 +75,7 @@ struct s_page_cache_allocator
 	/* Changes how many pages the cache has. Discards every block that extends past the new end, busy ones too. */
 	void set_page_count(long pages);
 
-	/* Frees a block. Calls the cache's delete function before unlinking the block and releasing its record. */
+	/* Calls the delete function, if set, before unlinking the block and releasing its record. */
 	void block_delete(long handle);
 };
 
@@ -110,8 +109,8 @@ long physical_memory_used_pages(s_page_cache_allocator *cache, long age);
 
 /* Reserves enough consecutive pages for size bytes and returns the block handle or NONE.
    Busy blocks and blocks that count as recent under the age test above stay in place.
-   The age limit is minimum_age ticks. If the record pool is still full after making room
-   for the pages, the oldest eligible block is freed for its record. */
+   The age limit is minimum_age ticks. If the pool is still full, evict the eligible
+   block with the lowest unsigned timestamp or fail. */
 long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *cache, long size, long minimum_age);
 
 /* Starts the clock again at 257 when it has reached its maximum, and moves the last use of every block back with

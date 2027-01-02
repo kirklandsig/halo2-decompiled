@@ -26,7 +26,7 @@ struct s_actor_kind_definition
 {
 	char const *name;
 	short infection_flag; /* One for infection, zero for the other classes. */
-	short leader_type; /* Behavior class to follow, or NONE. */
+	short leader_type; /* Leader's behavior class, or NONE. */
 };
 
 extern char const g_actor_kind_prophet_name[];

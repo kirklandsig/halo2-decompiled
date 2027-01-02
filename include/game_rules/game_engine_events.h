@@ -36,7 +36,7 @@ enum e_match_event
 	_match_event_kill = 0,
 	_match_event_suicide = 1,
 	_match_event_betrayal = 2,
-	_match_event_left = 11, /* A player left the game. */
+	_match_event_left = 11,
 	_match_event_joined = 12,
 	_match_event_no_attacker = 13, /* A player died with no player identified as the killer. */
 	_match_event_thirty_minutes = 14, /* These five tell the time left in the round. */
@@ -45,7 +45,7 @@ enum e_match_event
 	_match_event_one_minute = 17,
 	_match_event_time_up = 18,
 	_match_event_game_over = 19,
-	_match_event_respawn_countdown = 20, /* The sounds of this event and the next can repeat at once. */
+	_match_event_respawn_countdown = 20, /* This and the next event allow repeated sounds. */
 	_match_event_respawning = 21,
 	_match_event_teleported = 22,
 	_match_event_changed_team = 23,
@@ -66,12 +66,11 @@ enum e_match_event
 	_match_event_player_booted = 38,
 	_match_event_flag_carrier_killed = 39,
 	_match_event_bomb_carrier_killed = 40,
-	_match_event_stuck = 41, /* A grenade stuck to the victim. */
+	_match_event_stuck = 41, /* A kill with a stuck grenade. */
 	_match_event_sniper_kill = 42,
-	_match_event_stealth = 43, /* a melee kill from behind */
+	_match_event_stealth = 43, /* melee kill, modifier 2 */
 	_match_event_boarding = 44,
-	_match_event_allows_no_team = 45, /* Nothing sends it and its meaning is unknown. As for a change of team, its text can
-	                                     name the team that stands for no team. */
+	_match_event_allows_no_team = 45, /* Nothing sends it. Like a team change, it can name the team NONE. */
 	_match_event_teleporter_blocked = 46 /* A player stood in the way of a teleporter for too long. */
 };
 
@@ -84,12 +83,12 @@ struct s_event
 	long type;  /* e_game_event_group */
 	long subtype;  /* The general group uses e_match_event and e_score_warning_event in player_queries.cpp.
 	                  See ctf_assault.h for flags and bombs. */
-	long recipient_player_index;  /* NONE announces it to everyone */
+	long recipient_player_index;  /* NONE for remaining players */
 	long cause_player_index;
 	long cause_team;
 	long effect_player_index;
 	long effect_team;
-	long display_count;  /* added to the HUD message count, which selects the plural above one */
+	long display_count;  /* added for plural responses. HUD counts above one use the plural */
 	short territory_index;  /* territory 0 to 7 or NONE in Territories. Other groups decode this as zero. */
 };
 CHECK_OFFSET(s_event, territory_index, 0x20);
@@ -101,7 +100,7 @@ void game_engine_event_set_effect_player(s_event *event, long player_index);
 /* Sends the event from the host with the player indices reduced to slot numbers. */
 void simulation_event_send_game_engine(s_event *event);
 
-/* Presents the event on this machine to its recipient, or to every player if the recipient is NONE.
+/* Presents the event on this machine to its recipient, or to all remaining players for NONE.
    For each intended recipient, tries the two players' responses, then their teams', then the
    general response. Only local players see it. Once the finish countdown starts, only game over
    gets through. */

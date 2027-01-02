@@ -143,8 +143,8 @@ void __fastcall teleporters_initialize();
    A player can travel again after a tick with a unit but no entrance mark.
    Each entrance then tries only the nearest player on foot less than half a world unit away,
    even if that player cannot travel again yet. A successful trip starts the recharge timer.
-   A blocked exit warns the waiting player, then skips four seconds of blocked ticks before
-   warning again, even if a different player is waiting. */
+   A blocked exit warns the waiting player, then skips four seconds of consecutive blocked
+   ticks, even if the player changes. */
 void __fastcall teleporters_update(void);
 
 #endif

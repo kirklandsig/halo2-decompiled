@@ -41,7 +41,7 @@
 
 enum
 {
-	/* string handles (string_handles.h) of the names of the cover markers */
+	/* Cover marker names use the format in string_handles.h. */
 	_marker_cover_left = 0x100006c0,
 	_marker_cover_right = 0x110006c1,
 	_marker_cover_center = 0x0b0006c2,
@@ -156,7 +156,7 @@ long dynamic_firing_points_create_cover(long object_index)
 	return result;
 }
 
-// Tells whether a set still fits its object, which must not have moved or turned too far since the set was made.
+// Tells whether the root's ground point is close enough to the saved point. Only cover checks rotation.
 // Checks at most once per tick and gives the last result in between. A new set counts as valid.
 // Deleting the owner leaves that result unchanged until the next check.
 // At each check the owner must exist and the root must have a ground sector.
@@ -207,7 +207,7 @@ CHECK_OFFSET(s_object_marker, matrix.position, 0x60);
 
 // Turns a cover marker into a firing point and returns true if the point converts to the coordinates of the
 // root's saved ground point and the horizontal path from there tests clear. The caller still checks the ending sector.
-// The caller passes markers whose forward axis points up and whose up axis points away from the target.
+// The caller checks for forward within about 18 degrees of up and an up axis away from the target.
 // The cover pose faces opposite the horizontal part of the marker's up axis.
 // The right side steps along the marker's horizontal left axis and the left side against it.
 // Mirroring can reverse that axis. The center stays in line with the marker.
@@ -301,7 +301,7 @@ long dynamic_firing_points_find(long owner, short type)
 	return result;
 }
 
-// Counts the actor as a user of this set unless already attached. The caller releases any old set.
+// Counts the actor as a user unless already attached. Switching sets leaves the old count alone.
 // @retail 0x26dbd0
 void dynamic_firing_points_attach_actor(long set_index, long actor_index)
 {
@@ -384,7 +384,6 @@ PRIVATE __forceinline bool firing_point_slot_is_active(dword const *bits, long i
 	return (bits[index >> (long)k_bit_vector_dword_shift] & (1UL << (index & (long)k_bit_vector_dword_mask))) != 0;
 }
 
-// Marks the firing point slot as active.
 PRIVATE __forceinline void firing_point_slot_activate(dword *bits, long index)
 {
 	bits[index >> (long)k_bit_vector_dword_shift] |= 1UL << (index & (long)k_bit_vector_dword_mask);
@@ -555,7 +554,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 					if (entry->cluster_index != NONE)
 					{
 						entry->flags |= k_firing_position_standing_flag;
-						// Ring points face straight up, with yaw (i) 0 and pitch (j) 90 degrees.
+						// In path coordinates, yaw 0 and pitch 90 degrees point straight up.
 						entry->facing_angles.i = 0.0f;
 						entry->facing_angles.j = k_half_pi;
 						entry->area_index = NONE;

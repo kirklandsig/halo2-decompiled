@@ -4,7 +4,7 @@
 // The clump keeps a shared record of the object (a prop). Each actor tracks its own sightings.
 // The latest detection supplies the point. An earlier detection can supply the last nonzero direction.
 // Start at actor_behavior_share_sightings_join to see how actors contribute reports.
-// actor_behavior_share_sightings_evaluate ends the exchange and copies the results to each actor.
+// actor_behavior_share_sightings_evaluate ends the exchange and updates tracked targets.
 
 #include "actor_behavior.h"
 #include "props.h"
@@ -173,7 +173,7 @@ long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slo
 					}
 				}
 
-				// Stagger departures so the group does not move off all at once.
+				// Draw an exit delay of up to three seconds per actor.
 				real random_fraction = random_next_real(&g_random_seeds->deterministic_seed, __FILE__, __LINE__);
 				real delay_seconds = random_fraction * k_maximum_exit_delay_seconds;
 				long delay_ticks = real_to_long(delay_seconds * g_game_time_globals->ticks_per_second);
@@ -193,7 +193,7 @@ inline s_ai_prop *prop_get_search_callout_view(long prop_index)
 
 // Decides how long the actor stays in the exchange. Returns continue while waiting for eligible invitees or
 // counting down the exit delay, then NONE.
-// Each actor takes the latest available sighting and direction when it leaves.
+// On exit, copy the results if the current target is still tracked.
 // The actor that ends the exchange skips its exit delay.
 // @retail 0x1b6450
 short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
@@ -237,7 +237,7 @@ short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot
 			}
 		}
 
-		// Announce a report once per prop, or keep waiting for replies.
+		// Skip the report if one already succeeded for this prop.
 		if (!waiting_for_reply)
 		{
 			s_prop_view_fields *view = prop_node_view(node);
@@ -371,10 +371,9 @@ void __stdcall actor_behavior_share_sightings_reset(long actor_index, s_slot *sl
 		joint->target.partner_or_object_index = NONE;
 }
 
-// The handler of the exchange. Its mask is 0 here and is set at startup to alert states 2 to 9 on foot.
-// The PC version sets the startup mask in port_startup_values.h, included by view_limits.cpp.
-// Invitations last 150 seconds. The exchange waits for outstanding replies only until
-// its own ten-second counter expires.
+// The mask starts at zero. port_startup_values.h sets it to alert states 2 to 9 on foot.
+// Invitations last 150 seconds. The exchange stops waiting for replies when its counter
+// exceeds ten seconds' worth of ticks.
 s_slot_joint_action_handler g_actor_behavior_share_sightings =
 {
 	{

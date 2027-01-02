@@ -23,7 +23,7 @@ bool g_xbox_disc_downloader_unchecked = true;
 bool g_xbox_disc_demos_found;
 bool g_xbox_disc_downloader_found;
 
-/* Prepares the game to launch another program. Cancels the active map copy, waits for saved game storage
+/* Marks an active map copy for cleanup, waits for saved game storage
    and keeps the picture on the screen. The online logon stays only for the dashboard's account management page. */
 // @retail 0x22376b
 void xbox_prepare_image_launch(long page)

@@ -130,6 +130,11 @@ static void port_input_release_button(struct port_input_gamepad *pad, int index)
 		pad->wButtons &= (WORD)~(1u << (index - PORT_ANALOG_COUNT));
 }
 
+static int port_input_long_gap(const struct port_input_presses *presses, uint64_t now)
+{
+	return presses->last_read_ns && now - presses->last_read_ns > PORT_INPUT_LONG_GAP_NS;
+}
+
 /* Returns the source's state for this read, including queued presses.
    Each queued press gives this source one read with the button down. If its last read was down,
    this source reports up first so the game can tell the presses apart. A queued press of a released
@@ -142,7 +147,7 @@ static struct port_input_gamepad port_input_taken(struct port_input_presses *pre
 {
 	struct port_input_gamepad taken = *pad;
 	const uint64_t now = port_monotonic_ns();
-	const int long_gap = presses->last_read_ns && now - presses->last_read_ns > PORT_INPUT_LONG_GAP_NS;
+	const int long_gap = port_input_long_gap(presses, now);
 	int i;
 	if (is_real_gamepad && !long_gap)
 		port_input_console_looks(presses, pad, now);

@@ -660,9 +660,8 @@ enum
 // flash_scale controls the flash. feedback_scale scales rumble and sets kick and shake priority,
 // which also scales motion once the new flags clear.
 // direction points to a vector3f for the kick, which uses it even if lights_indicators is false.
-// lights_indicators asks for the damage indicators, the edges of the heads-up display that light up to show
-// where a hit came from. owner then points to an s_damage_owner. The indicators require an
-// owner object index other than NONE.
+// lights_indicators asks for the damage indicators that record where a hit came from.
+// owner then points to an s_damage_owner. The indicators require an owner object index other than NONE.
 // @retail 0x153d10
 void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *owner, void *direction, long unused,
 	real flash_scale, real feedback_scale, bool lights_indicators)
@@ -672,7 +671,6 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 	{
 		return;
 	}
-	// The tag index selects the map record that defines this hit's effects.
 	s_damage_definition *definition =
 		(s_damage_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	s_player_camera_effects *slot = &g_camera_effects_globals->slots[local_index];
@@ -869,7 +867,6 @@ static inline real camera_shake_random_fraction(dword *seed)
 /* Draws three numbers. Each comma drops the one before it, so the third remains. */
 #define SHAKE_THIRD_DRAW (SHAKE_DRAW, SHAKE_DRAW, SHAKE_DRAW)
 
-// Sets the position in z, y, x order.
 static inline void point3f_set_coordinates(point3f *point, real x, real y, real z)
 {
 	point->z = z;

@@ -26,9 +26,9 @@
 #include "window_manager_variables.h"
 
 // Switches to the section of the map (BSP) that was asked for and clears the request.
-// In the campaign the first local player gets the message for the end of a switch.
-// main_ask_to_change_bsp shows the same message when it cancels a pending switch.
-// Even a failed switch queues the message before recovery tries the main menu.
+// In campaign, requests a completion notice for the first local player, as does
+// main_ask_to_change_bsp when it cancels a switch. Even a failed switch requests
+// the notice before recovery tries the main menu.
 // @retail 0x12bd40
 void main_perform_change_bsp(void)
 {
@@ -88,8 +88,8 @@ static inline c_saved_game_request_group *quit_save_slots_construct(c_saved_game
 }
 
 // Starts the saves, pauses play behind the progress screen and requests the campaign lobby
-// for cooperative play or the main menu otherwise. It saves changed profiles. In a solo
-// campaign it first tries to restore the last checkpoint and saves the resulting game state.
+// for cooperative play or the main menu otherwise. It starts saving changed profiles. Solo
+// campaign first tries to load the selected checkpoint and save the resulting state.
 // The menu request can be made immediately because a map load waits for outstanding saves.
 // @retail 0x12bbd0
 void main_perform_quit(void)
@@ -131,7 +131,7 @@ void main_perform_quit(void)
 	screen->poll = (progress_screen_poll)saved_game_batch_on_poll;
 	screen->cleanup = (progress_screen_cleanup)saved_game_batch_on_cleanup;
 	g_session_lobby_state.leave_was_chosen = true;
-	// A cooperative campaign returns to a hosted lobby instead of the main menu.
+	// A cooperative campaign requests a hosted lobby.
 	if (game_has_coop_players())
 	{
 		#pragma inline_depth(0)

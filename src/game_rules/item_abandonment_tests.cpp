@@ -20,9 +20,9 @@
 #define k_approach_angle_radians 0.2617994f
 
 // Returns true if a player less than 10 units away moves faster than 1.5 units per second
-// and less than 15 degrees off a direct approach to the object. The test ignores height
-// and vertical speed. An approaching player can delay removal of abandoned items,
-// but an ordinary weapon without ammunition gets no such protection.
+// and less than 15 degrees off a direct approach. Ignore height and vertical speed.
+// At zero horizontal distance any direction counts. An approach can delay removal
+// except for ordinary weapons without ammunition.
 // @retail 0x161cd0
 bool object_has_approaching_player(long object_index)
 {

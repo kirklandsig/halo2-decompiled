@@ -20,7 +20,7 @@ struct s_actor_movement_goal
 	short goal_type;
 	bool can_pass_through;
 	byte unknown03;
-	real pass_through_speed; /* Zero skips the slowdown for a pass-through goal. */
+	real pass_through_speed; /* Zero skips the pass-through approach slowdown. */
 	real speed_scale; /* Zero uses a scale of one. */
 	union
 	{
@@ -56,7 +56,7 @@ bool actor_set_point_goal(
 	long actor_index, s_path_node_position const *point, long sector_index, long target_object_index,
 	bool can_pass_through);
 
-/* Return true if the actor sets a goal for the start of the cover or peek animation and claims the position.
+/* Return true if the actor accepts the cover or peek approach and claims the position.
    The returned pose point is where the actor takes cover or peeks, which can differ
    from where the animation starts. An actor already in place can keep its current point.
    If reference.block_or_type has k_dynamic_firing_position_flag, supply the cover marker
@@ -69,7 +69,7 @@ bool __fastcall actor_set_cover_pose_goal(
 	vector3f *direction_out, signed char *cover_side_out, bool *available_out);
 
 /* Request a stop and return true if the path planner accepts the request.
-   A moving vehicle in forward flight gets its present position as a point to pass through instead. */
+   For a moving vehicle in forward flight, request a pass through the actor's position instead. */
 bool __stdcall actor_hold_position(long actor_index);
 
 /* Return true if the actor accepts a direct point goal.

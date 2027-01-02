@@ -7,7 +7,7 @@
 #include "base_definitions.h"
 
 /* Orders the actor to follow the nearest player inside acquisition_radius. The script resumes on finding one.
-   Distances are in world units. The actor stops inside stop_distance. A new movement goal requires
+   Distances are in world units. Drop the path inside stop_distance. A new movement goal requires
    the target to be within acquisition_radius of the starting point until the actor first arrives,
    then within follow_radius of that arrival point. */
 void command_script_start_player_follow(real stop_distance, real acquisition_radius, real follow_radius);

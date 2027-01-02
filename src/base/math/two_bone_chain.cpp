@@ -59,7 +59,7 @@ void two_bone_chain_reach_target(
 		vector3f bend_direction;
 		cross3f_staged(&plane_normal, &target_direction, &bend_direction);
 
-		/* Pull the target inside the combined bone length so the chain keeps a bend. */
+		/* Limit the reach to 98% of the combined bone length. */
 		real limit = (end_mid + mid_root) * k_two_bone_maximum_reach_fraction;
 		if (root_target > limit)
 		{
@@ -103,7 +103,7 @@ void two_bone_chain_reach_target(
 		new_mid.z = root->position.z;
 		new_mid.z += root_forward->k * mid_root;
 
-		/* Aim the second bone from the new middle joint to the target, then commit both joints. */
+		/* Aim the second bone using the remaining span and the negative bend height. */
 		vector3f *mid_up = &mid->up;
 		vector3f *mid_forward = &mid->forward;
 

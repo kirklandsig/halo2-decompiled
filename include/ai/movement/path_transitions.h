@@ -135,8 +135,8 @@ bool __fastcall path_choose_climb_marker(
 bool __fastcall path_choose_vault_marker(
 	long actor_index, long object_index, real margin, s_object_marker *out, point3f *point);
 
-/* Returns true if it writes the unit's world transform at the start of the animation.
-   position and forward place the animation's origin in the world. Use a horizontal unit vector for forward.
+/* Returns true if it writes the unit's transform at the start of the animation.
+   position and forward place the origin in world or node space. Use a horizontal unit vector for forward.
    Landing uses world up instead.
    The lookup tries "any" entries before idle.
    Returns false if neither the requested animation nor idle is available. */

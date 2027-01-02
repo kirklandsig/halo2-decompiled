@@ -1,4 +1,4 @@
-/* Campaign options, squad settings and online menus share list rows, images and player previews.
+/* Rows and images for campaign options, squad settings and online menus, plus profile previews.
    The campaign menu reads the save header before resuming. Notifications show who sent a message.
    The online sign-in screen also uses the connection probe declared here. */
 
@@ -26,7 +26,7 @@ struct s_list_item_iterator
 	s_record_pool_iterator iterator;
 };
 
-/* The notification channel supplies the sender's name and the frame for the message icon. */
+/* The online menu window supplies the sender's name and the frame for the message icon. */
 class c_notification_screen : public c_ui_screen
 {
 public:
@@ -55,8 +55,8 @@ struct s_saved_game_file_task_view
 	bool is_cancellation_requested; /* The menu requests cancellation before closing during a read. */
 	bool succeeded;
 	byte unknown3;
-	/* An e_saved_game_error. A successful campaign read leaves it at _saved_game_error_failed, so the progress
-	   dialog looks at it only if succeeded is false. */
+	/* An e_saved_game_error. A successful campaign read leaves it at _saved_game_error_failed, so the poll
+	   callback reads it only if succeeded is false. */
 	long error;
 	byte path[k_saved_game_path_capacity]; /* The signed file task copies the path here. */
 	real volatile progress; /* Fraction read, or -1 when a write hides progress. */
@@ -82,7 +82,7 @@ class c_campaign_options_list : public c_ui_item_list
 public:
 	c_campaign_options_list(word user_flags);
 
-	/* Closing the list cancels any pending header read and waits for it to stop. */
+	/* Ask any pending header read to stop and wait for it to finish. */
 	virtual void dispose();
 
 	/* Resume the campaign after a successful header read. Open the loading screen
@@ -139,7 +139,7 @@ long __fastcall widget_item_get_team(s_widget_item *item);
    appearance, it ignores this flag and uses the team color for the first tint if available. */
 bool __fastcall widget_item_uses_default_colors(s_widget_item *item);
 
-/* Return true if the row shows an extra bitmap and label, as the new profile entry does. */
+/* Return true if the row requests placeholder images and labels, as a new profile does. */
 bool __fastcall widget_item_shows_placeholder(s_widget_item *item);
 
 /* Set or get the range index that selects the icon frame for a value such as a player's level.
@@ -157,8 +157,8 @@ void __fastcall bitmap_widget_set_frame(c_ui_image *widget, short frame_index);
 /* Return true if the parent skips this image when it measures its children. */
 bool __fastcall bitmap_widget_is_excluded_from_bounds(c_ui_image *widget);
 
-/* Return true if the image uses frames to show where its row is relative to the focused row.
-   Frame 0 marks the focused row, 1 a row before it and 2 a row after it. */
+/* Return true if the image uses focus frames. Frame 0 marks a row that passes focus_is_on_item,
+   1 a row before the focus and 2 any other row. */
 bool __fastcall bitmap_widget_has_focus_frames(c_ui_image *widget);
 
 long __fastcall bitmap_widget_is_progress_bar(c_ui_image *widget);
@@ -169,7 +169,7 @@ void __fastcall bitmap_widget_set_bitmap(c_ui_image *widget, s_bitmap_element *b
 
 /* Set the widget's image from one of the screen's bitmap tags.
    screen_bitmap_index selects the tag. A missing screen or invalid tag slot leaves the image alone.
-   An out-of-range bitmap_index within the tag restores the image from the widget's definition. */
+   If (short)bitmap_index is out of range, restore the image from the widget's definition. */
 void __fastcall bitmap_widget_set_screen_bitmap(long screen_bitmap_index, c_ui_image *widget, long bitmap_index);
 
 /* Return true if the parent skips this emblem when it measures its children. */
@@ -198,7 +198,7 @@ void __fastcall playlist_listing_screen_open(long controller_index, bool matchma
 c_ui_screen *__stdcall main_menu_background_screen_load(s_screen_parameters *parameters);
 
 /* Build the online menu prompt immediately and return it.
-   The notification channel calls this when the online menu becomes available. */
+   The online menu window requests it in the main menu while logged on. */
 c_ui_screen *__stdcall online_menu_prompt_screen_load(s_screen_parameters *parameters);
 
 /* Build the notification immediately and return it, or return null if allocation fails.

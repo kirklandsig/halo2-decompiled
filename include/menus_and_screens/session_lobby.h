@@ -96,7 +96,7 @@ enum e_matchmaking_stage
 {
 	_matchmaking_stage_none = 0,
 	_matchmaking_stage_inactive,     /* no matchmaking */
-	_matchmaking_stage_stopped,      /* the party stops matchmaking before its machines report registration */
+	_matchmaking_stage_stopped,      /* stop requested, no party machine in the match reports registration */
 	_matchmaking_stage_searching,
 	_matchmaking_stage_gathering,
 	_matchmaking_stage_joining,
@@ -307,7 +307,7 @@ bool __fastcall session_matchmaking_get_counts(
    Both sessions close immediately if the party roster is missing or lists at most one machine. */
 void __fastcall session_lobby_begin_leave(long controller);
 
-/* True if the selected playlist can take the entire party. */
+/* True if the party qualifies for the given playlist. */
 bool __fastcall session_lobby_can_enter_hopper(long hopper_index);
 
 /* Gives the joining screen its message for the connection stage. Its progress bar stays empty. */

@@ -9,7 +9,7 @@
 /* The game's own campaign, the only one that the menus ask for. */
 enum { k_main_campaign_id = 1 };
 
-/* A party can start with this campaign map even if nobody has reached it. The maps before it are for solo play only. */
+/* The party menu offers this map even if nobody has reached it. It skips earlier maps. */
 enum { k_first_campaign_map_id_for_party = 0x69 };
 
 /* One scenario in the campaign path table. A lookup by filename can recover both IDs. */

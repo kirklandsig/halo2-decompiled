@@ -180,7 +180,7 @@ static int port_report_settled(struct port_report_pad *pad, int silent, long lon
 /* Send the pad the motor speeds that the game wants at PORT. With PORT -1 the
    pad has no port, and both speeds are zero. Send changed high bytes.
    Repeat a running speed or a pending stop after at least held_ms.
-   After repeated failures, delay retries unless stopping running motors.
+   A stop gets its own attempts even if earlier speed changes failed.
    The caller holds the sending lock. */
 static void port_report_send_speeds(struct port_report_pad *pad, int port, long long now)
 {
@@ -190,8 +190,8 @@ static void port_report_send_speeds(struct port_report_pad *pad, int port, long 
 	if (port >= 0)
 		port_gamepad_rumble(port, &strong, &weak);
 	speeds = (strong >> 8) << 8 | weak >> 8;
-	/* a stop bypasses the rest while the last speeds were nonzero */
-	if (pad->refused >= PORT_REPORT_REFUSED_MOST && (speeds || !pad->sent) && now - pad->sent_at < PORT_REPORT_REFUSED_REST_MS)
+	if (pad->refused >= PORT_REPORT_REFUSED_MOST && (speeds || !pad->sent || pad->stop_tries >= PORT_REPORT_REFUSED_MOST) &&
+		now - pad->sent_at < PORT_REPORT_REFUSED_REST_MS)
 		return;
 	if (speeds == (int)pad->sent && ((!speeds && !pad->stops) || now - pad->sent_at < pad->kind->held_ms))
 		return;
@@ -200,6 +200,10 @@ static void port_report_send_speeds(struct port_report_pad *pad, int port, long 
 	length = pad->out ? port_report_make(pad, speeds) : 0;
 	pad->waits_motors = 1;
 	pad->sent_before = pad->sent;
+	if (speeds)
+		pad->stop_tries = 0;
+	else if (pad->stop_tries < PORT_REPORT_REFUSED_MOST)
+		pad->stop_tries++;
 	if (length && port_report_send(pad, length))
 	{
 		pad->stops = speeds ? pad->kind->stops : pad->stops ? pad->stops - 1 : 0;

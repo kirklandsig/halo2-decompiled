@@ -180,7 +180,6 @@ bool unit_is_active(long unit_index)
 	return (UNIT_OBJECT(unit_index)->flags & FLAG(_unit_active_bit)) ? true : false;
 }
 
-/* Sets or clears one flag, given by its bit number. */
 inline void unit_flags_set(dword *flags, long bit, bool enabled)
 {
 	if (enabled)
@@ -190,8 +189,8 @@ inline void unit_flags_set(dword *flags, long bit, bool enabled)
 }
 
 /* Sets the unit's active and controlled flags to the requested value.
-   A player's input reaches only an active unit. Without the controlled flag, a unit's own controls
-   are reset on each update unless it wanders.
+   Only active units take player input. Without the controlled flag, units reset direction
+   goals, throttle and buttons unless wandering.
    An actor, an actor slot (one of the simulation's 16 control slots for actors) or a player forces
    both flags on. Death overrides all three and forces
    both flags off. The function then updates which weapons count as held by a player and chooses

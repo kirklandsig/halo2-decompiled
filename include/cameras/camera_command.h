@@ -10,15 +10,15 @@
 #include "layout_checks.h"
 
 /* What a command asks of the observer (s_observer_command::flags). Without a reset, time left from the old blend
-   replaces a shorter new duration, but only up to two seconds of it. A reset discards that time and keeps the new
-   duration, which can be positive. A reset flag here or in channel_flags also clears the channel velocity when a
-   view reaches the end of its blend. */
+   replaces a shorter new duration, but only up to two seconds of it. A reset uses the new duration. The first
+   submission forces all durations to zero. A reset here or in channel_flags clears the channel
+   velocity when a view reaches the end of its blend. */
 enum e_camera_command_flags
 {
 	_camera_command_sets_view_bit = 0, /* Without this bit the observer keeps its previous target. */
 	_camera_command_resets_blend_bit = 3, /* Discard the old blend time for channels using the common timer. */
 	_camera_command_ignores_walls_bit = 4,
-	_camera_command_holds_blend_bit = 5, /* Leaves the blended view and its countdowns where they are. */
+	_camera_command_holds_blend_bit = 5, /* Skips the blend step. New timers can still take effect. */
 	_camera_command_uses_object_matrix_bit = 6, /* position and axes are relative to object_matrix */
 	k_camera_command_sets_view_flag = 1 << _camera_command_sets_view_bit,
 	k_camera_command_resets_blend_flag = 1 << _camera_command_resets_blend_bit,

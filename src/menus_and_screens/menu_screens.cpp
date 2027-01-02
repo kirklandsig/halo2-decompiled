@@ -201,7 +201,7 @@ public:
 };
 
 // Creates and queues the dialog of campaign options, such as choosing a level or playing together. It describes
-// the highlighted option and offers to resume a saved game when the active profile has one.
+// the highlighted option and offers to resume if the sole signed-in player has a save.
 // @retail 0x230616
 c_ui_screen *__stdcall campaign_options_dialog_load(s_screen_parameters *parameters)
 {
@@ -380,8 +380,8 @@ c_xbox_live_menu_screen::c_xbox_live_menu_screen(long channel, long window_slot,
 /* Choosing the last playlist asks the lobby leader to start the countdown on entry if the party qualifies. */
 bool g_session_lobby_countdown_requested;
 
-// Requests the content downloader after confirmation and returns true to let the dialog close.
-// If the disc has the downloader, the game exits and starts it.
+// If the disc has the downloader, try to launch it and never return.
+// Otherwise return true to close the dialog.
 // @retail 0x230e98
 bool __stdcall xbox_live_menu_download_confirmed(long controller_index)
 {
@@ -389,8 +389,8 @@ bool __stdcall xbox_live_menu_download_confirmed(long controller_index)
 	return true;
 }
 
-// Carries out the chosen row. The first hosts a session on the player's last playlist and requests its countdown.
-// The second opens the playlist selection screen, the third hosts a custom game and the fourth asks before leaving
+// Carries out the chosen row. The first tries to host the last playlist and requests a countdown on success.
+// The second opens playlist selection, the third tries to host a custom game and the fourth asks before leaving
 // for the downloads. The menu remembers all choices except downloads. Without a list of playlists the first two rows
 // open nothing. They only ask whether the list is downloading and ignore the answer.
 // @retail 0x230f92
@@ -809,8 +809,7 @@ screen_load_proc c_variant_editing_screen::get_load_proc()
 	return variant_editing_screen_load;
 }
 
-// Creates and queues the profile editor for a new profile. The flag makes the editor assign the profile to a
-// controller on exit.
+// Opens the editor for a new profile. B or Back tries to assign it to the controller used to exit.
 // @retail 0x237713
 c_ui_screen *__stdcall profile_edit_screen_load_new(s_screen_parameters *parameters)
 {
@@ -844,8 +843,8 @@ c_profile_edit_menu_screen::c_profile_edit_menu_screen(long channel, long window
 }
 
 /* Handles editor input and returns true if the event is handled. B or Back ends editing and
-   returns to the previous screen. If the new profile loader opened the editor, the controller
-   that closes it switches to the profile if already signed in, or starts signing in with it otherwise.
+   asks to go back. If the new profile loader opened the editor, the controller that closes it
+   tries to switch to the profile if signed in, or starts signing in with it otherwise.
    This also happens when window history reopens an existing profile through that loader.
    The base screen handles other events. */
 // @retail 0x2b7abe
@@ -929,7 +928,7 @@ void c_pause_game_list::bind_item_row(c_ui_widget *widget, long unused)
 	}
 }
 
-/* The text of each objective begins at the same place, right of its box: 30 pixels from the left edge. The two bytes
+/* The tab after each box is 30 pixels from the left edge before scaling. The two bytes
    are one 16-bit entry of c_ui_text_base::tab_stops, low byte first. */
 struct s_objective_tab_stops
 {
@@ -948,7 +947,7 @@ enum
 };
 
 /* Writes the objectives of the level into the text of the pause screen, one a line. Hidden ones are left out. The
-   others have an empty box until they are completed and a checked one from then on. */
+   others have a checked box if complete and an empty one otherwise. */
 // @retail 0x23223d
 void pause_game_screen_update_objectives(c_pause_game_screen *screen)
 {
@@ -957,7 +956,6 @@ void pause_game_screen_update_objectives(c_pause_game_screen *screen)
 
 	if (text && (text_object = text->widget_get_text()) != NULL)
 	{
-		// A shared tab stop lines up the text after each box.
 		long size = sizeof(g_pause_game_objectives_tab_stop);
 
 		memcpy(text_object->tab_stops, &g_pause_game_objectives_tab_stop, size);

@@ -35,7 +35,7 @@ bool bitstream_has_failed(s_bitstream *stream)
 	return result;
 }
 
-/* Drops the last saved position. With discard the stream goes back to it, and a stream that is being written
+/* Drops the last saved position. With discard the stream goes back to it. A writer that advanced past it
    also gets the bits after it cleared. The division saved / 8 is repeated to match the original's code. */
 // @retail 0x194710
 void s_bitstream::bitstream_pop_saved_position(bool discard)
@@ -103,9 +103,9 @@ PRIVATE __forceinline void vector_basis_cross(vector3f const *v, vector3f const 
 	out->k = k;
 }
 
-// Builds two unit vectors that are perpendicular to a direction and to each other. The world's forward or
-// left axis, whichever is less parallel to the direction, decides how they are turned. The return value
-// is the length of the second cross product before normalization.
+// Builds two unit vectors perpendicular to a unit direction and to each other. Uses the less parallel
+// of the world's forward and left axes, choosing left on a tie. Returns the length of the second
+// cross product before normalization.
 // @retail 0x194870
 real vector3f_build_perpendicular_axes(vector3f const *direction, vector3f *first_axis, vector3f *second_axis)
 {

@@ -42,7 +42,7 @@ void __fastcall actor_check_threat_path(
 /* Choose a dive or sideways evade and return true if the unit accepts the animation.
    Test clearance for the given distance relative to heading.
    The side values in actor_path_maneuvers.h select left, right, forward, back or either side.
-   A positive vertical_distance allows a drop of that depth.
+   Positive vertical_distance allows a fallback trace.
    Flying actors and actors in vehicles cannot dive. */
 bool __fastcall actor_try_dive_animation(
 	long actor_index, point2f const *heading, short side, real distance, real vertical_distance);

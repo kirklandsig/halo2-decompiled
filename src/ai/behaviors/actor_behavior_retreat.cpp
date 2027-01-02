@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* In retreat (_behavior_retreat), the actor seeks firing positions away from its threat until it reaches safety
-   or the search fails. Start at g_actor_behavior_retreat for the callbacks. The movement step in
+/* In retreat (_behavior_retreat), the actor seeks firing positions until it reaches safety, loses its
+   threat or the search fails. Start at g_actor_behavior_retreat. The movement step in
    actor_retreat_movement.cpp calls the position tests and search below. The tick below counts the retreat's
    timers and requests the lines that the actor speaks. The start is in actor_behavior_retreat_start.cpp and
    the control update in actor_behavior.cpp. */
@@ -181,7 +181,7 @@ void actor_find_retreat_position(long actor_index, s_actor_retreat_route *route)
 	}
 
 	// Claim the position now, displacing its previous owner. Failure releases the old claim.
-	// The control update sets the movement goal. If the search leaves no reusable path data,
+	// The control update requests a goal on path updates. Without reusable path data,
 	// a later search can fall back on the claimed position (firing_position_search_with_fallback).
 	byte *scratch = ai_scratch_buffer_get();
 	s_firing_position_candidate_view candidate;

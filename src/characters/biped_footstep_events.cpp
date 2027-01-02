@@ -74,8 +74,8 @@ void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event
 		saved_strength = (long)(scale * k_footstep_scale_units);
 		biped->footstep_scale = (byte)PIN(saved_strength, 0, k_maximum_footstep_scale);
 
-		// The boost effect is meant for a sprinting biped, but it never plays: biped_apply_physics_movement
-		// has always cleared the sprint bit earlier in the tick.
+		// For a biped without a parent, biped_apply_physics_movement clears the sprint bit
+		// before the animation channels advance.
 		if (!slow)
 		{
 			effect = TEST_FIELD_BIT((biped->biped_flags >> _biped_sprinting_bit) & 1)

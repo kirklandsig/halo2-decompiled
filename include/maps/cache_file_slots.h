@@ -49,10 +49,10 @@ void __fastcall cache_file_path_from_slot(long slot_index, char *path, long path
    Waits for the read and returns true only if the whole header arrives and passes cache_header_verify. */
 bool __fastcall cache_file_header_read(long slot_index);
 
-/* Chooses the slot that a new map of an e_map_type is copied to. It must have room for map_size bytes and not hold
-   the current map. Returns NONE if there is no such slot.
+/* Chooses a slot for an e_map_type with capacity for map_size bytes. Skips the current map but can choose
+   a closed slot. Returns NONE if no slot qualifies.
    Of the two campaign slots it takes the one with the earlier copy_time, which is zero for an empty slot, and the
-   first on a tie. A copy_time in the future, which a wrong clock can leave, comes before any past one, and the first
+   first on a tie. A copy_time in the future comes before any past one, and the first
    slot wins if both have one. */
 long __fastcall cache_file_choose_slot(short map_type, dword map_size);
 

@@ -41,8 +41,7 @@ enum { k_ui_color_channel_bits = 8, k_ui_alpha_shift = 24 };
 #define k_ui_color_channel_scale 255.f
 
 /* The kind of message that a notification announces (s_notification_message::type). The kinds follow the order of
-   e_online_message_type but start at zero. The last three are named after the service's numbers, 5 through 7,
-   because their meaning is unknown. */
+   e_online_message_type but start at zero. Service types 5 through 7 use the plain message icon. */
 enum e_notification_type
 {
 	_notification_type_plain,
@@ -308,7 +307,7 @@ public:
 	/* Removes the prompt and notice before disposing of the menu screens. */
 	virtual void dispose();
 	/* Updates the prompt on the main menu map and the notices and screens on every map.
-	   While logged on, polls for messages at least a second apart in UI time.
+	   While logged on, polls at least one UI second after last_poll_time.
 	   Removing a notice resets last_poll_time to zero, so the next update can poll immediately. */
 	virtual void update();
 	/* Draws the prompt and notice over the menu. */
@@ -418,8 +417,8 @@ public:
 	   a current or queued screen. A previous screen can still be visible. */
 	/* Indexed by e_debug_display. */
 	byte debug_display_flags[k_debug_display_count];
-	/* Bars campaign, split screen, system link and playing offline while set. The variant list then omits Juggernaut
-	   and Territories. Nothing in the game sets it to true. */
+	/* Bars campaign, split screen, system link and playing offline while set. The game type list omits
+	   Juggernaut and Territories. Nothing in the game sets it to true. */
 	bool requires_online_play;
 	byte unknown09[0xc - 0x09];
 	/* An e_pending_join tells how the first signed-in player joins a friend after a map change. The request clears

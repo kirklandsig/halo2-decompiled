@@ -330,6 +330,13 @@ int port_joypad_mapped(unsigned long model)
 	return port_joy_map(model, &length, &skip_reports) != NULL;
 }
 
+int port_joypad_needs_map(unsigned long model)
+{
+	size_t length;
+	int skip_reports;
+	return !port_joy_map(model, &length, &skip_reports) && !skip_reports && !port_host_report_pad(model);
+}
+
 int port_joypad_skip_reports(unsigned long model)
 {
 	size_t length;
@@ -478,8 +485,8 @@ static int port_joy_two_sticks(const struct port_joypad *pad)
 	return 1;
 }
 
-/* Puts the last three axes in the order the map expects: the left trigger, the
-   right trigger, the right stick's vertical axis. The pad must have all six axes.
+/* Puts the two triggers before the right stick's vertical axis for maps
+   that use this order. The pad must have all six axes.
    At rest the triggers are near their low ends and the stick near the middle.
    Returns 1 on success or 0 with the order unchanged if it cannot tell them apart. */
 static int port_joy_look_at_rest(struct port_joypad *pad)
@@ -487,6 +494,16 @@ static int port_joy_look_at_rest(struct port_joypad *pad)
 	struct { unsigned char axis; unsigned long least, most; } ordered[3], swap;
 	struct port_joy_state now;
 	int i, triggers = 0, centered = 0;
+	/* A map that gives these axes other jobs uses the numbered order. */
+	for (i = 0; i < pad->binds; i++)
+	{
+		const struct port_joypad_bind *bind = &pad->bind[i];
+		const int axis = port_joy_elements[bind->target].axis;
+		if (bind->from == 'a' && bind->number >= 3 && (port_joy_elements[bind->target].bit ||
+			(bind->number == 5 ? axis != PORT_JOY_RIGHT_Y :
+				axis != PORT_JOY_LEFT_TRIGGER && axis != PORT_JOY_RIGHT_TRIGGER)))
+			return 0;
+	}
 	if (port_joy_look(pad->id, &now) != 0)
 		return 0;
 	for (i = 3; i < PORT_JOYPAD_AXES; i++)
@@ -506,7 +523,7 @@ static int port_joy_look_at_rest(struct port_joypad *pad)
 		ordered[slot].least = pad->least[i];
 		ordered[slot].most = pad->most[i];
 	}
-	/* The lower Windows index is the left trigger. */
+	/* The lower Windows index goes to a3. The map chooses which trigger it operates. */
 	if (ordered[0].axis > ordered[1].axis)
 	{
 		swap = ordered[0];
@@ -582,8 +599,6 @@ int port_joypad_open(void *library, unsigned id, const unsigned long *models, in
 	if (i == count || (fields = port_joy_map(pad->model, &length, &skip_reports)) == NULL)
 		return 0;
 	port_joy_axes(pad, &caps);
-	if (pad->axes == PORT_JOYPAD_AXES && (caps.maker == PORT_JOY_SONY || port_joy_playstation_form(&caps)))
-		port_joy_look_at_rest(pad);
 	for (end = fields + length; fields < end; fields++)
 	{
 		const char *key, *value;
@@ -591,6 +606,8 @@ int port_joypad_open(void *library, unsigned id, const unsigned long *models, in
 		fields = port_map_field(fields, end, &key, &key_length, &value, &value_length);
 		port_joy_bind(pad, key, key_length, value, value + value_length);
 	}
+	if (pad->axes == PORT_JOYPAD_AXES && (caps.maker == PORT_JOY_SONY || port_joy_playstation_form(&caps)))
+		port_joy_look_at_rest(pad);
 	return port_joypad_read(pad, state) == 0;
 }
 

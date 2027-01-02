@@ -65,8 +65,8 @@ struct s_particle_property
 struct color3f;
 struct s_particle_emitter_definition;
 
-/* Evaluates a scalar property from the e_particle_input values and returns the result. Maps the
-   curve fraction to its numeric bounds before applying the modifier. Both input_index and
+/* Evaluates a scalar property from the e_particle_input values. For scalar output the curve
+   fraction maps to the numeric bounds before the modifier. Both input_index and
    range_index must index values, even for a constant or a single range. */
 real particle_evaluate_scalar_property(s_particle_property const *property, real const *values);
 

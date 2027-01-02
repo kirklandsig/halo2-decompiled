@@ -20,7 +20,7 @@ public:
 	   a pending sign-in as failed and a pending sign-out as complete. */
 	virtual ~c_online_task_screen();
 
-	/* Calls poll_task on every update after refreshing the task text. Closes when poll_task is NULL. */
+	/* Refreshes the text for an attached task, then calls poll_task or closes if it is NULL. */
 	virtual void update_tree();
 
 	/* Handles B and Back only when cancelled is set. Calls it and ends the wait. */

@@ -185,8 +185,7 @@ struct s_sound_animation_key
 	short value;
 };
 
-/* The curves of a sound, one for each frame of the periodic animation. The keys of all curves follow the last
-   header. */
+/* Curve indices select frames of the periodic animation. The keys follow the last header. */
 struct s_sound_animation_curves
 {
 	short curve_count;

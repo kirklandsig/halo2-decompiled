@@ -84,9 +84,9 @@ void character_physics_begin_animation_tracking(s_animation_tracking_state *trac
 	*(volatile short *)&tracking->animation_id.index = NONE;
 }
 
-/* Ends tracking. An object without a parent takes its body's position. If the last animation speed
-   and the body's velocity component along that direction both exceed 1, the body loses the smaller
-   of that component and the animation speed minus 1. */
+/* Ends tracking. An unparented object uses the position in the component's object matrix.
+   If the last animation speed and the body's speed in that direction both exceed 1, the body
+   loses the lesser of its speed along the animation and the animation speed minus 1. */
 // @retail 0x1fc350
 void character_physics_end_animation_tracking(long object_index, s_animation_tracking_state *tracking)
 {
@@ -154,7 +154,7 @@ void character_physics_choose_vertical_direction(s_biped_physics_move *move,
 }
 
 // Requests the end of the mode if the same animation goes on but has drifted too far from the body.
-// Also places the character once if an offset is pending, relative to the object's world position.
+// A pending offset requests one placement relative to the object's world position.
 // @retail 0x1fc660
 void character_physics_check_animation_alignment(s_animation_tracking_state *tracking,
 	s_character_physics_motion_input const *input, s_biped_physics_move *output)
@@ -182,7 +182,7 @@ void character_physics_check_animation_alignment(s_animation_tracking_state *tra
    If the animation is unchanged and the required velocity differs from the animation velocity by at least 0.5
    times the tick length in seconds, the result is the animation velocity plus 0.5 units per second toward the
    required velocity, even if less would do.
-   The animation is unchanged if tracking still holds it from the last update. */
+   Matching indices count even when both are NONE. */
 // @retail 0x1fc4b0
 void character_physics_track_animation_motion(s_animation_tracking_state *tracking,
 	s_biped_physics_move *output, s_character_physics_motion_input const *input)

@@ -90,17 +90,16 @@ struct s_block_state
 	long mode;
 	union
 	{
-		dword stored_left; /* Bytes left in an uncompressed block. */
+		dword stored_left;
 		/* A dynamic block brings its own Huffman codes.
 		   After the three block header bits, 14 bits give the counts of literal and length
 		   codes, distance codes and code length codes. A temporary Huffman tree decodes
 		   the lengths of the literal, length and distance codes.
-		   The console saves the counts, the next length index and the tree here.
-		   The PC version keeps them in the allocated workspace in read_trees
-		   (port/library/blocks.c). */
+		   On the PC, read_trees keeps the counts, index and trees in the workspace
+		   at tables (port/library/blocks.c). */
 		struct
 		{
-			dword packed_code_counts; /* Holds the three code counts packed into 14 bits. The decoding tables use the separate allocation below. */
+			dword packed_code_counts;
 			dword index;
 			dword *lengths; /* Temporary code lengths freed on reset in either tree mode. */
 			dword depth;

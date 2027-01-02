@@ -58,7 +58,7 @@ struct s_squad_group_datum
 	};
 	short order_delay_ticks; // Set to NONE when an order is assigned, then counts down a pending change.
 	short dialogue_type; // Line for the pending order, or NONE.
-	bool active; // Stays set once a descendant wakes.
+	bool active; // Latches on an active descendant.
 	byte orders_initialized;
 
 	/* Unit, actor and combatant counts are NONE until the first group totals are computed. */

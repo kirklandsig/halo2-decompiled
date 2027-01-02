@@ -30,7 +30,7 @@ struct s_view_setup
 	real aspect; /* Width divided by height. */
 	real screen_shift_x; /* Both shifts are fractions of half the view height. */
 	real screen_shift_y;
-	real deviation; /* how far the shift moves the point one unit ahead of the camera */
+	real deviation; /* Projected offset of the old sightline, with depth clamped. */
 	real vertical_field_of_view;
 	real field_of_view_ratio; /* Field of view divided by the default angle. */
 };
@@ -61,7 +61,7 @@ void __fastcall camera_observer_step_velocity(long user_index);
    scaled by the angle in radians. */
 void __fastcall camera_observer_get_state_difference(real const *current, real const *target, real *out);
 
-/* Advances each channel along its curve. At the end, takes the commanded value if a view was supplied
+/* Advances each channel along its curve. At the end, takes the saved target if it sets a view
    or continues at the stored velocity otherwise. */
 void __fastcall camera_observer_step_state(long user_index);
 

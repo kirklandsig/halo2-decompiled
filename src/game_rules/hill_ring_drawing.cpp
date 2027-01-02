@@ -41,7 +41,6 @@ enum
 CHECK_OFFSET(s_vertex_shader_entry, input_count, 4);
 CHECK_OFFSET(s_vertex_shader_entry, inputs, 8);
 
-// Returns the map data for a tag index.
 PRIVATE inline byte *tag_get_data(long index)
 {
 	return g_tag_instances[index & k_tag_index_mask].bytes;
@@ -84,7 +83,7 @@ void hill_ring_draw(long material_tag, long group, long stage, long pass, void *
 {
 	// fade first holds the camera's distance beyond the radius. It then becomes a fraction,
 	// one inside the radius and zero at 2.5 radii from the center.
-	// Outside the hill, the distance at which vertices begin to fade shrinks toward zero.
+	// Beyond the radius, the distance where vertices start to fade shrinks toward zero.
 	real inner_radius = radius - k_ring_radius_inset;
 	real fade = planar_distance((point2f const *)center, (point2f const *)&g_render_view_storage.camera.position) - radius;
 	if (fade < 0.0f)
@@ -127,7 +126,6 @@ void hill_ring_draw(long material_tag, long group, long stage, long pass, void *
 		long uv_register = NONE;
 		for (long i = 0; i < input_count; ++i)
 		{
-			// The input codes are compared as signed shorts.
 			if (((short *)program->inputs)[i] == _vertex_input_type_texture_coordinates)
 			{
 				uv_register = i;

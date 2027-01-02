@@ -8,7 +8,7 @@
 
 #if GAME_BUILD
 
-/* port_copy_wait returns when done is set, when a map copy task ends or when the time runs out, whichever is first.
+/* port_copy_wait returns at once if done is set. Otherwise it waits for a signal or a timeout.
    The file thread calls port_copy_finished after each map copy task. The task can be a different one, so the
    caller checks done again. Both functions are in port/runtime/clock_threads.c.
    Without the port's signal, the caller sleeps for a millisecond and checks again. */

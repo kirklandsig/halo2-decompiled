@@ -1,6 +1,6 @@
 /* The record of a multiplayer match (s_game_results, kept in g_game_results): the rules, roster, scores,
    statistics, machines and last thousand events. The fields before valid are the recorder's own state.
-   The block that is uploaded starts at the field valid. The host sends the other machines changes to the
+   The upload reads the block starting at valid. The host sends the other machines changes to the
    roster, scores, statistics, machine records and times. */
 
 #ifndef GAME_RESULTS_OBJECT_H
@@ -40,7 +40,7 @@ struct s_result_event
 			byte player_index;
 			byte other_player_index;
 		};
-		char players[k_event_player_count];  /* roster changes use NONE for a departed player */
+		char players[k_event_player_count];  /* roster changes use NONE for unmatched players */
 	};
 	byte unknown03;
 	point3f position;
@@ -71,7 +71,7 @@ CHECK_SIZE(s_game_results_event_words, sizeof(s_result_event));
 struct s_game_results
 {
 	byte enabled;                              /* the game is being recorded */
-	byte locked;                               /* blocks counter changes and new events between rounds */
+	byte locked;                               /* blocks counter setters, increments and new events */
 	byte is_receiving_from_host;               /* the host sends this machine the running results */
 	byte unknown03;
 	dword next_event_index;                    /* the entry of events to fill next, wrapping back to zero */

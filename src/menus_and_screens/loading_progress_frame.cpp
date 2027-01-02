@@ -22,7 +22,7 @@ static __forceinline void draw_progress_frame(point3f const *color, real progres
 }
 
 /* Updates the network and draws one frame of the map copy progress screen.
-   All packets received in this frame share one timestamp. The callback gets the reported copy progress. */
+   The network clock is fixed during packet reception. The callback gets the reported copy progress. */
 // @retail 0x12b6f0
 void loading_progress_frame_draw(real progress)
 {

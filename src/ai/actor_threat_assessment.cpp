@@ -262,7 +262,7 @@ void actor_call_out_attacker(long actor_index)
 }
 
 // Scores a prop as a target by distance, effective range, awareness and strength. Invalid targets score zero.
-// The current target and enemies that a friendly player riding with the actor faces can get bonuses.
+// The current target and enemies in a player rider's intended direction can get bonuses.
 // @retail 0x265d30
 real __stdcall actor_score_target(long actor_index, long prop_ref_index)
 {
@@ -406,7 +406,7 @@ real __stdcall actor_score_target(long actor_index, long prop_ref_index)
 // _detection_high (3) for an audible type of 3 or higher and _detection_clear (2) for other audible sounds.
 // Type 0 is silent. Types 1 through 4 use 45%, 100%, 70% and 20% of hearing range, respectively.
 // Sounds behind the actor, low or intermediate activity and poor visibility reduce hearing range.
-// perception_mode is the line of sight to the source, as the caller rates it.
+// perception_mode gives line of sight. Sound events assume full sight.
 // Any value other than full (0) or limited (1) means a blocked view and also reduces the range.
 // @retail 0x263ed0
 short actor_rate_audibility(long actor_index, s_actor_perception_origin const *origin, point3f const *point,
@@ -553,7 +553,7 @@ void actor_get_directional_sight_ranges(long actor_index, vector3f const *direct
 // Rates sight from 0 (unseen) to 1 (barely visible), 2 (clear) or 3 (clear and closer than 6 units).
 // Full sight allows all ratings, limited sight allows at most 1 and blocked sight gives 0.
 // Only a failed distance test against the base or posture-adjusted range sets out_of_range.
-// The caller must clear it.
+// Clear it if you use it.
 // @retail 0x263810
 short actor_rate_visual_detection(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short perception_mode, bool use_facing, bool *out_of_range)
 {
@@ -1323,7 +1323,7 @@ void actor_update_threat_and_friendly_fire(long actor_index)
 	real blend = 1.0f - decay;
 	situation->smoothed_threat += difference * blend;
 
-	// Only actors on foot whose team is not an enemy of the players check for friendly fire.
+	// Check for friendly fire only without a vehicle and on a team nonhostile to players.
 	// Aggressive pursuit, a command script, retreat or melee suspends the check and clears the warnings.
 	if (actor->team != NONE && !team_is_enemy(actor->team, k_ai_player_team) &&
 		situation->vehicle_index == NONE && !situation->is_pursuing_aggressively && actor->first_command_script_index == NONE &&
@@ -1341,7 +1341,7 @@ void actor_update_threat_and_friendly_fire(long actor_index)
 				target_direction = view->direction_to_object;
 		}
 
-		// At high alert, check the ally's line of fire and the actor's own line through its target.
+		// At high alert, check allies' fire and the line to a target above _threat_perceived.
 		if (actor->alert_state > k_friendly_fire_alert_threshold)
 		{
 			s_iterator iterator;
@@ -1622,8 +1622,8 @@ bool object_has_pending_region_damage(long object_index, short *remaining_ticks_
 	return result;
 }
 
-// Rate how directly a prop faces the actor. Supply two unit vectors. direction points
-// from the actor to the prop and facing points where the prop looks.
+// Rate how directly a prop faces the actor. Use unit vectors from actor to prop
+// (direction) and along the unit's aim or object's forward axis (facing).
 // Measure the angle between facing and the direction back to the actor.
 // Return 4 for an angle of 90 degrees or more. Otherwise return 0 for aim within
 // about 7 degrees or a miss under 0.5 units, 1 within about 25 degrees or a miss under
@@ -1729,7 +1729,6 @@ static __forceinline long target_object(s_actor_view const *actor)
 	return prop_ref_get(actor->current_target_prop_ref_index)->object_index;
 }
 
-// Count the prop if it passes the caller's detection or distance test.
 static inline void count_prop(char *count, bool test)
 {
 	if (test)
@@ -1983,7 +1982,7 @@ void actor_assess_combat_situation(long actor_index)
 					approach = relative_approach;
 
 				// A missing reference lets the player earn facing points without a sighting.
-				// The facing score runs from 0 at 30 degrees off to 1 for a look straight at the actor.
+				// The facing score runs from 0 at 30 degrees off to 1 facing the actor head-on.
 				// Under one unit away, a player facing 30 degrees or more off gets 1 if the sight test passes.
 				if (prop_ref_index != NONE && prop_ref_get(prop_ref_index)->visual_detection_level < _detection_faint)
 					passes_sight_test = false;
@@ -2063,8 +2062,8 @@ void actor_assess_combat_situation(long actor_index)
 
 // Fills the sample with the actor's sight point, position, facing, location and velocity and returns true.
 // The actor uses the sight point for hearing too.
-// A swarm samples the creature nearest the point by cached position. Its world position is its sight point.
-// With no creature, returns false and leaves the sample untouched.
+// For a linked swarm, use the creature nearest the point by cached position. Sight uses its world
+// position. An empty swarm returns false and leaves the sample untouched.
 // @retail 0x2641c0
 bool __stdcall actor_get_perception_origin(long actor_index, s_actor_perception_origin *sample, point3f const *point)
 {

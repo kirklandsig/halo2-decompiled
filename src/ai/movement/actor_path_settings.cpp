@@ -52,8 +52,8 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 	// Links between sectors have types 0 edge, 1 jump, 2 vertical move, 5 climb and 6 jump onto a perch.
 	// Type 7 identifies a breakable surface in the sector (e_pathfinding_link_type).
 	// Style bit zero selects type 1. Type 0 is always enabled at done.
-	// Bits 3, 4 and 5 of flags also let the actor vault, leap or climb over an obstacle (avoidance_search.cpp).
-	// A missing style allows all eight low bits. A style with no masks allows only edges.
+	// Bits 3, 4 and 5 also enable checks for vault, leap and climb markers (avoidance_search.cpp).
+	// Start with all eight low bits if the character has no style, none if its style has no masks.
 	if (character->style_tag_index != NONE)
 	{
 		style = (s_ai_style *)g_tag_instances[character->style_tag_index & k_tag_index_mask].bytes;
@@ -143,7 +143,7 @@ done:
 	else if (movement)
 	{
 		/* Classes 1 through 6 allow jumps up to that class. Higher classes set all six bits
-		   and skip the jump height test. The surface type must still be allowed.
+		   and skip the jump mask test. The link type must still be allowed.
 		   Jumps between frames can still require a trajectory test. */
 		if (movement->jump_height_class > 0)
 		{

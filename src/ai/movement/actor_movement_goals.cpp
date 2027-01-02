@@ -49,7 +49,7 @@
 CHECK_OFFSET(s_path_search_state, link_exclusions, 0x70);
 CHECK_SIZE(s_path_link_exclusions, 0x1c);
 
-// Return true if the actor sets a goal for the start of a cover or peek animation and claims the position.
+// Return true if the actor accepts the cover or peek approach and claims the position.
 // The bit k_dynamic_firing_position_flag in block_or_type selects a dynamic cover marker instead of a scenario position.
 // Initialize available_out to false. A usable pose sets available_out before path planning.
 // Only success supplies the pose point, world direction and cover side.
@@ -141,7 +141,7 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *candidate
 	if (actor->path_location.point.binding_index == target->binding_index)
 	{
 		s_slot_object_view *unit = object_get(actor->unit_index);
-		// Only the unit record gives the offset of the action block.
+		// The unit record gives the offset of the action block.
 		short pose_mode = UNIT_ACTIONS_GET((s_unit_record *)unit)->pose_mode;
 		if (pose_mode == _unit_pose_cover || pose_mode == _unit_pose_peek)
 		{
@@ -211,7 +211,7 @@ inline void actor_movement_goal_clear_record(s_actor_movement_goal *goal)
 }
 
 // Request a stop and return true if the path planner accepts the request.
-// A moving vehicle in forward flight gets its present position as a point to pass through instead.
+// For a moving vehicle in forward flight, request a pass through the actor's position instead.
 // @retail 0x1f4280
 bool __stdcall actor_hold_position(long actor_index)
 {
@@ -401,8 +401,8 @@ void actor_estimate_braking_travel(long actor_index, real *stopping_distance, re
 
 // Set a prop as the actor's movement goal and return true if path planning succeeds.
 // If the actor tracks the prop, mark it unreachable on failure and clear that mark on success.
-// Rebuild the goal when the prop is farther than goal_radius from the point where the current route leads.
-// Flyers measure to the torso.
+// Reset beyond goal_radius. Measure from destination to torso in flight,
+// from route end to path point on the ground.
 // Ground actors also reset on a sector or path node change.
 // A reset clears the requested pass-through flag.
 // @retail 0x1f4810

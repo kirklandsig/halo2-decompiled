@@ -1,6 +1,5 @@
-/* When an actor updates what it knows about an object, it takes one sample of the object and one of itself.
-   It measures distance to the object's known position and judges approach from the velocity
-   of the object's outermost parent toward the actor. A swarm can use one creature as the observer. */
+/* Distance uses the object's known position. For a tracked prop, approach uses the current
+   velocity of its outermost parent toward the observer. A swarm can use one creature as the observer. */
 
 #ifndef PROP_TRACKING_SAMPLES_H
 #define PROP_TRACKING_SAMPLES_H
@@ -49,7 +48,7 @@ CHECK_OFFSET(s_actor_perception_origin, location.cluster_index, 0x28);
 CHECK_OFFSET(s_actor_perception_origin, velocity, 0x2c);
 
 /* Fills the observer sample and returns true. Uses the actor's own sample unless it has
-   a swarm. In that case it uses the creature nearest the given point. Returns false
+   a swarm. It then samples the nearest creature by cached position. Returns false
    without writing a sample if no creature is found. */
 bool __stdcall actor_get_perception_origin(
 	long actor_index, s_actor_perception_origin *sample, point3f const *point);

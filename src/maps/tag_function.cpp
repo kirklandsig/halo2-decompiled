@@ -102,7 +102,6 @@ static __forceinline real square_root_ratio_approximate(real numerator, real div
 	return root * reciprocal;
 }
 
-// The squared length of a segment from its two components.
 static inline real length_squared_components(real delta_x, real delta_y)
 {
 	return delta_x * delta_x + delta_y * delta_y;
@@ -263,9 +262,9 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 		case _function_spline:
 		case _function_spline_with_input_power:
 		{
-			// _function_spline_with_input_power raises the input to the ratio of the lengths of the first and the
-			// last segment between control points. A tiny last segment skips the power. Otherwise a tiny first
-			// segment selects the end, and nearly equal lengths skip the power.
+			// _function_spline_with_input_power uses an estimate of first segment length / last segment length
+			// as the exponent. A tiny last segment skips the power. Otherwise a tiny first segment selects
+			// the end, and nearly equal squared lengths skip the power.
 			real t = input;
 			if (header->type == _function_spline_with_input_power)
 			{

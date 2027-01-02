@@ -22,8 +22,8 @@
 enum { k_campaign_result_buffer_capacity = 0x340 };
 
 /* Holds the packed campaign level result (clc) that packed_clc_write builds from the game options
-   snapshot. The buffer has 832 bytes. Only the first k_packed_level_result_size (827) bytes
-   hold the result and go to the server. */
+   and local profiles. The upload compresses the first k_packed_level_result_size (827) bytes
+   of the 832-byte buffer. */
 struct s_campaign_result_buffer
 {
 	byte bytes[k_campaign_result_buffer_capacity];
@@ -53,7 +53,6 @@ void campaign_advance_to_next_map(void)
 	/* The options begin after the eight-byte header of s_current_game. */
 	snapshot.options = *(s_game_options *)&g_current_game->game_mode;
 
-	/* the result of this level */
 	if (g_online_logon_task_index != NONE)
 	{
 		switch (online_task_get_logon_status(g_online_logon_task_index))
@@ -66,7 +65,6 @@ void campaign_advance_to_next_map(void)
 		}
 	}
 
-	/* the next level */
 	if (snapshot.options.campaign_id != NONE)
 	{
 		long next_map_id = level_next_campaign_map(snapshot.options.campaign_id, snapshot.options.map_id);

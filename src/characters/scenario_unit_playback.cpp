@@ -178,7 +178,6 @@ extern s_recorded_animation_version const *const g_recorded_animation_versions_t
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
-// Sets or clears one of the unit's state flags.
 inline void recorded_animation_object_set_flag(long object_index, long bit, bool value)
 {
 	dword *flags = &UNIT_RECORD_AT(object_index)->state_flags;
@@ -266,10 +265,10 @@ static inline s_object_header_datum *recorded_animation_unit_datum_try_and_get(l
 	return result;
 }
 
-/* Plays each recording for one tick, until the decoder signals the end or a script stops playback. The next
-   tick cleans up: it restores the unit's active flag, re-enables crew controls, asks unit_set_active to
-   deactivate the unit and releases the record. The end flags can also request deletion of a unit not tied
-   to a player or fix a vehicle in place. */
+/* Plays one tick. After an end marker or script stop, the next update frees the slot unless reused.
+   For a unit still present, cleanup restores the saved active bit, enables crew controls
+   and asks unit_set_active to deactivate it. End flags can also request deletion of a unit
+   not tied to a player or fix a vehicle in place. */
 // @retail 0x1fb510
 void recorded_animation_update(void)
 {

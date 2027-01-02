@@ -23,10 +23,10 @@ enum
 	_unit_placed_dead_bit = 6, /* The level places the unit as a body. */
 	_unit_ignored_by_ai_bit = 7,
 	_unit_target_priority_bonus_bit = 8, /* The AI prefers the unit as a target. */
-	_unit_fall_immune_bit = 9, /* Falls do not hurt the biped. */
+	_unit_fall_immune_bit = 9, /* Blocks fatal descent damage. */
 	_unit_suppress_idle_turn_bit = 11, /* An idle biped does not step round on the spot. */
 	_unit_block_player_entry_bit = 12, /* Players cannot get in. */
-	_unit_camouflage_toggle_bit = 15, /* flips each time the player presses the camouflage button */
+	_unit_camouflage_toggle_bit = 15, /* flips on campaign camouflage input */
 	_unit_delete_drops_bit = 16, /* What the unit drops disappears. */
 	_unit_alternate_camera_bit = 17, /* The following camera requests its second track if available. */
 	_unit_suppress_living_function_bit = 18, /* The function "living" reports zero even while the unit is alive. */
@@ -37,7 +37,7 @@ enum
 	_unit_crouching_bit = 23,
 	_unit_eyes_follow_player_bit = 24, /* The eyes follow the first local player's camera unless given a target. */
 	_unit_ride_blocks_actions_bit = 25, /* The ride is too rough for actions such as a reload. */
-	_unit_ride_unseats_rider_bit = 26, /* The ride is so rough that the rider has to leave the seat. */
+	_unit_ride_unseats_rider_bit = 26, /* Requests immediate exit except on distributed clients. */
 	_unit_hit_lethal_region_bit = 27, /* set by a lethal region hit or a scripted ragdoll death */
 	_unit_smooth_acceleration_bit = 28, /* The ride's acceleration is smoothed more for one tick. */
 	_unit_flashlight_bit = 29,
@@ -132,7 +132,7 @@ struct s_unit_record : s_object_common_datum
 
 	/* Controls for this tick. The unit can turn its head independently of its aim. */
 	long input_buttons;
-	long stance_name; /* Animation mode from the control input. */
+	long stance_name; /* Input stance used to select a mode. */
 	vector3f facing_goal;
 	vector3f aim_goal;
 	vector3f aim_direction;
@@ -440,10 +440,10 @@ struct s_biped_record : s_unit_record
 	byte jump_hold_ticks; /* A successful jump uses up the player's window until release. */
 	byte footstep_scale; /* 127 gives full strength. */
 	real bank_angle;
-	real torso_lean_fraction; /* From -1 to 1, returning to zero at rest. */
+	real torso_lean_fraction; /* -1 to 1, centering without valid input. */
 	byte idle_request_ticks;
 	byte last_requested_movement_class;
-	char lunge_height_steps; /* Remaining vertical correction, one step per tick. */
+	char lunge_height_steps; /* Steps toward zero after the lunge crouch. */
 	byte long_fall_ticks;
 	byte unknown3ac[0x3c8 - 0x3ac];
 	bool has_camera_offset;
@@ -456,8 +456,8 @@ struct s_biped_record : s_unit_record
 	   A missing index property gives zero, so that impact is ignored too. */
 	byte unknown3de[2];
 	long physics_object_index;
-	long carrier_object_index; /* Current support object, or NONE. */
-	long settled_carrier_index; /* Support confirmed by repeated contact. */
+	long carrier_object_index; /* Current carrier, or NONE. */
+	long settled_carrier_index; /* Last carrier confirmed by contact. */
 	/* Flight and melee share the same timer storage. */
 	union
 	{
@@ -518,7 +518,7 @@ struct s_vehicle_record : s_unit_record
 	byte flip_ticks;
 	byte contact_ticks;
 	byte trick; /* 0 for none, 1 to roll left, 2 to roll right, 3 to loop. */
-	byte trick_ticks; /* Ticks since the trick began, including its cooldown. Starts at 0xff. */
+	byte trick_ticks; /* Starts at 0xff. Counts from zero on a trick and stops at 254. */
 	word damage_flags; /* On a skating vehicle, bit 4 reduces the acceleration and bit 5 halves it. */
 	real speed; /* Forward control speed. */
 	real turn; /* Drives a turn on tracks and a sideways slide on a hover vehicle. */

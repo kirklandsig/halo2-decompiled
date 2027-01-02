@@ -27,8 +27,8 @@ enum
    A jump can still fail the trajectory test. Only class 7 gives unlimited jump speed for judging falls. */
 enum { k_first_unrestricted_jump_class = 7 };
 
-/* s_character_weapon_settings::flags: this weapon requests a crouch at rest in combat. On foot the actor must
-   crouch fully to fire a burst. Timed primary fire skips this check. */
+/* s_character_weapon_settings::flags: this weapon requests a crouch at rest in combat. Bursts require
+   a full crouch except for passengers. Timed primary fire skips this check. */
 enum { k_weapon_crouch_at_rest_flag = 2 };
 
 /* Tables in the character tag. */
@@ -114,7 +114,7 @@ struct s_character_vitality_settings
 	real impulse_time_upper;
 	real heavy_shield_damage_threshold;
 	real heavy_body_damage_threshold;
-	real unit_hazard_radius; /* The danger radius around a unit that has just died or strikes in melee
+	real unit_hazard_radius; /* Danger radius for a newly dead unit or one in a melee animation
 	                            (actor_consider_unit_hazard). Without a positive value such a unit is no hazard.
 	                            Firing position searches prefer to stay at least this far from the target. */
 	real body_recharge_rate;
@@ -190,7 +190,7 @@ CHECK_SIZE(s_player_stare_delays, 8);
 enum
 {
 	_special_trigger_none = 0,
-	_special_trigger_hold_primary = 1,   /* holds the primary trigger until the next burst */
+	_special_trigger_hold_primary = 1,   /* holds the primary trigger until a firing tick */
 	_special_trigger_second_barrel = 2   /* requests the second barrel for the next burst, subject to a final check */
 };
 
@@ -235,7 +235,7 @@ struct s_character_weapon_settings
 	real initial_fire_delay_lower;
 	real initial_fire_delay_upper;
 	byte unknown50[0x58 - 0x50];
-	real death_fire_chance; /* clamped to 0.1 through 0.6 before the bonus for pursuit or a nearby target */
+	real death_fire_chance; /* clamped to 0.1-0.6 before a bonus for aggressive pursuit or a close target */
 	real death_fire_duration; /* seconds, clamped to 0.8 through 1.3 or drawn from that range if zero */
 	vector3f weapon_aim_offset; /* firing position search ignores a near-zero offset */
 	byte unknown6c[0x78 - 0x6c];
@@ -246,15 +246,15 @@ struct s_character_weapon_settings
 	real special_delay; /* seconds before random variation */
 	real special_damage_scale; /* Only positive values multiply the burst damage scale. */
 	real special_projectile_error; /* Added to the pattern's spread angle in radians. */
-	/* Ammunition left when the actor dies. A positive bound enables each range.
-	   The round count, drawn inclusively, overrides the fraction for the first magazine. */
+	/* Ammunition left on removal. A positive bound enables each range.
+	   The round count, drawn inclusively, caps the load set by the fraction. */
 	real minimum_ammunition_fraction;
 	real maximum_ammunition_fraction;
 	short minimum_rounds;
 	short maximum_rounds;
 	s_combat_ramp difficulty[k_firing_ramp_count]; /* Easy and Normal share the first firing pattern ramp */
 	byte unknownbc[0xc8 - 0xbc];
-	long melee_damage_index; /* NONE keeps the unit's melee damage */
+	long melee_damage_index; /* NONE skips this override */
 };
 CHECK_OFFSET(s_character_weapon_settings, flags_low, 0x0);
 CHECK_OFFSET(s_character_weapon_settings, maximum_firing_range, 0xc);
@@ -321,7 +321,7 @@ struct s_character_grenade_settings
 	real friend_radius;
 	real infantry_throw_chance; /* chance over one second for a target outside a vehicle */
 	real throw_cooldown_time; /* seconds between throws */
-	real probe_throw_chance; /* chance per try to throw at the last known position of a hidden target */
+	real probe_throw_chance; /* chance per try to target the last sighting if blocked near the target */
 	real vehicle_throw_chance; /* chance over one second for a target in a vehicle */
 	short minimum_count;
 	short maximum_count;
@@ -451,7 +451,7 @@ CHECK_SIZE(s_character_definition, 0xec);
 enum
 {
 	k_tracking_crouch_flag = 1, /* The actor crouches while it tracks a target. */
-	k_tracking_half_throttle_flag = 2 /* It moves at half throttle up to k_alert_fast_notice, unless it crouches for the first flag. */
+	k_tracking_half_throttle_flag = 2 /* Half throttle up to k_alert_fast_notice. Crouching takes priority in tracking. */
 };
 
 /* Settings for tracking and searching for a target. The search draws its timeout in seconds from minimum_time
@@ -504,7 +504,7 @@ struct s_character_retreat_settings
 	real strength_gap_threshold;
 	real threat_threshold;
 	real proximity_threshold;
-	/* The rally behavior draws the delay and wait in seconds. */
+	/* The retreat delay and wait are in seconds. */
 	real minimum_delay_time;
 	real maximum_delay_time;
 	real minimum_wait_time;

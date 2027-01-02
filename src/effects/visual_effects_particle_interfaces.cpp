@@ -81,7 +81,7 @@ public:
 		return false;
 	}
 	// Returns false here. Both overrides test bit 12 of the tag's flags.
-	// No caller asks for it, so its purpose is unknown.
+	// No caller tests it.
 	virtual bool has_flag12()
 	{
 		return false;
@@ -208,7 +208,7 @@ long c_particle_model_interface::death_effect_index()
 	return model()->death_effect_index;
 }
 
-/* Returns NONE, because neither particle type defines a birth effect. */
+/* Both interfaces return NONE for the birth effect group and index. */
 // @retail 0x224240
 long c_particle_model_interface::birth_effect_group()
 {
@@ -413,7 +413,7 @@ bool c_particle_interface::uses_surface_color()
 	return TEST_FIELD_BIT(definition->uses_surface_color);
 }
 
-// Returns the largest size that the tag's size function can give.
+// Returns the upper bound of the tag's size function.
 // @retail 0x224350
 real c_particle_interface::maximum_size()
 {

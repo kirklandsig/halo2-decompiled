@@ -8,9 +8,9 @@
 
 struct transform4x3f;
 
-/* Attaches the camera to a named scenario object. Zero keeps the current vertical field of view.
-   Other angles are clamped to 10 through 160 degrees. An object index of NONE or no loaded scenario
-   turns the camera off. Outside a cutscene the renderer clears the camera after each view. */
+/* Attaches the camera to a named scenario object. Zero keeps the saved vertical field of view.
+   Other angles are clamped to 10 through 160 degrees. NONE or no loaded scenario turns the camera off.
+   Outside a cutscene the renderer clears it after each player view. */
 void __fastcall object_camera_set(long object_index, long marker_name, real field_of_view_degrees);
 
 /* Finds the camera's position and axes in the world and returns true if it finds a view.

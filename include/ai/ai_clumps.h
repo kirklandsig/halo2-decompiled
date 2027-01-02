@@ -73,7 +73,7 @@ struct s_clump
 	short team;
 	long first_prop; /* Head in g_props, or NONE. */
 	long first_actor_index; /* Head in g_actors, or NONE. */
-	/* True while a member is awake, as of the last check by clump_refresh_activity. */
+	/* Wakes with a member. clump_refresh_activity clears it if none are awake. */
 	union
 	{
 		bool active;
@@ -82,7 +82,7 @@ struct s_clump
 	byte unknown1d;
 	short update_wait_count; /* The first active clump matching the previous maximum wait gets the update. */
 	long active_time; /* Last game tick counted as active, updated by clump_refresh_activity. It ranks inactive clumps for prop removal and identifies the oldest clump for reuse. */
-	/* The clump's own update drops props below this priority and adds none below it. It rises when g_props is full.
+	/* The clump's update drops props below this priority and adds none below it. It can rise when g_props is full.
 	   Waking the clump resets it to k_prop_default_priority (props.h). */
 	short minimum_prop_priority;
 	short state; /* e_clump_phase */
@@ -90,7 +90,7 @@ struct s_clump
 	real prop_priority_range; /* Distance scale for scoring props. At least 50 world units. */
 	bool has_seen_enemy;
 	byte unknown31[3];
-	long last_enemy_sighting_time; /* Last enemy sighting tick or NONE. Survives a reset of has_seen_enemy. */
+	long last_enemy_sighting_time; /* New enemy sighting tick or NONE. Survives a reset of has_seen_enemy. */
 	long last_player_contact_time; /* Game tick used to postpone cleanup, or NONE before first contact. */
 	/* Requests a cleanup check. Scripts can withdraw a member's eligibility without
 	   clearing this flag, so clump_cull_marked_actors checks each member again. */
@@ -182,7 +182,7 @@ void __fastcall clump_detach_member(long clump_index, long actor_index);
 /* Reports hostility, first enemy status and whether to announce the sighting.
    Only a newly seen enemy can count as first or prompt a callout. Each restarts the timer.
    Players and immediate sightings bypass the usual checks for a state below combat
-   and a gap of more than five seconds since any previous sighting. */
+   and a gap of more than five seconds between new sightings. */
 void __fastcall clump_record_enemy_sighting(
 	long prop_index, long clump_index, bool immediate, bool *is_enemy, bool *first_enemy, bool *should_announce);
 

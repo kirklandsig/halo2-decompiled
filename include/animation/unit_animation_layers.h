@@ -45,11 +45,11 @@ bool __fastcall unit_animation_channel_blend_update(long object_index);
 /* Tells whether the channel blend shows anything: it has its animation and at least one nonzero weight. */
 bool __fastcall unit_animation_channel_blend_active(long object_index);
 
-/* Clear the three overlay channels, stored weapon names, cached poses and ride overlays.
+/* Clear the three overlay channels, weapon names, cached clip IDs and ride overlays.
    Reset the stance request delay. */
 void __fastcall unit_animation_overlay_channels_reset(long object_index);
 
-/* Return true and write the requested mode and set names if the base channel has a clip,
+/* With a graph and base clip, return true and write the stored mode and set,
    even when paused. The mode describes the unit's stance, such as crouching or flying.
    The set names the action. The animation graph lists the unit's animations and may
    supply a different set from the one requested.

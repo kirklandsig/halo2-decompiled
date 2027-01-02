@@ -77,7 +77,6 @@ c_ui_screen *__stdcall mp_pause_game_open(s_screen_parameters *parameters)
 	return screen;
 }
 
-// Attaches the action list to the multiplayer pause screen.
 // @retail 0x147605
 c_mp_pause_game_screen::c_mp_pause_game_screen(long channel, long window_slot, word user_flags) :
 	c_screen_with_menu(_screen_match_paused, channel, window_slot, user_flags, &list),
@@ -343,7 +342,7 @@ bool mp_pause_game_can_change_teams()
 	return result;
 }
 
-/* Queues Change Teams if the session still allows switching. The rules can change while the menu is open. */
+/* Checks the team rules again before opening Change Teams. */
 // @retail 0x232bb4
 void mp_pause_game_list_choose_change_teams(c_ui_screen *screen, s_widget_event_header **controller)
 {
@@ -411,8 +410,8 @@ bool c_mp_pause_game_list_item::on_event(s_widget_event *event)
 
 /* Builds the pause menu rows and connects them to the selection handler.
    Quit, Settings and Handicap always appear. The session rules can add Change Teams.
-   Players on the leader's machine also get Squad Privacy in System Link and online games,
-   and End Game outside matchmaking. */
+   The leader's machine gets Squad Privacy unless offline and End Game outside matchmaking.
+   An unknown mode allows both. */
 // @retail 0x232708
 c_mp_pause_game_list::c_mp_pause_game_list(word user_flags) :
 	c_ui_item_list(user_flags),

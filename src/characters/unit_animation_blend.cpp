@@ -8,8 +8,8 @@
 #include "unit_animation_layers.h"
 
 // The names of the channels as string IDs. The position of a name in this table is the number of its channel,
-// which selects a pair of frames in the blend animation. actor_lifecycle.cpp selects the last channel when a
-// unit takes damage.
+// which selects two frames in the blend clip. For positive damage, actor_on_damage requests the last
+// channel for its unit.
 long const g_unit_animation_blend_channel_names[k_unit_animation_blend_channel_count] =
 {
 	0x06000084, 0x070001a4, 0x050001a5, 0x0b0001a6, 0x080001a7,

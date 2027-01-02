@@ -5,9 +5,9 @@
    A disturbance makes members steer away from the site of an explosion or a member's death.
    Its three-second timer runs only while the flock has members in the loaded BSP.
    A member is a creature with a flock controller, the s_flock_member in its object that holds its links and steering.
-   Start at flock_create_for_current_bsp for creation and flock_update_activity for the update. Each AI tick,
-   flock_update in flock_update.cpp calls flock_update_activity for the flocks of the loaded BSP, then spawns and
-   steers the members. ai_update_wander_direction, near the end, also serves swarms, the small creatures that one
+   Start at flock_create_for_current_bsp for creation and flock_update_activity for the update. For each flock
+   in the loaded BSP, flock_update in flock_update.cpp checks activity before spawning and steering.
+   ai_update_wander_direction, near the end, also serves swarms, the small creatures that one
    actor controls together. */
 
 #include "base_definitions.h"
@@ -178,7 +178,7 @@ s_flock_object *flock_member_iterator_next(s_flock_member_iterator *iterator)
 
 /* Requests the deletion of every member and releases the flock.
    Each member loses its link to the flock first, so its deletion does not look for the flock again. An object
-   without a flock controller has no link to clear. It is deleted too, and the walk ends after it. */
+   without a flock controller has no link to clear. It gets the same request and ends the walk. */
 // @retail 0x2937a0
 void flock_destroy_with_members(long flock_index)
 {
@@ -504,7 +504,7 @@ long flock_find_by_name(long name_id)
 	return result;
 }
 
-// Draws a number between lower and upper from the random seed that all machines in a game share.
+// Draws a number between lower and upper from the deterministic seed.
 __forceinline real ai_wander_random_real(real lower, real upper)
 {
 	dword *seed = &g_random_seeds->deterministic_seed;
@@ -596,8 +596,8 @@ bool flock_update_activity(long flock_index)
 			s_scenario_flock *definition = &((s_scenario_flocks_view *)g_scenario)->flocks[flock->definition_index];
 			byte *game = (byte *)g_current_game;
 			// spawn_point is &definition->sources[spawn_index].position. The cluster just above it selects a word and
-			// a bit of g_current_game->active_clusters. A point outside the level has the cluster NONE. The original
-			// does not check for that and tests the last bit of locally_visible_clusters, which lies before the mask.
+			// a bit of g_current_game->active_clusters. If the raised point is outside, the cluster is NONE.
+			// This tests the last bit of locally_visible_clusters, just before the mask.
 			for (short spawn_index = 0;
 				spawn_index < FLOCK_FIELD(long, definition, s_scenario_flock, source_count); spawn_index++)
 			{

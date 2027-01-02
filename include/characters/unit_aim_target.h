@@ -7,7 +7,7 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* Each tick the unit copies this part of s_unit_control_input into aim_target.
+/* unit_apply_control_state copies this field from s_unit_control_input.
    The default controls set all three indices to NONE. The player's aim assist scores range
    from 0 to 1. Weapon lock requires full primary strength. The names of the flags are in player_action.h.
    s_object_aim_target in simulation_aim_target.h reads aim_flags as an unsigned word. */

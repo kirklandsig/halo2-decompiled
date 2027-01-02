@@ -6,7 +6,7 @@
 #include "globals.h"
 #include "unit_seat_entry_animation.h"
 
-// Lists the animations for entering a seat and tests whether a unit is playing one.
+// Tests the requested set for a seat entry name, even if idle plays instead.
 // unit_choose_seat_entry_animation picks the start nearest the rider.
 // The first entry also leads into poses such as taking cover.
 extern const long g_unit_seat_entry_animation_table[k_seat_entry_animation_count] =

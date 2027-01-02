@@ -1,5 +1,5 @@
 /* Stand in for the game while Test.java exercises the JNI bridge.
-   Check incoming settings and pad state, and supply a fixed run and log.
+   Check incoming settings, drag angles and pad state, and supply a fixed run and log.
    The last function serves DiscTest.java instead: it gives the number of an open file. */
 #include "app.h"
 #include "../../host/screen.h"
@@ -131,6 +131,9 @@ void port_pad(unsigned slot, const struct port_pad_state *pad)
 	if (slot == 0)
 	{
 		assert(pad && pad->touch == 2 && !pad->analog[6] && pad->analog[7] == 255);
+		assert(!pad->right_x && !pad->right_y);
+		assert(pad->drag_right > .52359f && pad->drag_right < .52360f);
+		assert(pad->drag_down < -.26179f && pad->drag_down > -.26180f);
 		return;
 	}
 	assert(slot == 2);

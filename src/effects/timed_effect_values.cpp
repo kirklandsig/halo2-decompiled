@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // Starts changes to the timed values that scripts animate.
-// Only timed_effect_value_start calls timed_effect_get_value. What the values control is unknown.
+// Only timed_effect_value_start calls timed_effect_get_value.
 
 #include "base_definitions.h"
 #include "timed_effect.h"

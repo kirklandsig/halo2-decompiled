@@ -1,4 +1,4 @@
-/* Scales vectors to unit length with the processor's approximate reciprocal square root, for the particles,
+/* Scales vectors to near unit length with a reciprocal square root estimate, for the particles,
    character physics and unit animation. Zero vectors stay unchanged. */
 
 #ifndef RECIPROCAL_NORMALIZE_H

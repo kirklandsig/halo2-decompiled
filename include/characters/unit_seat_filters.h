@@ -22,8 +22,8 @@ enum
 	_seat_filter_empty = 2
 };
 
-/* The modes by which a squad asks for a seat. A starting location gives one as its vehicle_seat_mode. Each selects
-   seats by their squad_seat_type in the unit tag, whose values are e_squad_seat_type in units.h. */
+/* A squad's starting location gives its vehicle_seat_mode. The first six modes select seats by
+   squad_seat_type in the unit tag (e_squad_seat_type in units.h). */
 enum
 {
 	k_actor_seat = 0, /* any seat for an actor, whether passenger, gunner or driver */
@@ -49,7 +49,7 @@ short __fastcall squad_find_available_seat(
 
 /* Finds a free seat in a chain of a squad's vehicles and returns the unit that owns it, or NONE.
    object_index is the first vehicle of the chain. A squad being placed passes the ones it has made so far.
-   Only vehicles of the given palette entry count.
+   Only vehicles matching the palette tag count.
    The least occupied vehicle with a match wins, the first on ties. Writes seat_index only on success.
    k_driver_seat and k_spawn_vehicle_only skip the search and return NONE. */
 long __fastcall squad_choose_vehicle_for_seat(

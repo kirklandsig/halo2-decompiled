@@ -26,10 +26,9 @@ enum
 enum { k_unit_ride_overlay_count = 3 };
 
 /* The first set suppresses fall dialogue. The second applies when a biped rides a living biped.
-   Movement selects the other six sets. Animation control uses these names to choose overlays and
-   handle the final frame. The numbers 6 through 9 are the direction codes that
-   biped_choose_movement_animation in bipeds.cpp turns into the last four sets.
-   Nothing in the game's code produces those codes, so which way each one leads is unknown. */
+   Vertical movement selects the next two sets. Animation control uses these names to choose
+   overlays and handle the final frame. biped_choose_movement_animation in bipeds.cpp maps
+   direction codes 6 through 9 to the last four sets. No physics mode selects those codes. */
 enum
 {
 	_animation_suppress_fall_dialogue = 0xe0000c3,
@@ -171,7 +170,7 @@ void __fastcall unit_animation_restore_model_graph(long unit_index);
 /* Requests a base animation. Returns true if a clip starts or flags allow the names alone.
    A missing clip or a wait for a transition otherwise returns false.
    Passing _string_id_current for both mode and set skips lookup, keeps the weapons and returns true.
-   Passing the actual current mode and set names requests a restart of the clip.
+   Passing the current names explicitly requests a new lookup.
    Without a transition or channel reset, the same set keeps its progress and its mirror reverses it.
    Reversal takes precedence. On success, force refreshes channels and overlays and requests
    at least blend seconds of blending when allowed. flags takes the k_animation_set_* flags of
@@ -254,7 +253,7 @@ bool __fastcall unit_dialogue_react_to_damage(
 	long damage_definition_index, bool was_lethal);
 
 /* Makes a sound that already plays on a living unit its current spoken line, with priority 14, so that
-   no lesser line starts over it. The unit does not gesture, look at anyone or pause for it. */
+   no lesser line starts over it. The speech delay after playback is 0.8 seconds. */
 void __stdcall unit_dialogue_adopt_sound(long unit_index, long sound_tag_index, long playing_sound_index);
 
 /* Turns each available eye toward the requested point, which takes precedence over following

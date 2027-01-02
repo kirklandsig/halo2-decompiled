@@ -1147,7 +1147,6 @@ void command_script_update_facing(long actor_index, long object_index, s_cs_stat
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 	vector3f forward;
 
-	// Use the actor's heading for its own unit.
 	if (object_index == actor->unit_index)
 	{
 		forward = actor->forward;
@@ -1948,7 +1947,6 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 				{
 					break;
 				}
-				// The lookup takes a view of the scenario that contains its recordings.
 				short recording_index = recorded_animation_find_by_name((s_scenario_recordings_view *)g_scenario,
 					g_scenario->recording_names + recording_reference * k_recording_name_stride);
 				if (recording_index == NONE)
@@ -2135,7 +2133,6 @@ short command_script_visit_participants(long actor_index, cs_iterate_proc proc, 
 				}
 			}
 
-			// Failures also count toward the swarm's completion threshold.
 			if ((real)(done_count + failed_count) >= (real)count * k_swarm_order_completion_fraction)
 			{
 				result = (failed_count > done_count) + (long)_script_order_done;
@@ -2210,8 +2207,8 @@ static inline real distance_squared(point3f const *a, point3f const *b)
 // Only ongoing orders reach the shared countdown and control code at the end.
 // An order that selects a child behavior stays ongoing until its next update, regardless of the child's result.
 // Without retries, failure to set a goal ends the order at once. Failure to reach it still allows a turn.
-// The actor requests a jump only while grounded and free to act. A jump by angle also requests
-// forward motion during the run-up and briefly after the request, until the actor leaves the ground.
+// The actor requests a jump only while grounded and free to act. It can run forward while waiting
+// for either jump and briefly after requesting a jump by angle if still grounded.
 // @retail 0x259430
 short __stdcall command_script_update_order(long actor_index, long object_index, s_cs_state *state, long cs_index)
 {
@@ -2448,7 +2445,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 
 	// The actor acquires a target within range. A follow lets the thread continue immediately.
 	// An approach waits for arrival or loss of the target.
-	// command_script_apply_controls updates the path only while the target stays within the permitted radius.
+	// command_script_apply_controls sets new goals only for targets within the permitted radius.
 	case _script_order_follow:
 		if (cs->is_follow_pending)
 		{

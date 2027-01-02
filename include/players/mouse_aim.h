@@ -1,5 +1,5 @@
-/* Keeps aim assist away from a player who turns the view with a mouse, on PC only. The aim target
-   of such a player's shots serves tracking alone: a shot can follow it but is not corrected toward it.
+/* A direct drag on a phone keeps aim assist. A mouse on a PC turns it off.
+   For the mouse the aim target serves tracking alone. A shot can follow it but is not corrected toward it.
    Start with shot_tracks_only, which tests for this. The functions after it send the target to other
    machines and restore it there. Two zero aim strengths tell them to use the target for tracking
    alone. A stored weapon lock travels separately. */
@@ -18,12 +18,16 @@
 enum { k_aim_tracking_only = 4 };
 
 #ifdef PORT_MOUSE_LOOK
+/* Add a phone drag to the yaw and pitch rates before aim assist. */
+void __fastcall port_touch_look(long controller, real seconds, real *rates, real *uninverted_pitch);
+
 /* True for a local player using the mouse. */
 bool __fastcall port_mouse_aims(long player_index);
 
 /* Add the mouse turn in radians unless the game is paused or a script holds the view still. */
 void __fastcall port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta);
 #else
+inline void port_touch_look(long controller, real seconds, real *rates, real *uninverted_pitch) {}
 inline bool port_mouse_aims(long player_index) { return false; }
 inline void port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta) {}
 #endif

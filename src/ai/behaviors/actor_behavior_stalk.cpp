@@ -194,8 +194,8 @@ short __stdcall actor_behavior_stalk_evaluate(long actor_index, s_slot *slot, bo
 }
 
 // Sets a goal near the shared target and returns true if the goal is accepted or no path update is due.
-// A different target returns false. Followers stop farther away than the initiator.
-// A failed attempt to set the goal marks the target unreachable and returns false.
+// A different target returns false. Followers use a larger goal radius.
+// A failed goal request marks a tracked target unreachable and returns false.
 // @retail 0x1b82d0
 bool __stdcall actor_behavior_stalk_move(long actor_index, s_slot *slot, long joint_address)
 {

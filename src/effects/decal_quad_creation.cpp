@@ -92,7 +92,7 @@ long __stdcall decal_create_from_polygons(s_decal_preparation const *preparation
 		// Placement turns copies of the projection rectangle over edges. If the normals of the original
 		// and its copies vary little in each component, offset every vertex in the direction given by
 		// the midpoint of each component's range.
-		// Clipping has already offset the surviving corners of the original rectangle.
+		// Clipping already offset surviving corners, even on folded copies.
 		if (preparation->projection.orientation_bounds[0].hi - preparation->projection.orientation_bounds[0].lo <=
 				k_decal_maximum_normal_component_span &&
 			preparation->projection.orientation_bounds[1].hi - preparation->projection.orientation_bounds[1].lo <=
@@ -156,7 +156,6 @@ long __stdcall decal_create_from_polygons(s_decal_preparation const *preparation
 								radius_squared = distance_squared;
 						}
 					}
-					// The rest of the record
 					decal->position = placement->point;
 					decal->creation_time = g_game_time_globals->game_time;
 					decal->bitmap_index = preparation->bitmap_index_low;
@@ -177,7 +176,6 @@ long __stdcall decal_create_from_polygons(s_decal_preparation const *preparation
 							_decal_color_interpolation_bit) & k_decal_color_interpolation_mask, state->color_fraction);
 					decal->color = pack_color3f(&attributes.color);
 					decal->alpha = k_pixel32_alpha_opaque;
-					// The quads
 					point_index = 0;
 					for (short polygon_index = 0; polygon_index < polygons->polygon_count; polygon_index++)
 					{

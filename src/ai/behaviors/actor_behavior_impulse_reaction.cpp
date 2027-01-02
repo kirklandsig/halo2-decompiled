@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// A blast above the character's impulse threshold briefly puts the actor in a reaction pose.
+// A damage impulse above the character's threshold can prompt a reaction pose.
 
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -60,7 +60,6 @@ bool __stdcall actor_behavior_impulse_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Count down the time left in the reaction pose.
 // @retail 0x1b7850
 void __stdcall actor_behavior_impulse_tick(long actor_index, s_slot *slot)
 {

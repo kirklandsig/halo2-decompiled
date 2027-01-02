@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* Turns a point on the ground into a path point that moves with the object it lies on. */
+/* Turns a point on the ground into a path point bound to an object when possible. */
 
 #include "base_definitions.h"
 #include "path_point_positions.h"

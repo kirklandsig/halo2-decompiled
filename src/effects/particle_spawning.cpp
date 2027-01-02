@@ -110,7 +110,7 @@ void particle_emitter_spawn_at_point(s_particle_emitter_datum *emitter, s_partic
 	}
 }
 
-// Creates the location's first emitter if needed and emits one particle from it.
+// Tries to emit one particle, creating the location's first emitter if needed.
 // @retail 0x248cc0
 void particle_location_emit_particle(s_particle_location_datum *location, s_particle_input_cache *inputs,
 	s_particle_system_datum *system,
@@ -258,7 +258,7 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 					added_particle->flags |= k_particle_dead_flag;
 			}
 
-			// Add the source effect's motion after resolving any surface hit.
+			// If enabled, inherit the effect velocity after any surface hit.
 			if (TEST_FIELD_BIT(system_definition->inherits_velocity))
 			{
 				added_particle->velocity.i += effect_velocity->i;

@@ -110,8 +110,8 @@ extern "C" void __stdcall MmFreeContiguousMemory(void *base);
 // Reserves physical memory, initializes the game, runs the main loop and shuts down the game.
 // Before initialization it starts a second memory stage with the bounds of the first. The steps are those of
 // physical_memory_begin_nested_heap (physical_memory_stages.h).
-// If initialization fails, skips the main loop and device shutdown but still releases the memory.
-// Never returns. __assume(0) tells the compiler that the end of the function is not reached.
+// If initialization fails, skips the loop and program_dispose but still frees the physical range.
+// __assume(0) marks the end unreachable for the console compiler.
 // @retail 0x12190
 void program_run()
 {

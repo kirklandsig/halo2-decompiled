@@ -14,7 +14,6 @@
 
 struct s_flock;
 
-/* A walk over the flocks in the pool. */
 struct s_flock_update_iterator
 {
 	s_flock *flock;

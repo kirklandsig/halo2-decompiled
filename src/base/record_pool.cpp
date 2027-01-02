@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* A record pool holds a fixed number of records of one size, which are allocated and freed one at a time.
+/* A record pool holds a fixed number of records of one size. They can be freed singly or all at once.
    A record starts with its salt, which is 0 while it is free. A datum index holds the salt in the upper half and
    the record's index in the lower, so lookup rejects an old index when the salt changes.
    A new pool comes from data_new and is ready after record_pool_activate. A pool over an existing array of
@@ -272,7 +272,7 @@ long record_pool_allocate_at_index(s_record_pool *pool, long index)
 	return NONE;
 }
 
-// Clears a record and gives it the pool's next salt. The salts go from 0x8000 to 0xfffe and start again.
+// Clears a record and gives it the pool's next salt. The salt wraps from 0xfffe to 0x8000.
 // @retail 0x16ba00
 void record_pool_clear_new_record(s_record_pool *pool, byte *datum)
 {

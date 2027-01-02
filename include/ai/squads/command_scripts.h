@@ -40,7 +40,7 @@ enum
 	_script_order_run_behavior = 14,           /* selector names the behavior */
 	/* All three flight orders use primary_argument as the arrival radius.
 	   Zero selects the actor's usual arrival radius. */
-	_script_order_fly_to_point = 15,           /* fly to the destination */
+	_script_order_fly_to_point = 15,
 	_script_order_fly_through = 16,            /* pass within the arrival radius of the point */
 	_script_order_fly_to_point_and_face = 17,  /* face second_reference on arrival */
 	_script_order_formation = 18,              /* selector gives the shape, a line (0) or a wedge (5).
@@ -269,7 +269,7 @@ short __fastcall command_script_step_behavior(
 /* Suspends the script and stops its order for retry when the script resumes. */
 void __fastcall command_script_suspend(long cs_index, long actor_index);
 
-/* Cancels a pending or active follow order and clears its target.
+/* Clears the follow target even after the follow order ends.
    Cancellation disables all scripted look and aim targets but keeps their indices.
    With no pending or active follow, nothing changes. */
 void __fastcall command_script_clear_follow_target(long cs_index);

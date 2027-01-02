@@ -11,7 +11,6 @@
 
 #define k_particle_rate_intervals_per_second 30.f
 
-// Returns one of the input values cached for this particle.
 PRIVATE inline real particle_property_input(real const *values, short input_index)
 {
 	return values[input_index];

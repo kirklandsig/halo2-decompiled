@@ -1137,7 +1137,7 @@ void disc_error_set_overlay(void)
 #pragma inline_depth(0)
 #pragma optimize("s", on)
 #pragma optimize("y", off)
-// Unpacks the disc error image if needed and opens the dashboard if the player presses A or Start.
+// Unpacks the disc error image if needed and opens the dashboard if A or Start is down.
 // Opening the dashboard never returns. The first active update chooses the language and later updates keep it,
 // so the test for a changed language never succeeds. Each update waits for any needed image memory before
 // checking the gamepads. A failed unpack is retried on the next update.

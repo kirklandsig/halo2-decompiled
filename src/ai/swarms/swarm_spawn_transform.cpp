@@ -34,7 +34,7 @@ __forceinline void swarm_transform_spawn_direction(transform4x3f const *matrix, 
 }
 
 // Returns true when it constructs a placement for one creature at the effect's position
-// facing along the effect's forward axis. The effect matrix is relative to the source
+// using the effect's yaw and pitch. The effect matrix is relative to the source
 // object's node, or in world space without an object.
 // An invalid node returns false without writing the placement.
 // @retail 0x2907d0

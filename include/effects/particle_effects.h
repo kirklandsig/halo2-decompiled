@@ -16,7 +16,7 @@ struct s_particle_datum;
 struct s_particle_impact
 {
 	point3f position;
-	vector3f direction;  /* unit direction of travel before the bounce */
+	vector3f direction;  /* unit direction before the bounce, or down */
 	vector3f normal;  /* of the surface, or up */
 	short material_index;  /* surface material or NONE on impact, zero for the birth event */
 };

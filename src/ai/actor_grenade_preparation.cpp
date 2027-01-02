@@ -113,9 +113,9 @@ PRIVATE __forceinline s_clump *clump_datum_walk_next(s_clump_datum_walk *iterato
 	return clump;
 }
 
-// Return true if a nonhostile clump member or a friendly player unit is inside the larger radius.
-// The actor itself can count. Only clumps centered less than 6 units beyond the larger radius qualify.
-// If requested, count hostile clump members inside enemy_radius even when a friend is nearby.
+// Return true for a nonhostile clump unit or friendly player unit inside the larger radius.
+// Active AI checks clumps centered less than 6 units beyond it. The actor itself can count.
+// If requested, count hostile clump units inside enemy_radius even when a friend is nearby.
 // The separate player check counts any player unit inside the larger radius as a friend
 // unless the player team is an enemy. It never adds to the enemy count.
 // @retail 0x255d60

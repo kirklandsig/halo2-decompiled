@@ -11,19 +11,19 @@
 enum e_campaign_modifier
 {
 	_campaign_modifier_camouflage_for_players = 0, /* the light button can hide every player */
-	_campaign_modifier_grenade_on_lethal_hit, /* a hit on a lethal region sets off a grenade */
-	_campaign_modifier_hidden_enemies, /* enemies of the player team wear camouflage */
-	_campaign_modifier_force_substitution, /* squads always place their substitute characters */
+	_campaign_modifier_grenade_on_lethal_hit, /* a lethal region hit can deal grenade damage */
+	_campaign_modifier_hidden_enemies, /* enemy units with an actor wear camouflage */
+	_campaign_modifier_force_substitution, /* forces substitution for eligible squad members */
 	_campaign_modifier_half_ammunition,
 	_campaign_modifier_rare_sounds, /* a sound variation's skip chance of at least 50% becomes 100% minus that chance */
 	_campaign_modifier_no_hud, /* also hides first person weapons */
 	_campaign_modifier_no_hard_reactions, /* nonfatal hits cause at most a soft flinch */
 	_campaign_modifier_shields_by_melee, /* player shields stop recharging. An armed player's ordinary melee
 	                                       kill adds one full shield, up to three */
-	_campaign_modifier_grenades_without_pause, /* AI keeps its grenades and skips the wait between throw attempts */
+	_campaign_modifier_grenades_without_pause, /* AI skips the throw delay and the discard check on removal */
 	_campaign_modifier_triple_impulse, /* triples the lifted and thrown impulses and leaves the direct one unchanged */
 	_campaign_modifier_no_cooperative_respawn,
-	_campaign_modifier_double_vitality, /* characters start with twice the body and shield */
+	_campaign_modifier_double_vitality, /* doubles AI body and shield limits when set */
 	_campaign_modifier_double_enemy_fire_rate,
 	_campaign_modifier_same_noise, /* the hearing test uses k_full_volume (sound type 2 in actor_props.cpp)
 	                                  in place of a unit's usual sound volume */

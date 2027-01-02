@@ -104,11 +104,11 @@ bool __fastcall line_plane_intersection_parameter(
    direction must have unit length. trace records the nearest hit that counts. A blockage can have neither
    edge nor obstacle, such as a missed target.
    A hit counts if it comes before the limit: distance, less radius if stop_at_goal is set.
-   Edges are tested unless skip_edge_checks is set. The start sector must then face +z. The center line is
+   With skip_edge_checks clear, the start sector must face +z. The center line is
    traced to target_sector (NONE for no target). With a target, a blockage outside it counts even past the
    limit. Each side starts where a sideways trace of one radius ends, which ignores link_exclusions. A side hit
    counts only if the center trace was blocked at any distance or the way from the hit to the end is blocked.
-   After the start passes, obstacles are tested even with edge checks off, unless obstacles is NULL.
+   Even with edge checks off, test supplied obstacles and trace the center for the end sector.
    ignored_obstacle and those whose center is not ahead are skipped. ignore_flagged also skips those
    with k_obstacle_flag_ignore_on_retry. */
 bool __stdcall avoidance_trace_clearance(

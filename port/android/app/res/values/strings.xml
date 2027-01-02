@@ -171,8 +171,14 @@
     <string name="tap_nothing">Nothing</string>
     <string name="double_tap_about">Tap twice quickly in the same free spot. The second touch presses at once, even if you drag. You can steer on the other half and hold a button on either half. Hidden buttons get a short press.</string>
     <string name="touch">Look around by touch</string>
-    <string name="touch_about">How fast the view turns when you drag on the right side of the screen, also while your finger holds Fire or Grenade. Above 1.0 the view keeps turning for a moment after a quick flick, although your finger has left the screen. Touch a free place on the right side to stop it.</string>
-    <string name="touch_speed">Speed: %1$s\n(at 2.0 half the drag turns the view as far)</string>
+    <string name="touch_about">Drag on the right side of the screen, on Fire or on Grenade.</string>
+    <string name="touch_modes">How a drag turns the view</string>
+    <string name="touch_stick">Like a thumbstick</string>
+    <string name="touch_direct">Directly</string>
+    <string name="touch_modes_about">A thumbstick has a top speed. Above 1.0 a flick can keep turning the view briefly. Touch again to stop it.\nA direct drag turns by distance and stops with your finger, even in a vehicle or at a turret.</string>
+    <string name="touch_speed">Speed: %1$s</string>
+    <string name="touch_vertical">Up and down: %1$s</string>
+    <string name="touch_vertical_about">On foot the game turns half as fast up and down with a thumbstick, so 2.0 makes both directions alike. Direct drags start alike at 1.0.</string>
     <string name="tilt">Aim by tilting the phone</string>
     <string name="tilt_about">The view turns as you turn the phone, together with your thumb or a gamepad. The gyroscope runs only while you play a level.</string>
     <string name="tilt_missing">This phone has no gyroscope, so the game cannot tell how you turn it.</string>

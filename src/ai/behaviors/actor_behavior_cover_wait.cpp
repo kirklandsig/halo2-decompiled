@@ -105,7 +105,7 @@ short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slo
 					k_perch_hold_min_seconds, k_perch_hold_max_seconds);
 				real delay_seconds = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__,
 					0.0f, k_perch_delay_max_seconds);
-				// Aimed fire or worse from the current target restarts both timers.
+				// After the delay, aimed fire or worse resets both timers.
 				// The actor records the perch and clears its choice but keeps the claim.
 				state->hold_ticks = (short)game_time_seconds_to_ticks(hold_seconds);
 				state->initial_delay_ticks = (short)game_time_seconds_to_ticks(delay_seconds);
@@ -184,7 +184,7 @@ bool __stdcall actor_behavior_cover_wait_move(long actor_index, s_slot *slot)
 	bool result = true;
 
 	// A failed path search or getting stuck on the route can make this mask positive.
-	// The actor then drops its chosen perch and looks for another.
+	// Drop the perch now. Search when path updates are allowed.
 	if (!REFERENCE_EQUAL(state->wait.reference, g_firing_position_none) && actor->path_exclusion_mask > 0)
 		state->wait.reference = g_firing_position_none;
 	if (actor->can_update_path)

@@ -58,7 +58,7 @@ struct s_slot_header
    The first at 1 is a fallback if no child continues or names an eligible replacement. */
 typedef short (__stdcall *t_slot_priority)(long actor_index);
 /* An evaluator decides what happens to the running child. s_slot_handler lists its answers.
-   The candidate slot is an empty s_slot in which it can prepare the state of a replacement.
+   The evaluator and triggers share the candidate slot for the next behavior.
    The command script evaluator ignores this argument. For the script's child, the console passes
    only the low byte of the slot's address. The port passes it whole through t_slot_evaluate_argument. */
 typedef short (__stdcall *t_slot_evaluate)(long actor_index, s_slot *slot, bool candidate_slot_byte);
@@ -90,8 +90,8 @@ typedef void (__stdcall *t_slot_proc4)(long actor_index, long stack_level_or_joi
 typedef short (__stdcall *t_slot_trigger)(long actor_index, s_slot *slot);
 
 /* The usual chooser passes the candidate slot to triggers through query and to evaluators
-   through evaluate_argument. For example, a driver who has reached an ally (vehicle collect) fills
-   it with its own vehicle for the behavior that lets the ally in (vehicle enter). */
+   through evaluate_argument. On reaching an ally, a driver can propose vehicle entry
+   and put its own vehicle in the slot without choosing a seat. */
 typedef short (__stdcall *t_slot_query)(long actor_index, long candidate_slot);
 typedef short (__stdcall *t_slot_evaluate_argument)(long actor_index, s_slot *slot, long candidate_slot);
 
@@ -325,12 +325,12 @@ struct s_character_vehicle_entry
 	real full_throttle_speed; /* the speed that full throttle stands for */
 	real correction_gain; /* how strongly the throttle makes up for a speed that is too low or too high */
 	real aiming_angle; /* radians */
-	/* If the predicted distance is below this range, a charge starts only at a target within 60 degrees
-	   of straight ahead. A positive override replaces the range. */
+	/* Below this predicted distance (default 15 units), charge priority requires a target
+	   within 60 degrees of forward. A positive override replaces the range. */
 	real alignment_range;
 	real alignment_range_override;
 	real charge_cooldown_time; /* seconds */
-	real closing_speed_scale; /* turns the closing speed into the distance by which the gap is about to shrink */
+	real closing_speed_scale; /* time in seconds to project the gap, one if not positive */
 	/* A charge starts or goes on only within these ranges. Zero sets no limit. */
 	real charge_start_range;
 	real charge_continuation_range;
@@ -616,7 +616,6 @@ static inline real slot_random(void)
 	return (real)(*seed >> (long)k_random_result_shift) * k_slot_random_scale;
 }
 
-/* Draws a number from lower to upper. */
 static inline real slot_random_range(real lower, real upper)
 {
 	return lower + (upper - lower) * slot_random();
@@ -677,7 +676,6 @@ inline s_prop_view_fields *prop_view_fields_get(long prop_ref_index)
 	return (s_prop_view_fields *)prop_view_get_by_index(prop_ref_index);
 }
 
-/* Returns prop_observation_get_from_ref's observation of the object through the behavior view. */
 inline s_prop_observation_view *prop_node_observation(s_prop_node_view *node)
 {
 	return (s_prop_observation_view *)prop_observation_get_from_ref((s_prop_ref *)node);
@@ -708,7 +706,6 @@ inline s_checkpoint_unit_view *unit_try_and_get(long object_index)
 	return result;
 }
 
-/* Return the matrix for node_index in the object's array of transforms. */
 inline transform4x3f *object_node_matrix(s_slot_object_view *object, long node_index)
 {
 	return (transform4x3f *)((byte *)object + object->node_matrices_offset) + node_index;
@@ -845,10 +842,10 @@ inline void actor_reset_state(long actor_index)
 	movement_actor->route_status = k_route_none;
 }
 
-/* Plans a path to the prop and returns true on success. The actor ignores the prop or its vehicle
-   as an obstacle. The goal is reset when it is new, when the prop has moved more than goal_radius
-   world units and, for an actor on the ground, when the prop's sector or path node has changed. A flyer
-   measures to the torso. A reset clears can_pass_through.
+/* Sets a prop goal. Returns true if planning succeeds, even for a stop.
+   The actor ignores the prop or its vehicle as an obstacle. A new prop or radius resets the goal,
+   as does a gap over goal_radius at the destination. Flyers measure to the torso. Ground actors
+   also reset on a sector or node binding change. A reset clears can_pass_through.
    Failure marks a tracked prop unreachable. Success clears that mark. */
 bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real goal_radius, bool can_pass_through);
 

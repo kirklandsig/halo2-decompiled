@@ -95,7 +95,7 @@ struct s_event_response
 	short required; /* e_event_condition */
 	short excluded; /* e_event_condition */
 	long timed_text_string_id;
-	long text_display_seconds; /* how long the timed text stays */
+	long text_display_seconds;
 	long plural_string_id; /* the message for a count above one */
 	byte unknown20[0x3c - 0x20];
 	real sound_delay; /* seconds, for a queued sound */
@@ -243,7 +243,7 @@ s_event_response *game_engine_event_find_response(s_event *event, long player_in
 	return result;
 }
 
-// Presents one response to a player. The player's own part in the event comes before the team's, and the
+// Presents at most one response. The player's own part in the event comes before the team's, and the
 // response for anyone comes last.
 // @retail 0x19de80
 void game_engine_event_notify_player(s_event *event, long player_index)
@@ -350,8 +350,8 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		wcsncpy(destination, buffer.text, count);
 	}
 
-	// The text of two general events can name the entry for no team. One is a change of team. The meaning of the other,
-	// which nothing sends, is unknown.
+	// Two general events allow the name for no team. One announces a team change.
+	// The other is _match_event_allows_no_team.
 	else if (!wcsncmp(L"#cause_team", token, token_length) && event)
 	{
 		if (event->type == _game_event_group_general &&
@@ -388,7 +388,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		if (count < 0)
 			count = remaining;
 	}
-	// A status text has no event. The console reads its team all the same.
+	// The console reads cause_team for active teams even without an event.
 	else if (!wcsncmp(L"#cause_team_opponent_score", token, token_length) PORT_AND(event) && game_engine_is_team_variant())
 	{
 		long best_score;
@@ -535,7 +535,7 @@ void game_engine_event_play_sound(s_event_response *response, s_event *event)
 			s_event_sound_permutation *permutation = &response->permutations[i];
 
 			cumulative_weight += permutation->weight;
-			// With nonnegative weights, only the first variation can win. Otherwise the base sound stays.
+			// With nonnegative weights, only the first variation can win, when draw exceeds its weight.
 			if (draw > cumulative_weight)
 			{
 				use_queue = TEST_FIELD_BIT(permutation->flags.uses_sound_queue);
@@ -602,7 +602,7 @@ void game_engine_event_present_response(long player_index, s_event_response *res
 	}
 }
 
-/* Fills the buffer with a player's name, whose special characters parse_text_substitutions replaces. */
+/* Copies the player's name and expands recognized substitutions and emoticons. */
 // @retail 0x19ea60
 void s_event_name_buffer::game_engine_event_player_name(long player_index)
 {
@@ -636,7 +636,7 @@ inline void s_event_name_buffer::game_engine_event_team_name(long team)
 	}
 }
 
-// Presents an event to the one player it is meant for, or to all players. Only local players see it.
+// Tries one recipient or all players still in the game. Only local players see the response.
 // @retail 0x19eb30
 void game_engine_event_dispatch(s_event *event)
 {

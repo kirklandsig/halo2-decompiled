@@ -101,7 +101,6 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long unused)
 			}
 		}
 
-		/* The texts and the icons. */
 		if (name)
 			name->widget_get_text()->set_text(display_name);
 		// An invitation takes precedence over the player's party status.

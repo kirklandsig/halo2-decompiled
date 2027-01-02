@@ -45,7 +45,7 @@ enum e_game_focus
 /* The campaign counts down to a revert. Multiplayer counts down to the end of the match.
    The one-second sound fade starts when two seconds remain in the match countdown.
    For the revert countdown, players_update_dead_flags counts a player awaiting a first spawn as alive.
-   After that, the port ignores a player whose only unit is one kept for later when it sets both death flags. */
+   The port checks for a kept unit only before setting any_player_dead. */
 #define k_game_revert_countdown_seconds 5.0f
 #define k_game_finish_countdown_seconds 7.0f
 #define k_game_finish_sound_fade_seconds 2.0f
@@ -122,8 +122,8 @@ void __fastcall game_focus_point_set(short point_index);
    Only the first case can take the last slot. */
 bool __fastcall game_can_start_ragdoll(long lacks_ragdoll_priority);
 
-/* Wakes the level's script that d:\launch.txt names, if the file and the script exist. The name follows two
-   whitespace-separated words, which are skipped, and runs up to a tab or line ending. */
+/* Tries to wake the first thread matching the script name in d:\launch.txt. Skips two words, then reads
+   up to a tab, line ending or 254 characters. */
 void __fastcall game_launch_file_wake_script(void);
 
 #endif

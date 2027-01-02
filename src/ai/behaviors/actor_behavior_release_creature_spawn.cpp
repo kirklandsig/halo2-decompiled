@@ -156,7 +156,6 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 					}
 				}
 
-				// Launch only if the spawn supplied a creature object.
 				if (released_creature_index != NONE)
 				{
 					vector3f velocity;

@@ -39,7 +39,6 @@ PRIVATE __forceinline s_prop_tracking_view *prop_ref_tracking_view(s_prop_ref *p
 	return result;
 }
 
-// Returns the squared distance between two points.
 PRIVATE __forceinline real point_distance_squared(point3f const *first, point3f const *second)
 {
 	vector3f offset;
@@ -51,8 +50,8 @@ PRIVATE __forceinline real point_distance_squared(point3f const *first, point3f 
 // The listener is the actor at actor_index.
 // The observation can stay unchanged. Return false only if the reference cannot be found
 // or created. The source prop reference supplies the report. Without one, the listener
-// can sample the object itself. Only the knowledge_type _knowledge_heard has an effect of its own.
-// The listener can then announce the sound, unless it perceives the object or has just lost it.
+// can sample the object itself. A callout requires _knowledge_heard, a clump with
+// has_seen_enemy clear and no current or just-lost contact with the object.
 // reference_actor_index is unused.
 // @retail 0x25d020
 bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long knowledge_type, long listener_prop_ref_index,

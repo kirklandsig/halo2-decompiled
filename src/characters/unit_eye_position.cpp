@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Finds a unit's viewpoint and the center of mass of an object's root. A biped's eye height
-   follows its crouch except during a fast melee lunge that forces it to crouch. */
+/* Finds a unit's viewpoint and the center of mass of an object's root. Living bipeds without
+   parents use crouch for eye height except when a fast lunge forces a crouch. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -47,7 +47,7 @@ struct s_unit_eye_object_header
 #define EYE_OBJECT(index) (((s_unit_eye_object_header *)g_object_headers->data)[(index) & k_object_pool_index_mask].object)
 #define EYE_DEFINITION(type, index) ((type *)g_tag_instances[(index) & k_tag_index_mask].bytes)
 
-// Tests for a fast melee lunge that has crouched the biped.
+// Tests whether a fast melee lunge forces a crouch.
 // @retail 0xe0dc0
 bool biped_is_lunge_crouched(long unit_index)
 {
@@ -130,7 +130,7 @@ void unit_get_eye_position(long unit_index, point3f *position)
 		vector3f offset;
 		s_collision_test_result collision;
 
-		/* A fast lunge that crouches the biped keeps the camera at standing height. */
+		/* A forced lunge crouch starts the eye at standing height. */
 		object_get_world_position(unit_index, position);
 		crouch = biped_is_lunge_crouched(unit_index) ? 0.0f : unit->crouch;
 		real standing_height = (1.0f - crouch) * unit_tag->biped.standing_camera_height;
@@ -138,7 +138,7 @@ void unit_get_eye_position(long unit_index, point3f *position)
 		position->z += (standing_height + crouching_height) * unit->scale;
 		_ReadWriteBarrier();
 
-		// Pitch shifts the desired eye away from the point directly above the feet.
+		// Pitch can shift the desired eye toward the head offset.
 		desired_eye = *position;
 		collision.material_type = NONE;
 		aim_or_backstep = unit->aim_direction;

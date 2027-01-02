@@ -48,8 +48,8 @@ __forceinline void vector3f_rotate_in_place(real angle, vector3f const *axis, ve
 	vector->k = projected_term_k - cross_term_k;
 }
 
-// Creates a new member at one of the flock's active spawn points and returns its object index, or NONE.
-// The points are chosen by weight, with equal chances if their total weight is nonpositive. The member gets a
+// Creates a new member near an active spawn point and returns its object index, or NONE.
+// The points are chosen by weight, or by random index if their total weight is nonpositive. The member gets a
 // random destination if any are available and a wander duration of NONE so it picks a direction on its first
 // steering update.
 // @retail 0x293130
@@ -65,9 +65,8 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 	if (flock_definition->creature.tag_index != NONE &&
 		flock_definition->source_count > 0 && flock->signed_active_spawn_mask > 0)
 	{
-		// Only spawn points in active clusters (regions of the level visible to players, with awake
-		// actors or visible from the scripted focus) enter the draw. The signed test above excludes
-		// the whole flock when bit 15 is set, even if other points are active.
+		// Only points marked in active_spawn_mask enter the draw. The signed test above
+		// excludes the whole flock when bit 15 is set, even if other points are active.
 		real accumulated_weight = 0.0f;
 		real total_weight = 0.0f;
 		short active_source_count = 0;
@@ -105,7 +104,7 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 		}
 		else if (active_source_count > 0)
 		{
-			// With no positive total, give each active point an equal chance.
+			// With no positive total, draw an index among the active points.
 			short chosen_ordinal = random_index(&g_random_seeds->deterministic_seed, active_source_count);
 			short active_ordinal = 0;
 			for (candidate_point_index = 0; candidate_point_index < flock_definition->source_count; candidate_point_index++)
@@ -122,7 +121,7 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 			}
 		}
 
-		// The creature is created at the chosen point, with room in its controller data for its flock membership.
+		// The creature is created near the chosen point, with room in its controller data for its flock membership.
 		if (chosen_point_index != NONE)
 		{
 			s_flock_spawn_point *spawn_point = &flock_definition->sources[chosen_point_index];
@@ -190,7 +189,7 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 				}
 				else
 				{
-					// A creature without controller storage cannot join the flock.
+					// A creature without a flock controller cannot join the flock.
 					object_request_deletion(object_index);
 					object_index = NONE;
 				}

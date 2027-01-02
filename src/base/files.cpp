@@ -380,7 +380,6 @@ bool file_ref_modified_time(s_file_location *file, FILETIME *time)
 	return false;
 }
 
-/* Gives the current system time as a file time. */
 // @retail 0x136e70
 void file_ref_clock_time(FILETIME *time)
 {

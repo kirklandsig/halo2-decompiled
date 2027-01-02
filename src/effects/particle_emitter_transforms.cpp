@@ -7,7 +7,7 @@
 #include "particle_emitter_placement.h"
 
 // Move existing emitters in definition order without spawning particles.
-// First person locations keep their transforms relative to the camera.
+// First-person transforms can be camera-relative.
 // @retail 0x248c60
 void particle_location_move_emitters(s_particle_location_datum *particle_location, s_particle_system_datum *particle_system,
 	transform4x3f const *matrix, bool for_first_person)

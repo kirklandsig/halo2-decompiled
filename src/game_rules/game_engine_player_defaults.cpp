@@ -1,6 +1,5 @@
 // @flags /O2 /Gr
-/* Two of the rules that hold in every multiplayer game type that does not replace them: the speed of a player
-   and the label of the score column on the scoreboard. */
+/* Default player speed and score column label. The scoreboard looks up the same label directly. */
 
 #include "base_definitions.h"
 #include "multiplayer_mode_classes.h"

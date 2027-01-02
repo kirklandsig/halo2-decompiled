@@ -121,7 +121,7 @@ struct s_game_options
 	bool is_cooperative;
 	bool is_solo_start; /* set for a solo campaign launched from the menu, cleared on level change */
 	byte unknown12e[2];
-	long hopper_index; /* matchmaking playlist, or NONE when the session starts without one */
+	long hopper_index; /* multiplayer session playlist, or NONE without a playlist */
 	byte multiplayer_rules[k_game_variant_size]; /* s_game_variant */
 	long menu_reason; /* e_menu_open_reason for the main menu */
 	long machine_mask; /* bit i marks machines[i] in use */

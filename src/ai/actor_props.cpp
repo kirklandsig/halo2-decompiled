@@ -355,7 +355,6 @@ void actor_react_to_attacker(long actor_index, long prop_ref_index, vector3f con
 	{
 		actor_get(actor_index)->is_close_approach_enabled = false;
 	}
-	// look_override is the same record as actor.
 	s_actor_view *look_override = actor;
 	if (prop_ref_index != NONE && look_override->override_priority <= k_default_override_priority)
 	{
@@ -454,7 +453,7 @@ void actor_on_projectile_detonation(long actor_index, long projectile_object_ind
 }
 
 // React to a nonhostile actor's death. Prop hostility takes precedence over teams.
-// The death of a leader or of an actor of the same class less than 8 units away can prompt retreat
+// At less than 8 units, a death in the actor's own class or its leader class can prompt retreat
 // (_behavior_retreat_leader, _behavior_retreat_casualty). At any distance, a death in the same class can
 // prompt aggressive pursuit (_behavior_lone_aggression) if the actor is the last of that class in its clump.
 // @retail 0x25bf10
@@ -747,7 +746,6 @@ void actor_forget_remembered_props(long actor_index)
 	}
 }
 
-// Return the observation the actor uses for this reference.
 // @retail 0x25d670
 s_actor_object_observation *prop_observation_get_by_index(long prop_ref_index)
 {
@@ -1227,8 +1225,8 @@ long prop_tracking_ensure(long actor_index, long prop_ref_index, short priority)
 /* Ask the actor to leave its vehicle so that a player can have the seat.
    The actor first requests a spoken line as driver, gunner or passenger.
    The request to leave follows even if the spoken line fails.
-   On acceptance, delay reentry for 15 seconds and reserve the seat for five seconds
-   if the player has an AI record. */
+   On acceptance, set a 15-second reentry delay and, for players with AI records,
+   a five-second reservation timer. */
 // @retail 0x25c050
 void actor_yield_vehicle_seat(long player_index, long actor_index)
 {
@@ -1358,7 +1356,7 @@ short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player
 			detection_tier = k_fast_notice_tier;
 		else
 			detection_tier = actor_get(actor_index)->activity_mode >= _activity_alert;
-		// The caller passes the motion sample as bytes and a bool's address or zero.
+		// The caller passes the motion sample as bytes and a bool's address.
 		// Clear the bool first if its result matters.
 		result = actor_rate_visual_detection(&observer_sample->sight_point, actor_index,
 			&((s_prop_motion_sample const *)prop_motion_bytes)->sight_point,
@@ -1437,7 +1435,6 @@ bool prop_observation_update_from_object(s_actor_object_observation *observation
 			s_object_marker unit_marker;
 		} sample;
 
-		// Take a fresh sample only when the caller did not supply one.
 		if (!motion)
 		{
 			prop_sample_object_motion(object_index, &sample.motion_sample);
@@ -1461,7 +1458,7 @@ bool prop_observation_update_from_object(s_actor_object_observation *observation
 		}
 		observation->is_submerged = location_point_is_submerged(&observation->location, &observation->torso_marker_point, NULL);
 
-		// Separate a rider from other objects attached to units.
+		// Treat any unit attached to a vehicle as a rider.
 		observation->vehicle_index = NONE;
 		observation->is_vehicle_gunner = false;
 		observation->drives_collision_hazard = false;
@@ -1787,7 +1784,6 @@ void __stdcall actor_on_prop_sighted(long actor_index, long prop_ref_index, bool
 	}
 	else if (view)
 	{
-		// look_override is the same record as actor.
 		s_actor_view *look_override = actor;
 		if (look_override->override_priority <= k_default_override_priority)
 		{
@@ -1814,7 +1810,6 @@ void actor_on_prop_noticed(long actor_index, long prop_ref_index, bool is_new)
 		actor_on_prop_sighted(actor_index, prop_ref_index, is_new);
 	else
 	{
-		// look_override is the same record as actor.
 		s_actor_view *look_override = actor;
 		if (look_override->override_priority <= k_default_override_priority)
 		{

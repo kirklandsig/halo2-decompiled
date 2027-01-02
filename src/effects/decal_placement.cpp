@@ -225,7 +225,7 @@ real mesh_face_distance_to_plane(s_decal_mesh_view const *mesh, long face_index,
 
 /* The limits for spreading a decal to neighboring faces. The tag's wrap_mode picks a row of
    g_decal_wrap_settings_table. Wrap angles are in degrees between face and decal normals.
-   maximum_angle also limits the angle between faces that fold as one group.
+   maximum_angle also limits each face's angle to the first in its group.
    Direct clipping requires an angle at most maximum_angle and a vertex near the decal plane.
    Rejected faces within adjacent_angle become candidates. Only modes with k_decal_wrap_folds_flag
    try to fold the rectangle onto them. The last mode collects candidates but skips that step.
@@ -259,7 +259,6 @@ point2f g_decal_clip_polygons[2][k_decal_clip_vertex_limit];
 
 struct s_bsp3d;
 
-/* How many faces a decal can reach */
 enum { k_decal_face_limit = 1024 };
 
 // Queues the face across an edge once if the edge passes inside the search sphere.
@@ -428,9 +427,9 @@ void __stdcall decal_clip_to_face(s_decal_mesh_view const *mesh, s_decal_project
 }
 
 /* The hit that a decal is placed on, with the layout of s_collision_test_result.
-   The trace and quad builder use that type. This view names its surface index
-   separately for clipping. decal_placement_copy reads the fraction as bits and copies each
-   cluster and BSP pair as one long. The cluster occupies the low half. */
+   The trace and quad builder use that type. decal_placement_copy reads the fraction
+   as bits and copies each cluster and BSP pair as one long. The cluster occupies
+   the low half. */
 struct s_decal_placement
 {
 	long type;  /* e_collision_hit */

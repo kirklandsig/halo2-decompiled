@@ -147,7 +147,7 @@ enum
 	k_shot_log_seconds = 60,
 	k_connection_update_seconds = 3,
 
-	/* s_game_engine_globals::flags: how many players the match started with. */
+	/* Starting player count thresholds in s_game_engine_globals::flags. */
 	k_at_least_seven_players = 2,
 	k_at_least_five_players = 4,
 	k_at_least_nine_players = 8,
@@ -280,8 +280,8 @@ CHECK_OFFSET(s_engine_object, cleanup_start_time, 0x150);
 CHECK_OFFSET(s_engine_object, unit_index, 0x154);
 CHECK_OFFSET(s_engine_object, weapon_status_flags, 0x16c);
 
-// Moves an objective item to a point when an engine is active. If it has a carrier, requests a drop
-// first and moves the item even if the drop fails.
+// With an active engine, requests a drop from any carrier, then tries to move the objective
+// to the point even if the drop fails.
 // @retail 0x15e360
 void game_engine_return_objective(point3f const *point, long object_index)
 {
@@ -448,7 +448,7 @@ void game_engine_clear_map_item_entries(s_netgame_entry_state *entries)
 	}
 }
 
-// Records which of the map's eight bases (team designators) the engine supports in a team game. Other
+// Records which bases (team designators) from 0 through 7 the engine supports in a team game. Other
 // games leave the mask alone. A null engine lookup during the loop accepts that base.
 // @retail 0x157970
 void game_engine_find_supported_teams(void)
@@ -663,7 +663,7 @@ void game_engine_choose_teams(void)
 	}
 }
 
-// Returns a bit for each team that a player may change to, or 0 without teams.
+// Returns a bit for each team assigned a base, or 0 without teams.
 // @retail 0x157a40
 word game_engine_get_selectable_teams(void)
 {
@@ -779,7 +779,7 @@ void game_engine_update_teams_with_players(void)
 
 // Turns a local player's view black, starts the wait for geometry and resets the respawn delay on the display.
 // The wait can time out while geometry is still missing.
-// The user index must be valid even if no player is assigned to it. Only an assigned player has a respawn delay.
+// The user index must be valid even if no player is assigned to it. Only assigned players get this reset.
 // @retail 0x1584c0
 void game_engine_on_local_player_spawned(long user_index)
 {
@@ -1854,7 +1854,7 @@ static inline bool game_engine_teams_are_hostile(short team, short other_team)
 // Takes each matching shot off the log even when recording is disabled or locked.
 // If recording is enabled and unlocked, the shooter (player_index) gets credit for each hit.
 // Only a target player of a hostile team counts, and an engine must be active.
-// The target must be live. An identifier of NONE leaves the log unchanged.
+// Pass a valid target index. A shot ID of NONE leaves the log unchanged.
 // @retail 0x15cd90
 void player_shot_log_credit_hit(long player_index, short shot_identifier, long target_player_index)
 {
@@ -2236,7 +2236,7 @@ void (__stdcall *g_object_deletion_callback_table[])(long object_index) =
 };
 
 // Checks for connection updates every three seconds, except on a distributed client.
-// If a player's connection statistics change, the update includes the whole set.
+// An update includes four measurements and three optional samples.
 // It goes through all player slots. With an active engine, the distributed host marks the statistics on each
 // entity it owns.
 // @retail 0x15ece0
@@ -2416,8 +2416,8 @@ real game_engine_damage_scale_between_players(long attacker_index, long victim_i
 	return result;
 }
 
-// Sets the player's respawn timer to the shortest positive friendly countdown of at least minimum ticks,
-// including the player's own. Uses maximum ticks if none is shorter.
+// Sets the respawn timer to the shortest positive friendly countdown of at least minimum ticks,
+// including the player's own unless they left. Defaults to maximum.
 // The engine decides hostility. In Juggernaut even different teams can be friendly.
 // Players can still spawn on different ticks because game_engine_update_player_respawn checks their slots.
 // @retail 0x15d6c0
@@ -2532,7 +2532,6 @@ void game_engine_restart_map_items(s_netgame_entry_state *entries)
 
 void __stdcall game_engine_add_team_score(long team, long delta);
 
-/* Adds to a score and keeps it between -k_statistic_limit and k_statistic_limit. */
 static __forceinline void add_clamped_score(short *score, short delta)
 {
 	*score = (short)PIN(*score + delta, -k_statistic_limit, k_statistic_limit);
@@ -2760,7 +2759,7 @@ void game_engine_request_round_end(bool skip_event)
 
 // Updates the team's round score. The team either adds delta or takes its lowest or highest player score.
 // Only increases count in the latter two modes. An increase to or past a nonzero score to win
-// credits the team with a win. This test uses the calculated score before the stored score is limited.
+// credits the team with a win. The test uses the calculated score even if the stored score was capped.
 // Except on distributed clients, a win requests the end of the round.
 // @retail 0x15b650
 void __stdcall game_engine_add_team_score(long team, long delta)
@@ -2843,7 +2842,7 @@ static __forceinline void game_results_set_player_counter(long player_slot, long
 	}
 }
 
-// Ends a round: credits the winning team or individual on every machine. An individual needs a valid player record.
+// Credits the winning team or individual even on a distributed client. An individual needs a valid player record.
 // NONE means a draw. Except on distributed clients, requests the round end and starts the finish
 // countdown if finish_game is set, a round or win limit is reached or round 32 ends.
 // @retail 0x15b3a0
@@ -2995,7 +2994,7 @@ void game_engine_bank_round_scores(void)
 	globals->flags |= k_scores_changed;
 }
 
-// Keeps at least half a second of active camouflage on the unit while the player has the bonus.
+// Keeps at least half a second of camouflage, rounded to ticks, while the player has the bonus.
 // Losing the bonus leaves the remaining time intact.
 // @retail 0x15b270
 void game_engine_update_player_camouflage(long player_index)
@@ -3357,7 +3356,7 @@ static __forceinline void engine_player_scale_mark_dirty(short index)
 	}
 }
 
-// Moves each player unit's speed factor toward the engine's target, or 1.0 without an engine.
+// For players with units, adjusts speed toward the engine's target, or 1.0 without an engine.
 // It falls at once and rises by 0.15 a second, even for players who have left.
 // @retail 0x15c000
 void game_engine_update_player_speeds(void)
@@ -3506,8 +3505,8 @@ struct s_engine_player_fade
 // A target without a unit has no visible name. Camouflage dims the name.
 // With no unit and a running death timer, the viewer sees names fade in over one second. Otherwise, as
 // aim changes, the old name fades out before the new one appears. When both units share a root object, a
-// set seat timer takes precedence. It starts when the viewer sits down, showing the name for one second
-// and fading it out over the next.
+// set seat timer takes precedence. The name fades as the timer counts down its
+// last second.
 // @retail 0x159690
 real player_name_get_opacity(long player_index, long target_index)
 {
@@ -3735,8 +3734,8 @@ bool game_engine_get_status_text(long player_index, word *buffer, long size, lon
 }
 
 // Returns the player's status message number, or NONE if none applies.
-// Shared rules fill in or override the game type's message when allowed.
-// Standings never replace another message.
+// Shared rules can override the game type's message when allowed.
+// Lead, tie and trailing notices cannot.
 // @retail 0x15ee30
 long game_engine_choose_status_message(long player_index)
 {
@@ -3783,8 +3782,8 @@ long game_engine_choose_status_message(long player_index)
 			}
 			else
 			{
-				// Limited lives take priority for the first three seconds alive. The game type's message
-				// can then resume.
+				// Limited lives take priority while alive_ticks is below three seconds.
+				// The timer stops at 127 ticks.
 				long duration = k_short_notice_seconds * g_game_time_globals->ticks_per_second;
 				if (player->alive_ticks < duration && g_current_game->lives_per_round)
 				{
@@ -4339,7 +4338,6 @@ long game_engine_apply_weapon_set(long tag_index)
 			break;
 		}
 
-		// Look up the selected slot unless this set removes the weapon.
 		long result = NONE;
 		if (index != NONE)
 		{
@@ -4357,7 +4355,7 @@ static inline long engine_seconds_to_ticks(real seconds)
 	return real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
 }
 
-/* What game_engine_player_death reads from the damage byte beside the damage type. */
+/* The top two bits of the damage byte passed to game_engine_player_death. */
 enum
 {
 	/* The top two bits of a damage byte as a number, from k_damage_lethal_region and
@@ -4454,7 +4452,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool kill_
 	if (game_engine_is_team_variant())
 		mode = g_current_game->team_respawn_mode;
 
-	// The ally search includes the victim and falls back to the individual delay. Waves skip as many
+	// The ally search skips those who left and defaults to the individual delay. Waves skip as many
 	// intervals as the minimum wait requires.
 	switch (mode)
 	{
@@ -5105,8 +5103,8 @@ void __stdcall game_engine_update_player_timers(long player_index)
 
 	if (player->local_index != NONE && player->controller_index != NONE)
 	{
-		// Before and after play, each local controller advances one shared count. It takes as many
-		// updates as there are ticks in a second.
+		// Outside active play each local player with a controller advances one shared count.
+		// The byte must reach one second in ticks.
 		s_input_controller_sample *input = NULL;
 		short controller = (short)player->controller_index;
 		if (g_input_globals.gamepads[controller] != 0)
@@ -5165,7 +5163,7 @@ long game_engine_rank_team(long team)
 	return game_engine_get_team_rank(team, use_totals != 0) / 2;
 }
 
-// Returns true if all participating teams rank first, even if none participated or all players left.
+// Returns true if no participating team ranks below first. Teams whose players all left still count.
 // @retail 0x158eb0
 bool game_engine_teams_are_all_tied()
 {
@@ -5230,7 +5228,7 @@ void game_engine_give_starting_equipment(long unit_index)
 	unit_give_starting_weapons(unit_index, &grenade_0_count, &grenade_1_count);
 	if (!((bool)((g_current_game->rule_flags >> _variant_starting_grenades_bit) & 1)))
 		grenade_1_count = grenade_0_count = 0;
-	// A set that allows only one type converts the other supply before applying the limit.
+	// Three weapon sets combine both starting supplies into one kind before the limit.
 	switch (g_current_game->map_pickup_palette)
 	{
 	case _weapon_set_plasma_pistol_and_slots_7_8:
@@ -5456,9 +5454,9 @@ PRIVATE __forceinline void placement_angles_get_vectors(vector3f const *rotation
 }
 #pragma inline_depth(255)
 
-// Creates the item or vehicle of a map placement. The placement's collection draws one, and the game options can
-// replace it or rule it out, which leaves the placement alone. The old object is unlinked without being destroyed.
-// Both timers reset even if creation fails.
+// Creates a map item or vehicle. The game options can replace the collection's choice or supply a missing one.
+// Without a selected tag the entry stays unchanged. Otherwise the old object is unlinked and both timers reset,
+// even if creation fails.
 // @retail 0x15aad0
 void game_engine_create_map_item(s_netgame_entry_state *entries, long index)
 {
@@ -5525,9 +5523,9 @@ enum
 
 // Clears the map for a round, freeing players' units first. Children go with their parents.
 // A partial reset skips scenery, machines, controls, light fixtures, sound scenery, crates not marked for
-// collection, and any object if it or its root still has a map item placement link. Objects that the map places
-// by other means get no such protection. Even a full reset skips an objective weapon if neither it nor its root
-// has a placement link, unless it goes with a freed parent.
+// collection, and any object if it or its root still has a map item placement link. Even a full reset skips
+// an objective weapon if neither it nor its root has a placement link. These tests do not protect children
+// of a freed parent.
 // Distributed clients act only on a full reset. They free unreplicated roots and their
 // unreplicated children, detaching replicated children for the host.
 // @retail 0x159e20
@@ -5635,7 +5633,7 @@ void game_engine_clear_map_for_round(void)
 	}
 }
 
-/* Cleanup times in seconds. The second value applies above eight players.
+/* Cleanup times in seconds. Use column two if the last count exceeds 8.
    Dead bipeds and debris expire on inactivity or age. Debris includes intact vehicles
    and crates marked for collection. Its lifetime starts at the earliest cleanup tick,
    before which it cannot expire. A body's lifetime starts at death. */
@@ -5646,8 +5644,8 @@ extern real const g_game_engine_debris_inactivity_table[k_cleanup_population_cou
 extern real const g_game_engine_debris_lifetime_table[k_cleanup_population_count] = { 90.0f, 10.0f };
 
 // Requests removal of abandoned items, bodies and debris outside distributed client mode. Bodies are
-// dead bipeds. Debris includes marked crates and vehicles, even intact ones. Both expire sooner above
-// eight players. An approaching player protects all items except empty ordinary weapons.
+// dead bipeds. Debris includes marked crates and vehicles, even intact ones. Both expire sooner
+// in larger matches. An approaching player protects all items except empty ordinary weapons.
 // Objective weapons require the engine's approval for removal and skip the ordinary item timer.
 // @retail 0x159ac0
 void game_engine_remove_abandoned_objects(void)
@@ -5788,7 +5786,7 @@ void game_engine_prepare_round(void)
 extern long g_geometry_cache_missing_structure_count;
 
 // Draws player names, the black fade and the scoreboard. A draw with no recorded misses clears
-// the geometry wait flag. It also clears when draws with misses outnumber the ticks in three seconds.
+// the geometry wait flag. It also clears if the byte counter exceeds three seconds in ticks.
 // The gameplay update controls the fade. A player out of play without a unit can fade back in
 // even while the flag is set.
 // @retail 0x159880

@@ -58,7 +58,7 @@ PRIVATE __forceinline long y_menu_find_party_player(XUID const *xuid, bool *in_p
 
 /* Fills in one row of the friends list (friends is true) or the clan members list: the name, the status
    text and the message, session and voice icons. An empty row holds no player; its text offers an action
-   instead, with one text for the friends and two for the clan, depending on whether the user has one. */
+   instead, with one text for friends and two for clan, depending on the cached clan record. */
 // @retail 0x2b2ed4
 void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool empty,
 	c_ui_widget *item, s_friend *datum)
@@ -177,7 +177,6 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 		name->widget_get_text()->set_text(display_name.text);
 	}
 
-	/* The status text. */
 	if (status)
 	{
 		s_string_buffer status_text;
@@ -296,7 +295,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 				}
 				else if (presence.multiplayer_mode == _friend_plays_without_hopper)
 				{
-					// Custom games use the same privacy rules as lobbies.
+					// Even _friend_lobby_none uses can_join here.
 					status_text.load((c_widget *)list->get_screen(), _player_text_in_multiplayer_game);
 					switch (presence.lobby_privacy)
 					{
@@ -412,7 +411,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 	}
 
 	/* The message icon. It shows a number of messages, a single message, a request or an invitation.
-	   Two or more messages take priority over individual requests. A game invitation changes the icon.
+	   Two or more messages override requests. An online sender's game invite changes the count icon.
 	   Counts of ten or more share one frame for each case. */
 	if (message_icon)
 	{
@@ -478,7 +477,6 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 		}
 	}
 
-	/* The session icon. */
 	if (session_icon)
 	{
 		if (online)
@@ -503,7 +501,6 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 		}
 	}
 
-	/* The voice icon. */
 	if (voice_icon)
 	{
 		// Session voice settings override the online voice icon.

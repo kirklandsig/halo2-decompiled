@@ -55,8 +55,8 @@ long game_results_get_player_level(long player_slot)
 	return level;
 }
 
-// Adds to the player's kills (_versus_kills) or deaths (_versus_deaths) against this opponent within the
-// statistic limits.
+// Adds to _versus_kills or _versus_deaths within the limits.
+// Both slots can belong to the same player.
 // @retail 0x196dd0
 void game_results_add_versus_statistic(long player_slot, long statistic_index, long opponent_slot, long delta)
 {

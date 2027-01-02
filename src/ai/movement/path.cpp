@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Finds an actor's route across the level and turns it into steps the actor can follow. The search explores
-   sectors (patches of navigable surface) outward from the start, the lowest estimated cost first.
+   sectors (patches of navigable surface) outward from the start, the lowest cost estimate in tenths first.
    path_search_heap.cpp holds path_search_initialize, which prepares a search, and path_heap_sift_up and
    path_heap_sift_down, which keep the heap of open nodes in order.
    path_source_assign_origin and path_set_destination set the start and the goal. Start reading at path_search_run
@@ -11,7 +11,7 @@
    A retry can leave out links that an earlier attempt saved. s_path_link_exclusions in path.h holds them, and its
    mask selects those to leave out.
    A repeller is a point that makes nearby segments cost more. With zero weight it adds no cost and serves to measure
-   how close a route comes. If avoids_repeller is set, it is also an obstacle for walking steps, whatever its weight.
+   how close a route comes. With avoids_repeller, walking steps try to add it as an obstacle at any weight.
    A point's binding_index selects a binding to the object node it follows, or NONE for world
    coordinates. */
 #include "base_definitions.h"
@@ -46,7 +46,7 @@ enum
 	k_path_maximum_collected_links = 10, /* of one route, up to three of which a zero-mask attempt saves for retries */
 	k_path_maximum_outgoing_links = 64,
 	k_path_quantized_cost_limit = 32767, /* The search rejects costs of this many tenths of a unit or more. */
-	k_path_transition_steps = 2, /* the start and the end of a jump, a climb or a vertical move */
+	k_path_transition_steps = 2, /* jumps, climbs and mode 0 vertical moves */
 	k_empty_hash_byte = 0xff, /* fills the hash table with NONE */
 	k_shoot_obstacle_request_priority = 3
 };
@@ -168,7 +168,7 @@ struct s_path_link_view
 	s_path_node_position point; /* One end of the segment. */
 	vector3f vector; /* From point to the other end, zero for a climb or a vertical move. */
 	bool requires_clearance;
-	bool is_stored_link; /* Not an edge of the boundary. Such a link is spared the test of its width. */
+	bool is_stored_link; /* From the link chain. Even an edge here skips the width test. */
 	bool uses_entry_position;
 };
 
@@ -254,8 +254,8 @@ void path_source_assign_origin(s_path_source *source, s_path_node_position const
 
 // Sets the repeller, a point that routes tend to avoid. The search samples one point of each segment. If that lies
 // inside the radius, the segment's length counts up to 1 + weight times, before any link penalty.
-// avoids_repeller also makes the repeller an obstacle for walking steps, which an ordinary retry of the detour
-// search can ignore.
+// With avoids_repeller, a detour search adds the repeller if its obstacle list has room.
+// An ordinary detour retry can ignore it.
 // @retail 0x2705c0
 void path_source_set_repeller(s_path_source *source, point3f const *point,
 	real radius, long object_index, real weight, bool avoids_repeller)
@@ -552,7 +552,6 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 						projection = margin;
 					else if (projection > length - margin)
 						projection = length - margin;
-					// The vector helper adds the offset along the edge to the vertex coordinates.
 					vector3f_add_scaled((vector3f const *)first_vertex, &edge_vector, projection, (vector3f *)&point->point);
 				}
 			}
@@ -664,9 +663,9 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 			else
 			{
 				long object_index = NONE, obstacle_action = NONE;
-				// Forced avoidance lets an actor on foot get over obstacles even when it is calm. If it can shoot, a retry
-				// can also plan through obstacles it can destroy in the group that blocks the way. The mask bit above the
-				// saved links asks for it.
+				// Forced avoidance lets a calm actor on foot consider smashing, vaulting, leaping and climbing.
+				// With the shoot obstacle behavior, it can retry through destructible objects in the blocking group.
+				// The mask bit above the saved links requests forced avoidance.
 				bool force_avoidance = state->forces_obstacle_avoidance;
 				if (!force_avoidance && result->link_exclusions.exclusion_mask > 0)
 					force_avoidance = (result->link_exclusions.exclusion_mask /
@@ -773,7 +772,6 @@ PRIVATE bool path_search_seed(s_path_search_state *state)
 	{
 		return false;
 	}
-	// Reject an invalid starting sector before indexing the sector table.
 	long sector_count = state->pathfinding->sector_count;
 	if (input->start_sector_index >= 0 && input->start_sector_index < sector_count &&
 		input->point.point.z > k_path_minimum_start_height)
@@ -871,7 +869,7 @@ bool path_search_run(byte *buffer)
 	return result;
 }
 
-/* Takes the open node with the lowest estimated cost off the heap and returns its index, or NONE if the heap is empty. */
+/* Removes the open node with the lowest cost estimate in tenths and returns its index, or NONE for an empty heap. */
 static __forceinline short path_heap_pop(s_path_search_state *state)
 {
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
@@ -950,8 +948,8 @@ static __forceinline short path_link_child_node(s_path_search_state *state, s_pa
 	return result;
 }
 
-/* Explores the sectors around the start, always from the open node with the lowest estimated cost, and records the
-   ways into their neighbors. Stops when a node of the goal sector comes off the heap, when no open node is left or
+/* Explores sectors from the open node with the lowest cost estimate in tenths and records ways into its neighbors.
+   Stops when a node of the goal sector comes off the heap, when no open node is left or
    when the estimated cost passes a cutoff based on the node closest to the goal. Returns true if that node is within
    the goal radius or if there is no goal. */
 // @retail 0x271630
@@ -1038,8 +1036,8 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 			{
 				continue;
 			}
-			// The path enters the sector at the middle of the link. The vector helper takes the coordinates as a vector,
-			// here and below.
+			// The path enters at the midpoint unless the goal shifts the crossing.
+			// The vector helper takes the coordinates as a vector here and below.
 			s_path_node_position point;
 			vector3f_add_scaled((vector3f const *)&link->point.point, &link->vector, 0.5f, (vector3f *)&point.point);
 			point.binding_index = link->point.binding_index;
@@ -1098,7 +1096,7 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 				}
 			}
 
-			// The estimate adds the straight distance to the goal. It must stay below 32767 tenths to fit the heap.
+			// The estimate adds the straight distance to the goal. The search rejects 32767 tenths and above.
 			real cost = node->cost + entry_cost;
 			real estimated_cost = cost;
 			real destination_distance;

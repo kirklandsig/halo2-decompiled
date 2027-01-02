@@ -1,5 +1,4 @@
-/* Startup sets the camera limits here. The PC version also sets the other values that the original's start-up code
-   stores (port_startup_values.h). */
+/* Startup sets the camera limits here. GAME_BUILD also uses the initializers in port_startup_values.h. */
 
 #include "base_definitions.h"
 #include "view_limits.h"

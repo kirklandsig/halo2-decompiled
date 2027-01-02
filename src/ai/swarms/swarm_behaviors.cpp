@@ -438,7 +438,6 @@ bool object_find_upward_marker(s_object_marker *markers, long object_index, bool
 	return result;
 }
 
-// Returns true if the body is marked depleted.
 PRIVATE __forceinline bool object_body_is_depleted(s_object_common_datum *object)
 {
 	return TEST_FIELD_BIT(object->body_depleted);
@@ -544,7 +543,6 @@ short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot
 				}
 			}
 
-			// Assign the creature to the body and mark the body as claimed.
 			if (best_object_index != NONE)
 			{
 				s_object_controller_view *best = object_controller_view_get(best_object_index);

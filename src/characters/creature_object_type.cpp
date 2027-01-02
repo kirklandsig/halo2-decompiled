@@ -82,8 +82,7 @@ enum
 	_creature_speed_scaled = 1
 };
 
-// The creature tag is the map's definition of the creature. The first two bits belong to its own flags and the
-// third to the flags of its physics. The other values have nothing to do with the tag.
+// Bits 4 and 5 of the creature definition govern strikes. Bit 4 of its physics flags selects flight.
 enum
 {
 	_creature_dies_on_shield_bit = 4,
@@ -133,7 +132,6 @@ void creature_mark_pushed(long object_index)
 	flags->was_pushed = true;
 }
 
-// Sets or clears just the creature state bits selected by mask.
 PRIVATE __forceinline void creature_flags_set(s_creature_flags *flags, word mask, bool enabled)
 {
 	if (enabled)
@@ -305,7 +303,7 @@ void creature_update_facing(long object_index)
 				up = target_up;
 		}
 
-		// Movement callbacks can adjust the proposed axes. They take the addresses as longs.
+		// Neither the base object nor the creature supplies an adjust_move callback.
 		// Even after an immediate turn, the creature keeps its old axes if both changes are small.
 		vector3f *object_forward = &object->forward;
 		{
@@ -365,7 +363,6 @@ void creature_apply_impulse(long object_index, vector3f const *impulse)
 	}
 }
 
-// Tests for a forward, backward or sideways step.
 PRIVATE __forceinline bool animation_name_is_directional_move(long name)
 {
 	return name == _animation_move_forward || name == _animation_move_back ||
@@ -414,7 +411,7 @@ bool creature_animation_set_state(long object_index, long mode, long set, real s
 	return result;
 }
 
-// Starts the requested animation if it is a new one, a restart is forced or the base channel has no animation.
+// Tries to start the requested animation if it changed, a restart is forced or the base channel is empty.
 // An animation that has only stopped does not start again.
 // Two _string_id_current values leave even a forced restart undone.
 // If an idle request fails, the creature clears its animation channels.
@@ -658,7 +655,7 @@ bool creature_animation_update(long object_index, s_creature_animation_request *
 #define CREATURE_FIELD(type, field) (*(type *)((byte *)creature + (long)offsetof(s_creature_datum, field)))
 
 // Creates the creature and returns true if it has animation storage and any required controller block.
-// Initializes physics, controls, team and any swarm or flock data. The default animation can fail.
+// Sets up physics, controls and team. Reserves any controller block. The default animation can fail.
 // *out_of_memory reports a memory shortage. Only a failure to allocate the controller block sets it.
 // Missing animation storage returns false without changing *out_of_memory.
 // @retail 0x118510
@@ -1035,7 +1032,7 @@ bool __stdcall creature_update(long object_index)
 		s_biped_movement const *creature_movement_settings = &definition->physics;
 		// Speed scale and boost are both 1. Forward supplies both facing and goal.
 		// Snapping is enabled but requires a turn, and the turning flag is clear.
-		// The creature holds no death pose and has no stun. A null collision shape skips
+		// Both holds_death_pose and is_stunned are false. A null collision shape skips
 		// the clearance test for standing up.
 		character_physics_initialize_movement_input(&move_input, physics, animation, 1.0f,
 			creature->physlib_component_index, object_index, creature_movement_settings, _collision_layer_creature,

@@ -98,7 +98,7 @@ PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 }
 
 // Returns true if the lookup for the actor's unit finds both attack markers.
-// Markers are named places on a model. A parent or holder can supply them.
+// Markers are named places on a model. A parent can supply them.
 // @retail 0x1c0290
 bool actor_has_vehicle_melee_markers(long actor_index)
 {
@@ -213,7 +213,6 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 			}
 		}
 	}
-	// Ending the attack rules it out for this decision.
 	if (result == g_actor_behavior_result_none)
 	{
 		g_actor_behavior_handler_table[_behavior_vehicle_melee]->disabled_decision_stamp = g_actor_behavior_decision_stamp;

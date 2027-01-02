@@ -12,7 +12,7 @@ extern char const *g_map_main_menu_path;
 extern char const *g_map_introduction_path;
 extern char const *g_loading_awaited_map_name;  /* NULL outside a wait. */
 
-/* Requests the next missing map or lowers the priority of the introduction, which is the map of the first level. */
+/* Requests a missing map or lowers the priority of a queued or active introduction copy. */
 void __fastcall map_load_request_update(void);
 
 /* Returns true if no map is being copied or queued. A queued map keeps the copier busy even between transfers. */

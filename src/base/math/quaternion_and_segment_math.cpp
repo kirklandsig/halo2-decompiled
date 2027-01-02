@@ -343,7 +343,6 @@ PRIVATE __forceinline real segment_fraction_clamp(real fraction)
 	return fraction < 0.0f ? 0.0f : (fraction > 1.0f ? 1.0f : fraction);
 }
 
-/* Writes the cross product of the two vectors to out. */
 PRIVATE __forceinline void cross3f_to_output(vector3f const *first, vector3f const *second, vector3f *out)
 {
 	out->i = first->j * second->k - second->j * first->k;

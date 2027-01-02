@@ -25,7 +25,7 @@ enum
 	_facing_away
 };
 
-/* How clearly the actor sees or hears a prop */
+/* Detection by sight, sound or event */
 enum
 {
 	_detection_none = 0,
@@ -54,8 +54,8 @@ enum
 	_prop_distance_distant
 };
 
-/* How word of an object reaches an actor (actor_update_object_knowledge). Only a report of sound
-   makes the listener announce what it heard. */
+/* How word of an object reaches an actor (actor_update_object_knowledge). Only a sound
+   report can prompt a callout here. */
 enum
 {
 	_knowledge_silent = 0,
@@ -105,7 +105,7 @@ enum
 	k_actor_tracked_prop_limit = 8
 };
 
-/* Types with shared observations can be noticed immediately or when the first member sees them. */
+/* A clump can share awareness at creation or on first notice, even without sight. */
 enum
 {
 	_prop_share_immediately = 0,
@@ -152,9 +152,9 @@ enum
 	_prop_being_reacquired = 4
 };
 
-/* The clump and individual trackers keep snapshots of the object. The position, sight
-   point and torso marker belong to the object itself. Its outermost parent supplies
-   the velocity and the location in the level.
+/* The clump and trackers keep snapshots. The outermost parent supplies velocity
+   and location. A body or projectile can supply an enemy's position, sight point
+   and location without changing its torso point.
    s_prop_observation_view in slot_handler.h is a view of this record without the torso, velocity
    and location. */
 struct s_actor_object_observation
@@ -223,13 +223,13 @@ CHECK_OFFSET(s_actor_object_observation, has_combat_behavior, 0x62);
 /* The actor scores each tracked target and remembers where to search after losing sight.
    Visibility is 0 for a clear line of sight, 1 for partial cover and 2 through 4 for a blocked view.
    Times are in game ticks. The sighting, lost contact and unreachable times start at NONE.
-   last_detection_time starts at zero and records the last detection at level clear or higher.
+   last_detection_time starts at zero and records the last perception check at clear or higher.
    s_prop_view_fields in slot_handler.h reads the last seen position as a path point. */
 struct s_prop_tracking_view
 {
 	short threat_level;
-	short auditory_detection_level; /* Detection from sound. */
-	short event_detection_level; /* Detection from the recent event. */
+	short auditory_detection_level;
+	short event_detection_level;
 	short visibility;
 	short visible_ticks; /* Consecutive ticks with at least faint visual detection. */
 	byte unknown0a[2];
@@ -250,7 +250,7 @@ struct s_prop_tracking_view
 	byte unknown44[0x4c - 0x44];
 	bool has_search_failed;
 	byte unknown4d[3];
-	long unreachable_time; /* Tick of the failed approach, NONE when clear. */
+	long unreachable_time; /* Tick when marked unreachable, or NONE. */
 	real enemy_attention;
 	real weighted_damage_from_prop; /* Damage the actor takes from this prop. Hits from players count one fifth as much. */
 	real unused_tracking_value; /* Set to zero when tracking starts, never read. */
@@ -266,7 +266,7 @@ struct s_prop_tracking_view
 	byte unknown6e[2];
 	/* s_sighting_view copies the mode and investigation point together. */
 	short search_mode;
-	/* An investigation point can move with an object. Only a world point keeps its cluster. */
+	/* An investigation point can move with an object. Only unbound points use the saved cluster. */
 	short investigation_cluster_index;
 	long investigation_sector_index;
 	s_path_node_position investigation_destination;
@@ -362,13 +362,13 @@ struct s_ai_prop
 	byte was_attacker_callout_requested;
 	bool is_body_claimed;
 	byte unknown37;
-	long last_attack_callout_time; /* Game tick, NONE before the first callout. */
+	long last_attack_callout_time; /* Tick of the request, NONE before the first. */
 	bool is_allegiance_announcement_pending;
 	byte unknown3d;
 	s_prop_search_history history;
 	char history_index; /* Next slot to overwrite. */
 	char history_count;
-	s_reference current_area; /* A zone and an area, both NONE between searches. */
+	s_reference current_area; /* Zone and area, cleared when added to history. */
 	s_actor_object_observation observation;
 };
 CHECK_OFFSET(s_ai_prop, history, 0x3e);
@@ -414,7 +414,7 @@ struct s_prop_ref
 	short event_remaining_ticks;
 	long object_index;
 	short state; /* _prop_unnoticed through _prop_being_reacquired. */
-	char detection_level; /* Strongest of sight, sound and event, raised from faint to clear after notice. */
+	char detection_level; /* Strongest cue, faint raised to clear after notice, or the driver's level. */
 	char visual_detection_level;
 	real distance; /* World units from the actor, FLT_MAX before linking. */
 	/* References of the same actor. */
@@ -493,7 +493,7 @@ struct s_actor_prop_view
 	long sight_blocker_index;
 	bool has_detected_threat;
 	byte unknown34d[0x350 - 0x34d];
-	long low_threat_ticks; /* Reset by current contact. NONE stops the count. */
+	long low_threat_ticks; /* Reset at _threat_perceived or above. NONE stops it. */
 	byte unknown354[0x684 - 0x354];
 	/* For override_ticks the actor can override its idle or requested gaze and, below alert activity, its aim.
 	   Cover takes precedence. While the actor aims to fire, an override needs a priority of at least 1.

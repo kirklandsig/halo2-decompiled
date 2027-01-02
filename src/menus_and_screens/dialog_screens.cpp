@@ -11,8 +11,7 @@
 #include "localized_string_tables.h"
 #include "record_pool.h"
 
-/* The labels of a dialog by their index among the screen's labels. Label 1 is the subtitle, and label 2 is the
-   first text of the pane. */
+/* The dialog expects the title, subtitle and first pane text at label indices 0, 1 and 2. */
 enum
 {
 	_dialog_title_label = 0,
@@ -80,7 +79,6 @@ public:
 	dialog_choice_callback chosen;
 };
 
-/* The dialog with two choices. */
 class c_dialog_choice_screen : public c_dialog_screen
 {
 public:
@@ -457,7 +455,6 @@ c_dialog_choice_screen::c_dialog_choice_screen(long channel, long window_slot, w
 // @retail 0x19bbd9 deleting c_dialog_choice_screen
 // @retail 0x19bbf7 destructor c_dialog_choice_screen
 
-// Build a single pane containing the choice list.
 // @retail 0x19bc0c
 void c_dialog_choice_screen::load(void *parameters)
 {

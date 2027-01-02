@@ -114,8 +114,8 @@ void __stdcall game_engine_on_authority_change(void *engine)
 {
 	long slot_index;
 
-	// Reconnect map items, bring teams and player speeds up to date and let the game type repair its own state.
-	// Then create the match's entity if it is missing.
+	// Reconnect map items, refresh teams, adjust player speeds and let the game type repair its own state.
+	// Then try to create the match's entity if it is missing.
 	game_engine_rebind_map_items(game_engine_multiplayer_state()->netgame_entries);
 	game_engine_refresh_teams();
 	game_engine_update_player_speeds();

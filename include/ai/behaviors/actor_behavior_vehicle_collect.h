@@ -1,4 +1,4 @@
-/* A driver looking for a gunner stops near an ally and offers a seat. */
+/* A driver seeking a gunner requests a stop near an ally. */
 
 #ifndef ACTOR_BEHAVIOR_VEHICLE_COLLECT_H
 #define ACTOR_BEHAVIOR_VEHICLE_COLLECT_H

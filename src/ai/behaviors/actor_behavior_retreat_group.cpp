@@ -61,7 +61,7 @@ bool __stdcall actor_behavior_retreat_group_start(long actor_index, s_slot *slot
 	return true;
 }
 
-// Clears the threat reference when the actor stops retreating.
+// Clears the threat reference when the group stops.
 // @retail 0x1b5790
 void __stdcall actor_behavior_retreat_group_stop(long actor_index, s_slot *slot)
 {

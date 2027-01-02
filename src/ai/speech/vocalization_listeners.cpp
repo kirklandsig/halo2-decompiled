@@ -96,7 +96,7 @@ void __stdcall vocalization_notify_listeners(short line_type, long record_index,
 			message = context->listener_event;
 		}
 
-		// Apply the hearing test even when the report can reach hostile actors.
+		// Test hearing even for enemies. Team incidents bypass this test.
 		if (message.message_type != _ai_message_none)
 		{
 			s_ai_unit_event event;

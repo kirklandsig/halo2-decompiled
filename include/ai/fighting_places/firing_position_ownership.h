@@ -35,8 +35,8 @@ union vector3f;
    just above the firing position for the actor's view or just above the predicted aim origin
    for the view toward the target.
    k_firing_position_cover_flag marks possible cover at an edge or object marker.
-   k_firing_position_perch_flag marks a perch and k_firing_position_standing_flag allows standing. With neither, the
-   position is in the air. k_firing_position_faces_up_flag makes it face straight up. */
+   k_firing_position_perch_flag marks a perch and k_firing_position_standing_flag allows standing.
+   With neither, the goal is direct flight. k_firing_position_faces_up_flag gives world up. */
 struct s_firing_position_definition_view
 {
 	/* The flags occupy the last two bytes of the path point. Copy the point first. */

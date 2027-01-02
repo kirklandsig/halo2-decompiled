@@ -7,7 +7,7 @@
 /* Run the AI for one game tick. Skip inactive AI and distributed clients.
    The AI is inactive in multiplayer. Scripts can disable and enable an active AI.
    Count down the silence before speech resumes only while AI is enabled.
-   On the first eligible tick after AI is disabled, clear actor controls once. */
+   Clear awake actors' controls on the first eligible tick after disabling AI. */
 void __fastcall ai_run_tick();
 
 #endif

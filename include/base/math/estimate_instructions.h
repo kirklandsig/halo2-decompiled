@@ -3,8 +3,8 @@
    The first register gets the result. The input comes from the second register if named, from memory
    with FROM, or from the first register otherwise.
    Processors differ in the last digits of these estimates, so the PC version may use its own routines
-   (port/compat/msvc.h) to give the same results on every PC. What the console's processor gives is
-   unknown. The matching build uses the plain instructions. */
+   (port/compat/msvc.h) to give the same results on every PC.
+   The matching build uses the plain instructions. */
 
 #ifndef ESTIMATE_INSTRUCTIONS_H
 #define ESTIMATE_INSTRUCTIONS_H

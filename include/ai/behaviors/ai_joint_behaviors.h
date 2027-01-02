@@ -103,7 +103,7 @@ CHECK_OFFSET(s_joint_behavior_state, joint_index, 0x10);
 /* Returns true if the actor joins a joint or starts one with enough candidates.
    Serves behaviors without children. A group, which chooses a child behavior for each
    participant, uses joint_group_initiate. Returns false if there is no joint or the leader
-   cannot gather enough candidates. Invitations last at least two ticks. */
+   cannot gather enough candidates. The timer allows at least two ticks. */
 bool __stdcall joint_initiate(long actor_index, s_slot *slot);
 
 /* Takes the actor out of its joint, after the behavior's own leave callback has run. */
@@ -111,7 +111,7 @@ void __stdcall joint_leave(long actor_index, s_slot *slot);
 
 /* Advances the joint and returns true if the actor should continue.
    Runs the update callback if participation continues and the callback exists.
-   False ends this actor's participation. */
+   False makes the chooser fail the slot. */
 bool __stdcall joint_update(long actor_index, s_slot *slot);
 
 /* Run the behavior's own tick or update_controls callback, if it has one. */
@@ -154,8 +154,8 @@ void __fastcall joint_on_invitation_event(long actor_index, s_joint_invitation_m
 /* Turns a participant away and drops its invitation if it has not answered yet. */
 void __fastcall joint_reject_participant(long joint_index, short participant_index);
 
-/* Takes the actor of this behavior out of its joint. When the last participant leaves, open invitations
-   are cleared and the joint is freed. */
+/* Removes the actor. The last to leave clears the first matching invitation of each
+   invitee still in the actor pool and frees the joint. */
 void __fastcall joint_remove_participant(s_joint_behavior_state *behavior);
 
 /* Returns the number of candidates whose answer is still open, including actors with no slot for the

@@ -18,9 +18,9 @@ extern bool g_decal_placement_enabled;
    instance hit, the level itself.
    For a level or instance hit, source must point to a full s_collision_test_result. A null source or
    an object hit starts a trace along trace_vector. radius_scale multiplies the chosen size. Zero counts as
-   one for projection but stays zero for the nearby search. NONE for sequence_index selects a random
-   sequence. Deterministic placement makes permanent decals, seeds the choices from point and restores
-   the previous seed afterward.
+   one for projection but stays zero for the nearby search. For sequence_index, NONE picks or reuses
+   a random sequence. Deterministic placement makes permanent decals, seeds the choices from point
+   and restores the previous seed afterward.
    quad_points is zero or the address of four writable point3f corners. For an instance hit,
    supply them in the instance's local coordinates. On the initial hit only, a nonzero value bypasses the limit
    on similar decals nearby and skips recording the attempt.

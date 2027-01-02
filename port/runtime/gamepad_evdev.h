@@ -174,6 +174,7 @@ struct port_evdev_pad
 	uint64_t pressed; /* when a program's pad had the press that still waits for a real pad's to match it, or 0, */
 	unsigned short press_buttons; /* and the buttons that were down then */
 	unsigned char press_analog[PORT_ANALOG_COUNT];
+	unsigned beside;  /* bits of playable real pads present since that press */
 	int used;         /* a program's pad has reported a new button press since attachment */
 	int shares;       /* its presses in a row that one real pad shared, */
 	struct port_evdev_pad *like; /* this one */

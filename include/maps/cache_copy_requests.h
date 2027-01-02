@@ -22,7 +22,7 @@ long __fastcall cache_file_find(char const *map_name);
 /* Clears the count of failed copies of a map, once it has been copied. */
 void __fastcall cache_copy_forget(char const *map_name);
 
-/* Counts a failed copy of a map. Uses a free record or replaces the one with the oldest failure.
+/* Counts a failed copy. A new path takes a free record or the one with the lowest signed time.
    The game repeats the lookup at the end and discards its result. */
 void __stdcall cache_copy_record_failure(char const *map_name);
 
@@ -32,8 +32,8 @@ bool __fastcall cache_copy_has_failed(char const *map_name);
 /* Gives the copy buffer back to the texture cache. */
 void __fastcall cache_copy_buffer_release(void);
 
-/* Makes the copy buffer the given size in bytes, with memory from the texture cache. Leaves no buffer when
-   no memory is free. */
+/* Keeps a buffer of the requested size in bytes. Otherwise gives it back to the texture cache
+   and tries to borrow a new one. */
 void __fastcall cache_copy_buffer_resize(long size);
 
 /* Returns the priority of the copy in progress if it is of this map, or else NONE. */

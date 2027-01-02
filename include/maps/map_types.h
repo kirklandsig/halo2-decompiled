@@ -34,15 +34,15 @@ enum e_map_request_mode
 	_map_request_wait_required
 };
 
-/* Priorities run from lowest to highest. A waiting request of equal or higher priority stops the current
-   copy. The main menu and shared maps take priority even over a level the loading screen is waiting for. */
+/* Priorities run from lowest to highest. An equal or higher waiting priority stops a copy before cleanup.
+   Menu and shared map requests outrank a level the loading screen is waiting for. */
 enum e_map_copy_priority
 {
 	_map_copy_priority_next_level = 0,     /* _map_request_in_background too */
 	_map_copy_priority_soon,
 	_map_copy_priority_waited_for,
 	_map_copy_priority_campaign_shared,
-	_map_copy_priority_introduction,       /* the first level, while the main menu shows */
+	_map_copy_priority_introduction,       /* in the menu or with no scenario loaded */
 	_map_copy_priority_shared,
 	_map_copy_priority_main_menu,
 

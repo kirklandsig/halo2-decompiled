@@ -172,7 +172,7 @@ CHECK_LAYOUT(offsetof(s_object_ai_data, wander_current) - offsetof(s_object_ai_d
 CHECK_LAYOUT(offsetof(s_object_ai_data, wander_previous) - offsetof(s_object_ai_data, wander_duration) ==
 	offsetof(s_ai_wander_state, previous));
 
-// Adds wandering to the creature's movement. On the gather order, a nonzero wander direction
+// On the gather order, a wander vector at least 0.0001 long
 // replaces the facing and sets forward throttle to wander_strength, even when the creature
 // is returning to the gathering point. Other orders add the scaled direction to the current throttle.
 // @retail 0x28f3b0
@@ -240,7 +240,6 @@ __forceinline void swarm_scale_position_sum(point3f *sum, real const &scale)
 	sum->z *= scale;
 }
 
-// Copies a point to the swarm's position.
 PRIVATE __forceinline void swarm_copy_center_point(point3f const *source, point3f *destination)
 {
 	*destination = *source;

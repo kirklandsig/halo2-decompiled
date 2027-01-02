@@ -53,7 +53,6 @@ enum e_vocalization_object_condition
 	_dialogue_heretic_actor = 19,
 	_dialogue_high_base_strength = 20,
 	_dialogue_only_driver_or_gunner = 21,
-	// The last bit asked for is k_dialogue_voice_flag of the unit's voice. The code does not show what it means.
 	_dialogue_voice_bit_clear = 22,
 	_dialogue_voice_bit_set = 23,
 	_dialogue_projectile_reports_grenade_damage = 24
@@ -61,7 +60,7 @@ enum e_vocalization_object_condition
 
 enum
 {
-	k_dialogue_voice_flag = 1  // in s_dialogue_voice::flags, of unknown meaning
+	k_dialogue_voice_flag = 1  // in s_dialogue_voice::flags
 };
 
 #define k_unspecified_object_weight 0.8f
@@ -115,7 +114,6 @@ PRIVATE inline s_unit_record *dialogue_unit_get(long unit_index)
 	return (s_unit_record *)OBJECT_DATUM_AT(unit_index);
 }
 
-// Returns whether a unit sits in a seat of a vehicle.
 PRIVATE __forceinline bool dialogue_unit_in_vehicle(s_unit_record *unit)
 {
 	return unit->parent_seat_index != NONE &&

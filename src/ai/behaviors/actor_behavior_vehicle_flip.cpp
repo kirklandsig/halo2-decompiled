@@ -3,7 +3,7 @@
    They form a joint, the record of a behavior that several actors carry out together. An actor joins by
    accepting an invitation or starts a joint of its own and invites others from its clump, the group of
    nearby teammates. Each gets a place beside the vehicle, walks there and faces the push direction that
-   all share. A flip request goes to the vehicle when the ready count equals the participant count.
+   all share. At speeds below 0.2, equal ready and participant counts trigger a flip request.
    Start at actor_behavior_vehicle_flip_move, which moves one actor into place and requests a flip. The functions before
    it find the places to push from and form the group. Those after it set the aim, choose whom to invite and
    forget a vehicle or a position that is gone. */
@@ -165,9 +165,9 @@ bool object_is_nearly_still(long object_index)
 
 // Chooses the side of the vehicle to push from. Returns true if either side offers the actor its
 // assigned push position. Tries the side the roof faces first, then the opposite one.
-// Success saves the position and sector and points the shared push direction from that side back
-// at the vehicle. The shared direction is converted from world space only once. The trace converts
-// its own copy again. Failure clears the push position flag.
+// Success saves the position and sector. The shared push direction reverses the direction
+// passed to the trace. On a bound point the trace converts that direction a second time.
+// Failure clears the push position flag.
 // @retail 0x1bd610
 bool vehicle_flip_choose_side(s_vehicle_flip_place *place, long actor_index, s_vehicle_flip_shared *shared)
 {
@@ -570,8 +570,8 @@ long g_actor_behavior_vehicle_flip_mask = k_flip_on_foot_mask;
 
 // The callbacks and limits of the vehicle flip behavior. One actor starts the joint. A positive AI
 // hazard rank requires three actors, otherwise one. The minimum of one below holds for every vehicle.
-// The evaluate callback checks for the three. A group has at most three actors, its leader included.
-// Recruitment rejects guests beyond that, but they count until they leave.
+// The evaluator checks the required count. Before the joint becomes active, the leader rejects
+// guests over the three-actor limit. They count until they leave.
 // Invitations last 0.2 seconds rounded to ticks, at least two ticks.
 // The slot table declares void callbacks. The joint code uses their return values for the
 // joint index, the movement result and the number of candidates.

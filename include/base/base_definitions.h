@@ -8,7 +8,7 @@ typedef unsigned short word;
 typedef unsigned long dword;
 typedef float real;
 
-/* A missing index, tag or name has this value. */
+/* Marks missing indices, tags and some names. */
 #define NONE -1
 
 #ifndef NULL

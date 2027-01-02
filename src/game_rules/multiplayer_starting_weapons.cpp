@@ -46,7 +46,6 @@ long __stdcall multiplayer_weapon_from_setting(long default_weapon, char setting
 	s_multiplayer_globals_data *runtime = ((s_multiplayer_globals *)g_tag_instances[globals_index].bytes)->data;
 	switch (setting)
 	{
-	// Resolve the two settings that do not select a fixed list slot.
 	case _starting_weapon_none:
 		result = NONE;
 		break;
@@ -61,7 +60,7 @@ long __stdcall multiplayer_weapon_from_setting(long default_weapon, char setting
 		break;
 	}
 
-	// Each remaining setting selects one reference from the shared list.
+	// Settings 3 through 20 select fixed slots in the shared list.
 	case _starting_weapon_battle_rifle:
 		result = runtime->weapons[_listed_weapon_battle_rifle].tag_index;
 		break;

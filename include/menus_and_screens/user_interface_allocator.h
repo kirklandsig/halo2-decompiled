@@ -16,8 +16,8 @@ public:
 
 extern c_user_interface_allocator g_ui_pool_allocator;
 
-/* Allocates size bytes from the interface heap. If there is no room, the function itself frees the
-   screens that are on their way out and tries once more. Returns null if the second allocation fails. */
+/* Allocates size bytes from the interface heap. On failure the retry helper frees the windows' previous
+   screens and tries once more. Returns null if the second allocation fails. */
 void *__stdcall user_interface_memory_allocate(unsigned int size);
 
 #endif

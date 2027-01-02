@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Liquid effects appear as strips of sprites along an arc. Layers of animated noise bend each arc, and the liquid
    definition controls how the strips change along it. liquid_draw, called from the draw queue, sets the two ends of
-   each arc and triggers the sounds and effects of a surface that an arc hits. liquid_build_noise_arc bends the arc
+   each arc and can trigger sounds and effects on a hit. liquid_build_noise_arc bends the arc
    between the ends. liquid_noise_advance moves the noise on. */
 
 #include "collision_flags.h"
@@ -101,16 +101,15 @@ void liquid_noise_randomize(s_liquid_arc_noise *arc_noise)
 s_liquid_arc_noise g_liquid_shared_noise;
 bool g_liquid_shared_noise_randomized;
 
-// Adds the elapsed time to a clock.
 static __forceinline void liquid_clock_advance(real *time_offset, real elapsed)
 {
 	elapsed += *time_offset;
 	*time_offset = elapsed;
 }
 
-// Advances the noise, the rotation and the opacity clock of an arc by the elapsed time in seconds. A null arc_noise
-// selects the shared noise state. Each phase wraps at one cycle and advances its seed just once, even when the
-// elapsed time spans several cycles.
+// Positive elapsed seconds advance the opacity clock, rotation for a nonzero period and phases with
+// positive rates. A null arc_noise selects shared noise. Each phase wraps at one and advances its
+// seed just once, even when several cycles elapse.
 // @retail 0x507e0
 void __stdcall liquid_noise_advance(s_liquid_arc_noise *arc_noise, const s_liquid_arc *arc, real elapsed)
 {
@@ -160,7 +159,7 @@ long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 	const s_liquid_arc *arc, const s_liquid_arc_noise *arc_noise,
 	const transform4x3f *basis, real amplitude, s_sprite_strip_point *points);
 
-/* Draws a liquid from the draw queue: up to eight copies of each arc, faded with distance from the camera.
+/* Draws up to eight copies of each arc. Distance fading requires far_distance above near_distance.
    A collision can shorten an arc and trigger the sounds and effects for the surface it hits. */
 // @retail 0x508d0
 void __stdcall liquid_draw(void *payload_data)
@@ -279,7 +278,7 @@ void __stdcall liquid_draw(void *payload_data)
 						bases[_liquid_arc_end].position.z;
 				}
 
-				// A targeted arc ends at the supplied point even if a surface lies in the way.
+				// A targeted arc uses the supplied endpoint without tracing for collisions.
 				if (definition->kind == _liquid_kind_targeted)
 				{
 					bases[_liquid_arc_end].position = payload->endpoint;

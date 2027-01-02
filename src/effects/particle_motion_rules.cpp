@@ -145,7 +145,6 @@ void particle_add_spacing_force(s_particle_datum const *particle, s_particle_dat
 	result->k += force.k;
 }
 
-/* What a rule does */
 enum e_particle_motion_rule
 {
 	_particle_motion_rule_gravity_and_drag = 0,
@@ -182,7 +181,6 @@ enum
 	k_wind_property_count = 3,
 };
 
-/* one setting of a rule */
 struct s_particle_motion_parameter
 {
 	long unused;
@@ -437,7 +435,7 @@ void s_particle_motion_rule::particle_apply_flocking(
 				particle_evaluate_scalar_property(&properties[_flocking_property_alignment_strength].property, cache.values), &change);
 		}
 
-		// A positive radius enables the pull toward the emitting location.
+		// For a positive radius, scale by estimated distance over radius.
 		real attraction_strength = particle_evaluate_scalar_property(
 			&properties[_flocking_property_attraction_strength].property, cache.values);
 		real attraction_radius = particle_evaluate_scalar_property(
@@ -628,9 +626,8 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 			requested = definition->input_mask & k_particle_inputs_of_particle;
 			particle_evaluate_inputs(requested & ~cache.mask, cache.system, cache.location, cache.particle, cache.values);
 			cache.mask |= requested;
-			// The flags of the query
 			long hits_structure = collision_mode & k_particles_hit_structure_flag;
-			/* The sum adds k_collision_level_flag. */
+			/* Add the level bit for structure. */
 			dword collision_flags = (long)k_collision_entering_solid_flag + (hits_structure != 0);
 			if (hits_structure)
 				collision_flags |= k_collision_instances_flag;
@@ -661,7 +658,6 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 				particle->flags &= ~k_particle_touches_surface_flag;
 				continue;
 			}
-			// The sweep
 			vector3f displacement;
 			vector3f sweep;
 			displacement.i = particle->velocity.i * step_seconds;
@@ -719,8 +715,8 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 					particle->velocity.j = tangent.j * keep - perpendicular.j * values[_collision_property_bounce];
 					particle->velocity.k = tangent.k * keep - perpendicular.k * values[_collision_property_bounce];
 					particle->rotation_rate *= keep;
-					// Start the effect once per contact. A miss or a collision mode that skips the trace clears
-					// contact. A system that is only seen on first person weapons has no impact effect.
+					// Try the impact effect once per contact unless location_mode is _effect_location_first_person.
+					// A miss or a collision mode that skips the trace clears contact.
 					if (!(particle->flags & k_particle_touches_surface_flag))
 					{
 						if (system->find_definition()->location_mode != _effect_location_first_person &&

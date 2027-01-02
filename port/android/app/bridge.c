@@ -1,5 +1,5 @@
 /* Pass Bridge.java's calls through the Java Native Interface (JNI) to app.h.
-   launch starts a run and last joins the log with its picture statistics.
+   pad passes the sticks and any direct drag. launch starts a run and last joins the log with its picture statistics.
    Before a run, prepare_memory borrows the game's fixed addresses where the Java heap's main space can lend them
    (heap_loan.h).
    image says whether a file is an image of the player's disc. */
@@ -262,12 +262,12 @@ METHOD(void, window)(CLASS, jobject surface)
 }
 #endif
 
-/* Word offsets in Pad.snapshot(), including the final touch flag. */
+/* Word offsets in Pad.snapshot(), with optional angles after the touch flag. */
 enum
 {
 	PAD_BUTTONS = 0, PAD_PRESSURES = 1, PAD_PRESSURE_COUNT = 8,
 	PAD_LEFT_X = PAD_PRESSURES + PAD_PRESSURE_COUNT, PAD_LEFT_Y, PAD_RIGHT_X, PAD_RIGHT_Y, PAD_TOUCH,
-	PAD_WORDS
+	PAD_DRAG_RIGHT, PAD_DRAG_DOWN, PAD_WORDS
 };
 
 METHOD(void, pad)(CLASS, jint slot, jintArray state)
@@ -277,13 +277,16 @@ METHOD(void, pad)(CLASS, jint slot, jintArray state)
 		port_pad(slot, NULL);
 		return;
 	}
-	jint words[PAD_WORDS];
-	(*env)->GetIntArrayRegion(env, state, 0, PAD_WORDS, words);
+	jint words[PAD_WORDS] = {0};
+	int count = (*env)->GetArrayLength(env, state) == PAD_WORDS ? PAD_WORDS : PAD_TOUCH + 1;
+	(*env)->GetIntArrayRegion(env, state, 0, count, words);
 	if ((*env)->ExceptionCheck(env))
 		return;
 	struct port_pad_state pad = {.buttons = words[PAD_BUTTONS],
 		.left_x = words[PAD_LEFT_X], .left_y = words[PAD_LEFT_Y],
 		.right_x = words[PAD_RIGHT_X], .right_y = words[PAD_RIGHT_Y], .touch = words[PAD_TOUCH]};
+	memcpy(&pad.drag_right, &words[PAD_DRAG_RIGHT], sizeof(float));
+	memcpy(&pad.drag_down, &words[PAD_DRAG_DOWN], sizeof(float));
 	for (int i = 0; i < PAD_PRESSURE_COUNT; i++)
 		pad.analog[i] = words[PAD_PRESSURES + i];
 	port_pad(slot, &pad);

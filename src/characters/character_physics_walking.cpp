@@ -75,7 +75,7 @@ enum
 transform4x3f *g_real_math_identity_matrix4x3 = (transform4x3f *)&g_matrix4x3_identity_transform;
 extern short g_surface_material_none;
 
-// Clears support and movement history and restores the default normal, material and transform.
+// Clears support, material and motion history. Restores world up and the identity transform.
 // Invalidates the last requested velocity by clearing its tick alone.
 // The volatile stores are written this way to match the original's code.
 // @retail 0x1f03e0
@@ -1002,8 +1002,8 @@ bool character_physics_find_walkable_support(byte const *request, s_walker_state
 			&walker_state->platform_velocity);
 	}
 
-	/* In the air, take the greatest approach speed at a reachable contact below the sphere center. All contacts
-	   count for the object search, which favors bipeds. */
+	/* In the air, use the highest approach speed at reachable contacts more than 0.001
+	   below the sphere center. The object search checks all contacts and favors bipeds. */
 	bool is_airborne = ((((s_biped_physics_input const *)request)->flags >> k_contact_input_airborne_bit) & 1) != 0;
 	real sphere_center_z = ((s_biped_physics_input const *)request)->character_world_position.z +
 		((s_biped_physics_input const *)request)->settings->radius;

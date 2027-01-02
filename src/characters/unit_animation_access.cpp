@@ -124,9 +124,8 @@ long unit_animation_get_overlay_name(long unit_index)
 	return name;
 }
 
-/* Moves the base animation to the given time and returns true if the unit has a graph and a base clip.
-   Measures seconds from the start or, with from_end, back from the end. Returns false without a graph
-   or a base clip. */
+/* Moves the base animation to the given time in seconds, clamped to the clip.
+   With from_end, measures back from the end. Returns true if the unit has a graph and a base clip. */
 // @retail 0x10f930
 bool unit_animation_seek(long unit_index, real time, bool from_end)
 {
@@ -213,8 +212,8 @@ void unit_animation_channel_blend_reset(long unit_index)
 	control->channel_blend.animation = animation;
 }
 
-// Chooses the animation mode for the unit's stance and crouch. The first change after reset is immediate.
-// The next four requests for a different mode preload it while the current mode plays.
+// Chooses a mode for stance and crouch. The first change after reset is immediate.
+// With a base clip, the next four requests for a change preload the new mode and return the current one.
 // Vertical movement and no_request skip this delay.
 // @retail 0x10eef0
 long unit_animation_mode_from_stance(long unit_index, bool crouched, bool no_request)
@@ -254,7 +253,7 @@ long unit_animation_mode_from_stance(long unit_index, bool crouched, bool no_req
 		break;
 	}
 
-	// Only a change from a known mode needs time to load its animations.
+	// Only a unit with a base clip waits for a change of mode.
 	if (mode != _string_id_current && mode != _animation_mode_vertical && !no_request)
 	{
 		long current_mode;
@@ -296,8 +295,8 @@ bool unit_animation_has_action(long unit_index, long mode, long set)
 /* Kept out of line to match the original's code. */
 __declspec(noinline) byte unit_animation_has_overlay(long unit_index, long mode, long set);
 
-/* Tells whether the unit's graph has an overlay for a mode and set with the unit's weapon. For the current
-   mode, falls back to the default mode if the unit has none. */
+/* Tells whether the graph has an overlay for a mode and set with the unit's weapon.
+   A request for the current mode uses the default if no mode is set. */
 // @retail 0x10f3b0
 byte unit_animation_has_overlay(long unit_index, long mode, long set)
 {
@@ -320,8 +319,7 @@ byte unit_animation_has_overlay(long unit_index, long mode, long set)
 	return animation_id.index != NONE;
 }
 
-// Tells whether the unit can hold a weapon in a mode, which takes an idle animation for the weapon's class
-// and type.
+// Looks for an idle animation for this mode and weapon. Wildcard matches count.
 // @retail 0x10fcd0
 byte unit_animation_supports_weapon(long unit_index, long mode, long weapon_class, long weapon_type)
 {
@@ -336,7 +334,6 @@ byte unit_animation_supports_weapon(long unit_index, long mode, long weapon_clas
 	return animation_id.index != NONE;
 }
 
-/* the contents of a tag */
 #define TAG_GET(index) (g_tag_instances[(index) & k_tag_index_mask].bytes)
 
 /* Finds the animation for a mode and set and fills in the root node's matrix at the start of that animation.

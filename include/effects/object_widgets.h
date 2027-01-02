@@ -10,7 +10,7 @@
 enum { k_object_widget_type_count = 3 };
 
 /* A widget type pairs its tag group with the routines that update and draw its instances.
-   The 32-bit field after the group tag is zero for all three types. Its purpose is unknown. */
+   The 32-bit field after the group tag is zero for all three types. */
 struct s_widget_type
 {
 	long group_tag;
@@ -56,7 +56,7 @@ void __fastcall object_widgets_delete(long object_index);
 /* Removes the first widget with this handle, regardless of type. A handle of NONE matches nothing. */
 void __fastcall object_widget_delete(long object_index, long handle);
 
-/* Queues cloth surfaces and, in the view group only, antennas for transparent drawing. Liquids skip
+/* Queues cloth passes. Only the view queue gets transparent cloth and antennas. Liquids skip
    this path. group is a _render_queue_*. In the lighting and shadow queues, flags has to hold the
    k_visible_item_*_flag that puts the listed object there. */
 void __stdcall object_widgets_submit_for_draw(long object_index, short group, dword flags);

@@ -1,5 +1,5 @@
 // Exercise the touch layout and input without an Android display.
-// Simulate timed drags and check the pad snapshots the game reads.
+// Simulate timed drags and check the stick positions and direct angles in the snapshots the game reads.
 // Start at run for the order of the tests. Thumb is the finger in the tests of the camera speeds and the flicks.
 package io.github.kirklandsig.halo2port;
 
@@ -291,8 +291,8 @@ final class TouchTest {
         System.out.println("PASS each of the ten buttons stays lit and pressed until the next tap");
     }
 
-    private static void heldTriggers(Screen screen) {
-        TouchLayout layout = TouchLayout.read("HOLD=GRENADE,FIRE TAPS=GRENADE,NOTHING");
+    private static void heldTriggers(Screen screen, boolean direct) {
+        TouchLayout layout = TouchLayout.read("HOLD=GRENADE,FIRE " + (direct ? "DIRECT=1 " : "") + "TAPS=GRENADE,NOTHING");
         Touch touch = screen.touch(layout);
         for (int button : new int[]{GRENADE, FIRE}) {
             int pressure = button == FIRE ? RIGHT_TRIGGER : LEFT_TRIGGER;
@@ -304,7 +304,8 @@ final class TouchTest {
                 touch.move(0, p.x - 50, p.y);
                 touch.sample(.033f);
                 int[] state = touch.snapshot(now + 33);
-                assert state[pressure] == expected && state[RIGHT_X] < -STICK_DEAD_ZONE;
+                assert state[pressure] == expected;
+                assert direct ? Float.intBitsToFloat(state[DRAG_RIGHT]) < 0 : state[RIGHT_X] < -STICK_DEAD_ZONE;
                 touch.up(0, false);
                 touch.sample(.033f);
                 assert touch.snapshot(now + 400)[pressure] == expected;
@@ -960,7 +961,107 @@ final class TouchTest {
         System.out.println("PASS Fire and Grenade in every order through eight steps, " + states + " states");
     }
 
+    // Check the push against the combined speed, then measure the rest of the flick in full-stick seconds.
+    private static void verticalDrags() {
+        Screen screen = SCREENS.get(0);
+        for (int tenths : new int[]{5, 10, 20, 40}) {
+            Touch touch = new Touch(2, TouchLayout.read(tenths == 10 ? "" : "VERTICAL=" + tenths));
+            touch.layOut(screen.area());
+            press(touch, 0, LOOK);
+            Place p = touch.places[LOOK];
+            float speed = 2 * tenths / 10f;
+            Thumb reference = new Thumb(screen, speed, LOOK);
+            for (int i = 0; i <= FLICK_READS; i++) {
+                float mm = i == 0 ? .1f : FLICK_MM_PER_READ;
+                touch.move(0, p.x, p.lastY - mm * screen.pixelsPerMm());
+                touch.sample(1f / READS_PER_SECOND);
+                reference.drag(mm);
+                int[] state = touch.snapshot(0);
+                assert state[RIGHT_X] == 0 && state[RIGHT_Y] == reference.touch.snapshot(0)[RIGHT_Y] : tenths;
+            }
+            touch.up(0, false);
+            double rest = 0;
+            for (int i = 0; i < 60; i++) {
+                touch.sample(1f / READS_PER_SECOND);
+                int raw = touch.snapshot(0)[RIGHT_Y];
+                if (raw != 0)
+                    rest += (raw - STICK_DEAD_ZONE) / (double)(32767 - STICK_DEAD_ZONE) / READS_PER_SECOND;
+            }
+            assert Math.abs(rest - expectedRest(FLICK_READS * FLICK_MM_PER_READ, FLICK_READS, speed)) < .001;
+        }
+        System.out.println("PASS vertical speed and the rest of a flick at 0.5, 1, 2 and 4");
+    }
+
+    private static void directDrag(Screen screen, int control, int hz, float speed, int vertical) {
+        TouchLayout layout = new TouchLayout();
+        layout.direct = layout.fireBoth = true;
+        layout.vertical = vertical;
+        Touch touch = new Touch(speed, layout);
+        touch.layOut(screen.area());
+        press(touch, 0, control);
+        Place p = touch.places[control];
+        double right = 0, down = 0;
+        int frames = hz / 10;
+        for (int i = 1; i <= frames; i++) {
+            float pixels = 20 * screen.pixelsPerMm() * i / frames;
+            touch.move(0, p.x + pixels, p.y - pixels);
+            if (i == frames)
+                touch.up(0, false);
+            touch.sample(1f / hz);
+            int[] state = touch.snapshot(100);
+            assert state[RIGHT_X] == 0 && state[RIGHT_Y] == 0 && state[TOUCH_FLAG] == 2;
+            right += Float.intBitsToFloat(state[DRAG_RIGHT]);
+            down += Float.intBitsToFloat(state[DRAG_DOWN]);
+            state = touch.snapshot(101);
+            assert state[DRAG_RIGHT] == 0 && state[DRAG_DOWN] == 0;
+        }
+        assert Math.abs(Math.toDegrees(right) - 30 * speed) < .0001;
+        assert Math.abs(Math.toDegrees(down) + 30 * speed * vertical / 10) < .0001;
+        assert !touch.needsSample(500);
+    }
+
+    private static void directDrags() {
+        for (Screen screen : SCREENS)
+            for (int control : new int[]{LOOK, FIRE, GRENADE})
+                for (int hz : new int[]{30, 60, 120}) {
+                    directDrag(screen, control, hz, 1, 10);
+                    directDrag(screen, control, hz, 2, 5);
+                    directDrag(screen, control, hz, 1.5f, 20);
+                }
+        Touch touch = phone(TouchLayout.read("DIRECT=1 TAPS=NOTHING,MELEE"));
+        tap(touch, 1900, 500, 0);
+        touch.down(1, 1900, 500, 100);
+        touch.move(1, 2000, 500);
+        int[] state = touch.snapshot(100);
+        assert state[B_PRESSURE] == 255 && Float.intBitsToFloat(state[DRAG_RIGHT]) > 0;
+        System.out.println("PASS direct drags turn by distance at 30, 60 and 120 Hz on Look, Fire and Grenade");
+    }
+
+    // Finger positions, pauses, a reversal and a flick. Include every word of every stick-mode snapshot.
+    private static void usualDrags() {
+        int samples = 1;
+        for (int speed : TouchChoice.SPEEDS)
+            for (int hz : new int[]{30, 60, 120}) {
+                Touch touch = new Touch(speed / 10f, new TouchLayout());
+                touch.layOut(SCREENS.get(0).area());
+                press(touch, 0, LOOK);
+                Place p = touch.places[LOOK];
+                for (int frame = 0; frame <= hz + 8; frame++) {
+                    if (frame < 7)
+                        touch.move(0, p.x + frame * frame * 5, p.y + (frame < 3 ? frame : 6 - frame) * 17);
+                    if (frame == 6)
+                        touch.up(0, false);
+                    touch.sample(1f / hz);
+                    samples = 31 * samples + Arrays.hashCode(touch.snapshot(1000));
+                }
+            }
+        assert samples == -1690806198 : samples;
+    }
+
     static void run() {
+        usualDrags();
+        verticalDrags();
+        directDrags();
         triggerOrders();
         screens();
         stick();
@@ -971,7 +1072,8 @@ final class TouchTest {
         heldButtons();
         for (Screen screen : new Screen[]{new Screen(2340, 1080, 400, false), new Screen(1080, 2340, 400, false)}) {
             doubleTapDelay(screen);
-            heldTriggers(screen);
+            heldTriggers(screen, false);
+            heldTriggers(screen, true);
         }
         crouching();
         runningCrouch();

@@ -17,8 +17,8 @@ enum
 /* Scripted entry skips the far radius, speed and minimum vitality checks when joining.
    On approach, the range flag requires the vehicle to be within the near radius and meet
    the vitality minimum. The actor gives up after more than 5 consecutive failed goal
-   assignments with the flag or more than 50 without it. Neither flag lets the actor
-   enter a destroyed or overturned vehicle. */
+   assignments with the flag or more than 50 without it. Both tests reject a depleted body
+   or up.k below 0.5. */
 enum
 {
 	_entry_near_seat_bit = 2,
@@ -81,7 +81,7 @@ struct s_seat_selection
 	byte unknown0a[2];
 	real near_radius;
 	real far_radius;
-	short approach_ticks; /* One second near the seat facing toward it allows entry before full alignment. */
+	short approach_ticks; /* A second near the seat facing roughly along entry_direction allows a request. */
 	byte unknown16[2];
 	vector3f entry_direction; /* Horizontal direction from the entry point toward the seat marker.
 	                            Use the actor's forward vector if the horizontal distance is less than 0.0001 units.
@@ -91,9 +91,9 @@ CHECK_OFFSET(s_seat_selection, approach_ticks, 0x14);
 CHECK_OFFSET(s_seat_selection, entry_direction, 0x18);
 
 /* The slot of an actor that enters a vehicle. Each participant keeps its own seat choice.
-   s_vehicle_enter_slot in ai_script_commands.cpp is a second view of this slot. It names the bits
-   of selection.flags one by one. The enter_vehicle order in command_scripts.cpp sets them
-   in selection.flags. */
+   s_vehicle_enter_slot in ai_script_commands.cpp is a second view of this slot. The enter_vehicle
+   order in command_scripts.cpp sets the range, seat switch, vehicle and script bits in
+   selection.flags. */
 struct s_vehicle_entry_slot
 {
 	s_joint_behavior_state joint;

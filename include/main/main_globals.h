@@ -12,7 +12,7 @@
    The third has no named use. */
 enum
 {
-	_main_exit_request_disc_demo = 0,	/* opens the menu of the demo disc */
+	_main_exit_request_disc_demo = 0,	/* tries to open the demo menu */
 	_main_exit_request_quit,	/* ends the main loop */
 	k_main_exit_request_count = 3,
 	k_core_file_name_capacity = 0x40
@@ -28,7 +28,7 @@ struct s_main_globals
 	byte core_load_pending;  /* Waits for a running game before loading core_file_name. */
 	char core_file_name[k_core_file_name_capacity];	/* The last byte always holds the terminator. */
 	byte reset_map;  /* Asks for a restart of the loaded map. */
-	byte revert_pending;  /* Asks for the last checkpoint to be restored. */
+	byte revert_pending;  /* Asks to restore the selected checkpoint. */
 	byte save_map;  /* Write the next checkpoint. */
 	byte quit_game;  /* Save and return to the menus. The main loop keeps running. */
 	byte player_revert_pending;  /* A player asks for the last checkpoint. The main loop checks the flags in
@@ -40,7 +40,7 @@ struct s_main_globals
 	byte profile_save_pending;
 	byte unknown77;
 	short requested_bsp_index;  /* Destination while pending. A switch clears it to NONE.
-	                              Cancelling by requesting the current BSP leaves that BSP's index here. */
+	                              Canceling by requesting the current BSP leaves that BSP's index here. */
 };
 
 extern s_main_globals main_globals;

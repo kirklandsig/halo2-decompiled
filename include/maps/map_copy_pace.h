@@ -1,8 +1,8 @@
 /* Keeps the copy of a map going between two pictures (frames) of the PC version.
-   The original main loop takes at most one step of cache_copy_advance per picture. After it checks a piece,
-   it leaves the next request for another picture. In the main menu, or with no scenario loaded, this loop can check one
-   piece and ask for the next in the same picture. The loading loop draws only when a picture is due and takes steps
-   of the copy in between.
+   The console's background update calls cache_copy_advance at most once per frame. After checking a piece,
+   it leaves the next request for another frame. In the main menu or with no scenario loaded, the PC can check
+   a piece and ask for the next in the same frame. The loading loop can advance the copy between frames
+   of the progress screen.
    The next piece can still be late or stay away. The texture cache may have no buffer to lend, the last transfer may
    have failed, or the map may be complete (cache_copy_state_machine.cpp). */
 
@@ -47,8 +47,8 @@ inline void map_copy_advance_for_picture(void)
    outside the two data steps, or if the copy has tried to ask for a piece and has no buffer.
    was_in_copy_piece_state tells whether the copy stood at that step before the loop looked at done. The loop takes a
    step only if done was true, so the parameter alone does not prove that one was taken.
-   The wait ends when the next picture is due or when the file thread has finished a task of a map copy. That need not
-   be the awaited one, so the loop looks at done again. A program without the port's signal sleeps for one millisecond
+   The file thread can wake the loop before the next picture is due, even for another copy task.
+   The loop checks done again. A program without the port's signal sleeps for one millisecond
    instead (map_copy_signal.h). */
 inline void loading_progress_draw_when_due(real progress, bool was_in_copy_piece_state,
 	void (__fastcall *draw)(real progress))

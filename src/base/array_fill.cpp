@@ -7,7 +7,6 @@
 
 enum { k_array_fill_long_count = 16 };
 
-// Sets all sixteen entries to value.
 // @retail 0x1630b0
 void array_fill_sixteen_longs(long *values, long value)
 {

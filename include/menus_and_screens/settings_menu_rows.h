@@ -130,7 +130,6 @@ enum
 	_text_enabled = 0x7000183,
 	_text_disabled = 0x8000184,
 
-	/* the ranks in a clan */
 	_text_clan_rank_lowest = 0x40002c6,
 	_text_clan_rank_may_invite = 0x60002c7,
 	_text_clan_rank_may_change_members = 0xd0002c8,

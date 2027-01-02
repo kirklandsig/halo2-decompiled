@@ -170,6 +170,7 @@ enum port_map_kind
 static enum port_map_kind port_map_line(const char **line, const char *end, const char *system, unsigned char guid[PORT_GUID_BYTES])
 {
 	const char *at = *line, *field;
+	enum port_map_kind kind = PORT_MAP_GOOD;
 	int i;
 	while (at < end && (*at == ' ' || *at == '\t'))
 		at++;
@@ -193,13 +194,13 @@ static enum port_map_kind port_map_line(const char **line, const char *end, cons
 		if (port_same_word(key, key_length, "platform") && !port_same_word(value, value_length, system))
 			return PORT_MAP_ELSEWHERE;
 		if (port_same_word(key, key_length, "hint") && !port_map_condition(value, value_length))
-			return PORT_MAP_NOT_NOW;
+			kind = PORT_MAP_NOT_NOW;
 	}
 	/* In a GUID with vendor and product IDs, a nonzero byte 14 marks a
 	   different way of numbering the controls. In a GUID based on a name,
 	   this byte can be part of the name. Windows rejects a nonzero byte 14
 	   here. Linux compares it with the device's GUID in port_evdev_find_map. */
-	return guid[PORT_GUID_DRIVER] && strcmp(system, "Windows") == 0 ? PORT_MAP_OTHER_WAY : PORT_MAP_GOOD;
+	return guid[PORT_GUID_DRIVER] && strcmp(system, "Windows") == 0 ? PORT_MAP_OTHER_WAY : kind;
 }
 
 /* Warn the player when the port's mapping setting NAME has no usable

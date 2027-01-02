@@ -88,7 +88,7 @@ void __fastcall actor_clear_recent_attacker_flags(long actor_index);
 real __fastcall unit_get_combat_strength(long object_index);
 
 /* Rate position against a shot from point along direction. Return 2 in the line of fire,
-   1 nearby or 0 outside. A position 30 degrees or more from the horizontal firing direction scores 0.
+   1 nearby or 0 outside. A horizontal angle of 30 degrees or more from the shot scores 0.
    The optional distance gives the horizontal distance from point even outside the cone.
    The optional offset_to_line points toward the line inside the cone and stays zero outside it.
    Both outputs stay zero if the firing direction has no appreciable horizontal component. */

@@ -1,5 +1,5 @@
 /* Finding named scenario objects, raising points into the map and testing the conditions in a cluster.
-   A cluster is a group of leaves of the level's BSP tree, about the size of a room. */
+   A cluster is a group of leaves of the level's BSP tree. */
 
 #ifndef LOCATION_QUERIES_H
 #define LOCATION_QUERIES_H

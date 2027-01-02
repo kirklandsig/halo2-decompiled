@@ -5,7 +5,7 @@
 // antenna_simulate for each swinging chain until the chain's idle count reaches five.
 // Only antenna_catch_up resets the count after creation.
 // The widget table holds that callback, but the widget code never calls it.
-// For drawing, antenna_queue_draw submits the attachment point to the transparent queue.
+// For drawing, antenna_queue_draw submits the stored origin to the transparent queue.
 // The draw callback is empty, so it draws no antenna.
 
 #include "base_definitions.h"
@@ -45,7 +45,7 @@ enum
 #define k_antenna_marker_teleport_distance 1.f
 
 // The texture_scale value fits the sprite to the segment length. It is 0 without a bitmap.
-// step_count goes up with each simulation step, which is not a game tick. Nothing reads either value.
+// step_count goes up with each simulation step, which is not a game tick. Neither affects motion.
 struct s_chain_node
 {
 	point3f position;
