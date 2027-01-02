@@ -1,6 +1,6 @@
 // @flags /O1 /arch:SSE /Gr
 /* Asks for the texture of a HUD overlay widget before it is drawn. An overlay is an effect over the
-   player's whole view, with an image of its own. */
+   whole view, with an optional image. */
 
 #include "hud_widgets.h"
 #include "bitmap_sequences.h"

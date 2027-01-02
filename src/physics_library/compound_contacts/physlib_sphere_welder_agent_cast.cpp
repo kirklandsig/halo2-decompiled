@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // Casts a sphere against a wrapped collection when the caller supplies the collection first.
-// This is the cast of the sphere welder, the agent that filters out duplicate contacts between neighboring shapes.
+// During contact updates the sphere welder drops shallow edge and vertex hits covered by another hit.
 // The wrapper holds a tree, and the tree holds the collection. The welder casts the sphere against that tree.
 // The cast for a pair without an agent is in physlib_sphere_welder_reverse_queries.cpp.
 #include "physlib_agent_queries.h"
@@ -15,7 +15,6 @@
 void c_physlib_tree_linear_cast::physlib_reversed_sphere_welder_cast(
 	void const *wrapper_body, void const *sphere_body, void const *input, void *collector, void *start_collector)
 {
-	// The generic cast supplies a path and a body whose shape wraps the tree.
 	s_physlib_swapped_cast_query const *query = (s_physlib_swapped_cast_query const *)input;
 	s_physlib_swapped_cast_query swapped;
 	physlib_pair_reverse_cast_query(&swapped, query);

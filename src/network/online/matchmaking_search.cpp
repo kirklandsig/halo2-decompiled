@@ -21,7 +21,7 @@
 // calls before this step while the search is active.
 // Returns true to request another update after a selection, a reported error or a return to the choice
 // of hosting or searching. A selection counts even if joining fails.
-// The party host asks the first qualifying session to reserve places.
+// The host tries to reserve places in the first qualifying session.
 // Every machine leaves the previous match before joining another. The host can search while
 // that match closes. It waits to select a result until the match state is zero
 // (_network_session_state_none). A timeout or a search that ends normally with no selection

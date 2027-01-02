@@ -21,7 +21,7 @@ bool session_lobby_host_new_game(bool offline, bool is_online)
 		return network_session_manager_host_system_link();
 }
 
-/* Leaves the party and the match. If close is true, both sessions end immediately.
+/* Leaves the party and the match. If close is true, both close locally at once.
    Otherwise each follows its normal exit process. */
 // @retail 0x199e2e
 void session_lobby_leave_both(bool close)

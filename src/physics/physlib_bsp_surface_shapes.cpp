@@ -82,7 +82,7 @@ struct s_shape_ray_result
 {
 	vector3f normal;
 	real normal_w;
-	long key; /* set by the collection, not by the polygon */
+	long key; /* set by the collection or tree */
 	real fraction;
 };
 
@@ -339,7 +339,6 @@ void c_vertex_shape::get_supporting_vertex(const __m128 *direction, __m128 *out)
 	*out = vertices()[best];
 }
 
-// Copies the vertices selected by the indices into the output array.
 // @retail 0x1ee3d0
 void c_vertex_shape::gather_vertices(const word *indices, long count, __m128 *out)
 {
@@ -438,7 +437,6 @@ dword c_bsp_surface_collection::next_key(dword index) const
 	return NONE;
 }
 
-// Builds the shape of a surface in the caller's storage.
 // @retail 0x1ee4d0
 void const *c_bsp_surface_collection::make_shape(dword index, void *storage) const
 {
@@ -502,7 +500,6 @@ c_physlib_level_surface_collection::c_physlib_level_surface_collection()
 	extent.w = 0.0f;
 }
 
-// Clears the global pointer to the level surface collection.
 // @retail 0x1eefe0 deleting
 c_physlib_level_surface_collection::~c_physlib_level_surface_collection()
 {

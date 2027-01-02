@@ -533,7 +533,6 @@ done:
 	return found;
 }
 
-// Clears the leaf and cluster and sets the section index to the currently loaded section.
 PRIVATE inline void collision_location_set_none(s_location *location)
 {
 	location->leaf_index = NONE;
@@ -1202,7 +1201,7 @@ void collision_gather_instance_shapes(long instance_index, dword flags, point3f 
 // Traces a line against one geometry instance as a step of a larger trace.
 // Returns true and updates the fraction and surface only for a hit nearer than collision->t.
 // The caller sets collision->t first. collision_trace_single_instance does so for a search of one instance.
-// The caller computes the hit point and level location.
+// The outer trace sets the point and level location.
 // Only crossings between two leaves marked for two-sided surfaces check the instance's mask.
 // For a breakable surface with index 0 through 7, a set bit means intact and a clear bit
 // rejects the surface. Higher indices count as intact.
@@ -1647,8 +1646,7 @@ bool __stdcall collision_model_gather_sphere_hits(s_collision_model_lookup *look
 {
 	bool result = false;
 	s_collision_model_walk iterator;
-	// The initializer treats the region choices as one s_collision_permutation_choices record
-	// in s_collision_walk_start.
+	// The initializer maps model choices to collision permutations and skips unmapped choices.
 	collision_model_bsp_iterator_initialize((dword)lookup->found_collision_tag, (s_collision_walk_start *)&iterator,
 		(s_model_collision_mappings *)lookup->model_tag_data, lookup->region_permutations);
 	while (iterator.advance())

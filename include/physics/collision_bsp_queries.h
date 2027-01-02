@@ -29,7 +29,7 @@ struct s_bsp_collision_tree;
 
 // A surface of the tree with its plane, the first edge of its outline and its material. collision_flags.h names
 // the flags, from k_surface_two_sided_flag on.
-// Surface walks read both indices unsigned. The signed view is s_collision_bsp_surface_view in structure_geometry.h.
+// The trace sign-extends plane_index. The signed view is s_collision_bsp_surface_view in structure_geometry.h.
 // In s_collision_mesh_view (breakable_surface_effects.cpp), a surface has a signed plane index,
 // an edge has an array of two surface indices and a vertex has a long for its first edge.
 // Here the vertex stores that index in a word followed by padding.

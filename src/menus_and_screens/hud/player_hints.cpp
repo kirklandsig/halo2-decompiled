@@ -40,7 +40,7 @@ enum
 	_hint_damage_other_weapon_last = 0x28
 };
 
-// Notes for one second that a player tried to use a device, which fulfills the hint for it.
+// A device use attempt counts toward its hint for one second of hint updates.
 // @retail 0x1e8f60
 void player_hint_on_device_use(long player_index)
 {
@@ -50,7 +50,7 @@ void player_hint_on_device_use(long player_index)
 		g_player_hint_globals->players[index].device_use_ticks = (byte)g_game_time_globals->ticks_per_second;
 }
 
-// Notes a grenade pickup for one second, even on a client that has yet to receive the grenade.
+// Notes a grenade pickup for one second of hint updates, even before a client receives it.
 // @retail 0x1e9070
 void player_hint_on_grenade_pickup(long player_index)
 {
@@ -253,7 +253,7 @@ void player_hint_track_interaction(s_hint_interaction_state *state, s_player_act
 
 // Saves the local player's last two actions and tracks interaction attempts and weapon switches for hints.
 // Outside a seat, each request for a primary slot other than the desired slot counts as a switch,
-// even while a switch is underway. Two seconds without another request reset the count.
+// even mid-switch. Two seconds of hint updates without a request reset the count.
 // @retail 0x1e6b00
 void player_hint_record_action(long player_index, s_player_action *source)
 {
@@ -323,7 +323,7 @@ bool __stdcall player_hint_advance_progress(long index, s_player_hint_state *sta
 }
 
 // Notes that a local player killed an enemy unit with a grenade, in melee or with a weapon, by the kind of
-// damage. Other kinds note nothing. The note lasts for one second or until the goal test of its hint uses it up.
+// damage. Other kinds note nothing. A note lasts one second of hint updates or until its goal test uses it.
 // @retail 0x1e8fa0
 void player_hint_on_enemy_kill(long player_index, long object_index, byte kind)
 {

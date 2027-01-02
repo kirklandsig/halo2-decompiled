@@ -31,7 +31,7 @@ c_widget_group *widget_add_grid_group(c_ui_widget *parent, short_point2d *point,
 enum e_widget_role
 {
 	_widget_role_item_text = 0x0b000698,
-	_widget_role_placeholder = 0x0e00069b,	/* shows only while the item stands for a new or empty entry */
+	_widget_role_placeholder = 0x0e00069b,	/* new profile, empty slot or unnamed player */
 	_widget_role_color_icon = 0x1400069a,
 	_widget_role_range_icon = 0x0900069c	/* such as the icon of a player's level */
 };
@@ -264,7 +264,7 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 		s_widget_group_definition *definition = (s_widget_group_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 		long team_index = widget_item_get_team(item);
 		word *stored_text = (word *)widget_item_record_text_pointer(item);
-		// The item stores the appearance as words and the inline string as bytes.
+		// The item stores the appearance as dwords and the inline text as words.
 		s_player_appearance const *appearance = TEST_FIELD_BIT(item->has_appearance) ?
 			(s_player_appearance const *)item->appearance : NULL;
 		long text_id = widget_item_get_text_id(item);
@@ -419,7 +419,6 @@ void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition 
 {
 	long i;
 
-	/* the bitmaps */
 	for (i = 0; i < group->bitmap_count; i++)
 	{
 		c_ui_widget *bitmap = widget_add_bitmap(widget, &group->bitmaps[i]);
@@ -441,7 +440,6 @@ void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition 
 			bitmap->definition_index = (short)i;
 		}
 	}
-	/* the emblems */
 	for (i = 0; i < group->emblem_count; i++)
 	{
 		c_ui_widget *child = widget_add_emblem(widget, &group->emblems[i]);
@@ -463,7 +461,6 @@ void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition 
 			child->definition_index = (short)i;
 		}
 	}
-	/* the groups in a grid */
 	for (i = 0; i < group->widget_grid_count; i++)
 	{
 		s_widget_grid_block *block = &group->widget_grids[i];
@@ -487,7 +484,6 @@ void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition 
 			}
 		}
 	}
-	/* the texts */
 	for (i = 0; i < group->text_count; i++)
 	{
 		c_label_widget_base *text = widget_group_add_text(widget, i, &group->texts[i]);

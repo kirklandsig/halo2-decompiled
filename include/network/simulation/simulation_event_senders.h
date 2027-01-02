@@ -26,17 +26,16 @@ union s_world_location
 	byte bytes[sizeof(s_location)];
 };
 
-/* Marks parts of the game engine globals as changed, so that the host sends them. mask takes the
+/* Marks parts of the game engine globals for the host to check for changes. mask takes the
    k_match_update_... bits of game_engine_globals_update.h and those of the current type of game. For flags and bombs these
    are k_ctf_update_..._mask in ctf_assault_engine.h. */
 void __stdcall game_engine_globals_mark_changed(dword mask);
 
-/* Marks parts of the game engine state of a player as changed, so that the host sends them. mask takes the
+/* Marks parts of a player's game engine state for the host to check for changes. mask takes the
    k_player_update_..._flag bits of player_update_fields.h. */
 void __stdcall game_engine_player_mark_changed(short player_slot, dword mask);
 
-/* Marks a breakable surface as changed, so that the host sends the state of its group. An instance of NONE means
-   the structure itself. */
+/* Marks the surface's group for an update on the host. An instance of NONE means the structure itself. */
 void __fastcall breakable_surface_mark_changed(long breakable_index, long instance_index);
 
 /* Asks the host to let the unit of a local player turn a vehicle over. */
@@ -64,13 +63,10 @@ void __fastcall simulation_event_request_vehicle_exit(long unit_index);
    an item definition. */
 void __fastcall simulation_event_send_teleporter_blocked(long unit_index);
 
-/* Reports a weapon pickup to the controlling player. */
 void __fastcall simulation_event_send_pickup_weapon(long unit_index, long definition_index);
 
-/* Reports a grenade pickup to the controlling player. */
 void __fastcall simulation_event_send_pickup_grenade(long unit_index, long definition_index);
 
-/* Reports a powerup pickup to the controlling player. */
 void __fastcall simulation_event_send_pickup_powerup(long unit_index, long definition_index);
 
 /* Asks the host to let the unit of a local player pick up a weapon. pickup_mode is _give_weapon_primary (3) or
@@ -107,7 +103,7 @@ void __fastcall simulation_event_send_weapon_effect(long weapon_index, long effe
 void __fastcall simulation_event_send_pickup_ammunition(
 	long unit_index, long source_definition, long receiving_weapon_tag, long rounds);
 
-/* Reports a reload from the local client or from the host excluding the controlling player's machine. */
+/* Client or host reports a reload. The host excludes the controlling player's machine or the gunner's. */
 void __fastcall simulation_event_send_weapon_reload(long unit_index);
 
 /* The host or the controlling client reports the start of a melee attack, a normal strike (1) or a lunge (2).

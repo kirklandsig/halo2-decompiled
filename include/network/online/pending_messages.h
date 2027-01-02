@@ -1,7 +1,7 @@
 /* Online file transfers for player settings, the daily message and matchmaking.
    A request (s_pending_request) stands for one file and stays with the game code that wants it. For each transfer
    it puts a message (s_pending_message) into the table that uploads and downloads share. Each of the two has a
-   queue of its own. Start at s_pending_request. pending_message_requests.h starts and ends the transfers. */
+   queue of its own. Start at s_pending_request. See pending_message_queue.h for the transfer calls. */
 
 #ifndef PENDING_MESSAGES_H
 #define PENDING_MESSAGES_H
@@ -10,14 +10,14 @@
 #include "layout_checks.h"
 
 /* Describes where a request keeps its file. Both fixed buffer kinds follow the same transfer rules.
-   The reason for distinguishing them is unknown. A borrowed buffer holds capacity bytes from the
-   texture cache, which can reclaim them during a transfer and so cancel it. */
+   A borrowed buffer holds capacity bytes from the texture cache, which can reclaim them during a
+   transfer and so cancel it. */
 enum e_pending_request_kind
 {
 	_pending_request_kind_none,
 	_pending_request_kind_buffer,          /* a fixed buffer */
 	_pending_request_kind_buffer_2,        /* a second fixed buffer kind */
-	_pending_request_kind_file,            /* on the hard disk */
+	_pending_request_kind_file,            /* local directory */
 	_pending_request_kind_borrowed_buffer
 };
 
@@ -36,7 +36,7 @@ enum e_pending_request_flag
 	_pending_request_has_data_flag = 0x2,         /* includes defaults and can outlast a borrowed buffer */
 	_pending_request_service_error_5_flag = 0x4,  /* set on download error 5 until an accepted success */
 	_pending_request_has_defaults_flag = 0x8,     /* the owner supplied a fallback */
-	_pending_request_clear_on_success_flag = 0x10 /* Its purpose and setter are unknown. Rejection restores it. */
+	_pending_request_clear_on_success_flag = 0x10 /* Cleared on success and restored on rejection. */
 };
 
 /* These flags turn off the two chances to try again after a transfer. An incomplete transfer can go back
@@ -50,8 +50,7 @@ enum e_pending_request_retry_flag
 
 /* How a transfer ended. The request records this before the owner can accept or reject the file.
    Service errors 2 through 5 name groups of errors in e_online_storage_status in online_storage.h.
-   The group meanings are unknown. The queue matches the groups by name because the two
-   enums assign them different values. */
+   The queue matches the groups by name because the two enums assign them different values. */
 enum e_pending_message_result
 {
 	_pending_message_result_succeeded = 1,
@@ -85,7 +84,7 @@ struct s_pending_request;
 
 typedef bool (__stdcall *pending_request_handler)(s_pending_request *request);
 
-/* The start of every online file. A download to memory must match it before the owner can use the file. */
+/* The header checked on downloads to memory. Downloads to a directory skip this check. */
 struct s_online_file_header
 {
 	dword crc;      /* checked over all bytes after the first four */

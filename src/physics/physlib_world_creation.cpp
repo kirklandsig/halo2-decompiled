@@ -154,7 +154,6 @@ PRIVATE __forceinline void physlib_array_reserve(s_physlib_array *array, long re
 		physlib_array_set_capacity(array, capacity * 2 > required ? capacity * 2 : required, element_size);
 }
 
-// Returns true if the entity has a property with this key.
 PRIVATE __forceinline bool physlib_entity_has_property(c_physlib_entity_view const *entity, dword key)
 {
 	for (long property_index = 0; property_index < entity->m_property_count; ++property_index)

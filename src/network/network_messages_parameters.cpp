@@ -728,8 +728,8 @@ bool __stdcall message_parameters_request_decode(s_bitstream *stream, long size,
 	return result;
 }
 
-// Writes a peer's request to start, stop or delay the countdown to the game: the flag that starts or stops it,
-// the seconds remaining and the reason for a delay. Only a delay by a player includes the player's ID.
+// Writes a peer's countdown request. Only the leader's start flag takes effect.
+// Any peer can change the seconds or request a delay. Only a delay by a player includes the player's ID.
 // @retail 0xb1fd0
 void __stdcall message_countdown_timer_encode(s_bitstream *stream, long size, s_network_message_countdown_timer *message)
 {

@@ -210,7 +210,7 @@ enum e_session_xuid_word
 	_xuid_flags
 };
 
-/* A peer asks the host to add a local player. The XUID holds the user's online ID and flags.
+/* A peer asks the host to add a local player. The XUID has an online or local ID and flags.
    Here and in s_network_message_player_properties, the low word of voice_flags holds the mask
    of players this player has muted. The high word holds the voice flags. */
 struct s_network_message_player_add

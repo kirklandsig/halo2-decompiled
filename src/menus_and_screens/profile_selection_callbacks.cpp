@@ -98,8 +98,7 @@ bool __stdcall dialog_callback_delete_unreadable_profile(long unused)
 	return true;
 }
 
-/* Tells whether an automatic sign-in may still be tried: the network is up, the console's setting allows it
-   and no attempt has been made. */
+/* Automatic sign-in needs the transport running, the console setting enabled and no prior attempt. */
 // @retail 0x24aae8
 bool online_can_sign_in_automatically()
 {

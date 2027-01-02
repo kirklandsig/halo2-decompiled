@@ -135,7 +135,7 @@ public:
 	virtual void add(s_physlib_transform_agent_side const *first_side, s_physlib_transform_agent_side const *second_side) {}
 };
 
-// Reports the pair to the collector if its boxes overlap or are within the tolerance.
+// Reports the pair if no tested axis has a gap greater than tolerance.
 // @retail 0x2ef6e0
 void c_physlib_box_pair_agent::physlib_box_box_agent_penetrations(s_physlib_transform_agent_side const *first_side, s_physlib_transform_agent_side const *second_side, s_physlib_box_pair_input const *input, c_physlib_box_overlap_collector *collector)
 {
@@ -158,7 +158,7 @@ void c_physlib_box_pair_agent::physlib_box_box_agent_penetrations(s_physlib_tran
 	physlib_timer_try_append("Et");
 }
 
-// Reports a pair without an agent if its boxes overlap or are within tolerance.
+// Reports a pair without an agent if no tested gap exceeds tolerance.
 // @retail 0x2ef7f0
 void __cdecl physlib_box_box_penetrations(void const *first_side, void const *second_side, void const *collision_input, void *collector)
 {

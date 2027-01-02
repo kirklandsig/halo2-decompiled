@@ -11,8 +11,8 @@ class c_session_state_matchmaking;
    Returns true to request another update after a selection, a reported error or a return to the choice
    of hosting or searching.
    The host can search while the previous match closes. It waits for that match to close before
-   requesting places in the first qualifying session. A search without the memory to start is tried
-   again on the next update. A failed probe can rule out one host. If the search reports a failure
+   requesting places in the first qualifying session. The host retries allocation
+   while still searching. A failed probe can rule out one host. If the search reports a failure
    and no session is selected, matchmaking ends. A timeout or a search that finishes normally without
    a selection returns the party to the choice of hosting or searching. */
 bool __fastcall matchmaking_update_search(c_session_state_matchmaking *state);

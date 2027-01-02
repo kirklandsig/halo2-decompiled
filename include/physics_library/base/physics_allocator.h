@@ -3,7 +3,7 @@
 #ifndef PHYSICS_ALLOCATOR_H
 #define PHYSICS_ALLOCATOR_H
 
-/* The allocator with the calls that the game makes. Both allocation calls take a byte count and a tag
+/* The allocator with the calls that the game makes. Each allocation call takes a byte count and a tag
    identifying the use of the memory. A block from allocate_block goes back through release with its
    original size and tag, memory from allocate through deallocate. deallocate and the two aligned calls
    are named after c_physlib_abstract_allocator in physlib_memory_pools.h. Nothing calls them through this view. */

@@ -71,7 +71,7 @@ enum e_link_connection_state
 enum e_link_connection_close_reason
 {
 	_link_connection_close_reason_none,
-	_link_connection_close_reason_link_closed,         /* the link gave up all its connections */
+	_link_connection_close_reason_link_closed,         /* the link is clearing its routes */
 	_link_connection_close_reason_no_route,            /* the link could not install the route */
 	_link_connection_close_reason_disposed,
 	_link_connection_close_reason_connect_timeout,
@@ -88,7 +88,7 @@ enum e_link_connection_close_reason
 	_link_connection_close_reason_channel_unused,      /* no session uses the channel any more */
 	_link_connection_close_reason_attempt_failed,
 	_link_connection_close_reason_peer_silent,         /* sustained sending without an accepted game packet */
-	_link_connection_close_reason_session_request,     /* a session is done with the machine */
+	_link_connection_close_reason_session_request,     /* a session closes the connection */
 
 	k_link_connection_close_reason_count
 };
@@ -119,7 +119,7 @@ public:
 	   the observer marks that channel as limited by its budget. */
 	virtual void packet_sent(long connection_index, long size, bool client_deferred_data) {}
 
-	/* Reports the arrival of an in-band packet to the observer, even if the clients reject it.
+	/* Reports an in-band packet with a nonempty payload even if the clients reject it.
 	   In-band packets travel through a connection. Out-of-band packets go through the
 	   message gateway without a connection. */
 	virtual void packet_arrived(long connection_index, long size) {}
@@ -135,8 +135,8 @@ public:
 	/* Decides whether to send a packet for the clients and returns true to send it now.
 	   False defers transmission. The priority argument says whether a client with
 	   _connection_client_priority_flag has data, and ordinary whether a client without
-	   that flag has data. The reliable argument says whether a client requests a
-	   sequence number to track delivery. On success, set send_reliable to say whether
+	   that flag has data. The reliable flag requires an acknowledgment
+	   stream and a request for a sequence number. On success, set send_reliable to say whether
 	   the packet gets one. Choose whether to pad the packet, write up to voice_capacity
 	   bytes of voice and report the voice size and space left for the stream. */
 	virtual bool build_packet(long connection_index, bool ordinary, bool priority, bool reliable,
@@ -153,8 +153,8 @@ struct s_connection_handler
 	c_connection_client *client;
 };
 
-/* A simulation view supplies a close callback and up to four handlers. These clients
-   follow the connection's own clients when reading and writing packets. */
+/* A simulation view supplies a close callback. A distributed view also supplies
+   one packet client, which follows the connection's own clients. */
 struct s_connection_callback
 {
 	bool initialized;
@@ -345,7 +345,7 @@ long __fastcall link_connection_get_reliable_window(s_link_connection *connectio
 void __fastcall link_connection_establish(s_link_connection *connection, long remote_sequence);
 
 /* Passes a received packet to the clients and returns true if they accept it, even if a client discards its tail.
-   In-band reads start at bit zero and report packet_size in wire bytes. Only accepted ones reset the receive timer
+   In-band reads start at bit zero. packet_size estimates wire bytes. Only accepted ones reset the receive timer
    and dispatch messages. Out-of-band reads start at the current bit position. */
 bool __fastcall link_connection_read_packet(
 	s_link_connection *connection, s_bitstream *stream, long packet_size, bool out_of_band);

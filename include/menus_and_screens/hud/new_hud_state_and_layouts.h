@@ -82,10 +82,10 @@ void __fastcall hud_get_message_text(long string_handle, word *buffer);
    Writes the weapon's HUD layout tag index or NONE to layout_index_out. */
 void __fastcall new_hud_status_set_weapon(long weapon_index, long *layout_index_out, s_hud_weapon_record *record);
 
-/* Makes this s_hud_player_status current and returns true if no visible widget has a pending request.
+/* Makes this s_hud_player_status current. Returns true if all matching widgets pass the load checks.
    The checks request images and characters in the font already set for drawing.
    A widget that selects a different font can still need characters when drawn.
-   The stowed weapon is checked both before and after the other weapons. */
+   The stowed weapon is checked before and after the other weapons. */
 bool __fastcall new_hud_status_is_loaded(long user_index, byte *status_data);
 
 /* Makes this s_hud_player_status current and draws its weapon, score, unit and seat layouts.

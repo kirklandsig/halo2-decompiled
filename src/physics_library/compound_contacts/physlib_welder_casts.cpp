@@ -3,7 +3,7 @@
 // moving body for hits along its path. Both functions unwrap the tree and pass it on. The first
 // serves the contact welder's agent for a pair of bodies. The second is the entry in the
 // dispatcher's table and needs no agent.
-// The tree keeps the wrapper's placement and shape key so hits still identify the same part.
+// The tree keeps the wrapper's placement and key. Each part has its own key.
 #include "physlib_agent_queries.h"
 #include "physlib_wrapped_shape_queries.h"
 #include "physlib_welder_casts.h"

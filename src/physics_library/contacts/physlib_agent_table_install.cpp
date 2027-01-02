@@ -37,11 +37,11 @@ void c_physlib_contact_factory_table::set_contact_factory_for_response_type(c_ph
 
 #include "physlib_string_operations.h"
 
-// Installs handlers for this pair and for each shape type that can use either type's handlers as its
-// alternate. Those types come first, one call for each entry of alternate_types that names a type of the pair,
-// and each call looks for alternates in turn. Each substitution and each wildcard (-1 for types 1 through 31)
-// adds one level. Records retain the originally registered types. With checks enabled, a level above that of
-// the handlers already there writes a warning to a local buffer. Replacement still proceeds.
+// Installs handlers for this pair after recursively handling each matching entry of alternate_types.
+// If both types match, only the first is replaced in that call. Each substitution and each wildcard
+// (-1 for types 1 through 31) adds one level. Records retain the originally registered types.
+// With checks enabled, a level above the previous one triggers a warning in a local buffer
+// after the handlers have been replaced.
 // @retail 0x2e5a90
 void s_physlib_collision_dispatcher::physlib_agent_table_install_pair(s_physlib_agent_callbacks const *handlers, long first_type, long second_type,
 	long registered_first_type, long registered_second_type, long level)

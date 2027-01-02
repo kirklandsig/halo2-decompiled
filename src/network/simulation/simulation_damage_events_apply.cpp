@@ -128,7 +128,7 @@ CHECK_OFFSET(s_surface_break_parameters, origin, 0x30);
 CHECK_OFFSET(s_surface_break_parameters, material_index, 0x7c);
 
 /* Plays the effects of a surface that broke on the host and always returns false.
-   The group's entity reports which surfaces remain. This handler leaves the surface itself unchanged. */
+   The group's entity reports which surfaces broke. This handler leaves the surface itself unchanged. */
 // @retail 0x9cca0
 bool c_breakable_surface_damage_event_definition::apply(long entity_count, long const *entities, long data_size, void const *event_data)
 {
@@ -268,7 +268,7 @@ bool c_damage_aftermath_event_definition::apply(long entity_count, long const *e
 			report.shield_damage = input->shield_damage;
 			report.damage_kind = input->damage_kind_and_modifier;
 			report.unused_real = 0.0f;
-			// The event omits the origin and distance, so the hit plays at the target's position.
+			// The event omits origin and distance. Use the target's position and zero.
 			object_get_world_position(object_index, &report.origin);
 			report.distance = 0.0f;
 			if (input->flags & k_damage_report_shield_depleted)

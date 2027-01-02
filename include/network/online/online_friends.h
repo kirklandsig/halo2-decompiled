@@ -16,7 +16,6 @@ enum e_friend_request_answer
 	_friend_request_answer_block
 };
 
-/* An answer to a game invite. */
 enum e_game_invite_answer
 {
 	_game_invite_answer_yes,
@@ -35,7 +34,7 @@ struct s_online_friend
 	XNKID session_id;
 	DWORD title_id;
 	/* Neither caller reads this byte, where XONLINE_PRESENCE holds StateDataSize. */
-	bool unused_flag; /* online_friend_copy clears this and leaves the rest untouched. */
+	bool unused_flag; /* online_friend_copy clears this and skips the bytes below. */
 	byte unknown1d[0x40 - 0x1d];
 };
 #pragma pack(pop)
@@ -89,7 +88,7 @@ dword __fastcall online_friend_get_flags(const XONLINE_FRIEND *friend_record);
    request here. */
 DWORD __fastcall online_friend_flags_get_state(dword flags);
 
-/* Takes back the invitation to the party's session that the user sent to a friend. Does nothing while disconnected.
+/* Takes back the selected player's invitation to the party session. Does nothing while disconnected.
    Without a live session that has a listing ID, the session lookup gives a null pointer that this dereferences. */
 void __fastcall online_friends_cancel_game_invite(DWORD controller_index, XONLINE_FRIEND *friend_record);
 
@@ -98,8 +97,8 @@ void __fastcall online_friends_cancel_game_invite(DWORD controller_index, XONLIN
 void __fastcall online_friends_answer_game_invite(
 	DWORD controller_index, const XONLINE_FRIEND *friend_record, long answer);
 
-/* Answers an invitation even from outside the friends list. Opens a wait screen if the task starts.
-   Here _game_invite_answer_never blocks future invitations. */
+/* Answers invites even from outside the friends list. Opens a wait screen if the task starts.
+   Here _game_invite_answer_never sends XONLINE_PEER_ANSWER_NEVER. */
 void __fastcall online_game_invite_answer(
 	DWORD controller_index, const XONLINE_FRIEND *invite, long answer);
 
@@ -113,7 +112,7 @@ void __fastcall online_friend_get_title_name(const XONLINE_FRIEND *friend_record
 /* Makes a friend record with only the identifier and the gamertag of an account. */
 void __fastcall online_friend_from_user(XONLINE_FRIEND *friend_record, const XONLINE_USER *user);
 
-/* Reads the friend's activity and the time spent in it into status, which is cleared first. Returns true while
+/* Clears status, then reads the friend's activity and time in the activity or session. Returns true while
    connected, for a friend online in a game of this publisher whose record has at least four bytes and the presence
    signature. Only the four-byte format supplies privacy and multiplayer mode. */
 bool __fastcall online_friend_get_presence_status(

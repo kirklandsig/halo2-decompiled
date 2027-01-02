@@ -52,7 +52,7 @@ enum
 struct s_online_presence_source
 {
 	long state;             /* menus, campaign, multiplayer or one of the three unused states */
-	long lobby_privacy;     /* zero without a party, otherwise the lobby privacy setting plus one */
+	long lobby_privacy;     /* lobby privacy plus one for an active party, otherwise zero */
 	long multiplayer_mode;  /* zero outside multiplayer, otherwise no playlist or one with or without party limits */
 	short state_minutes;    /* a positive time in this activity takes precedence */
 	short session_minutes;  /* used only if positive and state_minutes is not */

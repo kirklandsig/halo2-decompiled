@@ -11,7 +11,7 @@
 real g_physics_air_unit_mass;
 real g_physics_water_unit_mass;
 
-// Computes both masses from the densities when a map starts. The factor is the volume in litres of a sphere
+// Computes both masses from the densities when a map starts. The factor is the volume in liters of a sphere
 // with a radius of 3.048 m (10 feet).
 // @retail 0x211030
 void physics_initialize_medium_masses(void)

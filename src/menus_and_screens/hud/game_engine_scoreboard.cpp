@@ -108,8 +108,8 @@ void game_engine_get_localized_text(long string_handle, word *buffer)
 // Returns true if the engine has set this user's wait flag for geometry
 // or lightmaps, the textures that store lighting.
 // A player without a unit who is out of play can fade back in while the flag is set.
-// game_engine_render_overlay clears the flag when nothing is missing or when the number of
-// draws of this view with missing data exceeds three seconds' worth of game ticks.
+// game_engine_render_overlay clears the flag on a draw with no recorded misses or after
+// more draws with misses than there are game ticks in three seconds.
 // Fade opacity is separate.
 // @retail 0x163040
 bool game_engine_is_blackout_held(long user_index)

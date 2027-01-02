@@ -12,8 +12,7 @@ enum
 	k_online_service_count = 13,
 
 	/* Two services that the game also looks up individually after sign-in. Before it asks to add or remove a user,
-	   it closes its connection to service 20 if the sign-in found that service and its address is known. What the
-	   service does is unknown, so it goes by its number. */
+	   it unregisters the address of service 20 if sign-in found the service and the address lookup succeeds. */
 	k_online_service_20 = 0x14,
 	k_online_service_result_upload = 0x4d530064    /* the servers that take the results of games */
 };
@@ -49,8 +48,8 @@ long __fastcall online_task_get_change_logon_status(s_online_operation_record *t
 /* Converts an e_gamepad_button to a passcode key. Returns 0 for a button a passcode cannot use. */
 byte __fastcall online_passcode_from_button(byte button);
 
-/* Ends the logon for all users. Cancels transfers and closes tasks if a logon exists. Always clears controller
-   accounts, resets transport and marks the downloaded configuration, playlists and daily message unavailable. */
+/* Ends the logon for all users. Cancels transfers and closes tasks if a logon exists. Clears online users,
+   runs transport reset callbacks and marks the configuration, playlists and daily message unavailable. */
 void __fastcall online_logon_end(void);
 
 /* Converts the result of an online file task to an e_online_storage_status, closes the task and reports

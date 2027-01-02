@@ -2,7 +2,7 @@
 // These closest point queries and linear casts handle a wrapped collection followed by a sphere.
 // The wrapper holds a tree, and the tree holds the collection.
 // The queries work without an agent and test that tree with the sphere first.
-// The sphere welder is the agent for this pair. It filters out duplicate contacts between neighboring shapes.
+// The sphere welder is the agent for this pair. It drops shallow edge and vertex hits hidden by other hits.
 // Its own cast is in physlib_sphere_welder_agent_cast.cpp.
 #include "physlib_wrapped_shape_queries.h"
 #include "physlib_reversed_cast.h"
@@ -29,7 +29,6 @@ void __cdecl physlib_sphere_welder_reverse_proximity(s_physlib_child_query_body 
 // @retail 0x2fad70
 void __cdecl physlib_sphere_welder_reverse_cast(void const *wrapped_body, void const *sphere_body, void const *input, void *collector, void *start_collector)
 {
-	// The generic cast supplies a path and a body whose shape wraps the tree.
 	s_physlib_swapped_cast_query const *query = (s_physlib_swapped_cast_query const *)input;
 	s_physlib_swapped_cast_query swapped;
 	physlib_pair_reverse_cast_query(&swapped, query);

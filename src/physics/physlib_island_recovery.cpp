@@ -2,12 +2,12 @@
 // Frees physics memory by making objects immovable or requesting their deletion on marked islands.
 // On a distributed client, an object linked to a simulation entity is a client copy. A copy selected for cleanup
 // stays, but its bodies become fixed. Recovery requests deletion of the other objects it selects.
-// Bipeds and machines are set aside if a movable body on the island belongs to another kind of object.
-// They leave the physics world and go back in.
+// Bipeds and machines are spared if another object type has a nonfixed body on the island.
+// Their components, if present, leave the world and go back in.
 // An island groups bodies that the solver processes together. When the main pool runs short,
 // physics can borrow extra memory. A change in this overflow memory use
 // during collision detection or an island merge marks an island for recovery.
-// Cleanup checks both island lists. Each pass lists an object with movable bodies
+// Cleanup checks both island lists. Each pass lists an object with nonfixed bodies
 // at most once on that island, even if several bodies belong to it.
 #include "object_kinds.h"
 #include "physlib_components.h"
@@ -67,7 +67,7 @@ struct s_physlib_object_recovery_flags
 // Frees physics memory on marked islands by making objects immovable or requesting their deletion.
 // Does nothing if no recovery is pending or a cleanup is already running.
 // Selected client copies get fixed motion. The other selected objects get a deletion request.
-// Objects set aside for reinsertion leave the physics world and go back in.
+// Reinsertion removes and adds any remaining component.
 // @retail 0x278f00
 void physlib_recover_pending_islands()
 {
@@ -91,7 +91,6 @@ void physlib_recover_pending_islands()
 					continue;
 				// Cleanup can change the island list. Check this slot again on the next iteration.
 				island_index--;
-				// The body of this loop runs once.
 				do
 				{
 					island->needs_overflow_recovery = false;

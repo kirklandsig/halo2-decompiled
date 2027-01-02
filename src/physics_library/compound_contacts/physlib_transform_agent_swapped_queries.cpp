@@ -15,7 +15,7 @@ void c_physlib_transform_overlap_view::physlib_transform_agent_penetrations_swap
 }
 
 // Queries closest points with the transformed child first and reports them in the caller's body order.
-// The collector moves each hit to the other body, reverses the normal and copies the caller's
+// The collector moves each hit to the child, reverses the normal and copies the caller's
 // distance limit after forwarding the hit.
 // @retail 0x2ed400
 void c_physlib_transform_distance_view::physlib_transform_agent_closest_points_swapped(

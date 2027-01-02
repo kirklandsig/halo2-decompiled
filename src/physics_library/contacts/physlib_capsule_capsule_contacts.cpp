@@ -229,8 +229,8 @@ __forceinline void physlib_capsule_segment_find_contacts(s_physlib_capsule_segme
 	float numerator = other_length_squared * offset_along - offset_along_other * direction_dot;
 	float fraction;
 	int clamped;
-	// A zero determinant selects the capsule's end. The same end replaces an interior fraction
-	// when the determinant is too small to divide by.
+	// A zero determinant first selects the capsule's end. At or below the relative cutoff,
+	// that end replaces an interior fraction.
 	if (numerator * determinant >= determinant * determinant)
 	{
 		fraction = 1.0f;
@@ -327,7 +327,7 @@ found:
 		points->point = _mm_add_ps(closest, physlib_capsule_segment_scale(radius - distance, points->normal));
 		points->point.m128_f32[s_physlib_closest_hit::k_physlib_hit_distance_lane] = distance - radii;
 
-		// Stop here unless the segments are nearly parallel; otherwise look for up to two end contacts.
+		// Nearly parallel segments can give up to two more contacts near their ends.
 		if (determinant > product * k_parallel_sine_squared_limit)
 		{
 			return;

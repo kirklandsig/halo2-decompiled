@@ -4,7 +4,7 @@
 
 #include "physlib_output_streams.h"
 
-// The destination as this file sees it, a c_physlib_stream_writer.
+// Buffered and debug writers use the same slot for flushing.
 struct c_physlib_flushable_stream
 {
     virtual void destructor_slot() = 0;

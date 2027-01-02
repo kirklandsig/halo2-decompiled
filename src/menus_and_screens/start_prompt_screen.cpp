@@ -1,7 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
-// The Press Start screen that comes before the main menu. Pressing Start can offer to join a game from
-// an accepted invitation or lead to profile selection (handle_start). Once a player is signed in, the screen
-// opens the main menu by itself (update_tree).
+// Pressing Start can offer to join a game from an accepted invitation or lead to profile selection
+// (handle_start). After sign-in, update_tree opens the main menu once the transition ends and the
+// shared submenu window is clear.
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -263,7 +263,7 @@ void c_press_start_screen::handle_start(s_widget_event_header **controller, long
 		{
 			s_target_player_selection request;
 
-			// Sign-in later joins through the saved friend record, without an invitation message.
+			// Sign-in tries to join through this friend record once online.
 			request.type = _target_player_friend;
 			request.friend_record = invite.InvitingFriend;
 			request.friend_record.gameinviteTime = invite.InviteAcceptTime;

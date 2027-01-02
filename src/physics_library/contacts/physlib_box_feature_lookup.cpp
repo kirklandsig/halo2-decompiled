@@ -2,7 +2,6 @@
 // Looks up a contact in the manifold of a pair of boxes by the pair of box features that touch.
 #include "physlib_box_manifold_entry.h"
 
-// Tells whether the manifold already holds a contact of this pair of features.
 // @retail 0x3058b0
 s_physlib_box_feature_result c_physlib_box_feature_set::contains(const s_physlib_box_feature_pair *pair) const
 {

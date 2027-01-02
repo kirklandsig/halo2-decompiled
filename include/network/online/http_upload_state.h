@@ -9,7 +9,7 @@
 /* Where the data of an upload comes from. */
 enum e_http_upload_kind
 {
-	_http_upload_kind_none,         /* there is nothing to send */
+	_http_upload_kind_none,
 	_http_upload_kind_memory,
 	_http_upload_kind_file
 };

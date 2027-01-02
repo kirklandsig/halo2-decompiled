@@ -63,8 +63,8 @@ struct s_matchmaking_hopper_teams
 	long maximum_size;
 	/* Type 3 uses only the low byte as a flag allowing a difference of one player. */
 	long maximum_imbalance;
-	/* Only type 4 uses the remaining fields. A party within the first pair of limits may join.
-	   If party_team_limits is set, the last three fields govern parties that form teams of their own. */
+	/* Only type 4 uses the remaining fields. The first two limit party size.
+	   With party_team_limits, the last three set the sizes and spread for party teams. */
 	long minimum_party_size;
 	long maximum_party_size;
 	bool party_team_limits;
@@ -91,9 +91,9 @@ struct s_matchmaking_hopper
 	char highest_matched_level[k_matchmaking_hopper_level_count];
 
 	/* Only a new high in player count restarts both the gather timeout and the start delay. */
-	long gather_time_limit_milliseconds; /* The host adds a random adjustment that can lengthen or shorten the wait. */
+	long gather_time_limit_milliseconds; /* The random adjustment defaults to -5536 through 0 ms. */
 	long maximum_start_delay_milliseconds; /* Built-in playlists scale the delays below from this value. */
-	/* Milliseconds by player count minus one. A full game starts at once.
+	/* Milliseconds by player count minus one. Zero at playlist capacity.
 	   k_matchmaking_hopper_no_start marks counts outside the allowed range. */
 	long start_delays[k_matchmaking_hopper_maximum_players];
 

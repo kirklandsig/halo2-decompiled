@@ -2,7 +2,7 @@
 /* The conditions of the 32 control hints. player_hint_can_start tests whether a hint may be shown to a local
    player, player_hint_has_met_goal whether the player has done what it asks for. Both have one case for each
    hint in e_player_hint (player_hint_state.h), so look for the same case in both to follow one hint.
-   player_hint_update in player_hints.cpp calls them each tick. */
+   player_hint_update skips both tests with hints disabled. */
 
 #include "player_hint_conditions.h"
 #include "player_hint_state.h"
@@ -227,9 +227,9 @@ bool player_hint_can_start(long local_index, long type)
 				}
 				break;
 
-			// The zoom hint requires a free offhand and a weapon with zoom. An idle weapon needs at least two
-			// levels because the step after level zero is NONE with just one. While a magazine is busy the step
-			// stays at level zero, so a weapon with one level passes then.
+			// The zoom hint needs a free offhand, a weapon with zoom and no nearby enemy. With one level,
+			// the next step after zero is NONE, so an idle weapon needs at least two. A busy magazine
+			// keeps the step at zero, so one level suffices.
 			case _hint_zoom:
 				if (!motion_sensor_enemy_nearby(local_index) &&
 					player_hint_get_weapon(player, false, g_object_headers->data) != NONE &&
@@ -249,7 +249,7 @@ bool player_hint_can_start(long local_index, long type)
 					result = true;
 				break;
 
-			// Offer a reload at half a magazine or less if there are rounds in reserve.
+			// With reserves and no nearby enemy, offer to reload at half full or less.
 			case _hint_reload:
 				if (!motion_sensor_enemy_nearby(local_index) &&
 					player_hint_get_weapon(player, false, g_object_headers->data) != NONE)
@@ -303,8 +303,8 @@ bool player_hint_can_start(long local_index, long type)
 						result = true;
 				break;
 
-			// Three releases of the use button at one target suggest that the player taps it instead of holding it.
-			// The second weapon hint counts weapon switch requests instead.
+			// Three releases of the use button must share a target. The second weapon hint counts three
+			// weapon switch requests, which can span targets.
 			case _hint_use_device:
 				if (HINT_FIELD(word, interaction.type) == _interaction_control &&
 					HINT_FIELD(word, interaction.release_count) >= k_hint_release_threshold)
@@ -546,7 +546,7 @@ bool player_hint_has_met_goal(long local_index, long type)
 				}
 				break;
 
-			// Any break in zoom restarts the half-second hold.
+			// Zoom for over half a second without a break.
 			case _hint_zoom:
 				if (HINT_FIELD(long, current_hint_index) == _hint_zoom)
 				{
@@ -631,7 +631,7 @@ bool player_hint_has_met_goal(long local_index, long type)
 					result = true;
 				break;
 
-			// A request in the last second to use a device or enter a vehicle counts even if denied.
+			// Check the device timer or an entry request in the last second, even a denied one.
 			// For weapons, check the hold bit that matches the tracked pickup or swap: the use button for the
 			// main hand, the switch button for the second hand.
 			case _hint_use_device:

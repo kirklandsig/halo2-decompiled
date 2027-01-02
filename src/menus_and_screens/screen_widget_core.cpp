@@ -186,7 +186,7 @@ long c_ui_screen::get_definition_value(long block_index, long index)
 	return result;
 }
 
-/* Saves the focused widget ID and the first focused list record for screen history.
+/* Saves the focused descendant's ID and the first focused list record for history.
    Each missing ID becomes NONE. */
 // @retail 0x2301c3
 void c_ui_screen::save_focus(s_screen_focus *focus)
@@ -343,8 +343,8 @@ bool screen_has_underlying_window(c_ui_screen *screen)
 }
 
 // Returns background tint and blur strength from 0 to 1. Opening uses the elapsed
-// fraction and closing the remaining fraction. With zero duration, strength is 1
-// except at the instant opening starts, when it is 0.
+// fraction and closing the remaining fraction. Only closing checks for zero
+// duration before dividing.
 // @retail 0x230374
 real screen_get_fade(c_ui_screen *screen)
 {

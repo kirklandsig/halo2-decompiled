@@ -39,8 +39,8 @@ byte __fastcall simulation_positions_close(long bits, real const *first, real co
 /* Writes a position in a reference frame that the reader knows. Each coordinate spans -10 to 10 world units. */
 void __fastcall simulation_write_relative_position(s_bitstream *stream, long bits, real const *position);
 
-/* Reads local coordinates into position. The caller uses the reference frame to recover the world position.
-   For a weapon shot, the caller applies the target node's current transform. */
+/* Reads local coordinates into position. For a weapon shot, playback recovers the world position
+   with the target node's current transform. */
 void __fastcall simulation_read_relative_position(s_bitstream *stream, long bits, real *position);
 
 /* Writes the machine mask followed by the addresses of the machines present. */

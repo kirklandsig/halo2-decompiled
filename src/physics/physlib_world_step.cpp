@@ -35,8 +35,8 @@ struct s_physlib_step_body_queue
 // Saves the physics library's timing marks after each step. No code in the source sets it, so it stays null.
 c_physlib_timing_recorder *g_physlib_timing_recorder;
 
-/* Advances the physics world one tick, then requests an update after physics for each object with a body that
-   is awake after the step or fell asleep during it. physlib_entity_request_late_update passes the request on to the
+/* Advances the world one tick. After cleanup, requests late updates for bodies on active islands
+   and queued bodies still asleep. physlib_entity_request_late_update passes the request on to the
    object's outermost parent and skips a component that has left the world. Only an active root gets the update flag.
    Does nothing without a world. */
 // @retail 0x1c3d30
@@ -45,8 +45,7 @@ void physlib_world_step()
 	if (g_physics_simulation_world)
 	{
 		real seconds_per_tick = g_game_time_globals->seconds_per_tick;
-		/* Each collision test searches shape trees again for overlapping children but can keep their
-		   collision handlers. */
+		/* Tree agents repeat the overlap search but can keep handlers for surviving children. */
 		physlib_set_tree_agent_reuse(s_physlib_tree_reuse_flag(false));
 		((s_physlib_step_body_queue *)g_physlib_component_listener)->is_collecting_deactivations = true;
 		/* The indirect read follows the write to the collection flag to match the original's code. */

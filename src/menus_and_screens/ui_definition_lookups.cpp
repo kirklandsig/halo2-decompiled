@@ -9,8 +9,7 @@
 #include "ui_definition_lookups.h"
 #include "localized_string_tables.h"
 
-/* Each subtitle type maps to a handle in the subtitle string list. The handles in the table below stay numbers,
-   because only the strings in the map files tell what they say. */
+/* Each subtitle type maps to a handle in the subtitle string list. */
 struct s_subtitle_string
 {
 	long type;

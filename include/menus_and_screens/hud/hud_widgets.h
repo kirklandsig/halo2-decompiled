@@ -22,9 +22,9 @@ enum e_hud_layout_size
 	k_hud_layout_size_count
 };
 
-/* The points of the screen that widgets are placed from: the corners of the safe area, which is the part that a
-   TV shows without clipping, and the HUD center. Any other value follows the primary weapon's stored target
-   position while the weapon is locking on or locked. Otherwise, or if projection fails, it lies off screen. */
+/* Widgets use the corners of the safe area or the HUD center. Any other value follows the primary weapon's
+   stored target position while the weapon is locking on or locked. Otherwise, or if projection fails, it lies
+   off screen. */
 enum e_hud_anchor
 {
 	_hud_anchor_top_right = 0,
@@ -60,7 +60,7 @@ enum e_hud_widget_input
 	_hud_input_heat,
 	_hud_input_battery_percent, /* Percent remaining. */
 	_hud_input_reserve_rounds,
-	_hud_input_barrel_cycle, /* Runs from zero to one over and over while a barrel fires and winds down. */
+	_hud_input_barrel_cycle, /* The barrels share a cycle from 0 to 1. Each step drops fractional bytes. */
 	_hud_input_is_overheated,
 	_hud_input_loaded_fraction,
 	_hud_input_game_seconds_if_overheated,
@@ -69,8 +69,8 @@ enum e_hud_widget_input
 
 	_hud_input_score_fraction = 64,
 	_hud_input_rival_score_fraction,
-	_hud_input_shown_lead, /* With scores visible, moves between zero and one (leading) in half a second. */
-	_hud_input_charge_fraction, /* Charge of the bomb the player holds in Assault, or capture progress in Territories. */
+	_hud_input_shown_lead, /* With updates_score_lead set, moves toward 1 (leading) or 0 at 2 per second. */
+	_hud_input_charge_fraction, /* Bomb charge in Assault or progress toward neutralizing or capturing a territory. */
 
 	k_hud_widget_input_count = 4
 };
@@ -305,7 +305,7 @@ CHECK_OFFSET(s_new_hud_bitmap_widget, color_source, 0x60);
 
 /* A layout label or number with a font and pixel offset for each size. Nothing is drawn if the shader tag is NONE
    or text is zero. With the number flag, text names the HUD value that new_hud_function_evaluate reads.
-   With the talker flag, any other ID shows the name of the player who is talking. The name stays empty without
+   Otherwise the talker flag shows the recent talker's name for any nonzero ID. The name stays empty without
    a talker or without that player's record. With neither flag, text is the ID of a HUD message. */
 struct s_text_widget : s_hud_widget
 {
@@ -376,8 +376,8 @@ struct s_new_hud_layout_definition
 	long text_widget_count;
 	byte *text_widgets;
 	short low_magazine_threshold; /* Warn at or below this many loaded rounds if the magazine has capacity. */
-	/* At or below this many rounds in reserve, the icon warns of a low reserve if the magazine is idle.
-	   An empty reserve has an icon of its own even while the magazine is busy. */
+	/* Battery icons take priority. Low reserve warns at or below this limit with the magazine idle.
+	   An empty reserve has its own icon even while the magazine is busy. */
 	short low_reserve_threshold;
 	/* Without magazine capacity, warn at or below this percent remaining. The icons and reminders for the battery
 	   depend on a missing reserve capacity instead. */

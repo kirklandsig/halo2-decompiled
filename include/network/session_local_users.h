@@ -238,9 +238,9 @@ bool __fastcall network_session_interface_request_end(void);
 bool __fastcall network_session_interface_request_countdown_change(
 	long user_index, bool start, long countdown, long delay_mode);
 
-/* Brings one session up to date with this machine. Until it starts leaving a live session, it reports its
-   settings and checks local users against the roster. The host also assigns player settings. Reuse of a session slot
-   clears its request times and refusals. */
+/* A live session reports local settings and checks users against the roster until it starts leaving.
+   The host skips player assignments during a host change. A change in user_reset_count clears request times
+   and refusals even outside a live session. */
 void __fastcall network_session_interface_update_session(c_network_game_session *session);
 
 /* Refreshes map progress and player levels once, then updates each open session. */

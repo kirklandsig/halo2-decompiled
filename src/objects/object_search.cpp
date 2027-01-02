@@ -4,7 +4,7 @@
    or objects_find_in_clusters for a list of clusters.
    For a radius search see objects_search_by_radius in object_transforms.cpp.
    object_get_controlling_parent follows links created by model variants. object_get_root follows all
-   parent links. object_find_surface_point finds the nearest point on an object's physics bodies. */
+   parent links. object_find_surface_point finds a contact on an object's physics bodies. */
 
 #include "base_definitions.h"
 #include "object_datum.h"
@@ -149,8 +149,8 @@ long object_get_root(long object_index)
 	return result;
 }
 
-// Finds the point closest to origin on an object's nonfixed bodies in the physics world, and the normal there.
-// Without such a point it gives the object's center and the up direction.
+// Tests a sphere at origin against nonfixed bodies in the world. Least signed separation wins.
+// Gives the contact point and normal, or the object's center and up if none.
 // @retail 0xbaff0
 void object_find_surface_point(long object_index, point3f const *origin, point3f *point, vector3f *normal)
 {

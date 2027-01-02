@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Builds the marker that multiplayer games show over a player. At the unit's head it gets a
-   colored border when the player speaks in voice chat, fires, takes a hit or leans. After death
+/* Builds the marker that multiplayer games show over a player. It gets a colored border
+   when the player speaks in voice chat, fires, takes a hit or requests a lean. After death
    it can mark the place where the player died for a while.
    Also defines the shared RGB pointers for gray, red, blue and yellow. */
 
@@ -59,7 +59,7 @@ static inline bool game_voice_is_active()
 	return result;
 }
 
-// Returns the height of one line of text in pixels, or ten if the font is missing.
+// Returns the line height in pixels, or ten without a font header.
 static inline long player_marker_get_font_height(long font)
 {
 	long index = g_font_index_table[font];
@@ -72,7 +72,7 @@ static inline long player_marker_get_font_height(long font)
 }
 
 // Returns true if it builds a player marker for hud_marker_draw.
-// Places the marker at the unit's head or at its first node if the head marker is missing.
+// Uses the head marker, possibly a parent's, or the unit's first node if missing.
 // Without a unit, it uses the last death position if a death marker is available and has
 // a nonzero duration. Otherwise it returns false after filling part of the marker.
 // @retail 0x162550

@@ -5,8 +5,8 @@
 #ifndef PHYSLIB_MULTIRAY_CONVEX_QUERIES_H
 #define PHYSLIB_MULTIRAY_CONVEX_QUERIES_H
 
-/* Report one world contact per ray hit. The fourth component of the hit point holds the signed
-   distance from the ray end, negative for an earlier hit. The query ignores input. */
+/* Report one world contact per ray hit. The fourth component of the hit point holds
+   the stored ray length times (hit fraction - 1). The query ignores input. */
 void __cdecl physlib_multiray_convex_closest_points(
 	void const *multiray_body_arg, void const *convex_body_arg, void const *input, void *collector_arg);
 

@@ -94,12 +94,12 @@ struct s_session_description
 	short player_teams[k_session_description_maximum_players];  /* NONE for no team */
 	s_player_appearance player_appearances[k_session_description_maximum_players];
 	dword team_mask;         /* Each set bit selects a team score. */
-	/* The host gives an inactive team the score NONE. The stream holds team_mask first, then a mask
+	/* Teams yet to play get NONE in the match scores. The stream holds team_mask first, then a mask
 	   of the teams whose scores follow. The decoder stores scores for teams in both masks and
 	   leaves the others as they were. */
 	long team_scores[k_session_description_maximum_teams];
 	bool optional_data_present;  /* the host leaves this clear */
-	/* Omitted when the flag is clear. Only the encoder and the decoder touch it, so its content is unknown. */
+	/* With the flag clear, the encoder skips this field and the decoder zeros it. */
 	byte optional_data[k_session_description_optional_bytes];
 };
 

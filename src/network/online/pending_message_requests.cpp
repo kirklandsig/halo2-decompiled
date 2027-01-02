@@ -162,8 +162,8 @@ static __forceinline void request_flags_set_to(word *flags, word mask, bool is_s
 
 // Records the result of the transfer and calls the owner's callback for it, if there is one, even after a failure.
 // An incomplete transfer can already be back in the queue when the callback runs. The owner can reject a
-// successful transfer too. After a failure or a rejection the owner is asked for defaults, and the
-// transfer is tried again if it supplies none, unless _pending_request_no_retry_flag forbids both.
+// successful transfer too. On failure or rejection, calls set_defaults if present and requests
+// a retry if no defaults were supplied. _pending_request_no_retry_flag skips both steps.
 // @retail 0x81050
 void pending_message_request_finish(s_pending_request *request, long result)
 {

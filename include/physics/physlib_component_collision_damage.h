@@ -10,8 +10,8 @@
    and breakable surfaces. Keyframed bodies follow prescribed motion. Fixed and keyframed bodies
    count as world contacts.
    The strongest world and movable-object impulses determine the damage. An impact counts as
-   recent for 0.35 seconds, rounded to ticks. Each new impact restarts the timer. While it runs,
-   both impulses get a bonus equal to the highest speed recorded in the series. A successful
+   recent for 0.35 seconds, rounded to ticks. Each recorded swept hit restarts the timer.
+   While it runs, both impulses get the peak recorded speed as a bonus. A successful
    damage event can shorten the interval to the end of the current tick.
    Skips components without contacts or active bodies and bipeds with stable support. Also skips
    the tick of a full physics component rebuild and the next three ticks. */

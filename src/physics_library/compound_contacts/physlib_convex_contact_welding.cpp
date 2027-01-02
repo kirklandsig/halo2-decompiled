@@ -1,7 +1,6 @@
 // @flags /O2 /GL- /GX
-// Contact welding combines the contacts from a container's convex parts. Each part has an agent
-// that checks for contact between that part and the other body. The agent keeps up to four contact
-// points between steps. This set is its manifold.
+// Contact welding combines the contacts from a container's convex parts. Each convex or swept pair
+// agent keeps up to four contact points between steps. This set is its manifold.
 // A closer surface can hide a contact on another part. Points already in the manifolds can also
 // hide new contacts. Only a contact on a vertex or edge of a part can be hidden. It is hidden if it lies
 // no farther along the other contact's normal than a set limit and the dot product of the two normals
@@ -289,7 +288,7 @@ void c_physlib_convex_contact_welder::physlib_convex_welder_update_contacts(void
 		}
 	}
 
-	// Test the remaining candidates against the retained points of every welded part, including culled entries.
+	// Test the remaining candidates against saved points. Swaps can skip a part or visit it twice.
 	long const part_count = welded.size;
 	for (long k = 0; k < part_count; k++)
 	{

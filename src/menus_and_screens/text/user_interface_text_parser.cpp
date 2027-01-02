@@ -448,8 +448,8 @@ void __stdcall parse_matchmaking_countdown(long text_token, word *buffer)
 	}
 }
 
-/* Shows the new content glyph when a check finds unseen downloads. The next check clears the flag
-   before it asks the service, even if that request fails. */
+/* Shows the new content glyph when a check finds unseen downloads. With a task available,
+   the next check clears the flag before asking the service. */
 // @retail 0x22d7a1
 void __stdcall parse_new_content(long text_token, word *buffer)
 {
@@ -466,8 +466,8 @@ void __stdcall parse_new_content(long text_token, word *buffer)
 #define k_map_progress_to_percent 100.0f
 
 /* Shows weighted copy progress for the campaign map and its dependencies in whole
-   percent. A missing or failed map gives zero. Failed dependencies and the
-   introduction's shared campaign map count as complete. */
+   percent. No entry or a failed map gives 0. Failed dependencies and
+   the introduction's shared campaign map count as complete. */
 // @retail 0x22d7ce
 void __stdcall parse_map_load_percent(long text_token, word *buffer)
 {
@@ -521,8 +521,8 @@ void __stdcall parse_leader(long text_token, word *buffer)
 #define k_kilobits_per_bit (1.0f / 1024.0f)
 
 /* Shows the requested result of the network test (QoS, quality of service). Round trip times (RTT) are in
-   milliseconds and rates in kilobits per second. The NAT type, a measure of how freely the router lets other
-   machines connect, appears as its number. Only nonzero upload and download rates get a decimal place.
+   milliseconds and rates in units of 1,024 bits per second. The NAT type appears as its number.
+   Only nonzero upload and download rates get a decimal place.
    Without a probe result every token shows zero. */
 // @retail 0x22d85f
 void __stdcall parse_qos(long text_token, word *buffer)
@@ -564,7 +564,7 @@ void __stdcall parse_qos(long text_token, word *buffer)
 			value = nat_type;
 			break;
 		case _text_token_qos_estimated_bandwidth:
-			// The estimate appears in whole kilobits per second.
+			// Drop the fractional part of the estimate.
 			value = (long)((real)estimated_bandwidth * k_kilobits_per_bit);
 			break;
 		}
@@ -967,7 +967,6 @@ void __stdcall parse_button(long text_token, word *buffer)
 	char action;
 	word character[2];
 
-	/* the action that the character names */
 	switch (text_token)
 	{
 	case _text_token_jump_binding:
@@ -1026,7 +1025,6 @@ void __stdcall parse_button(long text_token, word *buffer)
 		__assume(0);
 	}
 
-	/* the button that the player has for it */
 	if (player_index != NONE)
 	{
 		s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & k_record_pool_index_mask];
@@ -1042,7 +1040,6 @@ void __stdcall parse_button(long text_token, word *buffer)
 
 			thumbstick[0] = 0;
 			character[1] = 0;
-			// The player's layout determines which button the prompt shows.
 			layout = ((s_player_gamepad_storage *)g_input_gamepad_globals)->preferences[controller_index];
 			character[0] = '?';
 			button = parse_button_resolve_binding(&layout, action);
@@ -1105,7 +1102,6 @@ void __stdcall parse_button(long text_token, word *buffer)
 	}
 	else
 	{
-		// Without a player, the prompt shows a question mark.
 		unicode_string_format(buffer, (const word *)L"?");
 	}
 }
@@ -1204,7 +1200,6 @@ void __stdcall parse_target_player_clan_name(long text_token, word *buffer)
 	}
 selected:
 	{
-		// The window manager copies clan and membership records as words. The text needs the clan name.
 		s_local_clan_info clan;
 		s_target_clan_member_words membership;
 

@@ -211,8 +211,8 @@ void online_result_query_finish(s_online_operation_record *task)
 }
 
 // Gives a server's key to the console's network library and converts the server's address to the one that the upload
-// connects to. Returns true if both succeed. A failed conversion also undoes the registration. Before that it closes
-// the connection to an earlier server whose address is still kept. The only caller has cleared that address already.
+// connects to. Returns true if both succeed. On conversion failure it unregisters any saved address
+// before unregistering the key. The only caller clears the previous registration first.
 // The original passes 0 for the error string in the unused diagnostic text.
 // @retail 0xb3a70
 bool online_upload_server_register(s_online_upload_server *server, IN_ADDR *address)
@@ -253,7 +253,6 @@ void online_result_registration_clear(void)
 	{
 		s_online_upload_server *server =
 			&g_online_result_cache.list.servers[g_online_result_cache.list.registered_index];
-		// The connection has to close before the key that protects it goes.
 		if (g_online_result_cache.list.registered_address.s_addr)
 		{
 			XNetUnregisterInAddr(g_online_result_cache.list.registered_address);

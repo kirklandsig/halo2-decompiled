@@ -9,7 +9,7 @@
    host, which means that it measures the connection to it.
 
    For matchmaking, start at matchmaking_session_rate_players, the long function at the end. It checks the players of a
-   match against its playlist and works out which party sizes may still join. If that succeeds, the host adds the
+   match against its playlist and works out which party sizes to advertise. If that succeeds, the host adds the
    bandwidth that network_session_estimate_hosting_capacity gives for the member best placed to host.
    session_players_share_clan tells whether a whole party belongs to one clan.
 
@@ -81,8 +81,7 @@ static __inline dword byte_swap_long(dword address)
 		(((address << 16) | (address & k_ipv4_lower_middle_byte_mask)) << 8);
 }
 
-// Looks up this console's own network address and returns true once it has one. XNet, the console's network library,
-// calls it the title address, after its word for the running game.
+// Looks up this console's own network address and returns true once it has one.
 // Each call retries a pending or unsuccessful lookup. After a success is_title_address_resolved
 // keeps later calls from repeating it.
 // @retail 0x7a9b0
@@ -104,8 +103,7 @@ bool transport_title_address_update(void)
 				g_transport_and_bandwidth_globals.has_own_address = true;
 				// The transport keeps the console address as a block of bytes the size of an XNADDR.
 				*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address = xna;
-				// The IPv4 address counts only if it was set by hand (static), by a router (DHCP) or by the internet
-				// provider (PPPoE). Otherwise it stays zero.
+				// The IPv4 address stays zero unless XNet reports a static, DHCP or PPPoE address.
 				if (flags & (XNET_GET_XNADDR_STATIC | XNET_GET_XNADDR_DHCP | XNET_GET_XNADDR_PPPOE))
 				{
 					g_transport_and_bandwidth_globals.title_ip_address.address_length = k_ipv4_address_length;
@@ -262,8 +260,8 @@ void transport_get_random_identifier(byte *buffer)
 	while (memcmp(g_transport_zero_identifier, buffer, sizeof(XNKID)) == 0);
 }
 
-// Saves this console's six-byte Ethernet address, by which game results tell the machines apart. If the lookup gives
-// no address, six zeros are saved.
+// Saves this console's six-byte Ethernet address, by which game results tell the machines apart.
+// It copies abEnet even if the lookup fails.
 // @retail 0x7ae70
 void transport_store_hardware_address(void)
 {
@@ -325,11 +323,11 @@ enum
 	k_variant_juggernaut_flag_bits = 7,
 
 	/* The stream has room for 3 in menu setting 0x0e, though game_variant_validate_or_reset accepts only
-	   0 through 2. What settings 0x0e and 0x0f do in play is unknown. */
+	   0 through 2. */
 	k_highest_encoded_setting_0e = 3
 };
 
-/* Writes a value from 0 through maximum in the fewest bits that can hold maximum. The loop counts those bits. */
+/* Writes the value in the fewest bits that can hold maximum. The loop counts those bits. */
 #define STREAM_WRITE_RANGE(stream, value, maximum) \
 	{ \
 		long bits = 0; \
@@ -605,7 +603,7 @@ bool matchmaking_session_is_valid(const s_session_description_payload *descripti
 // If the roster fails the host's check (matchmaking_session_rate_players), the host sends zeros for the bandwidth of
 // the best host candidate, the player and slot counts, the size masks, the levels and the number of clan IDs.
 // A four-bit count gives the number of clan IDs that follow, zero outside clan matches.
-// The search excludes matches that already contain the searching party's clan.
+// A clan search skips matches that list the clan ID stored in the search.
 // @retail 0x7df00
 bool matchmaking_session_decode(s_bitstream *stream, s_session_description_payload *description)
 {
@@ -750,8 +748,7 @@ bool transport_get_title_address(XNADDR *xnaddr, s_network_address_and_port *add
 // no caller asks for the index. Each output may be NULL.
 // The current host is the default, even if it fails the tests below. Without one (NONE) the result can be NONE too.
 // A replacement must reach every member, meet both bandwidth minimums and beat the best upload rate so far by the
-// configured margin. A configuration that restricts strict NATs also rules out the members behind one. A NAT (network
-// address translation) is a router that hides the machines behind it. A strict one lets few others reach them.
+// configured margin. A configuration that restricts strict NATs also rules out the members behind one.
 // @retail 0x7e100
 void network_session_estimate_hosting_capacity(long current_host, const s_network_session_membership *membership,
 	long *host_out, long *download_out, long *upload_out, long *player_limit_out)
@@ -971,8 +968,8 @@ bool game_variant_decode(s_bitstream *stream, void *variant_data)
 #undef STREAM_READ_RANGE
 
 // Writes a player's properties to the bit stream. The clan name travels only with a clan ID.
-// A bit tells whether the player has a playlist. With one, the level in it (hopper_level), the level used for matching
-// (adjusted_level) and the rating can each be absent.
+// A bit tells whether the player has a playlist. With one, the level in it (hopper_level), the level for rating
+// changes (adjusted_level) and the rating can each be absent.
 // @retail 0x7c5a0
 void player_properties_encode(s_bitstream *stream, const void *source)
 {
@@ -1034,7 +1031,7 @@ void player_properties_encode(s_bitstream *stream, const void *source)
 }
 
 // Gives by how many players the last party team on the roster may outnumber the first. A party team is a party
-// within the playlist's size limits for that role. Smaller parties can join it on the same team.
+// within the playlist's size limits for that role. Explicit limits may let smaller parties join it.
 // A playlist without party teams gives zero.
 static inline long matchmaking_hopper_maximum_party_team_spread(s_matchmaking_hopper *hopper)
 {
@@ -1050,11 +1047,10 @@ static inline long matchmaking_hopper_maximum_party_team_spread(s_matchmaking_ho
 	return result;
 }
 
-// Returns the level at which the player is matched, or NONE if the player's level is unknown.
-// A player far below the best one in the party is matched above their own level, at the lowest level that can still play
-// with the best one's. matchmaking_hopper_lowest_matched_level walks down from the best one's level.
-// It stops at zero or just above the first incompatible level. The playlist with index zero leaves every level as it
-// is.
+// Returns the level used for rating changes, or NONE if the player's level is unknown.
+// A low level is raised to the bottom of the unbroken range that can play with the party's highest.
+// matchmaking_hopper_lowest_matched_level walks down from the highest level. It stops at zero
+// or just above the first incompatible level. The playlist with index zero leaves every level as it is.
 // This is the inline form of session_summary_get_adjusted_level for the original compiler.
 static inline long adjusted_player_level(s_session_summary *summary, long player_index, long hopper_index)
 {
@@ -1077,7 +1073,7 @@ static inline long adjusted_player_level(s_session_summary *summary, long player
 	return result;
 }
 
-// Checks the players of a match against its playlist, works out which party sizes may still join and returns true if the
+// Checks the players of a match against its playlist, works out which party sizes to advertise and returns true if the
 // roster passes. After a failed check, out can be incomplete.
 // out receives the levels of the players and of their parties, the imbalance of the teams and two masks of party sizes,
 // in which bit zero stands for one player. add_mask lists the sizes the host advertises. group_mask has the same sizes,
@@ -1123,9 +1119,8 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 		if (result)
 		{
 			// The summary lists players and parties separately. The loop below takes the players, and the loop after
-			// it takes the parties. The average, minimum and
-			// maximum use their levels in the playlist (hopper_levels), without the guests.
-			// When the match starts, matchmaking_assign_teams looks up each player here by ID and assigns the level in
+			// it takes the parties. All non-guests count, even with a playlist level of NONE. The maximum starts at zero.
+			// Before the match starts, matchmaking_assign_teams looks up each player here by ID and assigns the level in
 			// the playlist and the adjusted one. A player who is not listed gets NONE for both.
 			long open_slots = capacity - player_count;
 			bool needs_more_party_teams = false;

@@ -201,8 +201,8 @@ PRIVATE __forceinline void limit_angular_velocity(vector3f *velocity, real maxim
 	}
 }
 
-// Writes the position, axes and velocities of a player's object to a bit stream. The velocities are
-// shortened to the longest that the encoding holds, 350 for the linear and 30 for the angular one.
+// Writes the position, axes and velocities of a player's object to a bit stream. It caps linear speed
+// at 350 world units per second and angular speed at 30 radians per second.
 // @retail 0xab7f0
 void simulation_write_player_motion(s_bitstream *stream, s_player_object_motion const *state)
 {

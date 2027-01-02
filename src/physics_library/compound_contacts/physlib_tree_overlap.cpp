@@ -1,7 +1,7 @@
 // @flags /Od /Ob1 /GL- /GX /GF
 // Penetration queries test a body against the children of a tree shape.
-// physlib_tree_agent_penetrations updates the collision agent for each nearby child
-// and asks it to test the pair for overlap.
+// physlib_tree_agent_penetrations updates the list of nearby children
+// and asks their agents to test for overlap.
 // physlib_tree_query_penetrations has no agents and takes the test for each child from the dispatcher.
 // Each key identifies one child. The collector receives overlapping pairs.
 // The collector can stop either query after any child test. Timing marks separate the tree search
@@ -109,7 +109,7 @@ public:
 struct s_physlib_overlap_agent_entry
 {
 	long key;
-	long unused_word; // Neither set nor read, as in s_physlib_part_agent_entry.
+	long unused_word; // Copied with the entry, otherwise unused.
 	c_physlib_overlap_part_agent *agent;
 };
 
@@ -189,7 +189,7 @@ struct s_physlib_penetration_query_input
 	c_physlib_overlap_part_filter *filter;
 };
 
-// This view of c_physlib_memory_allocator has only the method that takes a block back.
+// Only release is called through this view of c_physlib_memory_allocator.
 class c_physlib_key_block_allocator
 {
 public:

@@ -2,7 +2,7 @@
 // The network observer times outgoing packets in video refresh intervals. It divides each
 // channel's available bytes between queued voice and the data that connection clients send.
 // Start at s_network_observer::build_packet. The records above it describe the channel's
-// send clock and the limits on its rate, bandwidth and bytes awaiting acknowledgement.
+// send clock and the limits on its rate, bandwidth and bytes in the send window.
 
 #include "base_definitions.h"
 #include "network_configuration_records.h"
@@ -65,7 +65,7 @@ CHECK_OFFSET(s_channel_send_limits_view, probe_state, offsetof(s_network_observe
 enum
 {
 	k_packet_payload_bytes = 1302,          /* what the stream and the voice of a packet share */
-	k_minimum_payload_bytes = 48,           /* less is not worth a packet */
+	k_minimum_payload_bytes = 48,           /* stream minimum after voice */
 	k_stream_alignment_bytes = 8
 };
 
@@ -110,7 +110,7 @@ bool s_network_observer::build_packet(long connection_index,
 		bool pad_packet = false;
 		bool host_keepalive = false;
 
-		// A channel to or from the host gets a reliable packet after a gap in reliable sends.
+		// After a gap in reliable sends, request a keepalive if an owner accepts the channel.
 		if (network_observer_channel_needs_host_keepalive(self, channel_index))
 		{
 			priority = true;
@@ -132,9 +132,9 @@ bool s_network_observer::build_packet(long connection_index,
 		long bits_per_second = NONE;
 		long burst_limit = NONE;
 
-		// An active channel is one whose bandwidth is being measured. It pads its packets if the simulation uses
-		// the connection. During the trial of a higher limit (a probe), a wanted channel pads them too and keeps
-		// to its budget, so the trial shows what the connection can carry even when there is little to send.
+		// An active channel is one whose bandwidth is being measured. Except for keepalives, it requests
+		// padding if the simulation uses the connection. During a trial of a higher limit (a probe),
+		// a wanted channel also requests padding and uses its budget.
 		// A channel is wanted if a session or the simulation trusts the machine, or if voice goes there.
 		if (channel_active && !host_keepalive)
 		{
@@ -185,7 +185,7 @@ bool s_network_observer::build_packet(long connection_index,
 			}
 		}
 
-		// A budget limits both the send rate and the bytes awaiting acknowledgement. Only a reliable packet
+		// A budget limits the send rate and bytes pending in the send window. Only a reliable packet
 		// gets a sequence number, so only its bytes count toward the second limit.
 		if (use_budget)
 		{
@@ -222,7 +222,6 @@ bool s_network_observer::build_packet(long connection_index,
 		if (can_send && bits_per_second >= 0)
 		{
 			packet_bytes = (elapsed_vblanks * bits_per_second / refresh_rate) / k_stream_bits_per_byte;
-			// The budget must cover the packet itself and a payload worth sending.
 			payload_bytes = packet_bytes - k_vdp_overhead_bytes;
 			if (payload_bytes < k_minimum_payload_bytes)
 				can_send = false;
@@ -310,7 +309,7 @@ bool s_network_observer::build_packet(long connection_index,
 				else
 					stream_bytes = k_packet_payload_buffer_bytes;
 
-				// The stream takes what the voice leaves, rounded down to a multiple of eight.
+				// Cap the stream at the space left by voice, rounded down to a multiple of eight.
 				long stream_limit = k_packet_payload_bytes - voice_bytes;
 				stream_limit -= stream_limit % k_stream_alignment_bytes;
 				if (stream_limit >= 0)

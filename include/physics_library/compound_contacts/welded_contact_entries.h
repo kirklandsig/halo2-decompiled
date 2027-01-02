@@ -1,5 +1,5 @@
 /* The array of contacts that the physics library's convex welder works on. Welding compares the contacts of one body
-   with the convex parts of another and drops those that other parts hide. The array has one entry for each part tested.
+   with the convex parts of another and drops hidden contacts. The array has one entry per call to find_contact.
    Even a miss needs an entry to refresh the part's old contacts. The first four entries fit inside the array itself. */
 
 #ifndef WELDED_CONTACT_ENTRIES_H
@@ -16,8 +16,8 @@ enum { k_physlib_weld_inline_count = 4 };
 struct s_physlib_weld_candidate;
 PHYSLIB_GROWABLE_ARRAY_ALIGNED(s_physlib_welds, s_physlib_weld_entry_block);
 
-/* Two views of the same entries: the welder appends each one as a block of plain words (blocks) and reads it
-   back as a candidate with typed fields (data) when it compares the contacts. */
+/* The welder appends each entry through blocks and reads it back as a candidate with typed fields
+   through data when it compares the contacts. */
 class c_physlib_weld_entry_array
 {
 public:

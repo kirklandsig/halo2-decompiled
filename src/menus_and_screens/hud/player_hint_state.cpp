@@ -45,7 +45,7 @@ void player_hint_state_initialize_for_new_map(void)
 	state->is_hint_overridden = k_no_hint_override;
 }
 
-/* Flushes pending hint progress to disk if the same profile is still signed in. */
+/* Requests a save of pending progress for the same signed-in profile. */
 // @retail 0x1e6ae0
 void player_hint_state_dispose_from_old_map(void)
 {

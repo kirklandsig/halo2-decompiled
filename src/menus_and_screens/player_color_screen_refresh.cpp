@@ -12,7 +12,7 @@
 
 enum { k_last_player_color = k_player_palette_count - 1 };
 
-// Updates the player's color preview and refreshes both model widgets.
+// Updates the colors of the visible model.
 // Unless the screen is closing, a valid focused color or NONE replaces the profile color.
 // Only the model chosen in the profile is visible.
 // @retail 0x2cb350

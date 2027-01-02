@@ -89,7 +89,7 @@ void __stdcall text_measure_add_glyph(long iterator, long font, long character, 
 void text_measure_characters(short_rectangle2d const *bounds, short_rectangle2d *ink_bounds,
 	short_rectangle2d *cursor_bounds, dword const *text, real scale)
 {
-	short position[2]; /* x and the baseline after the last character */
+	short position[2]; /* final pen position */
 	s_font_header *header = font_get(g_font_index_table[g_text_draw_state.font]);
 	g_text_measured_bounds.rectangle.top = SHRT_MAX;
 	g_text_measured_bounds.rectangle.left = SHRT_MAX;
@@ -532,7 +532,6 @@ bool text_character_is_colored_icon(utf32 codepoint)
 	return result;
 }
 
-/* The width of the measured text and the index where measurement resumes. */
 struct s_text_line_measurement
 {
 	real width;

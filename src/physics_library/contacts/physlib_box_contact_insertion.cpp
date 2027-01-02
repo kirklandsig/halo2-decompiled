@@ -50,7 +50,7 @@ extern __declspec(align(16)) const unsigned long g_physlib_vector_absolute_value
 
 // Tries to add a contact to the manifold and output list and writes its ID into key on success.
 // Nothing is added if the manifold already has these two features or eight contacts. The full flag is not tested.
-// A corner is also skipped if it lies within contact_tolerance of a point the first loop compares it with.
+// A corner is skipped for squared distances up to contact_tolerance squared plus FLT_EPSILON.
 // If the pair had a contact before, the new normal must turn less than 90 degrees from the previous one's.
 // A contact that turns further or gets no ID from the contact manager is taken out again, which clears full.
 // @retail 0x305f60

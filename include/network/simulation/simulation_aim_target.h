@@ -20,8 +20,8 @@ struct s_object_aim_target
 	long aimed_player_index; /* player controlling the target, or NONE */
 	point3f target_point; /* Aim point in world coordinates when bit 1 is set. */
 	/* The names of bits 0 and 1 are in player_action.h. Bit 0 requires a target object (k_aim_requires_target).
-	   Bit 1 marks a valid point (k_aim_target_has_point_flag). Bit 2 exists only
-	   on PC: the target serves only shots that track it (k_aim_tracking_only). */
+	   Bit 1 marks a valid point (k_aim_target_has_point_flag). On PC bit 2
+	   skips the aim assist blend for a player (k_aim_tracking_only). */
 	word aim_flags;
 	word unknown1a;
 	real primary_aim_strength; /* 0 to 1 */

@@ -139,7 +139,7 @@ long matchmaking_hopper_maximum_team_size(s_matchmaking_hopper *hopper)
 	}
 }
 
-// Gets the size of the largest party that forms a team of its own, or zero when the hopper has no such teams.
+// Gets the largest party size that counts as a party team, or zero if the hopper has none.
 // @retail 0x001933a0
 long matchmaking_hopper_maximum_party_team(s_matchmaking_hopper *hopper)
 {
@@ -155,7 +155,7 @@ long matchmaking_hopper_maximum_party_team(s_matchmaking_hopper *hopper)
 	return result;
 }
 
-// Gets the size of the smallest party that forms a team of its own, or zero when the hopper has no such teams.
+// Gets the smallest party size that counts as a party team, or zero if the hopper has none.
 // @retail 0x001933d0
 long matchmaking_hopper_minimum_party_team(s_matchmaking_hopper *hopper)
 {
@@ -171,7 +171,7 @@ long matchmaking_hopper_minimum_party_team(s_matchmaking_hopper *hopper)
 	return result;
 }
 
-// Gets the greatest allowed difference in size between the teams. Where any party can join a team, the low byte
+// Gets the greatest allowed difference in size between the teams. For unrestricted teams the low byte
 // of maximum_imbalance is a flag that allows a difference of one player.
 // @retail 0x00193400
 long matchmaking_hopper_get_maximum_imbalance(s_matchmaking_hopper *hopper)
@@ -244,7 +244,6 @@ bool matchmaking_hopper_allows_any_party(s_matchmaking_hopper *hopper)
 	return hopper->type == _matchmaking_hopper_type_players || hopper->type == _matchmaking_hopper_type_teams;
 }
 
-// True for games with teams.
 // @retail 0x001934b0
 bool matchmaking_hopper_has_teams(s_matchmaking_hopper *hopper)
 {
@@ -392,7 +391,7 @@ long matchmaking_hopper_get_required_level(long index)
 	return result;
 }
 
-// Tells whether the menu lists a hopper even when the player's access level is too low.
+// Tells whether the menu skips the access level check when listing this hopper.
 // @retail 0x194610
 bool matchmaking_hopper_is_always_listed(long index)
 {
@@ -447,7 +446,7 @@ PRIVATE inline bool file_write_sized(s_file_location *file, dword size, void con
 }
 
 // Saves the list on the cache drive and returns true on success. A successful write also replaces the list
-// in memory. If opening or writing the new file fails, the game deletes it and keeps the old list in memory.
+// in memory. If opening or writing fails, the game tries to delete the file and keeps the old list.
 // @retail 0x193ff0
 bool matchmaking_hopper_file_write(s_matchmaking_hopper_file *hopper_file)
 {
@@ -593,7 +592,7 @@ done:
 	return status;
 }
 
-/* Draws a whole number from lower up to the one before upper. */
+/* Draws from [lower, upper) when lower < upper. */
 static inline short random_range(dword *seed, short lower, short upper)
 {
 	return (short)(lower + ((random_next(seed) * (upper - lower)) >> 16));
@@ -875,7 +874,7 @@ void matchmaking_hopper_build_default_maps(s_matchmaking_hopper_map_block *block
 			map->weight = presets[i].weight;
 
 			/* After building the preset, the game turns off the tiebreaker and optional teams.
-			   It also restores menu setting 0x0e to its default of zero. Its effect on play is unknown. */
+			   It also restores menu setting 0x0e to its default of zero. */
 			game_variant_build_matchmaking_preset(presets[i].preset, &map->variant);
 			flags_set_bit(&map->variant.rule_flags, _variant_tiebreaker_bit, false);
 			flags_set_bit(&map->variant.rule_flags, _variant_optional_team_bit, false);

@@ -1,6 +1,6 @@
 /* Draws the multiplayer scoreboard and looks up multiplayer text. One test tells whether the scoreboard
-   lets the game draw the player's HUD (the display over the view). Another tells whether the view is held
-   black while geometry loads. */
+   lets the game draw the player's HUD (the display over the view). Another tests the wait flag
+   for geometry. */
 
 #ifndef GAME_ENGINE_SCOREBOARD_H
 #define GAME_ENGINE_SCOREBOARD_H
@@ -21,17 +21,17 @@ enum
 	k_connection_column_width = 7
 };
 
-/* Tells whether a player's HUD may be drawn. It stays visible until the scoreboard finishes opening, a quarter of a
-   second after it starts. */
+/* Tells whether the scoreboard allows the player's HUD to draw. It blocks the HUD once its opening
+   ticks span a quarter second. */
 bool __fastcall game_engine_can_draw_hud(long player_index);
 
 /* Copies a multiplayer string into a buffer of 256 wide characters. A missing string gives empty text.
    Without the tag, its string list or a loaded language table, the buffer stays as it is. */
 void __fastcall game_engine_get_localized_text(long string_handle, word *buffer);
 
-/* Returns true while a local user's view stays black because the level's geometry is still loading.
-   game_engine_render_overlay releases it when the geometry arrives or after more draws of this view
-   than there are ticks in three seconds. */
+/* Tests this view's geometry wait flag. Fade opacity is separate.
+   game_engine_render_overlay clears the flag when no geometry is missing or after more draws
+   with missing geometry than there are ticks in three seconds. */
 bool __fastcall game_engine_is_blackout_held(long user_index);
 
 /* Builds and draws the scoreboard. As alpha rises from 0 to 1, the rows fade in from top to bottom.

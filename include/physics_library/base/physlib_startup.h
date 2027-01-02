@@ -1,4 +1,4 @@
-/* Physics startup supplies the allocator, streams and error handler that registered services use. */
+/* Physics startup installs the allocator before creating the stream factory and outputs. */
 
 #ifndef PHYSLIB_STARTUP_H
 #define PHYSLIB_STARTUP_H

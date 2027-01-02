@@ -47,7 +47,7 @@
 
 #pragma intrinsic(memset)
 
-/* The names of the languages as string ids, numbers that stand for a text. The top byte is the text's length. */
+/* String IDs for pitch range names. The top byte counts the letters in the language name. */
 enum
 {
 	_string_id_english = 0x7000770,
@@ -199,7 +199,6 @@ s_bitmap_element *ui_get_cursor_bitmap(short frame_index, short sequence_index)
 	return result;
 }
 
-/* Tells whether a value is zero apart from rounding. */
 static __forceinline bool real_is_tiny(real value)
 {
 	return (real)fabs(value) < k_real_epsilon;
@@ -556,7 +555,7 @@ void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
 	immediate_draw_finish();
 }
 
-/* The part of an image to draw. Its edges go from 0 to 1 across the image, or count pixels for a linear bitmap. */
+/* Texture coordinates in image widths and heights, or pixels for a linear bitmap. */
 struct s_texture_rect
 {
 	real left, top, right, bottom;

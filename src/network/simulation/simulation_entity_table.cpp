@@ -60,7 +60,7 @@ void simulation_world_reset_replication(c_simulation_world_state *world)
 		simulation_world_update_queue_clear(world);
 }
 
-// Once a frame the host checks fields marked as possibly changed and clears their marks.
+// Each active frame the distributed host checks marked fields and clears their marks.
 // It queues the fields each definition requests, including repeats such as an empty weapon's ammunition.
 // @retail 0x8a090
 void entry_table_flush_updates(c_simulation_entity_database *table)
@@ -917,7 +917,7 @@ void simulation_world_initialize(s_simulation_world_owner *watcher, void *defini
 	world->recovery_start_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 	world->next_state_id = 0;
 
-	// Distributed games link the event queue and entity database to their dispatchers.
+	// Distributed games give the slot table an owner and the event queue a dispatcher.
 	if (simulation_world_distributes(world))
 	{
 		// The distribution starts with the slot table and event queue, stored as byte arrays.

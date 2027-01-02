@@ -53,7 +53,7 @@ struct s_bitmap_view;
 void combiner_program_set(D3DPIXELSHADERDEF const *program);
 extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
 
-/* True if the bitmaps of the blips were loaded when the image was started. Without them the sensor is not drawn. */
+/* Both blip requests must return textures to draw the sensor. A placeholder counts. */
 byte g_motion_sensor_blips_ready;
 
 #include "texture_stage_storage.h"
@@ -98,8 +98,7 @@ CHECK_OFFSET(D3DPIXELSHADERDEF, PSAlphaInputs, 0);
 __declspec(noinline) void motion_sensor_begin_blips(void);
 
 // Starts the image of the sensor: clears its render target and sets the states for the blips, whose colors
-// add up. If a bitmap of the blips is not loaded yet, g_motion_sensor_blips_ready stays false and nothing is
-// drawn.
+// add up. If either request returns null, g_motion_sensor_blips_ready stays false and nothing is drawn.
 // @retail 0x254200
 void motion_sensor_begin_blips(void)
 {
@@ -108,7 +107,7 @@ void motion_sensor_begin_blips(void)
 	g_render_shader_state_dirty = true;
 	shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 	g_motion_sensor_blips_ready = false;
-	// The sensor starts blank once both blip textures are ready.
+	// Clear the target only if both requests return textures.
 	if (bitmap_request_texture((s_bitmap_view *)steady_blip_bitmap, 0.0f) &&
 		bitmap_request_texture((s_bitmap_view *)pulsing_blip_bitmap, 0.0f))
 	{
@@ -360,7 +359,7 @@ void __stdcall motion_sensor_finish_and_composite(point2f const *center, real pu
 		}
 		else if (g_motion_sensor_blips_ready) // tested again to match the original's code
 		{
-			// Restore the main render target when the pulse or mask texture is not ready.
+			// Restore the main target if a pulse or mask request returns null.
 			surface_select_with_viewport((short)g_render_main_target_index, 0, true);
 		}
 	}

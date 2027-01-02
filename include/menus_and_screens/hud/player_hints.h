@@ -10,12 +10,12 @@ struct s_player_hint_definition;
 struct s_player_request_history_entry;
 struct s_player_action;
 
-/* Notes for one second that a player tried to use a device, which fulfills the hint for it even if the
-   device refuses. */
+/* Records a device use attempt for one second of hint updates. A failed attempt still
+   meets the hint's goal. */
 void __fastcall player_hint_on_device_use(long player_index);
 
-/* Notes for one second that a player touched a grenade that fits in the inventory, so that the grenade hint
-   can be shown. A distributed client notes it before the host has handed over the grenade. */
+/* Notes a grenade pickup for one second of hint updates if the player has room for it.
+   A distributed client records the hint without adding the grenade. */
 void __fastcall player_hint_on_grenade_pickup(long player_index);
 
 /* Returns the text identifier for a hint or zero if the HUD has no such entry. */
@@ -41,9 +41,9 @@ bool __fastcall player_hint_is_complete(long local_index, long hint_index);
 long __fastcall player_hint_get_progress(long local_index, long hint_index);
 
 /* Saves the last two actions and tracks interaction attempts and weapon switches.
-   Outside a seat, a request for a primary slot other than the unit's desired primary slot
-   counts as a switch, even during a switch. Two seconds without another such request
-   reset the count. */
+   Outside a seat, requests for a primary slot other than the desired one count
+   even mid-switch. Each starts a byte timer set to two seconds in ticks.
+   Hint updates clear the count at zero. */
 void __fastcall player_hint_record_action(long player_index, s_player_action *source);
 
 /* Returns true if the unit can steer its vehicle and the vehicle belongs to the requested

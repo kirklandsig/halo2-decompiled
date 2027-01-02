@@ -185,7 +185,7 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 		}
 	}
 
-	// A region is a part of the model. A change to one region marks the whole set for transmission.
+	// A change to one model region's damage state marks the whole set for transmission.
 	if (flags & k_object_regions_flag)
 	{
 		s_object_common_datum *current = REPLICATED_OBJECT(object_index);

@@ -43,8 +43,8 @@ struct c_physlib_level_tree_shape : c_physlib_tree_shape
 	   The direction need not have unit length. */
 	virtual float reach(__m128 const &direction) const;
 
-	/* Returns true if the ray hits a child closer than the initial hit fraction.
-	   The caller supplies that fraction in output. The closest hit and its key go there. */
+	/* Returns true if any child reports a hit. The caller sets the fraction in output.
+	   The last hit and its key go there, even if an earlier hit was closer. */
 	virtual s_physlib_tree_cast_answer cast_ray(void const *ray, void *output);
 
 	/* Tests the ray against the tree's children and reports hits to the callback as

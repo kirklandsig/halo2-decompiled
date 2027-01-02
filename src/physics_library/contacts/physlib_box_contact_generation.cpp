@@ -8,8 +8,8 @@
 // The overlap test in physlib_box_pair_collision.cpp fills in the separations. It gives nearly parallel edges
 // -1e17 so they come late.
 // physlib_box_expand_contact_manifold looks for more contacts. physlib_box_update_contact_manifold calls it after
-// finding a new pair of features, even if insertion fails. The two functions before it add pairs of edges
-// around the touching faces, a step that the game leaves switched off.
+// finding a new pair of features, even if insertion fails. An optional search tests pairs of edges
+// around the touching faces.
 #include "physlib_matrix_compare.h"
 #include "sphere_box_contact.h"
 #include "physlib_box_manifold_entry.h"
@@ -257,8 +257,8 @@ void c_physlib_box_contact_generator::physlib_box_expand_contact_manifold(c_phys
 		table->full = true;
 		return;
 	}
-	// If enabled, try pairs of edges around the two faces. The last call then tests for completion:
-	// with at least three contacts, the manifold is complete if no edge has exactly one contact.
+	// If enabled, try pairs of edges around the two faces. Either way, three or more contacts
+	// complete the manifold if no edge has exactly one contact.
 	if (g_physlib_box_neighbor_edges_enabled)
 	{
 		int const first_edge_0 = g_physlib_first_box_axis_table[first_axis + 1];

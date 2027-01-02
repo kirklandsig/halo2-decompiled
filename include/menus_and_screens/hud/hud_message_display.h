@@ -61,7 +61,7 @@ struct s_hud_player
 
 /* The tutorial, the timed message and the countdown belong to all local players.
    Scripts can ask for the time left on the countdown. Nothing draws it.
-   The script evaluators group the countdown fields in s_hud_timer_view and read the flags as bools. */
+   The script tests the flags in s_hud_state and uses s_hud_timer_view to subtract elapsed ticks. */
 struct s_hud_state
 {
 	s_hud_player players[k_hud_user_count];
@@ -80,7 +80,7 @@ struct s_hud_state
 	short secondary_ticks; /* A separate time set by script in game ticks. */
 	short offset_x;
 	short offset_y;
-	short timer_corner; /* The script offsets the timer from here: 0 top left, 1 top right, 2 bottom left, 3 bottom right, 4 center. */
+	short timer_corner; /* Script position index, clamped to 0 through 4. */
 	byte is_timer_paused;
 	byte is_timer_enabled;
 };

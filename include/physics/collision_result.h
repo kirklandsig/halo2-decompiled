@@ -30,7 +30,7 @@ struct s_collision_test_result
 	long fog_plane_index;
 	long geometry_instance_index;
 	long struck_object_index;
-	/* Only object hits identify a model region and node. */
+	/* Object hits only. Collision region and node. */
 	short region_index;
 	short node_index;
 	dword bsp_key; /* packed key from s_collision_model_walk for an object hit */

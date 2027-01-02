@@ -299,7 +299,6 @@ public:
 	   observers points to the s_replication_observer_set for the receiving machine's players. */
 	virtual bool can_create_for_view(long entity, long observers);
 
-	/* Estimates what the creation data takes in a packet. */
 	virtual void estimate_creation_bits(long entity, long observers, long *bits);
 
 	/* Describes the relevance of the creation in the supplied buffer. The base leaves the buffer untouched. */
@@ -365,7 +364,6 @@ public:
 	/* The entity methods above call these methods to work with the live object, choose how to encode
 	   positions and read or write the entity's local smoothing state. */
 
-	/* Fills the creation data from the live object. */
 	virtual void fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data);
 
 	/* Updates the saved state from the object and returns a mask of the requested fields to send.
@@ -382,7 +380,6 @@ public:
 	/* Returns true if the object stays in the game when its entity goes. The base lets it be deleted. */
 	virtual bool keeps_object(long object_index);
 
-	/* Applies the received fields in flags to the object. */
 	virtual void apply_fields_to_object(long object_index, long flags, long state_size, long state);
 
 	/* Prepares an object for the new host and returns true if the host can keep it.

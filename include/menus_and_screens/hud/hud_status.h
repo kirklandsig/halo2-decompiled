@@ -105,7 +105,7 @@ enum e_hud_target_flags
 	k_hud_target_first_mark_flag = 1 << 4
 };
 
-/* The current ammunition warning for one hand. It returns to none when the warning condition ends. */
+/* The warning kind for each hand stays unchanged while its weapon has no layout. */
 enum e_ammunition_warning_kind
 {
 	_ammunition_warning_none = 0,
@@ -260,7 +260,7 @@ struct s_hud_player_status
 	real rival_score_fraction;
 	byte show_charge;
 	byte unknown21d[0x3];
-	real charge_fraction; /* Bomb charge in Assault or the player's capture progress in Territories. */
+	real charge_fraction; /* Bomb charge or progress toward neutralizing or capturing a zone. */
 	union
 	{
 		byte has_talker;
@@ -333,12 +333,12 @@ CHECK_OFFSET(s_hud_player_status, zone_count, 0x22c);
 CHECK_OFFSET(s_hud_player_status, zone_colors, 0x230);
 CHECK_OFFSET(s_hud_player_status, zone_progress, 0x250);
 
-/* One per hand. A change of weapon clears the warning. */
+/* A new weapon index resets the warning kind. */
 struct s_ammunition_warning_state
 {
 	long weapon_index;
 	byte warning_kind;
-	byte repeat_ticks; /* Countdown to the next flash. */
+	byte repeat_ticks; /* Ticks to the next reminder. */
 	byte unknown06[0x2];
 };
 CHECK_SIZE(s_ammunition_warning_state, 0x8);

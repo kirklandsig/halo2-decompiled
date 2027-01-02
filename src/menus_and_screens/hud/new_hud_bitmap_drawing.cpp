@@ -24,7 +24,7 @@
 #include "new_hud_player_style.h"
 #include "new_hud_player_icon.h"
 
-/* A shield is drawn in layers of one full charge each. An overcharged shield fills up to four more. */
+/* The HUD can draw up to five shield layers, one per full charge. */
 enum { k_shield_layer_count = 5 };
 
 /* The two colors of the first shield layer in each hud style, as red, green and blue bytes. */

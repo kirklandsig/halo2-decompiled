@@ -155,7 +155,6 @@ void transport_start_network_libraries(void)
 		parameters.cfgSecRegMax = k_security_registration_limit;
 		parameters.cfgQosDataLimitDiv4 = k_qos_data_limit_in_dwords;
 
-		// Start the services in dependency order so a failure can unwind each earlier startup.
 		XNetGetEthernetLinkStatus();
 		if (XNetStartup(&parameters) == 0)
 		{

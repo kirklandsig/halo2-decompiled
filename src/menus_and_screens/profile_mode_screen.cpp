@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /Gr
-/* The screen on which a controller signs in with one of the saved profiles, four of which show at a time. It
-   opens in one of two modes, for a local sign-in or for one that also signs the profile in online.
+/* The screen on which a controller signs in with one of the saved profiles, shown in up to four rows.
+   It opens for local sign-in or to try online sign-in as well.
    The screen for editing profiles is another one, c_profile_select_screen in profile_select_screen.cpp. Both are
    declared in profile_select_screen.h. c_profile_mode_screen::on_loaded, which chooses the heading of this
    screen, is in profile_select_screen.cpp too. */
@@ -25,7 +25,7 @@ void *c_profile_mode_list::get_companion_entries(long *count)
 	return profiles;
 }
 
-/* Tells the list whether choosing a profile also starts online sign-in. */
+/* Tells the list whether to try online sign-in with a saved profile. */
 // @retail 0x18f4f6
 void c_profile_mode_screen::before_load()
 {

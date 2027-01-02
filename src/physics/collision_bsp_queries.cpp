@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Queries of a collision BSP, the tree of planes whose leaves lead to the surfaces of a level or a model: the
    outline of a surface, the first surface that a segment hits, and what a sphere touches.
-   Each split puts points on its plane in the front child. An open leaf lists planes
+   Segment endpoints on a split go in front. An open leaf lists planes
    whose 2D trees locate candidate surfaces. NONE in the 3D tree means solid space.
    Start at collision_bsp_trace_segment or collision_bsp_sphere_gather_hits near the end. */
 
@@ -153,7 +153,6 @@ bool collision_bsp_is_inside_surface(dword const *intact_surface_mask, s_bsp3d c
 	return true;
 }
 
-// Returns true if the plane normal points along the positive side of the projection axis.
 PRIVATE inline bool plane3f_axis_positive(plane3f const *plane, short axis)
 {
 	return plane->n.n[axis] > 0.0f;
@@ -535,7 +534,7 @@ bool collision_bsp_trace_segment(dword test_flags, s_bsp3d *bsp, s_bsp_trace_res
 	(void)&segment_offset;
 	s_bsp_trace_context context;
 	context.flags = test_flags;
-	// The trace uses the tree's leaf and projection tables, starting at node zero.
+	// The trace uses the tree's leaves and 2D nodes, starting at node zero.
 	context.geometry = (s_bsp_collision_tree const *)bsp;
 	context.breakable_surface_count = (short)breakable_count;
 	// The mask arrives as bytes. The surface test indexes it in 32-bit words.

@@ -1,5 +1,5 @@
 // @flags /O1 /Gr
-/* Fills the list of saved profiles anew after a profile was edited or deleted. */
+/* Refreshes saved profiles when an edit ends or a pending deletion clears. */
 
 #include "base_definitions.h"
 #include "screen_widgets.h"

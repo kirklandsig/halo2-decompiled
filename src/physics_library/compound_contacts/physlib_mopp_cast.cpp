@@ -11,9 +11,7 @@
 #include "physlib_mopp_cast.h"
 #include "physlib_tree_distance_and_cast.h"
 
-// Nothing uses these two classes. Both queries report to their caller's collector instead.
-// The classes hold an initial distance and a value supplied by the caller.
-// The largest finite distance means there is no hit yet. Neither class processes hits here.
+// Neither query uses these classes. Both report hits to the caller's collectors.
 class c_physlib_mopp_nearest_base
 {
 public:
@@ -36,7 +34,6 @@ public:
 // @retail 0x2eb610
 void __cdecl physlib_mopp_query_closest_points_swapped(s_physlib_child_query_body const *mopp_body, s_physlib_child_query_body const *other_body, s_physlib_distance_query_input const *input, long point_collector)
 {
-	// The query passes the address of the hit receiver (collector) as a long.
 	c_physlib_flip_point_collector collector((c_physlib_collision_point_collector *)point_collector);
 	physlib_tree_query_closest_points(other_body, mopp_body, input, &collector);
 }
@@ -62,7 +59,7 @@ public:
 	virtual void get_type_descriptor_slot() {}
 	virtual void add_referenced_object_slot() {}
 	virtual long shape_kind() { return 0; }
-	// Writes the shape's bounding box after the transform. The tolerance expands the box.
+	// Requests the transformed bounds with the given tolerance.
 	virtual void bounds(c_query_transform const *transform, float tolerance, s_physlib_mopp_cast_box *out) const {}
 };
 
@@ -92,7 +89,7 @@ inline __m128 physlib_vector_splat(float value)
 
 // Sweeps the moving body's bounding box through the MOPP grid to find hits along the cast.
 // The grid walker converts the box and path from the tree body's frame to cell units.
-// The tolerance expands the shape bounds and then the half extents again.
+// Pass the tolerance to bounds and add it to the half extents.
 // @retail 0x2eb670
 void __cdecl physlib_mopp_query_linear_cast(void const *swept_body, void const *mopp_body, void const *input, void *collector, void *start_collector)
 {
@@ -122,7 +119,6 @@ void __cdecl physlib_mopp_query_linear_cast(void const *swept_body, void const *
 		_mm_set1_ps(cast->tolerance));
 	walk.cast = cast;
 	c_physlib_grid_sweep_walker walker;
-	// The walker takes both collector addresses as words.
 	walker.physlib_grid_sweep_box(&walk, (long)collector, (long)start_collector);
 	physlib_timer_try_append("Et");
 }

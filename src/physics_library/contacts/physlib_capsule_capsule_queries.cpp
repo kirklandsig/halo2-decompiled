@@ -62,8 +62,8 @@ public:
 	virtual void add_pair(void const *first_body, void const *second_body) {}
 };
 
-// The fourth component of the contact point holds the separation, negative for overlap. The collector reads the
-// record as s_physlib_collision_point.
+// The fourth component of the contact point holds the separation, negative for overlap.
+// The layout matches s_physlib_collision_point.
 struct s_physlib_capsule_capsule_contact
 {
 	__m128 point;
@@ -116,7 +116,7 @@ inline __m128 physlib_capsule_capsule_splat(float value)
 // Normally the point lies on the second capsule and the normal points from there toward the first.
 // If a closest point is an endpoint, the normal follows the offset unless it is zero.
 // If both are interior, it follows the cross product of the two axes unless that product is too short.
-// In either exception, the normal is perpendicular to the first axis and can point either way.
+// In either exception, the first axis alone determines a perpendicular normal.
 __forceinline void physlib_capsule_capsule_report_contact(void const *first_body, void const *second_body, void const *input, void *collector)
 {
 	physlib_timer_try_append("TtCapsCaps");
@@ -232,7 +232,7 @@ __forceinline void physlib_capsule_capsule_report_contact(void const *first_body
 			head.contact.normal.m128_f32[third] = -head.direction_a.m128_f32[second];
 		}
 normalize:
-		// Normalize the contact normal, place the contact on the second capsule, and report it.
+		// Move from the first segment along the normal by the second radius minus distance.
 		{
 			__m128 const normal = head.contact.normal;
 			__m128 const sum = physlib_capsule_capsule_sum_xyz(_mm_mul_ps(normal, normal));
@@ -249,7 +249,7 @@ normalize:
 	physlib_timer_try_append("Et");
 }
 
-// Reports the closest contact on the second capsule when the gap is at most the input tolerance.
+// Reports the closest contact when the gap is at most the input tolerance.
 // The agent's own state is not used.
 // @retail 0x2f3920
 void c_physlib_capsule_capsule_closest_view::physlib_capsule_capsule_agent_closest(void const *first_body, void const *second_body, void const *input, void *collector)
@@ -257,7 +257,7 @@ void c_physlib_capsule_capsule_closest_view::physlib_capsule_capsule_agent_close
 	physlib_capsule_capsule_report_contact(first_body, second_body, input, collector);
 }
 
-// Reports the closest contact on the second capsule when the gap is at most the input tolerance.
+// Reports the closest contact when the gap is at most the input tolerance.
 // The dispatcher calls this function without creating an agent.
 // @retail 0x2f3d00
 void __cdecl physlib_capsule_capsule_closest_points(void const *first_body, void const *second_body, void const *input, void *collector)

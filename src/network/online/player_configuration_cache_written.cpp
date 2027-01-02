@@ -10,7 +10,7 @@
 
 // Clears the changed flag for cached players whose records match the write request format.
 // Call this after a successful write. player_configuration_cache_build_write_requests supplies
-// a name and three numbers. Only the property types are checked, so changes made during the
+// a name and three numbers. The check ignores their values, so changes made during the
 // write also lose their flag.
 // @retail 0x80d70
 void player_configuration_cache_finish_write(s_cache_property_record *records, long count)

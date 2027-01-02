@@ -34,9 +34,9 @@ struct s_physlib_type_descriptor_settings
 	long member_count;
 };
 
-/* Values of type and element_type in s_physlib_type_member. The list has gaps. These two are certain from what they
-   describe. physlib_class_descriptors.cpp names two more, the 32-bit word (8) and the transform (16).
-   physlib_tree_shape_type.cpp uses 18, whose meaning is open. */
+/* Values of type and element_type in s_physlib_type_member. The list has gaps.
+   physlib_class_descriptors.cpp names two more, the 32-bit word (8) and the transform (16).
+   physlib_tree_shape_type.cpp uses 18 for the address of the search tree. */
 enum e_physlib_type_member_type
 {
 	_physlib_type_member_vector = 12,
@@ -45,7 +45,7 @@ enum e_physlib_type_member_type
 
 /* A descriptor keeps one entry per field it describes. The offset counts bytes from the start
    of the creation record. For an array, element_type describes each element. type_info is null in every
-   entry of this source. The meaning of flags is unknown. Only physlib_tree_shape_type.cpp sets it, to 2. */
+   entry of this source. Only the tree code has nonzero flags (2). */
 struct s_physlib_type_member
 {
 	char const *name;
@@ -61,11 +61,11 @@ CHECK_SIZE(s_physlib_type_member, 16);
 struct s_physlib_descriptor_own_type;
 struct s_physlib_block_header;
 
-/* Releases the block to the allocator if construction fails. The allocator uses the recorded block size. */
+/* Releases the block with its recorded size and the type descriptor tag. */
 void __cdecl physlib_type_descriptor_free_block(s_physlib_block_header *object);
 
-/* The live descriptor of one type. Its members are the fields of the description. The meaning of its items
-   is unknown, because every static descriptor in this source declares none.
+/* The live descriptor of one type. Its members are the fields of the description. Every static descriptor
+   in this source declares zero items.
    The descriptor shares its lists with the settings record. Each list holds only this type's own
    declarations. Items and members have separate indices. Lookup numbers inherited entries first,
    starting at the root, then numbers this type's own entries. */

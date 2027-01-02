@@ -1,5 +1,5 @@
-/* A cached character has a header, a separate block of compressed pixels and, once drawn,
-   a slot in the font bitmap. */
+/* A cached character can lose its compressed pixels or its slot in the font bitmap
+   and keep its header. */
 
 #ifndef FONT_CACHE_CHARACTERS_H
 #define FONT_CACHE_CHARACTERS_H
@@ -8,7 +8,7 @@
 #include "data_array.h"
 #include "font_render_cache.h"
 
-/* The slot number in a character's datum index (data_array.h). */
+/* Mask for a character's slot in a datum index (data_array.h). */
 enum { k_font_character_index_mask = k_record_pool_index_mask };
 
 /* The ready state covers the header only. A separate read loads the pixels. */
@@ -29,7 +29,7 @@ struct s_font_character_header
 	word pixels_size; /* Compressed bytes. */
 	short width;
 	short height;
-	/* From the pen to the left edge of the picture, and from the baseline up to its top edge, in pixels. */
+	/* From the pen after kerning to the left edge, and from the baseline up to the top, in pixels. */
 	short bearing_x;
 	short bearing_y;
 	dword pixels_offset; /* Byte offset in the font file. */

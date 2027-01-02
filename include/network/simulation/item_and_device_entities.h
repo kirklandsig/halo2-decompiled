@@ -226,10 +226,10 @@ public:
 /* The network rules for weapons. To the fields of an item, a weapon adds its ammunition: the loaded and
    reserve rounds of its first magazine and how much of its battery is used.
    An objective weapon is one that a multiplayer game is about: a flag, a bomb or a ball. It also sends
-   four multiplayer flags and its objective slot. The flags are bits 8 to 11 of the weapon's status, and
-   the code does not show what they mean. The slot is NONE until game_engine_register_objective adds the
-   weapon to the match. For a flag or bomb it is the team from 0 to 7, or 8 for neutral. For a ball it is
-   the ball's number, for the flag of a territory the territory's number. */
+   four multiplayer flags (bits 8 to 11 of the weapon's status) and its objective slot.
+   The slot is NONE until game_engine_register_objective adds the weapon to the match.
+   For a flag or bomb it is the team from 0 to 7, or 8 for neutral. For a ball it is the ball's number,
+   for the flag of a territory the territory's number. */
 class c_weapon_type : public c_item_type
 {
 public:
@@ -319,8 +319,8 @@ public:
 	   Device position and group target start at zero. */
 	virtual bool initialize_state(long data_size, long info, long state_size, s_simulation_object_entity_state *state);
 
-	/* Creates the device as an item is created and returns its index or NONE. Then sets the received device
-	   position and moves the whole group to the received target at once, which replaces that position.
+	/* Creates the device as an item is created and returns its index or NONE. Applies a received position
+	   before snapping the group, if any, to a received target. Each value must be in range.
 	   Clears both bits in flags so the caller does not apply the fields again, even if a value was ignored.
 	   If creation fails, both bits stay. */
 	virtual long place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state);

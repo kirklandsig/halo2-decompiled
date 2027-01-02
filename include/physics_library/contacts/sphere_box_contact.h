@@ -36,7 +36,6 @@ struct s_physlib_rounded_box_geometry
 	__m128 half_extents;
 };
 
-/* One side of the pair passed to the collision agent. */
 struct s_physlib_sphere_box_body
 {
 	void const *shape;
@@ -44,7 +43,7 @@ struct s_physlib_sphere_box_body
 	s_physlib_query_placement const *motion;
 };
 
-/* The settings of a query. This one reads only the tolerance, the largest gap that still counts as contact. */
+/* Only the tolerance is used, and only for sphere centers outside the unrounded box. */
 struct s_physlib_sphere_box_input
 {
 	long dispatcher;
@@ -106,8 +105,8 @@ inline __m128 physlib_sphere_box_broadcast_scalar(float value)
 	return _mm_shuffle_ps(single, single, _MM_SHUFFLE(0, 0, 0, 0));
 }
 
-/* Write the contact of the sphere and the rounded box and return true, or return false and leave
-   contact untouched if the gap between their surfaces exceeds the tolerance. Each body is an
+/* Write the contact and return true. If the center is outside the unrounded box and the gap
+   exceeds tolerance, return false and leave contact untouched. Each body is an
    s_physlib_sphere_box_body and query an s_physlib_sphere_box_input.
    The center is tested against the box before rounding. Outside, the gap is the distance to the
    nearest point less both radii. Inside or on the box there is always a contact, on the nearest

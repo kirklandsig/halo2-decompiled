@@ -209,7 +209,7 @@ void c_physlib_wrapper_agent_swapped::get_closest_points(
 	agent->get_closest_points(&child, other_body, input, &flipped);
 }
 
-// Append the child's contacts in the caller's body order.
+// Append contacts with the wrapped child first.
 // The output may already contain contacts. Reverse the normals only for points added by this child.
 // @retail 0x2e6950
 void c_physlib_wrapper_agent_swapped::process_collision(

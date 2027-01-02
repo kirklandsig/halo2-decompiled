@@ -49,7 +49,7 @@ struct s_physlib_rigid_constraint_description : s_physlib_constraint_description
 struct s_physlib_solver_result
 {
 	float impulse;
-	float error; // In a friction row, the remaining distance or angle used to calculate the next correction
+	float error; // Friction reads the remaining distance or angle from a fixed slot for each axis
 	s_physlib_solver_result() : impulse(0.0f), error(0.0f) {}
 };
 
@@ -66,7 +66,7 @@ struct s_physlib_constraint_interface
 
 typedef c_physlib_named_reference c_physlib_constraint_reference;
 
-/* Frees the storage of a partially constructed constraint using its stored size. */
+/* Frees constraint storage using its stored size and block category. */
 void __cdecl physlib_constraint_free_storage(void *object);
 
 /* Ties two bodies together as a joint or keeps them apart as a contact. The solver uses info to reserve space
@@ -197,7 +197,7 @@ public:
 	virtual void *get_type_descriptor();
 	virtual void build(s_physlib_solver_input const *input, s_physlib_solver_output *output);
 	void export_description(s_physlib_ragdoll_description *description) const;
-	/* Sets friction and reports the change in solver space to the owner. */
+	/* Sets friction and updates solver totals if there is an owner. */
 	void set_friction(float friction_strength);
 	/* Copies pivots, axes, limits and friction. import_description also copies priority. */
 	void import_fields(s_physlib_ragdoll_description const *description);

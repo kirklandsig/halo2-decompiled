@@ -70,7 +70,7 @@ long model_find_region(long model_index, string_handle name)
 }
 
 // Returns the index of the named permutation within the region, or NONE if none matches.
-// The caller supplies a valid region index or NONE. An empty name selects no permutation.
+// Region indices other than NONE go unchecked. An empty name selects no permutation.
 // @retail 0x16d220
 long model_region_find_permutation(long region_index, long model_index, string_handle name)
 {

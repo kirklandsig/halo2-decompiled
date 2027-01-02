@@ -33,20 +33,17 @@ enum
 
 c_vehicle_type g_simulation_entity_vehicle;
 
-/* Clears the creation data. */
 static void object_creation_data_clear(s_object_creation_data *creation_data)
 {
 	memset(creation_data, 0, sizeof(*creation_data));
 }
 
-// Returns the entity type of vehicles.
 // @retail 0x9fe30
 long c_vehicle_type::get_entity_type()
 {
 	return _simulation_entity_vehicle;
 }
 
-// Returns the name that simulation reports use for a vehicle entity.
 // @retail 0xa09a0
 const char *c_vehicle_type::get_name()
 {
@@ -61,7 +58,6 @@ void c_object_type_definition::estimate_creation_bits(long entity, long observer
 	*bits = k_object_creation_bits;
 }
 
-// Stores the identifier of the entity in its object, if there is one.
 // @retail 0xa0930
 void c_object_type_definition::on_identifier_changed(s_simulation_entity *entity)
 {
@@ -167,7 +163,7 @@ void c_vehicle_type::describe_creation(s_entity_relevance_request *request, long
 	string_format_bounded(buffer, size, "vehicle creation: relevance=%5.3f", relevance);
 }
 
-// Tells whether an object stays in the game when its entity is removed. By default it is deleted.
+// Tells whether the object stays when its entity is removed. The default requests deletion.
 // @retail 0x2bcc80
 bool c_object_type_definition::keeps_object(long object_index)
 {

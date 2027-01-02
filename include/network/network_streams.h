@@ -27,7 +27,6 @@ enum
 	k_sent_packet_window_size = 128
 };
 
-/* Flags for outgoing fragments. */
 enum e_outgoing_fragment_flags
 {
 	_outgoing_fragment_delivered_flag = 0x1,
@@ -36,7 +35,6 @@ enum e_outgoing_fragment_flags
 	_outgoing_fragment_last_flag = 0x8      /* the end of a message */
 };
 
-/* Flags for incoming fragments. */
 enum e_incoming_fragment_flags
 {
 	_incoming_fragment_received_flag = 0x1,
@@ -48,7 +46,7 @@ enum e_sent_packet_flags
 {
 	_sent_packet_acknowledged_flag = 0x1,    /* counts as received, but its turn may still be to come */
 	_sent_packet_reported_early_flag = 0x2,
-	_sent_packet_delivered_flag = 0x4,       /* acknowledged when its turn came */
+	_sent_packet_delivered_flag = 0x4,       /* acknowledged by its turn */
 	_sent_packet_lost_flag = 0x8,
 	_sent_packet_processed_flag = 0x10
 };
@@ -270,8 +268,8 @@ public:
 	   already processed them when we sent the packet at the upper bound.
 	   Return _packet_read_rejected if the report falls more than stale_ack_tolerance packets
 	   behind the send window's lower bound. Otherwise return _packet_read_done.
-	   peer_confirms_all_sends_processed means the peer reports no gaps and echoes what we last told
-	   it, that we had processed all our sends.
+	   peer_confirms_all_sends_processed means the peer reports no gaps and saw a distance of zero
+	   in the last send window it read from us.
 	   Clear is_send_window_clear even on rejection. Set it only if the peer confirms this, the report
 	   covers our newest send and all sends are still processed. */
 	long apply_acknowledgements(long sequence, long bit_count, dword const *missing_bits,
@@ -305,7 +303,7 @@ public:
 	long m_round_trip_minimum;
 	long m_round_trip_average;
 	long m_round_trip_deviation;
-	long m_timeout;  /* a packet unacknowledged for this long plus the backoff counts as lost */
+	long m_timeout;  /* base timeout before backoff. A sequence gap can signal loss sooner. */
 	long m_backoff;  /* extra wait after a loss, reduced by successful replies */
 };
 

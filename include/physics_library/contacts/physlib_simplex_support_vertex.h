@@ -10,7 +10,7 @@
 #include <xmmintrin.h>
 #include "layout_checks.h"
 
-// The search takes lengths up to this one for zero, in world units.
+// Tolerance for lengths, projections and triple products.
 #define k_penetration_tolerance 0.001f
 
 // The search keeps the second support point in both local frames so it can subtract points

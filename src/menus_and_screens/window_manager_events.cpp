@@ -473,9 +473,8 @@ void window_manager_update_team_task(void)
 	}
 }
 
-/* Waits for the full clan member list, then reads the selected player's details from the finished task
-   by Xbox Live user ID (XUID). The list copied to members is not used. Unless the selection remains
-   a user or friend, the lookup may dereference a null pointer. */
+/* Waits for the clan member task to finish, then looks up the selected user or friend by Xbox Live
+   user ID (XUID). The list copied to members is not used. */
 // @retail 0x14963e
 void window_manager_update_team_members_task(void)
 {

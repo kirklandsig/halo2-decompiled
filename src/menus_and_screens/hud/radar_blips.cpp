@@ -132,7 +132,7 @@ CHECK_OFFSET(s_sensor_definition, seat_count, 0x1c8);
 s_motion_sensor_globals *g_motion_sensor_globals;
 /* The span of texture coordinates across the pulse image (motion_sensor_update_pulse). The pulse grows as it falls. */
 real g_motion_sensor_pulse_scale;
-/* This script flag bypasses the motion and camouflage tests. */
+/* This script flag lets still or camouflaged objects show. */
 bool g_motion_sensor_shows_all_objects;
 /* Controls how fast the pulse grows. The span is 1 / (this scale times (elapsed seconds + 0.0625)).
    At 2.0375 seconds the span becomes 0.4 for the rest of the pulse. */
@@ -178,8 +178,7 @@ inline void s_motion_sensor_player::motion_sensor_add_other_object(long object_i
 	}
 }
 
-// Removes an entry of a sensor's list. The last entry of the same group takes its place, so the order
-// can change.
+// Fill a gap from the end of its group. The last other object, if any, fills a vacated player slot.
 // @retail 0x1a1cb5
 inline void motion_sensor_remove_object(s_motion_sensor_player *sensor, long index)
 {
@@ -737,8 +736,8 @@ void motion_sensor_render(long local_player_index, short const *origin)
 }
 
 // Returns true if the nonplayer list contains an enemy vehicle that passes the distance, speed and
-// direction tests and has at least one boarding seat. The vehicle's world position must be less than
-// 4 units from the player's unit and its speed below 1.5 units per second. The direction from the unit's
+// direction tests and has a boarding seat. The vehicle must be less than 4 world units from the
+// player's unit. Its root must move at under 1.5 units per second. The direction from the unit's
 // bounds center to the vehicle's bounds center must be more than 30 degrees from the unit's forward direction.
 // @retail 0x1a2965
 bool motion_sensor_enemy_vehicle_outside_front_cone(long local_player_index)
@@ -808,7 +807,7 @@ bool motion_sensor_enemy_vehicle_outside_front_cone(long local_player_index)
 }
 
 // Returns true if the nonplayer list contains an enemy biped or vehicle within horizontal sensor range,
-// even if it has no visible blip. The hint checks skip player units and creatures.
+// even with no blip. Both hint checks skip the player slots and creatures.
 // @retail 0x1a2b6b
 bool motion_sensor_enemy_nearby(long local_player_index)
 {

@@ -12,9 +12,8 @@ enum
 	k_longest_session_minutes = 0x7fff
 };
 
-/* Publishes an empty state for every signed-in user who is not a guest. The service takes it as "online, but hidden",
-   so friends see the user as offline until the game reports a state of its own. The record that goes along says "in a
-   menu, without a session". */
+/* While connected, sends no state flags and an empty session ID for each signed-in non-guest.
+   The accompanying record puts the user in the menus. */
 // @retail 0x6c1d0
 void online_presence_clear(XONLINE_USER *users)
 {
@@ -34,7 +33,7 @@ void online_presence_clear(XONLINE_USER *users)
 
 				source.state = _friend_presence_in_menus;
 				source.state_minutes = 0;
-				// The empty session ID goes with time code 253, which friends read as 600 session minutes.
+				// Time code 253 means 600 session minutes, but the reader requires the online flag.
 				source.session_minutes = k_longest_session_minutes;
 				source.lobby_privacy = _friend_lobby_none;
 				source.multiplayer_mode = _friend_not_in_multiplayer;

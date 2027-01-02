@@ -372,7 +372,7 @@ c_physlib_box_contact_found *c_physlib_box_box_query::physlib_box_find_contact(c
 	return found;
 }
 
-// Updates the pair's saved contacts. It rebuilds those that still touch and drops the others. Then it searches for
+// Rebuilds saved contacts that pass the corner or edge test and drops the others. Then it searches for
 // a new contact, unless the manifold is complete and its normal still holds or the boxes fail the overlap test.
 // If the normal is stale and the search finds a feature, new or already saved, the normal is set again.
 // Contacts that disagree with it are then dropped, but only if the manifold also holds a normal in the

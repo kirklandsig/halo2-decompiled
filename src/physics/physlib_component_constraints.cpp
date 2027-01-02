@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Turns intact physics model joints into constraints between rigid bodies or between a body
+/* Turns unbroken model joints into constraints between rigid bodies or between a body
    and the fixed world. Start with physlib_component_build_constraints to see which joints qualify.
    joint_constraint_create builds each kind of joint from its pivots, axes and limits. */
 #include "angles.h"
@@ -209,9 +209,9 @@ static __forceinline s_physlib_constraint_entities *joint_constraint_create(s_ph
 	return constraint;
 }
 
-// Builds a constraint for each intact joint between two different bodies or between a body and the world.
-// The first body must be nonfixed. A joint without a second node is one to the world. It is skipped if a
-// component body has a model body without a node, since NONE then stands for that body.
+// Builds constraints between distinct bodies or between a body and the world. Loosened joints
+// can still qualify. The first node must map to a nonfixed body. A missing second node means the world
+// unless a body maps to NONE, in which case the joint is skipped.
 // If the first world joint holds the main body, the component is left without a main body.
 // @retail 0x1d77d0
 void __stdcall physlib_component_build_constraints(s_physlib_component *component, s_physics_model_owner *owner)

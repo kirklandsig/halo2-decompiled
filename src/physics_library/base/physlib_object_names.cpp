@@ -18,7 +18,6 @@ c_reference_name_registry::c_reference_name_registry()
 {
 }
 
-// Allocates and constructs the registry.
 // @retail 0x2d73a0
 c_reference_name_registry *__cdecl physlib_object_name_registry_create()
 {
@@ -99,7 +98,7 @@ void c_reference_name_registry::set_name(c_physlib_object_base const *object, ch
 	}
 }
 
-// Copies up to size bytes of the name and returns its full length. A full buffer has no terminator.
+// Returns the full name length. The copy has a terminator only if the length is less than size.
 // A clear name flag skips the registry lookup. A clear flag or missing entry returns zero
 // and leaves the buffer untouched.
 // @retail 0x2d7210

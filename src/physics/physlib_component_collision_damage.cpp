@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Applies collision damage to the object itself, the fixed or keyframed objects it hits and breakable
-   surfaces of the level. Start with physlib_component_apply_collision_damage. It also decides when the
+/* Applies collision damage to the object itself, scenery, fixed or keyframed objects and breakable
+   surfaces. Start with physlib_component_apply_collision_damage. It also decides when the
    object takes the damage owner of a faster object that hits it. Keyframed objects follow
    prescribed motion. The damage owner identifies who gets credit for the damage. */
 
@@ -26,11 +26,11 @@
 
 #define MAXIMUM_COLLISIONS 16
 
-/* Bit 5 of s_object_definition prevents the object from dealing collision damage. */
+/* Bit 5 of s_object_definition blocks transfers to other objects. */
 #define OBJECT_NO_COLLISION_DAMAGE_BIT 5
 #define k_minimum_collision_impulse 0.001f
 
-/* A fixed or keyframed hit keeps the impulse of this contact and the strongest world impulse seen so far. */
+/* Each saved world contact keeps its impulse and the strongest world impulse so far. */
 struct s_world_collision
 {
 	point3f position;
@@ -56,7 +56,7 @@ PRIVATE inline real physlib_rigid_body_clamped_mass(c_physlib_rigid_body_view *b
 }
 
 /* Returns the contact impulse per unit mass of the whole component.
-   First undoes the division by the individual body's mass in physlib_component_update_contact.
+   Scales the impulse from physlib_component_update_contact by the body's mass fraction.
    Both calculations count each body's mass as at least 1. */
 PRIVATE inline real contact_effective_impulse(s_physlib_component const *component,
 	s_physlib_component_contact const *contact, real total_mass)
@@ -67,9 +67,9 @@ PRIVATE inline real contact_effective_impulse(s_physlib_component const *compone
 		(1.0f / total_mass) * impulse;
 }
 
-// Damages the component's object for its collisions, then breaks the surfaces and damages the fixed or
-// keyframed objects that it hit. The damage follows from the strongest impulse of the world and of a
-// movable object. Recent impacts add their highest recorded speed to the speed and impulse values.
+// Checks damage to this object, then tests breakable surfaces and tries to damage objects
+// hit in world contacts. Damage to this object uses the strongest world and movable object impulses.
+// Recent impacts add their highest recorded speed to the speed and impulse values.
 // Each impact restarts the timer, even if it is slower. Skips inactive components, recent physics
 // rebuilds and bipeds with stable support.
 // @retail 0x1d96d0
@@ -200,7 +200,7 @@ void physlib_component_apply_collision_damage(long component_index)
 				surface_damage_count++;
 			}
 
-			/* Save each qualifying hit on a fixed or keyframed object separately. */
+			/* Save up to 16 world hits on objects, including scenery. */
 			if (is_world_contact && can_deal_collision_damage && other_object_index != NONE &&
 				impulse >= k_minimum_collision_impulse &&
 				world_collision_count < sizeof(world_collisions) / sizeof(world_collisions[0]))
@@ -290,8 +290,8 @@ void physlib_component_apply_collision_damage(long component_index)
 			/* This object can take two kinds of damage. Transferred damage comes from the selected
 			   movable object and depends on the speed of that striker. Speed damage follows from the
 			   larger of the two impulses and needs a high speed of this object or a recent impact.
-			   Speed damage uses the strongest contact overall. The transfer call gets the strongest
-			   contact with the selected movable object. */
+			   Speed damage uses the strongest contact overall. The transfer ignores the position
+			   passed for the selected object. */
 			for (i = 0; i < component->contacts.size; i++)
 			{
 				s_physlib_component_contact *contact = &component->contacts.data[i];
@@ -311,7 +311,7 @@ void physlib_component_apply_collision_damage(long component_index)
 			if ((strongest_other_object_index == NONE || object_contact_index != NONE) && contact_index != NONE)
 			{
 				point3f position = component->contacts.data[contact_index].position;
-				// A successful transfer credits the striker for speed damage.
+				// On transfer, speed damage credits the striker's owner.
 				bool use_striker_owner = strongest_other_object_index != NONE &&
 					physlib_collision_apply_transferred_damage(&component->contacts.data[object_contact_index].position,
 						physlib_component_object_index_get(component), speed, strongest_other_object_index, object_impulse, world_impulse);
@@ -328,7 +328,7 @@ void physlib_component_apply_collision_damage(long component_index)
 				surface_damage_entries[i].surface_index);
 		}
 
-		/* Now this object is the striker. The fixed or keyframed object takes the damage. */
+		/* Try to transfer damage to each object hit in a world contact. */
 		for (i = 0; i < world_collision_count; i++)
 		{
 			physlib_collision_apply_transferred_damage(&world_collisions[i].position, world_collisions[i].target_object_index,

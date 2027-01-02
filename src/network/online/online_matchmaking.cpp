@@ -23,7 +23,7 @@ enum
 	k_online_match_task_limit = 2
 };
 
-/* The playlist cache and download share a filename. The descriptions use a separate path. */
+/* The playlist cache and download share a filename. The path for descriptions is unused. */
 extern char const g_matchmaking_hopper_cache_filename[] = "multiplayer_hopper.dat";
 extern char const g_matchmaking_hopper_descriptions_path_literal[] = "multiplayer\\matchmaking_hopper_descriptions";
 extern wchar_t const g_matchmaking_hopper_download_filename[] = L"multiplayer_hopper.dat";

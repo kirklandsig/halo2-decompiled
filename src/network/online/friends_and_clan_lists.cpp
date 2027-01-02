@@ -98,7 +98,7 @@ enum { k_clan_member_has_incoming_invite_flag = 1 << 0 };
 struct s_online_player
 {
 	XUID xuid; /* Online account ID and flags. */
-	char gamertag[XONLINE_GAMERTAG_SIZE]; /* Online name. */
+	char gamertag[XONLINE_GAMERTAG_SIZE];
 	long rank;
 	word member_data_size; /* TeamMemberDataSize and the following data are unused by the list. */
 	byte unused_member_data_before_flags[0x86 - 0x22];
@@ -171,7 +171,7 @@ void online_task_screen_dispose_task(c_online_task_screen *screen)
 	}
 }
 
-// Closes the task and removes the polling callback. The next update starts the closing
+// Removes the polling callback and closes the task. The next update starts the closing
 // animation unless the screen is already closing.
 // @retail 0x1a2fb4
 void online_task_screen_finish(c_online_task_screen *screen)
@@ -215,8 +215,7 @@ void __stdcall online_task_screen_end_with_error(c_online_task_screen *screen)
 	online_task_screen_end(screen, true);
 }
 
-// Ends the wait after joining, creating or leaving a clan and refreshes the user's clan
-// details even if the task fails.
+// Ends the wait to join, create, leave or delete a clan. Requests a clan refresh even on failure.
 // @retail 0x1a2cb7
 void __stdcall online_task_screen_end_clan_change(c_online_task_screen *screen)
 {
@@ -293,7 +292,6 @@ void c_online_task_screen::load(void *parameters)
 	c_ui_widget::initialize();
 }
 
-// Returns the function that opens this screen.
 // @retail 0x1a2de1
 screen_load_proc c_online_task_screen::get_load_proc()
 {
@@ -361,7 +359,7 @@ bool c_online_task_screen::on_event(s_widget_event *event)
 	return false;
 }
 
-// Updates the task text and calls poll_task if set, even without a task index.
+// Sets text for a task index. Calls poll_task if set, even without an index.
 // The first update without a callback closes any remaining task and starts the closing
 // animation unless the screen is already closing.
 // @retail 0x1a2f12
@@ -1239,7 +1237,6 @@ void friends_lists_create(long controller_index)
 			record_pool_activate(g_online_player_data.clan_display_names);
 	}
 
-	/* the tasks that fill them */
 	g_online_player_data.presence_task_index = online_presence_task_new(controller_index);
 	g_online_player_data.friends_task_index = online_friends_enumerate(controller_index);
 	if (g_online_player_data.local_clan.valid)
@@ -1568,14 +1565,14 @@ void clan_members_update()
 		friends_lists_request_presence();
 }
 
-/* Updates presence on the friends and clan lists. Matching results share their state flags.
-   The controller's account gets the online flag even without a result.
+/* With first or final results, matching entries share their state flags.
+   The controller's account gets the online flag even without a match.
    Friends add only k_clan_presence_flags. Clan members add all flags and copy the session,
    title and state data. For accounts on just one list, a matching result hides online, voice,
    playing and joinable status if a friend request is pending on the friends list or a clan
    invitation is pending on the clan list.
    Accounts on both lists share the friend's flags plus the clan entry's k_clan_presence_flags
-   and use the friend's session, title and state data, even without results. */
+   and use the friend's session, title and state data, even without a matching result. */
 // @retail 0x1a3dfe
 void friends_lists_update_presence()
 {

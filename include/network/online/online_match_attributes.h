@@ -17,8 +17,8 @@ long __fastcall online_match_search_build_parameters(
 	s_online_search_parameter *parameters, const s_online_match_search_input *input);
 
 /* Writes the attributes that a host lists its session with and returns their number. Clears count entries, then
-   fills k_online_match_attribute_count, so the array needs room for the larger number. The last size flag is set if
-   any party of eight or more fits. */
+   fills k_online_match_attribute_count, so the array needs room for the larger number. The last flag covers all
+   advertised sizes from eight up. */
 long __fastcall online_match_session_build_attributes(
 	long count, s_online_session_attribute *attributes, const s_online_match_properties *properties);
 

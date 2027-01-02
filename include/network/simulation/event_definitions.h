@@ -61,8 +61,7 @@ public:
 	virtual void describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer) {}
 	virtual void encode(long data_size, void const *payload, s_bitstream *stream) {}
 
-	/* Reads the event payload from the bitstream and returns true if it accepts the payload.
-	   Returns false if it rejects it. */
+	/* Returns true if the reader accepts the payload. The base accepts it without reading. */
 	virtual bool decode(long data_size, void *payload, s_bitstream *stream) { return true; }
 
 	/* Applies the event on this machine and returns true on a condition specific to the handler.
@@ -175,7 +174,7 @@ public:
 };
 
 /* Requests that a unit board a vehicle and returns true once requested, even if the unit refuses.
-   The event names a boarding seat, from which the unit attacks the rider in another seat, its target seat.
+   The event names a boarding seat, which must specify a target seat.
    The target seat can be empty. The unit must occupy the boarding seat. On a live vehicle, if the unit
    is not there yet, the handler asks any other occupant to leave, then requests entry for the unit.
    Entry can fail. A wreck accepts only a unit already in the seat. The estimate is 32 bits for the five-bit seat. */

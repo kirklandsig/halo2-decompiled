@@ -105,7 +105,7 @@ struct s_session_search
 	byte unknown01[3];
 	dword query_start_time;          /* Network time in milliseconds when the current query started. */
 	long state;                     /* an e_session_search_state */
-	long total_result_count;        /* of queries the search has advanced past */
+	long total_result_count;        /* sum of result_count at each advance */
 	long hopper_index;
 	bool is_party_limited;          /* The hopper limits party size. Such a search never drops its level bounds. */
 	bool matches_teams;             /* each party is a team of the match */
@@ -138,11 +138,11 @@ struct s_session_search
 	long language;
 	long task_index;                /* the running query, or NONE */
 	long qos_handles[k_search_probe_count]; /* the open batch of each e_search_probe, or NONE */
-	long qos_counts[k_search_probe_count]; /* hosts in the last batch of each kind, set and never read here */
+	long qos_counts[k_search_probe_count]; /* last target count per kind, even on failure. Unread here. */
 	long result_count;
 	long result_buffer_size;
 	s_search_result *results;
-	void *previous_results;         /* last sorted results, zero before this query's first sort */
+	void *previous_results;         /* buffer cleared per query and filled after each sort */
 	long seen_count;                /* number of saved session IDs that later queries exclude from consideration */
 	long seen_capacity;
 	long seen_buffer_size;
@@ -379,7 +379,6 @@ void __stdcall session_search_stop(byte *search_record)
 	search->active = false;
 }
 
-// Tells whether the list of seen sessions has this ID.
 // @retail 0x91290
 bool session_search_seen(s_session_search *search, XNKID const *id)
 {
@@ -773,7 +772,7 @@ void __stdcall session_search_score_and_sort(s_session_search *search)
 				session_time = RESULT_LISTING_LONG(entry, advertised.properties.session_age);
 			}
 
-			// Closer average levels score higher. A gap beyond rewarded_level_gap earns nothing.
+			// The level bonus uses integer steps. A gap beyond rewarded_level_gap earns nothing.
 			entry->average_level_gap = abs(average_level - SEARCH_LONG(search, average_level));
 			if (entry->average_level_gap <= g_network_configuration.rewarded_level_gap)
 				entry->match_score += g_network_configuration.equal_level_bonus -
@@ -1097,7 +1096,6 @@ bool session_search_start(s_session_search *search, long hopper_index, long part
 		SEARCH_LONG(search, downstream_bandwidth) = downstream_bandwidth;
 		SEARCH_LONG(search, upstream_bandwidth) = upstream_bandwidth;
 
-		// The first query.
 		SEARCH_LONG(search, total_result_count) = 0;
 		search->seen_count = 0;
 		search->active = true;

@@ -15,7 +15,7 @@ enum e_text_glyph
 	_text_glyph_straight_face = 0xe002,
 	_text_glyph_tongue_out = 0xe004,
 	_text_glyph_new_content = 0xe007,
-	_text_glyph_unknown_text_color = 0xe008,  /* The picture is unknown. It takes the text color. */
+	_text_glyph_unknown_text_color = 0xe008,  /* Takes the text color. */
 	_text_glyph_a_button = 0xe100,
 	_text_glyph_b_button = 0xe101,
 	_text_glyph_x_button = 0xe102,
@@ -94,7 +94,7 @@ enum e_text_token
 	_text_token_qos_median_rtt = 0xe41a,
 	_text_token_qos_download_bandwidth = 0xe41b,
 	_text_token_qos_upload_bandwidth = 0xe41c,
-	_text_token_qos_player_limit = 0xe41d,  /* Shows how many players the host can support. */
+	_text_token_qos_player_limit = 0xe41d,  /* Host capacity, or 0 without a probe. */
 	_text_token_qos_nat_type = 0xe41e,
 	_text_token_multiplayer_protocol = 0xe41f,
 	/* The driver is the user who opens the online menu. The target is the player the menu acts on. */

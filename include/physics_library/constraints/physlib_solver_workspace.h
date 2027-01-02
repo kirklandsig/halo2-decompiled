@@ -17,7 +17,7 @@ struct s_physlib_solver_workspace : c_physlib_reference_base
 };
 
 /* Create and return the solver workspace with its own 16 KiB buffer.
-   The service that hands the workspace out calls this once, when the library starts. */
+   Startup calls this if the workspace is missing. */
 c_sized_reference_base *__cdecl physlib_solver_workspace_create();
 
 #endif

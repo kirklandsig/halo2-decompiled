@@ -168,7 +168,7 @@ bool __fastcall network_session_manager_get_party(c_network_game_session **sessi
 /* Returns true if a match session is in use, even while matchmaking is still joining it. */
 bool __fastcall network_session_manager_get_match(c_network_game_session **session);
 
-/* Returns whether the manager is in its joining state. */
+/* True if the manager is initialized and joining. */
 bool __fastcall network_session_manager_is_joining(void);
 
 /* Asks the joining state to cancel a join under way, if this machine leads the party or has none. */

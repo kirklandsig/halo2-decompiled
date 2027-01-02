@@ -20,9 +20,9 @@
 #define OBJECT_HEADER_BYTES(index) (g_object_headers->data + ((index) & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum))
 #define OBJECT_BYTES(index) (*(byte **)(OBJECT_HEADER_BYTES(index) + (long)offsetof(s_object_header_datum, object)))
 
-// Squares of limits. While steering, a velocity reported by the controlling player counts only if it differs from the
-// current one by more than the first limit (linear, world units per second) or the second (angular, radians per
-// second). The third is the longest move in world units that can be smoothed.
+// Steering ignores a controlling player's velocity change if its squared length is at or below the linear
+// or angular limit. Linear speed is in world units per second and angular speed in radians per second.
+// The third limit is the square of the longest move in world units that can be smoothed.
 #define k_linear_change_squared 0.06f
 #define k_angular_change_squared 0.01f
 #define k_smoothing_distance_squared 1.0f

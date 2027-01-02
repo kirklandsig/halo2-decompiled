@@ -12,7 +12,7 @@ void __cdecl physlib_transform_query_penetrations_swapped(
 
 /* Reports closest points between the other shape and the transformed child in the caller's body order.
    The collector moves the point along the normal by the signed separation, reverses the normal
-   and forwards the hit. The query then uses the caller's updated distance limit. */
+   and forwards the hit. It then copies the caller's updated distance limit. */
 void __cdecl physlib_transform_query_closest_points_swapped(
 	void const *other_body, void const *transform_body, void const *input, void *collector);
 

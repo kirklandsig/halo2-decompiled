@@ -1,5 +1,5 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* Starts the flashing of the HUD's warning icons, with the sound that belongs to each. */
+/* Starts the flashing of the HUD's warning icons and plays their optional sounds. */
 
 #include "hud_status.h"
 #include "base_definitions.h"
@@ -12,7 +12,6 @@
 
 #define k_shortest_first_flash_seconds 0.25f
 
-// Returns the HUD settings for one warning icon.
 PRIVATE __forceinline s_hud_warning_icon_definition *new_hud_get_warning_definition(
 	s_hud_globals_definition const *hud_settings, long icon_index)
 {

@@ -1,6 +1,6 @@
 /* These functions open, run and close a party or match and handle messages between its machines.
    Start at network_session_initialize, then network_session_host or network_session_join.
-   network_session_run_state advances the session one tick at a time.
+   network_session_run_state advances the session each network frame.
 
    Each member is a machine with up to four players. A peer is a member other than the host.
    A connection_index is the slot of the link connection that a message came in on.
@@ -430,7 +430,7 @@ bool __stdcall network_session_handle_parameters_update(c_network_game_session *
    An inconsistent roster or failure to attach a channel closes the session. */
 bool __stdcall network_session_handle_membership_update(c_network_game_session *session, const void *message);
 
-/* Runs a session for one tick, unless it is closed or disconnected. Advances the state before checking for lost
+/* Runs one session update, unless it is closed or disconnected. Advances the state before checking for lost
    channels. Peers synchronize clocks with the host, which expires reservations and sends roster and settings
    updates. */
 void __fastcall network_session_run_state(c_network_game_session *session);

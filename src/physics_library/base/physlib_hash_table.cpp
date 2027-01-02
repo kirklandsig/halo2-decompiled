@@ -59,7 +59,7 @@ s_physlib_hash_index_validity c_physlib_hash_table::is_valid(int index) const
 	return s_physlib_hash_index_validity(index <= mask);
 }
 
-// Adds a key with its value, or replaces the value of a key that is there already. Only a new key adds to the count.
+// Inserts a nonzero key and its value or replaces the value of an existing key. Only a new key adds to the count.
 // A half-full table doubles before the key search, even when the key already has a value.
 // @retail 0x2d92f0
 void c_physlib_hash_table::physlib_hash_table_insert(unsigned long key, unsigned long value)

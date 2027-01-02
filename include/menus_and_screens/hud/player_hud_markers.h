@@ -4,8 +4,8 @@
 #ifndef PLAYER_HUD_MARKERS_H
 #define PLAYER_HUD_MARKERS_H
 
-/* What the marker over a player's head can report (player_marker_set_activity). The HUD chooses the marker's
-   secondary color by it. */
+/* The HUD picks the secondary color by activity (player_marker_set_activity).
+   Speaking in voice chat overrides it with white. */
 enum e_marker_activity
 {
 	k_no_marker_activity = 0,

@@ -16,9 +16,8 @@
 
 /* The base of the wrapper agents below and of the agents in physlib_bounding_volume_agents.h.
    It keeps the contact manager of the pair.
-   Wrapper agents share the deleting destructor of c_physlib_empty_pair_agent.
-   It runs the destructor of c_physlib_reference_base before releasing the block using its stored
-   size and tag 0x1a. */
+   Deleting a wrapper agent runs the destructor of c_physlib_reference_base before releasing
+   the block using its stored size and tag 0x1a. */
 class c_wrapper_pair_base : public c_physlib_pair_agent_base
 {
 public:
@@ -142,7 +141,6 @@ void __cdecl physlib_wrapped_child_query_linear_cast_swapped(
 	s_physlib_linear_cast_query const *input, c_physlib_collision_point_collector *collector,
 	c_physlib_collision_point_collector *start_collector);
 
-/* Create the pair agent for a wrapper supplied as the second body. */
 c_physlib_wrapper_agent *__cdecl physlib_wrapped_child_agent_create_swapped(
 	s_physlib_child_query_body const *other_body, s_physlib_child_query_body const *wrapped_body,
 	s_physlib_dispatch *const *input, void *manager);

@@ -30,9 +30,9 @@
 #include "window_manager_variables.h"
 #include "port_differences.h"
 
-// The shell mode is the type of the loaded map (e_map_type), or NONE without one. In the window manager it is called
-// map_type. The three depths limit which widgets are drawn (channel_window_draw_screen).
-// In the PC version these are fields of the window manager (window_manager_variables.h).
+// The shell mode records the map type (e_map_type) at map load, or NONE without a scenario.
+// The three depths limit which widgets are drawn (channel_window_draw_screen).
+// With GAME_BUILD these names refer to window manager fields (window_manager_variables.h).
 CONSOLE_ONLY(char g_window_manager_shell_mode;)
 CONSOLE_ONLY(real g_window_manager_near_depth;)
 CONSOLE_ONLY(real g_window_manager_reference_depth;)
@@ -691,7 +691,6 @@ void c_screen_history_window::set_next(c_ui_screen *screen, s_screen_parameters 
 	c_channel_window::set_next(screen, new_request);
 }
 
-// Tries to go back one screen.
 // @retail 0x235537
 void c_screen_history_window::go_back()
 {
@@ -820,7 +819,7 @@ c_dialog_window::c_dialog_window()
 }
 
 // Online prompt and notices
-// The prompt shows that the online menu is available. A notice names the sender of a new message if known.
+// The prompt can stay up while a dialog blocks the menu. A notice names the sender if known.
 
 enum
 {
@@ -1059,7 +1058,6 @@ void channel_window_poll_notifications(c_online_menu_window *window)
 						// Only the full slot view names the unread message flag.
 						((s_player_slot_view *)g_player_slots)[index].has_new_messages = true;
 					}
-					// Wait for a poll with no new message before starting the display timer.
 					else if (window->slots[index].has_pending_message && !window->slots[index].display_deadline_ms)
 					{
 						window->slots[index].display_deadline_ms = g_window_manager_time_ms + k_notification_show_milliseconds;

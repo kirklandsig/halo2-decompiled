@@ -54,7 +54,7 @@ struct s_object_definition
 		struct
 		{
 			word : 6;
-			word carries_objects : 1;                   /* can carry other objects */
+			word carries_objects : 1;
 			word rotates_riders : 1;                   /* riders can turn with the platform */
 			word : 5;
 			word suppresses_effect_objects : 1;         /* in large matches its effects create no objects */
@@ -64,7 +64,7 @@ struct s_object_definition
 	real cull_radius;                                   /* 0x04, world units */
 	point3f bounding_offset;                            /* 0x08 */
 	real acceleration_scale;                            /* 0x14 */
-	short lightmap_shadow_mode;                         /* 0x18, own shadow: 0 bipeds and vehicles only, 2 always, others none */
+	short lightmap_shadow_mode;                         /* 0x18, own shadow allowed for 0 (units) or 2 (all types) */
 	byte impact_sound_size;                             /* 0x1a, size class 0 to 2 for impact sounds and effects */
 	byte pad_1b[1];
 	union
@@ -77,7 +77,7 @@ struct s_object_definition
 	long default_model_variant;                         /* 0x30 */
 	union
 	{
-		s_tag_reference model;                          /* 0x34, 'hlmt' */
+		s_tag_reference model;                          /* 0x34 */
 		struct
 		{
 			byte pad_34[4];
@@ -100,7 +100,7 @@ struct s_object_definition
 	/* Marker lookup keeps a flat count and pointer in s_object_attachment_definitions for the original read order. */
 	s_tag_array attachments;                            /* 0x94, s_attachment_definition */
 	s_tag_array widgets;                                /* 0x9c, tag references */
-	s_tag_array old_functions;                          /* 0xa4, 0x50-byte elements */
+	s_tag_array old_functions;                          /* 0xa4 */
 	s_tag_array tint_sets;                              /* 0xac, s_tint_set in object_base_type.cpp, 0x10 bytes each */
 	s_tag_array preload_list;                           /* 0xb4, s_predicted_resource */
 };
@@ -244,7 +244,7 @@ struct s_unit_struct_definition
 	real feign_death_chance;                            /* 0x12c */
 	real feign_repeat_chance;                           /* 0x130 */
 	s_tag_reference spawned_turret_character;           /* 0x134 */
-	short spawned_actor_count[k_spawned_actor_count_bounds]; /* 0x13c, lower and upper */
+	short spawned_actor_count[k_spawned_actor_count_bounds]; /* 0x13c */
 	real spawned_velocity;                              /* 0x140 */
 	real aiming_velocity_maximum;                       /* 0x144 */
 	real aiming_acceleration_maximum;                   /* 0x148 */
@@ -390,7 +390,7 @@ CHECK_OFFSET(s_biped_movement, flying_physics, 0x68);
 struct s_biped_struct_definition
 {
 	real moving_turning_speed;                          /* 0x1ec, radians per second */
-	dword flags;                                        /* 0x1f0, most bits are _biped_definition_*_bit in bipeds.cpp */
+	dword flags;                                        /* 0x1f0, see _biped_definition_*_bit in bipeds.cpp */
 	real stationary_turning_threshold;                  /* 0x1f4 */
 	real jump_velocity;                                 /* 0x1f8, world units per second */
 	real maximum_soft_landing_time;                     /* 0x1fc, seconds */
@@ -484,7 +484,7 @@ struct s_creature_definition
 	dword flags;
 	short team;
 	byte unknownc2[2];
-	real max_turn_rate; /* Turn rate in radians per second. Zero with zero acceleration faces the target at once. */
+	real max_turn_rate; /* Outside flight, radians per second. Zero rate and acceleration skip smoothing. */
 	real acceleration; /* Angular acceleration in radians per second squared. */
 	real speed_scale; /* Scales both turn limit and acceleration in scaled speed mode. */
 	byte unknownd0[4];
@@ -493,8 +493,8 @@ struct s_creature_definition
 	long damage_effect_index; /* The damage effect of a hit, and of the repeated damage while attached. */
 	byte unknown170[4];
 	long shield_damage_effect_index; /* The damage effect against a live shield. NONE keeps damage_effect_index. */
-	/* Lethal damage starts a destruction countdown if either bound is positive.
-	   The delay is a random number of seconds between the two bounds. */
+	/* On death, a positive bound gives a random delay in seconds.
+	   A delay rounded to zero ticks leaves the timer off. */
 	real minimum_death_time;
 	real maximum_death_time;
 };

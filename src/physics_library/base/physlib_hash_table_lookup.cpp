@@ -2,7 +2,7 @@
 // Finds keys in the hash table and removes them.
 // A lookup scans consecutive slots and wraps at the end of the table.
 // The first empty slot ends the search with a result of mask + 1. A removal must therefore leave no empty slot
-// between a key and the slot where its lookup starts, and moves later keys of the run into the gap.
+// between a key and the slot where its lookup starts. It moves later keys into the gap as needed.
 
 #include "physlib_hash_table.h"
 

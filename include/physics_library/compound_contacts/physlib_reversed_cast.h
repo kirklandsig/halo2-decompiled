@@ -9,7 +9,7 @@
 
 enum { k_physlib_vector_lane_count = 4 };
 
-/* A reversed cast copies the dispatch table, filter, distance tolerance and cast settings as four words. */
+/* A reversed cast copies the dispatcher and filter pointers, distance tolerance and settings pointer. */
 struct s_physlib_swapped_cast_header
 {
 	long dispatcher;

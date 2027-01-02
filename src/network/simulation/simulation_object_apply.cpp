@@ -93,7 +93,7 @@ void simulation_object_apply_state(c_object_type_definition const *definition, l
 		object_change_scale(object_index, state->scale, 0.0f);
 
 	// The host sends body and shield vitality with a flag for each that says whether recharge is allowed.
-	// It sends no stun duration. A blocked recharge becomes one tick of stun.
+	// It sends no stun duration. Blocked recharge sets the counter to 1.
 	if (mask & k_object_body_vitality_flag)
 	{
 		short body_stun_ticks = state->can_recharge_body == 0;

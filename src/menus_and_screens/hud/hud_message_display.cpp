@@ -2,8 +2,8 @@
 /* Queues, times and draws messages on the heads-up display (HUD).
    Each local player has an action prompt, a message queue and a timed event line.
    The players share the tutorial, timed message and countdown.
-   Start at hud_draw_player_messages, at the end. The functions before it set what it shows, and hud_messages_update
-   ages that by a tick. */
+   Start at hud_draw_player_messages, at the end. hud_messages_update ages prompts and the timed
+   message and retires old queue entries. */
 
 #include "hud_status.h"
 #include "game_time_conversion.h"
@@ -95,8 +95,8 @@ enum
 enum
 {
 	k_hud_has_alternate_tutorial_color_flag = 1, /* s_hud_globals_definition::tutorial_color_flags */
-	/* The tick rate divided by this gives a quarter second, rounded down to ticks. A new prompt flashes for
-	   that long, and its sound plays only after more than that without a prompt key. */
+	/* A change of prompt key starts a quarter-second flash, rounded down to ticks. The sound plays
+	   only after more than that long without a prompt key. */
 	k_prompt_flash_divisor = 4
 };
 

@@ -335,7 +335,7 @@ public:
 	s_physlib_early_out_collector *target;
 };
 
-// The base of the collector below. A query can use hit_limit to shorten its search for closer points.
+// The collection tests every accepted child regardless of the collector's hit_limit.
 // It starts at the largest finite float and follows the target collector's limit after each hit.
 class c_physlib_hit_limit_collector
 {

@@ -6,7 +6,6 @@
 #ifndef SIMULATION_OBJECT_CORRECTION_CHOICE_H
 #define SIMULATION_OBJECT_CORRECTION_CHOICE_H
 
-/* What to do with a motion that arrived for an object. */
 enum e_motion_correction
 {
 	_correction_ignore,

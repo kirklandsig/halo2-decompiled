@@ -54,7 +54,7 @@ public:
 	c_out_of_band_packet_consumer *m_out_of_band_consumer;
 	long m_route_count;
 	s_link_route m_routes[k_link_route_capacity];
-	long m_unknown224; /* No known reader or writer for this long between routes and traffic counts. */
+	long m_unknown224;
 
 	/* Traffic counts exclude loopback. Wire bytes include voice, alignment and protocol overhead. */
 	s_network_statistics m_payload_sent;

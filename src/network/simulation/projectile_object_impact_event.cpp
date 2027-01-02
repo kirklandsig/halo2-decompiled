@@ -14,7 +14,7 @@
 #include "port_differences.h"
 
 // What the event carries: a view of s_projectile_impact_payload (simulation_event_shots.h) that reads the position
-// and node as a point and a signed index. effect_strength comes from the angle or the damage of the hit.
+// and node as a point and a signed index. effect_strength uses angle or damage scale, defaulting to 1.
 // The second effect scale is the remaining vitality reported by impact damage, or zero without impact damage.
 struct s_projectile_object_hit
 {
@@ -49,7 +49,6 @@ CHECK_SIZE(s_projectile_object_hit, 0x3c);
 bool c_projectile_object_impact_effect_event::apply(
 	long entity_count, long const *entities, long data_size, void const *payload)
 {
-	// Even an ignored event returns true.
 	long object_index = simulation_entity_get_object(entities[0]);
 	if (object_index == NONE)
 		return true;

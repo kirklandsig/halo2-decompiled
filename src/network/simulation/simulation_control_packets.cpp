@@ -47,7 +47,7 @@ enum
 	_replicate_charge = 2,
 
 	k_trigger_requesting_fire = 0x20,
-	k_barrel_unreported_dry_fire = 0x80, /* the player pulled the trigger of an empty weapon */
+	k_barrel_unreported_dry_fire = 0x80, /* the barrel rejected a shot */
 	k_barrel_clear_unreported_dry_fire = 0xff7f
 };
 
@@ -57,8 +57,8 @@ static inline s_unit_record *control_object_as_unit(long object_index)
 	return (s_unit_record *)OBJECT_DATUM_AT(object_index);
 }
 
-// Gets the two weapons of the vehicle that a unit rides, if the unit is its gunner. The vehicle is the
-// outermost parent. For any other rider the slots stay as they are.
+// Gets the root object's weapons if it is a unit and object_index is its gunner.
+// Otherwise the slots stay as they are.
 // @retail 0x82b70
 void gunner_get_vehicle_weapons(long object_index, long *weapons)
 {
@@ -93,8 +93,8 @@ static __forceinline long object_query_weapon(s_unit_record *unit, short slot)
 	return result;
 }
 
-// Gets the weapons of the turrets that a unit mans. They are children of the vehicle it rides, and their
-// chain of gunners ends at this unit. Each turret fills only the weapon slots that are still empty.
+// Checks the root's child units for a chain of gunners ending at this unit.
+// Each match fills only the weapon slots that are still empty.
 // @retail 0x82c10
 void __stdcall gunner_get_mounted_turret_weapons(long object_index, long *weapons)
 {
@@ -247,7 +247,7 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_aim_tar
 							definition->barrels[trigger->first_barrel_index].projectile_mode == _weapon_projectile_local)
 						{
 							result->trigger_active[hand][trigger_index] = true;
-							// The PC version keeps back the target of a player with a mouse, unless the shot tracks it.
+							// On PC a tracking-only target needs a tracking barrel and positive primary strength.
 							PORT_IF(shot_target_is_sent(unit->controlling_player,
 								&definition->barrels[trigger->first_barrel_index], source))
 							result->send_aim_target = true;
@@ -266,7 +266,7 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_aim_tar
 
 // Packs the player's action and the unit's weapon activity into a simulation control packet.
 // The unit supplies the weapon slots and zoom unless the player requests a change.
-// The requested slots take effect only if the request names the current version of the unit's inventory.
+// The weapon set identifiers must match for a slot request, even if both are NONE.
 // If both hands select the same weapon slot, the secondary choice is cleared.
 // Reading the weapons clears pending dry fire flags on the first barrel of each trigger.
 // The action's fields from target_object_index through targeting_weights have the layout of an

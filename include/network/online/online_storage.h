@@ -11,11 +11,11 @@
 #define k_online_error_out_of_memory 0x8007000e
 
 /* For a transfer request, _online_storage_done means the task started. When the task ends,
-   online_file_task_finished (online_logon.h) reports the final status. The service's error codes fall
-   into numbered groups, and what each group means is unknown. The message queue translates each group
-   to the e_pending_message_result with the same group name. The two enums have different numeric
-   values. A download that ends with group 5 also sets _pending_request_service_error_5_flag on the
-   request until its owner accepts a successful transfer. */
+   online_file_task_finished (online_logon.h) reports the final status. The service's errors fall
+   into numbered groups. The message queue translates each group to the e_pending_message_result
+   with the same group name. The two enums have different numeric values.
+   A download that ends with group 5 also sets _pending_request_service_error_5_flag on the request
+   until its owner accepts a successful transfer. */
 enum e_online_storage_status
 {
 	_online_storage_done,

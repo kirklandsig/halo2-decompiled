@@ -681,7 +681,7 @@ inline s_sent_packet *acknowledgement_stream_get_sent_packet(c_network_acknowled
 	return result;
 }
 
-// Records the size of a sent packet in bytes and counts it against the outstanding bytes until its turn
+// Records the estimated wire size in bytes and counts it as outstanding until the packet's turn
 // in send order. A second call counts it again.
 // @retail 0x96810
 void acknowledgement_stream_set_packet_size(c_network_acknowledgement_stream *stream, long sequence, long size)
@@ -853,13 +853,12 @@ long c_network_acknowledgement_stream::apply_acknowledgements(
 // @retail 0x96360
 long c_network_acknowledgement_stream::read_packet(long *packet_sequence, s_bitstream *stream)
 {
-	// The connection gives this reader a writable sequence. Later readers use the result.
 	long *sequence_out = packet_sequence;
 	long result = _packet_read_done;
 	if (should_close(0))
 		return _packet_read_rejected;
 
-	// An unnumbered packet still tells us how far the peer's window extends.
+	// Even unnumbered packets count back to the last processed send.
 	bool has_sequence = bitstream_read_flag(stream);
 	long peer_sequence = bitstream_read_number(stream, k_packet_sequence_bits);
 	long distance = bitstream_read_number(stream, k_packet_distance_bits);
@@ -1494,7 +1493,7 @@ bool c_network_acknowledgement_stream::write_packet(
 	advance_receive_window();
 	if (m_receive_window.valid)
 	{
-		// The peer can advance this bound past missing packets. The next two bits give the gap format.
+		// The peer can advance this bound past missing packets. Two or three bits give the gap format.
 		long ack_cursor = m_receive_window.newest;
 		long ack_low_bits = ack_cursor & (k_packet_sequence_count - 1);
 		--ack_cursor;
@@ -1504,7 +1503,6 @@ bool c_network_acknowledgement_stream::write_packet(
 		// With no gaps, echo whether the peer last reported that it had processed all its sends.
 		if (!sequence_window_count(&m_receive_window))
 		{
-			// No gaps.
 			stream_write_bit(stream, false);
 			stream_write_bit(stream, false);
 			bitstream_write_flag(stream, peer_has_processed_all_sends);

@@ -1,5 +1,5 @@
 // @flags /O1 /Oi /Oy- /arch:SSE /Gr
-/* Draws the warning icons of the HUD, such as those for low ammunition, in a row below the view's center. */
+/* Draws HUD warning icons, such as those for low ammunition, in a row below the center anchor. */
 
 #include "bitmap_sequences.h"
 #include "tag_links.h"
@@ -24,8 +24,8 @@
 /* How far below the center anchor the row of icons lies, in pixels. */
 #define k_warning_icon_row_offset 50.0f
 
-// Draws the warning icons of a local player that flash or fade out, in a centered row below the center of the
-// view. An icon fades at full size before its space in the row closes. The shader gets the time left of the
+// Draws a local player's flashing or fading warning icons in a row below the HUD center anchor.
+// An icon fades at full size before its space in the row closes. The shader gets the time left of the
 // current flash in units of half a second, the normal length of a flash. The first flash can be longer or
 // shorter (new_hud_flash_warning_icon), so its time can start above or below 1.
 // @retail 0x200462

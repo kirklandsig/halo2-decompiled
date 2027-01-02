@@ -119,7 +119,7 @@ bool c_session_state_matchmaking::update()
 		party_state_or_mode != _network_session_mode_matchmaking_joined_wait && is_search_active)
 		session_search_stop(&is_search_active);
 
-	/* Matchmaking has ended without a match: back to the lobby. */
+	/* Only the party host sets lobby mode when matchmaking ends without a match. */
 
 	// On success, matchmaking_enter_started_match has already requested the next manager state.
 	if (status != _matchmaking_status_running && status != _matchmaking_status_match_started)

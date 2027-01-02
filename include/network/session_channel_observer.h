@@ -52,7 +52,7 @@ enum e_network_observer_channel_flags
 {
 	_network_observer_channel_requested_flag = 0x1,       /* a session has requested the connection */
 	_network_observer_channel_connected_flag = 0x2,       /* the owners know of the connection */
-	_network_observer_channel_was_connected_bit = 2,      /* use reconnect delays and ask an owner before retrying */
+	_network_observer_channel_was_connected_bit = 2,      /* use reconnect delays for handshakes and ask an owner */
 	_network_observer_channel_was_connected_flag = 1 << _network_observer_channel_was_connected_bit,
 	_network_observer_channel_qos_done_flag = 0x8,        /* the quality of service (QoS) lookup has ended */
 	_network_observer_channel_qos_valid_flag = 0x10       /* with a result */
@@ -97,7 +97,7 @@ struct s_network_observer_channel
 	long local_sequence;            /* Last sequence reported to owners, or NONE after a disconnect. */
 	XNADDR remote_address;          /* The other machine. Owners that give the same address share the channel. */
 	dword failed_owner_mask;        /* The owners whose address or connection failed. An address search skips them. */
-	long owner_index;               /* Address supplier, or NONE for an incoming address or no supplier yet. */
+	long owner_index;               /* Last address supplier, or NONE on reset or for an incoming address. */
 	long key_index;
 	s_session_id id;
 	XNKEY key;
@@ -274,7 +274,7 @@ struct s_network_observer : public c_connection_owner
 
 	/* Cancels the trial and cuts the budget subject to its floor, including recovery limits.
 	   With pass_on set, first tries to cut the busiest channel and requests a total send rate sample.
-	   The next cycle update undoes other channels' trials. */
+	   The next cycle undoes active channels' trials. */
 	void channel_reduce_bandwidth(long channel_index, bool pass_on);
 
 	/* Advances address lookup or the handshake when due if a connection slot exists.

@@ -87,8 +87,8 @@ struct s_object_common_datum
 	byte ai_combat_flags;
 	short scenario_placement_index;  /* NONE when the object has no scenario placement */
 
-	long next_garbage_index;  /* next object on the garbage list, from the newest to the oldest, NONE at the end */
-	long garbage_time;  /* earliest game tick for cleanup */
+	long next_garbage_index;  /* next object on the garbage list, most recently added first, NONE at the end */
+	long garbage_time;  /* first cleanup tick as a root */
 	long emblem_settings;
 
 	union
@@ -216,8 +216,8 @@ struct s_object_common_datum
 		real shield_vitality;
 		long shield_vitality_bits;
 	};
-	/* A hit adds to both the recent and the lingering amount. Each fades after its own delay and at its own rate
-	   (damage_decay_recent_amounts). A scripted shield fade overrides both rules for shield damage. */
+	/* Recent and lingering damage fade separately. Depletion clears recent damage during decay.
+	   A scripted shield fade replaces normal shield damage accumulation and decay. */
 	real recent_shield_damage;
 	real recent_body_damage;
 	real lingering_shield_damage;
@@ -249,7 +249,7 @@ struct s_object_common_datum
 	short orientations_offset;
 	short node_matrices_size;
 	short node_matrices_offset;
-	short region_permutations_size;  /* three arrays with one entry per model region, see object_regions.h */
+	short region_permutations_size;  /* three arrays sized for at least one region, see object_regions.h */
 	short region_permutations_offset;
 	short attachments_size;
 	short attachments_offset;

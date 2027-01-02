@@ -42,7 +42,7 @@ long __fastcall online_match_session_update(const s_online_match_session_info *s
 bool __fastcall online_task_get_finished(long task_index, bool *succeeded);
 
 /* Advances the task and returns true if it fails with any error except k_online_error_unknown_session.
-   That error returns false because the session may already be gone. */
+   The host treats that error as a successful deletion. */
 bool __fastcall online_task_continue_failed(long task_index);
 
 #endif

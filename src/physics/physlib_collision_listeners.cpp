@@ -12,9 +12,9 @@
 // falls asleep and tries to rebuild them when it wakes.
 // c_physlib_overlap_listener clears a component's mark when a body leaves one of the volumes around the world.
 // The rest stands alone:
-// physlib_entity_can_sweep stops the sweep test, which covers the space a body crosses during a step,
-// for riders of moving platforms.
-// physlib_contact_is_face_on compares a contact's direction with that of a level surface.
+// physlib_entity_can_sweep skips sweeps for riders of listed platforms this tick or last.
+// A sweep tests one step of motion.
+// physlib_contact_is_face_on compares a contact's direction with that of a BSP surface.
 // The tracking functions mark islands that change the use of overflow memory, which physics borrows
 // when its own pool runs short.
 // physlib_island_entity_iterator_next walks the bodies of active islands, inactive islands or both.
@@ -159,7 +159,7 @@ c_physlib_component_listener::c_physlib_component_listener()
 // Wakes the game object of a body that wakes, together with its parents. An object that is awake already is left alone.
 // Then tries to link the component's joints to impacts, the records that give contacts their sounds and effects.
 // Only joints without an impact are tried, and only if the component uses a physics model and has an active body.
-// Waking and insertion clear k_physlib_component_cleared_on_wake_flag. What sets it is unknown.
+// Waking and insertion clear k_physlib_component_cleared_on_wake_flag.
 // @retail 0x277990
 void c_physlib_component_listener::on_entity_activated(c_physlib_entity_view *entity)
 {
@@ -470,7 +470,7 @@ struct s_physlib_surface_plane_vertices
 };
 
 // Returns true if neither shape is a surface or the contact faces the first surface in the pair.
-// A surface is a collision polygon of the level.
+// A surface is a collision BSP polygon.
 // The point transform adds its translation to the cross product of the surface edges before normalization.
 // The contact passes unless the absolute dot product of the resulting normal and the contact normal
 // is below 0.577.

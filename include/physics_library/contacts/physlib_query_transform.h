@@ -97,7 +97,7 @@ struct s_physlib_segment
 	__m128 end;
 };
 
-/* The settings of a query. A contact counts while its separation is below the tolerance. */
+/* Closest point queries differ on whether a gap equal to the tolerance counts. */
 struct s_physlib_contact_query_input
 {
 	void *dispatcher; /* The collision dispatcher, which picks a query by the two shape types. */

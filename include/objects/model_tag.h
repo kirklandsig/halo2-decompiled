@@ -89,9 +89,9 @@ struct s_damage_constraint;
 
 /* One possible stage in the destruction of a damage region (0x50 bytes). vitality_threshold is a share of the
    region's vitality, which is 1 while the region is untouched. When damage brings it down to the threshold, the game
-   tests the other conditions of the stage, which can put the stage off or skip it for good. A stage that takes
-   place puts the model's part affected_part_index into damage_state, unless one of the two is NONE. A positive
-   delay, in seconds, lets effect_index play first and the stage follow. */
+   tests the other conditions of the stage, which can put the stage off or skip it for good. The stage requests
+   damage_state for affected_part_index unless either is NONE. A permutation must match.
+   A positive delay, in seconds, lets effect_index play first and the stage follow. */
 struct s_damage_info_stage
 {
 	short unknown00;
@@ -101,7 +101,7 @@ struct s_damage_info_stage
 	byte unknown0c[4];
 	long destruction_effect_index;
 	byte unknown14[4];
-	long area_damage_index;  /* damage that the stage does to everything around damage_marker_name, or NONE */
+	long area_damage_index;  /* area damage centered on damage_marker_name, or NONE */
 	byte unknown1c[4];
 	short damage_state;
 	short affected_part_index;
@@ -140,7 +140,7 @@ struct s_damage_info_region
 	byte unknown28[4];
 	real damage_level_decay_rate;  /* share of a full level per second, or zero to keep the damage */
 	byte unknown30[4];
-	short restored_part_index;  /* the model's part that goes back to its first state on repair, or NONE */
+	short restored_part_index;  /* part to reset on repair if a permutation matches, or NONE */
 	byte unknown36[2];
 };
 CHECK_SIZE(s_damage_info_region, 0x38);
@@ -188,7 +188,7 @@ struct s_damage_info
 	s_damage_info_region *regions;
 	long node_reaction_count;
 	s_damage_node *node_reactions;  /* Each s_damage_node in damage.cpp selects a reaction animation for a hit on that node. */
-	c_surface_material_index shield_material_index;  /* what a hit strikes while the shield holds */
+	c_surface_material_index shield_material_index;  /* material for hits the shield takes */
 	short default_material_index;  /* what a hit strikes on no particular material */
 	real shield_recharge_rate;  /* fraction per second, as the next */
 	real body_recharge_rate;
@@ -265,7 +265,7 @@ struct s_model_target
 	real maximum_facing_angle;
 	short damage_region_index;  /* NONE for no region */
 	byte unknown0e[2];
-	real turn_score_scale;  /* how strongly the target helps a player's view to turn, zero for no aim assist at all */
+	real turn_score_scale;  /* scales the turn score, zero excludes this target from aim assist */
 	dword lock_on_flags;
 	/* Range in world units for aim assist while a weapon tracks a target. Zero uses the weapon's own range.
 	   Beyond this range, active lock-on tracking rejects the target and homing ranks it lower.

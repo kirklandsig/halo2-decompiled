@@ -22,7 +22,7 @@ public:
 	operator bool() const { return value != 0; }
 };
 
-/* Gives the stream's memory block back to the allocator if construction fails. */
+/* Releases a stream block using its saved size and the stream tag. */
 void __cdecl physlib_stream_free_block(void *object);
 
 /* Common interface for physics output streams. Writers start without seek or position support. */
@@ -60,7 +60,7 @@ public:
 	/* Tries one flush before releasing the stream and any owned buffer. */
 	virtual ~c_physlib_buffered_writer();
 
-	/* Reports stream status, or whether caller storage has room left. */
+	/* Reports stream status or whether the buffer has room left. */
 	virtual s_physlib_stream_status status();
 
 	/* Returns the number of bytes accepted. An exact fit leaves the buffer full until the next write or
@@ -76,7 +76,7 @@ public:
 	int flush();
 };
 
-/* Callers need the inline definition of flush to write the buffer directly. */
+/* The compiler can inline flush in write and the destructor. */
 #include "physlib_buffered_writer_flush.cpp"
 
 #endif

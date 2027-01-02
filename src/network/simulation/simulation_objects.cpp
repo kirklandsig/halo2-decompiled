@@ -107,7 +107,7 @@ enum
 #define k_current_rotation_weight 0.35f
 #define k_saved_rotation_weight 0.65f
 
-// Writes what a client needs to create an object: its definition, its placement in the scenario (13 bits),
+// Writes the object's definition, its optional scenario placement index (13 bits),
 // the index of its map item plus one (7 bits, 0 for none) and its emblem settings, which are left out when all three
 // bytes are 0. A map item is an entry of g_scenario->netgame_equipment, where a multiplayer game places items and
 // vehicles.
@@ -148,8 +148,8 @@ CHECK_OFFSET(s_scenario_placement_transform, position, 8);
 CHECK_OFFSET(s_scenario_placement_transform, scale, 0x20);
 
 // Builds the initial state and returns true if the definition is an object tag.
-// The caller clears the state first. A valid scenario placement supplies the position, axes and scale.
-// Without one the object starts at the origin with scale 1.
+// The caller clears the state first. A valid placement supplies position, axes and any positive scale.
+// Defaults are the origin, the world axes and scale 1.
 // @retail 0xa5bd0
 bool simulation_object_build_initial_state(s_entity_info const *info, s_simulation_object_state *state, c_object_type_definition const *object_definition)
 {
@@ -258,7 +258,7 @@ long simulation_object_get_received_entity(long object_index)
 	return result;
 }
 
-// Returns true on a client for any object linked to a simulation entity.
+// Returns true for objects linked to entities on a distributed client.
 // @retail 0xa7670
 bool simulation_object_is_client_copy(long object_index)
 {
@@ -305,7 +305,7 @@ bool simulation_object_get_smoothing(long *block, long object_index)
 	return result;
 }
 
-// Stores the smoothed motion with the entity of an object.
+// Devices ignore requests to store smoothed motion.
 // @retail 0xa99f0
 void simulation_object_set_smoothing(long object_index, long *block)
 {
@@ -362,7 +362,7 @@ void simulation_object_clear_smoothing(long object_index)
 	}
 }
 
-// Starts smoothing the movement of an object from the given position.
+// Starts position smoothing if the saved state can be read.
 // @retail 0xa96d0
 void simulation_object_smooth_from_position(long object_index, vector3f const *position)
 {
@@ -378,7 +378,7 @@ void simulation_object_smooth_from_position(long object_index, vector3f const *p
 	}
 }
 
-// Starts smoothing the turn of an object from the given axes.
+// Starts a smooth turn if the saved state can be read.
 // @retail 0xa9770
 void simulation_object_smooth_from_orientation(long object_index, vector3f const *forward, vector3f const *up)
 {
@@ -591,8 +591,8 @@ bool simulation_unit_is_local_on_client(long object_index, long fallback_seat)
 }
 
 // Tells whether a motion correction must skip steering a biped. Steering corrects an object through its velocities
-// instead of moving it at once. A death animation or a hit on a lethal
-// region rules out steering. Body depletion alone rules it out only when biped_is_airborne returns false.
+// instead of moving it at once. A death animation or the lethal hit flag rules out steering.
+// Body depletion alone rules it out only when biped_is_airborne returns false.
 // @retail 0xaa970
 bool biped_skips_steering(long object_index)
 {
@@ -614,7 +614,7 @@ bool biped_skips_steering(long object_index)
 // Adds the incoming velocity minus the current velocity, times one tick, to each rider's saved ride position.
 // This offsets one tick of the velocity change in the next sample. The change can still affect the following sample.
 // Adds the current position minus the incoming position to the vehicle's own saved ride position. This is opposite to
-// the move, so the vehicle's next sample counts the move twice. The riders' saved positions do not take in the move.
+// the move, so the next sample counts it twice if applied as sent. The riders' saved positions omit the move.
 // Gives each rider's next sample less weight in the smoothed acceleration, which the animations use.
 // @retail 0xaa9e0
 void vehicle_discount_correction(long vehicle_index, point3f const *incoming_position, vector3f const *velocity)
@@ -853,7 +853,6 @@ bool simulation_object_read_update(dword *read_flags, long state_address, s_bits
 	{
 		simulation_read_position(stream, state->position.n, k_motion_position_bits);
 		*flags |= k_object_position_flag;
-		// The vector check tests the same three coordinates for infinities and NaNs.
 		result = vector3f_is_finite((vector3f *)&state->position) != false;
 	}
 
@@ -1047,7 +1046,7 @@ bool simulation_object_write_update(long is_creation, long requested_flags, dwor
 			write_object_scalar(stream, state->scale, 0.0f, k_object_scale_factor, k_object_scale_bits);
 		flags_writer_end(&writer);
 
-		// Send the directions separately from the speed magnitudes.
+		// Below minimum speed, a single bit stands for zero.
 		if (flags_writer_begin(&writer, k_object_linear_velocity_field, "translational-velocity-exists"))
 			bitstream_write_direction_and_length(stream, &state->linear_velocity,
 				k_motion_minimum_speed, k_motion_maximum_speed, k_linear_speed_bits);

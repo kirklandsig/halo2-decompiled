@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* An object's life in memory and its two updates in each tick. Every object has a header, which stays in its
+/* An object's life in memory and its updates each tick. Every object has a header, which stays in its
    slot, and data, which can move in memory.
    Storage: object_allocate, object_memory_append and object_free. objects_collect_garbage deletes discarded
    objects to win back space.
@@ -118,7 +118,6 @@ bool object_find_location(long object_index, s_location *location)
 	location_find_for_position(location, center);
 	if (location->cluster_index == NONE)
 	{
-		// The sphere query needs the tree behind the level's collision surfaces.
 		collision_bsp_sphere_gather_hits(g_structure_collision_bsp, 0, 0, center,
 			object->world_bounding_sphere_radius, &hits);
 		if (hits.touched_leaves.count)
@@ -240,8 +239,8 @@ bool garbage_collection_must_go_on(long level, bool *critical_out)
 	return result;
 }
 
-// Lists the objects on the garbage list that have no parent, from the newest to the oldest.
-// Deletion takes them from the other end, so the oldest go first.
+// Lists parentless garbage objects, most recently added first.
+// Deletion starts at the other end, with those on the list longest.
 // A distributed client (a console in a game that another one hosts) leaves out the objects that the host
 // replicates.
 // @retail 0xbf240
@@ -455,7 +454,7 @@ bool __stdcall object_request_resources(long object_index, bool skip_bitmaps)
 
 // Requests the resources that the object's tag lists, with the bitmaps, and returns true if the geometry,
 // lighting and sounds among them are ready. Ordinary textures can finish loading later. NONE gives true.
-// object_definition_request_resources does the same without skip_bitmaps and says what counts as ready.
+// See object_definition_request_resources with skip_bitmaps false for what counts as ready.
 // @retail 0xbbe60
 bool object_definition_request_with_bitmaps(long definition_index)
 {
@@ -496,7 +495,6 @@ void object_get_owner(long object_index, s_damage_owner *owner)
 	owner->team = object->owner_team;
 }
 
-// Checks whether an object holds an animation state.
 // @retail 0xbf5a0
 bool object_has_animation_state(long object_index)
 {
@@ -570,7 +568,6 @@ void object_release_scenario_name(long object_index)
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	if (object->name_index != NONE)
 	{
-		// This view exposes the scenario's object name count.
 		s_scenario_name_table *scenario = (s_scenario_name_table *)g_scenario;
 		object->name_index = NONE;
 		for (short i = 0; i < scenario->object_name_count; i++)

@@ -1,6 +1,6 @@
-/* How many nodes an object needs room for. A level can have a model whose drawn form has more nodes than the model
-   itself says. The console counts only those of the model and writes the others over the rest of the object. The PC
-   version makes room for all of them (object_new_from_placement). */
+/* The node count for object_new_from_placement. The console reserves at least one node and otherwise uses
+   the model's count. If the render model has more nodes, writing their matrices can overrun that space.
+   The PC version uses the larger count. */
 
 #ifndef DRAWN_NODE_COUNT_H
 #define DRAWN_NODE_COUNT_H

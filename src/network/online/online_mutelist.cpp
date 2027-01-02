@@ -75,8 +75,8 @@ void online_mutelist_dispose(long controller_index)
 	}
 }
 
-// Starts a task that reads a controller's mute list, unless its last one still exists. As in online_mutelist_startup, a failure leaves the new
-// task allocated.
+// Starts a mute list read unless this controller's last read task still exists.
+// If XOnlineMutelistGet fails, the new task stays allocated.
 // @retail 0x58b70
 void online_mutelist_get(long controller_index)
 {
@@ -132,7 +132,7 @@ void online_mutelist_remove(long controller_index, const XUID *xuid)
 		online_mutelist_get(controller_index);
 }
 
-// Tells whether the user on this controller has muted a player. Compares the whole XUID, including its flags.
+// Checks the cached list for a Live user. Compares the whole XUID, including its flags.
 // @retail 0x58cb0
 bool online_mutelist_contains(long controller_index, const XUID *xuid)
 {

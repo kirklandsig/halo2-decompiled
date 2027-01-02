@@ -24,7 +24,7 @@ enum
 
 // Import replaces the priority, pivots, axes, limits and friction. The joint keeps its two bodies.
 // Import can change the solver space the joint needs without updating the simulation island's totals.
-// c_physlib_ragdoll::set_friction updates those totals when it changes friction.
+// c_physlib_ragdoll::set_friction updates those totals if there is an owner.
 // @retail 0x3128e0
 void __cdecl physlib_import_ragdoll(c_physlib_ragdoll *object, s_physlib_ragdoll_description const *description)
 {

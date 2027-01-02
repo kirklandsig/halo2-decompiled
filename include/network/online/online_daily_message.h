@@ -21,8 +21,8 @@ bool __fastcall message_of_the_day_available(void);
 /* Reads the saved message or a random line of the list into output and returns true on success.
    mode is an e_daily_message_part. _daily_message_random_line picks a line of the list.
    A count of zero still selects the first slot.
-   Any other mode copies the message. Returns false without changing output if the data is unavailable,
-   the read fails or the list has more than 32 lines. */
+   Any other mode copies the message. Returns false with output unchanged if data is missing,
+   a read fails or a random line request finds over 32 lines. */
 bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output);
 
 #endif

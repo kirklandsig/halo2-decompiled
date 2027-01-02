@@ -10,7 +10,7 @@
 #include "physlib_reference_base.h"
 #include "physics_allocator.h"
 
-/* Every pair agent is reference counted and uses allocation tag 0x1a. */
+/* Pair agents inherit a reference count and use allocation tag 0x1a. */
 class c_physlib_pair_agent_base : public c_physlib_reference_base
 {
 public:

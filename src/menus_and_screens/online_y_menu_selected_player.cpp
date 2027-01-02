@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /Gr
-/* The online Y menu opens a message or actions for a player selected from friends, clan members,
-   recent players or postgame statistics. For online friends and clan members it can
+/* The friends, clan members, recent players and postgame lists can open a message or actions
+   for the selected player. For online friends and clan members the screen can
    also show their current game, the players in it and the score. A player's presence is the
    activity they report to Xbox Live. Start at y_menu_select_friend or
    y_menu_select_clan_member for the choice of screen and c_y_menu_player_selected_screen::update_tree
@@ -60,7 +60,7 @@ enum
 	k_player_scroll_milliseconds = 1000
 };
 
-/* Returns the online account ID (XUID) of a user or friend selection, or NULL for any other type. */
+/* Returns a pointer to the selected user's or friend's XUID, or NULL for any other type. */
 static inline XUID *selection_get_xuid(s_target_player_selection *selection)
 {
 	XUID *result = NULL;
@@ -120,7 +120,7 @@ public:
 	bool has_session_details;
 	bool can_show_presence;
 	bool is_confirmed_contact;
-	bool has_session_id; /* The presence names a session, which need not be the user's own. */
+	bool has_session_id; /* The list entry has a nonzero session ID. */
 	long mode;
 };
 CHECK_SIZE(c_y_menu_player_selected_screen, 0x10ec);
@@ -326,35 +326,30 @@ c_ui_screen *y_menu_load_with_messages(s_screen_parameters *parameters, long mod
 	return screen;
 }
 
-// Opens the selected player screen in its default mode.
 // @retail 0x2b7152
 c_ui_screen *__stdcall y_menu_load_default_actions(s_screen_parameters *parameters)
 {
 	return y_menu_player_load_mode(parameters, _selected_player_any);
 }
 
-// Opens the player action screen directly in friends list mode.
 // @retail 0x2b7162
 c_ui_screen *__stdcall y_menu_load_friend_actions(s_screen_parameters *parameters)
 {
 	return y_menu_player_load_mode(parameters, _selected_player_friend);
 }
 
-// Opens the player action screen directly in clan member mode.
 // @retail 0x2b7173
 c_ui_screen *__stdcall y_menu_load_clan_actions(s_screen_parameters *parameters)
 {
 	return y_menu_player_load_mode(parameters, _selected_player_clan_member);
 }
 
-// Opens the player action screen directly in recent players mode.
 // @retail 0x2b7184
 c_ui_screen *__stdcall y_menu_load_recent_actions(s_screen_parameters *parameters)
 {
 	return y_menu_player_load_mode(parameters, _selected_player_recent);
 }
 
-// Opens the player action screen directly in postgame statistics mode.
 // @retail 0x2b7195
 c_ui_screen *__stdcall y_menu_load_postgame_actions(s_screen_parameters *parameters)
 {
@@ -478,15 +473,13 @@ void y_menu_show_friend_title(XONLINE_FRIEND const *friend_, c_widget *screen)
 	}
 }
 
-// The definitions from here on need these headers.
 #include "network_qos.h"
 #include "session_search_results.h"
 #include "online_clan_name_cache.h"
 
 /* Updates the player's name, clan name and details. For an online contact in this game,
-   a lookup by ID finds the session and a probe asks its host for the description, even when
-   presence gives no readable activity. Other games get a title or fallback status, and the activity
-   too if their presence is recognized. */
+   the screen can look up a session by ID and probe its host even without readable activity.
+   Other games get a title or fallback status, and the activity too if their presence is recognized. */
 // @retail 0x2b6e55
 void c_y_menu_player_selected_screen::update_tree()
 {
@@ -715,7 +708,6 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 		message.load((c_widget *)this, _player_text_no_activity);
 	}
 
-	/* The two rows. */
 	if (status)
 	{
 		status->is_visible = true;
@@ -759,7 +751,7 @@ enum
 	(*(type *)(screen_base + offsetof(c_y_menu_player_selected_screen, friend_game_details.field) + \
 		(index) * sizeof(friend_game_details.field[0])))
 
-/* Fills the detail rows for an online contact playing this game. Members of the user's party
+/* Fills the detail rows for a contact online in this title. Members of the user's party
    or session get one status. Others get session details or, without a session state, the game's title
    and activity. A missing title or an activity the screen cannot identify gets a fallback message.
    A lookup needs all labels, a session ID and over a minute since the last description. Before the first

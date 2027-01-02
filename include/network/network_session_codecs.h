@@ -1,4 +1,4 @@
-/* These routines pack and unpack player profiles and matchmaking probe replies.
+/* Pack and unpack player properties and matchmaking probe replies.
    Matchmaking rates the roster, finds openings for parties and teams and estimates how many players
    a host candidate can support. Host election is separate.
    The transport looks up this console's address, starts secure connections, generates random

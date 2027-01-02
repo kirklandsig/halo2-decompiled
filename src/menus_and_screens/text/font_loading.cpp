@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Loads the game's fonts and decodes character pixels for the font cache. Start at fonts_initialize in
-   font_table_startup.cpp. The font table is a text file on the disc that names the font file of each text style.
+   font_table_startup.cpp. The font table is a text file on the disc that names the font file of each slot.
    A change in its timestamp or in the selected table's language calls for a fresh copy of the table and the fonts
    from disc to the utility drive (z:, room on the hard disk for copies). Background reads load the
    font headers and their kerning pairs (how far to move the second of two characters). */
@@ -274,7 +274,7 @@ static inline void font_copy_wait(bool volatile *done)
 }
 
 // Returns the language of the font table in use: English if the disc has no table for the current language.
-// The first call checks the disc.
+// Checks the disc if still unset.
 static __forceinline long font_table_get_language(void)
 {
 	if (g_language_of_font_table == NONE)
@@ -288,8 +288,8 @@ static __forceinline long font_table_get_language(void)
 // Copies the font table and its fonts from the disc to the utility drive if the table's time or language
 // differs from the saved preferences. A match skips the copy without checking the files on the utility drive.
 // Returns true on a match or if every font copy reports success. A fresh copy first deletes up to 11 files
-// from the cache directory, regardless of name. Clearing the saved language makes an interrupted
-// copy retry at startup. Failure to read the table's time or text or to open a font returns false.
+// from the cache directory, regardless of name. A saved language of NONE calls for a retry at
+// startup. Failure to read the table's time or text or to open a font returns false.
 // A reported font copy failure also returns false. A short write can count as a successful copy.
 // Whether the table was written is not checked.
 // @retail 0x121b00
@@ -332,7 +332,7 @@ bool fonts_copy_to_utility_drive(void)
 			}
 		}
 
-		// Mark the cache incomplete on disk before replacing any file.
+		// Clear the font cache language before replacing files.
 		if (global_preferences_globals.current.font_cache_language != NONE)
 		{
 			global_preferences_globals.current.font_cache_language = NONE;
@@ -457,7 +457,7 @@ long __stdcall font_header_read_work(s_async_task *task)
 }
 
 // Queues a task to open a font file and read its header, and waits for it if asked.
-// Only a caller that waits checks the header version. A mismatch forces a fresh copy at the next start.
+// Only a caller that waits checks the header version. A mismatch clears the font cache language.
 // @retail 0x1223a0
 void font_header_load(long file_index, char const *name, bool wait)
 {

@@ -40,7 +40,7 @@
 // flag, the round number and the round timer.
 // Capture the Flag (CTF) and Assault creation allow only the shared fields and the defending team.
 // In s_ctf_globals_update the arming timers are charge_ticks. The weapon flags are slot_flags, the state
-// of each flag or bomb (s_slot_flags). The bomb planters are the players who planted the bombs.
+// of each flag or bomb (s_slot_flags). Bomb planters are player slots or NONE.
 // ctf_assault_engine.h has the bits, which the flag and bomb rules share.
 enum
 {
@@ -449,7 +449,6 @@ bool c_slayer_globals_entity_definition::read_update(long is_creation, dword *fl
 	return result;
 }
 
-// Returns the simulation name for Slayer.
 // @retail 0x99820
 const char *c_slayer_globals_entity_definition::get_name()
 {
@@ -474,7 +473,6 @@ void c_slayer_globals_entity_definition::describe_update(
 
 // Capture the Flag and Assault
 
-// Returns the simulation name for Capture the Flag and Assault.
 // @retail 0x998c0
 const char *c_ctf_globals_entity_definition::get_name()
 {
@@ -690,7 +688,6 @@ bool c_ctf_globals_entity_definition::read_update(long is_creation, dword *flags
 
 // Oddball uses the Slayer update format.
 
-// Returns the simulation name for Oddball.
 // @retail 0x9a130
 const char *c_oddball_globals_entity_definition::get_name()
 {
@@ -712,7 +709,6 @@ void c_oddball_globals_entity_definition::describe_update(
 
 // King of the Hill
 
-// Returns the simulation name for King of the Hill.
 // @retail 0x9a290
 const char *c_king_globals_entity_definition::get_name()
 {
@@ -821,7 +817,6 @@ void c_king_globals_entity_definition::describe_update(
 
 // Territories
 
-// Returns the simulation name for Territories.
 // @retail 0x9a5c0
 const char *c_territories_globals_entity_definition::get_name()
 {
@@ -955,7 +950,6 @@ void c_territories_globals_entity_definition::describe_update(
 
 // Juggernaut
 
-// Returns the simulation name for Juggernaut.
 // @retail 0x9a9d0
 const char *c_juggernaut_globals_entity_definition::get_name()
 {
@@ -1064,7 +1058,6 @@ struct s_statborg_data
 CHECK_SIZE(s_statborg_statistics, 0x12);
 CHECK_SIZE(s_statborg_data, 0x1b0);
 
-// Returns the simulation name for the score table.
 // @retail 0x9b920
 const char *c_game_engine_statborg_entity_definition::get_name()
 {
@@ -1185,7 +1178,7 @@ bool c_game_engine_statborg_entity_definition::apply_update(s_entity_slot *entit
 }
 
 // Clears the score registration and returns true on a full ID match.
-// Without an active engine the registered ID is NONE.
+// Without an engine it compares against NONE.
 // @retail 0x9bad0
 bool c_game_engine_statborg_entity_definition::remove_from_game(s_entity_slot *entity)
 {
@@ -1202,7 +1195,6 @@ bool c_game_engine_statborg_entity_definition::remove_from_game(s_entity_slot *e
 	return result;
 }
 
-/* Writes a signed value in the given number of bits. */
 static inline void stream_write_signed(s_bitstream *stream, long value, long bit_count)
 {
 	bitstream_write_number(stream, value & ((1 << bit_count) - 1), bit_count);
@@ -1246,7 +1238,6 @@ bool c_game_engine_statborg_entity_definition::write_update(long is_creation, lo
 	return result;
 }
 
-/* Reads a signed value of the given number of bits. */
 static inline long stream_read_signed(s_bitstream *stream, long bit_count)
 {
 	long value = bitstream_read_number(stream, bit_count);
@@ -1294,8 +1285,8 @@ bool c_game_engine_statborg_entity_definition::read_update(long is_creation, dwo
 /* The base class, for the match entity of every game mode. The active engine is the object with the rules of the
    current mode. Most of these methods do nothing unless the engine's entity type is that of the definition. */
 
-// Fills in the initial match state and returns true if this definition belongs to the active game mode.
-// A different mode leaves the buffer untouched and returns false.
+// Fills in the initial match state and returns true if the active engine uses this entity type.
+// Otherwise leaves the buffer untouched and returns false.
 // @retail 0xa45e0
 bool c_game_engine_entity_definition::initialize_state(long creation_size, long creation,
 	long state_size, void *state)
@@ -1332,8 +1323,8 @@ bool c_game_engine_entity_definition::collect_state_changes(s_entity_slot *entit
 	return result;
 }
 
-// Replaces the registered ID of the match entity by the entity's new one if the active engine uses this entity type
-// and both IDs have the same slot (low ten bits).
+// Updates the match entity ID if the active engine uses this entity type, the registered ID
+// differs from NONE and both IDs have the same slot (low ten bits).
 // @retail 0xa46c0
 void c_game_engine_entity_definition::on_identifier_changed(s_entity_slot *entity)
 {
@@ -1427,7 +1418,7 @@ bool c_game_engine_entity_definition::create_in_game(s_entity_slot *entity, long
 }
 
 // Clears the match entity registration and returns true on a full ID match.
-// Without an active engine the registered ID is NONE.
+// Without an engine it compares against NONE.
 // @retail 0xa4910
 bool c_game_engine_entity_definition::remove_from_game(s_entity_slot *entity)
 {

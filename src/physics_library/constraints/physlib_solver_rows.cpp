@@ -157,8 +157,8 @@ void __cdecl physlib_solver_add_angular_friction(s_physlib_angular_friction_inpu
 	output->operations = (unsigned long *)op;
 }
 
-// Adds one row that limits rotation around the axis. The row uses half the usual mass. Its softness is the fraction
-// of the error that one iteration corrects, here one half.
+// Adds one row that limits rotation around the axis. The row uses half the usual mass.
+// Softness halves the error beyond each limit before the solver subtracts velocity.
 // The builder multiplies both limits and the measured value by the negative inverse_substep_time.
 // @retail 0x31f000
 void __cdecl physlib_solver_add_angular_limits(s_physlib_angular_limit_input const *input,
@@ -410,8 +410,8 @@ void __cdecl physlib_solver_constrain_local_pivots(s_physlib_joint_body_transfor
 
 // This fraction sets how much stored distance to shift into the normal correction before applying the limit.
 // It is negative, so a negative stored distance gives a positive shift.
-// The margin is extra depth in world units. The stored distance takes up new depth only when that depth exceeds
-// twice the shift plus this margin. A correction smaller than the cutoff counts as zero.
+// The margin is extra depth in world units. Only excess depth above twice the shift plus this margin
+// goes into the stored distance. A separation below the cutoff in magnitude counts as zero.
 #define k_physlib_contact_shift_fraction -0.050000012f
 #define k_physlib_contact_correction_margin 0.001f
 #define k_physlib_contact_separation_cutoff 1.0e-10f
@@ -623,7 +623,7 @@ void __cdecl physlib_contact_build(void const *points_, long count,
 
 		// The stored distance starts as separation plus bias. The correction works on gap, the current separation
 		// minus the stored distance, so depth that is already stored is not corrected at once.
-		// Each step shifts part of the stored distance into the correction. A deep contact comes apart over many steps.
+		// Each step shifts part of the stored distance into the correction, up to full_step_time.
 		// excess_depth is how much deeper the contact is than its stored distance, less the bias. If it is large, it
 		// moves out of the correction and into the stored distance. Only a nonpositive remainder is stored.
 		float distance = property->distance;

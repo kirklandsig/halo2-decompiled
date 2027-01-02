@@ -15,7 +15,7 @@
 enum { k_qos_initial_state = 1 };
 
 /* Probe count per target and default bandwidth in bits per second, indexed by e_qos_lookup_kind.
-   A zero count requests the target's reply data alone. */
+   The game uses zero to get a session description. */
 static const long g_qos_lookup_probe_counts[k_qos_lookup_kind_count] = { 8, 0 };
 static const long g_qos_lookup_bits_per_second[k_qos_lookup_kind_count] = { 16384, 4096 };
 
@@ -26,8 +26,7 @@ PRIVATE s_record_pool **qos_handle_array(void)
 }
 
 // Find the lookup for a handle or return null if the handle is stale. The caller has already rejected NONE.
-// The salt in the high 16 bits identifies the current use of the slot. A different salt means
-// the handle refers to an earlier use of that slot.
+// The high 16 bits must match the salt assigned when the pool allocated the slot.
 static __forceinline s_qos_lookup *qos_lookup_get(long handle)
 {
 	s_record_pool *pool = g_transport_and_bandwidth_globals.qos_attempts;

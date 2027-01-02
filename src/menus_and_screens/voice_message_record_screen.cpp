@@ -104,7 +104,7 @@ public:
 	c_voice_message_record_screen(long channel, long window_slot, word user_flags);
 	~c_voice_message_record_screen();
 
-	/* Restores the controller port mode, or selects off if the record button was not attached. */
+	/* Requests the saved port mode, or off if the record button was not attached. */
 	virtual void dispose();
 	/* Detects the end of recording or playback. */
 	virtual void update_tree();
@@ -141,7 +141,6 @@ public:
 	dword buffer_size;
 	dword *recorded_bytes;
 	dword *recorded_milliseconds;
-	/* The screen saves the previous voice mode for its port. */
 	long previous_port_mode;
 	c_voice_message_record_button record_button;
 	c_voice_message_record_button stop_button;
@@ -260,8 +259,8 @@ c_voice_message_record_screen::~c_voice_message_record_screen()
 	}
 }
 
-// Builds the screen around its five buttons, focuses the first one and puts the controller port into voice
-// mail mode. If the record button is missing, the window's opening animation replaces the requested close.
+// Builds the screen with up to five buttons, focuses Record and requests voice mail mode.
+// If Record is missing, the window's opening animation replaces the requested close.
 // @retail 0x2c9285
 void c_voice_message_record_screen::load(void *parameters)
 {
@@ -302,7 +301,7 @@ void c_voice_message_record_screen::load(void *parameters)
 	}
 }
 
-// Gives the controller's port its former voice mode back and disposes of the widgets.
+// Requests the saved port mode and disposes of the widgets.
 // @retail 0x2c93a7
 void c_voice_message_record_screen::dispose()
 {
@@ -456,7 +455,7 @@ bool c_voice_message_record_screen::record(s_widget_event_header *controller)
 	return true;
 }
 
-/* Ends a recording in progress and moves to the recorded state.
+/* Requests a stop and moves to the recorded state.
    When voice is available, the stop helper asks the engine to stop only if the port is in voice mail
    mode and has a headset. It clears the busy flag either way before the loop that waits for it.
    Nothing reads the time that the counter measures. */
@@ -481,7 +480,7 @@ void c_voice_message_record_screen::stop_recording(long controller_index)
 	}
 }
 
-// Stops any recording in progress, updates the buttons and always returns true.
+// Asks to stop any recording, updates the buttons and always returns true.
 // @retail 0x2c9609
 bool c_voice_message_record_screen::finish_recording(s_widget_event_header *controller)
 {
@@ -510,8 +509,8 @@ bool c_voice_message_record_screen::play(s_widget_event_header *controller)
 	return true;
 }
 
-// Stops any playback in progress and always returns true.
-// When playback stops, the screen returns to the recorded state.
+// Requests a stop during playback and always returns true.
+// The screen returns to the recorded state without waiting.
 // @retail 0x2c9677
 bool c_voice_message_record_screen::stop_playing(s_widget_event_header *controller)
 {
@@ -526,7 +525,7 @@ bool c_voice_message_record_screen::stop_playing(s_widget_event_header *controll
 }
 
 /* Discards the message and always returns true.
-   It stops recording or playback and clears the entire message buffer, byte count and duration. */
+   It requests a stop if active and clears the supplied buffer, byte count and duration. */
 // @retail 0x2c96ab
 bool c_voice_message_record_screen::reset(s_widget_event_header *controller)
 {
@@ -566,8 +565,8 @@ bool c_voice_message_record_screen::leave(s_widget_event_header *controller)
 	return true;
 }
 
-// Shows the start or the stop button of each pair, as the state asks, and moves the focus from a button
-// that gets hidden to its partner. Only during playback can it stay on the hidden stop button.
+// Shows one button of each pair. If it hides the focused button, it requests focus for its partner.
+// Playback skips that request for the button that stops recording.
 // @retail 0x2c974c
 void c_voice_message_record_screen::update_buttons()
 {

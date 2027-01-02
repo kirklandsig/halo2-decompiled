@@ -19,7 +19,7 @@
 extern descriptor_callback const g_physlib_tree_shape_callback_table[k_physlib_descriptor_callback_count];
 
 // The description adds the tree code after the inherited user value and child reference. 18 is the member's type
-// and 2 its flags in s_physlib_type_member. No other entry has either value, so their meaning stays open. The
+// and 2 its flags in s_physlib_type_member. The shape retains the tree named by tree_code. The
 // member types are a list of their own, apart from the shape types of the collision dispatcher.
 static s_physlib_type_member const tree_members[] = {
 	{ "code", 0, 18, 0, 2, offsetof(s_physlib_tree_shape_description, tree_code) }

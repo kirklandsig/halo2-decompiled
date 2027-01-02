@@ -11,7 +11,7 @@
 /* Maximum inbox entries per user. */
 #define k_maximum_messages 125
 
-/* The recording must be shorter than this many bytes. */
+/* Draft voice clips must be under this many bytes. */
 enum { k_voice_mail_capacity = 0x499a };
 
 /* The format number that goes with each recording. The game knows only this one. */

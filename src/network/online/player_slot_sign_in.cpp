@@ -82,7 +82,6 @@ void s_player_slot_profile::load_profile(long profile_index)
 	}
 }
 
-// Tests whether the online account has a nonzero user ID.
 inline bool xuid_valid(XUID const *xuid)
 {
 	return xuid && xuid->qwUserID != 0;
@@ -238,9 +237,8 @@ void s_player_slot_profile::sign_out()
 }
 
 /* Finishes an online sign-out. Signs out the slot and its guests, tries to restart voice and passes false
-   to the callback if one is set. A sign-out normally ends here, because a removed user is absent from the
-   logon results. This also runs if the removal task fails or the waiting screen closes early while
-   logged on with a change-users task for this controller. */
+   to the callback if one is set. Runs when the logon result fails the check for this controller,
+   or when the waiting screen closes early while logged on with a change-users task for it. */
 // @retail 0x24ba50
 void s_player_slot_profile::signed_out()
 {
@@ -288,7 +286,7 @@ void s_player_slot_profile::task_succeeded()
 {
 	XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
 
-	// As in the original, the logon users are copied here and the copy goes unused.
+	// The copy of the logon users goes unused.
 	online_get_logon_users(users);
 	if (task_type == _player_slot_task_sign_in)
 	{

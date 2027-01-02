@@ -3,7 +3,7 @@
 // Joint constraints also report the solver storage they need. The type registry's callbacks
 // begin at physlib_ball_socket_export. The motion deactivator tests whether a body can sleep
 // under strict or relaxed limits. Both tests, starting at physlib_body_can_sleep_strict,
-// use the squared shape radius from update_radius_squared.
+// use the computed or imported squared shape radius.
 #include "physlib_joint_types.h"
 #include "physlib_components.h"
 #include "physlib_matrix_compare.h"
@@ -28,8 +28,8 @@ enum
 	// The solver storage of each joint. The terms are the vectors in its rows. A linear row takes 0x30 bytes
 	// and an angular row takes 0x20. The operations tell the solver how to use the rows. They take a 24-byte header
 	// and one operation for each row. A ball and socket joint has three linear rows and a spring has one.
-	// A slider has three angular rows and four linear rows. Two of the linear rows hold it on its axis,
-	// one limits its travel and one is for friction.
+	// A slider reserves three angular and four linear rows. Two keep it on axis,
+	// one limits travel and the last requires positive friction.
 	k_ball_socket_operation_bytes = 0x24,
 	k_ball_socket_term_bytes = 0x90,
 	k_spring_operation_bytes = 0x1c,
@@ -83,7 +83,6 @@ void c_physlib_ball_socket::import_description(s_physlib_ball_socket_description
 	pivot_b = description->pivot_b;
 }
 
-// Returns the ball and socket joint's solver results.
 // @retail 0x3141b0
 s_physlib_solver_result *c_physlib_ball_socket::runtime()
 {
@@ -120,14 +119,12 @@ void c_physlib_spring::import_description(s_physlib_spring_description const *de
 	rest_length = description->rest_length;
 }
 
-// Returns the spring's solver results.
 // @retail 0x314950
 s_physlib_solver_result *c_physlib_spring::runtime()
 {
 	return results;
 }
 
-// Returns true if the spring's rest length is strictly positive.
 // @retail 0x314960
 s_physlib_bool_result c_physlib_spring::valid() const
 {
@@ -192,7 +189,6 @@ void c_physlib_prismatic::import_description(s_physlib_prismatic_description con
 	import_fields(description);
 }
 
-// Returns the slider's solver results.
 // @retail 0x314cc0
 s_physlib_solver_result *c_physlib_prismatic::runtime()
 {

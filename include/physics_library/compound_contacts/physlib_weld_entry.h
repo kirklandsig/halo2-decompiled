@@ -1,7 +1,7 @@
 /* Records for the convex welder's list of contacts, and the two tests that find and move hidden ones.
    The welder looks for a contact on each nearby part that passes the filter and uses a convex or swept
    pair agent. It compares the contacts in the container's coordinates to discard those hidden by other parts.
-   Each entry of the list has two views. s_physlib_weld_entry_block copies it as words and
+   Each entry of the list has two views. s_physlib_weld_entry_block copies each field and
    s_physlib_weld_candidate has typed fields. */
 
 #ifndef PHYSLIB_WELD_ENTRY_H

@@ -13,8 +13,8 @@ class c_physlib_type_descriptor;
 
 extern c_physlib_type_descriptor g_physlib_base_type_descriptor;
 
-/* An object with a reference count. The allocator stores the block size in bytes in the low 15 bits.
-   The name registry uses the top bit. The matching c_sized_reference in counted_reference_objects.h
+/* An object with a reference count. The low 15 bits hold the block size in bytes.
+   set_name updates the top bit. The matching c_sized_reference in counted_reference_objects.h
    starts with one reference. */
 struct c_physlib_counted_object_base
 {

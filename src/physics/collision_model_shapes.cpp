@@ -8,7 +8,7 @@
 #include "collision_model_shapes.h"
 #include "level_collision_shape.h"
 
-// Builds shapes for each BSP tree with surfaces in every region and permutation of a collision model.
+// Builds shapes for BSPs with both shape storage and surfaces in each region and permutation.
 // @retail 0x2122b0
 void collision_model_construct_shapes(long tag_index)
 {

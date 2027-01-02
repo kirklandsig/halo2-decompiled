@@ -53,7 +53,6 @@ void c_physlib_transform_agent::cleanup()
 }
 
 // Writes false because this agent keeps the original body order.
-// It uses the stream writer's implementation of a query that always answers false.
 void c_physlib_transform_agent::is_swapped(bool *result)
 {
 	((c_physlib_stream_writer *)this)->c_physlib_stream_writer::seek_supported(result);

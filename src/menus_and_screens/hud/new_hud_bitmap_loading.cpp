@@ -1,7 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
 // Requests the image of a HUD bitmap widget and tells whether it is loaded. The HUD asks this before it draws
-// a new status, a snapshot of the player's unit, weapons and score. While images or characters load,
-// the HUD draws the last fully loaded status.
+// a new status, a snapshot of the player's unit, weapons and score. If any load check fails,
+// the HUD uses the last status that passed.
 
 #include "hud_widgets.h"
 #include "base_definitions.h"

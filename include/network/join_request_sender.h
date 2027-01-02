@@ -1,5 +1,5 @@
-/* Checks that a request to join a session comes from the machine that it names. Only the PC version makes this
-   check. The console takes the name on trust, so a stranger could ask in the name of a member. */
+/* The PC version checks the machine identity in a join request against the sender's address.
+   The console skips this check. */
 
 #ifndef JOIN_REQUEST_SENDER_H
 #define JOIN_REQUEST_SENDER_H

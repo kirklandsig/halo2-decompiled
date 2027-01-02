@@ -6,7 +6,7 @@ import subprocess
 
 import probe            # port/probe.py: how the port builds for Windows
 import test_settings
-from test_bench import c_source_names
+from test_bench import OBSERVED, c_source_names
 from test_build import OUT, ROOT, WINDOWS_STAND_IN, WINDOWS_STAND_IN_EXPORTS, fresh_folder
 from test_runs import NotRun, Started
 
@@ -19,14 +19,15 @@ class WindowsBench:
     """Build and run the Windows sound tests under Wine. The parts of the test use this class like Bench in
     test_bench.py, which explains drive and jobs. The device links with the runtime's host layer
     and startup code. One DLL stands in for the system's sound libraries and music decoder.
+    LINUX is the bench of the Linux programs, for a part that compares the two systems.
     Starting the bench clears the Windows build folder."""
     system = "windows"
     outputs = ("windows",)
     drive = "Z:"
     jobs = 4
 
-    def __init__(self, log):
-        self.log, self.programs, self.numbers = log, {}, itertools.count(1)
+    def __init__(self, log, linux):
+        self.log, self.linux, self.programs, self.numbers = log, linux, {}, itertools.count(1)
         self.tools, dlls = probe.windows_tools(), probe.windows_dll_dir(argparse.Namespace(windows_dlls=None))
         if not self.tools or not dlls:
             raise NotRun("needs lld-link, llvm-readobj, llvm-dlltool and a folder of 32-bit Windows DLLs")
@@ -69,10 +70,12 @@ class WindowsBench:
 
     def program(self, name, files=None, wrap=()):
         """Link NAME.c with all device sources or just those named in FILES, excluding Linux outputs.
-        WRAP names the calls to intercept. Build even if Wine is unavailable, then report NotRun."""
+        The full build also links observe_test.c and wraps the calls in OBSERVED, apart from the Linux loader's.
+        WRAP names further calls to intercept. Build even if Wine is unavailable, then report NotRun."""
         if name not in self.programs:
             if files is None:
-                files = c_source_names()
+                files = [*c_source_names(), "observe_test"]
+                wrap = [*(call for call in OBSERVED if call != "dlopen"), *wrap]
             objects = [self.compile(f"port/sound/{file}.c") for file in [*files, name] if file not in LINUX_FILES]
             made = self.folder / (name + ".exe")
             self.build([self.tools["lld"]] + probe.WINDOWS_LINK_FLAGS +

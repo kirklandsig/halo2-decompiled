@@ -10,7 +10,7 @@
 #include "object_datum.h"
 #include "layout_checks.h"
 
-/* Later than any start of a blend. The search for the oldest blend begins with it. */
+/* The search for the oldest blend starts at the largest signed tick. */
 enum { k_latest_blend_start_tick = 0x7fffffff };
 
 // Returns true if the table contains this object's named blend and writes its current value and index.

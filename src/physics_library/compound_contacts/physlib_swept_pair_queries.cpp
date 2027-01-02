@@ -3,8 +3,8 @@
 // contact and process_contacts updates the stored ones. Both first work out how far each shape sweeps.
 // The agent tracks contacts for one pair of bodies.
 // Above the speed threshold, the agent extends each swept shape by one step of its body's motion.
-// An object that a moving platform carries, or carried last tick, does not sweep while that platform
-// is in g_object_carrier_list. A shape that does not sweep gets a zero local offset.
+// A swept shape gets a zero offset at or below the threshold or if either carrier flag is set
+// and the object's platform is in g_object_carrier_list.
 #include "physlib_shape_type_names.h"
 #include "physlib_agent_table.h"
 #include "physlib_convex_pair.h"
@@ -59,8 +59,8 @@ struct s_physlib_swept_motion_view
 	__m128 velocity;
 };
 
-// This view of c_physlib_entity_view stops at the motion pointer. physlib_entity_can_sweep uses the full entity to
-// check whether a listed platform carries the object this tick or carried it last tick.
+// This view of c_physlib_rigid_body stops at the motion pointer. physlib_entity_can_sweep
+// checks the object's carrier flags and platform index through the entity's component.
 struct s_physlib_swept_entity_view
 {
 	char entity_fields_before_motion[0x3c];
@@ -76,7 +76,7 @@ struct s_physlib_root_collidable
 };
 
 // The input of a simulation step, which adds the step's length to s_physlib_convex_motion_input.
-// keep_separation points to the caller's switch that lets a search without a contact save its gap for the next step.
+// keep_separation points to the switch that lets a miss cache a gap if the pair has no stored contacts.
 // When the sides that sweep change, the swept agent turns that switch off for one query.
 struct s_physlib_swept_pair_input
 {
@@ -149,10 +149,10 @@ enum
 	k_physlib_second_sweep_flag = 2
 };
 
-// Writes the contact to out and returns true if the surface gap is below the input tolerance.
+// Writes the contact to out and returns true if the search finds a gap below tolerance.
 // The search uses each body's permitted sweep.
 // Restarts the search without reusing the cached separation while either side sweeps and when the last sweep stops.
-// The fourth lane of separation is separation_distance, the cached gap.
+// separation_distance (fourth lane) is the gap minus 1.1 * tolerance.
 // Only a positive gap lets the convex agent skip the search, so -1 forces one.
 // A change in moving_sides also prevents the query from caching a new separation on a miss.
 // @retail 0x2daf70

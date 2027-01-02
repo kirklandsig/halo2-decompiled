@@ -26,8 +26,8 @@ enum
 #define k_physlib_box_corner_row_offset_mask 0xf0
 
 /* For a corner touching a face, face_axis_or_first_edge gives the face axis (0 to 2 on the first box, 3 to 5
-   on the second). Bits 4 to 6 of corner_or_edge select the other box's corner. Bit 11 is set when the offset
-   from the first center to the second is negative along the face axis. For two edges, bit 14 (0x4000) of
+   on the second). Bits 4 to 6 of corner_or_edge select the other box's corner. Bit 11 records the
+   face sign, taken from the center offset during expansion. For two edges, bit 14 (0x4000) of
    face_axis_or_first_edge is set. Each word then gives its box's edge axis in bits 0 to 3 and the corner where
    the edge starts in bits 4 to 6. */
 struct s_physlib_box_manifold_entry

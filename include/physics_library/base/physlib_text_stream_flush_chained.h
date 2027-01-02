@@ -1,5 +1,5 @@
-/* The physics library's error handler flushes the destination after each message. This helper
-   returns the same text stream so the caller can continue writing. */
+/* The error handler flushes the second stream after writing text directly to it.
+   This helper returns the same text stream for further writes. */
 
 #ifndef PHYSLIB_TEXT_STREAM_FLUSH_CHAINED_H
 #define PHYSLIB_TEXT_STREAM_FLUSH_CHAINED_H

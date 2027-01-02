@@ -51,7 +51,7 @@ enum e_network_session_state
 	_network_session_state_established,     /* a peer of the host */
 	_network_session_state_leaving,         /* a peer that asked the host to let it go */
 	_network_session_state_hosting,
-	_network_session_state_disbanding,      /* the host has told its peers and closes on the next tick */
+	_network_session_state_disbanding,      /* the host closes on the next update or sooner */
 	_network_session_state_host_handoff,    /* the host looks for a successor */
 	_network_session_state_host_transition, /* the new host waits for the peers to confirm it */
 	_network_session_state_election,        /* the peers of a lost host agree on a new one */
@@ -108,7 +108,6 @@ enum e_party_purpose
 	k_party_purpose_count
 };
 
-/* What a session is for. */
 enum e_network_session_kind
 {
 	_network_session_kind_none,
@@ -187,7 +186,7 @@ enum e_join_refusal
 	_join_refusal_unavailable = 3,      /* no host, or one that cannot take the request now */
 	_join_refusal_full = 4,
 	_join_refusal_member_without_channel = 5,
-	_join_refusal_no_channel = 7,       /* the observer has no channel left */
+	_join_refusal_no_channel = 7,       /* channel or link setup failed */
 	_join_refusal_canceled,             /* as the machine asked */
 	_join_refusal_cancel_failed,
 
@@ -228,7 +227,6 @@ enum e_member_latency_index
 
 enum { k_member_latency_maximum = 2000 };  /* milliseconds */
 
-/* The machine block ends where the player list begins in s_game_options. */
 enum
 {
 	k_game_roster_machine_bytes = offsetof(s_game_options, players) - offsetof(s_game_options, machine_mask)
@@ -570,8 +568,8 @@ CHECK_OFFSET(s_matchmaking_join_details, minimum_level, 0x1c);
 CHECK_OFFSET(s_matchmaking_join_details, common_clan_id, 0x20);
 
 /* A joining machine lists its players and can reserve places for them or its whole party.
-   It generates a number called a nonce for each attempt and reuses it for retries and cancellation.
-   The host recognizes retries by machine identity. */
+   Retries and cancellation reuse the nonce. A matching identity counts as a retry only
+   in the grace period before the first properties arrive. */
 struct s_session_join_request
 {
 	long player_count;
@@ -621,7 +619,7 @@ CHECK_OFFSET(s_session_peer_map, reachable_mask, 0xb8);
 /* The session keeps one of the following records at a time. Times use the network clock in milliseconds. */
 
 /* A joining machine repeats the same request while it waits for the host's first roster and settings.
-   It needs both to finish joining. The connection and the wait for updates have separate time limits. */
+   It needs both to join. The host address must connect first, with a time limit of its own. */
 struct s_network_session_joining_data
 {
 	long host_channel_index;
@@ -629,7 +627,7 @@ struct s_network_session_joining_data
 	s_network_address_and_port host_address;
 	s_session_join_request request;
 	long start_time;
-	long channel_connected_time;    /* zero until the connection opens */
+	long channel_connected_time;    /* zero until the address connects */
 	long request_count;
 	long request_time;              /* last join request */
 };
@@ -679,7 +677,7 @@ CHECK_OFFSET(s_network_session_handoff_data, acknowledged_mask, 0x18);
 struct s_network_session_transition_data
 {
 	bool is_leaving;
-	bool should_find_better_host;   /* The new host seeks a successor after the transition unless it is leaving. */
+	bool should_find_better_host;   /* If set, seek a better host after the transition unless leaving. */
 	byte padding_before_former_host_index[2];
 	long former_host_index;
 	long start_time;
@@ -768,7 +766,7 @@ public:
 	/* Peers record the successor on proposal, the host on commitment.
 	   The index can survive a failed handoff. NONE means no recorded successor. */
 	long pending_host_index;
-	bool has_membership_error;      /* roster failure closes the session without a leave request */
+	bool has_membership_error;      /* if a roster change fails, close without a leave request */
 	byte padding_before_membership_version[3];
 
 	/* The live s_network_session_membership starts here. A second copy starts at

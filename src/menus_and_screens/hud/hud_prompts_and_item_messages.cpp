@@ -202,7 +202,7 @@ void hud_update_action_prompt(long user_index)
 	s_target_candidate *candidate = (s_target_candidate *)((byte *)g_player_control_globals +
 		user_index * sizeof(s_player_control_view) + k_player_control_target_offset);
 
-	// While the player waits to respawn, only the reason for the delay can supply a prompt.
+	// For a player without a unit, a respawn delay takes priority over the target.
 	if (respawn_block_reason != _respawn_clear && player->unit_index == NONE)
 	{
 		switch (respawn_block_reason)
@@ -281,7 +281,7 @@ void hud_update_action_prompt(long user_index)
 				}
 			}
 
-			// Offer the first usable spare when every held weapon has run out.
+			// Suggest the first spare the HUD does not count as depleted.
 			if (primary != NONE && allow_weapon_switch)
 			{
 				// One buffer takes the status of each weapon in turn.
@@ -356,7 +356,7 @@ void hud_update_action_prompt(long user_index)
 					(object_index & k_object_pool_index_mask) + k_prompt_key_control, g_hud_tag_settings->prompt_sound);
 		}
 		break;
-	// An ally offers the weapon in its primary hand for trade.
+	// A nonhostile biped offers its primary weapon for trade.
 	case _interaction_trade_weapons:
 		if (object_try_get(candidate->object_index, k_object_unit_mask))
 		{
@@ -371,7 +371,7 @@ void hud_update_action_prompt(long user_index)
 			}
 		}
 		break;
-	// A second hand changes both the text and the sound of the pickup prompt.
+	// An offhand option selects a separate prompt and sound tag.
 	case _interaction_weapon:
 	case _interaction_objective_weapon:
 		if (player_interaction_target_has_type(candidate, k_object_weapon_flag))

@@ -39,7 +39,7 @@ struct s_summary_player_sort_entry
 };
 
 // Fills in the party's listing for the session browser and returns true if the party can be listed.
-// It needs a network type and a live session. The host sends the listing in search replies and
+// It needs a live System Link or online session. The host sends it in search replies and
 // quality of service probes.
 // The nested tests and the pointer to the network type stand to match the original's code.
 // @retail 0x64d70
@@ -202,7 +202,7 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 						if (variant->teams_enabled && include_scores)
 						{
 							// Include teams with players even at zero points. The nonzero test also includes
-							// NONE (-1), which statborg_get_team_score returns for an inactive team.
+							// NONE (-1) from statborg_get_team_score for teams yet to play.
 							output->team_mask = 0;
 							for (long team = 0; team < k_session_description_maximum_teams; team++)
 							{

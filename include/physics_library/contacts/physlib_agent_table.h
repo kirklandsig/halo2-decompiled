@@ -167,8 +167,8 @@ struct s_physlib_collision_dispatcher : c_physlib_dispatcher_base
 	/* Enable or suppress warnings for subsequent registrations. */
 	void physlib_agent_table_check_overrides(s_physlib_agent_override_check override_check);
 
-	/* Install the handlers for this pair and for types that use either member of the pair as an alternate.
-	   The function installs those other types first by calling itself with level increased by one.
+	/* First install the handlers one level deeper for types that use either type as an alternate.
+	   If both match, replace only the first in that call. Then install this pair.
 	   Registration starts at level 0. Each pair records the registered types for override warnings.
 	   The level counts substitutions and wildcards so the dispatcher can detect a less specific override. */
 	void physlib_agent_table_install_pair(

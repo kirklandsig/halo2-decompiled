@@ -108,7 +108,7 @@ public:
 
 	/* Report a message unless its ID or source location is silenced.
 	   The three methods call show at levels 2, 0 and 3 respectively.
-	   Level 0 reports an error. The difference between levels 2 and 3 is unknown. */
+	   Level 0 reports an error. Levels 2 and 3 call separate empty functions. */
 	virtual void physlib_error_handler_report_level2(
 		char const *title, long id, char const *message, char const *file, long line);
 	virtual void physlib_error_handler_report_error(
@@ -136,7 +136,7 @@ public:
 	virtual void unsilence_location_10(char const *file, long line);
 	virtual void unsilence_location_11(char const *file, long line);
 
-	/* Write the text to the error stream and flush it immediately. */
+	/* Write to the second standard stream and flush it. */
 	virtual void physlib_error_handler_write_text(char const *text) const;
 
 	/* Return a pointer into path after the last slash or backslash, or path itself if neither occurs. */

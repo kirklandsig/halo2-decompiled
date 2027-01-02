@@ -40,7 +40,7 @@ struct s_physlib_support_simplex
 /* The search returns the penetration direction, the contact point in the first shape's frame
    and a signed distance. A negative distance normally gives the depth of overlap with its sign reversed.
    A full hull or exhausted retries can give -FLT_MAX from a discarded face.
-   A first-vertex contact has a distance from 0 to 0.001. A flat simplex gives zero.
+   A first-vertex contact has a distance from 0 to 0.001. A flat simplex may give 0.
    The first vertex and flat simplex cases set the weight to 0.5. The hull leaves it unchanged.
    The caller in physlib_convex_feature_search.cpp does not read the weight. */
 struct s_physlib_penetration_result
@@ -141,7 +141,7 @@ public:
 
 /* The state of one penetration search. physlib_convex_query_penetration runs the search.
    The first three vectors rotate the second shape into the first shape's frame.
-   Retries shift the fourth vector, the position of the second shape. */
+   Retries after the first shift the position in the fourth vector. */
 class c_physlib_convex_penetration_query
 {
 public:

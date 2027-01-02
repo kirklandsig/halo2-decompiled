@@ -73,7 +73,7 @@ struct s_object_globals
 	real function_values[k_object_global_function_count];  /* scripts set each value in [0, 1] */
 	bool holds_final_pose;  /* holds the last pose of a scripted animation */
 	byte filters_sound_curves;  /* filter sound curves during scripted animation */
-	byte weapon_output_disabled;  /* suppresses the weapon's shot or charge output without changing its charge */
+	byte weapon_output_disabled;  /* suppresses the combined shot, charge and heat output */
 	byte unknown83;
 };
 CHECK_SIZE(s_object_globals, 0x84);

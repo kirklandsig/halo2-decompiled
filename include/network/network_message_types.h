@@ -149,7 +149,7 @@ void network_message_types_register_test(c_network_message_type_table *collectio
 void session_destination_encode(s_session_join_destination *destination, s_bitstream *stream);
 bool session_destination_decode(s_bitstream *stream, s_session_join_destination *destination);
 
-/* Return milliseconds since the session started, using the live clock even when network time is fixed.
+/* Return the session clock in milliseconds, using the live clock even when network time is fixed.
    Return zero if the session or its clock offset is unavailable. */
 long network_session_time_since_start(const s_session_id *session_id);
 

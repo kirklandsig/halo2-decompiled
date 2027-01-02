@@ -15,7 +15,7 @@ struct s_physlib_component;
    The main body supplies the object's pose. The first model body in each group determines its
    node. A group without a node wins, otherwise the lowest node index wins. If the first joint
    to the world holds the chosen body, the component has no main body.
-   Returns the highest level among the model bodies used, or zero if the model is unavailable.
+   Returns the highest level among the model bodies used, or zero if none is positive.
    The model gives each body a level. A phantom, a volume that tracks the objects in it and can
    push them, acts only on a range of levels and on level zero. */
 long __stdcall physlib_component_build_from_model(

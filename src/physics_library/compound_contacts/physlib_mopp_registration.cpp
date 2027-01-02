@@ -2,7 +2,7 @@
 // Registers the agents and queries for MOPP shapes with the collision dispatcher.
 // A MOPP stores a collision tree as a sequence of commands. An agent is the object that the dispatcher
 // creates to test a pair of shapes, in either order.
-// For two MOPPs the agent searches the tree with more command bytes.
+// Search the MOPP with more command bytes, the first on a tie.
 #include "bounded_pair_queries.h"
 #include "physlib_shape_type_names.h"
 #include "physlib_agent_table.h"

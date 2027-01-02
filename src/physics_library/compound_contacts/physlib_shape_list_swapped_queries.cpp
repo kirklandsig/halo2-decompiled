@@ -73,7 +73,7 @@ void c_physlib_shape_list_agent::physlib_shape_list_agent_penetrations_swapped(l
 }
 
 // Finds the closest points on the children and the other body and reports them in the caller's order.
-// The collector moves each point from the other body to the list child.
+// The collector adds the normal times the signed distance.
 // It reverses the normal and keeps the distance.
 // @retail 0x2edf30
 void c_physlib_shape_list_agent::physlib_shape_list_agent_closest_points_swapped(long other_body, s_physlib_shape_list_body const *list_body, long input, long output_collector)

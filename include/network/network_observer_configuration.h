@@ -61,7 +61,7 @@ struct s_network_observer_configuration
 	long closed_channel_retry_time;         /* Wait before trying a closed channel again. */
 
 	/* Only sustained sending makes a silent peer time out. */
-	long host_send_idle_time;               /* Send a keepalive after this gap in reliable sends to or from the host. */
+	long host_send_idle_time;               /* Gap in reliable sends before a keepalive on an accepted channel. */
 	long recent_send_time;                  /* A gap this long restarts the sustained send timer. */
 	long reliable_send_recency_time;        /* Missing acknowledgements count only this soon after a reliable send. */
 	long acknowledgement_wait_time;        /* After this long without an acknowledgment, the peer counts as unresponsive. */
@@ -72,7 +72,7 @@ struct s_network_observer_configuration
 
 	/* Slow down as the fraction of free slots in the reliable window falls below this threshold. */
 	real reliable_window_threshold;
-	real minimum_pacing_time;               /* Seconds between packets at the threshold. */
+	real minimum_pacing_time;               /* Base interval in seconds below threshold. */
 	real maximum_pacing_time;               /* Seconds between packets with no free slots. */
 
 	/* Try fractions of the frame rate from fastest to slowest. Fall back to the last if none fits the budget. */
@@ -94,12 +94,12 @@ struct s_network_observer_configuration
 	};
 	long minimum_burst_bytes;               /* Floor for the limit on bytes awaiting acknowledgement. */
 
-	/* Maximum fraction of the payload for voice when ordinary data is waiting too. The connection has an active
+	/* Voice share of the payload budget when ordinary data is waiting too. The connection has an active
 	   simulation callback, an inactive one or, for the standalone share, none. */
 	real active_callback_voice_share;
 	real inactive_callback_voice_share;
 	real standalone_voice_share;
-	real voice_packet_rate;                 /* Packets per second for voice alone. */
+	real voice_packet_rate;                 /* Packets/s if inactive, no callback. */
 	long unused_1594;
 
 	/* Measure traffic over time and count late or lost packets in a separate window. */
@@ -132,7 +132,7 @@ struct s_network_observer_configuration
 	bool reads_rates_at_limit;
 	byte unknown15e5[0x3];
 
-	/* Channel budgets and their limits are in bits per second. The caps apply to the sum of the budgets. */
+	/* Channel budgets and their limits are in bits per second. The caps help set initial budgets. */
 	long probe_round_time;
 	long minimum_channel_budget;
 	long maximum_probe_budget;
@@ -149,8 +149,8 @@ struct s_network_observer_configuration
 	long delay_smoothing_shift;             /* Right shift of the difference from the running average. */
 	long loss_window_count;                 /* One bit per packet in the loss window. */
 	real backoff_loss_fraction;
-	/* Multiply the larger of the smoothed round-trip times at the start of backoff and now to get how long backoff
-	   lasts before the saved limits return. */
+	/* An acknowledgment ends backoff after this many round trips. Use the longer of the smoothed
+	   round-trip times at the start and now. */
 	long backoff_delay_multiplier;
 	real backoff_budget_scale;              /* Applies to both the budget and the burst limit. */
 	long loss_penalty_increment;            /* Added to the channel's penalty at each backoff. Outside backoff each
@@ -189,9 +189,9 @@ struct s_network_observer_configuration
 	long callback_probe_tolerance_time;
 	long callback_reduction_tolerance_time;
 	long reduction_failure_count;           /* Cut the budget after this many failures and reset the count. */
-	long baseline_failure_count;            /* If reached first, raise the baseline delay from this failure onward. */
+	long baseline_failure_count;            /* At this count and above, raise the baseline delay and skip the cut. */
 	long baseline_delay_step_time;
-	long constrained_cycle_count;           /* Cycles at a limit before trying a higher one. */
+	long constrained_cycle_count;           /* Cycles with a recorded limit before a probe. */
 	long probe_reset_wait_time;
 };
 

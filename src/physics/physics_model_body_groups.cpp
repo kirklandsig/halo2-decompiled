@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* Groups the physics model's rigid bodies by node. Building the object's physics component uses only
-   active permutations. Damage follows constraints through all permutations. Once bodies have been
+/* Groups the physics model's rigid bodies by node. Assembly checks the active permutations
+   before replacement. Damage follows constraints through all permutations. Once bodies have been
    combined, a second lookup gives the component body that moves each node. */
 
 #include "base_definitions.h"

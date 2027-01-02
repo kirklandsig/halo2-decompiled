@@ -83,6 +83,10 @@ samples until it writes the completion status. A stop releases the decoder
 immediately, even while queued samples [fade out](mixing.md#when-a-stream-ends).
 Each restart opens a fresh decoder at the beginning of the chunk.
 
+Between two pieces of the main menu's music lie 0.1 to 0.2 s of silence. The game's
+[sound cache](../../../src/sound/sound_cache.cpp) holds 3 MB, too little for the next piece while one
+plays, so the next one loads only when that one is over. Both are quiet at that point.
+
 If both packets run out before the next update, the music stops until more
 arrives. [The device's clock](output.md#the-devices-clock) explains how the
 port keeps the music going while the graphics driver works.

@@ -142,7 +142,7 @@ bool __stdcall network_message_out_of_band_queue(void *gateway_object, long dest
 }
 
 // Reads a received packet and passes each decoded message to the dispatcher if there is one.
-// Returns false if the packet starts with the debug marker 'debg' or a message fails to decode, and
+// Returns false if the first 32 bits equal k_debug_marker or a message fails to decode, and
 // true otherwise. Messages before a failure have already been passed on. A missing final zero bit
 // can go undetected.
 // @retail 0x7afd0

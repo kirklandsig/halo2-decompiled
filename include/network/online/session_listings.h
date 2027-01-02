@@ -33,16 +33,15 @@ public:
 	   in available_slot_count, and the party sizes that fit. The match adds its public slot counts, playlist,
 	   age in seconds and three player levels: the average, adjusted minimum and maximum.
 	   The playlist raises the minimum if needed to the lowest level that can play with the maximum.
-	   Bit zero of party_size_mask admits one player, bit one admits two, and so on. */
+	   Bit n advertises n + 1 players. Party teams can exceed the open slots. */
 	virtual void fill_properties(s_session_listing_properties *out);
 
 	/* Returns the minimum wait in milliseconds between attempts to update the listed properties.
 	   The first update and changes to the party size mask or either level limit bypass the wait. */
 	virtual long get_update_interval();
 
-	/* Writes the session's description into buffer for the reply to a probe. Returns its size in bytes, counting a
-	   partial last byte as a whole one. Returns zero if there is no description or it does not fit. The reply then
-	   omits the description. */
+	/* Party and match listings write the description for a probe reply and return its size in bytes, rounded up.
+	   The base method returns zero, as do both overrides on overflow and the party if it has no summary. */
 	virtual long write_probe_reply(long buffer_size, void *buffer) { return 0; }
 
 	/* Returns the bandwidth in bits per second for replies to probes from other machines.
@@ -84,9 +83,8 @@ public:
 	virtual long write_probe_reply(long buffer_size, void *buffer);
 	virtual long get_probe_bandwidth();
 
-	/* Returns true when this machine is online and hosts both sessions, the party is gathering
-	   players in matchmaking, and the selected playlist exists and can hold the match's
-	   maximum player count. */
+	/* Returns true when this machine is online and hosts both sessions, the manager is matchmaking,
+	   the party is gathering and the playlist can hold the match's maximum player count. */
 	virtual bool should_advertise();
 };
 

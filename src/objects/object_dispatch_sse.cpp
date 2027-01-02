@@ -52,7 +52,7 @@ void object_dispatch_place(long object_index, long scenario_datum)
 	}
 }
 
-// Lets each of the object's types finish setting up the new object after it enters the physics world.
+// Lets each type finish setting up the object after its attachments have been started.
 // @retail 0x108b80
 void object_dispatch_finish_creation(long object_index)
 {

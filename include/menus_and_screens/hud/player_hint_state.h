@@ -93,7 +93,7 @@ enum e_player_hint_state
 	_hint_complete = 5
 };
 
-/* A hint's state in player_hint_update and the ticks left in it. */
+/* Only the delay, grace period and pause count down in ticks. */
 struct s_player_hint_transition
 {
 	short state;  /* e_player_hint_state */
@@ -103,8 +103,8 @@ CHECK_SIZE(s_player_hint_transition, 0x4);
 CHECK_OFFSET(s_player_hint_transition, state, 0x0);
 CHECK_OFFSET(s_player_hint_transition, ticks, 0x2);
 
-/* The first two words of hint_progress in a profile. Bit i in each supplies one bit of hint i's
-   progress. A value of 3 means complete, even for a goal that took only one success. */
+/* The first two dwords of hint_progress. Bit i in each supplies one bit of hint i's progress.
+   A value of 3 means complete, even for a goal that took only one success. */
 struct s_hint_progress_bits
 {
 	dword low;
@@ -231,9 +231,9 @@ struct s_player_hint_definition
 {
 	long hint_string_id;
 	word display_limit_seconds; /* Zero removes the time limit on display. */
-	word completion_limit; /* 1 to 3 successes. Other values let the hint repeat indefinitely. */
-	word grace_period_time; /* how long it stays after its conditions end */
-	short pause_seconds; /* the pause after the player followed it */
+	word completion_limit; /* 1 to 3 successes. Other values pause without counting. */
+	word grace_period_time; /* Grace period after conditions end. */
+	short pause_seconds; /* Pause after a nonfinal success. */
 	real display_delay_time;
 	byte flags; /* k_hint_exclude_multiplayer in player_hint_conditions.cpp. */
 	byte unknown11[0x3];
@@ -257,8 +257,8 @@ void player_hint_state_initialize(void);
    creation. */
 void player_hint_state_initialize_for_new_map(void);
 
-/* Saves each local player's changed hint progress to the profile file that it came from. Nothing is saved if
-   another profile, or none, is signed in on the controller by then. */
+/* Tries to save changed hint progress for each local player whose controller still has the same
+   profile index signed in. A profile index of NONE skips the save. */
 void player_hint_state_dispose_from_old_map(void);
 
 #endif

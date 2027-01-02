@@ -1,5 +1,5 @@
-/* The physics allocator supplies temporary stack space and tagged blocks. Reference-counted objects
-   store the block size so they can return the allocation through g_physlib_memory_allocator. */
+/* The physics allocator supplies temporary stack space and tagged blocks. PHYSLIB_REFERENCED_NEW
+   stores the block size for release through g_physlib_memory_allocator. */
 
 #ifndef PHYSLIB_REFERENCED_OBJECTS_H
 #define PHYSLIB_REFERENCED_OBJECTS_H
@@ -88,7 +88,7 @@ public:
 	/* The simple contact manager and collision agents use this tag to leave the count untouched. */
 	struct preserve_reference {};
 	c_physlib_referenced_object(preserve_reference) {}
-	unsigned short size_and_flags; /* Block size in bytes. Objects with registered names also use bit 15. */
+	unsigned short size_and_flags; /* Block size in bytes if stored. Bit 15 marks a registered name. */
 	unsigned short reference_count;
 
 	c_physlib_referenced_object()
@@ -116,8 +116,8 @@ public:
 	}
 
 /* Defines allocation and deletion operators for objects with this allocation tag. If construction fails,
-   the compiler's cleanup code calls operator delete as well. In the original the linker kept one copy of
-   the operators that are the same. Those copies are the release functions, such as physlib_shape_block_free. */
+   the compiler's cleanup code calls operator delete as well. With k_physlib_shape_memory_tag,
+   deletion releases the same size and tag as physlib_shape_block_free. */
 #define PHYSLIB_REFERENCED_NEW(tag) \
 	static __forceinline void *operator new(unsigned int size) REFERENCED_ALLOCATION_BODY(tag) \
 	REFERENCED_SIZED_DELETE(tag)

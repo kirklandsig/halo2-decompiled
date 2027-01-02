@@ -546,7 +546,7 @@ void network_configuration_set_entity_update_defaults()
 // @retail 0x678d0
 void network_configuration_set_simulation_defaults()
 {
-	// Zoom narrows the cone that earns a high relevance score.
+	// The aim cone narrows at the second zoom level.
 	g_network_configuration.first_zoom_facing_cosine = 0.994f;
 	g_network_configuration.first_zoom_relevance = 0.95f;
 	g_network_configuration.second_zoom_facing_cosine = 0.999f;
@@ -631,7 +631,7 @@ void network_configuration_set_observer_defaults()
 	OBSERVER_DEFAULTS.tenth_frame_rate_scale = 0.1f;
 	OBSERVER_DEFAULTS.minimum_burst_bytes = k_minimum_burst_bytes;
 
-	// Limit the share of the packet available to voice according to the kind of channel.
+	// Limit voice by channel type when it shares a byte budget with other data.
 	OBSERVER_DEFAULTS.active_callback_voice_share = 0.25f;
 	OBSERVER_DEFAULTS.inactive_callback_voice_share = 0.5f;
 	OBSERVER_DEFAULTS.standalone_voice_share = 0.75f;

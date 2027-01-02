@@ -250,7 +250,7 @@ bool window_manager_has_any_screen()
 	return active;
 }
 
-/* Nothing in the game opens dialogs 0x34, 0x76 and 0xa2. */
+/* The online menu's close list includes these IDs. */
 enum
 {
 	_dialog_unopened_34 = 0x34,
@@ -567,7 +567,6 @@ bool window_manager_return_to_screen(long channel, long index, long screen_id)
 	return result;
 }
 
-/* Tells whether the current interface has a definition for a screen ID. */
 // @retail 0x1480ed
 bool ui_definition_has_screen(long screen_id)
 {
@@ -645,7 +644,7 @@ const char *window_manager_get_target_gamertag(s_target_player_selection *select
 	return result;
 }
 
-// Copies cached clan and membership details, possibly from the previous selection.
+// Copies cached clan and membership details retained by _target_player_clan_keep.
 // @retail 0x14896e
 void window_manager_get_target_clan(s_target_clan_words *clan, s_target_clan_member_words *membership)
 {
@@ -768,7 +767,6 @@ void profile_edit_cancel()
 /* The bytes to reserve for one saved film. */
 enum { k_saved_film_size = 0x40c400 };
 
-/* Returns the storage blocks a saved film takes. */
 // @retail 0x148c9d
 long saved_film_size_in_blocks()
 {
@@ -1834,9 +1832,9 @@ void window_manager_render(long index, long fallback_index, c_render_window *win
 	}
 }
 
-// Stores the type of the new map (e_map_type), or NONE without a scenario, and prepares the windows for it.
-// In the main menu, also resets the built-in file list to the default profile and adds the variant presets
-// when available.
+// Stores the map type (e_map_type), or NONE without a scenario, and prepares the windows.
+// In the main menu, resets the built-in list to the default profile if UI globals and a cache exist.
+// Then adds available variant presets.
 // Tries any pending join and clears the request even if it cannot be sent.
 // @retail 0x14784e
 void window_manager_initialize_for_map()

@@ -34,7 +34,7 @@ void __fastcall text_style_reset();
    the left edge of the text rectangle. A count of zero clears the stops. */
 void __fastcall text_set_tab_stops(short const *tab_stops, short count);
 
-/* Sets the text color with each channel kept from 0 to 1, but without the limit on brightness. */
+/* Clamps text color channels to 0 through 1 without limiting brightness. NaNs pass through. */
 void __fastcall text_set_color_unlimited(color4f const *color);
 
 /* Sets the shadow color of text, or turns the shadow off when none is given. */
@@ -50,8 +50,8 @@ void __fastcall text_set_font(long font);
 void __fastcall text_set_style(
 	long font, long style, long justification, dword flags, color4f const *color, color4f const *shadow_color);
 
-/* Requests missing glyphs and returns true if all glyphs checked have their headers and pixels.
-   Returns false if any are missing. Without a font header it skips the test and returns true.
+/* Requests missing glyphs and returns true if all glyphs checked are ready. Short reads count.
+   Without a font header it skips the test and returns true.
    A failed font load can still supply a header. */
 bool __fastcall text_string_is_ready(word const *string, long font);
 
@@ -60,10 +60,10 @@ bool __fastcall text_string_is_ready(word const *string, long font);
 bool __fastcall text_string_is_ready_as_styled(word const *string);
 
 /* Measures the scaled text as it would lie inside bounds, without drawing it.
-   ink_bounds encloses the visible glyphs, with an extra pixel
-   at the right and bottom. With no visible glyphs, left and top remain SHRT_MAX, right and bottom SHRT_MIN.
-   cursor_bounds is the place of a cursor at the end of the text, one pixel wide and as high as the unscaled font. It
-   stands at the pen, the point where the next character would go.
+   ink_bounds truncates glyph edges after adding a pixel at the right and bottom.
+   With no visible glyphs, left and top remain SHRT_MAX, right and bottom SHRT_MIN.
+   cursor_bounds marks the final pen position. It is one pixel wide and extends the unscaled
+   ascent above the baseline and descent below it.
    If the font has no header, the pen stays at the top left of bounds and cursor_bounds uses the heights
    left by the last measurement, or zero before the first. */
 void __fastcall text_measure_string(

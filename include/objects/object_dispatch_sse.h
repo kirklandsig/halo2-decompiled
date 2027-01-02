@@ -16,7 +16,7 @@ bool __fastcall object_dispatch_create(long object_index, long placement, long o
 /* Lets each of the object's types place the object from the scenario placement at address scenario_datum. */
 void __fastcall object_dispatch_place(long object_index, long scenario_datum);
 
-/* Lets each of the object's types finish setting up the new object after it enters the physics world. */
+/* Lets each of the object's types finish creation after widget and attachment setup. */
 void __fastcall object_dispatch_finish_creation(long object_index);
 
 /* Lets each of the object's types release what it holds for the object, before the object is deleted. */
@@ -28,7 +28,7 @@ bool __fastcall object_dispatch_update(long object_index);
 /* Runs the second update of a tick, after the physics, in each of the object's types. */
 void __fastcall object_dispatch_late_update(long object_index);
 
-/* Returns true if a type answers whether the object is in any of the given clusters.
+/* Returns true if a type answers the visibility test for the given clusters.
    The answer itself is the bool at visible, which must start as false.
    clusters points to a bit vector. */
 bool __fastcall object_dispatch_test_cluster_visibility(long object_index, long clusters, long visible);

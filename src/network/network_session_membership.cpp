@@ -92,7 +92,6 @@ void network_session_add_player(c_network_game_session *session, long member_ind
 	}
 }
 
-// Returns true if the session state makes this machine the host.
 PRIVATE __forceinline bool session_state_is_hosting(long session_state)
 {
 	if (SESSION_STATE_IS_HOSTING(session_state))
@@ -527,7 +526,7 @@ bool s_session_summary::remove_party(s_session_id *id)
 }
 
 // Adds a party and its players to the summary and returns true. If they do not all fit or any is
-// already listed, returns false and leaves the summary alone. clan_id is the party's shared clan ID, or zero.
+// already listed, returns false and leaves the summary alone. clan_id points to the clan ID or a zero XUID.
 // @retail 0x63550
 bool session_summary_add_party(s_session_summary *summary, s_session_id *id, const XUID *clan_id, long player_count,
 	XUID *players, const long *hopper_ratings, const long *hopper_levels)
@@ -606,9 +605,9 @@ static inline bool session_peer_map_agrees(s_session_peer_map *map, const s_sess
 
 // Records whether a peer agrees on the proposed host and returns true when its vote changes.
 // A new vote in favor counts as a change even when the machine list is full and cannot record it.
-// On true the caller restarts the election's stability timer (selection_time). If any member has failed,
-// network_session_update_election waits for the timer to expire and all remaining members to agree
-// before the chosen host takes over.
+// A changed peer vote resets selection_time. A new choice resets it before the local vote.
+// With failures, network_session_update_election waits for the reply and stability timers
+// and for all remaining members to agree.
 // @retail 0x62ca0
 bool session_peer_map_set_agreement(s_session_peer_map *map, const s_session_member_identity *member, bool agrees)
 {

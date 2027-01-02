@@ -50,7 +50,7 @@ struct s_connection_config
 };
 
 /* The observer limits direct voice recipients by upload bandwidth in bits per second.
-   The first recipient needs no minimum. Each additional recipient adds to the base rate. */
+   By default the first needs no minimum. Each additional one adds to the base rate. */
 struct s_voice_bandwidth_thresholds
 {
 	long base;
@@ -107,7 +107,7 @@ struct s_simulation_entity_settings
    gives the values at relevance 0 and 1. early_priority counts before the interval expires,
    then due_priority until stale_update_time, then stale_update_priority.
    observer_unit_priority applies to the receiver's own units and takes precedence over death_update_priority,
-   which applies when the update carries the dead flag. A vehicle with a driver gets driven_vehicle_bonus. */
+   which applies to other dead units. Without a fixed priority, driven vehicles get driven_vehicle_bonus. */
 struct s_update_settings
 {
 	real fixed_update_priority; /* A positive value bypasses the relevance and timing checks. */
@@ -380,7 +380,7 @@ struct s_network_configuration
 	long unused_16f0;
 
 	/* Voice chat. A radio transmission ends after this much silence with both radio buttons released
-	   or at the talk limit. On a machine that is not the simulation host, can_restrict_voice_routing
+	   or at the talk limit. If no active channel has an active callback, can_restrict_voice_routing
 	   lets congestion send voice by relay. */
 	real radio_silence_time; /* seconds */
 	real maximum_radio_talk_time; /* seconds */

@@ -23,7 +23,7 @@ bool __fastcall bandwidth_estimate_initialize(
    when the history fills. */
 void __stdcall bandwidth_estimate_add_probe_result(const s_qos_result *result);
 
-/* Start a measurement when this machine begins to host a distributed game and end it when the hosting ends. */
+/* Measure while estimation is enabled and this machine hosts a running distributed game. */
 void __fastcall bandwidth_estimate_update(void);
 
 /* Work out the upload rate and the player limit from the saved samples. With enough hosting measurements,

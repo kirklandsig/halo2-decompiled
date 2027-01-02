@@ -35,7 +35,7 @@ struct s_physlib_boolean_flag
 };
 
 /* Writes text and numbers to a destination stream. The text stream releases its destination on destruction.
-   A destination stored in the loaded map's tag data keeps one reference. */
+   A destination in map tag data keeps its last reference. */
 class c_physlib_text_stream : public c_physlib_text_stream_base
 {
 public:
@@ -47,7 +47,7 @@ public:
 	c_physlib_text_stream(c_physlib_referenced_object *object);
 	/* Creates a text stream that writes into the caller's buffer.
 	   If zero is set, clears all size bytes and reserves the last for a terminating zero.
-	   Leave at least one writable byte. A nonempty write loops forever with zero writable bytes. */
+	   Leave at least one writable byte. A nonempty write loops forever at zero capacity. */
 	c_physlib_text_stream(char *buffer, long size, s_physlib_boolean_flag zero);
 
 	/* Sends one byte and returns this stream. This and the writes below do not check how many bytes the

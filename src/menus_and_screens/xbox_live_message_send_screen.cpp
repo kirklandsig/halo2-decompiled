@@ -105,35 +105,30 @@ c_ui_screen *__stdcall xbox_live_message_send_screen_load_friend_request(s_scree
 	return xbox_live_message_send_screen_new(parameters, _online_message_kind_friend_request, false);
 }
 
-// Returns the message screen for a clan invitation to the selected player.
 // @retail 0x2b80a9
 c_ui_screen *__stdcall xbox_live_message_send_screen_load_clan_invite(s_screen_parameters *parameters)
 {
 	return xbox_live_message_send_screen_new(parameters, _online_message_kind_clan_invite, false);
 }
 
-// Returns the message screen for a friend request to a typed gamertag.
 // @retail 0x2b80b9
 c_ui_screen *__stdcall xbox_live_message_send_screen_load_friend_request_to_gamertag(s_screen_parameters *parameters)
 {
 	return xbox_live_message_send_screen_new(parameters, _online_message_kind_friend_request, true);
 }
 
-// Returns the message screen for a clan invitation to a typed gamertag.
 // @retail 0x2b80c9
 c_ui_screen *__stdcall xbox_live_message_send_screen_load_clan_invite_to_gamertag(s_screen_parameters *parameters)
 {
 	return xbox_live_message_send_screen_new(parameters, _online_message_kind_clan_invite, true);
 }
 
-// Returns the message screen for a game invitation.
 // @retail 0x2b80d9
 c_ui_screen *__stdcall xbox_live_message_send_screen_load_game_invite(s_screen_parameters *parameters)
 {
 	return xbox_live_message_send_screen_new(parameters, _online_message_kind_game_invite, false);
 }
 
-// Returns the message screen for a plain message.
 // @retail 0x2b80e9
 c_ui_screen *__stdcall xbox_live_message_send_screen_load_message(s_screen_parameters *parameters)
 {
@@ -176,7 +171,7 @@ c_xbox_live_message_send_screen::c_xbox_live_message_send_screen(long channel, l
 	send_attempted = false;
 }
 
-// Destroys the screen with its list, which frees any draft it still owns. The screen has no destructor of its own.
+// The screen's implicit destructor destroys the list, which frees any draft it still owns.
 // @retail 0x2b8186 deleting c_xbox_live_message_send_screen
 // @retail 0x2b81a4 destructor c_xbox_live_message_send_screen
 

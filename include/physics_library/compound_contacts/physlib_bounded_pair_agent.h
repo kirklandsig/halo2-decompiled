@@ -74,7 +74,7 @@ public:
 	c_physlib_agent_with_contact_manager(long manager)
 		: c_sized_reference_base(c_physlib_referenced_object::preserve_reference()), contact_manager(manager) {}
 
-	/* Each child agent receives the pair's contact manager. */
+	/* Child factories receive the pair's contact manager. */
 	long contact_manager;
 };
 

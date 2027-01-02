@@ -25,7 +25,6 @@
 #include "screen_ids.h"
 #include "network_session_records.h"
 
-// Starts with the team selector closed and no team chosen.
 // @retail 0x24fa12
 c_session_lobby_local_team::c_session_lobby_local_team()
 {
@@ -76,7 +75,6 @@ long session_lobby_screen_is_any_team_selector_open(c_session_lobby_screen const
 		screen->teams[2].is_selector_open || screen->teams[3].is_selector_open;
 }
 
-// Returns the callback that opens this lobby again.
 // @retail 0x24fa1d
 screen_load_proc c_session_lobby_screen::get_load_proc()
 {
@@ -124,7 +122,7 @@ c_session_lobby_screen::c_session_lobby_screen(long channel, long window_slot, w
 
 // @retail 0x24fb86 deleting c_session_lobby_screen
 
-/* The Xbox Live menu sets this flag when the player chooses the last playlist again. */
+/* The Xbox Live menu sets this flag after hosting a session for the last playlist. */
 extern bool g_session_lobby_countdown_requested;
 
 /* Tries to start the matchmaking countdown or checks the game settings when the player enters the lobby.
@@ -324,7 +322,6 @@ void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, boo
 	c_label_widget_base *text = (c_label_widget_base *)(*screen_reference)->find_text(text_index);
 	if (text)
 	{
-		/* Choose the message for the status of the lobby. */
 		long state = session_lobby_get_status(0);
 		long string_handle;
 
@@ -411,7 +408,6 @@ void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, boo
 		}
 		text->widget_text_set_from_screen(string_handle);
 
-		/* The text pulses for some statuses. */
 		c_ui_text_base *text_object = text->widget_get_text();
 
 		if (session_lobby_status_is_pulsing(state))
@@ -430,8 +426,8 @@ long player_slot_iterate_next(long player_index);
 /* The inline fill of unused slots matches the original's code. */
 #pragma intrinsic(memset)
 
-/* Refreshes the whole lobby each frame: the countdown, the active pane and the list of players. Controllers are
-   matched to party slots first. Outside campaign play, a team variant groups the player rows by team. */
+/* Updates the countdown each frame and the pane and player list once the lobby mode is known.
+   Outside campaign play, a team variant groups the player rows by team. */
 // @retail 0x24fd74
 void c_session_lobby_screen::update_tree()
 {

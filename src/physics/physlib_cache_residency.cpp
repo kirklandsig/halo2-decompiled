@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-// Tells whether an object of the physics library lies in the tag data of the loaded map. Such an object is never freed:
-// when its last reference goes, the callers set the count back to 1.
+// Tests the address range the physics library treats as tag memory.
+// Callers restore the last reference to objects in that range instead of freeing them.
 
 #include "base_definitions.h"
 #include "map_tags_and_load_progress.h"

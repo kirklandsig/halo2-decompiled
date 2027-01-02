@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// The session supplies the map, rules and roster for a new game. The local machine's role
-// determines which simulation mode runs when the map loads.
+// The session supplies the map, rules and roster for a new game. In network play
+// the host is the simulation authority and peers are clients.
 
 #include "base_definitions.h"
 #include "network_session_records.h"
@@ -46,7 +46,6 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 	bool started = false;
 	bool can_start = true;
 
-	// What the session says about the game.
 	campaign_id = NONE;
 	map_id = NONE;
 	scenario_path = NULL;
@@ -140,7 +139,6 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 				__assume(0);
 			}
 
-			// The options of the game.
 			s_game_options_storage storage;
 			game_options_set_defaults(&storage.options);
 			s_game_options *settings = &storage.options;

@@ -20,7 +20,6 @@ void c_physlib_constraint::export_base(s_physlib_constraint_description *descrip
 	description->priority = priority;
 }
 
-// Takes over the priority only. The constraint keeps its bodies.
 // @retail 0x31b960
 void c_physlib_constraint::import_base(s_physlib_constraint_description const *description)
 {

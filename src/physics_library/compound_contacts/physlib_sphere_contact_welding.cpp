@@ -190,7 +190,6 @@ struct s_physlib_sphere_triangle_test_body;
 
 class c_physlib_sphere_triangle_agent;
 
-// The answer to whether the welder can discard a contact.
 class c_physlib_redundant_contact_result
 {
 public:
@@ -207,8 +206,8 @@ inline void physlib_sphere_welder_swap_candidates(s_physlib_triangle_contact_can
 	second = held;
 }
 
-// Returns the distance of a contact from the plane of a closer one.
-// Positive distances lie in front of the closer contact's plane.
+// Returns the signed distance from the plane of a closer or equally close contact.
+// Positive distances lie in front of the plane.
 __forceinline float physlib_sphere_welder_plane_distance(s_physlib_triangle_contact_candidate const *other, s_physlib_triangle_contact_candidate const *closer)
 {
 	__m128 const product = _mm_mul_ps(_mm_sub_ps(other->point.value, closer->point.value), closer->normal.value);
@@ -295,10 +294,10 @@ void c_physlib_sphere_contact_welder::physlib_sphere_welder_update_contacts(
 			contacts.data[index].agent = agent;
 			contacts.data[index].part = shape;
 			contacts.data[index].key = entry->key;
-			// A miss leaves the distance at its maximum, so it sorts after all hits.
+			// A miss keeps the maximum distance and sorts after the surviving hits.
 			contacts.data[index].point.value.m128_f32[s_physlib_closest_hit::k_physlib_hit_distance_lane] = k_real_max;
 			s_physlib_triangle_contact_candidate *contact = &contacts.data[index];
-			// The candidate starts with the point and normal written by the triangle test.
+			// On a hit the triangle test writes the point and normal here.
 			contact->contact_kind = physlib_sphere_triangle_get_contact(
 				(s_physlib_sphere_triangle_test_body const *)sphere, (s_physlib_sphere_triangle_test_body const *)&part,
 				(s_physlib_contact_query_input const *)input, agent->terms, (s_physlib_sphere_triangle_test_contact *)contact);

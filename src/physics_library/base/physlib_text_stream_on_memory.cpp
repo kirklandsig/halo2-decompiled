@@ -9,7 +9,7 @@
 
 // Creates a text stream that writes into the caller's buffer.
 // If zero is set, the writer clears the buffer and reserves the last byte for the terminator.
-// Leave at least one writable byte. A nonempty write loops forever with zero writable bytes.
+// Leave at least one writable byte. A nonempty write loops forever with zero capacity.
 // @retail 0x2d90e0
 c_physlib_text_stream::c_physlib_text_stream(char *buffer, long size, s_physlib_boolean_flag zero)
 {

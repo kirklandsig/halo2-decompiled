@@ -499,8 +499,8 @@ struct s_physlib_component_rigid_body
 	s_physlib_vector4 conveyor_motion;
 	c_physlib_rigid_body_view *rigid_body;
 	/* An e_surface_velocity_mode, set by physlib_body_update_surface_velocity.
-	   A stationary contact supports the body if its normal dots above 0.25 with the normalized sum
-	   of the first normals for up to three moving materials. Up replaces a sum too short to normalize. */
+	   With surface_flags bit 5 clear, support needs a normal dot above 0.25 with the normalized
+	   sum of first normals for up to three moving materials. Up replaces a sum too short to normalize. */
 	byte surface_velocity_mode;
 	byte flags;
 	byte unknown46[0x48 - 0x46];
@@ -768,7 +768,7 @@ struct s_physlib_component
 	   model's effects, read them as fractions. */
 	byte phantom_activity;
 	byte phantom_speed_ratio;
-	signed char maximum_body_level; // Highest level among the model bodies used. Phantoms accept a range of these numbers. Zero bypasses that test.
+	signed char maximum_body_level; // Low byte of the highest model body level, or zero if none is positive. Zero skips the phantom range test.
 	byte unknown1d[3];
 	long impact_list_index; // The first impact allocates the list. An empty list returns to NONE.
 	byte unknown24[0x30 - 0x24];
@@ -789,9 +789,9 @@ struct s_physlib_component
 	~s_physlib_component();
 	/* Starts with no bodies, contacts or recent impact. */
 	void initialize(long object_index);
-	/* Fills in the model nodes at and below node_index that no body has posed, except the model's root.
+	/* Visits the subtree at node_index, skipping the model's root.
 	   A node marked in restore but not in updated gets its default pose and its bit in updated.
-	   If orientations is supplied, every node marked in updated also gets its pose relative to
+	   If orientations is supplied, each visited node marked in updated also gets its pose relative to
 	   its parent there. orientation_count is passed down without a bounds check. */
 	void physlib_component_rebuild_node_subtree(long node_index, dword *updated, dword const *restore,
 		rigid_transform_scaled *orientations, long orientation_count);
@@ -807,7 +807,7 @@ struct s_physlib_component
 	real physlib_component_body_radius_get(long rigid_body_index);
 	/* Writes the world pose with scale one, applying the component transform if enabled. */
 	void rigid_body_matrix_get(long rigid_body_index, struct transform4x3f *matrix);
-	/* Adds spin times mass to the torque that turns the body in the next step. Only dynamic bodies turn. */
+	/* Adds spin times mass to the body's torque for the next step. Only dynamic bodies respond. */
 	void rigid_body_torque_add(long rigid_body_index, vector3f const *spin);
 	/* Adds change to the body's linear velocity. Fixed bodies stay still. */
 	void rigid_body_linear_velocity_change(long rigid_body_index, vector3f const *change);
@@ -829,7 +829,7 @@ struct s_physlib_component
 	   outside solids. The returned object position can differ from the body position.
 	   With root_point supplied, the ray test clamps both ends to the search box and ignores
 	   the bodies of root_object_index if it has a physics component. Only hits before the
-	   offset endpoint with normals opposing the original ray block placement.
+	   clamped end with normals opposing the original ray block placement.
 	   Failed tests can also write the outputs. */
 	bool physlib_component_find_clear_position(point3f *clear_position, long rigid_body_index, long collision_layer,
 		point3f const *target, vector3f const *offset, struct s_location *location,

@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Adds collision shapes to a shape collection: prisms for surfaces, cylinders for edges, and spheres or
+/* Adds collision shapes to a shape collection: face prisms, edge cylinders and strips, and spheres or
    upright capsules for vertices. The shapes are the level or an object grown by the size of the upright
    capsule that is to be tested against them (height between the centers of its ends, radius), so that a test
    of the center of its lower end is enough.

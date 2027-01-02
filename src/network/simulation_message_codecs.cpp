@@ -269,7 +269,7 @@ bool __stdcall message_synchronous_gamestate_decode(s_bitstream *stream, long me
 }
 
 // Registers the messages of a synchronous game: ticks from the host, actions from the clients, and the two that carry the
-// saved game to a joining client. Only the saved game's pieces vary in size.
+// saved game to a joining client. Only the chunks vary in decoded size.
 // @retail 0xb2b30
 void network_message_types_register_synchronous(c_network_message_type_table *collection)
 {
@@ -308,7 +308,6 @@ bool __stdcall message_game_results_decode(s_bitstream *stream, long size, s_gam
 	return false;
 }
 
-// Writes the bit and the number of the test message.
 // @retail 0xb2d10
 void __stdcall message_test_encode(s_bitstream *stream, long size, s_test_message *message)
 {
@@ -329,7 +328,6 @@ bool __stdcall message_test_decode(s_bitstream *stream, long size, s_test_messag
 // Registers the test message. Declared noinline to match the original's code.
 __declspec(noinline) void network_message_types_register_test(c_network_message_type_table *collection);
 
-// Registers the test message.
 // @retail 0xb2de0
 void network_message_types_register_test(c_network_message_type_table *collection)
 {

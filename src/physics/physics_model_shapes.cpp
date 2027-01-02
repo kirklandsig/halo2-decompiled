@@ -131,7 +131,6 @@ struct c_physlib_tree_shape_adapter : c_physlib_tree_shape {};
 
 // @retail 0x1eb320 deleting c_shape_reference
 
-// Gives up the reference to the shape it points at.
 // @retail 0x1eb350
 c_shape_reference::~c_shape_reference()
 {
@@ -201,7 +200,6 @@ CHECK_SIZE(s_phantom_shape_element, k_phantom_shape_element_size);
 
 // @retail 0x1ea930 deleting c_pair_shape
 
-// Gives up the references to both shapes.
 // @retail 0x1eb4c0
 c_pair_shape::~c_pair_shape()
 {
@@ -212,7 +210,6 @@ c_pair_shape::~c_pair_shape()
 #include "physlib_components.h"
 #include "physics_model_body_assembly.h"
 
-// one side of a contact
 struct s_contact_body
 {
 	byte unknown00[0x18];

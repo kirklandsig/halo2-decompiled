@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// The physics library composes two 3x3 rotations by applying the left matrix to each column of the
+// The physics library multiplies 3x3 matrices by applying the left matrix to each column of the
 // right matrix. The destination must be separate from the left matrix.
 #include "physlib_matrix_compare.h"
 #include "physlib_constraint_builders.h"

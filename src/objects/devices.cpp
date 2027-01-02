@@ -95,7 +95,7 @@ enum
 #define k_device_placement_initially_open_flag 1
 #define k_device_placement_initially_unpowered_flag 2
 #define k_device_placement_single_change_flag 4
-// Placement bit 3 becomes bit 0 of the device flags. Its purpose is unknown.
+// Placement bit 3 becomes bit 0 of the device flags.
 #define k_device_placement_copied_flag 8
 #define k_device_placement_inoperable_flag 0x10
 #define k_device_placement_group_flags_shift 2
@@ -654,7 +654,6 @@ PRIVATE inline bool device_channel_valid(c_animation_channel const *channel)
 	return channel->graph_tag_index != NONE && channel->animation_id.index != NONE;
 }
 
-// Returns the duration of one game tick in seconds.
 PRIVATE inline real device_tick_length()
 {
 	return g_game_time_globals->seconds_per_tick;
@@ -763,7 +762,7 @@ void __stdcall device_apply_scenario_placement(long device_index, s_device_place
 	}
 
 	// Both values start at their targets. The forced update requests a position update even at rest.
-	// The power animation waits for a power change.
+	// Power gets no forced step.
 	device->power = DEVICE_GROUP_GET(device->power_group_index)->value;
 	device->position = DEVICE_GROUP_GET(device->position_group_index)->value;
 	if (placement->flags & k_device_placement_copied_flag)
@@ -804,7 +803,6 @@ bool __stdcall device_export_function(long device_index, long name, real *value,
 		function_value = device->power;
 		break;
 
-	// This signal stays on while the position is at or below the open threshold.
 	case _device_function_at_or_below_open_threshold:
 		function_value = (real)(device->position <= k_device_open_function_threshold);
 		break;
@@ -962,7 +960,6 @@ s_device_type_definition g_object_type_device =
 	{ &g_object_type_base, &g_object_type_device }
 };
 
-// Passes a unit's touch on to the device when it is a control.
 // @retail 0x107840
 void device_touched_by_unit(long device_index, long unit_index)
 {
@@ -977,7 +974,6 @@ PRIVATE inline bool device_has_animation_state(long device_index)
 	return DEVICE_GET(device_index)->animation_state_offset != NONE;
 }
 
-// Returns the animation state at the byte offset stored in the device.
 PRIVATE inline s_animation_state *device_get_animation_state(s_device *device)
 {
 	return (s_animation_state *)((byte *)device + device->animation_state_offset);
@@ -1544,7 +1540,7 @@ bool __stdcall device_advance_tick(long device_index)
 		}
 	}
 
-	// Advance scripted power animation, or step power toward the power group's target.
+	// Advance the power script, or follow the group unless position is scripted.
 	if (device->flags & k_device_scripted_power_flag)
 	{
 		if (!(device->flags & k_device_power_motion_finished_flag))

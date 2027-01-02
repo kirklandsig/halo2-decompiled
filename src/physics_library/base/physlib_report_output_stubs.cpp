@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// The four report levels and the fallback all discard their output.
+// The four levels discard the text. The fallback receives none.
 // The callbacks must stay in a separate file so the calls from the report handler remain.
 
 #include "physlib_report_output_stubs.h"

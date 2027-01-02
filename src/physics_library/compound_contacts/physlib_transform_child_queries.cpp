@@ -7,7 +7,6 @@
 // overlaps, sweeps and filter updates.
 // The physlib_transform_query_ functions use the two shape types to select a handler for closest
 // points, overlaps or sweeps without a stored agent.
-// A collector receives the hits that a query finds.
 #include "physlib_shape_extents.h"
 #include "physlib_agent_queries.h"
 #include "physlib_query_transform.h"
@@ -19,7 +18,7 @@
 CHECK_LAYOUT(sizeof(void *) == 4 && sizeof(long) == 4);
 
 // This view of the transform shape holds the address of the child and the child's placement in the wrapper.
-// The factory in physlib_transform_agent.h uses a typed child pointer and a placement copy constructor.
+// The constructor in physlib_transform_agent.h copies the placement and uses a typed child pointer.
 // Queries copy the two positions separately before composing the transforms.
 struct s_physlib_transform_shape
 {

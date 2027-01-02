@@ -236,7 +236,6 @@ bool session_lobby_is_custom_game(void)
 	return session_mode_is_custom_game(session_lobby_get_mode());
 }
 
-// Returns true when the lobby is set to matchmaking.
 // @retail 0x199971
 bool session_lobby_is_matchmaking(void)
 {
@@ -251,7 +250,6 @@ bool session_mode_is_campaign(long mode)
 		mode == _lobby_mode_online_campaign;
 }
 
-// Returns true when the lobby is set to campaign play.
 // @retail 0x199994
 bool session_lobby_is_campaign(void)
 {
@@ -265,7 +263,6 @@ bool session_mode_is_offline(long mode)
 	return mode == _lobby_mode_local_campaign || mode == _lobby_mode_local_custom_game;
 }
 
-// Returns true when the lobby is set to local play.
 // @retail 0x1999b3
 bool session_lobby_is_offline(void)
 {
@@ -294,7 +291,6 @@ bool session_mode_is_online(long mode)
 		mode == _lobby_mode_matchmaking;
 }
 
-// Returns true when the lobby uses an Xbox Live mode.
 // @retail 0x1999f9
 bool session_lobby_is_online(void)
 {
@@ -397,9 +393,9 @@ long session_lobby_get_privacy(void)
 	return _lobby_privacy_closed;
 }
 
-// Returns true if networking is running and the menu can offer to join a friend.
+// Checks whether networking and session state allow a join offer.
 // Starting a game, joining another session and matchmaking through the end of play block the offer.
-// During a party game the menu saves the join until this machine leaves the game.
+// During a party game the menu saves a join in this title for later.
 // @retail 0x19a250
 bool session_lobby_can_join_friend(void)
 {
@@ -478,7 +474,7 @@ bool session_network_is_xbox_live(void)
 	return network_session_interface_get_network_type() == _network_session_type_online;
 }
 
-/* Records the session's other players in the recent players cache when the session or its roster changes.
+/* Updates the recent players cache when the session ID or roster version changes.
    The first read and a read after a failed one count as a change.
    Matchmaking can pair the match roster with the party ID.
    Skips players on this machine, guests and users with local IDs. */
@@ -982,7 +978,7 @@ bool session_hopper_has_teams(void)
 }
 
 // Tells whether this machine can ask for a player's removal from the party. Only the leader can.
-// Joining, matchmaking and starting a game block requests. During a match the playlist must also have no party limits.
+// Joining, matchmaking and starting a game block requests. In a match, a party limit also blocks them.
 // @retail 0x19a203
 bool session_party_can_boot_player(void)
 {
@@ -1173,7 +1169,7 @@ bool session_lobby_set_names(const word *machine_name, const word *session_name)
 }
 
 /* Tries to join a search result with all local session users and opens the status screen.
-   The attempt reads the description unchecked, so session_search_menu_get_description must return a pointer.
+   If this machine can start a join, the manager checks the description without testing for null.
    Even a failed attempt marks any active online round to end early without statistics. */
 // @retail 0x199c47
 void session_search_menu_join(long index)
@@ -2184,7 +2180,7 @@ done:
 	return result;
 }
 
-/* Starts the countdown or shortens it by a second for a controller's user. Returns true if the request is made.
+/* Returns true if the controller's user requests a start or a shorter countdown.
    The host may leave the timer unchanged.
    Only the leader can request a start with the given number of seconds when the party is ready.
    While the timer shows more than the minimum, any local user can request one second less. */
@@ -2219,9 +2215,9 @@ bool session_lobby_advance_countdown(long controller, long countdown, long minim
 	return result;
 }
 
-/* Stops the countdown for the leader or sets it back for another local user. Returns true if the request is made.
-   The host may leave the timer unchanged. The leader can stop a hidden timer. Others can request a new time
-   in seconds only while the timer shows. A delay identifies the player. */
+/* Returns true if the leader requests a stop or another local user requests a delay.
+   The host may leave the timer unchanged. The leader can request a stop even for a hidden timer.
+   Others can request a new time in seconds only while the timer shows. A delay identifies the player. */
 // @retail 0x19a7e9
 bool session_lobby_interrupt_countdown(long controller, long seconds)
 {

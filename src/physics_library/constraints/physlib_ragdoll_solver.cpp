@@ -76,7 +76,7 @@ void c_physlib_ragdoll::build_swing_limits(__m128 const &world_twist_axis_a, __m
 // Writes the solver rows of the whole joint: the swing limits, the twist limit, the rows that hold the pivots together
 // and, with positive friction, one row along each axis of body A.
 // Twist is the turn from B's plane axis to A's around the bisector of their world twist axes.
-// The friction rows read the previous step's errors starting at result index 6.
+// The friction rows read saved errors starting at result index 6.
 // Normally three limit rows and three pivot rows precede them. Each skipped swing limit moves
 // the friction results one place earlier, but the read still starts at index 6.
 // @retail 0x312fe0

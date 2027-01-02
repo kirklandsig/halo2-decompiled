@@ -8,7 +8,7 @@
 #include "physlib_string_operations.h"
 #include "physlib_memory_copy.h"
 
-// The solver records a value after the M label, such as the number of constraint rows.
+// The solver records the island's result count as a float after the M label pointer.
 // Both forms of P carry just the label pointer.
 #define k_physlib_value_mark_tag 'M'
 #define k_physlib_uppercase_pointer_tag 'P'

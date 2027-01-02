@@ -21,7 +21,6 @@ inline __m128 physlib_box_face_broadcast_side(float value)
 	return _mm_shuffle_ps(single, single, k_physlib_splat_x);
 }
 
-// Places a point by a transform.
 inline __m128 physlib_box_face_transform_point(c_query_transform const *transform, __m128 const *point)
 {
 	__m128 const p = *point;

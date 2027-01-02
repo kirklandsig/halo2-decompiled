@@ -68,9 +68,9 @@ enum
 };
 
 // The estimated sizes of a unit's creation and updates in bits. A presence bit tells the reader whether a field follows.
-// A unit's update has 24 of them, ten for the fields of every object and fourteen for its own. Each update estimate
-// counts them all and one group of fields. The packet can differ: a weapon type takes 13 bits instead of 15 and
-// camouflage 13 instead of 7. A unit without a vehicle sends no vehicle identifier or seat.
+// A unit's update has 24 of them, ten for the fields of every object and fourteen for its own. Each group estimate
+// counts all 24. In the packet a weapon type takes 13 bits instead of 15 and camouflage 13 instead of 7.
+// A unit without a vehicle sends no vehicle identifier or seat.
 enum
 {
 	k_unit_creation_bits = 145,
@@ -260,8 +260,7 @@ static long player_entity_identifier(short player_slot)
 	return id;
 }
 
-/* Returns the entity identifier in the slot of a player for a caller that has looked up the current engine, or NONE for
-   a null engine, which means that there is no multiplayer game. */
+/* Returns the player slot's entity identifier, or NONE if the caller found no engine. */
 static long player_entity_for_engine(c_game_engine_interface *engine, short player_slot)
 {
 	long id = NONE;
@@ -317,7 +316,6 @@ long c_unit_type::get_creation_update_mask()
 	return k_unit_creation_mask;
 }
 
-// Writes the estimated cost in bits of sending the unit's creation data.
 // @retail 0x9dcf0
 void c_unit_type::estimate_creation_bits(long entity, long observers, long *bits)
 {
@@ -393,8 +391,8 @@ void c_unit_type::on_identifier_changed(s_simulation_entity *entity)
 
 // Fills the unit's creation data from the object and its controlling player. Without a player, the object still
 // supplies emblem_settings and the player's appearance stays zero.
-// The type of creation_data covers only what other objects send. A unit fills a whole s_unit_creation_data, and
-// data_size goes unread.
+// The appearance starts at the variant field of s_object_creation_data. The unit fills
+// s_unit_creation_data and ignores data_size.
 // @retail 0x9d280
 void c_unit_type::fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data)
 {
@@ -429,8 +427,7 @@ bool c_unit_type::object_required_for_join(long object_index)
 	return !TEST_FIELD_BIT(OBJECT(object_index)->body_depleted);
 }
 
-// Clears the player or actor, the vehicle and the seat that the old host assigned to the unit, so that the new host can
-// keep it. Always returns true.
+// Clears the old host's recorded controller, vehicle and seat assignments. Always returns true.
 // @retail 0x9dc90
 bool c_unit_type::accept_object(long object_index)
 {
@@ -482,7 +479,7 @@ void c_game_engine_player_entity_definition::estimate_creation_bits(long entity,
 	*bits = k_player_slot_bits;
 }
 
-// Reports the relevance of creating this player for the receiving machines, or -1 for a positive fixed priority.
+// Reports the relevance of creating this player for the receiver, or -1 for a positive fixed priority.
 // @retail 0x9aca0
 void c_game_engine_player_entity_definition::describe_creation(s_entity_relevance_request *request, long observers, long buffer_size, char *buffer)
 {
@@ -714,7 +711,6 @@ void c_breakable_surface_group_entity_definition::estimate_update_bits(long enti
 	*bits = s_breakable_surface_slot_tables::k_surface_group_size + 1;
 }
 
-// Copies the group number into the creation data.
 // @retail 0x9cfd0
 void c_breakable_surface_group_entity_definition::capture_creation_data(s_entity_slot *entity, long data_size, short *group_index)
 {
@@ -752,7 +748,6 @@ bool c_breakable_surface_group_entity_definition::create_in_game(s_entity_slot *
 	return true;
 }
 
-// Clears the entity's group number and always returns true.
 // @retail 0x9d1b0
 bool c_breakable_surface_group_entity_definition::remove_from_game(s_entity_slot *entity)
 {
@@ -960,7 +955,6 @@ bool c_vehicle_trick_event_definition::apply(long entity_count, long const *enti
 	{
 		long const &trick = ((s_vehicle_event_data const *)payload)->trick;
 		long clamped_trick;
-		// The clamp changes only a number out of range.
 		long_clamp_into(clamped_trick, trick, 0, _vehicle_trick_loop);
 		if (clamped_trick == trick)
 			result = vehicle_start_trick(vehicle_index, trick);
@@ -1050,7 +1044,6 @@ bool c_unit_board_vehicle_event_definition::apply(long entity_count, long const 
 					if (*seat_index < definition->unit.seats.count)
 					{
 						s_unit_seat_definition *seat = &((s_unit_seat_definition *)definition->unit.seats.address)[*seat_index];
-						// The boarding seat must have a target seat.
 						if (TEST_FIELD_BIT(seat->flags.is_boarding_seat) && seat->boarding_target_seat != NONE)
 						{
 							// A rider in the right seat skips entry.
@@ -1075,7 +1068,6 @@ bool c_unit_board_vehicle_event_definition::apply(long entity_count, long const 
 								request.vehicle_entry.forces_seat_entry = false;
 								unit_request_dispatch(unit_index, &request);
 							}
-							// The unit must occupy the seat before boarding.
 							if (unit->parent_index == vehicle_index && unit->parent_seat_index == *seat_index)
 							{
 								unit_request_by_type(unit_index, _unit_request_vehicle_board);
@@ -1117,7 +1109,7 @@ bool c_unit_grenade_initiate_event_definition::apply(long entity_count, long con
 			unit_set_grenade_type(unit_index, ((s_unit_action_event_data const *)payload)->type);
 			memset(&request, 0, sizeof(request));
 			request.type = _unit_request_throw_grenade;
-			// This plays the animation without spending a grenade. The throw comes with the release event.
+			// Show the grenade without spending or launching it.
 			request.throw_grenade.is_only_shown = true;
 			unit_request_dispatch(unit_index, &request);
 			result = true;
@@ -1348,7 +1340,6 @@ void c_vehicle_trick_event_definition::describe(long queued_event, long context,
 	string_format_bounded(buffer, buffer_size, "vehicle-trick: relevance=%5.3f", relevance(queued_event, context, maximum_distance_bits));
 }
 
-// Writes the trick number for the vehicle.
 // @retail 0x9fd40
 void c_vehicle_trick_event_definition::encode(long data_size, void const *payload, s_bitstream *stream)
 {
@@ -1467,7 +1458,6 @@ bool c_damage_section_response_event_definition::decode(long data_size, void *pa
 	return true;
 }
 
-// Writes the slot of the player this entity represents.
 // @retail 0x9ae30
 void c_game_engine_player_entity_definition::write_creation_data(long data_size, short const *player_slot, long observers, s_bitstream *stream)
 {
@@ -1673,7 +1663,6 @@ bool c_breakable_surface_group_entity_definition::write_update(long is_creation,
 {
 	s_bitstream *stream = (s_bitstream *)output_stream;
 	s_flags_writer writer;
-	// The mask is the only field, number 0.
 	flags_writer_initialize(&writer, stream, 0, 1, requested_flags, reserved_bits);
 	bool result = false;
 	if (writer.space)
@@ -1932,7 +1921,6 @@ enum
 	_aftermath_is_outside_blast_bit = 9
 };
 
-/* Sets or clears a flag by its bit number. */
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= (1 << (bit))) : ((flags) &= ~(1 << (bit))))
 
 // Writes the damage and any reaction the host selects for other machines to show. The scales run
@@ -2068,7 +2056,6 @@ bool c_unit_melee_damage_event_definition::decode(long data_size, void *payload,
 	return true;
 }
 
-// Reports the relevance of the damage aftermath to the receiving machine.
 // @retail 0x9bef0
 void c_damage_aftermath_event_definition::describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {

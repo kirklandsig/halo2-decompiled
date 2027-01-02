@@ -93,7 +93,7 @@ void physlib_component_build_vehicle_bodies(s_physlib_component *component)
 	}
 }
 
-/* Moves the body to the first clear height and returns true if it finds one. Tests vertical offsets
+/* Requests a move to the first clear height and returns true if found. Tests vertical offsets
    from step_count * step_height back toward zero, excluding zero. On success signed_test_count counts
    the tests made, with the sign of step_count. On failure the body stays in place. */
 // @retail 0x1d5120

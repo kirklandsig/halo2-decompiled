@@ -58,11 +58,10 @@ struct s_object_type_definition
 	   A false result tells the caller to undo creation. The last two arguments are the addresses
 	   of the placement and a flag the type can set to report a memory shortage. */
 	bool (__stdcall *create)(long object_index, long placement, long out_of_memory_address);
-	/* places the object from its scenario datum */
 	void (__stdcall *place)(long object_index, long scenario_datum);
 	/* Devices release their private power and position groups here (device_release_groups). */
 	void (__stdcall *release_groups)(long object_index);
-	/* Lets the type finish setting up the new object after it enters the physics world.
+	/* Lets the type finish creation after widget and attachment setup.
 	   The base type creates the objects specified by the model variant. */
 	void (__stdcall *finish_creation)(long object_index);
 	void (__stdcall *remove_object)(long object_index);

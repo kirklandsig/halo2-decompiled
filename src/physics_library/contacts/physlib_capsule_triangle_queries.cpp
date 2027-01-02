@@ -31,11 +31,11 @@ enum
 	_outside_edge_mode_segments = 1
 };
 
-// The axis runs from fraction 0 to 1. The edge test allows 0.0001 beyond either end.
+// The axis runs from 0 to 1. The edge test requires -0.0001 < fraction < 1.0001.
 #define k_capsule_axis_fraction_min (-0.0001f)
 #define k_capsule_axis_fraction_max 1.0001f
 
-// One bit for each negative distance from the three edge planes and the face, in that order.
+// Bits 0 to 2 hold the edge distance signs and bit 3 the height sign.
 #define k_inside_all_edges_mask 7
 #define k_below_plane_mask 8
 // Three edge distances precede the signed height above the face.
@@ -95,7 +95,6 @@ struct s_physlib_capsule_triangle_body
 	s_physlib_capsule_triangle_body const *parent;
 };
 
-// takes the pairs a query finds
 class c_physlib_capsule_triangle_overlap_collector
 {
 public:
@@ -479,8 +478,8 @@ __forceinline void physlib_capsule_triangle_find_contacts(void const *capsule_bo
 					// If that offset is at most 2^-23 long, use the cross product or, if also that small,
 					// the outward edge normal. In both cases the edge normal also replaces the offset.
 					// Reverse the normal if its dot product with the offset or its replacement is negative.
-					// The separation then comes from the edge normal's extent along the chosen direction,
-					// not from the tiny distance itself. It also sets the distance limit for the next edge.
+					// The absolute dot product gives the distance. Subtract both radii for the
+					// separation. The next edge test adds them back to recover the limit.
 					__m128 across;
 					if (clamped == 0)
 					{
@@ -588,7 +587,6 @@ void c_physlib_capsule_triangle_update::physlib_capsule_triangle_agent_update(
 					continue;
 				}
 			}
-			// The update needs the growable array behind the output to reserve a slot.
 			s_physlib_capsule_triangle_kept_contact &kept = ((s_physlib_capsule_triangle_results *)output)->contacts->next_slot();
 			kept.point = points[i].point.value;
 			kept.normal = points[i].normal.value;
@@ -603,7 +601,6 @@ void c_physlib_capsule_triangle_update::physlib_capsule_triangle_agent_update(
 	physlib_timer_try_append("Et");
 }
 
-// takes the contacts a query finds
 class c_physlib_capsule_triangle_collector
 {
 public:

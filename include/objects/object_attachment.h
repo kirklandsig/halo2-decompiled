@@ -87,7 +87,7 @@ bool __fastcall object_root_is_in_clusters(long object_index);
    Repeating the current setting has no effect. */
 void __fastcall object_hide_or_show(long object_index, bool hide);
 
-/* Makes an object without a parent active, so that it is updated, if it is in a cluster of the map. */
+/* Activates a parentless object with a cluster index, even without cluster links. */
 void __fastcall object_make_active(long object_index);
 
 /* Clears the active and post-physics update flags on an active object. */
@@ -127,7 +127,7 @@ bool __stdcall object_update_bounding_sphere(long object_index);
 /* Stops and wakes an object after a teleport and tries to rebuild its physics at the new place. */
 void __fastcall object_reset_for_teleport(long object_index);
 
-/* Takes an object and its lights out of the clusters of the map. */
+/* Removes cluster links and tries to disconnect lights. */
 void __stdcall object_remove_from_clusters(long object_index);
 
 /* Tries to move the object out of a wall. The trace from point ignores the object and ignore_unit_index.
@@ -175,7 +175,7 @@ long __fastcall object_create_from_scenario(
 
 /* Updates pose, velocities and rest state from physics. Without active physics the object
    inherits its parent's rest state or rests if it has no parent.
-   The first tick with no active body keeps the last pose and velocities as the object rests.
+   With no active body, it keeps its pose and velocities if not already at rest.
    Otherwise a movable main body supplies the pose unless animation tracks a point.
    When copying the pose with any body active, the first body supplies velocities. A rotation
    lock preserves orientation and angular velocity. Other updates with bodies zero both velocities. */

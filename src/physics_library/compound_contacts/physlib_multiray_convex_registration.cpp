@@ -9,7 +9,6 @@
 #include "physlib_multiray_convex_creation.h"
 #include "physlib_pair_linear_cast.h"
 
-// Creates the agent for a convex body paired with a multiray body, in that order.
 // @retail 0x2f9660
 c_physlib_multiray_convex_agent *__cdecl physlib_convex_multiray_agent_create(c_physlib_shape_type_view **convex_body, s_physlib_multiray_body const *multiray_body, s_physlib_transform_factory_table **dispatcher, long contact_manager)
 {

@@ -27,7 +27,7 @@ enum
 	   as the match fills up, in steps for teams. A full match has no delay, even at the minimum count. */
 	k_start_delay_30_seconds_ms = 30000,
 	k_start_delay_45_seconds_ms = 45000,
-	/* The host gives up if the match is still not ready to start about this long after the last new high in
+	/* The host times out after this limit plus extra_gather_time since the last new high in
 	   player count (matchmaking_update_gathering). */
 	k_gather_limit_120_seconds_ms = 120000,
 	k_gather_limit_150_seconds_ms = 150000,
@@ -167,7 +167,6 @@ void matchmaking_hopper_build_common(s_built_hopper *hopper, long type, s_hopper
 		}
 	}
 
-	/* the highest level that each level can meet */
 	for (i = 0; i <= 5; i++)
 		hopper->highest_matched_level[i] = PIN(i + 5, i, k_matchmaking_hopper_maximum_level);
 	for (i = 6; i <= 15; i++)

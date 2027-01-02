@@ -76,6 +76,10 @@ but the tests'. `waits_game.cpp` is built like the game's own code so it can cal
   [What is known](docs/mixing.md#what-the-port-knows-and-what-it-chose) explains why the port does this.
 - **[The clock thread](docs/output.md#the-devices-clock)** can keep music playing while the graphics driver makes a shader.
 - **A change of the PC's speakers counts from the next start on.** The game asks for them once.
+- **In a crowded fight some sounds are not heard.** That is the game's own limit, not a fault of the mixer. It has 36
+  voices for mono sounds and [40 streams](../../src/sound/sound_playback.cpp) to play them on. A sound that is cut off
+  fades for 0.1 s and keeps its stream until then. When the voices are in use and more than four others still fade, a
+  new sound finds no stream and the game drops it.
 
 ## Build and test
 
@@ -113,7 +117,7 @@ a failed clock check. Look for `run again` beside a check that passed on a later
 | six speakers, speakers in wave files, host speakers | each speaker's own sound, in each system's order; what the system says it has | `test_speakers.py`, `surround_test.c` |
 | positions, room sends, gliding gains, a voice taken over | each ear's delay and tone, every sample of a sound that is placed, moved or cut off, or that begins in the voice of another | `test_positions.py`, `positions_test.c` |
 | gliding levels | the same for the levels the game sets itself, and for what stands between a sound and the player | `test_levels.py`, `levels_test.c` |
-| the same samples | both sides at once against one at a time, loop ends, filter history, stream status and [a second with 48 voices](docs/mixing.md#what-the-mix-costs) | `test_same_samples.py`, `same_samples_test.c`, `busy_test.c` |
+| the same samples | both sides at once against one at a time, loop ends, filter history, stream status and [a second with 48 voices](docs/mixing.md#what-the-mix-costs); the Windows program's samples against the Linux one's | `test_same_samples.py`, `same_samples_test.c`, `busy_test.c` |
 | full scale, the rooms' echo, the game's numbers | the cut of a mix that is too loud; the echo's level, delays and decay, and what happens to a fading echo when the room changes or diffusion or the echo switches off and on; each number over the range the game uses, against what it stands for | `test_numbers.py`, `loud_test.c`, `echo_test.c`, `numbers_test.c` |
 | music | the container and the decoder | `test_music.py`, `music_test.c` |
 | voices, sound threads, thread priorities, the game's waits | the talkers, and their queues when the voice comes late; a stack overflow on each thread, and its priority on Windows; when the clock's thread steps in for the game | `test_threads.py`, `voice_source_test.c`, `threads_test.c`, `waits_test.c` |

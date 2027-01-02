@@ -27,7 +27,7 @@ from test_outputs import linux_outputs, windows_outputs  # noqa: E402
 from test_positions import inherited_voice_part, moving_part, positions_part, room_sends_part  # noqa: E402
 from test_reference import mixer_part, processing_part  # noqa: E402
 from test_runs import Checks, NotRun  # noqa: E402
-from test_same_samples import same_samples_part  # noqa: E402
+from test_same_samples import same_samples_part, windows_samples_part  # noqa: E402
 from test_speakers import host_speakers_part, speaker_files_part, speakers_part  # noqa: E402
 from test_threads import priorities_part, threads_part, voices_part, waits_part  # noqa: E402
 from test_windows import WindowsBench  # noqa: E402
@@ -51,7 +51,8 @@ PARTS = (
     ("host speakers", host_speakers_part, LINUX), ("host speakers", host_speakers_part, WINDOWS),
     ("positions", positions_part, LINUX), ("room sends", room_sends_part, LINUX), ("gliding gains", moving_part, LINUX),
     ("a voice taken over", inherited_voice_part, LINUX),
-    ("gliding levels", levels_part, LINUX), ("the same samples", same_samples_part, LINUX), ("full scale", full_scale_part, LINUX), ("the rooms' echo", echo_part, LINUX),
+    ("gliding levels", levels_part, LINUX), ("the same samples", same_samples_part, LINUX),
+    ("the same samples", windows_samples_part, WINDOWS), ("full scale", full_scale_part, LINUX), ("the rooms' echo", echo_part, LINUX),
     ("the game's numbers", numbers_part, LINUX), ("music", music_part, LINUX), ("music", music_part, WINDOWS),
     ("voices", voices_part, LINUX), ("sound threads", threads_part, LINUX), ("thread priorities", priorities_part, WINDOWS),
     ("the game's waits", waits_part, LINUX), ("the game's waits", waits_part, WINDOWS),
@@ -222,7 +223,7 @@ def measure(args, log):
     bench = Bench(device.host, device.nm, device.objects, env, log)
     bench.programs.update(device.programs)
     checks, calls = call_checks(device, bench) if not args.only else ([], device.expected)
-    checks += part_checks(chosen_parts(args.only), bench, functools.cache(lambda: WindowsBench(log)))
+    checks += part_checks(chosen_parts(args.only), bench, functools.cache(lambda: WindowsBench(log, bench)))
     report = [device.census] + [line for check in checks for line in check.report()]
     report += [f"calls: {len(calls)} of {len(device.expected)} pass" +
                "".join("; not " + name for name in sorted(device.expected - calls))] if not args.only else []

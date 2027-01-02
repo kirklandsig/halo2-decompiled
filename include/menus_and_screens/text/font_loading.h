@@ -1,5 +1,5 @@
 /* Loads fonts through the font table, manages their copies on the utility drive and decodes
-   character pixels. The table maps text styles to files. Each file supplies line heights,
+   character pixels. The table maps font slots to files. Each file supplies line heights,
    kerning pairs and the locations of its characters. */
 
 #ifndef FONT_LOADING_H
@@ -98,7 +98,7 @@ char *__fastcall font_table_get_name(char *buffer, long buffer_size);
 bool __fastcall fonts_copy_to_utility_drive(void);
 
 /* Queues the file open and header read. Only a waiting caller checks the version.
-   A mismatch forces a fresh copy from disc at the next start. */
+   A mismatch clears the font cache language. */
 void __fastcall font_header_load(long file_index, char const *name, bool wait);
 
 /* Returns ascent plus descent plus leading in pixels, or 10 without a font header. */

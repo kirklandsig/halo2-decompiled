@@ -69,7 +69,7 @@ struct s_hud_marker
 	s_color_bits secondary_color;
 	real alpha;
 	real fill_fraction;  /* 1, except for a death marker, which starts at 0 and fills as its time runs out. */
-	long icon_count; /* how many of icons are in use */
+	long icon_count;
 	s_marker_icon icons[k_hud_marker_icon_capacity];
 };
 

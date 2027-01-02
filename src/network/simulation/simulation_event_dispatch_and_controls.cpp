@@ -192,7 +192,6 @@ void c_simulation_event_dispatcher::apply_event(long event_type, long entity_ref
 	}
 }
 
-// Has the event's definition write the event's data into the packet.
 // @retail 0x8b270
 void c_simulation_event_dispatcher::encode_event(long event_type, long data_size, long payload, long stream)
 {
@@ -257,7 +256,7 @@ fail:
 	*estimated_bits = 0;
 }
 
-// Releases the event's hold on each entity as the event leaves the queue.
+// Events allowed during deletion release holds on matching entities.
 // Deletion can proceed once the last event that needs the entity releases it.
 // @retail 0x8b450
 void c_simulation_event_dispatcher::release_entity_holds(s_simulation_event_header *event)
@@ -359,7 +358,7 @@ long c_control_replicator::list_candidates(long observers, long max_count, void 
 	return count;
 }
 
-// Stores a received control and motion until the simulation takes them.
+// Stores the latest control, motion or both for the simulation.
 // @retail 0x8bf10
 void c_control_replicator::apply_block(s_replication_receive_block *block)
 {
@@ -442,9 +441,9 @@ static __forceinline void release_input_block(void *block, long *size)
 }
 
 // Reads the channel's part of a packet into blocks, one for each control slot sent, until a zero bit or an error.
-// Indices can repeat. Earlier blocks still count on error. Returns _replication_read_ok, _replication_read_failed if
-// allocation fails or _replication_read_bad_data for invalid data or too many blocks.
-// Each index must carry a control, a motion or both.
+// Indices can repeat. Earlier blocks still count on error. Returns _replication_read_ok on success.
+// The last error gives _replication_read_failed for allocation or _replication_read_bad_data otherwise.
+// Each slot needs control or motion.
 // @retail 0x8bbd0
 long c_control_replicator::read_blocks(dword key, s_bitstream *stream, long max_blocks,
 	s_replication_receive_block *blocks, long *count_out)

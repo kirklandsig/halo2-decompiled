@@ -132,7 +132,6 @@ public:
 	/* Returns the contact IDs to the owner and frees this agent. */
 	virtual void release_contacts();
 
-	/* Reports that this agent uses the original body order. */
 	virtual void is_swapped(bool *result) { *result = false; }
 	virtual void update_filter(void const *first_body, void const *second_body, void const *input)
 	{
@@ -145,8 +144,8 @@ public:
 	virtual s_physlib_convex_contact_result find_contact(s_physlib_convex_query_body const *first_body,
 		s_physlib_convex_query_body const *second_body, void const *input, s_physlib_convex_contact_candidate *out);
 
-	/* Updates the saved contacts and reports the survivors. Swept pairs call this base
-	   implementation after updating both sweep offsets. */
+	/* Updates the saved contacts and reports the survivors. Swept pairs call this
+	   after setting each swept shape's offset. */
 	void physlib_convex_update_contacts(s_physlib_convex_query_body const *first_body,
 		s_physlib_convex_query_body const *second_body, void const *input, void *out)
 	{

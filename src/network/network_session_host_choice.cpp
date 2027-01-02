@@ -27,7 +27,7 @@ static __forceinline bool session_member_score_order(const s_session_member *fir
 		long second_latency = ((const long *)second->properties.member_latency)[_average_latency];
 		if (first_value > maximum) first_value = maximum;
 		long second_value = second->properties.estimated_bandwidth;
-		// From here on maximum holds the second member's capped bandwidth.
+		// After this test maximum holds the second capped bandwidth.
 		if (second_value <= maximum) maximum = second_value;
 		real score = (real)(first_value - maximum) * g_network_configuration.host_bandwidth_weight;
 		real delta = (real)(second_latency - first_latency) * g_network_configuration.host_latency_scale;

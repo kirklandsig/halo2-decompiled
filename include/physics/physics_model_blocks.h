@@ -44,8 +44,8 @@ CHECK_OFFSET(s_physics_model_material, phantom_force_index, 8);
 
 /* The rules of a phantom: which of the objects that overlap it count, and how it pushes them.
    Each rigid body has a numeric level. The phantom tests the other component's highest body level against its
-   allowed range. Level 0 skips this test. Flags can still exclude objects by type, units by player control
-   and bipeds whose body vitality is used up. Body levels also set crate collision layers and pathfinding
+   allowed range. Level 0 skips this test. Flags can exclude player-controlled units, all other objects,
+   given types or bipeds with no body vitality. Body levels also set crate collision layers and pathfinding
    obstacle priorities.
    A marker is a named place on the phantom's object. The point values act along the line from
    an overlapping body to the marker, the radial values along the shortest line to the marker's

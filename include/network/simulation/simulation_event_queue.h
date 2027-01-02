@@ -15,9 +15,9 @@ struct s_player_action;
 
 /* Queues an event with a copy of size bytes of payload for the established views selected by machine_mask (NONE
    selects all). type is an e_simulation_event. entities holds zero to two entity identifiers, with NONE for an
-   absent entity. The event can delay their deletion. timeout is the longest time that the event may wait, in
-   milliseconds. With NONE it waits until it is delivered or until one of the views still finds it irrelevant
-   after the configured expiry time, which ends it for all views. Nothing stays queued without recipients
+   absent entity. The event can delay sending their deletion. Each view checks timeout in milliseconds
+   when considering the event for sending, never in flight. With NONE, a view that finds it irrelevant
+   at or past the expiry time sets timeout to zero for all views. Nothing stays queued without recipients
    or if allocation fails. */
 void __fastcall simulation_event_send_to_machines(
 	s_event_distribution *distribution, long type, long entity_count, const long *entities,

@@ -26,11 +26,11 @@ class c_session_listing;
 struct s_session_id;
 struct s_match_player_rating_collection;
 
-/* Gives the party session the ID of its online listing, or clears it while nothing is listed. Does nothing unless the
+/* Gives the party its online listing ID or clears it if the listing is inactive. Does nothing unless the
    party should advertise. */
 void __fastcall session_listing_store_id(c_session_listing *listing);
 
-/* Makes a new random round ID in created_id and returns true. Pass this ID to online_round_begin as round_key.
+/* Makes a new round ID in created_id and returns true. Pass this ID to online_round_begin as round_key.
    Returns false while disconnected or if the library fails to make one. */
 bool __fastcall online_round_create_id(unsigned __int64 *created_id);
 
@@ -60,9 +60,9 @@ void __fastcall matchmaking_statistics_update(void);
    round. */
 void __fastcall online_round_report_results(s_match_player_rating_collection *results);
 
-/* Checks registration and reporting and keeps this console's round registered while signed in.
-   Requests an extension after each third of the registration period. Reports an empty result when
-   the round must end early. */
+/* While connected, checks registration and reporting. Asks for more time a third of the
+   registration period after registration or the last extension task ends. Reports an empty
+   result when the round must end early. */
 void __fastcall online_round_update(void);
 
 #endif

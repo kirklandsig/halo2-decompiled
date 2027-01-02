@@ -107,7 +107,6 @@ bool simulation_connection_get_quality(s_player_connection_statistics *entry, lo
 {
 	bool result = false;
 	long minimum = g_network_configuration.quality_level_count;
-	// Display quality only for a live membership with another machine.
 	if (g_simulation_initialized)
 	{
 		c_network_game_session *session = g_simulation_session_tracker->session;
@@ -454,7 +453,7 @@ void simulation_world_remove_player(c_simulation_world_state *world, long player
 	}
 }
 
-// Clears confirmation for every occupied player slot. A confirmed player is one that all participating clients know.
+// Clears confirmation for every occupied player slot. The host does this when the watcher rebuilds its list.
 // @retail 0x69610
 void simulation_world_unconfirm_players(c_simulation_world_state *world)
 {
@@ -520,7 +519,6 @@ dword simulation_world_get_shared_players(c_simulation_world_state *world)
 	return mask;
 }
 
-// Empties the player slots.
 // @retail 0x6a600
 void c_simulation_world_state::clear_players(void)
 {
@@ -537,7 +535,6 @@ void c_simulation_world_state::clear_players(void)
 	}
 }
 
-// Empties the actor slots.
 // @retail 0x6a6f0
 void c_simulation_world_state::clear_actors(void)
 {
@@ -606,7 +603,6 @@ bool world_buffer_allocate(c_simulation_world_state *world)
 	return result;
 }
 
-// Frees the block of a queued update.
 static __forceinline void simulation_update_block_release(s_allocator_globals *globals, s_simulation_block *block)
 {
 	globals->allocator->release(block, NONE);
@@ -636,8 +632,7 @@ void simulation_world_update_queue_clear(c_simulation_world_state *world)
 }
 
 // Returns true if it adds a copy of the tick update to the end of the queue.
-// If allocation fails, it asks the allocator to release regions of memory that contain
-// no live allocations and tries once more.
+// If allocation fails, it asks the allocator to compact the heap and tries once more.
 // If the retry fails, it returns false and leaves the queue unchanged.
 // @retail 0x6ab90
 bool simulation_world_update_queue_push(c_simulation_world_state *world, const s_simulation_block_data *data)
@@ -860,8 +855,8 @@ void simulation_world_start_running(c_simulation_world_state *world)
 
 struct s_replication_world_player;
 
-// Finds a player by machine address and user slot, or returns null. The replication code uses only
-// the two indices at the start of the world player record.
+// Finds a player by machine address and user slot, or returns null. The replication code reads
+// only player_record_index.
 // @retail 0x6a3b0
 s_replication_world_player *__stdcall simulation_world_find_player_by_user(void *world_address,
 	s_machine_address *address, long user_index)
@@ -2188,7 +2183,6 @@ bool simulation_world_become_authority(c_simulation_world_state *world)
 		break;
 	case _world_distributed_client:
 	{
-		// The new host takes over the existing world in place.
 		simulation_world_disconnect(world);
 		world->role = _world_distributed_authority;
 		g_current_game->simulation_mode = _simulation_distributed_authority;
@@ -2498,7 +2492,7 @@ void __stdcall simulation_apply_tick_update(byte *block)
 		}
 	}
 	// Clients run the save callbacks with default flags without writing a save.
-	// The host requests these callbacks in the next running tick after a save.
+	// The next running tick carries the request unless the save skips sync.
 	if (input->run_save_callbacks &&
 		(SIMULATION_WORLD->role == _world_synchronous_client || SIMULATION_WORLD->role == _world_distributed_client))
 	{

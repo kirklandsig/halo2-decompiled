@@ -16,7 +16,7 @@
 enum
 {
 	/* flags of the calls that register and report a round */
-	k_round_register_flags = 0xc,          /* always passed, and nothing tells what the two bits mean */
+	k_round_register_flags = 0xc,          /* set with or without teams */
 	k_round_register_teams_flag = 0x10,
 	k_round_report_host_flag = 0x1,        /* this machine is the host of the game */
 	k_round_report_no_statistics_flag = 0x2,
@@ -256,8 +256,8 @@ bool online_round_extension_unavailable(long task_index)
 	return result;
 }
 
-/* Starts a task that asks the service to extend a round's registration. online_round_update passes the
-   full registration time as seconds. */
+/* Starts a task that asks the service to extend a round's registration. online_round_update passes
+   the time as a 16-bit count of seconds. */
 // @retail 0x927b0
 long online_round_extend(XNKID const *session_id, ULONGLONG const *round_key, word seconds)
 {

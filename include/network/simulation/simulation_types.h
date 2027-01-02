@@ -31,14 +31,14 @@ enum e_simulation_entity_type
 enum e_simulation_event
 {
 	_simulation_event_damage_aftermath,  /* The host reports a hit on a unit or crate and its effects. */
-	_simulation_event_section_damage,  /* A damage stage of a model region is destroyed or its delay effect starts. */
+	_simulation_event_section_damage,  /* A stage of a damage region is destroyed or its delay effect starts. */
 	_simulation_event_surface_damage,  /* A breakable surface breaks. */
 	_simulation_event_projectile_attached,  /* A projectile sticks to an object or the world. */
 	_simulation_event_projectile_effect,  /* The host sends detonation effects. */
-	_simulation_event_projectile_impact,  /* A projectile hits the world. */
-	_simulation_event_projectile_object_impact,  /* A projectile hits an object. */
+	_simulation_event_projectile_impact,  /* Hit without a target entity. */
+	_simulation_event_projectile_object_impact,  /* Hit with a target entity. */
 	_simulation_event_game_engine,  /* The host sends a game rules event. */
-	_simulation_event_vehicle_board,  /* A unit starts boarding from one seat to dislodge the occupant of another. */
+	_simulation_event_vehicle_board,  /* A unit starts boarding from one seat toward another. */
 	_simulation_event_pickup,  /* The host tells a player about an item pickup or a blocked teleporter exit. */
 	_simulation_event_weapon_effect,  /* The Assault bomb detonates or returns. */
 	_simulation_event_vehicle_exit,  /* A client requests an exit or the host reports one. */
@@ -50,7 +50,7 @@ enum e_simulation_event
 	_simulation_event_weapon_put_away,  /* A client asks to put away a weapon. */
 	_simulation_event_weapon_drop,  /* A client asks to drop a weapon. */
 	_simulation_event_vehicle_flip,  /* A client asks to turn a vehicle over. */
-	_simulation_event_vehicle_trick,  /* The driver performs a roll or loop. */
+	_simulation_event_vehicle_trick,  /* Starts or ends a roll or loop. */
 	_simulation_event_device_touch,  /* A client asks to use a device. */
 	_simulation_event_grenade_release,  /* A client reports the throw origin and direction. */
 	_simulation_event_melee_damage,  /* A client reports a melee hit. */

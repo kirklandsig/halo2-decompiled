@@ -15,7 +15,7 @@
 #include "network_session_channel.h"
 #include "network_session_host_and_peers.h"
 
-// As the host, adds a player to the slot that a peer asks for on its own machine, or sends the peer a refusal.
+// The host adds the player to the requested slot. On refusal it replies only if the peer has a channel.
 // Returns true if the request was handled, even with a refusal. A different occupant loses the slot even if the host
 // refuses the new player. connection_index is the connection of the packet link that brought the request.
 // @retail 0x5efd0 standard

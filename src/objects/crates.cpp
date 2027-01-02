@@ -126,7 +126,7 @@ bool __stdcall crate_create(long object_index, s_object_placement_data const *pl
 // does one that applies forces.
 // It applies forces if it has a physics component and phantoms or replacement bodies. Phantoms are volumes that act
 // on the bodies inside them. A replacement body stands in when phantoms turn off.
-// While the crate is moving, it records the current game tick.
+// It records the game tick while its rest flag is clear.
 // @retail 0x11bce0
 bool __stdcall crate_update(long object_index)
 {

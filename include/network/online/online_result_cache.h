@@ -11,7 +11,7 @@
 enum { k_maximum_upload_servers = 8 };
 
 /* One server that takes the results of games, as the online service describes it in its reply. The service places a
-   word before each address, key ID and key. Nothing reads these three words, so what they hold is unknown. */
+   word before each address, key ID and key. The game skips these words when describing the server. */
 #pragma pack(push, 2)
 struct s_online_upload_server
 {

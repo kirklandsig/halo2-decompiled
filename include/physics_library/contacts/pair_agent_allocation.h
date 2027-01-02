@@ -8,7 +8,7 @@
 struct s_physlib_block_header;
 
 /* Returns the pair agent's block to the physics allocator using the size saved at allocation.
-   In the original this is the operator delete of the pair agents, which also runs if construction fails. */
+   The pair agent's operator delete uses the same size and allocation tag. */
 void __cdecl physlib_pair_agent_free_block(s_physlib_block_header *block);
 
 #endif

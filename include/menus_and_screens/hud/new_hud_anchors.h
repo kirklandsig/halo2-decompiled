@@ -1,5 +1,5 @@
-/* Finds the screen point that anchors a HUD widget. It can be a corner of the safe area (the part a TV
-   shows without clipping), the HUD center or the primary weapon's lock target. */
+/* Finds the screen point that anchors a HUD widget. It can be a corner of the safe area,
+   the HUD center or the primary weapon's lock target. */
 
 #ifndef NEW_HUD_ANCHORS_H
 #define NEW_HUD_ANCHORS_H

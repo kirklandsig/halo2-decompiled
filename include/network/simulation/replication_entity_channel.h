@@ -158,7 +158,7 @@ public:
 	/* Estimates the priority and bit cost of a creation, both zero if the view cannot receive it. */
 	virtual void creation_relevance(long handle, dword mask, long observers, real *priority, long *bits) = 0;
 
-	/* Describes the priority of creating an entity for this view in a text buffer.
+	/* Describes the creation's relevance to this view in a text buffer.
 	   The channel never calls this database method. */
 	virtual void describe_creation() = 0;
 
@@ -194,8 +194,8 @@ public:
 	virtual void free_entry(long handle) = 0;
 };
 
-/* One slot of the shared table, for one entity at a time. The table keeps the slot until every view owed a deletion
-   acknowledges it or leaves the game. */
+/* One slot of the shared table, for one entity at a time. Each view owed a deletion holds the slot
+   until it acknowledges the deletion or releases its entities. */
 struct s_replication_entity_slot
 {
 	union
@@ -238,7 +238,7 @@ struct s_replication_channel_entity
 	short next_active_index;  /* next slot in the active list, which holds all entities that are not absent, or NONE */
 	dword last_send_time;     /* network milliseconds at the last update, initially zero */
 	word was_creation_sent;   /* bit zero stays set across retries until the entity becomes absent */
-	word unused;  /* The channel skips this word even on reset. Its original purpose is unknown. */
+	word unused;  /* The channel skips this word even on reset. */
 };
 
 /* One received message names one entity or the members of one chain, in order. */
@@ -276,7 +276,7 @@ public:
 	c_replication_entity_channel() : is_initialized(0) {}
 	~c_replication_entity_channel();
 
-	/* Returns true if a creation, update or deletion waits to be sent. Always false while sending is off. */
+	/* Returns true if sending is on and any pending count is nonzero. */
 	virtual bool has_pending_work();
 
 	/* Writes up to max_count entries of s_replication_update_candidate with positive priority.
@@ -304,7 +304,7 @@ public:
 	   occupants even if a different member prevents the new chain from being created. */
 	virtual void apply_block(s_replication_entity_block *block);
 
-	/* Does nothing. An early acknowledgement waits until the packet retires. */
+	/* Does nothing. An early acknowledgment waits until the packet retires. */
 	virtual void packet_delivered(void *packet_key) {}
 
 	/* Acknowledges the packet or queues lost changes again. A pending deletion supersedes a lost
@@ -321,21 +321,21 @@ public:
 	   update or deletion. */
 	void mark_entity_changed(long handle, dword mask);
 
-	long child_index;  /* the packet client writes _packet_channel_entities here */
+	long child_index;  /* view_add_child writes _packet_channel_entities here */
 	byte is_initialized;
 	byte can_send;
 	byte has_allocation_error;  /* stops writing items and makes subsequent reads fail */
-	byte unused0b;  /* Initialization and reset leave this untouched. Its original purpose is unknown. */
+	byte unused0b;  /* Initialization and reset leave this untouched. */
 	long view_index;  /* slot in the world's table of remote machines */
 	long view_bit;    /* this view's bit in deletion_views */
 	s_replication_entity_table *table;
 	s_replication_sent_packet *sent_packets;  /* oldest first */
 	s_replication_sent_packet *open_packet;   /* receives items until write_terminator */
-	long unused20;  /* Initialization and reset leave this untouched. Its original purpose is unknown. */
+	long unused20;  /* Initialization and reset leave this untouched. */
 	s_replication_channel_entity entries[k_entity_slot_count];
 	long first_active_index;  /* NONE for an empty list */
 
-	/* Pending counts cover work waiting to be sent. Acknowledgements count delivered changes. */
+	/* Reset can leave a nonzero pending deletion count. Acknowledgments count delivered changes. */
 	long acknowledged_creation_count;
 	long pending_creation_count;
 	long acknowledged_update_count;
@@ -356,21 +356,20 @@ c_replication_entity_channel *replication_entity_set_state(
 bool __fastcall replication_entity_replace_older(
 	c_replication_entity_channel *self, long handle, long entity_type, void const *payloads);
 
-/* Finds the next creation that is pending or awaiting acknowledgement. NONE starts the scan and also
+/* Finds the next creation that is pending or awaiting acknowledgment. NONE starts the scan and also
    signals that no such handle remains. */
 long __fastcall replication_entity_next_uncreated(long handle, c_replication_entity_channel *self);
 
 /* Queues the deletion of an entity for the other machine, or drops it if its creation was never sent. */
 void __fastcall replication_entity_queue_deletion(c_replication_entity_channel *self, long handle);
 
-/* Records in the open packet that it carries this entity's creation. The entity then counts as sent until the packet
-   is acknowledged or lost. */
+/* Tries to record the creation in the open packet. The entity counts as sent even on failure. */
 void __fastcall replication_entity_record_creation_sent(c_replication_entity_channel *self, long handle);
 
-/* Records in the open packet that it carries this entity's deletion. The slot stays occupied until delivery. */
+/* Tries to record the deletion in the open packet and marks it sent even on failure. */
 void __fastcall replication_entity_record_deletion_sent(c_replication_entity_channel *self, long handle);
 
-/* Moves the sent fields out of the pending mask and records them for recovery if the packet is lost. */
+/* Clears the sent fields from the pending mask even if it cannot record them for a retry. */
 void __fastcall replication_entity_record_update_sent(
 	long handle, c_replication_entity_channel *self, dword fields);
 

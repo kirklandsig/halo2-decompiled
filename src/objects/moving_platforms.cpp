@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Moving platforms, such as lifts, carry the objects near them, their riders. That takes three steps in a tick.
-   Before physics, platform_mark_carried_objects wakes the objects near a platform and marks them as its riders.
-   After physics, platform_update_motion takes a sample of the platform's pose and velocities, if the platform asked
-   for a late update (one after physics). Two samples in a row give the change in pose.
+   A platform with a late update that is not deferred uses platform_mark_carried_objects before physics
+   to wake and mark nearby riders. After physics, platform_update_motion samples its pose and velocities
+   if it finds a body. Two samples in a row give the change in pose.
    object_move_with_platform then moves one rider by that change. Items and projectiles call it as they update.
    Units are marked as riders too, but nothing here moves them. Bipeds read the platform's velocity instead
    (moving_platform_velocity.h).
@@ -148,8 +148,8 @@ bool object_move_with_platform(long object_index, vector3f *platform_velocity, b
 	return carried_object_motion_apply(object_index, platform_velocity, rotate, impact_velocity);
 }
 
-// Wakes the objects near a platform and marks them as its riders. The first platform to find a rider keeps it for
-// this tick.
+// Wakes active riders unless deferred or marked for deletion.
+// The first platform to mark a rider keeps it for this tick.
 // Weapons, equipment, garbage and projectiles wait until objects_finish_tick to use the platform's new motion.
 // @retail 0x109580
 void platform_mark_carried_objects(long object_index)
@@ -199,7 +199,6 @@ struct s_carrier_vector4
 	}
 };
 
-// Sets the three components of a vector.
 PRIVATE inline void carrier_make_vector3f(vector3f *vector, real x_component, real y_component, real z_component)
 {
 	vector->i = x_component;

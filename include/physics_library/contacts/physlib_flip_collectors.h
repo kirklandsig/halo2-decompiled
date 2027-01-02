@@ -41,7 +41,7 @@ public:
 	bool early_out;
 };
 
-/* A point collector can shorten the search by lowering its distance or path fraction limit. */
+/* A point collector can shorten a cast by lowering its path fraction limit. */
 class c_physlib_collision_point_collector
 {
 public:
@@ -75,9 +75,8 @@ public:
 	c_physlib_collision_body_pair_collector *collector;
 };
 
-/* Swap the two bodies of a closest point back before forwarding it. The reported point lies on body B of
-   the swapped query. Move it along the normal to the other body, reverse the normal and copy back the
-   caller's limit. */
+/* Swap the two bodies of a closest point back before forwarding it. Move the point by the signed
+   separation along the normal, reverse the normal and copy back the caller's limit. */
 class c_physlib_flip_point_collector : public c_physlib_collision_point_collector
 {
 public:

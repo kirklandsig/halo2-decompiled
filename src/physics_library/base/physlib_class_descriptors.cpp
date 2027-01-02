@@ -1,9 +1,9 @@
 // @flags /O2 /GL-
-// The physics library uses type descriptors to create objects from descriptions and write objects back into
+// Type descriptors can supply callbacks to create objects from descriptions and write objects back into
 // descriptions. A description is the record of an object's settings.
 // The file starts with the descriptors of properties, world objects, placed shapes and entities and the
 // parent types of joints and deactivators. property_members shows how a type names its fields.
-// Then come the callback tables of the shapes, the mask filter, the volumes, the world and the rigid body.
+// Callback tables follow for descriptors, shapes, the mask filter, volumes, the world and rigid bodies.
 // Their descriptors stand in other files, such as physlib_swept_shape_type.cpp.
 // The comment above g_physlib_type_descriptor_callback_table explains the six callbacks in order.
 // The joints and deactivators at the end have both a table and a descriptor here.
@@ -188,7 +188,6 @@ s_physlib_object_class_descriptor *__cdecl physlib_placed_shape_get_class()
 	return &g_physlib_placed_shape_type;
 }
 
-// Returns the type descriptor of an entity.
 // @retail 0x315bd0
 void *c_physlib_entity::get_type_descriptor()
 {
@@ -204,7 +203,7 @@ struct s_physlib_paired_shape_info;
 c_physlib_child_shape_wrapper *__cdecl physlib_child_wrapper_create(s_physlib_child_wrapper_info const &);
 s_physlib_paired_shape *__cdecl physlib_paired_shape_create(s_physlib_paired_shape_info const &);
 
-// Each descriptor stores the callbacks as generic function pointers. Each slot has its own signature.
+// A descriptor can point to a table of generic function pointers. Each slot has its own signature.
 // The six callbacks of a type, in this order: create an object from a description, set a description to its
 // defaults, release what a description holds, fill a description from an object, set an object from a
 // description, and list the objects that an object refers to. callback_empty stands where nothing is to be
@@ -244,7 +243,7 @@ extern descriptor_callback const g_physlib_capsule_callback_table[k_physlib_desc
 	0
 };
 
-// The sphere is the shape with only a radius, around the origin.
+// A sphere has a user value and a radius about the origin.
 extern descriptor_callback const g_physlib_sphere_callback_table[k_physlib_descriptor_callback_count] =
 {
 	(descriptor_callback)physlib_sphere_type_create,

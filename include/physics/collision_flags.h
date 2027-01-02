@@ -184,7 +184,7 @@ enum
 	/* Shot and sight queries pass through these surfaces. Decals cannot attach to them. */
 	k_surface_shot_pass_through_flag = 2,
 	k_surface_breakable_flag = 1 << _surface_breakable_bit,
-	k_surface_moves_things_flag = 1 << _surface_moves_things_bit,  /* what lies on it */
+	k_surface_moves_things_flag = 1 << _surface_moves_things_bit,  /* query velocity */
 	k_surface_without_decals_mask = k_surface_two_sided_flag | k_surface_shot_pass_through_flag |
 		k_surface_breakable_flag | k_surface_moves_things_flag,
 };

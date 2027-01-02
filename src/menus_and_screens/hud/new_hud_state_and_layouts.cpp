@@ -113,10 +113,9 @@ enum e_hud_warning_sound_flags
 /* The numbers and colors for the shaders and texts of the HUD, and each local player's HUD opacity. */
 s_interface_draw_inputs g_interface_draw_inputs;
 
-/* The last complete status of each local player, drawn while a newer one waits for images or characters. */
+/* Each player's last status to pass the load checks, drawn when the next one fails them. */
 s_hud_player_status g_new_hud_drawn_statuses[k_hud_user_count];
 
-// Sets the opacity of the HUD of a local player.
 // @retail 0x139296
 void new_hud_set_opacity(long user_index, real opacity)
 {
@@ -407,7 +406,6 @@ void new_hud_build_condition_masks(byte const *status_data, long user_index, lon
 		break;
 	}
 
-	/* Sets or clears the bits of mask. */
 #define SET_CONDITION(bits, mask, condition) if (condition) { bits |= mask; } else { bits &= ~mask; }
 	/* The unit: its grenades, weapons, zoom and equipment. */
 	word unit_conditions = k_hud_unit_always_flag;
@@ -841,10 +839,10 @@ long new_hud_get_ammunition_warning(long layout_index, s_hud_weapon_record const
 	return result;
 }
 
-// Flashes a warning icon while a weapon has few loaded rounds or, without a magazine, a low battery: three times at
-// the start and then once every five seconds. Meanwhile a held trigger can ask for a flash on every tick and restart
-// the five seconds. With a magazine, that takes an empty reserve, or a low one while the magazine is idle.
-// A separate test requests a flash for a low or empty battery if the weapon has no reserve capacity.
+// Requests three flashes when loaded rounds run low or, without a magazine, the battery runs low.
+// Each reminder requests one flash. The timer keeps only the low byte of five seconds in ticks.
+// A held trigger can restart the timer and request a flash each tick for an empty reserve or a low one
+// with an idle magazine. With no reserve capacity it also checks for a low or empty battery.
 // The three records arrive as bytes: s_hud_weapon_record,
 // s_ammunition_warning_state and s_hud_player_status.
 // @retail 0x13aa27
@@ -878,7 +876,6 @@ void new_hud_update_ammunition_warning(long user_index, byte const *weapon_statu
 			current_kind = _ammunition_warning_rounds;
 		}
 
-		/* A warning that begins now. */
 		if (current_kind != previous_kind && current_kind != _ammunition_warning_none)
 		{
 			long starting_icon = new_hud_get_ammunition_warning(layout_index, weapon);
@@ -888,7 +885,6 @@ void new_hud_update_ammunition_warning(long user_index, byte const *weapon_statu
 		}
 		if (current_kind != _ammunition_warning_none)
 		{
-			/* Remind the player after a while. */
 			if (--warning->repeat_ticks == 0)
 			{
 				long repeated_icon = new_hud_get_ammunition_warning(layout_index, weapon);
@@ -1277,7 +1273,7 @@ __forceinline long local_player_find_unit(long local_player_index)
 // The HUD holds the old shield level for half a second. The hold starts at the drop if shield_fade_time is negative
 // or exceeds one second. Otherwise it starts at the last shield update. Further drops during the hold do not
 // extend it. A rise above the level shown ends it at once.
-// While the score is shown, the lead indicator takes half a second to move between 0 and 1.
+// With updates_score_lead set, the indicator takes half a second to move between 0 and 1.
 // @retail 0x13a838
 void __stdcall new_hud_update_local_player(long user_index)
 {
@@ -1366,8 +1362,8 @@ void __stdcall new_hud_update_local_player(long user_index)
 			(byte *)&user_state->secondary_warning, layout_index, (byte const *)status);
 }
 
-// Advances the HUD of every local player by one tick, and the fade that they share. A slot without a player lets go
-// of its warning sounds: loops are asked to stop and other sounds finish on their own.
+// Advances the HUD of every local player by one tick, and the fade that they share. Slots without
+// players clear sound indices and request stops for entries whose default sound loops.
 // @retail 0x1391ed
 void new_hud_update(void)
 {

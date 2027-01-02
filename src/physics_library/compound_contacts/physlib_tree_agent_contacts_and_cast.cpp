@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Two tests of another shape against a tree shape, which finds its many child shapes with a search tree.
-// physlib_tree_agent_collect_contacts collects the contacts. physlib_tree_agent_linear_cast tests a movement along a
-// straight path for hits. The agent of the pair keeps an agent for each nearby child that passes the filter.
+// One updates contacts. physlib_tree_agent_linear_cast tests a movement along a straight path for hits.
+// The agent of the pair keeps an agent for each nearby child that passes the filter.
 // Rejected children share an empty agent that does nothing. Both functions first update the list and then
 // call the agent in each entry.
 // Timing marks separate the search of the tree ("LtBvTree") from these tests ("StNarrowPhase") and end the

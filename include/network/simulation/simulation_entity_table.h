@@ -126,7 +126,7 @@ struct s_simulation_entity
 	dword identifier;               /* Slot index and salt, or NONE when free. */
 	short entity_type;              /* e_simulation_entity_type, which selects the definition, or NONE when free. */
 	byte has_game_entity;           /* Set by local capture or successful creation in the receiving game. */
-	signed char deletion_hold_count; /* Queued events that delay sending the entity's deletion. */
+	signed char deletion_hold_count; /* Event references that delay sending the entity's deletion. */
 	long object_index;              /* Also used for a surface group. NONE for game globals or a detached object. */
 	long dirty_fields;              /* Marks fields for the host to compare with the game at the next flush. */
 	long creation_data_size;        /* Bytes, zero if this type needs no creation data. */
@@ -265,7 +265,7 @@ struct c_simulation_entity_database
 };
 CHECK_SIZE(c_simulation_entity_database, 0x8014);
 
-/* Once a frame the host checks fields marked as possibly changed against the game.
+/* Each frame while the simulation runs, the host checks marked fields against the game.
    Each definition can request unchanged fields too. The host clears the marks on
    occupied entries even if it skips the comparison or the comparison fails. */
 void __fastcall entry_table_flush_updates(c_simulation_entity_database *table);

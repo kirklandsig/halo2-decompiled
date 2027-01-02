@@ -1,4 +1,4 @@
-/* Each signed-in player has a mute list on Xbox Live. The game keeps a local copy for voice chat. */
+/* The game caches Xbox Live mute lists for voice chat. The sign-in refresh skips guests. */
 
 #ifndef ONLINE_MUTELIST_H
 #define ONLINE_MUTELIST_H
@@ -22,7 +22,7 @@ extern s_online_mutelist_globals g_online_mutelist_globals;
 /* Forgets this controller's list and read task index, plus the shared startup index. No tasks close. */
 void __fastcall online_mutelist_reset(long controller_index);
 
-/* Starts the service once for all controllers. On failure it closes startup_task, still NONE,
+/* Starts the service once for all controllers. On service failure it tries to close NONE,
    leaving the new task allocated. */
 void __fastcall online_mutelist_startup(long controller_index);
 
@@ -30,15 +30,14 @@ void __fastcall online_mutelist_startup(long controller_index);
    is stored. Closes the shared startup task when no mute list read task remains on any controller. */
 void __fastcall online_mutelist_dispose(long controller_index);
 
-/* Starts a read unless the previous task still exists. On failure it closes the old index and leaves
-   the newly allocated task open. */
+/* Starts a read unless the old task exists. On service failure it tries to close the old index
+   and leaves the new task open. */
 void __fastcall online_mutelist_get(long controller_index);
 
-/* Mutes the player with this Xbox Live ID and requests a fresh list on success. Does nothing unless connected with
-   a loaded list. */
+/* Mutes while connected with a loaded list. Success requests a refresh unless a read task remains. */
 void __fastcall online_mutelist_add(long controller_index, const XUID *xuid);
 
-/* Unmutes the player and requests a fresh list on success. Does nothing unless connected with a loaded list. */
+/* Unmutes while connected with a loaded list. Success requests a refresh unless a read task remains. */
 void __fastcall online_mutelist_remove(long controller_index, const XUID *xuid);
 
 /* Tells whether the player is on this controller's mute list. Compares the whole XUID, including its flags, with

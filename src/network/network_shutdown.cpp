@@ -113,7 +113,6 @@ void network_shut_down_subsystems(void)
 			gateway->is_initialized[0] = false;
 		}
 
-		// The connections close before the packet link itself.
 		memset(g_network_message_registry, 0, sizeof(*g_network_message_registry));
 		c_packet_link *link = *(c_packet_link *const *)&g_network_packet_transport;
 		network_link_close_connections(link);

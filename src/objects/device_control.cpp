@@ -32,7 +32,7 @@ enum
 };
 
 #define k_scenario_control_usable_from_both_sides_flag 1
-// Placement bit 4 becomes bit 1 on the live control. Its later effect is unknown.
+// Placement bit 4 becomes bit 1 on the live control.
 #define k_scenario_control_copied_to_live_flag 0x10
 #define k_control_copied_from_placement_flag 2
 // A group value above this counts as on.
@@ -50,7 +50,6 @@ struct s_control_object_view
 };
 CHECK_OFFSET(s_control_object_view, position_group_index, 0x13c);
 
-/* The placement of a control in the scenario. */
 struct s_scenario_control_view
 {
 	byte unknown00[0x3c];
@@ -112,7 +111,7 @@ long control_get_prompt_text(long control_index)
 	return definition->prompt_string_id;
 }
 
-// Requests the position group value for this control type and plays the on, off or denied effect.
+// With a position group, requests a value and plays the on, off or denied effect.
 // A toggle tests the group's target even while the device is moving. An unchanged target or a group
 // that has used its single change triggers the denied effect.
 // @retail 0x11ba50

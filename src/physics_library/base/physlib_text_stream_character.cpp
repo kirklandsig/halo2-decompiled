@@ -4,7 +4,7 @@
 
 #include "physlib_text_stream.h"
 
-// The destination as this file sees it, a c_physlib_stream_writer.
+// Buffered and debug writers use the same slot for write.
 class c_physlib_character_sink
 {
 public:

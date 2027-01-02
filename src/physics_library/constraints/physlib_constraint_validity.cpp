@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // The physics library checks joint axes and limits. Squared lengths must differ from 1 by less than 0.00001.
 // For pairs of axes checked for perpendicularity, the absolute dot product must be below 0.00001.
-// Only the ragdoll check rejects reversed limits.
+// Ragdolls and sliders reject reversed limits.
 #include "physlib_constraint_types.h"
 #include <math.h>
 

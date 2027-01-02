@@ -238,8 +238,8 @@ void session_search_end(void)
 	}
 }
 
-// Finds the record of a probe by its handle, or returns NULL. The low 16 bits select a slot. The salt in the high bits,
-// a number that changes with each use of the slot, rejects the handle of an earlier probe.
+// Finds the record of a probe by its handle, or returns NULL. The low 16 bits select a slot. The high bits
+// must match the slot's current nonzero salt.
 PRIVATE __forceinline s_qos_lookup *search_qos_lookup_get(long handle)
 {
 	s_qos_lookup *result = NULL;

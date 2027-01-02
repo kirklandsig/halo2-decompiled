@@ -15,7 +15,7 @@
 enum
 {
 	_scenery_pathfinding_skip_obstacle = 0,
-	/* Paths use the object's own sectors. The object is no obstacle, even if the loaded BSP lists no sectors for it. */
+	/* With a BSP owner, only marked spheres can block paths. Without one, paths skip the object. */
 	_scenery_pathfinding_bsp_owner = 1,
 	_scenery_pathfinding_keep_obstacle = 2,
 	_scenery_pathfinding_default = 3 /* Skips the obstacle too. */

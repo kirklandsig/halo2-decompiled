@@ -83,7 +83,7 @@ void network_memory_dispose(void)
 		g_simulation_views = 0;
 	}
 
-	// The stage owns the buffers. Only the heap allocator needs a delete.
+	// The stage owns the buffers. The holder disposes of its allocator.
 	if (g_link_connections)
 	{
 		g_link_connections = 0;

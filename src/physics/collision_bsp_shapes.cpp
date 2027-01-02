@@ -73,9 +73,9 @@ void collision_bsp_build_face_prism(long surface_index, s_collision_bsp_geometry
 #pragma inline_depth(255)
 
 // Expands the sphere hits so the game can test just the center of an upright capsule's lower end.
-// height separates the end centers and thickness is the radius. The edge builder skips flat
-// and concave joins. Both object_index and the packed BSP key are NONE for level geometry,
-// including geometry instances.
+// height separates the end centers and thickness is the radius. Skip edges with matching
+// plane keys or concavity beyond tolerance. Level geometry, including instances,
+// uses NONE for object_index and bsp_key.
 // @retail 0x245aa0
 void collision_bsp_expand_sphere_hits(s_bsp_sphere_hits const *hits, s_collision_bsp_geometry const *source,
 	transform4x3f const *matrix, real height, real thickness,

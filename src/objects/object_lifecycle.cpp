@@ -191,7 +191,7 @@ bool object_is_in_clusters(long object_index, dword const *clusters)
 	return result;
 }
 
-// Empties the objects, their names and their partitions and resets the object globals for a new map.
+// Clears objects, names and partitions and resets selected globals for a new map.
 // @retail 0xb69d0
 void objects_system_begin_map(void)
 {
@@ -297,7 +297,7 @@ static __forceinline s_object_header_datum *step_to_next_object_header(s_record_
 }
 
 // Runs requested post-physics updates except those deferred until the end of the tick. Carriers go first
-// so their motion is recorded before their riders update. Pending shots fire after both passes.
+// and record their motion for riders. Pending shots fire after both passes.
 // @retail 0xb7060
 void objects_update_after_physics()
 {

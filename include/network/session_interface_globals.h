@@ -12,7 +12,7 @@
 #include "network_session_records.h"
 #include "saved_game_variant_types.h"
 
-/* Three session pointers in the order of e_network_session_slot, declared in network_lifecycle.h. */
+/* network_lifecycle.h lists three session pointers in e_network_session_slot order. */
 struct s_network_session_list;
 
 #pragma pack(push, 1)
@@ -29,7 +29,7 @@ struct s_session_interface_user
 	long add_request_times[k_network_session_count];
 	long update_request_times[k_network_session_count];
 	long remove_request_times[k_network_session_count];
-	/* A full session, a failed add or a host refusal stops retries for that session. The last byte is unused. */
+	/* A full session, failed add or refusal seen before retry time stops retries. The last byte is unused. */
 	byte add_request_failed[k_network_session_count + 1];
 };
 #pragma pack(pop)
@@ -56,7 +56,7 @@ struct s_session_interface_globals
 	s_session_interface_user users[MAXIMUM_PLAYERS_PER_MACHINE];
 
 	long session_reset_count[k_network_session_count]; /* Last user_reset_count seen in each slot. */
-	long last_properties_update_time[k_network_session_count]; /* Last successful machine update in milliseconds. */
+	long last_properties_update_time[k_network_session_count]; /* Last attempt in ms, even with no host channel. */
 
 	/* The host checks the saved roster version and rules before assigning player settings again. */
 	long membership_version[k_network_session_count];

@@ -21,7 +21,7 @@ struct s_physlib_collection_child_buffer
 	__m128 storage[k_physlib_collection_child_buffer_vectors];
 };
 
-/* Collections supply children by key. Queries use -1 to mark the end of the key sequence.
+/* Collections supply children by key. Queries without an agent stop at key -1.
    The first ten slots follow c_shape_query_base in shape_query_base.h.
    The collection's own operations begin with child_count. */
 class c_physlib_keyed_shape_collection
@@ -59,7 +59,7 @@ struct s_physlib_keyed_agent_array
 		capacity_and_flags = k_physlib_child_agent_inline_storage;
 	}
 
-	/* Appends a slot and returns a reference to it. The caller fills in the key and agent. */
+	/* Appends a slot without setting its key or agent. */
 	s_physlib_keyed_child_agent &added_slot()
 	{
 		if (size == (capacity_and_flags & k_physlib_array_capacity_mask))
@@ -131,10 +131,8 @@ public:
 	virtual void physlib_collection_agent_closest_points(s_physlib_collection_query_side const *body,
 		s_physlib_collection_query_side const *other, void const *input, void *collector);
 
-	/* Casts the collection against the other body along a straight path, but tests only the
-	   first stored child. As in the original, it does so once per stored entry and never moves
-	   on to the next one. The optional start_collector gets
-	   closest points at the start of the path. */
+	/* Casts only the first stored child against the other body, once per stored entry.
+	   The optional start_collector gets closest points at the start of the path. */
 	virtual void physlib_collection_agent_linear_cast(s_physlib_collection_query_side const *body,
 		s_physlib_collection_query_side const *other, s_physlib_collection_cast_query const *query,
 		void *collector, void *start_collector);

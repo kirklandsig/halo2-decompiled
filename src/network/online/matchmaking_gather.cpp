@@ -81,7 +81,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 			}
 			long since_peak_ms = network_session_time_since(state->peak_player_time);
 
-			/* Gathering can go on if the roster fits the hopper. Uneven teams rule it out only in a full match. */
+			/* A partial roster can fail if too few slots remain to bring the teams within the imbalance limit. */
 			if (!hopper)
 			{
 				state->status = _matchmaking_status_not_eligible;
@@ -118,7 +118,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 				ready_to_start = true;
 				if (!network_session_all_players_in_other_session(party, match))
 					ready_to_start = false;
-				// A nonzero mask lists the party sizes that can fill a missing team.
+				// The mask can include party teams too large for the open slots.
 				else if (ratings.group_mask)
 					ready_to_start = false;
 				else if (match->player_count != summary->player_count)
@@ -167,9 +167,9 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 					}
 				}
 
-				/* Once the roster, the start delay and the maps are ready, the host issues a round ID, stops admitting
-				   players and waits for every machine to register for the online round. If the match loses readiness
-				   after receiving the ID, the host starts over. */
+				/* Once ready, the host sets a round ID if needed, stops admitting players and waits for every
+				   machine to register. It ignores failure to create the ID. If a live match with an ID loses
+				   readiness, the host starts over. */
 				if (!ready_to_start)
 				{
 					if (session_state_is_live(match) && match->has_round_id)

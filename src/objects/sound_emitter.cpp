@@ -13,7 +13,7 @@ enum
 	k_scenario_sound_scenery_palette_offset = 0xe0
 };
 
-// Turns off the shadow of a new sound scenery object. Creation always succeeds.
+// Turns off the new sound scenery object's shadow and returns true.
 // @retail 0x207b90
 bool __stdcall sound_emitter_create(long object_index, long placement, long out_of_memory_address)
 {
@@ -53,7 +53,7 @@ struct s_sound_emitter_type_definition
 	bool (__stdcall *create)(long, long, long);
 	void (__stdcall *place)(long, s_sound_emitter_placement *);
 	void *callbacks_after_place[19];
-	void (__stdcall *callback_80)(dword);	/* its purpose is unknown, and the function here does nothing */
+	void (__stdcall *callback_80)(dword);	/* ignores its argument and does nothing */
 	void *type_hierarchy[2];
 	byte rest_of_hierarchy_and_next[0xc8 - 0x8c];	/* 14 empty places of type_hierarchy, then next */
 };
