@@ -1,4 +1,4 @@
-/* The friends and clan lists share these status flags, text IDs and icon frames with the selected player screen.
+/* The friends and clan lists share flags and text IDs with the selected player screen. Lists use icon frames.
    The file also holds the ranks of clan members (e_clan_rank) and the values for a friend's activity, lobby
    privacy and multiplayer mode (s_friend_presence_status in online_friends.h). */
 
@@ -51,7 +51,7 @@ enum e_clan_rank
 {
 	_clan_rank_lowest = 0,
 	_clan_rank_may_invite,         /* New members can invite players and message the clan. */
-	_clan_rank_may_change_members, /* the rank of lower members, and remove them */
+	_clan_rank_may_change_members, /* May promote, demote or remove lower ranks. */
 	_clan_rank_leader,             /* the user who made the clan has it first */
 
 	k_clan_rank_count
@@ -112,8 +112,8 @@ enum
 	_player_text_not_joinable = 0x13000257,
 
 	/* These strings describe the friend's last activity by s_friend_presence_status::state.
-	   The player row has code to append one to _player_text_last_title, but that branch is unreachable.
-	   The earlier branch handles every recognized presence because recognition requires this title. */
+	   The row can append one to _player_text_last_title for another named title with recognized presence.
+	   Recognition checks the publisher. The row checks the title separately. */
 	_player_text_last_in_menus = 0x1200025e,
 	_player_text_last_unused_2 = 0x1600025f,
 	_player_text_last_unused_3 = 0x11000260,

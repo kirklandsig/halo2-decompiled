@@ -156,7 +156,7 @@ void camera_build_first_person_command(long unit_index, vector3f const *forward,
 }
 
 /* Writes the unit's eye position to position and its aim direction to forward. If the seat requests
-   _marker_vehicle_camera and the vehicle has that marker, both outputs come from the marker. */
+   _marker_vehicle_camera and the lookup succeeds, both outputs come from the marker. */
 // @retail 0x23bc90
 void camera_get_first_person_view(long unit_index, point3f *position, vector3f *forward)
 {
@@ -189,8 +189,8 @@ void camera_get_first_person_view(long unit_index, point3f *position, vector3f *
 }
 
 /* Each key gives the camera's position as an offset and its orientation there.
-   Aim assistance measures the offset from the unit's eye. The player's following camera
-   measures it from the eye or the vehicle's center of mass. */
+   Aim assist uses the eye. A third-person steering seat uses the root body's
+   center of mass or, without it, the parent's position. */
 struct s_camera_track_key
 {
 	point3f position;
@@ -312,7 +312,7 @@ void camera_track_sample(s_unit_definition_camera const *camera, real time, poin
 	}
 }
 
-// Builds the first person camera command along the unit's aim. A seat's camera marker overrides the view.
+// Builds the first person camera command along the unit's aim. A seat marker can override the view.
 // @retail 0x23c0e0
 void camera_build_unit_first_person_command(long unit_index, s_observer_command *command)
 {
@@ -458,7 +458,7 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
 	s_camera_update_input *controls = (s_camera_update_input *)input;
 	s_observer_command *command = output;
 
-	// The view starts at the eye or vehicle center and blends across changes of unit or seat.
+	// After the first update, changing unit or seat sets the common blend timer.
 	player_control_get_camera(controls->local_player_index, &target);
 	// Without a unit this copies an unwritten position, as in the original.
 	command->position = target.position;

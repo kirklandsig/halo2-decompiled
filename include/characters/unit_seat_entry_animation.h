@@ -1,4 +1,4 @@
-/* Lists the five seat entry animations and declares the test for whether a unit is playing one.
+/* Lists the five seat entry animations and declares the test for whether a unit requested one.
    The table holds their names as string handles (string_handles.h).
    Of these five, the game chooses the usable one that starts nearest the rider. */
 

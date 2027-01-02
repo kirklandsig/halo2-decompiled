@@ -150,7 +150,7 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
 			}
 		}
 
-		// On short lines a hit blocks the whole view. Otherwise test the source first.
+		// If probes agree, a hit on a line under one unit gives _sight_blocked.
 		if (is_center_clear)
 			category = _sight_clear;
 		else

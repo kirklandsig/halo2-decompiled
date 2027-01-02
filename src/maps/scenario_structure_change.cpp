@@ -61,7 +61,7 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
 			g_structure_bsp3d = NULL;
 		}
 
-		/* The new BSP supplies the lightmap and collision data. */
+		/* The BSP has collision data and may have a lightmap. */
 		bool loaded = true;
 		if (g_scenario_loaded_structure != requested_index)
 		{

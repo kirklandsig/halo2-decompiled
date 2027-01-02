@@ -2,7 +2,7 @@
 
 // Switches a dying or dead biped to fallen-body physics.
 // For a knockdown, biped_start_stun in bipeds.cpp sets this mode directly.
-// The full ragdoll, a limp body of jointed parts, can start later once the body has settled.
+// The full ragdoll, a limp body of jointed parts, can start later on static ground.
 
 #include "unit_record.h"
 #include "globals.h"

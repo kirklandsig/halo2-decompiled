@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The permanent decals (marks on surfaces) that a level places on its own structure. Each cluster, a region
-   of the level, has a range of them, and they exist only while the cluster is visible. Start at
-   decals_update_visible_clusters, which places and deletes them as the view changes. */
+/* The permanent decals (marks on surfaces) that a level places on its own structure. A cluster, a region
+   of the level, can have a range of placements. decals_update_visible_clusters tries them on entry
+   and removes groups headed there when the cluster leaves view. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -55,8 +55,8 @@ CHECK_SIZE(s_cluster_decal_placement, 0x10);
 #define CLUSTER_MASK_TEST(mask, index) \
 	((mask)[(index) >> k_bit_vector_dword_shift] & (1 << ((index) & k_bit_vector_dword_mask)))
 
-/* Places the level's decals in the clusters that have become visible and deletes them in those that no longer
-   are. The addresses are those of two masks with one bit per cluster. */
+/* Tries placements as clusters enter view and removes permanent groups headed there as they leave.
+   Both masks have one bit per cluster. Only clusters with placements take part. */
 // @retail 0x23aad0
 void __stdcall decals_update_visible_clusters(long previous_mask_address, long current_mask_address, long cluster_count)
 {

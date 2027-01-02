@@ -1,6 +1,6 @@
 /* Manages the pool of up to eight cloths attached to objects and looks up their drawing materials.
    Object widgets are attachments such as antennas, cloth and liquids. The widget table in
-   object_widgets.cpp (g_object_widget_type_table) calls these functions. */
+   object_widgets.cpp (g_object_widget_type_table) lists these functions. */
 
 #ifndef CLOTH_POOL_H
 #define CLOTH_POOL_H

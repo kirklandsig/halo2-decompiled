@@ -1,6 +1,6 @@
 // Show the app's settings over the first page and keep what the player chooses.
 // The choices take effect the next time the game starts. The game gets most of them directly.
-// The touch controls get the camera speed, Fire both, crouch choice, double taps and layout.
+// The touch controls get both camera speeds, the drag mode, Fire both, crouch choice, double taps and layout.
 // The gamepads get the choice of buttons.
 // Start at show() for the page, forGame() for the settings the game receives and forReport() for the player's report.
 package io.github.kirklandsig.halo2port;
@@ -30,6 +30,8 @@ final class SettingsPage {
     private static final String DIRECT_WINDOW = "direct-window";
     private static final String CHIP_CORNERS = "chip-corners";
     private static final String SLIM_CONTROLLER = "slim-controller";
+    private static final String TOUCH_VERTICAL = "touch-vertical";
+    private static final String TOUCH_DIRECT = "touch-direct";
     private static final String TOUCH_SPEED = "touch-speed";
     private static final String FIRE_BOTH = "fire-both";
     private static final String TAP_TO_CROUCH = "tap-to-crouch";
@@ -115,11 +117,13 @@ final class SettingsPage {
         return layout.text();
     }
 
-    // Return the layout with Fire both, Tap to crouch and the two double tap actions for Play.
+    // Return the layout with drag choices, Fire both, Tap to crouch and the two double tap actions for Play.
     // Play gets the camera speed separately from cameraSpeed().
     String touchForPlay() {
         TouchLayout layout = layout();
         TouchChoice choice = touch();
+        layout.direct = choice.direct;
+        layout.vertical = choice.vertical;
         layout.fireBoth = choice.fireBoth;
         layout.doubleTapLeft = choice.left;
         layout.doubleTapRight = choice.right;
@@ -227,6 +231,8 @@ final class SettingsPage {
     private TouchChoice touch() {
         TouchChoice choice = new TouchChoice();
         choice.speed = preferences.getInt(TOUCH_SPEED, choice.speed);
+        choice.direct = preferences.getBoolean(TOUCH_DIRECT, false);
+        choice.vertical = preferences.getInt(TOUCH_VERTICAL, choice.vertical);
         choice.fireBoth = preferences.getBoolean(FIRE_BOTH, false);
         choice.tapToCrouch = preferences.getBoolean(TAP_TO_CROUCH, false);
         choice.left = doubleTap(DOUBLE_TAP_LEFT);
@@ -236,6 +242,7 @@ final class SettingsPage {
 
     void keep(TouchChoice choice) {
         preferences.edit().putInt(TOUCH_SPEED, choice.speed).putBoolean(FIRE_BOTH, choice.fireBoth)
+                .putBoolean(TOUCH_DIRECT, choice.direct).putInt(TOUCH_VERTICAL, choice.vertical)
                 .putBoolean(TAP_TO_CROUCH, choice.tapToCrouch)
                 .putString(DOUBLE_TAP_LEFT, choice.left.name()).putString(DOUBLE_TAP_RIGHT, choice.right.name()).apply();
     }
@@ -454,7 +461,15 @@ final class SettingsPage {
             choice.speed = TouchChoice.SPEEDS[place];
             number.setText(activity.getString(R.string.touch_speed, choice.speedText()));
         });
+        RadioGroup modes = page.findViewById(R.id.touch_modes);
+        checkPlace(modes, choice.direct ? 1 : 0);
+        TextView vertical = page.findViewById(R.id.touch_vertical_text);
+        followSlider(page.findViewById(R.id.touch_vertical), choice.vertical, value -> {
+            choice.vertical = value;
+            vertical.setText(activity.getString(R.string.touch_vertical, TiltChoice.tenthsText(value)));
+        });
         return () -> {
+            choice.direct = checkedPlace(modes) == 1;
             choice.fireBoth = fireBoth.isChecked();
             choice.tapToCrouch = crouch.isChecked();
             choice.left = Action.values()[left.getSelectedItemPosition()];

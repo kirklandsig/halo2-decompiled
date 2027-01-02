@@ -94,7 +94,7 @@ void level_wind_sample_cell(short cell_index, real const *position, byte flags, 
 bool level_wind_sample_location(byte const *location, real const *position, byte flags, vector3f *out)
 {
 	short index = NONE;
-	// The caller passes the location record as bytes. Its cluster is the region containing the point.
+	// The caller supplies the cluster, which can differ from the one at position.
 	short cluster = ((s_location const *)location)->cluster_index;
 	if (cluster != NONE)
 	{
@@ -111,8 +111,8 @@ static inline real random_step(void)
 	return random_index(&g_random_seeds->local_seed, 2) ? k_wind_random_step : -k_wind_random_step;
 }
 
-// Advances the wind by one update: moves the noise on and lets the strength, yaw and pitch of each source
-// wander by a small random step within the limits of its tag.
+// Advances noise on frames with positive game time elapsed. Sources with wind tags vary
+// strength, yaw and pitch in small random steps within the tag limits.
 // @retail 0x2118c0
 void level_wind_update(void)
 {
@@ -274,13 +274,13 @@ void level_wind_initialize_noise(void)
 	while (row_index < k_wind_rows_per_band);
 }
 
-/* Adds up one vector from each band of the noise table and scales the sum by a third of scale. The tick, the
-   band's speed, the noise rate and one coordinate of the position choose the vector. Adding 2 to the power of 23
-   to the absolute value puts the low six bits of the rounded sample number in the index for that band. */
+/* Adds up one vector from each band of the noise table and scales the sum by a third of scale. The update
+   count, band speed, noise rate and one position coordinate choose the sample. Below a magnitude of 2 to
+   the power of 23, adding that bias gives the low six bits of the rounded magnitude. */
 // @retail 0x211fd0
 void level_wind_sample_noise(vector3f *out, real const *position, real scale, real noise_rate)
 {
-	// The sample positions advance along x, y and z at these speeds in world units per tick when noise_rate is 1.
+	// With noise_rate at 1, these are the distances along x, y and z in world units per wind update.
 	real distances_per_tick[k_wind_band_count] = { 0.1f, 0.2f, 0.07f };
 	short i;
 

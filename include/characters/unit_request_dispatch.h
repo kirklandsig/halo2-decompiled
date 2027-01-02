@@ -48,7 +48,7 @@ enum e_unit_request_type
 	_unit_request_vehicle_ejection = 32,
 	_unit_request_vehicle_flip = 33,
 
-	_unit_request_enter_vertical = 34, /* Starts a climb with climbing physics. climb_obstacle only gets onto an obstacle. */
+	_unit_request_enter_vertical = 34, /* Climb at once or, if climbing idle is available, after entry. */
 	_unit_request_exit_vertical = 35, /* Ends that climb. */
 	_unit_request_take_cover = 36,
 	_unit_request_peek_from_cover = 37,

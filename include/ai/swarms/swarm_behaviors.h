@@ -13,7 +13,7 @@ struct s_slot_group_handler;
    is at least three quarters of the scatter distance from the target. */
 extern s_slot_action_handler g_actor_behavior_swarm_scatter;
 
-/* Runs at the target and leaps at it, for as long as the actor has a target. */
+/* Runs at the target and tries to leap. Holds back during cooldown. */
 extern s_slot_action_handler g_actor_behavior_swarm_attack;
 
 /* Holds back when a non-swarm ally in the actor's clump fights the same target from less than 4 world

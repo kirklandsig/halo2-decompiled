@@ -195,7 +195,6 @@ struct s_moving_object
 	vector3f velocity;
 };
 
-/* Returns the movement fields of the actor at this index. */
 inline s_actor_moving *actor_moving_get(long actor_index)
 {
 	return (s_actor_moving *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_moving));
@@ -214,8 +213,8 @@ real actor_get_arrival_radius(long actor_index);
 /* Start moving toward the current waypoint, measuring from the vehicle or unit in flight. */
 void actor_path_update_direction(long actor_index);
 
-/* Advance to the next stored waypoint and return true if there is one.
-   At the last point, stop and record arrival or mark the route incomplete. */
+/* Return true if the actor advances on a valid route it follows.
+   At the last point, stop and handle arrival or mark the route incomplete. */
 bool actor_path_advance(long actor_index);
 
 /* Update the actor's direction toward the current waypoint each tick.
@@ -225,8 +224,8 @@ void actor_update_path_following(long actor_index);
 
 /* Return true if the actor reaches its destination.
    Normally the actor must be inside the arrival radius. For a pass-through goal
-   without a vehicle, the actor must be on the final segment and past the plane
-   through the destination perpendicular to that segment. The radius does not matter.
+   without a vehicle, test only the last step. The actor must pass the goal plane
+   normal to the line from the previous point to the goal, regardless of radius.
    For a pass-through goal in a vehicle, add half a unit to the radius when the
    unit is moving away from the destination. */
 bool actor_has_reached_destination(long actor_index, real radius);

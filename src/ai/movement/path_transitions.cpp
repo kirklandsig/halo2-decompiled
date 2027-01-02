@@ -312,7 +312,7 @@ bool path_project_onto_marker(s_object_marker const *marker, point3f const *posi
    The collectors fill the array in marker kind order. The search tests whether a marker is upright
    only after collection, so a tilted marker takes up a slot too.
    The movement lookup returns an address as a long. The collectors take just the low word
-   of the movement flags. */
+   of marker_flags. */
 
 // Returns true if it finds and copies the upright leap marker whose origin is nearest to the actor.
 // Returns false if none qualifies. Only after choosing does it project the actor onto the span,
@@ -728,7 +728,6 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
 					{
 						fraction = 0.5f;
 					}
-					// Place the takeoff and landing endpoints at the matching fraction along each segment.
 					real takeoff_distance = fraction * takeoff_length;
 					real landing_distance = fraction * landing_length;
 					point_along_vector(takeoff_start, &takeoff_direction, takeoff_distance, &start_out->point);

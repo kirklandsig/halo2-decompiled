@@ -50,7 +50,7 @@ short __stdcall actor_behavior_retreat_overheat_trigger(long actor_index, s_slot
 	return result;
 }
 
-// Returns the retreat group for a known source of surprise, or NONE.
+// Requests retreat if the actor is surprised by a known source.
 // The slot records the actor's reference to that source (its prop reference).
 // @retail 0x1b4f90
 short __stdcall actor_behavior_retreat_surprise_trigger(long actor_index, s_slot *slot)
@@ -251,9 +251,8 @@ short __stdcall actor_behavior_retreat_casualty_trigger(long actor_index, s_slot
 	return result;
 }
 
-// Requests a rally and blocks further retreats if retreat still has high priority
-// but is disabled for this decision. The block keeps the retreat group out of later
-// decisions until a target search starts.
+// Requests a rally if retreat still has high priority but is disabled for this decision.
+// Blocks the retreat group in later decisions until a target search starts.
 // @retail 0x1b5470
 short __stdcall actor_behavior_retreat_rally_trigger(long actor_index, s_slot *slot)
 {

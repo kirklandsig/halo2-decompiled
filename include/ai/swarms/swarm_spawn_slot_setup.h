@@ -10,7 +10,7 @@ struct transform4x3f;
 
 /* Creates a swarm for an effect and saves in the slot where the effect launches creatures and how fast.
    Only the low 16 bits of event_duration_ticks and node_index count, as signed shorts. An event lasting at
-   most one tick requests three random throws. Longer events request one creature facing along the effect.
+   most one tick requests three random throws. Longer events request one creature using the effect's angles.
    The matrix is relative to the source object's node or in world coordinates if source_object_index is NONE.
    An invalid source node or missing swarm leaves the slot untouched. The last creature added goes to the
    front of the swarm's chain of creatures and gets a new forward velocity at a random speed within the limits

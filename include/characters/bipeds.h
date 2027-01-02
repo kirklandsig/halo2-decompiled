@@ -79,7 +79,7 @@ void __stdcall biped_get_collision_capsule(long object_index, point3f *center, r
 /* Writes the point that a biped aims from. mode is an e_aim_origin_mode (aim_origin_modes.h).
    _aim_origin_current uses the eye where it is now, at standing height during a forced lunge crouch.
    _aim_origin_standing and _aim_origin_crouching use standing and crouching eye height at origin. All three
-   adjust for camera pitch and obstructions. _aim_origin_weapon_offset adds the three offsets of
+   adjust for camera pitch and obstructions. _aim_origin_weapon_offset adds offsets indexed by
    e_aim_origin_offset to origin. Only it reads forward and offsets. */
 void __stdcall biped_get_aim_origin(
 	point3f *point, long biped_object_index, short mode, point3f const *origin, vector3f const *forward,
@@ -131,8 +131,8 @@ void __fastcall biped_on_platform_removed(long biped_object_index);
 
 /* Applies jump velocity and returns true on takeoff. Airborne bipeds and hard landings block takeoff.
    Raises speed along the biped's up axis to at least the jump speed relative to the platform.
-   Stun weakens a player's jump. Actors add platform velocity twice unless they substitute a saved launch velocity.
-   Only an actor on foot can make that substitution. */
+   Stun weakens a player's jump. Actors on foot can substitute a saved launch velocity.
+   Actors then add platform velocity even if the result includes it. */
 bool __stdcall biped_apply_takeoff_velocity(long biped_object_index);
 
 /* Puts a dying biped into fallen physics and saves the hit on entry if given a node and direction.

@@ -1,6 +1,6 @@
 /* Particle systems at work: how they advance, what their properties depend on, how a caller adds a particle and how a
    view queues them for drawing. Effects, breakable surfaces and other particles start the systems in
-   g_particle_system_pool. Each update calls particle_systems_advance_roots. The renderer calls
+   g_particle_system_pool. Each frame calls particle_systems_advance_roots. The renderer calls
    particle_systems_queue_for_view separately for the world and the first person weapon.
    A view can make several calls for each. The main menu queues particles through effects. */
 
@@ -33,7 +33,7 @@ void __stdcall particle_systems_advance_roots(real dt);
 
 /* For each set bit n in mask, store particle input n in values[n]. Other entries stay unchanged.
    Use only bits in k_particle_inputs_all. The caller supplies room for k_particle_input_count values.
-   Supply a system when requesting either effect scale. Other inputs give zero if their source is missing. */
+   Both effect scales need a system. Other inputs from a missing system, location or particle give zero. */
 void __stdcall particle_evaluate_inputs(
 	dword mask, s_particle_system_datum *system, s_particle_location_datum *location,
 	s_particle_datum const *particle, real *values);
@@ -62,8 +62,8 @@ void __stdcall particle_system_queue_tree(
 	long system_index, bool first_person_locations, bool camera_relative, bool force_visible);
 
 /* Queues the roots that the current view can see, with their children. first_person_pass is true for the pass
-   that normally is the only one to draw the effects on the viewer's weapon. While the viewer zooms, draws_when_zoomed
-   in the definition selects both passes or neither for those effects. */
+   that normally is the only one to draw the effects on the viewer's weapon. When a zoom level is requested,
+   draws_when_zoomed selects both passes or neither for those effects. */
 void __stdcall particle_systems_queue_for_view(bool first_person_pass);
 
 /* Returns the definition's recycles_particles flag. When set, an emitter accrues new particles

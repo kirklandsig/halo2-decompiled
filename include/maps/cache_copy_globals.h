@@ -14,11 +14,11 @@
    The copy clears the old header first and writes the new one only after checking the data. */
 enum e_cache_copy_state
 {
-	_cache_copy_state_idle,                /* takes the waiting request */
+	_cache_copy_state_idle,                /* takes eligible requests */
 	_cache_copy_state_open_map,
 	_cache_copy_state_map_opened,
 	_cache_copy_state_read_header,
-	_cache_copy_state_check_header,        /* also checks the required shared maps */
+	_cache_copy_state_check_header,        /* also checks required maps */
 	_cache_copy_state_get_size,
 	_cache_copy_state_check_size,
 	_cache_copy_state_choose_slot,         /* waits for a slot, then clears its header */
@@ -41,7 +41,7 @@ enum e_cache_copy_result
 {
 	_cache_copy_result_none,
 	_cache_copy_result_finished,
-	_cache_copy_result_stopped,            /* cancelled without counting a failure */
+	_cache_copy_result_stopped,            /* canceled without counting a failure */
 	_cache_copy_result_failed
 };
 
@@ -68,7 +68,7 @@ struct s_cache_copy_request
 };
 CHECK_SIZE(s_cache_copy_request, 0x104);
 
-/* The active copy reports progress to the loading screen in bytes, including the header. */
+/* Byte counts for the loading screen's progress fraction, including the header. */
 struct s_cache_copy_progress
 {
 	long completed; /* offset of the next piece */
@@ -107,7 +107,7 @@ CHECK_OFFSET(s_copy_header_view, checksum, offsetof(s_cache_header, checksum));
 struct s_cache_copy_globals
 {
 	s_copy_header_view header;
-	dword transfer_size; /* bytes actually read, written or copied */
+	dword transfer_size; /* last byte count reported by the worker */
 	long chunk_size; /* bytes requested for this piece */
 	s_cache_copy_progress progress;
 	long task; /* last file task, initially NONE */

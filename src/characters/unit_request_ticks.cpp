@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-// Runs the actions that a unit has under way, once a tick. unit_request_dispatch.cpp starts them
-// and maps each request type (unit_request_dispatch.h) to its handlers in unit_actions.cpp.
+// Advances active requests before the animation channels. unit_request_dispatch.cpp
+// maps request types (unit_request_dispatch.h) to handlers, mostly in unit_actions.cpp.
 #include "base_definitions.h"
 #include "unit_record.h"
 #include "globals.h"

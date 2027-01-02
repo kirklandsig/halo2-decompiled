@@ -30,23 +30,23 @@
 #include "weapons.h"
 #include "value_limits.h"
 
-/* The mask of _variant_home_flag_bit (game_variant_validation.h): a capture needs the carrier's own flag at home. */
+/* Mask of _variant_home_flag_bit (game_variant_validation.h). Applies only with a flag per team. */
 #define k_ctf_home_flag_to_score_flag 8
 #define k_bomb_charge_decay_per_tick 3
 
-/* Returns true if the team's flag is at its base. */
+/* A clear away bit counts as home. */
 static inline bool ctf_flag_is_home(s_ctf_assault_state *table, long team)
 {
 	return !(table->flags[team] & k_ctf_slot_away_from_home_flag);
 }
 
-/* Runs one tick for a player who carries a flag or bomb: weakens active camouflage without the bonus for it,
+/* Runs one tick for an unseated player with a flag or bomb in the primary hand. During active play
+   before the finish countdown, weakens active camouflage without the bonus for it,
    charges a bomb in the arming zone, and captures a flag or plants an armed bomb at a goal.
    A bomb loses charge outside the arming zone until armed and cannot be planted on the tick it arms.
-   The home-flag rule: if the variant sets it in a game where every team has a flag, a capture needs the
-   carrier's own flag in play and at home. Otherwise the game refuses the capture and can warn the carrier.
-   Distributed clients, the machines that leave the rules to the host, skip this update and receive the
-   resulting charge and slot flags. */
+   With a flag per team and the home-flag rule set, a missing or away flag blocks a capture
+   by its team and can trigger a warning.
+   Distributed clients skip this update and receive the resulting charge and slot flags. */
 // @retail 0x2403b0
 void c_ctf_assault_engine::update_player(long player_index)
 {
@@ -78,7 +78,6 @@ void c_ctf_assault_engine::update_player(long player_index)
 		player_weaken_camouflage(player_index);
 
 	// A bomb that is not armed yet charges in the arming zone and loses charge outside it.
-	// The flags call an armed bomb fully charged.
 	// charge_ticks[slot] holds charge in ticks. NONE starts the next arming attempt at zero on its first tick.
 	if (g_current_game->engine_index == _match_engine_assault &&
 		!(g_ctf_objective_table->flags[slot] & k_ctf_slot_fully_charged_flag))
@@ -114,7 +113,7 @@ void c_ctf_assault_engine::update_player(long player_index)
 		return;
 	}
 
-	// Scoring or planting requires the carrier to be within one unit of a goal marker.
+	// Scoring or planting requires a goal less than one unit from the carrier.
 	// The arming zone above uses the bounds computed for each goal.
 	object_get_world_position(player->unit_index, &position);
 	s_ctf_goal_query goal_query = { &position };

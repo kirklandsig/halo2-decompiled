@@ -23,8 +23,8 @@ enum { k_priority_to_keep_repeated_line = 10 };
 #define k_cooldown_seconds_per_minute 60.0f
 #define k_other_side_reply_delay_limit_seconds 0.25f
 
-// Creates a vocalization record, chooses a recording (permutation) of the supplied sound, and inserts
-// it into the queue for the speaker's side. Returns the queued record index, or NONE on failure.
+// Queues a record for the speaker's side. Chooses a recording for sounds with one pitch range.
+// Returns the queued record index, or NONE on failure.
 // Releasing a rejected record does not undo a sound cooldown already started.
 // @retail 0x20f2d0
 long vocalization_create_queued_record(short type, long sound_tag_index, long speaker_index,
@@ -38,7 +38,7 @@ long vocalization_create_queued_record(short type, long sound_tag_index, long sp
 	long record_index = record_pool_allocate(g_vocalization_records);
 	if (record_index != NONE)
 	{
-		// A reply on the same side must immediately follow its parent in that side's queue.
+		// A same-side reply goes just after its parent. Later lines can come between.
 		s_vocalization_table *dialogue = vocalization_get_definitions();
 		s_vocalization_record *record = vocalization_record_get(record_index);
 		// The definition lookup uses a signed byte offset into the tag block to match the original's code.
@@ -61,7 +61,7 @@ long vocalization_create_queued_record(short type, long sound_tag_index, long sp
 		record->marked_for_release = false;
 		record->priority = definition->priority;
 
-		// Choose a recording and request a sound cooldown when a pick exhausts the choices.
+		// Request a sound cooldown if the choice reports all recordings used.
 		s_sound_permutation_choice *permutation = &record->permutation;
 		sound_choose_permutation(sound_tag_index, permutation, &all_permutations_used);
 		if (all_permutations_used)
@@ -73,7 +73,7 @@ long vocalization_create_queued_record(short type, long sound_tag_index, long sp
 			// choice used them all up.
 			// A sound with a single recording never sets its bit. With several, a pick that the skip chance rejects
 			// still counts as used, so it can fill the mask and a later pick reset it during the same choice.
-			// If any bits are now free, discard a low-priority line and clear the used bits.
+			// If the test finds a free bit, drop lines below priority 10 and clear the mask.
 			if (((~used_mask) & ((1 << permutation_count) - 1)) && definition->priority < k_priority_to_keep_repeated_line)
 			{
 				sound_permutation_history_set_mask(sound_tag_index, 0);

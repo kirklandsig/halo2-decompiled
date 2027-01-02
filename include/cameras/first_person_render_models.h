@@ -11,8 +11,8 @@
 
 enum { k_first_person_model_limit = 4 };
 
-/* Values of render_flags in s_first_person_model. Bit 0 draws the model with a reduced depth range, so that it does
-   not cut into walls. */
+/* Values of render_flags in s_first_person_model. Bit 0 scales the near clip distance and projection
+   constants to 15%. */
 enum
 {
 	k_body_render_flags = 0,

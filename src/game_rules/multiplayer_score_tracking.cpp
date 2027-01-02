@@ -74,9 +74,9 @@ CHECK_OFFSET(s_statborg_columns, players, offsetof(s_statborg, players));
 CHECK_OFFSET(s_statborg_columns, teams, offsetof(s_statborg, teams));
 
 // Counts the death of a player and ends the player's kill streak and chain.
-// A suicide also counts as one of the victim's suicides. If it is none, a betrayal by a known killer counts as one
-// of the killer's betrayals. The victim's prompt to remove a betrayer then names the killer, unless it already names
-// somebody. A killer who plays on this machine is also reported to player_betrayal_limits.cpp.
+// A suicide takes precedence over a betrayal. Otherwise a betrayal counts against the killer, if known.
+// The victim's prompt to remove a betrayer then names the killer, unless it already names somebody.
+// A killer who plays on this machine is also reported to player_betrayal_limits.cpp.
 // @retail 0x1ea770
 void game_engine_record_death(byte damage_code, long victim_index, s_statborg *statistics,
 	long killer_index, bool suicide, bool betrayal)
@@ -402,7 +402,7 @@ void __stdcall game_engine_score_unit_death(s_statborg *score_table, long object
 // the row for the clients.
 // Unless counter is NONE, the game results record the new total under that statistic (e_game_statistic) while they
 // are enabled and not locked, within limits of their own.
-// With by_team set, a team variant adds delta to the row of the player's team too.
+// In a team variant, by_team also adds delta to the player's team, if any.
 // @retail 0x1e9ce0
 void game_engine_add_player_statistic(long player_index, long counter, s_statborg *statistics,
 	long column, long delta, bool by_team)
@@ -547,7 +547,7 @@ PRIVATE __forceinline bool update_player_score_row(short *destination, const sho
 }
 
 // Brings the entity's copy of the scores up to date with the selected rows of the table and leaves in the mask only
-// those that differed. Unchanged rows leave this mask. The simulation can still resend a row after packet loss.
+// those that differed. The simulation can still resend a row after packet loss.
 // It sends as many requested rows as fit into a network packet (write_update in game_engine_entity_definitions.cpp).
 // score_table is an s_statborg_columns and entity_state an s_replicated_scores.
 // mask_address points to a dword. Its bits 0 through 15 select players and bits 16 through 23 select teams.
@@ -656,7 +656,6 @@ bool __stdcall game_engine_apply_statistics_update(void *score_table, long mask,
 			{
 				if (column == k_betrayals_field || column == k_betrayal_assists_field)
 				{
-					// The rise in the count is the number of new betrayals or betrayal assists.
 					long count = entity_scores->players[i][column] - row[column];
 					if (count > 0)
 					{

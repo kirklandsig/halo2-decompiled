@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The multiplayer teleporters take players on foot from an entrance marker to its matching exit.
-   A blocked exit triggers a message. A successful trip starts the recharge timer.
-   teleporters_update is one tick of them all. It first marks every player on foot near a ready entrance and only
-   then lets each entrance try a trip (teleporter_update), so that nobody travels twice in one tick. */
+   The first blocked attempt triggers a message. A successful trip starts the recharge timer.
+   teleporters_update marks players near ready entrances before teleporter_update tries each trip.
+   The first trip sets a flag that prevents a second trip in the same tick. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -191,7 +191,7 @@ bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 }
 
 /* Tries to teleport the nearest player on foot within the entrance radius. While the teleporter recharges, it
-   only counts down. After a trip, the player must go one tick without a mark from any ready entrance.
+   only counts down. A tick with a unit but no mark from a ready entrance clears the trip flag.
    If that player is still the nearest, the others must wait.
    The unit's heading changes by the difference in marker angles. While attempts stay blocked, the teleporter
    skips four seconds of blocked ticks between messages, even if the nearest player changes.
@@ -201,7 +201,6 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 {
 	if (!teleporter->recharge_ticks)
 	{
-		/* Find the nearest player on foot inside the entrance radius. */
 		real closest_distance_squared = g_teleporter_entrance_radius_squared;
 		// Each marker begins with its position and yaw in radians.
 		s_marker_position_angle const &entrance =
@@ -294,8 +293,8 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 		teleporter->recharge_ticks--;
 }
 
-/* Runs one tick of all teleporters. A player can teleport again after a tick without a mark from any ready entrance.
-   All entrances mark their players before anyone moves so that a player cannot travel twice in the same tick. */
+/* Runs one tick of all teleporters. Before anyone moves, ready entrances mark nearby players on foot.
+   Players with a unit but no mark lose the flag that prevents a second trip. */
 // @retail 0x19cd10
 void teleporters_update(void)
 {

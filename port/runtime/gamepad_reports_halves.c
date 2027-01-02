@@ -23,7 +23,7 @@ struct port_report_pad *port_report_front(struct port_report_pad *pad)
 	return pad->half == PORT_REPORT_RIGHT_HALF && pad->other_half ? pad->other_half : pad;
 }
 
-void port_report_tell_half(const struct port_report_pad *pad, int other_pair_waiting)
+static void port_report_tell_half(const struct port_report_pad *pad, int other_pair_waiting)
 {
 	const int left = pad->half == PORT_REPORT_LEFT_HALF;
 	fprintf(stderr, "port runtime: gamepads: the %s half of a gamepad is there (%04lx:%04lx). It plays once the %s one is there too.%s\n",
@@ -128,6 +128,17 @@ static struct port_report_pad *port_report_partner(const struct port_report_pad 
 		}
 	}
 	return best;
+}
+
+void port_report_part(struct port_report_pad *pad)
+{
+	struct port_report_pad *other = pad->other_half;
+	int other_pair_waiting;
+	/* While they are still paired, the departing half is not a candidate. */
+	port_report_partner(other, &other_pair_waiting);
+	other->other_half = pad->other_half = NULL;
+	other->told_alone = 1;
+	port_report_tell_half(other, other_pair_waiting);
 }
 
 /* Find a partner for a waiting half. Previous partners can pair at once.

@@ -165,7 +165,7 @@ bool actor_is_engaged_in_combat(long actor_index)
 }
 
 // Request death for the unit or the whole swarm. A silent death suppresses the normal damage reaction.
-// Unless kept, the actor is freed immediately and counted as a casualty.
+// Unless kept, free the actor. Assault casualties require the assault flag.
 // The script command keeps the actor whose update is running.
 // @retail 0x1e2a00
 void actor_request_death(long actor_index, bool silent, bool keep_actor)
@@ -206,7 +206,6 @@ static __forceinline s_unit_record *actor_unit_get_from_headers(long object_inde
 
 // Enable the unit's camouflage, or begin fading it out if enable is false.
 // Return true if the actor has a unit and the camouflage request is applied.
-// An actor without a unit cannot cloak.
 // @retail 0x1e32e0
 bool actor_toggle_unit_cloaking(long actor_index, bool enable)
 {

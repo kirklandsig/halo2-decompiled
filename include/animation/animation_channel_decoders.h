@@ -150,8 +150,8 @@ CHECK_OFFSET(s_animation_keyframe_table, rotation_runs, 0x30);
 	__asm ESTIMATE_INVERSE_XMM0_FROM(x) \
 	__asm movss r, xmm0
 
-/* Blends a scale key toward the next one. offset is the number of frames since the key, and reciprocal is one
-   divided by the number of frames between the two keys. */
+/* Blends a scale key toward the next one. offset is the number of frames since the key, and reciprocal
+   estimates the inverse of the frame interval. */
 __forceinline void animation_scale_interpolate(real current, real next, real reciprocal, real offset, real *result)
 {
 	*result = (next - current) * (reciprocal * offset) + current;

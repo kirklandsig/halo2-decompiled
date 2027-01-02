@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 /* Manages the pool of up to eight cloths attached to objects and looks up their drawing materials.
    Object widgets are attachments such as antennas, cloth and liquids. The widget table in
-   object_widgets.cpp (g_object_widget_type_table) calls these functions. */
+   object_widgets.cpp (g_object_widget_type_table) lists the callbacks. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -65,7 +65,6 @@ void __stdcall cloths_dispose()
 	}
 }
 
-// Gives a cloth back to the pool.
 // @retail 0x1169f0
 void __stdcall cloth_delete(long cloth_index)
 {

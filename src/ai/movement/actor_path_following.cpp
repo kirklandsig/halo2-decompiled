@@ -75,7 +75,7 @@ void actor_path_update_direction(long actor_index)
 	}
 }
 
-// Advances the actor to the next waypoint and returns true if there is one.
+// Advance and return true if following a valid path with another waypoint.
 // At the last point, a complete path triggers arrival and a partial path stops short.
 // @retail 0x1f3100
 bool actor_path_advance(long actor_index)
@@ -135,8 +135,8 @@ void actor_update_path_following(long actor_index)
 }
 
 /* Tests whether the actor has reached its destination. For a pass-through goal without a vehicle,
-   the actor must be on the last segment and past the plane through the destination perpendicular
-   to that segment. The distance from the destination does not matter in this case.
+   the actor must be on the last leg and past the plane through the goal perpendicular to
+   the line from the previous point or path start to the goal. Distance does not matter.
    Otherwise the actor must be inside the arrival radius. For a pass-through goal in a vehicle,
    the radius grows by 0.5 units if the unit is moving away from the destination. */
 // @retail 0x1f3230
@@ -164,7 +164,6 @@ bool actor_has_reached_destination(long actor_index, real radius)
 	}
 	bool result = false;
 
-	// On foot, passing the goal counts only on the final leg.
 	if (actor->vehicle_index == NONE && actor->can_pass_through)
 	{
 		if (actor->path_index == actor->path_count - 1)
@@ -385,7 +384,7 @@ void actor_update_idle_animation(long actor_index)
 			}
 		}
 
-		// Return to the base idle if the current action can no longer play.
+		// Try the base idle if the current action can no longer play.
 		if (playing && !allowed)
 		{
 			unit_animation_base_change(actor->unit_index, _string_id_current, _string_id_current, _string_id_current,

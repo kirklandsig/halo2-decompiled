@@ -64,7 +64,7 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 			&((s_object_common_datum *)state.object)->placement_identifier, &placement_index))
 		{
 			short slot = (short)placement_index;
-			PORT_BREAK_IF(slot < 0); // a place past 32,767 comes out negative, in front of objects
+			PORT_BREAK_IF(slot < 0); // a negative short would index before objects
 			if (slot >= maximum_count)
 				break;
 			objects[slot] = state.iterator.object_index;
@@ -116,7 +116,7 @@ short path_get_object_owner_index(long object_index)
 	return result;
 }
 
-// The machine tag, read only for its policy. machine_object_type.cpp has the whole record (s_machine_definition).
+// The machine tag, read only for its policy. machine_object_type.cpp has a larger view (s_machine_definition).
 struct s_machine_pathfinding_definition
 {
 	byte unknown00[0x130];
@@ -128,7 +128,7 @@ CHECK_OFFSET(s_machine_pathfinding_definition, pathfinding_policy, 0x130);
 struct s_path_owner_reference
 {
 	short unknown00;
-	short owner_index; /* NONE if that section has no sectors for the object */
+	short owner_index; /* NONE for no owner in this section */
 };
 CHECK_SIZE(s_path_owner_reference, 4);
 

@@ -14,11 +14,11 @@ enum { _objective_slot_neutral = 8 };
    _game_event_group_ctf or _game_event_group_assault. Names with objective are for both. */
 enum e_ctf_assault_event_subtype
 {
-	_objective_event_player_ready = 0, /* A player joined. */
+	_objective_event_player_ready = 0, /* On connection. */
 	_objective_event_picked_up = 1,
 	_objective_event_dropped = 2,
 	_objective_event_returned_by_player = 3,
-	_objective_event_returned_automatically = 4, /* Its time ran out or it fell out of the level. */
+	_objective_event_returned_automatically = 4, /* Timer expired or below the kill plane. */
 	_objective_event_scored = 5,
 	_objective_event_defending_team = 6, /* Names the only team that defends. */
 	_objective_event_return_refused = 7,
@@ -57,7 +57,7 @@ real __fastcall assault_bomb_charge_fraction(long object_index);
 
 /* Resets the timer and the bomb charge and returns the item to its spawn marker if it has one. Does nothing
    without an objective slot. A planted bomb detonates first unless skips_detonation is set or the game is
-   ending. If it does so at a target goal, the game tries to award a planter who is still in the game a point.
+   ending. On detonation at a goal, it tries to score for a planter with a valid player record.
    Only a return with a spawn marker clears the flags for away from home, planted and fully charged. The one for
    an eligible player nearby stays as it is. */
 void __fastcall ctf_return_objective_home(long object_index, bool skips_detonation);

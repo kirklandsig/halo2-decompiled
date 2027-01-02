@@ -1,5 +1,5 @@
-/* An actor retreats from a threat by seeking firing positions farther away. Once its forced retreat time
-   runs out, it rejects positions with a clear view of the threat. */
+/* Retreat favors positions farther from the threat. After forced retreat, path updates
+   discard exposed destinations until the actor reaches safety. */
 
 #ifndef ACTOR_BEHAVIOR_RETREAT_H
 #define ACTOR_BEHAVIOR_RETREAT_H
@@ -15,8 +15,8 @@ extern s_slot_action_handler g_actor_behavior_retreat;
    has clear or partial sight of the threat. */
 bool __fastcall actor_has_reached_retreat_position(long actor_index);
 
-/* Seeks a retreat position. Travel distance and distance from the threat each earn a bonus above four
-   units. The bonus for distance from the threat reaches its maximum at seven units.
+/* Seeks a retreat position. Bonuses start above four units. The travel bonus peaks at eight
+   units, then falls to zero. The threat distance bonus reaches its maximum at seven units.
    Stores the adopted position in the route or g_firing_position_none on failure. */
 void __fastcall actor_find_retreat_position(long actor_index, s_actor_retreat_route *route);
 

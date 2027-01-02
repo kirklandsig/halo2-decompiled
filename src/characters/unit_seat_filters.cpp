@@ -200,7 +200,7 @@ bool unit_seat_is_allowed(long filter_range, long object_index, long seat_index)
 	return result;
 }
 
-// Copies the seats of the unit and its variant children that pass three tests and returns the number copied.
+// Copies matching seats from the first 64 on the unit and its variant children. Returns the count.
 // The scenario filters must allow the seat, its controls must fit seat_type, and occupancy can ask for a rider
 // or none. The enumerators for both are in unit_seat_filters.h. Stops when the caller's buffer fills.
 // @retail 0x2116f0

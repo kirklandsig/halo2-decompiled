@@ -73,7 +73,7 @@ enum
 
 #define k_result_score_sign_extension 0xffff0000
 
-// Each row gives the name, an unidentified field, the allowed range and the bit count on the wire.
+// Each row gives the name, a dword skipped here, the range and the bit count on the wire.
 // Players and teams share the first set of counters.
 s_counter_bits g_game_results_statistic_table[k_results_range_count] =
 {
@@ -101,7 +101,7 @@ s_counter_bits g_game_results_statistic_table[k_results_range_count] =
 	{ "ctf-bomb-grabs", 0, 0, 1023, 10 },
 	{ "ctf-bomb-returns", 0, 0, 1023, 10 },
 	// Counter 23 adds one per possession interval and another for a successful carrier point.
-	// In team games the team gets both increments and also records changes to its score here.
+	// The team gets both increments plus the uncapped change in score.
 	{ "oddball-time-with-ball", 0, 0, 32767, 15 },
 	{ "oddball-unused", 0, 0, 1023, 10 },
 	{ "oddball-kills-as-carrier", 0, 0, 32767, 15 },
@@ -603,7 +603,6 @@ void __stdcall game_results_build_update(
 	long i;
 	long j;
 
-	// Carry the end time only when the game is over.
 	memset(update, 0, sizeof(*update));
 	update->has_start_time = current->has_start_time;
 	if (update->has_start_time)
@@ -707,7 +706,6 @@ void __stdcall game_results_build_update(
 		}
 	}
 
-	// Compare team totals with the last snapshot.
 	for (i = 0; i < (long)k_results_slot_count; i++)
 	{
 		update->team_counters[i].changed = game_results_counters_find_changes(
@@ -822,7 +820,6 @@ void game_results_apply_update(s_game_results_snapshot *record, s_game_results_u
 		}
 	}
 
-	// Refresh the team totals that changed.
 	for (long i = 0; i < (long)k_results_slot_count; i++)
 	{
 		s_team_counters_update *team_counters = &update->team_counters[i];
@@ -1320,7 +1317,7 @@ void game_results_finish(void)
 	postgame_statistics_build_rows();
 }
 
-// On leaving a multiplayer map, stops recording and closes unfinished results as incomplete.
+// With an active engine, stops recording and closes open results as incomplete on exit.
 // @retail 0x195e90
 void game_results_finish_incomplete(void)
 {
@@ -1421,7 +1418,7 @@ struct s_result_player_slot_record
 
 CHECK_SIZE(s_result_player_slot_record, sizeof(s_game_results_player_view));
 
-// Kills and deaths against one opponent move together in a single dword.
+// Kills and deaths for each pair of slots move together in one dword.
 CHECK_LAYOUT(sizeof(s_game_results_counter) * k_results_pair_statistics == sizeof(dword));
 
 // Returns the player in a slot or null, like machine_player_try_get. The global pool is used directly here to
@@ -1555,7 +1552,7 @@ void game_results_rearrange_players(void)
 		}
 
 		// Remap player indices in recorded events and clear unmatched indices.
-		// The recorder copies each event as whole words. Here s_result_event exposes the two player slots.
+		// The recorder copies each event as dwords. Here s_result_event exposes the two player slots.
 		for (i = 0; i < (long)k_results_event_capacity; i++, event++)
 		{
 			char *player = event->players;

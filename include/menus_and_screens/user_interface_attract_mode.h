@@ -1,4 +1,4 @@
-/* After 75 seconds of inactivity on Press Start or the main menu, the game plays the attract movie.
+/* After 75 seconds of inactivity on Press Start or the main menu, the attract movie can play.
    The attract, intro and credits movies share the same disc path format. */
 
 #ifndef USER_INTERFACE_ATTRACT_MODE_H

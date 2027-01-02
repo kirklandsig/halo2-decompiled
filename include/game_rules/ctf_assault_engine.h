@@ -92,7 +92,7 @@ struct s_ctf_assault_state
 		s_bomb_planter_triple triples[k_planter_triple_count];
 		long bomb_planters[k_objective_slot_count];
 	};
-	/* The charge so far, NONE before it starts. An armed bomb can lose it and stays armed. */
+	/* Zero at map setup, NONE on spawn. An armed bomb can lose charge and stay armed. */
 	short charge_ticks[k_objective_slot_count];
 	byte unknown1b2[2];
 	long warning_ticks[k_variant_player_limit];  /* must pass this tick to repeat a blocked action warning */
@@ -140,7 +140,7 @@ enum
    It starts with the shared state (game_engine_globals_update.h). Flags and bombs have one slot per team plus the
    neutral slot. seconds_left counts down to a return or detonation, charge_ticks holds the bomb charge
    and slot_flags uses the bits of s_slot_flags. NONE means no timer or no planter.
-   The host sends the bomb planters as player slots, all nine together. flag_swap_timer stays zero. No rule uses it. */
+   The host sends all nine planters as player slots. The rules ignore flag_swap_timer, initially zero. */
 struct s_ctf_globals_update
 {
 	s_game_engine_globals_update globals;
@@ -184,18 +184,18 @@ public:
 	   unless the game uses a neutral bomb. Only teams with players get rings. */
 	virtual void draw_objective_markers(long player_index);
 	/* Draws the local user's HUD markers. Carriers and teammates riding with them see scoring goals.
-	   An item that the user's team carries has no marker of its own. Its icon goes on the carrier's player
-	   marker, if there is one. All other enemy flags and friendly bombs show regardless of the marker
-	   setting. The setting controls the remaining items. */
+	   An item that the user's team carries has no marker of its own. Teammates with units may see
+	   its icon on the carrier's marker. All other enemy flags and friendly bombs show regardless of the
+	   marker setting. The setting controls the remaining items. */
 	virtual void draw_player_hud(long local_user_index);
 
-	/* Runs one tick for a player with a flag or bomb in hand: weakens active camouflage without the bonus
-	   for it, charges a bomb in the arming zone, and captures a flag or plants an armed bomb at a goal.
+	/* For a flag or bomb in an unseated player's primary hand, weakens camouflage without the bonus,
+	   charges a bomb in the arming zone, and captures a flag or plants an armed bomb at a goal.
 	   In multi-flag games the variant can require the carrier's own flag to be in play and at home for a
 	   capture. Distributed clients skip all of this. */
 	virtual void update_player(long player_index);
 	/* Returns true if a round is active and the game type allows the pickup. It bars friendly flags,
-	   opposing bombs and planted bombs. The caller checks every other rule.
+	   opposing bombs and planted bombs. The caller checks pickup options.
 	   With NONE for either index only the round counts. */
 	virtual bool can_pick_up_objective(long player_index, long object_index);
 	/* Handles a player touching a friendly flag or an opposing bomb away from home.
@@ -213,7 +213,7 @@ public:
 	virtual real get_player_speed_multiplier(long player_index);
 	/* Returns the player that top_scorers has for the item's slot, or NONE. */
 	virtual long get_objective_top_scorer(long object_index);
-	/* Gives a new flag or bomb the color of its team, or the neutral color. */
+	/* Looks up the team color by slot, including neutral slot 8. */
 	virtual void on_objective_registered(long object_index);
 	/* Marks the slot of a flag or bomb as away from home and not planted and stops the return timer or fuse.
 	   Announces the pickup if the unit has a player. Only a pickup at home counts toward the
@@ -242,7 +242,7 @@ public:
 	   item of the player's team, or of the sole defender, to be at home or away. A missing item meets
 	   them all. */
 	virtual bool meets_objective_conditions(long player_index, long spawn_zone_address);
-	/* Returns true only for selector zero. The purpose of the selector is unknown. */
+	/* Returns true only for selector zero. No caller uses this test. */
 	virtual bool accepts_selector(long selector);
 	/* Returns true if the player has the requested bonus. The variant controls camouflage,
 	   extra damage and damage resistance for carriers. The shared rules decide for other players. */
@@ -255,8 +255,8 @@ public:
 
 	virtual long get_simulation_entity_type() { return _simulation_entity_ctf_globals; }
 	/* Repairs the objectives when this machine takes over as host or goes on alone with a saved network game.
-	   Removes duplicate and inactive items, creates missing items and marks carried
-	   or displaced items as away from home. */
+	   Removes duplicate and inactive items. Tries to fill gaps. Marks items away
+	   if carried or over 0.2 units from home. */
 	virtual void on_authority_transfer();
 	/* Initializes a client update for flags or bombs.
 	   Return timers, fuse timers and bomb planters start at NONE. Charge ticks start at zero.

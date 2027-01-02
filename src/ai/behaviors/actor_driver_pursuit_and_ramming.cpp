@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// A driver charges while tracking the target, then commits to a fixed heading for the ram.
+// A charging driver tracks the target and can commit to a fixed heading for a ram.
 // Start at actor_behavior_vehicle_charging_evaluate, which decides when to switch from charging to ramming.
 
 #include "base_definitions.h"
@@ -35,7 +35,7 @@ enum
 	k_charge_priority = 4,
 	k_default_ram_recovery_seconds = 2,
 	k_ram_player_on_foot_chance_row = 0x1f,
-	// A bit of s_pathfinding_edge::flags. An obstacle can still be shoved across such an edge
+	// A bit of s_pathfinding_edge::flags. The obstacle side test ignores this blockage
 	// (k_smash_passable_edge_high_flag in actor_behavior_smash_obstacle.cpp).
 	k_edge_stops_ram_flag = 0x400,
 	k_charge_driver_mask = 0xbc0
@@ -484,7 +484,6 @@ bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 			path_node_vector_from_world(actor->path_location.point.binding_index, &actor->forward, &direction);
 			path_trace_sectors(pathfinding, &actor->path_location.point.point, actor->path_location.sector_index,
 				NONE, &direction, k_ram_trace_distance, NULL, &trace);
-			// Check the blocking edge for a forced stop or a jump within the arrival radius.
 			// The pointer keeps the original stack access to the trace.
 			s_path_trace_result *result = &trace;
 			if (result->blocked && result->edge_index != k_pathfinding_invalid_index)

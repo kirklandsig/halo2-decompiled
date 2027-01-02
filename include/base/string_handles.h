@@ -55,8 +55,8 @@ enum string_handle
 	_unit_function_boost = 0x5000581,
 
 	/* Dialogue gestures in g_vocalization_animation_table. The number is the table slot.
-	   For a directed gesture the speaker turns toward the target first. Without a target it plays
-	   at once, as an immediate gesture does. */
+	   With a target, a directed gesture waits for the speaker to face the aim direction.
+	   Otherwise it is requested at once. */
 	_animation_gesture_directed_1 = 0x900077e,
 	_animation_gesture_immediate_2 = 0x5000768,
 	_animation_gesture_directed_5 = 0x5000769,
@@ -82,7 +82,7 @@ enum string_handle
 	_animation_dive_right = 0xa000013,
 	_animation_evade_left = 0xa00002d,
 	_animation_evade_right = 0xb00002e,
-	/* The animation state blends each direction with its slower counterpart. */
+	/* Each direction can blend with its slower counterpart. */
 	_animation_move_forward_slow = 0xa000521,
 	_animation_move_back_slow = 0x9000522,
 	_animation_move_left_slow = 0x9000523,

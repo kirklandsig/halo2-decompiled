@@ -66,13 +66,13 @@ short __stdcall actor_behavior_target_priority(long actor_index);
 
 /* Collects the cover markers of a nearby object and returns true if the actor attaches to its cover record.
    The record is the set of firing points around the object that actors share (s_dynamic_firing_set).
-   Searches within four units for objects whose first AI property allows cover and which
-   dynamic_firing_points_can_attach accepts. Takes the markers and pose types from the object
-   whose bounds center is nearest the unit's. Each array needs k_dynamic_firing_point_limit entries.
+   Tests object bounds against a four-unit sphere. The first AI property must allow cover and
+   dynamic_firing_points_can_attach must accept the object. Uses the bounds center nearest the
+   unit's. Each array needs k_dynamic_firing_point_limit entries.
    A marker qualifies if its forward axis points nearly straight up and its up axis points away
    from target_position. Projection tests the ground path from the object's saved ground point
    to a firing point offset from the marker. Attachment counts as success even if projection fails.
-   Failure releases the old cover. */
+   Failure clears the old owner and detaches its set, if any. */
 bool __stdcall actor_collect_object_cover_positions(
 	long actor_index, point3f const *target_position, s_object_marker *markers, short *marker_types);
 

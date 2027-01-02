@@ -125,7 +125,6 @@ short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *s
 	s_actor_joint_state *joint = joint_state_get(state->joint_index);
 	long leader_index = joint->target.object_or_leader_index;
 
-	// Losing either partner ends the encounter.
 	if (leader_index == NONE)
 	{
 		result = g_actor_behavior_provoke_ally_done;
@@ -217,7 +216,6 @@ long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot
 			s_joint_partner_iterator iterator;
 			s_actor_view *other;
 
-			// Pick the closest Elite in this clump within reach.
 			iterator.next = clump->first_actor_index;
 			while ((other = actor_provoke_next_member(&iterator)) != NULL)
 			{
@@ -291,8 +289,8 @@ void __stdcall actor_behavior_provoke_ally_leave_joint(long actor_index, s_slot 
 }
 
 // Updates the pair's movement and returns true if the encounter can continue.
-// The Grunt approaches the Elite while the Elite holds position.
-// Missing partner indices, a failed actor lookup or a failed movement request give false.
+// The Grunt approaches the Elite. The Elite requests a hold and ignores the result.
+// Missing indices, a failed lookup or a failed approach give false.
 // @retail 0x257a90
 bool __stdcall actor_behavior_provoke_ally_update_joint(long actor_index, s_slot *slot, s_actor_joint_state *joint)
 {

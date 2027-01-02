@@ -38,9 +38,9 @@ long g_effect_sprite_direction_slot = NONE,
 	g_effect_sprite_color_slot = NONE;
 byte g_effect_sprite_draw_enabled = 1;
 
-/* The sprite vertex shader reads the angle lookup settings from register 52, the angle table from
-   registers 53 through 68 and the view rotation from registers 69 through 71. Registers 72 and 73
-   hold two more rows of constants. The uses of 0.99 and 42 in those rows are unknown here. */
+/* The upload starts with angle lookup settings in register 52, then the angle table in
+   registers 53 through 68 and the camera-to-world rotation in registers 69 through 71.
+   Registers 72 and 73 hold two more rows of constants. */
 enum
 {
 	k_sprite_constants_register = 52,
@@ -53,8 +53,8 @@ enum
 #define k_one_over_greatest_short 3.051851e-05f
 
 // Refreshes the sprite vertex shader constants when marked stale. They hold the sine and cosine of an angle
-// every 24 degrees from 0 to 360, each with the difference to the next, from which the shader works out the
-// rotation of a sprite, and the rotation of the view.
+// every 24 degrees from 0 to 360, each with the difference to the next, and the rotation of the view.
+// The last angle wraps to the first.
 // @retail 0x23e460
 void effect_sprite_upload_shader_constants(void)
 {
@@ -62,7 +62,7 @@ void effect_sprite_upload_shader_constants(void)
 	{
 		real constants[k_sprite_constant_row_count][4] =
 		{
-			/* the register of the first angle, and the steps between the angles */
+			/* first angle register and number of intervals per turn */
 			{ 53.f, 15.f, 0.f, k_one_over_two_pi },
 			{ (real)sin(0.f), (real)cos(0.f), 0.f, 0.f },
 			{ (real)sin(0.41887903f), (real)cos(0.41887903f), 0.f, 0.f },
@@ -130,8 +130,8 @@ enum
 	k_placement_matrix_row_count = 3
 };
 
-/* Sets up a sprite pass for a particle, particle model or shader tag and returns true if it loads
-   the requested vertex shader variant. The matrix places the sprites. A missing entry or one without
+/* Sets up a sprite pass for a particle, particle model or shader tag and returns true for a usable
+   vertex shader variant. The matrix supplies rotation and position. A missing entry or one without
    a complete instruction returns false and leaves the sprite pass marked active. */
 // @retail 0x23ea80
 bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, long variant, long stage, long pass)
@@ -156,7 +156,6 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 	g_render_state_cache[_render_state_stipple_enabled] = 0;
 	D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 0);
 
-	/* the matrix */
 	real constants[k_placement_matrix_row_count * 4];
 	constants[0] = matrix->forward.i;
 	constants[1] = matrix->left.i;
@@ -240,7 +239,6 @@ static inline void push_begin(dword *&push, dword primitive, dword count)
 	push += 3;
 }
 
-// Ends the current primitive.
 static inline void push_end(dword *&push)
 {
 	push[0] = D3DPUSH_ENCODE(D3DPUSH_SET_BEGIN_END, 1);
@@ -281,7 +279,7 @@ void effect_sprite_draw_quad(point3f const *position, vector3f const *direction,
 		push_vertex_data4f(push, g_effect_sprite_secondary_uv_slot, secondary_texture_bounds[0],
 			secondary_texture_bounds[1], secondary_texture_bounds[2], secondary_texture_bounds[3]);
 
-		/* the corners, each as a pair of shorts from 0 to 1 and an unused word */
+		/* each corner has two shorts, 0 or 1, followed by a zero word */
 		push_begin(push, D3DPT_QUADLIST, k_sprite_corner_words);
 		*push++ = 0;
 		*push++ = 0;

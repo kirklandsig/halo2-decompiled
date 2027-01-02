@@ -69,8 +69,8 @@ enum
 
 /* Handler masks use bits 0 to 9 for alertness, 11 for drivers, 12 for passengers and 10 for everyone else.
    Both the alertness bit and the movement bit must be set. NONE (-1) allows every combination.
-   Alert states run from 0 (inactive) to 9. The actor enters combat at 7. actor_datum.h names some of
-   them, from k_alert_inactive to k_actor_combat_alertness. */
+   Alert states run from k_alert_inactive (0) to k_highest_threat_alert (9) in actor_datum.h.
+   State 7 or higher sets has_reached_combat_alertness. */
 enum
 {
 	k_any_alert_on_foot_or_driver_mask = 0xfff,

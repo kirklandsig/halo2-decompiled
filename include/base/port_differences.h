@@ -25,12 +25,11 @@
 #define PORT_RETURN_WITH_NOTE_IF(condition, result, note) if (condition) { port_game_note(note); return result; }
 #define PORT_LEAVE_IF(condition) if (condition) return
 
-/* Leaves the loop, or goes on with its next turn. */
 #define PORT_BREAK_IF(condition) if (condition) break
 #define PORT_CONTINUE_IF(condition) if (condition) continue
 #define PORT_BREAK_WITH_NOTE_IF(condition, note) if (condition) { port_game_note(note); break; }
 
-/* Gives a value to a variable that the console leaves unset or takes unchecked. */
+/* Sets missing values or overrides others, such as turn assist for a mouse. */
 #define PORT_SET(variable, value) variable = value
 #define PORT_SET_IF(condition, variable, value) if (condition) variable = value
 #define PORT_SET_WITH_NOTE_IF(condition, variable, value, note) if (condition) { port_game_note(note); variable = value; }

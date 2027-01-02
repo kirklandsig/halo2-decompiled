@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 /* Copies a map from disc to a cache file on the hard disk. Start at cache_copy_advance.
    It checks the source map, clears the destination header and copies the data in pieces.
-   It writes the new header only after the checksum matches and the data has been flushed.
+   It writes the new header only after the checksum matches and the flush task ends.
    When a step queues a file operation, the caller waits for it to finish before advancing the copy. */
 
 #include "base_definitions.h"
@@ -110,7 +110,7 @@ bool cache_copy_advance(void)
 				cache_header_verify((s_cache_header const *)&g_cache_copy_globals.header);
 			if (success)
 			{
-				/* the shared maps in the cache must be the ones that this map was made with */
+				/* Check the source times of required maps against this header. */
 				for (long type = 0; type < k_map_dependency_count; type++)
 				{
 					if (g_cache_copy_globals.header.dependencies_required[type])
@@ -216,7 +216,6 @@ bool cache_copy_advance(void)
 				state = _cache_copy_state_copy_piece;
 			}
 		}
-		/* the texture cache wants the buffer back */
 		if (g_cache_copy_globals.reclaim_requested)
 		{
 			cache_copy_buffer_release();
@@ -266,7 +265,7 @@ bool cache_copy_advance(void)
 		break;
 	case _cache_copy_state_end:
 		{
-			/* forget this copy, and ask for it again if it failed */
+			/* Clear the request before asking for a retry. */
 			s_cache_copy_request request = g_cache_copy_globals.requests[_cache_copy_request_current];
 
 			cache_copy_buffer_release();
@@ -294,7 +293,6 @@ bool cache_copy_advance(void)
 	default:
 		__assume(0);
 	}
-	/* go on, or note the failure and clean up */
 	if (success)
 	{
 		g_cache_copy_globals.state = state;

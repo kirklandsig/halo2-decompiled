@@ -1,5 +1,5 @@
-/* A scenario recording drives a unit by replaying changes to its controls. The last tick still
-   moves the unit before the game returns control to its crew. */
+/* A scenario recording drives a unit by replaying changes to its controls. The last tick
+   still applies controls. Cleanup re-enables crew input. */
 
 #ifndef UNIT_RECORDING_PLAYBACK_H
 #define UNIT_RECORDING_PLAYBACK_H
@@ -13,8 +13,7 @@ enum
 	k_recorded_direction_bytes = 0xc
 };
 
-/* One recording in progress. The playback pool has room for only one. The decoder's end marker decides when it
-   finishes. */
+/* The pool holds one recording. A script can stop it before the end marker. */
 struct s_recorded_animation
 {
 	short salt;
@@ -28,7 +27,7 @@ struct s_recorded_animation
 	byte control[k_recorded_control_bytes]; /* Current s_unit_control_input. */
 	/* Version 4 keeps yaw and pitch for facing, aim and look in thousandths of a half turn. */
 	byte directions[k_recorded_direction_bytes];
-	short version; /* Decoder table index, one less than the scenario version. */
+	short version; /* Decoder table index, one less than the event version. */
 	byte unknown9e[2];
 };
 CHECK_SIZE(s_recorded_animation, 0xa0);
@@ -59,13 +58,13 @@ extern s_recorded_animation_version const g_recorded_animation_legacy_version;
 s_recorded_animation *recorded_animation_find(long *datum_index, long object_index);
 
 /* Returns the ticks left as frames at 30 per second, or zero without a recording.
-   A recording stopped by script keeps its remaining frame count until cleanup. */
+   A recording stopped by script keeps its count until cleanup or reuse. */
 __declspec(noinline) long recorded_animation_get_frames(long object_index);
 
-/* Start playback or reuse this unit's finished slot. Returns false for a missing unit or recording,
-   an active recording or a full pool. At cleanup, flag 8 deletes a unit without a player
-   and 0x10 fixes a vehicle in place. Reusing a slot clears its finished bit and saves the unit's active state
-   again. Its other flags stay, even when flags is zero, and the new ones are added to them. */
+/* Start playback or reuse this unit's finished slot. Reject NONE, a recording index past the end,
+   an active recording or a full pool. At cleanup, flag 8 requests deletion of a unit without a player
+   and 0x10 fixes a vehicle in place. Reuse clears the finished bit and saves the active state after
+   unit_set_active(unit_index, true). Other flags stay and the new ones are added. */
 bool recorded_animation_start(long unit_index, short recording_index, long flags);
 
 #endif

@@ -112,7 +112,7 @@ bool actor_choose_deployment_position(long actor_index, long const *excluded_pos
 							}
 						}
 
-						// Discard points beyond walking range even in a straight line.
+						// Reject points at or beyond the straight-line limit.
 						script_point = &point_set->points[point_index];
 						position_target = &script_point->position;
 						real range_squared;
@@ -412,7 +412,7 @@ done:
 	return result;
 }
 
-// Turns the actor to the facing of the deployment point once it arrives there.
+// Requests the saved facing on arrival, if one was set.
 // @retail 0x1c14b0
 void __stdcall actor_behavior_deploy_weapon_control(long actor_index, s_slot *slot)
 {

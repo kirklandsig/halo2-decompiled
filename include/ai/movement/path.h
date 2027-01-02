@@ -47,7 +47,7 @@ enum { k_skip_jump_feasibility_flag = 1 };
 /* actor_build_path_settings combines character, style and vehicle limits for one search. */
 struct s_path_settings
 {
-	long flags; /* Bit n allows the links of e_pathfinding_link_type n. The k_path_setting_allow_ flags in
+	long flags; /* Bit n allows stored links of type n. The k_path_setting_allow_ flags in
 	               avoidance_search.cpp allow moves over an obstacle. */
 	long marker_flags; /* Movement markers the character can use. */
 	long jump_type_mask; /* One bit per allowed jump height class. */
@@ -204,7 +204,7 @@ static inline void path_source_initialize(s_path_source *source, real radius,
 	source->link_penalty = link_penalty;
 }
 
-/* Reset the search. NULL for link_exclusions excludes no links and NULL settings allow ordinary edges only.
+/* Reset the search. NULL for link_exclusions excludes no links and NULL settings allow boundary edges only.
    Pass zero for no avoidance cache. */
 void path_search_initialize(s_path_search_state *state, s_path_link_exclusions const *link_exclusions,
 	s_path_settings const *settings, s_path_source const *source, long avoidance_cache_address);
@@ -213,7 +213,7 @@ void path_search_initialize(s_path_search_state *state, s_path_link_exclusions c
 void __fastcall path_source_assign_origin(
 	s_path_source *source, s_path_node_position const *point, long sector_index);
 
-/* Sets a repeller, a point routes tend to avoid. The search multiplies each segment's length
+/* Sets a repeller, a point routes tend to avoid. The search multiplies each entry distance
    by a factor that falls from 1 + weight at the center to 1 at the radius before adding link penalties.
    avoids_repeller also makes the point an obstacle that an ordinary detour retry can ignore. */
 void __fastcall path_source_set_repeller(

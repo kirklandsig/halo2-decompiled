@@ -9,8 +9,8 @@
 #include "unit_aim_target.h"
 #include "layout_checks.h"
 
-/* Bit 14 of s_unit_control_input::buttons. The offhand trigger sets it for vehicles. A biped also uses it to
-   lower its weapon. */
+/* Bit 14 of s_unit_control_input::buttons. The offhand trigger sets it. Controlled bipeds lower
+   their weapons in response. */
 enum
 {
 	_input_offhand_trigger_14_bit = 14,
@@ -36,7 +36,7 @@ struct s_unit_control_input
 			char offhand_slot;
 		};
 	};
-	short grenade_index; /* grenade type 0 or 1, NONE keeps the current selection */
+	short grenade_index; /* grenade type 0 or 1, NONE keeps the pending request */
 	short magnification_step; /* player zoom level 0 to 3, NONE for no zoom */
 	byte unknown0e[2];
 	/* Button bits follow s_player_action_buttons (player_action.h), _input_*_bit

@@ -35,7 +35,6 @@ enum
 #define k_flee_inverse_trace_distance 0.2f
 #define k_flee_after_detachment_seconds 0.5f
 
-/* What the behavior remembers while the actor flees. */
 struct s_flee_projectile_slot
 {
 	s_slot_header header;
@@ -157,7 +156,7 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 			}
 		}
 
-		// Start wandering and release any pose that would keep the unit in place.
+		// Start wandering and request an exit from any current pose.
 		unit_begin_wandering(actor->unit_index);
 		s_unit_record *unit = (s_unit_record *)object_get(actor->unit_index);
 		if (UNIT_ACTIONS_GET(unit)->pose_mode != _unit_pose_none)
@@ -217,7 +216,7 @@ short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot
 	return result;
 }
 
-// Runs directly along the chosen direction without planning a route.
+// Requests movement along the chosen direction without a route.
 // @retail 0x255660
 void __stdcall actor_behavior_flee_projectile_update_movement(long actor_index, s_slot *slot)
 {

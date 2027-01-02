@@ -3,7 +3,7 @@
 // Lengths are in pixels or in layout units. A layout unit is about a millimeter on a phone, and less where the usual layout
 // would not fit otherwise (wantedUnit() and Area.unit).
 // Start at arrange() for positions, moveTo(), resize() and resizeAll() for changes, and toggle() for visibility.
-// text() and read() send the layout between pages. The copy for Play also carries Fire both and the double tap choices.
+// text() and read() send the layout between pages. The copy for Play also carries drag, Fire both and double tap choices.
 package io.github.kirklandsig.halo2port;
 
 import java.util.Arrays;
@@ -116,8 +116,9 @@ final class TouchLayout {
     private final boolean[] hidden = new boolean[MOVE];
     private final boolean[] hold = new boolean[MOVE];
 
-    // Main sends Fire both and the double tap choices to Play with the layout. Arranging buttons leaves them alone.
-    boolean fireBoth;
+    // Main sends drag, Fire both and double tap choices to Play with the layout. Arranging buttons leaves them alone.
+    boolean fireBoth, direct;
+    int vertical = 10;  // Up and down in tenths of the usual speed.
     Action doubleTapLeft = Action.NOTHING, doubleTapRight = Action.NOTHING;
 
     TouchLayout() { reset(); }
@@ -421,7 +422,7 @@ final class TouchLayout {
             Arrays.fill(hold, CROUCH + 1, MOVE, false);
     }
 
-    // Both pages get the layout and holds. The copy for Play also includes Fire both and any double tap actions.
+    // Both pages get the layout and holds. The copy for Play also includes how to drag, fire and double tap.
     String text() {
         StringBuilder text = new StringBuilder(arrangement());
         String holds = holds();
@@ -429,6 +430,8 @@ final class TouchLayout {
             text.append(" HOLD=").append(holds);
         if (tapToHold(CROUCH))
             text.append(" TAP_CROUCH=1");
+        if (direct) text.append(" DIRECT=1");
+        if (vertical != 10) text.append(" VERTICAL=").append(vertical);
         if (fireBoth) text.append(" FIRE_BOTH=1");
         if (doubleTapLeft != Action.NOTHING || doubleTapRight != Action.NOTHING)
             text.append(" TAPS=").append(doubleTapLeft).append(',').append(doubleTapRight);
@@ -455,6 +458,10 @@ final class TouchLayout {
         String[] parts = sides[1].split(",");
         if (sides[0].equals("HOLD"))
             readHolds(sides[1]);
+        else if (word.equals("DIRECT=1"))
+            direct = true;
+        else if (sides[0].equals("VERTICAL"))
+            vertical = Math.max(5, Math.min(40, Integer.parseInt(sides[1])));
         else if (word.equals("FIRE_BOTH=1"))
             fireBoth = true;
         else if (word.equals("TAP_CROUCH=1"))

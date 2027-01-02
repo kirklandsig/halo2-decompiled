@@ -22,7 +22,7 @@ void *c_physical_memory_source::allocate(long size)
 }
 
 // Selects the voice mode for the memory stage and sets up the pool and engine for full voice chat.
-// The shared stage gets full chat. A local campaign gets voice mail only when online and no voice otherwise.
+// The shared stage gets full chat. Campaign stages get voice mail only if online and no voice otherwise.
 // Chat assumes its pool allocation succeeds. Failed engine creation can still leave the initialized flag set.
 // @retail 0x53310
 void __stdcall voice_memory_initialize(long stage)

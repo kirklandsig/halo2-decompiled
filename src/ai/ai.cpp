@@ -846,7 +846,7 @@ void ai_object_get_position(long object_index, point3f *position)
 	}
 }
 
-// Bit 19 of s_unit_definition::unit.flags limits the stored threat distance to four units.
+// Bit 19 of s_unit_definition::unit.flags excludes actors if node->distance exceeds 4.
 // Aim assist uses the same bit to select the player scale.
 struct s_ai_threat_unit_flags
 {
@@ -984,8 +984,8 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 			(position.x - actor->position.x) * (position.x - actor->position.x));
 
 		// The next two tests count even if the player is not the actor's current target.
-		// The first is for a player seen in the last three seconds whom the actor neither
-		// perceives now nor has just lost. The second is for any player less than four units away.
+		// The first needs a player under 12 units away, seen in the last 3 seconds but neither
+		// perceived nor just lost. The second is for any player less than four units away.
 		if (view && !(node->state >= _prop_perceived && node->state <= _prop_just_lost) && view->last_seen_time != NONE &&
 			game_time - view->last_seen_time < ai_seconds_to_ticks(k_unseen_threat_sighting_seconds) &&
 			k_unseen_threat_distance > distance)
@@ -1130,8 +1130,8 @@ struct s_ai_player_iterator
 	s_record_pool_iterator records;
 };
 
-// Writes friendly fire capsules and returns the count. Up to maximum_count come from bipeds on foot,
-// first other clump members, then perceived nonhostile bipeds with body vitality left.
+// Returns the capsule count. Up to maximum_count come from bipeds on foot, first other clump
+// members, then perceived nonhostile bipeds whose last observation shows no body depletion.
 // Unless the player team is hostile, each player biped outside the actor's vehicle needs another
 // slot, even if already included or riding in a different vehicle.
 // @retail 0x1c89b0
@@ -1337,7 +1337,7 @@ long __stdcall actor_create(long definition_index)
 			}
 			while (invitation_index < (long)NUMBEROF(actor->joint_invitations));
 
-			// Start on foot with no script, vehicle or planned route.
+			// Start with no script, vehicle or planned route.
 			actor->first_command_script_index = NONE;
 			actor->active_command_script_index = NONE;
 			actor->path_location.sector_index = NONE;

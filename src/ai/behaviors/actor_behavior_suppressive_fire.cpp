@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The suppressive fire behavior (type 0x1e): the actor fires at the place where it last saw a target that is
-   now behind cover. */
+/* In suppressive fire (type 0x1e), the actor aims at sight height above the target's
+   last seen position. */
 
 #include "base_definitions.h"
 #include "actor_behavior.h"
@@ -145,7 +145,7 @@ short __stdcall actor_behavior_suppressive_fire_evaluate(long actor_index, s_slo
 }
 #pragma inline_depth()
 
-// Call out once when the countdown reaches zero.
+// At expiry, ask the unit, if any, to call out.
 // @retail 0x1b7c70
 void __stdcall actor_behavior_suppressive_fire_tick(long actor_index, s_slot *slot)
 {
@@ -192,7 +192,7 @@ PRIVATE __forceinline point3f *actor_suppression_get_world_point(s_path_node_pos
 }
 
 // Aims, looks and requests fire at the saved point, ignoring visibility.
-// If the weapon has settings, also sets the mix of its two firing patterns to the final value of a ramp.
+// With weapon settings, set the firing pattern blend to the final value of a ramp.
 // The difficulty selects the ramp. Outside the campaign it counts as Normal.
 // @retail 0x1b7cc0
 void __stdcall actor_behavior_suppressive_fire_aim(long actor_index, s_slot *slot)

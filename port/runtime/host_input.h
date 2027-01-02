@@ -1,6 +1,6 @@
 /* port/runtime/host_input.h: how host input code connects gamepads to the
-   game's four ports, supplies their states and reads the motor speeds the
-   game requests. The Linux, Windows and scripted gamepads also have calls
+   game's four ports, supplies their states and phone turns, and reads motor speeds.
+   The Linux, Windows and scripted gamepads also have calls
    of their own below.
 
    Host code and game objects share this header. It uses the C calling
@@ -155,11 +155,13 @@ int PORT_HOST_CALL port_gamepad_lend(int port, unsigned short buttons, const uns
    a pending Start or A press can swap two players so the one who
    pressed it becomes player one. The runtime checks for a swap only
    outside films. Scripts keep their own order. Calls that take a port number
-   use the claimed port except for port_gamepad_tilt and port_gamepad_fire_both, which take the
-   game's port. */
+   use the claimed port except for port_gamepad_drag, port_gamepad_tilt and
+   port_gamepad_fire_both, which take the game's port. */
 int PORT_HOST_CALL port_gamepad_seat(int port);
 /* True if the last read of this seat came from touch with Fire both enabled (touch = 2). */
 int PORT_HOST_CALL port_gamepad_fire_both(int seat);
+/* Take a direct drag once before aim assist, in radians right and down. Only the seat of port zero can have one. */
+int PORT_HOST_CALL port_gamepad_drag(int seat, float *right, float *down);
 /* How far the view turns with a phone that its player tilts, for mouse_look.cpp:
    the turn from the last read of the phone's port, in radians, right and down
    positive, given once. PORT is the game's port. Only the one for

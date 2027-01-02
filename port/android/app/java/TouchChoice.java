@@ -1,4 +1,4 @@
-// Touch uses these choices for looking around, firing both weapons, crouching and double tapping.
+// Touch uses these choices for looking around by stick or direct drag, firing both weapons, crouching and double tapping.
 // Fire both sends a touch flag in the pad snapshot so mouse_look.cpp copies Fire onto the offhand weapon.
 package io.github.kirklandsig.halo2port;
 
@@ -11,7 +11,8 @@ final class TouchChoice {
     static final int[] SPEEDS = {2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 40, 50, 60};
     static final int USUAL = 10;
 
-    int speed = USUAL;
+    int speed = USUAL, vertical = USUAL;
+    boolean direct;
     boolean tapToCrouch, fireBoth;
     Action left = Action.NOTHING, right = Action.NOTHING;
 
@@ -34,6 +35,10 @@ final class TouchChoice {
         StringJoiner lines = new StringJoiner("\n");
         if (speed != USUAL)
             lines.add("camera speed by touch " + speedText());
+        if (direct)
+            lines.add("drag turns the view directly");
+        if (vertical != USUAL)
+            lines.add("up and down by touch " + TiltChoice.tenthsText(vertical));
         if (fireBoth) lines.add("fire both weapons with one button");
         if (tapToCrouch)
             lines.add("tap to crouch");

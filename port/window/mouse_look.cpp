@@ -1,14 +1,11 @@
-/* port/window/mouse_look.cpp: turning the view by an angle, with the mouse
-   itself (HALO2_PORT_WINDOW_MOUSE_AIM=1; docs/mouse_aim.md) or by tilting a phone
-   (HALO2_PORT_TILT_AIM; port/android/host/tilt.c), the half that knows the game.
-   window_player.c adds up the mouse's motion between two of the game's reads, and
-   port/compat/not_x86/app.c adds up the phone's. tilt.c reads and scales the phone's turn.
-   Here that becomes a part of the turn of the picture that
-   the read was for, under the game's own rules for when a player may turn.
+/* port/window/mouse_look.cpp: add angles from the mouse (docs/mouse_aim.md)
+   or the phone (port/android/host/tilt.c) under the game's rules.
+   port_touch_look adds a drag before aim assist. port_mouse_look adds
+   mouse motion and tilt after it. Each takes one pad read's turn.
 
-   The same call reports who has the buttons and, for a player who
+   port_mouse_look also reports who has the buttons and, for a player who
    binds actions, which buttons do them. This side reads the player and vehicle records.
-   The game calls port_mouse_aims and port_mouse_look (include/players/mouse_aim.h). */
+   The game calls these functions through include/players/mouse_aim.h. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -33,9 +30,9 @@
 
 /* A picture's input, as player_control_read_gamepad fills it. The turn is in
    radians, left and up positive. uninverted_pitch holds the vertical stick input
-   before inversion. For the mouse it holds the vertical turn before the game's
-   look inversion. For the phone it holds the turn after the phone's own
-   inversion setting takes effect. The sign sets the up or down flag that scripts read.
+   before inversion. For the mouse and a direct phone drag it holds the vertical
+   turn before the game's look inversion. For phone tilt it holds the turn after
+   the phone's own inversion setting takes effect. The sign sets the up or down flag that scripts read.
 
    This record and s_player_menu_buttons are the types that
    player_control_update_action_flags takes. Only the fields used here have
@@ -70,6 +67,18 @@ static bool mouse_look_is_inverted(long gamepad_index)
 	s_gamepad_preferences const &preferences = gamepads->preferences[gamepad_index];
 	return preferences.is_look_inverted ||
 		(preferences.is_flight_look_inverted && input_is_using_flight_controls(gamepad_index));
+}
+
+/* Add a direct drag after stick acceleration and seat rates, before zoom, stun and aim assist.
+   The game multiplies the rates by this same frame time. Scripts also need the hand's direction. */
+void port_touch_look(long controller, real seconds, real *rates, real *uninverted_pitch)
+{
+	real right, down;
+	if (!port_gamepad_drag(controller, &right, &down) || seconds <= 0 || window_manager_is_input_captured(controller))
+		return;
+	rates[0] -= right / seconds;
+	rates[1] += (mouse_look_is_inverted(controller) ? down : -down) / seconds;
+	*uninverted_pitch -= down;
 }
 
 /* Follow the local control's desired level, even before the unit

@@ -66,7 +66,7 @@ struct s_game_results_machine
 	byte connected;
 	byte is_hosting;
 	byte was_initial_host;
-	/* Meaning unknown. The game passes this flag on but never sets it. The results upload copies the whole byte. */
+	/* The client reads this flag from the host. The results upload copies the whole byte. */
 	byte extra_machine_flag;  /* sent as one bit */
 };
 

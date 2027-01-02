@@ -1,6 +1,6 @@
 /* Moves a biped's eye as it looks down, and gives the horizontal axes of a view. Looking down draws the eye
    toward the camera marker, or toward the head marker if there is no camera marker.
-   biped_camera_update_offset in bipeds.cpp saves the offset of that marker from the root node. */
+   biped_camera_update_offset saves the root-relative offset, then steps up to 0.01 per axis. */
 
 #ifndef BIPED_CAMERA_PITCH_H
 #define BIPED_CAMERA_PITCH_H

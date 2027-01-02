@@ -317,8 +317,8 @@ void __stdcall actor_behavior_track_target_trail_aim(long actor_index, s_slot *s
 			actor->aiming_mode = _actor_aim_while_moving;
 			actor->aiming_direction_type = _actor_direction_path;
 		}
-		// This test should end the aim after three seconds or a third of the duration, whichever
-		// is longer. But remaining_ticks never counts down, so the test always passes.
+		// The limit is three seconds or a third of the duration, whichever is longer.
+		// But remaining_ticks never counts down, so the test always passes.
 		else if (state->duration_ticks - state->remaining_ticks <
 			MAX(state->duration_ticks / 3, real_to_long((real)g_game_time_globals->ticks_per_second * k_tracking_minimum_aim_seconds)))
 		{

@@ -122,7 +122,7 @@ bool __stdcall actor_choose_dive_side(long actor_index, short *side, real *dista
 		bool is_right_clear = can_dive_right && right_clearance > actor->hazard_radius;
 
 		// A clearance advantage over 0.3 units can win even if both landings are inside the hazard.
-		// With no decisive advantage, either side will do and the return value reports clearance.
+		// If both dives are possible and neither wins, allow either and report whether both clear.
 		if (can_dive_left)
 		{
 			if (can_dive_right)

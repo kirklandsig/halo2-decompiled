@@ -1,4 +1,4 @@
-/* Pressing Y on Xbox Live opens the friends, clan and recent players tabs.
+/* Y can open friends, clan and recent players for Xbox Live non-guests.
    c_online_y_menu_screen owns the tabs and their lists. The tabs share the user's pending messages.
    Start at c_online_y_menu_screen::load to see how the menu sets up the tabs.
    See c_y_menu_tab_bar::on_event for how the player moves between them.
@@ -142,7 +142,6 @@ public:
 	s_ui_string_buffer text; /* The player's name, with the clan's name or the rank if there is one. */
 };
 
-/* The friends tab. */
 class c_y_menu_friends_screen : public c_y_menu_tab_screen
 {
 public:
@@ -162,7 +161,6 @@ public:
 	c_y_menu_friends_list list;
 };
 
-/* The clan members tab. */
 class c_y_menu_clan_screen : public c_y_menu_tab_screen
 {
 public:
@@ -180,7 +178,6 @@ public:
 	c_y_menu_clan_list list;
 };
 
-/* The recent players tab. */
 class c_y_menu_recent_players_screen : public c_y_menu_tab_screen
 {
 public:

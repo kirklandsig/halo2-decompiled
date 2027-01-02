@@ -335,7 +335,7 @@ class c_saved_variant_menu : public c_ui_item_list
 public:
 	c_saved_variant_menu(word user_flags);
 
-	/* Fills the list and ends any edit, after trying to save it unless the variant is built in.
+	/* Fills the list, then ends any edit, trying to save it unless the variant is built in.
 	   Lobby selection then focuses the last choice as select_last_variant does. */
 	virtual void initialize();
 	/* Rebuilds the list when an edit ends, or when the player confirms the deletion of a file
@@ -362,7 +362,7 @@ public:
 	void select_last_variant();
 
 	c_ui_list_entry items[k_visible_variant_count];
-	/* The datum index of each listed variant in file order, then NONE. fill sets them and nothing reads them. */
+	/* fill stores datum indices in file order and leaves unused slots at NONE. Nothing reads them. */
 	long variant_datum_indices[k_listed_variant_limit];
 	/* e_saved_game_type of the variants on this screen. */
 	long game_type;
@@ -654,7 +654,7 @@ public:
 
 	bool restore_on_back;
 	byte padding[3];
-	/* The s_player_profile_settings that B or Back restores, copied as words. */
+	/* The s_player_profile_settings that B or Back can restore. */
 	dword settings[sizeof(s_player_profile_settings) / sizeof(dword)];
 };
 
@@ -972,8 +972,8 @@ public:
 };
 
 /* The campaign loading screen waits for the map, a nearly full progress bar and the pause after
-   the menu music, then starts the map. A load failure or a dialog open or queued on a dialog or submenu
-   channel triggers one return request. These checks stop when the screen starts closing. */
+   the menu music, then starts the map. Load failure or a dialog open or queued on a priority
+   dialog, regular dialog or submenu channel triggers one return. Checks stop as the screen closes. */
 class c_campaign_loading_screen : public c_ui_screen
 {
 public:

@@ -304,7 +304,22 @@ int PORT_HOST_CALL port_evdev_attach(int fd)
 static void port_evdev_remove(struct port_evdev_pad *pad)
 {
 	struct port_evdev_pad *const link = pad->port >= 0 && !pad->half && !pad->is_virtual ? port_evdev_link(&pad->who) : NULL;
-	if (link)
+	unsigned gone = 1u << (pad - port_evdev_pads);
+	if (pad->other_half)
+	{
+		gone |= 1u << (pad->other_half - port_evdev_pads);
+		memset(pad->other_half->stirred, 0, sizeof(pad->other_half->stirred));
+	}
+	for (struct port_evdev_pad *copy = port_evdev_pads; copy < port_evdev_pads + PORT_EVDEV_MAX; copy++)
+	{
+		copy->beside &= ~gone;
+		if (copy->like == pad || (pad->other_half && copy->like == pad->other_half))
+		{
+			copy->like = NULL;
+			copy->shares = 0;
+		}
+	}
+	if (link && link->port < 0)
 	{
 		link->port = pad->port;
 		link->when = 0; /* its state is what it is now, not what its last report said */

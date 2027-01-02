@@ -195,7 +195,7 @@ struct s_effect_parameters
    the distance left times far_fade_scale. The near range takes precedence.
    Emission at a transform uses the greatest fade across sampled views, or one for a first-person weapon marker.
    Direct emission from a breakable surface keeps the initial fade of one.
-   Drawing uses the current view and skips distance fading for camera-relative and sky locations.
+   Queuing skips the current view's distance test for camera-relative and sky locations.
    Cutscenes and sky systems give full visibility in sampled views. */
 struct s_effect_particle_system_definition
 {
@@ -207,7 +207,7 @@ struct s_effect_particle_system_definition
 	short placement;  /* e_effect_placement */
 	short create_in_mode;  /* e_effect_biped_mode */
 	word location_mode;  /* e_effect_location_mode */
-	short sort_depth_bias;  /* Each positive unit sorts the location as if it were 0.05 world units farther away. */
+	short sort_depth_bias;  /* Offsets transparent sorting by 0.05 world units per unit along the view axis. */
 	union
 	{
 		struct
@@ -530,8 +530,8 @@ public:
 	virtual bool dies_at_rest() { return false; }
 	virtual bool dies_on_surface() { return false; }
 	virtual bool dies_on_fog_plane() { return false; }
-	/* Returns true if flag12 is set in the particle or particle model tag.
-	   No caller asks for this flag, so its purpose is unknown. */
+	/* The sprite and model overrides test flag12.
+	   No caller asks for this flag. */
 	virtual bool has_flag12() { return false; }
 	virtual bool uses_light_color() { return false; }
 	virtual bool uses_surface_color() { return false; }

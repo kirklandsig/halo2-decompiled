@@ -380,20 +380,34 @@ You can also tap the lit button to let go. A hidden button always gets a short p
 
 ### Look around by touch
 
-The slider under **Look around by touch** sets how fast the view turns when you drag on the right side of the screen, also
-while your finger holds **Fire** or **Grenade**. The app counts the drag in millimeters, so a small phone and a large one
-turn the view alike. If your phone tells the app a wrong size of its screen, the view turns too fast or too slowly. The
-slider makes up for that.
+On the app's first page, tap **Settings** and find **Look around by touch**.
+Choose **How a drag turns the view**, set the sliders and tap **OK**. The changes take effect the next time you play.
+Drag on the right side of the screen or start on **Fire** or **Grenade**. You can tilt the phone at the same time.
 
-| Speed | What it does |
+| What you want | What to try |
 | --- | --- |
-| 0.2 to 0.9 | slower, for a calm aim. At 0.5 the same turn takes twice the drag |
-| 1.0, in the middle | the usual speed. The view stops with your finger |
-| 1.2 to 6.0 | faster. At 2.0 half the drag turns the view as far. If you flick, so that your finger leaves the screen while it is still quick, the view keeps turning for a moment: up to a fifth of a second for each step of 1.0 above the usual speed, so up to one second at 6.0. From about 5.0 one flick can turn you round. To stop it, touch a free place on the right side |
+| The usual feel | **Like a thumbstick**, both sliders at **1.0** |
+| Faster up and down on foot | **Like a thumbstick** with **Up and down** at **2.0** |
+| The same turn on foot, in a vehicle and at a turret | **Directly**, both sliders at **1.0** |
+| A big turn with weak hands or small movements | **Directly** with **Speed** at **2.0** or more. At **2.0** a 10 mm drag turns you 30 degrees |
 
-The view never turns faster than with a gamepad's stick pushed all the way. How fast that is you set in the game itself:
-the look sensitivity among the controller settings of your profile. It counts for touch and for gamepads. If quick turns
-stay too slow for you at a high speed here, raise it there.
+**Speed** goes from 0.2 to 6.0 and counts both ways. **Up and down** goes from 0.5 to 4.0 and multiplies
+that speed for vertical drags alone. The app measures your drag in millimeters. If the phone reports the wrong
+screen size, adjust **Speed** to suit your hand.
+
+**Like a thumbstick** pushes the game's right stick. On foot the game turns half as fast up and down as
+sideways. Try **Up and down** at 2.0 to even them out. Once the stick is all the way over, a faster drag
+cannot push it farther. Your profile's look sensitivity sets the base turn rates, but a vehicle seat or
+turret can set its own rates for either direction.
+
+Above 1.0 a quick flick can keep turning the view after you lift your finger. The most it can carry on is
+a fifth of a second for each 1.0 above that. For example, at **Speed** 2.0 and **Up and down** 1.5,
+that is 0.2 seconds sideways and 0.4 seconds up or down. Touch a free spot on the right to stop it.
+
+**Directly** turns by distance. With both sliders at 1.0, each millimeter turns the view 1.5 degrees in
+either direction. A quick drag and a slow one turn you just as far. There is no top speed or extra turn
+after you stop. The game's look sensitivity has no effect here. Zoom, stun, help with your aim and the
+limits on how far you can look up or turn in a seat still apply.
 
 ### Aim by tilting the phone
 
@@ -406,7 +420,7 @@ You can turn the view by turning the phone, beside your thumb or a gamepad. It i
 | Setting | What it does |
 | --- | --- |
 | Speed | At 1.0 the view turns as far as the phone. At 2.0 it turns twice as far. Zoomed in, it turns less by as much as the picture is magnified |
-| Swap left and right, Swap up and down | turn one direction around, each by itself. The look inversion in the game's own menu is for the stick alone |
+| Swap left and right, Swap up and down | turn one direction around, each by itself. The game's look inversion applies to sticks and drags. Tilt has its own switches |
 
 Turn the phone as if it were a window into the game: to the right to look right, its upper edge toward you to look up.
 Tilting it like a steering wheel does nothing. It moves the view of the first player, and only while you can look

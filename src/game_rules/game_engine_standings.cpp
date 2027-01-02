@@ -149,7 +149,7 @@ PRIVATE inline long score_inactive_player_order(const s_player_datum *first, con
 	return (long)!((dword)second->flags >> k_player_has_left_bit & 1) - (long)!((dword)first->flags >> k_player_has_left_bit & 1);
 }
 
-// Returns the player at the slot given by the low 16 bits without checking the slot's reuse count.
+// Returns the player at the slot given by the low 16 bits without checking the record's salt.
 PRIVATE inline s_player_datum *score_player_at(long identifier)
 {
 	return (s_player_datum *)g_player_records->data + (identifier & k_player_slot_mask);

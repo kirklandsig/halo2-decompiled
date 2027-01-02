@@ -257,7 +257,7 @@ enum
 #define k_untargeted_lunge_distance 0.3f
 #define k_biped_random_fraction 1.5259022e-05f
 #define k_ragdoll_min_hit_distance 0.001f
-/* Extra joint scale at the start of a fall, in addition to the normal scale of one. */
+/* Extra joint scale at ragdoll activation, in addition to the normal scale of one. */
 #define k_ragdoll_joint_extra_low 1.333f
 #define k_ragdoll_joint_extra_high 1.666f
 #define k_ragdoll_joint_extra_maximum 2.0f
@@ -326,7 +326,6 @@ enum
 	_animation_control_preserve_ground_bit = 4
 };
 
-// Returns the duration of a movement tick in seconds.
 PRIVATE inline real biped_tick_length()
 {
 	return g_game_time_globals->seconds_per_tick;
@@ -762,7 +761,7 @@ void __stdcall biped_build_contact_input(long biped_object_index, s_biped_physic
    Camera pitch and the definition's movement settings determine how far the eye moves toward that target.
    The offset runs along the horizontal axes of the clamped aim and world up.
    The first one is taken at once. After that it moves at most 0.01 units per tick on each axis.
-   It stays fixed during an action or offhand overlay, an animation layered over the base pose. */
+   It stays fixed while an action or offhand overlay plays, unless paused or ended. */
 // @retail 0xde190
 void biped_camera_update_offset(long biped_object_index)
 {
@@ -1143,7 +1142,7 @@ void __stdcall biped_track_touching_object(long biped_object_index, long object_
 
 /* Updates crouch, jumping and ground contact after physics and checks kill volumes.
    Ground can be the level's own mesh, a mesh placed in the level (a geometry instance) or an object.
-   For a two-sided instance surface, only the instance index is saved. The external force flag always clears. */
+   Two-sided instance surfaces give no new surface index. The external force flag always clears. */
 // The order of the ground tests and stores is written this way to match the original's code.
 // @retail 0xdd990
 void __stdcall biped_late_update(long biped_object_index)
@@ -1550,7 +1549,6 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 		unit_get_aim_direction(biped_object_index, &facing);
 	}
 
-	// A hard landing sets the speed scale to zero. Ordinary walking can lose speed to stun.
 	if (biped->landing_kind == _landing_hard)
 	{
 		speed_scale = 0.0f;
@@ -1580,7 +1578,7 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 			speed_scale = spread * (phase * k_speed_spread_step) + 1.0f;
 		}
 	}
-	// Request the standing shape on release. Movement physics checks clearance.
+	// Request the standing shape on release. A new capsule needs clearance.
 	if (!(biped->control_flags & k_control_crouch) && field_bit_test(biped->unit_flags, _unit_crouching_bit))
 	{
 		long pill_count = biped_record->physics.pill_shapes.count;
@@ -1629,7 +1627,6 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 
 	byte physics_mode = biped->physics_mode;
 
-	// Supply the additional information required by the active physics mode.
 	switch (physics_mode)
 	{
 	case _biped_physics_walking:
@@ -1717,10 +1714,9 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 
 				s_object_header_view *header = object_header_get(biped->melee_target_index);
 
-				// Against a flying biped, change the height of the target point. The original mixes two scales here,
-				// so the height is right only if the attacker stands at height zero (docs/notes/original_faults.md).
-				// It compares the lower center's world z plus max(radius, height / 2)
-				// with the attacker's eye height relative to its origin.
+				// Against a flying biped, the correction mixes world and relative heights.
+				// It subtracts the lower center's world z plus max(radius, height / 2)
+				// from the target's z and adds the attacker's eye height above its origin.
 				if (((1 << header->type) & k_object_biped_flag) &&
 					// written out to match the original's code
 					((s_biped *)object_get(biped->melee_target_index))->physics_mode == _biped_physics_flying)
@@ -1808,7 +1804,6 @@ void __stdcall biped_apply_damage_impulse(long biped_object_index, vector3f cons
 		vector3f velocity = *impulse;
 		vector3f spin = *g_real_math_zero_vector3d;
 
-		// Halve the push for a living biped.
 		if (!(TEST_FIELD_BIT(biped->body_depleted)))
 		{
 			vector3f_scale(&velocity, 0.5f, &velocity);
@@ -1910,7 +1905,6 @@ bool __stdcall biped_can_see_melee_target(long biped_object_index, long target_i
 		long count;
 		long i;
 
-		// Test the center or three heights along the target's capsule.
 		if (target_definition->biped.physics.flags & k_biped_centered_shape)
 		{
 			center = target->bounds_center;
@@ -1927,7 +1921,6 @@ bool __stdcall biped_can_see_melee_target(long biped_object_index, long target_i
 			center.z -= target_definition->biped.physics.radius * 0.5f;
 			count = k_melee_height_samples;
 		}
-		// One clear sightline from the attacker's eye is enough.
 		biped_eye_point(&eye, self_index, _aim_origin_current, NULL, NULL, NULL);
 		result = false;
 
@@ -2194,7 +2187,6 @@ bool __stdcall biped_probe_ground(point3f const *point, vector3f const *directio
 		hit = collision_trace_line(k_collision_pathfinding_mask, &start, &vector, NONE, NONE, (s_collision_test_result *)&collision);
 	}
 
-	// A missed ground probe leaves all requested outputs untouched.
 	if (hit)
 	{
 		if (surface_index)
@@ -2281,7 +2273,6 @@ void __stdcall biped_find_support_surface(long biped_object_index, long preferre
 void biped_get_ground_location(long biped_object_index, long *surface, long *sector_index, point3f *point, long *ground_object_index,
 	long *bsp_key)
 {
-	// A flyer never reuses a cached ground surface.
 	s_biped *biped = BIPED_GET(biped_object_index);
 
 	if (biped->physics_mode == _biped_physics_flying)
@@ -2341,7 +2332,6 @@ void biped_get_ground_location(long biped_object_index, long *surface, long *sec
 
 	if (point)
 	{
-		// The saved ground position also replaces the world position read during flight.
 		*point = biped->last_ground_position;
 	}
 	if (surface)
@@ -2364,8 +2354,8 @@ void biped_get_ground_location(long biped_object_index, long *surface, long *sec
 
 /* Sets the exiting biped upright and airborne and seeks a clear spot near it, then near
    the vehicle. Both searches may go downward. For a player leaving a root vehicle, only
-   the first pass requires a clear ray from its center of mass. With physics off, the biped
-   goes straight to the vehicle's bounds center. */
+   the first pass requires a clear ray from its center of mass. With physics components
+   off, use the vehicle's bounds center. */
 // @retail 0xe0070
 void biped_place_after_vehicle_exit(long biped_object_index, long vehicle_index)
 {
@@ -2409,9 +2399,9 @@ void biped_place_after_vehicle_exit(long biped_object_index, long vehicle_index)
 	}
 }
 
-/* Ends the forced crouch after a fast lunge. Tries to stand at the full height offset,
-   then steps back toward zero, excluding zero. On success lunge_height_steps holds the
-   signed count of positions tried. On failure ordinary crouching takes over. */
+/* Ends a forced lunge crouch. With a main body, tries each nonzero height step from
+   the full offset back toward zero. On success lunge_height_steps holds the signed
+   count of positions tried. Otherwise ordinary crouching takes over. */
 // @retail 0xe0c70
 void biped_restore_height_after_lunge(long biped_object_index)
 {
@@ -2997,7 +2987,7 @@ PRIVATE inline void biped_rotate(vector3f *direction, vector3f const *axis, real
    A lunge steers aim toward a target within reach of both the initial and current aim.
    Yaw and, for fast lunges, pitch change by at most 1.5 turns per second each.
    The new aim sets the aiming and facing goals and the look direction and goal.
-   During the lunge the body's forward axis stays put. */
+   Lunge steering leaves the body's axes alone. */
 // @retail 0xe01d0
 bool __stdcall biped_update_facing(long biped_object_index, long *animation_request)
 {
@@ -3479,7 +3469,6 @@ void __stdcall biped_choose_movement_animation(long biped_object_index, long *mo
 {
 	s_biped *biped = BIPED_GET(biped_object_index);
 
-	// A hard landing takes precedence over movement.
 	if (biped->landing_kind != _landing_hard)
 	{
 		switch (biped->physics_mode)
@@ -3535,7 +3524,6 @@ void __stdcall biped_choose_movement_animation(long biped_object_index, long *mo
 				*set_name = _animation_move_down;
 				break;
 			}
-			// Pass along whether idle may interrupt the current animation.
 			if (direction)
 			{
 				*may_interrupt_out = may_interrupt;
@@ -3571,7 +3559,6 @@ void biped_start_stun(long biped_object_index)
 	}
 }
 
-// Returns true while the stun timer has ticks left.
 // @retail 0xe4020
 bool biped_is_stunned(long biped_object_index)
 {
@@ -3674,7 +3661,6 @@ void biped_check_long_fall(long biped_object_index)
 		s_falling_damage_settings *fall_settings = (s_falling_damage_settings *)g_globals_tag->falling_damage;
 		point3f ground;
 
-		// A missed probe counts even while rising. A hit needs sufficient predicted landing speed and no rise.
 		long_fall = true;
 		if (biped_probe_ground(NULL, g_real_math_down3d, NONE, biped_object_index, NONE, k_long_fall_probe_length, &ground,
 			NULL, NULL, NULL, NULL, NULL))
@@ -3820,7 +3806,7 @@ void biped_check_fatal_descent(long biped_object_index)
 
 /* Requests the rising or airborne animation and rotates tumbling bipeds.
    Except on distributed clients, checks for a fatal fall, which can mark the biped for deletion.
-   Airborne and rising melee overlays add random spin even after they end. */
+   Airborne and rising melee overlays add random spin while assigned. */
 // @retail 0xe40d0
 void __stdcall biped_manage_fall_and_tumble(long biped_object_index, long *animation_request)
 {
@@ -4028,7 +4014,7 @@ bool __stdcall biped_update_ragdoll_animation(long biped_object_index, long *ani
 	}
 	else
 	{
-		// Without a ragdoll, play the fall if available and let fallen physics orient the body when it ends.
+		// When switching from airborne to grounded death, take the orientation from physics.
 		if (biped_is_airborne(biped_object_index) && unit_animation_has_action(biped_object_index, _string_id_current,
 			_animation_death_airborne))
 		{
@@ -4298,7 +4284,7 @@ bool __stdcall biped_apply_takeoff_velocity(long biped_object_index)
 		velocity.k += biped->up.k * kick;
 	}
 
-	// Adding platform motion again counts it twice unless the actor supplies a saved launch velocity.
+	// Actors add platform motion to the saved launch velocity or to the jump from root velocity.
 	// actor_apply_jump_velocity always returns true.
 	if (biped->actor_index != NONE)
 	{
@@ -4494,7 +4480,6 @@ void __stdcall biped_play_footstep_effect(long biped_object_index, long effect, 
 			}
 		}
 
-		// A fog material just above the origin overrides the ground material.
 		if (field_bit_test(biped->rigid_body_flags, _unit_physics_active_bit))
 		{
 			c_surface_material_index material(biped->ground_material_index);
@@ -4654,7 +4639,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *anima
 			}
 		}
 
-		// Lunge physics stays active through the damage frame of the melee attack.
+		// A pending melee hit keeps lunge physics through its damage tick.
 		if (move.flags & k_move_end_mode)
 		{
 			switch (biped->physics_mode)
@@ -4688,7 +4673,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *anima
 			biped->lunge_height_steps += 0 >= biped->lunge_height_steps ? 1 : -1;
 		}
 		{
-			// Standing up needs clearance for the larger shape.
+			// Only a new standing capsule needs clearance.
 			bool crouched = bit_vector_test(&biped->unit_flags, _unit_crouching_bit);
 			bool crouching = biped->control_flags & k_control_crouch;
 			bool can_stand = bit_vector_test(&move.flags, _move_can_stand_bit);
@@ -4948,7 +4933,7 @@ void biped_get_animation_motion(long biped_object_index, point3f *position, vect
 }
 
 /* Tests the yaw, pitch and gap from biped_measure_melee_target for target selection and steering.
-   For the sword's initial lunge request see player_perform_action_requests in player_lifecycle.cpp.
+   For the initial player lunge request see player_perform_action_requests in player_lifecycle.cpp.
    The gap must be less than 1.2 units, or 2 with a melee weapon. The pitch must be within 30 degrees
    up or down. The yaw limit falls from 50 degrees at the biped to 15 at 1.2 units and reaches zero
    at about 1.7 units, so the last part of the longer range is never used. */
@@ -5105,7 +5090,6 @@ long __stdcall biped_choose_melee_target(long unit_index, long object_index, lon
 		candidate_inside = biped_melee_target_is_reachable(&candidate, melee_weapon);
 		current_inside = biped_melee_target_is_reachable(&current, melee_weapon);
 
-		// At close range prefer the target with the smaller absolute yaw.
 		if (candidate_inside && current_inside)
 		{
 			if (candidate.k < k_melee_compare_yaw_distance && current.k < k_melee_compare_yaw_distance)

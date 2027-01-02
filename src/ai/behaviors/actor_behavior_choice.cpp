@@ -4,8 +4,8 @@
    Start at actor_behavior_tables_initialize to see how each actor class changes the groups' child lists.
    Each level of the actor's stack has a slot for one behavior. actor_behavior.cpp starts and stops them.
    A group chooses among children. A trigger can propose a behavior or act directly. An action has no children.
-   A request is an extra child that an event offers to a group for some ticks.
-   The candidate slot is an empty slot that the chooser passes along. A trigger or evaluator can prepare the
+   A request offers a group an extra child. Its timer counts successful decisions.
+   Each group choice starts with a cleared candidate slot. A trigger or evaluator can prepare the
    state of the next behavior in it.
    A decision stamp identifies one decision step. A refusal marked with it lasts for this step alone.
    The three functions at the end are the ways to go through a group's children: once in order, in a
@@ -154,7 +154,7 @@ short actor_behavior_merge_children(s_child_node **out, s_child_override_list *o
 }
 
 // Marks each handler on the actor's stack with a new stamp, regardless of the slot's running state.
-// The stamp advances on each call, independently of the decision stamp. No code in src/ or include/ reads it.
+// The stamp advances on each call, independently of the decision stamp. The handler field is write-only.
 // @retail 0x1a6f70
 void actor_behavior_stamp_running(long actor_index)
 {
@@ -1051,8 +1051,8 @@ short actor_behavior_choose_looping(long actor_index, long candidate_slot_addres
 }
 
 /* Chooses the group's next behavior by priority. Returns its type, the continue result to keep the running child or
-   NONE to end the group. The running child speaks first. Only requests or children that stand before it and are allowed
-   to interrupt can override its answer, and only with more than the minimum priority.
+   NONE to end the group. An abort ends the group at once. To override a continuation or replacement,
+   a request or interrupting child must be at an earlier index and score above the minimum.
    The caller passes the new slot's address in candidate_slot, so it is read as a long. */
 // @retail 0x1a79e0
 short __stdcall actor_behavior_choose_prioritized(long actor_index, short level, t_slot_choice_argument candidate_slot)

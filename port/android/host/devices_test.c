@@ -1,4 +1,4 @@
-/* Test windows, gamepad slots, tilt aiming and shutdown without Android devices.
+/* Test windows, gamepad slots, drag and tilt aiming and shutdown without Android devices.
    Start at main for the order of the tests and at tilt_test for aiming and for whether the player can look around.
    A stand-in keeps a frame in flight while the app removes the window.
    Check that a failed worker limits how long stop waits and that the game
@@ -342,6 +342,46 @@ static void tilt_app_pause_test(HANDLE device)
 	puts("PASS tilting after a pause of the app begins anew");
 }
 
+/* The game takes a drag before aim assist, then adds the tilt after it. */
+static void drag_test(HANDLE device)
+{
+	struct port_pad_state touch = {.touch = 2, .drag_right = .125f, .drag_down = -.25f};
+	XINPUT_STATE got;
+	float x, y, right, down;
+	tilt_settings(device, "off", "3", "1", "1");
+	port_pad(0, &touch);
+	port_pad(0, &touch);
+	assert(!XInputGetState(device, &got) && !got.Gamepad.sThumbRX && !got.Gamepad.sThumbRY);
+	assert(!port_gamepad_drag(1, &x, &y) && port_gamepad_drag(0, &x, &y) && x == .25f && y == -.5f);
+	assert(!port_gamepad_drag(0, &x, &y));
+	tilt_settings(device, "always", "2", "1", "0");
+	port_pad(0, &touch);
+	assert(port_tilt(.25f, .5f) && !XInputGetState(device, &got));
+	assert(port_gamepad_drag(0, &x, &y) && port_gamepad_tilt(0, 1, 0, &right, &down));
+	assert(x + right == -.375f && y + down == .75f);
+	port_pad(0, &touch);
+	set_clock += STANDSTILL_MS * NS_PER_MS;
+	assert(!XInputGetState(device, &got) && !port_gamepad_drag(0, &x, &y));
+	port_pad(0, &touch);
+	assert(!XInputGetState(device, &got));
+	port_gamepad_film(1);
+	port_gamepad_film(0);
+	assert(!port_gamepad_drag(0, &x, &y) && tilt_turns(device, 0, 0, 0));
+	port_pad(0, &touch);
+	assert(!XInputGetState(device, &got) && !XInputGetState(device, &got) && !port_gamepad_drag(0, &x, &y));
+	port_pad(0, &touch);
+	assert(!tilt_picture(device, FRAME_MS, 0, 0, &x, &y));
+	port_pad(0, &touch);
+	assert(!XInputGetState(device, &got) && !port_gamepad_drag(0, &x, &y));
+	assert(tilt_turns(device, 0, 0, 0));
+	port_pad(0, &touch);
+	assert(!XInputGetState(device, &got));
+	port_pad(0, &touch);
+	port_pad(0, &(struct port_pad_state){0});
+	assert(!port_gamepad_drag(0, &x, &y) && !XInputGetState(device, &got) && !port_gamepad_drag(0, &x, &y));
+	puts("PASS one drag plus tilt, no drag after a gap, missed read, menu or gamepad takeover");
+}
+
 /* Test tilt aiming and when the first player can look around.
    Control the clock so each simulated frame takes the intended time. */
 static void tilt_test(void)
@@ -354,6 +394,7 @@ static void tilt_test(void)
 	tilt_play_test(device);
 	tilt_app_pause_test(device);
 	may_look_test(device);
+	drag_test(device);
 	set_clock = 0;
 	XInputClose(device);
 }

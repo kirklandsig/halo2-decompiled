@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* Keeps track of which actor has claimed which firing position and which four positions each actor remembers. Also
    finds a position by its reference and tests whether one lies in the areas that a squad may use.
-   An actor is the AI's side of one character. A firing position is a place to fight from. The scenario lists such
+   An actor controls a unit or a swarm. A firing position is a place to fight from. The scenario lists such
    places by zone, and dynamic sets hold those that the game makes around an object.
    Start with actor_adopt_firing_position, which claims the chosen position for an actor and sets it as the
    movement goal if requested. actor_claim_firing_position only changes the owner.

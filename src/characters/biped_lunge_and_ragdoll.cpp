@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // Computes a biped's melee lunge, a rush at the target, and the motion and support of a fallen body. A fallen
-// biped moves as a single sphere until bipeds.cpp starts its ragdoll, the body of jointed parts. Its support is
+// biped can move as a sphere until bipeds.cpp starts its ragdoll, the body of jointed parts. Its support is
 // the ground or the platform under it.
 // The carrier in the input is the object that may support the biped now. A lunge takes it as the platform.
 // The platform in a fallen biped's state is the object whose node the biped follows once it is attached.
@@ -275,7 +275,7 @@ static inline real distance_squared(point3f const *start, point3f const *end)
 // target_distance is the horizontal gap between the two bodies when the caller can measure it.
 // Without a usable initial target, the caller aims 0.3 world units straight ahead and limits the lunge to that
 // distance.
-// The first plan takes its direction from target_position and its length from target_distance.
+// Before adding lead, scale the target vector to target_distance if longer than 0.001.
 // @retail 0x1eb8a0
 void biped_lunge_step(
 	s_biped_lunge_state *state,
@@ -418,7 +418,7 @@ void biped_lunge_step(
 		}
 		else
 		{
-			// Braking records the initial gap, but only the saved speed enters each braking step.
+			// Braking saves the initial gap but never reads it again.
 			real residual_step = PIN(state->target_forward_speed * k_lunge_residual_speed_scale,
 				k_lunge_min_residual_speed, k_lunge_max_residual_speed) * g_game_time_globals->seconds_per_tick;
 			vector3f heading = displacement;
@@ -450,7 +450,7 @@ void biped_lunge_step(
 			}
 			else
 			{
-				// A body that moves sideways or backward, or hardly moves, brakes here.
+				// Brake here if the step fails the forward test or has no heading.
 				// As in the original, leave velocity in units per tick and clear ticks_left only at lunge end.
 				real brake = (state->braking_speed + residual_step) * (1.0f / k_lunge_braking_ticks);
 				vector3f_add_scaled(&displacement, &heading, 0.0f - MIN(brake, step_length), &output->velocity);
@@ -626,7 +626,6 @@ void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, b
 	bool has_surface_velocity = component->rigid_bodies.data->surface_velocity_mode != 0;
 	long support_contact_index = NONE;
 	state->is_on_static_ground = false;
-	// Drop a vanished platform before trying to follow its node.
 	if (state->platform_object_index != NONE && !object_try_get(state->platform_object_index, (dword)NONE))
 		biped_ragdoll_detach_platform(state, ((s_physlib_component *)(g_physlib_components->data +
 			(((s_biped_physics_input const *)input)->physlib_component_index & k_record_pool_index_mask) * (long)sizeof(s_physlib_component)))->object_index);
@@ -883,7 +882,6 @@ inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state
 	((s_biped_physics_move *)output)->velocity = ((s_biped_movement_input const *)input)->body_velocity;
 	vector3f carrier_velocity_change;
 	vector3f surface_share;
-	// Set aside part of the conveyor velocity before applying ground friction.
 	if (has_surface_velocity)
 	{
 		// Only the first three components of the physics vector carry velocity.
@@ -978,7 +976,6 @@ inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state
 		state->slow_ticks = movement_counter_increment(state->slow_ticks);
 		state->fast_ticks = 0;
 	}
-	/* Reset to the first sphere or switch to a later one if it has room. */
 	if (((s_biped_movement_input const *)input)->keeps_small_shape)
 		state->sphere_shape_index = 0;
 	else if (((s_biped_movement_input const *)input)->can_expand_shape && state->sphere_shape_index < k_fallen_sphere_count - 1)

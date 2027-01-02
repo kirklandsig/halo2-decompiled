@@ -101,14 +101,14 @@ void __fastcall bitmap_references_request_textures(s_bitmap_tag_reference_list c
 /* Builds collision shapes for instance definitions that have collision surfaces. */
 void __fastcall structure_bsp_build_instance_shapes(long tag_index);
 
-/* Moves each local camera for one frame and requests what it may show next. A zero time step still accepts
-   commands but leaves the blend where it is. Outside cutscenes, the first update after a new map or a loaded
-   game requests full lists for the final camera cluster and all potentially visible clusters. A cutscene uses up
-   this first update without those requests. Later updates skip bitmaps and request the camera's own cluster.
-   They search from clusters seen in the last draw through the portals of those clusters and newly requested ones
-   for unseen clusters that are potentially visible from the camera's cluster.
-   Building a view can request resources in cutscenes too: when the camera enters another cluster, or near the
-   saved cluster of a player who has no unit. */
+/* Updates local cameras and predicts resources. A zero time step still accepts
+   commands but skips the blend step. The first update after a map or game load requests full lists for the
+   camera cluster and all potentially visible clusters. A cutscene uses up this update without those requests.
+   Later updates outside cutscenes skip bitmaps and request the camera cluster and unseen neighbors in its
+   visibility row. Searches start in clusters seen in the last draw. Each request switches portal lists
+   to the neighbor but keeps the loop index and tests sides against the starting cluster.
+   Even in cutscenes, a view can request resources on a cluster change or at a player's saved cluster
+   in this structure if the player has no unit and the initial spawn flag is clear. */
 void __stdcall camera_observer_update_all(real elapsed_seconds);
 
 #endif

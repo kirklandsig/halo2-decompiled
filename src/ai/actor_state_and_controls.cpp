@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 // Manage an actor's timers, requests to its unit, alert state, activation and squad orders.
 // Start at actor_update_timers for the tick counters, actor_can_activate for the placement
-// checks in the loaded part of the level and actor_apply_squad_orders for changes of orders.
+// flags and actor_apply_squad_orders for changes of orders.
 // See actor_on_actor_removed for how running behaviors learn that another actor is gone.
 
 #include "unit_request_dispatch.h"
@@ -32,8 +32,8 @@ enum
 	_order_avoid_vehicles_bit = 8
 };
 
-// Counts down the actor's timers and counts ticks without combat. When their timers expire, clears the memory of
-// the last vehicle and seat and of the obstacle saved in transition_object_index.
+// Counts down the actor's timers and advances the combat inactivity counter. Expired timers clear
+// the memory of the last vehicle and seat and of the obstacle saved in transition_object_index.
 // The actor can save an obstacle even when it cannot start the crossing.
 // The inactivity counter stops at the largest signed short.
 // @retail 0x1e36d0
@@ -119,7 +119,7 @@ inline void actor_set_boost(long actor_index, bool enabled)
 }
 
 // Set the actor's alert state and reset its decay timer. Ignore requests above state 3.
-// State 3 is fast notice, the lowest alert state at which the actor notices props at its fastest rate.
+// State 3 is the first alert state to select the highest notice tier.
 // A prop represents an object or swarm the actor knows about. The two lowest states erase
 // remembered props. The hazard state ends searches for them but keeps the memories.
 // @retail 0x1e4500
@@ -332,8 +332,8 @@ bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
 
 // Applies the squad's orders for camouflage, close approach, vehicle avoidance and alertness.
 // Close approach lets the actor close in on its target and adjust its distance at close range.
-// The actor releases its firing positions regardless of the order. If its unit is in a vehicle and the actor
-// avoids vehicles without a command script, it requests an exit. Clearing the order leaves alertness unchanged.
+// The actor always gives up its firing position claim. With a unit and a vehicle, it requests
+// an exit if it avoids vehicles and has no command script. Clearing the order leaves alertness unchanged.
 // @retail 0x1e4570
 void actor_apply_squad_orders(long actor_index, s_scenario_order const *order)
 {

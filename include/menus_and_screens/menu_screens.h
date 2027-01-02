@@ -16,7 +16,7 @@ struct s_screen_parameters;
    It describes the highlighted option and offers to resume a saved game when the active profile has one. */
 c_ui_screen *__stdcall campaign_options_dialog_load(s_screen_parameters *parameters);
 
-/* Creates and queues the settings menu. Opening it saves any edited variant that is not built in
+/* Creates and queues the settings menu. It tries to save any edited variant that is not built in
    and clears the matchmaking playlist (hopper) selected in the menus. */
 c_ui_screen *__stdcall settings_screen_load(s_screen_parameters *parameters);
 
@@ -66,7 +66,7 @@ c_ui_screen *__stdcall session_lobby_screen_load(s_screen_parameters *parameters
 /* Each loader creates and queues a screen for sending a message over Xbox Live.
    It returns null if it cannot allocate the screen.
    Friend requests and clan invitations each have two loaders. One uses the selected player.
-   The other lets the sender type a gamertag. Game invitations and messages can go to the
+   The other uses the typed gamertag. Game invitations and messages can go to the
    selected player or to a list of friends or clan members. */
 c_ui_screen *__stdcall xbox_live_message_send_screen_load_friend_request(s_screen_parameters *parameters);
 c_ui_screen *__stdcall xbox_live_message_send_screen_load_clan_invite(s_screen_parameters *parameters);

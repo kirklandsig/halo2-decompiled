@@ -420,7 +420,6 @@ void clump_evaluate_alertness(long clump_index)
 		}
 	}
 
-	// Try higher states first, starting with combat.
 	long state;
 	short new_state = NONE;
 	for (state = _clump_combat; state > clump->state; state--)
@@ -526,7 +525,6 @@ bool clump_prop_has_other_observer(long prop_index, long actor_index)
 	return result;
 }
 
-/* a walk over all clumps, with the current one */
 struct s_clump_pool_iterator
 {
 	s_clump *current;
@@ -623,7 +621,6 @@ bool clump_can_announce_search(long prop_index, long actor_index, long clump_ind
 				}
 			}
 			else
-				// Enemies check for other observers on their side.
 				result = !clump_side_has_other_observer(prop_index, actor_index, clump_index);
 		}
 	}
@@ -719,8 +716,8 @@ void clump_recalculate_center(long clump_index)
 }
 
 // Records player contact so clump_cull_marked_actors waits more than 10 seconds before cleanup.
-// A player less than 25 units away counts if a member has full or partial sight of the player
-// or tracks the player at threat level _threat_remembered or higher.
+// A player at a recorded distance under 25 units counts if seen even partly
+// or tracked at threat level _threat_remembered or higher.
 // @retail 0x268c60
 void clump_record_player_contact(long clump_index)
 {
@@ -793,7 +790,6 @@ PRIVATE __forceinline s_prop_node_view *clump_member_prop_next(s_iterator *itera
 // Returns the next shared prop or NULL at the end, saving the link to its successor.
 PRIVATE __forceinline s_ai_prop *clump_next_prop(s_iterator *iterator);
 
-/* a walk over the props of a clump, with the current prop */
 struct s_clump_prop_walk
 {
 	s_ai_prop *prop;
@@ -1292,7 +1288,7 @@ CHECK_OFFSET(s_prop_copy_view, current_area, 0x54);
 CHECK_OFFSET(s_prop_copy_view, state, 0x58);
 
 // Sets up the clump's prop for an object with its type, priority, controller and team allegiance.
-// The clump has no observations to share yet, but prop types that share immediately count as noticed.
+// No type in g_ai_prop_types_table shares immediately, so the prop starts unnoticed.
 // @retail 0x26a310
 void clump_prop_initialize(s_ai_prop *prop, short type, long object_index, s_clump *clump, short priority)
 {
@@ -2181,8 +2177,8 @@ void clump_on_object_deleted(long object_index)
 	}
 }
 
-// Copies two unit flags that scripts can set to the clump's props. One makes the AI ignore the unit.
-// The other gives it a bonus as a target. Only hostile units get the priority bonus.
+// Copies script flags for ignoring a unit and raising its priority as a target.
+// Shared observations can copy the bonus flag for any unit. Only hostile units get the bonus.
 // For perceived props that share observations, refreshes the shared sighting at most once per tick.
 // @retail 0x26a210
 void clump_refresh_prop_states(long clump_index)

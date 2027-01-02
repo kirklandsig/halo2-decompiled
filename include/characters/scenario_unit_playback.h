@@ -16,7 +16,7 @@ bool __fastcall recorded_animation_playing(long object_index);
 
 /* Plays each recording for one tick, applying controls through the decoder's last tick. The update after that
    restores crew control and frees the slot. A script can also ask it to delete a unit not tied to a player or
-   to fix a vehicle in place: its bodies never move, and the physics of its vehicle type is skipped.
+   to fix a vehicle in place. While fixed it skips its vehicle type's physics.
    If the unit is missing the slot is freed at once. */
 void __fastcall recorded_animation_update(void);
 

@@ -118,7 +118,6 @@ short __stdcall actor_behavior_never_trigger(long actor_index, s_slot *slot)
 	return g_actor_behavior_result_none;
 }
 
-// Set the actor's activity mode to intermediate when standby starts and always return true.
 // @retail 0x1b2310
 bool __stdcall actor_behavior_standby_start(long actor_index, s_slot *slot)
 {
@@ -194,7 +193,7 @@ bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
 				state->needs_new_position_flag = true;
 		}
 
-		// A forward flyer without a path always needs another position.
+		// Forward flyers need a new post unless following a valid path.
 		if (actor->steering_mode == _actor_steer_forward_flight && !actor_is_following_path(actor_index))
 			state->needs_new_position_flag = true;
 		else if (!state->needs_new_position_flag && !actor_is_following_path(actor_index) &&

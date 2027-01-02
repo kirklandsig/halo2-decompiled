@@ -62,7 +62,7 @@ CHECK_OFFSET(s_quad_color, color, 0x0);
 CHECK_OFFSET(s_quad_color, shadow, 0x4);
 
 /* Optional shader colors that override the blend mode in the drawing request.
-   The channels of the first bitmap choose between the four colors, as for a bar that fills up.
+   The channels of the first bitmap choose between the four colors.
    The third step of this shader adds a share of the fourth color, or subtracts it if subtracts_fourth_color
    is set. */
 struct s_quad_blend_constants
@@ -115,8 +115,8 @@ struct s_interface_quad_request
 	/* In difference mode, scales the resulting RGB before the third bitmap is added. */
 	color4f constant_color;
 	/* In difference mode with third-stage addition, this flag lets the vertex color scale the third bitmap's
-	   tinted RGB. If clear, that RGB is added at full strength. The shader reads the flag even when a missing
-	   second bitmap prevents the third from being bound. */
+	   tinted RGB. If clear, that RGB is added at full strength. interface_quad_draw tests the flag
+	   even if a missing second bitmap keeps the third unbound. */
 	byte vertex_color_scales_third_bitmap;
 	byte unknown81[0x3];
 	real *alphas[k_interface_quad_stage_count]; /* A null pointer gives full opacity. */

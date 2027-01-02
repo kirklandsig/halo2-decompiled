@@ -9,7 +9,6 @@
 s_camera_effects_globals *g_camera_effects_globals;
 
 // Reserves one block of game state memory for the fade, flashes, kicks and shakes at startup.
-// Stores its address in g_camera_effects_globals.
 // @retail 0x153870
 void camera_effects_allocate(void)
 {

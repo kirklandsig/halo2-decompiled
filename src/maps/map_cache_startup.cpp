@@ -1,6 +1,6 @@
 // @flags /O2 /Oi /Gr
 /* At startup the game opens six slots for maps on the hard disk. A change of language or cache
-   version invalidates every map left over from the previous run. */
+   version makes it try to delete every cached map. */
 
 #include "base_definitions.h"
 #include "language.h"
@@ -16,7 +16,7 @@
 #include "cache_file_slots.h"
 #include "globals.h"
 
-/* Updates a saved cache preference and deletes all cached maps if the value changes.
+/* On a change, tries to delete all cached maps and updates the preference.
    A change also marks the preferences for saving. Each preference is checked separately,
    so changing both causes two passes over the six files. */
 static inline void preference_update(long *field, long value)
@@ -32,7 +32,7 @@ static inline void preference_update(long *field, long value)
 /* Resets the map cache and opens its six files. Clears the slot table and the copy state
    before opening the files. The cache version is the game build number. When a map loads,
    cache_files_load_map sets the saved version to zero after a failed tag read or an invalid
-   tag index, so the next startup clears the cache. */
+   tag index to request a cache reset at startup. */
 // @retail 0x2136c0
 void cache_files_reset_and_open(void)
 {

@@ -5,7 +5,6 @@
 #include "x87_round.h"
 #include "globals.h"
 
-// Converts seconds to whole ticks at the current game tick rate.
 // The conversion is never inlined to match the original's code.
 __declspec(noinline) long game_time_seconds_to_ticks(real seconds);
 

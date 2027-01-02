@@ -1138,7 +1138,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 						if (dot3f(&travel_direction, &actor->input.forward) > k_transition_facing_cosine)
 						{
 							// Each mask bit stands for one of six jump heights. Object size selects the bit.
-							// Bit 0, which leaves takeoff to normal movement, is never chosen.
+							// Bit 0, which skips saving a launch velocity, is never chosen.
 							// The jump is forced, so any of the other bits gives the same speeds.
 							// Try the character's launch speed first, then the solver's minimum plus 0.03.
 							short jump_bit = k_minimum_obstacle_jump_bit;
@@ -1181,7 +1181,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 				}
 			}
 
-			// Aim the leap at the actor's projection onto the marker's span, or at its origin if projection fails.
+			// Aim at the actor's projection onto the marker's span, or its origin for a nonpositive scale.
 			if (!approached && (movement->marker_flags & k_path_marker_leap_mask) && obstacle->obstacle_action == _obstacle_leap &&
 				!movement_actor_unit_busy(actor) && actor->control.movement.state.is_moving)
 			{
@@ -1213,7 +1213,6 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			g_game_time_globals->ticks_per_second * k_goal_jump_interval_seconds)
 	{
 		point3f target;
-		// Add the offset component by component to get a world point.
 		vector3f_add(path_offset, (vector3f const *)&actor->input.position, (vector3f *)&target);
 		actor_try_jump_to_point(actor_index, NULL, &target, false);
 		actor->output.last_jump_attempt_time = g_game_time_globals->game_time;

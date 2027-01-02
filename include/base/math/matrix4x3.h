@@ -65,8 +65,8 @@ void __fastcall orientation_from_matrix4x3(transform4x3f const *matrix, rigid_tr
    plane. For a unit normal, the origin is the point on the plane nearest the world origin. */
 void __fastcall matrix4x3_on_plane(plane3f const *plane, transform4x3f *out);
 
-/* Computes the shortest rotation from the first frame to the second, for the camera. The result points along the
-   rotation axis and its length is the angle in radians, at most half a turn. */
+/* Gives the camera's shortest turn between frames as axis times angle in radians, at most pi.
+   Writes a zero vector if the quaternion's vector part is shorter than 0.0001. */
 vector3f *__fastcall matrix4x3_rotation_between(transform4x3f const *from, transform4x3f const *to, vector3f *out);
 
 /* Rotates the lighting at a point, for one color, and returns result. The coefficients are the weights of spherical

@@ -51,7 +51,7 @@ PRIVATE __forceinline void direction_scale(vector3f const *vector, real scale, v
 
 /* Returns the index of a unit direction: the face in the bits from 12 up, then 6 bits for the second and
    6 bits for the first coordinate on it. The direction is stretched to meet the plane of the face, where
-   the coordinates run from 0 to 2. Each is scaled to 0 to 63 and truncated to an integer. */
+   the grid spans 0 to 2 on each axis. Each coordinate is scaled by 63/2 and truncated. */
 // @retail 0x24f590
 long __fastcall direction_pack_unit_vector(vector3f const *direction)
 {

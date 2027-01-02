@@ -23,7 +23,7 @@ enum e_liquid_kind
 
 // A liquid in the draw queue. liquid_queue_draw supplies the marker axes and packs opacity into one byte.
 // Object attachments use NONE for liquid_index when they draw a liquid without a pool record.
-// First-person weapons use fewer subdivisions.
+// First-person weapons cut up to two subdivision levels.
 struct s_liquid_draw_payload
 {
 	union
@@ -58,13 +58,13 @@ struct s_liquid_strip
 	s_tag_data half_width_curve;
 };
 
-// One arc in the liquid tag. Its copies share a cone and rotate about the marker's forward axis.
+// One arc in the liquid tag. Copies can rotate about the marker's forward axis unless targeted.
 // Noise bends the arc. Each successive level halves the spacing between noise samples along it.
 struct s_liquid_arc
 {
 	byte flags;  /* k_liquid_arc_*_flag in liquid_draw.cpp */
 	byte unknown01;
-	short subdivision_exponent;  /* The arc has 4 << this many segments. */
+	short subdivision_exponent;  /* 4 << exponent segments at full detail. */
 	real length;
 	short copies;
 	byte unknown0a[2];
@@ -96,7 +96,7 @@ struct s_liquid_arc
 	s_tag_data alpha_curve;
 };
 
-// The liquid tag. The liquid fades out between the near and far distances from the camera.
+// The liquid tag. Distance fading applies only if far_distance exceeds near_distance.
 struct s_liquid_definition
 {
 	short unknown00;
@@ -132,7 +132,7 @@ void __fastcall liquid_noise_randomize(s_liquid_arc_noise *arc_noise);
    cycles elapsed. */
 void __stdcall liquid_noise_advance(s_liquid_arc_noise *arc_noise, const s_liquid_arc *arc, real elapsed);
 
-/* Draws up to eight copies of each arc in the tag queued by liquid_queue_draw, fading with camera distance.
+/* Draws up to eight copies of each arc in the tag queued by liquid_queue_draw, with optional distance fade.
    A liquid index of NONE advances shared noise by 1/30 second per arc drawn. Targeted arcs use the supplied
    endpoint. Other arcs can hit a surface and trigger material effects and sounds. */
 void __stdcall liquid_draw(void *payload_data);

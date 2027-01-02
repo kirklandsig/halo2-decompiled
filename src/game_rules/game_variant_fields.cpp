@@ -40,7 +40,6 @@ void __stdcall game_variant_time_limit_field(long *type, long *offset, u_variant
 void __stdcall game_variant_map_reset_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_tiebreaker_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_optional_team_field(long *type, long *offset, u_variant_field_parameter *parameter);
-// Locate the integer fields for menu settings 0x0e and 0x0f. Their effects on play are unknown.
 void __stdcall game_variant_setting_0e_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_setting_0f_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_living_players_field(long *type, long *offset, u_variant_field_parameter *parameter);
@@ -98,10 +97,9 @@ void __stdcall game_variant_secondary_weapon_field(long *type, long *offset, u_v
 void __stdcall game_variant_teams_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_team_limit_field(long *type, long *offset, u_variant_field_parameter *parameter);
 
-// Each entry describes one setting, or is zero for an unused index. Several indexes share a function
-// because the game modes give the same place in the variant different meanings. Such a function is named
-// after one of these meanings, and the comment above it gives the others. The setting tags of the menu
-// (s_game_variant_setting_definition) hold the index that each menu item uses.
+// Each entry describes one setting, or is zero for an unused index. Several indexes share a field.
+// Some fields have different meanings in different game modes, listed above the function.
+// The setting tags of the menu (s_game_variant_setting_definition) hold the index that each menu item uses.
 t_variant_field_info g_game_variant_fields_table[k_variant_setting_count] =
 {
 	// 0x00 through 0x0f
@@ -224,7 +222,7 @@ void __stdcall game_variant_optional_team_field(long *type, long *offset, u_vari
 	parameter->bit = _variant_optional_team_bit;
 }
 
-// Locates menu setting 0x0e. Its effect on play is unknown.
+// The network can encode 0 through 3 for menu setting 0x0e.
 // Validation accepts 0 through 2. The default is 0.
 // @retail 0x236bbe
 void __stdcall game_variant_setting_0e_field(long *type, long *offset, u_variant_field_parameter *parameter)
@@ -234,7 +232,7 @@ void __stdcall game_variant_setting_0e_field(long *type, long *offset, u_variant
 	parameter->scale = 1.0f;
 }
 
-// Locates menu setting 0x0f. Its effect on play is unknown.
+// The results upload includes menu setting 0x0f.
 // Validation accepts 0 through 16. The default is 16.
 // @retail 0x236be5
 void __stdcall game_variant_setting_0f_field(long *type, long *offset, u_variant_field_parameter *parameter)
@@ -725,7 +723,6 @@ void __stdcall game_variant_starting_grenades_field(long *type, long *offset, u_
 	parameter->bit = _variant_starting_grenades_bit;
 }
 
-// Locates the selection for the primary weapon a player starts with.
 // @retail 0x23732b
 void __stdcall game_variant_primary_weapon_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -734,7 +731,6 @@ void __stdcall game_variant_primary_weapon_field(long *type, long *offset, u_var
 	parameter->scale = 1.0f;
 }
 
-// Locates the selection for the secondary weapon a player starts with.
 // @retail 0x237352
 void __stdcall game_variant_secondary_weapon_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -743,7 +739,6 @@ void __stdcall game_variant_secondary_weapon_field(long *type, long *offset, u_v
 	parameter->scale = 1.0f;
 }
 
-// Identifies the flag that enables teams.
 // @retail 0x237379
 void __stdcall game_variant_teams_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {

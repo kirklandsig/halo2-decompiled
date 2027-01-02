@@ -51,7 +51,7 @@ CHECK_OFFSET(s_joint_search_slot, search_start_time, 0x1c);
 
 // The shared record of one joint search, a view of joint_state. s_actor_joint_state is another view of it
 // and reads prop_ref_index as target.prop_ref_index.
-// A prop reference holds one actor's knowledge of an object. The group keeps the reference
+// A prop reference tracks an object or swarm for an actor. The group keeps the reference
 // with the newest observation when a member joins. The node view and full reference share
 // a record. Both s_prop_tracking_view and s_prop_view_fields store the last sighting
 // as a path point that the search can copy between actors.
@@ -78,8 +78,8 @@ void __stdcall actor_behavior_joint_search_leave(long actor_index, s_slot *slot,
 /* Inlining is off here to match the original's code. */
 // Write out the pool lookups so they need no calls.
 #pragma inline_depth(0)
-// Gives joint search high priority for a recently seen target or a live invitation to search
-// for the same object. Aggressive pursuit and close approach take precedence.
+// With search settings, a recent sighting or matching invitation can give high priority.
+// A finished joint search, aggressive pursuit or close approach rules it out.
 // @retail 0x1b4680
 short __stdcall actor_behavior_joint_search_priority(long actor_index)
 {
@@ -211,7 +211,7 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 #pragma inline_depth()
 				long shared_prop_ref_index = joint->prop_ref_index;
 
-				// Take a newer sighting from the group. An equal timestamp needs no exchange.
+				// A newer group sample can update the actor. Equal times need no exchange.
 				if (shared_prop_ref_index != NONE)
 				{
 					s_prop_node_view *target = prop_node_get(shared_prop_ref_index);
@@ -260,7 +260,7 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 				joint->prop_ref_index = actor->current_target_prop_ref_index;
 			}
 done:
-			// Stagger the callouts even when actors join on the same tick.
+			// Each actor draws its own delay, even on the same tick.
 			real callout_seconds = (slot_random() + 1.0f) * k_search_callout_seconds;
 			state->callout_delay_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * callout_seconds);
 			state->saved_prop_ref_index = actor->current_target_prop_ref_index;
@@ -272,7 +272,7 @@ done:
 // Ends the search if the target or settings are missing or the time limit has passed.
 // After the grace period, it also ends the search if the target has moved too far
 // from its recorded position. Each actor starts with a callout delay of two to four
-// seconds in ticks. Each evaluation that continues the search counts down one tick.
+// seconds in ticks. Each continuing evaluation subtracts one tick until zero.
 // When the delay expires, the actor may announce the search.
 // @retail 0x1b4bd0
 short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
@@ -416,8 +416,8 @@ s_slot_joint_group_handler g_actor_behavior_joint_search =
 static c_slot_mask_initializer actor_joint_search_initialize_mask(
 	g_actor_behavior_joint_search.base.head.mask, g_actor_behavior_joint_search_mask);
 
-// Marks the actor's search finished when it leaves the joint and clears the group's target if it uses
-// this actor's reference. One member may announce the end of the search while visual detection is below clear.
+// On leaving, mark the current tracked target's search complete and clear any group reference
+// owned by this actor. One member may announce the end while visual detection is below clear.
 // @retail 0x1b4d90
 void __stdcall actor_behavior_joint_search_leave(long actor_index, s_slot *slot, s_joint_search *group)
 {

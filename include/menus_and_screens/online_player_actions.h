@@ -14,7 +14,7 @@ struct s_online_message_view;
    matters only while the squad has other machines.
    _friend_join_ask shows a dialog with the choices. _friend_join_leave_squad lets a member leave the squad.
    _friend_join_bring_squad lets the leader bring the squad along. _friend_join_choose_leader opens the screen on
-   which the leader chooses a successor, and _friend_join_after_leader_choice then leaves the squad and joins.
+   which the leader picks a successor. _friend_join_after_leader_choice leaves the squad only for this title.
    A member who passes a leader's mode, or a leader who passes the member's, gets the dialog instead.
    Both roles can use _friend_join_ask or _friend_join_after_leader_choice. */
 enum e_friend_join_mode
@@ -65,7 +65,7 @@ void __fastcall online_friend_request_cancel(long controller_index);
 /* Starts joining the selected player's game using e_friend_join_mode for the squad.
    Requires an online friend record, possibly a clan member's. Ignores the joinable flag.
    Matchmaking on this machine blocks the join, and so does a match that it found while that starts or runs.
-   The party's own running game only delays the join until the next map loads. For another title,
+   During the party's own game it queues a retry for the next map. For another title,
    the game reports the direct join after squad prompts and shows a notice instead of joining. */
 void __stdcall online_friend_join_with_mode(long controller_index, long mode);
 

@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-// Advances the AI by one game tick and stops active actors when the AI is disabled.
+// Advances the AI by one game tick or resets controls when the AI is disabled.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -16,7 +16,7 @@
 // Runs the AI for one game tick if it is active and enabled and the game is not a distributed client.
 // Starting a map makes the AI active, except in multiplayer. Scripts can disable and enable it.
 // A distributed client receives the actors' controls from the host.
-// Only the first eligible tick after the AI is disabled stops the active actors.
+// Disabling AI resets controls once, on the next eligible tick.
 // @retail 0x1c83c0
 void ai_run_tick()
 {

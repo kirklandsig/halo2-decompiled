@@ -1,7 +1,8 @@
 package io.github.kirklandsig.halo2port;
 
 // Combine the keys and axes of a controller, or of the touch controls, into the state the game reads.
-// Keep them separate until snapshot() so releasing one leaves the other intact.
+// A direct drag gets two additional words in the snapshot.
+// Keep the keys and axes separate until snapshot() so releasing one leaves the other intact.
 final class Pad {
     private static final int DEAD_ZONE = 9000;
     // The sticks' axes, for stick().
@@ -9,9 +10,10 @@ final class Pad {
     private static final int STICK_AXES = 4;
     // Pad.key bits 8 through 15 have a word each in snapshot() for how far they are down. Those below are only up or down.
     private static final int FIRST_PRESSURE = 8, PRESSURE_COUNT = 8;
-    // Where the words of snapshot() begin: the button bits, the pressures, the sticks' axes and the flag for touch.
+    // Where the words of snapshot() begin: the button bits, the pressures, the sticks, the touch flag and any drag.
     private static final int BUTTONS = 0, PRESSURES = 1;
     static final int STICKS = PRESSURES + PRESSURE_COUNT, TOUCH = STICKS + STICK_AXES;
+    static final int DRAG_RIGHT = TOUCH + 1, DRAG_DOWN = TOUCH + 2;
     private static final int FULL = 255, HALF = 128, THIRD = 85;
 
     // keys holds buttons reported as keys, including directions. hat holds the directions that some
@@ -20,10 +22,14 @@ final class Pad {
     // How far each button is down, 0 to 255, that the controller reports as a trigger's axis, by its bit in key().
     private final int[] pulls = new int[FIRST_PRESSURE + PRESSURE_COUNT];
     private final int[] axes = new int[STICK_AXES];
-    private final int[] words = new int[TOUCH + 1];
+    private final int[] words;
 
-    // The touch controls send the same state as a gamepad and say so in its last word.
-    Pad(boolean touch) { words[TOUCH] = touch ? 1 : 0; }
+    Pad(boolean touch) { this(touch, false); }
+
+    Pad(boolean touch, boolean direct) {
+        words = new int[direct ? DRAG_DOWN + 1 : TOUCH + 1];
+        words[TOUCH] = touch ? 1 : 0;
+    }
 
     void key(int bit, boolean down) {
         if (down)
@@ -77,10 +83,10 @@ final class Pad {
         pulls[bit] = pulled;
     }
 
-    // Return the controller's current state as 14 words. The next snapshot
+    // Return the controller's current state as 14 words plus any drag. The next snapshot
     // overwrites the array. The native bridge copies it before returning.
     // The words hold the button bits, eight pressures, four stick axes
-    // and a final flag that is 1 for touch and 0 for a physical controller.
+    // and a flag that is 1 for touch and 0 for a physical controller.
     // Touch.snapshot changes that 1 to 2 when Fire both is on.
     int[] snapshot() {
         words[BUTTONS] = hat;

@@ -91,7 +91,7 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
 
 /* Starts an object-driven effect and returns its index or NONE on failure. While the object is shown,
    the first function controls scale_a and activity. An empty name means on with scale_a unchanged.
-   The second supplies scale_b even if unnamed. A nonzero tint_color_index selects an object color. */
+   The second supplies scale_b even if unnamed. A valid nonzero tint_color_index selects a tint. */
 long __fastcall effect_new_as_object_attachment(
 	long object_index, long tag_index, long scale_a_function, long scale_b_function, short tint_color_index);
 
@@ -104,8 +104,8 @@ void __fastcall effect_start_at_named_marker(
 	short node_index, real scale_b, point3f const *tint_color, vector3f const *direction);
 
 /* Starts an effect at the caller's world markers, which follow node_index (NONE selects node zero).
-   With follows_functions, the effect ignores the supplied scales, tint and direction and uses two
-   unnamed object functions. While shown, it stays active with scale_a zero and scale_b one unless scripted. */
+   With follows_functions, the effect ignores the supplied scales, tint and direction. While shown,
+   it stays active with scale_a zero and looks up scale_b by the empty name (one unless scripted). */
 void __fastcall effect_new_on_object_node(
 	s_effect_owner const *owner, real scale_a, long tag_index, long object_index, short node_index,
 	short marker_count, s_effect_marker *markers, real scale_b, point3f const *tint_color,
@@ -137,7 +137,7 @@ void __fastcall effects_advance_frame(real dt);
 void __fastcall effects_set_first_person_weapon(long user_index, long object_index, bool attach);
 
 /* Sustains the effect for one update and returns true if it still exists. Returns false if it is gone.
-   A sustained effect loops instead of finishing after its last event, and being hidden does not end it.
+   A sustained effect loops after its last event and survives loss of cluster visibility.
    Call this again before each update that should keep the effect sustained.
    Velocity, spawn half-width and half-height, and matrix are optional.
    The matrix replaces every marker transform with its scale reset to 1. */

@@ -146,7 +146,7 @@ void cache_copy_forget(char const *map_name)
 	}
 }
 
-// Counts a failed copy of a map, reusing the record with the oldest failure if the table is full.
+// Counts a failure. A new map in a full table takes the slot with the lowest signed tick count.
 // @retail 0x214100
 void __stdcall cache_copy_record_failure(char const *map_name)
 {
@@ -231,8 +231,7 @@ void __stdcall cache_copy_buffer_reclaim(long address, long user_data)
 	}
 }
 
-// Makes the copy buffer the given size in bytes, with memory from the texture cache. Leaves no buffer when no
-// memory is free.
+// Tries to borrow size bytes from the texture cache. Keeps a buffer of that size if it already has one.
 // @retail 0x213fe0
 void cache_copy_buffer_resize(long size)
 {
@@ -248,7 +247,7 @@ void cache_copy_buffer_resize(long size)
 	}
 }
 
-// Returns the priority of the copy in progress if it is of this map, or else NONE.
+// Returns the current priority if paths match, else NONE. Two empty names match.
 // @retail 0x213e30
 long cache_copy_current_priority(char const *map_name)
 {
@@ -267,7 +266,7 @@ long cache_copy_current_priority(char const *map_name)
 	return result;
 }
 
-// Returns the priority of the waiting copy if it is of this map, or else NONE.
+// Returns the queued priority if paths match, else NONE. Empty names match.
 // @retail 0x213e90
 long cache_copy_queued_priority(char const *map_name)
 {
@@ -286,11 +285,11 @@ long cache_copy_queued_priority(char const *map_name)
 	return result;
 }
 
-/* Returns the priority of the active or waiting copy of this map, or NONE if neither exists.
+/* Checks the current path before the waiting path, even for an empty name.
    The function stays out of line in map_load_request_get to match the original's code. */
 __declspec(noinline) long cache_copy_priority(char const *map_name);
 
-// Returns the priority of the copy of a map, in progress or waiting, or NONE.
+// Returns the first matching priority, current then waiting, or NONE.
 // @retail 0x213ef0
 long cache_copy_priority(char const *map_name)
 {
@@ -303,8 +302,8 @@ long cache_copy_priority(char const *map_name)
 	return result;
 }
 
-// Tells whether a map is cached, has failed too often, is being copied, is waiting or has no request,
-// in that order of precedence. The last comparison gives _map_location_queued or _map_location_none.
+// Checks for a cached map, failure limit, current copy and waiting copy in that order.
+// An empty name can match a free slot. The last test gives _map_location_queued or _map_location_none.
 // @retail 0x213f10
 long map_location_get(char const *map_name)
 {

@@ -133,7 +133,6 @@ s_oddball_state *g_oddball_game_state;
 /* The death position that stands for none. */
 point3f g_game_engine_invalid_death_position = { 0.0f, 0.0f, k_invalid_death_height };
 
-// Returns the settings in force for this match.
 static inline s_current_game *options()
 {
 	return g_current_game;
@@ -367,7 +366,6 @@ long c_game_engine::get_objective_top_scorer(long object_index)
 	return NONE;
 }
 
-// Treats different teams as enemies.
 // @retail 0x24dd70
 bool c_game_engine::teams_are_hostile(short team, short other_team)
 {
@@ -611,7 +609,7 @@ bool c_game_engine::apply_player_update(short player_slot, dword mask, long stat
 }
 
 // Returns true only for selector 1 in Slayer. Capture the Flag and Assault accept 0 in the same
-// virtual function slot (34). What the selector represents is unknown.
+// virtual function slot (34). No game rule calls it.
 // @retail 0x2bc1a0
 bool c_kill_scoring_engine::accepts_selector(long selector)
 {
@@ -626,8 +624,8 @@ bool c_kill_scoring_engine::accepts_selector(long selector)
 	return result;
 }
 
-// Scores a Slayer kill, betrayal or suicide except on distributed clients. A credited kill gives the killer a point.
-// An uncredited one costs the killer a point: a betrayal always, a suicide only if the variant asks for it.
+// Scores Slayer deaths in active rounds except on distributed clients. A credited kill gives the killer a point.
+// An uncredited kill costs a point for a betrayal or, if the variant asks for it, a suicide.
 // If the victim left, skip the killer's base score or penalty but still apply any death penalty.
 // The variant can add a bonus point for a kill award, such as a headshot or a streak (_kill_award_... in
 // game_engine_shared_rules.cpp), and another for killing a player in the lead. The two bonuses can stack.
@@ -677,7 +675,6 @@ bool c_ball_possession_engine::set_up_for_map()
 	s_game_type_state_prefix *state = &g_multiplayer_match_state->game_type_state;
 	memset(state, 0, sizeof(s_game_type_state_prefix));
 	g_oddball_game_state = (s_oddball_state *)state;
-	// The marker array starts inside the match storage used for Oddball.
 	long *home_markers = g_oddball_game_state->home_marker_indices;
 	home_markers[0] = NONE;
 	home_markers[1] = NONE;
@@ -927,7 +924,6 @@ void c_ball_possession_engine::draw_player_hud(long local_user_index)
 					{
 						long ball_object_index = player_find_unit_item_of_type(other_player_index, _weapon_objective_ball);
 
-						// Every mode but hidden adds the ball to its carrier's marker.
 						if (ball_object_index != NONE && marker_mode != _ball_marker_hidden)
 						{
 							long ball_index = ((s_weapon_firing_view *)OBJECT_DATUM_AT(ball_object_index))->objective_index;

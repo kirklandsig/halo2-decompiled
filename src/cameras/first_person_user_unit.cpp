@@ -24,7 +24,7 @@ inline void first_person_user_set_unit(long unit_index, long user_index, long re
 		{
 			first_person_weapon_set_active(user_index, equipped_slot_index, false);
 		}
-		// A turn between two different units should never contribute to weapon sway.
+		// Skip the next angle comparison. Sway still uses the last change.
 		SET_FLAG(user->flags, _first_person_user_has_last_angles_bit, false);
 		user->unit_index = unit_index;
 		user->representation_index = representation_index;

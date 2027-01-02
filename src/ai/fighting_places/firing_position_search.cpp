@@ -484,7 +484,6 @@ bool squad_has_nearby_firing_position(long actor_index, s_path_node_position con
 						vector3d_from_points3d(&start, &end, &delta);
 						distance_squared = (delta.j * delta.j + delta.k * delta.k) + delta.i * delta.i;
 					}
-					// Only positions strictly inside the radius qualify, even without a ground route limit.
 					if (distance_squared < radius * radius)
 					{
 						if (actor->flying)
@@ -688,7 +687,7 @@ done:
 void __stdcall firing_position_search_prepare(long actor_index, s_firing_position_request *request)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	// Both pointers lead to the request. context names the fields that only the scoring uses.
+	// Both pointers lead to the request. context exposes the area filter and scoring fields.
 	s_firing_position_request *parameters = request;
 	s_firing_position_search_context *context = (s_firing_position_search_context *)request;
 
@@ -870,8 +869,8 @@ weapon_done:
 	// At alert state 5 or higher, actors in a clump (a group of at least two here) collect up to 32
 	// lines of fire for combat, cover, inspection and hazard avoidance. Staying clear earns a bonus
 	// unless the search favors forward positions.
-	// An enemy seen a short time ago raises the alert state to 6, enough for this. One that the actor
-	// only remembers raises it to 4, which is not.
+	// A recent sighting requests alert state 6, enough for this. A remembered enemy
+	// requests 4. A script can override either request.
 	// Nonhostile players take priority over other clump members.
 	bool avoids_firing_lines = false;
 	if (actor->alert_state >= k_alert_firing_line_minimum && actor->clump_index != NONE &&

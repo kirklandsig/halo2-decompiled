@@ -53,7 +53,6 @@ void __fastcall unit_action_reset(long unit_index);
    default mode. Only a successful retry sets it true. */
 bool __fastcall unit_action_has_animation(long unit_index, bool *use_default_mode, long animation_name);
 
-/* Returns the unit's current pose mode. */
 s_unit_pose_mode __fastcall unit_action_get_pose_mode(long unit_index);
 
 /* Requests a reload in either hand and returns true if the selected magazine starts reloading.
@@ -66,7 +65,7 @@ bool __stdcall unit_action_weapon_reload(long unit_index, s_unit_request *reques
    This includes pauses between reload stages and the wait before chambering. */
 bool __stdcall unit_action_weapon_reload_update(long unit_index, long request_type);
 
-/* Stops all reloads in that hand. A single-stage reload past halfway to its load event still adds rounds.
+/* Stops all reloads in that hand. Past halfway to its load event, a single-stage reload can add rounds.
    The same test passes if both load timers are NONE. */
 void __stdcall unit_action_weapon_reload_interrupted(long unit_index, long request_type);
 
@@ -99,7 +98,7 @@ void __stdcall unit_action_throw_grenade_interrupted(long unit_index, long reque
 bool __stdcall unit_action_weapon_switch(long unit_index, s_unit_request *request);
 
 /* Advances a weapon switch and returns true while it is pending, including when another action blocks it.
-   Returns false after trying to draw the new weapon or cancelling the switch. If the old weapon is wanted
+   Returns false after trying to draw the new weapon or canceling the switch. If the old weapon is wanted
    again, the unit tries to stop putting it away. */
 bool __stdcall unit_action_advance_weapon_change(long unit_index, long request_type);
 
@@ -336,7 +335,7 @@ void __stdcall unit_action_leap_on_exit(long unit_index, long request_type);
    An unattached unit also turns if the request supplies a heading. Airborne bipeds skip preparation. */
 bool __stdcall unit_action_prepare_jump(long unit_index, s_unit_request *request);
 
-/* Makes a biped jump when the animation that prepares it has ended. */
+/* Tries to launch a biped unless airborne or landing hard. */
 void __stdcall unit_action_jump_preparation_finished(long unit_index, long request_type);
 
 /* Holds a revived unit in its pose and returns true if it finds the marker and starts the hold.

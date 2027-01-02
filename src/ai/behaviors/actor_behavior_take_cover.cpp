@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Actors take cover (_behavior_take_cover) and lean out to shoot (_behavior_peek). Cover is at an object marker
-   or at a firing position, a place to fight from that the level defines.
+/* Actors take cover (_behavior_take_cover) and lean out to shoot (_behavior_peek). Firing positions
+   come from the level or a set around an object.
    Drivers move to a new firing position (_behavior_vehicle_reposition). They favor those beyond the
    vehicle's preferred range from the target.
    The file has three parts, for peeking, taking cover and repositioning a vehicle, then the handlers and the
@@ -216,7 +216,7 @@ short __stdcall actor_behavior_peek_evaluate(long actor_index, s_slot *slot, s_s
 
 // Ends the peek. Unless the evaluator marked the pose to keep, the actor requests a pose
 // exit and drops its set of dynamic firing points, positions shared around an object.
-// A unit waiting for its squad keeps its firing points.
+// Actors awaiting reassignment keep their points.
 // @retail 0x1ac270
 void __stdcall actor_behavior_peek_stop(long actor_index, s_slot *slot)
 {
@@ -551,7 +551,7 @@ bool actor_cover_is_exposed(long actor_index, s_prop_node_view *prop_ref)
 
 // Ends the stay in cover and records when. A proposed peek sets should_keep_pose even if another behavior wins.
 // Otherwise the actor requests an exit from cover or peek. It also releases its
-// dynamic firing points unless it is waiting for its squad.
+// dynamic firing points unless awaiting reassignment.
 // @retail 0x1ad400
 void __stdcall actor_behavior_cover_stop(long actor_index, s_slot *slot)
 {
@@ -857,8 +857,8 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 	bool result = false;
 	if (actor->unit_index != NONE)
 	{
-		// The search starts in the unit's cluster, a group of regions in the level.
-		// The first word of s_location holds the region (leaf), the second the cluster and level section.
+		// The search starts in the unit's cluster, a group of leaves in the level.
+		// s_location holds a 32-bit leaf index followed by 16-bit cluster and level section indices.
 		s_object_common_datum *unit = OBJECT_DATUM_AT(actor->unit_index);
 		dword unit_location[(long)sizeof(s_location) / (long)sizeof(dword)];
 		// Both location words are read by byte offset to match the original's code.
@@ -999,7 +999,7 @@ bool actor_move_to_cover_position(long actor_index, s_reference reference, s_fir
 	state->has_facing = false;
 	s_firing_position_definition_view *firing_spot = firing_position_resolve_reference(reference);
 
-	// A nonzero side selects a pose. It needs a valid sector of the pathfinding map.
+	// Try a pose only with a nonzero side and a usable sector index.
 	if (candidate->cover_side != 0 &&
 		firing_spot->sector_index != NONE &&
 		firing_spot->sector_index != k_pathfinding_invalid_index)
@@ -1032,8 +1032,8 @@ bool actor_move_to_cover_position(long actor_index, s_reference reference, s_fir
 		state->has_pose = false;
 		result = true;
 
-		// A last segment with a nonzero horizontal component supplies a possible
-		// facing back along the path.
+		// Save a possible facing back along the path if the last
+		// horizontal offset can be normalized.
 		if (actor->path_count > 0)
 		{
 			actor_update_path_location(actor_index);
@@ -1064,8 +1064,8 @@ union s_cover_search_workspace
 };
 
 // Searches for cover and returns true if the actor sets a goal for a pose or adopts a firing position.
-// The search can include nearby object markers. Unless peeking, the actor requests
-// an exit from its cover pose and records any claimed firing position in history.
+// The search can include nearby object markers. Request an exit only from a cover pose.
+// Unless peeking, record any claimed firing position in history.
 // @retail 0x1acb50
 bool __stdcall actor_find_and_enter_cover(long actor_index, s_actor_cover_state *state)
 {
@@ -1089,7 +1089,7 @@ bool __stdcall actor_find_and_enter_cover(long actor_index, s_actor_cover_state 
 	}
 	s_object_marker markers[k_dynamic_firing_point_limit];
 	s_cover_search_workspace workspace;
-	// Actors waiting for their squad skip new markers but can reuse positions
+	// Actors awaiting reassignment skip new markers but can reuse positions
 	// in an attached set. A pose at an object still needs the markers.
 	if (!actor->is_awaiting_squad)
 		can_use_object_markers = actor_collect_object_cover_positions(actor_index,

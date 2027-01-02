@@ -208,8 +208,8 @@ static inline long pages_for_size(s_page_cache_allocator const *cache, long size
 	return count;
 }
 
-// Returns true if candidate is older than best or equally old and smaller.
-// The most recent use of any block determines the span's age. Free space counts as time zero.
+// The lower unsigned timestamp wins. A tie favors the smaller span.
+// A span uses its largest unsigned timestamp. Free space counts as time zero.
 static __forceinline bool earlier_candidate(s_block_candidate const *candidate, s_block_candidate const *best)
 {
 	bool earlier = false;
@@ -247,15 +247,15 @@ static __forceinline bool check_occupied_block(s_page_cache_allocator const *cac
 // It compares each with the best so far as soon as the span has enough pages. Busy blocks and blocks
 // at most minimum_age ticks old end every span that reaches them. The age test compares unsigned values.
 // A backdated time that stays negative after adding minimum_age also protects the block.
-// The allocator frees the blocks that overlap the chosen pages. If the pool is still full, it frees
-// the oldest eligible block for its record.
+// Free overlapping blocks first. If the pool is still full, evict the eligible block with
+// the lowest unsigned timestamp or fail.
 // @retail 0x13d370
 long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *cache, long size, long minimum_age)
 {
 	long pages = pages_for_size(cache, size);
 	long result = NONE;
 
-	// Skip requests at least as large as a failure this tick. Nonpositive ages bypass the limit.
+	// For ages 1 to 7, skip requests as large as this tick's failure for that age or larger.
 	// The clamp includes index 8, one past limits. Ages 8 and up read the adjacent blocks pointer.
 	// Only age 8 can also overwrite it on failure.
 	long limit_index = minimum_age < 0 ? 0 :
@@ -387,7 +387,7 @@ long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *cache, 
 					cache->block_delete(blocks.iterator.datum_index);
 			}
 
-			/* If the pool is still full, free the oldest eligible block for its record. */
+			/* A full pool can require eviction even when the pages are free. */
 			if (cache->blocks->actual_count == cache->blocks->maximum_count && oldest != NONE)
 			{
 				if (best.previous == oldest)
@@ -450,7 +450,7 @@ long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *cache, 
 			}
 		}
 
-		// Remember the smallest failed request for this age until the next cache tick.
+		// For an unclamped age, remember the smallest failure this tick.
 		if (result == NONE && minimum_age == limit_index)
 			cache->limits[limit_index] = cache->limits[limit_index] > pages ? pages : cache->limits[limit_index];
 	}

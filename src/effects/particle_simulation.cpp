@@ -183,9 +183,9 @@ void s_effect_particle_system_definition::particle_location_update_particles(s_p
 		}
 	}
 
-	// The sphere encloses the box of the particles, with room for the largest one. The box was measured before the
-	// clearing above. It starts at the location and takes in each position as the particle stores it, also where that
-	// position is relative to the emitter and not in world space.
+	// Pad the box's half diagonal by the tag's size bound times the largest emitter scale bound.
+	// The box starts at the location and includes stored positions before clearing, even those
+	// relative to the emitter.
 	location->bounds_center.x = (bounds.minimum_x + bounds.maximum_x) * 0.5f;
 	location->bounds_center.y = (bounds.minimum_y + bounds.maximum_y) * 0.5f;
 	location->bounds_center.z = (bounds.minimum_z + bounds.maximum_z) * 0.5f;

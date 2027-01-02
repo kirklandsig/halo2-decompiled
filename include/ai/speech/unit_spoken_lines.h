@@ -41,9 +41,9 @@ void __fastcall unit_dialogue_choose_definition(long unit_index, long variant_na
 bool __fastcall unit_dialogue_can_start(
 	long unit_index, short entry_index, short priority, long *unused_output, long *sound_tag_index);
 
-/* Marks the unit silent without stopping the sound. If the request holds a record index other than NONE,
-   it marks that record for release and frees marked records in the unit's current side's queue.
-   Releasing the record clears the request's index if it still points to that record. */
+/* Marks the unit silent without stopping the sound. Marks any queue record for release. Before notification
+   it also sends any pending message and marks replies in that queue. The unit's current side frees
+   marked records and clears matching request indices. */
 void __fastcall unit_dialogue_stop(long unit_index);
 
 /* Replaces the current line without comparing priorities. Check unit_dialogue_can_start first.

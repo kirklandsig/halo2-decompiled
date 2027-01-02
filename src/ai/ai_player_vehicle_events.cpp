@@ -55,8 +55,7 @@ void ai_players_update_vehicles()
 				// physlib_object_get finds any object by its index, with or without a physics body.
 				s_unit_record *unit = (s_unit_record *)physlib_object_get(player->unit_index);
 
-				// player->unit_index is the player's body. ai_player->reserved_vehicle_index is the reserved vehicle.
-				// Pause the timer within three units of the vehicle's bounding sphere.
+				// Pause if the player's center is less than three units beyond the vehicle's bounding sphere.
 				if (ai_player->seat_reservation_ticks > 0 && ai_player->reserved_vehicle_index != NONE)
 				{
 					s_object_common_datum *reserved_vehicle = OBJECT_DATUM_AT(ai_player->reserved_vehicle_index);

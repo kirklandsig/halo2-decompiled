@@ -1,4 +1,4 @@
-/* Rebuilds a unit's aim or look direction in world coordinates after the PC version clamps its yaw and pitch. */
+/* Rebuilds a unit's aim or look direction in world coordinates after unit_clamp_aim_direction limits it. */
 
 #ifndef UNIT_AIM_DIRECTIONS_H
 #define UNIT_AIM_DIRECTIONS_H

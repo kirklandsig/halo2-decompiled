@@ -96,7 +96,7 @@ struct short_point2d
 	short y;
 };
 
-/* Edges in pixels, measured from the upper left. */
+/* Pixels from the upper left, or grid indices. */
 struct short_rectangle2d
 {
 	short top;
@@ -374,7 +374,7 @@ static inline dword _random(dword *seed, char const *file, long line)
 	return *seed >> k_random_result_shift;
 }
 
-/* Steps the seed and returns a random real from 0 to 1, both included. */
+/* Steps the seed and returns a fraction in [0, 1] at float precision. */
 static inline real random_next_real(dword *seed, char const *file, long line)
 {
 	return (real)_random(seed, file, line) * k_random_fraction_scale;
@@ -391,7 +391,7 @@ static inline bool real_value_is_finite(real value)
 	return (*(long *)&value & k_real_math_exponent_mask) != k_real_math_exponent_mask;
 }
 
-/* Returns a random real between the bounds and advances the seed once. Either endpoint is possible.
+/* Advances the seed once and interpolates. The highest draw can fall short of the upper bound.
    file and line have no effect. */
 real random_real_between(dword *seed, char const *file, long line, real lower_bound, real upper_bound);
 

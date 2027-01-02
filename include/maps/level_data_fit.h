@@ -1,4 +1,4 @@
-/* Releases a level that the game cannot start, once its data is read. Only the PC version has this check
+/* Releases a level that fails the data checks after reading. Only the PC version has this check
    (level_limits.h). */
 
 #ifndef LEVEL_DATA_FIT_H

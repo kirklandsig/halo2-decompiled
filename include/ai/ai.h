@@ -110,14 +110,13 @@ real __fastcall ai_probability_per_tick(real fraction);
 /* Returns the controlling parent if it is a vehicle, otherwise the original object. */
 long __fastcall ai_resolve_vehicle_parent(long object_index);
 
-/* Allocates everything the AI keeps in the game state. */
 void ai_allocate_game_state(void);
 
 /* If active, unlinks creatures from their swarms, invalidates the map pools and shuts down the AI. */
 void ai_dispose_from_old_map(void);
 
-/* Asks riders on the player's vehicle or biped to dismount immediately
-   if their actors' level section (structure BSP) differs from bsp_index. */
+/* When the player is seated, asks riders on the root unit to dismount
+   immediately if their actors' structure BSP differs from bsp_index. */
 void __fastcall ai_dismount_other_bsp_riders(long player_index, short bsp_index);
 
 /* Clears the flocks when the game leaves a section of the level (structure BSP) while the AI is active. */
@@ -151,8 +150,8 @@ bool __fastcall ai_has_checkpoint_threat(long *unit_index);
 /* Returns true if an enemy threatens any player enough to block a cooperative respawn. */
 bool __fastcall ai_is_respawn_blocked(void);
 
-/* While the AI is active, tracks shots that fall short of a biped actor's target
-   during its current stationary burst. Ignores projectiles with aims_with_gravity set.
+/* While AI is active, counts shots falling short of a prop even after the burst
+   if the biped stays still. Ignores projectiles with aims_with_gravity set.
    hit_object_index is the object struck, or NONE. */
 void __stdcall ai_on_projectile_impact(long projectile_index, long hit_object_index);
 

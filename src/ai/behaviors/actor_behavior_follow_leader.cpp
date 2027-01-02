@@ -61,7 +61,7 @@ bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 			request.preferred_direction = leader->velocity;
 			vector3f_normalize_get_length(&request.preferred_direction);
 
-			// Use the leader's path location if it has an actor, otherwise find the ground below it.
+			// Use the leader's path location or, without an actor, its root's ground contact.
 			if (leader->actor_index != NONE)
 			{
 				s_actor_view *leader_actor = actor_get(leader->actor_index);

@@ -50,7 +50,6 @@ void camera_reset_player_view(long local_index)
 	}
 }
 
-// Tells whether a local player uses the spectator camera.
 // @retail 0x155d60
 bool camera_is_spectator(long local_index)
 {

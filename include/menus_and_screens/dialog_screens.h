@@ -17,8 +17,7 @@ enum
 	k_choice_dialog_other_screen_id = 0xf0
 };
 
-/* The dialogs, by the number that finds their texts in the user interface globals. A name tells when the game
-   opens the dialog. */
+/* The dialogs, by the number that finds their texts in the user interface globals. */
 enum e_dialog
 {
 	/* Leaving or quitting a game. A hopper is a matchmaking playlist.
@@ -70,7 +69,7 @@ enum e_dialog
 	_dialog_unreadable_campaign = 0x81,
 
 	/* Virtual keyboard errors, by the entry types of e_virtual_keyboard_type in screen_text_entry.h.
-	   Nothing opens the two unused pairs of names, so what they name is unknown. */
+	   The unused pairs need a letter or digit but never test for duplicates. */
 	_dialog_profile_name_taken = 0x46,
 	_dialog_variant_name_taken = 0x47,
 	_dialog_unused_first_name_pair_taken = 0x48,
@@ -143,7 +142,6 @@ enum e_dialog
 	_dialog_reconnect_controller_3 = 0x1e,
 	_dialog_reconnect_controller_4 = 0x1f,
 
-	/* the rest */
 	_dialog_campaign_load_failed = 0x22,
 	_dialog_content_search_failed = 0x2c,
 	_dialog_open_download_page = 0xa3,

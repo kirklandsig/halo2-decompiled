@@ -24,7 +24,7 @@ enum
 {
 	k_list_default_skin_index = 0,
 	k_list_focus_wraps_flag = 1 << 0,    /* s_list_definition::flags */
-	k_arrow_flash_updates = 5    /* The arrow stays opaque for this many updates with more records in that direction.
+	k_arrow_flash_updates = 5    /* Only updates with more records in that direction count down the flash.
 	                                Even a blocked move starts the timer. */
 };
 
@@ -114,7 +114,6 @@ void *c_ui_item_list::get_item_animation(long index)
 	return skin->item_animations + index * (long)sizeof(s_list_item_animation);
 }
 
-/* Returns the number of children of a widget. */
 // @retail 0x24c177
 long c_ui_widget::child_count()
 {
@@ -151,7 +150,7 @@ long c_ui_item_list::count_filled_items()
 }
 
 /* Returns the record of a datum, or null for NONE or a list without a pool. The low 16 bits select the slot.
-   This lookup skips the salt check, so an old datum gives the record that uses the slot now. */
+   The lookup skips salt and occupancy checks, so even a free slot gives an address. */
 // @retail 0x24c5f2
 void *c_ui_item_list::get_record(long datum)
 {
@@ -167,7 +166,7 @@ void *c_ui_item_list::get_record(long datum)
 	return result;
 }
 
-/* Returns the child at index, or null if there are fewer. */
+/* Returns the child at a zero-based index or null. */
 // @retail 0x24c1a4
 c_ui_widget *c_ui_widget::get_child(long index)
 {
@@ -214,7 +213,7 @@ long c_ui_item_list::get_focused_datum()
 	return datum;
 }
 
-/* Returns the row that shows a record, or null. */
+/* NONE finds the first empty row, if any. */
 // @retail 0x24c5d0
 c_ui_widget *c_ui_item_list::find_item(long datum)
 {
@@ -710,7 +709,7 @@ void list_detach_children(c_ui_item_list *list)
 	}
 }
 
-/* Returns whether the item is the focused row. */
+/* Null matches when no row has focus. */
 // @retail 0x24c3f8
 bool c_ui_item_list::focus_is_on_item(c_ui_widget *item)
 {
@@ -744,7 +743,7 @@ bool list_item_is_before_focus(c_ui_item_list *list, c_ui_widget *item)
 	return result;
 }
 
-/* Tells the focus handlers which row has the focus. They receive a pointer to a temporary copy of its datum index.
+/* Passes the focus handlers a pointer to a temporary copy of the supplied row's datum index.
    Empty rows send no notification. */
 // @retail 0x24c610
 void list_notify_focus(void *item, c_widget *widget)
@@ -762,7 +761,7 @@ void list_notify_focus(void *item, c_widget *widget)
 	}
 }
 
-/* Returns whether a record precedes the first visible row, which is when the up arrow appears. */
+/* Tests for a record before the first attached row. The up arrow requires one. */
 // @retail 0x24c63e
 bool list_has_items_above(c_widget *widget)
 {
@@ -786,7 +785,7 @@ bool list_has_items_above(c_widget *widget)
 	return result;
 }
 
-/* Returns whether a record follows the last row, which is when the down arrow appears. An empty last row hides it. */
+/* Tests for a record after the last attached row. An empty last row hides the down arrow. */
 // @retail 0x24c676
 bool list_has_items_below(c_widget *widget)
 {

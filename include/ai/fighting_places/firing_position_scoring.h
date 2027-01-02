@@ -116,7 +116,7 @@ struct s_firing_position_candidate
 	short cover_side; /* e_cover_side */
 	byte unknown5e[2];
 	/* Both use the bound node's path coordinates, or world coordinates if unbound.
-	   For a scenario position the normal points toward the target's side of the cover.
+	   For a scenario position the normal cannot oppose the bearing to the target.
 	   For a dynamic one it is the marker's up axis, which points away from the target.
 	   A dynamic marker can set cover_side before either field is written. */
 	point3f cover_point;
@@ -154,7 +154,7 @@ struct s_firing_position_search_context
 	{
 		struct
 		{
-			/* A prop is an object the actor tracks. This reference identifies the prop
+			/* A prop represents an object or swarm. This reference identifies the prop
 			   whose previously searched areas the scorer checks. NONE skips the check. */
 			long search_prop_ref_index;
 			long last_detection_time; /* Game ticks when looking for a lost target. */

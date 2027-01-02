@@ -6,7 +6,7 @@
 struct s_game_options;
 
 /* Tells whether the game settings and the roster are valid for the type of game. Requires a nonempty map path,
-   a first BSP (a part of the level's geometry) from 0 to 15, a known simulation mode and 1 to 300 ticks per second.
+   a first BSP (part of the level's geometry) from 0 to 15, simulation mode 0 to 5 and 1 to 300 ticks per second.
    Machine addresses and active player IDs must be unique. Players who leave still count toward the player limit
    for the game mode but must have an empty machine address. Every active slot needs a player index from 0 to 3,
    even after its player leaves. */

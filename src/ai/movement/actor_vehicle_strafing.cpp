@@ -74,7 +74,6 @@ void actor_vehicle_turn_toward(long actor_index, long object_index, real yaw_off
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_character_vehicle_entry const *limits = actor_get_character_vehicle_entry(actor_index, object_get(object_index)->tag_index);
-	// The angle and dot product routines take the two horizontal components as a vector2f.
 	real desired_yaw = vector2f_signed_angle_between((vector2f const *)current_facing, (vector2f const *)desired_direction);
 	desired_yaw += yaw_offset;
 	if (limits->yaw_scale > 0.0f)
@@ -103,8 +102,7 @@ void actor_vehicle_turn_toward(long actor_index, long object_index, real yaw_off
 	*facing_out = turned_direction;
 }
 
-// Turns toward the horizontal direction of the movement aim if valid, or else toward the actor's own
-// forward direction.
+// Turn toward the horizontal aim. If invalid or too short, use the actor's forward direction.
 // @retail 0x29cb10
 void actor_vehicle_face_aim(long actor_index, long object_index, point2f const *current_facing, vector3f *facing_out)
 {
@@ -145,7 +143,7 @@ __forceinline real actor_vehicle_normalize_heading(vector3f *heading)
 }
 
 // Choose between driving forward and strafing toward the waypoint while turning.
-// Strafe if the driver keeps a separate aim or comes within the distance set for a goal facing override.
+// Strafe for a separate aim or an active facing override within goal_facing_distance.
 // A forward turn with a clearance score below 0.9 also switches the driver to strafing.
 // Arrival sets reached_waypoint. Steering can clear is_blocked. Both flags can retain their incoming values.
 // The movement axis stays forward even when the throttle requests sideways travel.

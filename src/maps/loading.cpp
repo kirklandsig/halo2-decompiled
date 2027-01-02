@@ -49,9 +49,9 @@ char const *g_map_introduction_path = g_map_introduction_path_literal;
 char const *g_loading_awaited_map_name;
 
 // Chooses the map for the next background copy and returns whether there is one. map_load_request_update decides
-// whether to ask for the copy. The introduction is the map of the first level, not the intro movie.
+// whether to ask for the copy. Requests for missing menu and shared maps come first.
 // In the main menu, if the remembered level differs from the default or a live session has a map,
-// a queued or active copy at introduction priority drops to the lowest priority.
+// a queued or active copy at introduction priority can drop to the lowest priority.
 // Another map can then take its place in the queue or interrupt its copy.
 // @retail 0x163680
 bool map_load_request_get(s_map_load_request *request)
@@ -65,7 +65,7 @@ bool map_load_request_get(s_map_load_request *request)
 	c_network_game_session *session = NULL;
 	s_map_load_request result;
 
-	// A live session with a map removes the introduction's special priority.
+	// A live session with a map clears the preference for the introduction.
 	if (network_session_manager_get_active((s_network_session_state_view **)&session) &&
 		SESSION_STATE_IS_LIVE(session->state))
 	{
@@ -102,7 +102,7 @@ bool map_load_request_get(s_map_load_request *request)
 	}
 	else
 	{
-		// When the first level is selected, copy the introduction before the shared campaign map.
+		// Choosing a queued introduction defers the shared request without raising priority.
 		if ((is_main_menu || !has_scenario) && prioritize_intro &&
 			(intro_location == _map_location_none || intro_location == _map_location_queued))
 		{
@@ -124,7 +124,7 @@ bool map_load_request_get(s_map_load_request *request)
 		}
 		else
 		{
-			// During play look ahead one level. In the menu use the selected level.
+			// Look ahead one campaign level. Use the menu choice outside movies.
 			char const *level_path = NULL;
 
 			if (is_campaign)
@@ -217,7 +217,7 @@ static __forceinline void loading_screen_idle(void)
 	back_buffer_swap(0, 0);
 }
 
-/* Returns the priority of the map's copy, in progress or queued, or NONE if there is none. Inlining
+/* Returns the first matching priority, current then waiting, or NONE. Inlining
    cache_copy_priority only in map_copy_request_by_mode matches the original's code. */
 static inline long cache_copy_priority_inlined(char const *map_name)
 {

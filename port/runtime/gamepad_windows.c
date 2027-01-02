@@ -306,6 +306,7 @@ static void port_winpad_read(int number)
 		if (pad->port >= 0)
 			port_gamepad_disconnect(pad->port);
 		pad->port = -1;
+		pad->presses = 0;
 		pad->waits = 0;
 		return;
 	}
@@ -569,6 +570,17 @@ unsigned port_windows_gamepad_presses(int number)
 	return presses;
 }
 
+unsigned port_windows_gamepad_held(int port)
+{
+	unsigned buttons = 0;
+	pthread_mutex_lock(&port_winpad_lock);
+	for (int i = 0; i < PORT_WINPAD_COUNT; i++)
+		if (port_winpads[i].port == port)
+			buttons = port_winpads[i].last.buttons;
+	pthread_mutex_unlock(&port_winpad_lock);
+	return buttons;
+}
+
 void port_windows_gamepad_moves(int number, int port)
 {
 	struct port_winpad *pad = &port_winpads[number];
@@ -594,8 +606,8 @@ static int port_winpad_any_playing(int count)
 	return playing;
 }
 
-/* Warns the player once per unmapped model, up to eight models, after a search
-   outside the library if no library or mapped pad has a port. Skips models handled by the report reader. */
+/* Warns once per unmapped model, up to eight, if no library or mapped pad
+   has a port. Skip models the report reader handles or a launcher excludes. */
 static void port_winpad_tell_others(const unsigned long *models, int count)
 {
 	static unsigned long told[8];
@@ -609,7 +621,7 @@ static void port_winpad_tell_others(const unsigned long *models, int count)
 		const unsigned long model = models[i];
 		for (k = 0; k < told_count && told[k] != model; k++)
 			;
-		if (k < told_count || told_count == most || port_joypad_mapped(model) || port_host_report_pad(model))
+		if (k < told_count || told_count == most || !port_joypad_needs_map(model))
 			continue;
 		told[told_count++] = model;
 		fprintf(stderr, "port runtime: gamepads: Windows has a gamepad or joystick (%04lx:%04lx) that its gamepad library does not "

@@ -35,7 +35,7 @@ CHECK_OFFSET(s_dialogue_definition_sounds, dialogue_name, 0x14);
 /* The target of a spoken line and the details of the event reported to listeners. */
 struct s_vocalization_context
 {
-	short rule_group_index; /* NONE without a dialogue rule */
+	short rule_group_index; /* event group, NONE for replies and cries */
 	byte unknown02[0x2];
 	long target_index; /* NONE without a target */
 	s_ai_event_payload listener_event;
@@ -58,7 +58,7 @@ enum
 /* A line for a unit to speak. unit_dialogue_start copies it over the current line without comparing priorities.
    unit_dialogue_can_start and the vocalization queue make that comparison first, but a sound that a unit
    adopts skips it. Higher priority wins. Priorities 13 and 14 also win ties. A pain cry (12) can interrupt
-   a line of priority 10 or 11 only after the game notifies listeners of that line. Only 15 can speak
+   a line of priority 10 or 11 only after the unit marks listeners as notified. Only 15 can start
    after death. */
 struct s_unit_dialogue_request
 {
@@ -95,7 +95,7 @@ CHECK_OFFSET(s_unit_dialogue_request, context, 0x14);
 /* What a unit is saying: the voice that its model supplies, the current line and the delays between cries. */
 struct s_unit_dialogue_state
 {
-	long tag_index; /* dialogue tag chosen for the model variant, or NONE */
+	long tag_index; /* dialogue tag from the model or a variant, or NONE */
 	long definition_name; /* voice name used to match actors to scene roles */
 	long playback_label; /* sound playback settings from the model or a variant */
 	s_unit_dialogue_request request; /* priority zero frees the speaker */
@@ -103,14 +103,14 @@ struct s_unit_dialogue_state
 	short cry_count; /* three recent cries block another ordinary cry */
 	short cry_pause_ticks; /* ordinary cries wait half a second, or two after the third */
 	short severe_cry_ticks; /* a severe cry blocks all injury cries for two seconds */
-	// The purpose of this field is unknown. Only the creation of the unit writes it.
+	// Only unit creation writes unused_output.
 	long unused_output; /* always NONE. unit_dialogue_can_start can hand it out, but no caller asks for it. */
 	byte started; /* set on the first update, or immediately when adopting a playing sound */
 	byte listeners_notified;
-	byte sound_finished; /* set on the first update that begins with no sound ticks left */
+	byte sound_finished; /* set on the first active update that starts with no sound ticks */
 	byte unknown4b[0x1];
 	short sound_ticks; /* ticks left in the line, even for a silent line */
-	short notification_ticks; /* Ticks until listeners hear of the line, unless the line and its pause end sooner. */
+	short notification_ticks; /* Ticks to the notification call, cut short at the end of the pause. */
 	short pause_ticks; /* counts down after playback */
 	byte unknown52[0x2];
 	long playing_sound_index; /* NONE before playback and cleared when sound_ticks reaches zero */

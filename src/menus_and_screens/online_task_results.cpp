@@ -28,8 +28,8 @@ enum
 	_dialog_change_users_error = 0x9b      /* also for result 0x80151101, whose cause is unknown */
 };
 
-/* The rows with two bare numbers are results that nothing else in the game tests, with dialogs that nothing else
-   opens. Their texts are in the game's data, so what they report is unknown from the source. */
+/* The rows with two bare numbers give only the service result and the dialog ID.
+   The interface globals supply the texts. */
 s_online_error_dialog g_online_error_dialog_table[k_online_error_dialog_count] =
 {
 	{ 0x80152100, 0x5e },

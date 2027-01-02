@@ -2,7 +2,7 @@
 // Choose where an actor aims its weapon and whether a grenade can reach its target safely.
 // An actor is the AI that controls a character or a swarm.
 // For a weapon, start at actor_select_target_marker. It picks a marker to aim at, a point with a facing
-// direction. The marker can come from the target, its parent or its holder.
+// direction. The caller looks for it on the target's root object.
 // actor_aim_weapon_barrel then finds the firing direction.
 // For a grenade, start at actor_is_grenade_target_valid and actor_solve_grenade_trajectory. They test
 // a throw while the actor plans it. At release, actor_get_grenade_launch_velocity can track a moving
@@ -69,7 +69,7 @@ CHECK_OFFSET(s_object_region_state, damage_level, 2);
 
 // Aim the barrel at the target and return true if the actor has weapon settings and the barrel index is valid.
 // A barrel with a projectile reports success even if the solver falls back to the minimum-speed arc.
-// Falling shots use a time scale that varies with distance. It asks for a fraction of the flight time
+// Shots aimed with gravity use a distance-based time scale. It asks for a fraction of the flight time
 // at minimum speed and can only lower the launch speed. Other shots on foot start at the actor's
 // horizontal position and the supplied origin's height.
 // @retail 0x1ffbd0
@@ -447,7 +447,7 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 // throw_speed that actor_prepare_grenade_throw saved.
 // Ballistic arcs use the prepared speed. The horizontal direction must make an angle
 // under 30 degrees with the actor's full forward vector. Check the first 90% of flight.
-// Ignore the target vehicle or, when riding, all vehicles. Check friendly bipeds separately.
+// Skip the target vehicle, or all if the actor has one. Check friendly bipeds separately.
 // @retail 0x1ff010
 bool __stdcall actor_adjust_throw_at_release(long actor_index, point3f const *origin)
 {

@@ -44,8 +44,8 @@ real particle_get_effect_scale(s_particle_datum const *particle)
 	return scale;
 }
 
-// Builds the effect markers from the impact. Without a hit, uses the particle's position and direction of
-// travel with an upward normal. A stationary particle points down.
+// Without an impact, builds markers at the particle's position with an upward normal. Uses the
+// travel direction, or down at speeds below 0.0001 world units per second.
 // @retail 0x246f10
 void particle_build_effect_markers(s_particle_datum const *particle, s_particle_impact const *impact, s_effect_marker *markers)
 {

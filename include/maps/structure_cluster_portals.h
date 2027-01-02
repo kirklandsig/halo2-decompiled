@@ -1,7 +1,7 @@
 /* Answers questions about the clusters of the level: which of them a sphere or a cone reaches, how far away a
    portal is, which sky a cluster has and which leaf of the BSP tree holds a point. It also has the record of
    the portals that machines control.
-   The level's BSP tree divides space into leaves, which are grouped into clusters, about a room each. Clusters
+   The level's BSP tree divides space into leaves, which are grouped into clusters. Clusters
    open to each other through portals. Sphere and cone searches, sound and visibility go from cluster to
    cluster through them. A cluster also selects the sky behind the level. */
 

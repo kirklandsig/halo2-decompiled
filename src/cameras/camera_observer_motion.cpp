@@ -102,7 +102,7 @@ struct s_camera_observer_motion
 	bool is_awaiting_command;
 	bool has_received_command;
 	byte is_following_object;	/* Position and axes in current are relative to object_matrix. The finished view is in world space. */
-	byte unknownb7; /* Unidentified byte before the finished view. */
+	byte unknownb7;
 	s_view_setup state; /* The finished view. In the step functions, state is a pointer to the whole record. */
 	struct
 	{
@@ -453,7 +453,6 @@ bool camera_distance_is_valid(real value)
 	return false;
 }
 
-/* one hour */
 #define k_longest_transition_seconds 3600.0f
 
 // Tells whether a transition time is finite, not negative and not above the greatest allowed.

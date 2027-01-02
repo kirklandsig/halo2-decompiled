@@ -8,14 +8,14 @@
 
 union vector3f;
 
-/* Moves position toward target for time_step seconds and updates velocity, which the caller keeps for the next
-   step. Returns true when it arrives: position is then the target, clamped to the interval from lo to hi, and
-   velocity is zero. With wrap set, the interval is a circle and the shorter way around it counts. */
+/* Moves position toward target for time_step seconds and updates velocity for the next step.
+   Returns true only when it snaps to the target clamped to [lo, hi] and sets velocity to zero.
+   With wrap set, the interval is a circle and the shorter way around it counts. */
 bool __fastcall real_approach_with_acceleration(
 	real *position, real *velocity, real target, real time_step, real speed_limit, real acceleration_limit,
 	bool wrap, real lo, real hi);
 
-/* Turns forward toward target for time_step seconds. The caller keeps angular_velocity (radians per second) for
+/* Turns forward toward target for time_step seconds. Callers can keep angular_velocity (radians per second) for
    the next tick. If neither limit is positive, forward becomes the target at once and the turn stops. */
 void __fastcall vector3f_turn_with_acceleration(
 	vector3f *forward, vector3f const *target, real time_step, vector3f *angular_velocity,

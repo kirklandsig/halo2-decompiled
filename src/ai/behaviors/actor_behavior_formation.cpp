@@ -605,9 +605,8 @@ s_slot_joint_action_handler g_actor_behavior_formation =
 };
 
 // Gather the formation and direct its advance. Return true to continue or wait.
-// Without a scripted route, members gather around the leader's path location. With one, the vector
-// from the start point to the end point is read as a position and they gather around that, not
-// around the start point. This is a fault of the original.
+// Without a scripted route, members gather around the leader's path location. With one,
+// the port uses the vector from start to end as the gathering point.
 // Once ready, the leader heads for the end point if valid. Otherwise it seeks a firing position
 // with an approach under 50 units. A random fallback can be farther away.
 // Return false if the leader is missing, this follower lacks a place or ground sector,
@@ -686,7 +685,7 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 				heading.j = route_vector.j;
 				if (normalize2d(&heading.xy) == 0.0f)
 					heading = *g_real_math_unit_i2d;
-				// The original does not set origin on this path and goes on with route_vector, which lies in the same memory.
+				// The console code does not set origin on this path.
 				PORT_SET(origin.point, route_vector.xyz);
 				PORT_SET(origin.binding_index, NONE);
 				origin_sector = start_point->sector_index;

@@ -138,7 +138,7 @@ bool c_animation_channel::set(long graph_tag_index, word flags, c_animation_in_g
 	return false;
 }
 
-// Returns the clip's local or inherited graph, or NULL for a missing inheritance entry or tag.
+// Returns the clip's graph, or NULL for a missing inheritance entry or inherited tag.
 // @retail 0x1c6bb0
 s_graph_tag *c_animation_channel_get_graph(c_animation_channel const *channel)
 {
@@ -290,7 +290,7 @@ void c_animation_channel::update_events()
 	}
 }
 
-// Returns the channel's animation and requests its data, or returns NULL if the channel has none.
+// Returns the channel's clip or NULL. An active cache gets requests for streamed data.
 // @retail 0x1c6440
 s_animation *c_animation_channel::animation_channel_get_clip() const
 {
@@ -470,8 +470,8 @@ bool c_animation_channel::allows_transition_offset() const
 // Applies the pose where node_mask and the channel's arm mask allow it. k_channel_interpolates_flag
 // requests interpolation even for manual advances. Playback at a nonzero rate also requests it
 // unless the rate is 1 at 30 ticks per second.
-// During the start delay only a base clip (_animation_type_base) is applied. Any other clip, such as
-// an overlay, leaves the pose alone and only requests the selected clip and all variants after the root.
+// During the start delay only a base clip (_animation_type_base) is applied. For other clips
+// an active cache still gets requests for streamed data of the clip and variants after the root.
 // The root here is the first clip in a list of alternatives for the same action.
 // @retail 0x1c6f60
 void c_animation_channel::sample(void const *render_model, real weight, dword const *node_mask, long node_count,
@@ -550,7 +550,7 @@ inline s_graph_entry *graph_effect_get(s_graph_tag *graph, long index)
 
 // Sends the frame events, sounds and effects between two frames to the callback, if there is one.
 // Returns the types of the frame events as bits (1 << type). In either direction the lower frame counts and the
-// higher does not. The clip plays backward if previous_frame is above next_frame.
+// higher does not. Direction tests use the order of the two frames.
 // Channel flags can suppress each event category.
 // @retail 0x1c7450
 long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword flags, real previous_frame, real next_frame,
@@ -666,7 +666,6 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 					word effect_flags = effect->flags;
 					bool play;
 
-					// Effects can also depend on weapon hand and playback direction.
 					if ((effect_flags & k_graph_entry_plays_for_offhand_weapon_flag) && !(flags & k_channel_plays_offhand_weapon_entries_flag))
 					{
 						continue;

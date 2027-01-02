@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Takes a unit out of zoom when something ends it, such as a reload or a hit: resets the zoom of the unit and of its
-   local player's controls and plays the sound of zooming out. */
+/* Cancels zoom for actions such as reloading or when the unit takes damage.
+   Also clears the local player's zoom controls and can play a zoom-out sound. */
 
 #include "base_definitions.h"
 #include "object_datum.h"
@@ -71,7 +71,6 @@ void unit_zoom_cancel(long unit_index, bool keep_weapon_zoom)
 		}
 	}
 
-	// Play the sound only when a local unit actually leaves zoom.
 	if (user_index != NONE && was_zoomed)
 	{
 		long sound_index;

@@ -71,8 +71,8 @@
 #include "window_manager_variables.h"
 
 // Show Start and Settings to the party leader and the waiting message to everyone else.
-// Enable the buttons in the lobby unless a local player is choosing a team or the game
-// is counting down, starting or running. Save and restore the leader's focus as the buttons disable and enable.
+// Restore focus in lobby mode with no team selector open and no game counting down, starting
+// or running. Save the choice if the buttons lose focus while this machine still leads.
 // @retail 0x250dae
 void session_lobby_screen_update_leader_buttons(c_session_lobby_screen *screen)
 {
@@ -108,7 +108,7 @@ void session_lobby_screen_update_leader_buttons(c_session_lobby_screen *screen)
 		if (wait_text)
 			wait_text->is_visible = true;
 	}
-	// Losing leadership moves focus off the buttons without changing the saved choice.
+	// Losing leadership takes focus off enabled buttons but keeps the saved choice.
 	if (enabled != screen->leader_buttons_enabled)
 	{
 		if (network_session_manager_is_leader())
@@ -243,7 +243,6 @@ void c_session_lobby_screen::update_privacy_text()
 	}
 }
 
-// Creates the player list for the controllers sharing the matchmaking screen.
 // @retail 0x251469
 c_matchmaking_list::c_matchmaking_list(word user_flags) :
 	c_ui_item_list(user_flags)
@@ -320,7 +319,6 @@ void postgame_lobby_show_last_game_results(long controller_index)
 	}
 }
 
-// Returns the loader that reopens the matchmaking screen.
 // @retail 0x25137e
 screen_load_proc c_matchmaking_screen::get_load_proc()
 {
@@ -330,7 +328,7 @@ screen_load_proc c_matchmaking_screen::get_load_proc()
 /* The image of a player's row that shows the voice icon (e_voice_icon_frame). */
 enum { _player_row_voice_image = 0 };
 
-// Hides the voice icon on a row without a player.
+// Also hides voice in the lobby's results.
 // @retail 0x251963
 void player_list_item_hide_voice_icon(c_ui_widget *item)
 {
@@ -464,7 +462,7 @@ struct s_network_squad_datum
 
 long g_network_squad_browser_focused_index = NONE;     /* nothing reads it */
 
-// Creates the browser rows and registers the handler for hosting or joining a squad.
+// Registers the handler now. The list adds rows only when searching.
 // @retail 0x252b72
 c_squad_browser_list::c_squad_browser_list(word user_flags, bool is_online) :
 	c_ui_item_list(user_flags),
@@ -674,7 +672,6 @@ enum
 	_text_squad_post_game_closed = 0xf00024c
 };
 
-/* The labels of a row in the browser. */
 enum
 {
 	_browser_row_name_label = 0,
@@ -695,7 +692,6 @@ void c_squad_browser_list::bind_item_row(c_ui_widget *item, long unused)
 		s_network_squad_datum *datum =
 			&((s_network_squad_datum *)data->data)[datum_index & k_record_pool_index_mask];
 
-		// the name of the squad
 		if (name_text)
 		{
 			if (datum->create)
@@ -953,8 +949,8 @@ bool session_lobby_has_valid_game(void)
 	return result;
 }
 
-// Try to restore the custom game from the last saved map ID and variant. Campaign play can also save that ID.
-// Fall back to the multiplayer map with the lowest ID and default Slayer rules.
+// In custom games, try the last saved map and variant. Campaign play can also save that map ID.
+// Fall back separately to the multiplayer map with the lowest ID and default Slayer rules.
 // Always return true so the lobby clears its invalid settings flag.
 // @retail 0x251121
 bool session_lobby_repair_custom_game(void)
@@ -1260,7 +1256,6 @@ void matchmaking_screen_update_gathering(c_matchmaking_screen *screen)
 	}
 	if (message && (long)unicode_string_length_bounded(screen->announcement.text) > 0)
 		message->widget_get_text()->set_text(screen->announcement.text);
-	// Without a count the screen hides the status.
 	if (status)
 	{
 		if (has_counts)
@@ -1342,8 +1337,8 @@ CHECK_OFFSET(s_matchmaking_player, access_level, offsetof(s_player_properties, a
    This happens when a playlist with party limits lists only the party. */
 enum { _matchmaking_row_unnamed_player = MAXIMUM_PLAYERS_PER_SESSION };
 
-/* The parts of a row. The images have these numbers within the row's group. The screen definition supplies the
-   artwork, so the code tells no more of image 3 than that a row with a player hides it. */
+/* The parts of a row. The images have these numbers within the row's group.
+   A listed player hides images 1 and 3 and shows image 2. */
 enum
 {
 	_matchmaking_row_unnamed_player_label = 0,  /* a listed player's name stands in the group instead */
@@ -2093,9 +2088,9 @@ void c_session_lobby_screen::show_matchmaking_status()
 }
 
 /* Update the countdown and play a sound when the display changes to 3, 2, 1 or 0 seconds.
-   countdown_seconds is NONE without a countdown.
-   A starting or running game counts as zero. Unless the lobby is loading the map, ready or counting down,
-   the leader tries to stop the timer through the first local controller with a session user. */
+   Without a visible timer, countdown_seconds is zero at game start or in play, else NONE.
+   Unless the lobby is loading the map, ready or counting down, the leader tries to stop
+   the timer through the first local controller with a session user. */
 // @retail 0x250a8b
 void c_session_lobby_screen::update_countdown(bool leads_party)
 {
@@ -2159,7 +2154,6 @@ void session_lobby_start_countdown(long controller)
 	}
 }
 
-/* The two buttons of the lobby. */
 enum
 {
 	_lobby_button_start = 0,
@@ -2892,14 +2886,12 @@ PRIVATE inline void squad_item_set_name(s_widget_item *item, word const *name)
 	item->display_text = (long)name;
 }
 
-// Copies the player's appearance into the preview row.
 PRIVATE inline void squad_item_set_appearance(s_widget_item *item, dword const *appearance)
 {
 	item->flags |= k_widget_item_has_appearance_flag;
 	memcpy(item->appearance, appearance, sizeof(item->appearance));
 }
 
-// Sets the team shown in the player's preview row.
 PRIVATE inline void squad_item_set_team(s_widget_item *item, short team)
 {
 	item->flags |= k_widget_item_has_team_flag;
@@ -2929,7 +2921,6 @@ void c_network_squad_browser_screen::update_tree()
 	c_ui_widget *bitmap;
 	long i;
 
-	// the players
 	if (squad)
 	{
 		/* The separate constructor call matches the original's code. */
@@ -3133,7 +3124,7 @@ void c_network_squad_browser_screen::update_tree()
 			}
 		}
 	}
-	// the names of the players once more, one below the other
+	// Repeat the players' names in separate labels.
 	for (i = 0; i < NUMBEROF(squad->player_names); i++)
 	{
 		text = find_child(_ui_widget_label, (short)(i + k_first_browser_player_label), false);
@@ -3169,7 +3160,6 @@ void c_network_squad_browser_screen::update_tree()
 			}
 		}
 	}
-	// whether the search goes on
 	bool searching = true;
 
 	if (ANIMATION_FLAG(animation, _animation_closing_bit) || network_session_manager_has_active_party() ||

@@ -17,7 +17,7 @@ enum
 	k_light_beam_scales_with_marker_flag = 0x20,
 
 	/* Even spacing takes precedence. With neither flag, use the group's positions or zero if the count differs. */
-	k_light_beam_spacing_follows_width_flag = 1,  /* closer where the beam is narrow */
+	k_light_beam_spacing_follows_width_flag = 1,  /* closer at the narrower end */
 	k_light_beam_spacing_is_even_flag = 2,
 };
 
@@ -62,7 +62,7 @@ struct s_light_beam_request
 };
 CHECK_OFFSET(s_light_beam_request, direction, 0x14);
 
-/* One strip in the beam tag. The renderer samples its curves once per sprite. */
+/* One strip in the beam tag. Sprites share the group's angle input. */
 struct s_light_beam_group
 {
 	dword flags;

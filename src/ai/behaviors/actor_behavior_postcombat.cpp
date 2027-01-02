@@ -44,7 +44,7 @@
 enum
 {
 	k_body_claimed_flag = 1, // Set when a visit starts. This file leaves it set even if the approach fails.
-	k_body_visit_initial_value = 2, // Both visits write unused_visit_value. Its purpose is unknown.
+	k_body_visit_initial_value = 2, // Both visits write unused_visit_value. No callback reads it.
 	k_postcombat_callout_seconds = 8,
 	k_postcombat_states = 0x1c0f, // Alert states 0 through 3 in any movement mode.
 	k_inspect_states = 0x7fc, // Alert states 2 through 9 on foot.
@@ -97,8 +97,8 @@ inline void actor_request_unit_vocalization(long actor_index, short callout_type
 }
 
 // Returns whether the body visit continues or ends. Losing the body reference ends the visit at once.
-// Count down the approach timeout until the route ends in arrival or the visit marks arrival.
-// Then count down the wait. An ally visit can mark arrival while the actor is still moving.
+// Count down the wait if the visit marks arrival or its move goal reports arrival.
+// Otherwise count down the approach timeout. An ally visit can mark arrival while still moving.
 // The visit ends when either timer expires.
 // @retail 0x1b3590
 short __stdcall actor_behavior_body_visit_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
@@ -166,7 +166,6 @@ short __stdcall actor_behavior_enemy_body_priority(long actor_index)
 // Claims the enemy body, starts the visit and always returns true.
 // The caller must have an enemy body as the actor's current target.
 // The actor has fifteen seconds to reach the body and four to stay.
-// Both kinds of body visit set unused_visit_value to 2. No callback reads it, so its purpose is unknown.
 // @retail 0x1b36e0
 bool __stdcall actor_behavior_enemy_body_start(long actor_index, s_slot *slot)
 {
@@ -466,7 +465,7 @@ void __stdcall actor_behavior_postcombat_reset(long actor_index, s_slot *slot)
 	state->visit.sector_index = NONE;
 }
 
-// Chooses between visiting an enemy body and holding position, and requests a casualty callout after eight seconds.
+// Chooses an enemy body visit or a hold. After eight seconds a clump member requests a casualty callout.
 // In this slot wait_ticks counts up throughout the phase. A body visit counts the same field down instead.
 // Once the timeout expires, the actor can enter the allies phase when it is holding position.
 // The volatile accesses match the original's code.

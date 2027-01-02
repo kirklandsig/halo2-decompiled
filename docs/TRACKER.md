@@ -16,7 +16,7 @@ the code is to read, [what you can play](#the-port) on each system and
 | Source files with full marks from both readers | 1,332 of 3,751 (36%) | the same |
 | Source files that are [finished](#when-a-file-is-finished): two different readers, every reason that holds mended | 3,751 of 3,762 (99.7%) | the same, and each reason checked against the code |
 | Port files with full marks from the first reader, before the corrections | 517 of 1,730 (30%) | the same |
-| Port files that are [finished](#when-a-file-is-finished) | 2,182 of 2,186 (99.8%) | the same |
+| Port files that are [finished](#when-a-file-is-finished) | 2,182 of 2,199 (99.2%) | the same |
 | The port | the campaign, split screen and system link are playable | [testers](#the-port) |
 
 ## What the percentage means, and what it does not

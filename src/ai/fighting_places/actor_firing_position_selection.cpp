@@ -25,10 +25,10 @@ enum
 
 #define k_position_change_seconds 5.0f
 
-// Searches for a firing position and returns true unless the search comes up empty after an earlier arrival.
+// Searches for a firing position. An empty search returns false if has_reached_firing_position is set.
 // The actor tries a cover pose when available and otherwise adopts the position directly.
 // A pose that fits but has no path rules out the candidate and still returns true.
-// An empty search before the first arrival sets has_failed_search for the behavior to act on.
+// Squad orders clear the arrival flag. While clear, an empty search sets has_failed_search.
 // @retail 0x1af160
 bool actor_choose_firing_position(long actor_index, s_actor_firing_position_state *state)
 {
@@ -69,7 +69,7 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 	s_reference chosen_position = firing_position_search_with_fallback(&search, actor_index,
 		&candidate, &previous_owner, scratch, &path_found);
 
-	// Before the first arrival, a failed search sends the next evaluation to hold position.
+	// With a target, the next evaluation requests a hold if has_failed_search is set.
 	if (REFERENCE_EQUAL(chosen_position, g_firing_position_none))
 	{
 		if (!actor->has_reached_firing_position)
@@ -127,8 +127,8 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 				state->is_inside_minimum_range = true;
 		}
 
-		// Mark the target unreachable only if it is out of weapon range both here and at any
-		// position retained by the search. Updating that mark also recalculates the target score.
+		// Mark a tracked target unreachable unless strictly within firing range here or
+		// at the retained candidate. Updating that mark also recalculates the target score.
 		long weapon_index = actor_find_active_weapon(actor_index);
 		if (weapon_index != NONE)
 		{

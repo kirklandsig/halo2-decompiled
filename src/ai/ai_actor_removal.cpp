@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 /* Remove the actors of one squad or all actors, together with their units or swarms.
-   When object memory or free headers run critically low, the garbage collector removes
-   one entry at a time from the list built by ai_importance_list_build. */
+   If object memory or headers past the last slot in use run critically low,
+   the collector takes entries one by one from ai_importance_list_build's list. */
 
 #include "base_definitions.h"
 #include "globals.h"

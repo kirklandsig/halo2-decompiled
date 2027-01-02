@@ -30,7 +30,7 @@
 #include "ai_path_locations.h"
 #include "value_limits.h"
 
-/* Forward flight limits the desired pitch to 30 degrees when the heading has a horizontal part. */
+/* Forward flight limits desired pitch to 30 degrees if the horizontal heading normalizes. */
 real g_actor_flight_max_pitch_sine = 0.5f;
 
 #define k_resume_forward_cosine 0.99
@@ -93,7 +93,7 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 	vector3f direction = *path_offset;
 	real distance = normalize3d(&direction);
 
-	// At rest or on arrival only the facing can change.
+	// At rest or on arrival, turn with zero throttle.
 	if (!settings)
 		actor->is_hovering = false;
 	else if (!actor->is_moving || *reached_waypoint)

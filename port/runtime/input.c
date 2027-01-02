@@ -1,6 +1,6 @@
 /* port/runtime/input.c: connects the host's input devices to the game's
    four gamepad ports. Host input code plugs in gamepads, supplies their
-   states and reads the requested motor speeds through port_gamepad_*
+   states and phone turns and reads the requested motor speeds through port_gamepad_*
    (host_input.h). The game uses its usual device calls.
 
    Start with XInitDevices. With HALO2_PORT_GAMEPAD_SCRIPT set it tries
@@ -122,6 +122,7 @@ static struct port_input_gamepad port_input_given[PORT_GAMEPAD_PORTS][2]; /* las
    keyboard offers its port. port_input_seated fixes the order. Lock held. */
 static int port_input_seats[PORT_GAMEPAD_PORTS] = {0, 1, 2, 3};
 static int port_input_seated;
+static int port_input_seat_of(int port);
 
 /* ---- the backend's side ---- */
 
@@ -153,6 +154,8 @@ void PORT_HOST_CALL port_gamepad_disconnect(int port)
 		port_gamepad_lent = -1;
 	if (port_gamepads[port].connected)
 	{
+		const int seat = port_input_seat_of(port);
+		memset(port_input_given[seat], 0, sizeof(port_input_given[seat]));
 		port_gamepads[port].connected = 0;
 		/* A keyboard beside it goes too. A held key or mouse button can
 		   bring it back when the window next supplies its state. */
@@ -404,6 +407,7 @@ void PORT_HOST_CALL port_gamepad_beside(int port, WORD buttons, const BYTE analo
 		if (!port_gamepads[port].connected)
 		{
 			memset(&port_gamepads[port], 0, sizeof(port_gamepads[port]));
+			port_gamepad_keyboard[port].presses.last_read_ns = port_monotonic_ns();
 			port_gamepad_insertions |= 1u << port;
 		}
 	}
@@ -507,11 +511,14 @@ void PORT_HOST_CALL port_gamepad_release_keys(int port)
 	pthread_mutex_lock(&port_input_lock);
 	if (port >= 0 && port == port_gamepad_lent)
 	{
-		memset(&port_gamepads[port].presses, 0, sizeof(port_gamepads[port].presses));
+		memset(port_gamepads[port].presses.button, 0, sizeof(port_gamepads[port].presses.button));
 		memset(&port_gamepads[port].state.Gamepad, 0, sizeof(port_gamepads[port].state.Gamepad));
 	}
 	else if (port >= 0 && port < PORT_GAMEPAD_PORTS && port_gamepad_keyboard[port].there)
-		port_gamepad_keyboard[port] = (__typeof__(port_gamepad_keyboard[port])){.there = 1};
+	{
+		memset(port_gamepad_keyboard[port].presses.button, 0, sizeof(port_gamepad_keyboard[port].presses.button));
+		memset(&port_gamepad_keyboard[port].state, 0, sizeof(port_gamepad_keyboard[port].state));
+	}
 	pthread_mutex_unlock(&port_input_lock);
 }
 
@@ -690,6 +697,12 @@ int PORT_HOST_CALL port_gamepad_tilt(int seat, int may_turn, int zoomed, float *
 	return seat == port_gamepad_seat(0) && port_android_tilt(may_turn, zoomed, right, down);
 }
 #else
+int PORT_HOST_CALL port_gamepad_drag(int seat, float *right, float *down)
+{
+	(void)seat, (void)right, (void)down;
+	return 0;
+}
+
 int PORT_HOST_CALL port_gamepad_tilt(int seat, int may_turn, int zoomed, float *right, float *down)
 {
 	*right = *down = 0;
@@ -723,6 +736,14 @@ static int port_input_opens(int port)
 	if (!port_input_is_known(port) || port_gamepad_away_ports >> port & 1)
 		return 0;
 	port_input_look(presses, &port_gamepads[port].state.Gamepad);
+	/* A tap lost during a load must not choose player one. A hold still can. */
+	if (port_gamepads[port].is_real_gamepad && port_input_long_gap(presses, port_monotonic_ns()))
+	{
+		if (!presses->button[PORT_ANALOG_A].down)
+			presses->button[PORT_ANALOG_A].waiting = 0;
+		if (!presses->button[PORT_INPUT_START].down)
+			presses->button[PORT_INPUT_START].waiting = 0;
+	}
 	return presses->button[PORT_ANALOG_A].waiting || presses->button[PORT_INPUT_START].waiting;
 }
 

@@ -33,7 +33,7 @@ static __forceinline long event_team(short team)
 /* Sends a friendly flag or an opposing bomb home when a player touches it away from home.
    Ignores neutral items. With touch return off, the game can warn the player instead.
    Distributed clients leave returns to the host. The finish countdown disables returns.
-   Both returns count toward statistics. Only flag returns earn a medal.
+   Both request a statistic. Only flag returns request a medal.
    Returning a planted bomb detonates it and can score for the planter. */
 // @retail 0x241620 standard
 void c_ctf_assault_engine::on_player_at_objective(long player_index, long object_index)

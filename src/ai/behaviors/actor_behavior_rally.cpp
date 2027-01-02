@@ -143,7 +143,7 @@ PRIVATE __forceinline s_prop_tracking_view *prop_node_find_perception(s_prop_nod
 	return view;
 }
 
-// Triggers a rally when a perceived target pays the actor less attention than the character's threshold.
+// Triggers a rally when a visible, tracked target pays less attention than the character's threshold.
 // @retail 0x1adc20
 short __stdcall actor_behavior_rally_attention_trigger(long actor_index, s_slot *slot)
 {
@@ -289,7 +289,6 @@ done:
 	return result;
 }
 
-// Draws a random duration between the two bounds.
 PRIVATE __forceinline real actor_random_wait_duration(real minimum, real maximum)
 {
 	return (real)(minimum + (maximum - minimum) * AI_RANDOM_REAL());
@@ -610,7 +609,7 @@ short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level
 	if (wait_state->rally_timeout_ticks > 0)
 		wait_state->rally_timeout_ticks--;
 
-	// Search from the threat towards the actor to find where the threat could appear.
+	// Search from the threat toward the actor to find where the threat could appear.
 	if (actor->can_update_path && actor->threat_prop_ref_index != NONE)
 	{
 		s_character_movement_view *movement_settings =
@@ -647,7 +646,7 @@ short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level
 		search_destination->destination_radius = 0.0f;
 		if (path_search_run(scratch))
 		{
-			// Trace back from the actor toward the threat as far as a straight segment reaches.
+			// Trace back toward the threat while a straight path stays clear in the same frame.
 			bool is_path_start;
 			wait_state->has_watch_point = path_find_approach_point((s_path_search_state *)scratch,
 				&actor->path_location.point, actor->path_location.sector_index,

@@ -2,7 +2,7 @@
 /* Visits a unit's riders and reads or changes individual parts of its state.
    Start with unit_rider_iterator_begin at the end of the file, then follow unit_rider_iterator_next.
    The other functions cover aim, assignments received in unit updates, weapon ammunition,
-   animation sounds, boost strength and how recently the other hand fired or failed to fire. */
+   animation sounds, boost strength and the other hand's firing timer for a local player. */
 
 #include "object_kinds.h"
 #include "object_datum.h"
@@ -177,7 +177,6 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 	return result;
 }
 
-// Sets the desired aim and look of a unit to the same direction.
 // @retail 0xd0930
 void unit_set_aim_and_look(long object_index, vector3f *direction)
 {
@@ -267,9 +266,9 @@ real unit_get_boost_fraction(long object_index)
 /* The firing blend falls by one in 0.3 seconds. */
 #define k_unit_barrel_blend_rate (10.0f / 3.0f)
 
-// Returns the weight of the weapon's alternate spread and damage settings. It is 1 just after
-// the other hand fires or fails to fire and falls to 0 in 0.3 seconds. The weapon in the current
-// slot uses the second hand's timer. Any other weapon uses the first hand's timer.
+// Returns the weight of alternate spread and damage settings. A local shot or failed shot
+// starts that hand's timer. The current weapon uses the second hand's timer and all others
+// use the first hand's. The weight is the seconds left divided by 0.3, capped at 1.
 // Returns 1 without a unit or weapon.
 // @retail 0xd1490
 real unit_weapon_get_barrel_blend(long object_index, long weapon_index)

@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Reads one local player's gamepad each frame and turns it into movement, view changes and action requests.
-   All of it happens in player_control_read_gamepad: first the turn of the view, from the sticks, the zoom,
+   All of it happens in player_control_read_gamepad: first the turn of the view, from the sticks or a touch drag, the zoom,
    aim assist and the carrier (the object that the player's biped stands on), then the button presses and
    holds. It ends with player_control_update_action_flags (player_control_view.cpp), which records the
    requests for level scripts and applies the restrictions that they have set. */
@@ -31,6 +31,7 @@
 #include "player_input_lifecycle.h"
 #include "game_loop.h"
 #include "value_limits.h"
+#include "mouse_aim.h"
 
 enum
 {
@@ -222,6 +223,9 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 				&control_state->pitch_hold_time, stick_pitch, &control_settings->ramp_threshold,
 				&control_settings->pitch_ramp, frame_seconds);
 
+#if GAME_BUILD
+			port_touch_look(controller_index, frame_seconds, stick_rates_or_previous_angles.turn_rates, &mapped_input.uninverted_pitch);
+#endif
 			// Zoom reduces both turn rates by the same magnification.
 			if (control_state->unit_index != NONE && control_state->desired_zoom_level != NONE)
 			{

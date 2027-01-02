@@ -49,8 +49,8 @@ void global_preferences_write_if_changed(void);
 
 // Runs one frame of the main loop. Handles map and save requests before reading input.
 // Input and background loading continue while the loop is suspended. When the loop runs
-// but the simulation is stopped, it still sends network updates, clears controller rumble
-// and updates the display and sound.
+// but the simulation is stopped, it still services the network, clears rumble,
+// draws the frame and updates sound.
 // @retail 0x12b450
 void main_loop_run_frame(void)
 {

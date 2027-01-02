@@ -1078,7 +1078,7 @@ dword random_seed_generate(void)
 	return seed;
 }
 
-// Picks a random direction from g_random_unit_vector_table and moves the seed on.
+// Advances the seed, then picks a direction from g_random_unit_vector_table.
 // @retail 0x1462e0
 vector3f *random_unit_vector(dword *seed, vector3f *result)
 {

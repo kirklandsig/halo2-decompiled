@@ -17,7 +17,7 @@ struct s_bloom_overrides
 	real blur_pass_count; /* A fraction narrows the last pass. Negative counts other than -1 become zero. */
 	real brightness_threshold;
 	real strength;
-	real falloff; /* Each pass spreads the samples 1 + falloff times as far as the previous pass. */
+	real falloff; /* Sample spacing grows by a factor of 1 + falloff per full pass. */
 	real brightness_weight; /* Gives brighter samples more weight in the blur. */
 	bool source_blending_enabled; /* Reduces the added glow over bright areas. */
 	bool discards_destination; /* Replaces the view with the glow. */

@@ -5,8 +5,8 @@
 
 struct s_vocalization_context;
 
-/* Creates a vocalization record for line type, chooses a recording of sound_tag_index, and puts it in
-   the queue for the speaker's side. Returns the record index or NONE on failure.
+/* Queues a line on the speaker's side. Chooses a recording if sound_tag_index has one pitch range.
+   Returns the record index or NONE on failure.
    The requested start is start_time (a game tick) plus the line's start delay. parent_index names the
    record of the line being answered or is NONE for an independent line. The line's definition limits
    how long the queue may delay it. For a reply across sides the limit is a quarter second.

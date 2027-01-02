@@ -163,7 +163,7 @@ short __stdcall actor_behavior_after_search_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-// Lets the actor play idle animations on its way back to a firing position.
+// Allows an idle animation to start at rest or continue into movement.
 // @retail 0x1b5fe0
 void __stdcall actor_behavior_after_search_control(long actor_index, s_slot *slot)
 {

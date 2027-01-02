@@ -84,12 +84,12 @@ CHECK_SIZE(s_scenario_object_placement, 0x5c);
 
 struct s_object_placement_data;
 
-/* Tells whether a placement can spawn in the loaded BSP. An explicit BSP mask must include it. Otherwise
-   named and map-wide placements can spawn anywhere. Other placements need a matching origin BSP or NONE. force
-   bypasses the flag that prevents automatic creation. */
+/* Checks automatic creation unless forced. An explicit mask must include the loaded BSP. Otherwise
+   a matching or absent origin BSP, a name or a map spawn suffices. The map spawn test still checks
+   automatic creation even when forced. */
 bool __fastcall object_placement_can_spawn_here(s_scenario_object_placement const *record, bool force);
 
-/* Shows an object that a BSP switch hid and assigns it to the loaded BSP. Other hidden objects are unchanged. */
+/* Restores an object removed by a BSP switch to the loaded BSP. Leaves its separate hidden bit alone. */
 void __fastcall object_placement_restore_hidden(long object_index);
 
 /* Keeps, hides, deletes or restores objects on a change of BSP (NONE on unload). Children and objects with

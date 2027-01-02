@@ -1,7 +1,7 @@
 /* The group assault, one state shared by the whole map. Casualties start it. It ends when its duration
    or the time without a sighting exceeds a limit. A new sighting can also end it after a long gap.
    A target just lost still counts as seen. While it is active, actors with a target can run the behavior in
-   actor_behavior_group_assault.cpp. Actors call out its start and its end. */
+   actor_behavior_group_assault.cpp. Actors can call out its start and end. */
 
 #ifndef AI_ASSAULT_H
 #define AI_ASSAULT_H
@@ -44,7 +44,7 @@ CHECK_OFFSET(s_ai_assault_state, speaker_actor_indices, 0x18);
    The reset leaves unseen_ticks and was_target_seen untouched. */
 void __fastcall ai_assault_reset(void);
 
-/* Updates the assault phase and delivers scheduled calls as their delays expire.
+/* Updates the assault phase and requests calls as their delays expire.
    Three counted losses start an assault. A gap of more than ten seconds breaks the run.
    The AI globals set the time limits for losing sight of the target and ending the assault.
    Without those timing settings the update does nothing. */

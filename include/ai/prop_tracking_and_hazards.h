@@ -12,7 +12,7 @@
    prop gets the check. */
 void __fastcall actor_refresh_sight_and_memory(long actor_index);
 
-// actor_select_tracked_props sorts these records when there are more props than tracking slots.
+// actor_select_tracked_props sorts these when more than eight candidates qualify.
 struct s_tracking_candidate
 {
 	long prop_ref_index;

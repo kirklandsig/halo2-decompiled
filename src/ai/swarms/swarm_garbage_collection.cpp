@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // The step of the garbage collection that deletes swarms. g_object_garbage_collection_table has it among the
-// steps for a critical shortage of object memory.
+// steps for a critical shortage of object memory or headers.
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -44,8 +44,8 @@ PRIVATE __forceinline s_swarm *swarm_datum_walk_next(s_swarm_datum_walk *walk, b
 	return swarm;
 }
 
-// Removes swarms without actors and those whose actors are asleep with a recorded deactivation time.
-// Removes those actors too. Returns the sum of the selected swarms' creature counts, zero while AI is inactive.
+// Deletes leaderless swarms. For sleeping leaders with a deactivation time, removes the actor
+// and its unit or swarm. Returns the selected swarms' total creature count, zero while AI is inactive.
 // @retail 0x1c8560
 long __stdcall garbage_delete_swarms(long level, void *buffer, long size, bool *again, void *unused, long unused_size)
 {

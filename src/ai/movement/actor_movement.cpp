@@ -189,7 +189,7 @@ void actor_update_movement(long actor_index)
 		actor->stuck_ticks = 0;
 	}
 
-	// Repeated ground searches with no reachable approach to a firing position can signal isolation.
+	// Repeated ground searches with no measured approach to a firing position can signal isolation.
 	// Offer path recovery for one second. Place it after the dive trigger in the top group's child list.
 	if (actor->isolated_search_count > k_isolated_search_limit)
 	{

@@ -7,27 +7,27 @@
 #include "firing_position_ownership.h"
 
 /* The ranged attack keeps its timers and cover goal in the behavior slot's local variables.
-   After a failed search, combat prepares a separate s_hold_position_state in the next slot. */
+   With a target, has_failed_search tells combat to prepare s_hold_position_state. */
 struct s_actor_firing_position_state
 {
 	short position_change_ticks; /* Set to five seconds when the chosen position changes. */
-	short dialogue_delay_ticks; /* Ticks until the next attempt to call out the target. */
-	short movement_goal_reset_ticks; /* On expiry a grounded actor at its post drops the movement goal. */
+	short dialogue_delay_ticks; /* Ticks until the next check for a target callout. */
+	short movement_goal_reset_ticks; /* Clear on expiry with the arrival flag set unless flying. */
 	bool has_failed_search;
 	bool needs_new_position;
 	bool is_inside_minimum_range; /* Measured from the chosen firing position to the target. */
 	bool suppresses_crouch;
 	bool has_cover_goal;
 	bool was_pose_requested; /* Set even when the unit refuses the peek. */
-	s_path_node_position point; /* Cover point for the peek. The route leads to the animation start. */
+	s_path_node_position point; /* Cover point for the peek. A matching pose can skip the approach. */
 	vector3f cover_facing; /* World direction. */
 	signed char cover_pose_type; /* Side to peek from (e_cover_side), or zero if no pose was chosen. */
 };
 CHECK_OFFSET(s_actor_firing_position_state, point, 0xc);
 CHECK_OFFSET(s_actor_firing_position_state, cover_pose_type, 0x28);
 
-/* Tries to claim a position or set a cover goal. An empty search before first arrival sets has_failed_search
-   and returns true. Only an empty search after arrival returns false and clears can_update_path.
+/* Tries to claim a position or set a cover goal. An empty search sets has_failed_search and returns true
+   unless has_reached_firing_position is set. Then it clears can_update_path and returns false.
    A usable cover pose with no route rules out the position but still returns true. */
 bool actor_choose_firing_position(long actor_index, s_actor_firing_position_state *state);
 

@@ -41,7 +41,7 @@ bool __fastcall actor_resolve_direction(
 	long actor_index, s_actor_direction_specification *specification, bool aiming, vector3f *direction,
 	bool *has_target_point, point3f *aim_position);
 
-/* Saves a direction for steering when aiming on the move or firing. An aim along the path reverts to default
+/* Saves a steering direction for _actor_aim_while_moving or higher. An aim along the path reverts to default
    when the path ends, leaving the saved direction and its validity flag alone. */
 void __fastcall actor_update_movement_aim(long actor_index);
 

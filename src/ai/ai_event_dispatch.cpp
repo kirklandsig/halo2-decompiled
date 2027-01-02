@@ -69,9 +69,9 @@ dword *ai_event_get_audible_clusters(short cluster_index)
 	return g_ai_event_audible_clusters;
 }
 
-// Tests whether an actor can hear the event. The listener must receive updates, have a cluster in
-// the loaded structure and differ from the source. A NULL clusters mask skips only the mask test.
-// The actor still has to hear the sound.
+// Tests whether an awake actor in the loaded structure can hear the event. It needs a cluster
+// and must differ from the source. A NULL mask skips only the cluster mask test.
+// The sound must still rate at least _detection_faint.
 // @retail 0x1fba10
 bool ai_event_actor_can_hear(long actor_index, long source_actor_index, s_location const *location,
 	s_ai_unit_event const *event, dword const *clusters, point3f const *point)
@@ -134,8 +134,8 @@ bool ai_event_apply_message(long actor_index, long source_actor_index, s_ai_even
 	return result;
 }
 
-// Treats contact as a close sighting and requests a look at the unit if the actor has
-// a prop reference (its link to the group's record of the unit). A stronger event keeps its timer.
+// Requests a look at the unit and sets visual detection high if the actor has a prop reference
+// (its link to the group's record of the unit). A stronger event keeps its timer.
 // @retail 0x1fc210
 void __stdcall ai_event_on_unit_contact(long object_index, long actor_index)
 {
@@ -362,7 +362,7 @@ void __stdcall ai_event_dispatch(long actor_index, long source_object_index, sho
 			ai_player->last_shot_time = g_game_time_globals->game_time;
 	}
 
-	// All listeners share the same coarse cluster test.
+	// Hearing tests can share a source cluster mask.
 	dword const *clusters = NULL;
 	if (test_hearing && location->cluster_index != NONE)
 		clusters = ai_event_get_audible_clusters(location->cluster_index);

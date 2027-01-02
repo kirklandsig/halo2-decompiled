@@ -23,14 +23,14 @@ void __fastcall game_engine_add_player_statistic(
 void __fastcall game_engine_add_team_statistic(
 	long team, s_statborg *statistics, long column, long counter, short volatile delta);
 
-/* Sets one of a player's statistics to zero and marks the entire row for replication. */
+/* Zeroes a player statistic and flags the row if the score entity is active. */
 void __fastcall game_engine_clear_player_statistic(long player_index, long column, s_statborg_columns *table);
 
 /* Clears a player's entire row, also the streaks and last kill time outside the replicated part. */
 void __fastcall game_engine_reset_player_statistics(long player_index, s_statborg_columns *table);
 
-/* Exchanges the rows of two players and marks both for replication. Distributed clients, whose state comes from
-   the host, leave the swap to it. */
+/* Exchanges two player rows and flags both if the score entity is active. Distributed clients leave
+   the swap to the host. */
 void __fastcall game_engine_swap_player_statistics(long first_slot, s_statborg_columns *table, long second_slot);
 
 /* Adds the round scores to the totals and starts the player streaks over. During the finish countdown the last

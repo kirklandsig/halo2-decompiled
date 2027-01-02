@@ -40,9 +40,9 @@ struct s_effect_particle_system_definition;
 
 /* The flags that every particle and particle model tag starts with. The render functions
    (src/effects/particle_render_passes.cpp) take either kind of tag as this.
-   k_particle_color_mask covers multiplied and tinted. In particle_system_set_tint, multiplied
-   alone copies the first color. With tinted set, the system takes half the second color's RGB
-   or, if multiplied is also set, the product of both colors' RGB. Both cases clear alpha.
+   k_particle_color_mask covers uses_light_color and uses_surface_color. In
+   particle_system_set_tint, light alone copies the light color. Surface alone takes half
+   the surface RGB. Both flags multiply the RGB colors. Using the surface clears alpha.
    With neither flag the color stays unchanged. */
 struct s_interface_definition
 {

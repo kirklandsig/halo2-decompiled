@@ -33,7 +33,7 @@ void cache_files_wait_for_reads(void)
 	}
 }
 
-// Deletes the cache files of the slots from first up to but not including last. Each slot is tried on both
+// Tries to delete cache files from slot first up to but excluding last. Each slot is tried on both
 // drives that hold cache files. The last error is cleared unconditionally after the loop.
 // @retail 0x2138f0
 void __stdcall cache_files_delete_range(long first, long last)

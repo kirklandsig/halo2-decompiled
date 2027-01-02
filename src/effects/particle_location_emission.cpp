@@ -1,6 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// The update of a particle location, a place in the world where a particle system emits: its fade by
-// distance, and the emitters it needs.
+// Updates a particle location's distance fade and emitters. Its position can be camera-relative.
 
 #include "data_array.h"
 #include "base_definitions.h"

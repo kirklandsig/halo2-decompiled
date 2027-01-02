@@ -81,8 +81,8 @@ enum
 #define k_particle_tint_scale 0.5f
 #define k_opaque_white 0xffffffff
 
-// The game tick when g_particle_system_pool last had no room, noted at most once a minute. The pool of particles
-// has no such timer. Only the once-a-minute test reads it.
+// Last recorded game tick when g_particle_system_pool was full. Updates are over a minute apart.
+// Only the time check reads it. The particle pool has no such timer.
 // The console checker looks it up by its linker name in config/globals.csv.
 #define g_particle_system_pool_exhausted_time g_particle_pool_exhausted_time
 long g_particle_system_pool_exhausted_time = k_particle_initial_exhaustion_time;
@@ -140,9 +140,8 @@ bool __stdcall particle_fill_sort_record(long tag_index, long context, long stag
 // The pragmas around the function match the original's code.
 #pragma optimize("p", on)
 
-// Draws a location's particles for a shader pass. Planar fog is off for this draw if the
-// system's cluster (a region of the level) lacks the view's fog. If the view has no fog tag (plane_tag_index is
-// NONE), a cluster with any fog passes the test.
+// Draws a location's particles for a shader pass. Disables planar fog if cluster_contains_fog fails.
+// With no view fog tag, any fog reference qualifies. The all_clusters flag bypasses the reference test.
 // @retail 0x174f80
 void particle_system_draw_with_cluster_fog(s_particle_system_datum *system, s_particle_location_datum *location,
 	long stage, long shader_pass)
@@ -602,7 +601,6 @@ void s_particle_input_cache::particle_inputs_ensure(dword mask)
 	this->mask |= mask;
 }
 
-// Returns one position or velocity component limited to the allowed range.
 PRIVATE inline real particle_spawn_clamp_component(real const &component, real minimum, real maximum)
 {
 	return component < minimum ? minimum : component > maximum ? maximum : component;
@@ -753,7 +751,7 @@ s_effect_particle_system_definition *s_particle_system_datum::find_definition()
 // Failure to allocate a location leaves the index at NONE and the emission flags set.
 // Failure to allocate an emitter still advances the index to the next location.
 // step_seconds is the step length and elapsed_seconds the start time, both in seconds.
-// for_first_person marks a weapon location and skips distance fading even with a world matrix.
+// for_first_person skips distance fading at emission even with a world matrix.
 // @retail 0x175270
 void particle_system_emit_at_transform(s_particle_system_datum *particle_system, s_particle_system_spawn *spawn,
 	transform4x3f const *matrix, bool for_first_person)
@@ -1082,7 +1080,7 @@ void __stdcall particle_system_queue_tree(long system_index, bool first_person_l
 						}
 					}
 				}
-				else // Mark the location as seen so the simulation keeps its particles.
+				else // Count it as seen for the location's offscreen test.
 					LOCATION_LAST_VISIBLE_FRAME(request.location) = g_render_frame_number;
 				index = request.location->next_index;
 			}
@@ -1103,7 +1101,7 @@ void __stdcall particle_system_queue_tree(long system_index, bool first_person_l
 }
 
 // Queues the roots that the current view can see, with their children. The first-person pass takes the effects on
-// the viewer's own weapon in first person, the other pass takes the rest. While the viewer zooms,
+// the viewer's own weapon in first person, the other pass takes the rest. When zoom is requested,
 // draws_when_zoomed selects both passes or neither for that weapon's effects. In first person the effects on the
 // viewer's unit that are for third person only stay out.
 // @retail 0x174220

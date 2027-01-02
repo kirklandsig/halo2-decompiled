@@ -33,14 +33,13 @@ public:
 	   King of the Hill returns _match_engine_inactive, although g_game_engine_table has it at
 	   _match_engine_king_of_the_hill. */
 	virtual long get_type() { return 0; }
-	/* Initializes the game mode for the map and returns true on success.
-	   Returning false leaves the map without a game engine. */
+	/* Initializes the game mode for the map. All game modes return true. */
 	virtual bool set_up_for_map() { return false; }
 	virtual void clean_up_after_map() {}
 	/* Prepares a new round. All game modes return true. */
 	virtual bool prepare_round() { return false; }
 	/* Returns true if the game mode can use this base on the map.
-	   The game checks each designator (base number) before it assigns teams to bases. */
+	   The game checks bases 0 through 7 before it assigns teams to bases. */
 	virtual bool can_use_base(long base_index) { return false; }
 
 	virtual void on_player_joined(long player_index) {}
@@ -51,8 +50,7 @@ public:
 	virtual void on_player_returned(long player_index) {}
 	virtual void on_player_index_changed(long old_player_index, long new_player_index) {}
 	virtual void on_player_team_changed(long player_index) {}
-	/* Does nothing. No game type overrides this callback in slot 11 and nothing calls it.
-	   Its intended purpose is unknown. */
+	/* Does nothing. No game type overrides this callback in slot 11 and nothing calls it. */
 	virtual void callback_11() {}
 
 	/* Sets up objectives once the round is active. Clients and the host both call this method.
@@ -75,8 +73,8 @@ public:
 	   A multiplier of 1 gives normal movement speed. */
 	virtual real get_player_speed_multiplier(long player_index) { return 0.0f; }
 
-	/* Returns the top scorer saved for a flag or bomb, or NONE. This is the player with the most kills
-	   on the item's team, or among all players for a neutral item. Only Capture the Flag and Assault
+	/* Returns the saved leader in kills for a flag or bomb, or NONE. Departed players are skipped.
+	   Only the item's team counts unless the item is neutral. Only Capture the Flag and Assault
 	   save one. */
 	virtual long get_objective_top_scorer(long object_index) { return NONE; }
 	virtual void on_objective_registered(long object_index) {}
@@ -87,7 +85,7 @@ public:
 	/* Returns the round clock in ticks after any overtime adjustment. */
 	virtual long get_round_ticks_remaining(long ticks, bool updates_overtime, bool allows_overtime) { return 0; }
 	/* Returns the first team to consider when assigning bases. NONE starts the search at team zero.
-	   The search skips teams that are not in play. */
+	   The search skips unchosen teams. */
 	virtual long get_first_team() { return 0; }
 	virtual bool teams_are_hostile(short team, short other_team) { return false; }
 	/* Copies the heading of the score column to the word * in buffer_address, which has room for
@@ -109,7 +107,7 @@ public:
 	/* Returns true if the objective rules allow this player to use the s_spawn_zone at spawn_zone_address. */
 	virtual bool meets_objective_conditions(long player_index, long spawn_zone_address) { return true; }
 	/* Returns true if the game mode accepts the selector. Capture the Flag and Assault accept 0.
-	   Slayer and Juggernaut accept 1. What the selector represents is unknown. */
+	   Slayer and Juggernaut accept 1. Other modes accept none. */
 	virtual bool accepts_selector(long selector) { return false; }
 	/* Returns true if the player has the requested bonus. bonus_type is an e_player_bonus. */
 	virtual bool player_has_bonus(long player_index, long bonus_type) { return false; }

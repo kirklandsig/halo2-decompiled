@@ -59,7 +59,7 @@ CHECK_SIZE(s_subsystem_dispose_view, sizeof(s_subsystem_callbacks));
 
 // The limit on inlining matches the original's code.
 #pragma inline_depth(0)
-// Starts the game subsystems, runs frames until the program receives an exit request
+// Starts the game subsystems, runs frames until _main_exit_request_quit is set
 // and shuts the game down. Quitting to the menu leaves this loop running.
 // The first loading screen can play the intro before the main menu gets the request.
 // @retail 0x12b690

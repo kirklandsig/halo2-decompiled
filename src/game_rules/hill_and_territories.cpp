@@ -94,8 +94,8 @@ enum e_scenario_marker_type
 	_scenario_marker_territory = 10
 };
 
-// The player models whose HUD shows markers in the alternate style. Models 1 and 3 are the same character,
-// 1 in the campaign and 3 in multiplayer. first_person_users.h names all four models.
+// The alternate HUD style applies to model 1 in campaign and model 3 in multiplayer.
+// first_person_users.h names all four models.
 enum e_marker_player_model
 {
 	k_first_alternate_style_model = 1,
@@ -158,7 +158,7 @@ struct s_hill_state
 	s_hill_polygon polygon;
 	long team_timers[k_variant_team_limit];
 	long hill_index;
-	long time_to_move; // Ticks until the hill moves.
+	long time_to_move; // Ticks to a move attempt.
 	short occupant_mask; // One bit for each player slot.
 	byte unknown1aa[2];
 	point3f colors[k_hill_color_count];
@@ -182,7 +182,7 @@ struct s_territories_state
 	real heights_above_center[k_maximum_territories];
 	word marker_indices[k_maximum_territories]; /* Scenario marker at the center. Read as a short, 0xffff is NONE. */
 	long holder_indices[k_maximum_territories]; /* Player index, or NONE for a neutral territory. */
-	/* Territory 0xff means none. Read as a char it is NONE. HUD progress runs from 0 to 63. */
+	/* Territory 0xff is NONE as a char. HUD progress takes 6 bits on the wire. */
 	struct
 	{
 		short neutralization_ticks;
@@ -685,7 +685,7 @@ static __forceinline void local_marker_color_inline(s_color_bits *color)
 }
 
 /* Choose the hill color for this view. Count only occupants with units. A player sees gray
-   if the hill is empty or contains both teammates and opponents. Otherwise team games use
+   if the hill is empty or holds the viewer's team and opponents. Otherwise team games use
    the last occupant's team color. Individual games and views without a player use the local marker color. */
 // @retail 0x2be3b0
 void hill_color(long player_index, s_color_bits *color)
@@ -834,8 +834,8 @@ void hill_marker(long local_user, s_hill_polygon *hill)
 }
 
 // Return true if the player's unit is inside the hill's scoring boundary.
-// Within the height limits and strictly inside the radius, a 100-unit segment from the player
-// along positive x must cross an odd number of edges. Include only each edge's start to count shared vertices once.
+// Within the height limits and strictly inside the radius, test 100 units along positive x from the player.
+// Require an odd count of crossings. Skip nearly horizontal edges and exclude each segment's end.
 // @retail 0x2be880
 bool hill_has_player_in_bounds(long player_index, s_hill_polygon *polygon)
 {
@@ -896,8 +896,8 @@ bool hill_has_player_in_bounds(long player_index, s_hill_polygon *polygon)
 }
 
 // Initialize the territory state for the map and always return true.
-// Clear the markers and holders, then convert both time limits from seconds to ticks.
-// Neutralization and capture each take at least one second.
+// Clear the markers and holders. Clamp both time limits to at least one second
+// before converting them to ticks.
 // @retail 0x2bf310
 bool c_territories_game_engine::set_up_for_map()
 {
@@ -1160,15 +1160,15 @@ void c_territories_game_engine::on_player_ready(long player_index)
 	event.cause_team = NONE;
 	event.effect_player_index = NONE;
 	event.effect_team = NONE;
-	event.display_count = 0;  // No count in the opening message.
-	event.recipient_player_index = player_index;  // Address it only to the newly ready player.
-	event.territory_index = NONE;  // No territory selected.
+	event.display_count = 0;
+	event.recipient_player_index = player_index;
+	event.territory_index = NONE;
 	game_engine_event_send_inline(&event);
 }
 
 /* Track each player's territory. Outside all territories, a player with a unit loses up to three ticks
-   of progress per update. Without a unit, the player forgets the previous territory and loses all
-   progress only if still assigned to a territory.
+   of progress per update. Without a unit, the player always forgets the previous territory
+   but loses progress only if still assigned to one.
    Reentering the previous territory alone keeps the remaining progress.
    In overlaps, the last match wins and both timers reset each tick. */
 // @retail 0x2bfc40
@@ -1381,7 +1381,6 @@ void c_territories_game_engine::initialize_mode_state(long state_size, s_match_s
 	s_territories_state_update *update = (s_territories_state_update *)mode_update;
 
 	memset(update, 0, sizeof(s_territories_state_update));
-	// Every byte of a vacant holder slot is set, giving the player index NONE.
 	memset(update->holder_slots, 0xff, sizeof(update->holder_slots));
 	((c_game_engine_interface *)this)->initialize_shared_state(mode_update);
 }
@@ -1628,7 +1627,6 @@ void territories_update_holders()
 	dword changed_territories = 0;
 	s_player_iterator iterator;
 
-	// Update neutralization of enemy-held territories and capture of neutral territories.
 	iterator.data = g_player_records;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
@@ -1923,7 +1921,7 @@ bool c_territories_game_engine::apply_mode_update(dword mask, long state_size, l
 	}
 	s_territories_state *state = g_territories_game_state;
 
-	// Restore the full indices before refreshing the flags already on the map.
+	// Restore each holder index just before refreshing that flag.
 	if (mask & k_territory_holders_update_flag)
 	{
 		for (long i = 0; i < (short)g_territories_game_state->territory_count; i++)

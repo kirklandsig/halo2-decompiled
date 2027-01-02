@@ -1,4 +1,4 @@
-/* The scenario places flocks of creatures in each section of the level (BSP). Members steer together,
+/* The scenario places flocks of creatures by section of the level (BSP). Members steer together,
    turn away from the edges of their volume and scatter around disturbances.
    Start with s_scenario_flock for the definition, s_flock for the live group and s_flock_member for
    one creature's steering and links. Flocks and swarms share ai_update_wander_direction. */
@@ -54,8 +54,8 @@ struct s_flock_spawn_point
 
 CHECK_SIZE(s_flock_spawn_point, 0x1c);
 
-/* A place that members head for. A member is marked for deletion when its distance from the
-   destination is positive and less than arrival_radius. A nonpositive radius defaults to one world unit. */
+/* A member is marked for deletion at distances from 0.0001 up to but excluding arrival_radius.
+   A nonpositive radius defaults to one world unit. */
 struct s_flock_destination
 {
 	point3f position;
@@ -149,7 +149,7 @@ struct s_flock_member
 	long next_object_index; /* NONE at the end of the flock's list. */
 	bool is_pending_deletion; /* The next member update requests deletion. */
 	bool is_moving; /* A moving member needs 70 percent of the usual steering strength to keep moving. */
-	bool can_steer; /* Set while the creature is active. */
+	bool can_steer; /* True at spawn, then tracks object activity. */
 	byte unknown0f;
 	short inactive_ticks;
 	/* Spawning sets both to NONE. Nothing reads them. */
@@ -178,7 +178,7 @@ struct s_flock_object_header
 	short identifier;
 	byte flags;
 	byte type;
-	short cluster_index; /* NONE outside the structure. */
+	short cluster_index; /* Last cluster assigned, or NONE. */
 	byte unknown06[2];
 	s_flock_object *object;
 };
@@ -236,7 +236,7 @@ PRIVATE __forceinline real vector3d_dot_product_zyx(vector3f const *left, vector
    flock controller. */
 bool __fastcall flock_add_member(long flock_index, long object_index);
 
-/* Removes a dead member. If no disturbance is active, the flock avoids its position for three seconds. */
+/* Removes a dead member. Starts a three-second disturbance there if none is active. */
 void __fastcall flock_on_member_death(long object_index);
 
 /* Removes a deleted object from its flock if it still belongs to one. */
@@ -263,7 +263,7 @@ void __fastcall flock_compute_boundary_steering(
 /* Finds a flock definition in the scenario by name and returns its index, or NONE. */
 short __fastcall flock_definition_find(long name_id);
 
-/* Makes nearby active flocks avoid an event such as an explosion for three seconds.
+/* Starts a three-second disturbance in nearby active flocks.
    The event replaces any previous disturbance if it lies inside the box formed by extending each
    face of the flock volume outward by the proximity radius plus one world unit.
    A nonpositive radius defaults to three world units.

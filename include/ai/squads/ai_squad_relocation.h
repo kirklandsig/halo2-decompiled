@@ -8,9 +8,8 @@
    or the unit itself) is removed from the world or outside the level structure.
    ai_index selects a squad or squad group. Other AI references do nothing.
    Include unassigned actors waiting to join a selected squad.
-   Reuse starts once all are taken. Actors that can activate after the move stay or rejoin.
-   While AI is active the others wait on the unassigned list.
-   Refresh orders for each squad that moved. */
+   Reuse starts once all are taken. While AI is active, actors that can activate stay or rejoin.
+   The others wait unassigned. Update each moved squad and set up its orders if needed. */
 void __fastcall ai_relocate_disabled_units(long ai_index);
 
 #endif

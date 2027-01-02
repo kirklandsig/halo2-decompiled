@@ -43,7 +43,6 @@ enum
 	_text_legal_notice_accept = 0x7000224
 };
 
-/* The rows of the main menu. */
 enum e_main_menu_row
 {
 	_main_menu_row_campaign = 0,
@@ -106,7 +105,6 @@ c_ui_screen *__stdcall legalese_open(s_screen_parameters *parameters)
 	return screen;
 }
 
-// Builds the notice with its own list of choices.
 // @retail 0x147459
 c_legalese_screen::c_legalese_screen(long channel, long window_slot, word user_flags) :
 	c_screen_with_menu(_screen_legalese, channel, window_slot, user_flags, &list),
@@ -114,7 +112,6 @@ c_legalese_screen::c_legalese_screen(long channel, long window_slot, word user_f
 {
 }
 
-// Returns the function that reopens the legal notice.
 // @retail 0x14748e
 screen_load_proc c_legalese_screen::get_load_proc()
 {
@@ -142,7 +139,6 @@ c_main_menu_screen::c_main_menu_screen(long channel, long window_slot, word user
 {
 }
 
-// Returns the function that reopens the main menu.
 // @retail 0x1475a3
 screen_load_proc c_main_menu_screen::get_load_proc()
 {
@@ -301,9 +297,9 @@ void main_menu_list_choose_campaign(s_widget_event_header **controller)
 	}
 }
 
-/* Opens the Xbox Live sign-in screen if a user is online, or else the account picker. The menu
-   remembers which controller opened the picker. A missing profile signs everyone out.
-   Without a connection a dialog offers the dashboard's network settings. */
+/* Opens Xbox Live sign-in for an online user. Offline, offers dashboard network settings
+   if transport is down. Otherwise opens the picker and remembers the controller, or signs
+   everyone out if the profile index is NONE. */
 // @retail 0x2308e0
 void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_widget_event_header **controller)
 {
@@ -376,8 +372,8 @@ void main_menu_list_choose_split_screen(s_widget_event_header **controller)
 	}
 }
 
-/* Opens System Link sign-in, or a warning if the game requires online play. Online players must first
-   confirm leaving Xbox Live. If networking is unavailable, the warning goes to all signed-in players. */
+/* Warns if online play is required. Otherwise asks online players to leave Xbox Live.
+   Offline, opens System Link sign-in or warns all signed-in players if transport is down. */
 // @retail 0x230a64
 void main_menu_list_choose_system_link(s_widget_event_header **controller)
 {
@@ -494,7 +490,7 @@ void c_main_menu_screen::on_loaded()
 
 /* Updates the menu widgets, checks for a pending Xbox Live choice and reports content errors.
    Once a user signs in, the menu repeats the choice for the original controller.
-   A lost connection cancels the choice. Each pending content error appears only once. */
+   Stopping transport cancels it. A dialog request clears the content error flag. */
 // @retail 0x230ba6
 void c_main_menu_screen::update_tree()
 {

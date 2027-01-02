@@ -425,7 +425,6 @@ done_loop:;
 	return hull_count;
 }
 
-/* Gives the vector from one point to another. */
 PRIVATE __forceinline void polygon2d_subtract_points(point2f const *to, point2f const *from, vector2f *result)
 {
 	result->i = to->x - from->x;
@@ -499,7 +498,7 @@ bool polygon2d_is_point_inside(point2f const *points, short count, point2f const
    of fewer than three points is zero too.
    The output must hold the input. In place, the limit is 512 points.
    point_mask and clipped are optional. The mask has one bit for each of 32 points. A kept point carries its bit
-   along and an intersection sets its own. clipped is set if any edge crosses the line.
+   along and an intersection sets its own. Writing a crossing sets clipped.
    A point within epsilon of the one before it or of the first is dropped again. Its bit stays until the next point
    takes its place, so it can lie beyond the returned count. A dropped intersection has set clipped as well.
    When the original points return, the mask still holds the bits from the clipping walk. */

@@ -1,9 +1,9 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* Carries out what the user chooses in the online menus for the selected player. The user can send messages
-   and feedback, exchange friend requests and game invitations, join the player's game or end the friendship,
-   which also deletes that player's plain messages. The user can also accept a clan invitation, which can mean
-   leaving the current clan first, or decline or block it. In the user's own clan, another member can get a new
-   rank or be removed.
+   and feedback, exchange friend requests and game invitations, join the player's game or end the friendship.
+   Removal requests deletion of plain messages from that friend. The user can accept a clan invitation,
+   leaving the old clan if needed, or decline or block it. In the user's own clan, another member
+   can get a new rank or be removed.
    The menus call the party of consoles that plays together a squad. online_squad_can_invite_players tells them
    whether it can take more players.
 
@@ -220,7 +220,7 @@ void __stdcall online_message_decline_game_invite(
 	}
 }
 
-/* Takes back the selected player's invitation to the current game, even if the player is outside the friends list.
+/* Takes back the invitation the user sent to the selected player, even outside the friends list.
    While connected, online_friends_cancel_game_invite needs a live party with a listing ID, the session ID that
    an invitation carries. Without one it dereferences a null pointer. Offline it sends nothing. */
 // @retail 0x2390f8
@@ -451,9 +451,9 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_record, long contr
 			else if (mode == _friend_join_after_leader_choice)
 			{
 			leave:
-				// A player who leaves the squad arrives here, and so does a leader back from the successor screen.
-				// For a friend in this title, the leader leaves even if the transfer failed or the chosen player was
-				// gone.
+				// A departing member or a leader back from choosing a successor reaches here.
+				// To join in this title the leader leaves if several machines remain,
+				// even if the transfer failed or the player was gone.
 				g_session_lobby_state.leave_was_chosen = true;
 				if (in_this_title)
 				{
@@ -500,7 +500,7 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_record, long contr
 		return;
 	}
 
-	// An invitation on record is accepted first, even for another title. The answer goes out only while connected.
+	// Try to accept the invitation first, even for another title. The answer goes out only while connected.
 	bool report_direct_join = g_window_manager.target_player.report_direct_join;
 
 	if (flags & k_friend_received_game_invite_flags)
@@ -755,7 +755,7 @@ static inline XUID const *online_selection_get_xuid(s_target_player_selection co
 	return result;
 }
 
-/* Deletes the plain messages that the user has received from the selected player. */
+/* Requests deletion of plain messages from the selected player while connected. */
 // @retail 0x239a3d
 void online_messages_delete_from_selection(long controller_index)
 {
@@ -809,9 +809,9 @@ void online_friend_prompt_removal(long controller_index)
 		1 << controller_index, dialog_callback_remove_friend, 0, 0);
 }
 
-/* Waits for the user to be out of the old clan and then tries to accept the invitation of the new one.
-   The task screen calls this on every update. A task index of NONE skips the wait. A failed, unstarted or
-   missing task shows an error instead. Refreshes the controller's clan details either way. */
+/* Polls the task to leave the old clan before trying to accept the new invitation.
+   A task index of NONE skips the wait. A failed, unstarted or missing task shows an error instead.
+   Either way the screen stops polling and refreshes the controller's clan details. */
 // @retail 0x239968
 void __stdcall online_task_screen_end_clan_leave(c_online_task_screen *screen)
 {
@@ -845,8 +845,8 @@ void __stdcall online_task_screen_end_clan_leave(c_online_task_screen *screen)
 	player_slot_refresh_clan(screen->get_controller_index());
 }
 
-// Tries to leave the user's clan to accept another clan's invitation. online_task_screen_end_clan_leave accepts it
-// once the user is out.
+// Tries to leave the user's clan. Once the leave task succeeds, online_task_screen_end_clan_leave
+// tries to accept the invitation.
 // The controller slot must supply a user ID, gamertag and clan ID.
 // A member count of zero or one requests deletion of the clan.
 // @retail 0x23955e
@@ -901,9 +901,9 @@ bool __stdcall dialog_callback_leave_clan_for_invitation(long controller_index)
 	return true;
 }
 
-// Begins to accept the selected clan invitation. With no cached clan, acceptance starts directly.
-// Otherwise the game asks whether to leave that clan. Its only listed leader gets a warning instead if the
-// cached member count differs from one. The roster used to identify that leader can be incomplete.
+// With no cached clan, try to accept the invitation directly. Otherwise ask whether to leave the clan.
+// A leader gets a warning instead if the roster exists but lists no other leader for that clan
+// and the cached member count differs from one. The roster can be incomplete.
 // @retail 0x239292
 void clan_invite_begin_acceptance(long controller_index)
 {
@@ -1041,7 +1041,6 @@ void __stdcall clan_member_change_rank(long controller_index, long rank)
 			}
 			else if (rank <= own_rank)
 			{
-				// Giving a member leader rank needs confirmation before changing the rank.
 				if (rank == _clan_rank_leader)
 				{
 					dialog_choice_show(_window_channel_submenu, _dialog_transfer_clan_leadership,

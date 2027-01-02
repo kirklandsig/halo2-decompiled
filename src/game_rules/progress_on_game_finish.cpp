@@ -12,7 +12,6 @@
    stored one. Requires a map ID and a profile with a file index. */
 void player_slot_raise_level_reached(long player_slot, long difficulty, long map_id);
 
-/* Returns true if the running game has this mode, an e_game_mode. */
 static __forceinline bool game_mode_is(long game_mode)
 {
 	return g_current_game->game_mode == game_mode;

@@ -99,9 +99,9 @@ short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot)
 		bool has_useful_landing = actor_choose_dive_side(actor_index, (short *)&dive_side, &dive_distance, &dive_heading, &is_over_drop);
 		if ((short)dive_side != NONE && actor->can_dive && actor->vehicle_index == NONE)
 		{
-			// Without urgency, moving vehicles never prompt a dive, a unit must already overlap the actor, and
-			// projectiles or damaged vehicles must be under 0.25 seconds from impact. The dive must clear
-			// the path or beat the other side; actor_choose_dive_side allows no drop, so is_over_drop stays false.
+			// Without urgency, moving vehicles never prompt a dive. A unit must already overlap the actor.
+			// Projectiles or damaged vehicles must be under 0.25 seconds from impact. The dive must clear
+			// the path or beat the other side by over 0.3 units. The side selector allows no drop.
 			bool is_worthwhile = false;
 			switch (actor->hazard_type)
 			{

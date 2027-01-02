@@ -1,6 +1,6 @@
 /* Update location records for actors and their props when the loaded section of the level
    (BSP) changes. Props represent the objects and swarms an actor knows about.
-   The other three functions are a second subject. They test whether an actor is engaged in combat,
+   The other three functions test whether an actor is engaged in combat,
    request its death and control the camouflage of its unit. */
 
 #ifndef ACTOR_LOCATION_AND_UNIT_STATE_H

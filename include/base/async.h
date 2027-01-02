@@ -1,5 +1,5 @@
 /* Queues background work and file operations for a worker that runs higher priorities first.
-   Start with async_task_submit, or with async_read_queue_task for a file operation.
+   Start with async_task_submit, or with async_read_queue_task for a file read.
    The caller passes a done flag with a task and can wait for it with async_wait_until_done.
    The worker sets done only when the callback returns 1, even if a file operation failed.
    Use async_category_has_tasks to check for work in a category. */
@@ -22,7 +22,7 @@ enum e_async_task_purpose
 	_async_category_sounds,
 	_async_category_animations,
 	_async_category_fonts,
-	_async_category_saved_state            /* saved games and preferences */
+	_async_category_saved_state            /* checkpoints and preferences */
 };
 
 /* The usual priority of a task whose result the game waits for. The caches use 7 and 8 for what is needed at
@@ -171,8 +171,8 @@ long async_load_whole_queue_task(char const *path, void *buffer, dword buffer_si
 
 long async_close_queue_task(s_file_handle file, long category, long priority, bool volatile *done);
 
-/* Queues a file size request and returns the task number. The call clears *size to zero.
-   The worker writes the file size in bytes to *size, or NONE on failure. */
+/* Clears *size, queues a size request and returns the task number.
+   The worker writes the low 32 bits of the byte count to *size, or NONE on failure. */
 long async_size_queue_task(s_file_handle file, long category, long priority, dword *size, bool volatile *done);
 
 /* Queues a task that requests a flush of the file's buffered data. It reports no flush errors. */

@@ -1,6 +1,6 @@
 /* Holds a level against its memory and the game's tables as it loads, and later its liquid effects and the moving
    parts that characters walk on. A liquid effect draws strips of sprites along arcs.
-   The console takes the level's numbers unchecked and writes past its tables. The PC version skips
+   Unchecked counts can overrun the console's tables. The PC version skips
    what does not fit or draws the arcs with fewer segments. */
 
 #ifndef LEVEL_LIMITS_H
@@ -19,8 +19,8 @@ struct s_cache_tags_header;
 struct s_structure_bsp_reference;
 
 /* The port checks a level's data as map_tags_and_load_progress.cpp loads it, against the memory it goes into and against
-   the game's tables. It leaves out what the game has no room for. The first four functions return false for a level that
-   the console could not play either, after they have told the player why the game goes back to the menu:
+   the game's tables. It leaves out what the game has no room for. With PORT_LEVEL_DATA, the first four functions
+   report a failed check and return false.
    - port_level_blocks_fit, before the level is read: its blocks of data fit into the memory that it asks for.
    - port_level_data_fits checks the tag list after the read. If the file names a scenario, it checks that the
      scenario and common settings are in memory too. It fits the data to the tables.
@@ -28,7 +28,7 @@ struct s_structure_bsp_reference;
    - port_level_part_data_fits, after that: the part has its clusters, 512 at most. Fits the part to the tables.
    port_level_tell_why only tells the player why and always returns false.
    The two for a part are in port/runtime/level_parts.cpp, the others in port/runtime/level_data.cpp.
-   A program without the port takes every level as it stands. */
+   Without PORT_LEVEL_DATA the four checks return true. */
 #ifdef PORT_LEVEL_DATA
 bool __fastcall port_level_blocks_fit(s_cache_header const *header);
 bool __fastcall port_level_data_fits(s_cache_tags_header const *tags, void const *memory, dword size);

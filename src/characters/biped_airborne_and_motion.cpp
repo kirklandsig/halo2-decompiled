@@ -45,8 +45,8 @@ void __stdcall biped_mark_airborne(long object_index)
 }
 
 // Moves an animation-driven biped by the offset at once, or saves it for the next tracking update.
-// At the end of a move-up or move-down animation, the caller measures the offset from the pelvis at
-// frame zero to its current position. A change of animation set or mode moves the biped at once.
+// At the end of a move-up or move-down, the caller uses pelvis motion since frame zero, or zero
+// if the pelvis lacks position keys. A change of set or mode moves the biped at once.
 // @retail 0xe5840
 void biped_apply_animation_offset(long object_index, vector3f const *offset, bool move_now)
 {

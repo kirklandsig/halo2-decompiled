@@ -40,7 +40,7 @@ struct s_record_pool
 	byte valid; /* set by activation or adoption */
 	word uses_external_storage : 1; /* caller supplies the records separately */
 	word is_disconnected : 1; /* waiting for records */
-	word allocated : 1; /* data_new allocated the block */
+	word allocated : 1; /* data_new or data_new_inlined */
 	word initialize_to_bad : 1; /* fill free slots with 0xba except for the salt */
 	word unknown2a : 12;
 	dword signature;

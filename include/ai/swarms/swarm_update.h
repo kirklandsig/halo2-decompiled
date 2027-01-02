@@ -1,5 +1,5 @@
-/* Moves a swarm each tick, passes a pending leap velocity to a creature and revives a dead biped
-   when the animation of the creature riding it ends. */
+/* Moves a swarm on its actor's turn, passes on a leap velocity and revives a dead biped
+   when its rider's animation request ends. */
 
 #ifndef SWARM_UPDATE_H
 #define SWARM_UPDATE_H
@@ -23,7 +23,7 @@ void __stdcall swarm_creature_convert_parent_unit(long object_index);
    Returns false if a swarm does not control the creature or no leap is pending. */
 bool __fastcall creature_get_pending_launch_velocity(long object_index, point3f *velocity);
 
-/* Lets a swarm creature revive the dead biped it rides when its requested animation ends.
+/* Lets a swarm creature revive the dead biped it rides when its animation request ends.
    Calls swarm_creature_convert_parent_unit for swarm creatures. Ignores the mode and set. */
 void __fastcall creature_on_animation_end(long object_index, long current_mode, long current_set);
 

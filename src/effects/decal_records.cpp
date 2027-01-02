@@ -314,7 +314,7 @@ PRIVATE __forceinline s_decal_datum *decal_iterator_next(s_record_pool_iterator 
 // Returns false if the count is still too high after k_decal_reduction_attempts passes.
 // Each protected temporary group gets one roll per visit to its head. An unassigned temporary head
 // loses protection regardless of the roll.
-// The whole group loses protection together. Each protected copy counts, and decal_create can overcount copies.
+// The whole group loses protection together. Each protected copy counts separately.
 // @retail 0x17ce60
 bool decals_reduce_protected_count(void)
 {

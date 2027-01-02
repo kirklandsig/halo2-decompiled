@@ -214,7 +214,7 @@ long level_next_campaign_map(long campaign_id, long map_id)
 	return result;
 }
 
-// Returns the map ID of the last level, the highest in the campaign. An empty campaign gives NONE.
+// Returns the highest nonnegative map ID in the campaign, or NONE if there is none.
 // @retail 0x19c4e0
 long level_last_campaign_map(long campaign_id)
 {
@@ -349,7 +349,6 @@ int __cdecl level_compare_multiplayer_order(const void *first_map_id, const void
 typedef long (__stdcall *t_search_4byte_compare_function)(long, long, const void *);
 long binary_search_4byte(long key, const long *base, long count, t_search_4byte_compare_function compare, const long *context);
 
-// Returns the record in this slot of a menu list.
 static inline s_level_datum *level_datum_get(s_record_pool *list, long index)
 {
 	return (s_level_datum *)(list->data + index * sizeof(s_level_datum));
@@ -387,7 +386,7 @@ void level_build_campaign_list(s_record_pool *list, long campaign_id)
 	}
 }
 
-/* The IDs of the downloaded maps, sorted for the binary search. */
+/* Map IDs with the download flag, sorted for binary search. */
 struct s_downloaded_maps
 {
 	long count;
@@ -405,7 +404,6 @@ void level_build_multiplayer_list(s_record_pool *list)
 	long count = 0;
 	downloaded.count = 0;
 
-	// Skip empty slots and keep a separate copy of each downloaded ID.
 	if (table)
 	{
 		for (long i = 0; i < table->count; i++)
@@ -484,7 +482,7 @@ static inline void data_make_valid_inlined(s_record_pool *list)
 bool content_find_first(s_content_item *item, void **find_handle);
 bool content_find_next(void *find_handle, s_content_item *item);
 
-// Loads patch.lvl, the menu entries of a downloaded map package, from each content directory in the main menu.
+// Loads patch.lvl, the menu entry of a downloaded map, from each content directory in the main menu.
 // Every scenario clears the menu error flag first. A failed patch sets the flag and the search continues with
 // the next package.
 // @retail 0x19c120

@@ -71,7 +71,7 @@ s_global_material *__fastcall global_material_get_by_index(c_surface_material_in
    tag from the hit material itself. variant selects a slot from 0 through 6 (e_material_variant_slot).
    NONE skips extra tags.
    Sliding and rolling use fixed slots when extra tags are enabled. Each output is optional.
-   Missing tags give NONE, as do events beyond every local camera's range unless ignore_distance is set. */
+   Missing tags give NONE. Unless ignore_distance is set, a local camera must be closer than the limit. */
 void __fastcall material_effects_select_tags(
 	long tag_index, bool ignore_distance, point3f const *point,
 	c_surface_material_index source_material_index, c_surface_material_index hit_material_index,

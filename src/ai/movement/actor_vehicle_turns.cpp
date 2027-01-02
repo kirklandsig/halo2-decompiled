@@ -293,7 +293,7 @@ void actor_vehicle_generate_turns(long actor_index, long object_index, s_charact
 }
 
 // Returns the pathfinding table for the loaded section of the level (structure BSP).
-// Without a table it returns NULL and traces across sectors (patches of drivable ground) count as clear.
+// Without a table it returns NULL and sector traces count as clear.
 __forceinline s_pathfinding_data *pathfinding_get_active_table()
 {
 	s_pathfinding_data *pathfinding = NULL;
@@ -351,7 +351,7 @@ __forceinline void point2f_offset_along_vector(point2f const *point, real distan
 }
 
 // Return true if the center and at least one side clear the turn without obstacle overlap.
-// Skip testing and return true if the starting sector (a patch of drivable ground) is unknown.
+// Skip testing and return true if the starting sector is unknown.
 // Blockages reduce the score. A blocked center or two blocked sides limit the arc to the blocked step
 // but keep its exit direction.
 // @retail 0x299460
@@ -468,7 +468,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 				actor_vehicle_sample_turn(&right_offset, angle_sine, angle_cosine, &path_circle_center,
 					position->z, &rotated, &next_right_point);
 
-			// All traces follow the center chord. Stop tracing a side after its first hit along the arc.
+			// All traces use the center chord's direction. Stop tracing a side after its first hit.
 			real middle_distance = point3f_direction_and_distance(&middle_point, &next_middle_point, &trace_direction);
 			if (!left_blocked)
 			{
@@ -715,7 +715,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 			}
 			if (needs_new_turn)
 			{
-				// Favor the previous index to discourage switching turns, even if the index now names a different arc.
+				// Favor the previous index even if it now names a different arc.
 				actor_vehicle_generate_turns(actor_index, object_index, settings, &heading.xy, &left.xy,
 					has_next_direction ? &next_direction.xy : NULL, circle_radius,
 					(point2f *)&position, &waypoint_offset->xy);
@@ -777,11 +777,11 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 			}
 			if (has_turn)
 			{
-				// Adjust positive arcs toward the waypoint for exit facing. Reverse arcs ending away get full steering.
+				// Adjust positive arcs unless they end moving away. Reverse arcs ending away get full steering.
 				real turn_adjustment = 0.0f;
 				if (has_next_direction && turn->arc_angle > 0.0f && !turn->ends_moving_away)
 				{
-					// Use x and y only, with type 0 at the destination and 1 at intermediate waypoints.
+					// Use x and y only, with type 0 at the last stored point and 1 at earlier points.
 					long path_index = actor->path_index;
 					turn_adjustment = actor_get_turn_adjustment(actor_index, object_index, (short)!is_last_waypoint,
 						(point2f const *)&actor->path_entries[path_index].point.point,

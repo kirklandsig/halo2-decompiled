@@ -135,7 +135,7 @@ void player_betrayal_record_kill(
 	}
 }
 
-// Adds the assist weight to the betrayal score when a local player has helped to kill a teammate, and marks the
+// Adds the assist weight to the betrayal score for helping kill a nonhostile player, and marks the local
 // player's slot when the score reaches the threshold. The score loses its fraction before and after the
 // addition. So the default weight of 0.5 adds no points, but the assist still restarts the decay timer
 // and checks the threshold.

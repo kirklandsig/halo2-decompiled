@@ -10,8 +10,8 @@
 #include "weapon_definition.h"
 
 // Returns the magnification of a zoom level (zoom_level, NONE for no zoom). It comes from the current weapon
-// if that can zoom now; else from the globals, whose levels are spaced evenly from the least to the greatest
-// magnification; a single level has the greatest. It is 1 without zoom or when the weapon forbids it.
+// if that can zoom now. Otherwise the global levels run evenly from minimum to maximum.
+// One global level gives the maximum. No zoom or a blocked fallback gives 1.
 // @retail 0xc8880
 real unit_zoom_level_scale(long unit_index, short zoom_level)
 {

@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* A unit mirrors its actor's aggressive pursuit flag. The shared actor iterator can visit
+/* Units mirror changes in aggressive pursuit. The shared actor iterator can visit
    all actors or just the active ones. */
 
 #include "base_definitions.h"
@@ -42,7 +42,7 @@ static inline bool actor_data_iterator_next(s_actor_iterator *iterator)
 }
 
 // Returns the next actor, skipping sleeping actors if active_only is set, or NULL at the end.
-// While AI is off it returns NULL without advancing the iterator.
+// When AI is inactive it returns NULL without advancing.
 // @retail 0x1e46c0
 void *actor_iterator_advance(s_actor_iterator *iterator)
 {

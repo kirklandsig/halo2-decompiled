@@ -11,7 +11,7 @@
 #include "particle_spawning.h"
 #include "particle_property_inputs.h"
 
-// An emitter with both angles smaller than this is not turned from its source.
+// Skip the turn if both angles are smaller than this in magnitude.
 extern real const g_particle_emitter_angle_epsilon = k_real_epsilon;
 
 // Moves the emitter if a transform is supplied and spawns particles from its shape at the emission rate.
@@ -68,8 +68,8 @@ void s_particle_emitter_datum::particle_emitter_update_emission(real time_step, 
 		real step_fraction = 0.f;
 		real fraction_increment;
 
-		// A previous emission update of the system allows interpolation, even if it produced no particles.
-		// Spread births over the step and, in world space, from the emitter's previous position.
+		// If the definition allows it, spread births over the step and, in world space, along the path.
+		// This requires an emission request last step, even one that made no particles.
 		// Without interpolation all births use the end transform and start at age zero.
 		if ((byte)particle_system_has_previous_emission(particle_system) &&
 			(byte)particle_definition_can_interpolate(particle_system->find_definition()))

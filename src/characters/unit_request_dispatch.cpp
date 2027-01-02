@@ -1,7 +1,7 @@
 ﻿// @flags /O2 /Gr
 // Starts the actions of units, such as reloads, melee attacks and seat entries. unit_request_dispatch,
 // at the end, finds a request's handlers in g_unit_request_definition_table and calls the one that starts it.
-// unit_action_advance_active_requests runs the updates on later ticks.
+// unit_action_advance_active_requests can update them that same tick.
 // An action can have separate handlers for finishing normally and being interrupted.
 
 #include "globals.h"

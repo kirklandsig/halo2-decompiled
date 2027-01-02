@@ -226,10 +226,9 @@ bool game_allegiance_disband_team_alliance(short team_a, short team_b)
 	return result;
 }
 
-// Counts an act of team_a against its ally team_b as an incident. Returns true if the act counts and the incidents
-// reach an enabled threshold, which breaks the peace. More than a fifth of a second, rounded to ticks, must pass
-// between incidents in either direction. A count at or above the threshold qualifies even if peace
-// was already broken.
+// If team_a can provoke team_b, adds one or three incidents or subtracts one according to incident_type.
+// More than a fifth of a second, rounded to ticks, must pass since the slot's last incident.
+// Reaching an enabled threshold breaks the peace. Returns true at or above it even on later incidents.
 // @retail 0x1df820
 bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b, short incident_type)
 {
@@ -291,8 +290,8 @@ done:
 	return threshold_reached;
 }
 
-// Restarts the decay timer when a unit on team_a hurts an allied actor on team_b.
-// This can postpone the next decrease even if the hit adds no incident.
+// If team_a can provoke team_b and incidents remain, a hit on an allied actor
+// restarts the timer if decay is enabled. The hit need not add an incident.
 // @retail 0x1df950
 void game_allegiance_restart_decay(short team_a, short team_b)
 {

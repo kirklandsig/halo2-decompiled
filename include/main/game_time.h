@@ -29,7 +29,7 @@ void __fastcall game_time_compute_frame_ticks(real seconds, real *elapsed, long 
 long __fastcall game_time_is_paused(void);
 
 /* Blends from initial_speed to speed over duration real seconds, clamping both rates to 0.2 through 5 times
-   normal speed. A nonpositive duration applies the target immediately without cancelling a timed
+   normal speed. A nonpositive duration applies the target immediately without canceling a timed
    change already in progress, which sets the speed again next frame. */
 void __fastcall game_time_clock_blend_rates(real initial_speed, real speed, real duration);
 

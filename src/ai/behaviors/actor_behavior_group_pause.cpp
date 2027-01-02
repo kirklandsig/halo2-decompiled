@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Actors in a clump (a group of nearby teammates) pause together once enough members of their class have
-// joined the joint search. The class (behavior_class) is the kind of character, such as elite or grunt.
+// A pause gets high priority if over 60 percent of the actor's class in its clump have joint search
+// on their stacks. The class (behavior_class) is the kind of character, such as elite or grunt.
 // No child table and no queued request in the source names this behavior.
 
 #include "base_definitions.h"

@@ -26,7 +26,7 @@ enum
 	_particle_collision_countdown_bit = 13,  /* the first of three */
 
 	k_particle_dead_flag = 1,  /* removed in the next removal pass, which precedes collision tests */
-	k_particle_touches_surface_flag = 2,  /* Suppress repeated impact effects until a miss. */
+	k_particle_touches_surface_flag = 2,  /* Blocks repeats until a miss or the mode skips tracing. */
 	k_particle_created_flag = 4,  /* set at birth and not read */
 	k_particle_at_rest_flag = 1 << _particle_at_rest_bit,  /* and no longer moves */
 	k_particle_on_floor_flag = 0x10,  /* The surface just hit faces up: its normal's z exceeds 0.8.
@@ -34,7 +34,7 @@ enum
 	k_particle_flags_mask = 0x1fff,
 	k_particle_collision_countdown_mask = 0xe000,
 
-	k_particle_collision_test_interval = 5,  /* updates */
+	k_particle_collision_test_interval = 5,  /* updates skipped after a miss */
 	k_particle_collision_countdown_bits = 3,
 	k_particle_random_seed_count = 4,
 };
@@ -90,7 +90,7 @@ struct s_particle_datum
 		struct
 		{
 			word horizontal_flip_seed;
-			word sequence_seed; /* Selects the bitmap's sequence and the vertical flip. */
+			word sequence_seed; /* For random sequences and optional vertical flips. */
 			word property_seed; /* has no use but as input random_2 */
 			word mesh_seed; /* Selects one of a particle model's meshes. */
 		};
@@ -127,7 +127,7 @@ struct s_particle_emitter_datum
 	real emission_accumulator;  /* the part of a particle that is due but not made yet */
 	matrix3x3 rotation;
 	point3f position;
-	point3f previous_position;  /* at the update before */
+	point3f previous_position;  /* before the emission step */
 
 	/* Move with source_transform when supplied and emit for time_step seconds. Carry fractions
 	   into the next update. An emitter set to wait until empty accrues nothing while occupied.
@@ -160,7 +160,7 @@ struct s_particle_emitter_definition
 	vector3f offset;  /* from the place of the system */
 	real yaw_offset; /* Radians. */
 	real pitch_offset; /* Radians. */
-	dword shared_flags;  /* k_particle_emitter_alpha_is_shared_flag, k_particle_emitter_color_is_shared_flag */
+	dword shared_flags;  /* shared alpha, color and scale (bits 0, 1 and 2) */
 	dword input_mask;  /* the inputs that scale, color and alpha need */
 };
 CHECK_SIZE(s_particle_emitter_definition, 0xb8);

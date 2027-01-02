@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-// Drivers stop for players, pick up gunners and seek firing positions.
+// Drivers stop for players, approach allies and seek firing positions.
 // Crew members decide when to leave an idle or threatened vehicle.
 // Start with the five handler tables below actor_behavior_vehicle_combat_control.
 // They list the callbacks for each behavior. actor_behavior_vehicle_collect.cpp decides
-// when the driver stops approaching an ally and hands over to vehicle entry.
+// when the driver stops approaching an ally and proposes vehicle entry.
 
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
@@ -316,7 +316,7 @@ bool __stdcall actor_behavior_vehicle_collect_move(long actor_index, s_slot *slo
 	return result;
 }
 
-// Makes the driver look along its path while it has a valid path.
+// Requests aim along the driver's path while the path is valid.
 // @retail 0x1bca20
 void __stdcall actor_behavior_vehicle_collect_control(long actor_index, s_slot *slot)
 {
@@ -482,7 +482,7 @@ static c_slot_mask_initializer actor_vehicle_combat_initialize_mask(
 
 // Requests a passenger exit when the driver is gone and the exit delay has expired.
 // Gunners in vehicles without driver controls skip the driver and player checks.
-// Such a gunner can leave immediately if the gun cannot face a current or just-lost target.
+// Such a gunner can leave at once if a perceived or just-lost target fails the facing test.
 // The trigger always returns NONE, even when it requests an exit.
 // @retail 0x1bbf40
 short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *slot)
@@ -574,7 +574,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 				allow_exit = true;
 		}
 
-		// A fixed gunner requests exit immediately if the gun cannot face a current or just-lost target.
+		// An attached gun fails the facing test regardless of yaw.
 		if (fixed_gunner && actor->current_target_prop_ref_index != NONE)
 		{
 			s_prop_node_view *prop = prop_node_get(actor->current_target_prop_ref_index);

@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Scatters particles across a shattered surface and plays its optional sound.
    Start at breakable_surface_play_effects. It follows shared edges from the hit face, lays a grid on each
-   matching face and sends particles away from the damage. It places the sound at the center of the
+   matching face and emits particles there. It places the sound at the center of the
    combined bounds. */
 
 #include "base_definitions.h"
@@ -89,8 +89,8 @@ struct s_collision_mesh_view
 	s_collision_vertex *vertices;
 };
 
-// Fragments move both along the impact direction and away from the damage origin.
-// Each speed has its own radius and falloff exponent.
+// Forward and outward motion each require a positive radius.
+// Each component has its own falloff exponent.
 struct s_damage_breaking_effect
 {
 	real forward_velocity;
@@ -192,7 +192,7 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 			bool side = edge->side_surfaces[1] == surface;
 			long adjacent = edge->side_surfaces[!side];
 
-			PORT_BREAK_IF(point_count >= k_maximum_surface_vertices); // the console writes a ninth corner past the end
+			PORT_BREAK_IF(point_count >= k_maximum_surface_vertices); // a ninth corner would overrun the array
 			points[point_count] = bsp->vertices[edge->endpoints[side]].position;
 			if (matrix)
 				matrix_transform_point(matrix, &points[point_count], &points[point_count]);
@@ -206,7 +206,7 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 					break;
 				}
 			}
-			PORT_SET_IF(surface_count >= k_maximum_shattered_surfaces, adjacent, NONE); // the same with one more surface
+			PORT_SET_IF(surface_count >= k_maximum_shattered_surfaces, adjacent, NONE); // no console capacity check
 			if (adjacent != NONE && bsp->surfaces[adjacent].breakable_index == breakable_index &&
 				bsp->surfaces[adjacent].material_index == material_index)
 				surfaces[surface_count++] = adjacent;

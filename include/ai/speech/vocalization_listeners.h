@@ -3,8 +3,8 @@
 #ifndef VOCALIZATION_LISTENERS_H
 #define VOCALIZATION_LISTENERS_H
 
-/* Sends the message of a line to the actors who hear it and asks its target to look at the speaker.
-   A higher-priority gaze takes precedence. The target can also play an animation in response.
+/* Sends reports to actors who hear them. A team incident bypasses the hearing test.
+   A higher-priority gaze takes precedence over looking at the speaker. Queued lines can prompt an animation.
    line_type indexes the dialogue table. record_index identifies a queued line. Either can be NONE.
    Does nothing while AI is inactive. With a queue record, marks the line as notified and
    tries to arrange a reply before testing who can hear the report. A report about the speaker can reach enemies too.

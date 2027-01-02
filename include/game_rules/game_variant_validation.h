@@ -155,8 +155,8 @@ enum
 	_variant_one_team_objective = 1,
 	_variant_neutral_objective = 2,
 	k_variant_default_ball_marker = 0,     /* Loose balls and enemy carriers. */
-	k_variant_default_assault_marker = 1,  /* Enemy bomb dropped away from home. */
-	k_variant_default_ctf_marker = 0,      /* Own flag dropped away from home. */
+	k_variant_default_assault_marker = 1,  /* Enemy bomb loose away from home. */
+	k_variant_default_ctf_marker = 0,      /* Own flag loose away from home. */
 
 	k_variant_default_round_seconds = 480,
 	k_variant_default_team_respawn_seconds = 10,
@@ -211,9 +211,9 @@ enum e_weapon_set_choice
 };
 
 /* Capture the Flag and Assault share these settings. Times are in seconds.
-   For the team's own flag, marker modes 0, 1 and 2 mean dropped, always and away from home.
-   For an enemy bomb, they mean always, dropped and armed. Mode 3 hides these markers.
-   Both games default to the dropped item rule. */
+   For the team's own flag, modes 0, 1 and 2 mean loose, always and away from home.
+   For an enemy bomb, they mean always, loose and armed. Mode 3 hides these markers.
+   Both default to loose (uncarried and away from home). */
 struct s_game_variant_flag_settings
 {
 	dword flags;                /* 8 bits (e_variant_engine_bit) */
@@ -258,7 +258,7 @@ struct s_game_variant_territories_settings
    the selected engine. The vehicle and weapon choices use zero for the map's own equipment. */
 struct s_game_variant
 {
-	word flags;  /* only bit 0 can be set. New variants clear it. What it marks is unknown. */
+	word flags;  /* only bit 0 can be set. New variants clear it. */
 	byte unknown02;
 	char preset_text_index;  /* NONE for no preset description */
 	wchar_t name[k_variant_name_capacity];
@@ -281,12 +281,12 @@ struct s_game_variant
 	long round_limit;  /* 0..3 play 1, 2, 4 or 6 rounds. 4..6 end at 2, 3 or 4 wins. */
 	long score_limit;  /* 0 disables the score target */
 	long round_time_limit;  /* seconds, 0 for an untimed round */
-	/* Menu index 0x0e, default 0. Its effect on play is unknown.
+	/* Menu index 0x0e, default 0.
 	   The network can encode 0..3, but validation accepts only 0..2. */
 	long menu_setting_0e;
 	byte unknown5c[0x74 - 0x5c];
-	long menu_setting_0f;  /* menu index 0x0f, 0 through 16, default 16. Its effect on play is unknown. */
-	long living_player_limit;  /* per side, 0 disables the limit */
+	long menu_setting_0f;  /* menu index 0x0f, 0 through 16, default 16. */
+	long living_player_limit;  /* per team or game, 0 for no cap */
 	long starting_lives;  /* per round, 0 for unlimited lives */
 	long respawn_time;  /* seconds */
 	long suicide_penalty_time;  /* extra seconds before respawn */
@@ -296,7 +296,7 @@ struct s_game_variant
 	long team_respawn_mode;  /* with a teammate, in waves or individually */
 	long betrayal_penalty_time;  /* extra seconds before respawn */
 	long reserved_zero;  /* validation rejects any nonzero value */
-	long team_limit;  /* Limits how many teams the game fills in, from 1 to 8. Zero allows eight. Teams players choose stay in play. */
+	long team_limit;  /* Caps automatic team selection at 1 to 8 teams. Zero allows eight. Only teams with bases are selectable. */
 	byte unknownb8[0xcc - 0xb8];
 	/* Both vehicle and weapon respawn rates use 0 for normal, 1 for never, 2 for half the
 	   usual delay and 3 for twice the delay.

@@ -71,7 +71,7 @@ void __fastcall vocalization_collect_event_candidates(
 	short *count);
 
 /* Removes the stopped line. record_index NONE does nothing. If listeners have yet to be
-   notified, also marks later replies in this queue and tries to deliver any pending message.
+   notified, tries to deliver any pending message before marking later replies in this queue.
    Frees all marked lines in the queue. */
 void __fastcall vocalization_on_dialogue_stop(long speaker_index, long record_index);
 

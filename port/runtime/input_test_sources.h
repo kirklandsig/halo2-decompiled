@@ -15,13 +15,14 @@ static uint64_t search_time;
 #define port_monotonic_ms() ((long long)(search_time / 1000000))
 #include "input.c"
 #include "../window/window_player.c"
+/* Keep the device logs only while a test reads them. */
+static FILE *pad_log;
+#define fprintf(stream, ...) (pad_log ? fprintf(pad_log, __VA_ARGS__) : 0)
 #include "../window/window_map.c"
 #define PORT_ANDROID_TEST
 #include "../android/host/pads.c"
 #undef PORT_ANDROID_TEST
 
-/* Leave the device logs out of the search output. */
-#define fprintf(...) ((void)(0 && fprintf(__VA_ARGS__)))
 #include "gamepad_evdev.c"
 #include "gamepad_evdev_layout.c"
 #include "gamepad_evdev_binds.c"
@@ -33,7 +34,8 @@ static uint64_t search_time;
 #include "windows_pads.h"
 #define port_host_dlsym dlsym
 #define port_host_dlopen dlopen
-#define port_host_last_error() 0
+static int write_error;
+#define port_host_last_error() write_error
 #include "windows_maps.c"
 #include "gamepad_windows.c"
 #include "gamepad_reports.c"
@@ -245,6 +247,7 @@ JNIEXPORT void JNICALL JNI(reset)(ARGS, jint source, jboolean window, jboolean s
 	sharing = shared;
 	pressed = absent = 0;
 	memset(handles, 0, sizeof(handles));
+	memset(port_input_given, 0, sizeof(port_input_given));
 	memset(port_gamepads, 0, sizeof(port_gamepads));
 	memset(port_gamepad_keyboard, 0, sizeof(port_gamepad_keyboard));
 	memset(port_gamepad_changes, 0, sizeof(port_gamepad_changes));

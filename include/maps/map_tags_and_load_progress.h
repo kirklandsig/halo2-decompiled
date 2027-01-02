@@ -5,7 +5,7 @@
    once. A tag_index identifies one tag. Its low 16 bits give the slot in that table.
    A structure BSP is a section of the level, also called a structure or a section here. The game switches
    structure BSPs and their lightmaps, the baked lighting, as the player moves.
-   The loading screen counts the map and its shared files when estimating copy progress. */
+   The campaign loading bar counts the map, the menu and both shared maps. */
 
 #ifndef MAP_TAGS_AND_LOAD_PROGRESS_H
 #define MAP_TAGS_AND_LOAD_PROGRESS_H
@@ -54,7 +54,7 @@ struct s_tag_iterator
 CHECK_SIZE(s_tag_iterator, 0x14);
 
 /* The map cache keeps timestamps and dependency flags here. s_copy_header_view reads the eight-byte
-   timestamps as FILETIME. The texture cache reads the offset and size in bytes. */
+   timestamps as FILETIME. Pixel data has a packed location and a byte count. */
 struct s_cache_map_fields
 {
 	byte unknown00[4];
@@ -84,8 +84,8 @@ struct s_current_map
    fields in s_copy_header_view. At startup the string constructors in s_cache_initial_header
    (disc_error_overlay.cpp) empty map_file_path, build_version, name and current_map.map_name in each slot.
 
-   cache_files_load_map reads two blocks into place. Their 32-bit addresses already point into tag memory.
-   With B = k_cache_tag_memory_base_address, the starts and lengths in bytes are
+   Both blocks use tag memory addresses. cache_files_load_map rounds reads up to whole sectors.
+   With B = k_cache_tag_memory_base_address, the starts and unrounded lengths in bytes are
 
        File start                         Memory start                               Length
        tag_data_offset                    B                                          tag_data_size
@@ -103,8 +103,8 @@ struct s_cache_header
 	long size;  /* Map file size in bytes. */
 	dword unknown0c;
 	dword tag_data_offset;  /* Byte offset of the tag index in the file. */
-	dword tag_data_size;  /* Bytes read into the low end of tag memory, starting with the tag index. */
-	dword trailing_tag_size;  /* Bytes read into the high end of tag memory. */
+	dword tag_data_size;  /* Size in bytes of the low block, starting with the tag index. */
+	dword trailing_tag_size;  /* Size in bytes of the high block. */
 	long tag_memory_size;  /* Total bytes reserved for both blocks and the space between them. */
 	char map_file_path[k_cache_map_path_capacity];  /* Filled when the map is copied to disk. */
 	char build_version[k_cache_build_version_capacity];
@@ -149,7 +149,7 @@ struct s_cache_tags_header
 	s_cache_tag_group *groups;
 	long group_count;
 	s_cache_tag_instance *instances;
-	long scenario_index;  /* NONE leaves both scenario and globals pointers unset. */
+	long scenario_index;  /* NONE leaves scenario and globals pointers unchanged. */
 	long globals_index;
 	dword unknown14;
 	long instance_count;
@@ -227,7 +227,7 @@ bool __fastcall cache_header_verify(s_cache_header const *header);
 /* Loads the tags from an existing cache slot and returns true on success, even if the tag index has no scenario.
    A bad header, incompatible build, allocation failure, failed read or invalid tag index releases the slot
    and returns false. The caller then releases the map's memory stage, including any tag memory.
-   A failed read or invalid tag index also causes the next startup to discard all cached maps. */
+   A short read or bad tag index header marks the cache for deletion at the next startup. */
 bool __fastcall cache_files_load_map(char const *map_name);
 
 /* Releases the loaded map's cache slot and clears the cache's tag pointers. Pending reads finish first.
@@ -253,14 +253,14 @@ __declspec(noinline) void *__fastcall cache_tag_get_in_group(long group_tag, lon
    group_tag holds the desired group, which also matches its descendants, or NONE for all occupied slots. */
 long __fastcall cache_list_find_next(s_tag_iterator *iterator);
 
-/* Reads into buffer at the packed offset and returns true only if the read delivers exactly size bytes.
-   Waits for the read to finish and ignores the file index. */
+/* Reads at the packed offset, ignores the file index and waits. Returns bytes_read == size.
+   A failed first seek leaves bytes_read unset. */
 bool __fastcall cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer);
 
-/* Returns the fraction copied, or the work left to copy, for a map and the shared maps it depends on. mode is an
-   e_map_load_progress_mode and picks one of the two. type is the map's e_map_type. Each map counts in proportion to
-   its estimated copy time. A dependency that fails three times counts as complete, as does the campaign shared map
-   for the introduction. Three failures of the requested map give zero in either mode. */
+/* Returns the fraction copied or the work left (e_map_load_progress_mode). The map's e_map_type selects
+   which menu and shared maps to count. Each map counts in proportion to its estimated copy time.
+   Three failures count as complete for those extra maps and give zero for the requested map.
+   An exact match for g_map_introduction_path counts the campaign shared map as complete. */
 real __stdcall map_load_get_progress(byte *map_name, long mode, long type);
 
 /* Estimates the time left to copy the map and its dependencies, in milliseconds rounded down to whole seconds. */

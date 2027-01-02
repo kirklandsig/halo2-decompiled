@@ -1,5 +1,4 @@
-/* A flash of color over a player's view, as a damage or weapon tag asks for it and as the
-   local camera plays it. */
+/* A local player's screen flash for damage, a pickup or a teleporter warning. */
 
 #ifndef SCREEN_FLASH_H
 #define SCREEN_FLASH_H

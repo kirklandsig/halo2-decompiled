@@ -24,7 +24,7 @@ PRIVATE __forceinline bool actor_find_prop_marker(s_prop_ref *datum, long marker
 }
 
 // Find the prop's aim point and return true unless a requested path conversion fails.
-// Use the current target's marker if available or the stored torso point otherwise.
+// Use the current target's chosen marker if found, else the stored torso point.
 // Both outputs are optional. A broken node binding returns false when the path point is
 // requested. It copies the world point to each requested output and leaves binding_index unchanged.
 // @retail 0x200110

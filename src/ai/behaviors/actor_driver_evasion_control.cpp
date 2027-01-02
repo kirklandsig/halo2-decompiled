@@ -41,7 +41,6 @@ void __stdcall actor_behavior_driver_evasion_control(long actor_index, s_slot *s
 			actor->wants_to_fire = true;
 	}
 
-	// Compare the driver's predicted position with the hazard's current position.
 	// direction holds the hazard's velocity here. Further down it becomes the escape direction.
 	vector3f direction = actor->hazard_velocity;
 	vector3f predicted_driver_offset;
@@ -82,7 +81,7 @@ void __stdcall actor_behavior_driver_evasion_control(long actor_index, s_slot *s
 			direction.j = side_axis.j * -1.0f;
 		}
 
-		// Project the driver's current offset from the hazard onto side_axis, aligned to side_offset.
+		// Flip the current projection only when the two projections have opposite signs.
 		vector3f delta;
 		delta.i = actor->position.x - actor->hazard_position.x;
 		delta.j = actor->position.y - actor->hazard_position.y;
@@ -121,7 +120,7 @@ void __stdcall actor_behavior_driver_evasion_control(long actor_index, s_slot *s
 			direction = *g_real_math_forward3d;
 	}
 
-	// Aim along the escape route and boost once the driver faces that way.
+	// Request boost when aligned. actor_set_boost can refuse while airborne.
 	vector3f *scaled_direction = &actor->direct_movement_vector;
 	scaled_direction->i = direction.i * k_evasion_movement_scale;
 	scaled_direction->j = direction.j * k_evasion_movement_scale;

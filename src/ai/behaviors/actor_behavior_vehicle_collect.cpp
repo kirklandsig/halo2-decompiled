@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // Decides when a driver looking for a gunner stops driving toward an ally who is on foot.
-// The driver proposes vehicle entry for the invitations, but a seated driver fails its join test.
+// The driver proposes vehicle entry, but a seated driver fails its join test.
 // This file holds only the evaluate callback of the behavior.
 // Its handler, priority, start, move and control callbacks are in actor_behavior_vehicle_crew.cpp.
 // The shared callback that clears the ally index is in actor_behavior_deploy_weapon.cpp.

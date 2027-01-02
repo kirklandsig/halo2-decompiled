@@ -39,9 +39,9 @@ struct s_ai_projectile_event_search
 
 CHECK_SIZE(s_ai_projectile_event_search, 0x34);
 
-// Dispatches projectile impacts and explosions to nearby AI with a hearing test. Nearby repeats of the same kind
-// are averaged through the first second without another dispatch. Later repeats replace the position
-// and dispatch again while the entry is live. The original sound type and creation time stay fixed.
+// With AI active and noise_type positive, dispatches impacts and explosions with a hearing test. Nearby
+// repeats of the same kind are averaged through the first second without dispatch. Later repeats replace
+// the position and dispatch again until the entry expires. Sound type and creation time stay fixed.
 // @retail 0x1ca690
 void __stdcall ai_report_projectile_event(long projectile_index, point3f const *event_position,
 	short event_kind, short noise_type, long unused)

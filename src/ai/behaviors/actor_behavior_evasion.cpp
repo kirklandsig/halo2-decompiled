@@ -50,7 +50,6 @@ enum
 
 CHECK_OFFSET(s_unit_definition, unit.distance_of_evade_anim, 0x120);
 
-/* What the driver's evasion remembers from tick to tick. */
 struct s_driver_evasion_slot
 {
 	s_slot_header header;
@@ -208,7 +207,7 @@ short __stdcall actor_behavior_avoid_threat_evaluate(long actor_index, s_slot *s
 }
 
 // Try to move to a firing position away from the hazard and always return true.
-// If the search finds no position, the actor holds still and releases its claim.
+// With no position, release the claim. A forward flyer may keep moving.
 // @retail 0x1a9400
 bool __stdcall actor_behavior_avoid_threat_move(long actor_index, s_slot *slot)
 {
@@ -235,8 +234,8 @@ bool __stdcall actor_behavior_avoid_threat_move(long actor_index, s_slot *slot)
 }
 
 #pragma inline_depth(0)
-// Fire at a tracked target rated at least _threat_perceived. Otherwise watch the hazard,
-// or the target if the hazard is gone.
+// Request fire at a tracked target rated at least _threat_perceived. Otherwise aim at
+// the hazard if present, else the target.
 // @retail 0x1a94b0
 void __stdcall actor_behavior_avoid_threat_control(long actor_index, s_slot *slot)
 {
@@ -522,8 +521,8 @@ s_actor_dive_animation g_actor_dive_animation_table[] =
 // Chooses a dive or sideways evade animation and returns true if the unit accepts it.
 // The actor needs clearance on the chosen side. The playable animations are ranked by how well they line up with
 // it, plus a bias that favors dives. Dives forward and back request the same facing.
-// For _evade_back the original tests the clearance opposite heading but ranks the animations along heading.
-// The dive can therefore go the opposite way from the one that was tested.
+// The caller requests only sideways dives. For _evade_back, clearance is tested opposite
+// the heading but animations are scored along it.
 // @retail 0x1a8a10
 bool actor_try_dive_animation(long actor_index, point2f const *heading, short side, real distance, real vertical_distance)
 {
@@ -609,7 +608,6 @@ bool actor_try_dive_animation(long actor_index, point2f const *heading, short si
 				axis_values[1] = scoring_direction.y;
 				break;
 			case _evade_back:
-				// This is the facing of a forward dive, so the backward animation moves away from scoring_direction.
 				axis_values[0] = scoring_direction.x;
 				axis_values[1] = scoring_direction.y;
 				break;

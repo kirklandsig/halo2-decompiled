@@ -21,7 +21,7 @@ enum e_dashboard_page
 /* Requests the main menu without signing out and returns true to close the dialog. */
 bool __stdcall dialog_callback_return_to_main_menu(long controller);
 
-/* Starts the update of the game, for which the console restarts. If that fails, signs out through the window manager,
+/* Requests a game update. If the call returns, signs out through the window manager,
    requests the main menu and returns true to close the dialog. */
 bool __stdcall dialog_callback_update_title(long controller);
 

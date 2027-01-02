@@ -16,9 +16,9 @@ bool __fastcall biped_is_lunge_crouched(long unit_index);
 point3f *__fastcall object_get_center_of_mass(long object_index, point3f *result);
 
 /* Finds the eye in world space. A living biped on foot adjusts for crouch, pitch and walls.
-   Other unattached units use the gunner's seat marker or the head. Attached units start at the center of
-   mass of the topmost parent's main body, or at their own parent's position if there is no such body.
-   Riders use the seat camera marker unless the parent is a vehicle and its seat names no camera marker. */
+   Other unattached units use the gunner's seat marker or the head. Attached units start at the root
+   body's center of mass or, without it, the parent's position. Riders use the seat camera marker unless
+   a vehicle seat names none. Missing markers give the first node of the object queried. */
 void __fastcall unit_get_eye_position(long unit_index, point3f *position);
 
 #endif

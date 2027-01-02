@@ -229,7 +229,7 @@ static int port_report_is_same(const struct port_report_pad *pad, const struct p
 }
 
 /* Whether they are the two links of one pad. Copies of a maker's pad can all have one number, so two cables are two pads. */
-static int port_report_are_links(const struct port_report_pad *pad, const struct port_report_pad *other)
+int port_report_are_links(const struct port_report_pad *pad, const struct port_report_pad *other)
 {
 	return port_report_is_same(pad, other) && pad->kind->cable(pad) != other->kind->cable(other);
 }
@@ -238,6 +238,7 @@ static int port_report_are_links(const struct port_report_pad *pad, const struct
 static void port_report_move(struct port_report_pad *from, struct port_report_pad *to)
 {
 	to->port = to->last_port = from->port;
+	to->copy_port = 0;
 	to->last = from->last;
 	from->port = -1;
 }
@@ -261,7 +262,7 @@ static int port_report_link_speaks(struct port_report_pad *pad)
 		}
 		if (other->port < 0)
 		{
-			if (other->last_port >= 0)
+			if (other->last_port >= 0 && (pad->last_port < 0 || other->gone > pad->gone))
 			{
 				pad->last_port = other->last_port;
 				pad->gone = other->gone;
@@ -297,20 +298,23 @@ static int port_report_link_goes(struct port_report_pad *pad)
 }
 
 /* Try to give a port to a pad that has none: its last one if that is free,
-   otherwise any other. Returns 1 if the pad has a port now. A pad without a
-   last port has to wait in line while port_report_is_early returns 1.
+   otherwise any other. Returns 1 if the pad has a port now. A pad that has
+   neither a last port nor one that its Xbox copy got (copy_port) has to wait
+   in line while port_report_is_early returns 1.
    The caller holds the table lock. */
 static int port_report_claim(struct port_report_pad *pad)
 {
-	pad->in_line = pad->last_port < 0 && port_report_is_early(pad);
+	const int preferred = pad->last_port >= 0 ? pad->last_port : pad->copy_port - 1;
+	pad->in_line = preferred < 0 && port_report_is_early(pad);
 	if (pad->in_line)
 		return 0;
-	pad->port = port_gamepad_claim_port(pad->last_port);
+	pad->port = port_gamepad_claim_port(preferred);
 	if (pad->port < 0)
 		pad->port = port_gamepad_claim();
 	if (pad->port < 0)
 		return 0;
 	pad->last_port = pad->port;
+	pad->copy_port = 0;
 	/* (a press given before port_gamepad_device waits for the game's read) */
 	if (pad->by_press)
 		port_report_give(pad, &pad->press);
@@ -400,18 +404,13 @@ void port_report_judge_press(struct port_report_pad *pad)
    its place in the table after a read fails. The turn lock held */
 static void port_report_out(struct port_report_pad *pad, int closed)
 {
-	struct port_report_pad *front, *other;
+	struct port_report_pad *front;
 	pthread_mutex_lock(&port_report_lock);
 	front = port_report_front(pad);
 	port_report_leaves(front);
 	port_report_forget_presses(front);
-	other = pad->other_half;
-	if (other)
-	{
-		other->other_half = pad->other_half = NULL;
-		other->told_alone = 1;
-		port_report_tell_half(other, 0);
-	}
+	if (pad->other_half)
+		port_report_part(pad);
 	pad->half = PORT_REPORT_WHOLE;
 	pad->in_line = front->in_line = 0;
 	if (closed)
@@ -433,8 +432,9 @@ int port_report_is_silent(struct port_report_pad *pad, long long now)
 		return was;
 	if (pad->silent)
 	{
-		fprintf(stderr, "port runtime: gamepads: nothing comes from the %s (%04lx:%04lx) any more: it is out of reach, or its battery is "
-			"empty. It plays on as soon as it is back.\n", pad->kind->name, pad->model >> 16, pad->model & 0xffff);
+		if (port_report_front(pad)->port >= 0)
+			fprintf(stderr, "port runtime: gamepads: nothing comes from the %s (%04lx:%04lx) any more: it is out of reach, or its battery is "
+				"empty. It plays on as soon as it is back.\n", pad->kind->name, pad->model >> 16, pad->model & 0xffff);
 		port_report_out(pad, 0);
 	}
 	else if (pad->out)
@@ -600,13 +600,21 @@ static struct port_report_pad *port_report_new(const struct port_host_pad *found
 	pad = port_report_place(found->name);
 	if (pad)
 	{
-		if (strcmp(pad->name, found->name) != 0)
+		if (strcmp(pad->name, found->name) != 0 || pad->model != found->model)
 		{
 			port_report_forget_half(pad);
 			pad->last_port = -1;
+			pad->copy_port = 0;
 			pad->apart = 0;
+			pad->last_number = 0;
+		}
+		else if (pad->spoke)
+		{
+			pad->last_number = pad->number;
+			pad->last_cable = pad->kind->cable(pad);
 		}
 		*pad = (struct port_report_pad){.kind = kind, .model = found->model, .swap_xy = swap_xy, .arrival = ++arrival,
+			.last_number = pad->last_number, .last_cable = pad->last_cable, .copy_port = pad->copy_port,
 			.port = -1, .like = -1, .last_port = pad->last_port, .last_half = pad->last_half, .apart = pad->apart,
 			.gone = pad->gone, .presses = pad->presses, .turn = pad->turn};
 		strcpy(pad->name, found->name);

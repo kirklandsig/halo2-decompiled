@@ -28,7 +28,7 @@ void __fastcall vector3f_limit_steepness(vector3f const *input, vector3f *output
 void __stdcall cloth_draw_pass(
 	long tag_index, long unused, long group, long stage, long pass, long cloth_index, void *sort_record);
 
-/* Runs cloth_draw_pass for each transparent layer with a usable variant.
+/* Runs cloth_draw_pass for usable transparent passes in material group zero.
    submission points to the material tag followed by the cloth index. */
 void __stdcall cloth_draw_transparent_layers(void *submission);
 

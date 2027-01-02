@@ -714,7 +714,6 @@ bool vector3f_axes_are_orthonormal(
 		real_is_nearly_equal(basis_dot_xzy_vertical(forward, up), 0.f);
 }
 
-// Multiplies a square matrix by a vector.
 // This declaration lets the original compiler inline the product for each band.
 inline void square_matrix_multiply_vector(unsigned long size, real const *matrix, real const *vector, real *out);
 

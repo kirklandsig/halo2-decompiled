@@ -98,7 +98,7 @@ struct s_object_ai_data
 		word flags;
 		struct
 		{
-			word attached : 1;        /* the object has a parent */
+			word attached : 1;        /* had a parent at the last position update */
 			word other_flags : 15;
 		};
 	};
@@ -119,7 +119,7 @@ struct s_object_ai_data
 	byte unknown4e[2];
 	long goal_prop_ref;               /* the dead body that the creature goes to take over, or NONE */
 	short body_marker_side;           /* 0 or 1 for the body's first or second revival marker; also selects the revival animation */
-	bool is_gathering;                /* on its way back to the swarm's gather_position */
+	bool is_gathering;                /* resume gathering until within one unit of gather_position */
 	bool velocity_pending;
 	point3f pending_velocity;         /* launch velocity in world units per second, consumed once */
 	/* The four wander fields have the layout of s_ai_wander_state (scenario_flocks.h). */
@@ -191,7 +191,7 @@ CHECK_SIZE(s_swarm_object_header, 0xc);
 struct s_swarm_leader
 {
 	byte unknown000[0xc];
-	bool is_cleanup_eligible;        /* the game may remove the actor when no player is near or sees it */
+	bool is_cleanup_eligible;        /* clump_cull_marked_actors may remove this actor */
 	byte unknown00d[0x18 - 0xd];
 	long unit_index;
 	long swarm_index;
@@ -212,7 +212,7 @@ CHECK_OFFSET(s_swarm_leader, position, 0x238);
 CHECK_OFFSET(s_swarm_leader, prop_ref_index, 0x338);
 
 /* A walk over all swarms in g_swarms. The behavior that releases a creature from a biped
-   uses it to find the nearest one. */
+   uses it to find the nearest swarm less than five units away. */
 struct s_swarm_iterator
 {
 	long datum_address;              /* current swarm pointer written by the datum iterator */
@@ -283,7 +283,7 @@ void swarm_forget_prop(long swarm_handle, long prop_ref_index);
    own locations in the level. */
 void swarm_creatures_clear_bsp_locations(long swarm_handle);
 
-/* Marks each creature for ordinary or silent death and wakes it and its parents. */
+/* Marks each creature for ordinary or silent death and wakes sleepers and their parents. */
 void swarm_request_creature_deaths(long swarm_handle, bool silent);
 
 /* Requests idle movement for every creature, as swarm_creature_request_idle does for one.
@@ -296,11 +296,10 @@ void swarm_apply_impulse(long swarm_handle, vector3f const *impulse);
 /* Frees all spawn slots that launch creatures from the object and clears the corresponding links on the swarms. */
 void swarm_spawn_slots_clear_object(long object_index);
 
-/* Gives a new creature its first state, at the origin with no leader, swarm, target, body claim or wander
-   direction. */
+/* Starts at the origin without a leader, swarm, target or body claim. Clears the previous wander direction. */
 void swarm_creature_initialize(s_object_ai_data *creature);
 
-/* Copies the world position and attachment flag from the object and clears bsp_location_index. */
+/* Copies the world position, checks for a parent and clears bsp_location_index. */
 void swarm_creature_reset_position(long object_index, s_object_ai_data *creature);
 
 /* Gives the creature a request to stand idle that keeps its facing and up direction.

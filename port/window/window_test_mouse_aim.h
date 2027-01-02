@@ -2,7 +2,7 @@
    tilt turn the view in window_test.cpp. Start at mode_aim for direct
    mouse aiming on or off. test.py turns it on or off with
    HALO2_PORT_WINDOW_MOUSE_AIM. The argument of mode_aim only says which
-   checks to make. aim_tilting checks phone tilt alone. The last
+   checks to make. aim_dragging checks touch and aim assist. The last
    check in mode_aim combines both turns when direct mouse aiming is on.
    mode_aim_map checks sensitivity and a reversed vertical mouse axis.
    aim_menu_keys checks who gets the buttons during scripts and pauses.
@@ -32,6 +32,7 @@ void aim_test_menu(bool open);
 void aim_test_invert(long port, bool always, bool in_flight, bool flies);
 void aim_test_script(bool holds_view, unsigned long locks);
 unsigned long aim_test_locks();
+void aim_test_drag_frame(bool riding, bool stick, bool tracking, float *yaw, float *pitch);
 void aim_test_phone(float right, float down);
 bool aim_test_phone_zoomed();
 bool aim_test_phone_may_turn();
@@ -198,6 +199,43 @@ static void aim_tilting(int port)
 	aim_test_player(port);
 }
 
+/* One quarter second at full stick or a 20 mm drag on each axis. */
+static bool drag_turns(bool riding, bool stick, double right, double up, bool tracking = false)
+{
+	float yaw, pitch;
+	read_pad(g_pad);
+	aim_test_drag_frame(riding, stick, tracking, &yaw, &pitch);
+	g_left += yaw;
+	g_up += pitch;
+	return aim_turned(right / .05, -up / .05);
+}
+
+static void aim_dragging()
+{
+	aim_test_player(0);
+	TEST_CHECK("aim", "the slow seat replaces the stick rates on both axes",
+		drag_turns(false, true, 30, 15) && drag_turns(true, true, 6, 3));
+	TEST_CHECK("aim", "20 mm turns 30 degrees on foot and in the slow seat, with shot correction",
+		drag_turns(false, false, 30, 30) && drag_turns(true, false, 30, 30) && !port_mouse_aims(0));
+	TEST_CHECK("aim", "a target halves the drag and adds half its own motion",
+		drag_turns(true, false, 15 - .125 / (20 * AIM_PIXEL), 15, true));
+	aim_test_player(0);
+	aim_test_invert(0, false, true, true);
+	aim_test_zoom(2);
+	aim_test_stun(.5f, .8f);
+	aim_test_phone(0, (float)(-10 * 20 * AIM_PIXEL));
+	TEST_CHECK("aim", "zoom and stun scale both turns, flight inversion reverses only the drag",
+		drag_turns(true, false, 9, -6));
+	aim_test_player(0);
+	aim_test_script(false, SEEN_RIGHT);
+	TEST_CHECK("aim", "a script sees a drag and blocks one direction",
+		drag_turns(false, false, 0, 30) && aim_test_seen() == (SEEN_HAND_UP | SEEN_UP | SEEN_RIGHT));
+	aim_test_script(false, 0);
+	aim_test_menu(true);
+	TEST_CHECK("aim", "the menu takes the drag", drag_turns(false, false, 0, 0));
+	aim_test_player(0);
+}
+
 /* Check that with direct mouse aiming off, the mouse moves the right
    stick and sends no separate turn to the game or its scripts.
    Phone tilt still turns the view and the player keeps aim assist. */
@@ -218,6 +256,7 @@ static void aim_not_asked_for()
 	aim_frame();
 	aim_menu_keys(0);
 	aim_tilting(0);
+	aim_dragging();
 	TEST_CHECK("aim", "a player who tilts a phone keeps the help with the aim", !port_mouse_aims(0));
 }
 

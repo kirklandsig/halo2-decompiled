@@ -22,8 +22,8 @@ enum
 	_function_multi_linear_key,  /* not evaluated, gives 0 */
 	_function_spline,            /* a cubic with four control points */
 	_function_multi_spline,      /* not evaluated, gives 0 */
-	_function_exponent,          /* a power of the input between two values */
-	/* The cubic of _function_spline. The input is first raised to a power that depends on the control points. */
+	_function_exponent,          /* a scaled power with near-zero checks */
+	/* The cubic of _function_spline. The control points can select a power of the input or force it to 1. */
 	_function_spline_with_input_power,
 	k_number_of_function_types
 };

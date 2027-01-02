@@ -67,15 +67,14 @@ bool actor_obstacle_side_is_clear(point3f const *origin, vector3f const *directi
 
 short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *slot);
 
-// The mask is 0 here and is set at startup to alert states 3 to 9 on foot.
-// The PC version sets it in port_startup_values.h.
+// The mask starts at zero. port_startup_values.h sets it to alert states 3 to 9 on foot.
 s_slot_trigger_handler g_actor_behavior_smash_obstacle =
 {
 	_behavior_smash_obstacle, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_smash_obstacle_trigger
 };
 
 // Requests a blow when the actor is close enough to strike the obstacle without stopping.
-// Always returns NONE so the movement behavior continues, even when the actor strikes.
+// Returns NONE even when it requests a blow, leaving the choice open.
 // The behavior for fleeing a stuck projectile uses the same value when it ends.
 // @retail 0x255740
 short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *slot)
@@ -90,7 +89,7 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *
 			s_slot_object_view *obstacle = object_get(obstacle_index);
 
 			// Compare the path with the facing in the horizontal plane. On a route, path_direction is the whole offset
-			// to the current waypoint, so path_length is the distance to it.
+			// to the waypoint. path_length measures its horizontal part.
 			vector3f path_heading = actor->path_direction;
 			path_heading.k = 0.f;
 			vector3f facing = actor->forward;

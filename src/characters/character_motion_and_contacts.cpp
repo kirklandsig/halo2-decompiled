@@ -327,8 +327,8 @@ void character_physics_select_animation_direction(const byte *state, s_biped_phy
 #include "character_motion_input.h"
 
 // Fills in the input for a fallen body: its support direction and which collision sphere it can use.
-// The direction is the ground normal, or world up while contact_ticks is zero. At rest, contact_ticks
-// can count up even without support. can_expand_shape allows a later sphere that fits.
+// Use the ground normal, or world up while contact_ticks is zero. With no active bodies,
+// contact_ticks can advance without support. can_expand_shape allows a later sphere that fits.
 // keeps_small_shape overrides it and selects the first sphere.
 // @retail 0x1e67a0
 void character_physics_set_ragdoll_input(s_character_physics_component *physics_state,
@@ -572,7 +572,7 @@ void character_physics_initialize_movement_input(s_biped_movement_input *input, 
 	input->airborne_acceleration = 0.0f;
 	input->mode_input_ready = false;
 
-	// A death pose contributes neither speed nor turning.
+	// A held death pose skips the shared movement sample.
 	if (animation->graph_tag_index != NONE && animation->channels[_animation_channel_base].graph_tag_index != NONE &&
 		animation->channels[_animation_channel_base].animation_id.index != NONE && !holds_death_pose)
 	{

@@ -40,7 +40,7 @@ struct s_hill_state_unsigned_view
 	s_hill_polygon polygon;
 	long team_timers[k_variant_team_limit];
 	long hill_index;
-	long time_to_move;  // Ticks until the hill moves.
+	long time_to_move;  // Ticks to a move attempt.
 	word occupant_mask;
 	byte unknown1aa[2];
 	color3f colors[k_hill_color_count];
@@ -160,7 +160,7 @@ static inline bool hill_teams_are_hostile(short team, short other_team)
 	return result;
 }
 
-/* Draws the hill marker for this view. A local player with a unit also sees markers for nonhostile players. */
+/* Draws the hill marker. A viewer with a unit can also see markers for other nonhostile players. */
 // @retail 0x2bd820
 void c_hill_game_engine::draw_player_hud(long local_user_index)
 {

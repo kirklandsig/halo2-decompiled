@@ -11,8 +11,8 @@
 #include "tag_links.h"
 
 /* How a rough ride affects the rider. The seat scales rider acceleration along forward, left and up.
-   Above action_limit on any axis, the rider cannot start actions such as a reload. Above attach_limit
-   on any axis, the game requests immediate exit except on distributed clients.
+   A magnitude above action_limit on any axis blocks actions such as starting a reload.
+   Exceeding attach_limit requests immediate exit except on distributed clients.
    A nonpositive limit disables that test. */
 struct s_unit_seat_acceleration
 {
@@ -42,7 +42,7 @@ struct s_seat_definition_flags
 	dword unknown1 : 1;
 	dword can_steer : 1;
 	dword controls_weapon : 1;
-	dword uses_third_person_camera : 1; /* Selects the following camera. A driver looks from the vehicle's center of mass. */
+	dword uses_third_person_camera : 1; /* Selects the following camera. Drivers use the root's center of mass if found. */
 	dword allows_weapons : 1; /* The rider may use personal weapons. */
 	dword uses_transition_camera : 1; /* Switches to the following camera during entry and exit. */
 	dword uses_camera_marker : 1;
@@ -91,7 +91,7 @@ struct s_unit_seat_definition
 	long grenade_message;
 	long boarding_message;
 	real flinch_weight;
-	real inverted_exit_delay; /* Seconds upside down before forced exit. A nonpositive value uses 0.55 seconds. */
+	real inverted_exit_delay; /* Seconds of inverted contact before forced exit. Nonpositive uses 0.55. */
 	s_unit_seat_acceleration acceleration;
 	real combat_strength;
 	short squad_seat_type; /* e_squad_seat_type */
@@ -169,7 +169,6 @@ bool unit_is_seat_compatible(long unit_index, long object_index, short seat_inde
    A seat_index of NONE finds the first unseated child unit, or NONE if there is none. */
 long unit_seat_find_seated_child(long unit_index, short seat_index);
 
-/* Tells whether the unit is active (see unit_set_active). */
 bool __fastcall unit_is_active(long unit_index);
 
 /* Sets the unit's active and controlled flags to the value of active.

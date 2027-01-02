@@ -405,7 +405,7 @@ real actor_score_prop_interest(long actor_index, long prop_ref_index)
    to the actor's horizontal facing. Pitch is relative to the horizontal plane.
    The four yaw limits say how far an idle direction chosen for the gaze can turn away from the current aim, to
    the right (negative) and to the left (positive). A glance uses the negative limit for both sides. The alert pair
-   applies in _activity_alert, the idle pair in every other activity. All eight are stored as positive angles.
+   applies in _activity_alert, the idle pair in every other activity. All eight serve as angle magnitudes.
    An idle update for the aim draws its timers from the aiming times, one for the gaze from the looking times.
    The alert times apply from k_alert_hazard up. */
 struct s_actor_looking_properties
@@ -744,7 +744,7 @@ bool actor_resolve_direction(long actor_index, s_actor_direction_specification *
 		}
 		else if (state->sample_ticks != NONE)
 		{
-			// Aim uses the last sample in world coordinates, or its stored coordinates if conversion fails.
+			// Aim converts the path point to world coordinates or keeps it as stored if conversion fails.
 			// Gaze replaces that point with a prediction for a unit or the bounds center for another object.
 			path_point_get_world_position(&state->path_position, &point);
 			if (!aiming)
@@ -1141,7 +1141,7 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 // Writes the idle aim or gaze, falling back to the facing, and always returns true.
 // An idle aim update can replace both directions before checking timers. Otherwise an expired
 // or out-of-range aim resets both directions and timers. A gaze update tests both against gaze
-// limits and can also renew the glance alone. While can_turn_freely is set, the limits do not apply.
+// limits and can also renew the glance alone. can_turn_freely skips the limit tests.
 // @retail 0x2980d0
 PRIVATE bool actor_update_idle_direction(long actor_index, bool looking, bool use_aiming_limits, vector3f *direction)
 {
@@ -1196,8 +1196,8 @@ PRIVATE bool actor_update_idle_direction(long actor_index, bool looking, bool us
 
 // Chooses the unit's facing, aim and gaze. Without character looking settings, aim and gaze stay forward.
 // For aim, cover takes priority, then a burst at a target unless its direction is ignored,
-// then an eligible override, then aim mode. Missing or rejected aim falls back to reference_facing, the
-// direction the body should face.
+// then an eligible override, then aim mode. Missing or rejected aim uses reference_facing.
+// Peeking preserves requested aim outside the cone.
 // @retail 0x298370
 void actor_update_looking(long actor_index)
 {

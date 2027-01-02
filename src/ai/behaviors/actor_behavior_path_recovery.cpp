@@ -91,7 +91,6 @@ CHECK_SIZE(s_recovery_slot, sizeof(s_slot));
 
 short g_actor_path_recovery_priority = k_actor_priority_high;
 
-// Writes the probe position to result by adding vector times distance to point.
 static inline void actor_recovery_get_probe_point(point3f const *point, vector3f const *vector, real distance, point3f *result)
 {
 	result->x = vector->i * distance + point->x;
@@ -101,8 +100,7 @@ static inline void actor_recovery_get_probe_point(point3f const *point, vector3f
 
 // Looks for walkable ground in this direction and starts a short move toward it. Returns true if the move starts.
 // A sector is a patch of ground. It must be walkable and its first breakable surface, if any, must be intact.
-// path is a search from the actor's own position, or null. A nonnull path also rules out sectors
-// the search has reached, because the actor can already get to them.
+// path is a search from the actor's own position, or null. Skip sectors found by that search.
 // A later firing position search tests whether the actor is still isolated.
 // @retail 0x1c19b0
 bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *direction, s_path_search_state *path)
@@ -331,8 +329,8 @@ bool __stdcall actor_behavior_path_recovery_start(long actor_index, s_slot *slot
 	return true;
 }
 
-// Checks whether the actor is still isolated and, if so, tries to move it to walkable ground. It does so only when
-// the actor is free to move. Always returns true.
+// Checks isolation and tries to escape when path updates are allowed, the airborne flag is clear
+// and no movement override is active. Always returns true.
 // The nearest clearly visible tracked prop comes first, then up to eight headings.
 // Finding a prop postpones the scan until the next check even if the move fails.
 // @retail 0x1c2130

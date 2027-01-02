@@ -1,5 +1,5 @@
-/* The looping music of the main menu and the silence that follows it. The window manager tracks whether the
-   focused screen wants music and whether it plays. It calls main_menu_music_update each frame.
+/* The looping music of the main menu and the silence that follows it. The window manager tracks the focused
+   screen's choice and the last applied request. It calls main_menu_music_update each frame.
    The idle timer can request silence before the attract movie is due. The movie can start before the music stops.
    The campaign loading screen uses the time since the stop request to measure progress. */
 

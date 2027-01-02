@@ -1,7 +1,7 @@
 /* What the PC version does with a weapon or arms that have more bones in first person than the 64 that the game keeps
    places for. As a level loads, port/runtime/level_data.cpp leaves out the rest of the bones, of the model and of its
-   animations. The model can then have bones that its animations lack. The console would show neither the weapon nor the
-   arms. The PC version lets such a bone hang on its parent as it does at rest. */
+   animations. The model can then have bones that its animations lack. A missing match blocks that weapon slot
+   unless the bone can follow an earlier parent at its rest offset and rotation. */
 
 #ifndef FIRST_PERSON_LIMITS_H
 #define FIRST_PERSON_LIMITS_H
@@ -18,7 +18,7 @@
 #include "scratch_pose.h"
 
 /* For a bone of the model that the animations lack, returns the animated bone that its parent is mapped to, or NONE.
-   The map already has the bones in front of this one. Only animations that fill their table can have lost a bone. */
+   The map already has the bones in front of this one. Only a graph with 64 nodes allows this fallback. */
 inline long first_person_animated_parent(s_render_model_tag_view const *model, s_graph_tag const *graph, long const *node_map,
 	long bone)
 {
@@ -27,7 +27,7 @@ inline long first_person_animated_parent(s_render_model_tag_view const *model, s
 	return graph->node_count == MAXIMUM_FIRST_PERSON_NODES && parent >= 0 && parent < bone ? node_map[parent] : NONE;
 }
 
-/* Returns true if a bone of the model has no animated bone of its own and the map gives it that of its parent. */
+/* Returns true if a bone and its earlier parent have different names but share a mapped animation node. */
 inline bool first_person_bone_hangs_on_parent(s_render_model_tag_view const *model, long const *node_map, long bone)
 {
 	long parent = model->nodes[bone].parent_node_index;

@@ -6,7 +6,6 @@
 struct box3f;
 union point3f;
 
-/* The two ends of an edge. */
 typedef point3f box3f_edge[2];
 enum { k_box3f_edge_count = 12 };
 

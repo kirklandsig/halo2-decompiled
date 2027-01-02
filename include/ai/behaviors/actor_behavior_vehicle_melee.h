@@ -1,5 +1,5 @@
-/* The Sentinel approaches a vehicle or rider from above and strikes when the target comes within reach.
-   This replaces its ordinary melee attack. */
+/* Sentinel class 13 replaces ordinary melee with an approach from above.
+   It can request a strike on a vehicle or rider in reach. */
 
 #ifndef ACTOR_BEHAVIOR_VEHICLE_MELEE_H
 #define ACTOR_BEHAVIOR_VEHICLE_MELEE_H

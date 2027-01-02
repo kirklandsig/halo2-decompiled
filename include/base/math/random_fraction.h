@@ -7,7 +7,7 @@
 
 #define k_random_word_maximum_real 65535.f
 
-/* Advances the seed and scales its high 16 bits to a fraction from 0 to 1 inclusive. */
+/* Advances the seed and scales its high 16 bits to [0, 1] at float precision. */
 real __fastcall random_draw_fraction(dword *seed);
 
 #endif

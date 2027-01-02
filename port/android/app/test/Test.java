@@ -1,6 +1,6 @@
 // Test on the host what the app does around the game: the copy of the player's files, map packs, disc images, saved
-// reports, the touch controls, the choice of buttons and the gamepads. Then start, pause, resume and stop a game through
-// the native bridge, and check what reaches it and what its report tells.
+// reports, direct drags, touch controls and gamepads. Then start, pause, resume and stop a game through the native bridge,
+// and check what reaches it and what its report tells.
 // Folder stands in for the player's files. game.c stands in for the game across JNI.
 // Start at main() for the order of the tests. resume() goes on with the copy that copy() interrupts.
 package io.github.kirklandsig.halo2port;
@@ -24,6 +24,8 @@ public class Test {
     static final int BUTTONS = 0, A_PRESSURE = 1, X_PRESSURE = 3, NEXT_PRESSURE = 5;
     static final int LEFT_TRIGGER = 7, RIGHT_TRIGGER = 8;
     static final int LEFT_X = 9, LEFT_Y = 10, RIGHT_X = 11, RIGHT_Y = 12, TOUCH_FLAG = 13;
+
+    static final int DRAG_RIGHT = 14, DRAG_DOWN = 15;
 
     private static final class Folder implements GameFiles.Tree {
         final Map<String, byte[]> files = new HashMap<>();
@@ -538,9 +540,12 @@ public class Test {
         assert Bridge.twoWeapons();
         TouchLayout layout = new TouchLayout();
         layout.fireBoth = true;
+        layout.direct = true;
         Touch touch = TouchTest.SCREENS.get(0).touch(layout);
         Touch.Place fire = touch.places[Touch.FIRE];
         touch.down(0, fire.x, fire.y, 100);
+        float mm = TouchTest.SCREENS.get(0).pixelsPerMm();
+        touch.move(0, fire.x + 20 * mm, fire.y - 10 * mm);
         Bridge.pad(0, touch.snapshot(100));
         Bridge.pad(2, snapshot);
         assert !Bridge.stoppingOrEnded() && !Bridge.preparing();

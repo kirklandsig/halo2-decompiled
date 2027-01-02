@@ -19,11 +19,11 @@ struct s_character_cover_thresholds
 	real health_limit; /* Both body and shield vitality must be at or below their limits. */
 	real shield_limit;
 	real cooldown_time; /* Seconds to wait after a successful pressure check or the end of taking cover. */
-	real exit_shield_threshold; /* Shield needed to leave when the timer expires. */
+	real exit_shield_threshold; /* Aggressive pursuit skips this shield check. */
 	real minimum_pressure;
 	real upper_pressure_limit;
 	real low_pressure_chance; /* Chance per second at minimum pressure. */
-	real high_pressure_chance; /* Chance per second at or above the upper limit. */
+	real high_pressure_chance; /* Per second when pressure_fraction reaches 1. */
 	real proximity_distance;
 	real minimum_visible_distance; /* A visible target any closer rules out the pressure trigger. */
 	real melee_range;

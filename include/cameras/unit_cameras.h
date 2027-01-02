@@ -23,13 +23,13 @@ extern real g_camera_first_person_fov_scale;
    the marker. */
 void __fastcall camera_get_first_person_view(long unit_index, point3f *position, vector3f *forward);
 
-/* Fills in the command for a first-person view along the unit's aim. A seat's camera marker overrides the view.
+/* Fills in the command for a first-person view along the unit's aim. A seat can override it with a marker.
    The scripted camera uses this to look through a unit's eyes. unit_index must name a unit. */
 void __fastcall camera_build_unit_first_person_command(long unit_index, s_observer_command *command);
 
 /* Updates the first-person camera, as camera_follow_update does the following one. Fills in the command from the
    local player's look angles and zoom.
-   The view tilts with the vehicle in a seat without a third-person camera, and a seat's camera marker overrides it.
+   Seats without a third-person camera tilt the view with the vehicle. A requested marker overrides it if found.
    Without a unit the command sets no view.
    previous_fov points to the last field of view, a real in radians. A new angle is stored there and blends on a
    timer of its own. input is an s_camera_update_input, and its local slot must have a player. Both are untyped

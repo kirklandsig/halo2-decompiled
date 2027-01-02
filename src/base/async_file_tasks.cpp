@@ -518,8 +518,8 @@ long async_resize_queue_task(s_file_handle file, dword size, long category, long
 
 // Performs one step of loading a file into the caller's buffer and returns 1 when the task ends,
 // including on failure. Returns 0 for another turn. Opens the file, gets its size and reads it on
-// separate turns. Reports the full size even when only a prefix fits. The optional success output
-// tells whether all three steps succeeded.
+// separate turns. Reports the low 32 bits of the size even if less fits. The optional success
+// output covers all three steps.
 // @retail 0x1a13a0
 long __stdcall async_read_entire_file_callback(s_async_task *task)
 {
@@ -560,8 +560,8 @@ long __stdcall async_read_entire_file_callback(s_async_task *task)
 	return finished || !success;
 }
 
-// Queues a task that reads as much of the file as fits in the buffer. The path and buffer must remain
-// valid until completion. size receives the full file size as soon as it is known.
+// Queues a read of as much as fits. Keep the path and buffer until completion. size gets the low
+// 32 bits of the file size unless they equal NONE, which counts as failure.
 // @retail 0x1a1480
 long async_load_whole_queue_task(
 	char const *path,
@@ -591,7 +591,6 @@ long async_load_whole_queue_task(
 	return async_task_submit(priority, &task, category, async_read_entire_file_callback, done);
 }
 
-// Closes the task's file.
 // @retail 0x1a1530
 long __stdcall async_close_file_callback(s_async_task *task)
 {
@@ -599,7 +598,6 @@ long __stdcall async_close_file_callback(s_async_task *task)
 	return _async_callback_complete;
 }
 
-// Queues a task that closes the file.
 // @retail 0x1a1550
 long async_close_queue_task(s_file_handle file, long category, long priority, bool volatile *done)
 {
@@ -619,7 +617,7 @@ long __stdcall async_get_file_size_callback(s_async_task *task)
 	return _async_callback_complete;
 }
 
-// Queues a task that stores the size of the file in bytes, or NONE on failure. Until then size holds zero.
+// Queues a task to get the low 32 bits of the byte count, or NONE on failure. Until then size holds zero.
 // @retail 0x1a15f0
 long async_size_queue_task(s_file_handle file, long category, long priority, dword *size, bool volatile *done)
 {
@@ -640,7 +638,7 @@ long __stdcall async_flush_file_callback(s_async_task *task)
 	return _async_callback_complete;
 }
 
-// Queues a task that writes what is still buffered for a file to disk.
+// Queues a flush. The done flag reports completion even on failure.
 // @retail 0x1a16a0
 long async_flush_queue_task(s_file_handle file, long category, long priority, bool volatile *done)
 {

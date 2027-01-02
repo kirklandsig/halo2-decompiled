@@ -38,7 +38,7 @@ enum { k_obstacle_list_capacity = 64 };
 struct s_obstacle
 {
 	word flags;
-	/* Group of overlapping circles, NONE until grouped. */
+	/* Group by contact or overlap, NONE until grouped. */
 	short group;
 	long object_index;
 	point2f center;
@@ -46,9 +46,9 @@ struct s_obstacle
 };
 
 /* A list of obstacles near a position. The avoidance search keeps two of them. The ordinary list guides the
-   detour. The blocking list is for objects that the actor can act on, such as by smashing or vaulting them, and
-   for friendly vehicles driving ahead. Counts of ignorable and destructible obstacles reflect the original
-   flags, even after a retry. */
+   detour. The blocking list can hold objects the actor can act on, friendly vehicles driving ahead and
+   members of the blocking group after a forced retry. Counts of ignorable and destructible
+   obstacles still reflect the original flags. */
 struct s_obstacle_list
 {
 	short group_count;
@@ -112,7 +112,7 @@ bool __fastcall obstacle_list_cast_ray(
 	s_obstacle_list const *list, short ignore_index, point2f const *origin, point2f const *direction,
 	real radius, real maximum_distance, bool ignore_flagged, s_obstacle_hit *hit);
 
-/* Numbers the groups of obstacles that overlap when each is grown by the radius. */
+/* Groups circles that touch or overlap after each grows by radius. */
 void __fastcall obstacle_list_group(s_obstacle_list *list, real radius);
 
 /* Skips intermediate walking steps where a straight path is clear and keeps jumps, climbs

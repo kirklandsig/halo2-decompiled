@@ -139,10 +139,10 @@ inline bool path_trace_edge_crossing(s_pathfinding_data const *pathfinding, poin
 
 // Traces a straight line across sectors and returns true for a blockage, a missing exit
 // or a target missed at the distance limit. The trace runs from the origin to the target
-// sector or the distance limit. A crossing more than 0.1 units behind the last one or
+// sector or the distance limit. Distances multiply direction. A backward step over 0.1 or
 // another clear crossing after 201 crossings ends the trace as clear.
-// link_exclusions is optional. It holds saved links and an exclusion mask. An edge that requires clearance
-// blocks the trace if it is a saved ordinary crossing and its exclusion bit is set.
+// With link_exclusions, a saved ordinary edge with its exclusion bit set blocks the trace
+// if it requires clearance and the crossing passes the distance tests.
 // @retail 0x26c590
 bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *origin, long sector_index,
 	long target_sector_index, vector3f const *direction, real distance,
@@ -279,8 +279,8 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 							}
 							last_distance = result->distance;
 
-							// More than 0.0001 units past the limit, accept the target sector
-							// only if it starts less than 0.01 units past the limit. A miss
+							// More than 0.0001 past the limit, accept the target sector
+							// only if it starts less than 0.01 past the limit. A miss
 							// reports distance zero but leaves the point at the requested end.
 							if (result->distance - distance > k_trace_distance_epsilon)
 							{
@@ -460,7 +460,7 @@ bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, 
 	real radius, real distance, bool skip_edge_checks, bool stop_at_goal, bool ignore_flagged,
 	s_path_link_exclusions const *link_exclusions, s_avoidance_trace *trace)
 {
-	// Initialize the output and reject an invalid starting sector.
+	// Both NONE and 0xffff mean no sector.
 	bool is_blocked = false;
 	trace->distance = distance;
 	trace->sector = NONE;

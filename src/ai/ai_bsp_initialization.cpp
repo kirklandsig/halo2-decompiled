@@ -108,7 +108,7 @@ void ai_reassign_squads_and_flocks()
 				}
 			}
 
-			// Sleep even newly reassigned actors, preserving existing sleep times.
+			// Put awake actors to sleep even if joining the squad just woke them.
 			actor = actor_get(actor_index);
 			if (actor->is_awake)
 			{

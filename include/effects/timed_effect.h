@@ -53,8 +53,7 @@ struct s_timed_effect_globals
 		k_timed_effect_endpoint_count = 2
 	};
 
-	/* Both words clear when the single view fades out or the screen splits.
-	   What they control is unknown. */
+	/* Both words clear when the single view fades out or the screen splits. */
 	word unknown_single_view_word_0;
 	word unknown_single_view_word_1;
 	real single_view_strength;
@@ -121,8 +120,7 @@ struct s_timed_effect_globals
 	real color_transition_end_time;
 	real base_colors[k_timed_effect_color_count][k_rgb_component_count];
 	byte uses_base_color[k_timed_effect_color_count]; /* otherwise all three components equal the scale */
-	/* These four settings bypass the color transition. Their purpose is unknown. Nothing sets them, and
-	   timed_effect_update only copies them. */
+	/* These four settings bypass the color transition. Nothing sets them. */
 	real first_unblended_value;
 	real second_unblended_value;
 	real third_unblended_value;

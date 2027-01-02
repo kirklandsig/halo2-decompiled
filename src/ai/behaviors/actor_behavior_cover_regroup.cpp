@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// Lets allies about to leave cover wait for one another and move out together.
+// Lets allies about to leave cover wait for one another.
 // Start at actor_behavior_cover_regroup_join to see how an actor joins or forms a group.
 // actor_behavior_cover_regroup_evaluate decides how long it waits.
 
@@ -37,7 +37,6 @@ CHECK_SIZE(s_cover_regroup_slot, sizeof(s_slot));
 CHECK_OFFSET(s_cover_regroup_slot, joint.joint_index, 0x10);
 CHECK_OFFSET(s_cover_regroup_slot, regroup_wait_ticks, 0x1c);
 
-// Returns the straight-line distance between two points.
 PRIVATE __forceinline real point3f_distance(point3f const *source_point, point3f const *target_point)
 {
 	vector3f offset;
@@ -115,9 +114,9 @@ long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 
 /* Returns continue while the actor waits for replies or finishes its final wait, and NONE to stop.
    A missing target, a target seen even faintly or a recent attacker ends the wait.
-   Drop invitations to allies no longer about to leave cover. While replies are pending, stop if
-   even accepting them all would leave too few participants. When no replies are pending, start
-   a final 1.5-second wait, even if the leader is alone. */
+   Drop invitations to allies no longer about to leave cover. While replies are pending,
+   count participants and pending invitees against the minimum. Otherwise start the
+   1.5-second timer. The leader can still fail joint_update if alone. */
 // @retail 0x1beb70
 short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -183,7 +182,6 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 					return result;
 				}
 
-				// Give up if even accepting every outstanding invitation would leave too few.
 				short participants = joint->participant_count + pending_invitees;
 
 				if (participants < k_regroup_minimum_participants)
@@ -230,8 +228,8 @@ short __stdcall actor_behavior_cover_regroup_gather_candidates(long actor_index,
 	return (short)count;
 }
 
-// Keep the weapon lowered. Request aim at the target while its last position is unchecked and in full view.
-// Otherwise look at the last other actor in the list, regardless of its invitation status.
+// Ask to lower the weapon. Request aim at the target while its last position is unchecked and in full view.
+// Otherwise look at the last other actor's unit if present, regardless of status.
 // The PC version also requests target aim if the target or tracking record is missing.
 // The original assumes both exist.
 // @retail 0x1bed40

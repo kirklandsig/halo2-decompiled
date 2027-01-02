@@ -9,8 +9,8 @@
 #include "ai_triggers_and_scenes.h"
 
 #pragma inline_depth(0)
-// Replace this group's order and cancel any delayed change. Even a repeated order starts
-// a new thread for its script if it has one. The caller handles inheritance by descendants.
+// Replace this group's order and cancel any delayed change. Even a repeated order requests
+// a thread if it has a script. The caller handles inheritance by descendants.
 // @retail 0x202e30
 void squad_group_set_orders(short order_index, long group_index, byte is_own_order)
 {

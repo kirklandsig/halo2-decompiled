@@ -19,8 +19,8 @@ struct s_unit_melee_hit
 	byte unknown12[2];
 	real damage_scale; /* 0 gives minimum damage, 1 the full damage roll. */
 	/* The kind of damage, such as _damage_melee_ordinary (e_damage_reporting_kind in damage.h).
-	   unit_apply_melee_damage copies the whole byte into s_damage_event::damage_kind. The original declares this
-	   field as a bool (see whole_byte.h). */
+	   unit_apply_melee_damage copies the whole byte into s_damage_event::damage_kind. whole_byte.h selects
+	   byte for GAME_BUILD and bool otherwise. */
 	t_whole_byte damage_reporting_type;
 };
 

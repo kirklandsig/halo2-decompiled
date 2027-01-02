@@ -92,8 +92,7 @@ long async_task_queue(s_job_node *node)
 
 	WaitForSingleObject(async_globals.work_list_mutex, INFINITE);
 	async_work_list_insert(node);
-	// The low 8 bits of a task ID are the node's index. The bits above count the tasks, so a reused node gets
-	// a new ID.
+	// The low 8 bits of a task ID are the node's index. The upper 24 bits count tasks and wrap after 2^24.
 	node->task_id = node - async_globals.nodes;
 	node->task_id = (async_globals.task_id_counter << k_async_node_index_bits) | node->task_id;
 	async_globals.task_id_counter++;
@@ -285,7 +284,7 @@ static __forceinline bool async_done_flag_read(bool volatile *done)
 	return *done;
 }
 
-// Waits until the task's done flag is set. If keeps_sound_running is true, calls sound_system_update_while_waiting.
+// Waits for done. Each turn calls sound_system_update_while_waiting if keeps_sound_running is true.
 // @retail 0x120d50
 inline void async_wait_until_done(bool volatile *done, bool keeps_sound_running)
 {

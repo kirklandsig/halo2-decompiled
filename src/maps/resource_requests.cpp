@@ -6,8 +6,8 @@
 // predicted_resources_request goes through the list of geometry, lighting, textures and sounds that a tag
 // (a map asset) predicts. The cache links a geometry block by setting its pointers after the read ends.
 // It does not check how many bytes arrived.
-// resource_loading_start_requested_waits makes the game wait for loads after a change of level part, a loaded
-// game or a request from a script.
+// Outside multiplayer, resource_loading_start_requested_waits can start waits after a change of level part,
+// a load or a script request.
 //
 // The level (the structure) is divided into clusters, such as rooms, and portals lead from one to the next.
 // cluster_get_visible_clusters finds the clusters that may be visible with the doors as they stand.
@@ -646,7 +646,7 @@ bool sound_first_chunks_are_loaded(long sound_tag_index)
 enum { k_saved_structure_and_cluster_count = 1 + k_local_player_limit };
 
 // Resets every local camera and forgets the saved structure and clusters when a map starts.
-// Asks the next camera_observer_update_all for the full prediction lists.
+// The next update requests full lists unless in a cutscene.
 // @retail 0x16f0e0
 void camera_observer_cameras_reset_all(void)
 {
@@ -708,7 +708,6 @@ enum e_predicted_resource_type
 	_predicted_resource_lightmap_instance_bitmap
 };
 
-/* One entry of a prediction list. */
 struct s_predicted_resource
 {
 	short type;                     /* an e_predicted_resource_type */
@@ -777,7 +776,7 @@ bool predicted_resources_request(s_predicted_resource_block const *block, short 
 			}
 			break;
 
-		// Vertex lighting is needed even when the caller skips lightmap bitmaps.
+		// Skipping lightmap bitmaps still requests vertex colors.
 		case _predicted_resource_lightmap_cluster_bitmap:
 			if (mode != _predicted_resources_without_bitmaps)
 			{
@@ -797,7 +796,6 @@ bool predicted_resources_request(s_predicted_resource_block const *block, short 
 			counts_as_ready = lightmap_request_instance_colors(resource->index);
 			break;
 
-		// Let the model choose its sections for this prediction mode.
 		case _predicted_resource_render_model:
 			counts_as_ready = render_model_request_geometry(resource->tag_index, mode);
 			break;
@@ -868,7 +866,7 @@ void render_model_request_resources(long tag_index, long section_index)
 			geometry_block_touch_or_request(&definition->sections[section_index].block);
 		}
 
-		// A shader slot can refer to a sequence, so predict every image in its bitmap tag.
+		// Predict every image in each shader bitmap tag when the model changes.
 		if (g_render_model_last_requested_tag != tag_index)
 		{
 			long material_index;
@@ -900,7 +898,6 @@ void render_model_request_resources(long tag_index, long section_index)
 								s_bitmap_predict_view *bitmap =
 									(s_bitmap_predict_view *)&group->bitmaps[bitmap_index];
 
-								// The address of a bitmap in the tag is never NULL.
 								if (bitmap)
 								{
 									bitmap_predict_inline(bitmap, k_bitmap_fetch_load_flag |
@@ -1037,7 +1034,7 @@ CHECK_OFFSET(s_camera_observer_curves, delta, offsetof(s_camera_observer, delta)
 // full time it starts at 0 with the channel's present slope and acceleration, and at time 0 it has covered delta.
 // There it ends without acceleration and with a slope of zero. Only a position in world space ends with another
 // slope, the velocity that the command supplies. first_derivative is a slope over the time left, so it is minus the
-// velocity of the camera. The command's velocity goes into the curve without that change of sign.
+// blend velocity. The command's velocity goes into the curve without that change of sign.
 // @retail 0x16ff10
 void camera_observer_fit_curves(long user_index)
 {
@@ -1266,7 +1263,6 @@ void camera_observer_apply_effects(long user_index)
 	// The primary weapon can move the first-person view. Camera shake can move scripted views too.
 	if (user_index != NONE)
 	{
-		// In first person the weapon's adjustment node can move the camera.
 		if (camera_get_view_type(user_index) == _camera_view_first_person)
 		{
 			s_first_person_user *user = TABLE_ENTRY(s_first_person_user, g_first_person_users, user_index);
@@ -1345,7 +1341,6 @@ void camera_observer_apply_effects(long user_index)
 			}
 		}
 
-		// The camera stops short of the obstruction.
 		real fraction;
 		if (camera_trace_obstruction(original_position, &point, &fraction, exclude_fog_planes))
 		{
@@ -1397,8 +1392,8 @@ static inline void camera_observer_find_location(s_location *location, point3f *
 	}
 }
 
-/* Moves the camera of each local player for one frame and requests what it may show next. Each camera takes its
-   command, advances the blend, builds the view and applies the camera effects.
+/* Moves each local camera for one frame and requests what it may show next. Each camera takes its
+   command, blends unless held or the time step is zero, builds the view and applies effects.
    Then, outside cutscenes, the cluster that the camera ended up in selects the resources. The first update after
    a reset of all cameras requests the full lists of that cluster and of all clusters potentially visible from it.
    Later updates

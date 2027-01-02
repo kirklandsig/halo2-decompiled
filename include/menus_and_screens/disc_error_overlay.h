@@ -1,5 +1,5 @@
-/* If copying a map or the fonts fails, the game centers a built-in disc error message
-   on the screen. The player can leave for the dashboard. */
+/* After three failed copies of a map or one failed font copy, the game shows a disc
+   error. The player can leave for the dashboard. */
 
 #ifndef DISC_ERROR_OVERLAY_H
 #define DISC_ERROR_OVERLAY_H

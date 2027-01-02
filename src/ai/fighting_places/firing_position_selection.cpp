@@ -72,8 +72,8 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		return g_firing_position_none;
 	}
 
-	// Measure routes outward from the target. A search with flight paths uses straight lines. A ground search
-	// also uses them for perches and for positions without the standing flag, if the actor can fly there.
+	// Measure straight from the target for flight. Ground searches need a target sector even
+	// for straight flights to perches or positions without the standing flag.
 	if (request->has_point && request->needs_target_path)
 	{
 		if (request->uses_flight_paths)

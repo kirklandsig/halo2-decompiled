@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// Starts and ends the AI's group assault and has actors call out both. Start at ai_assault_update.
+// Starts and ends the group assault and requests both callouts. Start at ai_assault_update.
 // The whole map shares one assault. While it is active, actors with a target can run the behavior in
 // actor_behavior_group_assault.cpp, which also reports their sightings in was_target_seen.
 // actor_release_and_unlink counts the casualties that start it.
@@ -62,7 +62,7 @@ void ai_assault_schedule_dialogue(bool ending_assault);
 
 #define ASSAULT_STATE ((s_ai_assault_state *)g_ai_assault_state)
 
-// Starts and ends the group assault and requests its callouts.
+// Without timing settings the assault and its calls pause.
 // Three counted casualties start the assault. Only actors with the character's assault bit set count.
 // A gap of more than ten seconds since the last casualty clears the count.
 // The AI globals tag limits the assault's duration and how long its members can lose sight of their targets.
@@ -209,7 +209,7 @@ void ai_assault_schedule_dialogue(bool ending_assault)
 	long actor_indices[k_assault_speaker_count];
 	memset(actor_indices, k_unassigned_speaker_byte, sizeof(actor_indices));
 
-	// Only active actors with an eligible character and a unit can speak.
+	// Pick only awake actors with an eligible character and a unit.
 	s_actor_iterator iterator;
 	actor_iterator_initialize(&iterator, true);
 	s_actor_view *actor;

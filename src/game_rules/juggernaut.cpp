@@ -53,7 +53,7 @@ enum e_juggernaut_speed
 };
 
 /* The first mask has one bit for each player who is a juggernaut. The second marks their teams.
-   A new juggernaut is appointed only when nobody holds the role, so each mask has at most one bit set. */
+   The host clears the victim's bit before giving the role to the killer. */
 struct s_juggernaut_globals
 {
 	word players;
@@ -211,7 +211,7 @@ bool c_juggernaut_engine::set_up_for_map()
 	return true;
 }
 
-// Clears the role of a player who joins, since a juggernaut can have used this slot before.
+// Clears the joining player's bit. Distributed clients take the mask from the host.
 // @retail 0x1921f0
 void c_juggernaut_engine::on_player_joined(long player_index)
 {
@@ -240,8 +240,7 @@ void c_juggernaut_engine::on_player_left(long player_index)
 }
 
 /* Returns true only for selector 1, just as c_kill_scoring_engine::accepts_selector does for Slayer.
-   Capture the Flag and Assault accept 0. Nothing calls this method, virtual slot 34, so what a selector
-   stands for is unknown. */
+   Capture the Flag and Assault accept 0. No call to this method, virtual slot 34, appears in the source. */
 bool c_juggernaut_engine::accepts_selector(long selector)
 {
 	bool result = false;
@@ -279,8 +278,8 @@ void c_juggernaut_engine::on_player_ready(long player_index)
 	}
 }
 
-// Counts the time that a player holds the role. Once per second of an active round, a juggernaut with a unit
-// earns one second of control time.
+// At whole game seconds during active play, count a second for each juggernaut with a unit.
+// Disabled or locked results ignore the increment.
 // @retail 0x192420
 void c_juggernaut_engine::update_player(long player_index)
 {
@@ -400,7 +399,7 @@ bool c_juggernaut_engine::teams_are_hostile(short team_a, short team_b)
 
 // Scores a kill and passes on the role. Killing a juggernaut transfers it. A juggernaut earns one point for
 // killing a non-juggernaut. The variant can deduct a point when neither player is a juggernaut.
-// A juggernaut's suicide triggers an immediate draw that excludes the victim.
+// If the juggernaut is victim and killer, draw at once, excluding the victim.
 // killer and victim are full player indices. killer can be NONE.
 // @retail 0x1922a0
 void c_juggernaut_engine::on_player_kill(long killer, long victim, bool, long)
@@ -496,7 +495,6 @@ long c_juggernaut_engine::get_player_status_message(long player_index, byte *all
 // @retail 0x192870
 void c_juggernaut_engine::initialize_mode_state(long, s_match_state_update *mode_update)
 {
-	// The virtual method takes the shared state at the start of the full Juggernaut update.
 	s_juggernaut_globals_update *update = (s_juggernaut_globals_update *)mode_update;
 
 	memset(update, 0, sizeof(s_juggernaut_globals_update));
@@ -530,9 +528,8 @@ void c_juggernaut_engine::build_mode_update(dword *flags, long, long update_addr
 	*flags = changed;
 }
 
-// Applies the host's changes and returns true if the shared update is accepted or none is sent.
-// The client updates the juggernaut player mask independently of that result.
-// It rebuilds the team mask if the players change.
+// Applies the host's changes and returns true. The shared update always succeeds.
+// The client rebuilds the team mask if the player mask changes.
 // @retail 0x192900
 bool c_juggernaut_engine::apply_mode_update(dword flags, long, long update_address)
 {
@@ -565,7 +562,7 @@ static inline bool game_engine_teams_are_hostile(short team_a, short team_b)
 	return engine && engine->teams_are_hostile(team_a, team_b);
 }
 
-// Draws the HUD markers over the player's allies. Only players who hunt the juggernaut see them.
+// Draws ally and death markers for a non-juggernaut with a unit.
 // @retail 0x192780
 void c_juggernaut_engine::draw_player_hud(long local_index)
 {

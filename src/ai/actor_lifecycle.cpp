@@ -491,7 +491,7 @@ void actor_apply_unit_controls(long actor_index)
 
 enum
 {
-	k_arc_unidentified_drive = 2 /* Vehicle type 2. How it drives is unidentified. */
+	k_arc_unidentified_drive = 2 /* Type 2 can use arc steering. */
 };
 
 /* Samples the actor's unit or swarm and stores the result in the actor for the behaviors to read.
@@ -637,7 +637,7 @@ void actor_refresh_movement_state(long actor_index)
 				actor->forward = *g_real_math_forward3d;
 		}
 
-		// A gunner aims from the weapon holder but still looks from the unit.
+		// A gunner uses the holder's aim or facing and the unit's gaze.
 		if (actor->is_gunner)
 		{
 			long holder_index = actor->weapon_holder_index;
@@ -691,7 +691,7 @@ enum
 // @retail 0x1e2570
 void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker_index, real amount, long damage_direction_address)
 {
-	// The victim needs its own reference to the clump's prop. An awake actor can request a missing one.
+	// An awake victim in a clump can request a missing reference to the attacker.
 	long prop_ref_index = NONE;
 	if (attacker_index != NONE)
 	{
@@ -1441,7 +1441,7 @@ void c_actor_removal::actor_remove_with_objects(bool free_immediately)
 		swarm_delete(swarm_index);
 }
 
-// A dying unit requests primary fire for both hands. The main-hand button pulses every quarter second.
+// A dying unit can request both primary triggers. The main hand pulses about every quarter second.
 enum { k_death_fire_buttons = (1 << _unit_input_main_primary_bit) | (1 << _unit_input_offhand_primary_bit) };
 #define k_death_fire_minimum_chance 0.1f
 #define k_death_fire_maximum_chance 0.6f

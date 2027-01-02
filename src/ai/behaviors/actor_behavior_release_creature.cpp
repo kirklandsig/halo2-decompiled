@@ -1,8 +1,8 @@
 // @flags /O2 /Gr
-// The release creature behavior, in which a biped that can neither strike nor fire tries to set free the
-// creature specified by its biped definition and then dies. The definition names a character whose
-// settings supply the creature type. This file holds the handler, the priority, the random delay and
-// the walk. The biped walks on until actor_behavior_release_creature_evaluate, in
+// In the release creature behavior, a biped with melee and firing restricted tries to release a
+// creature. The biped definition names a character whose settings supply the creature type.
+// This file holds the handler, the priority, the random delay and the request to move forward.
+// When the delay expires, actor_behavior_release_creature_evaluate, in
 // actor_behavior_release_creature_spawn.cpp, tries to release the creature and marks the unit or its swarm
 // (a group of creatures controlled by one actor) to die.
 
@@ -33,7 +33,7 @@ s_slot_action_handler g_actor_behavior_release_creature =
 };
 
 // Gives priority 3 when the actor's unit is a biped with both melee and firing restricted.
-// Destroyed parts of the body set these flags, and a body with both is of no use to a swarm
+// Damage stages can set these flags, and a body with both is of no use to a swarm
 // (prop_ref_is_usable_body).
 // @retail 0x256b00
 short __stdcall actor_behavior_release_creature_priority(long actor_index)
@@ -66,7 +66,7 @@ bool __stdcall actor_behavior_release_creature_start(long actor_index, s_slot *s
 	return true;
 }
 
-// Makes the actor walk forward while the release timer runs. No script takes part here.
+// Requests forward movement while the release timer runs. No script takes part here.
 // _animation_mode_after_script is also the stance of the intermediate activity level.
 // @retail 0x257010
 void __stdcall actor_behavior_release_creature_update_movement(long actor_index, s_slot *slot)

@@ -16,7 +16,7 @@ enum e_animation_event_category
 
 /* Playback flags in c_animation_channel.flags. Pass them to c_animation_channel::set or
    s_animation_state::channel_start.
-   A successful c_animation_channel::set starts playback at frame zero and rate 1.
+   set begins at frame zero and rate 1. Playback needs k_channel_plays_flag.
    s_animation_state::channel_start uses the flags from k_channel_refresh_frame_on_start_flag
    through k_channel_picks_variant_flag. The refresh flag calls set_frame_position at zero
    to update upcoming events and check whether one tick of active playback reaches the end. */
@@ -25,7 +25,7 @@ enum
 	k_channel_plays_flag = 1,
 	k_channel_loops_flag = 2,
 	k_channel_refresh_frame_on_start_flag = 4,
-	k_channel_resets_rate_flag = 8,  /* to 1, also when a loop picks another variant */
+	k_channel_resets_rate_flag = 8,  /* to 1 even if a loop reselects the same clip */
 	k_channel_picks_variant_flag = 0x10,
 	k_channel_picks_variant_on_loop_flag = 0x20,  /* if the loop goes back to frame 0 */
 	_channel_interpolates_bit = 6,

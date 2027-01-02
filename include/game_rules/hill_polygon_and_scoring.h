@@ -72,7 +72,7 @@ void __fastcall hill_marker(long local_user, s_hill_polygon *hill);
    the radius, a horizontal segment of 100 world units must cross an odd number of edges. */
 bool __fastcall hill_has_player_in_bounds(long player_index, s_hill_polygon *polygon);
 
-/* Submit the transparent hill ring for drawing. The render queue sorts it by the depth of the hill center. */
+/* Submit the transparent hill ring for drawing. The hill center supplies the depth for sorting. */
 void __fastcall hill_queue_ring(s_hill_polygon *hill);
 
 /* Award points to hill occupants at whole seconds on each player's or team's timer during a round.

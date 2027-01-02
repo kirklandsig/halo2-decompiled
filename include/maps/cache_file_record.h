@@ -1,4 +1,4 @@
-/* Each disk slot keeps an open file and a copy of its map header. */
+/* Each slot stores a file handle and a copy of its map header. */
 
 #ifndef CACHE_FILE_RECORD_H
 #define CACHE_FILE_RECORD_H

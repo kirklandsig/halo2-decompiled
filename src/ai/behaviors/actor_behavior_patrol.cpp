@@ -106,10 +106,9 @@ s_slot_action_handler g_actor_behavior_patrol =
 	actor_behavior_patrol_move, 0, actor_behavior_patrol_set_pace
 };
 
-/* Returns a score that favors nearby areas ahead of the actor. It takes the cosine of the angle
-   between the direction to the area and the actor's facing and subtracts a tenth of the distance.
-   The caller passes the distance separately because normalize3d also makes the direction a unit
-   vector and must run first. */
+/* Returns a score that favors nearby areas ahead of the actor. Subtract a tenth of the distance
+   from the direction's dot product with the actor's facing. For very short offsets normalize3d
+   leaves the direction unchanged and returns zero. */
 static __forceinline real actor_patrol_score_area(real distance, vector3f const *direction, vector3f const *facing)
 {
 	return (real)(dot3f(direction, facing) - distance * k_patrol_distance_penalty);
@@ -188,7 +187,7 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_patrol_area_c
 		choice->tried |= 1 << best_ordinal;
 		return true;
 	}
-	// Carry the last choice into the new circuit so it cannot be chosen twice in a row.
+	// Keep the last choice marked when it still appears among the tried areas.
 	choice->tried = 1 << previous_ordinal;
 	actor = actor_get(actor_index);
 	actor->position_history_index = k_firing_position_history_count - 1;
@@ -223,8 +222,8 @@ bool __stdcall actor_behavior_patrol_move(long actor_index, s_slot *slot)
 			if (!result)
 				goto done;
 		}
-		// Find a firing position in the chosen area. Reuse the search path for the move
-		// if one is available. A random fallback leaves no reusable path.
+		// Find a firing position in the chosen area. Random fallback drops the ground
+		// search but keeps cached flight points.
 		byte *scratch = ai_scratch_buffer_get();
 		s_firing_position_request request;
 		memset(&request, 0, sizeof(request));
@@ -251,7 +250,7 @@ bool __stdcall actor_behavior_patrol_move(long actor_index, s_slot *slot)
 			reference = actor_adopt_firing_position(actor_index, selected, displaced_actor_index, scratch, has_search_path, true);
 			if (REFERENCE_EQUAL(reference, g_firing_position_none))
 			{
-				// Failed routes advance path_exclusion_mask. Past the limit, which is lower in a vehicle,
+				// Failed routes can advance path_exclusion_mask. Past the limit, lower in a vehicle,
 				// remember the position. Normal scoring skips remembered positions.
 				// A random fallback clears the history before testing its candidate.
 				if (actor->path_exclusion_mask > k_foot_patrol_exclusion_mask_limit ||

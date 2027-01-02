@@ -48,7 +48,7 @@ long actor_revive_ridden_body(short creature_team, long unit_index, short animat
 	const short *squad_reference = &squad_index;
 	s_biped_record *unit = (s_biped_record *)ai_object_get(*unit_reference);
 	unit_revive(*unit_reference);
-	// Apply the old character's vitality limits before choosing the new actor's character.
+	// Apply the old character's vitality limits if either is positive.
 	actor_initialize_unit_loadout(NONE, unit->character_definition_index, *unit_reference, NONE, NONE);
 
 	long character_index;

@@ -20,8 +20,7 @@ enum
 	k_byte_swap_signature = 'bysw'
 };
 
-/* The swap codes describe how to change the byte order of a value of this type. The reader in this
-   file copies the bytes as they are and ignores the codes. */
+/* The reader copies the bytes as they are and ignores the swap codes. */
 struct s_byte_swap_definition
 {
 	char const *name;

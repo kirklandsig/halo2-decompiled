@@ -27,7 +27,6 @@ struct plane2f
 	real d;
 };
 
-/* Returns the length of a planar vector. */
 inline real magnitude2d(vector2f const *vector)
 {
 	return (real)sqrt(vector->i * vector->i + vector->j * vector->j);
@@ -49,7 +48,6 @@ inline real normalize2d_fast(vector2f *vector)
 	return magnitude;
 }
 
-/* The length of a vector in space and the squared distance between two points. */
 real __fastcall magnitude3d(vector3f const *vector);
 real __fastcall distance_sq3f(point3f const *first, point3f const *second);
 

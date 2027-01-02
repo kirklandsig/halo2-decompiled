@@ -78,7 +78,7 @@ enum
 };
 
 // The variant of a perch request that selects the animations of _animation_perch_2. This file requests it
-// after a jump to a perch and in a climb without a vertical surface.
+// on approach to a perch and in a climb without a vertical link.
 enum { _perch_variant_2 = 2 };
 
 #define k_minimum_steering_component 0.5f
@@ -109,7 +109,7 @@ enum { _perch_variant_2 = 2 };
 #define k_perch_clearance_squared 0.1f /* about 0.3 units */
 
 // Returns true if a ground actor's dodge passes either clearance test along a horizontal unit vector.
-// A clear trace across sectors (polygons of walkable ground) succeeds if it gives a sector index.
+// A clear trace across sectors succeeds if it gives a sector index.
 // With a positive vertical_distance, a clear horizontal crossing can also succeed if the
 // downward trace hits any accepted surface, even a steep one. FLT_MAX skips the drop test.
 // Only a clear fallback crossing sets has_clear_horizontal_trace to true, even if the drop fails.
@@ -220,7 +220,6 @@ bool actor_choose_evasion_direction(point2f const *heading, long actor_index, re
 			if (actor->is_moving)
 			{
 				vector2f left = { 0.0f - heading->y, heading->x };
-				// The dot product takes the horizontal point as a vector.
 				real side = dot_product2d((vector2f const *)&actor->path_direction.xy, &left);
 				if (side > k_minimum_steering_component)
 				{
@@ -413,7 +412,6 @@ struct s_support_probe_values
 	point3f target;
 };
 
-// Return the biped's current pose for the support probe.
 static inline short support_probe_get_pose(s_support_probe_biped *unit)
 {
 	return UNIT_ACTIONS_GET(unit)->pose_mode;
@@ -750,11 +748,11 @@ bool actor_build_direct_perch_path(long actor_index, s_reference reference, s_ac
 }
 
 // Return true if the actor reaches the waypoint and report whether it is the last one.
-// At an intermediate point the segments to it and from it must both be long enough to normalize.
+// At intermediate points the incoming leg must normalize and the outgoing leg must exceed 0.0001 units.
 // The distance left along the incoming segment must be less than 1.2 times the cull radius
 // from the object's definition.
-// The last point uses the arrival radius. A scripted move can add a pass direction, which leads from
-// the goal toward a second point. The distance left along it then has the same limit of 1.2 cull radii.
+// The last point uses the arrival radius. A scripted move can also pass the same projection test
+// along the direction from the goal toward a second point.
 // Read direction_out only when direction_valid_out is true. It gives the outgoing heading or final facing.
 // Direct movement reports a last point but never reports arrival here.
 // @retail 0x1f9760
@@ -837,7 +835,7 @@ bool actor_has_reached_waypoint(long actor_index, long object_index, point3f con
 	return reached;
 }
 
-// Returns true if the character can jump from origin to target at its launch speed. An unrestricted jumper always can.
+// Test a jump at the character's launch speed. Unrestricted jumpers always pass.
 // The solver for thrown and fired objects decides for the others. It may find an arc or a straight aim.
 // @retail 0x1f8100
 bool actor_can_jump_to_point(long actor_index, point3f const *origin, point3f const *target)
@@ -851,9 +849,9 @@ bool actor_can_jump_to_point(long actor_index, point3f const *origin, point3f co
 		NULL, NULL, NULL, NULL, NULL);
 }
 
-/* Solves a jump from the actor's position to target and starts it. A perched unit gets a leap request.
-   Otherwise the actor saves the launch direction and both speeds for biped steering, unless the
-   lowest jump bit or a low speed leaves takeoff to normal movement.
+/* Solves a jump from the actor's position to target. A perched unit gets a leap request.
+   Otherwise the actor saves the heading and speeds with upward speed at least 1.2, unless
+   the lowest jump bit or a low speed leaves takeoff to normal movement.
    minimum_speed receives the lowest speed that reaches the target.
    Returns true if the solver succeeds on either attempt and any perched unit accepts the leap.
    A failed solve still writes a fallback direction. Straight aim counts as success
@@ -913,7 +911,7 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
 			actor->horizontal_jump_speed = horizontal;
 			actor->vertical_jump_speed = vertical > k_minimum_upward_speed ? vertical : k_minimum_upward_speed;
 
-			// Fall back to the actor's horizontal heading, then to default forward.
+			// If the actor's tilted heading flattens to zero, use default forward.
 			direction.k = 0.0f;
 			if (normalize2d(&direction.xy) > 0.0f)
 			{
@@ -1073,7 +1071,7 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
 		}
 
 		// Only a vertical exit within animation reach prompts an exit request.
-		// Arrival within the usual radius also ends the climb without a request.
+		// Otherwise, inside the usual radius just mark the waypoint reached.
 		if (actor->moving_flag)
 		{
 			if (link && link->type == _pathfinding_link_vertical)
@@ -1153,7 +1151,7 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
 	real velocity_scale = 1.0f;
 	real following_scale = 1.0f;
 
-	// Scale the requested speed by alignment with the desired direction.
+	// Alignment of the two facings limits speed.
 	speed_scale = actor->speed_scale != 0.0f ? actor->speed_scale : 1.0f;
 	if (!ignore_facing)
 	{
@@ -1181,8 +1179,8 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
 		turning_scale = (1.0f - scale) * waypoint_distance / (radius * k_turn_slowdown_radii) + scale;
 	}
 
-	// An ordinary approach slows toward the configured minimum. A pass-through goal
-	// uses its requested speed instead, with zero leaving the multiplier at one.
+	// Inside the radius, scale toward the minimum or the pass-through speed.
+	// Zero pass-through speed leaves the approach scale at one.
 	real approach_scale = 1.0f;
 	if (!moving->can_pass_through)
 	{
@@ -1352,7 +1350,7 @@ bool __stdcall actor_try_obstacle_transition(long actor_index, short obstacle_ac
 				}
 
 				// A successful fallback jump clears the obstacle. The failed pose still takes the
-				// failure path below, stopping movement and remembering the obstacle.
+				// failure path below, zeroing movement_out and saving the obstacle.
 				if (allow_jump && actor_try_jump_to_point(actor_index, NULL, &target, true))
 				{
 					actor->blocking_object_index = NONE;

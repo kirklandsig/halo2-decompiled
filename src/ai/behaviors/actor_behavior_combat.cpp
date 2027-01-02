@@ -61,7 +61,7 @@ enum
 struct s_combat_slot
 {
 	s_slot_header header;
-	bool should_crouch; /* Requests a crouch at rest so that fighters behind the actor can shoot over it. */
+	bool should_crouch; /* Remembers the clump crouch request between path updates. */
 	byte unknown0d[sizeof(s_slot) - 0xd];
 };
 
@@ -117,7 +117,7 @@ bool __stdcall actor_behavior_combat_start(long actor_index, s_slot *slot)
 }
 
 // Chooses how to fight. Returns the type of the next behavior, the continue result to keep the current child or NONE
-// to end combat. Also decides whether to request a crouch so that fighters behind the actor can shoot over it.
+// to end combat. Also decides whether to request a crouch based on nearby fighters' positions.
 // @retail 0x1aec30
 short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
@@ -282,9 +282,9 @@ bool __stdcall actor_behavior_ranged_attack_start(long actor_index, s_slot *slot
 	return true;
 }
 
-// Decides whether to continue the ranged attack. No target ends it. With a target, an empty search
-// before first arrival proposes hold position, which the chooser can override. Otherwise visibility
-// below clear ends the attack unless the actor follows a path and wants to keep its claimed firing position.
+// Losing the target ends the ranged attack. With a target, an empty search before first arrival
+// proposes hold position, which the chooser can override. Otherwise visual detection below clear
+// ends the attack unless the actor follows a path and wants to keep its claimed firing position.
 // @retail 0x1af0a0
 short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *slot, s_slot *next_slot)
 {
@@ -414,9 +414,9 @@ void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot)
 	}
 }
 
-// Sets the controls of a ranged attack. The actor aims at the target and requests fire at faint visibility or higher.
-// Below faint, still aims to fire with no path or less than two units of path left. With a target, movement clears
-// crouch suppression.
+// In a ranged attack the actor aims at the target and requests fire at faint visual detection or higher.
+// Below faint, it still aims to fire unless following a path with at least two units left.
+// With a target, movement clears crouch suppression.
 // @retail 0x1afcf0
 void __stdcall actor_behavior_ranged_attack_control(long actor_index, s_slot *slot)
 {
@@ -454,7 +454,7 @@ void __stdcall actor_behavior_ranged_attack_control(long actor_index, s_slot *sl
 }
 
 // The chooser evaluates the running child first. Only earlier requests and children allowed
-// to interrupt can override its choice. The scan follows list order, includes linked requests
+// to interrupt can override a continuation or replacement. The scan includes linked requests
 // and stops at the first score above one.
 // Only boarding has a retry delay.
 s_slot_child g_actor_behavior_combat_child_table[k_combat_child_count] =

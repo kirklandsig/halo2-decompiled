@@ -15,15 +15,15 @@ struct real_quaternion_transform;
    in that sound in seconds. Records the sound tag in the layer. If the layer has no periodic animation,
    the curves and the time are not used.
    Each curve gives the weight of the frame with the same number in the periodic animation.
-   During a scripted base animation, g_object_globals->filters_sound_curves removes curves 18 to 20
-   from the sample, including their previous weights. */
+   During a scripted base animation, g_object_globals->filters_sound_curves skips curves 18 to 20.
+   Unsupported data leaves all previous weights alone. */
 void __fastcall unit_animation_apply_sound_curves(
 	long object_index, long sound_tag_index, s_sound_animation_curve_set *curves, real time);
 
 /* Adds the channel blend to the pose. The blend has 13 named poses, called channels. Each has a weight and
-   two frames of the same animation. Samples channel n at frame 2n plus the sound layer's weight. If any
-   channel contributes, merges the whole clip's node bits into affected_nodes, even for nodes outside
-   node_mask. */
+   two frames of the same animation. Samples channel n at frame 2n plus the sound layer's weight
+   if in range and weighted. Any sample merges the whole clip's node bits into affected_nodes,
+   even outside node_mask. */
 void __fastcall unit_animation_channel_blend_sample(
 	long object_index, s_animation_state *state, long render_model, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms, byte *affected_nodes);

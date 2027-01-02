@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// The squad area behavior moves an actor between firing positions in the areas assigned to its squad.
+// The squad area behavior can use firing positions in squad areas or in an attached set.
 // Several behaviors share the callback here that always tells them to continue.
 
 #include "base_definitions.h"
@@ -37,9 +37,9 @@ short __stdcall actor_behavior_squad_area_priority(long actor_index)
 	return result;
 }
 
-// Looks for the next firing position in the squad's areas and tries to move the actor there.
-// Returns false only if the search finds no position. The actor remembers positions it reaches or nearly
-// reaches so normal scoring skips them. Random fallback clears this history. If movement cannot start,
+// Looks for the next firing position and tries to move the actor there.
+// Returns false only if no position is found. On arrival or with little or no path left, the actor
+// remembers its claim. Normal scoring skips it. Random fallback clears history. If movement cannot start,
 // it remembers the candidate immediately in a vehicle or once path_exclusion_mask exceeds the limit on foot.
 // Failed routes can advance the mask or reset it to zero. The mask selects saved links to avoid
 // on a fresh ground route search.

@@ -33,14 +33,13 @@ enum e_weapon_animation_timing
    first_person_weapon_play_state takes one of these states. first_person_weapon_state_animation
    chooses the animation. unit_set_first_person_state selects the hand from the state.
    weapon_notify_player_view selects the hand that holds the weapon.
-   Reloads distinguish empty and partial magazines except at the first stage
+   Empty and partial magazines share the start and end
    of a staged reload. Fire and failed-shot numbers identify the barrel in either hand.
    Both alternate draws use the same animation and go to the primary hand. Either hand requests
    _first_person_draw_alternate_0 when the other weapon awaits recovery, unless the draw is silent.
    The alternate grenade throw is for an overheated primary weapon that has yet to start recovery.
    States 5 and 6 use the animation names 0x8000063 and 0x9000062, which are string handles.
-   They start only from idle or random idle
-   and return to idle. */
+   Locally they require idle or random idle and return to idle. */
 enum e_held_weapon_view_state
 {
 	_first_person_idle = 0,
@@ -98,13 +97,13 @@ extern point2f *g_real_math_zero_euler2d;
 /* Writes up to marker_count named markers in world space and returns the number written.
    For both lookups, cast the s_object_marker buffer to s_first_person_marker *.
    A node map matches model parts by name to nodes in the weapon's animation graph.
-   Requires a first person camera and the weapon map or, for the arms marker, the arms map.
+   The last match must be in first person. Use the weapon map except for the arms marker.
    The offhand arms map keeps only nodes marked for that hand. Inactive slots count too. */
 short __fastcall first_person_weapon_get_markers_internal(
 	long weapon_index, long marker_name, s_first_person_marker *markers, short marker_count);
 
 /* Writes up to marker_count named markers in world space and returns the number written.
-   Only the view of the local user who holds the weapon gets its markers. Other views get zero. */
+   Only the last matching local user's view gets the markers. Other views get zero. */
 short __fastcall first_person_weapon_get_markers(
 	long weapon_index, long marker_name, s_first_person_marker *markers, short marker_count);
 
@@ -127,8 +126,8 @@ s_animation const *__fastcall first_person_weapon_animation_get(
    an event at frame zero. A positive frame at 30 frames per second takes at least one tick. */
 short __fastcall first_person_weapon_animation_ticks(long weapon_index, long animation_name, short timing);
 
-/* Returns true if the root unit's local player has the marker in the active primary slot.
-   Writes its world position and forward and up axes only on success. */
+/* Uses the active primary weapon of the root unit's local player. On success,
+   writes the world position and forward and up axes and returns true. */
 bool __fastcall first_person_weapon_get_marker(
 	long object_index, long marker_name, point3f *position, vector3f *forward, vector3f *up);
 
@@ -145,7 +144,7 @@ void __stdcall first_person_weapons_on_object_deleted(long object_index);
 /* Follows each local user's unit and weapon slots, and updates the first person weapons for a tick. */
 void __fastcall first_person_users_tick_all(void);
 
-/* Applies a weapon state and requests its animation. The current clip can block the change.
+/* Applies a weapon state and requests its animation. The current set can block it.
    Local users select by equipped_slot_index (0 primary, 1 offhand) and ignore weapon_index.
    Firing barrel 0 adds recoil to the selected hand. Standard draws and immediate removals rebuild both slots.
    Later reload stages and reload end preserve the previous sound.

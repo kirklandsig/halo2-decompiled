@@ -116,8 +116,8 @@ struct s_unit_animation_control
 	short first_eye_node_index; /* either eye can be NONE if its node is missing */
 	short second_eye_node_index;
 	s_unit_animation_fade fades[k_unit_fade_count];
-	long saved_primary_weapon_class; /* original class of the first weapon when holding two, otherwise NONE */
-	long offhand_weapon_type; /* type of the offhand weapon, otherwise NONE */
+	long saved_primary_weapon_class; /* primary class saved on switching to dual, else NONE */
+	long offhand_weapon_type; /* offhand type saved on switching to dual */
 	c_animation_channel channels[k_unit_overlay_channel_count];
 	c_animation_in_graph raised_aim_animation;
 	c_animation_in_graph lowered_aim_animation;
@@ -187,7 +187,7 @@ long __fastcall unit_animation_mode_from_stance(long unit_index, bool crouched, 
 bool __fastcall unit_animation_has_action(long unit_index, long mode, long set);
 
 /* Tells whether the unit's graph has an overlay for a mode and set with the unit's weapon. For the current mode,
-   a unit without an active stance uses the default mode. */
+   NONE in current_mode selects the default mode. */
 byte __fastcall unit_animation_has_overlay(long unit_index, long mode, long set);
 
 /* Tells whether the unit can hold a weapon in a mode, which takes an idle animation for the weapon's class and
@@ -201,7 +201,7 @@ bool __fastcall unit_animation_get_start_matrix(
 	long unit_index, long mode, long set, long lookup_flags, transform4x3f *matrix, bool use_default_weapon_class);
 
 /* Gets the ticks to the primary event and to the end of the requested base clip or, failing that, of an overlay
-   in the current stance. Both tick outputs are required. The optional distances sum one movement value per
+   in the current mode. Both tick outputs are required. The optional distances sum one movement value per
    frame, which can mix axes and turns. Without a primary event, event_ticks is NONE and event_distance is
    zero. A missing clip or an unfinished awake countdown returns false and leaves the outputs alone. */
 bool __fastcall unit_animation_get_timing(

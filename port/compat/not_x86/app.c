@@ -2,7 +2,7 @@
    Start with port_start, then follow start_monitor to run_game. The monitor thread loads
    the game below 4 GB, runs it and unloads it. It owns the game's image from load to unload.
    Status and log readers use only the session, which stays alive after the image is gone.
-   The Android calls at the end handle gamepads, taps during films, turns of the phone and controller vibration.
+   The Android calls at the end handle gamepads, taps during films, drags, turns of the phone and controller vibration.
    Also on Android, in_play tells port_status and port_tilt whether a picture has just let the first player turn the view. */
 #define _GNU_SOURCE
 #include "app_internal.h"
@@ -316,6 +316,16 @@ void port_pad(unsigned slot, const struct port_pad_state *state)
 	if (slot >= PORT_PAD_SLOTS)
 		return;
 	pthread_mutex_lock(&app.input);
+	if (slot == 0)
+	{
+		if (!state || !state->touch)
+			app.tilt.pending_drag = app.tilt.read_drag = (struct port_drag){0};
+		else if (app.tilt.may_look && isfinite(state->drag_right) && isfinite(state->drag_down))
+		{
+			app.tilt.pending_drag.right += state->drag_right;
+			app.tilt.pending_drag.down += state->drag_down;
+		}
+	}
 	if (state)
 	{
 		app.pads[slot].connected = 1;

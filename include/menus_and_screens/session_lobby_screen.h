@@ -20,7 +20,7 @@ enum e_lobby_pane
 	_lobby_pane_matchmaking
 };
 
-/* The labels and the images of the lobby. The campaign's pane has fewer labels than the other two. */
+/* The labels and the images of the lobby. Several label indices are five lower in campaign. */
 enum
 {
 	_lobby_label_help = 1,
@@ -95,26 +95,26 @@ public:
 	/* Show who may join the party. Offline games hide the label. */
 	void update_privacy_text();
 
-	/* Close profile, account and passcode screens as the game starts. */
+	/* Close profile, account and passcode from countdown to game end. */
 	void close_settings_screens();
 
 	/* Open or close a controller's team selector. In a custom game with teams, opening copies the player's current
-	   team and closing sends the choice to the party. Cancelling discards the choice without calling this method. */
+	   team and closing sends the choice to the party. Canceling discards the choice without calling this method. */
 	void set_team_choice_open(long controller, bool open);
 
 	/* Step an open selector forward or back, wrapping at the map limit and including NONE when allowed. */
 	void change_team(long controller, long delta);
 
 	/* Show once why the matchmaking search ended. If the player confirmed leaving, only the cancellation dialog
-	   is left out. The leader clears the status after three seconds even then. */
+	   is left out. The leader tries to clear the status after three seconds. */
 	void show_matchmaking_status();
 
-	/* Follow the countdown and sound each second from three through zero. If the game cannot start, the machine leading
-	   the party tries to stop the countdown through its first controller in the session. */
+	/* Play a sound on changes to 3, 2, 1 or 0 seconds. Unless the lobby is loading the map, ready or
+	   counting down, the leader tries to stop the timer through the first controller in the session. */
 	void update_countdown(bool leads_party);
 
-	/* Close the selectors and fit saved teams to the new team count when local team selection becomes
-	   available or unavailable. Only custom games with teams allow local team selection.
+	/* Close the selectors when entering or leaving a custom team game. On entry, fit the saved
+	   teams to the variant's team limit.
 	   A change of limit alone leaves the selectors alone. */
 	void reset_teams_on_game_change(s_game_variant *variant);
 
@@ -129,7 +129,7 @@ public:
 	   X confirms an open team choice. Otherwise it tries to stop or delay a running countdown before
 	   opening the selector. If the request succeeds, the press ends there. Left and Right change an open choice.
 	   B or Back cancels a team choice first. Otherwise it lets the leader stop the countdown or handles leaving.
-	   A or Start confirms a choice or asks to shorten a running countdown. White shows the last results.
+	   A or Start confirms a choice or asks to shorten the countdown. White shows results if available.
 	   The base screen still gets the event after a request to shorten the countdown or show results.
 	   A or Start on a free controller requests sign-in if the session is in the lobby, the party has a free
 	   slot, the lobby status is not counting down and the game is neither starting nor in progress.

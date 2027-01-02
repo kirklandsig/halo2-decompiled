@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Computes a flying character's motion and chooses its movement animation.
+/* Computes a flyer's motion and movement animation direction.
    Start at character_physics_compute_flight_velocity for speed and direction,
    character_physics_steer_flight for turning and banking, and character_physics_orient_flyer
    for the body's axes and recovery after a fall. */
@@ -161,8 +161,8 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
 	if (bank_scale > k_flight_maximum_right_bank_scale)
 		bank_scale = k_flight_maximum_right_bank_scale;
 	real target = settings->bank_angle * bank_scale;
-	/* A reversal or a bank to or from zero uses the full apply time.
-	   As the bank approaches its target from the same side, the timing shifts toward the decay time. */
+	/* A reversal or a bank to or from zero uses the apply time. On the same side,
+	   blend toward decay or use decay alone within 0.001 radians of zero. */
 	real fraction;
 	if (*bank_angle * target <= 0.0f)
 		fraction = 1.0f;
@@ -191,8 +191,8 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
 }
 
 // Sets the flyer's orientation from its bank angle or turns it upright during recovery.
-// Recovery ends when the rotation for this tick is zero, or when character_physics_compute_flight_velocity
-// has counted the ticks down to zero.
+// Recovery ends when the extra turn is zero or when
+// character_physics_compute_flight_velocity has counted the ticks down to zero.
 // @retail 0x1faa20
 void character_physics_orient_flyer(vector3f *forward, vector3f *up, s_biped_movement_input const *input,
 	s_character_flight_recovery *recovery)

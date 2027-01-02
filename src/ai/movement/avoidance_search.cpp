@@ -4,8 +4,8 @@
    Start at avoidance_build_path_steps, at the end. It copies special moves such as jumps
    unchanged and calls avoidance_search for each open stretch with obstacles.
    The search treats obstacles as circles in the XY plane. A binary heap ranks possible
-   turns by estimated total path length. Each turn lies in a sector, a walkable region
-   of the level. The point2f casts use just the horizontal coordinates of a 3D point. */
+   turns by estimated total path length. A turn records the sector where its trace
+   ends. The point2f casts use just the horizontal coordinates of a 3D point. */
 
 #include "base_definitions.h"
 #include "bit_vector.h"
@@ -233,8 +233,8 @@ static __forceinline real avoidance_cross2d(point2f const *direction, real other
 }
 
 /* Adds a start, turn or endpoint. Returns its index or NONE at 64 nodes or on a side reversal
-   within a group. In the goal's group, rejects moves farther from the goal. It also rejects
-   crossing the opposite approach if the directions to the goal form an acute angle. */
+   within a group. Successive turns in the goal's group cannot move farther away.
+   Rejects crossing the other approach if the directions to the goal form an acute angle. */
 // @retail 0x2c3680
 short avoidance_add_node(s_avoidance_search *search, point2f const *point, bool is_left_side, long sector_index, short group,
 	short original_blocker, real cost_before_remaining_distance, short parent)
@@ -412,8 +412,8 @@ static __forceinline real avoidance_length2d(point2f const *direction)
 }
 
 /* Tries both tangents around a blocker and repeats for each new obstacle encountered along them.
-   Returns the number of nodes added. If the first side yields a turn to try, its distance
-   also limits the trace on the second side. */
+   Returns the number of nodes added. The first side's proposed turn distance limits the
+   second trace even if the turn is rejected. */
 // @retail 0x2c39f0
 short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding, s_avoidance_search *search,
 	short node_index, short obstacle_index)
@@ -743,7 +743,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 					collection_flags |= k_obstacle_collect_climb;
 				}
 
-				// A forced search can target destructible objects only if the shooting behavior is available.
+				// A forced search can flag obstacles for shooting only if the behavior is available.
 				if (force_avoidance &&
 					g_actor_behavior_handler_table[_behavior_shoot_obstacle]->disabled_decision_stamp !=
 						g_actor_behavior_decision_stamp &&

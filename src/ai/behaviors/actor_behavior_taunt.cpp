@@ -81,13 +81,13 @@ s_slot_trigger_handler g_actor_behavior_choose_weapon =
 	actor_behavior_choose_weapon_trigger
 };
 
-// Chooses which of three weapon slots the unit uses against its target.
+// Chooses a primary slot among those with weapon settings.
 // Slot one is for a strong target below slot two's minimum horizontal range. If already selected,
 // it stays eligible below 1.5 times that range. Without slot three, slot one also serves any target
 // whose full distance is below slot two's minimum range. Without slot two, neither test limits distance.
 // Otherwise slot two is for a strong target or suppressive fire from its minimum horizontal range on.
 // It also replaces an unavailable slot three.
-// Otherwise the unit chooses slot three if available, unless a cluster of enemies clear of allies calls for slot two.
+// Otherwise prefer slot three. Switch to slot two if available for a safe blast with at least four enemies.
 // If no slot qualifies, the choice stays unchanged.
 // A target is strong if it rides in a vehicle or its character has high base strength.
 // Leaves the choice alone during a burst. Returns NONE even when it selects a weapon.
@@ -150,7 +150,6 @@ short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *s
 			if (second_settings)
 			{
 				short enemy_count = 0;
-				// Switch to the second slot for a cluster of enemies clear of allies.
 				if (actor_is_blast_area_safe(actor_index, target_position, k_blast_enemy_radius, k_blast_friendly_radius,
 					&enemy_count) && enemy_count > k_blast_enemy_threshold)
 					chosen_slot = _weapon_slot_second;
@@ -161,7 +160,6 @@ short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *s
 			goto done;
 		}
 
-		// The unit gets the chosen slot for its primary hand and no request for the other hand.
 		unit->desired_primary_slot = (char)chosen_slot;
 		unit->desired_secondary_slot = k_no_weapon_slot;
 	}

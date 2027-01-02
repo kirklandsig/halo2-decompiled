@@ -107,9 +107,9 @@ extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
 /* Sets the campaign screen's music preference from the map's copy status.
-   A missing or failed copy or no selected map enables music. A cached map or a copy
-   with no more than the silence interval left disables it. A longer copy leaves
-   the previous choice intact. */
+   A missing or failed copy or no selected map enables music. A cached map disables it,
+   as does an estimate within the silence interval. Longer estimates leave the
+   choice intact. */
 // @retail 0x235c4a
 void main_menu_music_check_campaign(s_main_menu_music *music)
 {
@@ -200,7 +200,7 @@ void main_menu_music_update(s_main_menu_music *music)
 }
 
 /* Returns true when the screen has disabled music, the loop's sound index is NONE and more than
-   the silence interval has passed since the stop request. The campaign waits for this result.
+   the silence interval has passed since stop_tick. The campaign waits for this result.
    Stopping the loop for the attract movie alone leaves the screen's music enabled. */
 // @retail 0x235cbf
 bool main_menu_music_silence_done(s_main_menu_music *music)
@@ -216,7 +216,7 @@ bool main_menu_music_silence_done(s_main_menu_music *music)
 
 /* Returns the fraction of the silence interval that has passed, from 0 to 1.
    It accounts for 30 percent of the campaign loading bar. The result is zero
-   while music is enabled, while the loop exists or if the interval is one
+   if music is enabled, the loop index is set or the interval is one
    millisecond or less. */
 // @retail 0x235ce6
 real main_menu_music_silence_fraction(s_main_menu_music const *music)

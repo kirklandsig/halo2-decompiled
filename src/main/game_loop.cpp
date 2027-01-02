@@ -88,8 +88,8 @@ real g_game_loop_frame_seconds;
 
 // Advances effects and looping sounds after the frame's ticks and reconfigures the graphics device if needed.
 // Effects also get a frame when no game time has passed.
-// After an even count of frames the new frame buffer textures would stand for each other's buffer for one frame
-// (frame_apply_parameters waits for an odd one). Nothing changes the settings during play, so it does not happen.
+// With g_render_frame_count even, the new textures would select the opposite buffers for one frame.
+// frame_apply_parameters waits for an odd count. Nothing changes the settings during play.
 // @retail 0x137ed0
 void game_loop_frame_update(real seconds)
 {
@@ -218,10 +218,11 @@ static __forceinline bool game_loop_tick_end(s_simulation_block_data *block)
 	return block->running_byte != 0;
 }
 
-// Applies the next simulation update and runs the game subsystems if the tick is running.
-// Even a stopped simulation applies updates. In synchronous play the host sends the update
-// to clients but keeps the running flag and actor controls local. In distributed play the host
-// sends player and actor controls. Clients send nothing here. Only running ticks advance the clock.
+// Applies updates even when stopped. Only running ticks run subsystems and advance the clock.
+// A synchronous host sends the update but keeps the running flag and actor controls local.
+// A distributed host queues actor controls for all clients. It queues player controls
+// for other machines only if the player has a unit.
+// Clients send nothing here.
 // @retail 0x137fe0 standard
 void game_loop_tick(void)
 {
@@ -237,7 +238,6 @@ void game_loop_tick(void)
 
 // Game options and countdowns
 
-// Returns true only for a cooperative campaign.
 // @retail 0x138820
 bool game_has_coop_players()
 {
@@ -477,7 +477,7 @@ void game_random_seed_stir(s_game_input_view const *input)
 
 // Returns true if the player count and the number of active ragdolls allow another ragdoll to start.
 // The last slot is reserved for a biped hit in a lethal region of its body whose ragdoll has no delay.
-// Games with more than eight players skip ragdolls altogether.
+// No new ragdolls start with more than eight players left.
 // @retail 0x138fa0
 bool game_can_start_ragdoll(long lacks_ragdoll_priority)
 {
@@ -488,7 +488,6 @@ bool game_can_start_ragdoll(long lacks_ragdoll_priority)
 	iterator.data = g_player_records;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
-	// player_iterator_next takes the address of the iterator as a pointer to long.
 	while (player_iterator_next((long *)&iterator))
 	{
 		player_count++;
@@ -512,8 +511,8 @@ bool game_can_start_ragdoll(long lacks_ragdoll_priority)
 	return result;
 }
 
-/* Wakes the level's script that d:\launch.txt names, if the file and the script exist. The name follows two
-   whitespace-separated words, which are skipped, and runs up to a tab or line ending. */
+/* Tries to wake the first script thread named in d:\launch.txt. Skips two words and leading whitespace,
+   then reads at most 254 characters of the name, stopping at a tab or line ending. */
 // @retail 0x138f10
 void game_launch_file_wake_script(void)
 {
@@ -602,7 +601,7 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 }
 
 // Updates the visible and active cluster masks and notifies subsystems of changes.
-// Active clusters include visible clusters, those with awake actors and those visible from the focus.
+// Add the focus view to visible clusters, plus awake actors' clusters when AI is active.
 // @retail 0x138c10
 void game_clusters_update(void)
 {
@@ -617,7 +616,7 @@ void game_clusters_update(void)
 	game_visible_clusters_get(g_current_game->visible_clusters, false, 0);
 	game_visible_clusters_get(g_current_game->locally_visible_clusters, true, 0);
 
-	// Keep clusters with awake actors active outside the players' views.
+	// With AI active, include awake actors' clusters outside the view.
 	if (ai_build_actor_cluster_mask(actor_clusters, (short)bsp->cluster_count))
 	{
 		bitset_or(g_current_game->visible_clusters, actor_clusters, g_current_game->active_clusters, bsp->cluster_count);

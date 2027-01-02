@@ -21,7 +21,7 @@ enum
 	k_structure_bound_count = 2,
 	k_bsp3d_child_storage_size = 6, /* bytes of a node's two children, 24 bits each */
 	k_structure_instance_limit = 1024,
-	k_cluster_has_doors_flag = 2 /* Visibility from this cluster depends on doors. */
+	k_cluster_has_doors_flag = 2 /* Doors can affect visibility here. */
 };
 
 /* A portal can block the view from either side. For portals with doors, g_machine_portal_open_bits
@@ -55,11 +55,11 @@ struct s_geometry_part_summary
 {
 	/* What the section holds. render_model_draw_with_nodes skips a section if one of the three is zero. */
 	word vertex_count;
-	word triangle_count;  /* without those that repeat a corner, which only join the strips of a model */
+	word triangle_count;
 	word part_count;
 	byte unknown06[0xa];
-	/* The variant of the vertex program for the parts that take their light from the lightmap, types 1 to 3 of
-	   e_geometry_part_type (geometry_materials.h), and for the parts without a lightmap, types 4 and 5. */
+	/* Only vertex kind 3 uses these indices. Part types 1 to 3 use lightmapped_program and
+	   types 4 and 5 use no_lightmap_program (e_geometry_part_type in geometry_materials.h). */
 	signed char lightmapped_program;
 	signed char no_lightmap_program;
 	byte unknown12[2];
@@ -149,8 +149,8 @@ struct s_level_cluster
 	long instance_count;
 	word *instance_indices;
 	byte unknowna0[0xa8 - 0xa0];
-	/* The search tree of the instances, which c_physlib_tree_shape walks to find those that a line may hit: its size in
-	   bytes and its address. With a size of zero, the search along a line skips the instances of this cluster. */
+	/* c_physlib_tree_shape searches the cluster's instances for possible line hits. The line test uses the
+	   tree at instance_tree_code only when instance_tree_code_size is positive. */
 	long instance_tree_code_size;
 	long instance_tree_code;
 };
@@ -166,7 +166,7 @@ CHECK_OFFSET(s_level_cluster, instance_indices, 0x9c);
 CHECK_OFFSET(s_level_cluster, instance_tree_code_size, 0xa8);
 CHECK_OFFSET(s_level_cluster, instance_tree_code, 0xac);
 
-/* A plane of the level with a fog behind it. planar_fog_index is a planar fog of the scenario. material_type is what a
+/* Fog lies behind the plane. planar_fog_index names a scenario planar fog or is NONE. material_type is what a
    collision with the plane reports, or NONE for a plane that nothing hits. */
 struct s_bsp_fog_plane
 {
@@ -178,7 +178,7 @@ struct s_bsp_fog_plane
 CHECK_SIZE(s_bsp_fog_plane, 0x18);
 CHECK_OFFSET(s_bsp_fog_plane, plane, 4);
 
-/* The weather of a part of the level. The two tags are what falls and the wind, either of them NONE. */
+/* A cluster's weather tag supplies particles and fog. The wind tag is separate. Either can be NONE. */
 struct s_weather_palette_entry
 {
 	byte unknown00[0x24];

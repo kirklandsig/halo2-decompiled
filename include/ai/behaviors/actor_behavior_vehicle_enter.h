@@ -51,14 +51,14 @@ extern s_slot_joint_action_handler_unpadded g_actor_behavior_vehicle_enter;
    if no vehicle carries it, or NONE if the starting object is not a vehicle. */
 long __fastcall vehicle_get_outermost(long object_index);
 
-/* Returns the index of the first steering seat in the combined list for the outermost vehicle
-   and the units its model variant attaches to it. Pass a vehicle as object_index.
-   The combined index can differ from the seat's index on its owner.
+/* Returns the first steering seat's index among up to 64 seats on the outermost vehicle
+   and its model variant attachments. Units with depleted bodies supply no seats.
+   Pass a vehicle. This index can differ from the seat's own index.
    If supplied, seat_object_index receives the owner. Both indices are NONE if no steering seat is found. */
 short __fastcall vehicle_find_driver_seat(long object_index, long *seat_object_index);
 
-/* Returns the index of the unit in the vehicle's first steering seat, or NONE if the lookup finds nobody.
-   The lookup uses the combined seat index returned above on the seat's owner.
+/* Looks up the combined steering seat index on the seat's owner. Returns the unit index
+   or NONE if the lookup finds nobody or there is no steering seat.
    On an attached unit this can miss the driver or find another occupant. */
 long __fastcall vehicle_get_steering_unit(long object_index);
 
@@ -74,7 +74,7 @@ bool __fastcall actor_can_take_seat(
 	long actor_index, long object_index, short seat_index, bool ignore_reserved);
 
 /* Finds the first player-controlled biped attached directly to the vehicle. Returns the player and writes
-   the biped to rider_index if supplied. Both indices are NONE if no player rides there. */
+   the biped to rider_index if supplied. Both indices are NONE if no such biped exists. */
 long __fastcall vehicle_find_player_rider(long object_index, long *rider_index);
 
 /* Returns true if the vehicle is an unattached fixed gun that can face the specified target.
@@ -83,7 +83,7 @@ long __fastcall vehicle_find_player_rider(long object_index, long *rider_index);
    and including the maximum. A missing weapon seat or undefined horizontal bearing passes. */
 bool __fastcall vehicle_gun_can_face_prop(long object_index, long prop_ref_index);
 
-/* Returns true if the actor can take the seat and has an entry animation for it.
+/* Requires a seat the actor can take, a marker and an entry animation.
    On success the optional result gives the approach and score. The distance is horizontal to the
    nearer of the entry point and marker, or 3D to the entry point if use_3d_distance is set. The score is
    10 / (distance + 1), plus 200 for a weapon and 50 for AI steering unless that bonus is disabled. */

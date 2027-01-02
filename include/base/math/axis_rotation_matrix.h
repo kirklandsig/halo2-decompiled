@@ -1,4 +1,4 @@
-/* The matrix that rotates about a unit axis, for the drawing of particle models and of light samples. */
+/* Rotation about a unit axis for particle models and the lighting coefficients of light samples. */
 
 #ifndef AXIS_ROTATION_MATRIX_H
 #define AXIS_ROTATION_MATRIX_H

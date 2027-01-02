@@ -2,7 +2,7 @@
 /* The inflate side of the game's copy of zlib 1.1.4: unpacking a whole buffer with the caller's allocator,
    and setting up, resetting and freeing an inflate stream and its block decoder. zlib_inflate_loop.cpp runs a
    stream. It checks the header and final checksum unless the stream is raw. It passes the blocks to
-   zlib_block_decoder_run, which unpacks them. It is only declared there, and its body is not in this source.
+   zlib_block_decoder_run. The PC decoder is in port/library/blocks.c.
    zlib is (C) 1995-2002 Jean-loup Gailly and Mark Adler. */
 
 #include "zlib_inflate_streams.h"
@@ -15,8 +15,8 @@ enum
 	k_inflate_table_capacity = 1440
 };
 
-/* Updates the checksum over size bytes of unpacked data. A NULL buffer requests the starting value.
-   The block decoder uses this function as its block_checksum callback. */
+/* The PC decoder checksums size bytes of output. A NULL buffer requests the starting value.
+   The stand-in in src/stubs/compression.cpp always returns zero. */
 dword __stdcall zlib_output_checksum_update(dword checksum, byte const *buffer, dword size);
 
 // Allocates cleared memory from the C heap, for a stream whose caller supplies no allocator.
@@ -173,8 +173,7 @@ long zlib_inflate_stream_initialize(s_inflate_stream *stream, long window_log, c
 
 /* Unpacks one stream from source into destination in one pass. destination_size is the room on entry and the unpacked
    size on return; it is unchanged if unpacking fails. Returns _zlib_ok on success, _zlib_need_dictionary if the data
-   needs a preset dictionary, or a negative error. _zlib_buffer_error means that unpacking stopped before the end of
-   the data. */
+   needs a preset dictionary, or a negative error. _zlib_buffer_error can mean short input or too little room. */
 // @retail 0x2cb5b0
 long __stdcall zlib_unpack_buffer(byte *destination, long *destination_size, byte const *source, long source_size,
 	block_allocate allocate, block_free release, void *opaque)

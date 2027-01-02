@@ -45,7 +45,7 @@ void __fastcall camera_director_initialize(s_camera_director_state *state, long 
    state is an s_camera_director_state and input is an s_camera_update_input.
    camera_modes_update leaves look input inactive, so during scripting the script supplies the command.
    User zero's previous view is then saved, which requires a loaded structure.
-   Active look input during scripting restores the saved position and facing and requests a cut. */
+   Active look restores position and facing to user zero during scripting and requests a cut. */
 void __stdcall camera_director_on_update(void *state, void *input, s_observer_command *command);
 
 /* Sets the spectator's initial target and view. Requires a loaded structure and local_index

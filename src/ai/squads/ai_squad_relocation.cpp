@@ -62,8 +62,8 @@ __forceinline void squad_start_get_world_position(s_path_node_position const *st
 
 // Move units whose actors cannot activate to the nearest unused start in their squad.
 // Include members of the selected squads and unassigned actors waiting to join them.
-// Reuse starts once all are taken. Actors that can activate after the move rejoin or stay
-// in the squad. While AI is active, the others wait on the unassigned list.
+// Reuse starts once all are taken. While AI is active, actors that can activate stay or rejoin
+// the squad. The others wait on the unassigned list.
 // @retail 0x275380
 void ai_relocate_disabled_units(long ai_index)
 {

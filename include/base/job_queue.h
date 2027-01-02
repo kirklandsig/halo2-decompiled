@@ -164,9 +164,9 @@ enum
    calls the caller's async_task_work_function and returns its result. */
 typedef long (__stdcall *async_work_callback)(s_async_task *task);
 
-/* Each node belongs to the free list or the work queue. Unlinking sets task_id to NONE.
-   While queued, task_id holds the task number. The low eight bits select the node and the high bits count
-   submissions, so reusing a node gives it a new task number. */
+/* A node leaves the free list before it is queued. Unlinking sets task_id to NONE.
+   While queued, task_id holds the task number. The low eight bits select the node.
+   The high 24 bits count submissions and can wrap. */
 struct s_job_node
 {
 	long priority; /* Higher priorities run first. */

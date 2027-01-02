@@ -32,7 +32,7 @@ struct s_object_marker;
 
 enum { k_maximum_firing_position_exclusion_spheres = 32 };
 
-/* The firing position search penalizes candidates inside these spheres. */
+/* The bonus falls toward the center of an exclusion sphere. */
 struct s_firing_position_exclusion_sphere
 {
 	real radius;
@@ -58,7 +58,7 @@ struct s_firing_position_candidate_view
 	};
 	short visibility_rating; /* Clear, partial or blocked as in ai_visibility_probes.h. */
 	byte unknown0a[2];
-	point3f position; /* Starts at the path point in world space. Cover scoring can move it to the peek point. */
+	point3f position; /* Stored point if conversion fails. Cover scoring can move it to the peek point. */
 	real approach_length;
 	vector3f initial_travel_direction;
 	real target_path_distance;
@@ -122,7 +122,7 @@ struct s_firing_position_request
 		real preferred_target_distance;
 		bool allows_visible_points;
 	};
-	byte allows_flagged_positions; /* Consider positions that break a rule after the unflagged ones. */
+	byte allows_flagged_positions; /* Keep candidates that break a rule, even in final scoring. */
 	bool allows_random_fallback;
 	byte unknown016[0x18 - 0x16];
 	union
@@ -147,9 +147,9 @@ struct s_firing_position_request
 	s_location_view explicit_location;
 	short explicit_cluster_index;
 
-	/* A repeller raises the cost of a route near its center. The target can serve as the repeller
-	   in place of a nearby hazard. Unless allows_traversing_repeller is set, the route also
-	   treats the repeller as an obstacle to steer around. */
+	/* A repeller raises the cost of nearby ground routes. The target can serve as the
+	   repeller in place of a nearby hazard. Unless allows_traversing_repeller is set, walking
+	   steps also treat it as an obstacle to steer around. */
 	bool uses_target_repeller;
 	byte unknown047;
 	real repeller_weight;
@@ -168,7 +168,7 @@ struct s_firing_position_request
 	bool prefers_forward_positions;
 	byte forward_approach_flags[0x60 - 0x5c]; /* First byte requires a forward approach. */
 	real forward_score_weight;
-	s_object_marker *cover_markers; /* Null when no object offers cover. */
+	s_object_marker *cover_markers; /* Null if markers are unavailable. */
 	byte scoring_context[0x618 - 0x68]; /* Includes exclusion spheres, firing lines and flight origin. */
 
 	/* Target chosen during preparation. Its path point can move with an object. */
@@ -189,7 +189,7 @@ struct s_firing_position_request
 	byte unknown669[3];
 	vector3f preferred_direction;
 	/* s_firing_position_search_context uses these bytes for character_minimum_range,
-	   can_stop and remaining_score_bonus, which bounds how much the score can still rise. */
+	   can_stop and remaining_score_bonus, a bound on further gains when can_stop is true. */
 	byte score_limits[0x684 - 0x678];
 	long minimum_inspection_distance;
 	long preferred_inspection_distance;

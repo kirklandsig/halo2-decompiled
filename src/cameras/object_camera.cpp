@@ -33,7 +33,7 @@ struct s_object_camera
 	long object_index;
 	char name[k_scenario_object_name_length];
 	long marker_name; /* A string ID, or zero for the object's first node. */
-	real field_of_view_degrees; /* Zero keeps the renderer's angle. */
+	real field_of_view_degrees; /* Zero keeps the saved angle. */
 	bool missing_marker; /* A named lookup failed since the last reset. */
 	bool multiple_markers; /* A lookup found multiple visible matches since the last reset. */
 	byte padding[2];
@@ -60,7 +60,7 @@ void object_camera_clear(void)
 // Places the camera at a marker on a scenario object, which must exist and have a name in the scenario.
 // A zero marker name selects the object's first node (a node is a moving part of the model).
 // Passing NONE for the object or having no loaded scenario turns the camera off.
-// A zero angle keeps the renderer's vertical field of view. Other angles are clamped to 10 through 160 degrees.
+// A zero angle keeps the saved vertical field of view. Other angles are clamped to 10 through 160 degrees.
 // @retail 0x25600
 void object_camera_set(long object_index, long marker_name, real field_of_view_degrees)
 {

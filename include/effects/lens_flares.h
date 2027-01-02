@@ -16,8 +16,8 @@ enum
 	_lens_flare_element_tests_depth_bit = 3,
 	_lens_flare_element_keeps_its_color_bit = 4,  /* without the color of the flare */
 	/* A visibility slot can have a link to a second one, for a second test, whose visibility multiplies its own.
-	   With this flag the opacity uses the slot's own visibility alone. A zero from the linked slot or the
-	   opacity curve still hides all the images in the flare. */
+	   With this flag opacity uses the slot's own visibility. Zero opacity on the curve still hides all
+	   images, as does zero linked visibility if the flare tests visibility. */
 	_lens_flare_element_ignores_link_bit = 5,
 };
 #define LENS_FLARE_ELEMENT_FLAG(bit) (1 << (bit))

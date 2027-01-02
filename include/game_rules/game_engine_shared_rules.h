@@ -181,7 +181,7 @@ static inline s_game_engine_globals *game_engine_multiplayer_state()
 	return (s_game_engine_globals *)g_multiplayer_match_state;
 }
 
-/* Returns the selected game engine or null if none is active, including when map setup disables it. */
+/* Returns the selected game engine or null for an inactive slot. The index must be valid. */
 static inline c_game_engine_interface *game_engine_get()
 {
 	return g_game_engine_table[game_engine_multiplayer_state()->engine_index];
@@ -412,15 +412,15 @@ void __fastcall game_engine_on_player_left(long player_index);
    Runs only in multiplayer, except on distributed clients. */
 void __fastcall game_engine_on_vehicle_boarded(long unit_index, long vehicle_index);
 
-/* Advances the respawn countdown during active play and returns true if the player may spawn now or no
-   engine is active. The last countdown event can come earlier. After the first four round ticks, the
-   player's slot selects one tick in 32 to spawn. The caller checks for a unit. */
+/* Counts down during active rounds for players in play. Returns true if the player may spawn
+   now or no engine is active. The last notice can come earlier. After the first four round ticks,
+   the player's slot selects one tick in 32 to spawn. The caller checks for a unit. */
 bool __fastcall game_engine_update_player_respawn(long player_index);
 
-/* Requests the end of an active round if no side survives or only one of several survives. Too few
-   sides with players remaining, even those out of lives, also ends the game. Otherwise a sole
-   surviving defender draws in one-sided Capture the Flag or Assault. The gameplay update skips this
-   check on distributed clients. */
+/* Requests the end of an active round if no side or only one of several survives. Players still
+   connecting count. Too few sides with players left, even those out of lives, ends the game.
+   Otherwise a sole surviving defender draws in one-sided Capture the Flag or Assault.
+   Distributed clients skip this check. */
 void __fastcall game_engine_check_round_survivors(void);
 
 /* Tells the engine that a known player returns. Except on distributed clients, it also updates

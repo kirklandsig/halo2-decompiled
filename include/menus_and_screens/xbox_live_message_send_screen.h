@@ -1,6 +1,6 @@
 /* The Xbox Live message screen, also called the composer, lets players send requests, invitations and
    plain messages.
-   The list offers text editing and voice recording when the player has voice permission. */
+   The list offers typing and voice recording on System Link or with voice permission. */
 
 #ifndef XBOX_LIVE_MESSAGE_SEND_SCREEN_H
 #define XBOX_LIVE_MESSAGE_SEND_SCREEN_H
@@ -41,7 +41,7 @@ struct s_voice_record_screen_view
 };
 CHECK_SIZE(s_voice_record_screen_view, 0x62c);
 
-/* The message screen keeps its draft and recipients in this list. Only Send is available
+/* This list holds the draft and recipients. Outside System Link, only Send is available
    without voice permission. */
 class c_xbox_live_message_send_list : public c_ui_item_list
 {
@@ -63,7 +63,7 @@ public:
 	void handle_item(s_widget_event_header **controller, long *item);
 
 	/* Tries to send the draft to the chosen recipients. If the draft block exists, a plain message needs
-	   text or a recording with a WAVE header and a nonzero duration. Without either the list keeps the
+	   text or a nonempty WAVE recording with a positive duration. Without either the list keeps the
 	   draft, the message screen stays open and the error sound plays. Calling online_message_send_to_users or
 	   online_message_send_to_gamertag transfers ownership of the block even if no task starts.
 	   A missing block or a failure to start a task still counts as a send attempt. */
@@ -124,9 +124,8 @@ CHECK_OFFSET(c_xbox_live_message_send_screen, opener, 0xa50);
    since a rejected queue request frees the screen but the function still returns its address. */
 c_ui_screen *xbox_live_message_send_screen_new(s_screen_parameters *parameters, long message_kind, bool to_gamertag);
 
-/* Tries to open the voice recorder for a controller that can talk. Clears the previous byte
-   count and duration even if the recorder fails to load. A controller that cannot talk gets
-   the error sound and keeps its recording. */
+/* For a controller that can talk, calls the recorder's loader, then clears the old byte count
+   and duration. A controller that cannot talk gets the error sound and keeps its recording. */
 void xbox_live_message_send_record_voice(s_widget_event_header **controller);
 
 #endif

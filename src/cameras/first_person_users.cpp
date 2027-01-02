@@ -260,7 +260,7 @@ static inline s_player_datum *first_person_player_get(long player_index)
 }
 
 // Returns the representation index to use in the current game, given the one in the player's settings.
-// Multiplayer uses a second pair of representations for the same two characters.
+// Multiplayer maps the two campaign indices to a second pair.
 // @retail 0x16896f
 long first_person_representation_for_game(long representation_index)
 {
@@ -427,8 +427,8 @@ short first_person_weapon_get_markers_internal(long weapon_index, long marker_na
 	return result;
 }
 
-// Writes the weapon's first person markers in world space and returns the count, if the view being
-// drawn is that of the user who holds the weapon. Any other view gets zero.
+// Writes the weapon's first person markers in world space and returns the count, if drawing the
+// last matching local user's view. Any other view gets zero.
 // @retail 0x1662a1
 short first_person_weapon_get_markers(long weapon_index, long marker_name, s_first_person_marker *markers, short marker_count)
 {
@@ -485,7 +485,7 @@ long first_person_weapon_state_animation(short state)
 		result = _animation_first_person_from_idle_6;
 		break;
 
-	// Empty magazines have their own reload except at the first stage of a staged reload.
+	// Empty and partial magazines share the start and end of a staged reload.
 	case _first_person_reload_empty:
 		result = _animation_first_person_reload_empty;
 		break;
@@ -621,7 +621,6 @@ void first_person_weapon_reset_blend(long user_index, long equipped_slot_index)
 	blend->blend_flags = 0;
 }
 
-// Returns the local user's weapon and pose state for an animation event.
 static inline s_first_person_user *first_person_user_get(long user_index)
 {
 	return &first_person_users[user_index];
@@ -666,7 +665,7 @@ void __stdcall first_person_weapon_sound_event_left(long user_index, real frame,
 }
 
 // Enables or disables building and drawing the weapon pose without detaching the weapon.
-// The animation clock and sound events still advance in an inactive slot.
+// Inactive slots still get animation updates and can play sounds.
 // @retail 0x168311
 void first_person_weapon_set_active(long user_index, long equipped_slot_index, bool active)
 {
@@ -804,9 +803,8 @@ short first_person_weapon_animation_ticks(long weapon_index, long animation_name
 	return result;
 }
 
-// Returns true if the local player's active primary slot supplies the first person marker.
-// The object's topmost parent determines the player if it is a unit. Only success writes the marker's
-// world position and forward and up axes.
+// Uses the local player's active primary weapon to find the marker in the last matching user's view.
+// The root unit determines the player. Returns true and writes the world position and axes only on success.
 // @retail 0x16640f
 bool first_person_weapon_get_marker(long object_index, long marker_name, point3f *position, vector3f *forward, vector3f *up)
 {
@@ -1070,7 +1068,7 @@ void first_person_weapon_set_animation(long user_index, long equipped_slot_index
 			return;
 		}
 
-		// Shorten some melee and reload blends. Draws cut straight in. Shots keep the old blend.
+		// Shorten some melee and reload blends. Draws cancel the pose blend. Shots keep it.
 		blend_time = k_pose_blend_seconds;
 		switch (animation_name)
 		{
@@ -1621,7 +1619,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 					}
 				}
 
-				// Any tick outside the charge animation clears an existing charge overlay.
+				// Outside the charge set, the update clears any charge overlay.
 				// Only rebuilding the slot makes it available again.
 				channel = &weapon->charged_overlay;
 				if (animation_channel_has_animation(channel))
@@ -1718,8 +1716,8 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 	}
 }
 
-/* Copies each mapped model node's default pose into the corresponding animation graph entry
-   in orientations. Leaves entries without a match unchanged. */
+/* Copies model defaults to matching graph nodes in orientations.
+   Skips unmapped nodes and those hanging on a parent in the port. */
 static __forceinline void first_person_orientations_set_default(s_render_model_tag_view const *render_model, long const *node_map,
 	rigid_transform_scaled *orientations)
 {

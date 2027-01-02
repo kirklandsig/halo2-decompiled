@@ -38,7 +38,7 @@ struct s_wind_cell
 };
 
 /* Each band holds eight rows of eight samples. The x, y and z coordinates each select a sample from
-   a different band. Each tick moves the three selections at different rates. */
+   a different band. Each frame with positive elapsed time shifts the offsets at different rates. */
 struct s_wind_field
 {
 	vector3f noise[k_wind_band_count * k_wind_rows_per_band][k_wind_samples_per_row];

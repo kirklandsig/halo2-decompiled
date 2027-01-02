@@ -38,12 +38,12 @@ public:
 	virtual void on_player_index_changed(long old_player_index, long new_player_index) {}
 	virtual void on_player_team_changed(long player_index) {}
 
-	/* Does nothing. No mode overrides this method and nothing calls it, so its purpose is unknown. */
+	/* Does nothing. No mode overrides this method and nothing calls it. */
 	virtual void callback_11() {}
 	virtual void on_game_started() {}
 
 	/* The first method draws the marks of the mode in the world, such as the ring around the hill. The second draws
-	   those on the HUD of one local player. The game calls update_player for each player before it calls update
+	   those on the HUD of one local player. The game calls update_player for remaining players before update
 	   for the whole match. */
 	virtual void draw_objective_markers(long player_index) {}
 	virtual void draw_player_hud(long local_user_index) {}
@@ -56,8 +56,8 @@ public:
 	   The default is 1. A mode can slow down or speed up an objective carrier. */
 	virtual real get_player_speed_multiplier(long player_index);
 
-	/* Returns the recorded top scorer of a flag or bomb, the player with the most kills on its team or among all players
-	   for a neutral one. The default and the other modes return NONE. */
+	/* Returns the saved leader in kills on the flag or bomb's team. Neutral items ignore teams. Departed players
+	   are skipped. The default and the other modes return NONE. */
 	virtual long get_objective_top_scorer(long object_index);
 	virtual void on_objective_registered(long object_index) {}
 	virtual void on_objective_removed(long object_index) {}
@@ -100,7 +100,7 @@ public:
 
 	/* Return true if the game mode accepts the selector.
 	   Slayer and Juggernaut accept 1. Capture the Flag and Assault accept 0.
-	   The other modes accept none. Nothing calls the method, so what a selector stands for is unknown. */
+	   The other modes accept none. Nothing calls the method. */
 	virtual bool accepts_selector(long selector) { return false; }
 
 	/* Return true if the player has the requested bonus.

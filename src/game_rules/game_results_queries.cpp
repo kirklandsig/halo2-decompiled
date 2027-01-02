@@ -3,8 +3,8 @@
    (postgame_statistics.cpp). The queries answer only once the results are valid and final. The two
    functions that store the score and standing of a player or team work only before that, while the game is
    recorded. Player and opponent numbers select result slots from 0 through 15.
-   The first three queries trust the caller to supply valid indices. The later functions that take a player
-   reject only NONE, so the caller must keep the number within the 16 slots. */
+   The first three queries trust the caller to supply valid indices. Later player functions require an
+   active slot and check only for NONE before looking it up. */
 
 #include "base_definitions.h"
 #include "globals.h"

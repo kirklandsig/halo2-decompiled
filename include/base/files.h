@@ -91,8 +91,8 @@ bool file_ref_seek(s_file_location *file, dword position, bool silent);
 bool file_ref_truncate(s_file_location *file, dword position);
 
 /* Reads and writes return true only for a full transfer. Both advance by the actual byte count. A failed
-   transfer clears the system error, so only a silent read lets the caller see the ERROR_HANDLE_EOF of a
-   short read. */
+   transfer clears the system error unless the read is silent. A silent short read leaves
+   ERROR_HANDLE_EOF set. */
 bool file_ref_read(s_file_location *file, dword size, void *buffer, bool silent);
 bool file_ref_write(s_file_location *file, dword size, const void *buffer);
 

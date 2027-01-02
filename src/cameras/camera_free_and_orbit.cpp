@@ -35,14 +35,14 @@ PRIVATE __forceinline void camera_director_get_forward(s_camera_director_state c
 	direction->k = (real)sin(state->pitch);
 }
 
-/* The orbit camera stays at least 0.6 units away and limits pitch to 72 degrees up or down.
-   Each update subtracts a third of the zoom input from the distance. */
+/* The orbit camera requests at least 0.6 units after subtracting a third of the zoom input.
+   Active look input limits pitch to 72 degrees up or down. */
 #define k_orbit_minimum_distance 0.6f
 #define k_orbit_maximum_pitch 1.2566371f
 #define k_orbit_zoom_scale (1.f / 3.f)
 #define k_orbit_blend_seconds 0.5f
 
-/* The free camera stops just short of vertical, where its yaw would lose its meaning. */
+/* Active look input limits free camera pitch to just short of vertical. */
 #define k_free_maximum_pitch 1.5676549f
 #define k_free_blend_seconds 0.3f
 

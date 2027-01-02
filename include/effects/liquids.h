@@ -43,7 +43,7 @@ void __fastcall liquid_set_opacity_on_object(long tag_index, long object_index, 
 long __stdcall liquid_create_or_retarget(long tag_index, long object_index);
 
 /* Queues the active liquids for drawing. A liquid normally stays hidden if its object or any parent is hidden or
-   marked for deletion. An item held in hand still shows it. */
+   marked for deletion. An item held in hand skips this restriction. */
 void __fastcall liquids_submit_visible();
 
 /* Advances the noise of each active arc by the step in seconds. If game time moves backwards, a liquid's fade cannot

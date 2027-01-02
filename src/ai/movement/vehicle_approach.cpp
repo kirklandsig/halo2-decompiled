@@ -11,8 +11,8 @@
 #include "view_projection_and_weather.h"
 #include "path_sector_traces.h"
 
-/* Distances are in world units. A vehicle is out of the way if its center lies farther along the route than
-   k_approach_projection_limit, which counts the target as 1. */
+/* Distances are in world units. A center projected at or beyond k_approach_projection_limit
+   calls for no detour. The target counts as 1. */
 #define k_approach_projection_limit 1.2f
 #define k_approach_clearance_scale 1.1f  /* initial horizontal offset from the center in vehicle radii */
 #define k_minimum_detour_distance_squared 0.0001f  /* 0.01, squared */
@@ -30,7 +30,6 @@ static inline void vehicle_approach_left_perpendicular(vector2f const *direction
 	left->j = direction->i;
 }
 
-/* Turns the horizontal direction around. */
 static inline void vehicle_approach_reverse_direction(vector2f *direction)
 {
 	direction->i = 0.0f - direction->i;
@@ -46,7 +45,7 @@ static inline real dot_product2d_j_first(vector2f const *first, vector2f const *
 }
 
 // Writes the actor's next point on the way to target_point and returns true for a vertical approach
-// or when the ground probe finds a path sector. A sector is a piece of walkable ground used by the path search.
+// or when the ground probe finds a path sector. A sector need not be walkable.
 // On the ground the actor can take a sideways detour around the vehicle. The probe writes approach_point
 // even when it finds no sector. approach_vertically selects the vertical approach. Boarding uses it
 // when vertical boarding is enabled and the actor is flying or has the movement flight flag.
@@ -140,7 +139,6 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
 			saved_pathfinding = (long)level_section->pathfinding;
 		s_collision_test_result ground_hit;
 		ground_hit.material_type = NONE;
-		// The probe writes the path point to approach_point and returns the sector index or NONE.
 		long ground_sector_index = path_probe_ground_along_axis(g_real_math_up3d, &destination,
 			approach_point, &ground_hit);
 		if (ground_sector_index != NONE)
